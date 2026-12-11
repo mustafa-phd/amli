@@ -118,19 +118,40 @@ input{font:inherit;color:inherit;margin:0}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
 .sw:has(input:checked) .thumb{right:16px;width:12px;height:12px;background:var(--c-on-primary)}
 
+/* Daily Progress Summary Bar */
+.daily-progress{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);margin-bottom:12px}
+.dp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dp-stat{display:inline-flex;align-items:center;gap:5px;font:600 11px/16px var(--f);color:var(--c-on-surface)}
+.dp-stat .ms{color:var(--c-primary)}
+.dp-stat.muted{color:var(--c-on-surface-variant);font-weight:500}
+.dp-track{width:100%;height:7px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
+.dp-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .25s var(--m-emph)}
+
 /* 2 Cards Per Row on Phone */
 .sec-title{font:700 12px/18px var(--f);color:var(--c-primary);margin:14px 0 8px;display:flex;align-items:center;gap:5px}
 .two-col-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 
-/* Worship Cards: Active Full Focus, Ended Fixed at Bottom */
-.w-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:11px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right;min-width:0}
+/* Worship Cards: Active Full Focus, Ended Fixed at Bottom, Completed Distinct */
+.w-card{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right;min-width:0;overflow:hidden}
 .w-card.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary);opacity:1}
 .w-card.ended-fixed{opacity:.52;background:var(--c-sc-lowest)}
-.w-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
-.w-name{font:700 12px/18px var(--f);color:inherit}
-.w-kind{font:400 10px/15px var(--f);opacity:.8;margin-top:2px}
-.w-time-badge{display:inline-flex;align-items:center;gap:3px;font:600 11px/16px var(--f);direction:ltr;color:var(--c-primary);white-space:nowrap;flex:none}
+.w-card.completed{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1.5px solid var(--c-primary);opacity:1}
+.w-card.active-now.completed{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:2px solid var(--c-primary);opacity:1}
+.w-card.ended-fixed.completed{opacity:.88;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1.5px solid var(--c-primary)}
+.w-card-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:10px 11px 10px 4px;text-align:right;border-radius:inherit}
+.w-name{font:700 12px/18px var(--f);color:inherit;overflow-wrap:anywhere}
+.w-card.completed .w-name{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
+.w-kind{font:400 10px/15px var(--f);opacity:.82}
+.w-time-badge{display:inline-flex;align-items:center;gap:3px;font:600 11px/16px var(--f);direction:ltr;color:var(--c-primary);white-space:nowrap;align-self:flex-start;margin-top:2px}
 .w-card.active-now .w-time-badge{color:var(--c-on-primary-container)}
+.w-card.completed .w-time-badge{color:var(--c-on-secondary-container)}
+
+/* Inline Completion Toggle Button (36px min touch target) */
+.check-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:50%;margin-inline-end:6px;color:var(--c-on-surface-variant);--sl:var(--c-primary);transition:background .18s var(--m-emph),color .18s var(--m-emph)}
+.w-card.active-now .check-btn[aria-pressed="false"]{color:var(--c-on-primary-container)}
+.check-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
+.check-btn[aria-pressed="true"] .ms{--fill:1}
+.check-btn:focus-visible,.w-card-main:focus-visible,.lib-card-main:focus-visible,.dlg-complete-btn:focus-visible{outline:2px solid var(--c-primary);outline-offset:-2px}
 
 /* Uniform Hijri Calendar */
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
@@ -150,9 +171,14 @@ input{font:inherit;color:inherit;margin:0}
 /* Search & Library Cards */
 .sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);margin:12px 0}
 .sbar input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:400 13px/18px var(--f)}
-.lib-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:11px 12px}
-.lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.lib-card{display:flex;align-items:center;justify-content:space-between;gap:4px;text-align:right;padding:0;min-width:0;overflow:hidden}
+.lib-card.completed{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1.5px solid var(--c-primary)}
+.lib-card.half-focus.completed{opacity:.88}
+.lib-card-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:10px 11px 10px 4px;text-align:right;border-radius:inherit}
+.lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.lib-card.completed .lib-title{color:var(--c-on-secondary-container);text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
 .lib-meta{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
+.lib-card.completed .lib-meta{color:var(--c-on-secondary-container);opacity:.85}
 
 /* M3 Dialog + Accordion */
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
@@ -160,7 +186,10 @@ input{font:inherit;color:inherit;margin:0}
 .dialog{position:relative;z-index:1;width:100%;max-width:460px;max-height:90vh;display:flex;flex-direction:column;border-radius:24px;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
 .dlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant)}
 .dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0}
-.dlg-actions{display:flex;align-items:center;gap:2px}
+.dlg-actions{display:flex;align-items:center;gap:4px;flex:none}
+.dlg-complete-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--c-outline);background:var(--c-sc-low);color:var(--c-on-surface);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-primary);transition:background .18s var(--m-emph),color .18s var(--m-emph),border-color .18s var(--m-emph)}
+.dlg-complete-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary);--sl:var(--c-on-primary)}
+.dlg-complete-btn[aria-pressed="true"] .ms{--fill:1}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
 
@@ -235,6 +264,7 @@ input{font:inherit;color:inherit;margin:0}
         <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
       </label>
     </div>
+    <div id="dailyProgressWrap"></div>
     <div id="worshipSections"></div>
   </section>
 
@@ -286,6 +316,10 @@ input{font:inherit;color:inherit;margin:0}
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
+        <button type="button" class="dlg-complete-btn sl" id="dlgCompleteBtn" aria-pressed="false" aria-label="تحديد كمكتمل">
+          <span class="ms s18">radio_button_unchecked</span>
+          <span class="dlg-complete-lbl">إتمام</span>
+        </button>
         <button class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><span class="ms s20">close</span></button>
       </div>
     </div>
@@ -329,6 +363,45 @@ const WUDU_STEPS = [
   "مسح القدم اليسرى: مسح ظاهر القدم اليسرى من أطراف الأصابع إلى الكعبين ببلل اليد."
 ];
 
+const COMPLETIONS_KEY = "mafatih_completions_v1";
+const MAX_STORED_COMPLETION_DAYS = 30;
+const OBLIGATORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+
+function loadCompletions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPLETIONS_KEY) || "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function hijriKey(h) {
+  if (!h) return "";
+  return `${String(h.year).padStart(4, "0")}-${String(h.month).padStart(2, "0")}-${String(h.day).padStart(2, "0")}`;
+}
+
+function pruneCompletions(store, keepKey = "") {
+  Object.keys(store).forEach(k => {
+    const bucket = store[k];
+    if (!bucket || typeof bucket !== "object" || !Object.keys(bucket).length) {
+      delete store[k];
+    }
+  });
+  const keys = Object.keys(store).sort();
+  while (keys.length > MAX_STORED_COMPLETION_DAYS) {
+    const oldest = keys.shift();
+    if (oldest === keepKey && keys.length >= MAX_STORED_COMPLETION_DAYS) {
+      const nextOldest = keys.shift();
+      delete store[nextOldest];
+      keys.unshift(oldest);
+    } else {
+      delete store[oldest];
+    }
+  }
+  return store;
+}
+
 const state = {
   data: [],
   coords: JSON.parse(localStorage.getItem("mafatih_coords") || "null") || { lat: 31.8356, lng: 47.1449 },
@@ -338,12 +411,102 @@ const state = {
   showShuruq: localStorage.getItem("mafatih_shuruq") === "1",
   showAsrFadila: localStorage.getItem("mafatih_asr_fadila") === "1",
   showIshaOpt: localStorage.getItem("mafatih_isha_opt") === "1",
+  completions: loadCompletions(),
+  activeModal: null,
+  heroPair: null,
+  lastHeroSig: "",
+  lastWorshipSig: "",
   firedToday: {},
   otherLimit: 40,
   calSearch: "",
   otherSearch: "",
   otherTag: "الكل",
 };
+
+function saveCompletions(keepKey = "") {
+  pruneCompletions(state.completions, keepKey);
+  try {
+    localStorage.setItem(COMPLETIONS_KEY, JSON.stringify(state.completions));
+  } catch {}
+}
+
+function isCompleted(id, dateKey = hijriKey(state.hijri)) {
+  return Boolean(dateKey && state.completions[dateKey] && state.completions[dateKey][id]);
+}
+
+function getCompletionAriaLabel(name, done) {
+  return done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
+}
+
+function syncCardCompletionEl(card) {
+  const id = card.dataset.compId;
+  const dateKey = card.dataset.compDate;
+  const name = card.dataset.compName || "";
+  if (!id || !dateKey) return;
+  const done = isCompleted(id, dateKey);
+  card.classList.toggle("completed", done);
+  const btn = card.querySelector(".check-btn");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(done));
+    btn.setAttribute("aria-label", getCompletionAriaLabel(name, done));
+    const icon = btn.querySelector(".ms");
+    if (icon) icon.textContent = done ? "check" : "radio_button_unchecked";
+  }
+}
+
+function syncModalCompletionBtn() {
+  const btn = $("#dlgCompleteBtn");
+  if (!btn || !state.activeModal) return;
+  const { id, name, dateKey } = state.activeModal;
+  const done = isCompleted(id, dateKey);
+  btn.setAttribute("aria-pressed", String(done));
+  btn.setAttribute("aria-label", getCompletionAriaLabel(name, done));
+  btn.innerHTML = `<span class="ms s18">${done ? "check_circle" : "radio_button_unchecked"}</span><span class="dlg-complete-lbl">${done ? "مكتمل" : "إتمام"}</span>`;
+}
+
+function renderDailyProgress() {
+  const wrap = $("#dailyProgressWrap");
+  if (!wrap || !state.hijri) return;
+  const dateKey = hijriKey(state.hijri);
+  const bucket = state.completions[dateKey] || {};
+  const completedPrayers = OBLIGATORY_IDS.filter(id => Boolean(bucket[id])).length;
+  const totalCompleted = Object.keys(bucket).filter(k => Boolean(bucket[k])).length;
+  const pct = Math.round((completedPrayers / OBLIGATORY_IDS.length) * 100);
+  wrap.innerHTML = `
+    <div class="daily-progress" aria-label="تقدم اليوم">
+      <div class="dp-row">
+        <span class="dp-stat"><span class="ms s18">task_alt</span>الصلوات المفروضة: <strong id="dpPrayersCount">${completedPrayers} / 5</strong></span>
+        <span class="dp-stat muted">إجمالي الأعمال المكتملة: <strong id="dpTotalCount">${totalCompleted}</strong></span>
+      </div>
+      <div class="dp-track" role="progressbar" aria-label="نسبة إنجاز الصلوات المفروضة" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${completedPrayers}">
+        <div class="dp-fill" style="width:${pct}%"></div>
+      </div>
+    </div>
+  `;
+}
+
+function syncAllCompletionUI() {
+  $$("[data-comp-id][data-comp-date]").forEach(syncCardCompletionEl);
+  syncModalCompletionBtn();
+  renderDailyProgress();
+}
+
+function toggleCompletion(id, name, dateKey = hijriKey(state.hijri)) {
+  if (!id || !dateKey) return false;
+  if (!state.completions[dateKey] || typeof state.completions[dateKey] !== "object") {
+    state.completions[dateKey] = {};
+  }
+  const nextDone = !Boolean(state.completions[dateKey][id]);
+  if (nextDone) {
+    state.completions[dateKey][id] = true;
+  } else {
+    delete state.completions[dateKey][id];
+  }
+  saveCompletions(dateKey);
+  syncAllCompletionUI();
+  toast(nextDone ? `تم تسجيل إكمال «${name}»` : `تم إلغاء إكمال «${name}»`);
+  return nextDone;
+}
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -449,17 +612,20 @@ document.addEventListener("click", e => {
   }
 });
 
+function computeAutoHijri(now = new Date()) {
+  const { pt } = getBaseTimes(now);
+  const afterMaghrib = now >= pt.maghrib ? 1 : 0;
+  const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
+  const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - anchor) / 86400000) + afterMaghrib;
+  return addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
+}
+
 function loadHijriDate() {
   const saved = JSON.parse(localStorage.getItem("mafatih_hijri_override") || "null");
   if (saved && saved.year && saved.month && saved.day) {
     state.hijri = saved;
   } else {
-    const now = new Date();
-    const { pt } = getBaseTimes(now);
-    const afterMaghrib = now >= pt.maghrib ? 1 : 0;
-    const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
-    const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - anchor) / 86400000) + afterMaghrib;
-    state.hijri = addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
+    state.hijri = computeAutoHijri(new Date());
   }
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
@@ -477,8 +643,11 @@ function saveManualHijri() {
   state.selectedDay = { ...state.hijri };
   localStorage.setItem("mafatih_hijri_override", JSON.stringify(state.hijri));
   syncHijriInputs();
+  renderWorshipTimes(true);
   renderCalendar();
   renderDayOccasions();
+  renderOtherDeeds();
+  renderDailyProgress();
   toast("تم حفظ التاريخ الهجري");
 }
 $("#hDayIn").onchange = saveManualHijri;
@@ -781,9 +950,27 @@ function buildWorshipStations(now = new Date()) {
   return [...base, ...mafatihTimed];
 }
 
-function renderWorshipTimes() {
+function renderWorshipTimes(forceRebuild = false) {
   const now = new Date();
+  if (!localStorage.getItem("mafatih_hijri_override") && state.hijri) {
+    const autoH = computeAutoHijri(now);
+    if (hijriKey(autoH) !== hijriKey(state.hijri)) {
+      const wasSelectedToday = state.selectedDay && hijriKey(state.selectedDay) === hijriKey(state.hijri);
+      state.hijri = autoH;
+      if (wasSelectedToday) {
+        state.selectedDay = { ...autoH };
+        state.viewHijri = { ...autoH };
+      }
+      syncHijriInputs();
+      renderCalendar();
+      renderDayOccasions();
+      renderOtherDeeds();
+      forceRebuild = true;
+    }
+  }
+
   const stations = buildWorshipStations(now);
+  const activeDateKey = hijriKey(state.hijri);
 
   const nextDeed = stations.filter(s => s.category === "deed" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "deed");
   const nextPrayer = stations.filter(s => s.category === "prayer" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "prayer");
@@ -798,31 +985,41 @@ function renderWorshipTimes() {
 
   const big = pair[0];
   const small = pair[1];
+  state.heroPair = { big, small };
 
   const heroWrap = $("#heroClockWrap");
-  heroWrap.innerHTML = `
-    <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
-      <div class="hc-top">
-        <div>
-          <div class="hc-label"><span class="ms s16">${big.icon}</span>${big.label}</div>
-          <div class="hc-name">${big.item.name}</div>
+  const heroSig = `${big.item.id}|${big.label}|${big.item.name}|${small.item.id}|${small.label}|${small.item.name}`;
+  if (forceRebuild || heroSig !== state.lastHeroSig || !$("#bigClockCd") || !$("#miniClockCd")) {
+    state.lastHeroSig = heroSig;
+    heroWrap.innerHTML = `
+      <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
+        <div class="hc-top">
+          <div>
+            <div class="hc-label"><span class="ms s16">${big.icon}</span>${big.label}</div>
+            <div class="hc-name">${big.item.name}</div>
+          </div>
+          <div class="hc-cd" id="bigClockCd">${fmtCountdown(big.diff)}</div>
         </div>
-        <div class="hc-cd">${fmtCountdown(big.diff)}</div>
+        <button type="button" class="mini-clock sl" id="miniClockBtn">
+          <span class="mc-l"><span class="ms s16">${small.icon}</span>${small.label}: ${small.item.name}</span>
+          <span class="mc-cd" id="miniClockCd">${fmtCountdown(small.diff)}</span>
+        </button>
       </div>
-      <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><span class="ms s16">${small.icon}</span>${small.label}: ${small.item.name}</span>
-        <span class="mc-cd">${fmtCountdown(small.diff)}</span>
-      </button>
-    </div>
-  `;
-  $("#bigClockCard").onclick = e => {
-    if (e.target.closest("#miniClockBtn")) return;
-    big.item.rawItem ? openItemModal(big.item.rawItem) : openStationModal(big.item);
-  };
-  $("#miniClockBtn").onclick = e => {
-    e.stopPropagation();
-    small.item.rawItem ? openItemModal(small.item.rawItem) : openStationModal(small.item);
-  };
+    `;
+    $("#bigClockCard").onclick = e => {
+      if (e.target.closest("#miniClockBtn")) return;
+      const curBig = state.heroPair.big;
+      curBig.item.rawItem ? openItemModal(curBig.item.rawItem, hijriKey(state.hijri)) : openStationModal(curBig.item, hijriKey(state.hijri));
+    };
+    $("#miniClockBtn").onclick = e => {
+      e.stopPropagation();
+      const curSmall = state.heroPair.small;
+      curSmall.item.rawItem ? openItemModal(curSmall.item.rawItem, hijriKey(state.hijri)) : openStationModal(curSmall.item, hijriKey(state.hijri));
+    };
+  } else {
+    $("#bigClockCd").textContent = fmtCountdown(big.diff);
+    $("#miniClockCd").textContent = fmtCountdown(small.diff);
+  }
 
   const activeNow = [], upcoming = [], endedFixed = [];
   stations.forEach(st => {
@@ -835,40 +1032,73 @@ function renderWorshipTimes() {
   upcoming.sort((a, b) => a.time - b.time);
   endedFixed.sort((a, b) => a.time - b.time);
 
-  const container = $("#worshipSections");
-  container.innerHTML = "";
+  const worshipSig = [
+    activeDateKey,
+    state.showShuruq ? 1 : 0,
+    state.showAsrFadila ? 1 : 0,
+    state.showIshaOpt ? 1 : 0,
+    state.coords.lat.toFixed(4),
+    state.coords.lng.toFixed(4),
+    activeNow.map(s => s.id).join(","),
+    upcoming.map(s => s.id).join(","),
+    endedFixed.map(s => s.id).join(",")
+  ].join("|");
 
-  function appendGroup(title, icon, items, mode) {
-    if (!items.length) return;
-    const h = document.createElement("div");
-    h.className = "sec-title";
-    h.innerHTML = `<span class="ms s18">${icon}</span>${title}`;
-    container.appendChild(h);
+  if (forceRebuild || worshipSig !== state.lastWorshipSig) {
+    state.lastWorshipSig = worshipSig;
+    const container = $("#worshipSections");
+    container.innerHTML = "";
 
-    const grid = document.createElement("div");
-    grid.className = "two-col-grid";
-    items.forEach(st => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "");
-      card.innerHTML = `
-        <div class="w-card-top">
-          <div style="min-width:0">
-            <div class="w-name">${st.name}</div>
-            <div class="w-kind">${st.kind}</div>
-          </div>
+    function appendGroup(title, icon, items, mode) {
+      if (!items.length) return;
+      const h = document.createElement("div");
+      h.className = "sec-title";
+      h.innerHTML = `<span class="ms s18">${icon}</span>${title}`;
+      container.appendChild(h);
+
+      const grid = document.createElement("div");
+      grid.className = "two-col-grid";
+      items.forEach(st => {
+        const done = isCompleted(st.id, activeDateKey);
+        const card = document.createElement("article");
+        card.className = "w-card" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (done ? " completed" : "");
+        card.dataset.compId = st.id;
+        card.dataset.compDate = activeDateKey;
+        card.dataset.compName = st.name;
+
+        const mainBtn = document.createElement("button");
+        mainBtn.type = "button";
+        mainBtn.className = "w-card-main sl";
+        mainBtn.innerHTML = `
+          <div class="w-name">${st.name}</div>
+          <div class="w-kind">${st.kind}</div>
           <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
-        </div>
-      `;
-      card.onclick = () => st.rawItem ? openItemModal(st.rawItem) : openStationModal(st);
-      grid.appendChild(card);
-    });
-    container.appendChild(grid);
-  }
+        `;
+        mainBtn.onclick = () => st.rawItem ? openItemModal(st.rawItem, activeDateKey) : openStationModal(st, activeDateKey);
 
-  appendGroup("النشطة الآن", "play_circle", activeNow, "active");
-  appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
-  appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
+        const checkBtn = document.createElement("button");
+        checkBtn.type = "button";
+        checkBtn.className = "check-btn sl";
+        checkBtn.setAttribute("aria-pressed", String(done));
+        checkBtn.setAttribute("aria-label", getCompletionAriaLabel(st.name, done));
+        checkBtn.innerHTML = `<span class="ms s20">${done ? "check" : "radio_button_unchecked"}</span>`;
+        checkBtn.onclick = e => {
+          e.stopPropagation();
+          toggleCompletion(st.id, st.name, activeDateKey);
+        };
+
+        card.appendChild(mainBtn);
+        card.appendChild(checkBtn);
+        grid.appendChild(card);
+      });
+      container.appendChild(grid);
+    }
+
+    appendGroup("النشطة الآن", "play_circle", activeNow, "active");
+    appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
+    appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
+    renderDailyProgress();
+  }
 
   const keyPrefix = now.toDateString();
   stations.forEach(st => {
@@ -887,19 +1117,19 @@ $("#toggleShuruq").checked = state.showShuruq;
 $("#toggleShuruq").onchange = e => {
   state.showShuruq = e.target.checked;
   localStorage.setItem("mafatih_shuruq", state.showShuruq ? "1" : "0");
-  renderWorshipTimes();
+  renderWorshipTimes(true);
 };
 $("#toggleAsrFadila").checked = state.showAsrFadila;
 $("#toggleAsrFadila").onchange = e => {
   state.showAsrFadila = e.target.checked;
   localStorage.setItem("mafatih_asr_fadila", state.showAsrFadila ? "1" : "0");
-  renderWorshipTimes();
+  renderWorshipTimes(true);
 };
 $("#toggleIshaOpt").checked = state.showIshaOpt;
 $("#toggleIshaOpt").onchange = e => {
   state.showIshaOpt = e.target.checked;
   localStorage.setItem("mafatih_isha_opt", state.showIshaOpt ? "1" : "0");
-  renderWorshipTimes();
+  renderWorshipTimes(true);
 };
 
 function normAr(s) {
@@ -1019,6 +1249,7 @@ function renderCalendar() {
 
 function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
+  const selectedKey = hijriKey(state.selectedDay);
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
   const occs = matchDayItems(year, month, day);
@@ -1032,7 +1263,7 @@ function renderDayOccasions() {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
     }
-    occs.forEach(it => box.appendChild(createLibCard(it, !isToday)));
+    occs.forEach(it => box.appendChild(createLibCard(it, !isToday, false, selectedKey)));
     return;
   }
 
@@ -1044,8 +1275,8 @@ function renderDayOccasions() {
     box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
     return;
   }
-  inDay.forEach(it => box.appendChild(createLibCard(it, !isToday)));
-  notInDay.forEach(it => box.appendChild(createLibCard(it, true)));
+  inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, selectedKey)));
+  notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, selectedKey)));
 }
 
 $("#calSearchInput").oninput = e => {
@@ -1109,6 +1340,7 @@ function renderOtherTagChips() {
 }
 
 function renderOtherDeeds() {
+  const activeKey = hijriKey(state.hijri);
   const q = state.otherSearch.trim().toLowerCase();
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
@@ -1118,7 +1350,7 @@ function renderOtherDeeds() {
   });
   const grid = $("#otherGrid");
   grid.innerHTML = "";
-  undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
+  undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true, activeKey)));
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
 $("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds(); };
@@ -1137,16 +1369,37 @@ $("#clearOtherSearch").onclick = () => {
   renderOtherDeeds();
 };
 
-function createLibCard(it, halfFocus = false, showWhenTag = false) {
-  const el = document.createElement("button");
-  el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "");
-  el.innerHTML = `
-    <div>
-      <div class="lib-title">${it.title}</div>
-      <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
-    </div>
+function createLibCard(it, halfFocus = false, showWhenTag = false, dateKey = hijriKey(state.hijri)) {
+  const compId = "m-" + it.id;
+  const done = isCompleted(compId, dateKey);
+  const el = document.createElement("article");
+  el.className = "card lib-card" + (halfFocus ? " half-focus" : "") + (done ? " completed" : "");
+  el.dataset.compId = compId;
+  el.dataset.compDate = dateKey;
+  el.dataset.compName = it.title;
+
+  const mainBtn = document.createElement("button");
+  mainBtn.type = "button";
+  mainBtn.className = "lib-card-main sl";
+  mainBtn.innerHTML = `
+    <div class="lib-title">${it.title}</div>
+    <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
   `;
-  el.onclick = () => openItemModal(it);
+  mainBtn.onclick = () => openItemModal(it, dateKey);
+
+  const checkBtn = document.createElement("button");
+  checkBtn.type = "button";
+  checkBtn.className = "check-btn sl";
+  checkBtn.setAttribute("aria-pressed", String(done));
+  checkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, done));
+  checkBtn.innerHTML = `<span class="ms s20">${done ? "check" : "radio_button_unchecked"}</span>`;
+  checkBtn.onclick = e => {
+    e.stopPropagation();
+    toggleCompletion(compId, it.title, dateKey);
+  };
+
+  el.appendChild(mainBtn);
+  el.appendChild(checkBtn);
   return el;
 }
 
@@ -1176,7 +1429,9 @@ function buildAccordionHtml(steps) {
   `).join("") + `</div>`;
 }
 
-function openStationModal(st) {
+function openStationModal(st, dateKey = hijriKey(state.hijri)) {
+  state.activeModal = { id: st.id, name: st.name, dateKey };
+  syncModalCompletionBtn();
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   $("#dlgBody").innerHTML = `
@@ -1186,7 +1441,9 @@ function openStationModal(st) {
   $("#modalRoot").hidden = false;
 }
 
-function openItemModal(it) {
+function openItemModal(it, dateKey = hijriKey(state.hijri)) {
+  state.activeModal = { id: "m-" + it.id, name: it.title, dateKey };
+  syncModalCompletionBtn();
   $("#dlgTitle").textContent = it.title;
   const g = it.guide || {};
   const steps = [];
@@ -1212,7 +1469,14 @@ function openItemModal(it) {
   $("#modalRoot").hidden = false;
 }
 
-function closeModal() { $("#modalRoot").hidden = true; }
+function closeModal() {
+  $("#modalRoot").hidden = true;
+  state.activeModal = null;
+}
+$("#dlgCompleteBtn").onclick = () => {
+  if (!state.activeModal) return;
+  toggleCompletion(state.activeModal.id, state.activeModal.name, state.activeModal.dateKey);
+};
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
@@ -1234,13 +1498,13 @@ async function init() {
     const res = await fetch("./data/mafatih_full.json");
     state.data = await res.json();
   }
-  renderWorshipTimes();
+  renderWorshipTimes(true);
   renderCalendar();
   renderDayOccasions();
   renderOtherTagChips();
   renderOtherDeeds();
   requestGPS(false);
-  setInterval(renderWorshipTimes, 1000);
+  setInterval(() => renderWorshipTimes(false), 1000);
 }
 init();
 </script>
