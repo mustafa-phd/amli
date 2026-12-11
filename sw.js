@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mafatih-m3-v3';
+const CACHE_NAME = 'mafatih-m3-v4';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './data/mafatih_full.json'
+  './data/mafatih_index.json'
 ];
 
 self.addEventListener('install', e => {
