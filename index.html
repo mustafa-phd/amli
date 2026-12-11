@@ -50,7 +50,7 @@ html[data-theme="dark"]{color-scheme:dark;
 
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--c-surface);color:var(--c-on-surface);font:400 13px/22px var(--f);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body{margin:0;background:var(--c-surface);color:var(--c-on-surface);font:400 13px/22px var(--f);-webkit-font-smoothing:antialiased;overflow-x:clip}
 h1,h2,h3,h4,p{margin:0;font:inherit}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-appearance:none;appearance:none}
 input{font:inherit;color:inherit;margin:0}
@@ -173,28 +173,31 @@ button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijr
 .cal-prog{display:inline-flex;align-items:center;justify-content:center;gap:2px;height:14px;min-width:16px;padding:0 4px;margin-top:1px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 9px/12px var(--f)}
 .cal-dot{width:4px;height:4px;border-radius:50%;background:currentColor;flex:none}
 
-.tag-disclosure{margin-bottom:12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-.tag-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 12px;border-radius:13px;font:600 12px/18px var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface)}
-.tag-summary::-webkit-details-marker{display:none}
-.tag-summary:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
-.tag-disclosure[open] .tag-summary{border-radius:13px 13px 0 0}
-.tag-summary-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag-chevron{color:var(--c-on-surface-variant);transition:transform .2s var(--m-emph)}
-.tag-disclosure[open] .tag-chevron{transform:rotate(180deg)}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.tag-disclosure .chips{margin-bottom:0;padding:10px 12px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent)}
-.chip{display:inline-flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
-.chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:transparent}
-.chips-bar{display:flex;align-items:flex-start;gap:6px;margin-bottom:12px}
-.chips{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 0;margin-bottom:0}
-.chips::-webkit-scrollbar{display:none}
-.chips-bar.expanded .chips{flex-wrap:wrap;overflow-x:visible}
-.chip{flex:0 0 auto;white-space:nowrap;scroll-snap-align:start;display:inline-flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
-.chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-control-border-active)}
-.chips-toggle{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:30px;margin-top:2px;border-radius:8px;border:1px solid var(--c-control-border);background:var(--c-sc-high);color:var(--c-on-surface-variant);--sl:var(--c-on-surface)}
-.chips-toggle .ms{transition:transform .2s var(--m-emph)}
-.chips-toggle[aria-expanded="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-control-border-active)}
-.chips-toggle[aria-expanded="true"] .ms{transform:rotate(180deg)}
+/* Mobile Compact Filter Bar (<1024px) */
+.mobile-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);margin-bottom:10px}
+.mfb-info{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.mfb-tag{font:600 12px/18px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;height:20px;padding:0 7px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10px/14px var(--f);white-space:nowrap}
+.mfb-actions{display:flex;align-items:center;gap:4px;flex:none}
+.mfb-reset{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px solid var(--c-control-border);--sl:var(--c-on-surface)}
+.mfb-trigger{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border-radius:15px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
+
+/* Sidebar & Category List (Desktop >=1024px + Mobile Sheet) */
+.shell-sidebar{min-width:0}
+.shell-main{min-width:0}
+.sidebar-cats{display:none}
+.cat-list{display:flex;flex-direction:column;gap:4px}
+.cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--c-on-surface);font:500 12px/18px var(--f);text-align:right;--sl:var(--c-on-surface);transition:background .15s,color .15s,border-color .15s}
+.cat-item:hover{background:var(--c-sc-high)}
+.cat-item[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:color-mix(in srgb,var(--c-primary) 30%,transparent);font-weight:700;--sl:var(--c-on-secondary-container)}
+.cat-item-label{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.cat-item-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-item-check{flex:none;opacity:0;color:var(--c-primary)}
+.cat-item[aria-pressed="true"] .cat-item-check{opacity:1;color:var(--c-on-secondary-container)}
+.cat-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:26px;height:20px;padding:0 6px;border-radius:10px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 10px/14px var(--f)}
+.cat-item[aria-pressed="true"] .cat-count{background:var(--c-primary);color:var(--c-on-primary)}
+
+button:focus-visible,input:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
 
 /* Search & Library Cards */
 .sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:1px solid var(--c-control-border);margin:12px 0}
@@ -249,17 +252,28 @@ button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijr
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-outline);color:var(--c-primary);--sl:var(--c-primary)}
-@media (min-width:768px){
-.app-bar,.wrap{max-width:720px}
-.two-col-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-.dialog{max-width:600px}
-}
+/* Mobile Category Picker Sheet */
+.cat-modal-root{align-items:flex-end;padding:0}
+.cat-dialog{max-width:480px;max-height:82vh;border-radius:24px 24px 0 0}
+.cat-dialog .dlg-body{padding:10px 12px 16px;gap:4px}
+
+/* Desktop Two-Pane Shell (>=1024px) */
 @media (min-width:1024px){
-.app-bar,.wrap{max-width:1040px}
-.two-col-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-.cal-layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:16px;align-items:start}
-.cal-side{min-width:0}
-.cal-side .sbar{margin-top:0}
+  .app-bar{max-width:1160px;padding:0 20px}
+  .wrap{max-width:1160px;padding:16px 20px 16px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+  .shell-sidebar{position:sticky;top:68px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:2px}
+  .shell-sidebar .hero-clock{margin-bottom:0}
+  .shell-sidebar .tabs{display:flex;flex-direction:column;gap:4px;margin-bottom:0;border-bottom:0;padding:8px;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+  .shell-sidebar .tab-btn{justify-content:flex-start;height:38px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
+  .sidebar-cats{display:flex;flex-direction:column;min-height:180px;flex:1 1 auto;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
+  .sidebar-cats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant);flex:none}
+  .sidebar-cats-title{font:700 12px/18px var(--f);color:var(--c-primary)}
+  .sidebar-cats-count{font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+  .sidebar-cats .cat-list{padding:8px;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto}
+  .two-col-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .mobile-filter-bar{display:none}
+  .cat-modal-root{align-items:center;padding:10px}
+  .cat-dialog{border-radius:24px}
 }
 @media (forced-colors:active){
 :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
@@ -295,6 +309,46 @@ button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijr
 </header>
 
 <main class="wrap">
+  <aside class="shell-sidebar" id="shellSidebar">
+    <div id="heroClockWrap"></div>
+
+    <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
+      <button class="tab-btn sl active" data-tab="times" role="tab" aria-selected="true"><span class="ms s18">schedule</span>أوقات</button>
+      <button class="tab-btn sl" data-tab="calendar" role="tab" aria-selected="false"><span class="ms s18">calendar_month</span>تقويم</button>
+      <button class="tab-btn sl" data-tab="other" role="tab" aria-selected="false"><span class="ms s18">menu_book</span>أعمال أخرى</button>
+    </nav>
+
+    <section class="sidebar-cats" id="desktopOtherCats" aria-label="تصنيفات الأعمال الأخرى" hidden>
+      <div class="sidebar-cats-head">
+        <span class="sidebar-cats-title">التصنيفات</span>
+        <span class="sidebar-cats-count" id="desktopCatsTotal"></span>
+      </div>
+      <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
+    </section>
+  </aside>
+
+  <div class="shell-main" id="shellMain">
+    <!-- TAB 1: أوقات -->
+    <section id="tab-times">
+      <div class="worship-controls">
+        <label class="sw-row">
+          <span class="sw-label"><span class="ms s16">wb_sunny</span>صلاة الشروق</span>
+          <span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span>
+        </label>
+        <label class="sw-row">
+          <span class="sw-label"><span class="ms s16">wb_twilight</span>فضيلة العصر</span>
+          <span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span>
+        </label>
+        <label class="sw-row">
+          <span class="sw-label"><span class="ms s16">nights_stay</span>عشاء منفصل</span>
+          <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div id="worshipSections"></div>
+    </section>
+
+    <!-- TAB 2: تقويم -->
+    <section id="tab-calendar" hidden>
   <div id="heroClockWrap"></div>
 
   <nav class="tabs" role="tablist">
@@ -344,50 +398,50 @@ button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijr
         <div class="cal-grid" id="calGrid"></div>
       </div>
 
-      <div class="cal-side">
-        <div class="sbar">
-          <span class="ms s18">search</span>
-          <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات...">
-          <button class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
-        </div>
+      <div class="sbar">
+        <span class="ms s18">search</span>
+        <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات...">
+        <button class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
+      </div>
 
-        <div class="card" id="dayOccasionsCard">
-          <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
-          <div id="dayOccList" class="two-col-grid"></div>
+      <div class="card" id="dayOccasionsCard">
+        <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
+        <div id="dayOccList" class="two-col-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: أعمال أخرى -->
+    <section id="tab-other" hidden>
+      <div class="sbar" style="margin-top:0;margin-bottom:10px">
+        <span class="ms s18">search</span>
+        <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية...">
+        <button class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
+      </div>
+      <div class="mobile-filter-bar" id="otherFilterBar">
+        <div class="mfb-info">
+          <span class="mfb-tag" id="otherActiveTag">الكل</span>
+          <span class="mfb-count" id="otherResultCount">0</span>
+        </div>
+        <div class="mfb-actions">
+          <button type="button" class="mfb-reset sl" id="otherResetTagBtn" hidden aria-label="إزالة التصنيف" title="إزالة التصنيف"><span class="ms s16">close</span></button>
+          <button type="button" class="mfb-trigger sl" id="openCatsBtn" aria-haspopup="dialog" aria-controls="catModalRoot">
+            <span>التصنيفات</span>
+            <span class="ms s16" aria-hidden="true">keyboard_arrow_down</span>
+          </button>
         </div>
       </div>
-    </div>
-  </section>
-
-  <!-- TAB 3: أعمال أخرى -->
-  <section id="tab-other" hidden>
-    <div class="sbar" style="margin-top:0">
-      <span class="ms s18">search</span>
-      <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية...">
-      <button class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
-    </div>
-    <details class="tag-disclosure" id="otherTagDisclosure">
-      <summary class="tag-summary sl">
-        <span class="tag-summary-text" id="otherTagSummary">التصنيف: الكل (0)</span>
-        <span class="ms s18 tag-chevron" aria-hidden="true">expand_more</span>
-      </summary>
-      <div class="chips" id="otherTagChips"></div>
-    </details>
-    <div class="chips-bar" id="otherChipsBar">
-      <div class="chips" id="otherTagChips" role="group" aria-label="تصنيفات الأعمال"></div>
-      <button type="button" class="chips-toggle sl" id="toggleOtherChips" aria-expanded="false" aria-controls="otherTagChips" aria-label="عرض جميع التصنيفات" title="عرض جميع التصنيفات"><span class="ms s18">expand_more</span></button>
-    </div>
-    <div class="two-col-grid" id="otherGrid"></div>
-    <div style="text-align:center;margin-top:12px">
-      <button class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
-    </div>
-  </section>
+      <div class="two-col-grid" id="otherGrid"></div>
+      <div style="text-align:center;margin-top:12px">
+        <button class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
+      </div>
+    </section>
+  </div>
 </main>
 
 <!-- M3 DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
-  <div class="dialog" role="dialog" aria-modal="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
@@ -395,6 +449,22 @@ button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijr
       </div>
     </div>
     <div class="dlg-body" id="dlgBody"></div>
+  </div>
+</div>
+
+<!-- MOBILE CATEGORY PICKER DIALOG -->
+<div class="modal-root cat-modal-root" id="catModalRoot" hidden>
+  <div class="m-scrim" id="catModalScrim"></div>
+  <div class="dialog cat-dialog" role="dialog" aria-modal="true" aria-labelledby="catDlgTitle">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="catDlgTitle">التصنيفات</h3>
+      <div class="dlg-actions">
+        <button class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><span class="ms s20">close</span></button>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <div class="cat-list" id="mobileCatList" role="group" aria-label="اختر تصنيفاً"></div>
+    </div>
   </div>
 </div>
 
@@ -448,6 +518,7 @@ const state = {
   calSearch: "",
   otherSearch: "",
   otherTag: "الكل",
+  activeTab: "times",
   progress: {},
   stations: [],
   stationsDayKey: "",
@@ -1647,63 +1718,95 @@ $("#calTodayBtn").onclick = () => {
 
 function getOtherTags() {
   const counts = new Map();
+  let total = 0;
   state.data.forEach(it => {
-    if (it.temporal !== "بدون تاريخ أو وقت محدد" || !it.when_tag) return;
+    if (it.temporal !== "بدون تاريخ أو وقت محدد") return;
+    total++;
+    if (!it.when_tag) return;
     counts.set(it.when_tag, (counts.get(it.when_tag) || 0) + 1);
   });
-  return ["الكل", ...Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(e => e[0])];
+  return [
+    { tag: "الكل", count: total },
+    ...Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([tag, count]) => ({ tag, count }))
+  ];
 }
 
-function syncOtherChipsExpanded() {
-  const bar = $("#otherChipsBar");
-  const btn = $("#toggleOtherChips");
-  if (!bar || !btn) return;
-  bar.classList.toggle("expanded", state.otherChipsExpanded);
-  btn.setAttribute("aria-expanded", String(state.otherChipsExpanded));
-  const label = state.otherChipsExpanded ? "طي التصنيفات" : "عرض جميع التصنيفات";
-  btn.setAttribute("aria-label", label);
-  btn.title = label;
+function selectOtherTag(tag, fromMobileModal = false) {
+  debouncedRenderOtherDeeds.cancel();
+  state.otherTag = tag;
+  state.otherLimit = 40;
+  renderOtherCategories();
+  renderOtherDeeds();
+  if (fromMobileModal) closeCatModal(true);
 }
 
-$("#toggleOtherChips").onclick = () => {
-  state.otherChipsExpanded = !state.otherChipsExpanded;
-  syncOtherChipsExpanded();
-  if (!state.otherChipsExpanded) {
-    const activeChip = $("#otherTagChips .chip[aria-pressed='true']");
-    if (activeChip) activeChip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+function buildCategoryButton({ tag, count }, fromMobileModal) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "cat-item sl";
+  const active = state.otherTag === tag;
+  b.setAttribute("aria-pressed", String(active));
+  b.innerHTML = `
+    <span class="cat-item-label">
+      <span class="ms s16 cat-item-check" aria-hidden="true">check</span>
+      <span class="cat-item-text">${tag}</span>
+    </span>
+    <span class="cat-count">${count}</span>
+  `;
+  b.onclick = () => selectOtherTag(tag, fromMobileModal);
+  return b;
+}
+
+function renderOtherCategories() {
+  const tags = getOtherTags();
+  const desktopList = $("#desktopCatList");
+  if (desktopList) {
+    desktopList.innerHTML = "";
+    tags.forEach(entry => desktopList.appendChild(buildCategoryButton(entry, false)));
   }
+  const desktopTotal = $("#desktopCatsTotal");
+  if (desktopTotal) {
+    desktopTotal.textContent = `${tags.length} تصنيف`;
+  }
+  const mobileList = $("#mobileCatList");
+  if (mobileList) {
+    mobileList.innerHTML = "";
+    tags.forEach(entry => mobileList.appendChild(buildCategoryButton(entry, true)));
+  }
+  const activeTagEl = $("#otherActiveTag");
+  if (activeTagEl) activeTagEl.textContent = state.otherTag;
+  const resetBtn = $("#otherResetTagBtn");
+  if (resetBtn) resetBtn.hidden = state.otherTag === "الكل";
+}
+
+function openCatModal() {
+  renderOtherCategories();
+  const root = $("#catModalRoot");
+  root.hidden = false;
+  const activeBtn = $("#mobileCatList .cat-item[aria-pressed='true']") || $("#catDlgCloseBtn");
+  if (activeBtn) activeBtn.focus();
+}
+
+function closeCatModal(restoreFocus = true) {
+  const root = $("#catModalRoot");
+  if (root.hidden) return;
+  root.hidden = true;
+  if (restoreFocus) {
+    const trigger = $("#openCatsBtn");
+    if (trigger) trigger.focus();
+  }
+}
+
+$("#openCatsBtn").onclick = openCatModal;
+$("#catDlgCloseBtn").onclick = () => closeCatModal(true);
+$("#catModalScrim").onclick = () => closeCatModal(true);
+$("#otherResetTagBtn").onclick = () => {
+  selectOtherTag("الكل", false);
+  const trigger = $("#openCatsBtn");
+  if (trigger) trigger.focus();
 };
-
-function renderOtherTagChips() {
-  const box = $("#otherTagChips");
-  if (!box) return;
-  const prevScroll = box.scrollLeft;
-  box.innerHTML = "";
-  let activeBtn = null;
-  getOtherTags().forEach(tag => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip sl";
-    b.textContent = tag;
-    const isActive = state.otherTag === tag;
-    b.setAttribute("aria-pressed", String(isActive));
-    if (isActive) activeBtn = b;
-    b.onclick = () => {
-      debouncedRenderOtherDeeds.cancel();
-      state.otherTag = tag;
-      state.otherLimit = 40;
-      renderOtherTagChips();
-      renderOtherDeeds();
-      const disc = $("#otherTagDisclosure");
-      if (disc && window.matchMedia("(max-width: 599px)").matches) disc.open = false;
-    };
-    box.appendChild(b);
-  });
-  box.scrollTo({ left: prevScroll, behavior: "instant" });
-  if (!state.otherChipsExpanded && activeBtn && !$("#tab-other").hidden) {
-    activeBtn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-  }
-}
 
 function renderOtherDeeds() {
   const q = state.otherSearch.trim().toLowerCase();
@@ -1713,11 +1816,15 @@ function renderOtherDeeds() {
     if (q && !it._otherSearch.includes(q)) return false;
     return true;
   });
-  const summary = $("#otherTagSummary");
-  if (summary) summary.textContent = `التصنيف: ${state.otherTag} (${undated.length})`;
+  const countEl = $("#otherResultCount");
+  if (countEl) countEl.textContent = `${undated.length} عمل`;
   const grid = $("#otherGrid");
   grid.innerHTML = "";
-  undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
+  if (!undated.length) {
+    grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+  } else {
+    undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
+  }
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
 const debouncedRenderOtherDeeds = debounce(renderOtherDeeds, 150);
@@ -1731,7 +1838,6 @@ $("#otherSearchInput").oninput = e => {
   state.otherSearch = e.target.value;
   state.otherLimit = 40;
   $("#clearOtherSearch").hidden = !state.otherSearch;
-  renderOtherDeeds();
   debouncedRenderOtherDeeds();
 };
 $("#clearOtherSearch").onclick = () => {
@@ -2091,12 +2197,29 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !$("#modalRoot").hidden) closeModal();
 });
 
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (!$("#catModalRoot").hidden) {
+      closeCatModal(true);
+      return;
+    }
+    if (!$("#modalRoot").hidden) {
+      closeModal();
+    }
+  }
+});
 
 function switchTab(name) {
-  $$(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  state.activeTab = name;
+  $$(".tab-btn").forEach(b => {
+    const isActive = b.dataset.tab === name;
+    b.classList.toggle("active", isActive);
+    b.setAttribute("aria-selected", String(isActive));
+  });
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+  $("#desktopOtherCats").hidden = name !== "other";
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
@@ -2116,7 +2239,7 @@ async function init() {
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
-  renderOtherTagChips();
+  renderOtherCategories();
   renderOtherDeeds();
   requestGPS(false);
   setInterval(tickWorshipClock, 1000);
