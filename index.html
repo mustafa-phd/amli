@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&icon_names=accessibility_new,auto_awesome,calendar_month,check,check_circle,chevron_left,chevron_right,close,dark_mode,expand_more,history,keyboard_arrow_down,light_mode,menu_book,mosque,my_location,nights_stay,notifications,play_circle,schedule,search,task_alt,upcoming,water_drop,wb_sunny,wb_twilight&display=swap">
 <style>
 :root{color-scheme:light;
 --md-sys-color-primary:#1B6D3D;--md-sys-color-on-primary:#FFFFFF;--md-sys-color-primary-container:#A6F2BC;--md-sys-color-on-primary-container:#00210E;
@@ -89,8 +89,8 @@ input{font:inherit;color:inherit;margin:0}
 .wrap{max-width:480px;margin:0 auto;padding:12px 10px 64px}
 
 /* Big Primary Clock + Mini Clock Inside */
-.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;cursor:pointer;text-align:right}
-.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
+.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:right;border-radius:12px}
 .hc-label{font:500 11px/16px var(--f);opacity:.85;display:flex;align-items:center;gap:4px}
 .hc-name{font:700 17px/24px var(--f);margin-top:2px}
 .hc-cd{font:700 22px/28px var(--f);direction:ltr;white-space:nowrap}
@@ -792,16 +792,16 @@ const worshipRenderState = {
 
 function mountHeroClock(heroWrap) {
   heroWrap.innerHTML = `
-    <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
-      <div class="hc-top">
+    <div class="hero-clock">
+      <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
-          <div class="hc-label"><span class="ms s16"></span></div>
+          <div class="hc-label"><span class="ms s16" aria-hidden="true"></span></div>
           <div class="hc-name"></div>
         </div>
         <div class="hc-cd"></div>
-      </div>
+      </button>
       <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><span class="ms s16"></span></span>
+        <span class="mc-l"><span class="ms s16" aria-hidden="true"></span></span>
         <span class="mc-cd"></span>
       </button>
     </div>
@@ -823,19 +823,10 @@ function mountHeroClock(heroWrap) {
     entry.item.rawItem ? openItemModal(entry.item.rawItem) : openStationModal(entry.item);
   };
 
-  bigCard.onclick = e => {
-    if (e.target.closest("#miniClockBtn")) return;
+  bigCard.onclick = () => {
     openHeroItem(worshipRenderState.big);
   };
-  bigCard.onkeydown = e => {
-    if (e.target.closest("#miniClockBtn")) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      openHeroItem(worshipRenderState.big);
-    }
-  };
-  miniBtn.onclick = e => {
-    e.stopPropagation();
+  miniBtn.onclick = () => {
     openHeroItem(worshipRenderState.small);
   };
 
