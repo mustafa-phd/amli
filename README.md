@@ -11,7 +11,7 @@ The canonical dataset lives in `data/mafatih_full.json` and is served by the Clo
 
 Both endpoints set `Cache-Control` and strong `ETag` headers and support conditional `If-None-Match` (`304 Not Modified`) requests.
 
-> **Note on hosting:** This application relies on the Cloudflare Worker API (`/api/mafatih/*`). Standalone static hosting without the Cloudflare Worker is out of scope unless a separate static fallback is added. (Inline `#mafatih-data` embeds remain supported.)
+> **Note on hosting:** The app fetches `/api/mafatih/index` and `/api/mafatih/items/:id` from the Cloudflare Worker API first, and automatically falls back to the static slim index (`data/mafatih_index.json`) and detail chunks (`data/details/chunk_*.json`) when served from static hosting. Inline `#mafatih-data` embeds also remain supported.
 
 ## Development & Testing
 
