@@ -1,13 +1,12 @@
-const CACHE_NAME = 'mafatih-m3-v2';
-const ASSETS = [
+const CACHE_NAME = 'mafatih-m3-v6';
+const CORE_ASSETS = [
   './',
   './index.html',
-  './manifest.json',
-  './data/mafatih_full.json'
+  './manifest.json'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)));
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE_ASSETS)));
   self.skipWaiting();
 });
 
@@ -19,5 +18,24 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  const cachePromise = caches.open(CACHE_NAME);
+  const networkPromise = fetch(e.request).then(res => {
+    if (res && res.ok && res.status === 200) {
+      const copy = res.clone();
+      return cachePromise.then(c => c.put(e.request, copy)).catch(() => {}).then(() => res);
+    }
+    return res;
+  });
+
+  e.respondWith(
+    cachePromise.then(c =>
+      c.match(e.request).then(cached => cached || networkPromise)
+    )
+  );
+
+  e.waitUntil(networkPromise.catch(() => {}));
 });
