@@ -89,8 +89,8 @@ input{font:inherit;color:inherit;margin:0}
 .wrap{max-width:480px;margin:0 auto;padding:12px 10px 64px}
 
 /* Big Primary Clock + Mini Clock Inside */
-.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;cursor:pointer;text-align:right}
-.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
+.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:right;border-radius:12px}
 .hc-label{font:500 11px/16px var(--f);opacity:.85;display:flex;align-items:center;gap:4px}
 .hc-name{font:700 17px/24px var(--f);margin-top:2px}
 .hc-cd{font:700 22px/28px var(--f);direction:ltr;white-space:nowrap}
@@ -801,26 +801,24 @@ function renderWorshipTimes() {
 
   const heroWrap = $("#heroClockWrap");
   heroWrap.innerHTML = `
-    <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
-      <div class="hc-top">
+    <div class="hero-clock">
+      <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
-          <div class="hc-label"><span class="ms s16">${big.icon}</span>${big.label}</div>
+          <div class="hc-label"><span class="ms s16" aria-hidden="true">${big.icon}</span>${big.label}</div>
           <div class="hc-name">${big.item.name}</div>
         </div>
         <div class="hc-cd">${fmtCountdown(big.diff)}</div>
-      </div>
+      </button>
       <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><span class="ms s16">${small.icon}</span>${small.label}: ${small.item.name}</span>
+        <span class="mc-l"><span class="ms s16" aria-hidden="true">${small.icon}</span>${small.label}: ${small.item.name}</span>
         <span class="mc-cd">${fmtCountdown(small.diff)}</span>
       </button>
     </div>
   `;
-  $("#bigClockCard").onclick = e => {
-    if (e.target.closest("#miniClockBtn")) return;
+  $("#bigClockCard").onclick = () => {
     big.item.rawItem ? openItemModal(big.item.rawItem) : openStationModal(big.item);
   };
-  $("#miniClockBtn").onclick = e => {
-    e.stopPropagation();
+  $("#miniClockBtn").onclick = () => {
     small.item.rawItem ? openItemModal(small.item.rawItem) : openStationModal(small.item);
   };
 
