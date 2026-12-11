@@ -489,7 +489,7 @@ function requestGPS(manual = false) {
   navigator.geolocation.getCurrentPosition(pos => {
     state.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     localStorage.setItem("mafatih_coords", JSON.stringify(state.coords));
-    renderWorshipTimes();
+    WorshipScheduler.reconcile({ forceRebuild: true });
     if (manual) toast("تم تحديث الموقع");
   }, () => {
     if (manual) toast("تعذر تحديد الموقع");
@@ -497,9 +497,10 @@ function requestGPS(manual = false) {
 }
 $("#gpsBtn").onclick = () => requestGPS(true);
 
+const TIME_FMT = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
 function fmtTime(d) {
   if (!d || isNaN(d.getTime())) return "--:--";
-  return d.toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
+  return TIME_FMT.format(d);
 }
 function fmtCountdown(ms) {
   const pos = ms > 0 ? ms : ms + 86400000;
@@ -781,125 +782,517 @@ function buildWorshipStations(now = new Date()) {
   return [...base, ...mafatihTimed];
 }
 
-function renderWorshipTimes() {
-  const now = new Date();
-  const stations = buildWorshipStations(now);
+const WorshipScheduler = (() => {
+  const MAX_TIMEOUT_MS = 2147483647;
+  const SECTION_META = [
+    { mode: "active", title: "النشطة الآن", icon: "play_circle" },
+    { mode: "upcoming", title: "الأوقات القادمة", icon: "upcoming" },
+    { mode: "ended", title: "المنتهية اليوم", icon: "history" }
+  ];
 
-  const nextDeed = stations.filter(s => s.category === "deed" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "deed");
-  const nextPrayer = stations.filter(s => s.category === "prayer" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "prayer");
+  const getDayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
-  const deedDiff = nextDeed.time > now ? (nextDeed.time - now) : (nextDeed.time - now + 86400000);
-  const prayerDiff = nextPrayer.time > now ? (nextPrayer.time - now) : (nextPrayer.time - now + 86400000);
+  const scheduler = {
+    stations: [],
+    boundaries: [],
+    startTimeBuckets: [],
+    scheduleDayKey: null,
+    schedulePreFajr: null,
+    fajrMs: null,
+    nextBoundaryMs: Infinity,
+    lastReconcileMs: 0,
+    boundaryTimer: null,
+    countdownTimer: null,
+    cardPool: new Map(),
+    sections: null,
+    heroEls: null,
+    heroBigItem: null,
+    heroSmallItem: null,
+    heroBigTargetMs: 0,
+    heroSmallTargetMs: 0,
 
-  const pair = [
-    { label: "العمل القادم", item: nextDeed, diff: deedDiff, icon: "auto_awesome" },
-    { label: "الصلاة القادمة", item: nextPrayer, diff: prayerDiff, icon: "mosque" }
-  ].sort((a, b) => a.diff - b.diff);
+    isCountdownActive() {
+      const tab = $("#tab-times");
+      return !document.hidden && !!tab && !tab.hidden;
+    },
 
-  const big = pair[0];
-  const small = pair[1];
+    stopBoundaryTimer() {
+      if (this.boundaryTimer !== null) {
+        clearTimeout(this.boundaryTimer);
+        this.boundaryTimer = null;
+      }
+    },
 
-  const heroWrap = $("#heroClockWrap");
-  heroWrap.innerHTML = `
-    <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
-      <div class="hc-top">
-        <div>
-          <div class="hc-label"><span class="ms s16">${big.icon}</span>${big.label}</div>
-          <div class="hc-name">${big.item.name}</div>
-        </div>
-        <div class="hc-cd">${fmtCountdown(big.diff)}</div>
-      </div>
-      <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><span class="ms s16">${small.icon}</span>${small.label}: ${small.item.name}</span>
-        <span class="mc-cd">${fmtCountdown(small.diff)}</span>
-      </button>
-    </div>
-  `;
-  $("#bigClockCard").onclick = e => {
-    if (e.target.closest("#miniClockBtn")) return;
-    big.item.rawItem ? openItemModal(big.item.rawItem) : openStationModal(big.item);
-  };
-  $("#miniClockBtn").onclick = e => {
-    e.stopPropagation();
-    small.item.rawItem ? openItemModal(small.item.rawItem) : openStationModal(small.item);
-  };
+    stopCountdownTimer() {
+      if (this.countdownTimer !== null) {
+        clearTimeout(this.countdownTimer);
+        this.countdownTimer = null;
+      }
+    },
 
-  const activeNow = [], upcoming = [], endedFixed = [];
-  stations.forEach(st => {
-    if (now >= st.time && now <= st.endTime) activeNow.push(st);
-    else if (now < st.time) upcoming.push(st);
-    else endedFixed.push(st);
-  });
+    needsScheduleRebuild(now) {
+      if (!this.stations.length) return true;
+      if (getDayKey(now) !== this.scheduleDayKey) return true;
+      const isPreFajr = now.getTime() < this.fajrMs;
+      if (isPreFajr !== this.schedulePreFajr) return true;
+      return false;
+    },
 
-  activeNow.sort((a, b) => a.time - b.time);
-  upcoming.sort((a, b) => a.time - b.time);
-  endedFixed.sort((a, b) => a.time - b.time);
+    needsReconcile(nowMs) {
+      if (!this.stations.length) return true;
+      if (nowMs >= this.nextBoundaryMs) return true;
+      if (nowMs < this.lastReconcileMs) return true;
+      if (getDayKey(new Date(nowMs)) !== this.scheduleDayKey) return true;
+      if ((nowMs < this.fajrMs) !== this.schedulePreFajr) return true;
+      return false;
+    },
 
-  const container = $("#worshipSections");
-  container.innerHTML = "";
+    rebuildSchedule(now) {
+      const dayKey = getDayKey(now);
+      if (this.scheduleDayKey && this.scheduleDayKey !== dayKey) {
+        const keepPrefix = now.toDateString() + "-";
+        for (const k of Object.keys(state.firedToday)) {
+          if (!k.startsWith(keepPrefix)) delete state.firedToday[k];
+        }
+      }
 
-  function appendGroup(title, icon, items, mode) {
-    if (!items.length) return;
-    const h = document.createElement("div");
-    h.className = "sec-title";
-    h.innerHTML = `<span class="ms s18">${icon}</span>${title}`;
-    container.appendChild(h);
+      const { pt } = getBaseTimes(now);
+      const fajrMs = pt.fajr.getTime();
+      const midnightMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0).getTime();
+      const stations = buildWorshipStations(now);
 
-    const grid = document.createElement("div");
-    grid.className = "two-col-grid";
-    items.forEach(st => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "");
-      card.innerHTML = `
-        <div class="w-card-top">
-          <div style="min-width:0">
-            <div class="w-name">${st.name}</div>
-            <div class="w-kind">${st.kind}</div>
+      const boundarySet = new Set();
+      if (Number.isFinite(fajrMs)) boundarySet.add(fajrMs);
+      if (Number.isFinite(midnightMs)) boundarySet.add(midnightMs);
+
+      const byStart = new Map();
+      for (let i = 0; i < stations.length; i++) {
+        const st = stations[i];
+        const tMs = st.time.getTime();
+        const eMs = st.endTime.getTime();
+        st._timeMs = tMs;
+        st._endTimeMs = eMs;
+        st._timeStr = fmtTime(st.time);
+
+        if (Number.isFinite(tMs)) {
+          boundarySet.add(tMs);
+          let bucket = byStart.get(tMs);
+          if (!bucket) {
+            bucket = [];
+            byStart.set(tMs, bucket);
+          }
+          bucket.push(st);
+        }
+        if (Number.isFinite(eMs)) {
+          // Active window is inclusive of endTime (now <= st.endTime), so transition occurs at endTime + 1ms.
+          boundarySet.add(eMs + 1);
+        }
+      }
+
+      this.stations = stations;
+      this.boundaries = Array.from(boundarySet).sort((a, b) => a - b);
+      this.startTimeBuckets = Array.from(byStart.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([ms, list]) => ({ ms, stations: list }));
+      this.scheduleDayKey = dayKey;
+      this.fajrMs = fajrMs;
+      this.schedulePreFajr = now.getTime() < fajrMs;
+    },
+
+    ensureHeroDom() {
+      if (this.heroEls && this.heroEls.card.isConnected) return this.heroEls;
+      const heroWrap = $("#heroClockWrap");
+      heroWrap.innerHTML = `
+        <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
+          <div class="hc-top">
+            <div>
+              <div class="hc-label"><span class="ms s16" id="hcIcon"></span><span id="hcLabelText"></span></div>
+              <div class="hc-name" id="hcName"></div>
+            </div>
+            <div class="hc-cd"></div>
           </div>
-          <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
+          <button type="button" class="mini-clock sl" id="miniClockBtn">
+            <span class="mc-l"><span class="ms s16" id="mcIcon"></span><span id="mcLabelText"></span></span>
+            <span class="mc-cd"></span>
+          </button>
         </div>
       `;
-      card.onclick = () => st.rawItem ? openItemModal(st.rawItem) : openStationModal(st);
-      grid.appendChild(card);
-    });
-    container.appendChild(grid);
-  }
+      const card = $("#bigClockCard");
+      const miniBtn = $("#miniClockBtn");
+      card.onclick = e => {
+        if (e.target.closest("#miniClockBtn")) return;
+        const item = this.heroBigItem;
+        if (item) item.rawItem ? openItemModal(item.rawItem) : openStationModal(item);
+      };
+      miniBtn.onclick = e => {
+        e.stopPropagation();
+        const item = this.heroSmallItem;
+        if (item) item.rawItem ? openItemModal(item.rawItem) : openStationModal(item);
+      };
+      this.heroEls = {
+        card,
+        hcIcon: $("#hcIcon"),
+        hcLabelText: $("#hcLabelText"),
+        hcName: $("#hcName"),
+        hcCd: $(".hc-cd", card),
+        mcIcon: $("#mcIcon"),
+        mcLabelText: $("#mcLabelText"),
+        mcCd: $(".mc-cd", miniBtn)
+      };
+      return this.heroEls;
+    },
 
-  appendGroup("النشطة الآن", "play_circle", activeNow, "active");
-  appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
-  appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
+    syncHero(nowMs) {
+      let nextDeed = null;
+      let firstDeed = null;
+      let nextPrayer = null;
+      let firstPrayer = null;
 
-  const keyPrefix = now.toDateString();
-  stations.forEach(st => {
-    const diff = Math.abs(now - st.time);
-    const fk = `${keyPrefix}-${st.id}`;
-    if (diff < 2000 && !state.firedToday[fk]) {
-      state.firedToday[fk] = true;
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification(`مفاتيح الجنان — ${st.name}`, { body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})` });
+      for (let i = 0; i < this.stations.length; i++) {
+        const s = this.stations[i];
+        if (s.category === "deed") {
+          if (!firstDeed) firstDeed = s;
+          if (s._timeMs > nowMs && (!nextDeed || s._timeMs < nextDeed._timeMs)) nextDeed = s;
+        } else if (s.category === "prayer") {
+          if (!firstPrayer) firstPrayer = s;
+          if (s._timeMs > nowMs && (!nextPrayer || s._timeMs < nextPrayer._timeMs)) nextPrayer = s;
+        }
+      }
+      nextDeed = nextDeed || firstDeed;
+      nextPrayer = nextPrayer || firstPrayer;
+      if (!nextDeed || !nextPrayer) return;
+
+      const deedTargetMs = nextDeed._timeMs > nowMs ? nextDeed._timeMs : nextDeed._timeMs + 86400000;
+      const prayerTargetMs = nextPrayer._timeMs > nowMs ? nextPrayer._timeMs : nextPrayer._timeMs + 86400000;
+
+      const pair = [
+        { label: "العمل القادم", item: nextDeed, targetMs: deedTargetMs, diff: deedTargetMs - nowMs, icon: "auto_awesome" },
+        { label: "الصلاة القادمة", item: nextPrayer, targetMs: prayerTargetMs, diff: prayerTargetMs - nowMs, icon: "mosque" }
+      ].sort((a, b) => a.diff - b.diff);
+
+      const big = pair[0];
+      const small = pair[1];
+      this.heroBigItem = big.item;
+      this.heroSmallItem = small.item;
+      this.heroBigTargetMs = big.targetMs;
+      this.heroSmallTargetMs = small.targetMs;
+
+      const els = this.ensureHeroDom();
+      if (els.hcIcon.textContent !== big.icon) els.hcIcon.textContent = big.icon;
+      if (els.hcLabelText.textContent !== big.label) els.hcLabelText.textContent = big.label;
+      if (els.hcName.textContent !== big.item.name) els.hcName.textContent = big.item.name;
+
+      const mcLabel = `${small.label}: ${small.item.name}`;
+      if (els.mcIcon.textContent !== small.icon) els.mcIcon.textContent = small.icon;
+      if (els.mcLabelText.textContent !== mcLabel) els.mcLabelText.textContent = mcLabel;
+
+      this.updateCountdownText(nowMs);
+    },
+
+    updateCountdownText(nowMs) {
+      if (!this.heroEls) return;
+      const bigText = fmtCountdown(this.heroBigTargetMs - nowMs);
+      const smallText = fmtCountdown(this.heroSmallTargetMs - nowMs);
+      if (this.heroEls.hcCd.textContent !== bigText) this.heroEls.hcCd.textContent = bigText;
+      if (this.heroEls.mcCd.textContent !== smallText) this.heroEls.mcCd.textContent = smallText;
+    },
+
+    ensureSectionContainers() {
+      if (this.sections) return this.sections;
+      const sections = {};
+      for (const meta of SECTION_META) {
+        const titleEl = document.createElement("div");
+        titleEl.className = "sec-title";
+        titleEl.innerHTML = `<span class="ms s18">${meta.icon}</span>${meta.title}`;
+        const gridEl = document.createElement("div");
+        gridEl.className = "two-col-grid";
+        sections[meta.mode] = { titleEl, gridEl };
+      }
+      this.sections = sections;
+      return sections;
+    },
+
+    createCardEntry(st) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "w-card sl";
+      card.dataset.stationId = st.id;
+
+      const top = document.createElement("div");
+      top.className = "w-card-top";
+
+      const left = document.createElement("div");
+      left.style.minWidth = "0";
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "w-name";
+      nameEl.textContent = st.name;
+
+      const kindEl = document.createElement("div");
+      kindEl.className = "w-kind";
+      kindEl.textContent = st.kind;
+
+      left.appendChild(nameEl);
+      left.appendChild(kindEl);
+
+      const badge = document.createElement("span");
+      badge.className = "w-time-badge";
+      const icon = document.createElement("span");
+      icon.className = "ms s16";
+      icon.textContent = "schedule";
+      const timeText = document.createTextNode(st._timeStr);
+      badge.appendChild(icon);
+      badge.appendChild(timeText);
+
+      top.appendChild(left);
+      top.appendChild(badge);
+      card.appendChild(top);
+
+      const entry = {
+        el: card,
+        nameEl,
+        kindEl,
+        timeText,
+        station: st,
+        mode: null,
+        name: st.name,
+        kind: st.kind,
+        timeStr: st._timeStr
+      };
+      card.onclick = () => {
+        const cur = entry.station;
+        cur.rawItem ? openItemModal(cur.rawItem) : openStationModal(cur);
+      };
+      return entry;
+    },
+
+    syncSections(nowMs) {
+      const buckets = { active: [], upcoming: [], ended: [] };
+      const seenIds = new Set();
+
+      for (let i = 0; i < this.stations.length; i++) {
+        const st = this.stations[i];
+        seenIds.add(st.id);
+        if (nowMs >= st._timeMs && nowMs <= st._endTimeMs) buckets.active.push(st);
+        else if (nowMs < st._timeMs) buckets.upcoming.push(st);
+        else buckets.ended.push(st);
+      }
+
+      buckets.active.sort((a, b) => a._timeMs - b._timeMs);
+      buckets.upcoming.sort((a, b) => a._timeMs - b._timeMs);
+      buckets.ended.sort((a, b) => a._timeMs - b._timeMs);
+
+      for (const [id, entry] of this.cardPool) {
+        if (!seenIds.has(id)) {
+          entry.el.remove();
+          this.cardPool.delete(id);
+        }
+      }
+
+      const sections = this.ensureSectionContainers();
+
+      // Prepare entries and perform cross-grid moves first so unaffected siblings are not shifted.
+      for (const meta of SECTION_META) {
+        const mode = meta.mode;
+        const items = buckets[mode];
+        const grid = sections[mode].gridEl;
+
+        for (let i = 0; i < items.length; i++) {
+          const st = items[i];
+          let entry = this.cardPool.get(st.id);
+          if (!entry) {
+            entry = this.createCardEntry(st);
+            this.cardPool.set(st.id, entry);
+          } else {
+            entry.station = st;
+            if (entry.name !== st.name) {
+              entry.nameEl.textContent = st.name;
+              entry.name = st.name;
+            }
+            if (entry.kind !== st.kind) {
+              entry.kindEl.textContent = st.kind;
+              entry.kind = st.kind;
+            }
+            if (entry.timeStr !== st._timeStr) {
+              entry.timeText.nodeValue = st._timeStr;
+              entry.timeStr = st._timeStr;
+            }
+          }
+
+          if (entry.mode !== mode) {
+            entry.el.classList.toggle("active-now", mode === "active");
+            entry.el.classList.toggle("ended-fixed", mode === "ended");
+            entry.mode = mode;
+          }
+
+          if (entry.el.parentElement !== grid) {
+            grid.insertBefore(entry.el, grid.children[i] || null);
+          }
+        }
+      }
+
+      // Ensure exact sorted order within each grid (no-op for already-ordered cards).
+      for (const meta of SECTION_META) {
+        const mode = meta.mode;
+        const items = buckets[mode];
+        const grid = sections[mode].gridEl;
+
+        for (let i = 0; i < items.length; i++) {
+          const entry = this.cardPool.get(items[i].id);
+          const current = grid.children[i];
+          if (current !== entry.el) {
+            grid.insertBefore(entry.el, current || null);
+          }
+        }
+      }
+
+      // Attach or detach section headers & grids in exact order without recreating them.
+      const container = $("#worshipSections");
+      let cursor = container.firstChild;
+      for (const meta of SECTION_META) {
+        const sec = sections[meta.mode];
+        if (buckets[meta.mode].length > 0) {
+          if (sec.titleEl !== cursor) container.insertBefore(sec.titleEl, cursor);
+          else cursor = cursor.nextSibling;
+          if (sec.gridEl !== cursor) container.insertBefore(sec.gridEl, cursor);
+          else cursor = cursor.nextSibling;
+        } else {
+          if (sec.titleEl.parentElement === container) {
+            if (sec.titleEl === cursor) cursor = cursor.nextSibling;
+            sec.titleEl.remove();
+          }
+          if (sec.gridEl.parentElement === container) {
+            if (sec.gridEl === cursor) cursor = cursor.nextSibling;
+            sec.gridEl.remove();
+          }
+        }
+      }
+    },
+
+    fireDueNotifications(now) {
+      const nowMs = now.getTime();
+      const buckets = this.startTimeBuckets;
+      if (!buckets.length) return;
+
+      // Binary search for first bucket with ms > nowMs - 2000
+      let lo = 0, hi = buckets.length;
+      const minMs = nowMs - 2000;
+      const maxMs = nowMs + 2000;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (buckets[mid].ms <= minMs) lo = mid + 1;
+        else hi = mid;
+      }
+
+      const keyPrefix = now.toDateString();
+      for (let i = lo; i < buckets.length && buckets[i].ms < maxMs; i++) {
+        const list = buckets[i].stations;
+        for (let j = 0; j < list.length; j++) {
+          const st = list[j];
+          const fk = `${keyPrefix}-${st.id}`;
+          if (!state.firedToday[fk]) {
+            state.firedToday[fk] = true;
+            if ("Notification" in window && Notification.permission === "granted") {
+              new Notification(`مفاتيح الجنان — ${st.name}`, { body: `حان الآن وقت ${st.name} (${st._timeStr})` });
+            }
+          }
+        }
+      }
+    },
+
+    findNextBoundaryMs(nowMs) {
+      const arr = this.boundaries;
+      let lo = 0, hi = arr.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (arr[mid] <= nowMs) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo < arr.length ? arr[lo] : Infinity;
+    },
+
+    armBoundaryTimer(nowMs) {
+      this.stopBoundaryTimer();
+      this.nextBoundaryMs = this.findNextBoundaryMs(nowMs);
+      if (!Number.isFinite(this.nextBoundaryMs)) return;
+      const delay = Math.min(MAX_TIMEOUT_MS, Math.max(0, this.nextBoundaryMs - nowMs));
+      this.boundaryTimer = setTimeout(() => {
+        this.boundaryTimer = null;
+        this.reconcile();
+      }, delay);
+    },
+
+    armCountdownTimer(nowMs) {
+      this.stopCountdownTimer();
+      if (!this.isCountdownActive()) return;
+      const delay = 1000 - (nowMs % 1000) || 1000;
+      this.countdownTimer = setTimeout(() => {
+        this.countdownTimer = null;
+        this.tickCountdown();
+      }, delay);
+    },
+
+    tickCountdown() {
+      if (!this.isCountdownActive()) {
+        this.stopCountdownTimer();
+        return;
+      }
+      const nowMs = Date.now();
+      if (this.needsReconcile(nowMs)) {
+        this.reconcile({ now: new Date(nowMs) });
+        return;
+      }
+      this.updateCountdownText(nowMs);
+      this.armCountdownTimer(nowMs);
+    },
+
+    reconcile(opts = {}) {
+      const now = opts.now instanceof Date ? opts.now : new Date();
+      const nowMs = now.getTime();
+      const forceRebuild = Boolean(opts.forceRebuild);
+
+      if (forceRebuild || this.needsScheduleRebuild(now)) {
+        this.rebuildSchedule(now);
+      }
+
+      this.lastReconcileMs = nowMs;
+      this.syncHero(nowMs);
+      this.syncSections(nowMs);
+      this.fireDueNotifications(now);
+      this.armBoundaryTimer(nowMs);
+
+      if (this.isCountdownActive()) {
+        this.armCountdownTimer(nowMs);
+      } else {
+        this.stopCountdownTimer();
       }
     }
-  });
+  };
+
+  return scheduler;
+})();
+
+function renderWorshipTimes() {
+  WorshipScheduler.reconcile({ forceRebuild: true });
 }
 
 $("#toggleShuruq").checked = state.showShuruq;
 $("#toggleShuruq").onchange = e => {
   state.showShuruq = e.target.checked;
   localStorage.setItem("mafatih_shuruq", state.showShuruq ? "1" : "0");
-  renderWorshipTimes();
+  WorshipScheduler.reconcile({ forceRebuild: true });
 };
 $("#toggleAsrFadila").checked = state.showAsrFadila;
 $("#toggleAsrFadila").onchange = e => {
   state.showAsrFadila = e.target.checked;
   localStorage.setItem("mafatih_asr_fadila", state.showAsrFadila ? "1" : "0");
-  renderWorshipTimes();
+  WorshipScheduler.reconcile({ forceRebuild: true });
 };
 $("#toggleIshaOpt").checked = state.showIshaOpt;
 $("#toggleIshaOpt").onchange = e => {
   state.showIshaOpt = e.target.checked;
   localStorage.setItem("mafatih_isha_opt", state.showIshaOpt ? "1" : "0");
-  renderWorshipTimes();
+  WorshipScheduler.reconcile({ forceRebuild: true });
 };
 
 function normAr(s) {
@@ -1222,8 +1615,12 @@ function switchTab(name) {
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+  WorshipScheduler.reconcile();
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+
+document.addEventListener("visibilitychange", () => WorshipScheduler.reconcile());
+window.addEventListener("pageshow", () => WorshipScheduler.reconcile());
 
 async function init() {
   loadHijriDate();
@@ -1234,13 +1631,12 @@ async function init() {
     const res = await fetch("./data/mafatih_full.json");
     state.data = await res.json();
   }
-  renderWorshipTimes();
+  WorshipScheduler.reconcile({ forceRebuild: true });
   renderCalendar();
   renderDayOccasions();
   renderOtherTagChips();
   renderOtherDeeds();
   requestGPS(false);
-  setInterval(renderWorshipTimes, 1000);
 }
 init();
 </script>
