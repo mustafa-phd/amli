@@ -175,6 +175,8 @@ input{font:inherit;color:inherit;margin:0}
 .acc-panel ol{margin:4px 0 0;padding-right:18px;list-style:decimal;display:flex;flex-direction:column;gap:5px}
 
 .arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);padding:16px;font:500 15px/2.15 var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
+.dlg-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px 14px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:center;color:var(--c-on-surface-variant)}
+.dlg-state-text{font:500 12px/20px var(--f)}
 
 .snack{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;background:var(--c-inverse-surface);color:var(--c-inverse-on-surface);box-shadow:var(--e3);font:500 12px/18px var(--f)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
@@ -1176,7 +1178,21 @@ function buildAccordionHtml(steps) {
   `).join("") + `</div>`;
 }
 
+const itemDetailCache = new Map();
+let modalRequestToken = 0;
+let modalAbortController = null;
+
+function cancelModalRequest() {
+  modalRequestToken += 1;
+  if (modalAbortController) {
+    modalAbortController.abort();
+    modalAbortController = null;
+  }
+  return modalRequestToken;
+}
+
 function openStationModal(st) {
+  cancelModalRequest();
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   $("#dlgBody").innerHTML = `
@@ -1186,33 +1202,89 @@ function openStationModal(st) {
   $("#modalRoot").hidden = false;
 }
 
-function openItemModal(it) {
-  $("#dlgTitle").textContent = it.title;
-  const g = it.guide || {};
+function renderItemModalBody(it, detail, desc) {
+  const merged = detail ? { ...it, ...detail } : it;
+  const g = merged.guide || {};
   const steps = [];
-  if (it.fadila) {
-    steps.push({ title: "فضيلة هذه الصلاة", text: it.fadila });
+  if (merged.fadila) {
+    steps.push({ title: "فضيلة هذه الصلاة", text: merged.fadila });
   }
   steps.push(
     { title: "النهوض والاستعداد", text: g.waking || "الاستعداد والتهيؤ بسكينة وطمأنينة." },
-    { title: "النية واستقبال القبلة", text: g.niyyah || `استحضار نية «${it.title}» قربةً إلى الله تعالى.` },
+    { title: "النية واستقبال القبلة", text: g.niyyah || `استحضار نية «${merged.title}» قربةً إلى الله تعالى.` },
     { title: "كيفية الأداء", text: g.performance || "تُقرأ الفقرات بتدبر وخشوع." },
     { title: "التعقيب والختام", text: g.closing || "الصلاة على محمد وآل محمد والدعاء بالقبول." }
   );
-  if (it.after_ziyarah) {
-    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: it.after_ziyarah });
+  if (merged.after_ziyarah) {
+    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: merged.after_ziyarah });
   }
-  const desc = (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
 
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     ${buildAccordionHtml(steps)}
-    ${it.arabic_text ? `<div class="arabic-box">${it.arabic_text}</div>` : ""}
+    ${merged.arabic_text ? `<div class="arabic-box">${merged.arabic_text}</div>` : ""}
   `;
-  $("#modalRoot").hidden = false;
 }
 
-function closeModal() { $("#modalRoot").hidden = true; }
+async function openItemModal(it) {
+  const token = cancelModalRequest();
+  $("#dlgTitle").textContent = it.title;
+  const desc = (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
+  $("#modalRoot").hidden = false;
+
+  if ("guide" in it || "arabic_text" in it) {
+    renderItemModalBody(it, null, desc);
+    return;
+  }
+
+  const cached = itemDetailCache.get(it.id);
+  if (cached) {
+    renderItemModalBody(it, cached, desc);
+    return;
+  }
+
+  $("#dlgBody").innerHTML = `
+    <p class="dlg-desc">${desc}</p>
+    <div class="dlg-state" role="status" aria-live="polite">
+      <span class="ms s20">hourglass_top</span>
+      <p class="dlg-state-text">جارٍ تحميل تفاصيل العمل...</p>
+    </div>
+  `;
+
+  const controller = new AbortController();
+  modalAbortController = controller;
+
+  try {
+    const res = await fetch(`/api/mafatih/items/${it.id}`, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const detail = await res.json();
+    itemDetailCache.set(it.id, detail);
+    if (token !== modalRequestToken || $("#modalRoot").hidden) return;
+    renderItemModalBody(it, detail, desc);
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    if (token !== modalRequestToken || $("#modalRoot").hidden) return;
+    $("#dlgBody").innerHTML = `
+      <p class="dlg-desc">${desc}</p>
+      <div class="dlg-state" role="alert">
+        <span class="ms s20">cloud_off</span>
+        <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
+        <button type="button" class="btn tonal sl" id="dlgRetryBtn"><span class="ms s18">refresh</span>إعادة المحاولة</button>
+      </div>
+    `;
+    const retryBtn = $("#dlgRetryBtn");
+    if (retryBtn) retryBtn.onclick = () => openItemModal(it);
+  } finally {
+    if (modalAbortController === controller) {
+      modalAbortController = null;
+    }
+  }
+}
+
+function closeModal() {
+  cancelModalRequest();
+  $("#modalRoot").hidden = true;
+}
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
@@ -1231,8 +1303,10 @@ async function init() {
   if (emb && emb.textContent.trim().length > 10) {
     state.data = JSON.parse(emb.textContent);
   } else {
-    const res = await fetch("./data/mafatih_full.json");
+    const res = await fetch("/api/mafatih/index");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.data = await res.json();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   renderWorshipTimes();
   renderCalendar();
