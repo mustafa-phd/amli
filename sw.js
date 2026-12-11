@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v4';
+const CACHE_NAME = 'mafatih-m3-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -26,14 +26,16 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const isRuntimeBundle = url.origin === self.location.origin &&
-    RUNTIME_BUNDLES.some(p => url.pathname.endsWith(p));
+  const isRuntimeCacheable = url.origin === self.location.origin && (
+    RUNTIME_BUNDLES.some(p => url.pathname.endsWith(p)) ||
+    url.pathname.includes('/data/details/')
+  );
 
   e.respondWith(
     caches.match(req).then(cached => {
       if (cached) return cached;
       return fetch(req).then(res => {
-        if (isRuntimeBundle && res && res.ok) {
+        if (isRuntimeCacheable && res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then(c => c.put(req, copy));
         }
