@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v5';
+const CACHE_NAME = 'mafatih-m3-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -17,31 +17,25 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 
-function isCacheableDataPath(pathname) {
-  return (
-    pathname === '/api/mafatih/index' ||
-    pathname.startsWith('/api/mafatih/items/') ||
-    pathname.endsWith('/data/mafatih_index.json') ||
-    /\/data\/details\/chunk_\d+\.json$/.test(pathname)
-  );
-}
-
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  const isCacheableData =
-    url.origin === self.location.origin && isCacheableDataPath(url.pathname);
+  if (url.origin !== self.location.origin) return;
+
+  const cachePromise = caches.open(CACHE_NAME);
+  const networkPromise = fetch(e.request).then(res => {
+    if (res && res.ok && res.status === 200) {
+      const copy = res.clone();
+      return cachePromise.then(c => c.put(e.request, copy)).catch(() => {}).then(() => res);
+    }
+    return res;
+  });
 
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      if (cached) return cached;
-      return fetch(e.request).then(res => {
-        if (isCacheableData && res.ok && res.status === 200) {
-          const copy = res.clone();
-          e.waitUntil(caches.open(CACHE_NAME).then(c => c.put(e.request, copy)));
-        }
-        return res;
-      });
-    })
+    cachePromise.then(c =>
+      c.match(e.request).then(cached => cached || networkPromise)
+    )
   );
+
+  e.waitUntil(networkPromise.catch(() => {}));
 });
