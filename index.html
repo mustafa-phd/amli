@@ -126,11 +126,16 @@ input{font:inherit;color:inherit;margin:0}
 .w-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:11px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right;min-width:0}
 .w-card.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary);opacity:1}
 .w-card.ended-fixed{opacity:.52;background:var(--c-sc-lowest)}
+.w-card.is-completed:not(.active-now),.lib-card.is-completed{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-low));border-color:color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant))}
+.w-card.ended-fixed.is-completed,.lib-card.half-focus.is-completed{opacity:.88}
 .w-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.w-card-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
 .w-name{font:700 12px/18px var(--f);color:inherit}
 .w-kind{font:400 10px/15px var(--f);opacity:.8;margin-top:2px}
 .w-time-badge{display:inline-flex;align-items:center;gap:3px;font:600 11px/16px var(--f);direction:ltr;color:var(--c-primary);white-space:nowrap;flex:none}
 .w-card.active-now .w-time-badge{color:var(--c-on-primary-container)}
+.done-badge{display:inline-flex;align-items:center;justify-content:center;color:var(--c-primary);flex:none;pointer-events:none}
+.w-card.active-now .done-badge{color:var(--c-on-primary-container)}
 
 /* Uniform Hijri Calendar */
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
@@ -152,7 +157,8 @@ input{font:inherit;color:inherit;margin:0}
 .sbar input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:400 13px/18px var(--f)}
 .lib-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:11px 12px}
 .lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface)}
-.lib-meta{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
+.lib-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}
+.lib-meta{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);min-width:0}
 
 /* M3 Dialog + Accordion */
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
@@ -162,6 +168,8 @@ input{font:inherit;color:inherit;margin:0}
 .dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0}
 .dlg-actions{display:flex;align-items:center;gap:2px}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.dlg-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--c-sc);border-top:1px solid var(--c-outline-variant)}
+.dlg-complete-btn{width:100%;height:40px;border-radius:20px;font:600 13px/18px var(--f)}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
 
 .acc-list{display:flex;flex-direction:column;gap:8px}
@@ -290,6 +298,12 @@ input{font:inherit;color:inherit;margin:0}
       </div>
     </div>
     <div class="dlg-body" id="dlgBody"></div>
+    <div class="dlg-foot">
+      <button type="button" class="btn sl dlg-complete-btn" id="dlgCompleteBtn" aria-pressed="false">
+        <span class="ms s18" id="dlgCompleteIcon" aria-hidden="true">check_circle</span>
+        <span id="dlgCompleteLabel">تم الأداء</span>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -329,6 +343,75 @@ const WUDU_STEPS = [
   "مسح القدم اليسرى: مسح ظاهر القدم اليسرى من أطراف الأصابع إلى الكعبين ببلل اليد."
 ];
 
+const COMPLETIONS_KEY = "mafatih_completions_v1";
+const MAX_COMPLETION_DAYS = 30;
+
+function hijriDateKey(h = state.hijri) {
+  if (!h || !h.year || !h.month || !h.day) return "";
+  return `${String(h.year).padStart(4, "0")}-${String(h.month).padStart(2, "0")}-${String(h.day).padStart(2, "0")}`;
+}
+
+function pruneCompletions(store) {
+  if (!store || typeof store !== "object") return {};
+  const cleaned = {};
+  Object.keys(store).forEach(k => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    const dayMap = store[k];
+    if (!dayMap || typeof dayMap !== "object") return;
+    const entries = Object.keys(dayMap).filter(id => Boolean(dayMap[id]));
+    if (!entries.length) return;
+    cleaned[k] = {};
+    entries.forEach(id => { cleaned[k][id] = true; });
+  });
+  const keys = Object.keys(cleaned).sort();
+  if (keys.length > MAX_COMPLETION_DAYS) {
+    keys.slice(0, keys.length - MAX_COMPLETION_DAYS).forEach(oldKey => {
+      delete cleaned[oldKey];
+    });
+  }
+  return cleaned;
+}
+
+function loadCompletions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPLETIONS_KEY) || "{}");
+    const pruned = pruneCompletions(raw);
+    if (Object.keys(raw || {}).length !== Object.keys(pruned).length) {
+      localStorage.setItem(COMPLETIONS_KEY, JSON.stringify(pruned));
+    }
+    return pruned;
+  } catch {
+    return {};
+  }
+}
+
+function saveCompletions() {
+  state.completions = pruneCompletions(state.completions);
+  try {
+    localStorage.setItem(COMPLETIONS_KEY, JSON.stringify(state.completions));
+  } catch {}
+}
+
+function isCompleted(itemId, dateKey = hijriDateKey()) {
+  return Boolean(dateKey && state.completions[dateKey] && state.completions[dateKey][itemId]);
+}
+
+function toggleCompletion(itemId, dateKey = hijriDateKey()) {
+  if (!itemId || !dateKey) return false;
+  if (!state.completions[dateKey]) state.completions[dateKey] = {};
+  const next = !state.completions[dateKey][itemId];
+  if (next) {
+    state.completions[dateKey][itemId] = true;
+  } else {
+    delete state.completions[dateKey][itemId];
+    if (!Object.keys(state.completions[dateKey]).length) {
+      delete state.completions[dateKey];
+    }
+  }
+  saveCompletions();
+  return next;
+}
+
 const state = {
   data: [],
   coords: JSON.parse(localStorage.getItem("mafatih_coords") || "null") || { lat: 31.8356, lng: 47.1449 },
@@ -338,6 +421,7 @@ const state = {
   showShuruq: localStorage.getItem("mafatih_shuruq") === "1",
   showAsrFadila: localStorage.getItem("mafatih_asr_fadila") === "1",
   showIshaOpt: localStorage.getItem("mafatih_isha_opt") === "1",
+  completions: loadCompletions(),
   firedToday: {},
   otherLimit: 40,
   calSearch: "",
@@ -477,8 +561,10 @@ function saveManualHijri() {
   state.selectedDay = { ...state.hijri };
   localStorage.setItem("mafatih_hijri_override", JSON.stringify(state.hijri));
   syncHijriInputs();
+  renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
+  renderOtherDeeds();
   toast("تم حفظ التاريخ الهجري");
 }
 $("#hDayIn").onchange = saveManualHijri;
@@ -836,6 +922,8 @@ function renderWorshipTimes() {
   const container = $("#worshipSections");
   container.innerHTML = "";
 
+  const todayKey = hijriDateKey(state.hijri);
+
   function appendGroup(title, icon, items, mode) {
     if (!items.length) return;
     const h = document.createElement("div");
@@ -846,19 +934,23 @@ function renderWorshipTimes() {
     const grid = document.createElement("div");
     grid.className = "two-col-grid";
     items.forEach(st => {
+      const done = isCompleted(st.id, todayKey);
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "");
+      card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (done ? " is-completed" : "");
       card.innerHTML = `
         <div class="w-card-top">
           <div style="min-width:0">
             <div class="w-name">${st.name}</div>
             <div class="w-kind">${st.kind}</div>
           </div>
-          <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
+          <div class="w-card-side">
+            <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
+            ${done ? '<span class="done-badge" title="تم الأداء"><span class="ms s16 fill" aria-hidden="true">check_circle</span></span>' : ''}
+          </div>
         </div>
       `;
-      card.onclick = () => st.rawItem ? openItemModal(st.rawItem) : openStationModal(st);
+      card.onclick = () => st.rawItem ? openItemModal(st.rawItem, todayKey) : openStationModal(st, todayKey);
       grid.appendChild(card);
     });
     container.appendChild(grid);
@@ -1025,12 +1117,14 @@ function renderDayOccasions() {
   const box = $("#dayOccList");
   box.innerHTML = "";
 
+  const selDateKey = hijriDateKey(state.selectedDay);
+
   if (!q) {
     if (!occs.length) {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
     }
-    occs.forEach(it => box.appendChild(createLibCard(it, !isToday)));
+    occs.forEach(it => box.appendChild(createLibCard(it, !isToday, false, selDateKey)));
     return;
   }
 
@@ -1042,8 +1136,8 @@ function renderDayOccasions() {
     box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
     return;
   }
-  inDay.forEach(it => box.appendChild(createLibCard(it, !isToday)));
-  notInDay.forEach(it => box.appendChild(createLibCard(it, true)));
+  inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, selDateKey)));
+  notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, selDateKey)));
 }
 
 $("#calSearchInput").oninput = e => {
@@ -1135,16 +1229,21 @@ $("#clearOtherSearch").onclick = () => {
   renderOtherDeeds();
 };
 
-function createLibCard(it, halfFocus = false, showWhenTag = false) {
+function createLibCard(it, halfFocus = false, showWhenTag = false, dateKey = hijriDateKey(state.hijri)) {
+  const done = isCompleted("m-" + it.id, dateKey);
   const el = document.createElement("button");
-  el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "");
+  el.type = "button";
+  el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "") + (done ? " is-completed" : "");
   el.innerHTML = `
-    <div>
+    <div style="min-width:0;width:100%">
       <div class="lib-title">${it.title}</div>
-      <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
+      <div class="lib-card-foot">
+        <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
+        ${done ? '<span class="done-badge" title="تم الأداء"><span class="ms s16 fill" aria-hidden="true">check_circle</span></span>' : ''}
+      </div>
     </div>
   `;
-  el.onclick = () => openItemModal(it);
+  el.onclick = () => openItemModal(it, dateKey);
   return el;
 }
 
@@ -1174,17 +1273,40 @@ function buildAccordionHtml(steps) {
   `).join("") + `</div>`;
 }
 
-function openStationModal(st) {
+function syncModalCompleteBtn(itemId, dateKey = hijriDateKey(state.hijri)) {
+  const btn = $("#dlgCompleteBtn");
+  const icon = $("#dlgCompleteIcon");
+  const label = $("#dlgCompleteLabel");
+  const renderBtn = () => {
+    const done = isCompleted(itemId, dateKey);
+    btn.setAttribute("aria-pressed", String(done));
+    btn.classList.toggle("tonal", done);
+    icon.classList.toggle("fill", done);
+    label.textContent = done ? "إلغاء الإتمام" : "تم الأداء";
+  };
+  renderBtn();
+  btn.onclick = () => {
+    const done = toggleCompletion(itemId, dateKey);
+    renderBtn();
+    toast(done ? "تم تسجيل الإتمام" : "تم إلغاء الإتمام");
+    renderWorshipTimes();
+    renderDayOccasions();
+    renderOtherDeeds();
+  };
+}
+
+function openStationModal(st, dateKey = hijriDateKey(state.hijri)) {
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     ${buildAccordionHtml(st.steps)}
   `;
+  syncModalCompleteBtn(st.id, dateKey);
   $("#modalRoot").hidden = false;
 }
 
-function openItemModal(it) {
+function openItemModal(it, dateKey = hijriDateKey(state.hijri)) {
   $("#dlgTitle").textContent = it.title;
   const g = it.guide || {};
   const steps = [];
@@ -1207,6 +1329,7 @@ function openItemModal(it) {
     ${buildAccordionHtml(steps)}
     ${it.arabic_text ? `<div class="arabic-box">${it.arabic_text}</div>` : ""}
   `;
+  syncModalCompleteBtn("m-" + it.id, dateKey);
   $("#modalRoot").hidden = false;
 }
 
