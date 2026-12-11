@@ -394,9 +394,13 @@ $("#notifBtn").onclick = async () => {
   syncNotifBtn();
   if (p === "granted") {
     toast("تم تفعيل الإشعارات");
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 };
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
 
 function monthLen(y, m) {
   return HIJRI_CONFIG.monthLengths[`${y}-${m}`] || (m % 2 === 1 ? 30 : 29);
