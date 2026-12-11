@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>مفاتيح الجنان</title>
 <meta name="theme-color" content="#F5FBF6" id="themeMeta">
 <link rel="manifest" href="manifest.json">
@@ -71,7 +71,8 @@ input{font:inherit;color:inherit;margin:0}
 .hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:18px;border:1px solid var(--c-outline-variant);height:36px;padding:0 4px}
 .hijri-seg{display:inline-flex;align-items:center;padding:0 4px;height:100%}
 .hijri-div{width:1px;height:18px;background:var(--c-outline-variant);flex:none}
-.hijri-bar input{background:transparent;border:0;outline:none;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:center}
+.hijri-bar input{background:transparent;border:0;min-height:24px;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:center}
+.hijri-bar input:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px;border-radius:6px}
 .hijri-bar input.day-in{width:28px}
 .hijri-bar input.year-in{width:42px}
 
@@ -112,11 +113,12 @@ input{font:inherit;color:inherit;margin:0}
 .worship-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:12px}
 .sw-row{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 7px;border-radius:12px;background:var(--c-sc);border:1px solid var(--c-outline-variant);min-width:0}
 .sw-label{display:flex;align-items:center;gap:3px;font:500 10px/14px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sw{position:relative;width:32px;height:18px;flex:none;border-radius:9px;background:var(--c-surface-variant);border:1.5px solid var(--c-outline);cursor:pointer;transition:background .2s,border-color .2s}
-.sw input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0;width:100%;height:100%}
-.sw .thumb{position:absolute;top:50%;right:2px;width:10px;height:10px;border-radius:50%;background:var(--c-outline);transform:translateY(-50%);transition:all .2s var(--m-emph)}
+.sw{position:relative;width:32px;height:24px;flex:none;border-radius:12px;background:var(--c-surface-variant);border:1.5px solid var(--c-outline);cursor:pointer;transition:background .2s,border-color .2s}
+.sw:focus-within,.sw:has(input:focus-visible){outline:2px solid var(--c-primary);outline-offset:2px}
+.sw input{position:absolute;opacity:0;inset:-1.5px;cursor:pointer;margin:0;width:calc(100% + 3px);height:calc(100% + 3px)}
+.sw .thumb{position:absolute;top:50%;right:3px;width:12px;height:12px;border-radius:50%;background:var(--c-outline);transform:translateY(-50%);transition:all .2s var(--m-emph)}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
-.sw:has(input:checked) .thumb{right:16px;width:12px;height:12px;background:var(--c-on-primary)}
+.sw:has(input:checked) .thumb{right:12px;width:14px;height:14px;background:var(--c-on-primary)}
 
 /* 2 Cards Per Row on Phone */
 .sec-title{font:700 12px/18px var(--f);color:var(--c-primary);margin:14px 0 8px;display:flex;align-items:center;gap:5px}
@@ -149,7 +151,9 @@ input{font:inherit;color:inherit;margin:0}
 
 /* Search & Library Cards */
 .sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);margin:12px 0}
-.sbar input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:400 13px/18px var(--f)}
+.sbar:focus-within{outline:2px solid var(--c-primary);outline-offset:2px}
+.sbar input{flex:1;min-width:0;height:100%;min-height:24px;border:0;background:transparent;font:400 13px/18px var(--f)}
+.sbar input:focus-visible{outline:2px solid transparent}
 .lib-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:11px 12px}
 .lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface)}
 .lib-meta{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
