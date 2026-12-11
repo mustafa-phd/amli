@@ -348,6 +348,25 @@ const state = {
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
+function withPreservedFocus(container, keyAttr, renderFn) {
+  const active = document.activeElement;
+  const key = container && active && container.contains(active) ? active.getAttribute(keyAttr) : null;
+  renderFn();
+  if (key !== null) {
+    const match = Array.from(container.children).find(el => el.getAttribute(keyAttr) === key);
+    if (match) match.focus({ preventScroll: true });
+  }
+}
+
+function hideAndMoveFocus(control, target) {
+  if (!control) return;
+  const hadFocus = document.activeElement === control || control.contains(document.activeElement);
+  if (hadFocus && target && typeof target.focus === "function") {
+    target.focus({ preventScroll: true });
+  }
+  control.hidden = true;
+}
+
 addEventListener("pointerdown", e => {
   if (e.button > 0 || !e.target.closest) return;
   const h = e.target.closest(".sl");
@@ -976,45 +995,53 @@ function renderCalendar() {
   const { year, month } = state.viewHijri;
   $("#calMonthTitle").textContent = `${HIJRI_MONTHS[month - 1]} ${year}`;
   const grid = $("#calGrid");
-  grid.innerHTML = "";
-  DOW_NAMES.forEach(dn => {
-    const el = document.createElement("div");
-    el.className = "cal-dow";
-    el.textContent = dn;
-    grid.appendChild(el);
+  withPreservedFocus(grid, "data-cal-day", () => {
+    grid.innerHTML = "";
+    DOW_NAMES.forEach(dn => {
+      const el = document.createElement("div");
+      el.className = "cal-dow";
+      el.textContent = dn;
+      grid.appendChild(el);
+    });
+
+    const curDayOfYear = (y, m, d) => y * 354 + (m - 1) * 29.5 + d;
+    const approxOffset = Math.round(curDayOfYear(year, month, 1) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
+    const now = new Date();
+    const { pt } = getBaseTimes(now);
+    const afterMaghrib = now >= pt.maghrib ? 1 : 0;
+    const firstGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + approxOffset);
+    const startDow = firstGreg.getDay();
+
+    for (let i = 0; i < startDow; i++) {
+      const empty = document.createElement("div");
+      empty.className = "cal-cell empty";
+      grid.appendChild(empty);
+    }
+
+    const len = monthLen(year, month);
+    for (let d = 1; d <= len; d++) {
+      const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
+      const gLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "short" });
+      const gFullLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "long", year: "numeric" });
+      const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
+      const isSel = state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day;
+
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "");
+      cell.setAttribute("data-cal-day", `${year}-${month}-${d}`);
+      cell.setAttribute("aria-pressed", String(Boolean(isSel)));
+      if (isToday) cell.setAttribute("aria-current", "date");
+      cell.setAttribute("aria-label", `${d} ${HIJRI_MONTHS[month - 1]} ${year} هـ، الموافق ${gFullLabel}`);
+      cell.innerHTML = `<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>`;
+      cell.onclick = () => {
+        state.selectedDay = { year, month, day: d };
+        renderCalendar();
+        renderDayOccasions();
+      };
+      grid.appendChild(cell);
+    }
   });
-
-  const curDayOfYear = (y, m, d) => y * 354 + (m - 1) * 29.5 + d;
-  const approxOffset = Math.round(curDayOfYear(year, month, 1) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
-  const now = new Date();
-  const { pt } = getBaseTimes(now);
-  const afterMaghrib = now >= pt.maghrib ? 1 : 0;
-  const firstGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + approxOffset);
-  const startDow = firstGreg.getDay();
-
-  for (let i = 0; i < startDow; i++) {
-    const empty = document.createElement("div");
-    empty.className = "cal-cell empty";
-    grid.appendChild(empty);
-  }
-
-  const len = monthLen(year, month);
-  for (let d = 1; d <= len; d++) {
-    const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
-    const gLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "short" });
-    const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
-    const isSel = state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day;
-
-    const cell = document.createElement("button");
-    cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "");
-    cell.innerHTML = `<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>`;
-    cell.onclick = () => {
-      state.selectedDay = { year, month, day: d };
-      renderCalendar();
-      renderDayOccasions();
-    };
-    grid.appendChild(cell);
-  }
 }
 
 function renderDayOccasions() {
@@ -1056,7 +1083,7 @@ $("#calSearchInput").oninput = e => {
 $("#clearCalSearch").onclick = () => {
   $("#calSearchInput").value = "";
   state.calSearch = "";
-  $("#clearCalSearch").hidden = true;
+  hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"));
   renderDayOccasions();
 };
 
@@ -1091,24 +1118,27 @@ function getOtherTags() {
 function renderOtherTagChips() {
   const box = $("#otherTagChips");
   if (!box) return;
-  box.innerHTML = "";
-  getOtherTags().forEach(tag => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip sl";
-    b.textContent = tag;
-    b.setAttribute("aria-pressed", String(state.otherTag === tag));
-    b.onclick = () => {
-      state.otherTag = tag;
-      state.otherLimit = 40;
-      renderOtherTagChips();
-      renderOtherDeeds();
-    };
-    box.appendChild(b);
+  withPreservedFocus(box, "data-tag-key", () => {
+    box.innerHTML = "";
+    getOtherTags().forEach(tag => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip sl";
+      b.textContent = tag;
+      b.setAttribute("data-tag-key", tag);
+      b.setAttribute("aria-pressed", String(state.otherTag === tag));
+      b.onclick = () => {
+        state.otherTag = tag;
+        state.otherLimit = 40;
+        renderOtherTagChips();
+        renderOtherDeeds();
+      };
+      box.appendChild(b);
+    });
   });
 }
 
-function renderOtherDeeds() {
+function renderOtherDeeds(prevCount = null) {
   const q = state.otherSearch.trim().toLowerCase();
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
@@ -1119,9 +1149,19 @@ function renderOtherDeeds() {
   const grid = $("#otherGrid");
   grid.innerHTML = "";
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
-  $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
+  const loadMoreBtn = $("#loadMoreOtherBtn");
+  if (undated.length <= state.otherLimit) {
+    const target = (prevCount !== null && grid.children[prevCount]) || $("#otherSearchInput");
+    hideAndMoveFocus(loadMoreBtn, target);
+  } else {
+    loadMoreBtn.hidden = false;
+  }
 }
-$("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds(); };
+$("#loadMoreOtherBtn").onclick = () => {
+  const prevCount = $("#otherGrid").children.length;
+  state.otherLimit += 40;
+  renderOtherDeeds(prevCount);
+};
 $("#otherSearchInput").oninput = e => {
   state.otherSearch = e.target.value;
   state.otherLimit = 40;
@@ -1132,7 +1172,7 @@ $("#otherSearchInput").oninput = e => {
 $("#clearOtherSearch").onclick = () => {
   $("#otherSearchInput").value = "";
   state.otherSearch = "";
-  $("#clearOtherSearch").hidden = true;
+  hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"));
   renderOtherTagChips();
   renderOtherDeeds();
 };
