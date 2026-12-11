@@ -47,7 +47,7 @@ html[data-theme="dark"]{color-scheme:dark;
 
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--c-surface);color:var(--c-on-surface);font:400 13px/22px var(--f);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body{margin:0;background:var(--c-surface);color:var(--c-on-surface);font:400 13px/22px var(--f);-webkit-font-smoothing:antialiased;overflow-x:clip}
 h1,h2,h3,h4,p{margin:0;font:inherit}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-appearance:none;appearance:none}
 input{font:inherit;color:inherit;margin:0}
@@ -143,9 +143,31 @@ input{font:inherit;color:inherit;margin:0}
 .cal-cell .h-num{font:700 12px/16px var(--f)}
 .cal-cell .g-num{font:400 9px/12px var(--f);opacity:.75}
 
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.chip{display:inline-flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
-.chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:transparent}
+/* Mobile Compact Filter Bar (<1024px) */
+.mobile-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);margin-bottom:10px}
+.mfb-info{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.mfb-tag{font:600 12px/18px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;height:20px;padding:0 7px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10px/14px var(--f);white-space:nowrap}
+.mfb-actions{display:flex;align-items:center;gap:4px;flex:none}
+.mfb-reset{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px solid var(--c-outline-variant);--sl:var(--c-on-surface)}
+.mfb-trigger{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border-radius:15px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
+
+/* Sidebar & Category List (Desktop >=1024px + Mobile Sheet) */
+.shell-sidebar{min-width:0}
+.shell-main{min-width:0}
+.sidebar-cats{display:none}
+.cat-list{display:flex;flex-direction:column;gap:4px}
+.cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--c-on-surface);font:500 12px/18px var(--f);text-align:right;--sl:var(--c-on-surface);transition:background .15s,color .15s,border-color .15s}
+.cat-item:hover{background:var(--c-sc-high)}
+.cat-item[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:color-mix(in srgb,var(--c-primary) 30%,transparent);font-weight:700;--sl:var(--c-on-secondary-container)}
+.cat-item-label{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.cat-item-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-item-check{flex:none;opacity:0;color:var(--c-primary)}
+.cat-item[aria-pressed="true"] .cat-item-check{opacity:1;color:var(--c-on-secondary-container)}
+.cat-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:26px;height:20px;padding:0 6px;border-radius:10px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 10px/14px var(--f)}
+.cat-item[aria-pressed="true"] .cat-count{background:var(--c-primary);color:var(--c-on-primary)}
+
+button:focus-visible,input:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
 
 /* Search & Library Cards */
 .sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);margin:12px 0}
@@ -180,6 +202,30 @@ input{font:inherit;color:inherit;margin:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-outline);color:var(--c-primary);--sl:var(--c-primary)}
+
+/* Mobile Category Picker Sheet */
+.cat-modal-root{align-items:flex-end;padding:0}
+.cat-dialog{max-width:480px;max-height:82vh;border-radius:24px 24px 0 0}
+.cat-dialog .dlg-body{padding:10px 12px 16px;gap:4px}
+
+/* Desktop Two-Pane Shell (>=1024px) */
+@media (min-width:1024px){
+  .app-bar{max-width:1160px;padding:0 20px}
+  .wrap{max-width:1160px;padding:16px 20px 16px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+  .shell-sidebar{position:sticky;top:68px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:2px}
+  .shell-sidebar .hero-clock{margin-bottom:0}
+  .shell-sidebar .tabs{display:flex;flex-direction:column;gap:4px;margin-bottom:0;border-bottom:0;padding:8px;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+  .shell-sidebar .tab-btn{justify-content:flex-start;height:38px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
+  .sidebar-cats{display:flex;flex-direction:column;min-height:180px;flex:1 1 auto;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
+  .sidebar-cats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant);flex:none}
+  .sidebar-cats-title{font:700 12px/18px var(--f);color:var(--c-primary)}
+  .sidebar-cats-count{font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+  .sidebar-cats .cat-list{padding:8px;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto}
+  .two-col-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .mobile-filter-bar{display:none}
+  .cat-modal-root{align-items:center;padding:10px}
+  .cat-dialog{border-radius:24px}
+}
 </style>
 </head>
 <body>
@@ -211,78 +257,102 @@ input{font:inherit;color:inherit;margin:0}
 </header>
 
 <main class="wrap">
-  <div id="heroClockWrap"></div>
+  <aside class="shell-sidebar" id="shellSidebar">
+    <div id="heroClockWrap"></div>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab-btn sl active" data-tab="times" role="tab"><span class="ms s18">schedule</span>أوقات</button>
-    <button class="tab-btn sl" data-tab="calendar" role="tab"><span class="ms s18">calendar_month</span>تقويم</button>
-    <button class="tab-btn sl" data-tab="other" role="tab"><span class="ms s18">menu_book</span>أعمال أخرى</button>
-  </nav>
+    <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
+      <button class="tab-btn sl active" data-tab="times" role="tab" aria-selected="true"><span class="ms s18">schedule</span>أوقات</button>
+      <button class="tab-btn sl" data-tab="calendar" role="tab" aria-selected="false"><span class="ms s18">calendar_month</span>تقويم</button>
+      <button class="tab-btn sl" data-tab="other" role="tab" aria-selected="false"><span class="ms s18">menu_book</span>أعمال أخرى</button>
+    </nav>
 
-  <!-- TAB 1: أوقات -->
-  <section id="tab-times">
-    <div class="worship-controls">
-      <label class="sw-row">
-        <span class="sw-label"><span class="ms s16">wb_sunny</span>صلاة الشروق</span>
-        <span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span>
-      </label>
-      <label class="sw-row">
-        <span class="sw-label"><span class="ms s16">wb_twilight</span>فضيلة العصر</span>
-        <span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span>
-      </label>
-      <label class="sw-row">
-        <span class="sw-label"><span class="ms s16">nights_stay</span>عشاء منفصل</span>
-        <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
-      </label>
-    </div>
-    <div id="worshipSections"></div>
-  </section>
-
-  <!-- TAB 2: تقويم -->
-  <section id="tab-calendar" hidden>
-    <div class="card">
-      <div class="cal-head">
-        <button class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><span class="ms">chevron_right</span></button>
-        <div style="text-align:center">
-          <div style="font:700 14px/20px var(--f)" id="calMonthTitle">رجب ١٤٤٨</div>
-          <button class="btn tonal" id="calTodayBtn" style="height:24px;font-size:10px;margin-top:3px;padding:0 10px">اليوم</button>
-        </div>
-        <button class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><span class="ms">chevron_left</span></button>
+    <section class="sidebar-cats" id="desktopOtherCats" aria-label="تصنيفات الأعمال الأخرى" hidden>
+      <div class="sidebar-cats-head">
+        <span class="sidebar-cats-title">التصنيفات</span>
+        <span class="sidebar-cats-count" id="desktopCatsTotal"></span>
       </div>
-      <div class="cal-grid" id="calGrid"></div>
-    </div>
+      <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
+    </section>
+  </aside>
 
-    <div class="sbar">
-      <span class="ms s18">search</span>
-      <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات...">
-      <button class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
-    </div>
+  <div class="shell-main" id="shellMain">
+    <!-- TAB 1: أوقات -->
+    <section id="tab-times">
+      <div class="worship-controls">
+        <label class="sw-row">
+          <span class="sw-label"><span class="ms s16">wb_sunny</span>صلاة الشروق</span>
+          <span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span>
+        </label>
+        <label class="sw-row">
+          <span class="sw-label"><span class="ms s16">wb_twilight</span>فضيلة العصر</span>
+          <span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span>
+        </label>
+        <label class="sw-row">
+          <span class="sw-label"><span class="ms s16">nights_stay</span>عشاء منفصل</span>
+          <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div id="worshipSections"></div>
+    </section>
 
-    <div class="card" id="dayOccasionsCard">
-      <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
-      <div id="dayOccList" class="two-col-grid"></div>
-    </div>
-  </section>
+    <!-- TAB 2: تقويم -->
+    <section id="tab-calendar" hidden>
+      <div class="card">
+        <div class="cal-head">
+          <button class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><span class="ms">chevron_right</span></button>
+          <div style="text-align:center">
+            <div style="font:700 14px/20px var(--f)" id="calMonthTitle">رجب ١٤٤٨</div>
+            <button class="btn tonal" id="calTodayBtn" style="height:24px;font-size:10px;margin-top:3px;padding:0 10px">اليوم</button>
+          </div>
+          <button class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><span class="ms">chevron_left</span></button>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
 
-  <!-- TAB 3: أعمال أخرى -->
-  <section id="tab-other" hidden>
-    <div class="sbar" style="margin-top:0">
-      <span class="ms s18">search</span>
-      <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية...">
-      <button class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
-    </div>
-    <div class="chips" id="otherTagChips"></div>
-    <div class="two-col-grid" id="otherGrid"></div>
-    <div style="text-align:center;margin-top:12px">
-      <button class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
-    </div>
-  </section>
+      <div class="sbar">
+        <span class="ms s18">search</span>
+        <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات...">
+        <button class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
+      </div>
+
+      <div class="card" id="dayOccasionsCard">
+        <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
+        <div id="dayOccList" class="two-col-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: أعمال أخرى -->
+    <section id="tab-other" hidden>
+      <div class="sbar" style="margin-top:0;margin-bottom:10px">
+        <span class="ms s18">search</span>
+        <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية...">
+        <button class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
+      </div>
+      <div class="mobile-filter-bar" id="otherFilterBar">
+        <div class="mfb-info">
+          <span class="mfb-tag" id="otherActiveTag">الكل</span>
+          <span class="mfb-count" id="otherResultCount">0</span>
+        </div>
+        <div class="mfb-actions">
+          <button type="button" class="mfb-reset sl" id="otherResetTagBtn" hidden aria-label="إزالة التصنيف" title="إزالة التصنيف"><span class="ms s16">close</span></button>
+          <button type="button" class="mfb-trigger sl" id="openCatsBtn" aria-haspopup="dialog" aria-controls="catModalRoot">
+            <span>التصنيفات</span>
+            <span class="ms s16" aria-hidden="true">keyboard_arrow_down</span>
+          </button>
+        </div>
+      </div>
+      <div class="two-col-grid" id="otherGrid"></div>
+      <div style="text-align:center;margin-top:12px">
+        <button class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
+      </div>
+    </section>
+  </div>
 </main>
 
 <!-- M3 DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
-  <div class="dialog" role="dialog" aria-modal="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
@@ -290,6 +360,22 @@ input{font:inherit;color:inherit;margin:0}
       </div>
     </div>
     <div class="dlg-body" id="dlgBody"></div>
+  </div>
+</div>
+
+<!-- MOBILE CATEGORY PICKER DIALOG -->
+<div class="modal-root cat-modal-root" id="catModalRoot" hidden>
+  <div class="m-scrim" id="catModalScrim"></div>
+  <div class="dialog cat-dialog" role="dialog" aria-modal="true" aria-labelledby="catDlgTitle">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="catDlgTitle">التصنيفات</h3>
+      <div class="dlg-actions">
+        <button class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><span class="ms s20">close</span></button>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <div class="cat-list" id="mobileCatList" role="group" aria-label="اختر تصنيفاً"></div>
+    </div>
   </div>
 </div>
 
@@ -343,6 +429,7 @@ const state = {
   calSearch: "",
   otherSearch: "",
   otherTag: "الكل",
+  activeTab: "times",
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1079,32 +1166,94 @@ $("#calTodayBtn").onclick = () => {
 
 function getOtherTags() {
   const counts = new Map();
+  let total = 0;
   state.data.forEach(it => {
-    if (it.temporal !== "بدون تاريخ أو وقت محدد" || !it.when_tag) return;
+    if (it.temporal !== "بدون تاريخ أو وقت محدد") return;
+    total++;
+    if (!it.when_tag) return;
     counts.set(it.when_tag, (counts.get(it.when_tag) || 0) + 1);
   });
-  return ["الكل", ...Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(e => e[0])];
+  return [
+    { tag: "الكل", count: total },
+    ...Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([tag, count]) => ({ tag, count }))
+  ];
 }
 
-function renderOtherTagChips() {
-  const box = $("#otherTagChips");
-  if (!box) return;
-  box.innerHTML = "";
-  getOtherTags().forEach(tag => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip sl";
-    b.textContent = tag;
-    b.setAttribute("aria-pressed", String(state.otherTag === tag));
-    b.onclick = () => {
-      state.otherTag = tag;
-      state.otherLimit = 40;
-      renderOtherTagChips();
-      renderOtherDeeds();
-    };
-    box.appendChild(b);
-  });
+function selectOtherTag(tag, fromMobileModal = false) {
+  state.otherTag = tag;
+  state.otherLimit = 40;
+  renderOtherCategories();
+  renderOtherDeeds();
+  if (fromMobileModal) closeCatModal(true);
 }
+
+function buildCategoryButton({ tag, count }, fromMobileModal) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "cat-item sl";
+  const active = state.otherTag === tag;
+  b.setAttribute("aria-pressed", String(active));
+  b.innerHTML = `
+    <span class="cat-item-label">
+      <span class="ms s16 cat-item-check" aria-hidden="true">check</span>
+      <span class="cat-item-text">${tag}</span>
+    </span>
+    <span class="cat-count">${count}</span>
+  `;
+  b.onclick = () => selectOtherTag(tag, fromMobileModal);
+  return b;
+}
+
+function renderOtherCategories() {
+  const tags = getOtherTags();
+  const desktopList = $("#desktopCatList");
+  if (desktopList) {
+    desktopList.innerHTML = "";
+    tags.forEach(entry => desktopList.appendChild(buildCategoryButton(entry, false)));
+  }
+  const desktopTotal = $("#desktopCatsTotal");
+  if (desktopTotal) {
+    desktopTotal.textContent = `${tags.length} تصنيف`;
+  }
+  const mobileList = $("#mobileCatList");
+  if (mobileList) {
+    mobileList.innerHTML = "";
+    tags.forEach(entry => mobileList.appendChild(buildCategoryButton(entry, true)));
+  }
+  const activeTagEl = $("#otherActiveTag");
+  if (activeTagEl) activeTagEl.textContent = state.otherTag;
+  const resetBtn = $("#otherResetTagBtn");
+  if (resetBtn) resetBtn.hidden = state.otherTag === "الكل";
+}
+
+function openCatModal() {
+  renderOtherCategories();
+  const root = $("#catModalRoot");
+  root.hidden = false;
+  const activeBtn = $("#mobileCatList .cat-item[aria-pressed='true']") || $("#catDlgCloseBtn");
+  if (activeBtn) activeBtn.focus();
+}
+
+function closeCatModal(restoreFocus = true) {
+  const root = $("#catModalRoot");
+  if (root.hidden) return;
+  root.hidden = true;
+  if (restoreFocus) {
+    const trigger = $("#openCatsBtn");
+    if (trigger) trigger.focus();
+  }
+}
+
+$("#openCatsBtn").onclick = openCatModal;
+$("#catDlgCloseBtn").onclick = () => closeCatModal(true);
+$("#catModalScrim").onclick = () => closeCatModal(true);
+$("#otherResetTagBtn").onclick = () => {
+  selectOtherTag("الكل", false);
+  const trigger = $("#openCatsBtn");
+  if (trigger) trigger.focus();
+};
 
 function renderOtherDeeds() {
   const q = state.otherSearch.trim().toLowerCase();
@@ -1114,9 +1263,15 @@ function renderOtherDeeds() {
     if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
     return true;
   });
+  const countEl = $("#otherResultCount");
+  if (countEl) countEl.textContent = `${undated.length} عمل`;
   const grid = $("#otherGrid");
   grid.innerHTML = "";
-  undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
+  if (!undated.length) {
+    grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+  } else {
+    undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
+  }
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
 $("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds(); };
@@ -1124,14 +1279,14 @@ $("#otherSearchInput").oninput = e => {
   state.otherSearch = e.target.value;
   state.otherLimit = 40;
   $("#clearOtherSearch").hidden = !state.otherSearch;
-  renderOtherTagChips();
+  renderOtherCategories();
   renderOtherDeeds();
 };
 $("#clearOtherSearch").onclick = () => {
   $("#otherSearchInput").value = "";
   state.otherSearch = "";
   $("#clearOtherSearch").hidden = true;
-  renderOtherTagChips();
+  renderOtherCategories();
   renderOtherDeeds();
 };
 
@@ -1214,12 +1369,29 @@ function closeModal() { $("#modalRoot").hidden = true; }
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (!$("#catModalRoot").hidden) {
+      closeCatModal(true);
+      return;
+    }
+    if (!$("#modalRoot").hidden) {
+      closeModal();
+    }
+  }
+});
 
 function switchTab(name) {
-  $$(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  state.activeTab = name;
+  $$(".tab-btn").forEach(b => {
+    const isActive = b.dataset.tab === name;
+    b.classList.toggle("active", isActive);
+    b.setAttribute("aria-selected", String(isActive));
+  });
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+  $("#desktopOtherCats").hidden = name !== "other";
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
@@ -1235,7 +1407,7 @@ async function init() {
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
-  renderOtherTagChips();
+  renderOtherCategories();
   renderOtherDeeds();
   requestGPS(false);
   setInterval(renderWorshipTimes, 1000);
