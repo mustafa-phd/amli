@@ -106,7 +106,8 @@ input{font:inherit;color:inherit;margin:0}
 
 /* M3 Cards */
 .card{border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);padding:12px}
-.card.half-focus{opacity:.55}
+.card.half-focus{background:var(--c-surface);border-style:dashed}
+.card.half-focus .lib-title{color:var(--c-on-surface-variant)}
 
 /* Switches */
 .worship-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:12px}
@@ -125,12 +126,14 @@ input{font:inherit;color:inherit;margin:0}
 /* Worship Cards: Active Full Focus, Ended Fixed at Bottom */
 .w-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:11px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right;min-width:0}
 .w-card.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary);opacity:1}
-.w-card.ended-fixed{opacity:.52;background:var(--c-sc-lowest)}
+.w-card.ended-fixed{background:var(--c-sc-lowest);color:var(--c-on-surface-variant);border-style:dashed}
 .w-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
 .w-name{font:700 12px/18px var(--f);color:inherit}
-.w-kind{font:400 10px/15px var(--f);opacity:.8;margin-top:2px}
+.w-kind{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
+.w-card.active-now .w-kind{color:var(--c-on-primary-container)}
 .w-time-badge{display:inline-flex;align-items:center;gap:3px;font:600 11px/16px var(--f);direction:ltr;color:var(--c-primary);white-space:nowrap;flex:none}
 .w-card.active-now .w-time-badge{color:var(--c-on-primary-container)}
+.w-card.ended-fixed .w-time-badge{color:var(--c-secondary)}
 
 /* Uniform Hijri Calendar */
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
