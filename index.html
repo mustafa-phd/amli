@@ -64,6 +64,7 @@ input{font:inherit;color:inherit;margin:0}
 .sl::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sl,currentColor);opacity:0;pointer-events:none;z-index:-1;transition:opacity 15ms linear}
 @media (hover:hover){.sl:hover::before{opacity:.08}}
 .sl:focus-visible::before{opacity:.12}
+button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijri-bar:focus-within,.sbar:focus-within{outline:2px solid var(--c-primary);outline-offset:2px}
 .rp{position:absolute;border-radius:50%;background:var(--sl,currentColor);opacity:.14;pointer-events:none;z-index:-1;transform:scale(0);animation:rp-in .45s var(--m-emph) forwards}
 .rp.out{opacity:0;transition:opacity .3s linear}
 @keyframes rp-in{to{transform:scale(1)}}
@@ -152,9 +153,16 @@ input{font:inherit;color:inherit;margin:0}
 .cal-cell .h-num{font:700 12px/16px var(--f)}
 .cal-cell .g-num{font:400 9px/12px var(--f);opacity:.75}
 
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.chip{display:inline-flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
+.chips-bar{display:flex;align-items:flex-start;gap:6px;margin-bottom:12px}
+.chips{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 0;margin-bottom:0}
+.chips::-webkit-scrollbar{display:none}
+.chips-bar.expanded .chips{flex-wrap:wrap;overflow-x:visible}
+.chip{flex:0 0 auto;white-space:nowrap;scroll-snap-align:start;display:inline-flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
 .chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-control-border-active)}
+.chips-toggle{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:30px;margin-top:2px;border-radius:8px;border:1px solid var(--c-control-border);background:var(--c-sc-high);color:var(--c-on-surface-variant);--sl:var(--c-on-surface)}
+.chips-toggle .ms{transition:transform .2s var(--m-emph)}
+.chips-toggle[aria-expanded="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-control-border-active)}
+.chips-toggle[aria-expanded="true"] .ms{transform:rotate(180deg)}
 
 /* Search & Library Cards */
 .sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:1px solid var(--c-control-border);margin:12px 0}
@@ -192,6 +200,18 @@ input{font:inherit;color:inherit;margin:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-outline);color:var(--c-primary);--sl:var(--c-primary)}
+@media (min-width:768px){
+.app-bar,.wrap{max-width:720px}
+.two-col-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dialog{max-width:600px}
+}
+@media (min-width:1024px){
+.app-bar,.wrap{max-width:1040px}
+.two-col-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.cal-layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:16px;align-items:start}
+.cal-side{min-width:0}
+.cal-side .sbar{margin-top:0}
+}
 @media (forced-colors:active){
 :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
 }
@@ -255,27 +275,31 @@ input{font:inherit;color:inherit;margin:0}
 
   <!-- TAB 2: تقويم -->
   <section id="tab-calendar" hidden>
-    <div class="card">
-      <div class="cal-head">
-        <button class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><span class="ms">chevron_right</span></button>
-        <div style="text-align:center">
-          <div style="font:700 14px/20px var(--f)" id="calMonthTitle">رجب ١٤٤٨</div>
-          <button class="btn tonal" id="calTodayBtn" style="height:24px;font-size:10px;margin-top:3px;padding:0 10px">اليوم</button>
+    <div class="cal-layout">
+      <div class="card cal-card">
+        <div class="cal-head">
+          <button class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><span class="ms">chevron_right</span></button>
+          <div style="text-align:center">
+            <div style="font:700 14px/20px var(--f)" id="calMonthTitle">رجب ١٤٤٨</div>
+            <button class="btn tonal" id="calTodayBtn" style="height:24px;font-size:10px;margin-top:3px;padding:0 10px">اليوم</button>
+          </div>
+          <button class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><span class="ms">chevron_left</span></button>
         </div>
-        <button class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><span class="ms">chevron_left</span></button>
+        <div class="cal-grid" id="calGrid"></div>
       </div>
-      <div class="cal-grid" id="calGrid"></div>
-    </div>
 
-    <div class="sbar">
-      <span class="ms s18">search</span>
-      <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات...">
-      <button class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
-    </div>
+      <div class="cal-side">
+        <div class="sbar">
+          <span class="ms s18">search</span>
+          <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات...">
+          <button class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
+        </div>
 
-    <div class="card" id="dayOccasionsCard">
-      <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
-      <div id="dayOccList" class="two-col-grid"></div>
+        <div class="card" id="dayOccasionsCard">
+          <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
+          <div id="dayOccList" class="two-col-grid"></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -286,7 +310,10 @@ input{font:inherit;color:inherit;margin:0}
       <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية...">
       <button class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
     </div>
-    <div class="chips" id="otherTagChips"></div>
+    <div class="chips-bar" id="otherChipsBar">
+      <div class="chips" id="otherTagChips" role="group" aria-label="تصنيفات الأعمال"></div>
+      <button type="button" class="chips-toggle sl" id="toggleOtherChips" aria-expanded="false" aria-controls="otherTagChips" aria-label="عرض جميع التصنيفات" title="عرض جميع التصنيفات"><span class="ms s18">expand_more</span></button>
+    </div>
     <div class="two-col-grid" id="otherGrid"></div>
     <div style="text-align:center;margin-top:12px">
       <button class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
@@ -358,6 +385,7 @@ const state = {
   calSearch: "",
   otherSearch: "",
   otherTag: "الكل",
+  otherChipsExpanded: false,
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1243,16 +1271,40 @@ function getOtherTags() {
   return ["الكل", ...Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(e => e[0])];
 }
 
+function syncOtherChipsExpanded() {
+  const bar = $("#otherChipsBar");
+  const btn = $("#toggleOtherChips");
+  if (!bar || !btn) return;
+  bar.classList.toggle("expanded", state.otherChipsExpanded);
+  btn.setAttribute("aria-expanded", String(state.otherChipsExpanded));
+  const label = state.otherChipsExpanded ? "طي التصنيفات" : "عرض جميع التصنيفات";
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+
+$("#toggleOtherChips").onclick = () => {
+  state.otherChipsExpanded = !state.otherChipsExpanded;
+  syncOtherChipsExpanded();
+  if (!state.otherChipsExpanded) {
+    const activeChip = $("#otherTagChips .chip[aria-pressed='true']");
+    if (activeChip) activeChip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
+};
+
 function renderOtherTagChips() {
   const box = $("#otherTagChips");
   if (!box) return;
+  const prevScroll = box.scrollLeft;
   box.innerHTML = "";
+  let activeBtn = null;
   getOtherTags().forEach(tag => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "chip sl";
     b.textContent = tag;
-    b.setAttribute("aria-pressed", String(state.otherTag === tag));
+    const isActive = state.otherTag === tag;
+    b.setAttribute("aria-pressed", String(isActive));
+    if (isActive) activeBtn = b;
     b.onclick = () => {
       debouncedRenderOtherDeeds.cancel();
       state.otherTag = tag;
@@ -1262,6 +1314,10 @@ function renderOtherTagChips() {
     };
     box.appendChild(b);
   });
+  box.scrollTo({ left: prevScroll, behavior: "instant" });
+  if (!state.otherChipsExpanded && activeBtn && !$("#tab-other").hidden) {
+    activeBtn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
 }
 
 function renderOtherDeeds() {
