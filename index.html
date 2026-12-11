@@ -17,7 +17,7 @@
 --md-sys-color-tertiary:#3B6470;--md-sys-color-on-tertiary:#FFFFFF;--md-sys-color-tertiary-container:#BFE9F7;--md-sys-color-on-tertiary-container:#001F27;
 --md-sys-color-background:#F5FBF6;--md-sys-color-on-background:#171D19;
 --md-sys-color-surface:#F5FBF6;--md-sys-color-on-surface:#171D19;--md-sys-color-surface-variant:#DCE5DC;--md-sys-color-on-surface-variant:#414942;
---md-sys-color-outline:#717972;--md-sys-color-outline-variant:#C0C9C0;--md-sys-color-scrim:#000000;
+--md-sys-color-outline:#717972;--md-sys-color-outline-variant:#7E877F;--md-sys-color-scrim:#000000;
 --md-sys-color-inverse-surface:#2C322D;--md-sys-color-inverse-on-surface:#EDF2EC;
 --md-sys-color-surface-container-lowest:#FFFFFF;--md-sys-color-surface-container-low:#EFF5F0;--md-sys-color-surface-container:#E9EFEA;--md-sys-color-surface-container-high:#E4EAE4;--md-sys-color-surface-container-highest:#DEE4DF;
 }
@@ -27,7 +27,7 @@ html[data-theme="dark"]{color-scheme:dark;
 --md-sys-color-tertiary:#A3CDDB;--md-sys-color-on-tertiary:#033641;--md-sys-color-tertiary-container:#214C58;--md-sys-color-on-tertiary-container:#BFE9F7;
 --md-sys-color-background:#0F1511;--md-sys-color-on-background:#DEE4DF;
 --md-sys-color-surface:#0F1511;--md-sys-color-on-surface:#DEE4DF;--md-sys-color-surface-variant:#414942;--md-sys-color-on-surface-variant:#C0C9C0;
---md-sys-color-outline:#8A938B;--md-sys-color-outline-variant:#414942;--md-sys-color-scrim:#000000;
+--md-sys-color-outline:#949D95;--md-sys-color-outline-variant:#727B73;--md-sys-color-scrim:#000000;
 --md-sys-color-inverse-surface:#DEE4DF;--md-sys-color-inverse-on-surface:#2C322D;
 --md-sys-color-surface-container-lowest:#0A100C;--md-sys-color-surface-container-low:#171D19;--md-sys-color-surface-container:#1B211D;--md-sys-color-surface-container-high:#252B27;--md-sys-color-surface-container-highest:#303632;
 }
@@ -69,6 +69,7 @@ input{font:inherit;color:inherit;margin:0}
 .app-bar{position:sticky;top:0;z-index:40;height:56px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:480px;margin:0 auto}
 .app-bar.scrolled{background:var(--c-sc)}
 .hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:18px;border:1px solid var(--c-outline-variant);height:36px;padding:0 4px}
+.hijri-bar:focus-within{border-color:var(--c-primary);outline:2px solid var(--c-primary);outline-offset:1px}
 .hijri-seg{display:inline-flex;align-items:center;padding:0 4px;height:100%}
 .hijri-div{width:1px;height:18px;background:var(--c-outline-variant);flex:none}
 .hijri-bar input{background:transparent;border:0;outline:none;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:center}
@@ -145,10 +146,11 @@ input{font:inherit;color:inherit;margin:0}
 
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .chip{display:inline-flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
-.chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:transparent}
+.chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-secondary)}
 
 /* Search & Library Cards */
-.sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);margin:12px 0}
+.sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);margin:12px 0}
+.sbar:focus-within{border-color:var(--c-primary);outline:2px solid var(--c-primary);outline-offset:1px}
 .sbar input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:400 13px/18px var(--f)}
 .lib-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:11px 12px}
 .lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface)}
