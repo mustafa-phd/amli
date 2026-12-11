@@ -331,6 +331,11 @@ const WUDU_STEPS = [
 
 const state = {
   data: [],
+  loadedIds: new Set(),
+  bundlesLoaded: { daily_weekly: false, calendar_occasions: false, other_deeds: false },
+  bundlesLoading: { daily_weekly: null, calendar_occasions: null, other_deeds: null },
+  activeTab: "times",
+  otherRendered: false,
   coords: JSON.parse(localStorage.getItem("mafatih_coords") || "null") || { lat: 31.8356, lng: 47.1449 },
   hijri: null,
   viewHijri: null,
@@ -388,13 +393,15 @@ function syncNotifBtn() {
   $("#notifBtn").hidden = !("Notification" in window) || Notification.permission === "granted";
 }
 syncNotifBtn();
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 $("#notifBtn").onclick = async () => {
   if (!("Notification" in window)) return;
   const p = await Notification.requestPermission();
   syncNotifBtn();
   if (p === "granted") {
     toast("تم تفعيل الإشعارات");
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 };
 
@@ -1019,13 +1026,18 @@ function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
-  const occs = matchDayItems(year, month, day);
-  const occIds = new Set(occs.map(x => x.id));
   const q = state.calSearch.trim().toLowerCase();
   const box = $("#dayOccList");
   box.innerHTML = "";
 
   if (!q) {
+    if (!state.bundlesLoaded.calendar_occasions) {
+      if (state.bundlesLoading.calendar_occasions) {
+        box.innerHTML = `<p class="loading-placeholder" style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">جارٍ تحميل المناسبات والأعمال...</p>`;
+      }
+      return;
+    }
+    const occs = matchDayItems(year, month, day);
     if (!occs.length) {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
@@ -1034,12 +1046,15 @@ function renderDayOccasions() {
     return;
   }
 
+  const occs = matchDayItems(year, month, day);
+  const occIds = new Set(occs.map(x => x.id));
   const matches = state.data.filter(it => (it.title + " " + it.about + " " + it.main).toLowerCase().includes(q));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
   if (!inDay.length && !notInDay.length) {
-    box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+    const stillLoading = state.bundlesLoading.calendar_occasions || state.bundlesLoading.other_deeds || state.bundlesLoading.daily_weekly;
+    box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">${stillLoading ? "جارٍ تحميل نتائج البحث..." : "لا توجد نتائج مطابقة."}</p>`;
     return;
   }
   inDay.forEach(it => box.appendChild(createLibCard(it, !isToday)));
@@ -1049,6 +1064,12 @@ function renderDayOccasions() {
 $("#calSearchInput").oninput = e => {
   state.calSearch = e.target.value;
   $("#clearCalSearch").hidden = !state.calSearch;
+  const q = state.calSearch.trim();
+  if (q && !state.bundlesLoaded.other_deeds) {
+    loadBundle("other_deeds").then(() => {
+      if (state.calSearch.trim()) renderDayOccasions();
+    }).catch(() => {});
+  }
   renderDayOccasions();
 };
 $("#clearCalSearch").onclick = () => {
@@ -1107,6 +1128,14 @@ function renderOtherTagChips() {
 }
 
 function renderOtherDeeds() {
+  const grid = $("#otherGrid");
+  if (!state.bundlesLoaded.other_deeds) {
+    if (state.bundlesLoading.other_deeds) {
+      grid.innerHTML = `<p class="loading-placeholder" style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">جارٍ تحميل الأعمال الأخرى...</p>`;
+    }
+    $("#loadMoreOtherBtn").hidden = true;
+    return;
+  }
   const q = state.otherSearch.trim().toLowerCase();
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
@@ -1114,10 +1143,10 @@ function renderOtherDeeds() {
     if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
     return true;
   });
-  const grid = $("#otherGrid");
   grid.innerHTML = "";
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
+  state.otherRendered = true;
 }
 $("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds(); };
 $("#otherSearchInput").oninput = e => {
@@ -1215,30 +1244,104 @@ $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
 
+const BUNDLE_URLS = {
+  daily_weekly: "./data/daily_weekly.json",
+  calendar_occasions: "./data/calendar_occasions.json",
+  other_deeds: "./data/other_deeds.json"
+};
+
+function mergeCatalogItems(items) {
+  if (!Array.isArray(items)) return;
+  for (const it of items) {
+    if (it && it.id != null && !state.loadedIds.has(it.id)) {
+      state.loadedIds.add(it.id);
+      state.data.push(it);
+    }
+  }
+}
+
+function loadBundle(key) {
+  if (state.bundlesLoaded[key]) return Promise.resolve();
+  if (state.bundlesLoading[key]) return state.bundlesLoading[key];
+  const p = fetch(BUNDLE_URLS[key])
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(items => {
+      mergeCatalogItems(items);
+      state.bundlesLoaded[key] = true;
+    })
+    .finally(() => {
+      state.bundlesLoading[key] = null;
+    });
+  state.bundlesLoading[key] = p;
+  return p;
+}
+
 function switchTab(name) {
+  state.activeTab = name;
   $$(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+
+  if (name === "calendar") {
+    if (!state.bundlesLoaded.calendar_occasions) {
+      const p = loadBundle("calendar_occasions");
+      renderDayOccasions();
+      p.then(() => {
+        renderDayOccasions();
+      }).catch(() => {
+        $("#dayOccList").innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">تعذر تحميل المناسبات. حاول مرة أخرى.</p>`;
+      });
+    } else {
+      renderDayOccasions();
+    }
+  } else if (name === "other") {
+    if (!state.bundlesLoaded.other_deeds) {
+      const p = loadBundle("other_deeds");
+      renderOtherDeeds();
+      p.then(() => {
+        renderOtherTagChips();
+        renderOtherDeeds();
+      }).catch(() => {
+        $("#otherGrid").innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">تعذر تحميل الأعمال الأخرى. حاول مرة أخرى.</p>`;
+      });
+    } else if (!state.otherRendered) {
+      renderOtherTagChips();
+      renderOtherDeeds();
+    }
+  }
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
-async function init() {
+function init() {
   loadHijriDate();
   const emb = document.getElementById("mafatih-data");
   if (emb && emb.textContent.trim().length > 10) {
-    state.data = JSON.parse(emb.textContent);
-  } else {
-    const res = await fetch("./data/mafatih_full.json");
-    state.data = await res.json();
+    mergeCatalogItems(JSON.parse(emb.textContent));
+    state.bundlesLoaded.daily_weekly = true;
+    state.bundlesLoaded.calendar_occasions = true;
+    state.bundlesLoaded.other_deeds = true;
   }
   renderWorshipTimes();
   renderCalendar();
-  renderDayOccasions();
-  renderOtherTagChips();
-  renderOtherDeeds();
   requestGPS(false);
   setInterval(renderWorshipTimes, 1000);
+
+  if (!state.bundlesLoaded.daily_weekly) {
+    loadBundle("daily_weekly").then(() => {
+      renderWorshipTimes();
+      if (state.bundlesLoaded.calendar_occasions || state.calSearch.trim()) {
+        renderDayOccasions();
+      }
+    }).catch(() => {});
+  } else {
+    renderDayOccasions();
+    renderOtherTagChips();
+    renderOtherDeeds();
+  }
 }
 init();
 </script>

@@ -1,9 +1,13 @@
-const CACHE_NAME = 'mafatih-m3-v3';
+const CACHE_NAME = 'mafatih-m3-v4';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './data/mafatih_full.json'
+  './data/daily_weekly.json'
+];
+const RUNTIME_BUNDLES = [
+  '/data/calendar_occasions.json',
+  '/data/other_deeds.json'
 ];
 
 self.addEventListener('install', e => {
@@ -19,5 +23,22 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const isRuntimeBundle = url.origin === self.location.origin &&
+    RUNTIME_BUNDLES.some(p => url.pathname.endsWith(p));
+
+  e.respondWith(
+    caches.match(req).then(cached => {
+      if (cached) return cached;
+      return fetch(req).then(res => {
+        if (isRuntimeBundle && res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then(c => c.put(req, copy));
+        }
+        return res;
+      });
+    })
+  );
 });
