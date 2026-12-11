@@ -173,6 +173,8 @@ input{font:inherit;color:inherit;margin:0}
 .dlg-actions{display:flex;align-items:center;gap:2px}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
+.dlg-status{display:flex;align-items:center;justify-content:center;gap:8px;padding:18px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface-variant);font:500 12px/18px var(--f)}
+.dlg-error{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 14px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface-variant);font:500 12px/19px var(--f);text-align:center}
 
 .acc-list{display:flex;flex-direction:column;gap:8px}
 .acc-item{border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
@@ -1335,7 +1337,66 @@ function buildAccordionHtml(steps) {
   `).join("") + `</div>`;
 }
 
+const detailChunkCache = new Map();
+const detailChunkInflight = new Map();
+let modalRequestToken = 0;
+
+function getItemDesc(it) {
+  return (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
+}
+
+function renderItemModalHtml(it, detail = {}) {
+  const merged = { ...it, ...detail };
+  const g = merged.guide || {};
+  const steps = [];
+  if (merged.fadila) {
+    steps.push({ title: "فضيلة هذه الصلاة", text: merged.fadila });
+  }
+  steps.push(
+    { title: "النهوض والاستعداد", text: g.waking || "الاستعداد والتهيؤ بسكينة وطمأنينة." },
+    { title: "النية واستقبال القبلة", text: g.niyyah || `استحضار نية «${merged.title}» قربةً إلى الله تعالى.` },
+    { title: "كيفية الأداء", text: g.performance || "تُقرأ الفقرات بتدبر وخشوع." },
+    { title: "التعقيب والختام", text: g.closing || "الصلاة على محمد وآل محمد والدعاء بالقبول." }
+  );
+  if (merged.after_ziyarah) {
+    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: merged.after_ziyarah });
+  }
+  const desc = getItemDesc(merged);
+
+  return `
+    <p class="dlg-desc">${desc}</p>
+    ${buildAccordionHtml(steps)}
+    ${merged.arabic_text ? `<div class="arabic-box">${merged.arabic_text}</div>` : ""}
+  `;
+}
+
+function loadDetailChunk(bucket) {
+  if (detailChunkCache.has(bucket)) {
+    return Promise.resolve(detailChunkCache.get(bucket));
+  }
+  if (detailChunkInflight.has(bucket)) {
+    return detailChunkInflight.get(bucket);
+  }
+  const req = fetch(`./data/details/chunk_${bucket}.json`)
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(chunk => {
+      detailChunkCache.set(bucket, chunk);
+      detailChunkInflight.delete(bucket);
+      return chunk;
+    })
+    .catch(err => {
+      detailChunkInflight.delete(bucket);
+      throw err;
+    });
+  detailChunkInflight.set(bucket, req);
+  return req;
+}
+
 function openStationModal(st) {
+  modalRequestToken++;
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   $("#dlgBody").innerHTML = `
@@ -1345,33 +1406,57 @@ function openStationModal(st) {
   $("#modalRoot").hidden = false;
 }
 
-function openItemModal(it) {
+async function openItemModal(it) {
+  const reqToken = ++modalRequestToken;
   $("#dlgTitle").textContent = it.title;
-  const g = it.guide || {};
-  const steps = [];
-  if (it.fadila) {
-    steps.push({ title: "فضيلة هذه الصلاة", text: it.fadila });
+  const desc = getItemDesc(it);
+
+  if ("guide" in it || "arabic_text" in it) {
+    $("#dlgBody").innerHTML = renderItemModalHtml(it);
+    $("#modalRoot").hidden = false;
+    return;
   }
-  steps.push(
-    { title: "النهوض والاستعداد", text: g.waking || "الاستعداد والتهيؤ بسكينة وطمأنينة." },
-    { title: "النية واستقبال القبلة", text: g.niyyah || `استحضار نية «${it.title}» قربةً إلى الله تعالى.` },
-    { title: "كيفية الأداء", text: g.performance || "تُقرأ الفقرات بتدبر وخشوع." },
-    { title: "التعقيب والختام", text: g.closing || "الصلاة على محمد وآل محمد والدعاء بالقبول." }
-  );
-  if (it.after_ziyarah) {
-    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: it.after_ziyarah });
+
+  const bucket = Math.floor(it.id / 50);
+  if (detailChunkCache.has(bucket)) {
+    const chunk = detailChunkCache.get(bucket);
+    const detail = chunk && chunk[String(it.id)];
+    if (detail) {
+      $("#dlgBody").innerHTML = renderItemModalHtml(it, detail);
+      $("#modalRoot").hidden = false;
+      return;
+    }
   }
-  const desc = (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
 
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
-    ${buildAccordionHtml(steps)}
-    ${it.arabic_text ? `<div class="arabic-box">${it.arabic_text}</div>` : ""}
+    <div class="dlg-status" role="status"><span class="ms s18">hourglass_top</span>جاري تحميل التفاصيل...</div>
   `;
   $("#modalRoot").hidden = false;
+
+  try {
+    const chunk = await loadDetailChunk(bucket);
+    if (reqToken !== modalRequestToken || $("#modalRoot").hidden) return;
+    const detail = chunk && chunk[String(it.id)];
+    if (!detail) throw new Error("Missing item details");
+    $("#dlgBody").innerHTML = renderItemModalHtml(it, detail);
+  } catch (err) {
+    if (reqToken !== modalRequestToken || $("#modalRoot").hidden) return;
+    $("#dlgBody").innerHTML = `
+      <p class="dlg-desc">${desc}</p>
+      <div class="dlg-error" role="alert">
+        <p>تعذر تحميل تفاصيل هذا العمل. يرجى التحقق من الاتصال ثم المحاولة مجدداً.</p>
+        <button type="button" class="btn tonal sl" id="dlgRetryBtn"><span class="ms s18">refresh</span>إعادة المحاولة</button>
+      </div>
+    `;
+    $("#dlgRetryBtn").onclick = () => openItemModal(it);
+  }
 }
 
-function closeModal() { $("#modalRoot").hidden = true; }
+function closeModal() {
+  modalRequestToken++;
+  $("#modalRoot").hidden = true;
+}
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
@@ -1385,12 +1470,15 @@ function switchTab(name) {
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
 async function init() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
   loadHijriDate();
   const emb = document.getElementById("mafatih-data");
   if (emb && emb.textContent.trim().length > 10) {
     state.data = JSON.parse(emb.textContent);
   } else {
-    const res = await fetch("./data/mafatih_full.json");
+    const res = await fetch("./data/mafatih_index.json");
     state.data = await res.json();
   }
   precomputeSearchFields(state.data);
