@@ -9,14 +9,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&icon_names=accessibility_new,auto_awesome,calendar_month,check,check_circle,chevron_left,chevron_right,close,dark_mode,expand_more,history,keyboard_arrow_down,light_mode,menu_book,mosque,my_location,nights_stay,notifications,play_circle,schedule,search,task_alt,upcoming,water_drop,wb_sunny,wb_twilight&display=swap">
 <style>
 :root{color-scheme:light;
 --md-sys-color-primary:#1B6D3D;--md-sys-color-on-primary:#FFFFFF;--md-sys-color-primary-container:#A6F2BC;--md-sys-color-on-primary-container:#00210E;
 --md-sys-color-secondary:#4E6354;--md-sys-color-on-secondary:#FFFFFF;--md-sys-color-secondary-container:#D0E8D5;--md-sys-color-on-secondary-container:#0B1F13;
 --md-sys-color-tertiary:#3B6470;--md-sys-color-on-tertiary:#FFFFFF;--md-sys-color-tertiary-container:#BFE9F7;--md-sys-color-on-tertiary-container:#001F27;
 --md-sys-color-background:#F5FBF6;--md-sys-color-on-background:#171D19;
---md-sys-color-surface:#F5FBF6;--md-sys-color-on-surface:#171D19;--md-sys-color-surface-variant:#DCE5DC;--md-sys-color-on-surface-variant:#414942;
+--md-sys-color-surface:#F5FBF6;--md-sys-color-on-surface:#171D19;--md-sys-color-surface-variant:#DCE5DC;--md-sys-color-on-surface-variant:#414942;--md-sys-color-on-surface-subtle:#535C55;
 --md-sys-color-outline:#717972;--md-sys-color-outline-variant:#C0C9C0;--md-sys-color-scrim:#000000;
 --md-sys-color-inverse-surface:#2C322D;--md-sys-color-inverse-on-surface:#EDF2EC;
 --md-sys-color-surface-container-lowest:#FFFFFF;--md-sys-color-surface-container-low:#EFF5F0;--md-sys-color-surface-container:#E9EFEA;--md-sys-color-surface-container-high:#E4EAE4;--md-sys-color-surface-container-highest:#DEE4DF;
@@ -26,18 +26,21 @@ html[data-theme="dark"]{color-scheme:dark;
 --md-sys-color-secondary:#B4CCB9;--md-sys-color-on-secondary:#203527;--md-sys-color-secondary-container:#374B3D;--md-sys-color-on-secondary-container:#D0E8D5;
 --md-sys-color-tertiary:#A3CDDB;--md-sys-color-on-tertiary:#033641;--md-sys-color-tertiary-container:#214C58;--md-sys-color-on-tertiary-container:#BFE9F7;
 --md-sys-color-background:#0F1511;--md-sys-color-on-background:#DEE4DF;
---md-sys-color-surface:#0F1511;--md-sys-color-on-surface:#DEE4DF;--md-sys-color-surface-variant:#414942;--md-sys-color-on-surface-variant:#C0C9C0;
+--md-sys-color-surface:#0F1511;--md-sys-color-on-surface:#DEE4DF;--md-sys-color-surface-variant:#414942;--md-sys-color-on-surface-variant:#C0C9C0;--md-sys-color-on-surface-subtle:#9AA59C;
 --md-sys-color-outline:#8A938B;--md-sys-color-outline-variant:#414942;--md-sys-color-scrim:#000000;
 --md-sys-color-inverse-surface:#DEE4DF;--md-sys-color-inverse-on-surface:#2C322D;
 --md-sys-color-surface-container-lowest:#0A100C;--md-sys-color-surface-container-low:#171D19;--md-sys-color-surface-container:#1B211D;--md-sys-color-surface-container-high:#252B27;--md-sys-color-surface-container-highest:#303632;
+--c-switch-track:var(--md-sys-color-surface-container-highest);
 }
 :root{
 --c-primary:var(--md-sys-color-primary);--c-on-primary:var(--md-sys-color-on-primary);--c-primary-container:var(--md-sys-color-primary-container);--c-on-primary-container:var(--md-sys-color-on-primary-container);
 --c-secondary:var(--md-sys-color-secondary);--c-on-secondary:var(--md-sys-color-on-secondary);--c-secondary-container:var(--md-sys-color-secondary-container);--c-on-secondary-container:var(--md-sys-color-on-secondary-container);
 --c-surface:var(--md-sys-color-surface);--c-on-surface:var(--md-sys-color-on-surface);--c-surface-variant:var(--md-sys-color-surface-variant);--c-on-surface-variant:var(--md-sys-color-on-surface-variant);
+--c-on-surface-muted:var(--md-sys-color-on-surface-variant);--c-on-surface-subtle:var(--md-sys-color-on-surface-subtle);--c-muted-accent:var(--md-sys-color-secondary);
 --c-outline:var(--md-sys-color-outline);--c-outline-variant:var(--md-sys-color-outline-variant);
 --c-inverse-surface:var(--md-sys-color-inverse-surface);--c-inverse-on-surface:var(--md-sys-color-inverse-on-surface);
 --c-sc-lowest:var(--md-sys-color-surface-container-lowest);--c-sc-low:var(--md-sys-color-surface-container-low);--c-sc:var(--md-sys-color-surface-container);--c-sc-high:var(--md-sys-color-surface-container-high);
+--c-control-border:var(--c-outline);--c-control-border-active:var(--c-secondary);--c-control-focus:var(--c-primary);--c-switch-track:var(--c-surface-variant);--c-switch-thumb:var(--c-outline);
 --scrim:color-mix(in srgb,var(--md-sys-color-scrim) 36%,transparent);
 --f:"Noto Kufi Arabic",system-ui,-apple-system,sans-serif;
 --e2:0 1px 2px 0 rgb(0 0 0/.26),0 2px 6px 2px rgb(0 0 0/.14);
@@ -68,7 +71,8 @@ input{font:inherit;color:inherit;margin:0}
 /* Phone Top App Bar */
 .app-bar{position:sticky;top:0;z-index:40;min-height:56px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:6px 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:480px;margin:0 auto}
 .app-bar.scrolled{background:var(--c-sc)}
-.hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:22px;border:1px solid var(--c-outline-variant);min-height:44px;padding:0 2px;min-width:0;max-width:100%}
+.hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:22px;border:1px solid var(--c-control-border);min-height:44px;padding:0 2px;min-width:0;max-width:100%}
+.hijri-bar:focus-within{border-color:var(--c-control-focus);outline:2px solid var(--c-control-focus);outline-offset:1px}
 .hijri-seg{display:inline-flex;align-items:center;padding:0 2px;min-height:44px}
 .hijri-div{width:1px;height:18px;background:var(--c-outline-variant);flex:none}
 .hijri-bar input{background:transparent;border:0;outline:none;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:center;min-height:44px;-moz-appearance:textfield;appearance:textfield}
@@ -90,8 +94,8 @@ input{font:inherit;color:inherit;margin:0}
 .wrap{max-width:480px;margin:0 auto;padding:12px 10px 64px}
 
 /* Big Primary Clock + Mini Clock Inside */
-.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;cursor:pointer;text-align:right}
-.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
+.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:right;border-radius:12px}
 .hc-label{font:500 11px/16px var(--f);opacity:.85;display:flex;align-items:center;gap:4px}
 .hc-name{font:700 17px/24px var(--f);margin-top:2px}
 .hc-cd{font:700 22px/28px var(--f);direction:ltr;white-space:nowrap}
@@ -107,15 +111,17 @@ input{font:inherit;color:inherit;margin:0}
 
 /* M3 Cards */
 .card{border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);padding:12px}
-.card.half-focus{opacity:.55}
+.card.half-focus{opacity:1;border-style:dashed;color:var(--c-on-surface-muted)}
+.card.half-focus .lib-title{color:var(--c-on-surface-muted)}
+.card.half-focus .lib-meta{color:var(--c-on-surface-subtle)}
 
 /* Switches */
 .worship-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .sw-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1 1 145px;min-height:44px;padding:6px 10px;border-radius:12px;background:var(--c-sc);border:1px solid var(--c-outline-variant);min-width:0;cursor:pointer}
 .sw-label{display:flex;align-items:center;gap:4px;font:500 11px/16px var(--f);color:var(--c-on-surface);min-width:0}
-.sw{position:relative;width:32px;height:18px;flex:none;border-radius:9px;background:var(--c-surface-variant);border:1.5px solid var(--c-outline);cursor:pointer;transition:background .2s,border-color .2s}
+.sw{position:relative;width:32px;height:18px;flex:none;border-radius:9px;background:var(--c-switch-track);border:1.5px solid var(--c-control-border);cursor:pointer;transition:background .2s,border-color .2s}
 .sw input{position:absolute;opacity:0;top:50%;left:50%;transform:translate(-50%,-50%);cursor:pointer;margin:0;width:44px;height:44px}
-.sw .thumb{position:absolute;top:50%;right:2px;width:10px;height:10px;border-radius:50%;background:var(--c-outline);transform:translateY(-50%);transition:all .2s var(--m-emph)}
+.sw .thumb{position:absolute;top:50%;right:2px;width:10px;height:10px;border-radius:50%;background:var(--c-switch-thumb);transform:translateY(-50%);transition:all .2s var(--m-emph)}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
 .sw:has(input:checked) .thumb{right:16px;width:12px;height:12px;background:var(--c-on-primary)}
 
@@ -126,12 +132,15 @@ input{font:inherit;color:inherit;margin:0}
 /* Worship Cards: Active Full Focus, Ended Fixed at Bottom */
 .w-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:11px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right;min-width:0}
 .w-card.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary);opacity:1}
-.w-card.ended-fixed{opacity:.52;background:var(--c-sc-lowest)}
+.w-card.ended-fixed{opacity:1;background:var(--c-sc-lowest);border-style:dashed;color:var(--c-on-surface-muted)}
 .w-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
 .w-name{font:700 12px/18px var(--f);color:inherit;min-width:0;overflow-wrap:anywhere}
-.w-kind{font:400 10px/15px var(--f);opacity:.8;margin-top:2px}
+.w-kind{font:400 10px/15px var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
+.w-card.active-now .w-kind{color:var(--c-on-primary-container);opacity:1}
+.w-card.ended-fixed .w-kind{color:var(--c-on-surface-subtle)}
 .w-time-badge{display:inline-flex;align-items:center;gap:3px;font:600 11px/16px var(--f);direction:ltr;color:var(--c-primary);white-space:nowrap;flex:none}
 .w-card.active-now .w-time-badge{color:var(--c-on-primary-container)}
+.w-card.ended-fixed .w-time-badge{color:var(--c-muted-accent)}
 
 /* Uniform Hijri Calendar */
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
@@ -146,11 +155,12 @@ input{font:inherit;color:inherit;margin:0}
 .cal-cell .g-num{font:400 9px/12px var(--f);opacity:.75}
 
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:6px 12px;border-radius:8px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
-.chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:transparent}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:6px 12px;border-radius:8px;border:1px solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
+.chip[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-control-border-active)}
 
 /* Search & Library Cards */
-.sbar{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 4px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);margin:12px 0}
+.sbar{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 4px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:1px solid var(--c-control-border);margin:12px 0}
+.sbar:focus-within{border-color:var(--c-control-focus);outline:2px solid var(--c-control-focus);outline-offset:1px}
 .sbar input{flex:1;min-width:0;min-height:44px;border:0;background:transparent;outline:none;font:400 13px/18px var(--f)}
 .lib-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:11px 12px}
 .lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface)}
@@ -191,6 +201,9 @@ input{font:inherit;color:inherit;margin:0}
 .wrap{padding:12px 6px 64px}
 #tab-calendar .card{padding:12px 6px}
 .cal-grid{gap:2px}
+}
+@media (forced-colors:active){
+:root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
 }
 </style>
 </head>
@@ -488,6 +501,8 @@ function saveManualHijri() {
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   localStorage.setItem("mafatih_hijri_override", JSON.stringify(state.hijri));
+  dayMatchCache.clear();
+  debouncedRenderDayOccasions.cancel();
   syncHijriInputs();
   renderCalendar();
   renderDayOccasions();
@@ -813,26 +828,24 @@ function renderWorshipTimes() {
 
   const heroWrap = $("#heroClockWrap");
   heroWrap.innerHTML = `
-    <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
-      <div class="hc-top">
+    <div class="hero-clock">
+      <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
-          <div class="hc-label"><span class="ms s16">${big.icon}</span>${big.label}</div>
+          <div class="hc-label"><span class="ms s16" aria-hidden="true">${big.icon}</span>${big.label}</div>
           <div class="hc-name">${big.item.name}</div>
         </div>
         <div class="hc-cd">${fmtCountdown(big.diff)}</div>
-      </div>
+      </button>
       <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><span class="ms s16">${small.icon}</span>${small.label}: ${small.item.name}</span>
+        <span class="mc-l"><span class="ms s16" aria-hidden="true">${small.icon}</span>${small.label}: ${small.item.name}</span>
         <span class="mc-cd">${fmtCountdown(small.diff)}</span>
       </button>
     </div>
   `;
-  $("#bigClockCard").onclick = e => {
-    if (e.target.closest("#miniClockBtn")) return;
+  $("#bigClockCard").onclick = () => {
     big.item.rawItem ? openItemModal(big.item.rawItem) : openStationModal(big.item);
   };
-  $("#miniClockBtn").onclick = e => {
-    e.stopPropagation();
+  $("#miniClockBtn").onclick = () => {
     small.item.rawItem ? openItemModal(small.item.rawItem) : openStationModal(small.item);
   };
 
@@ -924,16 +937,45 @@ function normAr(s) {
     .replace(/ذو الحجه/g, "ذي الحجه");
 }
 
-function matchDayItems(y, m, d) {
-  const mNorm = normAr(HIJRI_MONTHS[m - 1]);
-  const dayWords = [
-    "", "الاول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
-    "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر", "التاسع عشر", "العشرون",
-    "الحادي والعشرين", "الثاني والعشرين", "الثالث والعشرين", "الرابع والعشرين", "الخامس والعشرين", "السادس والعشرين", "السابع والعشرين", "الثامن والعشرين", "التاسع والعشرين", "الثلاثون"
-  ];
-  const dWord = dayWords[d] || "";
-  const dWordAlt = dWord.replace(/ين$/, "ون");
+const HIJRI_MONTHS_NORM = HIJRI_MONTHS.map(normAr);
+const DOW_NAMES_NORM = DOW_NAMES.map(normAr);
+const DAY_WORDS = [
+  "", "الاول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
+  "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر", "التاسع عشر", "العشرون",
+  "الحادي والعشرين", "الثاني والعشرين", "الثالث والعشرين", "الرابع والعشرين", "الخامس والعشرين", "السادس والعشرين", "السابع والعشرين", "الثامن والعشرين", "التاسع والعشرين", "الثلاثون"
+];
+const CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ", { day: "numeric", month: "short" });
+const dayMatchCache = new Map();
 
+function debounce(fn, ms) {
+  let timer = null;
+  const debounced = (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn(...args);
+    }, ms);
+  };
+  debounced.cancel = () => {
+    clearTimeout(timer);
+    timer = null;
+  };
+  return debounced;
+}
+
+function precomputeSearchFields(items) {
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    it._tt = normAr(it.title);
+    it._mainNorm = normAr(it.main);
+    it._tm = normAr(it.title + " " + it.main);
+    it._t = normAr(it.title + " " + it.main + " " + it.subtemporal);
+    it._calSearch = (it.title + " " + it.about + " " + it.main).toLowerCase();
+    it._otherSearch = (it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase();
+  }
+}
+
+function getDayMatches(y, m, d) {
   // Islamic day runs sunset-to-sunset: night + day share the same Islamic day & weekday
   const curDayOfYear = (yy, mm, dd) => yy * 354 + (mm - 1) * 29.5 + dd;
   const approxOffset = Math.round(curDayOfYear(y, m, d) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
@@ -942,12 +984,20 @@ function matchDayItems(y, m, d) {
   const afterMaghrib = now >= pt.maghrib ? 1 : 0;
   const baseGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
   const targetGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + approxOffset);
-  const dowName = normAr(DOW_NAMES[targetGreg.getDay()]);
+  const dowName = DOW_NAMES_NORM[targetGreg.getDay()];
 
-  return state.data.filter(it => {
-    const tt = normAr(it.title);
-    const tm = normAr(it.title + " " + it.main);
-    const t = normAr(it.title + " " + it.main + " " + it.subtemporal);
+  const cacheKey = `${y}-${m}-${d}-${dowName}`;
+  const cached = dayMatchCache.get(cacheKey);
+  if (cached) return cached;
+
+  const mNorm = HIJRI_MONTHS_NORM[m - 1];
+  const dWord = DAY_WORDS[d] || "";
+  const dWordAlt = dWord.replace(/ين$/, "ون");
+
+  const items = state.data.filter(it => {
+    const tt = it._tt;
+    const tm = it._tm;
+    const t = it._t;
 
     if (it.temporal === "سنوي / أشهر محددة" || it.temporal === "شهري (كل شهر)") {
       if (d === 1 && it.temporal === "شهري (كل شهر)") return true;
@@ -978,11 +1028,19 @@ function matchDayItems(y, m, d) {
     }
 
     if (it.temporal === "أسبوعي / أيام الأسبوع") {
-      if (tm.includes("ليله " + dowName) || tm.includes("يوم " + dowName) || tm.includes("عصر " + dowName) || normAr(it.main) === dowName) return true;
+      if (tm.includes("ليله " + dowName) || tm.includes("يوم " + dowName) || tm.includes("عصر " + dowName) || it._mainNorm === dowName) return true;
     }
 
     return false;
   });
+
+  const entry = { items, occIds: new Set(items.map(x => x.id)) };
+  dayMatchCache.set(cacheKey, entry);
+  return entry;
+}
+
+function matchDayItems(y, m, d) {
+  return getDayMatches(y, m, d).items;
 }
 function renderCalendar() {
   const { year, month } = state.viewHijri;
@@ -1013,7 +1071,7 @@ function renderCalendar() {
   const len = monthLen(year, month);
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
-    const gLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "short" });
+    const gLabel = CAL_GREG_FMT.format(gDate);
     const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
     const isSel = state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day;
 
@@ -1021,8 +1079,11 @@ function renderCalendar() {
     cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "");
     cell.innerHTML = `<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>`;
     cell.onclick = () => {
+      debouncedRenderDayOccasions.cancel();
       state.selectedDay = { year, month, day: d };
-      renderCalendar();
+      const prev = grid.querySelector(".cal-cell.selected");
+      if (prev) prev.classList.remove("selected");
+      cell.classList.add("selected");
       renderDayOccasions();
     };
     grid.appendChild(cell);
@@ -1033,8 +1094,7 @@ function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
-  const occs = matchDayItems(year, month, day);
-  const occIds = new Set(occs.map(x => x.id));
+  const { items: occs, occIds } = getDayMatches(year, month, day);
   const q = state.calSearch.trim().toLowerCase();
   const box = $("#dayOccList");
   box.innerHTML = "";
@@ -1048,7 +1108,7 @@ function renderDayOccasions() {
     return;
   }
 
-  const matches = state.data.filter(it => (it.title + " " + it.about + " " + it.main).toLowerCase().includes(q));
+  const matches = state.data.filter(it => it._calSearch.includes(q));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
@@ -1060,12 +1120,15 @@ function renderDayOccasions() {
   notInDay.forEach(it => box.appendChild(createLibCard(it, true)));
 }
 
+const debouncedRenderDayOccasions = debounce(renderDayOccasions, 150);
+
 $("#calSearchInput").oninput = e => {
   state.calSearch = e.target.value;
   $("#clearCalSearch").hidden = !state.calSearch;
-  renderDayOccasions();
+  debouncedRenderDayOccasions();
 };
 $("#clearCalSearch").onclick = () => {
+  debouncedRenderDayOccasions.cancel();
   $("#calSearchInput").value = "";
   state.calSearch = "";
   $("#clearCalSearch").hidden = true;
@@ -1085,6 +1148,7 @@ $("#calNext").onclick = () => {
   renderCalendar();
 };
 $("#calTodayBtn").onclick = () => {
+  debouncedRenderDayOccasions.cancel();
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   renderCalendar();
@@ -1111,6 +1175,7 @@ function renderOtherTagChips() {
     b.textContent = tag;
     b.setAttribute("aria-pressed", String(state.otherTag === tag));
     b.onclick = () => {
+      debouncedRenderOtherDeeds.cancel();
       state.otherTag = tag;
       state.otherLimit = 40;
       renderOtherTagChips();
@@ -1125,7 +1190,7 @@ function renderOtherDeeds() {
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
     if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
-    if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
+    if (q && !it._otherSearch.includes(q)) return false;
     return true;
   });
   const grid = $("#otherGrid");
@@ -1133,19 +1198,24 @@ function renderOtherDeeds() {
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
-$("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds(); };
+const debouncedRenderOtherDeeds = debounce(renderOtherDeeds, 150);
+
+$("#loadMoreOtherBtn").onclick = () => {
+  debouncedRenderOtherDeeds.cancel();
+  state.otherLimit += 40;
+  renderOtherDeeds();
+};
 $("#otherSearchInput").oninput = e => {
   state.otherSearch = e.target.value;
   state.otherLimit = 40;
   $("#clearOtherSearch").hidden = !state.otherSearch;
-  renderOtherTagChips();
-  renderOtherDeeds();
+  debouncedRenderOtherDeeds();
 };
 $("#clearOtherSearch").onclick = () => {
+  debouncedRenderOtherDeeds.cancel();
   $("#otherSearchInput").value = "";
   state.otherSearch = "";
   $("#clearOtherSearch").hidden = true;
-  renderOtherTagChips();
   renderOtherDeeds();
 };
 
@@ -1246,6 +1316,7 @@ async function init() {
     const res = await fetch("./data/mafatih_full.json");
     state.data = await res.json();
   }
+  precomputeSearchFields(state.data);
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
