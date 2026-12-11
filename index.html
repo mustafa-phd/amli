@@ -242,12 +242,12 @@ input{font:inherit;color:inherit;margin:0}
   <section id="tab-calendar" hidden>
     <div class="card">
       <div class="cal-head">
-        <button class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><span class="ms">chevron_right</span></button>
+        <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><span class="ms">chevron_right</span></button>
         <div style="text-align:center">
           <div style="font:700 14px/20px var(--f)" id="calMonthTitle">رجب ١٤٤٨</div>
-          <button class="btn tonal" id="calTodayBtn" style="height:24px;font-size:10px;margin-top:3px;padding:0 10px">اليوم</button>
+          <button type="button" class="btn tonal" id="calTodayBtn" style="height:24px;font-size:10px;margin-top:3px;padding:0 10px">اليوم</button>
         </div>
-        <button class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><span class="ms">chevron_left</span></button>
+        <button type="button" class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><span class="ms">chevron_left</span></button>
       </div>
       <div class="cal-grid" id="calGrid"></div>
     </div>
@@ -255,7 +255,7 @@ input{font:inherit;color:inherit;margin:0}
     <div class="sbar">
       <span class="ms s18">search</span>
       <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات...">
-      <button class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
+      <button type="button" class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
     </div>
 
     <div class="card" id="dayOccasionsCard">
@@ -269,12 +269,12 @@ input{font:inherit;color:inherit;margin:0}
     <div class="sbar" style="margin-top:0">
       <span class="ms s18">search</span>
       <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية...">
-      <button class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
+      <button type="button" class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح"><span class="ms s18">close</span></button>
     </div>
     <div class="chips" id="otherTagChips"></div>
     <div class="two-col-grid" id="otherGrid"></div>
     <div style="text-align:center;margin-top:12px">
-      <button class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
+      <button type="button" class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
     </div>
   </section>
 </main>
@@ -972,49 +972,87 @@ function matchDayItems(y, m, d) {
     return false;
   });
 }
+function syncToggleButtons(container, activeKey, keyAttr, activeClass = "") {
+  if (!container) return;
+  const expected = activeKey == null ? null : String(activeKey);
+  container.querySelectorAll(`button[${keyAttr}]`).forEach(btn => {
+    const isActive = expected !== null && btn.getAttribute(keyAttr) === expected;
+    btn.setAttribute("aria-pressed", String(isActive));
+    if (activeClass) btn.classList.toggle(activeClass, isActive);
+  });
+}
+
+function hideAndMoveFocus(control, target) {
+  if (!control) return;
+  const active = document.activeElement;
+  if ((active === control || (active && control.contains(active))) && target && !target.hidden && typeof target.focus === "function") {
+    target.focus();
+  }
+  control.hidden = true;
+}
+
 function renderCalendar() {
   const { year, month } = state.viewHijri;
-  $("#calMonthTitle").textContent = `${HIJRI_MONTHS[month - 1]} ${year}`;
+  const monthName = HIJRI_MONTHS[month - 1];
+  $("#calMonthTitle").textContent = `${monthName} ${year}`;
   const grid = $("#calGrid");
-  grid.innerHTML = "";
-  DOW_NAMES.forEach(dn => {
-    const el = document.createElement("div");
-    el.className = "cal-dow";
-    el.textContent = dn;
-    grid.appendChild(el);
-  });
-
-  const curDayOfYear = (y, m, d) => y * 354 + (m - 1) * 29.5 + d;
-  const approxOffset = Math.round(curDayOfYear(year, month, 1) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
   const now = new Date();
   const { pt } = getBaseTimes(now);
   const afterMaghrib = now >= pt.maghrib ? 1 : 0;
-  const firstGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + approxOffset);
-  const startDow = firstGreg.getDay();
+  const renderKey = [
+    year, month,
+    state.hijri.year, state.hijri.month, state.hijri.day,
+    now.getFullYear(), now.getMonth(), now.getDate(), afterMaghrib
+  ].join("-");
 
-  for (let i = 0; i < startDow; i++) {
-    const empty = document.createElement("div");
-    empty.className = "cal-cell empty";
-    grid.appendChild(empty);
+  if (grid.dataset.renderKey !== renderKey || !grid.children.length) {
+    grid.innerHTML = "";
+    DOW_NAMES.forEach(dn => {
+      const el = document.createElement("div");
+      el.className = "cal-dow";
+      el.textContent = dn;
+      grid.appendChild(el);
+    });
+
+    const curDayOfYear = (y, m, d) => y * 354 + (m - 1) * 29.5 + d;
+    const approxOffset = Math.round(curDayOfYear(year, month, 1) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
+    const firstGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + approxOffset);
+    const startDow = firstGreg.getDay();
+
+    for (let i = 0; i < startDow; i++) {
+      const empty = document.createElement("div");
+      empty.className = "cal-cell empty";
+      grid.appendChild(empty);
+    }
+
+    const len = monthLen(year, month);
+    for (let d = 1; d <= len; d++) {
+      const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
+      const gLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "short" });
+      const gFullLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "long", year: "numeric" });
+      const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
+
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "cal-cell sl" + (isToday ? " today" : "");
+      cell.setAttribute("data-cal-day", String(d));
+      cell.setAttribute("aria-label", `${d} ${monthName} ${year} هـ — ${gFullLabel}`);
+      if (isToday) cell.setAttribute("aria-current", "date");
+      cell.innerHTML = `<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>`;
+      cell.onclick = () => {
+        state.selectedDay = { year, month, day: d };
+        renderCalendar();
+        renderDayOccasions();
+      };
+      grid.appendChild(cell);
+    }
+    grid.dataset.renderKey = renderKey;
   }
 
-  const len = monthLen(year, month);
-  for (let d = 1; d <= len; d++) {
-    const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
-    const gLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "short" });
-    const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
-    const isSel = state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day;
-
-    const cell = document.createElement("button");
-    cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "");
-    cell.innerHTML = `<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>`;
-    cell.onclick = () => {
-      state.selectedDay = { year, month, day: d };
-      renderCalendar();
-      renderDayOccasions();
-    };
-    grid.appendChild(cell);
-  }
+  const selKey = state.selectedDay && state.selectedDay.year === year && state.selectedDay.month === month
+    ? String(state.selectedDay.day)
+    : null;
+  syncToggleButtons(grid, selKey, "data-cal-day", "selected");
 }
 
 function renderDayOccasions() {
@@ -1054,9 +1092,10 @@ $("#calSearchInput").oninput = e => {
   renderDayOccasions();
 };
 $("#clearCalSearch").onclick = () => {
-  $("#calSearchInput").value = "";
+  const input = $("#calSearchInput");
+  input.value = "";
   state.calSearch = "";
-  $("#clearCalSearch").hidden = true;
+  hideAndMoveFocus($("#clearCalSearch"), input);
   renderDayOccasions();
 };
 
@@ -1091,24 +1130,31 @@ function getOtherTags() {
 function renderOtherTagChips() {
   const box = $("#otherTagChips");
   if (!box) return;
-  box.innerHTML = "";
-  getOtherTags().forEach(tag => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip sl";
-    b.textContent = tag;
-    b.setAttribute("aria-pressed", String(state.otherTag === tag));
-    b.onclick = () => {
-      state.otherTag = tag;
-      state.otherLimit = 40;
-      renderOtherTagChips();
-      renderOtherDeeds();
-    };
-    box.appendChild(b);
-  });
+  const tags = getOtherTags();
+  const sig = tags.join("\u0000");
+  if (box.dataset.tagsSig !== sig || !box.children.length) {
+    box.innerHTML = "";
+    tags.forEach(tag => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip sl";
+      b.textContent = tag;
+      b.setAttribute("data-tag", tag);
+      b.onclick = () => {
+        state.otherTag = tag;
+        state.otherLimit = 40;
+        renderOtherTagChips();
+        renderOtherDeeds();
+      };
+      box.appendChild(b);
+    });
+    box.dataset.tagsSig = sig;
+  }
+  syncToggleButtons(box, state.otherTag, "data-tag");
 }
 
-function renderOtherDeeds() {
+function renderOtherDeeds(options = {}) {
+  const { append = false } = options;
   const q = state.otherSearch.trim().toLowerCase();
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
@@ -1117,11 +1163,27 @@ function renderOtherDeeds() {
     return true;
   });
   const grid = $("#otherGrid");
-  grid.innerHTML = "";
-  undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
-  $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
+  const visible = undated.slice(0, state.otherLimit);
+  let firstNewCard = null;
+  if (append && grid.children.length > 0 && visible.length >= grid.children.length) {
+    const prevCount = grid.children.length;
+    visible.slice(prevCount).forEach((it, idx) => {
+      const card = createLibCard(it, false, true);
+      if (idx === 0) firstNewCard = card;
+      grid.appendChild(card);
+    });
+  } else {
+    grid.innerHTML = "";
+    visible.forEach(it => grid.appendChild(createLibCard(it, false, true)));
+  }
+  const loadMoreBtn = $("#loadMoreOtherBtn");
+  if (undated.length <= state.otherLimit) {
+    hideAndMoveFocus(loadMoreBtn, firstNewCard || $("#otherSearchInput"));
+  } else {
+    loadMoreBtn.hidden = false;
+  }
 }
-$("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds(); };
+$("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds({ append: true }); };
 $("#otherSearchInput").oninput = e => {
   state.otherSearch = e.target.value;
   state.otherLimit = 40;
@@ -1130,15 +1192,17 @@ $("#otherSearchInput").oninput = e => {
   renderOtherDeeds();
 };
 $("#clearOtherSearch").onclick = () => {
-  $("#otherSearchInput").value = "";
+  const input = $("#otherSearchInput");
+  input.value = "";
   state.otherSearch = "";
-  $("#clearOtherSearch").hidden = true;
+  hideAndMoveFocus($("#clearOtherSearch"), input);
   renderOtherTagChips();
   renderOtherDeeds();
 };
 
 function createLibCard(it, halfFocus = false, showWhenTag = false) {
   const el = document.createElement("button");
+  el.type = "button";
   el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "");
   el.innerHTML = `
     <div>
