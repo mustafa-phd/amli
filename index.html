@@ -912,6 +912,43 @@ function normAr(s) {
     .replace(/ذو الحجه/g, "ذي الحجه");
 }
 
+function normArSearch(s) {
+  return (s || "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/[ىی]/g, "ي")
+    .replace(/ک/g, "ك")
+    .replace(/ة/g, "ه")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function buildSearchIndex(items) {
+  for (const it of items) {
+    it._sTitle = normArSearch(it.title);
+    it._sCal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""}`);
+    it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${it.when_tag || ""}`);
+  }
+}
+
+function matchesAllTokens(text, tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    if (!text.includes(tokens[i])) return false;
+  }
+  return true;
+}
+
+function titleMatchRank(titleNorm, tokens) {
+  let hits = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (titleNorm.includes(tokens[i])) hits++;
+  }
+  if (hits === tokens.length) return 2;
+  if (hits > 0) return 1;
+  return 0;
+}
+
 function matchDayItems(y, m, d) {
   const mNorm = normAr(HIJRI_MONTHS[m - 1]);
   const dayWords = [
@@ -1023,7 +1060,7 @@ function renderDayOccasions() {
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
   const occs = matchDayItems(year, month, day);
   const occIds = new Set(occs.map(x => x.id));
-  const q = state.calSearch.trim().toLowerCase();
+  const q = normArSearch(state.calSearch);
   const box = $("#dayOccList");
   box.innerHTML = "";
 
@@ -1036,7 +1073,10 @@ function renderDayOccasions() {
     return;
   }
 
-  const matches = state.data.filter(it => (it.title + " " + it.about + " " + it.main).toLowerCase().includes(q));
+  const tokens = q.split(" ");
+  const matches = state.data
+    .filter(it => matchesAllTokens(it._sCal, tokens))
+    .sort((a, b) => titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
@@ -1109,13 +1149,17 @@ function renderOtherTagChips() {
 }
 
 function renderOtherDeeds() {
-  const q = state.otherSearch.trim().toLowerCase();
+  const q = normArSearch(state.otherSearch);
+  const tokens = q ? q.split(" ") : [];
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
     if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
-    if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
+    if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
     return true;
   });
+  if (tokens.length) {
+    undated.sort((a, b) => titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens));
+  }
   const grid = $("#otherGrid");
   grid.innerHTML = "";
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
@@ -1234,6 +1278,7 @@ async function init() {
     const res = await fetch("./data/mafatih_full.json");
     state.data = await res.json();
   }
+  buildSearchIndex(state.data);
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
