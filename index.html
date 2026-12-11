@@ -394,6 +394,7 @@ $("#notifBtn").onclick = async () => {
   syncNotifBtn();
   if (p === "granted") {
     toast("تم تفعيل الإشعارات");
+    syncWorshipTimers();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 };
@@ -489,7 +490,8 @@ function requestGPS(manual = false) {
   navigator.geolocation.getCurrentPosition(pos => {
     state.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     localStorage.setItem("mafatih_coords", JSON.stringify(state.coords));
-    renderWorshipTimes();
+    invalidateWorshipCache();
+    renderWorshipTimes(true);
     if (manual) toast("تم تحديث الموقع");
   }, () => {
     if (manual) toast("تعذر تحديد الموقع");
@@ -497,9 +499,10 @@ function requestGPS(manual = false) {
 }
 $("#gpsBtn").onclick = () => requestGPS(true);
 
+const TIME_FMT = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
 function fmtTime(d) {
   if (!d || isNaN(d.getTime())) return "--:--";
-  return d.toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
+  return TIME_FMT.format(d);
 }
 function fmtCountdown(ms) {
   const pos = ms > 0 ? ms : ms + 86400000;
@@ -537,8 +540,51 @@ function getBaseTimes(now) {
   return { pt, sunnah };
 }
 
+const worshipCache = {
+  baseKey: null,
+  baseTimes: null,
+  key: null,
+  stations: null
+};
+
+const worshipRenderState = {
+  cacheKey: null,
+  heroKey: null,
+  buckets: null,
+  hcCdEl: null,
+  mcCdEl: null
+};
+
+function invalidateWorshipCache() {
+  worshipCache.baseKey = null;
+  worshipCache.baseTimes = null;
+  worshipCache.key = null;
+  worshipCache.stations = null;
+}
+
+function getCachedBaseTimes(now) {
+  const dateStr = now.toDateString();
+  const coordsKey = `${state.coords.lat},${state.coords.lng}`;
+  const baseKey = `${dateStr}|${coordsKey}`;
+  if (worshipCache.baseKey !== baseKey || !worshipCache.baseTimes) {
+    worshipCache.baseKey = baseKey;
+    worshipCache.baseTimes = getBaseTimes(now);
+  }
+  return { baseKey, baseTimes: worshipCache.baseTimes };
+}
+
+function getWorshipCacheKey(now = new Date()) {
+  const { baseKey, baseTimes } = getCachedBaseTimes(now);
+  const beforeFajr = now < baseTimes.pt.fajr ? 1 : 0;
+  return `${baseKey}|${beforeFajr}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
+}
+
 function buildWorshipStations(now = new Date()) {
-  const { pt, sunnah } = getBaseTimes(now);
+  const cacheKey = getWorshipCacheKey(now);
+  if (worshipCache.key === cacheKey && worshipCache.stations) {
+    return worshipCache.stations;
+  }
+  const { pt, sunnah } = worshipCache.baseTimes;
   const nextFajr = getBaseTimes(new Date(now.getTime() + 86400000)).pt.fajr;
   const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
@@ -778,27 +824,66 @@ function buildWorshipStations(now = new Date()) {
     };
   });
 
-  return [...base, ...mafatihTimed];
+  const stations = [...base, ...mafatihTimed];
+  worshipCache.key = cacheKey;
+  worshipCache.stations = stations;
+  return stations;
 }
 
-function renderWorshipTimes() {
-  const now = new Date();
-  const stations = buildWorshipStations(now);
-
-  const nextDeed = stations.filter(s => s.category === "deed" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "deed");
-  const nextPrayer = stations.filter(s => s.category === "prayer" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "prayer");
+function getHeroPair(stations, now) {
+  let nextDeed = null, firstDeed = null;
+  let nextPrayer = null, firstPrayer = null;
+  const nowMs = now.getTime();
+  for (let i = 0; i < stations.length; i++) {
+    const s = stations[i];
+    const t = s.time.getTime();
+    if (s.category === "deed") {
+      if (!firstDeed) firstDeed = s;
+      if (t > nowMs && (!nextDeed || t < nextDeed.time.getTime())) nextDeed = s;
+    } else if (s.category === "prayer") {
+      if (!firstPrayer) firstPrayer = s;
+      if (t > nowMs && (!nextPrayer || t < nextPrayer.time.getTime())) nextPrayer = s;
+    }
+  }
+  nextDeed = nextDeed || firstDeed;
+  nextPrayer = nextPrayer || firstPrayer;
 
   const deedDiff = nextDeed.time > now ? (nextDeed.time - now) : (nextDeed.time - now + 86400000);
   const prayerDiff = nextPrayer.time > now ? (nextPrayer.time - now) : (nextPrayer.time - now + 86400000);
 
-  const pair = [
-    { label: "العمل القادم", item: nextDeed, diff: deedDiff, icon: "auto_awesome" },
-    { label: "الصلاة القادمة", item: nextPrayer, diff: prayerDiff, icon: "mosque" }
-  ].sort((a, b) => a.diff - b.diff);
+  const deedEntry = { label: "العمل القادم", item: nextDeed, diff: deedDiff, icon: "auto_awesome" };
+  const prayerEntry = { label: "الصلاة القادمة", item: nextPrayer, diff: prayerDiff, icon: "mosque" };
+  return deedDiff <= prayerDiff
+    ? { big: deedEntry, small: prayerEntry }
+    : { big: prayerEntry, small: deedEntry };
+}
 
-  const big = pair[0];
-  const small = pair[1];
+function updateWorshipCountdowns(big, small) {
+  const bigText = fmtCountdown(big.diff);
+  const smallText = fmtCountdown(small.diff);
+  if (worshipRenderState.hcCdEl.textContent !== bigText) {
+    worshipRenderState.hcCdEl.textContent = bigText;
+  }
+  if (worshipRenderState.mcCdEl.textContent !== smallText) {
+    worshipRenderState.mcCdEl.textContent = smallText;
+  }
+}
 
+function checkWorshipNotifications(now, stations) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const keyPrefix = now.toDateString();
+  for (let i = 0; i < stations.length; i++) {
+    const st = stations[i];
+    const diff = Math.abs(now - st.time);
+    const fk = `${keyPrefix}-${st.id}`;
+    if (diff < 2000 && !state.firedToday[fk]) {
+      state.firedToday[fk] = true;
+      new Notification(`مفاتيح الجنان — ${st.name}`, { body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})` });
+    }
+  }
+}
+
+function renderWorshipTimesFull(now, stations, big, small, cacheKey, heroKey) {
   const heroWrap = $("#heroClockWrap");
   heroWrap.innerHTML = `
     <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
@@ -825,11 +910,20 @@ function renderWorshipTimes() {
   };
 
   const activeNow = [], upcoming = [], endedFixed = [];
-  stations.forEach(st => {
-    if (now >= st.time && now <= st.endTime) activeNow.push(st);
-    else if (now < st.time) upcoming.push(st);
-    else endedFixed.push(st);
-  });
+  const buckets = new Uint8Array(stations.length);
+  for (let i = 0; i < stations.length; i++) {
+    const st = stations[i];
+    if (now >= st.time && now <= st.endTime) {
+      buckets[i] = 0;
+      activeNow.push(st);
+    } else if (now < st.time) {
+      buckets[i] = 1;
+      upcoming.push(st);
+    } else {
+      buckets[i] = 2;
+      endedFixed.push(st);
+    }
+  }
 
   activeNow.sort((a, b) => a.time - b.time);
   upcoming.sort((a, b) => a.time - b.time);
@@ -837,13 +931,14 @@ function renderWorshipTimes() {
 
   const container = $("#worshipSections");
   container.innerHTML = "";
+  const frag = document.createDocumentFragment();
 
   function appendGroup(title, icon, items, mode) {
     if (!items.length) return;
     const h = document.createElement("div");
     h.className = "sec-title";
     h.innerHTML = `<span class="ms s18">${icon}</span>${title}`;
-    container.appendChild(h);
+    frag.appendChild(h);
 
     const grid = document.createElement("div");
     grid.className = "two-col-grid";
@@ -863,43 +958,76 @@ function renderWorshipTimes() {
       card.onclick = () => st.rawItem ? openItemModal(st.rawItem) : openStationModal(st);
       grid.appendChild(card);
     });
-    container.appendChild(grid);
+    frag.appendChild(grid);
   }
 
   appendGroup("النشطة الآن", "play_circle", activeNow, "active");
   appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
   appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
+  container.appendChild(frag);
 
-  const keyPrefix = now.toDateString();
-  stations.forEach(st => {
-    const diff = Math.abs(now - st.time);
-    const fk = `${keyPrefix}-${st.id}`;
-    if (diff < 2000 && !state.firedToday[fk]) {
-      state.firedToday[fk] = true;
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification(`مفاتيح الجنان — ${st.name}`, { body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})` });
+  worshipRenderState.cacheKey = cacheKey;
+  worshipRenderState.heroKey = heroKey;
+  worshipRenderState.buckets = buckets;
+  worshipRenderState.hcCdEl = heroWrap.querySelector(".hc-cd");
+  worshipRenderState.mcCdEl = heroWrap.querySelector(".mc-cd");
+}
+
+function renderWorshipTimes(forceFull = false) {
+  const now = new Date();
+  const cacheKey = getWorshipCacheKey(now);
+  const stations = buildWorshipStations(now);
+  const { big, small } = getHeroPair(stations, now);
+  const heroKey = `${big.label}:${big.item.id}|${small.label}:${small.item.id}`;
+
+  let needsFull = forceFull ||
+    worshipRenderState.cacheKey !== cacheKey ||
+    worshipRenderState.heroKey !== heroKey ||
+    !worshipRenderState.buckets ||
+    worshipRenderState.buckets.length !== stations.length ||
+    !worshipRenderState.hcCdEl || !worshipRenderState.hcCdEl.isConnected ||
+    !worshipRenderState.mcCdEl || !worshipRenderState.mcCdEl.isConnected;
+
+  if (!needsFull) {
+    for (let i = 0; i < stations.length; i++) {
+      const st = stations[i];
+      const b = (now >= st.time && now <= st.endTime) ? 0 : (now < st.time ? 1 : 2);
+      if (worshipRenderState.buckets[i] !== b) {
+        needsFull = true;
+        break;
       }
     }
-  });
+  }
+
+  if (needsFull) {
+    renderWorshipTimesFull(now, stations, big, small, cacheKey, heroKey);
+  } else {
+    updateWorshipCountdowns(big, small);
+  }
+
+  checkWorshipNotifications(now, stations);
 }
 
 $("#toggleShuruq").checked = state.showShuruq;
 $("#toggleShuruq").onchange = e => {
   state.showShuruq = e.target.checked;
   localStorage.setItem("mafatih_shuruq", state.showShuruq ? "1" : "0");
-  renderWorshipTimes();
+  invalidateWorshipCache();
+  renderWorshipTimes(true);
 };
 $("#toggleAsrFadila").checked = state.showAsrFadila;
 $("#toggleAsrFadila").onchange = e => {
   state.showAsrFadila = e.target.checked;
   localStorage.setItem("mafatih_asr_fadila", state.showAsrFadila ? "1" : "0");
-  renderWorshipTimes();
+  invalidateWorshipCache();
+  renderWorshipTimes(true);
 };
 $("#toggleIshaOpt").checked = state.showIshaOpt;
 $("#toggleIshaOpt").onchange = e => {
   state.showIshaOpt = e.target.checked;
   localStorage.setItem("mafatih_isha_opt", state.showIshaOpt ? "1" : "0");
-  renderWorshipTimes();
+  invalidateWorshipCache();
+  renderWorshipTimes(true);
 };
 
 function normAr(s) {
@@ -1217,11 +1345,57 @@ $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
 
+let worshipUiTimer = null;
+let worshipNotifTimer = null;
+
+function stopWorshipTimers() {
+  if (worshipUiTimer !== null) {
+    clearInterval(worshipUiTimer);
+    worshipUiTimer = null;
+  }
+  if (worshipNotifTimer !== null) {
+    clearInterval(worshipNotifTimer);
+    worshipNotifTimer = null;
+  }
+}
+
+function syncWorshipTimers() {
+  stopWorshipTimers();
+  if (document.hidden) return;
+  const timesVisible = !$("#tab-times").hidden;
+  if (timesVisible) {
+    worshipUiTimer = setInterval(() => renderWorshipTimes(), 1000);
+  } else if ("Notification" in window && Notification.permission === "granted") {
+    worshipNotifTimer = setInterval(() => {
+      const now = new Date();
+      checkWorshipNotifications(now, buildWorshipStations(now));
+    }, 1000);
+  }
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    syncWorshipTimers();
+    return;
+  }
+  if (!$("#tab-times").hidden) {
+    renderWorshipTimes();
+  } else {
+    const now = new Date();
+    checkWorshipNotifications(now, buildWorshipStations(now));
+  }
+  syncWorshipTimers();
+}
+
 function switchTab(name) {
   $$(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+  if (name === "times" && !document.hidden) {
+    renderWorshipTimes();
+  }
+  syncWorshipTimers();
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
@@ -1234,13 +1408,14 @@ async function init() {
     const res = await fetch("./data/mafatih_full.json");
     state.data = await res.json();
   }
-  renderWorshipTimes();
+  renderWorshipTimes(true);
   renderCalendar();
   renderDayOccasions();
   renderOtherTagChips();
   renderOtherDeeds();
   requestGPS(false);
-  setInterval(renderWorshipTimes, 1000);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  syncWorshipTimers();
 }
 init();
 </script>
