@@ -6,6 +6,8 @@ Generates:
   - data/details/chunk_<bucket>.json: modal-only fields grouped by id // 50.
 """
 
+from __future__ import annotations
+
 import gzip
 import json
 from pathlib import Path
@@ -15,6 +17,7 @@ SOURCE_PATH = ROOT / "data" / "mafatih_full.json"
 INDEX_PATH = ROOT / "data" / "mafatih_index.json"
 DETAILS_DIR = ROOT / "data" / "details"
 
+CHUNK_SIZE = 50
 INDEX_FIELDS = (
     "id",
     "title",
@@ -31,25 +34,23 @@ DETAIL_FIELDS = (
     "fadila",
     "after_ziyarah",
 )
-CHUNK_SIZE = 50
 
 
-def dump_compact(obj) -> bytes:
+def dump_compact(obj: object) -> bytes:
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
 def main() -> None:
-    with SOURCE_PATH.open("r", encoding="utf-8") as f:
-        items = json.load(f)
+    items = json.loads(SOURCE_PATH.read_text(encoding="utf-8"))
 
     slim_index = [
         {field: item[field] for field in INDEX_FIELDS if field in item}
         for item in items
     ]
 
-    chunks: dict[int, dict[str, dict]] = {}
+    chunks: dict[int, dict[str, dict[str, object]]] = {}
     for item in items:
-        item_id = item["id"]
+        item_id = int(item["id"])
         bucket = item_id // CHUNK_SIZE
         detail = {field: item[field] for field in DETAIL_FIELDS if field in item}
         chunks.setdefault(bucket, {})[str(item_id)] = detail
