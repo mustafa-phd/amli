@@ -1021,7 +1021,7 @@ function renderDayOccasions() {
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
   const occs = matchDayItems(year, month, day);
   const occIds = new Set(occs.map(x => x.id));
-  const q = state.calSearch.trim().toLowerCase();
+  const q = normAr(state.calSearch.trim().toLowerCase());
   const box = $("#dayOccList");
   box.innerHTML = "";
 
@@ -1034,7 +1034,7 @@ function renderDayOccasions() {
     return;
   }
 
-  const matches = state.data.filter(it => (it.title + " " + it.about + " " + it.main).toLowerCase().includes(q));
+  const matches = state.data.filter(it => normAr((it.title + " " + it.about + " " + it.main).toLowerCase()).includes(q));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
@@ -1107,11 +1107,11 @@ function renderOtherTagChips() {
 }
 
 function renderOtherDeeds() {
-  const q = state.otherSearch.trim().toLowerCase();
+  const q = normAr(state.otherSearch.trim().toLowerCase());
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
     if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
-    if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
+    if (q && !normAr((it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase()).includes(q)) return false;
     return true;
   });
   const grid = $("#otherGrid");
