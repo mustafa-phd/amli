@@ -476,6 +476,8 @@ function saveManualHijri() {
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   localStorage.setItem("mafatih_hijri_override", JSON.stringify(state.hijri));
+  dayMatchCache.clear();
+  debouncedRenderDayOccasions.cancel();
   syncHijriInputs();
   renderCalendar();
   renderDayOccasions();
@@ -912,16 +914,45 @@ function normAr(s) {
     .replace(/ذو الحجه/g, "ذي الحجه");
 }
 
-function matchDayItems(y, m, d) {
-  const mNorm = normAr(HIJRI_MONTHS[m - 1]);
-  const dayWords = [
-    "", "الاول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
-    "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر", "التاسع عشر", "العشرون",
-    "الحادي والعشرين", "الثاني والعشرين", "الثالث والعشرين", "الرابع والعشرين", "الخامس والعشرين", "السادس والعشرين", "السابع والعشرين", "الثامن والعشرين", "التاسع والعشرين", "الثلاثون"
-  ];
-  const dWord = dayWords[d] || "";
-  const dWordAlt = dWord.replace(/ين$/, "ون");
+const HIJRI_MONTHS_NORM = HIJRI_MONTHS.map(normAr);
+const DOW_NAMES_NORM = DOW_NAMES.map(normAr);
+const DAY_WORDS = [
+  "", "الاول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
+  "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر", "التاسع عشر", "العشرون",
+  "الحادي والعشرين", "الثاني والعشرين", "الثالث والعشرين", "الرابع والعشرين", "الخامس والعشرين", "السادس والعشرين", "السابع والعشرين", "الثامن والعشرين", "التاسع والعشرين", "الثلاثون"
+];
+const CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ", { day: "numeric", month: "short" });
+const dayMatchCache = new Map();
 
+function debounce(fn, ms) {
+  let timer = null;
+  const debounced = (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn(...args);
+    }, ms);
+  };
+  debounced.cancel = () => {
+    clearTimeout(timer);
+    timer = null;
+  };
+  return debounced;
+}
+
+function precomputeSearchFields(items) {
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    it._tt = normAr(it.title);
+    it._mainNorm = normAr(it.main);
+    it._tm = normAr(it.title + " " + it.main);
+    it._t = normAr(it.title + " " + it.main + " " + it.subtemporal);
+    it._calSearch = (it.title + " " + it.about + " " + it.main).toLowerCase();
+    it._otherSearch = (it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase();
+  }
+}
+
+function getDayMatches(y, m, d) {
   // Islamic day runs sunset-to-sunset: night + day share the same Islamic day & weekday
   const curDayOfYear = (yy, mm, dd) => yy * 354 + (mm - 1) * 29.5 + dd;
   const approxOffset = Math.round(curDayOfYear(y, m, d) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
@@ -930,12 +961,20 @@ function matchDayItems(y, m, d) {
   const afterMaghrib = now >= pt.maghrib ? 1 : 0;
   const baseGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
   const targetGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + approxOffset);
-  const dowName = normAr(DOW_NAMES[targetGreg.getDay()]);
+  const dowName = DOW_NAMES_NORM[targetGreg.getDay()];
 
-  return state.data.filter(it => {
-    const tt = normAr(it.title);
-    const tm = normAr(it.title + " " + it.main);
-    const t = normAr(it.title + " " + it.main + " " + it.subtemporal);
+  const cacheKey = `${y}-${m}-${d}-${dowName}`;
+  const cached = dayMatchCache.get(cacheKey);
+  if (cached) return cached;
+
+  const mNorm = HIJRI_MONTHS_NORM[m - 1];
+  const dWord = DAY_WORDS[d] || "";
+  const dWordAlt = dWord.replace(/ين$/, "ون");
+
+  const items = state.data.filter(it => {
+    const tt = it._tt;
+    const tm = it._tm;
+    const t = it._t;
 
     if (it.temporal === "سنوي / أشهر محددة" || it.temporal === "شهري (كل شهر)") {
       if (d === 1 && it.temporal === "شهري (كل شهر)") return true;
@@ -966,11 +1005,19 @@ function matchDayItems(y, m, d) {
     }
 
     if (it.temporal === "أسبوعي / أيام الأسبوع") {
-      if (tm.includes("ليله " + dowName) || tm.includes("يوم " + dowName) || tm.includes("عصر " + dowName) || normAr(it.main) === dowName) return true;
+      if (tm.includes("ليله " + dowName) || tm.includes("يوم " + dowName) || tm.includes("عصر " + dowName) || it._mainNorm === dowName) return true;
     }
 
     return false;
   });
+
+  const entry = { items, occIds: new Set(items.map(x => x.id)) };
+  dayMatchCache.set(cacheKey, entry);
+  return entry;
+}
+
+function matchDayItems(y, m, d) {
+  return getDayMatches(y, m, d).items;
 }
 function renderCalendar() {
   const { year, month } = state.viewHijri;
@@ -1001,7 +1048,7 @@ function renderCalendar() {
   const len = monthLen(year, month);
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
-    const gLabel = gDate.toLocaleDateString("ar-IQ", { day: "numeric", month: "short" });
+    const gLabel = CAL_GREG_FMT.format(gDate);
     const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
     const isSel = state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day;
 
@@ -1009,8 +1056,11 @@ function renderCalendar() {
     cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "");
     cell.innerHTML = `<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>`;
     cell.onclick = () => {
+      debouncedRenderDayOccasions.cancel();
       state.selectedDay = { year, month, day: d };
-      renderCalendar();
+      const prev = grid.querySelector(".cal-cell.selected");
+      if (prev) prev.classList.remove("selected");
+      cell.classList.add("selected");
       renderDayOccasions();
     };
     grid.appendChild(cell);
@@ -1021,8 +1071,7 @@ function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
-  const occs = matchDayItems(year, month, day);
-  const occIds = new Set(occs.map(x => x.id));
+  const { items: occs, occIds } = getDayMatches(year, month, day);
   const q = state.calSearch.trim().toLowerCase();
   const box = $("#dayOccList");
   box.innerHTML = "";
@@ -1036,7 +1085,7 @@ function renderDayOccasions() {
     return;
   }
 
-  const matches = state.data.filter(it => (it.title + " " + it.about + " " + it.main).toLowerCase().includes(q));
+  const matches = state.data.filter(it => it._calSearch.includes(q));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
@@ -1048,12 +1097,15 @@ function renderDayOccasions() {
   notInDay.forEach(it => box.appendChild(createLibCard(it, true)));
 }
 
+const debouncedRenderDayOccasions = debounce(renderDayOccasions, 150);
+
 $("#calSearchInput").oninput = e => {
   state.calSearch = e.target.value;
   $("#clearCalSearch").hidden = !state.calSearch;
-  renderDayOccasions();
+  debouncedRenderDayOccasions();
 };
 $("#clearCalSearch").onclick = () => {
+  debouncedRenderDayOccasions.cancel();
   $("#calSearchInput").value = "";
   state.calSearch = "";
   $("#clearCalSearch").hidden = true;
@@ -1073,6 +1125,7 @@ $("#calNext").onclick = () => {
   renderCalendar();
 };
 $("#calTodayBtn").onclick = () => {
+  debouncedRenderDayOccasions.cancel();
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   renderCalendar();
@@ -1099,6 +1152,7 @@ function renderOtherTagChips() {
     b.textContent = tag;
     b.setAttribute("aria-pressed", String(state.otherTag === tag));
     b.onclick = () => {
+      debouncedRenderOtherDeeds.cancel();
       state.otherTag = tag;
       state.otherLimit = 40;
       renderOtherTagChips();
@@ -1113,7 +1167,7 @@ function renderOtherDeeds() {
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
     if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
-    if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
+    if (q && !it._otherSearch.includes(q)) return false;
     return true;
   });
   const grid = $("#otherGrid");
@@ -1121,19 +1175,24 @@ function renderOtherDeeds() {
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
-$("#loadMoreOtherBtn").onclick = () => { state.otherLimit += 40; renderOtherDeeds(); };
+const debouncedRenderOtherDeeds = debounce(renderOtherDeeds, 150);
+
+$("#loadMoreOtherBtn").onclick = () => {
+  debouncedRenderOtherDeeds.cancel();
+  state.otherLimit += 40;
+  renderOtherDeeds();
+};
 $("#otherSearchInput").oninput = e => {
   state.otherSearch = e.target.value;
   state.otherLimit = 40;
   $("#clearOtherSearch").hidden = !state.otherSearch;
-  renderOtherTagChips();
-  renderOtherDeeds();
+  debouncedRenderOtherDeeds();
 };
 $("#clearOtherSearch").onclick = () => {
+  debouncedRenderOtherDeeds.cancel();
   $("#otherSearchInput").value = "";
   state.otherSearch = "";
   $("#clearOtherSearch").hidden = true;
-  renderOtherTagChips();
   renderOtherDeeds();
 };
 
@@ -1234,6 +1293,7 @@ async function init() {
     const res = await fetch("./data/mafatih_full.json");
     state.data = await res.json();
   }
+  precomputeSearchFields(state.data);
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
