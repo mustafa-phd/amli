@@ -781,6 +781,79 @@ function buildWorshipStations(now = new Date()) {
   return [...base, ...mafatihTimed];
 }
 
+const worshipRenderState = {
+  big: null,
+  small: null,
+  bigKey: null,
+  smallKey: null,
+  sectionsSignature: null,
+  heroRefs: null
+};
+
+function mountHeroClock(heroWrap) {
+  heroWrap.innerHTML = `
+    <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
+      <div class="hc-top">
+        <div>
+          <div class="hc-label"><span class="ms s16"></span></div>
+          <div class="hc-name"></div>
+        </div>
+        <div class="hc-cd"></div>
+      </div>
+      <button type="button" class="mini-clock sl" id="miniClockBtn">
+        <span class="mc-l"><span class="ms s16"></span></span>
+        <span class="mc-cd"></span>
+      </button>
+    </div>
+  `;
+  const bigCard = $("#bigClockCard", heroWrap);
+  const miniBtn = $("#miniClockBtn", heroWrap);
+  const bigLabelEl = $(".hc-label", bigCard);
+  const bigIcon = $(".ms", bigLabelEl);
+  const bigLabelNode = document.createTextNode("");
+  bigLabelEl.appendChild(bigLabelNode);
+
+  const smallLabelEl = $(".mc-l", miniBtn);
+  const smallIcon = $(".ms", smallLabelEl);
+  const smallLabelNode = document.createTextNode("");
+  smallLabelEl.appendChild(smallLabelNode);
+
+  const openHeroItem = entry => {
+    if (!entry || !entry.item) return;
+    entry.item.rawItem ? openItemModal(entry.item.rawItem) : openStationModal(entry.item);
+  };
+
+  bigCard.onclick = e => {
+    if (e.target.closest("#miniClockBtn")) return;
+    openHeroItem(worshipRenderState.big);
+  };
+  bigCard.onkeydown = e => {
+    if (e.target.closest("#miniClockBtn")) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openHeroItem(worshipRenderState.big);
+    }
+  };
+  miniBtn.onclick = e => {
+    e.stopPropagation();
+    openHeroItem(worshipRenderState.small);
+  };
+
+  worshipRenderState.heroRefs = {
+    bigCard,
+    miniBtn,
+    bigIcon,
+    bigLabelNode,
+    bigName: $(".hc-name", bigCard),
+    bigCd: $(".hc-cd", bigCard),
+    smallIcon,
+    smallLabelNode,
+    smallCd: $(".mc-cd", miniBtn)
+  };
+  worshipRenderState.bigKey = null;
+  worshipRenderState.smallKey = null;
+}
+
 function renderWorshipTimes() {
   const now = new Date();
   const stations = buildWorshipStations(now);
@@ -800,29 +873,32 @@ function renderWorshipTimes() {
   const small = pair[1];
 
   const heroWrap = $("#heroClockWrap");
-  heroWrap.innerHTML = `
-    <div class="hero-clock sl" id="bigClockCard" role="button" tabindex="0">
-      <div class="hc-top">
-        <div>
-          <div class="hc-label"><span class="ms s16">${big.icon}</span>${big.label}</div>
-          <div class="hc-name">${big.item.name}</div>
-        </div>
-        <div class="hc-cd">${fmtCountdown(big.diff)}</div>
-      </div>
-      <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><span class="ms s16">${small.icon}</span>${small.label}: ${small.item.name}</span>
-        <span class="mc-cd">${fmtCountdown(small.diff)}</span>
-      </button>
-    </div>
-  `;
-  $("#bigClockCard").onclick = e => {
-    if (e.target.closest("#miniClockBtn")) return;
-    big.item.rawItem ? openItemModal(big.item.rawItem) : openStationModal(big.item);
-  };
-  $("#miniClockBtn").onclick = e => {
-    e.stopPropagation();
-    small.item.rawItem ? openItemModal(small.item.rawItem) : openStationModal(small.item);
-  };
+  if (!worshipRenderState.heroRefs || !heroWrap.contains(worshipRenderState.heroRefs.bigCard)) {
+    mountHeroClock(heroWrap);
+  }
+
+  worshipRenderState.big = big;
+  worshipRenderState.small = small;
+
+  const refs = worshipRenderState.heroRefs;
+  const bigKey = `${big.item.id}|${big.label}|${big.icon}|${big.item.name}`;
+  if (worshipRenderState.bigKey !== bigKey) {
+    refs.bigIcon.textContent = big.icon;
+    refs.bigLabelNode.nodeValue = big.label;
+    refs.bigName.textContent = big.item.name;
+    worshipRenderState.bigKey = bigKey;
+  }
+  const smallKey = `${small.item.id}|${small.label}|${small.icon}|${small.item.name}`;
+  if (worshipRenderState.smallKey !== smallKey) {
+    refs.smallIcon.textContent = small.icon;
+    refs.smallLabelNode.nodeValue = `${small.label}: ${small.item.name}`;
+    worshipRenderState.smallKey = smallKey;
+  }
+
+  const bigCdText = fmtCountdown(big.diff);
+  if (refs.bigCd.textContent !== bigCdText) refs.bigCd.textContent = bigCdText;
+  const smallCdText = fmtCountdown(small.diff);
+  if (refs.smallCd.textContent !== smallCdText) refs.smallCd.textContent = smallCdText;
 
   const activeNow = [], upcoming = [], endedFixed = [];
   stations.forEach(st => {
@@ -836,39 +912,59 @@ function renderWorshipTimes() {
   endedFixed.sort((a, b) => a.time - b.time);
 
   const container = $("#worshipSections");
-  container.innerHTML = "";
+  const groupSig = list => list.map(st => `${st.id}@${fmtTime(st.time)}`).join(",");
+  const nextSignature = `${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}`;
 
-  function appendGroup(title, icon, items, mode) {
-    if (!items.length) return;
-    const h = document.createElement("div");
-    h.className = "sec-title";
-    h.innerHTML = `<span class="ms s18">${icon}</span>${title}`;
-    container.appendChild(h);
+  if (nextSignature !== worshipRenderState.sectionsSignature || !container.childElementCount) {
+    const activeEl = document.activeElement;
+    const focusedStationId = (activeEl && container.contains(activeEl))
+      ? (activeEl.closest(".w-card")?.dataset.stationId || null)
+      : null;
 
-    const grid = document.createElement("div");
-    grid.className = "two-col-grid";
-    items.forEach(st => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "");
-      card.innerHTML = `
-        <div class="w-card-top">
-          <div style="min-width:0">
-            <div class="w-name">${st.name}</div>
-            <div class="w-kind">${st.kind}</div>
+    container.innerHTML = "";
+
+    function appendGroup(title, icon, items, mode) {
+      if (!items.length) return;
+      const h = document.createElement("div");
+      h.className = "sec-title";
+      h.innerHTML = `<span class="ms s18">${icon}</span>${title}`;
+      container.appendChild(h);
+
+      const grid = document.createElement("div");
+      grid.className = "two-col-grid";
+      items.forEach(st => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.dataset.stationId = st.id;
+        card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "");
+        card.innerHTML = `
+          <div class="w-card-top">
+            <div style="min-width:0">
+              <div class="w-name">${st.name}</div>
+              <div class="w-kind">${st.kind}</div>
+            </div>
+            <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
           </div>
-          <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
-        </div>
-      `;
-      card.onclick = () => st.rawItem ? openItemModal(st.rawItem) : openStationModal(st);
-      grid.appendChild(card);
-    });
-    container.appendChild(grid);
-  }
+        `;
+        card.onclick = () => st.rawItem ? openItemModal(st.rawItem) : openStationModal(st);
+        grid.appendChild(card);
+      });
+      container.appendChild(grid);
+    }
 
-  appendGroup("النشطة الآن", "play_circle", activeNow, "active");
-  appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
-  appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
+    appendGroup("النشطة الآن", "play_circle", activeNow, "active");
+    appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
+    appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
+
+    worshipRenderState.sectionsSignature = nextSignature;
+
+    if (focusedStationId) {
+      const targetCard = Array.from(container.querySelectorAll(".w-card"))
+        .find(el => el.dataset.stationId === focusedStationId)
+        || container.querySelector(".w-card");
+      if (targetCard) targetCard.focus({ preventScroll: true });
+    }
+  }
 
   const keyPrefix = now.toDateString();
   stations.forEach(st => {
