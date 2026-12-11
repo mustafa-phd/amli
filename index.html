@@ -191,11 +191,11 @@ input{font:inherit;color:inherit;margin:0}
     </div>
     <span class="hijri-div"></span>
     <div class="hijri-seg menu-wrap" id="monthMenuWrap">
-      <button type="button" class="menu-trigger sl" id="hMonthBtn" aria-haspopup="menu" aria-expanded="false">
+      <button type="button" class="menu-trigger sl" id="hMonthBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="hMonthMenu">
         <span id="hMonthLabel">رجب</span>
         <span class="ms s16">keyboard_arrow_down</span>
       </button>
-      <div class="menu" id="hMonthMenu" role="menu" hidden></div>
+      <div class="menu" id="hMonthMenu" role="menu" aria-labelledby="hMonthBtn" hidden></div>
     </div>
     <span class="hijri-div"></span>
     <div class="hijri-seg">
@@ -282,7 +282,7 @@ input{font:inherit;color:inherit;margin:0}
 <!-- M3 DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
-  <div class="dialog" role="dialog" aria-modal="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
@@ -415,39 +415,310 @@ function addHijriDays(h, delta) {
   }
   return { year, month, day };
 }
+const OverlayController = (() => {
+  const FOCUSABLE_SELECTOR = [
+    "a[href]",
+    "area[href]",
+    "button:not([disabled])",
+    'input:not([disabled]):not([type="hidden"])',
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    "iframe",
+    "object",
+    "embed",
+    '[contenteditable]:not([contenteditable="false"])',
+    '[tabindex]:not([tabindex="-1"])'
+  ].join(",");
+
+  const stack = [];
+  const modalState = { open: false, trigger: null };
+  const menuState = { open: false, trigger: null };
+
+  function pushStack(name) {
+    removeStack(name);
+    stack.push(name);
+  }
+  function removeStack(name) {
+    const idx = stack.indexOf(name);
+    if (idx !== -1) stack.splice(idx, 1);
+  }
+  function topOverlay() {
+    return stack.length ? stack[stack.length - 1] : null;
+  }
+
+  function isVisibleFocusable(el) {
+    if (!el || el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+    if (el.closest("[hidden], [inert]")) return false;
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    return el.getClientRects().length > 0;
+  }
+
+  function getFocusable(container) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isVisibleFocusable);
+  }
+
+  function captureTrigger(explicitTrigger) {
+    const el = explicitTrigger instanceof HTMLElement
+      ? explicitTrigger
+      : (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
+    const stationHolder = el && el.closest ? el.closest("[data-station-id]") : null;
+    return {
+      el,
+      id: el && el.id ? el.id : null,
+      stationId: (el && el.dataset && el.dataset.stationId) || (stationHolder && stationHolder.dataset ? stationHolder.dataset.stationId : null)
+    };
+  }
+
+  function restoreTrigger(saved) {
+    if (!saved) return;
+    let target = null;
+    if (saved.el && saved.el.isConnected && !saved.el.disabled && !saved.el.closest("[hidden], [inert]")) {
+      target = saved.el;
+    } else if (saved.id) {
+      const byId = document.getElementById(saved.id);
+      if (byId && !byId.disabled && !byId.closest("[hidden], [inert]")) target = byId;
+    } else if (saved.stationId) {
+      const escaped = window.CSS && CSS.escape ? CSS.escape(saved.stationId) : saved.stationId.replace(/"/g, '\\"');
+      const byStation = document.querySelector(`[data-station-id="${escaped}"]`);
+      if (byStation && !byStation.disabled && !byStation.closest("[hidden], [inert]")) target = byStation;
+    }
+    if (target && typeof target.focus === "function") {
+      target.focus();
+    }
+  }
+
+  function setBackgroundInert(isInert) {
+    const roots = [document.getElementById("appBar"), document.querySelector("main.wrap")].filter(Boolean);
+    roots.forEach(el => {
+      if (isInert) {
+        el.inert = true;
+        el.setAttribute("aria-hidden", "true");
+      } else {
+        el.inert = false;
+        el.removeAttribute("inert");
+        el.removeAttribute("aria-hidden");
+      }
+    });
+  }
+
+  function getMenuItems() {
+    const menu = $("#hMonthMenu");
+    return menu ? Array.from(menu.querySelectorAll('[role="menuitemradio"]')) : [];
+  }
+
+  function setRovingFocus(items, index, { focus = true } = {}) {
+    if (!items.length) return;
+    const targetIdx = ((index % items.length) + items.length) % items.length;
+    items.forEach((item, i) => {
+      item.tabIndex = i === targetIdx ? 0 : -1;
+    });
+    if (focus) items[targetIdx].focus();
+  }
+
+  function openMenu({ focusTarget = "active", triggerEl } = {}) {
+    const menu = $("#hMonthMenu");
+    const btn = $("#hMonthBtn");
+    if (!menu || !btn) return;
+    buildMonthMenu();
+    menuState.trigger = captureTrigger(triggerEl || btn);
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    menuState.open = true;
+    pushStack("menu");
+
+    const items = getMenuItems();
+    if (!items.length) return;
+    let targetIdx = 0;
+    if (focusTarget === "last") {
+      targetIdx = items.length - 1;
+    } else if (focusTarget === "active") {
+      const activeIdx = items.findIndex(item => item.getAttribute("aria-checked") === "true");
+      targetIdx = activeIdx >= 0 ? activeIdx : 0;
+    }
+    setRovingFocus(items, targetIdx, { focus: true });
+  }
+
+  function closeMenu({ restoreFocus = true } = {}) {
+    const menu = $("#hMonthMenu");
+    const btn = $("#hMonthBtn");
+    if (!menuState.open && (!menu || menu.hidden)) return;
+    const savedTrigger = menuState.trigger;
+    menuState.open = false;
+    menuState.trigger = null;
+    removeStack("menu");
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) {
+      restoreTrigger(savedTrigger || { el: btn, id: "hMonthBtn", stationId: null });
+    }
+  }
+
+  function openModal(triggerEl) {
+    const modalRoot = $("#modalRoot");
+    if (!modalRoot) return;
+    if (menuState.open) closeMenu({ restoreFocus: false });
+    if (!modalState.open) {
+      modalState.trigger = captureTrigger(triggerEl);
+    }
+    modalRoot.hidden = false;
+    const dialog = modalRoot.querySelector(".dialog");
+    const closeBtn = $("#dlgCloseBtn");
+    const initialTarget = (closeBtn && isVisibleFocusable(closeBtn)) ? closeBtn : getFocusable(dialog)[0];
+    if (initialTarget) initialTarget.focus();
+    setBackgroundInert(true);
+    modalState.open = true;
+    pushStack("modal");
+  }
+
+  function closeModal({ restoreFocus = true } = {}) {
+    const savedTrigger = modalState.trigger;
+    try {
+      modalState.open = false;
+      modalState.trigger = null;
+      removeStack("modal");
+    } finally {
+      setBackgroundInert(false);
+      const modalRoot = $("#modalRoot");
+      if (modalRoot) modalRoot.hidden = true;
+    }
+    if (restoreFocus) {
+      restoreTrigger(savedTrigger);
+    }
+  }
+
+  document.addEventListener("keydown", e => {
+    const top = topOverlay();
+    if (!top) return;
+
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (top === "modal") closeModal({ restoreFocus: true });
+      else if (top === "menu") closeMenu({ restoreFocus: true });
+      return;
+    }
+
+    if (e.key === "Tab" && top === "modal") {
+      const dialog = $("#modalRoot .dialog");
+      const focusables = getFocusable(dialog);
+      if (!focusables.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (!dialog.contains(active) || active === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!dialog.contains(active) || active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  document.addEventListener("focusin", e => {
+    if (!modalState.open) return;
+    const dialog = $("#modalRoot .dialog");
+    if (dialog && !dialog.contains(e.target)) {
+      const focusables = getFocusable(dialog);
+      const fallback = focusables[0] || $("#dlgCloseBtn");
+      if (fallback) fallback.focus();
+    }
+  });
+
+  document.addEventListener("click", e => {
+    if (menuState.open && !e.target.closest("#monthMenuWrap")) {
+      closeMenu({ restoreFocus: false });
+    }
+  });
+
+  const monthBtn = $("#hMonthBtn");
+  const monthMenu = $("#hMonthMenu");
+
+  monthBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    if (menuState.open) closeMenu({ restoreFocus: true });
+    else openMenu({ focusTarget: "active", triggerEl: monthBtn });
+  });
+
+  monthBtn.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      openMenu({ focusTarget: "first", triggerEl: monthBtn });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      openMenu({ focusTarget: "last", triggerEl: monthBtn });
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (menuState.open) closeMenu({ restoreFocus: true });
+      else openMenu({ focusTarget: "active", triggerEl: monthBtn });
+    }
+  });
+
+  monthMenu.addEventListener("keydown", e => {
+    if (!menuState.open) return;
+    const items = getMenuItems();
+    if (!items.length) return;
+    const currentIdx = items.indexOf(document.activeElement);
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setRovingFocus(items, currentIdx === -1 ? 0 : currentIdx + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setRovingFocus(items, currentIdx === -1 ? items.length - 1 : currentIdx - 1);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setRovingFocus(items, 0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setRovingFocus(items, items.length - 1);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (currentIdx !== -1) items[currentIdx].click();
+    } else if (e.key === "Tab") {
+      monthBtn.focus();
+      closeMenu({ restoreFocus: false });
+    }
+  });
+
+  return {
+    openModal,
+    closeModal,
+    openMenu,
+    closeMenu,
+    getFocusable
+  };
+})();
+
 function buildMonthMenu() {
   const menu = $("#hMonthMenu");
   menu.innerHTML = "";
+  const activeMonth = state.hijri ? state.hijri.month : 1;
   HIJRI_MONTHS.forEach((name, idx) => {
     const mNum = idx + 1;
+    const isSelected = activeMonth === mNum;
     const item = document.createElement("button");
     item.type = "button";
-    item.className = "menu-item sl" + (state.hijri.month === mNum ? " active" : "");
-    item.setAttribute("role", "menuitem");
-    item.innerHTML = `<span class="lbl">${name}</span>${state.hijri.month === mNum ? '<span class="ms s16">check</span>' : ''}`;
+    item.className = "menu-item sl" + (isSelected ? " active" : "");
+    item.setAttribute("role", "menuitemradio");
+    item.setAttribute("aria-checked", String(isSelected));
+    item.tabIndex = isSelected ? 0 : -1;
+    item.innerHTML = `<span class="lbl">${name}</span>${isSelected ? '<span class="ms s16">check</span>' : ''}`;
     item.onclick = () => {
       state.hijri.month = mNum;
-      menu.hidden = true;
-      $("#hMonthBtn").setAttribute("aria-expanded", "false");
+      OverlayController.closeMenu({ restoreFocus: true });
       saveManualHijri();
     };
     menu.appendChild(item);
   });
 }
-$("#hMonthBtn").onclick = e => {
-  e.stopPropagation();
-  const menu = $("#hMonthMenu");
-  const open = menu.hidden;
-  if (open) buildMonthMenu();
-  menu.hidden = !open;
-  $("#hMonthBtn").setAttribute("aria-expanded", String(open));
-};
-document.addEventListener("click", e => {
-  if (!e.target.closest("#monthMenuWrap")) {
-    $("#hMonthMenu").hidden = true;
-    $("#hMonthBtn").setAttribute("aria-expanded", "false");
-  }
-});
 
 function loadHijriDate() {
   const saved = JSON.parse(localStorage.getItem("mafatih_hijri_override") || "null");
@@ -817,11 +1088,11 @@ function renderWorshipTimes() {
   `;
   $("#bigClockCard").onclick = e => {
     if (e.target.closest("#miniClockBtn")) return;
-    big.item.rawItem ? openItemModal(big.item.rawItem) : openStationModal(big.item);
+    big.item.rawItem ? openItemModal(big.item.rawItem, e.currentTarget) : openStationModal(big.item, e.currentTarget);
   };
   $("#miniClockBtn").onclick = e => {
     e.stopPropagation();
-    small.item.rawItem ? openItemModal(small.item.rawItem) : openStationModal(small.item);
+    small.item.rawItem ? openItemModal(small.item.rawItem, e.currentTarget) : openStationModal(small.item, e.currentTarget);
   };
 
   const activeNow = [], upcoming = [], endedFixed = [];
@@ -850,6 +1121,7 @@ function renderWorshipTimes() {
     items.forEach(st => {
       const card = document.createElement("button");
       card.type = "button";
+      card.dataset.stationId = st.id;
       card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "");
       card.innerHTML = `
         <div class="w-card-top">
@@ -860,7 +1132,7 @@ function renderWorshipTimes() {
           <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
         </div>
       `;
-      card.onclick = () => st.rawItem ? openItemModal(st.rawItem) : openStationModal(st);
+      card.onclick = () => st.rawItem ? openItemModal(st.rawItem, card) : openStationModal(st, card);
       grid.appendChild(card);
     });
     container.appendChild(grid);
@@ -1146,7 +1418,7 @@ function createLibCard(it, halfFocus = false, showWhenTag = false) {
       <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
     </div>
   `;
-  el.onclick = () => openItemModal(it);
+  el.onclick = () => openItemModal(it, el);
   return el;
 }
 
@@ -1176,17 +1448,17 @@ function buildAccordionHtml(steps) {
   `).join("") + `</div>`;
 }
 
-function openStationModal(st) {
+function openStationModal(st, triggerEl) {
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     ${buildAccordionHtml(st.steps)}
   `;
-  $("#modalRoot").hidden = false;
+  OverlayController.openModal(triggerEl);
 }
 
-function openItemModal(it) {
+function openItemModal(it, triggerEl) {
   $("#dlgTitle").textContent = it.title;
   const g = it.guide || {};
   const steps = [];
@@ -1209,10 +1481,10 @@ function openItemModal(it) {
     ${buildAccordionHtml(steps)}
     ${it.arabic_text ? `<div class="arabic-box">${it.arabic_text}</div>` : ""}
   `;
-  $("#modalRoot").hidden = false;
+  OverlayController.openModal(triggerEl);
 }
 
-function closeModal() { $("#modalRoot").hidden = true; }
+function closeModal() { OverlayController.closeModal({ restoreFocus: true }); }
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
