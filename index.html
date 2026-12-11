@@ -91,9 +91,10 @@ input{font:inherit;color:inherit;margin:0}
 /* Big Primary Clock + Mini Clock Inside */
 .hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
 .hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:right;border-radius:12px}
+.hc-top>div:first-child{min-width:0;flex:1}
 .hc-label{font:500 11px/16px var(--f);opacity:.85;display:flex;align-items:center;gap:4px}
-.hc-name{font:700 17px/24px var(--f);margin-top:2px}
-.hc-cd{font:700 22px/28px var(--f);direction:ltr;white-space:nowrap}
+.hc-name{font:700 17px/24px var(--f);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-cd{font:700 22px/28px var(--f);direction:ltr;white-space:nowrap;flex:none}
 .mini-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-surface) 78%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:500 11px/16px var(--f)}
 .mini-clock .mc-l{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini-clock .mc-cd{font:700 12px/16px var(--f);direction:ltr;flex:none}
@@ -180,6 +181,7 @@ input{font:inherit;color:inherit;margin:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-outline);color:var(--c-primary);--sl:var(--c-primary)}
+.catalog-status{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px 12px;border-radius:12px;background:var(--c-sc-lowest);border:1px dashed var(--c-outline-variant);color:var(--c-on-surface-variant);font:500 12px/18px var(--f);text-align:center}
 </style>
 </head>
 <body>
@@ -331,6 +333,7 @@ const WUDU_STEPS = [
 
 const state = {
   data: [],
+  catalogStatus: "loading",
   coords: JSON.parse(localStorage.getItem("mafatih_coords") || "null") || { lat: 31.8356, lng: 47.1449 },
   hijri: null,
   viewHijri: null,
@@ -388,13 +391,15 @@ function syncNotifBtn() {
   $("#notifBtn").hidden = !("Notification" in window) || Notification.permission === "granted";
 }
 syncNotifBtn();
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 $("#notifBtn").onclick = async () => {
   if (!("Notification" in window)) return;
   const p = await Notification.requestPermission();
   syncNotifBtn();
   if (p === "granted") {
     toast("تم تفعيل الإشعارات");
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 };
 
@@ -1015,14 +1020,34 @@ function renderCalendar() {
   }
 }
 
+function renderCatalogStatus(container, loadingText) {
+  container.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.className = "catalog-status";
+  if (state.catalogStatus === "error") {
+    wrap.setAttribute("role", "alert");
+    wrap.innerHTML = `<p>تعذّر تحميل بيانات مفاتيح الجنان. يرجى التحقق من الاتصال والمحاولة مرة أخرى.</p><button type="button" class="btn tonal sl">إعادة المحاولة</button>`;
+    wrap.querySelector("button").onclick = () => loadCatalog();
+  } else {
+    wrap.setAttribute("role", "status");
+    wrap.setAttribute("aria-live", "polite");
+    wrap.textContent = loadingText;
+  }
+  container.appendChild(wrap);
+}
+
 function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
+  const box = $("#dayOccList");
+  if (state.catalogStatus !== "ready") {
+    renderCatalogStatus(box, "جارٍ تحميل أعمال ومناسبات مفاتيح الجنان...");
+    return;
+  }
   const occs = matchDayItems(year, month, day);
   const occIds = new Set(occs.map(x => x.id));
   const q = state.calSearch.trim().toLowerCase();
-  const box = $("#dayOccList");
   box.innerHTML = "";
 
   if (!q) {
@@ -1090,6 +1115,7 @@ function renderOtherTagChips() {
   const box = $("#otherTagChips");
   if (!box) return;
   box.innerHTML = "";
+  if (state.catalogStatus !== "ready") return;
   getOtherTags().forEach(tag => {
     const b = document.createElement("button");
     b.type = "button";
@@ -1107,6 +1133,12 @@ function renderOtherTagChips() {
 }
 
 function renderOtherDeeds() {
+  const grid = $("#otherGrid");
+  if (state.catalogStatus !== "ready") {
+    renderCatalogStatus(grid, "جارٍ تحميل الأعمال والأدعية...");
+    $("#loadMoreOtherBtn").hidden = true;
+    return;
+  }
   const q = state.otherSearch.trim().toLowerCase();
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
@@ -1114,7 +1146,6 @@ function renderOtherDeeds() {
     if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
     return true;
   });
-  const grid = $("#otherGrid");
   grid.innerHTML = "";
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
@@ -1223,15 +1254,45 @@ function switchTab(name) {
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
-async function init() {
-  loadHijriDate();
+function hydrateCatalogViews() {
+  renderWorshipTimes();
+  renderDayOccasions();
+  renderOtherTagChips();
+  renderOtherDeeds();
+}
+
+async function loadCatalog() {
+  if (loadCatalog._inFlight) return;
   const emb = document.getElementById("mafatih-data");
   if (emb && emb.textContent.trim().length > 10) {
-    state.data = JSON.parse(emb.textContent);
-  } else {
-    const res = await fetch("./data/mafatih_full.json");
-    state.data = await res.json();
+    try {
+      state.data = JSON.parse(emb.textContent);
+      state.catalogStatus = "ready";
+      hydrateCatalogViews();
+      return;
+    } catch (_) {}
   }
+  loadCatalog._inFlight = true;
+  state.catalogStatus = "loading";
+  renderDayOccasions();
+  renderOtherDeeds();
+  try {
+    const res = await fetch("./data/mafatih_full.json");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    state.data = await res.json();
+    state.catalogStatus = "ready";
+    hydrateCatalogViews();
+  } catch (_) {
+    state.catalogStatus = "error";
+    renderDayOccasions();
+    renderOtherDeeds();
+  } finally {
+    loadCatalog._inFlight = false;
+  }
+}
+
+function init() {
+  loadHijriDate();
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
@@ -1239,6 +1300,7 @@ async function init() {
   renderOtherDeeds();
   requestGPS(false);
   setInterval(renderWorshipTimes, 1000);
+  loadCatalog();
 }
 init();
 </script>
