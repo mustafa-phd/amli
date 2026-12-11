@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=swap">
 <style>
 :root{color-scheme:light;
 --md-sys-color-primary:#1B6D3D;--md-sys-color-on-primary:#FFFFFF;--md-sys-color-primary-container:#A6F2BC;--md-sys-color-on-primary-container:#00210E;
@@ -180,6 +180,8 @@ input{font:inherit;color:inherit;margin:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-outline);color:var(--c-primary);--sl:var(--c-primary)}
+.status-box{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px 12px;border-radius:12px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);color:var(--c-on-surface-variant);text-align:center;font:500 12px/19px var(--f)}
+.status-box.inline{flex-direction:row;padding:12px}
 </style>
 </head>
 <body>
@@ -331,6 +333,8 @@ const WUDU_STEPS = [
 
 const state = {
   data: [],
+  catalogLoaded: false,
+  catalogError: false,
   coords: JSON.parse(localStorage.getItem("mafatih_coords") || "null") || { lat: 31.8356, lng: 47.1449 },
   hijri: null,
   viewHijri: null,
@@ -384,6 +388,10 @@ function applyTheme(t) {
 applyTheme(localStorage.getItem("mafatih_theme") || "light");
 $("#themeBtn").onclick = () => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
 
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
 function syncNotifBtn() {
   $("#notifBtn").hidden = !("Notification" in window) || Notification.permission === "granted";
 }
@@ -394,7 +402,6 @@ $("#notifBtn").onclick = async () => {
   syncNotifBtn();
   if (p === "granted") {
     toast("تم تفعيل الإشعارات");
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 };
 
@@ -1021,11 +1028,22 @@ function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
+  const box = $("#dayOccList");
+  box.innerHTML = "";
+
+  if (!state.catalogLoaded) {
+    if (state.catalogError) {
+      box.innerHTML = `<div class="status-box" role="alert"><span>تعذر تحميل فهرس الأعمال حالياً. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.</span><button type="button" class="btn tonal sl" id="retryCatalogDayBtn">إعادة المحاولة</button></div>`;
+      $("#retryCatalogDayBtn").onclick = () => loadCatalogIndex();
+    } else {
+      box.innerHTML = `<div class="status-box inline" role="status" aria-live="polite"><span class="ms s18">hourglass_top</span><span>جاري تحميل الأعمال والمناسبات...</span></div>`;
+    }
+    return;
+  }
+
   const occs = matchDayItems(year, month, day);
   const occIds = new Set(occs.map(x => x.id));
   const q = state.calSearch.trim().toLowerCase();
-  const box = $("#dayOccList");
-  box.innerHTML = "";
 
   if (!q) {
     if (!occs.length) {
@@ -1036,7 +1054,7 @@ function renderDayOccasions() {
     return;
   }
 
-  const matches = state.data.filter(it => (it.title + " " + it.about + " " + it.main).toLowerCase().includes(q));
+  const matches = state.data.filter(it => ((it.title || "") + " " + (it.about || "") + " " + (it.main || "") + " " + (it.when_tag || "")).toLowerCase().includes(q));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
@@ -1109,15 +1127,26 @@ function renderOtherTagChips() {
 }
 
 function renderOtherDeeds() {
+  const grid = $("#otherGrid");
+  grid.innerHTML = "";
+  if (!state.catalogLoaded) {
+    $("#loadMoreOtherBtn").hidden = true;
+    if (state.catalogError) {
+      grid.innerHTML = `<div class="status-box" role="alert"><span>تعذر تحميل الأعمال حالياً. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.</span><button type="button" class="btn tonal sl" id="retryCatalogOtherBtn">إعادة المحاولة</button></div>`;
+      $("#retryCatalogOtherBtn").onclick = () => loadCatalogIndex();
+    } else {
+      grid.innerHTML = `<div class="status-box inline" role="status" aria-live="polite"><span class="ms s18">hourglass_top</span><span>جاري تحميل الأعمال والأدعية...</span></div>`;
+    }
+    return;
+  }
+
   const q = state.otherSearch.trim().toLowerCase();
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
     if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
-    if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
+    if (q && !((it.title || "") + " " + (it.about || "") + " " + (it.main || "") + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
     return true;
   });
-  const grid = $("#otherGrid");
-  grid.innerHTML = "";
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
@@ -1176,7 +1205,11 @@ function buildAccordionHtml(steps) {
   `).join("") + `</div>`;
 }
 
+const itemDetailCache = new Map();
+let activeModalReqId = 0;
+
 function openStationModal(st) {
+  activeModalReqId++;
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   $("#dlgBody").innerHTML = `
@@ -1186,12 +1219,11 @@ function openStationModal(st) {
   $("#modalRoot").hidden = false;
 }
 
-function openItemModal(it) {
-  $("#dlgTitle").textContent = it.title;
-  const g = it.guide || {};
+function renderItemModalContent(it, detail) {
+  const g = (detail && detail.guide) || {};
   const steps = [];
-  if (it.fadila) {
-    steps.push({ title: "فضيلة هذه الصلاة", text: it.fadila });
+  if (detail && detail.fadila) {
+    steps.push({ title: "فضيلة هذه الصلاة", text: detail.fadila });
   }
   steps.push(
     { title: "النهوض والاستعداد", text: g.waking || "الاستعداد والتهيؤ بسكينة وطمأنينة." },
@@ -1199,20 +1231,76 @@ function openItemModal(it) {
     { title: "كيفية الأداء", text: g.performance || "تُقرأ الفقرات بتدبر وخشوع." },
     { title: "التعقيب والختام", text: g.closing || "الصلاة على محمد وآل محمد والدعاء بالقبول." }
   );
-  if (it.after_ziyarah) {
-    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: it.after_ziyarah });
+  if (detail && detail.after_ziyarah) {
+    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: detail.after_ziyarah });
   }
   const desc = (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
 
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     ${buildAccordionHtml(steps)}
-    ${it.arabic_text ? `<div class="arabic-box">${it.arabic_text}</div>` : ""}
+    ${detail && detail.arabic_text ? `<div class="arabic-box">${detail.arabic_text}</div>` : ""}
   `;
-  $("#modalRoot").hidden = false;
 }
 
-function closeModal() { $("#modalRoot").hidden = true; }
+async function openItemModal(it) {
+  const reqId = ++activeModalReqId;
+  const cacheKey = String(it.id);
+  const desc = (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
+
+  $("#dlgTitle").textContent = it.title;
+  $("#modalRoot").hidden = false;
+
+  if (itemDetailCache.has(cacheKey)) {
+    renderItemModalContent(it, itemDetailCache.get(cacheKey));
+    return;
+  }
+
+  if (it.arabic_text !== undefined || it.guide !== undefined) {
+    const inlineDetail = {
+      arabic_text: it.arabic_text,
+      guide: it.guide,
+      fadila: it.fadila,
+      after_ziyarah: it.after_ziyarah
+    };
+    itemDetailCache.set(cacheKey, inlineDetail);
+    renderItemModalContent(it, inlineDetail);
+    return;
+  }
+
+  $("#dlgBody").innerHTML = `
+    <p class="dlg-desc">${desc}</p>
+    <div class="status-box inline" role="status" aria-live="polite">
+      <span class="ms s18">hourglass_top</span>
+      <span>جاري تحميل تفاصيل العمل والنص الكامل...</span>
+    </div>
+  `;
+
+  try {
+    const res = await fetch(`./data/items/${encodeURIComponent(it.id)}.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const detail = await res.json();
+    itemDetailCache.set(cacheKey, detail);
+    if (reqId !== activeModalReqId || $("#modalRoot").hidden) return;
+    renderItemModalContent(it, detail);
+  } catch {
+    if (reqId !== activeModalReqId || $("#modalRoot").hidden) return;
+    $("#dlgBody").innerHTML = `
+      <p class="dlg-desc">${desc}</p>
+      <div class="status-box" role="alert">
+        <span class="ms s20">wifi_off</span>
+        <span>تعذر تحميل تفاصيل هذا العمل دون اتصال بالإنترنت. تأكد من اتصالك بالشبكة ثم أعد المحاولة.</span>
+        <button type="button" class="btn tonal sl" id="dlgRetryBtn">إعادة المحاولة</button>
+      </div>
+    `;
+    $("#dlgRetryBtn").onclick = () => openItemModal(it);
+  }
+}
+
+function closeModal() {
+  activeModalReqId++;
+  $("#modalRoot").hidden = true;
+}
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
@@ -1225,14 +1313,35 @@ function switchTab(name) {
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
-async function init() {
+async function loadCatalogIndex() {
+  state.catalogError = false;
+  if (!state.catalogLoaded) {
+    renderDayOccasions();
+    renderOtherDeeds();
+  }
+  try {
+    const res = await fetch("./data/mafatih_index.json");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    state.data = await res.json();
+    state.catalogLoaded = true;
+    state.catalogError = false;
+    renderWorshipTimes();
+    renderDayOccasions();
+    renderOtherTagChips();
+    renderOtherDeeds();
+  } catch {
+    state.catalogError = true;
+    renderDayOccasions();
+    renderOtherDeeds();
+  }
+}
+
+function init() {
   loadHijriDate();
   const emb = document.getElementById("mafatih-data");
   if (emb && emb.textContent.trim().length > 10) {
     state.data = JSON.parse(emb.textContent);
-  } else {
-    const res = await fetch("./data/mafatih_full.json");
-    state.data = await res.json();
+    state.catalogLoaded = true;
   }
   renderWorshipTimes();
   renderCalendar();
@@ -1241,6 +1350,9 @@ async function init() {
   renderOtherDeeds();
   requestGPS(false);
   setInterval(renderWorshipTimes, 1000);
+  if (!state.catalogLoaded) {
+    loadCatalogIndex();
+  }
 }
 init();
 </script>
