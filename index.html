@@ -331,6 +331,12 @@ const WUDU_STEPS = [
 
 const state = {
   data: [],
+  dataLoaded: false,
+  dataError: null,
+  dataPromise: null,
+  activeTab: "times",
+  renderedTabs: { times: false, calendar: false, other: false },
+  dirtyTabs: { calendar: true, other: true },
   coords: JSON.parse(localStorage.getItem("mafatih_coords") || "null") || { lat: 31.8356, lng: 47.1449 },
   hijri: null,
   viewHijri: null,
@@ -477,8 +483,14 @@ function saveManualHijri() {
   state.selectedDay = { ...state.hijri };
   localStorage.setItem("mafatih_hijri_override", JSON.stringify(state.hijri));
   syncHijriInputs();
-  renderCalendar();
-  renderDayOccasions();
+  if (state.activeTab === "calendar") {
+    renderCalendar();
+    renderDayOccasions();
+    state.renderedTabs.calendar = true;
+    state.dirtyTabs.calendar = false;
+  } else {
+    state.dirtyTabs.calendar = true;
+  }
   toast("تم حفظ التاريخ الهجري");
 }
 $("#hDayIn").onchange = saveManualHijri;
@@ -1017,14 +1029,40 @@ function renderCalendar() {
   }
 }
 
+function renderDataPending(box) {
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:8px";
+  const p = document.createElement("p");
+  p.style.cssText = "font:400 12px/18px var(--f);color:var(--c-on-surface-variant)";
+  if (state.dataError) {
+    p.textContent = "تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.";
+    wrap.appendChild(p);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn tonal sl";
+    btn.textContent = "إعادة المحاولة";
+    btn.onclick = retryLoadMafatihData;
+    wrap.appendChild(btn);
+  } else {
+    p.textContent = "جاري تحميل الأعمال والمناسبات...";
+    wrap.appendChild(p);
+  }
+  box.appendChild(wrap);
+}
+
 function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
+  const box = $("#dayOccList");
+  if (!state.dataLoaded) {
+    renderDataPending(box);
+    return;
+  }
   const occs = matchDayItems(year, month, day);
   const occIds = new Set(occs.map(x => x.id));
   const q = state.calSearch.trim().toLowerCase();
-  const box = $("#dayOccList");
   box.innerHTML = "";
 
   if (!q) {
@@ -1092,6 +1130,7 @@ function renderOtherTagChips() {
   const box = $("#otherTagChips");
   if (!box) return;
   box.innerHTML = "";
+  if (!state.dataLoaded) return;
   getOtherTags().forEach(tag => {
     const b = document.createElement("button");
     b.type = "button";
@@ -1109,6 +1148,12 @@ function renderOtherTagChips() {
 }
 
 function renderOtherDeeds() {
+  const grid = $("#otherGrid");
+  if (!state.dataLoaded) {
+    renderDataPending(grid);
+    $("#loadMoreOtherBtn").hidden = true;
+    return;
+  }
   const q = state.otherSearch.trim().toLowerCase();
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
@@ -1116,7 +1161,6 @@ function renderOtherDeeds() {
     if (q && !(it.title + " " + it.about + " " + it.main + " " + (it.when_tag || "")).toLowerCase().includes(q)) return false;
     return true;
   });
-  const grid = $("#otherGrid");
   grid.innerHTML = "";
   undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true)));
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
@@ -1217,30 +1261,107 @@ $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
 
+function loadMafatihData() {
+  if (state.dataLoaded) return Promise.resolve(state.data);
+  if (state.dataPromise) return state.dataPromise;
+
+  state.dataError = null;
+  state.dataPromise = fetch("./data/mafatih_full.json")
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(data => {
+      state.data = data;
+      state.dataLoaded = true;
+      state.dataError = null;
+      renderWorshipTimes();
+      if (state.activeTab === "calendar") {
+        if (!state.renderedTabs.calendar || state.dirtyTabs.calendar) {
+          renderCalendar();
+          state.renderedTabs.calendar = true;
+        }
+        renderDayOccasions();
+        state.dirtyTabs.calendar = false;
+        state.dirtyTabs.other = true;
+      } else if (state.activeTab === "other") {
+        renderOtherTagChips();
+        renderOtherDeeds();
+        state.renderedTabs.other = true;
+        state.dirtyTabs.other = false;
+        state.dirtyTabs.calendar = true;
+      } else {
+        state.dirtyTabs.calendar = true;
+        state.dirtyTabs.other = true;
+      }
+      return data;
+    })
+    .catch(err => {
+      state.dataError = err || new Error("Failed to load data");
+      state.dataLoaded = false;
+      state.dataPromise = null;
+      if (state.activeTab === "calendar") {
+        renderDayOccasions();
+      } else if (state.activeTab === "other") {
+        renderOtherTagChips();
+        renderOtherDeeds();
+      } else {
+        state.dirtyTabs.calendar = true;
+        state.dirtyTabs.other = true;
+      }
+      return null;
+    });
+
+  return state.dataPromise;
+}
+
+function retryLoadMafatihData() {
+  loadMafatihData();
+  if (state.activeTab === "calendar") {
+    renderDayOccasions();
+  } else if (state.activeTab === "other") {
+    renderOtherTagChips();
+    renderOtherDeeds();
+  }
+}
+
 function switchTab(name) {
+  state.activeTab = name;
   $$(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+
+  if (name === "calendar" && (!state.renderedTabs.calendar || state.dirtyTabs.calendar)) {
+    renderCalendar();
+    renderDayOccasions();
+    state.renderedTabs.calendar = true;
+    state.dirtyTabs.calendar = false;
+  } else if (name === "other" && (!state.renderedTabs.other || state.dirtyTabs.other)) {
+    renderOtherTagChips();
+    renderOtherDeeds();
+    state.renderedTabs.other = true;
+    state.dirtyTabs.other = false;
+  }
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
-async function init() {
+function init() {
   loadHijriDate();
   const emb = document.getElementById("mafatih-data");
   if (emb && emb.textContent.trim().length > 10) {
     state.data = JSON.parse(emb.textContent);
-  } else {
-    const res = await fetch("./data/mafatih_full.json");
-    state.data = await res.json();
+    state.dataLoaded = true;
+    state.dataError = null;
+    state.dataPromise = Promise.resolve(state.data);
   }
   renderWorshipTimes();
-  renderCalendar();
-  renderDayOccasions();
-  renderOtherTagChips();
-  renderOtherDeeds();
+  state.renderedTabs.times = true;
   requestGPS(false);
   setInterval(renderWorshipTimes, 1000);
+  if (!state.dataLoaded) {
+    loadMafatihData();
+  }
 }
 init();
 </script>
