@@ -343,6 +343,8 @@ const state = {
   calSearch: "",
   otherSearch: "",
   otherTag: "الكل",
+  activeTab: "times",
+  tabDirty: { times: false, calendar: true, other: true },
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -477,8 +479,13 @@ function saveManualHijri() {
   state.selectedDay = { ...state.hijri };
   localStorage.setItem("mafatih_hijri_override", JSON.stringify(state.hijri));
   syncHijriInputs();
-  renderCalendar();
-  renderDayOccasions();
+  if ($("#tab-calendar").hidden) {
+    state.tabDirty.calendar = true;
+  } else {
+    renderCalendar();
+    renderDayOccasions();
+    state.tabDirty.calendar = false;
+  }
   toast("تم حفظ التاريخ الهجري");
 }
 $("#hDayIn").onchange = saveManualHijri;
@@ -1217,28 +1224,201 @@ $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
 
+const DATASET_URL = "./data/mafatih_full.json";
+const IDB_NAME = "mafatih_cache_db";
+const IDB_VERSION = 1;
+const IDB_STORE = "datasets";
+const IDB_KEY = "mafatih_full";
+const IDB_SCHEMA_VERSION = 1;
+
+function isValidDatasetArray(data) {
+  return Array.isArray(data) && data.length > 0 && data[0] && typeof data[0] === "object" && "id" in data[0] && "title" in data[0];
+}
+
+function openDatasetDB() {
+  return new Promise((resolve, reject) => {
+    try {
+      if (typeof indexedDB === "undefined" || !indexedDB) {
+        reject(new Error("IndexedDB unavailable"));
+        return;
+      }
+      const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
+      req.onblocked = () => reject(new Error("IndexedDB open blocked"));
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function deleteCachedDataset() {
+  let db;
+  try {
+    db = await openDatasetDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).delete(IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore storage errors when cleaning up invalid entries
+  } finally {
+    if (db) db.close();
+  }
+}
+
+async function readCachedDataset() {
+  let db;
+  try {
+    db = await openDatasetDB();
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    if (!record) return null;
+    if (typeof record !== "object" || record.schemaVersion !== IDB_SCHEMA_VERSION || !isValidDatasetArray(record.data)) {
+      db.close();
+      db = null;
+      await deleteCachedDataset();
+      return null;
+    }
+    return {
+      data: record.data,
+      etag: typeof record.etag === "string" && record.etag ? record.etag : null,
+      schemaVersion: record.schemaVersion
+    };
+  } catch {
+    return null;
+  } finally {
+    if (db) db.close();
+  }
+}
+
+async function writeCachedDataset(data, etag) {
+  let db;
+  try {
+    db = await openDatasetDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put({
+        schemaVersion: IDB_SCHEMA_VERSION,
+        etag: etag || null,
+        data,
+        updatedAt: Date.now()
+      }, IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch (err) {
+    if (db) {
+      db.close();
+      db = null;
+    }
+    if (err && (err.name === "QuotaExceededError" || err.name === "DataError" || err.name === "DataCloneError")) {
+      await deleteCachedDataset();
+    }
+  } finally {
+    if (db) db.close();
+  }
+}
+
+function markHiddenTabsDirty() {
+  ["times", "calendar", "other"].forEach(tab => {
+    if (tab !== state.activeTab) state.tabDirty[tab] = true;
+  });
+}
+
+function renderActiveTab() {
+  if (state.activeTab === "times") {
+    renderWorshipTimes();
+    state.tabDirty.times = false;
+  } else if (state.activeTab === "calendar") {
+    renderCalendar();
+    renderDayOccasions();
+    state.tabDirty.calendar = false;
+  } else if (state.activeTab === "other") {
+    renderOtherTagChips();
+    renderOtherDeeds();
+    state.tabDirty.other = false;
+  }
+}
+
+function applyDataset(data) {
+  state.data = data;
+  markHiddenTabsDirty();
+  renderActiveTab();
+}
+
+async function hydrateDataset() {
+  const cached = await readCachedDataset();
+  if (cached) {
+    applyDataset(cached.data);
+  }
+
+  try {
+    const fetchOpts = { cache: "no-store" };
+    if (cached && cached.etag) {
+      fetchOpts.headers = { "If-None-Match": cached.etag };
+    }
+    const res = await fetch(DATASET_URL, fetchOpts);
+    if (res.status === 304) {
+      return;
+    }
+    if (!res.ok) {
+      return;
+    }
+    const newEtag = res.headers.get("ETag");
+    if (cached && cached.etag && newEtag && newEtag === cached.etag) {
+      return;
+    }
+    const freshData = await res.json();
+    if (!isValidDatasetArray(freshData)) {
+      return;
+    }
+    applyDataset(freshData);
+    await writeCachedDataset(freshData, newEtag);
+  } catch {
+    // Keep cached or local prayer stations active when offline or fetch fails
+  }
+}
+
 function switchTab(name) {
+  state.activeTab = name;
   $$(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+  if (state.tabDirty[name]) {
+    renderActiveTab();
+  }
 }
 $$(".tab-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
-async function init() {
+function init() {
   loadHijriDate();
   const emb = document.getElementById("mafatih-data");
   if (emb && emb.textContent.trim().length > 10) {
     state.data = JSON.parse(emb.textContent);
+    renderWorshipTimes();
+    state.tabDirty.times = false;
   } else {
-    const res = await fetch("./data/mafatih_full.json");
-    state.data = await res.json();
+    renderWorshipTimes();
+    state.tabDirty.times = false;
+    hydrateDataset();
   }
-  renderWorshipTimes();
-  renderCalendar();
-  renderDayOccasions();
-  renderOtherTagChips();
-  renderOtherDeeds();
   requestGPS(false);
   setInterval(renderWorshipTimes, 1000);
 }
