@@ -9,7 +9,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&icon_names=accessibility_new,auto_awesome,calendar_month,check,check_circle,chevron_left,chevron_right,close,cloud_off,dark_mode,expand_more,history,hourglass_top,keyboard_arrow_down,light_mode,menu_book,mosque,my_location,nights_stay,notifications,notifications_active,notifications_off,play_circle,refresh,schedule,search,task_alt,upcoming,water_drop,wb_sunny,wb_twilight&display=swap">
 <style>
 :root{color-scheme:light;
 --md-sys-color-primary:#1B6D3D;--md-sys-color-on-primary:#FFFFFF;--md-sys-color-primary-container:#A6F2BC;--md-sys-color-on-primary-container:#00210E;
@@ -17,9 +16,10 @@
 --md-sys-color-tertiary:#3B6470;--md-sys-color-on-tertiary:#FFFFFF;--md-sys-color-tertiary-container:#BFE9F7;--md-sys-color-on-tertiary-container:#001F27;
 --md-sys-color-background:#F5FBF6;--md-sys-color-on-background:#171D19;
 --md-sys-color-surface:#F5FBF6;--md-sys-color-on-surface:#171D19;--md-sys-color-surface-variant:#DCE5DC;--md-sys-color-on-surface-variant:#414942;--md-sys-color-on-surface-subtle:#535C55;
---md-sys-color-outline:#717972;--md-sys-color-outline-variant:#C0C9C0;--md-sys-color-scrim:#000000;
+--md-sys-color-outline:#717972;--md-sys-color-outline-variant:#7E877F;--md-sys-color-scrim:#000000;
 --md-sys-color-inverse-surface:#2C322D;--md-sys-color-inverse-on-surface:#EDF2EC;
 --md-sys-color-surface-container-lowest:#FFFFFF;--md-sys-color-surface-container-low:#EFF5F0;--md-sys-color-surface-container:#E9EFEA;--md-sys-color-surface-container-high:#E4EAE4;--md-sys-color-surface-container-highest:#DEE4DF;
+--focus-ring-color:#1B6D3D;--focus-ring-inner:#F5FBF6;
 }
 html[data-theme="dark"]{color-scheme:dark;
 --md-sys-color-primary:#8BD6A2;--md-sys-color-on-primary:#00391B;--md-sys-color-primary-container:#00522B;--md-sys-color-on-primary-container:#A6F2BC;
@@ -27,10 +27,11 @@ html[data-theme="dark"]{color-scheme:dark;
 --md-sys-color-tertiary:#A3CDDB;--md-sys-color-on-tertiary:#033641;--md-sys-color-tertiary-container:#214C58;--md-sys-color-on-tertiary-container:#BFE9F7;
 --md-sys-color-background:#0F1511;--md-sys-color-on-background:#DEE4DF;
 --md-sys-color-surface:#0F1511;--md-sys-color-on-surface:#DEE4DF;--md-sys-color-surface-variant:#414942;--md-sys-color-on-surface-variant:#C0C9C0;--md-sys-color-on-surface-subtle:#9AA59C;
---md-sys-color-outline:#8A938B;--md-sys-color-outline-variant:#414942;--md-sys-color-scrim:#000000;
+--md-sys-color-outline:#949D95;--md-sys-color-outline-variant:#727B73;--md-sys-color-scrim:#000000;
 --md-sys-color-inverse-surface:#DEE4DF;--md-sys-color-inverse-on-surface:#2C322D;
 --md-sys-color-surface-container-lowest:#0A100C;--md-sys-color-surface-container-low:#171D19;--md-sys-color-surface-container:#1B211D;--md-sys-color-surface-container-high:#252B27;--md-sys-color-surface-container-highest:#303632;
 --c-switch-track:var(--md-sys-color-surface-container-highest);
+--focus-ring-color:#8BD6A2;--focus-ring-inner:#0F1511;
 }
 :root{
 --c-primary:var(--md-sys-color-primary);--c-on-primary:var(--md-sys-color-on-primary);--c-primary-container:var(--md-sys-color-primary-container);--c-on-primary-container:var(--md-sys-color-on-primary-container);
@@ -40,12 +41,23 @@ html[data-theme="dark"]{color-scheme:dark;
 --c-outline:var(--md-sys-color-outline);--c-outline-variant:var(--md-sys-color-outline-variant);
 --c-inverse-surface:var(--md-sys-color-inverse-surface);--c-inverse-on-surface:var(--md-sys-color-inverse-on-surface);
 --c-sc-lowest:var(--md-sys-color-surface-container-lowest);--c-sc-low:var(--md-sys-color-surface-container-low);--c-sc:var(--md-sys-color-surface-container);--c-sc-high:var(--md-sys-color-surface-container-high);
---c-control-border:var(--c-outline);--c-control-border-active:var(--c-secondary);--c-control-focus:var(--c-primary);--c-switch-track:var(--c-surface-variant);--c-switch-thumb:var(--c-outline);
+--c-control-border:var(--c-outline);--c-control-border-active:var(--c-secondary);--c-control-focus:var(--focus-ring-color);--c-switch-track:var(--c-surface-variant);--c-switch-thumb:var(--c-outline);
 --scrim:color-mix(in srgb,var(--md-sys-color-scrim) 36%,transparent);
 --f:"Noto Kufi Arabic",system-ui,-apple-system,sans-serif;
 --e2:0 1px 2px 0 rgb(0 0 0/.26),0 2px 6px 2px rgb(0 0 0/.14);
 --e3:0 1px 3px 0 rgb(0 0 0/.28),0 4px 8px 3px rgb(0 0 0/.15);
 --m-emph:cubic-bezier(.2,0,0,1);--m-emph-dec:cubic-bezier(.05,.7,.1,1);
+--focus-ring-width:2px;--focus-ring-offset:2px;--target-min-size:24px;
+}
+html[data-contrast="high"]{
+--hc-border-w:1.5px;--hc-border-c:var(--c-on-surface-variant);--hc-thumb:var(--c-on-surface-variant);
+--c-control-border:var(--c-on-surface-variant);--c-outline-variant:var(--c-on-surface-variant);--c-switch-thumb:var(--c-on-surface-variant);
+}
+@media (prefers-contrast:more){
+html:not([data-contrast="normal"]){
+--hc-border-w:1.5px;--hc-border-c:var(--c-on-surface-variant);--hc-thumb:var(--c-on-surface-variant);
+--c-control-border:var(--c-on-surface-variant);--c-outline-variant:var(--c-on-surface-variant);--c-switch-thumb:var(--c-on-surface-variant);
+}
 }
 
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -56,41 +68,49 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 input{font:inherit;color:inherit;margin:0}
 [hidden]{display:none!important}
 ::selection{background:var(--c-primary-container);color:var(--c-on-primary-container)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
-.ms{font-family:"Material Symbols Outlined";font-weight:400;font-style:normal;font-size:22px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;direction:ltr;-webkit-font-feature-settings:"liga";font-feature-settings:"liga";-webkit-font-smoothing:antialiased;font-variation-settings:"FILL" var(--fill,0),"wght" 400,"GRAD" 0,"opsz" 24;width:1em;height:1em;overflow:hidden;flex:none;user-select:none}
-.ms.s16{font-size:16px}.ms.s18{font-size:18px}.ms.s20{font-size:20px}.ms.fill{--fill:1}
+/* Inline SVG Icon Sprite */
+.ms{display:inline-block;width:1em;height:1em;font-size:22px;line-height:1;fill:currentColor;flex:none;user-select:none;vertical-align:middle}
+.ms.s16{font-size:16px}.ms.s18{font-size:18px}.ms.s20{font-size:20px}
+.ms .ic-fill{display:none}
+.tab-btn.active .ms .ic-out{display:none}
+.tab-btn.active .ms .ic-fill{display:inline}
 
 .sl{position:relative;overflow:hidden;cursor:pointer;user-select:none;isolation:isolate}
 .sl::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sl,currentColor);opacity:0;pointer-events:none;z-index:-1;transition:opacity 15ms linear}
 @media (hover:hover){.sl:hover::before{opacity:.08}}
 .sl:focus-visible::before{opacity:.12}
-button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijri-bar:focus-within,.sbar:focus-within{outline:2px solid var(--c-control-focus);outline-offset:2px}
+:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
+.menu-item:focus-visible,.acc-toggle:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
 .rp{position:absolute;border-radius:50%;background:var(--sl,currentColor);opacity:.14;pointer-events:none;z-index:-1;transform:scale(0);animation:rp-in .45s var(--m-emph) forwards}
 .rp.out{opacity:0;transition:opacity .3s linear}
 @keyframes rp-in{to{transform:scale(1)}}
 
 /* Top App Bar */
-.app-bar{position:sticky;top:0;z-index:40;height:56px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:min(100%,960px);margin:0 auto}
+.app-bar{position:sticky;top:0;z-index:40;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:min(100%,960px);margin:0 auto}
 .app-bar.scrolled{background:var(--c-sc)}
-.hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:18px;border:1px solid var(--c-control-border);height:36px;padding:0 4px}
-.hijri-bar:focus-within{border-color:var(--c-control-focus);outline:2px solid var(--c-control-focus);outline-offset:1px}
+.hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:20px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));min-height:40px;padding:0 4px;white-space:nowrap;min-width:0}
+.hijri-bar:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .hijri-seg{display:inline-flex;align-items:center;padding:0 4px;height:100%}
 .hijri-div{width:1px;height:18px;background:var(--c-outline-variant);flex:none}
-.hijri-bar input{background:transparent;border:0;outline:none;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:center;-moz-appearance:textfield}
+.hijri-bar input{background:transparent;border:0;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:center;min-height:var(--target-min-size);min-width:var(--target-min-size);-moz-appearance:textfield}
+.hijri-bar input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:calc(var(--focus-ring-offset) * -1);border-radius:10px;box-shadow:none}
 .hijri-bar input::-webkit-outer-spin-button,.hijri-bar input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .hijri-bar input.day-in{width:28px}
 .hijri-bar input.year-in{width:48px}
 
 /* M3 Menu & Status Popovers */
 .menu-wrap{position:relative;display:inline-flex;align-items:center}
-.menu-trigger{display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 6px;border-radius:14px;font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.menu-trigger{display:inline-flex;align-items:center;gap:2px;min-height:36px;padding:0 6px;border-radius:14px;font:600 12px/18px var(--f);color:var(--c-on-surface)}
 .menu{position:absolute;z-index:70;top:calc(100% + 6px);right:0;min-width:156px;max-height:260px;overflow-y:auto;padding:6px 0;border-radius:12px;background:var(--c-sc);color:var(--c-on-surface);box-shadow:var(--e2);border:1px solid var(--c-outline-variant);transform-origin:top right;animation:menu-in .18s var(--m-emph-dec)}
 @keyframes menu-in{from{opacity:0;transform:scaleY(.85)}}
-.menu-item{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:0 12px;text-align:right;color:var(--c-on-surface);font:500 12px/18px var(--f);--sl:var(--c-on-surface)}
+.menu-item{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:0 12px;text-align:right;color:var(--c-on-surface);font:500 12px/18px var(--f);--sl:var(--c-on-surface)}
 .menu-item.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 
-.bar-actions{display:flex;align-items:center;gap:2px}
-.icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:50%;color:var(--c-on-surface-variant);--sl:var(--c-on-surface-variant)}
+.bar-actions{display:flex;align-items:center;gap:2px;flex:none}
+.icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border-radius:50%;color:var(--c-on-surface-variant);--sl:var(--c-on-surface-variant)}
+#contrastBtn[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1.5px solid var(--c-on-surface-variant)}
 .icon-btn.loading .ms,.pop-action.loading .ms{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .status-popover{left:0;right:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px));max-height:none;overflow:visible;padding:12px;display:flex;flex-direction:column;gap:8px;text-align:right}
@@ -104,7 +124,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .pop-coords{font:600 11px/16px var(--f);color:var(--c-on-surface);direction:ltr;white-space:nowrap}
 .pop-note{font:400 11px/18px var(--f);color:var(--c-on-surface-variant)}
 .pop-steps{margin:0;padding:8px 18px 8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:400 11px/18px var(--f);color:var(--c-on-surface);display:flex;flex-direction:column;gap:4px}
-.pop-action{width:100%;height:34px;font-size:11px}
+.pop-action{width:100%;min-height:44px;font-size:11px}
 .pop-action:disabled{opacity:.65;cursor:wait}
 
 .wrap{max-width:min(100%,960px);margin:0 auto;padding:12px 10px 64px}
@@ -112,43 +132,44 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 
 /* Hero Clock (Sibling Native Buttons) */
 .hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
-.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:right;border-radius:12px;--sl:var(--c-on-primary-container)}
+.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:right;border-radius:12px;--sl:var(--c-on-primary-container)}
 .hc-label{font:500 11px/16px var(--f);opacity:.88;display:flex;align-items:center;gap:4px}
 .hc-name{font:700 17px/24px var(--f);margin-top:2px}
 .hc-cd{font:700 22px/28px var(--f);direction:ltr;white-space:nowrap}
-.mini-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-surface) 78%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
+.mini-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-surface) 78%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
 .mini-clock .mc-l{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini-clock .mc-cd{font:700 12px/16px var(--f);direction:ltr;flex:none}
 
 /* Tabs */
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
-.tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;padding:0 8px;border-radius:18px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
+.tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 8px;border-radius:22px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
 .tab-btn.active{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
-.tab-btn.active .ms{--fill:1}
 
-/* M3 Cards */
-.card{border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);padding:12px}
-.card.half-focus{border-style:dashed;color:var(--c-on-surface-muted)}
-.card.half-focus .lib-title{color:var(--c-on-surface-muted)}
-.card.half-focus .lib-meta{color:var(--c-on-surface-subtle)}
+/* M3 Cards & Explicit Status Pills */
+.card{border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));padding:12px}
+.card.half-focus,.lib-card-wrap.half-focus{background:var(--c-sc-lowest);border-style:dashed;border-inline-start:3px solid var(--c-outline);color:var(--c-on-surface-muted)}
+.card.half-focus .lib-title,.lib-card-wrap.half-focus .lib-title{color:var(--c-on-surface-muted)}
+.card.half-focus .lib-meta,.lib-card-wrap.half-focus .lib-meta{color:var(--c-on-surface-subtle)}
+.state-pill{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;height:20px;padding:0 8px;border-radius:999px;background:var(--c-surface-variant);color:var(--c-on-surface-variant);font:600 10px/14px var(--f);white-space:nowrap}
 
-/* Switches */
-.worship-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:12px}
-.sw-row{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 7px;border-radius:12px;background:var(--c-sc);border:1px solid var(--c-outline-variant);min-width:0}
-.sw-label{display:flex;align-items:center;gap:3px;font:500 10px/14px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sw{position:relative;width:32px;height:18px;flex:none;border-radius:9px;background:var(--c-switch-track);border:1.5px solid var(--c-control-border);cursor:pointer;transition:background .2s,border-color .2s}
-.sw input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0;width:100%;height:100%}
-.sw .thumb{position:absolute;top:50%;right:2px;width:10px;height:10px;border-radius:50%;background:var(--c-switch-thumb);transform:translateY(-50%);transition:all .2s var(--m-emph)}
+/* Switches — Reflowable Flex Grid with Wrapping Labels */
+.worship-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.sw-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1 1 145px;min-height:44px;padding:6px 10px;border-radius:12px;background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));min-width:0;cursor:pointer}
+.sw-label{display:flex;align-items:center;gap:4px;font:500 11px/16px var(--f);color:var(--c-on-surface);min-width:0}
+.sw{position:relative;width:34px;height:24px;min-width:var(--target-min-size);min-height:var(--target-min-size);flex:none;border-radius:12px;background:var(--c-switch-track);border:1.5px solid var(--hc-border-c,var(--c-control-border));cursor:pointer;transition:background .2s,border-color .2s}
+.sw:focus-within{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
+.sw input{position:absolute;opacity:0;top:50%;left:50%;transform:translate(-50%,-50%);cursor:pointer;margin:0;width:44px;height:44px}
+.sw .thumb{position:absolute;top:50%;right:3px;width:12px;height:12px;border-radius:50%;background:var(--hc-thumb,var(--c-switch-thumb));transform:translateY(-50%);transition:all .2s var(--m-emph)}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
-.sw:has(input:checked) .thumb{right:16px;width:12px;height:12px;background:var(--c-on-primary)}
+.sw:has(input:checked) .thumb{right:15px;width:14px;height:14px;background:var(--c-on-primary)}
 
 /* Responsive Grid: 2 Cols Phone, Fluid Tablet, 3 Cols Desktop */
 .sec-title{font:700 12px/18px var(--f);color:var(--c-primary);margin:14px 0 8px;display:flex;align-items:center;gap:5px}
 .two-col-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media (min-width:520px){.two-col-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}}
 
-/* Daily Progress Summary & Worship Cards */
-.daily-summary{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);margin-bottom:10px}
+/* Daily Progress Summary & Worship Cards with Sibling Inline Check Toggle */
+.daily-summary{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:10px}
 .ds-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .ds-title{display:inline-flex;align-items:center;gap:5px;font:600 12px/18px var(--f);color:var(--c-on-surface)}
 .ds-title .ms{color:var(--c-primary)}
@@ -156,28 +177,37 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .ds-bar{width:100%;height:6px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
 .ds-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .25s var(--m-emph)}
 
-.w-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:11px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right;min-width:0;--sl:var(--c-on-surface)}
-.w-card.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary);--sl:var(--c-on-primary-container)}
-.w-card.ended-fixed{background:var(--c-sc-lowest);border-style:dashed;color:var(--c-on-surface-muted)}
-.w-card.is-done:not(.active-now),.lib-card.is-done{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-low));border-color:color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant))}
+.w-card-wrap,.lib-card-wrap{position:relative;display:flex;align-items:stretch;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));min-width:0;overflow:hidden}
+.w-card-wrap.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary)}
+.w-card-wrap.ended-fixed{background:var(--c-sc-lowest);border-style:dashed;border-inline-start:3px solid var(--c-outline);color:var(--c-on-surface-muted)}
+.w-card-wrap.is-done:not(.active-now),.lib-card-wrap.is-done{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-low));border-color:color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant))}
+
+.w-card{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:10px 11px 10px 4px;border-radius:0;text-align:right;color:inherit;--sl:var(--c-on-surface)}
+.w-card.active-now{--sl:var(--c-on-primary-container)}
 .w-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
-.w-name{font:700 12px/18px var(--f);color:inherit}
+.w-name{font:700 12px/18px var(--f);color:inherit;min-width:0;overflow-wrap:anywhere}
+.w-card-wrap.is-done .w-name,.lib-card-wrap.is-done .lib-title{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
 .w-kind{font:400 10px/15px var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
-.w-card.active-now .w-kind{color:var(--c-on-primary-container)}
-.w-card.ended-fixed .w-kind{color:var(--c-on-surface-subtle)}
+.w-card-wrap.active-now .w-kind{color:var(--c-on-primary-container)}
+.w-card-wrap.ended-fixed .w-kind{color:var(--c-on-surface-subtle)}
 .w-time-badge{display:inline-flex;align-items:center;gap:3px;font:600 11px/16px var(--f);direction:ltr;color:var(--c-primary);white-space:nowrap;flex:none}
-.w-card.active-now .w-time-badge{color:var(--c-on-primary-container)}
-.w-card.ended-fixed .w-time-badge{color:var(--c-muted-accent)}
-.card-prog-foot{display:flex;align-items:center;justify-content:flex-start;margin-top:2px}
+.w-card-wrap.active-now .w-time-badge{color:var(--c-on-primary-container)}
+.w-card-wrap.ended-fixed .w-time-badge{color:var(--c-muted-accent)}
+.card-prog-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:2px}
 .card-prog-foot:empty{display:none}
 .prog-badge{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 7px;border-radius:999px;font:600 10px/14px var(--f);white-space:nowrap}
 .prog-badge.done{background:var(--c-primary);color:var(--c-on-primary)}
 .prog-badge.partial{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
-.w-card.active-now .prog-badge.partial{background:var(--c-surface);color:var(--c-on-surface)}
+.w-card-wrap.active-now .prog-badge.partial{background:var(--c-surface);color:var(--c-on-surface)}
+
+.card-check-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;min-height:44px;align-self:stretch;color:var(--c-on-surface-variant);border-inline-start:1px solid color-mix(in srgb,var(--c-outline-variant) 40%,transparent);--sl:var(--c-primary)}
+.card-check-btn[aria-pressed="true"]{color:var(--c-primary)}
+.w-card-wrap.active-now .card-check-btn{color:var(--c-on-primary-container);border-inline-start-color:color-mix(in srgb,var(--c-on-primary-container) 25%,transparent);--sl:var(--c-on-primary-container)}
 
 /* Hijri Calendar */
 .cal-card{max-width:560px;margin:0 auto}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cal-head .btn{margin-top:4px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal-dow{text-align:center;font:600 10px/16px var(--f);color:var(--c-on-surface-variant);padding:2px 0}
 .cal-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:4px 2px;border-radius:10px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);gap:1px;min-width:0;--sl:var(--c-on-surface)}
@@ -190,18 +220,18 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .cal-dot{width:4px;height:4px;border-radius:50%;background:currentColor;flex:none}
 
 /* Mobile Compact Filter Bar (<1024px) */
-.mobile-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);margin-bottom:10px}
+.mobile-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:4px 10px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:10px}
 .mfb-info{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
 .mfb-tag{font:600 12px/18px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;height:20px;padding:0 7px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10px/14px var(--f);white-space:nowrap}
 .mfb-actions{display:flex;align-items:center;gap:4px;flex:none}
-.mfb-reset{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px solid var(--c-control-border);--sl:var(--c-on-surface)}
-.mfb-trigger{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border-radius:15px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
+.mfb-reset{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px solid var(--c-control-border);--sl:var(--c-on-surface)}
+.mfb-trigger{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 12px;border-radius:18px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
 
 /* Sidebar Category List (Desktop >=1024px + Mobile Sheet) */
 .sidebar-cats{display:none}
 .cat-list{display:flex;flex-direction:column;gap:4px}
-.cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--c-on-surface);font:500 12px/18px var(--f);text-align:right;--sl:var(--c-on-surface);transition:background .15s,color .15s,border-color .15s}
+.cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--c-on-surface);font:500 12px/18px var(--f);text-align:right;--sl:var(--c-on-surface);transition:background .15s,color .15s,border-color .15s}
 .cat-item:hover{background:var(--c-sc-high)}
 .cat-item[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:color-mix(in srgb,var(--c-primary) 30%,transparent);font-weight:700;--sl:var(--c-on-secondary-container)}
 .cat-item-label{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
@@ -212,11 +242,12 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .cat-item[aria-pressed="true"] .cat-count{background:var(--c-primary);color:var(--c-on-primary)}
 
 /* Search & Library Cards */
-.sbar{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:1px solid var(--c-control-border);margin:12px 0}
-.sbar:focus-within{border-color:var(--c-control-focus);outline:2px solid var(--c-control-focus);outline-offset:1px}
-.sbar input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:400 13px/18px var(--f)}
-.lib-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:11px 12px;min-width:0;--sl:var(--c-on-surface)}
-.lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.sbar{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 4px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));margin:12px 0}
+.sbar:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
+.sbar input{flex:1;min-width:var(--target-min-size);min-height:44px;border:0;background:transparent;padding:0 4px;font:400 13px/18px var(--f)}
+.sbar input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:calc(var(--focus-ring-offset) * -1);border-radius:14px;box-shadow:none}
+.lib-card{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:10px 11px 10px 4px;border-radius:0;color:inherit;--sl:var(--c-on-surface)}
+.lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .lib-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}
 .lib-meta{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);min-width:0}
 
@@ -224,7 +255,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
 .m-scrim{position:absolute;inset:0;background:var(--scrim)}
 .dialog{position:relative;z-index:1;width:100%;max-width:460px;max-height:90vh;display:flex;flex-direction:column;border-radius:24px;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
-.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant)}
 .dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0}
 .dlg-actions{display:flex;align-items:center;gap:2px}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
@@ -232,18 +263,18 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .dlg-prog-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
 .dlg-prog-meta{display:flex;align-items:center;gap:6px;font:600 11px/16px var(--f);color:var(--c-on-surface-variant);min-width:0}
 .dlg-prog-meta strong{color:var(--c-primary)}
-.dlg-complete-btn{height:32px;padding:0 12px;border-radius:16px;font:600 11px/16px var(--f);white-space:nowrap;flex:none}
+.dlg-complete-btn{min-height:36px;padding:0 12px;border-radius:18px;font:600 11px/16px var(--f);white-space:nowrap;flex:none}
 .dlg-complete-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .dlg-complete-btn[aria-pressed="false"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 
 .acc-list{display:flex;flex-direction:column;gap:8px}
 .acc-item{border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden;transition:border-color .2s}
 .acc-item.step-done{border-color:color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant))}
-.acc-head{width:100%;display:flex;align-items:center;gap:4px;padding:4px 6px 4px 8px;min-width:0}
-.acc-check{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;flex:none;--sl:var(--c-primary)}
+.acc-head{width:100%;min-height:44px;display:flex;align-items:center;gap:4px;padding:4px 6px 4px 8px;min-width:0}
+.acc-check{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;flex:none;--sl:var(--c-primary)}
 .step-box{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;border:2px solid var(--c-control-border);background:transparent;color:var(--c-on-primary);transition:background .15s,border-color .15s}
 .acc-check[aria-checked="true"] .step-box{background:var(--c-primary);border-color:var(--c-primary)}
-.acc-toggle{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-radius:8px;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
+.acc-toggle{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-radius:8px;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
 .acc-head-l{display:flex;align-items:center;gap:6px;color:var(--c-primary);min-width:0;text-align:right}
 .acc-step-title{color:var(--c-on-surface);word-break:break-word}
 .acc-item.step-done .acc-step-title{text-decoration:line-through;color:var(--c-on-surface-variant)}
@@ -258,7 +289,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .dlg-state-text{font:500 12px/20px var(--f)}
 
 .snack{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;background:var(--c-inverse-surface);color:var(--c-inverse-on-surface);box-shadow:var(--e3);font:500 12px/18px var(--f)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 16px;border-radius:22px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-control-border);color:var(--c-primary);--sl:var(--c-primary)}
 
@@ -267,14 +298,28 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 .cat-dialog{max-width:480px;max-height:82vh;border-radius:24px 24px 0 0}
 .cat-dialog .dlg-body{padding:10px 12px 16px;gap:4px}
 
+/* Narrow Mobile RTL Clipping Prevention (<=400px) */
+@media (max-width:400px){
+  .app-bar{padding:6px 4px;gap:4px}
+  .hijri-seg{padding:0 2px}
+  .hijri-bar input.day-in{width:24px}
+  .hijri-bar input.year-in{width:42px}
+  .menu-trigger{padding:0 4px}
+  .bar-actions{gap:0}
+  .icon-btn{width:40px;height:40px}
+  .wrap{padding:12px 6px 64px}
+  #tab-calendar .card{padding:12px 6px}
+  .cal-grid{gap:2px}
+}
+
 /* Desktop Two-Pane RTL Shell (>=1024px) */
 @media (min-width:1024px){
-  .app-bar{max-width:1160px;padding:0 20px}
+  .app-bar{max-width:1160px;padding:6px 20px}
   .wrap{max-width:1160px;padding:16px 20px 32px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
   .shell-sidebar{position:sticky;top:68px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:2px}
   .shell-sidebar .hero-clock{margin-bottom:0}
   .shell-sidebar .tabs{display:flex;flex-direction:column;gap:4px;margin-bottom:0;border-bottom:0;padding:8px;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-  .shell-sidebar .tab-btn{justify-content:flex-start;height:38px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
+  .shell-sidebar .tab-btn{justify-content:flex-start;min-height:40px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
   .sidebar-cats{display:flex;flex-direction:column;min-height:180px;flex:1 1 auto;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
   .sidebar-cats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant);flex:none}
   .sidebar-cats-title{font:700 12px/18px var(--f);color:var(--c-primary)}
@@ -285,12 +330,59 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
   .cat-modal-root{align-items:center;padding:10px}
   .cat-dialog{border-radius:24px}
 }
+@supports selector(:has(*)){
+  .hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within{outline:none;box-shadow:none}
+  .hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
+}
 @media (forced-colors:active){
-:root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
+  :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
+  :focus-visible,.hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within,.hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
+  .hijri-bar input:focus-visible,.sbar input:focus-visible,.menu-item:focus-visible,.acc-toggle:focus-visible{outline:var(--focus-ring-width) solid Highlight;outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
 }
 </style>
 </head>
 <body>
+
+<!-- Inline SVG Icon Sprite (Zero External Icon Font Requests) -->
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <symbol id="ic-accessibility_new" viewBox="0 -960 960 960"><path d="M423.5-743.5Q400-767 400-800t23.5-56.5Q447-880 480-880t56.5 23.5Q560-833 560-800t-23.5 56.5Q513-720 480-720t-56.5-23.5ZM360-80v-520q-60-5-122-15t-118-25l20-80q78 21 166 30.5t174 9.5q86 0 174-9.5T820-720l20 80q-56 15-118 25t-122 15v520h-80v-240h-80v240h-80Z"/></symbol>
+  <symbol id="ic-auto_awesome" viewBox="0 -960 960 960"><path d="m760-600-50-110-110-50 110-50 50-110 50 110 110 50-110 50-50 110Zm0 560-50-110-110-50 110-50 50-110 50 110 110 50-110 50-50 110ZM360-160 260-380 40-480l220-100 100-220 100 220 220 100-220 100-100 220Zm0-194 40-86 86-40-86-40-40-86-40 86-86 40 86 40 40 86Zm0-126Z"/></symbol>
+  <symbol id="ic-calendar_month" viewBox="0 -960 960 960"><path d="M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Zm280 240q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-188.5-11.5Q280-423 280-440t11.5-28.5Q303-480 320-480t28.5 11.5Q360-457 360-440t-11.5 28.5Q337-400 320-400t-28.5-11.5ZM640-400q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-188.5-11.5Q280-263 280-280t11.5-28.5Q303-320 320-320t28.5 11.5Q360-297 360-280t-11.5 28.5Q337-240 320-240t-28.5-11.5ZM640-240q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240Z"/></symbol>
+  <symbol id="ic-calendar_month-fill" viewBox="0 -960 960 960"><path d="M480-400q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-188.5-11.5Q280-423 280-440t11.5-28.5Q303-480 320-480t28.5 11.5Q360-457 360-440t-11.5 28.5Q337-400 320-400t-28.5-11.5ZM640-400q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-188.5-11.5Q280-263 280-280t11.5-28.5Q303-320 320-320t28.5 11.5Q360-297 360-280t-11.5 28.5Q337-240 320-240t-28.5-11.5ZM640-240q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240ZM200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Z"/></symbol>
+  <symbol id="ic-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></symbol>
+  <symbol id="ic-check_circle" viewBox="0 -960 960 960"><path d="m424-296 282-282-56-56-226 226-114-114-56 56 170 170Zm56 216q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
+  <symbol id="ic-check_circle-fill" viewBox="0 -960 960 960"><path d="m424-296 282-282-56-56-226 226-114-114-56 56 170 170Zm56 216q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z"/></symbol>
+  <symbol id="ic-chevron_left" viewBox="0 -960 960 960"><path d="M560-240 320-480l240-240 56 56-184 184 184 184-56 56Z"/></symbol>
+  <symbol id="ic-chevron_right" viewBox="0 -960 960 960"><path d="M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z"/></symbol>
+  <symbol id="ic-close" viewBox="0 -960 960 960"><path d="m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"/></symbol>
+  <symbol id="ic-cloud_off" viewBox="0 -960 960 960"><path d="M792-56 686-160H260q-92 0-156-64T40-380q0-77 47.5-137T210-594l-154-154 56-56 736 736-56 56ZM260-240h346L284-562q-71 10-117.5 62.5T120-380q0 58 41 99t99 41Zm588 30-58-58q24-19 37-47t13-61q0-50-35-85t-85-35h-60v-80q0-83-58.5-141.5T460-760q-44 0-84 18.5T308-690l-58-58q39-44 93-68t117-24q112 0 192.5 76T740-578q76 11 128 69.5T920-376q0 51-20.5 96T848-210Z"/></symbol>
+  <symbol id="ic-contrast" viewBox="0 -960 960 960"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm40-83q119-15 199.5-104.5T800-480q0-123-80.5-212.5T520-797v634Z"/></symbol>
+  <symbol id="ic-dark_mode" viewBox="0 -960 960 960"><path d="M480-120q-150 0-255-105T120-480q0-150 105-255t255-105q14 0 27.5 1t26.5 3q-41 29-65.5 75.5T444-660q0 90 63 153t153 63q55 0 101-24.5t75-65.5q2 13 3 26.5t1 27.5q0 150-105 255T480-120Zm0-80q88 0 158-48.5T740-375q-20 5-40 8t-40 3q-123 0-209.5-86.5T364-660q0-20 3-40t8-40q-78 32-126.5 102T200-480q0 116 82 198t198 82Zm-10-270Z"/></symbol>
+  <symbol id="ic-expand_more" viewBox="0 -960 960 960"><path d="M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z"/></symbol>
+  <symbol id="ic-history" viewBox="0 -960 960 960"><path d="M480-120q-138 0-240.5-91.5T122-440h82q14 104 92.5 172T480-200q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h110v80H120v-240h80v94q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm112-192L440-464v-216h80v184l128 128-56 56Z"/></symbol>
+  <symbol id="ic-hourglass_top" viewBox="0 -960 960 960"><path d="M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM160-80v-80h80v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-80v-80h640v80h-80v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h80v80H160Z"/></symbol>
+  <symbol id="ic-keyboard_arrow_down" viewBox="0 -960 960 960"><path d="M480-344 240-584l56-56 184 184 184-184 56 56-240 240Z"/></symbol>
+  <symbol id="ic-light_mode" viewBox="0 -960 960 960"><path d="M565-395q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35Zm-226.5 56.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM200-440H40v-80h160v80Zm720 0H760v-80h160v80ZM440-760v-160h80v160h-80Zm0 720v-160h80v160h-80ZM256-650l-101-97 57-59 96 100-52 56Zm492 496-97-101 53-55 101 97-57 59Zm-98-550 97-101 59 57-100 96-56-52ZM154-212l101-97 55 53-97 101-59-57Zm326-268Z"/></symbol>
+  <symbol id="ic-menu_book" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454ZM260-320q47 0 91.5 10.5T440-278v-394q-41-24-87-36t-93-12q-36 0-71.5 7T120-692v396q35-12 69.5-18t70.5-6Zm260 42q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q46-24 96-36t102-12q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 102 12t96 36q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59ZM280-494Z"/></symbol>
+  <symbol id="ic-menu_book-fill" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454Zm-40 176q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q47-23 96.5-35.5T260-800q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 101.5 12.5T898-752q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59Z"/></symbol>
+  <symbol id="ic-mosque" viewBox="0 -960 960 960"><path d="M40-120v-491q-18-11-29-28.5T0-680q0-23 24-56t56-64q32 31 56 64t24 56q0 23-11 40.5T120-611v171h80v-80q0-25 16-48t46-30q-11-17-16.5-37t-5.5-41q0-40 19-74t51-56l170-114 170 114q32 22 51 56t19 74q0 21-5.5 41T698-598q30 7 46 30t16 48v80h80v-171q-18-11-29-28.5T800-680q0-23 24-56t56-64q32 31 56 64t24 56q0 23-11 40.5T920-611v491H520v-160q0-17-11.5-28.5T480-320q-17 0-28.5 11.5T440-280v160H40Zm356-480h168q32 0 54-22t22-54q0-20-9-36.5T606-740l-126-84-126 84q-16 11-25 27.5t-9 36.5q0 32 22 54t54 22ZM120-200h240v-80q0-50 35-85t85-35q50 0 85 35t35 85v80h240v-160H680v-160H280v160H120v160Zm360-320Zm0-80Zm0 2Z"/></symbol>
+  <symbol id="ic-my_location" viewBox="0 -960 960 960"><path d="M440-42v-80q-125-14-214.5-103.5T122-440H42v-80h80q14-125 103.5-214.5T440-838v-80h80v80q125 14 214.5 103.5T838-520h80v80h-80q-14 125-103.5 214.5T520-122v80h-80Zm238-240q82-82 82-198t-82-198q-82-82-198-82t-198 82q-82 82-82 198t82 198q82 82 198 82t198-82Zm-311-85q-47-47-47-113t47-113q47-47 113-47t113 47q47 47 47 113t-47 113q-47 47-113 47t-113-47Zm169.5-56.5Q560-447 560-480t-23.5-56.5Q513-560 480-560t-56.5 23.5Q400-513 400-480t23.5 56.5Q447-400 480-400t56.5-23.5ZM480-480Z"/></symbol>
+  <symbol id="ic-nights_stay" viewBox="0 -960 960 960"><path d="M504-465Zm20 385H420l20-12.5q20-12.5 43.5-28t43.5-28l20-12.5q81-6 149.5-49T805-325q-86-8-163-43.5T504-465q-61-61-97-138t-43-163q-77 43-120.5 118.5T200-484v12l-12 5.5q-12 5.5-26.5 11.5T135-443.5l-12 5.5q-2-11-2.5-23t-.5-23q0-146 93-257.5T450-880q-18 99 11 193.5T561-521q71 71 165.5 100T920-410q-26 144-138 237T524-80Zm-284-80h180q25 0 42.5-17.5T480-220q0-25-17-42.5T422-280h-52l-20-48q-14-33-44-52.5T240-400q-50 0-85 34.5T120-280q0 50 35 85t85 35Zm0 80q-83 0-141.5-58.5T40-280q0-83 58.5-141.5T240-480q60 0 109.5 32.5T423-360q57 2 97 42.5t40 97.5q0 58-41 99t-99 41H240Z"/></symbol>
+  <symbol id="ic-notifications" viewBox="0 -960 960 960"><path d="M160-200v-80h80v-280q0-83 50-147.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v280h80v80H160Zm320-300Zm0 420q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM320-280h320v-280q0-66-47-113t-113-47q-66 0-113 47t-47 113v280Z"/></symbol>
+  <symbol id="ic-notifications_active" viewBox="0 -960 960 960"><path d="M160-200v-80h80v-280q0-83 50-147.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v280h80v80H160Zm320 120q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM320-280h320v-280q0-66-47-113t-113-47q-66 0-113 47t-47 113v280ZM160-560H80q0-91 36.5-171T218-870l56 58q-54 47-84 113.5T160-560Zm640 0q0-72-30-138.5T686-812l56-58q65 59 101.5 139T880-560h-80Z"/></symbol>
+  <symbol id="ic-notifications_off" viewBox="0 -960 960 960"><path d="M791-55 646-200H160v-80h80v-280q0-29 6.5-56t18.5-52L55-878l57-57 736 736-57 57ZM320-280h246L320-526v246Zm400-72-80-80v-128q0-66-47-113t-113-47q-22 0-42.5 5.5T399-699l-59-59q20-13 42.5-22.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v208ZM480-80q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80Z"/></symbol>
+  <symbol id="ic-play_circle" viewBox="0 -960 960 960"><path d="m380-300 280-180-280-180v360ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
+  <symbol id="ic-radio_button_unchecked" viewBox="0 -960 960 960"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Z"/></symbol>
+  <symbol id="ic-refresh" viewBox="0 -960 960 960"><path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"/></symbol>
+  <symbol id="ic-schedule" viewBox="0 -960 960 960"><path d="m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-400Zm0 320q133 0 226.5-93.5T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160Z"/></symbol>
+  <symbol id="ic-schedule-fill" viewBox="0 -960 960 960"><path d="m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z"/></symbol>
+  <symbol id="ic-search" viewBox="0 -960 960 960"><path d="M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></symbol>
+  <symbol id="ic-task_alt" viewBox="0 -960 960 960"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q65 0 123 19t107 53l-58 59q-38-24-81-37.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160q133 0 226.5-93.5T800-480q0-18-2-36t-6-35l65-65q11 32 17 66t6 70q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm-56-216L254-466l56-56 114 114 400-401 56 56-456 457Z"/></symbol>
+  <symbol id="ic-upcoming" viewBox="0 -960 960 960"><path d="M160-120q-33 0-56.5-23.5T80-200v-200q0-33 23.5-56.5T160-480h200q0 50 35 85t85 35q50 0 85-35t35-85h200q33 0 56.5 23.5T880-400v200q0 33-23.5 56.5T800-120H160Zm0-80h640v-200H664q-25 55-74.5 87.5T480-280q-60 0-109.5-32.5T296-400H160v200Zm544-328-56-56 142-142 56 56-142 142Zm-448 0L114-670l56-56 142 142-56 56Zm184-112v-200h80v200h-80ZM160-200h640-640Z"/></symbol>
+  <symbol id="ic-water_drop" viewBox="0 -960 960 960"><path d="M491-200q12-1 20.5-9.5T520-230q0-14-9-22.5t-23-7.5q-41 3-87-22.5T343-375q-2-11-10.5-18t-19.5-7q-14 0-23 10.5t-6 24.5q17 91 80 130t127 35Zm-239.5 26Q160-268 160-408q0-100 79.5-217.5T480-880q161 137 240.5 254.5T800-408q0 140-91.5 234T480-80q-137 0-228.5-94ZM652-230.5Q720-301 720-408q0-73-60.5-165T480-774Q361-665 300.5-573T240-408q0 107 68 177.5T480-160q104 0 172-70.5ZM480-480Z"/></symbol>
+  <symbol id="ic-wb_sunny" viewBox="0 -960 960 960"><path d="M440-800v-120h80v120h-80Zm0 760v-120h80v120h-80Zm360-400v-80h120v80H800Zm-760 0v-80h120v80H40Zm708-252-56-56 70-72 58 58-72 70ZM198-140l-58-58 72-70 56 56-70 72Zm564 0-70-72 56-56 72 70-58 58ZM212-692l-72-70 58-58 70 72-56 56Zm98 382q-70-70-70-170t70-170q70-70 170-70t170 70q70 70 70 170t-70 170q-70 70-170 70t-170-70Zm283.5-56.5Q640-413 640-480t-46.5-113.5Q547-640 480-640t-113.5 46.5Q320-547 320-480t46.5 113.5Q413-320 480-320t113.5-46.5ZM480-480Z"/></symbol>
+  <symbol id="ic-wb_twilight" viewBox="0 -960 960 960"><path d="m734-556-56-58 86-84 56 56-86 86ZM80-160v-80h800v80H80Zm360-520v-120h80v120h-80ZM226-558l-84-86 56-56 86 86-58 56Zm71 158h366q-23-54-72-87t-111-33q-62 0-111 33t-72 87Zm-97 80q0-117 81.5-198.5T480-600q117 0 198.5 81.5T760-320H200Zm280-80Z"/></symbol>
+</svg>
 
 <header class="app-bar" id="appBar">
   <div class="hijri-bar" title="التاريخ الهجري">
@@ -301,7 +393,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
     <div class="hijri-seg menu-wrap" id="monthMenuWrap">
       <button type="button" class="menu-trigger sl" id="hMonthBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="hMonthMenu">
         <span id="hMonthLabel">رجب</span>
-        <span class="ms s16" aria-hidden="true">keyboard_arrow_down</span>
+        <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
       </button>
       <div class="menu" id="hMonthMenu" role="menu" hidden></div>
     </div>
@@ -314,7 +406,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
   <div class="bar-actions">
     <div class="menu-wrap" id="gpsMenuWrap">
       <button type="button" class="icon-btn sl" id="gpsBtn" aria-label="حالة الموقع وتحديثه" title="حالة الموقع" aria-haspopup="dialog" aria-expanded="false" aria-controls="gpsPopover" aria-busy="false">
-        <span class="ms s20" id="gpsIcon" aria-hidden="true">my_location</span>
+        <svg class="ms s20" id="gpsIcon" aria-hidden="true"><use href="#ic-my_location"/></svg>
       </button>
       <div class="menu status-popover" id="gpsPopover" role="region" aria-label="حالة الموقع الجغرافي" hidden>
         <div class="pop-head">
@@ -327,7 +419,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
         </div>
         <p class="pop-note" id="gpsStatusText">يُستخدم الموقع الافتراضي لحساب أوقات الصلاة.</p>
         <button type="button" class="btn tonal sl pop-action" id="gpsRefreshBtn" aria-busy="false">
-          <span class="ms s16" id="gpsRefreshIcon" aria-hidden="true">refresh</span>
+          <svg class="ms s16" id="gpsRefreshIcon" aria-hidden="true"><use href="#ic-refresh"/></svg>
           <span id="gpsRefreshLabel">تحديث الموقع عبر GPS</span>
         </button>
       </div>
@@ -335,7 +427,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover">
-        <span class="ms s20" id="notifIcon" aria-hidden="true">notifications</span>
+        <svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg>
       </button>
       <div class="menu status-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden>
         <div class="pop-head">
@@ -347,8 +439,12 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
       </div>
     </div>
 
+    <button type="button" class="icon-btn sl" id="contrastBtn" aria-label="وضع التباين العالي" title="وضع التباين العالي" aria-pressed="false">
+      <svg class="ms s20" id="contrastIcon" aria-hidden="true"><use href="#ic-contrast"/></svg>
+    </button>
+
     <button type="button" class="icon-btn sl" id="themeBtn" aria-label="تبديل المظهر" title="تبديل المظهر">
-      <span class="ms s20" id="themeIcon" aria-hidden="true">dark_mode</span>
+      <svg class="ms s20" id="themeIcon" aria-hidden="true"><use href="#ic-dark_mode"/></svg>
     </button>
   </div>
 </header>
@@ -358,9 +454,9 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
     <div id="heroClockWrap"></div>
 
     <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
-      <button type="button" class="tab-btn sl active" id="tab-btn-times" data-tab="times" role="tab" aria-selected="true" aria-controls="tab-times" tabindex="0"><span class="ms s18" aria-hidden="true">schedule</span>أوقات</button>
-      <button type="button" class="tab-btn sl" id="tab-btn-calendar" data-tab="calendar" role="tab" aria-selected="false" aria-controls="tab-calendar" tabindex="-1"><span class="ms s18" aria-hidden="true">calendar_month</span>تقويم</button>
-      <button type="button" class="tab-btn sl" id="tab-btn-other" data-tab="other" role="tab" aria-selected="false" aria-controls="tab-other" tabindex="-1"><span class="ms s18" aria-hidden="true">menu_book</span>أعمال أخرى</button>
+      <button type="button" class="tab-btn sl active" id="tab-btn-times" data-tab="times" role="tab" aria-selected="true" aria-controls="tab-times" tabindex="0"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg>أوقات</button>
+      <button type="button" class="tab-btn sl" id="tab-btn-calendar" data-tab="calendar" role="tab" aria-selected="false" aria-controls="tab-calendar" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-calendar_month"/><use class="ic-fill" href="#ic-calendar_month-fill"/></svg>تقويم</button>
+      <button type="button" class="tab-btn sl" id="tab-btn-other" data-tab="other" role="tab" aria-selected="false" aria-controls="tab-other" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-menu_book"/><use class="ic-fill" href="#ic-menu_book-fill"/></svg>أعمال أخرى</button>
     </nav>
 
     <section class="sidebar-cats" id="desktopOtherCats" aria-label="تصنيفات الأعمال الأخرى" hidden>
@@ -377,15 +473,15 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
     <section id="tab-times" role="tabpanel" aria-labelledby="tab-btn-times">
       <div class="worship-controls">
         <label class="sw-row">
-          <span class="sw-label"><span class="ms s16" aria-hidden="true">wb_sunny</span>صلاة الشروق</span>
+          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span>
           <span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span>
         </label>
         <label class="sw-row">
-          <span class="sw-label"><span class="ms s16" aria-hidden="true">wb_twilight</span>فضيلة العصر</span>
+          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span>
           <span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span>
         </label>
         <label class="sw-row">
-          <span class="sw-label"><span class="ms s16" aria-hidden="true">nights_stay</span>عشاء منفصل</span>
+          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span>
           <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
         </label>
       </div>
@@ -397,20 +493,20 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
     <section id="tab-calendar" role="tabpanel" aria-labelledby="tab-btn-calendar" hidden>
       <div class="card cal-card">
         <div class="cal-head">
-          <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><span class="ms" aria-hidden="true">chevron_right</span></button>
+          <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_right"/></svg></button>
           <div style="text-align:center">
             <div style="font:700 14px/20px var(--f)" id="calMonthTitle">رجب ١٤٤٨</div>
-            <button type="button" class="btn tonal sl" id="calTodayBtn" style="height:24px;font-size:10px;margin-top:3px;padding:0 10px">اليوم</button>
+            <button type="button" class="btn tonal sl" id="calTodayBtn">اليوم</button>
           </div>
-          <button type="button" class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><span class="ms" aria-hidden="true">chevron_left</span></button>
+          <button type="button" class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_left"/></svg></button>
         </div>
         <div class="cal-grid" id="calGrid"></div>
       </div>
 
       <div class="sbar">
-        <span class="ms s18" aria-hidden="true">search</span>
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
         <input type="search" id="calSearchInput" placeholder="ابحث في أعمال التقويم والمناسبات..." aria-label="البحث في أعمال التقويم والمناسبات">
-        <button type="button" class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح البحث"><span class="ms s18" aria-hidden="true">close</span></button>
+        <button type="button" class="icon-btn sl" id="clearCalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
 
       <div class="card" id="dayOccasionsCard">
@@ -422,9 +518,9 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
     <!-- TAB 3: أعمال أخرى -->
     <section id="tab-other" role="tabpanel" aria-labelledby="tab-btn-other" hidden>
       <div class="sbar" style="margin-top:0;margin-bottom:10px">
-        <span class="ms s18" aria-hidden="true">search</span>
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
         <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية..." aria-label="البحث في الأعمال الأخرى">
-        <button type="button" class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح البحث"><span class="ms s18" aria-hidden="true">close</span></button>
+        <button type="button" class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
       <div class="mobile-filter-bar" id="otherFilterBar">
         <div class="mfb-info">
@@ -432,10 +528,10 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
           <span class="mfb-count" id="otherResultCount">0</span>
         </div>
         <div class="mfb-actions">
-          <button type="button" class="mfb-reset sl" id="otherResetTagBtn" hidden aria-label="إزالة التصنيف" title="إزالة التصنيف"><span class="ms s16" aria-hidden="true">close</span></button>
+          <button type="button" class="mfb-reset sl" id="otherResetTagBtn" hidden aria-label="إزالة التصنيف" title="إزالة التصنيف"><svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg></button>
           <button type="button" class="mfb-trigger sl" id="openCatsBtn" aria-haspopup="dialog" aria-controls="catModalRoot">
             <span>التصنيفات</span>
-            <span class="ms s16" aria-hidden="true">keyboard_arrow_down</span>
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
           </button>
         </div>
       </div>
@@ -454,7 +550,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><span class="ms s20" aria-hidden="true">close</span></button>
+        <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
     <div class="dlg-body" id="dlgBody"></div>
@@ -468,7 +564,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
     <div class="dlg-head">
       <h3 class="dlg-title" id="catDlgTitle">التصنيفات</h3>
       <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><span class="ms s20" aria-hidden="true">close</span></button>
+        <button type="button" class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
     <div class="dlg-body">
@@ -478,9 +574,10 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible,.sw:has(input:
 </div>
 
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
-  <span class="ms s18" aria-hidden="true">check_circle</span>
+  <svg class="ms s18" aria-hidden="true"><use href="#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
 </div>
+<div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 !function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"function"==typeof define&&define.amd?define(["exports"],e):e((t="undefined"!=typeof globalThis?globalThis:t||self).adhan={})}(this,(function(t){"use strict";function e(t,e){var n=Object.keys(t);if(Object.getOwnPropertySymbols){var r=Object.getOwnPropertySymbols(t);e&&(r=r.filter((function(e){return Object.getOwnPropertyDescriptor(t,e).enumerable}))),n.push.apply(n,r)}return n}function n(t){for(var n=1;n<arguments.length;n++){var r=null!=arguments[n]?arguments[n]:{};n%2?e(Object(r),!0).forEach((function(e){s(t,e,r[e])})):Object.getOwnPropertyDescriptors?Object.defineProperties(t,Object.getOwnPropertyDescriptors(r)):e(Object(r)).forEach((function(e){Object.defineProperty(t,e,Object.getOwnPropertyDescriptor(r,e))}))}return t}function r(t,e){if(!(t instanceof e))throw new TypeError("Cannot call a class as a function")}function a(t,e){for(var n=0;n<e.length;n++){var r=e[n];r.enumerable=r.enumerable||!1,r.configurable=!0,"value"in r&&(r.writable=!0),Object.defineProperty(t,r.key,r)}}function i(t,e,n){return e&&a(t.prototype,e),n&&a(t,n),Object.defineProperty(t,"prototype",{writable:!1}),t}function s(t,e,n){return e in t?Object.defineProperty(t,e,{value:n,enumerable:!0,configurable:!0,writable:!0}):t[e]=n,t}var o={Shafi:"shafi",Hanafi:"hanafi"};var h={MiddleOfTheNight:"middleofthenight",SeventhOfTheNight:"seventhofthenight",TwilightAngle:"twilightangle",recommended:function(t){return t.latitude>48?h.SeventhOfTheNight:h.MiddleOfTheNight}},u=i((function t(e,n){r(this,t),this.latitude=e,this.longitude=n})),l={Nearest:"nearest",Up:"up",None:"none"};function d(t,e){var n=t.getFullYear(),r=t.getMonth(),a=t.getDate()+e,i=t.getHours(),s=t.getMinutes(),o=t.getSeconds();return new Date(n,r,a,i,s,o)}function c(t,e){return g(t,60*e)}function g(t,e){return new Date(t.getTime()+1e3*e)}function f(t){var e=arguments.length>1&&void 0!==arguments[1]?arguments[1]:l.Nearest,n=t.getUTCSeconds(),r=n>=30?60-n:-1*n;return e===l.Up?r=60-n:e===l.None&&(r=0),g(t,r)}function m(t){for(var e=0,n=[31,j.isLeapYear(t.getFullYear())?29:28,31,30,31,30,31,31,30,31,30,31],r=0;r<t.getMonth();r++)e+=n[r];return e+=t.getDate()}function M(t){return t instanceof Date&&!isNaN(t.valueOf())}function v(t){return t*Math.PI/180}function p(t){return 180*t/Math.PI}function b(t,e){return t-e*Math.floor(t/e)}function w(t){return b(t,360)}var A={General:"general",Ahmer:"ahmer",Abyad:"abyad"},j={meanSolarLongitude:function(t){var e=t;return w(280.4664567+36000.76983*e+3032e-7*Math.pow(e,2))},meanLunarLongitude:function(t){return w(218.3165+481267.8813*t)},ascendingLunarNodeLongitude:function(t){var e=t;return w(125.04452-1934.136261*e+.0020708*Math.pow(e,2)+Math.pow(e,3)/45e4)},meanSolarAnomaly:function(t){var e=t;return w(357.52911+35999.05029*e-1537e-7*Math.pow(e,2))},solarEquationOfTheCenter:function(t,e){var n=t,r=v(e);return(1.914602-.004817*n-14e-6*Math.pow(n,2))*Math.sin(r)+(.019993-101e-6*n)*Math.sin(2*r)+289e-6*Math.sin(3*r)},apparentSolarLongitude:function(t,e){var n=t,r=125.04-1934.136*n;return w(e+j.solarEquationOfTheCenter(n,j.meanSolarAnomaly(n))-.00569-.00478*Math.sin(v(r)))},meanObliquityOfTheEcliptic:function(t){var e=t;return 23.439291-.013004167*e-1.639e-7*Math.pow(e,2)+5.036e-7*Math.pow(e,3)},apparentObliquityOfTheEcliptic:function(t,e){var n=125.04-1934.136*t;return e+.00256*Math.cos(v(n))},meanSiderealTime:function(t){var e=t;return w(280.46061837+360.98564736629*(36525*e+2451545-2451545)+387933e-9*Math.pow(e,2)-Math.pow(e,3)/3871e4)},nutationInLongitude:function(t,e,n,r){var a=e,i=n,s=r;return-17.2/3600*Math.sin(v(s))-1.32/3600*Math.sin(2*v(a))-.23/3600*Math.sin(2*v(i))+.21/3600*Math.sin(2*v(s))},nutationInObliquity:function(t,e,n,r){var a=e,i=n,s=r;return 9.2/3600*Math.cos(v(s))+.57/3600*Math.cos(2*v(a))+.1/3600*Math.cos(2*v(i))-.09/3600*Math.cos(2*v(s))},altitudeOfCelestialBody:function(t,e,n){var r=t,a=e,i=n,s=Math.sin(v(r))*Math.sin(v(a)),o=Math.cos(v(r))*Math.cos(v(a))*Math.cos(v(i));return p(Math.asin(s+o))},approximateTransit:function(t,e,n){return b((n+-1*t-e)/360,1)},correctedTransit:function(t,e,n,r,a,i){var s,o=t,h=r,u=a,l=i,d=-1*e,c=w(n+360.985647*o),g=w(j.interpolateAngles(h,u,l,o));return 24*(o+((s=c-d-g)>=-180&&s<=180?s:s-360*Math.round(s/360))/-360)},correctedHourAngle:function(t,e,n,r,a,i,s,o,h,u,l){var d=t,c=e,g=a,f=i,m=s,M=o,b=h,A=u,y=l,T=-1*n.longitude,S=Math.sin(v(c))-Math.sin(v(n.latitude))*Math.sin(v(b)),O=Math.cos(v(n.latitude))*Math.cos(v(b)),D=p(Math.acos(S/O)),N=r?d+D/360:d-D/360,P=w(g+360.985647*N),L=w(j.interpolateAngles(f,m,M,N)),C=j.interpolate(b,A,y,N),Y=P-T-L;return 24*(N+(j.altitudeOfCelestialBody(n.latitude,C,Y)-c)/(360*Math.cos(v(C))*Math.cos(v(n.latitude))*Math.sin(v(Y))))},interpolate:function(t,e,n,r){var a=t-e,i=n-t;return t+r/2*(a+i+r*(i-a))},interpolateAngles:function(t,e,n,r){var a=w(t-e),i=w(n-t);return t+r/2*(a+i+r*(i-a))},julianDay:function(t,e,n){var r=arguments.length>3&&void 0!==arguments[3]?arguments[3]:0,a=Math.trunc,i=a(e>2?t:t-1),s=a(e>2?e:e+12),o=n+r/24,h=a(i/100),u=a(2-h+a(h/4)),l=a(365.25*(i+4716)),d=a(30.6001*(s+1));return l+d+o+u-1524.5},julianCentury:function(t){return(t-2451545)/36525},isLeapYear:function(t){return t%4==0&&(t%100!=0||t%400==0)},seasonAdjustedMorningTwilight:function(t,e,n,r){var a,i=75+28.65/55*Math.abs(t),s=75+19.44/55*Math.abs(t),o=75+32.74/55*Math.abs(t),h=75+48.1/55*Math.abs(t),u=(a=j.daysSinceSolstice(e,n,t))<91?i+(s-i)/91*a:a<137?s+(o-s)/46*(a-91):a<183?o+(h-o)/46*(a-137):a<229?h+(o-h)/46*(a-183):a<275?o+(s-o)/46*(a-229):s+(i-s)/91*(a-275);return g(r,Math.round(-60*u))},seasonAdjustedEveningTwilight:function(t,e,n,r,a){var i,s,o,h;a===A.Ahmer?(i=62+17.4/55*Math.abs(t),s=62-7.16/55*Math.abs(t),o=62+5.12/55*Math.abs(t),h=62+19.44/55*Math.abs(t)):a===A.Abyad?(i=75+25.6/55*Math.abs(t),s=75+7.16/55*Math.abs(t),o=75+36.84/55*Math.abs(t),h=75+1.488*Math.abs(t)):(i=75+25.6/55*Math.abs(t),s=75+2.05/55*Math.abs(t),o=75-9.21/55*Math.abs(t),h=75+6.14/55*Math.abs(t));var u,l=(u=j.daysSinceSolstice(e,n,t))<91?i+(s-i)/91*u:u<137?s+(o-s)/46*(u-91):u<183?o+(h-o)/46*(u-137):u<229?h+(o-h)/46*(u-183):u<275?o+(s-o)/46*(u-229):s+(i-s)/91*(u-275);return g(r,Math.round(60*l))},daysSinceSolstice:function(t,e,n){var r=0,a=j.isLeapYear(e)?173:172,i=j.isLeapYear(e)?366:365;return n>=0?(r=t+10,r>=i&&(r-=i)):(r=t-a,r<0&&(r+=i)),r}},y=i((function t(e){r(this,t);var n=j.julianCentury(e),a=j.meanSolarLongitude(n),i=j.meanLunarLongitude(n),s=j.ascendingLunarNodeLongitude(n),o=v(j.apparentSolarLongitude(n,a)),h=j.meanSiderealTime(n),u=j.nutationInLongitude(n,a,i,s),l=j.nutationInObliquity(n,a,i,s),d=j.meanObliquityOfTheEcliptic(n),c=v(j.apparentObliquityOfTheEcliptic(n,d));this.declination=p(Math.asin(Math.sin(c)*Math.sin(o))),this.rightAscension=w(p(Math.atan2(Math.cos(c)*Math.sin(o),Math.cos(o)))),this.apparentSiderealTime=h+3600*u*Math.cos(v(d+l))/3600})),T=function(){function t(e,n){r(this,t);var a=j.julianDay(e.getFullYear(),e.getMonth()+1,e.getDate(),0);this.observer=n,this.solar=new y(a),this.prevSolar=new y(a-1),this.nextSolar=new y(a+1);var i=j.approximateTransit(n.longitude,this.solar.apparentSiderealTime,this.solar.rightAscension),s=-50/60;this.approxTransit=i,this.transit=j.correctedTransit(i,n.longitude,this.solar.apparentSiderealTime,this.solar.rightAscension,this.prevSolar.rightAscension,this.nextSolar.rightAscension),this.sunrise=j.correctedHourAngle(i,s,n,!1,this.solar.apparentSiderealTime,this.solar.rightAscension,this.prevSolar.rightAscension,this.nextSolar.rightAscension,this.solar.declination,this.prevSolar.declination,this.nextSolar.declination),this.sunset=j.correctedHourAngle(i,s,n,!0,this.solar.apparentSiderealTime,this.solar.rightAscension,this.prevSolar.rightAscension,this.nextSolar.rightAscension,this.solar.declination,this.prevSolar.declination,this.nextSolar.declination)}return i(t,[{key:"hourAngle",value:function(t,e){return j.correctedHourAngle(this.approxTransit,t,this.observer,e,this.solar.apparentSiderealTime,this.solar.rightAscension,this.prevSolar.rightAscension,this.nextSolar.rightAscension,this.solar.declination,this.prevSolar.declination,this.nextSolar.declination)}},{key:"afternoon",value:function(t){var e=Math.abs(this.observer.latitude-this.solar.declination),n=t+Math.tan(v(e)),r=p(Math.atan(1/n));return this.hourAngle(r,!0)}}]),t}(),S={AqrabBalad:"AqrabBalad",AqrabYaum:"AqrabYaum",Unresolved:"Unresolved"},O=function(t){return!isNaN(t.sunrise)&&!isNaN(t.sunset)},D=function t(e,n){var r=arguments.length>2&&void 0!==arguments[2]?arguments[2]:1,a=arguments.length>3&&void 0!==arguments[3]?arguments[3]:1;if(r>Math.ceil(182.5))return null;var i=new Date(n.getTime());i.setDate(i.getDate()+a*r);var s=d(i,1),o=new T(i,e),h=new T(s,e);return O(o)&&O(h)?{date:n,tomorrow:s,coordinates:e,solarTime:o,tomorrowSolarTime:h}:t(e,n,r+(a>0?0:1),-a)},N=function t(e,r,a){var i=new T(r,n(n({},e),{},{latitude:a})),s=d(r,1),o=new T(s,n(n({},e),{},{latitude:a}));return O(i)&&O(o)?{date:r,tomorrow:s,coordinates:new u(a,e.longitude),solarTime:i,tomorrowSolarTime:o}:Math.abs(a)>=65?t(e,r,a-.5*Math.sign(a)):null},P=function(t,e,n){var r={date:e,tomorrow:d(e,1),coordinates:n,solarTime:new T(e,n),tomorrowSolarTime:new T(d(e,1),n)};switch(t){case S.AqrabYaum:return D(n,e)||r;case S.AqrabBalad:var a=n.latitude;return N(n,e,a-.5*Math.sign(a))||r;default:return r}},L=function(){function t(e){var n=arguments.length>1&&void 0!==arguments[1]?arguments[1]:0,a=arguments.length>2&&void 0!==arguments[2]?arguments[2]:0,i=arguments.length>3&&void 0!==arguments[3]?arguments[3]:0,u=arguments.length>4&&void 0!==arguments[4]?arguments[4]:0;r(this,t),s(this,"madhab",o.Shafi),s(this,"highLatitudeRule",h.MiddleOfTheNight),s(this,"adjustments",{fajr:0,sunrise:0,dhuhr:0,asr:0,maghrib:0,isha:0}),s(this,"methodAdjustments",{fajr:0,sunrise:0,dhuhr:0,asr:0,maghrib:0,isha:0}),s(this,"polarCircleResolution",S.Unresolved),s(this,"rounding",l.Nearest),s(this,"shafaq",A.General),this.method=e,this.fajrAngle=n,this.ishaAngle=a,this.ishaInterval=i,this.maghribAngle=u,null===this.method&&(this.method="Other")}return i(t,[{key:"nightPortions",value:function(){switch(this.highLatitudeRule){case h.MiddleOfTheNight:return{fajr:.5,isha:.5};case h.SeventhOfTheNight:return{fajr:1/7,isha:1/7};case h.TwilightAngle:return{fajr:this.fajrAngle/60,isha:this.ishaAngle/60};default:throw"Invalid high latitude rule found when attempting to compute night portions: ".concat(this.highLatitudeRule)}}}]),t}(),C={MuslimWorldLeague:function(){var t=new L("MuslimWorldLeague",18,17);return t.methodAdjustments.dhuhr=1,t},Egyptian:function(){var t=new L("Egyptian",19.5,17.5);return t.methodAdjustments.dhuhr=1,t},Karachi:function(){var t=new L("Karachi",18,18);return t.methodAdjustments.dhuhr=1,t},UmmAlQura:function(){return new L("UmmAlQura",18.5,0,90)},Dubai:function(){var t=new L("Dubai",18.2,18.2);return t.methodAdjustments=n(n({},t.methodAdjustments),{},{sunrise:-3,dhuhr:3,asr:3,maghrib:3}),t},MoonsightingCommittee:function(){var t=new L("MoonsightingCommittee",18,18);return t.methodAdjustments=n(n({},t.methodAdjustments),{},{dhuhr:5,maghrib:3}),t},NorthAmerica:function(){var t=new L("NorthAmerica",15,15);return t.methodAdjustments.dhuhr=1,t},Kuwait:function(){return new L("Kuwait",18,17.5)},Qatar:function(){return new L("Qatar",18,0,90)},Singapore:function(){var t=new L("Singapore",20,18);return t.methodAdjustments.dhuhr=1,t.rounding=l.Up,t},Tehran:function(){return new L("Tehran",17.7,14,0,4.5)},Turkey:function(){var t=new L("Turkey",18,17);return t.methodAdjustments=n(n({},t.methodAdjustments),{},{sunrise:-7,dhuhr:5,asr:4,maghrib:7}),t},Other:function(){return new L("Other",0,0)}},Y={Fajr:"fajr",Sunrise:"sunrise",Dhuhr:"dhuhr",Asr:"asr",Maghrib:"maghrib",Isha:"isha",None:"none"},F=function(){function t(e){return r(this,t),this.hours=Math.floor(e),this.minutes=Math.floor(60*(e-this.hours)),this.seconds=Math.floor(60*(e-(this.hours+this.minutes/60))*60),this}return i(t,[{key:"utcDate",value:function(t,e,n){return new Date(Date.UTC(t,e,n,this.hours,this.minutes,this.seconds))}}]),t}(),q=function(){function t(e,n,a){r(this,t),this.coordinates=e,this.date=n,this.calculationParameters=a;var i,s,h,u,l,v,p,b=new T(n,e);h=new F(b.transit).utcDate(n.getFullYear(),n.getMonth(),n.getDate()),s=new F(b.sunrise).utcDate(n.getFullYear(),n.getMonth(),n.getDate()),l=new F(b.sunset).utcDate(n.getFullYear(),n.getMonth(),n.getDate());var w=d(n,1),A=new T(w,e),y=a.polarCircleResolution;if((!M(s)||!M(l)||isNaN(A.sunrise))&&y!==S.Unresolved){var O,D,N,L=P(y,n,e);b=L.solarTime,A=L.tomorrowSolarTime;var C=[n.getFullYear(),n.getMonth(),n.getDate()];h=(O=new F(b.transit)).utcDate.apply(O,C),s=(D=new F(b.sunrise)).utcDate.apply(D,C),l=(N=new F(b.sunset)).utcDate.apply(N,C)}u=new F(b.afternoon(function(t){switch(t){case o.Shafi:return 1;case o.Hanafi:return 2;default:throw"Invalid Madhab"}}(a.madhab))).utcDate(n.getFullYear(),n.getMonth(),n.getDate());var Y=new F(A.sunrise).utcDate(w.getFullYear(),w.getMonth(),w.getDate()),q=(Number(Y)-Number(l))/1e3;i=new F(b.hourAngle(-1*a.fajrAngle,!1)).utcDate(n.getFullYear(),n.getMonth(),n.getDate()),"MoonsightingCommittee"===a.method&&e.latitude>=55&&(i=g(s,-(q/7)));var x=function(){if("MoonsightingCommittee"===a.method)return j.seasonAdjustedMorningTwilight(e.latitude,m(n),n.getFullYear(),s);var t=a.nightPortions().fajr;return g(s,-(t*q))}();if((isNaN(i.getTime())||x>i)&&(i=x),a.ishaInterval>0)p=c(l,a.ishaInterval);else{p=new F(b.hourAngle(-1*a.ishaAngle,!0)).utcDate(n.getFullYear(),n.getMonth(),n.getDate()),"MoonsightingCommittee"===a.method&&e.latitude>=55&&(p=g(l,q/7));var I=function(){if("MoonsightingCommittee"===a.method)return j.seasonAdjustedEveningTwilight(e.latitude,m(n),n.getFullYear(),l,a.shafaq);var t=a.nightPortions().isha;return g(l,t*q)}();(isNaN(p.getTime())||I<p)&&(p=I)}if(v=l,a.maghribAngle){var E=new F(b.hourAngle(-1*a.maghribAngle,!0)).utcDate(n.getFullYear(),n.getMonth(),n.getDate());l<E&&p>E&&(v=E)}var k=(a.adjustments.fajr||0)+(a.methodAdjustments.fajr||0),U=(a.adjustments.sunrise||0)+(a.methodAdjustments.sunrise||0),H=(a.adjustments.dhuhr||0)+(a.methodAdjustments.dhuhr||0),R=(a.adjustments.asr||0)+(a.methodAdjustments.asr||0),B=(a.adjustments.maghrib||0)+(a.methodAdjustments.maghrib||0),Q=(a.adjustments.isha||0)+(a.methodAdjustments.isha||0);this.fajr=f(c(i,k),a.rounding),this.sunrise=f(c(s,U),a.rounding),this.dhuhr=f(c(h,H),a.rounding),this.asr=f(c(u,R),a.rounding),this.sunset=f(l,a.rounding),this.maghrib=f(c(v,B),a.rounding),this.isha=f(c(p,Q),a.rounding)}return i(t,[{key:"timeForPrayer",value:function(t){return t===Y.Fajr?this.fajr:t===Y.Sunrise?this.sunrise:t===Y.Dhuhr?this.dhuhr:t===Y.Asr?this.asr:t===Y.Maghrib?this.maghrib:t===Y.Isha?this.isha:null}},{key:"currentPrayer",value:function(){var t=arguments.length>0&&void 0!==arguments[0]?arguments[0]:new Date;return t>=this.isha?Y.Isha:t>=this.maghrib?Y.Maghrib:t>=this.asr?Y.Asr:t>=this.dhuhr?Y.Dhuhr:t>=this.sunrise?Y.Sunrise:t>=this.fajr?Y.Fajr:Y.None}},{key:"nextPrayer",value:function(){var t=arguments.length>0&&void 0!==arguments[0]?arguments[0]:new Date;return t>=this.isha?Y.None:t>=this.maghrib?Y.Isha:t>=this.asr?Y.Maghrib:t>=this.dhuhr?Y.Asr:t>=this.sunrise?Y.Dhuhr:t>=this.fajr?Y.Sunrise:Y.Fajr}}]),t}();var x=i((function t(e){r(this,t);var n=d(e.date,1),a=(new q(e.coordinates,n,e.calculationParameters).fajr.getTime()-e.maghrib.getTime())/1e3;this.middleOfTheNight=f(g(e.maghrib,a/2)),this.lastThirdOfTheNight=f(g(e.maghrib,a*(2/3)))}));t.CalculationMethod=C,t.CalculationParameters=L,t.Coordinates=u,t.HighLatitudeRule=h,t.Madhab=o,t.PolarCircleResolution=S,t.Prayer=Y,t.PrayerTimes=q,t.Qibla=function(t){var e=new u(21.4225241,39.8261818),n=Math.sin(v(e.longitude)-v(t.longitude)),r=Math.cos(v(t.latitude))*Math.tan(v(e.latitude)),a=Math.sin(v(t.latitude))*Math.cos(v(e.longitude)-v(t.longitude));return w(p(Math.atan2(n,r-a)))},t.Rounding=l,t.Shafaq=A,t.SunnahTimes=x,Object.defineProperty(t,"__esModule",{value:!0})}));
@@ -530,6 +627,11 @@ const SAVED_COORDS = readSavedCoords();
 const state = {
   data: [],
   dataMode: "api",
+  dataLoaded: false,
+  dataError: null,
+  dataPromise: null,
+  renderedTabs: { times: false, calendar: false, other: false },
+  dirtyTabs: { calendar: true, other: true },
   coords: SAVED_COORDS || { lat: 31.8356, lng: 47.1449 },
   coordsSource: SAVED_COORDS ? (localStorage.getItem("mafatih_coords_source") || "gps") : "default",
   gpsLoading: false,
@@ -553,6 +655,29 @@ const state = {
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const ic = (name, cls = "") => `<svg class="ms${cls ? " " + cls : ""}" aria-hidden="true"><use href="#ic-${name}"/></svg>`;
+function setSvgIcon(svgEl, name) {
+  if (!svgEl) return;
+  const useEl = svgEl.querySelector("use");
+  if (useEl) useEl.setAttribute("href", `#ic-${name}`);
+}
+
+function announceStatus(text) {
+  const el = $("#a11yStatus");
+  if (!el || !text) return;
+  clearTimeout(announceStatus._t);
+  el.textContent = "";
+  announceStatus._t = setTimeout(() => { el.textContent = text; }, 20);
+}
+
+function hideAndMoveFocus(control, target, force = false) {
+  if (!control) return;
+  const hasFocus = document.activeElement === control || control.contains(document.activeElement);
+  if ((hasFocus || force) && target && typeof target.focus === "function") {
+    target.focus();
+  }
+  control.hidden = true;
+}
 
 /* Ripple feedback */
 addEventListener("pointerdown", e => {
@@ -584,15 +709,58 @@ function toast(msg) {
   toast._t = setTimeout(() => { $("#snack").hidden = true; }, 2600);
 }
 
-/* Theme */
+/* Theme & High-Contrast Mode */
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
-  $("#themeIcon").textContent = t === "dark" ? "light_mode" : "dark_mode";
+  setSvgIcon($("#themeIcon"), t === "dark" ? "light_mode" : "dark_mode");
   $("#themeMeta").content = t === "dark" ? "#0F1511" : "#F5FBF6";
   try { localStorage.setItem("mafatih_theme", t); } catch {}
 }
 applyTheme(localStorage.getItem("mafatih_theme") || "light");
-$("#themeBtn").onclick = () => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+$("#themeBtn").onclick = () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  applyTheme(next);
+  announceStatus(next === "dark" ? "تم تفعيل المظهر الداكن" : "تم تفعيل المظهر الفاتح");
+};
+
+const contrastMQ = window.matchMedia && window.matchMedia("(prefers-contrast: more)");
+function isHighContrastActive() {
+  const attr = document.documentElement.getAttribute("data-contrast");
+  if (attr === "high") return true;
+  if (attr === "normal") return false;
+  return Boolean(contrastMQ && contrastMQ.matches);
+}
+function syncContrastBtn() {
+  const btn = $("#contrastBtn");
+  if (btn) btn.setAttribute("aria-pressed", String(isHighContrastActive()));
+}
+function applyContrast(mode, persist = true) {
+  if (mode === "high" || mode === "normal") {
+    document.documentElement.setAttribute("data-contrast", mode);
+    if (persist) { try { localStorage.setItem("mafatih_contrast", mode); } catch {} }
+  } else {
+    document.documentElement.removeAttribute("data-contrast");
+    if (persist) { try { localStorage.removeItem("mafatih_contrast"); } catch {} }
+  }
+  syncContrastBtn();
+}
+applyContrast(localStorage.getItem("mafatih_contrast"), false);
+if (contrastMQ && contrastMQ.addEventListener) {
+  contrastMQ.addEventListener("change", () => {
+    if (!localStorage.getItem("mafatih_contrast")) syncContrastBtn();
+  });
+}
+$("#contrastBtn").onclick = () => {
+  const next = isHighContrastActive() ? "normal" : "high";
+  applyContrast(next, true);
+  announceStatus(next === "high" ? "تم تفعيل وضع التباين العالي" : "تم إيقاف وضع التباين العالي");
+};
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
 
 /* Header Popovers */
 const HEADER_POPOVERS = [
@@ -644,7 +812,7 @@ function syncNotifBtn() {
   btn.hidden = false;
 
   if (!("Notification" in window)) {
-    icon.textContent = "notifications_off";
+    setSvgIcon(icon, "notifications_off");
     btn.setAttribute("aria-label", "الإشعارات غير مدعومة في هذا المتصفح");
     btn.title = "الإشعارات غير مدعومة";
     badge.textContent = "غير مدعومة";
@@ -657,7 +825,7 @@ function syncNotifBtn() {
 
   const perm = Notification.permission;
   if (perm === "granted") {
-    icon.textContent = "notifications_active";
+    setSvgIcon(icon, "notifications_active");
     btn.setAttribute("aria-label", "الإشعارات مفعّلة — عرض الحالة");
     btn.title = "الإشعارات مفعّلة";
     badge.textContent = "مفعّلة";
@@ -666,7 +834,7 @@ function syncNotifBtn() {
     steps.innerHTML = "";
     steps.hidden = true;
   } else if (perm === "denied") {
-    icon.textContent = "notifications_off";
+    setSvgIcon(icon, "notifications_off");
     btn.setAttribute("aria-label", "الإشعارات محظورة — عرض خطوات التفعيل");
     btn.title = "الإشعارات محظورة";
     badge.textContent = "محظورة";
@@ -679,7 +847,7 @@ function syncNotifBtn() {
     ].map(s => `<li>${s}</li>`).join("");
     steps.hidden = false;
   } else {
-    icon.textContent = "notifications";
+    setSvgIcon(icon, "notifications");
     btn.setAttribute("aria-label", "تفعيل الإشعارات");
     btn.title = "تفعيل الإشعارات";
     badge.textContent = "غير مفعّلة";
@@ -875,12 +1043,16 @@ function getDateCompletedCount(dateKey) {
 function renderProgressBadgeHtml(dateKey, itemId, totalSteps) {
   const prog = getItemProgress(dateKey, itemId);
   if (prog.done) {
-    return `<span class="prog-badge done"><span class="ms s16 fill" aria-hidden="true">check_circle</span>مكتمل</span>`;
+    return `<span class="prog-badge done">${ic("check_circle-fill", "s16")}مكتمل</span>`;
   }
   if (prog.steps.length > 0) {
     return `<span class="prog-badge partial">${prog.steps.length}/${totalSteps}</span>`;
   }
   return "";
+}
+
+function getCompletionAriaLabel(name, done) {
+  return done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
 }
 
 /* Hijri Month Menu */
@@ -893,7 +1065,7 @@ function buildMonthMenu() {
     item.type = "button";
     item.className = "menu-item sl" + (state.hijri.month === mNum ? " active" : "");
     item.setAttribute("role", "menuitem");
-    item.innerHTML = `<span class="lbl">${name}</span>${state.hijri.month === mNum ? '<span class="ms s16" aria-hidden="true">check</span>' : ''}`;
+    item.innerHTML = `<span class="lbl">${name}</span>${state.hijri.month === mNum ? ic("check", "s16") : ""}`;
     item.onclick = () => {
       state.hijri.month = mNum;
       menu.hidden = true;
@@ -943,9 +1115,21 @@ function saveManualHijri() {
   syncHijriInputs();
   loadProgressStore();
   renderWorshipTimes();
-  renderCalendar();
-  renderDayOccasions();
-  renderOtherDeeds();
+  if (state.activeTab === "calendar") {
+    renderCalendar();
+    renderDayOccasions();
+    state.renderedTabs.calendar = true;
+    state.dirtyTabs.calendar = false;
+  } else {
+    state.dirtyTabs.calendar = true;
+  }
+  if (state.activeTab === "other") {
+    renderOtherDeeds();
+    state.renderedTabs.other = true;
+    state.dirtyTabs.other = false;
+  } else {
+    state.dirtyTabs.other = true;
+  }
   toast("تم حفظ التاريخ الهجري");
 }
 $("#hDayIn").onchange = saveManualHijri;
@@ -1004,6 +1188,7 @@ function requestGPS(manual = false) {
     } catch {}
     state.gpsLoading = false;
     syncGpsUI();
+    invalidateWorshipCache();
     renderWorshipTimes();
     if (manual) toast("تم تحديث الموقع");
   }, () => {
@@ -1021,10 +1206,11 @@ $("#gpsRefreshBtn").onclick = e => {
   requestGPS(true);
 };
 
-/* Prayer Time Formatting & Builders */
+/* Prayer Time Formatting, Memoization & Builders */
+const TIME_FMT = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
 function fmtTime(d) {
   if (!d || isNaN(d.getTime())) return "--:--";
-  return d.toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
+  return TIME_FMT.format(d);
 }
 function fmtCountdown(ms) {
   const pos = ms > 0 ? ms : ms + 86400000;
@@ -1062,8 +1248,43 @@ function getBaseTimes(now) {
   return { pt, sunnah };
 }
 
+const worshipCache = {
+  baseKey: null,
+  baseTimes: null,
+  key: null,
+  stations: null
+};
+
+function invalidateWorshipCache() {
+  worshipCache.baseKey = null;
+  worshipCache.baseTimes = null;
+  worshipCache.key = null;
+  worshipCache.stations = null;
+}
+
+function getCachedBaseTimes(now) {
+  const dateStr = now.toDateString();
+  const coordsKey = `${state.coords.lat},${state.coords.lng}`;
+  const baseKey = `${dateStr}|${coordsKey}`;
+  if (worshipCache.baseKey !== baseKey || !worshipCache.baseTimes) {
+    worshipCache.baseKey = baseKey;
+    worshipCache.baseTimes = getBaseTimes(now);
+  }
+  return { baseKey, baseTimes: worshipCache.baseTimes };
+}
+
+function getWorshipCacheKey(now = new Date()) {
+  const { baseKey, baseTimes } = getCachedBaseTimes(now);
+  const beforeFajr = now < baseTimes.pt.fajr ? 1 : 0;
+  return `${baseKey}|${beforeFajr}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
+}
+
 function buildWorshipStations(now = new Date()) {
-  const { pt, sunnah } = getBaseTimes(now);
+  const cacheKey = getWorshipCacheKey(now);
+  if (worshipCache.key === cacheKey && worshipCache.stations) {
+    return worshipCache.stations;
+  }
+  const { pt, sunnah } = worshipCache.baseTimes;
   const nextFajr = getBaseTimes(new Date(now.getTime() + 86400000)).pt.fajr;
   const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
@@ -1302,7 +1523,10 @@ function buildWorshipStations(now = new Date()) {
     };
   });
 
-  return [...base, ...mafatihTimed];
+  const stations = [...base, ...mafatihTimed];
+  worshipCache.key = cacheKey;
+  worshipCache.stations = stations;
+  return stations;
 }
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
@@ -1320,13 +1544,13 @@ function mountHeroClock(heroWrap) {
     <div class="hero-clock">
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
-          <div class="hc-label"><span class="ms s16" aria-hidden="true" id="bigClockIcon"></span><span id="bigClockLabel"></span></div>
+          <div class="hc-label"><svg class="ms s16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
           <div class="hc-name" id="bigClockName"></div>
         </div>
         <div class="hc-cd" id="bigClockCd"></div>
       </button>
       <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><span class="ms s16" aria-hidden="true" id="miniClockIcon"></span><span id="miniClockText"></span></span>
+        <span class="mc-l"><svg class="ms s16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText"></span></span>
         <span class="mc-cd" id="miniClockCd"></span>
       </button>
     </div>
@@ -1368,8 +1592,22 @@ function updateHeroClock(now, stations) {
     mountHeroClock(heroWrap);
   }
 
-  const nextDeed = stations.filter(s => s.category === "deed" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "deed");
-  const nextPrayer = stations.filter(s => s.category === "prayer" && s.time > now).sort((a, b) => a.time - b.time)[0] || stations.find(s => s.category === "prayer");
+  let nextDeed = null, firstDeed = null;
+  let nextPrayer = null, firstPrayer = null;
+  const nowMs = now.getTime();
+  for (let i = 0; i < stations.length; i++) {
+    const s = stations[i];
+    const t = s.time.getTime();
+    if (s.category === "deed") {
+      if (!firstDeed) firstDeed = s;
+      if (t > nowMs && (!nextDeed || t < nextDeed.time.getTime())) nextDeed = s;
+    } else if (s.category === "prayer") {
+      if (!firstPrayer) firstPrayer = s;
+      if (t > nowMs && (!nextPrayer || t < nextPrayer.time.getTime())) nextPrayer = s;
+    }
+  }
+  nextDeed = nextDeed || firstDeed;
+  nextPrayer = nextPrayer || firstPrayer;
   if (!nextDeed || !nextPrayer) return;
 
   const deedDiff = nextDeed.time > now ? (nextDeed.time - now) : (nextDeed.time - now + 86400000);
@@ -1388,7 +1626,7 @@ function updateHeroClock(now, stations) {
   const refs = worshipRenderState.heroRefs;
   const bigKey = `${big.item.id}|${big.label}|${big.icon}|${big.item.name}`;
   if (worshipRenderState.bigKey !== bigKey) {
-    refs.bigIcon.textContent = big.icon;
+    setSvgIcon(refs.bigIcon, big.icon);
     refs.bigLabel.textContent = big.label;
     refs.bigName.textContent = big.item.name;
     worshipRenderState.bigKey = bigKey;
@@ -1396,7 +1634,7 @@ function updateHeroClock(now, stations) {
 
   const smallKey = `${small.item.id}|${small.label}|${small.icon}|${small.item.name}`;
   if (worshipRenderState.smallKey !== smallKey) {
-    refs.smallIcon.textContent = small.icon;
+    setSvgIcon(refs.smallIcon, small.icon);
     refs.smallText.textContent = `${small.label}: ${small.item.name}`;
     worshipRenderState.smallKey = smallKey;
   }
@@ -1431,7 +1669,7 @@ function renderDailySummary(stations) {
   const pct = total ? Math.round((completed / total) * 100) : 0;
   bar.innerHTML = `
     <div class="ds-top">
-      <span class="ds-title"><span class="ms s18 fill" aria-hidden="true">task_alt</span>إنجاز اليوم (${prayersDone}/${prayersTotal} فرائض)</span>
+      <span class="ds-title">${ic("task_alt", "s18")}إنجاز اليوم (${prayersDone}/${prayersTotal} فرائض)</span>
       <span class="ds-count">${completed}/${total} (${pct}%)</span>
     </div>
     <div class="ds-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${completed}" aria-label="نسبة إنجاز أعمال اليوم">
@@ -1466,8 +1704,9 @@ function renderWorshipSections(now, stations) {
 
   const activeEl = document.activeElement;
   const focusedStationId = (activeEl && container.contains(activeEl))
-    ? (activeEl.closest(".w-card")?.dataset.stationId || null)
+    ? (activeEl.closest(".w-card-wrap")?.dataset.stationId || activeEl.closest(".w-card")?.dataset.stationId || null)
     : null;
+  const focusedWasCheck = Boolean(activeEl && container.contains(activeEl) && activeEl.classList.contains("card-check-btn"));
 
   renderDailySummary(stations);
   container.innerHTML = "";
@@ -1476,7 +1715,7 @@ function renderWorshipSections(now, stations) {
     if (!items.length) return;
     const h = document.createElement("div");
     h.className = "sec-title";
-    h.innerHTML = `<span class="ms s18" aria-hidden="true">${icon}</span>${title}`;
+    h.innerHTML = `${ic(icon, "s18")}${title}`;
     container.appendChild(h);
 
     const grid = document.createElement("div");
@@ -1484,27 +1723,51 @@ function renderWorshipSections(now, stations) {
     items.forEach(st => {
       const totalSteps = getStationTotalSteps(st);
       const prog = getItemProgress(dateKey, st.id);
+      const wrap = document.createElement("div");
+      wrap.dataset.stationId = st.id;
+      wrap.dataset.itemId = st.id;
+      wrap.className = "w-card-wrap" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (prog.done ? " is-done" : "");
+
       const card = document.createElement("button");
       card.type = "button";
       card.dataset.stationId = st.id;
       card.dataset.itemId = st.id;
       card.dataset.totalSteps = String(totalSteps);
       card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (prog.done ? " is-done" : "");
+      const statusPill = mode === "ended" ? '<span class="state-pill">منتهٍ</span>' : "";
       card.innerHTML = `
         <div class="w-card-top">
           <div style="min-width:0">
             <div class="w-name">${st.name}</div>
             <div class="w-kind">${st.kind}</div>
           </div>
-          <span class="w-time-badge"><span class="ms s16" aria-hidden="true">schedule</span>${fmtTime(st.time)}</span>
+          <span class="w-time-badge">${ic("schedule", "s16")}${fmtTime(st.time)}</span>
         </div>
-        <div class="card-prog-foot">${renderProgressBadgeHtml(dateKey, st.id, totalSteps)}</div>
+        <div class="card-prog-foot">${statusPill}${renderProgressBadgeHtml(dateKey, st.id, totalSteps)}</div>
       `;
       card.onclick = () => {
         if (st.rawItem) openItemModal(st.rawItem, { dateObj: state.hijri, triggerEl: card });
         else openStationModal(st, { dateObj: state.hijri, triggerEl: card });
       };
-      grid.appendChild(card);
+
+      const chkBtn = document.createElement("button");
+      chkBtn.type = "button";
+      chkBtn.className = "card-check-btn sl";
+      chkBtn.dataset.itemId = st.id;
+      chkBtn.setAttribute("aria-pressed", String(prog.done));
+      chkBtn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
+      chkBtn.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
+      chkBtn.onclick = () => {
+        const res = toggleItemCompleteAll(dateKey, st.id, totalSteps);
+        syncProgressViews(dateKey);
+        const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
+        toast(msg);
+        announceStatus(msg);
+      };
+
+      wrap.appendChild(card);
+      wrap.appendChild(chkBtn);
+      grid.appendChild(wrap);
     });
     container.appendChild(grid);
   }
@@ -1516,10 +1779,12 @@ function renderWorshipSections(now, stations) {
   worshipRenderState.sectionsSignature = nextSignature;
 
   if (focusedStationId) {
-    const targetCard = Array.from(container.querySelectorAll(".w-card"))
-      .find(el => el.dataset.stationId === focusedStationId)
-      || container.querySelector(".w-card");
-    if (targetCard) targetCard.focus({ preventScroll: true });
+    const targetWrap = Array.from(container.querySelectorAll(".w-card-wrap"))
+      .find(el => el.dataset.stationId === focusedStationId);
+    const targetEl = targetWrap
+      ? (focusedWasCheck ? targetWrap.querySelector(".card-check-btn") : targetWrap.querySelector(".w-card"))
+      : container.querySelector(".w-card");
+    if (targetEl) targetEl.focus({ preventScroll: true });
   }
 }
 
@@ -1529,15 +1794,28 @@ function refreshWorshipProgressUI() {
     renderDailySummary(state.stations);
   }
   const stationMap = new Map(state.stations.map(s => [s.id, s]));
-  $$("#worshipSections .w-card[data-item-id]").forEach(card => {
-    const itemId = card.dataset.itemId;
+  $$("#worshipSections .w-card-wrap[data-item-id]").forEach(wrap => {
+    const itemId = wrap.dataset.itemId;
     const st = stationMap.get(itemId);
-    const totalSteps = st ? getStationTotalSteps(st) : parseInt(card.dataset.totalSteps || "0", 10);
-    card.dataset.totalSteps = String(totalSteps);
+    const card = $(".w-card", wrap);
+    const chkBtn = $(".card-check-btn", wrap);
+    const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
+    if (card) card.dataset.totalSteps = String(totalSteps);
     const prog = getItemProgress(dateKey, itemId);
-    card.classList.toggle("is-done", prog.done);
-    const foot = $(".card-prog-foot", card);
-    if (foot) foot.innerHTML = renderProgressBadgeHtml(dateKey, itemId, totalSteps);
+    wrap.classList.toggle("is-done", prog.done);
+    if (card) {
+      card.classList.toggle("is-done", prog.done);
+      const foot = $(".card-prog-foot", card);
+      if (foot) {
+        const isEnded = wrap.classList.contains("ended-fixed");
+        foot.innerHTML = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}`;
+      }
+    }
+    if (chkBtn) {
+      chkBtn.setAttribute("aria-pressed", String(prog.done));
+      chkBtn.setAttribute("aria-label", getCompletionAriaLabel(st ? st.name : "", prog.done));
+      setSvgIcon($(".ms", chkBtn), prog.done ? "check_circle-fill" : "radio_button_unchecked");
+    }
   });
 }
 
@@ -1598,12 +1876,34 @@ $("#toggleIshaOpt").onchange = e => {
 /* Search Indexing & Calendar Caching */
 function normAr(s) {
   return (s || "")
-    .replace(/[\u064B-\u065F\u0670]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/[ىی]/g, "ي")
+    .replace(/ک/g, "ك")
     .replace(/ة/g, "ه")
     .replace(/ذو القعده/g, "ذي القعده")
     .replace(/ذو الحجه/g, "ذي الحجه");
+}
+
+function normArSearch(s) {
+  return normAr(s).toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function matchesAllTokens(text, tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    if (!text.includes(tokens[i])) return false;
+  }
+  return true;
+}
+
+function titleMatchRank(titleNorm, tokens) {
+  let hits = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (titleNorm.includes(tokens[i])) hits++;
+  }
+  if (hits === tokens.length) return 2;
+  if (hits > 0) return 1;
+  return 0;
 }
 
 const HIJRI_MONTHS_NORM = HIJRI_MONTHS.map(normAr);
@@ -1639,9 +1939,33 @@ function precomputeSearchFields(items) {
     it._mainNorm = normAr(it.main);
     it._tm = normAr(it.title + " " + (it.main || ""));
     it._t = normAr(it.title + " " + (it.main || "") + " " + (it.subtemporal || ""));
-    it._calSearch = (it.title + " " + (it.about || "") + " " + (it.main || "")).toLowerCase();
-    it._otherSearch = (it.title + " " + (it.about || "") + " " + (it.main || "") + " " + (it.when_tag || "")).toLowerCase();
+    it._sTitle = normArSearch(it.title);
+    it._sCal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""}`);
+    it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${it.when_tag || ""}`);
   }
+}
+
+function renderDataPending(box) {
+  if (!box) return;
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:8px";
+  const p = document.createElement("p");
+  p.style.cssText = "font:400 12px/18px var(--f);color:var(--c-on-surface-variant)";
+  if (state.dataError) {
+    p.textContent = "تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.";
+    wrap.appendChild(p);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn tonal sl";
+    btn.textContent = "إعادة المحاولة";
+    btn.onclick = retryLoadCatalog;
+    wrap.appendChild(btn);
+  } else {
+    p.textContent = "جارٍ تحميل الأعمال والمناسبات...";
+    wrap.appendChild(p);
+  }
+  box.appendChild(wrap);
 }
 
 function getDayMatches(y, m, d) {
@@ -1766,9 +2090,13 @@ function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   $("#dayOccTitle").textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
-  const { items: occs, occIds } = getDayMatches(year, month, day);
-  const q = state.calSearch.trim().toLowerCase();
   const box = $("#dayOccList");
+  if (!state.dataLoaded) {
+    renderDataPending(box);
+    return;
+  }
+  const { items: occs, occIds } = getDayMatches(year, month, day);
+  const q = normArSearch(state.calSearch);
   box.innerHTML = "";
 
   if (!q) {
@@ -1780,31 +2108,38 @@ function renderDayOccasions() {
     return;
   }
 
-  const matches = state.data.filter(it => it._calSearch.includes(q));
+  const tokens = q.split(" ");
+  const matches = state.data
+    .filter(it => matchesAllTokens(it._sCal, tokens))
+    .sort((a, b) => titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
   if (!inDay.length && !notInDay.length) {
     box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+    announceStatus("لا توجد نتائج مطابقة في التقويم");
     return;
   }
   inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
   notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, state.selectedDay)));
+  announceStatus(`تم العثور على ${inDay.length + notInDay.length} نتيجة في التقويم`);
 }
 
 const debouncedRenderDayOccasions = debounce(renderDayOccasions, 150);
 
 $("#calSearchInput").oninput = e => {
   state.calSearch = e.target.value;
-  $("#clearCalSearch").hidden = !state.calSearch;
+  if (state.calSearch) $("#clearCalSearch").hidden = false;
+  else hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"));
   debouncedRenderDayOccasions();
 };
 $("#clearCalSearch").onclick = () => {
   debouncedRenderDayOccasions.cancel();
   $("#calSearchInput").value = "";
   state.calSearch = "";
-  $("#clearCalSearch").hidden = true;
+  hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"), true);
   renderDayOccasions();
+  announceStatus("تم مسح بحث التقويم");
 };
 
 $("#calPrev").onclick = () => {
@@ -1862,7 +2197,7 @@ function buildCategoryButton({ tag, count }, fromMobileModal) {
   b.setAttribute("aria-pressed", String(active));
   b.innerHTML = `
     <span class="cat-item-label">
-      <span class="ms s16 cat-item-check" aria-hidden="true">check</span>
+      ${ic("check", "s16 cat-item-check")}
       <span class="cat-item-text">${tag}</span>
     </span>
     <span class="cat-count">${count}</span>
@@ -1872,6 +2207,7 @@ function buildCategoryButton({ tag, count }, fromMobileModal) {
 }
 
 function renderOtherCategories() {
+  if (!state.dataLoaded) return;
   const tags = getOtherTags();
   const desktopList = $("#desktopCatList");
   if (desktopList) {
@@ -1889,20 +2225,32 @@ function renderOtherCategories() {
   const activeTagEl = $("#otherActiveTag");
   if (activeTagEl) activeTagEl.textContent = state.otherTag;
   const resetBtn = $("#otherResetTagBtn");
-  if (resetBtn) resetBtn.hidden = state.otherTag === "الكل";
+  if (resetBtn) {
+    if (state.otherTag === "الكل") hideAndMoveFocus(resetBtn, $("#openCatsBtn"));
+    else resetBtn.hidden = false;
+  }
 }
 
 function renderOtherDeeds() {
-  const q = state.otherSearch.trim().toLowerCase();
+  const grid = $("#otherGrid");
+  if (!state.dataLoaded) {
+    renderDataPending(grid);
+    $("#loadMoreOtherBtn").hidden = true;
+    return;
+  }
+  const q = normArSearch(state.otherSearch);
+  const tokens = q ? q.split(" ") : [];
   const undated = state.data.filter(it => {
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
     if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
-    if (q && !it._otherSearch.includes(q)) return false;
+    if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
     return true;
   });
+  if (tokens.length) {
+    undated.sort((a, b) => titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens));
+  }
   const countEl = $("#otherResultCount");
   if (countEl) countEl.textContent = `${undated.length} عمل`;
-  const grid = $("#otherGrid");
   grid.innerHTML = "";
   if (!undated.length) {
     grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
@@ -1921,20 +2269,22 @@ $("#loadMoreOtherBtn").onclick = () => {
 $("#otherSearchInput").oninput = e => {
   state.otherSearch = e.target.value;
   state.otherLimit = 40;
-  $("#clearOtherSearch").hidden = !state.otherSearch;
+  if (state.otherSearch) $("#clearOtherSearch").hidden = false;
+  else hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"));
   debouncedRenderOtherDeeds();
 };
 $("#clearOtherSearch").onclick = () => {
   debouncedRenderOtherDeeds.cancel();
   $("#otherSearchInput").value = "";
   state.otherSearch = "";
-  $("#clearOtherSearch").hidden = true;
+  hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"), true);
   renderOtherDeeds();
+  announceStatus("تم مسح بحث الأعمال الأخرى");
 };
 $("#otherResetTagBtn").onclick = () => {
+  hideAndMoveFocus($("#otherResetTagBtn"), $("#openCatsBtn"), true);
   selectOtherTag("الكل", false);
-  const trigger = $("#openCatsBtn");
-  if (trigger) trigger.focus();
+  announceStatus("تمت إزالة تصفية التصنيف");
 };
 
 function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = state.hijri) {
@@ -1942,9 +2292,14 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const totalSteps = getItemAccordionCount(it);
   const prog = getItemProgress(dateKey, itemId);
+
+  const wrap = document.createElement("div");
+  wrap.className = "lib-card-wrap" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
+
   const el = document.createElement("button");
   el.type = "button";
-  el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
+  el.className = "lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
+  const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
   el.innerHTML = `
     <div style="min-width:0;width:100%">
       <div class="lib-title">${it.title}</div>
@@ -1952,10 +2307,27 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
         <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
       </div>
     </div>
-    <div class="card-prog-foot">${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
+    <div class="card-prog-foot">${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
   `;
   el.onclick = () => openItemModal(it, { dateObj: dateObj || state.hijri, triggerEl: el });
-  return el;
+
+  const chkBtn = document.createElement("button");
+  chkBtn.type = "button";
+  chkBtn.className = "card-check-btn sl";
+  chkBtn.setAttribute("aria-pressed", String(prog.done));
+  chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done));
+  chkBtn.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
+  chkBtn.onclick = () => {
+    const res = toggleItemCompleteAll(dateKey, itemId, totalSteps);
+    syncProgressViews(dateKey);
+    const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
+    toast(msg);
+    announceStatus(msg);
+  };
+
+  wrap.appendChild(el);
+  wrap.appendChild(chkBtn);
+  return wrap;
 }
 
 /* Accordion & Modal Checklist Builders */
@@ -2022,11 +2394,11 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }) {
     <div class="acc-item${expanded ? " open" : ""}${checked ? " step-done" : ""}" data-step-index="${i}">
       <div class="acc-head">
         <button type="button" class="acc-check sl" role="checkbox" aria-checked="${checked}" aria-label="تحديد الخطوة ${i + 1}: ${a.title}" data-step-index="${i}">
-          <span class="step-box">${checked ? '<span class="ms s16" aria-hidden="true">check</span>' : ""}</span>
+          <span class="step-box">${checked ? ic("check", "s16") : ""}</span>
         </button>
         <button type="button" class="acc-toggle sl" id="accToggle-${i}" aria-expanded="${expanded}" aria-controls="accPanel-${i}">
-          <span class="acc-head-l"><span class="ms s18" aria-hidden="true">${a.icon}</span><span class="acc-step-title">${i + 1}. ${a.title}</span></span>
-          <span class="ms s18 acc-chevron" aria-hidden="true">expand_more</span>
+          <span class="acc-head-l">${ic(a.icon, "s18")}<span class="acc-step-title">${i + 1}. ${a.title}</span></span>
+          ${ic("expand_more", "s18 acc-chevron")}
         </button>
       </div>
       <div class="acc-panel" id="accPanel-${i}" role="region" aria-labelledby="accToggle-${i}">${a.body}</div>
@@ -2044,7 +2416,7 @@ function buildModalProgressBarHtml(progress, totalSteps) {
         <strong id="dlgProgText">${checkedCount}/${totalSteps}</strong>
       </div>
       <button type="button" class="btn dlg-complete-btn sl" id="dlgCompleteAllBtn" aria-pressed="${progress.done}">
-        <span class="ms s16${progress.done ? " fill" : ""}" aria-hidden="true">check_circle</span>
+        ${ic(progress.done ? "check_circle-fill" : "check_circle", "s16")}
         <span id="dlgCompleteAllLabel">${progress.done ? "تم الإتمام" : "إتمام الكل"}</span>
       </button>
     </div>
@@ -2060,8 +2432,7 @@ function syncModalProgressUI(progress, totalSteps) {
   const completeBtn = $("#dlgCompleteAllBtn");
   if (completeBtn) {
     completeBtn.setAttribute("aria-pressed", String(progress.done));
-    const icon = $(".ms", completeBtn);
-    if (icon) icon.classList.toggle("fill", progress.done);
+    setSvgIcon($(".ms", completeBtn), progress.done ? "check_circle-fill" : "check_circle");
     const lbl = $("#dlgCompleteAllLabel");
     if (lbl) lbl.textContent = progress.done ? "تم الإتمام" : "إتمام الكل";
   }
@@ -2074,7 +2445,7 @@ function syncModalProgressUI(progress, totalSteps) {
     if (chk) {
       chk.setAttribute("aria-checked", String(checked));
       const box = $(".step-box", chk);
-      if (box) box.innerHTML = checked ? '<span class="ms s16" aria-hidden="true">check</span>' : "";
+      if (box) box.innerHTML = checked ? ic("check", "s16") : "";
     }
   });
 }
@@ -2083,11 +2454,16 @@ function syncProgressViews(dateKey) {
   const todayKey = getHijriDateKey(state.hijri);
   if (dateKey === todayKey) {
     refreshWorshipProgressUI();
-    renderOtherDeeds();
+    if (state.renderedTabs.other) renderOtherDeeds();
+    else state.dirtyTabs.other = true;
   }
-  renderCalendar();
-  if (state.selectedDay && dateKey === getHijriDateKey(state.selectedDay)) {
-    renderDayOccasions();
+  if (state.renderedTabs.calendar) {
+    renderCalendar();
+    if (state.selectedDay && dateKey === getHijriDateKey(state.selectedDay)) {
+      renderDayOccasions();
+    }
+  } else {
+    state.dirtyTabs.calendar = true;
   }
 }
 
@@ -2296,7 +2672,7 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     <div class="dlg-state" role="status" aria-live="polite">
-      <span class="ms s20" aria-hidden="true">hourglass_top</span>
+      ${ic("hourglass_top", "s20")}
       <p class="dlg-state-text">جارٍ تحميل تفاصيل العمل...</p>
     </div>
   `;
@@ -2316,9 +2692,9 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
     $("#dlgBody").innerHTML = `
       <p class="dlg-desc">${desc}</p>
       <div class="dlg-state" role="alert">
-        <span class="ms s20" aria-hidden="true">cloud_off</span>
+        ${ic("cloud_off", "s20")}
         <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
-        <button type="button" class="btn tonal sl" id="dlgRetryBtn"><span class="ms s18" aria-hidden="true">refresh</span>إعادة المحاولة</button>
+        <button type="button" class="btn tonal sl" id="dlgRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
       </div>
     `;
     const retryBtn = $("#dlgRetryBtn");
@@ -2389,7 +2765,25 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* Tabs */
+/* Tabs & Lazy Rendering */
+function ensureTabRendered(name) {
+  if (name === "calendar") {
+    if (!state.renderedTabs.calendar || state.dirtyTabs.calendar) {
+      renderCalendar();
+      renderDayOccasions();
+      state.renderedTabs.calendar = true;
+      state.dirtyTabs.calendar = false;
+    }
+  } else if (name === "other") {
+    if (!state.renderedTabs.other || state.dirtyTabs.other) {
+      renderOtherCategories();
+      renderOtherDeeds();
+      state.renderedTabs.other = true;
+      state.dirtyTabs.other = false;
+    }
+  }
+}
+
 function switchTab(name, opts = {}) {
   state.activeTab = name;
   const tabs = $$(".tab-btn");
@@ -2405,7 +2799,9 @@ function switchTab(name, opts = {}) {
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
   $("#desktopOtherCats").hidden = name !== "other";
+  ensureTabRendered(name);
   if (opts.focus && activeBtn) activeBtn.focus();
+  if (activeBtn) announceStatus(`تم الانتقال إلى قسم ${activeBtn.textContent.trim()}`);
 }
 
 const tabButtons = $$(".tab-btn");
@@ -2424,7 +2820,7 @@ tabButtons.forEach((b, idx) => {
   });
 });
 
-/* Data Loading & Initialization */
+/* Data Loading, Immediate Core Render & Background Hydration */
 async function loadCatalogIndex() {
   const emb = document.getElementById("mafatih-data");
   if (emb && emb.textContent.trim().length > 10) {
@@ -2447,22 +2843,52 @@ async function loadCatalogIndex() {
   return await staticRes.json();
 }
 
-async function init() {
+function loadCatalogInBackground() {
+  if (state.dataLoaded) return Promise.resolve(state.data);
+  if (state.dataPromise) return state.dataPromise;
+
+  state.dataError = null;
+  state.dataPromise = loadCatalogIndex()
+    .then(data => {
+      state.data = Array.isArray(data) ? data : [];
+      state.dataLoaded = true;
+      state.dataError = null;
+      precomputeSearchFields(state.data);
+      dayMatchCache.clear();
+      invalidateWorshipCache();
+      renderWorshipTimes();
+      state.dirtyTabs.calendar = true;
+      state.dirtyTabs.other = true;
+      if (state.activeTab === "calendar" || state.activeTab === "other") {
+        ensureTabRendered(state.activeTab);
+      }
+      return state.data;
+    })
+    .catch(err => {
+      state.dataError = err || new Error("Failed to load catalog");
+      state.dataLoaded = false;
+      state.dataPromise = null;
+      toast("تعذر تحميل قائمة الأعمال");
+      if (state.activeTab === "calendar") renderDayOccasions();
+      else if (state.activeTab === "other") renderOtherDeeds();
+      return [];
+    });
+  return state.dataPromise;
+}
+
+function retryLoadCatalog() {
+  state.dataError = null;
+  if (state.activeTab === "calendar") renderDayOccasions();
+  else if (state.activeTab === "other") renderOtherDeeds();
+  return loadCatalogInBackground();
+}
+
+function init() {
   loadHijriDate();
   loadProgressStore();
-  try {
-    state.data = await loadCatalogIndex();
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  } catch {
-    state.data = [];
-    toast("تعذر تحميل قائمة الأعمال");
-  }
-  precomputeSearchFields(state.data);
   renderWorshipTimes();
-  renderCalendar();
-  renderDayOccasions();
-  renderOtherCategories();
-  renderOtherDeeds();
+  state.renderedTabs.times = true;
+  loadCatalogInBackground();
   requestGPS(false);
   setInterval(tickWorshipClock, 1000);
 }

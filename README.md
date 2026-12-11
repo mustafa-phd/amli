@@ -11,14 +11,20 @@ The canonical dataset lives in `data/mafatih_full.json` and is served by the Clo
 
 Both endpoints set `Cache-Control` and strong `ETag` headers and support conditional `If-None-Match` (`304 Not Modified`) requests.
 
-> **Note on hosting:** The app fetches `/api/mafatih/index` and `/api/mafatih/items/:id` from the Cloudflare Worker API first, and automatically falls back to the static slim index (`data/mafatih_index.json`) and detail chunks (`data/details/chunk_*.json`) when served from static hosting. Inline `#mafatih-data` embeds also remain supported.
+> **Note on hosting & offline support:** The app renders local prayer times immediately on startup, then hydrates the catalog in the background from `/api/mafatih/index` and `/api/mafatih/items/:id` (with automatic fallback to static `data/mafatih_index.json` and `data/details/chunk_*.json` chunks, or inline `#mafatih-data` embeds). A stale-while-revalidate service worker (`sw.js`) caches the app shell and static/API assets for offline use, and all UI icons are embedded as an inline SVG `<symbol>` sprite with zero external icon-font requests.
+
+### Key UI & Accessibility Features
+- **Responsive RTL layout:** Two-pane desktop workspace (`>=1024px`), fluid tablet grid (`520px–1023px`), and mobile 2-column grid with a bottom-sheet category picker and narrow-screen (`<=400px`) RTL safeguards.
+- **Unified progress & checklists:** Daily completion tracking and per-step checklists persisted under `mafatih_progress_v1` (60-day rolling retention, with automatic migration from legacy `mafatih_completions_v1`), synchronized across worship cards, calendar badges, daily summary bar, and detail modals.
+- **Accessibility & High-Contrast Mode:** Semantic HTML landmarks, ARIA live announcements, focus-trapped dialogs with `inert` background handling, WCAG 2.2 AA contrast & focus indicators, `@media (forced-colors: active)`, and a header High-Contrast toggle (`data-contrast="high"`).
 
 ## Development & Testing
 
-Run the unit tests using Node.js (v22+):
+Run the Cloudflare Worker unit tests (Node.js v22+) and Playwright focus-retention tests:
 
 ```bash
 npm test
+python3 tests/test_focus_retention.py
 ```
 
 Run locally or deploy with Cloudflare Wrangler:
