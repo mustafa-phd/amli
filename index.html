@@ -161,7 +161,9 @@ button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijr
 .w-card.ended-fixed{opacity:.52;background:var(--c-sc-lowest)}
 .w-card.is-done:not(.active-now){border-color:var(--c-primary)}
 .w-card.ended-fixed{opacity:1;background:var(--c-sc-lowest);border-style:dashed;color:var(--c-on-surface-muted)}
+.w-card.is-completed:not(.active-now),.lib-card.is-completed{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-low));border-color:color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant))}
 .w-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.w-card-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
 .w-name{font:700 12px/18px var(--f);color:inherit}
 .w-kind{font:400 10px/15px var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
 .w-card.active-now .w-kind{color:var(--c-on-primary-container);opacity:1}
@@ -175,6 +177,8 @@ button:focus-visible,[tabindex]:focus-visible,.sw:has(input:focus-visible),.hijr
 .prog-badge.partial{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .w-card.active-now .prog-badge.partial{background:var(--c-surface);color:var(--c-on-surface)}
 .w-card.ended-fixed .w-time-badge{color:var(--c-muted-accent)}
+.done-badge{display:inline-flex;align-items:center;justify-content:center;color:var(--c-primary);flex:none;pointer-events:none}
+.w-card.active-now .done-badge{color:var(--c-on-primary-container)}
 
 /* Uniform Hijri Calendar */
 .cal-card{max-width:560px;margin:0 auto}
@@ -223,7 +227,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--c-primary);outl
 .lib-card{display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:right;padding:11px 12px;min-width:0}
 .lib-card.is-done{border-color:var(--c-primary)}
 .lib-title{font:600 12px/18px var(--f);color:var(--c-on-surface)}
-.lib-meta{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
+.lib-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}
+.lib-meta{font:400 10px/15px var(--f);color:var(--c-on-surface-variant);min-width:0}
 
 /* M3 Dialog + Accordion */
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
@@ -233,6 +238,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--c-primary);outl
 .dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0}
 .dlg-actions{display:flex;align-items:center;gap:2px}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.dlg-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--c-sc);border-top:1px solid var(--c-outline-variant)}
+.dlg-complete-btn{width:100%;height:40px;border-radius:20px;font:600 13px/18px var(--f)}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
 .dlg-prog-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
 .dlg-prog-meta{display:flex;align-items:center;gap:6px;font:600 11px/16px var(--f);color:var(--c-on-surface-variant);min-width:0}
@@ -526,6 +533,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--c-primary);outl
       </div>
     </div>
     <div class="dlg-body" id="dlgBody"></div>
+    <div class="dlg-foot">
+      <button type="button" class="btn sl dlg-complete-btn" id="dlgCompleteBtn" aria-pressed="false">
+        <span class="ms s18" id="dlgCompleteIcon" aria-hidden="true">check_circle</span>
+        <span id="dlgCompleteLabel">تم الأداء</span>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -582,6 +595,75 @@ const WUDU_STEPS = [
   "مسح القدم اليسرى: مسح ظاهر القدم اليسرى من أطراف الأصابع إلى الكعبين ببلل اليد."
 ];
 
+const COMPLETIONS_KEY = "mafatih_completions_v1";
+const MAX_COMPLETION_DAYS = 30;
+
+function hijriDateKey(h = state.hijri) {
+  if (!h || !h.year || !h.month || !h.day) return "";
+  return `${String(h.year).padStart(4, "0")}-${String(h.month).padStart(2, "0")}-${String(h.day).padStart(2, "0")}`;
+}
+
+function pruneCompletions(store) {
+  if (!store || typeof store !== "object") return {};
+  const cleaned = {};
+  Object.keys(store).forEach(k => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    const dayMap = store[k];
+    if (!dayMap || typeof dayMap !== "object") return;
+    const entries = Object.keys(dayMap).filter(id => Boolean(dayMap[id]));
+    if (!entries.length) return;
+    cleaned[k] = {};
+    entries.forEach(id => { cleaned[k][id] = true; });
+  });
+  const keys = Object.keys(cleaned).sort();
+  if (keys.length > MAX_COMPLETION_DAYS) {
+    keys.slice(0, keys.length - MAX_COMPLETION_DAYS).forEach(oldKey => {
+      delete cleaned[oldKey];
+    });
+  }
+  return cleaned;
+}
+
+function loadCompletions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPLETIONS_KEY) || "{}");
+    const pruned = pruneCompletions(raw);
+    if (Object.keys(raw || {}).length !== Object.keys(pruned).length) {
+      localStorage.setItem(COMPLETIONS_KEY, JSON.stringify(pruned));
+    }
+    return pruned;
+  } catch {
+    return {};
+  }
+}
+
+function saveCompletions() {
+  state.completions = pruneCompletions(state.completions);
+  try {
+    localStorage.setItem(COMPLETIONS_KEY, JSON.stringify(state.completions));
+  } catch {}
+}
+
+function isCompleted(itemId, dateKey = hijriDateKey()) {
+  return Boolean(dateKey && state.completions[dateKey] && state.completions[dateKey][itemId]);
+}
+
+function toggleCompletion(itemId, dateKey = hijriDateKey()) {
+  if (!itemId || !dateKey) return false;
+  if (!state.completions[dateKey]) state.completions[dateKey] = {};
+  const next = !state.completions[dateKey][itemId];
+  if (next) {
+    state.completions[dateKey][itemId] = true;
+  } else {
+    delete state.completions[dateKey][itemId];
+    if (!Object.keys(state.completions[dateKey]).length) {
+      delete state.completions[dateKey];
+    }
+  }
+  saveCompletions();
+  return next;
+}
+
 const SAVED_COORDS = JSON.parse(localStorage.getItem("mafatih_coords") || "null");
 const state = {
   data: [],
@@ -594,6 +676,7 @@ const state = {
   showShuruq: localStorage.getItem("mafatih_shuruq") === "1",
   showAsrFadila: localStorage.getItem("mafatih_asr_fadila") === "1",
   showIshaOpt: localStorage.getItem("mafatih_isha_opt") === "1",
+  completions: loadCompletions(),
   firedToday: {},
   otherLimit: 40,
   calSearch: "",
@@ -1550,6 +1633,9 @@ function renderWorshipSections(now, stations) {
   renderDailySummary(stations);
 
   const container = $("#worshipSections");
+  const todayKey = hijriDateKey(state.hijri);
+  const groupSig = list => list.map(st => `${st.id}@${fmtTime(st.time)}:${isCompleted(st.id, todayKey) ? 1 : 0}`).join(",");
+  const nextSignature = `${todayKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}`;
   container.innerHTML = "";
 
   function appendGroup(title, icon, items, mode) {
@@ -1625,16 +1711,24 @@ function refreshWorshipProgressUI() {
       const grid = document.createElement("div");
       grid.className = "two-col-grid";
       items.forEach(st => {
+        const done = isCompleted(st.id, todayKey);
         const card = document.createElement("button");
         card.type = "button";
         card.dataset.stationId = st.id;
-        card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "");
+        card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (done ? " is-completed" : "");
         card.innerHTML = `
           <div class="w-card-top">
             <div style="min-width:0">
               <div class="w-name">${st.name}</div>
               <div class="w-kind">${st.kind}</div>
             </div>
+            <div class="w-card-side">
+              <span class="w-time-badge"><span class="ms s16">schedule</span>${fmtTime(st.time)}</span>
+              ${done ? '<span class="done-badge" title="تم الأداء"><span class="ms s16 fill" aria-hidden="true">check_circle</span></span>' : ''}
+            </div>
+          </div>
+        `;
+        card.onclick = () => st.rawItem ? openItemModal(st.rawItem, todayKey) : openStationModal(st, todayKey);
             <span class="w-time-badge"><span class="ms s16" aria-hidden="true">schedule</span>${fmtTime(st.time)}</span>
           </div>
         `;
@@ -1894,11 +1988,14 @@ function renderDayOccasions() {
   const box = $("#dayOccList");
   box.innerHTML = "";
 
+  const selDateKey = hijriDateKey(state.selectedDay);
+
   if (!q) {
     if (!occs.length) {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
     }
+    occs.forEach(it => box.appendChild(createLibCard(it, !isToday, false, selDateKey)));
     occs.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
     return;
   }
@@ -1911,6 +2008,8 @@ function renderDayOccasions() {
     box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
     return;
   }
+  inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, selDateKey)));
+  notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, selDateKey)));
   inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
   notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, state.selectedDay)));
 }
@@ -2082,6 +2181,11 @@ $("#clearOtherSearch").onclick = () => {
   renderOtherDeeds();
 };
 
+function createLibCard(it, halfFocus = false, showWhenTag = false, dateKey = hijriDateKey(state.hijri)) {
+  const done = isCompleted("m-" + it.id, dateKey);
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "") + (done ? " is-completed" : "");
 function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = state.hijri) {
   const itemId = "m-" + it.id;
   const dateKey = getHijriDateKey(dateObj || state.hijri);
@@ -2092,12 +2196,16 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
   el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "");
   el.className = "card lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
   el.innerHTML = `
-    <div>
+    <div style="min-width:0;width:100%">
       <div class="lib-title">${it.title}</div>
-      <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
+      <div class="lib-card-foot">
+        <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
+        ${done ? '<span class="done-badge" title="تم الأداء"><span class="ms s16 fill" aria-hidden="true">check_circle</span></span>' : ''}
+      </div>
     </div>
     <div class="card-prog-foot">${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
   `;
+  el.onclick = () => openItemModal(it, dateKey);
   el.onclick = () => openItemModal(it, el);
   el.onclick = () => openItemModal(it, dateObj || state.hijri);
   return el;
@@ -2219,6 +2327,28 @@ function showModal(triggerEl) {
   root.hidden = false;
   const focusTarget = $("#dlgCloseBtn") || getDialogFocusables()[0] || $("#modalDialog");
   if (focusTarget) focusTarget.focus();
+}
+
+function syncModalCompleteBtn(itemId, dateKey = hijriDateKey(state.hijri)) {
+  const btn = $("#dlgCompleteBtn");
+  const icon = $("#dlgCompleteIcon");
+  const label = $("#dlgCompleteLabel");
+  const renderBtn = () => {
+    const done = isCompleted(itemId, dateKey);
+    btn.setAttribute("aria-pressed", String(done));
+    btn.classList.toggle("tonal", done);
+    icon.classList.toggle("fill", done);
+    label.textContent = done ? "إلغاء الإتمام" : "تم الأداء";
+  };
+  renderBtn();
+  btn.onclick = () => {
+    const done = toggleCompletion(itemId, dateKey);
+    renderBtn();
+    toast(done ? "تم تسجيل الإتمام" : "تم إلغاء الإتمام");
+    renderWorshipTimes();
+    renderDayOccasions();
+    renderOtherDeeds();
+  };
 }
 
 const detailChunkCache = new Map();
@@ -2372,6 +2502,7 @@ function loadDetailChunk(bucket) {
   return req;
 }
 
+function openStationModal(st, dateKey = hijriDateKey(state.hijri)) {
 function openStationModal(st, triggerEl) {
 function openStationModal(st) {
   const dateKey = getHijriDateKey(state.hijri);
@@ -2387,6 +2518,15 @@ function openStationModal(st) {
     ${buildModalProgressBarHtml(progress, totalSteps)}
     ${buildAccordionHtml(st.steps, progress)}
   `;
+  syncModalCompleteBtn(st.id, dateKey);
+  $("#modalRoot").hidden = false;
+}
+
+async function openItemModal(it, dateKey = hijriDateKey(state.hijri)) {
+  const reqToken = ++modalRequestToken;
+  $("#dlgTitle").textContent = it.title;
+  const desc = getItemDesc(it);
+  syncModalCompleteBtn("m-" + it.id, dateKey);
   showModal(triggerEl);
 }
 
@@ -2483,6 +2623,7 @@ async function openItemModal(it) {
         <button type="button" class="btn tonal sl" id="dlgRetryBtn"><span class="ms s18">refresh</span>إعادة المحاولة</button>
       </div>
     `;
+    $("#dlgRetryBtn").onclick = () => openItemModal(it, dateKey);
     const retryBtn = $("#dlgRetryBtn");
     if (retryBtn) retryBtn.onclick = () => openItemModal(it);
   } finally {
