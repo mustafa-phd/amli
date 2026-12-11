@@ -99,8 +99,8 @@ input{font:inherit;color:inherit;margin:0}
 .mini-clock .mc-cd{font:700 12px/16px var(--f);direction:ltr;flex:none}
 
 /* Tabs */
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
-.tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;padding:0 8px;border-radius:18px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
+.tab-btn{display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;min-width:0;gap:5px;min-height:36px;padding:6px 10px;border-radius:18px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:normal;overflow-wrap:break-word;text-align:center;--sl:var(--c-on-surface)}
 .tab-btn.active{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
 .tab-btn.active .ms{--fill:1}
 
@@ -109,9 +109,10 @@ input{font:inherit;color:inherit;margin:0}
 .card.half-focus{opacity:.55}
 
 /* Switches */
-.worship-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:12px}
-.sw-row{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 7px;border-radius:12px;background:var(--c-sc);border:1px solid var(--c-outline-variant);min-width:0}
-.sw-label{display:flex;align-items:center;gap:3px;font:500 10px/14px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.worship-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));gap:5px;margin-bottom:12px}
+@media (max-width:440px){.worship-controls{grid-template-columns:1fr}}
+.sw-row{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:32px;padding:5px 7px;border-radius:12px;background:var(--c-sc);border:1px solid var(--c-outline-variant);min-width:0}
+.sw-label{display:flex;align-items:center;gap:3px;min-width:0;font:500 10px/14px var(--f);color:var(--c-on-surface);overflow-wrap:break-word}
 .sw{position:relative;width:32px;height:18px;flex:none;border-radius:9px;background:var(--c-surface-variant);border:1.5px solid var(--c-outline);cursor:pointer;transition:background .2s,border-color .2s}
 .sw input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0;width:100%;height:100%}
 .sw .thumb{position:absolute;top:50%;right:2px;width:10px;height:10px;border-radius:50%;background:var(--c-outline);transform:translateY(-50%);transition:all .2s var(--m-emph)}
