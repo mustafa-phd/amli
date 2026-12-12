@@ -11835,11 +11835,6 @@ function hydrateCatalogState(bundle) {
 
 /* Data Loading, Immediate Core Render & Background Hydration */
 async function loadCatalogIndex() {
-  const emb = document.getElementById("mafatih-data");
-  if (emb && emb.textContent.trim().length > 10) {
-    state.dataMode = "inline";
-    return JSON.parse(emb.textContent);
-  }
   try {
     const res = await fetch("/api/mafatih/index");
     if (res.ok) {
@@ -11962,12 +11957,7 @@ function loadCatalogInBackground() {
     dataMode: state.dataMode || "static"
   }));
 
-  const hasInlineData = (() => {
-    const emb = document.getElementById("mafatih-data");
-    return Boolean(emb && emb.textContent.trim().length > 10);
-  })();
-
-  state.dataPromise = (hasInlineData ? Promise.resolve(null) : readCatalogFromIdb())
+  state.dataPromise = readCatalogFromIdb()
     .then(cached => {
       if (cached) {
         const cachedSig = computeCatalogSignature(cached);
@@ -11987,7 +11977,7 @@ function loadCatalogInBackground() {
       return fetchNetworkBundle().then(fresh => {
         hydrateCatalogState(fresh);
         state.dataSource = "network";
-        if (!hasInlineData) writeCatalogToIdb(fresh);
+        writeCatalogToIdb(fresh);
         return state.data;
       });
     })
