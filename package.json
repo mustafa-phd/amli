@@ -9,6 +9,7 @@
     "validate:catalog": "python3 scripts/validate_catalog.py --check-split",
     "validate:windows": "python3 scripts/validate_execution_windows.py --check-split",
     "validate:when-tags": "python3 scripts/validate_when_tags.py --check-split",
+    "validate:schedule": "python3 scripts/validate_calendar_schedule.py",
     "normalize:localization": "python3 scripts/normalize_localization.py && python3 scripts/split_dataset.py"
   }
 }

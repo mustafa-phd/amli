@@ -198,7 +198,7 @@ test("index.html renders المصدر والتخريج provenance section and ca
   assert.match(pendingHtml, /موضعه في مفاتيح الجنان/);
 });
 
-test("sw.js CACHE_NAME is bumped to mafatih-m3-v9", () => {
+test("sw.js CACHE_NAME is bumped to mafatih-m3-v9 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v9['"];/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(9|\d{2,})['"];/);
 });

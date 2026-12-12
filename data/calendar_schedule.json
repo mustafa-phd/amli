@@ -1,0 +1,1440 @@
+{
+  "10": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        0
+      ]
+    }
+  ],
+  "11": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        1
+      ]
+    }
+  ],
+  "12": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        2
+      ]
+    }
+  ],
+  "13": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        3
+      ]
+    }
+  ],
+  "14": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        4
+      ]
+    }
+  ],
+  "15": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "16": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        6
+      ]
+    }
+  ],
+  "17": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "18": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "19": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "20": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "21": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "22": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "23": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "24": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "25": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "26": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "27": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "28": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "29": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "30": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "31": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "32": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "33": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "34": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "35": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "36": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "37": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "38": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "39": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "40": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        6
+      ]
+    }
+  ],
+  "41": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        0
+      ]
+    }
+  ],
+  "42": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        0
+      ]
+    }
+  ],
+  "43": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        0
+      ]
+    }
+  ],
+  "44": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        1
+      ]
+    }
+  ],
+  "45": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        1
+      ]
+    }
+  ],
+  "46": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        2
+      ]
+    }
+  ],
+  "47": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        3
+      ]
+    }
+  ],
+  "48": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        4
+      ]
+    }
+  ],
+  "49": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "51": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "53": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "95": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "96": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "97": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "98": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "99": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "100": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "101": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "102": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "103": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "104": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "105": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
+  "106": [
+    {
+      "type": "hijri_month_weekday",
+      "month": 7,
+      "day_of_week": 5,
+      "occurrence": 1
+    }
+  ],
+  "107": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "108": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "109": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        13
+      ]
+    }
+  ],
+  "110": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        13
+      ]
+    }
+  ],
+  "111": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "112": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "113": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "114": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        25
+      ]
+    }
+  ],
+  "115": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        27
+      ]
+    }
+  ],
+  "116": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        27
+      ]
+    }
+  ],
+  "117": [
+    {
+      "type": "hijri_last_day",
+      "month": 7
+    }
+  ],
+  "118": [
+    {
+      "type": "hijri_month",
+      "month": 8
+    }
+  ],
+  "119": [
+    {
+      "type": "hijri_month",
+      "month": 8
+    }
+  ],
+  "120": [
+    {
+      "type": "hijri_month",
+      "month": 8
+    }
+  ],
+  "121": [
+    {
+      "type": "hijri_month",
+      "month": 8
+    }
+  ],
+  "122": [
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "123": [
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "124": [
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        3
+      ]
+    }
+  ],
+  "125": [
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        13
+      ]
+    }
+  ],
+  "126": [
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "127": [
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "128": [
+    {
+      "type": "hijri_last_day",
+      "month": 8
+    },
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "129": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "130": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "131": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "132": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "133": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "134": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "135": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "136": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "137": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "138": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "139": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "140": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "141": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "142": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "143": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "144": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "145": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "146": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "147": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "148": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "149": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "150": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "151": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "152": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "153": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "154": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "155": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        6
+      ]
+    }
+  ],
+  "156": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "start_day": 13,
+      "end_day": 15
+    }
+  ],
+  "157": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "158": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        17
+      ]
+    }
+  ],
+  "159": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        19,
+        21,
+        23
+      ]
+    }
+  ],
+  "160": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        19
+      ]
+    }
+  ],
+  "161": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        21
+      ]
+    }
+  ],
+  "162": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        21
+      ]
+    }
+  ],
+  "163": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        22
+      ]
+    }
+  ],
+  "164": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        23
+      ]
+    }
+  ],
+  "165": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        24
+      ]
+    }
+  ],
+  "166": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        25
+      ]
+    }
+  ],
+  "167": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        26
+      ]
+    }
+  ],
+  "168": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        27
+      ]
+    }
+  ],
+  "169": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        28
+      ]
+    }
+  ],
+  "170": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        29
+      ]
+    }
+  ],
+  "171": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        30
+      ]
+    }
+  ],
+  "172": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        21
+      ]
+    }
+  ],
+  "173": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        23
+      ]
+    }
+  ],
+  "174": [
+    {
+      "type": "hijri_last_day",
+      "month": 9
+    }
+  ],
+  "175": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        30
+      ]
+    }
+  ],
+  "176": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "177": [
+    {
+      "type": "hijri_month",
+      "month": 9
+    }
+  ],
+  "178": [
+    {
+      "type": "hijri_date",
+      "month": 10,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "179": [
+    {
+      "type": "hijri_month_weekday",
+      "month": 11,
+      "day_of_week": 0
+    }
+  ],
+  "180": [
+    {
+      "type": "hijri_date",
+      "month": 11,
+      "days": [
+        25
+      ]
+    }
+  ],
+  "181": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "start_day": 1,
+      "end_day": 10
+    }
+  ],
+  "182": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "start_day": 1,
+      "end_day": 9
+    }
+  ],
+  "183": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "start_day": 1,
+      "end_day": 10
+    }
+  ],
+  "184": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "start_day": 1,
+      "end_day": 10
+    }
+  ],
+  "185": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "186": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        9
+      ]
+    }
+  ],
+  "187": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        9
+      ]
+    }
+  ],
+  "188": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        9
+      ]
+    }
+  ],
+  "189": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        9
+      ]
+    }
+  ],
+  "190": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        9
+      ]
+    }
+  ],
+  "191": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "192": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        18
+      ]
+    }
+  ],
+  "193": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        24
+      ]
+    }
+  ],
+  "194": [
+    {
+      "type": "hijri_month",
+      "month": 1
+    }
+  ],
+  "195": [
+    {
+      "type": "hijri_date",
+      "month": 1,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "196": [
+    {
+      "type": "hijri_date",
+      "month": 1,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "197": [
+    {
+      "type": "hijri_month",
+      "month": 2
+    }
+  ],
+  "198": [
+    {
+      "type": "hijri_date",
+      "month": 2,
+      "days": [
+        20
+      ]
+    }
+  ],
+  "199": [
+    {
+      "type": "hijri_date",
+      "month": 2,
+      "days": [
+        28
+      ]
+    }
+  ],
+  "200": [
+    {
+      "type": "hijri_date",
+      "month": 3,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "201": [
+    {
+      "type": "hijri_date",
+      "month": 3,
+      "days": [
+        17
+      ]
+    }
+  ],
+  "204": [
+    {
+      "type": "hijri_date",
+      "month": 6,
+      "days": [
+        3
+      ]
+    }
+  ],
+  "205": [
+    {
+      "type": "hijri_date",
+      "month": 6,
+      "days": [
+        20
+      ]
+    }
+  ],
+  "207": [
+    {
+      "type": "hijri_monthly",
+      "days": [
+        1
+      ]
+    }
+  ],
+  "208": [
+    {
+      "type": "hijri_monthly",
+      "days": [
+        1
+      ]
+    }
+  ],
+  "209": [
+    {
+      "type": "hijri_monthly",
+      "days": [
+        1
+      ]
+    }
+  ],
+  "210": [
+    {
+      "type": "solar_date",
+      "month": 3,
+      "day": 21
+    }
+  ],
+  "211": [
+    {
+      "type": "solar_date",
+      "month": 4
+    }
+  ],
+  "235": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        18
+      ]
+    }
+  ],
+  "236": [
+    {
+      "type": "hijri_date",
+      "month": 3,
+      "days": [
+        17
+      ]
+    }
+  ],
+  "257": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "258": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "259": [
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        15
+      ]
+    }
+  ],
+  "260": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        19,
+        21,
+        23
+      ]
+    }
+  ],
+  "261": [
+    {
+      "type": "hijri_date",
+      "month": 10,
+      "days": [
+        1
+      ]
+    },
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "262": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        9
+      ]
+    }
+  ],
+  "263": [
+    {
+      "type": "hijri_date",
+      "month": 1,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "264": [
+    {
+      "type": "hijri_date",
+      "month": 1,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "265": [
+    {
+      "type": "hijri_date",
+      "month": 1,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "266": [
+    {
+      "type": "hijri_date",
+      "month": 1,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "267": [
+    {
+      "type": "hijri_date",
+      "month": 1,
+      "days": [
+        10
+      ]
+    }
+  ],
+  "268": [
+    {
+      "type": "hijri_date",
+      "month": 2,
+      "days": [
+        20
+      ]
+    }
+  ],
+  "304": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "372": [
+    {
+      "type": "hijri_last_day",
+      "month": 9
+    }
+  ],
+  "373": [
+    {
+      "type": "hijri_date",
+      "month": 10,
+      "days": [
+        1
+      ]
+    }
+  ],
+  "385": [
+    {
+      "type": "hijri_date",
+      "month": 12,
+      "days": [
+        9
+      ]
+    }
+  ],
+  "480": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "499": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ]
+    }
+  ],
+  "505": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ]
+}
