@@ -7,6 +7,7 @@
     "lint:localization": "python3 scripts/lint_localization.py --check-index",
     "validate:citations": "python3 scripts/validate_citations.py --check-split",
     "validate:catalog": "python3 scripts/validate_catalog.py --check-split",
+    "validate:windows": "python3 scripts/validate_execution_windows.py --check-split",
     "normalize:localization": "python3 scripts/normalize_localization.py && python3 scripts/split_dataset.py"
   }
 }
