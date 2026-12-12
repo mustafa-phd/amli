@@ -61,10 +61,12 @@ class LocationPickerE2ETests(unittest.TestCase):
         if denied_gps:
             page.add_init_script(
                 """(() => {
+                    window.__geoCalls = 0;
                     Object.defineProperty(navigator, 'geolocation', {
                         configurable: true,
                         value: {
                             getCurrentPosition(_success, error) {
+                                window.__geoCalls += 1;
                                 if (typeof error === 'function') {
                                     error({ code: 1, message: 'User denied Geolocation' });
                                 }
@@ -84,8 +86,17 @@ class LocationPickerE2ETests(unittest.TestCase):
             page.wait_for_selector("#locationPillBtn")
             page.wait_for_selector("#worshipSections .w-card")
 
+            # Clean load must trigger zero automatic geolocation calls
+            geo_calls = page.evaluate("() => window.__geoCalls")
+            self.assertEqual(geo_calls, 0, f"Expected 0 geolocation calls on clean load, got {geo_calls}")
+
             pill_text = page.locator("#locationPillText").text_content().strip()
             self.assertEqual(pill_text, "العمارة (افتراضي)")
+
+            # Unconfirmed-location banner is visible with pick-city & GPS buttons
+            self.assertFalse(page.locator("#locUnconfirmedBanner").is_hidden())
+            self.assertFalse(page.locator("#locBannerPickBtn").is_hidden())
+            self.assertFalse(page.locator("#locBannerGpsBtn").is_hidden())
 
             # Check 375px top app bar does not overflow horizontally
             overflow = page.evaluate(
@@ -106,6 +117,22 @@ class LocationPickerE2ETests(unittest.TestCase):
             self.assertEqual(errors, [])
             ctx.close()
 
+        # Also verify desktop viewport shows unconfirmed-location banner with no overflow
+        ctx_d, page_d, errors_d = self._new_page(viewport={"width": 1280, "height": 800})
+        try:
+            page_d.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page_d.wait_for_selector("#locationPillBtn")
+            page_d.wait_for_selector("#worshipSections .w-card")
+            self.assertEqual(page_d.evaluate("() => window.__geoCalls"), 0)
+            self.assertFalse(page_d.locator("#locUnconfirmedBanner").is_hidden())
+            doc_overflow = page_d.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth")
+            self.assertFalse(doc_overflow, "Document overflow on desktop 1280px")
+            if self.screenshot_dir:
+                page_d.screenshot(path=os.path.join(self.screenshot_dir, "loc_01b_default_desktop_1280.png"))
+        finally:
+            self.assertEqual(errors_d, [])
+            ctx_d.close()
+
     def test_search_select_city_updates_times_and_persists_reload(self):
         ctx, page, errors = self._new_page(viewport={"width": 375, "height": 812})
         try:
@@ -119,6 +146,13 @@ class LocationPickerE2ETests(unittest.TestCase):
             page.locator("#locationPillBtn").click()
             self.assertFalse(page.locator("#modalRoot").is_hidden())
             self.assertEqual(page.locator("#dlgTitle").text_content().strip(), "اختيار الموقع الجغرافي")
+
+            # Verify active calculation method & angles are shown in plain Arabic
+            calc_info = page.locator("#locCalcMethodInfo").text_content()
+            self.assertIn("16°", calc_info)
+            self.assertIn("4.5°", calc_info)
+            self.assertIn("14°", calc_info)
+            self.assertIn("طهران", calc_info)
 
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "loc_02_picker_dialog_light.png"))
@@ -139,19 +173,23 @@ class LocationPickerE2ETests(unittest.TestCase):
             london_item.click()
             self.assertTrue(page.locator("#modalRoot").is_hidden())
             self.assertEqual(page.locator("#locationPillText").text_content().strip(), "لندن")
+            # Unconfirmed-location banner disappears after city selection
+            self.assertTrue(page.locator("#locUnconfirmedBanner").is_hidden())
 
             dhuhr_after = page.locator('#worshipSections .w-card[data-station-id="dhuhr"] .w-time-badge').text_content()
             self.assertNotEqual(dhuhr_before, dhuhr_after, "Expected prayer times to update after selecting London")
 
-            # Verify structured persistence in localStorage
-            saved = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_coords'))")
+            # Verify structured persistence in localStorage under mafatih_location (with IANA tz) and legacy mafatih_coords
+            saved = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_location'))")
             self.assertEqual(saved["cityAr"], "لندن")
             self.assertEqual(saved["source"], "catalog")
+            self.assertEqual(saved["tz"], "Europe/London")
 
             # Reload and verify persistence
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#locationPillBtn")
             self.assertEqual(page.locator("#locationPillText").text_content().strip(), "لندن")
+            self.assertTrue(page.locator("#locUnconfirmedBanner").is_hidden())
 
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "loc_04_selected_london_mobile.png"))
@@ -429,9 +467,12 @@ class LocationPickerE2ETests(unittest.TestCase):
         page.route("https://nominatim.openstreetmap.org/reverse*", handle_reverse_ok)
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#locBannerGpsBtn")
+            page.locator("#locBannerGpsBtn").click()
             page.wait_for_function("() => document.getElementById('locationPillText')?.textContent?.trim() === 'علي الغربي'", timeout=5000)
             self.assertGreaterEqual(len(reverse_calls), 1)
-            saved = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_coords'))")
+            self.assertTrue(page.locator("#locUnconfirmedBanner").is_hidden())
+            saved = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_location'))")
             self.assertEqual(saved["cityAr"], "علي الغربي")
             self.assertEqual(saved["countryAr"], "العراق")
             self.assertEqual(saved["source"], "gps")
@@ -454,13 +495,15 @@ class LocationPickerE2ETests(unittest.TestCase):
         page2.route("https://nominatim.openstreetmap.org/reverse*", lambda route: route.abort("failed"))
         try:
             page2.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page2.wait_for_selector("#locBannerGpsBtn")
+            page2.locator("#locBannerGpsBtn").click()
             page2.wait_for_function(
                 "() => document.getElementById('locationPillText')?.textContent?.includes('35.12')",
                 timeout=5000,
             )
             pill = page2.locator("#locationPillText").text_content().strip()
             self.assertEqual(pill, "إحداثيات (35.12، 44.57)")
-            saved2 = page2.evaluate("() => JSON.parse(localStorage.getItem('mafatih_coords'))")
+            saved2 = page2.evaluate("() => JSON.parse(localStorage.getItem('mafatih_location'))")
             self.assertEqual(saved2["source"], "gps")
             self.assertAlmostEqual(saved2["lat"], 35.1234, places=3)
             self.assertAlmostEqual(saved2["lng"], 44.5678, places=3)
