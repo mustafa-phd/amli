@@ -69,18 +69,7 @@ export async function generateVapidKeys() {
   };
 }
 
-/**
- * Creates an RFC 8292 VAPID Authorization header using ES256 (ECDSA P-256 + SHA-256).
- */
-export async function createVapidAuthHeader({
-  endpoint,
-  subject,
-  publicKey,
-  privateKey,
-  expirationSeconds = 12 * 3600,
-  nowMs = Date.now(),
-}) {
-  const origin = new URL(endpoint).origin;
+async function importVapidSigningKey(publicKey, privateKey) {
   const pubBytes = base64UrlDecode(publicKey);
   if (pubBytes.length !== 65 || pubBytes[0] !== 0x04) {
     throw new Error("VAPID publicKey must be a 65-byte uncompressed P-256 point");
@@ -88,7 +77,7 @@ export async function createVapidAuthHeader({
   const x = base64UrlEncode(pubBytes.subarray(1, 33));
   const y = base64UrlEncode(pubBytes.subarray(33, 65));
 
-  const signingKey = await crypto.subtle.importKey(
+  return crypto.subtle.importKey(
     "jwk",
     {
       kty: "EC",
@@ -102,7 +91,16 @@ export async function createVapidAuthHeader({
     false,
     ["sign"]
   );
+}
 
+async function signVapidAuthHeader({
+  origin,
+  subject,
+  publicKey,
+  signingKey,
+  expirationSeconds = 12 * 3600,
+  nowMs = Date.now(),
+}) {
   const header = { typ: "JWT", alg: "ES256" };
   const payload = {
     aud: origin,
@@ -119,6 +117,85 @@ export async function createVapidAuthHeader({
   const jwt = `${unsignedToken}.${base64UrlEncode(new Uint8Array(sigBuffer))}`;
 
   return `vapid t=${jwt}, k=${publicKey}`;
+}
+
+/**
+ * Creates a per-run VAPID signer context that imports the ECDSA P-256 JWK once
+ * and caches signed ES256 Authorization headers by push endpoint origin.
+ */
+export function createVapidSigner({
+  subject,
+  publicKey,
+  privateKey,
+  expirationSeconds = 12 * 3600,
+  nowMs = Date.now(),
+}) {
+  let signingKeyPromise = null;
+  const authHeaderByOrigin = new Map();
+
+  function getSigningKey() {
+    if (!signingKeyPromise) {
+      signingKeyPromise = importVapidSigningKey(publicKey, privateKey).catch((err) => {
+        signingKeyPromise = null;
+        throw err;
+      });
+    }
+    return signingKeyPromise;
+  }
+
+  async function getAuthHeader(endpoint) {
+    const origin = new URL(endpoint).origin;
+    let headerPromise = authHeaderByOrigin.get(origin);
+    if (!headerPromise) {
+      headerPromise = (async () => {
+        const signingKey = await getSigningKey();
+        return signVapidAuthHeader({
+          origin,
+          subject,
+          publicKey,
+          signingKey,
+          expirationSeconds,
+          nowMs,
+        });
+      })().catch((err) => {
+        authHeaderByOrigin.delete(origin);
+        throw err;
+      });
+      authHeaderByOrigin.set(origin, headerPromise);
+    }
+    return headerPromise;
+  }
+
+  return {
+    getAuthHeader,
+  };
+}
+
+/**
+ * Creates an RFC 8292 VAPID Authorization header using ES256 (ECDSA P-256 + SHA-256).
+ */
+export async function createVapidAuthHeader({
+  endpoint,
+  subject,
+  publicKey,
+  privateKey,
+  expirationSeconds = 12 * 3600,
+  nowMs = Date.now(),
+  signer = null,
+}) {
+  if (signer && typeof signer.getAuthHeader === "function") {
+    return signer.getAuthHeader(endpoint);
+  }
+  const origin = new URL(endpoint).origin;
+  const signingKey = await importVapidSigningKey(publicKey, privateKey);
+  return signVapidAuthHeader({
+    origin,
+    subject,
+    publicKey,
+    signingKey,
+    expirationSeconds,
+    nowMs,
+  });
 }
 
 /**
@@ -228,6 +305,7 @@ export async function sendWebPush(subscription, payloadObj, vapidConfig, fetchIm
     subject: vapidConfig.subject,
     publicKey: vapidConfig.publicKey,
     privateKey: vapidConfig.privateKey,
+    signer: vapidConfig.signer,
   });
 
   const res = await fetchImpl(subscription.endpoint, {
