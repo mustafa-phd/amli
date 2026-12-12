@@ -8,3 +8,4 @@ scripts
 src
 tests
 wrangler.jsonc
+data/mafatih_full.json

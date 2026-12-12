@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import worker from "../src/worker.js";
+import worker, { CACHE_LIMITS, getCacheStats, resetCachesForTesting } from "../src/worker.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, "..");
 
 const BASE_SLIM_FIELDS = new Set([
   "id",
@@ -40,9 +47,49 @@ const DETAIL_FIELDS = new Set([
 
 const BASE_URL = "https://amli.mustafa-phd.workers.dev";
 
-async function callWorker(path, init = {}, env = {}) {
-  const req = new Request(`${BASE_URL}${path}`, init);
-  return worker.fetch(req, env);
+function createLocalAssetsBinding(rootDir = ROOT_DIR) {
+  const resolvedRoot = path.resolve(rootDir);
+  return {
+    async fetch(input) {
+      const req = input instanceof Request ? input : new Request(input);
+      const url = new URL(req.url);
+      const relPath = decodeURIComponent(url.pathname).replace(/^\/+/, "");
+      const filePath = path.resolve(resolvedRoot, relPath);
+      if (filePath !== resolvedRoot && !filePath.startsWith(`${resolvedRoot}${path.sep}`)) {
+        return new Response("Not found", { status: 404 });
+      }
+      let stat;
+      try {
+        stat = fs.statSync(filePath);
+      } catch {
+        return new Response("Not found", { status: 404 });
+      }
+      if (!stat.isFile()) {
+        return new Response("Not found", { status: 404 });
+      }
+      const body = fs.readFileSync(filePath);
+      const contentType = filePath.endsWith(".json")
+        ? "application/json; charset=utf-8"
+        : "application/octet-stream";
+      return new Response(body, {
+        status: 200,
+        headers: { "Content-Type": contentType },
+      });
+    },
+  };
+}
+
+const DEFAULT_ASSETS = createLocalAssetsBinding();
+
+async function callWorker(pathName, init = {}, env) {
+  const req = new Request(`${BASE_URL}${pathName}`, init);
+  const resolvedEnv =
+    env === undefined
+      ? { ASSETS: DEFAULT_ASSETS }
+      : Object.prototype.hasOwnProperty.call(env, "ASSETS")
+        ? env
+        : { ...env, ASSETS: DEFAULT_ASSETS };
+  return worker.fetch(req, resolvedEnv);
 }
 
 test("GET /api/mafatih/index returns 696 slim items with calendar_rules, entry_kind, content_status, and caching headers", async () => {
@@ -182,4 +229,113 @@ test("API enforces read-only methods and delegates non-API routes to ASSETS", as
   );
   assert.equal(assetRes.status, 200);
   assert.equal(delegatedUrl, `${BASE_URL}/index.html`);
+});
+
+test("Worker does not statically import mafatih_full.json and mafatih_meta.json matches index ETag", async () => {
+  const workerSource = fs.readFileSync(path.join(ROOT_DIR, "src", "worker.js"), "utf8");
+  assert.doesNotMatch(workerSource, /mafatih_full\.json/, "src/worker.js must not import mafatih_full.json");
+  assert.doesNotMatch(workerSource, /getSlimIndexPayload/, "src/worker.js must not retain getSlimIndexPayload recomputation");
+
+  const indexBytes = fs.readFileSync(path.join(ROOT_DIR, "data", "mafatih_index.json"));
+  const expectedEtag = `"${crypto.createHash("sha256").update(indexBytes).digest("hex").slice(0, 32)}"`;
+  const meta = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "data", "mafatih_meta.json"), "utf8"));
+  assert.equal(meta.index_etag, expectedEtag);
+  assert.equal(meta.chunk_size, 50);
+  assert.equal(meta.item_count, 696);
+
+  const res = await callWorker("/api/mafatih/index");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("etag"), expectedEtag);
+});
+
+test("GET /api/mafatih/items/:id omits primary_source_note even when present in detail chunks", async () => {
+  for (const id of [142, 265, 333]) {
+    const bucket = Math.floor(id / 50);
+    const chunk = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, "data", "details", `chunk_${bucket}.json`), "utf8")
+    );
+    assert.ok(
+      typeof chunk[String(id)]?.primary_source_note === "string" && chunk[String(id)].primary_source_note.length > 0,
+      `Expected chunk_${bucket}.json to retain primary_source_note for id=${id}`
+    );
+
+    const res = await callWorker(`/api/mafatih/items/${id}`);
+    assert.equal(res.status, 200);
+    const payload = await res.json();
+    assert.equal(payload.id, id);
+    assert.equal(Object.prototype.hasOwnProperty.call(payload, "primary_source_note"), false);
+  }
+});
+
+test("Detail item and chunk LRU caches stay bounded and evict oldest entries past their caps", async () => {
+  resetCachesForTesting();
+  const fetchedPaths = [];
+  const baseAssets = createLocalAssetsBinding();
+  const countingEnv = {
+    ASSETS: {
+      async fetch(input) {
+        const req = input instanceof Request ? input : new Request(input);
+        fetchedPaths.push(new URL(req.url).pathname);
+        return baseAssets.fetch(req);
+      },
+    },
+  };
+
+  // Request more than maxItems across more than maxChunks (50 items/chunk -> >200 items spans >=5 chunks)
+  const crawlCount = Math.max(CACHE_LIMITS.maxItems + 30, CACHE_LIMITS.maxChunks * 50 + 10);
+  const sampleIds = fullDataset.slice(0, crawlCount).map((item) => item.id);
+  const firstId = sampleIds[0];
+  const firstBucket = Math.floor(firstId / 50);
+
+  for (const id of sampleIds) {
+    const res = await callWorker(`/api/mafatih/items/${id}`, {}, countingEnv);
+    assert.equal(res.status, 200);
+    const stats = getCacheStats();
+    assert.ok(stats.itemCount <= CACHE_LIMITS.maxItems, `itemCount ${stats.itemCount} exceeded ${CACHE_LIMITS.maxItems}`);
+    assert.ok(stats.chunkCount <= CACHE_LIMITS.maxChunks, `chunkCount ${stats.chunkCount} exceeded ${CACHE_LIMITS.maxChunks}`);
+  }
+
+  const statsAfterCrawl = getCacheStats();
+  assert.equal(statsAfterCrawl.itemCount, CACHE_LIMITS.maxItems);
+  assert.ok(statsAfterCrawl.chunkCount <= CACHE_LIMITS.maxChunks);
+
+  // Re-fetching the oldest evicted item (from an evicted chunk) must re-fetch its chunk from ASSETS
+  const fetchesBefore = fetchedPaths.length;
+  const evictedRes = await callWorker(`/api/mafatih/items/${firstId}`, {}, countingEnv);
+  assert.equal(evictedRes.status, 200);
+  const newFetches = fetchedPaths.slice(fetchesBefore);
+  assert.ok(
+    newFetches.includes(`/data/details/chunk_${firstBucket}.json`),
+    `Expected evicted chunk_${firstBucket}.json to be re-fetched, got ${JSON.stringify(newFetches)}`
+  );
+});
+
+test("Catalog API returns clean 503 with Cache-Control: no-store when ASSETS is missing or fails", async () => {
+  resetCachesForTesting();
+
+  const missingIndexRes = await callWorker("/api/mafatih/index", {}, { ASSETS: undefined });
+  assert.equal(missingIndexRes.status, 503);
+  assert.equal(missingIndexRes.headers.get("cache-control"), "no-store");
+  assert.match(missingIndexRes.headers.get("content-type"), /application\/json/);
+
+  const missingItemRes = await callWorker("/api/mafatih/items/42", {}, { ASSETS: null });
+  assert.equal(missingItemRes.status, 503);
+  assert.equal(missingItemRes.headers.get("cache-control"), "no-store");
+
+  const failingAssets = {
+    async fetch() {
+      return new Response("Internal error", { status: 500 });
+    },
+  };
+  const failedIndexRes = await callWorker("/api/mafatih/index", {}, { ASSETS: failingAssets });
+  assert.equal(failedIndexRes.status, 503);
+  assert.equal(failedIndexRes.headers.get("cache-control"), "no-store");
+
+  const failedItemRes = await callWorker("/api/mafatih/items/42", {}, { ASSETS: failingAssets });
+  assert.equal(failedItemRes.status, 503);
+  assert.equal(failedItemRes.headers.get("cache-control"), "no-store");
+
+  // Ensure transient failure did not poison the cache for subsequent valid requests
+  const recoveredIndexRes = await callWorker("/api/mafatih/index");
+  assert.equal(recoveredIndexRes.status, 200);
 });
