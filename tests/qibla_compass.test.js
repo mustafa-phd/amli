@@ -8,14 +8,12 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const INDEX_HTML_PATH = path.join(ROOT, "index.html");
+const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadQiblaHelpersFromIndexHtml() {
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-
-  // Load the inline adhan bundle (first <script> tag)
-  const adhanMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(adhanMatch, "Could not locate inline adhan script bundle");
+  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
   const endMarker = "const qiblaRuntime = {";
@@ -34,7 +32,7 @@ function loadQiblaHelpersFromIndexHtml() {
   sandbox.globalThis = sandbox;
 
   const code = [
-    adhanMatch[1],
+    adhanSrc,
     html.slice(startIdx, endIdx),
     `moduleExports = {
       QIBLA_ALIGNMENT_THRESHOLD_DEG,

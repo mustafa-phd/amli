@@ -10,7 +10,7 @@ const SW_JS = fs.readFileSync(path.join(REPO_ROOT, "sw.js"), "utf8");
 
 function extractInlineAppScript(html) {
   const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.ok(matches.length >= 2, "Expected adhan + app inline scripts in index.html");
+  assert.ok(matches.length >= 1, "Expected app inline script in index.html");
   return matches[matches.length - 1][1];
 }
 
