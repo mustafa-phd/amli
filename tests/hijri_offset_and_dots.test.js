@@ -462,9 +462,10 @@ test("data/hijri_months.json is valid multi-year lunar table cached by sw.js und
   }
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  assert.match(sw, /['"]\.\/data\/hijri_months\.json['"]/, "sw.js must precache ./data/hijri_months.json");
+  assert.doesNotMatch(sw, /['"]\.\/data\/hijri_months\.json['"]/, "sw.js should cache ./data/hijri_months.json on demand rather than precaching it");
+  assert.match(sw, /url\.pathname\.includes\(['"]\/data\/['"]\)/);
   const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  assert.ok(m && Number(m[1]) >= 31, `Expected CACHE_NAME >= v31, got ${m ? m[0] : "none"}`);
+  assert.ok(m && Number(m[1]) >= 36, `Expected CACHE_NAME >= v36, got ${m ? m[0] : "none"}`);
 });
 
 test("applyHijriMonthsTable merges external regional lengths, ignores invalid payloads, and preserves tabular fallback", () => {

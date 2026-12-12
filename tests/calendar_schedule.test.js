@@ -166,7 +166,7 @@ test("index.html fetches data/calendar_schedule.json in parallel and stores it i
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
   assert.match(html, /calendarSchedule:\s*null/);
   assert.match(html, /fetch\(["']\.\/data\/calendar_schedule\.json["']\)/);
-  assert.match(html, /Promise\.all\(\[loadCatalogIndex\(\),\s*loadCalendarSchedule\(\)\]\)/);
+  assert.match(html, /Promise\.all\(\[\s*loadCatalogIndex\([\s\S]*?\),\s*loadCalendarSchedule\([\s\S]*?\)\s*\]\)/);
 });
 
 test("sw.js caches ./data/calendar_schedule.json under bumped CACHE_NAME mafatih-m3-v10 or newer", () => {

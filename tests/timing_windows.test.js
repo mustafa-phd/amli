@@ -313,13 +313,12 @@ test("renderItemModalContent displays merged Arabic timing guidance for all entr
   }
 });
 
-test("sw.js precaches data/timing_windows.json with bumped CACHE_NAME and index.html loads it in parallel", () => {
+test("sw.js bumps CACHE_NAME and drops timing_windows.json precache while index.html reads embedded execution_window without eager sidecar fetch", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(13|1[4-9]|[2-9]\d+)['"];/);
-  assert.match(sw, /['"]\.\/data\/timing_windows\.json['"]/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(3[6-9]|[4-9]\d+)['"];/);
+  assert.doesNotMatch(sw, /['"]\.\/data\/timing_windows\.json['"]/);
 
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  assert.match(html, /fetch\(["']\.\/data\/timing_windows\.json["']\)/);
-  assert.match(html, /loadTimingWindows\(\)/);
-  assert.match(html, /Promise\.all\(\[\s*Promise\.all\(\[loadCatalogIndex\(\),\s*loadCalendarSchedule\(\)\]\),\s*loadTimingWindows\(\)/);
+  assert.doesNotMatch(html, /fetch\(["']\.\/data\/timing_windows\.json["']\)/);
+  assert.match(html, /function mergeTimingWindows\(/);
 });

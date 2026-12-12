@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v35';
+const CACHE_NAME = 'mafatih-m3-v36';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -10,12 +10,7 @@ const CORE_ASSETS = [
   './fonts/noto-kufi-arabic-arabic.woff2',
   './fonts/noto-kufi-arabic-latin.woff2',
   './data/mafatih_index.json',
-  './data/cities.json',
-  './data/calendar_schedule.json',
-  './data/timing_windows.json',
-  './data/sources_catalog.json',
-  './data/citations_by_id.json',
-  './data/hijri_months.json'
+  './data/calendar_schedule.json'
 ];
 
 self.addEventListener('install', e => {
@@ -37,7 +32,45 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/push/')) return;
 
+  const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
+  const isDataRequest = url.pathname.includes('/data/') || url.pathname.startsWith('/api/mafatih/');
   const cachePromise = caches.open(CACHE_NAME);
+
+  if (isConditional) {
+    e.respondWith(
+      fetch(e.request).then(res => {
+        if (res && res.ok && res.status === 200) {
+          const copy = res.clone();
+          return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
+        }
+        return res;
+      }).catch(() =>
+        cachePromise.then(c =>
+          c.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
+        )
+      )
+    );
+    return;
+  }
+
+  if (isDataRequest) {
+    e.respondWith(
+      cachePromise.then(c =>
+        c.match(e.request).then(cached => {
+          if (cached) return cached;
+          return fetch(e.request).then(res => {
+            if (res && res.ok && res.status === 200) {
+              const copy = res.clone();
+              return c.put(e.request, copy).catch(() => {}).then(() => res);
+            }
+            return res;
+          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+        })
+      )
+    );
+    return;
+  }
+
   const networkPromise = fetch(e.request).then(res => {
     if (res && res.ok && res.status === 200) {
       const copy = res.clone();

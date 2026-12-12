@@ -1687,6 +1687,7 @@ const state = {
   sourcesById: new Map(),
   citationsById: null,
   citationsLoaded: false,
+  citationsPromise: null,
   dataMode: "api",
   dataLoaded: false,
   dataError: null,
@@ -10916,6 +10917,10 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   const backBtn = $("#readerBackBtn") || rv;
   if (backBtn) backBtn.focus();
 
+  if (typeof ensureCitationsLoaded === "function") {
+    ensureCitationsLoaded();
+  }
+
   if ("guide" in it || "arabic_text" in it) {
     renderReaderItemContent(it, null, dateKey);
     return;
@@ -11736,7 +11741,11 @@ async function writeCatalogToIdb(bundle) {
         timingWindows: bundle.timingWindows || null,
         sourcesCatalog: Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog : [],
         citationsById: bundle.citationsById || null,
-        dataMode: bundle.dataMode || "static"
+        dataMode: bundle.dataMode || "static",
+        etag: typeof bundle.etag === "string" && bundle.etag ? bundle.etag : null,
+        lastModified: typeof bundle.lastModified === "string" && bundle.lastModified ? bundle.lastModified : null,
+        scheduleEtag: typeof bundle.scheduleEtag === "string" && bundle.scheduleEtag ? bundle.scheduleEtag : null,
+        scheduleLastModified: typeof bundle.scheduleLastModified === "string" && bundle.scheduleLastModified ? bundle.scheduleLastModified : null
       };
       tx.objectStore(MAFATIH_IDB_CATALOG_STORE).put(payload, MAFATIH_IDB_CATALOG_KEY);
       tx.oncomplete = () => resolve(true);
@@ -11808,13 +11817,20 @@ function hydrateCatalogState(bundle) {
   state.calendarSchedule = bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" && !Array.isArray(bundle.calendarSchedule)
     ? bundle.calendarSchedule
     : null;
-  state.sourcesCatalog = Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog : [];
-  state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
-  state.citationsById = bundle.citationsById && typeof bundle.citationsById === "object" && !Array.isArray(bundle.citationsById)
-    ? bundle.citationsById
-    : null;
-  state.citationsLoaded = Boolean(state.sourcesById.size > 0 && state.citationsById);
-  if (bundle.dataMode && !state.dataMode) state.dataMode = bundle.dataMode;
+  if (Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length > 0) {
+    state.sourcesCatalog = bundle.sourcesCatalog;
+    state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
+  } else if (!state.citationsLoaded) {
+    state.sourcesCatalog = Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog : [];
+    state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
+  }
+  if (bundle.citationsById && typeof bundle.citationsById === "object" && !Array.isArray(bundle.citationsById)) {
+    state.citationsById = bundle.citationsById;
+  } else if (!state.citationsLoaded) {
+    state.citationsById = null;
+  }
+  state.citationsLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0 && state.citationsById);
+  if (bundle.dataMode) state.dataMode = bundle.dataMode;
   state.dataLoaded = true;
   state.dataError = null;
   precomputeSearchFields(state.data);
@@ -11831,39 +11847,125 @@ function hydrateCatalogState(bundle) {
 }
 
 /* Data Loading, Immediate Core Render & Background Hydration */
-async function loadCatalogIndex() {
-  try {
-    const res = await fetch("/api/mafatih/index");
-    if (res.ok) {
-      const ct = res.headers.get("content-type") || "";
-      if (ct.includes("application/json")) {
-        state.dataMode = "api";
-        return await res.json();
-      }
-    }
-  } catch {}
-  const staticRes = await fetch("./data/mafatih_index.json");
-  if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
-  state.dataMode = "static";
-  return await staticRes.json();
+function buildConditionalHeaders(validators) {
+  const headers = {};
+  if (validators && typeof validators.etag === "string" && validators.etag) {
+    headers["If-None-Match"] = validators.etag;
+  }
+  if (validators && typeof validators.lastModified === "string" && validators.lastModified) {
+    headers["If-Modified-Since"] = validators.lastModified;
+  }
+  return Object.keys(headers).length ? headers : undefined;
 }
 
-async function loadCalendarSchedule() {
+async function loadCatalogIndex(options = {}) {
+  const withMeta = Boolean(options && options.withMeta);
+  const skipApi = Boolean(options && options.dataMode === "static");
+  const headers = buildConditionalHeaders(options);
+  const fetchOpts = headers ? { headers } : undefined;
+
+  if (!skipApi) {
+    try {
+      const res = await fetch("/api/mafatih/index", fetchOpts);
+      if (res.status === 304) {
+        state.dataMode = "api";
+        return withMeta
+          ? {
+            notModified: true,
+            data: null,
+            etag: (res.headers && res.headers.get("etag")) || options.etag || null,
+            lastModified: (res.headers && res.headers.get("last-modified")) || options.lastModified || null,
+            dataMode: "api"
+          }
+          : null;
+      }
+      if (res.ok) {
+        const ct = (res.headers && res.headers.get("content-type")) || "";
+        if (ct.includes("application/json")) {
+          state.dataMode = "api";
+          const data = await res.json();
+          return withMeta
+            ? {
+              notModified: false,
+              data,
+              etag: (res.headers && res.headers.get("etag")) || null,
+              lastModified: (res.headers && res.headers.get("last-modified")) || null,
+              dataMode: "api"
+            }
+            : data;
+        }
+      }
+    } catch {}
+  }
+
+  const staticRes = await fetch("./data/mafatih_index.json", fetchOpts);
+  if (staticRes.status === 304) {
+    state.dataMode = "static";
+    return withMeta
+      ? {
+        notModified: true,
+        data: null,
+        etag: (staticRes.headers && staticRes.headers.get("etag")) || options.etag || null,
+        lastModified: (staticRes.headers && staticRes.headers.get("last-modified")) || options.lastModified || null,
+        dataMode: "static"
+      }
+      : null;
+  }
+  if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
+  state.dataMode = "static";
+  const data = await staticRes.json();
+  return withMeta
+    ? {
+      notModified: false,
+      data,
+      etag: (staticRes.headers && staticRes.headers.get("etag")) || null,
+      lastModified: (staticRes.headers && staticRes.headers.get("last-modified")) || null,
+      dataMode: "static"
+    }
+    : data;
+}
+
+async function loadCalendarSchedule(options = {}) {
+  const withMeta = Boolean(options && options.withMeta);
   const emb = document.getElementById("calendar-schedule-data");
   if (emb && emb.textContent.trim().length > 2) {
     try {
       const parsed = JSON.parse(emb.textContent);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return withMeta ? { notModified: false, data: parsed, etag: null, lastModified: null } : parsed;
+      }
     } catch {}
   }
   try {
-    const res = await fetch("./data/calendar_schedule.json");
+    const headers = buildConditionalHeaders(options);
+    const res = headers
+      ? await fetch("./data/calendar_schedule.json", { headers })
+      : await fetch("./data/calendar_schedule.json");
+    if (res.status === 304) {
+      return withMeta
+        ? {
+          notModified: true,
+          data: null,
+          etag: (res.headers && res.headers.get("etag")) || options.etag || null,
+          lastModified: (res.headers && res.headers.get("last-modified")) || options.lastModified || null
+        }
+        : null;
+    }
     if (res.ok) {
       const parsed = await res.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return withMeta
+          ? {
+            notModified: false,
+            data: parsed,
+            etag: (res.headers && res.headers.get("etag")) || null,
+            lastModified: (res.headers && res.headers.get("last-modified")) || null
+          }
+          : parsed;
+      }
     }
   } catch {}
-  return null;
+  return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
 }
 
 async function loadSourcesCatalog() {
@@ -11902,22 +12004,65 @@ async function loadCitationsById() {
   return null;
 }
 
-async function loadTimingWindows() {
-  const emb = document.getElementById("timing-windows-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
-    } catch {}
-  }
-  try {
-    const res = await fetch("./data/timing_windows.json");
-    if (res.ok) {
-      const parsed = await res.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+function refreshActiveProvenanceSection() {
+  if (state.activeReader && state.activeReader.item) {
+    const rv = $("#readerView");
+    const bodyEl = $("#readerBody");
+    if (rv && !rv.hidden && bodyEl && typeof bodyEl.querySelector === "function") {
+      const provEl = bodyEl.querySelector(".prov-box");
+      if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeReader.item);
     }
-  } catch {}
-  return null;
+  }
+  if (state.activeModal && state.activeModal.item) {
+    const modalRoot = $("#modalRoot");
+    const dlgBody = $("#dlgBody");
+    if (modalRoot && !modalRoot.hidden && dlgBody && typeof dlgBody.querySelector === "function") {
+      const provEl = dlgBody.querySelector(".prov-box");
+      if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeModal.item);
+    }
+  }
+}
+
+function ensureCitationsLoaded() {
+  if (state.citationsLoaded) {
+    return Promise.resolve({
+      sourcesCatalog: state.sourcesCatalog,
+      sourcesById: state.sourcesById,
+      citationsById: state.citationsById
+    });
+  }
+  if (state.citationsPromise) return state.citationsPromise;
+  state.citationsPromise = Promise.all([
+    loadSourcesCatalog(),
+    loadCitationsById()
+  ]).then(([sourcesCatalog, citationsById]) => {
+    const validSources = Array.isArray(sourcesCatalog) ? sourcesCatalog : [];
+    const validCitations = citationsById && typeof citationsById === "object" && !Array.isArray(citationsById)
+      ? citationsById
+      : null;
+    if (validSources.length > 0 && validCitations) {
+      state.sourcesCatalog = validSources;
+      state.sourcesById = indexSourcesCatalog(validSources);
+      state.citationsById = validCitations;
+      state.citationsLoaded = true;
+      refreshActiveProvenanceSection();
+    } else {
+      state.citationsPromise = null;
+    }
+    return {
+      sourcesCatalog: state.sourcesCatalog,
+      sourcesById: state.sourcesById,
+      citationsById: state.citationsById
+    };
+  }).catch(() => {
+    state.citationsPromise = null;
+    return {
+      sourcesCatalog: state.sourcesCatalog,
+      sourcesById: state.sourcesById,
+      citationsById: state.citationsById
+    };
+  });
+  return state.citationsPromise;
 }
 
 function mergeTimingWindows(items, timingMap) {
@@ -11940,19 +12085,48 @@ function loadCatalogInBackground() {
   if (state.dataPromise) return state.dataPromise;
 
   state.dataError = null;
-  const fetchNetworkBundle = () => Promise.all([
-    Promise.all([loadCatalogIndex(), loadCalendarSchedule()]),
-    loadTimingWindows(),
-    loadSourcesCatalog(),
-    loadCitationsById()
-  ]).then(([[data, schedule], timingWindows, sourcesCatalog, citationsById]) => ({
-    data: Array.isArray(data) ? data : [],
-    calendarSchedule: schedule && typeof schedule === "object" && !Array.isArray(schedule) ? schedule : null,
-    timingWindows: timingWindows && typeof timingWindows === "object" && !Array.isArray(timingWindows) ? timingWindows : null,
-    sourcesCatalog: Array.isArray(sourcesCatalog) ? sourcesCatalog : [],
-    citationsById: citationsById && typeof citationsById === "object" && !Array.isArray(citationsById) ? citationsById : null,
-    dataMode: state.dataMode || "static"
-  }));
+  const fetchNetworkBundle = cached => Promise.all([
+    loadCatalogIndex(cached
+      ? { dataMode: cached.dataMode, etag: cached.etag, lastModified: cached.lastModified, withMeta: true }
+      : { withMeta: true }),
+    loadCalendarSchedule(cached
+      ? { etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified, withMeta: true }
+      : { withMeta: true })
+  ]).then(([indexRes, scheduleRes]) => {
+    const indexMeta = Array.isArray(indexRes)
+      ? { notModified: false, data: indexRes, etag: null, lastModified: null, dataMode: state.dataMode || "static" }
+      : (indexRes && typeof indexRes === "object"
+        ? indexRes
+        : { notModified: false, data: [], etag: null, lastModified: null, dataMode: state.dataMode || "static" });
+    const scheduleMeta = scheduleRes && typeof scheduleRes === "object" && !Array.isArray(scheduleRes) && ("notModified" in scheduleRes)
+      ? scheduleRes
+      : { notModified: false, data: scheduleRes && typeof scheduleRes === "object" && !Array.isArray(scheduleRes) ? scheduleRes : null, etag: null, lastModified: null };
+
+    if (cached && indexMeta.notModified && (scheduleMeta.notModified || !cached.calendarSchedule)) {
+      return { notModified: true };
+    }
+
+    const data = indexMeta.notModified && cached
+      ? cached.data
+      : (Array.isArray(indexMeta.data) ? indexMeta.data : []);
+    const calendarSchedule = scheduleMeta.notModified && cached
+      ? cached.calendarSchedule
+      : (scheduleMeta.data && typeof scheduleMeta.data === "object" && !Array.isArray(scheduleMeta.data) ? scheduleMeta.data : null);
+
+    return {
+      notModified: false,
+      data,
+      calendarSchedule,
+      timingWindows: null,
+      sourcesCatalog: [],
+      citationsById: null,
+      dataMode: indexMeta.dataMode || state.dataMode || (cached && cached.dataMode) || "static",
+      etag: indexMeta.etag || (cached && cached.etag) || null,
+      lastModified: indexMeta.lastModified || (cached && cached.lastModified) || null,
+      scheduleEtag: scheduleMeta.etag || (cached && cached.scheduleEtag) || null,
+      scheduleLastModified: scheduleMeta.lastModified || (cached && cached.scheduleLastModified) || null
+    };
+  });
 
   state.dataPromise = readCatalogFromIdb()
     .then(cached => {
@@ -11960,18 +12134,17 @@ function loadCatalogInBackground() {
         const cachedSig = computeCatalogSignature(cached);
         hydrateCatalogState(cached);
         state.dataSource = "idb";
-        fetchNetworkBundle()
+        fetchNetworkBundle(cached)
           .then(fresh => {
-            if (!fresh || !fresh.data.length) return;
+            if (!fresh || fresh.notModified || !Array.isArray(fresh.data) || !fresh.data.length) return;
+            if (computeCatalogSignature(fresh) === cachedSig) return;
             writeCatalogToIdb(fresh);
-            if (computeCatalogSignature(fresh) !== cachedSig) {
-              hydrateCatalogState(fresh);
-            }
+            hydrateCatalogState(fresh);
           })
           .catch(() => {});
         return state.data;
       }
-      return fetchNetworkBundle().then(fresh => {
+      return fetchNetworkBundle(null).then(fresh => {
         hydrateCatalogState(fresh);
         state.dataSource = "network";
         writeCatalogToIdb(fresh);
@@ -12014,8 +12187,8 @@ function init() {
   syncLocationUI();
   syncCalcMethodSummary();
   state.renderedTabs.times = true;
-  loadHijriMonthsTable();
-  ensureCitiesLoaded();
+  if (!HIJRI_INTL.supported) loadHijriMonthsTable();
+  if (state.locationNeedsMigration) ensureCitiesLoaded();
   loadCatalogInBackground();
   setInterval(tickWorshipClock, 1000);
   document.addEventListener("visibilitychange", () => {
