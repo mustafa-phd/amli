@@ -19,7 +19,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 3,
@@ -58,7 +59,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 4,
@@ -93,7 +95,8 @@
       "start_offset_mins": 12,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند الزوال وبعد صلاة الظهر حتى وقت العصر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 5,
@@ -128,7 +131,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة العصر حتى غروب الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 6,
@@ -163,7 +167,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة المغرب حتى وقت العشاء"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 7,
@@ -198,7 +203,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة العشاء حتى منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 8,
@@ -233,7 +239,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 9,
@@ -264,7 +271,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 35,
       "label_ar": "يومي • عند طلوع الشمس وعند غروبها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 10,
@@ -307,7 +315,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 11,
@@ -350,7 +359,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الاثنين (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 12,
@@ -393,7 +403,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الثلاثاء (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 13,
@@ -436,7 +447,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الأربعاء (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 14,
@@ -479,7 +491,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الخميس (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 15,
@@ -522,7 +535,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 16,
@@ -565,7 +579,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم السبت (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 17,
@@ -609,7 +624,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • ليلة الجمعة ويومها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 18,
@@ -652,7 +668,8 @@
       "start_offset_mins": 30,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 19,
@@ -695,7 +712,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 20,
@@ -738,7 +756,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 21,
@@ -781,7 +800,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 22,
@@ -824,7 +844,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 23,
@@ -867,7 +888,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 24,
@@ -910,7 +932,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 25,
@@ -953,7 +976,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 26,
@@ -996,7 +1020,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 27,
@@ -1039,7 +1064,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 28,
@@ -1082,7 +1108,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 29,
@@ -1125,7 +1152,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 30,
@@ -1168,7 +1196,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 31,
@@ -1211,7 +1240,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 32,
@@ -1254,7 +1284,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 33,
@@ -1297,7 +1328,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 34,
@@ -1340,7 +1372,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 35,
@@ -1383,7 +1416,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 36,
@@ -1426,7 +1460,8 @@
       "start_offset_mins": -5,
       "end_offset_mins": 20,
       "label_ar": "أسبوعي • يوم الجمعة عند زوال الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 37,
@@ -1469,7 +1504,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 38,
@@ -1512,7 +1548,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 39,
@@ -1567,7 +1604,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 40,
@@ -1611,7 +1649,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم السبت (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 41,
@@ -1655,7 +1694,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 42,
@@ -1699,7 +1739,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 43,
@@ -1743,7 +1784,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 44,
@@ -1787,7 +1829,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الاثنين (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 45,
@@ -1831,7 +1874,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الاثنين (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 46,
@@ -1875,7 +1919,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الثلاثاء (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 47,
@@ -1919,7 +1964,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الأربعاء (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 48,
@@ -1963,7 +2009,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الخميس (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 49,
@@ -2007,7 +2054,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 50,
@@ -2038,7 +2086,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 51,
@@ -2081,7 +2130,8 @@
       "start_offset_mins": 30,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 52,
@@ -2108,7 +2158,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 53,
@@ -2151,7 +2202,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 54,
@@ -2178,7 +2230,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 55,
@@ -2205,7 +2258,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 56,
@@ -2232,7 +2286,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 57,
@@ -2259,7 +2314,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 58,
@@ -2286,7 +2344,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 59,
@@ -2313,7 +2372,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 60,
@@ -2340,7 +2400,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 61,
@@ -2367,7 +2428,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 62,
@@ -2394,7 +2458,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 63,
@@ -2421,7 +2488,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 64,
@@ -2448,7 +2518,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 65,
@@ -2475,7 +2548,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 66,
@@ -2502,7 +2579,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 67,
@@ -2529,7 +2609,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 68,
@@ -2556,7 +2637,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 69,
@@ -2583,7 +2667,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 70,
@@ -2610,7 +2697,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 71,
@@ -2637,7 +2725,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 72,
@@ -2664,7 +2755,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 73,
@@ -2691,7 +2786,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 74,
@@ -2718,7 +2817,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 75,
@@ -2745,7 +2847,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 76,
@@ -2772,7 +2877,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 77,
@@ -2799,7 +2907,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 78,
@@ -2826,7 +2937,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 79,
@@ -2853,7 +2967,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 80,
@@ -2880,7 +2997,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 81,
@@ -2907,7 +3027,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 82,
@@ -2934,7 +3057,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 83,
@@ -2961,7 +3087,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 84,
@@ -2988,7 +3117,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 85,
@@ -3015,7 +3147,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 86,
@@ -3042,7 +3177,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 87,
@@ -3069,7 +3207,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة",
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 88,
@@ -3096,7 +3238,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 89,
@@ -3123,7 +3268,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 90,
@@ -3150,7 +3298,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 91,
@@ -3177,7 +3328,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 92,
@@ -3204,7 +3358,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 93,
@@ -3231,7 +3388,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 94,
@@ -3258,7 +3418,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 95,
@@ -3293,7 +3456,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 96,
@@ -3328,7 +3492,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 97,
@@ -3363,7 +3528,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 98,
@@ -3398,7 +3564,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 99,
@@ -3433,7 +3600,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 100,
@@ -3468,7 +3636,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 101,
@@ -3503,7 +3672,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 102,
@@ -3538,7 +3708,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 103,
@@ -3574,7 +3745,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 104,
@@ -3609,7 +3781,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 105,
@@ -3644,7 +3817,8 @@
       "hijri_month": 7,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 106,
@@ -3688,7 +3862,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • أول ليلة جمعة من شهر رجب (ليلة الرغائب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 107,
@@ -3730,7 +3905,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 108,
@@ -3768,7 +3944,8 @@
       "hijri_month": 7,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 109,
@@ -3810,7 +3987,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١٣ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 110,
@@ -3848,7 +4026,8 @@
       "hijri_month": 7,
       "hijri_day": 13,
       "label_ar": "سنوي • ١٣ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 111,
@@ -3890,7 +4069,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١٥ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 112,
@@ -3928,7 +4108,8 @@
       "hijri_month": 7,
       "hijri_day": 15,
       "label_ar": "سنوي • ١٥ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 113,
@@ -3966,7 +4147,8 @@
       "hijri_month": 7,
       "hijri_day": 15,
       "label_ar": "سنوي • ١٥ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 114,
@@ -4004,7 +4186,8 @@
       "hijri_month": 7,
       "hijri_day": 25,
       "label_ar": "سنوي • ٢٥ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 115,
@@ -4046,7 +4229,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٧ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 116,
@@ -4084,7 +4268,8 @@
       "hijri_month": 7,
       "hijri_day": 27,
       "label_ar": "سنوي • ٢٧ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 117,
@@ -4119,7 +4304,8 @@
       "hijri_month": 7,
       "hijri_last_day": true,
       "label_ar": "سنوي • آخر يوم وليلة من شهر رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 118,
@@ -4154,7 +4340,8 @@
       "hijri_month": 8,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 119,
@@ -4189,7 +4376,8 @@
       "hijri_month": 8,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 120,
@@ -4224,7 +4412,8 @@
       "hijri_month": 8,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 121,
@@ -4259,7 +4448,8 @@
       "hijri_month": 8,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 122,
@@ -4301,7 +4491,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١ شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 123,
@@ -4339,7 +4530,8 @@
       "hijri_month": 8,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 124,
@@ -4377,7 +4569,8 @@
       "hijri_month": 8,
       "hijri_day": 3,
       "label_ar": "سنوي • ٣ شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 125,
@@ -4419,7 +4612,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١٣ شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 126,
@@ -4461,7 +4655,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١٥ شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 127,
@@ -4499,7 +4694,8 @@
       "hijri_month": 8,
       "hijri_day": 15,
       "label_ar": "سنوي • ١٥ شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 128,
@@ -4553,7 +4749,8 @@
       "end_anchor": "next_fajr",
       "start_offset_mins": 0,
       "end_offset_mins": 0
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 129,
@@ -4596,7 +4793,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 130,
@@ -4631,7 +4829,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 131,
@@ -4666,7 +4865,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 132,
@@ -4701,7 +4901,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 133,
@@ -4736,7 +4937,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 134,
@@ -4771,7 +4973,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 135,
@@ -4806,7 +5009,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 136,
@@ -4841,7 +5045,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 137,
@@ -4876,7 +5081,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 138,
@@ -4911,7 +5117,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 139,
@@ -4946,7 +5153,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 140,
@@ -4985,7 +5193,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 141,
@@ -5024,7 +5233,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 142,
@@ -5068,7 +5278,8 @@
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
     },
-    "primary_source_note": "مروي عن أبي حمزة الثمالي عن الإمام زين العابدين (عليه السلام) في «مصباح المتهجد» للشيخ الطوسي."
+    "primary_source_note": "مروي عن أبي حمزة الثمالي عن الإمام زين العابدين (عليه السلام) في «مصباح المتهجد» للشيخ الطوسي.",
+    "when_tags": []
   },
   {
     "id": 143,
@@ -5116,7 +5327,8 @@
       "end_offset_mins": 0,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
     },
-    "primary_source_note": "مروي عن أبي حمزة الثمالي عن الإمام زين العابدين (عليه السلام) في «مصباح المتهجد» للشيخ الطوسي."
+    "primary_source_note": "مروي عن أبي حمزة الثمالي عن الإمام زين العابدين (عليه السلام) في «مصباح المتهجد» للشيخ الطوسي.",
+    "when_tags": []
   },
   {
     "id": 144,
@@ -5155,7 +5367,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 145,
@@ -5194,7 +5407,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 146,
@@ -5229,7 +5443,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 147,
@@ -5264,7 +5479,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 148,
@@ -5299,7 +5515,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 149,
@@ -5341,7 +5558,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 150,
@@ -5379,7 +5597,8 @@
       "hijri_month": 9,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 151,
@@ -5417,7 +5636,8 @@
       "hijri_month": 9,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 152,
@@ -5459,7 +5679,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 153,
@@ -5497,7 +5718,8 @@
       "hijri_month": 9,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 154,
@@ -5535,7 +5757,8 @@
       "hijri_month": 9,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 155,
@@ -5573,7 +5796,8 @@
       "hijri_month": 9,
       "hijri_day": 6,
       "label_ar": "سنوي • ٦ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 156,
@@ -5613,7 +5837,8 @@
         "end": 15
       },
       "label_ar": "سنوي • من ١٣ إلى ١٥ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 157,
@@ -5655,7 +5880,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١٥ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 158,
@@ -5697,7 +5923,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١٧ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 159,
@@ -5741,7 +5968,8 @@
         23
       ],
       "label_ar": "سنوي • أيام ١٩، ٢١، ٢٣ من شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 160,
@@ -5783,7 +6011,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١٩ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 161,
@@ -5825,7 +6054,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 162,
@@ -5867,7 +6097,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 163,
@@ -5909,7 +6140,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٢ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 164,
@@ -5951,7 +6183,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٣ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 165,
@@ -5993,7 +6226,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٤ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 166,
@@ -6035,7 +6269,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٥ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 167,
@@ -6077,7 +6312,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٦ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 168,
@@ -6119,7 +6355,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٧ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 169,
@@ -6161,7 +6398,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٨ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 170,
@@ -6203,7 +6441,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٩ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 171,
@@ -6245,7 +6484,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٣٠ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 172,
@@ -6287,7 +6527,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢١ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 173,
@@ -6329,7 +6570,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٢٣ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 174,
@@ -6368,7 +6610,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • آخر يوم وليلة من شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 175,
@@ -6406,7 +6649,8 @@
       "hijri_month": 9,
       "hijri_day": 30,
       "label_ar": "سنوي • ٣٠ رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 176,
@@ -6441,7 +6685,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 177,
@@ -6476,7 +6721,8 @@
       "hijri_month": 9,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 178,
@@ -6518,7 +6764,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١ شوال"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 179,
@@ -6565,7 +6812,8 @@
       ],
       "label_ar": "سنوي • كل يوم الأحد من شهر ذو القعدة"
     },
-    "primary_source_note": "منقول عن السيد ابن طاووس في «إقبال الأعمال» مع الإشارة إلى بعض تصانيف الأصحاب."
+    "primary_source_note": "منقول عن السيد ابن طاووس في «إقبال الأعمال» مع الإشارة إلى بعض تصانيف الأصحاب.",
+    "when_tags": []
   },
   {
     "id": 180,
@@ -6603,7 +6851,8 @@
       "hijri_month": 11,
       "hijri_day": 25,
       "label_ar": "سنوي • ٢٥ ذو القعدة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 181,
@@ -6643,7 +6892,8 @@
         "end": 10
       },
       "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 182,
@@ -6683,7 +6933,8 @@
         "end": 9
       },
       "label_ar": "سنوي • من ١ إلى ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 183,
@@ -6723,7 +6974,8 @@
         "end": 10
       },
       "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 184,
@@ -6763,7 +7015,8 @@
         "end": 10
       },
       "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 185,
@@ -6801,7 +7054,8 @@
       "hijri_month": 12,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 186,
@@ -6843,7 +7097,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 187,
@@ -6881,7 +7136,8 @@
       "hijri_month": 12,
       "hijri_day": 9,
       "label_ar": "سنوي • ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 188,
@@ -6919,7 +7175,8 @@
       "hijri_month": 12,
       "hijri_day": 9,
       "label_ar": "سنوي • ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 189,
@@ -6957,7 +7214,8 @@
       "hijri_month": 12,
       "hijri_day": 9,
       "label_ar": "سنوي • ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 190,
@@ -6995,7 +7253,8 @@
       "hijri_month": 12,
       "hijri_day": 9,
       "label_ar": "سنوي • ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 191,
@@ -7033,7 +7292,8 @@
       "hijri_month": 12,
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 192,
@@ -7071,7 +7331,8 @@
       "hijri_month": 12,
       "hijri_day": 18,
       "label_ar": "سنوي • ١٨ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 193,
@@ -7109,7 +7370,8 @@
       "hijri_month": 12,
       "hijri_day": 24,
       "label_ar": "سنوي • ٢٤ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 194,
@@ -7144,7 +7406,8 @@
       "hijri_month": 1,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر محرم"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 195,
@@ -7182,7 +7445,8 @@
       "hijri_month": 1,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ محرم"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 196,
@@ -7220,7 +7484,8 @@
       "hijri_month": 1,
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ محرم"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 197,
@@ -7250,7 +7515,8 @@
       "hijri_month": 2,
       "all_month": true,
       "label_ar": "سنوي • طوال أيام وليالي شهر صفر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 198,
@@ -7288,7 +7554,8 @@
       "hijri_month": 2,
       "hijri_day": 20,
       "label_ar": "سنوي • ٢٠ صفر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 199,
@@ -7326,7 +7593,8 @@
       "hijri_month": 2,
       "hijri_day": 28,
       "label_ar": "سنوي • ٢٨ صفر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 200,
@@ -7368,7 +7636,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ١ ربيع الأول"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 201,
@@ -7406,7 +7675,8 @@
       "hijri_month": 3,
       "hijri_day": 17,
       "label_ar": "سنوي • ١٧ ربيع الأول"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 204,
@@ -7444,7 +7714,8 @@
       "hijri_month": 6,
       "hijri_day": 3,
       "label_ar": "سنوي • ٣ جمادى الآخرة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 205,
@@ -7482,7 +7753,8 @@
       "hijri_month": 6,
       "hijri_day": 20,
       "label_ar": "سنوي • ٢٠ جمادى الآخرة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 207,
@@ -7518,7 +7790,8 @@
       "recurrence": "monthly",
       "hijri_day": 1,
       "label_ar": "شهري • اليوم الأول من كل شهر هجري"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 208,
@@ -7558,7 +7831,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "شهري • الليلة الأولى من كل شهر هجري"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 209,
@@ -7598,7 +7872,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "شهري • نهار اليوم الأول من كل شهر هجري"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 210,
@@ -7634,7 +7909,8 @@
       "solar_month": 3,
       "solar_day": 21,
       "label_ar": "سنوي • ٢١ آذار (التقويم الشمسي)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 211,
@@ -7668,7 +7944,8 @@
       "recurrence": "annual",
       "solar_month": 4,
       "label_ar": "سنوي • شهر نيسان (التقويم الشمسي)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 212,
@@ -7695,7 +7972,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند السفر والركوب"
-    }
+    },
+    "when_tags": [
+      "عند السفر والركوب"
+    ]
   },
   {
     "id": 213,
@@ -7732,7 +8012,10 @@
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
     },
-    "primary_source_note": "ورد في «من لا يحضره الفقيه» للشيخ الصدوق برواية الأصبغ بن نباتة عن أمير المؤمنين (عليه السلام)."
+    "primary_source_note": "ورد في «من لا يحضره الفقيه» للشيخ الصدوق برواية الأصبغ بن نباتة عن أمير المؤمنين (عليه السلام).",
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 214,
@@ -7760,7 +8043,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 215,
@@ -7788,7 +8074,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 216,
@@ -7810,7 +8099,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 217,
@@ -7838,7 +8128,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 218,
@@ -7866,7 +8159,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 219,
@@ -7894,7 +8190,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 220,
@@ -7922,7 +8221,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 221,
@@ -7949,7 +8251,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 222,
@@ -7977,7 +8280,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 223,
@@ -8005,7 +8311,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 224,
@@ -8033,7 +8342,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 225,
@@ -8061,7 +8373,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور",
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 226,
@@ -8088,7 +8404,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 227,
@@ -8116,7 +8435,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 228,
@@ -8144,7 +8466,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 229,
@@ -8172,7 +8497,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 230,
@@ -8200,7 +8528,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 231,
@@ -8228,7 +8559,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 232,
@@ -8256,7 +8590,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 233,
@@ -8284,7 +8619,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 234,
@@ -8312,7 +8650,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 235,
@@ -8351,7 +8692,8 @@
       "hijri_month": 12,
       "hijri_day": 18,
       "label_ar": "سنوي • ١٨ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 236,
@@ -8390,7 +8732,8 @@
       "hijri_month": 3,
       "hijri_day": 17,
       "label_ar": "سنوي • ١٧ ربيع الأول"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 237,
@@ -8417,7 +8760,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 238,
@@ -8451,7 +8797,10 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ليلة ويوم المبعث النبوي (٢٧ رجب)"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 239,
@@ -8478,7 +8827,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 240,
@@ -8505,7 +8857,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 241,
@@ -8532,7 +8887,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 242,
@@ -8559,7 +8917,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 243,
@@ -8587,7 +8948,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 244,
@@ -8615,7 +8979,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 245,
@@ -8642,7 +9009,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 246,
@@ -8669,7 +9039,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 247,
@@ -8696,7 +9069,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 248,
@@ -8723,7 +9099,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 249,
@@ -8751,7 +9130,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 250,
@@ -8779,7 +9161,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 251,
@@ -8806,7 +9191,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 252,
@@ -8833,7 +9221,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 253,
@@ -8861,7 +9252,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 254,
@@ -8889,7 +9283,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 255,
@@ -8916,7 +9313,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 256,
@@ -8944,7 +9344,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 257,
@@ -8983,7 +9386,8 @@
       "hijri_month": 7,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 258,
@@ -9022,7 +9426,8 @@
       "hijri_month": 7,
       "hijri_day": 15,
       "label_ar": "سنوي • ١٥ رجب"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 259,
@@ -9061,7 +9466,8 @@
       "hijri_month": 8,
       "hijri_day": 15,
       "label_ar": "سنوي • ١٥ شعبان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 260,
@@ -9106,7 +9512,8 @@
         23
       ],
       "label_ar": "سنوي • أيام ١٩، ٢١، ٢٣ من شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 261,
@@ -9160,7 +9567,8 @@
         }
       ],
       "label_ar": "سنوي • ١ شوال و١٠ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 262,
@@ -9199,7 +9607,8 @@
       "hijri_month": 12,
       "hijri_day": 9,
       "label_ar": "سنوي • ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 263,
@@ -9238,7 +9647,8 @@
       "hijri_month": 1,
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ محرم"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 264,
@@ -9277,7 +9687,8 @@
       "hijri_month": 1,
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ محرم"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 265,
@@ -9317,7 +9728,8 @@
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ محرم"
     },
-    "primary_source_note": "يشير العنوان إلى رواية صفوان بن مهران الجمال في فضيلة زيارة عاشوراء؛ والتخريج الحديثي التفصيلي قيد المراجعة."
+    "primary_source_note": "يشير العنوان إلى رواية صفوان بن مهران الجمال في فضيلة زيارة عاشوراء؛ والتخريج الحديثي التفصيلي قيد المراجعة.",
+    "when_tags": []
   },
   {
     "id": 266,
@@ -9356,7 +9768,8 @@
       "hijri_month": 1,
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ محرم"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 267,
@@ -9395,7 +9808,8 @@
       "hijri_month": 1,
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ محرم"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 268,
@@ -9434,7 +9848,8 @@
       "hijri_month": 2,
       "hijri_day": 20,
       "label_ar": "سنوي • ٢٠ صفر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 269,
@@ -9461,7 +9876,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 270,
@@ -9489,7 +9907,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 271,
@@ -9517,7 +9938,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 272,
@@ -9545,7 +9969,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 273,
@@ -9572,7 +9999,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 274,
@@ -9600,7 +10030,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 275,
@@ -9628,7 +10061,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 276,
@@ -9655,7 +10091,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 277,
@@ -9683,7 +10122,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 278,
@@ -9711,7 +10153,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 279,
@@ -9739,7 +10184,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 280,
@@ -9766,7 +10214,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 281,
@@ -9793,7 +10244,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 282,
@@ -9820,7 +10274,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 283,
@@ -9847,7 +10304,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 284,
@@ -9875,7 +10335,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 285,
@@ -9903,7 +10366,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 286,
@@ -9931,7 +10397,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 287,
@@ -9959,7 +10428,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 288,
@@ -9987,7 +10459,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 289,
@@ -10014,7 +10489,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 290,
@@ -10041,7 +10519,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 291,
@@ -10069,7 +10548,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 292,
@@ -10097,7 +10579,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 293,
@@ -10125,7 +10610,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 294,
@@ -10153,7 +10641,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 295,
@@ -10181,7 +10672,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 296,
@@ -10208,7 +10702,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 297,
@@ -10235,7 +10732,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 299,
@@ -10263,7 +10763,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 300,
@@ -10291,7 +10792,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 301,
@@ -10319,7 +10823,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 302,
@@ -10347,7 +10854,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 303,
@@ -10374,7 +10884,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 304,
@@ -10417,7 +10930,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • صباح يوم الجمعة بعد طلوع الشمس حتى الظهر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 305,
@@ -10453,7 +10967,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 306,
@@ -10484,7 +10999,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس (ما بين الطلوعين)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 307,
@@ -10511,7 +11027,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 308,
@@ -10539,7 +11058,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 309,
@@ -10567,7 +11089,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 310,
@@ -10594,7 +11117,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 311,
@@ -10622,7 +11148,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 312,
@@ -10650,7 +11179,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 313,
@@ -10678,7 +11210,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 314,
@@ -10705,7 +11240,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 315,
@@ -10732,7 +11268,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 316,
@@ -10759,7 +11296,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 317,
@@ -10786,7 +11324,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 318,
@@ -10813,7 +11352,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 319,
@@ -10840,7 +11380,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 320,
@@ -10867,7 +11408,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 321,
@@ -10894,7 +11436,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 322,
@@ -10921,7 +11464,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 323,
@@ -10948,7 +11492,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 324,
@@ -10975,7 +11520,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 325,
@@ -11002,7 +11548,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 326,
@@ -11029,7 +11576,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 327,
@@ -11057,7 +11605,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 328,
@@ -11085,7 +11636,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 329,
@@ -11113,7 +11667,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 330,
@@ -11141,7 +11698,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 331,
@@ -11163,7 +11723,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 332,
@@ -11190,7 +11751,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات",
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 333,
@@ -11218,7 +11783,11 @@
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
     },
-    "primary_source_note": "يستهل المتن بصيغة «روي أنه أوحى الله تعالى إلى عيسى عليه السلام» دون تعيين الكتاب الأولي؛ والتخريج التفصيلي قيد المراجعة."
+    "primary_source_note": "يستهل المتن بصيغة «روي أنه أوحى الله تعالى إلى عيسى عليه السلام» دون تعيين الكتاب الأولي؛ والتخريج التفصيلي قيد المراجعة.",
+    "when_tags": [
+      "عند الاحتضار والموت والأموات",
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 334,
@@ -11245,7 +11814,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 335,
@@ -11272,7 +11844,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 336,
@@ -11299,7 +11874,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 337,
@@ -11326,7 +11904,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 338,
@@ -11353,7 +11934,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 339,
@@ -11380,7 +11964,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 340,
@@ -11407,7 +11994,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 341,
@@ -11434,7 +12024,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 342,
@@ -11461,7 +12054,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 343,
@@ -11488,7 +12084,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 344,
@@ -11515,7 +12114,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 345,
@@ -11542,7 +12144,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 346,
@@ -11569,7 +12174,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 347,
@@ -11596,7 +12204,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 348,
@@ -11623,7 +12234,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 349,
@@ -11650,7 +12264,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 350,
@@ -11677,7 +12294,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 351,
@@ -11704,7 +12324,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 352,
@@ -11731,7 +12354,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 353,
@@ -11758,7 +12384,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 354,
@@ -11785,7 +12414,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 355,
@@ -11812,7 +12444,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 356,
@@ -11839,7 +12474,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 357,
@@ -11866,7 +12504,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 358,
@@ -11893,7 +12534,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 359,
@@ -11920,7 +12565,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 360,
@@ -11947,7 +12595,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 361,
@@ -11974,7 +12625,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 362,
@@ -12001,7 +12656,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 363,
@@ -12028,7 +12686,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 364,
@@ -12059,7 +12721,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • في وقت صلاة الوتر وصلاة الليل (من منتصف الليل حتى الفجر)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 365,
@@ -12090,7 +12753,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 366,
@@ -12117,7 +12781,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
-    }
+    },
+    "when_tags": [
+      "للإيمان والعلم ومكارم الأخلاق"
+    ]
   },
   {
     "id": 367,
@@ -12144,7 +12811,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 368,
@@ -12171,7 +12839,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل",
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 369,
@@ -12198,7 +12870,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
-    }
+    },
+    "when_tags": [
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 370,
@@ -12225,7 +12900,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 371,
@@ -12252,7 +12930,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 372,
@@ -12288,7 +12969,8 @@
       "hijri_month": 9,
       "hijri_last_day": true,
       "label_ar": "سنوي • آخر يوم وليلة من شهر رمضان"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 373,
@@ -12326,7 +13008,8 @@
       "hijri_month": 10,
       "hijri_day": 1,
       "label_ar": "سنوي • ١ شوال"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 374,
@@ -12354,7 +13037,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 375,
@@ -12382,7 +13068,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 376,
@@ -12410,7 +13099,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 377,
@@ -12437,7 +13129,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 378,
@@ -12464,7 +13159,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 379,
@@ -12492,7 +13190,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 380,
@@ -12520,7 +13221,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 381,
@@ -12548,7 +13252,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 382,
@@ -12576,7 +13283,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 383,
@@ -12604,7 +13314,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 384,
@@ -12632,7 +13345,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 385,
@@ -12670,7 +13386,8 @@
       "hijri_month": 12,
       "hijri_day": 9,
       "label_ar": "سنوي • ٩ ذو الحجة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 386,
@@ -12697,7 +13414,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
-    }
+    },
+    "when_tags": [
+      "للإيمان والعلم ومكارم الأخلاق"
+    ]
   },
   {
     "id": 387,
@@ -12730,7 +13450,10 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 388,
@@ -12763,7 +13486,10 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 389,
@@ -12796,7 +13522,10 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 390,
@@ -12823,7 +13552,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 391,
@@ -12854,7 +13584,10 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 392,
@@ -12885,7 +13618,10 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 393,
@@ -12916,7 +13652,10 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 394,
@@ -12952,7 +13691,10 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • ليلة الجمعة ويومها"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 395,
@@ -12983,7 +13725,10 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 396,
@@ -13014,7 +13759,10 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 397,
@@ -13053,7 +13801,10 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 398,
@@ -13092,7 +13843,10 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 399,
@@ -13131,7 +13885,10 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 400,
@@ -13170,7 +13927,10 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 401,
@@ -13197,7 +13957,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 402,
@@ -13224,7 +13987,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 403,
@@ -13255,7 +14019,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 404,
@@ -13286,7 +14051,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 405,
@@ -13317,7 +14083,8 @@
       "start_offset_mins": -10,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 406,
@@ -13348,7 +14115,8 @@
       "start_offset_mins": -10,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 407,
@@ -13379,7 +14147,8 @@
       "start_offset_mins": -10,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 408,
@@ -13418,7 +14187,8 @@
       "start_offset_mins": -5,
       "end_offset_mins": 0,
       "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 409,
@@ -13457,7 +14227,8 @@
       "start_offset_mins": -5,
       "end_offset_mins": 0,
       "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 410,
@@ -13496,7 +14267,8 @@
       "start_offset_mins": -5,
       "end_offset_mins": 0,
       "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 411,
@@ -13535,7 +14307,8 @@
       "start_offset_mins": -5,
       "end_offset_mins": 0,
       "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 412,
@@ -13574,7 +14347,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 413,
@@ -13613,7 +14387,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 414,
@@ -13652,7 +14427,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 415,
@@ -13691,7 +14467,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 416,
@@ -13730,7 +14507,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 417,
@@ -13769,7 +14547,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 418,
@@ -13808,7 +14587,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 419,
@@ -13847,7 +14627,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 420,
@@ -13886,7 +14667,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 421,
@@ -13925,7 +14707,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 422,
@@ -13964,7 +14747,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 423,
@@ -14003,7 +14787,10 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 424,
@@ -14042,7 +14829,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 425,
@@ -14077,7 +14865,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 426,
@@ -14112,7 +14901,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 427,
@@ -14147,7 +14937,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 428,
@@ -14182,7 +14973,10 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 429,
@@ -14217,7 +15011,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 430,
@@ -14252,7 +15047,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 431,
@@ -14271,7 +15067,7 @@
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.",
       "closing": "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج."
     },
-    "when_tag": "",
+    "when_tag": "لطلب الرزق وقضاء الدَّين",
     "verification_status": "pending_review",
     "citations": [],
     "entry_kind": "practice",
@@ -14287,7 +15083,10 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 432,
@@ -14322,7 +15121,11 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم",
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 433,
@@ -14357,7 +15160,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 434,
@@ -14392,7 +15196,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 435,
@@ -14427,7 +15232,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 436,
@@ -14462,7 +15268,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 437,
@@ -14497,7 +15304,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 438,
@@ -14532,7 +15340,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 439,
@@ -14567,7 +15376,8 @@
       "start_offset_mins": 12,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند الزوال وبعد صلاة الظهر حتى وقت العصر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 440,
@@ -14602,7 +15412,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة العصر حتى غروب الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 441,
@@ -14633,7 +15444,8 @@
       "start_offset_mins": -12,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند غروب الشمس ودخول المساء"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 442,
@@ -14668,7 +15480,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة المغرب حتى وقت العشاء"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 443,
@@ -14703,7 +15516,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • بعد صلاة العشاء حتى منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 444,
@@ -14734,7 +15548,8 @@
       "start_offset_mins": -25,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند النوم قبل منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 445,
@@ -14765,7 +15580,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 446,
@@ -14796,7 +15612,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 447,
@@ -14827,7 +15644,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 448,
@@ -14858,7 +15676,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 449,
@@ -14890,7 +15709,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الأولى من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 450,
@@ -14922,7 +15742,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الثانية من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 451,
@@ -14954,7 +15775,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الثالثة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 452,
@@ -14986,7 +15808,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الرابعة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 453,
@@ -15018,7 +15841,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الخامسة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 454,
@@ -15050,7 +15874,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة السادسة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 455,
@@ -15082,7 +15907,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة السابعة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 456,
@@ -15114,7 +15940,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الثامنة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 457,
@@ -15146,7 +15973,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة التاسعة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 458,
@@ -15178,7 +16006,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة العاشرة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 459,
@@ -15210,7 +16039,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الحادية عشرة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 460,
@@ -15242,7 +16072,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • الساعة الثانية عشرة من ساعات النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 461,
@@ -15273,7 +16104,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • في ثلاث ساعات من الليل وثلاث ساعات من النهار"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 462,
@@ -15304,7 +16136,8 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 463,
@@ -15335,7 +16168,8 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 464,
@@ -15366,7 +16200,11 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 465,
@@ -15397,7 +16235,8 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 466,
@@ -15428,7 +16267,8 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 467,
@@ -15459,7 +16299,12 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين",
+      "للإيمان والعلم ومكارم الأخلاق",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 468,
@@ -15490,7 +16335,8 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 469,
@@ -15517,7 +16363,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 470,
@@ -15544,7 +16391,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 471,
@@ -15571,7 +16419,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 472,
@@ -15598,7 +16449,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 473,
@@ -15625,7 +16479,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
-    }
+    },
+    "when_tags": [
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 474,
@@ -15652,7 +16509,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 475,
@@ -15679,7 +16539,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 476,
@@ -15706,7 +16569,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 477,
@@ -15733,7 +16599,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار"
+    ]
   },
   {
     "id": 478,
@@ -15760,7 +16629,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار"
+    ]
   },
   {
     "id": 479,
@@ -15787,7 +16659,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار"
+    ]
   },
   {
     "id": 480,
@@ -15842,7 +16717,11 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار",
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 481,
@@ -15869,7 +16748,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين",
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 482,
@@ -15896,7 +16779,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 483,
@@ -15923,7 +16809,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 484,
@@ -15950,7 +16839,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 485,
@@ -15977,7 +16870,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 486,
@@ -16004,7 +16900,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 487,
@@ -16031,7 +16930,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 488,
@@ -16058,7 +16960,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 489,
@@ -16085,7 +16990,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 490,
@@ -16112,7 +17020,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 491,
@@ -16139,7 +17050,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 492,
@@ -16166,7 +17080,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 493,
@@ -16193,7 +17110,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 494,
@@ -16220,7 +17140,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 495,
@@ -16247,7 +17170,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 496,
@@ -16274,7 +17200,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 497,
@@ -16301,7 +17230,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 498,
@@ -16328,7 +17260,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
-    }
+    },
+    "when_tags": [
+      "عند زيارة المشاهد والقبور"
+    ]
   },
   {
     "id": 499,
@@ -16371,7 +17306,8 @@
       "start_offset_mins": 30,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 500,
@@ -16398,7 +17334,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 501,
@@ -16425,7 +17365,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
-    }
+    },
+    "when_tags": [
+      "للإيمان والعلم ومكارم الأخلاق"
+    ]
   },
   {
     "id": 502,
@@ -16452,7 +17395,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 503,
@@ -16479,7 +17425,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
-    }
+    },
+    "when_tags": [
+      "عند الاحتضار والموت والأموات"
+    ]
   },
   {
     "id": 504,
@@ -16506,7 +17455,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 505,
@@ -16561,7 +17513,8 @@
       "start_offset_mins": 15,
       "end_offset_mins": 0,
       "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 506,
@@ -16588,7 +17541,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 507,
@@ -16615,7 +17571,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 508,
@@ -16642,7 +17601,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 509,
@@ -16669,7 +17631,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 510,
@@ -16696,7 +17661,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 511,
@@ -16723,7 +17691,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 512,
@@ -16750,7 +17721,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 513,
@@ -16777,7 +17751,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 514,
@@ -16804,7 +17781,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 515,
@@ -16831,7 +17811,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 516,
@@ -16858,7 +17841,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 517,
@@ -16885,7 +17871,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 518,
@@ -16912,7 +17901,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 519,
@@ -16939,7 +17931,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 520,
@@ -16966,7 +17961,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 521,
@@ -16993,7 +17991,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 522,
@@ -17020,7 +18021,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 523,
@@ -17047,7 +18051,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 524,
@@ -17074,7 +18081,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
-    }
+    },
+    "when_tags": [
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 525,
@@ -17101,7 +18111,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 526,
@@ -17128,7 +18141,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 527,
@@ -17155,7 +18171,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 528,
@@ -17182,7 +18201,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 529,
@@ -17209,7 +18231,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 530,
@@ -17236,7 +18261,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 531,
@@ -17263,7 +18291,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 532,
@@ -17290,7 +18321,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 533,
@@ -17317,7 +18351,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 534,
@@ -17344,7 +18381,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 535,
@@ -17371,7 +18411,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 536,
@@ -17398,7 +18441,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 537,
@@ -17425,7 +18471,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 538,
@@ -17452,7 +18501,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 539,
@@ -17479,7 +18531,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 540,
@@ -17506,7 +18561,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 541,
@@ -17533,7 +18591,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 542,
@@ -17560,7 +18621,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 543,
@@ -17591,7 +18655,10 @@
       "start_offset_mins": 20,
       "end_offset_mins": 0,
       "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 544,
@@ -17618,7 +18685,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 545,
@@ -17645,7 +18715,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 546,
@@ -17672,7 +18745,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 547,
@@ -17699,7 +18775,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 548,
@@ -17726,7 +18805,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 549,
@@ -17757,7 +18839,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 550,
@@ -17788,7 +18871,8 @@
       "start_offset_mins": -12,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند غروب الشمس ودخول المساء"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 551,
@@ -17819,7 +18903,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 552,
@@ -17850,7 +18935,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 553,
@@ -17881,7 +18967,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 554,
@@ -17912,7 +18999,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 555,
@@ -17943,7 +19031,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 556,
@@ -17974,7 +19063,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 557,
@@ -18005,7 +19095,8 @@
       "start_offset_mins": 14,
       "end_offset_mins": 0,
       "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 558,
@@ -18036,7 +19127,8 @@
       "start_offset_mins": -25,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند النوم قبل منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 559,
@@ -18067,7 +19159,8 @@
       "start_offset_mins": -25,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند النوم قبل منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 560,
@@ -18098,7 +19191,8 @@
       "start_offset_mins": -25,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند النوم قبل منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 561,
@@ -18129,7 +19223,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 562,
@@ -18160,7 +19255,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 563,
@@ -18187,7 +19283,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 564,
@@ -18214,7 +19313,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 565,
@@ -18241,7 +19343,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 566,
@@ -18268,7 +19373,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 567,
@@ -18295,7 +19403,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 568,
@@ -18322,7 +19433,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 569,
@@ -18349,7 +19463,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 570,
@@ -18376,7 +19493,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 571,
@@ -18415,7 +19535,8 @@
       "start_offset_mins": -5,
       "end_offset_mins": 0,
       "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 572,
@@ -18454,7 +19575,8 @@
       "start_offset_mins": -5,
       "end_offset_mins": 0,
       "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 573,
@@ -18489,7 +19611,8 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند الزوال وبعد صلاة الظهر حتى وقت العصر"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 574,
@@ -18528,7 +19651,8 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 575,
@@ -18567,7 +19691,11 @@
       "start_offset_mins": 10,
       "end_offset_mins": 0,
       "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء",
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 576,
@@ -18594,7 +19722,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 577,
@@ -18621,7 +19752,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 578,
@@ -18652,7 +19786,10 @@
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 579,
@@ -18679,7 +19816,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 580,
@@ -18706,7 +19846,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 581,
@@ -18733,7 +19876,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 582,
@@ -18760,7 +19906,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 583,
@@ -18787,7 +19936,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 584,
@@ -18814,7 +19966,12 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "عند المرض والحمى والألم",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 585,
@@ -18841,7 +19998,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 586,
@@ -18868,7 +20028,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 587,
@@ -18895,7 +20058,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 588,
@@ -18922,7 +20088,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 589,
@@ -18949,7 +20118,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 590,
@@ -18976,7 +20148,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 591,
@@ -19003,7 +20178,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 592,
@@ -19030,7 +20208,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 593,
@@ -19057,7 +20238,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 594,
@@ -19084,7 +20268,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 595,
@@ -19111,7 +20298,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 596,
@@ -19138,7 +20328,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 597,
@@ -19165,7 +20358,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 598,
@@ -19192,7 +20388,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 599,
@@ -19219,7 +20418,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 600,
@@ -19246,7 +20448,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 601,
@@ -19273,7 +20478,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 602,
@@ -19300,7 +20508,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 603,
@@ -19327,7 +20538,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 604,
@@ -19354,7 +20568,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 605,
@@ -19381,7 +20598,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 606,
@@ -19408,7 +20629,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 607,
@@ -19435,7 +20659,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
-    }
+    },
+    "when_tags": [
+      "للإيمان والعلم ومكارم الأخلاق",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 608,
@@ -19462,7 +20690,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 609,
@@ -19489,7 +20720,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 610,
@@ -19516,7 +20750,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 611,
@@ -19543,7 +20780,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 612,
@@ -19570,7 +20810,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 613,
@@ -19597,7 +20840,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 614,
@@ -19624,7 +20870,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 615,
@@ -19651,7 +20900,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 616,
@@ -19678,7 +20930,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 617,
@@ -19705,7 +20960,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 618,
@@ -19732,7 +20990,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 619,
@@ -19759,7 +21020,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 620,
@@ -19786,7 +21050,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 621,
@@ -19813,7 +21080,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 622,
@@ -19840,7 +21110,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 623,
@@ -19867,7 +21140,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 624,
@@ -19894,7 +21170,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 625,
@@ -19921,7 +21200,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 626,
@@ -19948,7 +21230,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 627,
@@ -19975,7 +21260,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 628,
@@ -20002,7 +21290,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 629,
@@ -20029,7 +21320,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 630,
@@ -20056,7 +21350,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 631,
@@ -20083,7 +21380,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 632,
@@ -20110,7 +21410,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 633,
@@ -20137,7 +21440,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 634,
@@ -20164,7 +21470,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 635,
@@ -20191,7 +21500,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 636,
@@ -20218,7 +21530,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 637,
@@ -20245,7 +21560,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 638,
@@ -20272,7 +21590,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 639,
@@ -20299,7 +21618,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 640,
@@ -20326,7 +21648,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 641,
@@ -20353,7 +21676,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 642,
@@ -20380,7 +21704,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الخروج من المنزل"
-    }
+    },
+    "when_tags": [
+      "عند الخروج من المنزل"
+    ]
   },
   {
     "id": 643,
@@ -20407,7 +21734,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 644,
@@ -20434,7 +21765,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 645,
@@ -20461,7 +21795,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند السفر والركوب"
-    }
+    },
+    "when_tags": [
+      "عند السفر والركوب",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 646,
@@ -20488,7 +21826,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 647,
@@ -20515,7 +21857,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 648,
@@ -20542,7 +21888,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 649,
@@ -20569,7 +21918,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 650,
@@ -20596,7 +21949,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 651,
@@ -20623,7 +21980,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند التوبة والمناجاة"
-    }
+    },
+    "when_tags": [
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 652,
@@ -20659,7 +22019,11 @@
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
     },
-    "primary_source_note": "مروي في «البلد الأمين» للشيخ الكفعمي مع الإشارة في الحاشية إلى نسخة «المنهج»."
+    "primary_source_note": "مروي في «البلد الأمين» للشيخ الكفعمي مع الإشارة في الحاشية إلى نسخة «المنهج».",
+    "when_tags": [
+      "عند طلب الحاجة والتوسل",
+      "عند التوبة والمناجاة"
+    ]
   },
   {
     "id": 653,
@@ -20686,7 +22050,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 654,
@@ -20713,7 +22080,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 655,
@@ -20740,7 +22110,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 656,
@@ -20767,7 +22140,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 657,
@@ -20794,7 +22170,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 658,
@@ -20821,7 +22200,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 659,
@@ -20848,7 +22230,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
-    }
+    },
+    "when_tags": [
+      "للإيمان والعلم ومكارم الأخلاق"
+    ]
   },
   {
     "id": 660,
@@ -20875,7 +22260,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 661,
@@ -20902,7 +22290,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 662,
@@ -20929,7 +22320,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 663,
@@ -20956,7 +22350,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 664,
@@ -20983,7 +22380,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 665,
@@ -21010,7 +22410,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 666,
@@ -21037,7 +22440,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 667,
@@ -21064,7 +22470,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 668,
@@ -21091,7 +22500,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 669,
@@ -21118,7 +22530,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 670,
@@ -21145,7 +22560,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 671,
@@ -21172,7 +22590,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 672,
@@ -21199,7 +22620,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 673,
@@ -21226,7 +22650,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 674,
@@ -21253,7 +22680,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
-    }
+    },
+    "when_tags": [
+      "عند طلب الحاجة والتوسل"
+    ]
   },
   {
     "id": 675,
@@ -21284,7 +22714,8 @@
       "start_offset_mins": -25,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند النوم قبل منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 676,
@@ -21311,7 +22742,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
-    }
+    },
+    "when_tags": [
+      "للإيمان والعلم ومكارم الأخلاق"
+    ]
   },
   {
     "id": 677,
@@ -21338,7 +22772,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
-    }
+    },
+    "when_tags": [
+      "لطلب الرزق وقضاء الدَّين"
+    ]
   },
   {
     "id": 678,
@@ -21365,7 +22802,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند المرض والحمى والألم"
-    }
+    },
+    "when_tags": [
+      "عند المرض والحمى والألم"
+    ]
   },
   {
     "id": 679,
@@ -21392,7 +22832,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 680,
@@ -21419,7 +22860,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 681,
@@ -21446,7 +22890,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
-    }
+    },
+    "when_tags": [
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 682,
@@ -21473,7 +22920,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
-    }
+    },
+    "when_tags": [
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 683,
@@ -21500,7 +22950,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
-    }
+    },
+    "when_tags": [
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 684,
@@ -21527,7 +22980,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
-    }
+    },
+    "when_tags": [
+      "عند الزواج والولادة والأسرة"
+    ]
   },
   {
     "id": 685,
@@ -21554,7 +23010,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار",
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 686,
@@ -21581,7 +23041,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار",
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 687,
@@ -21608,7 +23072,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار"
+    ]
   },
   {
     "id": 688,
@@ -21635,7 +23102,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
-    }
+    },
+    "when_tags": [
+      "عند الاستخارة واتخاذ القرار"
+    ]
   },
   {
     "id": 689,
@@ -21662,7 +23132,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 690,
@@ -21689,7 +23162,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 691,
@@ -21716,7 +23190,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 692,
@@ -21743,7 +23218,11 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف",
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 693,
@@ -21770,7 +23249,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 694,
@@ -21797,7 +23279,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 695,
@@ -21824,7 +23309,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • عند الضيق والهم والخوف"
-    }
+    },
+    "when_tags": [
+      "عند الضيق والهم والخوف"
+    ]
   },
   {
     "id": 696,
@@ -21855,7 +23343,8 @@
       "start_offset_mins": -25,
       "end_offset_mins": 0,
       "label_ar": "يومي • عند النوم قبل منتصف الليل"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 697,
@@ -21882,7 +23371,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
-    }
+    },
+    "when_tags": [
+      "تلاوة السور والآيات المباركة"
+    ]
   },
   {
     "id": 698,
@@ -21909,7 +23401,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
-    }
+    },
+    "when_tags": [
+      "للتحصين والحرز ودفع البلاء"
+    ]
   },
   {
     "id": 699,
@@ -21936,7 +23431,8 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   },
   {
     "id": 700,
@@ -21963,7 +23459,10 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
-    }
+    },
+    "when_tags": [
+      "للإيمان والعلم ومكارم الأخلاق"
+    ]
   },
   {
     "id": 701,
@@ -21990,6 +23489,7 @@
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
-    }
+    },
+    "when_tags": []
   }
 ]

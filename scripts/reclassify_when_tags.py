@@ -36,17 +36,49 @@ TAG_CHARACTER = "للإيمان والعلم ومكارم الأخلاق"
 
 UNDATED_TEMPORAL = "بدون تاريخ أو وقت محدد"
 
-# Scheduled (dated) entries whose title/chapter explicitly targets a life occasion
-DATED_OCCASION_OVERRIDES: dict[int, str] = {
-    423: TAG_REPENTANCE,  # دعاء لمغفرة الذنوب
-    428: TAG_ILLNESS,     # تعقيبات للعافية وتأخير الأجل
-    432: TAG_ILLNESS,     # دعاء لدفع الاضطراب والهم والمرض
-    464: TAG_REPENTANCE,  # دعاء لمغفرة الذنوب ودفع البليات
-    467: TAG_SUSTENANCE,  # الاستغفار لزيادة العلم والمال
-    480: TAG_ISTIKHARA,   # كيفية الاستخارة بالقرآن في ساعات أيام الأسبوع
-    543: TAG_PROTECTION,  # تعويذ لإبطال السحر
-    575: TAG_PROTECTION,  # دعاء عند كل فريضة لحفظ النفس والأهل والمال
-    578: TAG_SUSTENANCE,  # دعاء في سجدة صلاة الليل (الفصل الخامس: أدعية للرزق)
+# Scheduled (dated) entries whose title/chapter explicitly targets 1-3 life occasions
+DATED_OCCASION_OVERRIDES: dict[int, list[str]] = {
+    423: [TAG_REPENTANCE],                           # دعاء لمغفرة الذنوب
+    428: [TAG_ILLNESS],                              # تعقيبات للعافية وتأخير الأجل
+    431: [TAG_SUSTENANCE],                           # دعاء لأداء الدَّين
+    432: [TAG_ILLNESS, TAG_DISTRESS],                # دعاء لدفع الاضطراب والهم والمرض
+    464: [TAG_REPENTANCE, TAG_PROTECTION],           # دعاء لمغفرة الذنوب ودفع البليات
+    467: [TAG_SUSTENANCE, TAG_CHARACTER, TAG_REPENTANCE],  # الاستغفار لزيادة العلم والمال
+    480: [TAG_ISTIKHARA, TAG_QURAN],                 # كيفية الاستخارة بالقرآن في ساعات أيام الأسبوع
+    543: [TAG_PROTECTION],                           # تعويذ لإبطال السحر
+    575: [TAG_PROTECTION, TAG_FAMILY],               # دعاء عند كل فريضة لحفظ النفس والأهل والمال
+    578: [TAG_SUSTENANCE],                           # دعاء في سجدة صلاة الليل (الفصل الخامس: أدعية للرزق)
+}
+
+# Verified multi-occasion undated entries (2-3 tags; primary tag first)
+MULTI_TAG_UNDATED_OVERRIDES: dict[int, list[str]] = {
+    65:  [TAG_DISTRESS, TAG_NEEDS],                  # دعاء فرج
+    72:  [TAG_DISTRESS, TAG_PROTECTION],             # دعاء للخوف من الضرر
+    73:  [TAG_DISTRESS, TAG_NEEDS],                  # دعاء عَظُمَ الْبَلاَءُ
+    87:  [TAG_REPENTANCE, TAG_NEEDS],                # العاشرة: مناجاة المتوسلين
+    225: [TAG_SHRINE, TAG_DEATH],                    # زيارة قبور شهداء أُحد
+    332: [TAG_DEATH, TAG_SHRINE],                    # التأكيد على إهداء الثواب للأموات (زيارة قبور المؤمنين)
+    333: [TAG_DEATH, TAG_SHRINE],                    # أخذ العبرة من الأموات (زيارة قبور المؤمنين)
+    358: [TAG_ILLNESS, TAG_PROTECTION],              # تعويذة لكل داء
+    361: [TAG_DISTRESS, TAG_PROTECTION],             # دعاء المهموم والمبتلى
+    363: [TAG_DISTRESS, TAG_NEEDS],                  # دعاء فرج
+    368: [TAG_LEAVING_HOME, TAG_NEEDS],              # من الأدعية السرّية القدسية عند الخروج من المنزل لقضاء حاجة
+    481: [TAG_SUSTENANCE, TAG_DISTRESS],             # صلاة لقضاء الدَّين وكفاية ظلم السلطان
+    484: [TAG_DISTRESS, TAG_NEEDS],                  # صلاة لرفع العسرة والشدة
+    500: [TAG_DISTRESS, TAG_PROTECTION],             # صلاة عند الخوف من الظالم
+    584: [TAG_DISTRESS, TAG_ILLNESS, TAG_PROTECTION],  # دعاء للهم والغم والألم والبلاء
+    605: [TAG_DISTRESS, TAG_PROTECTION],             # دعاء عند الوقوع في شدة أو بلية
+    607: [TAG_CHARACTER, TAG_REPENTANCE],            # دعاء للحفظ من الذنوب
+    643: [TAG_ISTIKHARA, TAG_REPENTANCE],            # مناجاة الاستخارة
+    645: [TAG_TRAVEL, TAG_REPENTANCE],               # مناجاة السفر
+    646: [TAG_SUSTENANCE, TAG_REPENTANCE],           # مناجاة طلب الرزق
+    647: [TAG_PROTECTION, TAG_REPENTANCE],           # مناجاة الاستعاذة
+    649: [TAG_NEEDS, TAG_REPENTANCE],                # مناجاة طلب الحج
+    650: [TAG_DISTRESS, TAG_REPENTANCE],             # مناجاة كشف الظلم
+    652: [TAG_NEEDS, TAG_REPENTANCE],                # مناجاة طلب الحوائج
+    685: [TAG_ISTIKHARA, TAG_QURAN],                 # التفاؤل بالقرآن الكريم
+    686: [TAG_ISTIKHARA, TAG_QURAN],                 # الاستخارة بالقرآن الكريم
+    692: [TAG_DISTRESS, TAG_PROTECTION],             # دعاء للفرج من الآفات
 }
 
 # Explicit canonical overrides for undated entries (mixed chapters, general works, edge cases)
@@ -275,53 +307,63 @@ TAG_ABOUT_DESCRIPTIONS: dict[str, str] = {
 }
 
 
-def classify_when_tag(item: dict[str, Any]) -> str:
+def classify_when_tags(item: dict[str, Any]) -> list[str]:
     item_id = int(item["id"])
     if item.get("entry_kind") == "structural_note":
-        return ""
+        return []
 
     temporal = (item.get("temporal") or "").strip()
     if temporal != UNDATED_TEMPORAL:
-        return DATED_OCCASION_OVERRIDES.get(item_id, "")
+        return list(DATED_OCCASION_OVERRIDES.get(item_id, []))
+
+    if item_id in MULTI_TAG_UNDATED_OVERRIDES:
+        return list(MULTI_TAG_UNDATED_OVERRIDES[item_id])
 
     if item_id in UNDATED_ID_OVERRIDES:
-        return UNDATED_ID_OVERRIDES[item_id]
+        tag = UNDATED_ID_OVERRIDES[item_id]
+        return [tag] if tag else []
 
     main = (item.get("main") or "").strip()
     if main in CHAPTER_TAG_MAP:
-        return CHAPTER_TAG_MAP[main]
+        tag = CHAPTER_TAG_MAP[main]
+        return [tag] if tag else []
 
     book = (item.get("book") or "").strip()
     if book in ("الباب الثالث: الزيارات", "الخاتمة ١: زيارة الأنبياء والمؤمنين"):
-        return TAG_SHRINE
+        return [TAG_SHRINE]
 
     if main == "ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات":
         if item.get("type") == "فضائل وثواب وخواص":
-            return TAG_QURAN
-        return ""
+            return [TAG_QURAN]
+        return []
 
-    return ""
+    return []
 
 
-def is_auto_boilerplate_about(about: str, new_tag: str, illness_patterns: list[str]) -> bool:
+def classify_when_tag(item: dict[str, Any]) -> str:
+    tags = classify_when_tags(item)
+    return tags[0] if tags else ""
+
+
+def is_auto_boilerplate_about(about: str, new_tags: list[str], illness_patterns: list[str]) -> bool:
     if not about:
         return False
     # Always rewrite if illness boilerplate appears on a non-illness entry
-    if new_tag != TAG_ILLNESS and any(pat in about for pat in illness_patterns):
+    if TAG_ILLNESS not in new_tags and any(pat in about for pat in illness_patterns):
         return True
-    # Also rewrite auto-generated situational boilerplate that doesn't match the new tag
+    # Also rewrite auto-generated situational boilerplate that doesn't match the new tags
     if any(about.startswith(pref) for pref in BOILERPLATE_PREFIXES):
         if "يُقرأ عند " in about or "يُقرأ بنية " in about:
             return True
-        if "تلاوة السور والآيات المباركة" in about and new_tag != TAG_QURAN:
+        if "تلاوة السور والآيات المباركة" in about and TAG_QURAN not in new_tags:
             return True
-        if "طلب الرزق الحلال وقضاء الدين" in about and new_tag != TAG_SUSTENANCE:
+        if "طلب الرزق الحلال وقضاء الدين" in about and TAG_SUSTENANCE not in new_tags:
             return True
-        if "التحصين والحفظ من الشرور والبلاء" in about and new_tag != TAG_PROTECTION:
+        if "التحصين والحفظ من الشرور والبلاء" in about and TAG_PROTECTION not in new_tags:
             return True
-        if "تفريج الكروب وقضاء الحوائج" in about and new_tag not in (TAG_DISTRESS, TAG_NEEDS):
+        if "تفريج الكروب وقضاء الحوائج" in about and not (TAG_DISTRESS in new_tags or TAG_NEEDS in new_tags):
             return True
-        if "الاستغفار وطلب المغفرة والتوبة" in about and new_tag != TAG_REPENTANCE:
+        if "الاستغفار وطلب المغفرة والتوبة" in about and TAG_REPENTANCE not in new_tags:
             return True
     return False
 
@@ -399,6 +441,7 @@ def main() -> int:
 
     taxonomy = json.loads(args.taxonomy.read_text(encoding="utf-8"))
     allowed_tags = {t["tag"] for t in taxonomy["tags"]}
+    max_tags = int(taxonomy.get("max_tags_per_entry", 3))
     illness_patterns = taxonomy["illness_boilerplate_patterns"]
 
     items = json.loads(args.data.read_text(encoding="utf-8"))
@@ -406,41 +449,55 @@ def main() -> int:
     about_changes = 0
 
     for item in items:
-        new_tag = classify_when_tag(item)
-        if new_tag and new_tag not in allowed_tags:
-            raise ValueError(f"id={item['id']} produced disallowed tag {new_tag!r}")
+        new_tags = classify_when_tags(item)
+        if len(new_tags) > max_tags:
+            raise ValueError(f"id={item['id']} produced {len(new_tags)} tags (max {max_tags})")
+        if len(set(new_tags)) != len(new_tags):
+            raise ValueError(f"id={item['id']} produced duplicate tags: {new_tags!r}")
+        for tag in new_tags:
+            if tag not in allowed_tags:
+                raise ValueError(f"id={item['id']} produced disallowed tag {tag!r}")
 
-        old_tag = item.get("when_tag")
-        if old_tag != new_tag:
+        new_primary = new_tags[0] if new_tags else ""
+        if item.get("when_tags") != new_tags or item.get("when_tag") != new_primary:
             tag_changes += 1
-            item["when_tag"] = new_tag
+            item["when_tags"] = new_tags
+            item["when_tag"] = new_primary
 
         old_about = (item.get("about") or "").strip()
-        if is_auto_boilerplate_about(old_about, new_tag, illness_patterns):
-            new_about = build_clean_about(item, new_tag)
+        if is_auto_boilerplate_about(old_about, new_tags, illness_patterns):
+            new_about = build_clean_about(item, new_primary)
             if new_about != old_about:
                 about_changes += 1
                 item["about"] = new_about
 
     if args.check:
         if tag_changes or about_changes:
-            print(f"NOT CLEAN: {tag_changes} when_tag changes and {about_changes} about changes needed.")
+            print(f"NOT CLEAN: {tag_changes} when_tags changes and {about_changes} about changes needed.")
             return 1
-        print("OK: Dataset when_tag and about fields are already normalized.")
+        print("OK: Dataset when_tags, when_tag, and about fields are already normalized.")
         return 0
 
     args.data.write_text(json.dumps(items, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    counts = Counter(it.get("when_tag", "") for it in items)
-    undated_counts = Counter(
-        it.get("when_tag", "") for it in items if it.get("temporal") == UNDATED_TEMPORAL
+    counts: Counter[str] = Counter()
+    multi_count = 0
+    empty_count = 0
+    for it in items:
+        tags = it.get("when_tags") or []
+        if not tags:
+            empty_count += 1
+        else:
+            if len(tags) > 1:
+                multi_count += 1
+            for t in tags:
+                counts[t] += 1
+    print(
+        f"Updated {args.data.relative_to(ROOT)}: {tag_changes} when_tags changes, "
+        f"{about_changes} about changes (multi_tag={multi_count}, empty={empty_count})"
     )
-    print(f"Updated {args.data.relative_to(ROOT)}: {tag_changes} when_tag changes, {about_changes} about changes")
-    print("\nAll-entries when_tag distribution:")
+    print("\nAll-entries when_tags distribution:")
     for tag, cnt in counts.most_common():
-        print(f"  {cnt:4d}  {tag!r}")
-    print("\nOther-deeds (undated) when_tag distribution:")
-    for tag, cnt in undated_counts.most_common():
         print(f"  {cnt:4d}  {tag!r}")
     return 0
 
