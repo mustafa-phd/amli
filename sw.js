@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v27';
+const CACHE_NAME = 'mafatih-m3-v28';
 const CORE_ASSETS = [
   './',
   './index.html',
