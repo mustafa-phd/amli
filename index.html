@@ -4529,6 +4529,7 @@ function buildWorshipStations(now = new Date()) {
   const timingCtx = { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, hourStepMs };
 
   const mafatihTimed = [];
+  const mafatihUntimed = [];
   for (let i = 0; i < state.data.length; i++) {
     const it = state.data[i];
     if (!isPublishablePractice(it)) continue;
@@ -4549,6 +4550,27 @@ function buildWorshipStations(now = new Date()) {
     }
     if (!include) continue;
 
+    const scheduleMode = it.schedule_mode;
+    if (scheduleMode === "excluded") continue;
+
+    if (scheduleMode !== "timed") {
+      mafatihUntimed.push({
+        id: "m-" + it.id,
+        name: it.title,
+        kind: it.type,
+        category: "deed",
+        fixed: false,
+        scheduleMode: "anytime",
+        scheduleAnchor: null,
+        heroEligible: false,
+        untimed: true,
+        time: null,
+        endTime: null,
+        rawItem: it
+      });
+      continue;
+    }
+
     const { start, end } = resolveExecutionWindow(ew, timingCtx, matchedAsEve);
     mafatihTimed.push({
       id: "m-" + it.id,
@@ -4556,13 +4578,17 @@ function buildWorshipStations(now = new Date()) {
       kind: it.type,
       category: "deed",
       fixed: true,
+      scheduleMode: "timed",
+      scheduleAnchor: it.schedule_anchor || null,
+      heroEligible: it.hero_eligible !== false,
+      untimed: false,
       time: start,
       endTime: end,
       rawItem: it
     });
   }
 
-  const stations = [...base, ...mafatihTimed];
+  const stations = [...base, ...mafatihTimed, ...mafatihUntimed];
   worshipCache.key = cacheKey;
   worshipCache.stations = stations;
   return stations;
@@ -4646,6 +4672,7 @@ function updateHeroClock(now, stations) {
   const nowMs = now.getTime();
   for (let i = 0; i < stations.length; i++) {
     const s = stations[i];
+    if (s.untimed || s.scheduleMode === "anytime" || s.scheduleMode === "excluded" || s.heroEligible === false || !s.time) continue;
     const t = s.time.getTime();
     if (s.category === "deed") {
       if (!firstDeed) firstDeed = s;
@@ -4689,9 +4716,17 @@ function updateHeroClock(now, stations) {
   }
 
   const bigCdText = fmtCountdown(big.diff);
-  if (refs.bigCd.textContent !== bigCdText) refs.bigCd.textContent = bigCdText;
+  if (refs.bigCd.firstChild && refs.bigCd.firstChild.nodeType === 3) {
+    if (refs.bigCd.firstChild.nodeValue !== bigCdText) refs.bigCd.firstChild.nodeValue = bigCdText;
+  } else if (refs.bigCd.textContent !== bigCdText) {
+    refs.bigCd.textContent = bigCdText;
+  }
   const smallCdText = fmtCountdown(small.diff);
-  if (refs.smallCd.textContent !== smallCdText) refs.smallCd.textContent = smallCdText;
+  if (refs.smallCd.firstChild && refs.smallCd.firstChild.nodeType === 3) {
+    if (refs.smallCd.firstChild.nodeValue !== smallCdText) refs.smallCd.firstChild.nodeValue = smallCdText;
+  } else if (refs.smallCd.textContent !== smallCdText) {
+    refs.smallCd.textContent = smallCdText;
+  }
 }
 
 function getStationTotalSteps(st) {
@@ -4728,25 +4763,31 @@ function renderDailySummary(stations, now = new Date()) {
 }
 
 function partitionStations(now, stations) {
-  const activeNow = [], upcoming = [], endedFixed = [];
+  const activeNow = [], upcoming = [], endedFixed = [], anytime = [];
   stations.forEach(st => {
-    if (now >= st.time && now <= st.endTime) activeNow.push(st);
-    else if (now < st.time) upcoming.push(st);
-    else endedFixed.push(st);
+    if (st.untimed || st.scheduleMode === "anytime" || !st.time) {
+      anytime.push(st);
+    } else if (now >= st.time && now <= st.endTime) {
+      activeNow.push(st);
+    } else if (now < st.time) {
+      upcoming.push(st);
+    } else {
+      endedFixed.push(st);
+    }
   });
   activeNow.sort((a, b) => a.time - b.time);
   upcoming.sort((a, b) => a.time - b.time);
   endedFixed.sort((a, b) => a.time - b.time);
-  return { activeNow, upcoming, endedFixed };
+  return { activeNow, upcoming, endedFixed, anytime };
 }
 
 function renderWorshipSections(now, stations) {
-  const { activeNow, upcoming, endedFixed } = partitionStations(now, stations);
+  const { activeNow, upcoming, endedFixed, anytime } = partitionStations(now, stations);
   const dateKey = getHijriDateKey(state.hijri);
   const localDateKey = getLocalDateKey(now);
   const container = $("#worshipSections");
-  const groupSig = list => list.map(st => `${st.id}@${fmtTime(st.time)}`).join(",");
-  const nextSignature = `${localDateKey}|${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}`;
+  const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}`).join(",");
+  const nextSignature = `${localDateKey}|${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|${groupSig(anytime)}`;
 
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
     return;
@@ -4770,6 +4811,7 @@ function renderWorshipSections(now, stations) {
 
     const grid = document.createElement("div");
     grid.className = "two-col-grid";
+    grid.dataset.sectionMode = mode;
     items.forEach(st => {
       const totalSteps = getStationTotalSteps(st);
       const prog = getDailyStationProgress(localDateKey, st.id);
@@ -4785,13 +4827,16 @@ function renderWorshipSections(now, stations) {
       card.dataset.totalSteps = String(totalSteps);
       card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (prog.done ? " is-done" : "");
       const statusPill = mode === "ended" ? '<span class="state-pill">منتهٍ</span>' : "";
+      const timeBadgeHtml = (mode !== "anytime" && st.time)
+        ? `<span class="w-time-badge">${ic("schedule", "s16")}${fmtTime(st.time)}</span>`
+        : "";
       card.innerHTML = `
         <div class="w-card-top">
           <div style="min-width:0">
             <div class="w-name">${st.name}</div>
             <div class="w-kind">${st.kind}</div>
           </div>
-          <span class="w-time-badge">${ic("schedule", "s16")}${fmtTime(st.time)}</span>
+          ${timeBadgeHtml}
         </div>
         <div class="card-prog-foot">${statusPill}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}</div>
       `;
@@ -4826,6 +4871,7 @@ function renderWorshipSections(now, stations) {
   appendGroup("النشطة الآن", "play_circle", activeNow, "active");
   appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
   appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
+  appendGroup("أعمال يومية وأسبوعية (في أي وقت)", "auto_awesome", anytime, "anytime");
 
   worshipRenderState.sectionsSignature = nextSignature;
 
