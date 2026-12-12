@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate when_tag taxonomy compliance and about-field illness boilerplate hygiene."""
+"""Validate removal of heuristic when_tag fields, canonical chapter shelves, and about-field hygiene."""
 
 from __future__ import annotations
 
@@ -14,15 +14,94 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
 DEFAULT_INDEX = ROOT / "data" / "mafatih_index.json"
-DEFAULT_TAXONOMY = ROOT / "data" / "when_tag_taxonomy.json"
 
-PERSIAN_CHARS_RE = re.compile(r"[پچژگکی]")
-LATIN_CHARS_RE = re.compile(r"[A-Za-z]")
+PERSIAN_CHAR_RE = re.compile(r"[پچژگکی]|نماز")
+ILLNESS_CHAPTER = "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها"
+ILLNESS_SHELF = "أدعية الآلام والأسقام"
+
+ILLNESS_BOILERPLATE_PATTERNS = (
+    "عند المرض والحمى والألم",
+    "يُقرأ عند المرض",
+    "للشفاء من المرض والألم",
+    "طلب الشفاء من المرض والحمى",
+)
+
+CANONICAL_SHELF_ORDER = (
+    "الزيارات",
+    "أدعية الآلام والأسقام",
+    "الأحراز والعوذات",
+    "أدعية الحوائج والفرج",
+    "الصلوات المستحبة",
+    "المناجاة",
+    "خواص السور والآيات",
+    "الصلوات على المعصومين",
+    "آداب وأدعية الموت",
+    "الأدعية المأثورة",
+)
 
 
-def validate_when_tags(
+def derive_canonical_shelf(item: dict[str, Any]) -> str:
+    """Mirror getCanonicalShelf(it) in index.html using only canonical book, main, and type."""
+    book = str(item.get("book") or "").strip()
+    main = str(item.get("main") or "").strip()
+    typ = str(item.get("type") or "").strip()
+
+    if main == ILLNESS_CHAPTER:
+        return ILLNESS_SHELF
+    if main == "في بعض آداب وأدعية الموت":
+        return "آداب وأدعية الموت"
+    if typ == "مناجاة" or "المناجاة" in main or "مناجاة" in main:
+        return "المناجاة"
+    if (
+        typ == "صلوات على المعصومين"
+        or main == "المقام الثالث: الصلوات على الحجج الطاهرة عليهم السلام"
+    ):
+        return "الصلوات على المعصومين"
+    if (
+        book == "الباب الثالث: الزيارات"
+        or book == "الخاتمة ١: زيارة الأنبياء والمؤمنين"
+        or typ == "زيارات وإذن دخول ووداع"
+    ):
+        return "الزيارات"
+    if (
+        main == "الصلوات المستحبة التي لم تُذكر في مفاتيح الجنان"
+        or typ == "صلوات ركعتية"
+    ):
+        return "الصلوات المستحبة"
+    if (
+        typ == "أحراز وعوذات"
+        or main in (
+            "بعض الأحراز والأدعية الموجزة",
+            "الفصل التاسع: في بعض الأحراز والعوذات",
+            "بعض الأدعية الموجزة والعوذات المختصرة",
+        )
+    ):
+        return "الأحراز والعوذات"
+    if (
+        main in (
+            "ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات",
+            "فضائل بعض السور",
+            "سور العنكبوت والروم والدخان وحديث الكساء",
+            "آيات الاسم الأعظم",
+        )
+        or typ in ("سور وآيات ومرويات ومقدمات", "فضائل وثواب وخواص")
+    ):
+        return "خواص السور والآيات"
+    if main in (
+        "الفصل العاشر: أدعية لحوائج الدنيا والآخرة",
+        "الفصل السابع: أدعية للهم والغم والخوف وغيرها",
+        "الفصل الثالث: أدعية عند الخروج من المنزل",
+        "الفصل الخامس: أدعية للرزق",
+        "الفصل الثامن: أدعية للعلل والأمراض",
+        "الفصل السادس: الدعاء لقضاء الدين",
+        "أدعية الوسائل إلى المسائل",
+    ):
+        return "أدعية الحوائج والفرج"
+    return "الأدعية المأثورة"
+
+
+def validate_canonical_facets(
     items: list[dict[str, Any]],
-    taxonomy: dict[str, Any],
     index_items: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     errors: list[dict[str, Any]] = []
@@ -30,205 +109,101 @@ def validate_when_tags(
     def add_error(category: str, item_id: Any, message: str) -> None:
         errors.append({"category": category, "id": item_id, "message": message})
 
-    # 1. Validate taxonomy schema itself
-    raw_tags = taxonomy.get("tags")
-    if not isinstance(raw_tags, list) or not (12 <= len(raw_tags) <= 15):
-        add_error(
-            "invalid_taxonomy_size",
-            None,
-            f"Taxonomy must define 12 to 15 tags, got {len(raw_tags) if isinstance(raw_tags, list) else raw_tags!r}",
-        )
-        return errors, {"total": len(items) if isinstance(items, list) else 0}
-
-    allowed_tags: set[str] = set()
-    for entry in raw_tags:
-        tag = entry.get("tag") if isinstance(entry, dict) else None
-        if not isinstance(tag, str) or not tag.strip():
-            add_error("invalid_taxonomy_tag", None, f"Taxonomy tag must be non-empty string, got {tag!r}")
-            continue
-        if PERSIAN_CHARS_RE.search(tag) or LATIN_CHARS_RE.search(tag):
-            add_error("non_arabic_taxonomy_tag", None, f"Taxonomy tag contains non-Arabic characters: {tag!r}")
-        if tag in allowed_tags:
-            add_error("duplicate_taxonomy_tag", None, f"Duplicate taxonomy tag: {tag!r}")
-        allowed_tags.add(tag)
-
-    illness_tag = taxonomy.get("illness_tag", "عند المرض والحمى والألم")
-    if illness_tag not in allowed_tags:
-        add_error("missing_illness_tag", None, f"illness_tag {illness_tag!r} must be present in taxonomy")
-
-    illness_patterns = taxonomy.get("illness_boilerplate_patterns", [])
-    allow_empty = bool(taxonomy.get("allow_empty", True))
-    max_tags = int(taxonomy.get("max_tags_per_entry", 3))
-    if max_tags < 1 or max_tags > 3:
-        add_error("invalid_max_tags", None, f"max_tags_per_entry must be between 1 and 3, got {max_tags}")
-
-    if not isinstance(items, list) or len(items) == 0:
-        add_error("dataset_invalid", None, "Dataset must be a non-empty JSON array")
-        return errors, {"total": 0}
-
-    tag_counts: Counter[str] = Counter()
-    undated_tag_counts: Counter[str] = Counter()
-    tagged_entries = 0
-    empty_entries = 0
-    multi_tag_entries = 0
+    undated_shelves: Counter[str] = Counter()
+    undated_count = 0
+    illness_shelf_count = 0
 
     for it in items:
         item_id = it.get("id")
-        raw_when_tags = it.get("when_tags")
-        normalized_tags: list[str] = []
 
-        if not isinstance(raw_when_tags, list):
-            add_error(
-                "invalid_when_tags_type",
-                item_id,
-                f"when_tags must be an array of 0..{max_tags} strings, got {type(raw_when_tags).__name__}",
-            )
-        else:
-            if len(raw_when_tags) > max_tags:
-                add_error(
-                    "too_many_when_tags",
-                    item_id,
-                    f"when_tags has {len(raw_when_tags)} entries (maximum allowed is {max_tags})",
-                )
-            seen_in_item: set[str] = set()
-            for idx_pos, raw_tag in enumerate(raw_when_tags):
-                if not isinstance(raw_tag, str):
-                    add_error(
-                        "invalid_when_tag_type",
-                        item_id,
-                        f"when_tags[{idx_pos}] must be string, got {type(raw_tag).__name__}",
-                    )
-                    continue
-                if raw_tag != raw_tag.strip():
-                    add_error(
-                        "whitespace_when_tag",
-                        item_id,
-                        f"when_tags[{idx_pos}] has leading/trailing whitespace: {raw_tag!r}",
-                    )
-                tag = raw_tag.strip()
-                if not tag:
-                    add_error(
-                        "empty_when_tag_item",
-                        item_id,
-                        f"when_tags[{idx_pos}] cannot be empty string",
-                    )
-                    continue
-                if tag in seen_in_item:
-                    add_error(
-                        "duplicate_when_tag",
-                        item_id,
-                        f"Duplicate tag {tag!r} in when_tags",
-                    )
-                    continue
-                seen_in_item.add(tag)
-                if tag not in allowed_tags:
-                    add_error(
-                        "unknown_when_tag",
-                        item_id,
-                        f"when_tags[{idx_pos}] {tag!r} is not in the approved taxonomy",
-                    )
-                if PERSIAN_CHARS_RE.search(tag) or LATIN_CHARS_RE.search(tag):
-                    add_error(
-                        "persian_when_tag",
-                        item_id,
-                        f"Non-Arabic character in when_tags[{idx_pos}]: {tag!r}",
-                    )
-                normalized_tags.append(tag)
+        if "when_tag" in it:
+            add_error("forbidden_when_tag", item_id, "Deprecated heuristic field 'when_tag' must be removed")
+        if "when_tags" in it:
+            add_error("forbidden_when_tags", item_id, "Deprecated heuristic field 'when_tags' must be removed")
 
-            if not normalized_tags and not allow_empty:
-                add_error("empty_when_tag_disallowed", item_id, "when_tags cannot be empty")
+        main = str(it.get("main") or "").strip()
+        about = str(it.get("about") or "")
+        if main != ILLNESS_CHAPTER and main != "الفصل الثامن: أدعية للعلل والأمراض":
+            for pat in ILLNESS_BOILERPLATE_PATTERNS:
+                if pat in about:
+                    add_error(
+                        "illness_about_boilerplate",
+                        item_id,
+                        f"Non-illness entry (main={main!r}) contains illness boilerplate {pat!r} in about",
+                    )
 
-        # Enforce absence of legacy when_tag drift: must equal when_tags[0] || ""
-        expected_legacy = normalized_tags[0] if normalized_tags else ""
-        if "when_tag" not in it or it.get("when_tag") != expected_legacy:
-            add_error(
-                "legacy_when_tag_drift",
-                item_id,
-                f"Legacy when_tag {it.get('when_tag')!r} drifted from primary when_tags[0] {expected_legacy!r}",
-            )
-
-        if normalized_tags:
-            tagged_entries += 1
-            if len(normalized_tags) > 1:
-                multi_tag_entries += 1
-            for tag in normalized_tags:
-                tag_counts[tag] += 1
-                if it.get("temporal") == "بدون تاريخ أو وقت محدد":
-                    undated_tag_counts[tag] += 1
-        else:
-            empty_entries += 1
-
-        # Check about field for illness boilerplate on non-illness entries
-        about = it.get("about")
-        if isinstance(about, str):
-            if PERSIAN_CHARS_RE.search(about):
-                add_error("persian_about", item_id, "Persian character found in about")
-            if illness_tag not in normalized_tags:
-                for pat in illness_patterns:
-                    if pat in about:
+        is_publishable = it.get("entry_kind", "practice") == "practice"
+        is_undated = it.get("temporal") == "بدون تاريخ أو وقت محدد"
+        if is_publishable and is_undated:
+            undated_count += 1
+            shelf = derive_canonical_shelf(it)
+            if not shelf:
+                add_error("empty_canonical_shelf", item_id, "Undated entry mapped to empty shelf")
+            else:
+                if PERSIAN_CHAR_RE.search(shelf):
+                    add_error("persian_shelf_label", item_id, f"Non-Arabic character in shelf {shelf!r}")
+                undated_shelves[shelf] += 1
+                if shelf == ILLNESS_SHELF:
+                    illness_shelf_count += 1
+                    if main != ILLNESS_CHAPTER:
                         add_error(
-                            "illness_boilerplate_in_about",
+                            "illness_shelf_pollution",
                             item_id,
-                            f"Non-illness entry (when_tags={normalized_tags!r}) contains illness boilerplate {pat!r} in about",
+                            f"Non-illness chapter entry (main={main!r}) mapped to illness shelf",
                         )
-                        break
 
-        # Check execution_window.label_ar does not carry stale illness tag on non-illness entries
-        ew = it.get("execution_window")
-        if isinstance(ew, dict) and illness_tag not in normalized_tags:
-            label_ar = ew.get("label_ar") or ""
-            if illness_tag in label_ar:
-                add_error(
-                    "stale_illness_label_ar",
-                    item_id,
-                    f"Non-illness entry still has {illness_tag!r} in execution_window.label_ar",
-                )
+    if not (8 <= len(undated_shelves) <= 10):
+        add_error(
+            "shelf_count_out_of_range",
+            None,
+            f"Expected 8..10 canonical shelves for undated entries, got {len(undated_shelves)}",
+        )
 
-    # Optional split-index sync check
     if index_items is not None:
-        if len(index_items) != len(items):
-            add_error("index_sync", None, f"Index length {len(index_items)} != full length {len(items)}")
-        else:
-            for full_it, idx_it in zip(items, index_items):
-                for field in ("when_tags", "when_tag", "about"):
-                    if full_it.get(field) != idx_it.get(field):
-                        add_error(
-                            "index_sync",
-                            full_it.get("id"),
-                            f"Index field {field!r} out of sync: {idx_it.get(field)!r} != {full_it.get(field)!r}",
-                        )
+        full_by_id = {it.get("id"): it for it in items}
+        idx_by_id = {it.get("id"): it for it in index_items}
+        if set(full_by_id.keys()) != set(idx_by_id.keys()):
+            add_error("split_id_mismatch", None, "mafatih_full.json and mafatih_index.json ID sets differ")
+        for item_id, full_it in full_by_id.items():
+            idx_it = idx_by_id.get(item_id)
+            if idx_it is None:
+                continue
+            if "when_tag" in idx_it or "when_tags" in idx_it:
+                add_error("split_forbidden_when_tag", item_id, "mafatih_index.json retains when_tag/when_tags")
+            for field in ("book", "main", "type", "about"):
+                if idx_it.get(field) != full_it.get(field):
+                    add_error(
+                        "split_field_mismatch",
+                        item_id,
+                        f"mafatih_index.json field '{field}' does not match mafatih_full.json",
+                    )
 
     summary = {
         "total": len(items),
-        "taxonomy_size": len(allowed_tags),
-        "max_tags_per_entry": max_tags,
-        "tagged_count": tagged_entries,
-        "empty_count": empty_entries,
-        "multi_tag_count": multi_tag_entries,
-        "illness_count": tag_counts.get(illness_tag, 0),
-        "undated_illness_count": undated_tag_counts.get(illness_tag, 0),
-        "tag_counts": dict(tag_counts.most_common()),
-        "undated_tag_counts": dict(undated_tag_counts.most_common()),
+        "undated_publishable": undated_count,
+        "shelf_count": len(undated_shelves),
+        "illness_shelf_count": illness_shelf_count,
+        "shelf_distribution": dict(undated_shelves),
     }
     return errors, summary
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate when_tag taxonomy and about boilerplate hygiene.")
+    parser = argparse.ArgumentParser(
+        description="Validate removal of when_tag fields and canonical chapter shelf coverage."
+    )
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Path to mafatih_full.json")
-    parser.add_argument("--taxonomy", type=Path, default=DEFAULT_TAXONOMY, help="Path to when_tag_taxonomy.json")
-    parser.add_argument("--check-split", action="store_true", help="Verify mafatih_index.json sync")
     parser.add_argument("--index", type=Path, default=DEFAULT_INDEX, help="Path to mafatih_index.json")
-    parser.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
+    parser.add_argument("--check-split", action="store_true", help="Also verify parity with mafatih_index.json")
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON report")
     args = parser.parse_args()
 
     items = json.loads(args.data.read_text(encoding="utf-8"))
-    taxonomy = json.loads(args.taxonomy.read_text(encoding="utf-8"))
     index_items = json.loads(args.index.read_text(encoding="utf-8")) if args.check_split else None
 
-    errors, summary = validate_when_tags(items, taxonomy, index_items=index_items)
+    errors, summary = validate_canonical_facets(items, index_items=index_items)
 
-    if args.json:
+    if args.as_json:
         print(
             json.dumps(
                 {
@@ -244,18 +219,14 @@ def main() -> int:
     else:
         if not errors:
             print(
-                f"OK: when_tag taxonomy validated across {summary['total']} entries "
-                f"(taxonomy={summary['taxonomy_size']} tags | tagged={summary['tagged_count']}, "
-                f"empty={summary['empty_count']} | illness={summary['illness_count']} "
-                f"[undated={summary['undated_illness_count']}])"
+                f"OK: canonical chapter facets validated across {summary['total']} entries "
+                f"({summary['undated_publishable']} undated across {summary['shelf_count']} shelves, "
+                f"{summary['illness_shelf_count']} in illness shelf, 0 when_tag fields)."
             )
         else:
-            print(f"FAIL: {len(errors)} when_tag validation error(s) found:")
-            for err in errors[:50]:
-                prefix = f"id={err['id']}" if err["id"] is not None else "global"
-                print(f"  [{err['category']}] {prefix}: {err['message']}")
-            if len(errors) > 50:
-                print(f"  ... and {len(errors) - 50} more")
+            print(f"FAIL: {len(errors)} canonical facet validation error(s) found:")
+            for err in errors[:20]:
+                print(f"  - [{err['category']}] id={err['id']}: {err['message']}")
 
     return 0 if not errors else 1
 

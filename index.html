@@ -2681,40 +2681,87 @@ function hasArabicText(it) {
   return Boolean(it && typeof it.arabic_text === "string" && it.arabic_text.trim().length > 0);
 }
 
-const WHEN_TAG_PRIORITY = [
-  "عند المرض والحمى والألم",
-  "عند الضيق والهم والخوف",
-  "لطلب الرزق وقضاء الدَّين",
-  "عند طلب الحاجة والتوسل",
-  "للتحصين والحرز ودفع البلاء",
-  "عند التوبة والمناجاة",
-  "عند زيارة المشاهد والقبور",
-  "عند الخروج من المنزل",
-  "عند السفر والركوب",
-  "عند الاستخارة واتخاذ القرار",
-  "تلاوة السور والآيات المباركة",
-  "عند الاحتضار والموت والأموات",
-  "عند الزواج والولادة والأسرة",
-  "للإيمان والعلم ومكارم الأخلاق"
+const CANONICAL_SHELF_ORDER = [
+  "الزيارات",
+  "أدعية الآلام والأسقام",
+  "الأحراز والعوذات",
+  "أدعية الحوائج والفرج",
+  "الصلوات المستحبة",
+  "المناجاة",
+  "خواص السور والآيات",
+  "الصلوات على المعصومين",
+  "آداب وأدعية الموت",
+  "الأدعية المأثورة"
 ];
 
-function getItemWhenTags(it) {
-  if (it && Array.isArray(it.when_tags)) {
-    const out = [];
-    for (let i = 0; i < it.when_tags.length; i++) {
-      const raw = it.when_tags[i];
-      const t = typeof raw === "string" ? raw.trim() : "";
-      if (t && !out.includes(t)) out.push(t);
-    }
-    return out;
+function getCanonicalShelf(it) {
+  const book = it && typeof it.book === "string" ? it.book.trim() : "";
+  const main = it && typeof it.main === "string" ? it.main.trim() : "";
+  const type = it && typeof it.type === "string" ? it.type.trim() : "";
+
+  if (main === "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها") {
+    return "أدعية الآلام والأسقام";
   }
-  const legacy = it && typeof it.when_tag === "string" ? it.when_tag.trim() : "";
-  return legacy ? [legacy] : [];
+  if (main === "في بعض آداب وأدعية الموت") {
+    return "آداب وأدعية الموت";
+  }
+  if (type === "مناجاة" || main.includes("المناجاة") || main.includes("مناجاة")) {
+    return "المناجاة";
+  }
+  if (
+    type === "صلوات على المعصومين" ||
+    main === "المقام الثالث: الصلوات على الحجج الطاهرة عليهم السلام"
+  ) {
+    return "الصلوات على المعصومين";
+  }
+  if (
+    book === "الباب الثالث: الزيارات" ||
+    book === "الخاتمة ١: زيارة الأنبياء والمؤمنين" ||
+    type === "زيارات وإذن دخول ووداع"
+  ) {
+    return "الزيارات";
+  }
+  if (
+    main === "الصلوات المستحبة التي لم تُذكر في مفاتيح الجنان" ||
+    type === "صلوات ركعتية"
+  ) {
+    return "الصلوات المستحبة";
+  }
+  if (
+    type === "أحراز وعوذات" ||
+    main === "بعض الأحراز والأدعية الموجزة" ||
+    main === "الفصل التاسع: في بعض الأحراز والعوذات" ||
+    main === "بعض الأدعية الموجزة والعوذات المختصرة"
+  ) {
+    return "الأحراز والعوذات";
+  }
+  if (
+    main === "ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات" ||
+    main === "فضائل بعض السور" ||
+    main === "سور العنكبوت والروم والدخان وحديث الكساء" ||
+    main === "آيات الاسم الأعظم" ||
+    type === "سور وآيات ومرويات ومقدمات" ||
+    type === "فضائل وثواب وخواص"
+  ) {
+    return "خواص السور والآيات";
+  }
+  if (
+    main === "الفصل العاشر: أدعية لحوائج الدنيا والآخرة" ||
+    main === "الفصل السابع: أدعية للهم والغم والخوف وغيرها" ||
+    main === "الفصل الثالث: أدعية عند الخروج من المنزل" ||
+    main === "الفصل الخامس: أدعية للرزق" ||
+    main === "الفصل الثامن: أدعية للعلل والأمراض" ||
+    main === "الفصل السادس: الدعاء لقضاء الدين" ||
+    main === "أدعية الوسائل إلى المسائل"
+  ) {
+    return "أدعية الحوائج والفرج";
+  }
+  return "الأدعية المأثورة";
 }
 
 function isOtherDeedsItem(it) {
   if (!isPublishablePractice(it)) return false;
-  return it.temporal === "بدون تاريخ أو وقت محدد" || getItemWhenTags(it).length > 0;
+  return it.temporal === "بدون تاريخ أو وقت محدد";
 }
 
 function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
@@ -3440,7 +3487,7 @@ function precomputeSearchFields(items) {
     const it = items[i];
     it._sTitle = normArSearch(it.title);
     it._sCal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""}`);
-    it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getItemWhenTags(it).join(" ")}`);
+    it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)}`);
   }
 }
 
@@ -3824,18 +3871,15 @@ function getOtherTags() {
   state.data.forEach(it => {
     if (!isOtherDeedsItem(it)) return;
     total++;
-    const tags = getItemWhenTags(it);
-    for (let i = 0; i < tags.length; i++) {
-      const tag = tags[i];
-      counts.set(tag, (counts.get(tag) || 0) + 1);
-    }
+    const shelf = getCanonicalShelf(it);
+    counts.set(shelf, (counts.get(shelf) || 0) + 1);
   });
   return [
     { tag: "الكل", count: total },
     ...Array.from(counts.entries())
       .sort((a, b) => {
-        const pa = WHEN_TAG_PRIORITY.indexOf(a[0]);
-        const pb = WHEN_TAG_PRIORITY.indexOf(b[0]);
+        const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
+        const pb = CANONICAL_SHELF_ORDER.indexOf(b[0]);
         if (pa !== -1 && pb !== -1) return pa - pb;
         if (pa !== -1) return -1;
         if (pb !== -1) return 1;
@@ -3907,8 +3951,8 @@ function renderOtherDeeds() {
   const tokens = q ? q.split(" ") : [];
   const undated = state.data.filter(it => {
     if (!isOtherDeedsItem(it)) return false;
-    const whenTags = getItemWhenTags(it);
-    if (state.otherTag !== "الكل" && !whenTags.includes(state.otherTag)) return false;
+    const shelf = getCanonicalShelf(it);
+    if (state.otherTag !== "الكل" && shelf !== state.otherTag) return false;
     if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
     return true;
   });
@@ -3953,7 +3997,7 @@ $("#otherResetTagBtn").onclick = () => {
   announceStatus("تمت إزالة تصفية التصنيف");
 };
 
-function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = state.hijri) {
+function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state.hijri) {
   const itemId = "m-" + it.id;
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const totalSteps = getItemAccordionCount(it);
@@ -3970,8 +4014,12 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
     ? resolveItemCitations(it).verification_status
     : it.verification_status;
   const verifyPill = renderVerificationBadgeHtml(resolvedStatus);
-  const primaryTag = getItemWhenTags(it)[0] || "";
-  const metaText = showWhenTag && primaryTag ? `${primaryTag} • ${it.type}` : it.type;
+  const shelf = getCanonicalShelf(it);
+  const itemType = typeof it.type === "string" ? it.type.trim() : "";
+  const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
+  const metaText = showShelf && shelf
+    ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
+    : (itemType || shelf || "");
   el.innerHTML = `
     <div style="min-width:0;width:100%">
       <div class="lib-title">${it.title}</div>
@@ -4013,8 +4061,14 @@ function getMergedItem(it) {
 }
 
 function getItemDesc(it) {
-  const primaryTag = getItemWhenTags(it)[0] || "";
-  return (it.about && it.about.trim()) || `${it.type}${primaryTag ? " • " + primaryTag : ""}.`;
+  if (it && typeof it.about === "string" && it.about.trim()) return it.about.trim();
+  const mainText = it && typeof it.main === "string" && it.main.trim() && it.main.trim() !== "عام"
+    ? it.main.trim()
+    : "";
+  const context = mainText || getCanonicalShelf(it);
+  const itemType = it && typeof it.type === "string" ? it.type.trim() : "";
+  const parts = [itemType, context].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  return parts.length ? `${parts.join(" • ")}.` : "";
 }
 
 function escapeHtml(str) {
@@ -4901,7 +4955,13 @@ function renderTimingSummaryHtml(item) {
   if (item.subtemporal && item.subtemporal.trim() && item.subtemporal.trim() !== item.temporal) {
     scopeParts.push(item.subtemporal.trim());
   }
-  const whenTagsLabel = getItemWhenTags(item).join(" • ");
+  const shelfLabel = getCanonicalShelf(item);
+  const mainText = item && typeof item.main === "string" && item.main.trim() && item.main.trim() !== "عام"
+    ? item.main.trim()
+    : "";
+  const facetLabel = mainText && mainText !== shelfLabel
+    ? `${shelfLabel} — ${mainText}`
+    : shelfLabel;
 
   return `
     <section class="timing-box" aria-label="وقت العمل وتكراره">
@@ -4910,10 +4970,10 @@ function renderTimingSummaryHtml(item) {
         <span class="timing-pill">${escapeHtml(recLabel)}</span>
       </div>
       <p class="timing-label">${escapeHtml(mainLabel)}</p>
-      ${(scopeParts.length || whenTagsLabel) ? `
+      ${(scopeParts.length || facetLabel) ? `
         <div class="timing-meta">
           ${scopeParts.length ? `<span>${escapeHtml(scopeParts.join(" — "))}</span>` : ""}
-          ${whenTagsLabel ? `<span class="timing-when">${ic("auto_awesome", "s14")}المناسبة والحال: ${escapeHtml(whenTagsLabel)}</span>` : ""}
+          ${facetLabel ? `<span class="timing-when">${ic("menu_book", "s14")}القسم: ${escapeHtml(facetLabel)}</span>` : ""}
         </div>
       ` : ""}
     </section>

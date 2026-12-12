@@ -330,12 +330,8 @@ test("renderItemModalContent displays Arabic timing guidance, recurrence, and wh
       html.includes(it.execution_window.label_ar),
       `id=${id} modal missing execution_window.label_ar`
     );
-    if (it.when_tag && it.when_tag.trim()) {
-      assert.ok(
-        html.includes(it.when_tag.trim()),
-        `id=${id} modal hid when_tag '${it.when_tag}' despite non-empty about`
-      );
-    }
+    assert.match(html, /القسم:/, `id=${id} modal missing canonical section metadata`);
+    assert.ok(!html.includes("undefined"), `id=${id} modal contains 'undefined'`);
   }
 });
 
