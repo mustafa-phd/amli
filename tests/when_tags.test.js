@@ -40,21 +40,36 @@ function loadOtherDeedsHelpersFromIndexHtml(items) {
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
   const predStart = html.indexOf("function isPublishablePractice(");
   const predEnd = html.indexOf("function resolveAnchorTime(");
+  const searchStart = html.indexOf("function normAr(");
+  const searchEnd = html.indexOf("function renderDataPending(");
   const tagsStart = html.indexOf("function getOtherTags(");
   const tagsEnd = html.indexOf("function selectOtherTag(");
+  const renderStart = html.indexOf("function renderOtherDeeds(");
+  const renderEnd = html.indexOf("const debouncedRenderOtherDeeds =");
   const cardStart = html.indexOf("function createLibCard(");
-  const cardEnd = html.indexOf("/* Accordion & Modal Checklist Builders */");
+  const cardEnd = html.indexOf("function escapeHtml(");
 
   assert.ok(predStart !== -1 && predEnd > predStart, "Could not locate isPublishablePractice");
+  assert.ok(searchStart !== -1 && searchEnd > searchStart, "Could not locate precomputeSearchFields");
   assert.ok(tagsStart !== -1 && tagsEnd > tagsStart, "Could not locate getOtherTags");
+  assert.ok(renderStart !== -1 && renderEnd > renderStart, "Could not locate renderOtherDeeds");
   assert.ok(cardStart !== -1 && cardEnd > cardStart, "Could not locate createLibCard");
 
   function makeEl(tag) {
+    let htmlVal = "";
     return {
       tagName: tag.toUpperCase(),
       className: "",
       type: "",
-      innerHTML: "",
+      get innerHTML() {
+        return htmlVal;
+      },
+      set innerHTML(v) {
+        htmlVal = String(v);
+        this.children = [];
+      },
+      textContent: "",
+      hidden: false,
       attrs: {},
       children: [],
       setAttribute(k, v) {
@@ -67,17 +82,29 @@ function loadOtherDeedsHelpersFromIndexHtml(items) {
     };
   }
 
+  const domMap = {
+    "#otherGrid": makeEl("div"),
+    "#otherResultCount": makeEl("span"),
+    "#loadMoreOtherBtn": makeEl("button"),
+  };
+
   const sandbox = {
     state: {
       data: items,
+      dataLoaded: true,
+      otherTag: "الكل",
+      otherSearch: "",
+      otherLimit: 40,
       hijri: { year: 1448, month: 7, day: 1 },
     },
+    $: (sel) => domMap[sel] || makeEl("div"),
     document: { createElement: makeEl },
     getHijriDateKey: () => "1448-07-01",
     getItemAccordionCount: () => 1,
     getItemProgress: () => ({ done: false, steps: [] }),
     renderVerificationBadgeHtml: () => "",
     renderProgressBadgeHtml: () => "",
+    renderDataPending: () => {},
     getCompletionAriaLabel: (t) => t,
     ic: () => "",
     openItemModal: () => {},
@@ -85,14 +112,30 @@ function loadOtherDeedsHelpersFromIndexHtml(items) {
     syncProgressViews: () => {},
     toast: () => {},
     announceStatus: () => {},
+    debounce: (fn) => {
+      const wrapped = (...args) => fn(...args);
+      wrapped.cancel = () => {};
+      return wrapped;
+    },
     moduleExports: null,
   };
 
   const code = `
     ${html.slice(predStart, predEnd)}
+    ${html.slice(searchStart, searchEnd)}
     ${html.slice(tagsStart, tagsEnd)}
+    ${html.slice(renderStart, renderEnd)}
     ${html.slice(cardStart, cardEnd)}
-    moduleExports = { getOtherTags, createLibCard };
+    moduleExports = {
+      state,
+      domMap: { otherGrid: $("#otherGrid"), otherResultCount: $("#otherResultCount") },
+      getItemWhenTags,
+      precomputeSearchFields,
+      getOtherTags,
+      renderOtherDeeds,
+      createLibCard,
+      getItemDesc,
+    };
   `;
   vm.runInNewContext(code, sandbox);
   return sandbox.moduleExports;
@@ -105,6 +148,8 @@ test("validate_when_tags.py --check-split exits 0 with zero errors across all 69
   assert.equal(report.ok, true);
   assert.equal(report.error_count, 0);
   assert.equal(report.summary.total, 696);
+  assert.equal(report.summary.max_tags_per_entry, 3);
+  assert.ok(report.summary.multi_tag_count >= 25, `Expected multi-tag entries, got ${report.summary.multi_tag_count}`);
   assert.ok(report.summary.taxonomy_size >= 12 && report.summary.taxonomy_size <= 15);
 });
 
@@ -131,40 +176,88 @@ test("audited false positives and general entries are cleanly reclassified witho
   const idxById = new Map(indexDataset.map((it) => [it.id, it]));
   const illnessTag = "عند المرض والحمى والألم";
 
-  // General & scheduled entries must not carry illness tag or illness boilerplate
+  // General & scheduled entries must have empty when_tags and no illness boilerplate
   for (const id of [2, 3, 4, 38, 50, 51, 95, 96, 100, 102, 200, 221, 232, 290, 299, 309, 405]) {
     const it = byId.get(id);
     assert.ok(it, `Missing id=${id}`);
-    assert.notEqual(it.when_tag, illnessTag, `id=${id} must not have illness when_tag`);
-    assert.equal(it.when_tag, "", `Expected empty when_tag on general/scheduled id=${id}, got ${it.when_tag}`);
+    assert.deepEqual(it.when_tags, [], `Expected empty when_tags on general/scheduled id=${id}`);
+    assert.equal(it.when_tag, "", `Expected empty legacy when_tag on general/scheduled id=${id}`);
+    assert.deepEqual(idxById.get(id)?.when_tags, []);
     assert.equal(idxById.get(id)?.when_tag, "");
     for (const pat of taxonomy.illness_boilerplate_patterns) {
       assert.ok(!it.about.includes(pat), `id=${id} about still contains illness boilerplate: ${it.about}`);
     }
   }
 
-  // Weekly days 10..16 must not carry Quran-recitation tag
+  // Weekly days 10..16 must have empty when_tags
   for (const id of [10, 11, 12, 13, 14, 15, 16]) {
+    assert.deepEqual(byId.get(id)?.when_tags, []);
     assert.equal(byId.get(id)?.when_tag, "");
   }
 
-  // Audited non-illness situational entries
-  assert.equal(byId.get(66)?.when_tag, "عند الضيق والهم والخوف");
-  assert.equal(byId.get(362)?.when_tag, "عند الضيق والهم والخوف");
-  assert.equal(byId.get(254)?.when_tag, "عند زيارة المشاهد والقبور");
+  // Audited single-occasion entries
+  assert.deepEqual(byId.get(66)?.when_tags, ["عند الضيق والهم والخوف"]);
+  assert.deepEqual(byId.get(362)?.when_tags, ["عند الضيق والهم والخوف"]);
+  assert.deepEqual(byId.get(254)?.when_tags, ["عند زيارة المشاهد والقبور"]);
+  assert.deepEqual(byId.get(428)?.when_tags, [illnessTag]);
 
-  // Genuine illness practices (including scheduled daily entries targeting illness)
-  assert.equal(byId.get(428)?.when_tag, illnessTag);
-  assert.equal(byId.get(432)?.when_tag, illnessTag);
+  // Verified multi-occasion entries (2-3 tags)
+  assert.deepEqual(byId.get(432)?.when_tags, [illnessTag, "عند الضيق والهم والخوف"]);
+  assert.deepEqual(byId.get(368)?.when_tags, ["عند الخروج من المنزل", "عند طلب الحاجة والتوسل"]);
+  assert.deepEqual(byId.get(584)?.when_tags, ["عند الضيق والهم والخوف", illnessTag, "للتحصين والحرز ودفع البلاء"]);
+  assert.deepEqual(byId.get(467)?.when_tags, [
+    "لطلب الرزق وقضاء الدَّين",
+    "للإيمان والعلم ومكارم الأخلاق",
+    "عند التوبة والمناجاة",
+  ]);
+  assert.deepEqual(byId.get(481)?.when_tags, ["لطلب الرزق وقضاء الدَّين", "عند الضيق والهم والخوف"]);
 });
 
-test("validate_when_tags.py rejects unknown when_tag and illness boilerplate on non-illness entries", () => {
+test("validate_when_tags.py rejects unknown tags, >3 tags, duplicates, legacy drift, and illness boilerplate", () => {
   const cases = [
     {
-      name: "unknown when_tag outside taxonomy",
+      name: "unknown tag in when_tags outside taxonomy",
       expectedCategory: "unknown_when_tag",
       mutate: (items) => {
-        items.find((x) => x.id === 51).when_tag = "تصنيف عشوائي غير معتمد";
+        const it = items.find((x) => x.id === 51);
+        it.when_tags = ["تصنيف عشوائي غير معتمد"];
+        it.when_tag = "تصنيف عشوائي غير معتمد";
+      },
+    },
+    {
+      name: "more than 3 tags in when_tags",
+      expectedCategory: "too_many_when_tags",
+      mutate: (items) => {
+        const it = items.find((x) => x.id === 432);
+        it.when_tags = [
+          "عند المرض والحمى والألم",
+          "عند الضيق والهم والخوف",
+          "للتحصين والحرز ودفع البلاء",
+          "عند طلب الحاجة والتوسل",
+        ];
+      },
+    },
+    {
+      name: "duplicate tag in when_tags",
+      expectedCategory: "duplicate_when_tag",
+      mutate: (items) => {
+        const it = items.find((x) => x.id === 432);
+        it.when_tags = ["عند المرض والحمى والألم", "عند المرض والحمى والألم"];
+      },
+    },
+    {
+      name: "non-array when_tags",
+      expectedCategory: "invalid_when_tags_type",
+      mutate: (items) => {
+        items.find((x) => x.id === 51).when_tags = "عند المرض والحمى والألم";
+      },
+    },
+    {
+      name: "legacy when_tag drifted from when_tags[0]",
+      expectedCategory: "legacy_when_tag_drift",
+      mutate: (items) => {
+        const it = items.find((x) => x.id === 368);
+        it.when_tag = "عند طلب الحاجة والتوسل";
       },
     },
     {
@@ -172,6 +265,7 @@ test("validate_when_tags.py rejects unknown when_tag and illness boilerplate on 
       expectedCategory: "illness_boilerplate_in_about",
       mutate: (items) => {
         const it = items.find((x) => x.id === 51);
+        it.when_tags = [];
         it.when_tag = "";
         it.about = "دعاء وعمل مأثور يُقرأ عند المرض والحمى والألم.";
       },
@@ -199,55 +293,72 @@ test("validate_when_tags.py rejects unknown when_tag and illness boilerplate on 
   }
 });
 
-test("index.html getOtherTags skips empty when_tag and createLibCard omits bullet separator when absent", () => {
+test("index.html getOtherTags, renderOtherDeeds, createLibCard, and getItemDesc handle empty and multi-tag arrays", () => {
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
   const sampleItems = [
-    {
-      id: 232,
-      title: "زيارة أمين الله",
-      type: "زيارات وإذن دخول ووداع",
-      temporal: "بدون تاريخ أو وقت محدد",
-      when_tag: "",
-      entry_kind: "practice",
-      content_status: "complete",
-    },
-    {
-      id: 299,
-      title: "زيارة آل يس",
-      type: "زيارات وإذن دخول ووداع",
-      temporal: "بدون تاريخ أو وقت محدد",
-      when_tag: "   ",
-      entry_kind: "practice",
-      content_status: "complete",
-    },
-    {
-      id: 506,
-      title: "أدعية الآلام والأسقام",
-      type: "أدعية",
-      temporal: "بدون تاريخ أو وقت محدد",
-      when_tag: "عند المرض والحمى والألم",
-      entry_kind: "practice",
-      content_status: "complete",
-    },
+    { ...byId.get(52) },  // empty when_tags (دعاء عَشَرات, complete practice)
+    { ...byId.get(54) },  // empty when_tags (دعاء مَشلُول, complete practice)
+    { ...byId.get(368) }, // 2 tags: leaving home + needs
+    { ...byId.get(432) }, // 2 tags: illness + distress (daily scheduled, also surfaces in situational chips)
   ];
 
-  const { getOtherTags, createLibCard } = loadOtherDeedsHelpersFromIndexHtml(sampleItems);
-  const tags = JSON.parse(JSON.stringify(getOtherTags()));
+  const helpers = loadOtherDeedsHelpersFromIndexHtml(sampleItems);
+  helpers.precomputeSearchFields(sampleItems);
+
+  // Curated priority order: illness -> distress -> needs -> leaving home
+  const tags = JSON.parse(JSON.stringify(helpers.getOtherTags()));
   assert.deepEqual(tags, [
-    { tag: "الكل", count: 3 },
+    { tag: "الكل", count: 4 },
     { tag: "عند المرض والحمى والألم", count: 1 },
+    { tag: "عند الضيق والهم والخوف", count: 1 },
+    { tag: "عند طلب الحاجة والتوسل", count: 1 },
+    { tag: "عند الخروج من المنزل", count: 1 },
   ]);
 
-  // Empty when_tag card must NOT have stray bullet separator
-  const emptyCard = createLibCard(sampleItems[0], false, true);
-  assert.ok(emptyCard.children[0].innerHTML.includes('<div class="lib-meta">زيارات وإذن دخول ووداع</div>'));
+  // Selecting illness chip renders id=432
+  helpers.state.otherTag = "عند المرض والحمى والألم";
+  helpers.renderOtherDeeds();
+  assert.equal(helpers.domMap.otherGrid.children.length, 1);
+  assert.ok(helpers.domMap.otherGrid.children[0].children[0].innerHTML.includes(byId.get(432).title));
+
+  // Selecting distress chip ALSO renders id=432
+  helpers.state.otherTag = "عند الضيق والهم والخوف";
+  helpers.renderOtherDeeds();
+  assert.equal(helpers.domMap.otherGrid.children.length, 1);
+  assert.ok(helpers.domMap.otherGrid.children[0].children[0].innerHTML.includes(byId.get(432).title));
+
+  // Selecting leaving home or needs chip renders id=368 under both
+  for (const tag of ["عند الخروج من المنزل", "عند طلب الحاجة والتوسل"]) {
+    helpers.state.otherTag = tag;
+    helpers.renderOtherDeeds();
+    assert.equal(helpers.domMap.otherGrid.children.length, 1);
+    assert.ok(helpers.domMap.otherGrid.children[0].children[0].innerHTML.includes(byId.get(368).title));
+  }
+
+  // Search matches secondary tag ("الضيق" matches id=432 even though primary tag is illness)
+  helpers.state.otherTag = "الكل";
+  helpers.state.otherSearch = "الضيق";
+  helpers.renderOtherDeeds();
+  assert.equal(helpers.domMap.otherGrid.children.length, 1);
+  assert.ok(helpers.domMap.otherGrid.children[0].children[0].innerHTML.includes(byId.get(432).title));
+
+  // Empty when_tags cards must NOT have stray bullet separator
+  const emptyCard = helpers.createLibCard(sampleItems[0], false, true);
+  assert.ok(emptyCard.children[0].innerHTML.includes('<div class="lib-meta">أدعية</div>'));
   assert.ok(!emptyCard.children[0].innerHTML.includes("•"));
 
-  // Whitespace-only when_tag card must NOT have stray bullet separator
-  const wsCard = createLibCard(sampleItems[1], false, true);
-  assert.ok(wsCard.children[0].innerHTML.includes('<div class="lib-meta">زيارات وإذن دخول ووداع</div>'));
-  assert.ok(!wsCard.children[0].innerHTML.includes("•"));
+  const emptyZiyarahCard = helpers.createLibCard(byId.get(309), false, true);
+  assert.ok(emptyZiyarahCard.children[0].innerHTML.includes('<div class="lib-meta">زيارات وإذن دخول ووداع</div>'));
+  assert.ok(!emptyZiyarahCard.children[0].innerHTML.includes("•"));
 
-  // Populated when_tag card includes bullet separator cleanly
-  const taggedCard = createLibCard(sampleItems[2], false, true);
-  assert.ok(taggedCard.children[0].innerHTML.includes('<div class="lib-meta">عند المرض والحمى والألم • أدعية</div>'));
+  // Multi-tag card displays primary tag when_tags[0] cleanly
+  const multiCard = helpers.createLibCard(sampleItems[3], false, true);
+  assert.ok(multiCard.children[0].innerHTML.includes('<div class="lib-meta">عند المرض والحمى والألم • أدعية</div>'));
+
+  // getItemDesc fallback handles empty when_tags without stray bullet and populated when_tags with when_tags[0]
+  assert.equal(helpers.getItemDesc({ type: "أدعية", about: "", when_tags: [] }), "أدعية.");
+  assert.equal(
+    helpers.getItemDesc({ type: "أدعية", about: "", when_tags: ["عند المرض والحمى والألم", "عند الضيق والهم والخوف"] }),
+    "أدعية • عند المرض والحمى والألم."
+  );
 });

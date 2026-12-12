@@ -645,7 +645,11 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_anytime_window(item: dict[str, Any]) -> dict[str, Any]:
-    when_tag = (item.get("when_tag") or "").strip()
+    when_tags = item.get("when_tags")
+    if isinstance(when_tags, list) and when_tags:
+        when_tag = (when_tags[0] or "").strip()
+    else:
+        when_tag = (item.get("when_tag") or "").strip()
     if when_tag and when_tag not in ("في كل وقت", "في أي وقت"):
         label = f"في أي وقت • {when_tag}"
     else:

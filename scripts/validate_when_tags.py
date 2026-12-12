@@ -58,6 +58,9 @@ def validate_when_tags(
 
     illness_patterns = taxonomy.get("illness_boilerplate_patterns", [])
     allow_empty = bool(taxonomy.get("allow_empty", True))
+    max_tags = int(taxonomy.get("max_tags_per_entry", 3))
+    if max_tags < 1 or max_tags > 3:
+        add_error("invalid_max_tags", None, f"max_tags_per_entry must be between 1 and 3, got {max_tags}")
 
     if not isinstance(items, list) or len(items) == 0:
         add_error("dataset_invalid", None, "Dataset must be a non-empty JSON array")
@@ -65,58 +68,114 @@ def validate_when_tags(
 
     tag_counts: Counter[str] = Counter()
     undated_tag_counts: Counter[str] = Counter()
+    tagged_entries = 0
+    empty_entries = 0
+    multi_tag_entries = 0
 
     for it in items:
         item_id = it.get("id")
-        when_tag = it.get("when_tag")
+        raw_when_tags = it.get("when_tags")
+        normalized_tags: list[str] = []
 
-        if when_tag is None:
-            if not allow_empty:
-                add_error("empty_when_tag_disallowed", item_id, "when_tag cannot be null")
-            normalized_tag = ""
-        elif not isinstance(when_tag, str):
-            add_error("invalid_when_tag_type", item_id, f"when_tag must be string or null, got {type(when_tag).__name__}")
-            continue
+        if not isinstance(raw_when_tags, list):
+            add_error(
+                "invalid_when_tags_type",
+                item_id,
+                f"when_tags must be an array of 0..{max_tags} strings, got {type(raw_when_tags).__name__}",
+            )
         else:
-            if when_tag != when_tag.strip():
-                add_error("whitespace_when_tag", item_id, f"when_tag has leading/trailing whitespace: {when_tag!r}")
-            normalized_tag = when_tag.strip()
-
-        if normalized_tag == "":
-            if not allow_empty:
-                add_error("empty_when_tag_disallowed", item_id, "when_tag cannot be empty")
-        else:
-            if normalized_tag not in allowed_tags:
+            if len(raw_when_tags) > max_tags:
                 add_error(
-                    "unknown_when_tag",
+                    "too_many_when_tags",
                     item_id,
-                    f"when_tag {normalized_tag!r} is not in the approved taxonomy",
+                    f"when_tags has {len(raw_when_tags)} entries (maximum allowed is {max_tags})",
                 )
-            if PERSIAN_CHARS_RE.search(normalized_tag):
-                add_error("persian_when_tag", item_id, f"Persian character in when_tag: {normalized_tag!r}")
+            seen_in_item: set[str] = set()
+            for idx_pos, raw_tag in enumerate(raw_when_tags):
+                if not isinstance(raw_tag, str):
+                    add_error(
+                        "invalid_when_tag_type",
+                        item_id,
+                        f"when_tags[{idx_pos}] must be string, got {type(raw_tag).__name__}",
+                    )
+                    continue
+                if raw_tag != raw_tag.strip():
+                    add_error(
+                        "whitespace_when_tag",
+                        item_id,
+                        f"when_tags[{idx_pos}] has leading/trailing whitespace: {raw_tag!r}",
+                    )
+                tag = raw_tag.strip()
+                if not tag:
+                    add_error(
+                        "empty_when_tag_item",
+                        item_id,
+                        f"when_tags[{idx_pos}] cannot be empty string",
+                    )
+                    continue
+                if tag in seen_in_item:
+                    add_error(
+                        "duplicate_when_tag",
+                        item_id,
+                        f"Duplicate tag {tag!r} in when_tags",
+                    )
+                    continue
+                seen_in_item.add(tag)
+                if tag not in allowed_tags:
+                    add_error(
+                        "unknown_when_tag",
+                        item_id,
+                        f"when_tags[{idx_pos}] {tag!r} is not in the approved taxonomy",
+                    )
+                if PERSIAN_CHARS_RE.search(tag) or LATIN_CHARS_RE.search(tag):
+                    add_error(
+                        "persian_when_tag",
+                        item_id,
+                        f"Non-Arabic character in when_tags[{idx_pos}]: {tag!r}",
+                    )
+                normalized_tags.append(tag)
 
-        tag_counts[normalized_tag] += 1
-        if it.get("temporal") == "بدون تاريخ أو وقت محدد":
-            undated_tag_counts[normalized_tag] += 1
+            if not normalized_tags and not allow_empty:
+                add_error("empty_when_tag_disallowed", item_id, "when_tags cannot be empty")
+
+        # Enforce absence of legacy when_tag drift: must equal when_tags[0] || ""
+        expected_legacy = normalized_tags[0] if normalized_tags else ""
+        if "when_tag" not in it or it.get("when_tag") != expected_legacy:
+            add_error(
+                "legacy_when_tag_drift",
+                item_id,
+                f"Legacy when_tag {it.get('when_tag')!r} drifted from primary when_tags[0] {expected_legacy!r}",
+            )
+
+        if normalized_tags:
+            tagged_entries += 1
+            if len(normalized_tags) > 1:
+                multi_tag_entries += 1
+            for tag in normalized_tags:
+                tag_counts[tag] += 1
+                if it.get("temporal") == "بدون تاريخ أو وقت محدد":
+                    undated_tag_counts[tag] += 1
+        else:
+            empty_entries += 1
 
         # Check about field for illness boilerplate on non-illness entries
         about = it.get("about")
         if isinstance(about, str):
             if PERSIAN_CHARS_RE.search(about):
                 add_error("persian_about", item_id, "Persian character found in about")
-            if normalized_tag != illness_tag:
+            if illness_tag not in normalized_tags:
                 for pat in illness_patterns:
                     if pat in about:
                         add_error(
                             "illness_boilerplate_in_about",
                             item_id,
-                            f"Non-illness entry (when_tag={normalized_tag!r}) contains illness boilerplate {pat!r} in about",
+                            f"Non-illness entry (when_tags={normalized_tags!r}) contains illness boilerplate {pat!r} in about",
                         )
                         break
 
         # Check execution_window.label_ar does not carry stale illness tag on non-illness entries
         ew = it.get("execution_window")
-        if isinstance(ew, dict) and normalized_tag != illness_tag:
+        if isinstance(ew, dict) and illness_tag not in normalized_tags:
             label_ar = ew.get("label_ar") or ""
             if illness_tag in label_ar:
                 add_error(
@@ -131,7 +190,7 @@ def validate_when_tags(
             add_error("index_sync", None, f"Index length {len(index_items)} != full length {len(items)}")
         else:
             for full_it, idx_it in zip(items, index_items):
-                for field in ("when_tag", "about"):
+                for field in ("when_tags", "when_tag", "about"):
                     if full_it.get(field) != idx_it.get(field):
                         add_error(
                             "index_sync",
@@ -142,8 +201,10 @@ def validate_when_tags(
     summary = {
         "total": len(items),
         "taxonomy_size": len(allowed_tags),
-        "tagged_count": sum(c for t, c in tag_counts.items() if t),
-        "empty_count": tag_counts.get("", 0),
+        "max_tags_per_entry": max_tags,
+        "tagged_count": tagged_entries,
+        "empty_count": empty_entries,
+        "multi_tag_count": multi_tag_entries,
         "illness_count": tag_counts.get(illness_tag, 0),
         "undated_illness_count": undated_tag_counts.get(illness_tag, 0),
         "tag_counts": dict(tag_counts.most_common()),

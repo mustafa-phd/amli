@@ -22,6 +22,7 @@ INDEX_FIELDS = (
     "subtemporal",
     "main",
     "when_tag",
+    "when_tags",
     "about",
     "calendar_rules",
     "execution_window",

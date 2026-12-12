@@ -1,6 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "allow_empty": true,
+  "max_tags_per_entry": 3,
   "illness_tag": "عند المرض والحمى والألم",
   "illness_boilerplate_patterns": [
     "عند المرض والحمى والألم",
