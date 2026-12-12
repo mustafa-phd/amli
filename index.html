@@ -1449,6 +1449,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 
 <script>
 const HIJRI_CONFIG = {
+  calendarEngine: "tabular",
   tableVersion: 0,
   tableSource: "embedded",
   anchorGregorian: "2026-12-11",
@@ -2229,15 +2230,169 @@ function applyHijriMonthsTable(payload) {
   return { applied: count > 0, count, changed, version: HIJRI_CONFIG.tableVersion || 0 };
 }
 
+function parseIntlDigits(raw) {
+  const ascii = String(raw ?? "")
+    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[^\d]/g, "");
+  if (!ascii) return NaN;
+  return Number.parseInt(ascii, 10);
+}
+
+function createIntlUmmAlQuraEngine() {
+  const MEAN_LUNAR_MONTH = 29.530588853;
+  const REF_YEAR = 1448;
+  const REF_UTC_DAY = Math.floor(Date.UTC(2026, 5, 16) / 86400000);
+  const MAX_SEARCH_STEPS = 40;
+  const monthStartCache = new Map();
+  const monthLenCache = new Map();
+
+  let formatter = null;
+  try {
+    if (typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function") {
+      const candidate = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        timeZone: "UTC"
+      });
+      const resolved = typeof candidate.resolvedOptions === "function" ? candidate.resolvedOptions() : null;
+      if (resolved && resolved.calendar === "islamic-umalqura" && typeof candidate.formatToParts === "function") {
+        formatter = candidate;
+      }
+    }
+  } catch {
+    formatter = null;
+  }
+
+  function formatUtcDay(utcDay) {
+    if (!formatter) return null;
+    try {
+      const parts = formatter.formatToParts(new Date(utcDay * 86400000 + 43200000));
+      let year = NaN;
+      let month = NaN;
+      let day = NaN;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (p.type === "year") year = parseIntlDigits(p.value);
+        else if (p.type === "month") month = parseIntlDigits(p.value);
+        else if (p.type === "day") day = parseIntlDigits(p.value);
+      }
+      if (
+        Number.isInteger(year) && year >= 1300 && year <= 1600 &&
+        Number.isInteger(month) && month >= 1 && month <= 12 &&
+        Number.isInteger(day) && day >= 1 && day <= 30
+      ) {
+        return { year, month, day };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  const probe = formatter ? formatUtcDay(Math.floor(Date.UTC(2026, 11, 10) / 86400000)) : null;
+  const supported = Boolean(probe);
+
+  function fromGregorian(gy, gm, gd) {
+    if (!supported) return null;
+    const utcDay = Math.floor(Date.UTC(gy, gm - 1, gd) / 86400000);
+    return formatUtcDay(utcDay);
+  }
+
+  function getMonthStartUtcDay(y, m) {
+    if (!supported || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
+    const key = `${y}-${m}`;
+    if (monthStartCache.has(key)) return monthStartCache.get(key);
+
+    const monthsFromRef = (y - REF_YEAR) * 12 + (m - 1);
+    let cur = Math.round(REF_UTC_DAY + monthsFromRef * MEAN_LUNAR_MONTH);
+    for (let step = 0; step < MAX_SEARCH_STEPS; step++) {
+      const h = formatUtcDay(cur);
+      if (!h) {
+        monthStartCache.set(key, null);
+        return null;
+      }
+      if (h.year === y && h.month === m) {
+        if (h.day === 1) {
+          monthStartCache.set(key, cur);
+          return cur;
+        }
+        cur -= (h.day - 1);
+        continue;
+      }
+      const approxDelta = (y - h.year) * 354.367 + (m - h.month) * MEAN_LUNAR_MONTH + (1 - h.day);
+      let jump = Math.round(approxDelta);
+      if (jump === 0) {
+        jump = (h.year < y || (h.year === y && h.month < m)) ? 1 : -1;
+      }
+      cur += jump;
+    }
+    monthStartCache.set(key, null);
+    return null;
+  }
+
+  function getMonthLength(y, m) {
+    if (!supported || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
+    const key = `${y}-${m}`;
+    if (monthLenCache.has(key)) return monthLenCache.get(key);
+
+    const startUtcDay = getMonthStartUtcDay(y, m);
+    if (startUtcDay === null) return null;
+
+    const day30 = formatUtcDay(startUtcDay + 29);
+    if (!day30) return null;
+
+    const len = (day30.year === y && day30.month === m && day30.day === 30) ? 30 : 29;
+    monthLenCache.set(key, len);
+
+    const nextM = m === 12 ? 1 : m + 1;
+    const nextY = m === 12 ? y + 1 : y;
+    const nextKey = `${nextY}-${nextM}`;
+    if (!monthStartCache.has(nextKey)) {
+      monthStartCache.set(nextKey, startUtcDay + len);
+    }
+    return len;
+  }
+
+  return {
+    supported,
+    engine: supported ? "islamic-umalqura" : "tabular",
+    fromGregorian,
+    getMonthStartUtcDay,
+    getMonthLength,
+    clearCaches() {
+      monthStartCache.clear();
+      monthLenCache.clear();
+    }
+  };
+}
+
+const HIJRI_INTL = createIntlUmmAlQuraEngine();
+HIJRI_CONFIG.calendarEngine = HIJRI_INTL.engine;
+
+function utcDayToLocalDate(utcDay) {
+  const d = new Date(utcDay * 86400000);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
 function isHijriLeapYear(y) {
   return ((((11 * y + 14) % 30) + 30) % 30) < 11;
 }
 
-function monthLen(y, m) {
+function tabularMonthLen(y, m) {
   const override = HIJRI_CONFIG.monthLengths[`${y}-${m}`];
   if (override) return override;
   if (m === 12 && isHijriLeapYear(y)) return 30;
   return m % 2 === 1 ? 30 : 29;
+}
+
+function monthLen(y, m) {
+  if (HIJRI_INTL.supported) {
+    const intlLen = HIJRI_INTL.getMonthLength(y, m);
+    if (intlLen === 29 || intlLen === 30) return intlLen;
+  }
+  return tabularMonthLen(y, m);
 }
 
 function compareHijriDates(a, b) {
@@ -2290,6 +2445,13 @@ function getMaghribRollover(now = new Date()) {
 }
 
 function hijriToGregorian(y, m, d, now = new Date()) {
+  if (HIJRI_INTL.supported) {
+    const startUtcDay = HIJRI_INTL.getMonthStartUtcDay(y, m);
+    if (startUtcDay !== null) {
+      const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+      return utcDayToLocalDate(startUtcDay + (d - 1) - offset);
+    }
+  }
   const dayOffset = diffHijriDays(state.hijri, { year: y, month: m, day: d });
   const afterMaghrib = getMaghribRollover(now);
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + dayOffset);
@@ -2844,8 +3006,13 @@ function readHijriOffset() {
 
 function computeAutoHijriDate(now = new Date()) {
   const afterMaghrib = getMaghribRollover(now);
+  const adjGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
+  if (HIJRI_INTL.supported) {
+    const resolved = HIJRI_INTL.fromGregorian(adjGreg.getFullYear(), adjGreg.getMonth() + 1, adjGreg.getDate());
+    if (resolved) return resolved;
+  }
   const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
-  const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - anchor) / 86400000) + afterMaghrib;
+  const diff = Math.round((adjGreg - anchor) / 86400000);
   return addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
 }
 
@@ -3133,7 +3300,7 @@ async function loadHijriMonthsTable() {
     if (!res.ok) return false;
     const payload = await res.json();
     const result = applyHijriMonthsTable(payload);
-    if (result.changed && state.hijri) {
+    if (result.changed && !HIJRI_INTL.supported && state.hijri) {
       const prevHijri = state.hijri;
       const nextHijri = addHijriDays(computeAutoHijriDate(), state.hijriOffset);
       const wasViewingToday = Boolean(

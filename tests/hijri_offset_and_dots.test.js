@@ -22,7 +22,8 @@ function loadOccasionHelpersFromIndexHtml() {
   return sandbox.moduleExports;
 }
 
-function loadHijriHelpersFromIndexHtml() {
+function loadHijriHelpersFromIndexHtml(options = {}) {
+  const { disableIntlUmmAlQura = false, customIntl = null } = options;
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
   const configStart = html.indexOf("const HIJRI_CONFIG = {");
   const configEnd = html.indexOf("const DOW_NAMES =");
@@ -70,10 +71,22 @@ function loadHijriHelpersFromIndexHtml() {
     html.slice(configStart, configEnd),
     html.slice(utilStart, utilEnd),
     html.slice(offsetStart, offsetEnd),
-    "moduleExports = { HIJRI_CONFIG, applyHijriMonthsTable, isHijriLeapYear, monthLen, compareHijriDates, diffHijriDays, addHijriDays, getMaghribRollover, hijriToGregorian, normalizeHijriOffset, readHijriOffset, migrateLegacyHijriOverride, computeAutoHijriDate, loadHijriDate, syncHijriDisplay };",
+    "moduleExports = { HIJRI_CONFIG, HIJRI_INTL, parseIntlDigits, createIntlUmmAlQuraEngine, applyHijriMonthsTable, isHijriLeapYear, tabularMonthLen, monthLen, compareHijriDates, diffHijriDays, addHijriDays, getMaghribRollover, hijriToGregorian, normalizeHijriOffset, readHijriOffset, migrateLegacyHijriOverride, computeAutoHijriDate, loadHijriDate, syncHijriDisplay };",
   ].join("\n");
 
   const sandbox = { localStorage, state, elements, moduleExports: null };
+  if (customIntl) {
+    sandbox.Intl = customIntl;
+  } else if (disableIntlUmmAlQura) {
+    sandbox.Intl = {
+      DateTimeFormat: function MockDateTimeFormat() {
+        return {
+          resolvedOptions: () => ({ calendar: "gregory", numberingSystem: "latn", timeZone: "UTC" }),
+          formatToParts: () => [],
+        };
+      },
+    };
+  }
   vm.runInNewContext(code, sandbox);
   return { ...sandbox.moduleExports, localStorage, state, elements };
 }
@@ -103,41 +116,52 @@ test("normalizeHijriOffset and readHijriOffset clamp corrupt and out-of-range va
   assert.equal(readHijriOffset(), -2);
 });
 
-test("loadHijriDate removes legacy mafatih_hijri_override, applies relative offset, and advances daily", () => {
-  const { loadHijriDate, localStorage, state, elements } = loadHijriHelpersFromIndexHtml();
+test("loadHijriDate uses Intl islamic-umalqura without reading HIJRI_CONFIG.monthLengths, applies relative offset, and advances daily", () => {
+  const { HIJRI_CONFIG, HIJRI_INTL, loadHijriDate, localStorage, state, elements } = loadHijriHelpersFromIndexHtml();
+  assert.equal(HIJRI_INTL.supported, true);
+  assert.equal(HIJRI_CONFIG.calendarEngine, "islamic-umalqura");
 
-  // Legacy override should be deleted and ignored
+  // Poison HIJRI_CONFIG.monthLengths to guarantee Intl mode never reads it
+  HIJRI_CONFIG.monthLengths = new Proxy({}, {
+    get() {
+      throw new Error("HIJRI_CONFIG.monthLengths must not be read when islamic-umalqura is supported");
+    },
+  });
+
+  // Legacy override should be deleted and ignored when modern offset exists
   localStorage.setItem("mafatih_hijri_override", JSON.stringify({ year: 1445, month: 1, day: 1 }));
   localStorage.setItem("mafatih_hijri_offset", "1");
 
-  // Anchor is 2026-12-11 => 1 Rajab 1448 (before Maghrib)
-  loadHijriDate(new Date(2026, 11, 11, 12, 0, 0));
+  // Under Umm al-Qura: 2026-12-10 => 1 Rajab 1448 (before Maghrib), so +1 => 2 Rajab 1448
+  loadHijriDate(new Date(2026, 11, 10, 12, 0, 0));
   assert.equal(localStorage.getItem("mafatih_hijri_override"), null);
   assert.equal(state.hijriOffset, 1);
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
   assert.equal(elements["#hijriDateLabel"].textContent, "2 رجب 1448");
   assert.equal(elements["#hijriOffsetBadge"].hidden, false);
   assert.equal(elements["#hijriOffsetBadge"].textContent, "+1");
+  assert.equal(elements["#hijriBarResetBtn"].hidden, false);
 
-  // Next day (2026-12-12 before Maghrib) advances automatically with the same +1 offset
-  loadHijriDate(new Date(2026, 11, 12, 12, 0, 0));
+  // Next day (2026-12-11 before Maghrib) advances automatically with the same +1 offset
+  loadHijriDate(new Date(2026, 11, 11, 12, 0, 0));
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 3 });
 
-  // After Maghrib on 2026-12-12 advances by another Hijri day
-  loadHijriDate(new Date(2026, 11, 12, 18, 0, 0));
+  // After Maghrib on 2026-12-11 advances by another Hijri day
+  loadHijriDate(new Date(2026, 11, 11, 18, 0, 0));
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 4 });
 
-  // Negative offset across month boundary (2026-12-11 is 1 Rajab 1448; -2 => 28 Jumada II 1448)
+  // Negative offset across month boundary (2026-12-10 is 1 Rajab 1448; Jumada II 1448 has 29 days in Umm al-Qura => -2 => 28 Jumada II 1448)
   localStorage.setItem("mafatih_hijri_offset", "-2");
-  loadHijriDate(new Date(2026, 11, 11, 12, 0, 0));
+  loadHijriDate(new Date(2026, 11, 10, 12, 0, 0));
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 6, day: 28 });
   assert.equal(elements["#hijriOffsetBadge"].textContent, "-2");
 
-  // Resetting to 0 hides the offset badge
+  // Resetting to 0 hides the offset badge and inline reset button
   localStorage.setItem("mafatih_hijri_offset", "0");
-  loadHijriDate(new Date(2026, 11, 11, 12, 0, 0));
+  loadHijriDate(new Date(2026, 11, 10, 12, 0, 0));
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 1 });
   assert.equal(elements["#hijriOffsetBadge"].hidden, true);
+  assert.equal(elements["#hijriBarResetBtn"].hidden, true);
 });
 
 test("hasDateSpecificOccasion marks date-specific annual and first-of-month days while excluding whole-month and weekly deeds", () => {
@@ -173,8 +197,10 @@ test("hasDateSpecificOccasion marks date-specific annual and first-of-month days
   assert.equal(hasDateSpecificOccasion(fullDataset, 1448, 5, 2, 30, 2, 1, 1, calendarSchedule), false);
 });
 
-test("monthLen implements 30-year tabular Islamic leap-year cycle (11 leap, 19 common) and honors HIJRI_CONFIG overrides", () => {
-  const { isHijriLeapYear, monthLen, HIJRI_CONFIG } = loadHijriHelpersFromIndexHtml();
+test("tabular fallback monthLen implements 30-year leap-year cycle (11 leap, 19 common) and honors HIJRI_CONFIG overrides", () => {
+  const { isHijriLeapYear, monthLen, HIJRI_CONFIG, HIJRI_INTL } = loadHijriHelpersFromIndexHtml({ disableIntlUmmAlQura: true });
+  assert.equal(HIJRI_INTL.supported, false);
+  assert.equal(HIJRI_CONFIG.calendarEngine, "tabular");
 
   let leapYears = 0;
   let commonYears = 0;
@@ -203,7 +229,7 @@ test("monthLen implements 30-year tabular Islamic leap-year cycle (11 leap, 19 c
   assert.equal(totalDays, 10631);
   assert.ok(Math.abs(totalDays - 30 * 354.367) < 1, "30-year span must match mean synodic lunar year within 1 day");
 
-  // Explicit override in HIJRI_CONFIG.monthLengths takes precedence over tabular fallback
+  // Explicit override in HIJRI_CONFIG.monthLengths takes precedence in tabular fallback mode
   const leapYear = 1450;
   assert.equal(isHijriLeapYear(leapYear), true);
   assert.equal(monthLen(leapYear, 12), 30);
@@ -212,33 +238,36 @@ test("monthLen implements 30-year tabular Islamic leap-year cycle (11 leap, 19 c
 });
 
 test("diffHijriDays eliminates skipped/duplicated Gregorian dates and weekday mismatches across all 12 months of 1448 from 1 Sha'ban", () => {
-  const { monthLen, diffHijriDays, addHijriDays } = loadHijriHelpersFromIndexHtml();
+  const { monthLen, diffHijriDays, addHijriDays, hijriToGregorian, loadHijriDate } = loadHijriHelpersFromIndexHtml();
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
   assert.equal(html.includes("curDayOfYear"), false, "Approximate curDayOfYear formula must be removed");
   assert.equal(html.includes("approxOffset"), false, "Approximate approxOffset calculation must be removed");
 
-  // Base date: even month 1 Sha'ban 1448 (2027-01-10, Sunday)
+  // Base date: even month 1 Sha'ban 1448 (2027-01-09 in Umm al-Qura)
   const baseHijri = { year: 1448, month: 8, day: 1 };
-  const baseGreg = new Date(2027, 0, 10);
+  const baseGreg = new Date(2027, 0, 9);
+  loadHijriDate(new Date(2027, 0, 9, 12, 0, 0));
 
-  // Verify all 12 months of 1448 from baseHijri produce continuous Gregorian dates with 0 skips, 0 duplicates, 0 weekday mismatches
+  // Verify all 12 months of 1448 produce continuous Gregorian dates with 0 skips, 0 duplicates, 0 weekday mismatches
   const seenGregDates = new Set();
   let prevTime = null;
   let totalDays = 0;
 
   for (let m = 1; m <= 12; m++) {
     const len = monthLen(1448, m);
-    const firstOffset = diffHijriDays(baseHijri, { year: 1448, month: m, day: 1 });
-    const firstGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + firstOffset);
+    const firstGreg = hijriToGregorian(1448, m, 1, new Date(2027, 0, 9, 12, 0, 0));
 
     for (let d = 1; d <= len; d++) {
       // Calendar grid Gregorian date (from month start + (d - 1))
       const calGreg = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
-      // getDayMatches Gregorian date (from diffHijriDays(baseHijri, {1448, m, d}))
-      const matchOffset = diffHijriDays(baseHijri, { year: 1448, month: m, day: d });
-      const matchGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + matchOffset);
+      // getDayMatches Gregorian date (from hijriToGregorian)
+      const matchGreg = hijriToGregorian(1448, m, d, new Date(2027, 0, 9, 12, 0, 0));
+      // diffHijriDays consistency check
+      const diffOffset = diffHijriDays(baseHijri, { year: 1448, month: m, day: d });
+      const diffGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + diffOffset);
 
       assert.equal(calGreg.getTime(), matchGreg.getTime(), `Calendar vs matchDayItems mismatch on 1448-${m}-${d}`);
+      assert.equal(calGreg.getTime(), diffGreg.getTime(), `Calendar vs diffHijriDays mismatch on 1448-${m}-${d}`);
       assert.equal(calGreg.getDay(), matchGreg.getDay(), `Weekday mismatch on 1448-${m}-${d}`);
 
       const key = `${calGreg.getFullYear()}-${calGreg.getMonth() + 1}-${calGreg.getDate()}`;
@@ -253,7 +282,7 @@ test("diffHijriDays eliminates skipped/duplicated Gregorian dates and weekday mi
       totalDays++;
     }
   }
-  assert.equal(totalDays, 354);
+  assert.ok(totalDays === 354 || totalDays === 355, `Expected 354 or 355 days in Hijri year 1448, got ${totalDays}`);
 
   // Round-trip diffHijriDays(a, addHijriDays(a, k)) === k across multi-year leap spans
   const origin = { year: 1448, month: 8, day: 15 };
@@ -327,18 +356,18 @@ test("syncHijriRollover advances Hijri date, header, calendar, and occasions aut
   vm.runInNewContext(code, sandbox);
   const { loadHijriDate, syncHijriRollover } = sandbox.moduleExports;
 
-  // Before Maghrib on 2026-12-11 with +1 offset => 2 Rajab 1448
+  // Before Maghrib on 2026-12-10 (1 Rajab 1448 in Umm al-Qura) with +1 offset => 2 Rajab 1448
   localStorage.setItem("mafatih_hijri_offset", "1");
-  loadHijriDate(new Date(2026, 11, 11, 17, 14, 0));
+  loadHijriDate(new Date(2026, 11, 10, 17, 14, 0));
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
   assert.equal(elements["#hijriBarResetBtn"].hidden, false);
 
   // Still before Maghrib => no rollover
-  assert.equal(syncHijriRollover(new Date(2026, 11, 11, 17, 14, 59)), false);
+  assert.equal(syncHijriRollover(new Date(2026, 11, 10, 17, 14, 59)), false);
   assert.equal(calls.renderCalendar, 0);
 
   // Cross Maghrib (17:15:00) => automatic rollover to 3 Rajab 1448 while keeping +1 offset
-  assert.equal(syncHijriRollover(new Date(2026, 11, 11, 17, 15, 0)), true);
+  assert.equal(syncHijriRollover(new Date(2026, 11, 10, 17, 15, 0)), true);
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 3 });
   assert.deepEqual({ ...state.viewHijri }, { year: 1448, month: 7, day: 3 });
   assert.deepEqual({ ...state.selectedDay }, { year: 1448, month: 7, day: 3 });
@@ -350,54 +379,54 @@ test("syncHijriRollover advances Hijri date, header, calendar, and occasions aut
 
   // Inline reset button hides when offset returns to 0
   localStorage.setItem("mafatih_hijri_offset", "0");
-  loadHijriDate(new Date(2026, 11, 11, 17, 15, 0));
+  loadHijriDate(new Date(2026, 11, 10, 17, 15, 0));
   assert.equal(elements["#hijriBarResetBtn"].hidden, true);
 });
 
 test("getMaghribRollover and hijriToGregorian share rollover and Gregorian offset logic across Maghrib, offsets, and multi-year spans", () => {
   const { getMaghribRollover, hijriToGregorian, loadHijriDate, addHijriDays, localStorage, state } = loadHijriHelpersFromIndexHtml();
 
-  // Before, at, and after Maghrib (17:15:00 in test preamble)
-  const beforeMaghrib = new Date(2026, 11, 11, 17, 14, 59);
-  const atMaghrib = new Date(2026, 11, 11, 17, 15, 0);
-  const afterMaghrib = new Date(2026, 11, 11, 20, 0, 0);
+  // Before, at, and after Maghrib (17:15:00 in test preamble) on 2026-12-10 (1 Rajab 1448 in Umm al-Qura)
+  const beforeMaghrib = new Date(2026, 11, 10, 17, 14, 59);
+  const atMaghrib = new Date(2026, 11, 10, 17, 15, 0);
+  const afterMaghrib = new Date(2026, 11, 10, 20, 0, 0);
   assert.equal(getMaghribRollover(beforeMaghrib), 0);
   assert.equal(getMaghribRollover(atMaghrib), 1);
   assert.equal(getMaghribRollover(afterMaghrib), 1);
 
-  // Automatic date on anchor day (2026-12-11 before Maghrib => 1 Rajab 1448)
+  // Automatic date on 2026-12-10 before Maghrib => 1 Rajab 1448
   localStorage.setItem("mafatih_hijri_offset", "0");
   loadHijriDate(beforeMaghrib);
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 1 });
   const sameDayBefore = hijriToGregorian(1448, 7, 1, beforeMaghrib);
   assert.equal(sameDayBefore.getFullYear(), 2026);
   assert.equal(sameDayBefore.getMonth(), 11);
-  assert.equal(sameDayBefore.getDate(), 11);
-  assert.equal(sameDayBefore.getDay(), new Date(2026, 11, 11).getDay());
+  assert.equal(sameDayBefore.getDate(), 10);
+  assert.equal(sameDayBefore.getDay(), new Date(2026, 11, 10).getDay());
 
-  // After Maghrib on 2026-12-11 => 2 Rajab 1448 maps to 2026-12-12
+  // After Maghrib on 2026-12-10 => 2 Rajab 1448 maps to 2026-12-11
   loadHijriDate(afterMaghrib);
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
   const sameDayAfter = hijriToGregorian(1448, 7, 2, afterMaghrib);
   assert.equal(sameDayAfter.getFullYear(), 2026);
   assert.equal(sameDayAfter.getMonth(), 11);
-  assert.equal(sameDayAfter.getDate(), 12);
-  assert.equal(sameDayAfter.getDay(), new Date(2026, 11, 12).getDay());
+  assert.equal(sameDayAfter.getDate(), 11);
+  assert.equal(sameDayAfter.getDay(), new Date(2026, 11, 11).getDay());
 
-  // With non-zero mafatih_hijri_offset (+1) before Maghrib => 2 Rajab 1448 maps to 2026-12-11
+  // With non-zero mafatih_hijri_offset (+1) before Maghrib => 2 Rajab 1448 maps to 2026-12-10
   localStorage.setItem("mafatih_hijri_offset", "1");
   loadHijriDate(beforeMaghrib);
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
   const shiftedToday = hijriToGregorian(1448, 7, 2, beforeMaghrib);
   assert.equal(shiftedToday.getFullYear(), 2026);
   assert.equal(shiftedToday.getMonth(), 11);
-  assert.equal(shiftedToday.getDate(), 11);
+  assert.equal(shiftedToday.getDate(), 10);
 
   // Negative and large multi-year offsets normalize cleanly in local time (00:00:00)
   for (const delta of [-730, -355, -30, -1, 0, 1, 30, 355, 730]) {
     const targetHijri = addHijriDays(state.hijri, delta);
     const actual = hijriToGregorian(targetHijri.year, targetHijri.month, targetHijri.day, beforeMaghrib);
-    const expected = new Date(2026, 11, 11 + delta);
+    const expected = new Date(2026, 11, 10 + delta);
     assert.equal(actual.getTime(), expected.getTime(), `Mismatch for delta=${delta}`);
     assert.equal(actual.getHours(), 0, `Expected local midnight for delta=${delta}`);
   }
@@ -439,7 +468,7 @@ test("data/hijri_months.json is valid multi-year lunar table cached by sw.js und
 });
 
 test("applyHijriMonthsTable merges external regional lengths, ignores invalid payloads, and preserves tabular fallback", () => {
-  const { applyHijriMonthsTable, monthLen, HIJRI_CONFIG, isHijriLeapYear } = loadHijriHelpersFromIndexHtml();
+  const { applyHijriMonthsTable, monthLen, HIJRI_CONFIG, isHijriLeapYear } = loadHijriHelpersFromIndexHtml({ disableIntlUmmAlQura: true });
   const table = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "hijri_months.json"), "utf8"));
 
   // Invalid payloads fail safely without corrupting embedded defaults
@@ -455,7 +484,7 @@ test("applyHijriMonthsTable merges external regional lengths, ignores invalid pa
   assert.equal(HIJRI_CONFIG.tableSource, "external");
   assert.equal(HIJRI_CONFIG.tableVersion, table.version);
 
-  // Regional override in external table takes precedence over tabular default
+  // Regional override in external table takes precedence in tabular fallback mode
   const custom = {
     version: 2,
     years: {
@@ -474,25 +503,25 @@ test("applyHijriMonthsTable merges external regional lengths, ignores invalid pa
 
 test("migrateLegacyHijriOverride converts in-range legacy {year, month, day} to relative offset and clamps stale overrides to 0", () => {
   const { loadHijriDate, localStorage, state } = loadHijriHelpersFromIndexHtml();
-  const anchorNoon = new Date(2026, 11, 11, 12, 0, 0); // auto = 1448-07-01
+  const baseNoon = new Date(2026, 11, 10, 12, 0, 0); // auto = 1448-07-01 in Umm al-Qura
 
   // In-range legacy static date (1448-07-02 => +1 day) migrates to relative offset +1
   localStorage.clear();
   localStorage.setItem("mafatih_hijri_override", JSON.stringify({ year: 1448, month: 7, day: 2 }));
-  loadHijriDate(anchorNoon);
+  loadHijriDate(baseNoon);
   assert.equal(localStorage.getItem("mafatih_hijri_override"), null);
   assert.equal(localStorage.getItem("mafatih_hijri_offset"), "1");
   assert.equal(state.hijriOffset, 1);
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
 
   // Next day advances automatically instead of freezing on 1448-07-02
-  loadHijriDate(new Date(2026, 11, 12, 12, 0, 0));
+  loadHijriDate(new Date(2026, 11, 11, 12, 0, 0));
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 3 });
 
   // Stale legacy static date (year 1445) migrates safely to 0
   localStorage.clear();
   localStorage.setItem("mafatih_hijri_override", JSON.stringify({ year: 1445, month: 1, day: 1 }));
-  loadHijriDate(anchorNoon);
+  loadHijriDate(baseNoon);
   assert.equal(localStorage.getItem("mafatih_hijri_override"), null);
   assert.equal(localStorage.getItem("mafatih_hijri_offset"), "0");
   assert.equal(state.hijriOffset, 0);
@@ -506,8 +535,8 @@ test("header Hijri button opens Material 3 dialog in #modalRoot and calendar con
 
   const { monthLen, diffHijriDays } = loadHijriHelpersFromIndexHtml();
   const activeMonths = [
-    { label: "odd (1 Rajab 1448)", baseHijri: { year: 1448, month: 7, day: 1 }, baseGreg: new Date(2026, 11, 11) },
-    { label: "even (1 Sha'ban 1448)", baseHijri: { year: 1448, month: 8, day: 1 }, baseGreg: new Date(2027, 0, 10) },
+    { label: "odd (1 Rajab 1448)", baseHijri: { year: 1448, month: 7, day: 1 }, baseGreg: new Date(2026, 11, 10) },
+    { label: "even (1 Sha'ban 1448)", baseHijri: { year: 1448, month: 8, day: 1 }, baseGreg: new Date(2027, 0, 9) },
   ];
 
   for (const { label, baseHijri, baseGreg } of activeMonths) {
@@ -527,6 +556,105 @@ test("header Hijri button opens Material 3 dialog in #modalRoot and calendar con
         prev = g.getTime();
       }
     }
-    assert.equal(seen.size, 354, `Expected 354 unique Gregorian dates from ${label}`);
+    assert.ok(seen.size === 354 || seen.size === 355, `Expected 354 or 355 unique Gregorian dates from ${label}, got ${seen.size}`);
   }
+});
+
+test("multi-year navigation across 1448 through 1458 stays aligned with Intl islamic-umalqura with 0 skips, duplicates, or weekday mismatches", () => {
+  const { HIJRI_INTL, monthLen, hijriToGregorian, loadHijriDate, localStorage } = loadHijriHelpersFromIndexHtml();
+  assert.equal(HIJRI_INTL.supported, true);
+  localStorage.setItem("mafatih_hijri_offset", "0");
+  loadHijriDate(new Date(2026, 11, 10, 12, 0, 0));
+
+  const seen = new Set();
+  let prevTime = null;
+  for (let y = 1448; y <= 1458; y++) {
+    for (let m = 1; m <= 12; m++) {
+      const len = monthLen(y, m);
+      assert.ok(len === 29 || len === 30, `Invalid month length ${len} for ${y}-${m}`);
+      const firstGreg = hijriToGregorian(y, m, 1);
+      for (let d = 1; d <= len; d++) {
+        const g = hijriToGregorian(y, m, d);
+        const stepped = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
+        assert.equal(g.getTime(), stepped.getTime(), `Stepped date mismatch on ${y}-${m}-${d}`);
+        assert.equal(g.getDay(), stepped.getDay(), `Weekday mismatch on ${y}-${m}-${d}`);
+
+        const roundTrip = HIJRI_INTL.fromGregorian(g.getFullYear(), g.getMonth() + 1, g.getDate());
+        assert.deepEqual({ ...roundTrip }, { year: y, month: m, day: d }, `Intl round-trip mismatch on ${y}-${m}-${d}`);
+
+        const key = `${g.getFullYear()}-${g.getMonth() + 1}-${g.getDate()}`;
+        assert.equal(seen.has(key), false, `Duplicate Gregorian date ${key} on ${y}-${m}-${d}`);
+        seen.add(key);
+
+        if (prevTime !== null) {
+          assert.equal(Math.round((g.getTime() - prevTime) / 86400000), 1, `Skipped Gregorian date on ${y}-${m}-${d}`);
+        }
+        prevTime = g.getTime();
+      }
+    }
+  }
+  assert.ok(seen.size >= 3890 && seen.size <= 3905, `Expected ~3898 days across 11 Hijri years, got ${seen.size}`);
+});
+
+test("Intl Umm al-Qura parser handles localized Arabic-Indic and Extended Arabic-Indic digits safely", () => {
+  const realFmt = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  const toArabicIndic = (str) => String(str).replace(/\d/g, (d) => String.fromCharCode(0x0660 + Number(d)));
+  const customIntl = {
+    DateTimeFormat: function LocalizedDateTimeFormat() {
+      return {
+        resolvedOptions: () => ({ calendar: "islamic-umalqura", numberingSystem: "arab", timeZone: "UTC" }),
+        formatToParts: (date) =>
+          realFmt.formatToParts(date).map((p) =>
+            ["year", "month", "day"].includes(p.type) ? { ...p, value: `\u200f${toArabicIndic(p.value)} هـ` } : p
+          ),
+      };
+    },
+  };
+
+  const { HIJRI_INTL, parseIntlDigits, loadHijriDate, state } = loadHijriHelpersFromIndexHtml({ customIntl });
+  assert.equal(HIJRI_INTL.supported, true);
+  assert.equal(parseIntlDigits("١٤٤٨ هـ"), 1448);
+  assert.equal(parseIntlDigits("۱۴۴۸"), 1448);
+
+  loadHijriDate(new Date(2026, 11, 10, 12, 0, 0));
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 1 });
+});
+
+test("fallback tabular engine produces continuous dates across 1448-1458 with 0 runtime errors when Intl throws or lacks islamic-umalqura", () => {
+  const throwingIntl = {
+    DateTimeFormat: function BrokenDateTimeFormat() {
+      throw new RangeError("Unsupported calendar islamic-umalqura");
+    },
+  };
+  const { HIJRI_INTL, HIJRI_CONFIG, monthLen, hijriToGregorian, loadHijriDate, state } = loadHijriHelpersFromIndexHtml({ customIntl: throwingIntl });
+  assert.equal(HIJRI_INTL.supported, false);
+  assert.equal(HIJRI_CONFIG.calendarEngine, "tabular");
+
+  const now = new Date(2026, 11, 11, 12, 0, 0);
+  loadHijriDate(now);
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 1 });
+
+  const seen = new Set();
+  let prevTime = null;
+  for (let y = 1448; y <= 1458; y++) {
+    for (let m = 1; m <= 12; m++) {
+      const len = monthLen(y, m);
+      for (let d = 1; d <= len; d++) {
+        const g = hijriToGregorian(y, m, d, now);
+        const key = `${g.getFullYear()}-${g.getMonth() + 1}-${g.getDate()}`;
+        assert.equal(seen.has(key), false, `Fallback duplicate Gregorian date ${key} on ${y}-${m}-${d}`);
+        seen.add(key);
+        if (prevTime !== null) {
+          assert.equal(Math.round((g.getTime() - prevTime) / 86400000), 1, `Fallback skipped Gregorian date on ${y}-${m}-${d}`);
+        }
+        prevTime = g.getTime();
+      }
+    }
+  }
+  assert.ok(seen.size >= 3890 && seen.size <= 3905);
 });

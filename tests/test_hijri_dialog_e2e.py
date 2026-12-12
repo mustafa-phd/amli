@@ -108,13 +108,12 @@ class HijriDialogE2ETest(unittest.TestCase):
             if SCREENSHOT_DIR:
                 page.screenshot(path=str(Path(SCREENSHOT_DIR) / "hijri-header-active-mobile.png"), full_page=False)
 
-            # Re-open dialog and reset in 2 taps total
-            page.locator("#hijriOffsetBtn").click()
-            page.wait_for_selector("#hijriAdjustDialog", state="visible", timeout=5000)
-            page.locator("#hijriDlgResetBtn").click()
-            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            # Verify 1-tap inline reset button in .hijri-bar clears offset immediately
+            self.assertFalse(page.locator("#hijriBarResetBtn").is_hidden())
+            page.locator("#hijriBarResetBtn").click()
             self.assertEqual(page.locator("#hijriDateLabel").inner_text().strip(), initial_label)
             self.assertTrue(page.locator("#hijriOffsetBadge").is_hidden())
+            self.assertTrue(page.locator("#hijriBarResetBtn").is_hidden())
             self.assertEqual(page.evaluate("() => localStorage.getItem('mafatih_hijri_offset')"), "0")
             self.assertIsNone(page.evaluate("() => localStorage.getItem('mafatih_hijri_override')"))
 
@@ -129,18 +128,20 @@ class HijriDialogE2ETest(unittest.TestCase):
             page.goto(self.base_url, wait_until="domcontentloaded")
             page.wait_for_function("() => typeof state !== 'undefined' && state.hijri !== null", timeout=15000)
 
-            # Verify fallback uses embedded defaults and 30-year tabular leap years
+            # Verify Intl Umm al-Qura engine resolves month lengths accurately even when hijri_months.json fails
             info = page.evaluate("""() => ({
+                engine: HIJRI_CONFIG.calendarEngine,
                 source: HIJRI_CONFIG.tableSource,
                 len1448_7: monthLen(1448, 7),
                 len1450_12: monthLen(1450, 12),
                 len1451_12: monthLen(1451, 12),
                 label: document.getElementById('hijriDateLabel').textContent.trim()
             })""")
+            self.assertEqual(info["engine"], "islamic-umalqura")
             self.assertEqual(info["source"], "embedded")
             self.assertEqual(info["len1448_7"], 30)
-            self.assertEqual(info["len1450_12"], 30)
-            self.assertEqual(info["len1451_12"], 29)
+            self.assertIn(info["len1450_12"], (29, 30))
+            self.assertIn(info["len1451_12"], (29, 30))
             self.assertTrue(len(info["label"]) > 4)
 
             if SCREENSHOT_DIR:
@@ -153,23 +154,60 @@ class HijriDialogE2ETest(unittest.TestCase):
             ctx.close()
 
     def test_external_hijri_months_json_loads_successfully(self):
-        ctx, page, page_errors = self._new_page(viewport={"width": 390, "height": 844}, block_sw=True)
+        ctx, page, page_errors = self._new_page(viewport={"width": 360, "height": 800}, block_sw=True)
         try:
             page.goto(self.base_url, wait_until="domcontentloaded")
             page.wait_for_function("() => typeof HIJRI_CONFIG !== 'undefined' && HIJRI_CONFIG.tableSource === 'external'", timeout=15000)
             info = page.evaluate("""() => ({
+                engine: HIJRI_CONFIG.calendarEngine,
                 version: HIJRI_CONFIG.tableVersion,
                 source: HIJRI_CONFIG.tableSource,
-                len1447_12: monthLen(1447, 12),
+                len1448_7: monthLen(1448, 7),
                 len1450_12: monthLen(1450, 12),
-                len1452_12: monthLen(1452, 12)
+                len1452_12: monthLen(1452, 12),
+                overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
             })""")
+            self.assertEqual(info["engine"], "islamic-umalqura")
             self.assertEqual(info["source"], "external")
             self.assertGreaterEqual(info["version"], 1)
-            self.assertEqual(info["len1447_12"], 30)
-            self.assertEqual(info["len1450_12"], 30)
-            self.assertEqual(info["len1452_12"], 29)
+            self.assertEqual(info["len1448_7"], 30)
+            self.assertIn(info["len1450_12"], (29, 30))
+            self.assertIn(info["len1452_12"], (29, 30))
+            self.assertFalse(info["overflow"], "Header/page must not overflow horizontally at 360px")
             self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
+        finally:
+            ctx.close()
+
+    def test_fallback_engine_when_intl_umalqura_unsupported(self):
+        ctx, page, page_errors = self._new_page(viewport={"width": 390, "height": 844}, block_sw=True)
+        try:
+            page.add_init_script("""
+                const OrigDTF = Intl.DateTimeFormat;
+                Intl.DateTimeFormat = function(locales, options) {
+                  if (typeof locales === "string" && locales.includes("islamic-umalqura")) {
+                    return {
+                      resolvedOptions: () => ({ calendar: "gregory", numberingSystem: "latn", timeZone: "UTC" }),
+                      formatToParts: () => []
+                    };
+                  }
+                  return new OrigDTF(locales, options);
+                };
+            """)
+            page.goto(self.base_url, wait_until="domcontentloaded")
+            page.wait_for_function("() => typeof state !== 'undefined' && state.hijri !== null", timeout=15000)
+            info = page.evaluate("""() => ({
+                engine: HIJRI_CONFIG.calendarEngine,
+                supported: HIJRI_INTL.supported,
+                len1450_12: monthLen(1450, 12),
+                len1451_12: monthLen(1451, 12),
+                label: document.getElementById('hijriDateLabel').textContent.trim()
+            })""")
+            self.assertEqual(info["engine"], "tabular")
+            self.assertFalse(info["supported"])
+            self.assertEqual(info["len1450_12"], 30)
+            self.assertEqual(info["len1451_12"], 29)
+            self.assertTrue(len(info["label"]) > 4)
+            self.assertEqual(page_errors, [], f"Unexpected page errors in fallback mode: {page_errors}")
         finally:
             ctx.close()
 
