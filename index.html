@@ -197,9 +197,52 @@ input{font:inherit;color:inherit;margin:0}
 .ds-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .25s var(--m-emph)}
 
 .w-card-wrap,.lib-card-wrap{position:relative;display:flex;align-items:stretch;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));min-width:0;overflow:hidden}
+.w-card-wrap{flex-direction:column}
+.w-card-wrap.drawer-open{grid-column:1 / -1}
+.w-card-main{display:flex;align-items:stretch;flex:1;min-width:0}
 .w-card-wrap.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary)}
 .w-card-wrap.ended-fixed{background:var(--c-sc-lowest);border-style:dashed;border-inline-start:3px solid var(--c-outline);color:var(--c-on-surface-muted)}
 .w-card-wrap.is-done:not(.active-now),.lib-card-wrap.is-done{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-low));border-color:color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant))}
+
+.w-drawer-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:38px;padding:6px 10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);background:color-mix(in srgb,var(--c-sc-lowest) 65%,transparent);color:var(--c-primary);font:600 11px/16px var(--f);text-align:right;--sl:var(--c-primary)}
+.w-card-wrap.active-now .w-drawer-toggle{border-top-color:color-mix(in srgb,var(--c-on-primary-container) 22%,transparent);background:color-mix(in srgb,var(--c-surface) 22%,transparent);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
+.w-card-wrap.ended-fixed .w-drawer-toggle{color:var(--c-on-surface-variant)}
+.w-drawer-toggle-main{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.w-drawer-toggle-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-drawer-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:18px;padding:0 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 10px/14px var(--f);flex:none}
+.w-card-wrap.active-now .w-drawer-count{background:var(--c-surface);color:var(--c-on-surface)}
+.w-drawer-chev{flex:none;transition:transform .2s var(--m-emph)}
+.w-drawer-toggle[aria-expanded="true"] .w-drawer-chev{transform:rotate(180deg)}
+
+.w-drawer-panel{border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);background:var(--c-sc-lowest);color:var(--c-on-surface);padding:8px}
+.w-drawer-panel[hidden]{display:none}
+.w-drawer-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+@media (min-width:520px){.w-drawer-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.w-drawer-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
+.w-drawer-item-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.w-drawer-item-title{font:600 12px/18px var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.w-drawer-item-meta{font:400 10.5px/15px var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
+.w-drawer-item-chev{color:var(--c-on-surface-subtle);flex:none}
+
+.anytime-shelf{margin-top:16px;border-radius:16px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
+.anytime-shelf-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 14px;color:var(--c-on-surface);text-align:right;--sl:var(--c-primary)}
+.anytime-shelf-toggle-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.anytime-shelf-toggle-main .ms{color:var(--c-primary);flex:none}
+.anytime-shelf-title{font:700 12.5px/18px var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.anytime-shelf-sub{font:400 10.5px/15px var(--f);color:var(--c-on-surface-variant)}
+.anytime-shelf-right{display:inline-flex;align-items:center;gap:6px;flex:none}
+.anytime-shelf-badge{display:inline-flex;align-items:center;justify-content:center;min-height:22px;padding:0 8px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 10.5px/15px var(--f);white-space:nowrap}
+.anytime-shelf-chev{color:var(--c-primary);transition:transform .2s var(--m-emph)}
+.anytime-shelf-toggle[aria-expanded="true"] .anytime-shelf-chev{transform:rotate(180deg)}
+.anytime-shelf-panel{padding:0 10px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent)}
+.anytime-shelf-panel[hidden]{display:none}
+.anytime-shelf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:10px}
+@media (min-width:520px){.anytime-shelf-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}}
+@media (min-width:960px){.anytime-shelf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+.shelf-deed-btn{width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-height:56px;padding:9px 10px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);color:var(--c-on-surface);text-align:right;min-width:0;--sl:var(--c-on-surface)}
+.shelf-deed-title{font:600 11.5px/17px var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.shelf-deed-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font:400 10px/14px var(--f);color:var(--c-on-surface-variant)}
+.shelf-deed-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 9.5px/13px var(--f)}
 
 .w-card{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:10px 11px 10px 4px;border-radius:0;text-align:right;color:inherit;--sl:var(--c-on-surface)}
 .w-card.active-now{--sl:var(--c-on-primary-container)}
@@ -4121,7 +4164,10 @@ const worshipCache = {
   baseKey: null,
   baseTimes: null,
   key: null,
-  stations: null
+  stations: null,
+  coreStations: null,
+  groupedMafatih: null,
+  anytimeDeeds: null
 };
 
 function invalidateWorshipCache() {
@@ -4129,6 +4175,9 @@ function invalidateWorshipCache() {
   worshipCache.baseTimes = null;
   worshipCache.key = null;
   worshipCache.stations = null;
+  worshipCache.coreStations = null;
+  worshipCache.groupedMafatih = null;
+  worshipCache.anytimeDeeds = null;
 }
 
 function getCachedBaseTimes(now) {
@@ -4256,7 +4305,7 @@ function getCanonicalShelf(it) {
 
 function isOtherDeedsItem(it) {
   if (!isPublishablePractice(it)) return false;
-  return it.temporal === "بدون تاريخ أو وقت محدد";
+  return it.temporal === "بدون تاريخ أو وقت محدد" || it.schedule_mode === "excluded";
 }
 
 function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
@@ -4516,6 +4565,56 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   }
 }
 
+function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq) {
+  if (effectiveMode !== "timed") return "anytime_daily";
+  if ((classified && (classified.isTalisman || classified.isAntiSihr)) && effectiveAnchor === "sahar") {
+    return "anytime_daily";
+  }
+  const titleNorm = normArSafe(it && it.title);
+  const mainNorm = normArSafe(it && it.main);
+  const ew = it && it.execution_window;
+  switch (effectiveAnchor) {
+    case "fajr":
+      if (
+        !titleNorm.includes("تعقيب صلاه الصبح") &&
+        (
+          hasArWord(titleNorm, "عهد") ||
+          hasArWord(titleNorm, "صباح") ||
+          titleNorm.includes("بين الطلوعين") ||
+          titleNorm.includes("قبل طلوع الشمس") ||
+          mainNorm.includes("بين الطلوعين")
+        )
+      ) {
+        return "bayn";
+      }
+      return "subh";
+    case "sunrise":
+      return showShuruq ? "shuruq" : "duha";
+    case "day_hour": {
+      const hr = ew && Number.isInteger(ew.day_hour) ? ew.day_hour : 1;
+      if (hr <= 4) return "duha";
+      if (hr <= 8) return "dhuhr";
+      return "asr";
+    }
+    case "dhuhr":
+      return "dhuhr";
+    case "asr":
+      return "asr";
+    case "sunset":
+      return "ghuroob";
+    case "maghrib":
+      return "maghrib";
+    case "isha":
+      return "isha";
+    case "layl":
+      return "layl";
+    case "sahar":
+      return "sahar";
+    default:
+      return "anytime_daily";
+  }
+}
+
 function buildWorshipStations(now = new Date()) {
   const cacheKey = getWorshipCacheKey(now);
   if (worshipCache.key === cacheKey && worshipCache.stations) {
@@ -4529,7 +4628,7 @@ function buildWorshipStations(now = new Date()) {
 
   const base = [
     {
-      id: "fajr", desc: "أذكار الاستيقاظ والاستعداد الروحي قبل طلوع الفجر، تبدأ بالحمد والشكر على تجدد الحياة وطلب البركة في اليوم.", name: "الفجر", kind: "أذكار الفجر", category: "deed", fixed: true,
+      id: "fajr", desc: "أذكار الاستيقاظ والاستعداد الروحي قبل طلوع الفجر، تبدأ بالحمد والشكر على تجدد الحياة وطلب البركة في اليوم.", name: "الفجر", kind: "أذكار الفجر", category: "deed", fixed: true, isCore: true,
       time: pt.fajr, endTime: addMins(pt.fajr, 15),
       steps: [
         { title: "النهوض والاستعداد", text: "الاستيقاظ قبل أذان الفجر بنشاط، وقول: «الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور»، والسواك والمضمضة." },
@@ -4537,7 +4636,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "nafila_fajr", desc: "ركعتان مستحبتان تُصلّيان بين أذان الفجر وصلاة الصبح تقرباً إلى الله وتمهيداً لفريضة الفجر.", name: "نافلة الفجر", kind: "ركعتان", category: "deed", fixed: false,
+      id: "nafila_fajr", desc: "ركعتان مستحبتان تُصلّيان بين أذان الفجر وصلاة الصبح تقرباً إلى الله وتمهيداً لفريضة الفجر.", name: "نافلة الفجر", kind: "ركعتان", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.fajr, 2), endTime: pt.sunrise,
       steps: [
         { title: "النهوض والنية", text: "الوضوء الكامل واستقبال القبلة بنية أداء نافلة الفجر ركعتين قربةً إلى الله تعالى." },
@@ -4546,7 +4645,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "subh", desc: "أولى الصلوات الخمس المفروضة؛ ركعتان جهريتان تُستفتح بهما الصحيفة اليومية بالخشوع والتعقيب.", name: "صلاة الصبح", kind: "فريضة • ركعتان", category: "prayer", fixed: true,
+      id: "subh", desc: "أولى الصلوات الخمس المفروضة؛ ركعتان جهريتان تُستفتح بهما الصحيفة اليومية بالخشوع والتعقيب.", name: "صلاة الصبح", kind: "فريضة • ركعتان", category: "prayer", fixed: true, isCore: true,
       time: addMins(pt.fajr, 8), endTime: pt.sunrise,
       steps: [
         { title: "النهوض والأذان والإقامة", text: "الوقوف بخشوع وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة الصبح ركعتين قربةً إلى الله تعالى." },
@@ -4555,7 +4654,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "bayn", desc: "أشرف أوقات الصباح للذكر وتلاوة القرآن ودعاء العهد ودعاء الصباح قبل بزوغ الشمس.", name: "ما بين الطلوعين", kind: "أذكار الصباح", category: "deed", fixed: false,
+      id: "bayn", desc: "أشرف أوقات الصباح للذكر وتلاوة القرآن ودعاء العهد ودعاء الصباح قبل بزوغ الشمس.", name: "ما بين الطلوعين", kind: "أذكار الصباح", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.fajr, 22), endTime: pt.sunrise,
       steps: [
         { title: "الجلوس في المصلى", text: "البقاء في المصلى متجهاً للقبلة على طهارة الوضوء." },
@@ -4563,7 +4662,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     ...(state.showShuruq ? [{
-      id: "shuruq", desc: "ركعتان مستحبتان بعد ارتفاع الشمس تُؤدّيان شكراً لله وطلباً للبركة والتوفيق في السعي.", name: "صلاة الشروق", kind: "ركعتان", category: "deed", fixed: false,
+      id: "shuruq", desc: "ركعتان مستحبتان بعد ارتفاع الشمس تُؤدّيان شكراً لله وطلباً للبركة والتوفيق في السعي.", name: "صلاة الشروق", kind: "ركعتان", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.sunrise, 15), endTime: addMins(pt.sunrise, 60),
       steps: [
         { title: "النية", text: "تجديد الوضوء واستقبال القبلة بنية صلاة الشروق ركعتين قربةً إلى الله تعالى." },
@@ -4572,7 +4671,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     }] : []),
     {
-      id: "duha", desc: "صلاة مستحبة في وقت الضحى من ركعتين إلى ثماني ركعات لطلب الرزق والعافية وقضاء الحوائج.", name: "صلاة الضحى", kind: "مستحبة", category: "deed", fixed: false,
+      id: "duha", desc: "صلاة مستحبة في وقت الضحى من ركعتين إلى ثماني ركعات لطلب الرزق والعافية وقضاء الحوائج.", name: "صلاة الضحى", kind: "مستحبة", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.sunrise, 75), endTime: addMins(pt.dhuhr, -35),
       steps: [
         { title: "الاستعداد والنية", text: "التفرغ للعبادة في الضحى مع طهارة الوضوء ونية صلاة الضحى ركعتين (أو حتى ٨ ركعات مثنى مثنى)." },
@@ -4581,7 +4680,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى قبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "٨ ركعات", category: "deed", fixed: false,
+      id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى قبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "٨ ركعات", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.dhuhr, -25), endTime: pt.dhuhr,
       steps: [
         { title: "النية", text: "تجديد الوضوء قبل الزوال ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
@@ -4590,7 +4689,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "dhuhr", desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.", name: "صلاة الظهر", kind: "فريضة • ٤ ركعات", category: "prayer", fixed: true,
+      id: "dhuhr", desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.", name: "صلاة الظهر", kind: "فريضة • ٤ ركعات", category: "prayer", fixed: true, isCore: true,
       time: pt.dhuhr, endTime: asrStart,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر ٤ ركعات قربةً إلى الله تعالى." },
@@ -4599,7 +4698,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "nafila_asr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى قبل فريضة العصر للاستزادة من القرب والاستغفار.", name: "نافلة العصر", kind: "٨ ركعات قبل العصر", category: "deed", fixed: false,
+      id: "nafila_asr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى قبل فريضة العصر للاستزادة من القرب والاستغفار.", name: "نافلة العصر", kind: "٨ ركعات قبل العصر", category: "deed", fixed: false, isCore: true,
       time: addMins(asrStart, -20), endTime: asrStart,
       steps: [
         { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة في وقت الفضيلة قبل صلاة العصر بنية نافلة العصر (٤ صلوات × ركعتين)." },
@@ -4608,7 +4707,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "asr", desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.", name: state.showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر", kind: "فريضة • ٤ ركعات", category: "prayer", fixed: true,
+      id: "asr", desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.", name: state.showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر", kind: "فريضة • ٤ ركعات", category: "prayer", fixed: true, isCore: true,
       time: asrStart, endTime: pt.sunset,
       steps: [
         { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر ٤ ركعات قربةً إلى الله تعالى." },
@@ -4617,7 +4716,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "ghuroob", desc: "أذكار وأدعية مسائية مأثورة عند اصفرار الشمس وقبيل الغروب للتحصين وختام النهار بالذكر.", name: "أذكار الغروب", kind: "أذكار مسائية", category: "deed", fixed: false,
+      id: "ghuroob", desc: "أذكار وأدعية مسائية مأثورة عند اصفرار الشمس وقبيل الغروب للتحصين وختام النهار بالذكر.", name: "أذكار الغروب", kind: "أذكار مسائية", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.sunset, -15), endTime: pt.maghrib,
       steps: [
         { title: "الجلوس باستقبال القبلة", text: "الجلوس عند اصفرار الشمس وقرب الغروب على طهارة." },
@@ -4625,7 +4724,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "maghrib", desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.", name: "صلاة المغرب", kind: "فريضة • ٣ ركعات", category: "prayer", fixed: true,
+      id: "maghrib", desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.", name: "صلاة المغرب", kind: "فريضة • ٣ ركعات", category: "prayer", fixed: true, isCore: true,
       time: pt.maghrib, endTime: ishaStart,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب ٣ ركعات قربةً إلى الله تعالى." },
@@ -4636,7 +4735,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "nafila_maghrib", desc: "أربع ركعات نافلة (ركعتان ثم ركعتان) تُصلّى بعد فريضة المغرب وتُعدّ من آكد النوافل اليومية.", name: "نافلة المغرب", kind: "٤ ركعات", category: "deed", fixed: false,
+      id: "nafila_maghrib", desc: "أربع ركعات نافلة (ركعتان ثم ركعتان) تُصلّى بعد فريضة المغرب وتُعدّ من آكد النوافل اليومية.", name: "نافلة المغرب", kind: "٤ ركعات", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.maghrib, 12), endTime: pt.isha,
       steps: [
         { title: "النية", text: "القيام بعد تعقيب المغرب بنية نافلة المغرب (ركعتين + ركعتين) قربةً إلى الله تعالى." },
@@ -4645,7 +4744,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "ghufayla", desc: "ركعتان مستحبتان بين المغرب والعشاء بآيات وأدعية مخصوصة لطلب الحاجات ومغفرة الذنوب.", name: "صلاة الغفيلة", kind: "ركعتان", category: "deed", fixed: false,
+      id: "ghufayla", desc: "ركعتان مستحبتان بين المغرب والعشاء بآيات وأدعية مخصوصة لطلب الحاجات ومغفرة الذنوب.", name: "صلاة الغفيلة", kind: "ركعتان", category: "deed", fixed: false, isCore: true,
       time: addMins(pt.maghrib, 20), endTime: pt.isha,
       steps: [
         { title: "النية", text: "الوقوف بين المغرب والعشاء بنية صلاة الغفيلة ركعتين قربةً إلى الله تعالى." },
@@ -4654,7 +4753,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "isha", desc: "الفريضة الخامسة والأخيرة في اليوم (أربع ركعات)، يُختم بها يوم المسلم بالطاعة والاستقرار.", name: state.showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء", kind: "فريضة • ٤ ركعات", category: "prayer", fixed: true,
+      id: "isha", desc: "الفريضة الخامسة والأخيرة في اليوم (أربع ركعات)، يُختم بها يوم المسلم بالطاعة والاستقرار.", name: state.showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء", kind: "فريضة • ٤ ركعات", category: "prayer", fixed: true, isCore: true,
       time: ishaStart, endTime: endOfNight,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة العشاء ٤ ركعات قربةً إلى الله تعالى." },
@@ -4663,7 +4762,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "watira", desc: "ركعتان مستحبتان من جلوس بعد صلاة العشاء تعوضان نقص النوافل وتُختم بهما صلوات أول الليل.", name: "صلاة الوتيرة", kind: "ركعتان من جلوس", category: "deed", fixed: false,
+      id: "watira", desc: "ركعتان مستحبتان من جلوس بعد صلاة العشاء تعوضان نقص النوافل وتُختم بهما صلوات أول الليل.", name: "صلاة الوتيرة", kind: "ركعتان من جلوس", category: "deed", fixed: false, isCore: true,
       time: addMins(ishaStart, 14), endTime: endOfNight,
       steps: [
         { title: "الجلوس والنية", text: "الجلوس متجهاً للقبلة بعد تعقيب العشاء بنية صلاة الوتيرة ركعتين من جلوس قربةً إلى الله تعالى." },
@@ -4672,7 +4771,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "layl", desc: "إحدى عشرة ركعة في جوف الليل (٨ نافلة الليل + ٢ الشفع + ١ الوتر)، من أعظم القربات ومناجاة الأسحار.", name: "صلاة الليل", kind: "١١ ركعة", category: "deed", fixed: false,
+      id: "layl", desc: "إحدى عشرة ركعة في جوف الليل (٨ نافلة الليل + ٢ الشفع + ١ الوتر)، من أعظم القربات ومناجاة الأسحار.", name: "صلاة الليل", kind: "١١ ركعة", category: "deed", fixed: false, isCore: true,
       time: now < pt.fajr ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight, endTime: now < pt.fajr ? pt.fajr : nextFajr,
       steps: [
         { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (٨ ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
@@ -4682,7 +4781,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "sahar", desc: "أوقات الاستغفار والمناجاة الخالصة في السحر قبيل الفجر، وهي من أرجى ساعات استجابة الدعاء.", name: "أعمال السحر", kind: "أسحار وأدعية", category: "deed", fixed: false,
+      id: "sahar", desc: "أوقات الاستغفار والمناجاة الخالصة في السحر قبيل الفجر، وهي من أرجى ساعات استجابة الدعاء.", name: "أعمال السحر", kind: "أسحار وأدعية", category: "deed", fixed: false, isCore: true,
       time: now < pt.fajr ? addMins(pt.fajr, -45) : addMins(nextFajr, -45), endTime: now < pt.fajr ? pt.fajr : nextFajr,
       steps: [
         { title: "الاستعداد", text: "البقاء على طهارة بعد صلاة الليل أو الاستيقاظ قبل الفجر." },
@@ -4697,6 +4796,8 @@ function buildWorshipStations(now = new Date()) {
   const hourStepMs = daySpanMs / 12;
   const timingCtx = { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, hourStepMs };
 
+  const coreIdSet = new Set(base.map(s => s.id));
+  const groupedMafatih = new Map();
   const mafatihTimed = [];
   const mafatihUntimed = [];
   for (let i = 0; i < state.data.length; i++) {
@@ -4706,6 +4807,7 @@ function buildWorshipStations(now = new Date()) {
 
     let include = false;
     let matchedAsEve = false;
+    let isWeeklyMatch = false;
     if (ew) {
       if (ew.recurrence === "daily") {
         include = true;
@@ -4713,8 +4815,10 @@ function buildWorshipStations(now = new Date()) {
         if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(tonightDow)) {
           include = true;
           matchedAsEve = true;
+          isWeeklyMatch = true;
         } else if (!ew.is_eve && ew.weekdays.includes(dow)) {
           include = true;
+          isWeeklyMatch = true;
         }
       }
     } else if (it.temporal === "يومي / أوقات اليوم") {
@@ -4726,8 +4830,10 @@ function buildWorshipStations(now = new Date()) {
       if (titleMainNorm.includes(`ليله ${tonightName}`)) {
         include = true;
         matchedAsEve = true;
+        isWeeklyMatch = true;
       } else if (titleMainNorm.includes(todayName)) {
         include = true;
+        isWeeklyMatch = true;
       }
     }
     if (!include) continue;
@@ -4751,6 +4857,9 @@ function buildWorshipStations(now = new Date()) {
         kind: it.type,
         category: "deed",
         fixed: false,
+        isCore: false,
+        parentStationId: "anytime_daily",
+        isWeekly: isWeeklyMatch,
         scheduleMode: "anytime",
         scheduleAnchor: null,
         heroEligible: false,
@@ -4773,6 +4882,9 @@ function buildWorshipStations(now = new Date()) {
         kind: it.type,
         category: "deed",
         fixed: false,
+        isCore: false,
+        parentStationId: "anytime_daily",
+        isWeekly: isWeeklyMatch,
         scheduleMode: "anytime",
         scheduleAnchor: null,
         heroEligible: false,
@@ -4784,12 +4896,20 @@ function buildWorshipStations(now = new Date()) {
       continue;
     }
 
-    mafatihTimed.push({
+    let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq);
+    if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
+      parentStationId = "anytime_daily";
+    }
+
+    const timedEntry = {
       id: "m-" + it.id,
       name: it.title,
       kind: it.type,
       category: "deed",
       fixed: true,
+      isCore: false,
+      parentStationId,
+      isWeekly: isWeeklyMatch,
       scheduleMode: "timed",
       scheduleAnchor: effectiveAnchor,
       heroEligible: !classified.isTalisman && !classified.isAntiSihr && it.hero_eligible !== false && classified.heroEligible !== false,
@@ -4797,13 +4917,33 @@ function buildWorshipStations(now = new Date()) {
       time: resolvedWindow.start,
       endTime: resolvedWindow.end,
       rawItem: it
-    });
+    };
+    mafatihTimed.push(timedEntry);
+    if (parentStationId === "anytime_daily") {
+      mafatihUntimed.push(timedEntry);
+    } else {
+      if (!groupedMafatih.has(parentStationId)) groupedMafatih.set(parentStationId, []);
+      groupedMafatih.get(parentStationId).push(timedEntry);
+    }
   }
 
   const stations = [...base, ...mafatihTimed, ...mafatihUntimed];
   worshipCache.key = cacheKey;
   worshipCache.stations = stations;
+  worshipCache.coreStations = base;
+  worshipCache.groupedMafatih = groupedMafatih;
+  worshipCache.anytimeDeeds = mafatihUntimed;
   return stations;
+}
+
+function getGroupedWorshipSchedule(now = new Date()) {
+  buildWorshipStations(now);
+  return {
+    stations: worshipCache.stations || [],
+    coreStations: worshipCache.coreStations || [],
+    groupedMafatih: worshipCache.groupedMafatih || new Map(),
+    anytimeDeeds: worshipCache.anytimeDeeds || []
+  };
 }
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
@@ -4813,7 +4953,9 @@ const worshipRenderState = {
   bigKey: null,
   smallKey: null,
   sectionsSignature: null,
-  heroRefs: null
+  heroRefs: null,
+  openDrawers: new Set(),
+  anytimeShelfOpen: false
 };
 
 function mountHeroClock(heroWrap) {
@@ -4884,7 +5026,7 @@ function updateHeroClock(now, stations) {
   const nowMs = now.getTime();
   for (let i = 0; i < stations.length; i++) {
     const s = stations[i];
-    if (s.untimed || s.scheduleMode === "anytime" || s.scheduleMode === "excluded" || s.heroEligible === false || !s.time) continue;
+    if (!s.isCore || s.rawItem || s.untimed || s.scheduleMode === "anytime" || s.scheduleMode === "excluded" || s.heroEligible === false || !s.time) continue;
     const t = s.time.getTime();
     if (s.category === "deed") {
       if (!firstDeed) firstDeed = s;
@@ -5012,7 +5154,16 @@ function reconcileChildOrder(parent, desiredChildren) {
   }
 }
 
-function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey) {
+function formatDeedDrawerMeta(deed) {
+  const parts = [];
+  if (deed.kind) parts.push(deed.kind);
+  const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
+  if (label) parts.push(label);
+  else if (deed.isWeekly) parts.push("عمل أسبوعي");
+  return parts.join(" • ");
+}
+
+function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, attachedDeeds = []) {
   const totalSteps = getStationTotalSteps(st);
   const prog = getDailyStationProgress(localDateKey, st.id);
   const isActive = mode === "active";
@@ -5029,6 +5180,9 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey) {
     wrap.dataset.stationId = st.id;
     wrap.dataset.itemId = st.id;
     wrap.className = "w-card-wrap";
+
+    const mainRow = document.createElement("div");
+    mainRow.className = "w-card-main";
 
     const card = document.createElement("button");
     card.type = "button";
@@ -5076,9 +5230,11 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey) {
       announceStatus(msg);
     };
 
-    wrap.appendChild(card);
-    wrap.appendChild(chkBtn);
+    mainRow.appendChild(card);
+    mainRow.appendChild(chkBtn);
+    wrap.appendChild(mainRow);
     wrap._refs = {
+      mainRow,
       card,
       topEl,
       nameEl,
@@ -5087,11 +5243,16 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey) {
       timeTextNode: null,
       footEl,
       chkBtn,
-      chkIcon: $(".ms", chkBtn)
+      chkIcon: $(".ms", chkBtn),
+      drawerToggleBtn: null,
+      drawerCountEl: null,
+      drawerPanelEl: null,
+      drawerListEl: null,
+      drawerSig: null
     };
   }
 
-  wrap._meta = { st, dateKey, localDateKey, totalSteps };
+  wrap._meta = { st, dateKey, localDateKey, totalSteps, attachedDeeds };
   const refs = wrap._refs;
 
   wrap.classList.toggle("active-now", isActive);
@@ -5137,16 +5298,225 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey) {
   }
   if (refs.chkIcon) setSvgIcon(refs.chkIcon, chkIconName);
 
+  // Contextual Mafatih deed drawer for this core station
+  if (attachedDeeds.length > 0) {
+    const panelId = `drawer-${st.id}`;
+    if (!refs.drawerToggleBtn) {
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "w-drawer-toggle sl";
+      toggleBtn.dataset.drawerStation = st.id;
+      toggleBtn.setAttribute("aria-controls", panelId);
+      toggleBtn.innerHTML = `
+        <span class="w-drawer-toggle-main">
+          ${ic("menu_book", "s16")}
+          <span class="w-drawer-toggle-label">أعمال مفاتيح</span>
+          <span class="w-drawer-count"></span>
+        </span>
+        ${ic("keyboard_arrow_down", "s18 w-drawer-chev")}
+      `;
+      toggleBtn.onclick = e => {
+        if (e) e.stopPropagation();
+        const isOpen = worshipRenderState.openDrawers.has(st.id);
+        if (isOpen) worshipRenderState.openDrawers.delete(st.id);
+        else worshipRenderState.openDrawers.add(st.id);
+        const nowOpen = !isOpen;
+        toggleBtn.setAttribute("aria-expanded", String(nowOpen));
+        wrap.classList.toggle("drawer-open", nowOpen);
+        if (refs.drawerPanelEl) refs.drawerPanelEl.hidden = !nowOpen;
+      };
+
+      const panel = document.createElement("div");
+      panel.className = "w-drawer-panel";
+      panel.id = panelId;
+      panel.hidden = true;
+      const list = document.createElement("div");
+      list.className = "w-drawer-list";
+      list.setAttribute("role", "list");
+      panel.appendChild(list);
+
+      wrap.appendChild(toggleBtn);
+      wrap.appendChild(panel);
+      refs.drawerToggleBtn = toggleBtn;
+      refs.drawerCountEl = $(".w-drawer-count", toggleBtn);
+      refs.drawerPanelEl = panel;
+      refs.drawerListEl = list;
+    }
+
+    const isOpen = worshipRenderState.openDrawers.has(st.id);
+    const expandedStr = String(isOpen);
+    if (refs.drawerToggleBtn.getAttribute("aria-expanded") !== expandedStr) {
+      refs.drawerToggleBtn.setAttribute("aria-expanded", expandedStr);
+    }
+    wrap.classList.toggle("drawer-open", isOpen);
+    if (refs.drawerPanelEl.hidden !== !isOpen) {
+      refs.drawerPanelEl.hidden = !isOpen;
+    }
+    const countStr = String(attachedDeeds.length);
+    if (refs.drawerCountEl.textContent !== countStr) {
+      refs.drawerCountEl.textContent = countStr;
+    }
+    const ariaLbl = `أعمال مفاتيح لوقت ${st.name} (${attachedDeeds.length})`;
+    if (refs.drawerToggleBtn.getAttribute("aria-label") !== ariaLbl) {
+      refs.drawerToggleBtn.setAttribute("aria-label", ariaLbl);
+    }
+
+    const drawerSig = attachedDeeds.map(d => d.id).join(",");
+    if (refs.drawerSig !== drawerSig) {
+      refs.drawerListEl.innerHTML = "";
+      attachedDeeds.forEach(deed => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "w-drawer-item sl";
+        btn.setAttribute("role", "listitem");
+        btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
+        const body = document.createElement("span");
+        body.className = "w-drawer-item-body";
+        const titleEl = document.createElement("span");
+        titleEl.className = "w-drawer-item-title";
+        titleEl.textContent = deed.name || "";
+        const metaEl = document.createElement("span");
+        metaEl.className = "w-drawer-item-meta";
+        metaEl.textContent = formatDeedDrawerMeta(deed);
+        body.appendChild(titleEl);
+        body.appendChild(metaEl);
+        btn.appendChild(body);
+        btn.insertAdjacentHTML("beforeend", ic("chevron_left", "s18 w-drawer-item-chev"));
+        btn.onclick = e => {
+          if (e) e.stopPropagation();
+          if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
+        };
+        refs.drawerListEl.appendChild(btn);
+      });
+      refs.drawerSig = drawerSig;
+    }
+  } else if (refs.drawerToggleBtn) {
+    refs.drawerToggleBtn.remove();
+    if (refs.drawerPanelEl) refs.drawerPanelEl.remove();
+    refs.drawerToggleBtn = null;
+    refs.drawerCountEl = null;
+    refs.drawerPanelEl = null;
+    refs.drawerListEl = null;
+    refs.drawerSig = null;
+    wrap.classList.remove("drawer-open");
+  }
+
   return wrap;
 }
 
+function syncAnytimeShelf(existingShelf, anytimeDeeds) {
+  let shelf = existingShelf;
+  if (!shelf || !shelf._refs) {
+    shelf = document.createElement("section");
+    shelf.className = "anytime-shelf";
+    shelf.dataset.sectionMode = "anytime";
+    shelf.setAttribute("aria-label", "أعمال يومية وأسبوعية في أي وقت");
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "anytime-shelf-toggle sl";
+    toggleBtn.id = "anytimeShelfToggle";
+    toggleBtn.setAttribute("aria-controls", "anytimeShelfPanel");
+    toggleBtn.innerHTML = `
+      <span class="anytime-shelf-toggle-main">
+        ${ic("auto_awesome", "s20")}
+        <span style="min-width:0">
+          <div class="anytime-shelf-title">أعمال يومية وأسبوعية (في أي وقت)</div>
+          <div class="anytime-shelf-sub">أدعية عامة وزيارات اليوم بدون أوقات محددة</div>
+        </span>
+      </span>
+      <span class="anytime-shelf-right">
+        <span class="anytime-shelf-badge" id="anytimeShelfCount"></span>
+        ${ic("keyboard_arrow_down", "s20 anytime-shelf-chev")}
+      </span>
+    `;
+
+    const panel = document.createElement("div");
+    panel.className = "anytime-shelf-panel";
+    panel.id = "anytimeShelfPanel";
+    panel.hidden = true;
+
+    const grid = document.createElement("div");
+    grid.className = "anytime-shelf-grid";
+    panel.appendChild(grid);
+
+    toggleBtn.onclick = () => {
+      worshipRenderState.anytimeShelfOpen = !worshipRenderState.anytimeShelfOpen;
+      toggleBtn.setAttribute("aria-expanded", String(worshipRenderState.anytimeShelfOpen));
+      panel.hidden = !worshipRenderState.anytimeShelfOpen;
+    };
+
+    shelf.appendChild(toggleBtn);
+    shelf.appendChild(panel);
+    shelf._refs = {
+      toggleBtn,
+      countEl: $("#anytimeShelfCount", toggleBtn),
+      panel,
+      grid,
+      deedSig: null
+    };
+  }
+
+  const refs = shelf._refs;
+  const isOpen = Boolean(worshipRenderState.anytimeShelfOpen);
+  if (refs.toggleBtn.getAttribute("aria-expanded") !== String(isOpen)) {
+    refs.toggleBtn.setAttribute("aria-expanded", String(isOpen));
+  }
+  if (refs.panel.hidden !== !isOpen) {
+    refs.panel.hidden = !isOpen;
+  }
+  const badgeText = `${anytimeDeeds.length} عملاً`;
+  if (refs.countEl.textContent !== badgeText) {
+    refs.countEl.textContent = badgeText;
+  }
+
+  const deedSig = anytimeDeeds.map(d => d.id).join(",");
+  if (refs.deedSig !== deedSig) {
+    refs.grid.innerHTML = "";
+    anytimeDeeds.forEach(deed => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shelf-deed-btn sl";
+      btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
+      const titleEl = document.createElement("span");
+      titleEl.className = "shelf-deed-title";
+      titleEl.textContent = deed.name || "";
+      const metaEl = document.createElement("span");
+      metaEl.className = "shelf-deed-meta";
+      const pillEl = document.createElement("span");
+      pillEl.className = "shelf-deed-pill";
+      pillEl.textContent = deed.isWeekly ? "أسبوعي" : "يومي";
+      metaEl.appendChild(pillEl);
+      if (deed.kind) {
+        const kindEl = document.createElement("span");
+        kindEl.textContent = deed.kind;
+        metaEl.appendChild(kindEl);
+      }
+      btn.appendChild(titleEl);
+      btn.appendChild(metaEl);
+      btn.onclick = () => {
+        if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
+      };
+      refs.grid.appendChild(btn);
+    });
+    refs.deedSig = deedSig;
+  }
+
+  return shelf;
+}
+
 function renderWorshipSections(now, stations) {
-  const { activeNow, upcoming, endedFixed, anytime } = partitionStations(now, stations);
+  const coreStations = worshipCache.coreStations || stations.filter(s => s.isCore);
+  const groupedMafatih = worshipCache.groupedMafatih || new Map();
+  const anytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+
+  const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
   const dateKey = getHijriDateKey(state.hijri);
   const localDateKey = getLocalDateKey(now);
   const container = $("#worshipSections");
-  const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}`).join(",");
-  const nextSignature = `${localDateKey}|${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|${groupSig(anytime)}`;
+  const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${(groupedMafatih.get(st.id) || []).length}`).join(",");
+  const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
+  const nextSignature = `${localDateKey}|${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
 
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
     return;
@@ -5155,7 +5525,7 @@ function renderWorshipSections(now, stations) {
   const activeEl = document.activeElement;
   const focusInsideSections = Boolean(activeEl && container.contains(activeEl));
 
-  renderDailySummary(stations, now);
+  renderDailySummary(coreStations, now);
 
   const existingWraps = new Map();
   container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(el => {
@@ -5169,20 +5539,22 @@ function renderWorshipSections(now, stations) {
 
   const existingHeads = new Map();
   const existingGrids = new Map();
+  let existingShelf = null;
   for (let i = 0; i < container.children.length; i++) {
     const ch = container.children[i];
     if (ch.classList.contains("sec-title") && ch.dataset && ch.dataset.sectionHead) {
       existingHeads.set(ch.dataset.sectionHead, ch);
     } else if (ch.classList.contains("two-col-grid") && ch.dataset && ch.dataset.sectionMode) {
       existingGrids.set(ch.dataset.sectionMode, ch);
+    } else if (ch.classList.contains("anytime-shelf")) {
+      existingShelf = ch;
     }
   }
 
   const groups = [
     { title: "النشطة الآن", icon: "play_circle", items: activeNow, mode: "active" },
     { title: "الأوقات القادمة", icon: "upcoming", items: upcoming, mode: "upcoming" },
-    { title: "المنتهية اليوم", icon: "history", items: endedFixed, mode: "ended" },
-    { title: "أعمال يومية وأسبوعية (في أي وقت)", icon: "auto_awesome", items: anytime, mode: "anytime" }
+    { title: "المنتهية اليوم", icon: "history", items: endedFixed, mode: "ended" }
   ];
 
   const desiredTopLevel = [];
@@ -5211,7 +5583,12 @@ function renderWorshipSections(now, stations) {
     activeGroupEntries.push({ g, grid });
   }
 
-  // Ensure headings and grids are connected in canonical order before moving cards
+  if (anytimeDeeds.length > 0) {
+    const shelf = syncAnytimeShelf(existingShelf, anytimeDeeds);
+    desiredTopLevel.push(shelf);
+  }
+
+  // Ensure headings, grids, and shelf are connected in canonical order before moving cards
   reconcileChildOrder(container, desiredTopLevel);
 
   for (let i = 0; i < activeGroupEntries.length; i++) {
@@ -5219,12 +5596,13 @@ function renderWorshipSections(now, stations) {
     const desiredWraps = g.items.map(st => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
-      return syncWorshipCardWrap(existing, st, g.mode, dateKey, localDateKey);
+      const attachedDeeds = groupedMafatih.get(st.id) || [];
+      return syncWorshipCardWrap(existing, st, g.mode, dateKey, localDateKey, attachedDeeds);
     });
     reconcileChildOrder(grid, desiredWraps);
   }
 
-  // Remove any stale wraps no longer present in stations (e.g. toggled-off shuruq)
+  // Remove any stale wraps no longer present in core stations (e.g. toggled-off shuruq)
   existingWraps.forEach(el => el.remove());
 
   worshipRenderState.sectionsSignature = nextSignature;
@@ -5244,8 +5622,9 @@ function renderWorshipSections(now, stations) {
 function refreshWorshipProgressUI() {
   const dateKey = getHijriDateKey(state.hijri);
   const localDateKey = getLocalDateKey();
-  if (state.stations.length) {
-    renderDailySummary(state.stations);
+  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  if (coreStations.length) {
+    renderDailySummary(coreStations);
   }
   const stationMap = new Map(state.stations.map(s => [s.id, s]));
   $$("#worshipSections .w-card-wrap[data-item-id]").forEach(wrap => {
@@ -5341,9 +5720,10 @@ function renderWorshipTimes() {
   const now = new Date();
   state.stationsDayKey = now.toDateString();
   state.stations = buildWorshipStations(now);
-  updateHeroClock(now, state.stations);
+  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
-  checkStationNotifications(now, state.stations);
+  checkStationNotifications(now, coreStations);
   if (state.renderedTabs.tracker) {
     renderTrackerChecklist(now);
   } else {
@@ -5358,9 +5738,10 @@ function tickWorshipClock() {
     renderWorshipTimes();
     return;
   }
-  updateHeroClock(now, state.stations);
+  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
-  checkStationNotifications(now, state.stations);
+  checkStationNotifications(now, coreStations);
 }
 
 $("#toggleShuruq").checked = state.showShuruq;
