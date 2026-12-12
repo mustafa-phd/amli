@@ -72,7 +72,7 @@ input{font:inherit;color:inherit;margin:0}
 
 /* Inline SVG Icon Sprite */
 .ms{display:inline-block;width:1em;height:1em;font-size:22px;line-height:1;fill:currentColor;flex:none;user-select:none;vertical-align:middle}
-.ms.s16{font-size:16px}.ms.s18{font-size:18px}.ms.s20{font-size:20px}
+.ms.s14{font-size:14px}.ms.s16{font-size:16px}.ms.s18{font-size:18px}.ms.s20{font-size:20px}
 .ms .ic-fill{display:none}
 .tab-btn.active .ms .ic-out{display:none}
 .tab-btn.active .ms .ic-fill{display:inline}
@@ -285,6 +285,25 @@ input{font:inherit;color:inherit;margin:0}
 .acc-panel ol{margin:4px 0 0;padding-right:18px;list-style:decimal;display:flex;flex-direction:column;gap:5px}
 
 .arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);padding:16px;font:500 15px/2.15 var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
+.verify-badge{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-height:20px;padding:1px 7px;border-radius:999px;font:600 10px/14px var(--f);white-space:nowrap}
+.verify-badge.is-verified{background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent)}
+.verify-badge.is-mafatih{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-outline) 30%,transparent)}
+.verify-badge.is-pending{background:var(--c-surface-variant);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline) 30%,transparent)}
+.prov-box{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
+.prov-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.prov-title{display:inline-flex;align-items:center;gap:5px;margin:0;font:700 12px/18px var(--f);color:var(--c-primary)}
+.prov-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.prov-item{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border-radius:10px;background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent)}
+.prov-book{font:700 12px/18px var(--f);color:var(--c-on-surface)}
+.prov-meta{margin:0;display:flex;flex-direction:column;gap:3px;font:400 11px/17px var(--f);color:var(--c-on-surface-variant)}
+.prov-row{display:flex;flex-wrap:wrap;gap:4px}
+.prov-row dt{font-weight:700;color:var(--c-on-surface)}
+.prov-row dd{margin:0;color:var(--c-on-surface-variant);overflow-wrap:anywhere}
+.prov-note{margin:2px 0 0;font:400 11px/17px var(--f);color:var(--c-on-surface-subtle)}
+.prov-notice{margin:0;font:400 11px/18px var(--f);color:var(--c-on-surface-variant)}
+.prov-path{display:flex;flex-wrap:wrap;gap:4px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);font:400 11px/17px var(--f);color:var(--c-on-surface-subtle)}
+.prov-path-label{font-weight:600;color:var(--c-on-surface-variant)}
+.prov-path-val{overflow-wrap:anywhere}
 .dlg-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px 14px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:center;color:var(--c-on-surface-variant)}
 .dlg-state-text{font:500 12px/20px var(--f)}
 
@@ -2298,6 +2317,7 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
   el.type = "button";
   el.className = "lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
   const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
+  const verifyPill = renderVerificationBadgeHtml(it.verification_status);
   el.innerHTML = `
     <div style="min-width:0;width:100%">
       <div class="lib-title">${it.title}</div>
@@ -2305,7 +2325,7 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
         <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
       </div>
     </div>
-    <div class="card-prog-foot">${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
+    <div class="card-prog-foot">${verifyPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
   `;
   el.onclick = () => openItemModal(it, { dateObj: dateObj || state.hijri, triggerEl: el });
 
@@ -2635,6 +2655,72 @@ async function fetchItemDetail(itemId, signal) {
   return detail;
 }
 
+function renderVerificationBadgeHtml(status) {
+  if (status === "verified") {
+    return `<span class="verify-badge is-verified" title="موثّق من المصادر الأولية">${ic("task_alt", "s14")}موثّق</span>`;
+  }
+  if (status === "mafatih_only") {
+    return `<span class="verify-badge is-mafatih" title="من متن مفاتيح الجنان">متن المفاتيح</span>`;
+  }
+  return "";
+}
+
+function renderProvenanceHtml(item) {
+  const status = item.verification_status || "pending_review";
+  const citations = Array.isArray(item.citations) ? item.citations : [];
+  const pathParts = [];
+  for (const seg of [item.book, item.part, item.main]) {
+    const clean = typeof seg === "string" ? seg.trim() : "";
+    if (clean && pathParts[pathParts.length - 1] !== clean) {
+      pathParts.push(clean);
+    }
+  }
+
+  let statusLabel = "قيد المراجعة والتوثيق";
+  let statusClass = "is-pending";
+  if (status === "verified") {
+    statusLabel = "موثّق من المصادر الأولية";
+    statusClass = "is-verified";
+  } else if (status === "mafatih_only") {
+    statusLabel = "من متن مفاتيح الجنان";
+    statusClass = "is-mafatih";
+  }
+
+  let bodyHtml = "";
+  if (citations.length > 0) {
+    bodyHtml = `<ul class="prov-list">${citations.map(c => `
+      <li class="prov-item">
+        <div class="prov-book">${escapeHtml(c.primary_book || "")}</div>
+        <dl class="prov-meta">
+          <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(c.author || "")}</dd></div>
+          <div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(c.narrator || "")}</dd></div>
+          <div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(c.volume_page || "")}</dd></div>
+        </dl>
+        ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
+      </li>
+    `).join("")}</ul>`;
+  } else if (status === "mafatih_only") {
+    bodyHtml = `<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`;
+  } else {
+    bodyHtml = `<p class="prov-notice">جاري العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
+  }
+
+  const pathHtml = pathParts.length
+    ? `<div class="prov-path"><span class="prov-path-label">موضعه في مفاتيح الجنان:</span><span class="prov-path-val">${pathParts.map(p => escapeHtml(p)).join(" › ")}</span></div>`
+    : "";
+
+  return `
+    <section class="prov-box" aria-label="المصدر والتخريج">
+      <div class="prov-head">
+        <h3 class="prov-title">${ic("menu_book-fill", "s16")}المصدر والتخريج</h3>
+        <span class="verify-badge ${statusClass}">${status === "verified" ? ic("task_alt", "s14") : ""}${statusLabel}</span>
+      </div>
+      ${bodyHtml}
+      ${pathHtml}
+    </section>
+  `;
+}
+
 function renderItemModalContent(it, detail, dateKey) {
   const merged = detail ? { ...it, ...detail } : it;
   const itemId = "m-" + it.id;
@@ -2649,6 +2735,7 @@ function renderItemModalContent(it, detail, dateKey) {
     ${buildModalProgressBarHtml(progress, totalSteps)}
     ${buildAccordionHtml(steps, progress)}
     ${merged.arabic_text ? `<div class="arabic-box">${merged.arabic_text}</div>` : ""}
+    ${renderProvenanceHtml(merged)}
   `;
   bindModalChecklistHandlers();
 }

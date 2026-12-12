@@ -24,12 +24,16 @@ INDEX_FIELDS = (
     "when_tag",
     "about",
     "calendar_rules",
+    "verification_status",
 )
 DETAIL_FIELDS = (
     "arabic_text",
     "guide",
     "fadila",
     "after_ziyarah",
+    "book",
+    "part",
+    "citations",
 )
 
 

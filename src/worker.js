@@ -10,6 +10,7 @@ const SLIM_FIELDS = [
   "when_tag",
   "about",
   "calendar_rules",
+  "verification_status",
 ];
 
 const DETAIL_FIELDS = [
@@ -18,6 +19,9 @@ const DETAIL_FIELDS = [
   "guide",
   "fadila",
   "after_ziyarah",
+  "book",
+  "part",
+  "citations",
 ];
 
 const CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400";
