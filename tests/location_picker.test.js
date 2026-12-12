@@ -51,6 +51,15 @@ function loadLocationHelpersFromIndexHtml() {
       filterCities,
       getLocationPillText,
       persistLocation,
+      OFFLINE_FALLBACK_CITIES,
+      GEOCODE_CACHE_KEY,
+      GEOCODE_CACHE_MAX_ENTRIES,
+      GEOCODE_CACHE_TTL_MS,
+      getCachedGeocode,
+      setCachedGeocode,
+      readGeocodeCache,
+      extractNominatimPlace,
+      formatCoordFallbackLabel,
       normAr,
       normArSearch
     };`,
@@ -188,8 +197,70 @@ test("validateManualCoords enforces -90..90 latitude and -180..180 longitude ran
   assert.equal(nonNum.field, "lat");
 });
 
-test("sw.js precaches ./data/cities.json under bumped CACHE_NAME mafatih-m3-v15 or newer", () => {
+test("sw.js precaches ./data/cities.json under bumped CACHE_NAME mafatih-m3-v16 and bypasses cross-origin geocoding", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(1[5-9]|[2-9]\d+)['"];/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(1[6-9]|[2-9]\d+)['"];/);
   assert.match(sw, /['"]\.\/data\/cities\.json['"]/);
+  assert.match(sw, /url\.origin !== self\.location\.origin/);
+});
+
+test("OFFLINE_FALLBACK_CITIES embeds 50 valid major Arab and global cities in index.html", () => {
+  const { OFFLINE_FALLBACK_CITIES, isValidCoords } = loadLocationHelpersFromIndexHtml();
+  assert.ok(Array.isArray(OFFLINE_FALLBACK_CITIES));
+  assert.equal(OFFLINE_FALLBACK_CITIES.length, 50);
+  const ids = new Set();
+  for (const c of OFFLINE_FALLBACK_CITIES) {
+    assert.ok(typeof c.id === "string" && c.id.length > 0 && !ids.has(c.id));
+    ids.add(c.id);
+    assert.ok(typeof c.cityAr === "string" && c.cityAr.trim().length > 0);
+    assert.ok(typeof c.countryAr === "string" && c.countryAr.trim().length > 0);
+    assert.ok(isValidCoords(c.lat, c.lng), `Invalid fallback coords for ${c.id}`);
+  }
+});
+
+test("geocode cache enforces bounded entry limit and TTL expiry in localStorage", () => {
+  const {
+    GEOCODE_CACHE_MAX_ENTRIES,
+    GEOCODE_CACHE_TTL_MS,
+    getCachedGeocode,
+    setCachedGeocode,
+    readGeocodeCache,
+  } = loadLocationHelpersFromIndexHtml();
+
+  const baseNow = 1_700_000_000_000;
+  for (let i = 0; i < GEOCODE_CACHE_MAX_ENTRIES + 10; i++) {
+    setCachedGeocode(`fwd:q${i}`, [{ cityAr: `مدينة ${i}` }], baseNow + i * 1000);
+  }
+  const cache = readGeocodeCache();
+  assert.equal(Object.keys(cache).length, GEOCODE_CACHE_MAX_ENTRIES);
+  assert.equal(getCachedGeocode("fwd:q0", baseNow + 60_000), null, "Oldest entry should be evicted");
+  const newest = getCachedGeocode(`fwd:q${GEOCODE_CACHE_MAX_ENTRIES + 9}`, baseNow + 60_000);
+  assert.equal(newest?.length, 1);
+  assert.equal(newest[0]?.cityAr, `مدينة ${GEOCODE_CACHE_MAX_ENTRIES + 9}`);
+
+  // Expired entry returns null
+  assert.equal(
+    getCachedGeocode(`fwd:q${GEOCODE_CACHE_MAX_ENTRIES + 9}`, baseNow + GEOCODE_CACHE_TTL_MS + 100_000),
+    null
+  );
+});
+
+test("extractNominatimPlace parses Arabic town/governorate labels and formatCoordFallbackLabel formats readable fallback", () => {
+  const { extractNominatimPlace, formatCoordFallbackLabel } = loadLocationHelpersFromIndexHtml();
+
+  const place = extractNominatimPlace({
+    place_id: 12345,
+    lat: "32.4567",
+    lon: "46.7890",
+    display_name: "علي الغربي، محافظة ميسان، العراق",
+    address: { town: "علي الغربي", state: "ميسان", country: "العراق" },
+  });
+  assert.equal(place.cityAr, "علي الغربي");
+  assert.equal(place.countryAr, "العراق");
+  assert.equal(place.contextAr, "ميسان، العراق");
+  assert.equal(place.lat, 32.4567);
+  assert.equal(place.lng, 46.789);
+
+  assert.equal(extractNominatimPlace({ lat: "999", lon: "44", address: { city: "x" } }), null);
+  assert.equal(formatCoordFallbackLabel(35.1234, 44.5678), "إحداثيات (35.12، 44.57)");
 });

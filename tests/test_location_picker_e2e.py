@@ -284,6 +284,190 @@ class LocationPickerE2ETests(unittest.TestCase):
             self.assertEqual(errors, [])
             ctx.close()
 
+    def test_nominatim_online_search_debounce_throttle_cache_and_select(self):
+        ctx, page, errors = self._new_page(viewport={"width": 375, "height": 812})
+        search_calls = []
+
+        def handle_nominatim(route):
+            import time
+            url = route.request.url
+            search_calls.append({"url": url, "ts": time.monotonic()})
+            if "q=" in url and ("%D8%B9%D9%84%D9%8A" in url or "ali" in url.lower()):
+                payload = [
+                    {
+                        "place_id": 9001,
+                        "lat": "32.4631",
+                        "lon": "46.6875",
+                        "display_name": "علي الغربي، محافظة ميسان، العراق",
+                        "address": {"town": "علي الغربي", "state": "ميسان", "country": "العراق"},
+                    }
+                ]
+            else:
+                payload = [
+                    {
+                        "place_id": 9002,
+                        "lat": "32.1667",
+                        "lon": "46.0333",
+                        "display_name": "الحي، محافظة واسط، العراق",
+                        "address": {"town": "الحي", "state": "واسط", "country": "العراق"},
+                    }
+                ]
+            route.fulfill(
+                status=200,
+                content_type="application/json; charset=utf-8",
+                body=json.dumps(payload, ensure_ascii=False),
+            )
+
+        page.route("https://nominatim.openstreetmap.org/search*", handle_nominatim)
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#locationPillBtn")
+            page.locator("#locationPillBtn").click()
+            self.assertFalse(page.locator("#locAttribution").is_hidden())
+
+            # Type rapidly: should debounce (400ms) and only fire once for final query
+            page.locator("#locSearchInput").fill("عل")
+            page.wait_for_timeout(150)
+            page.locator("#locSearchInput").fill("علي الغربي")
+            self.assertEqual(len(search_calls), 0, "Should wait 400ms debounce before querying Nominatim")
+
+            page.wait_for_selector('#locRemoteList .loc-item[data-place-id="9001"]', timeout=4000)
+            self.assertEqual(len(search_calls), 1)
+            self.assertIn("format=jsonv2", search_calls[0]["url"])
+            self.assertIn("accept-language=ar", search_calls[0]["url"])
+            self.assertIn("limit=8", search_calls[0]["url"])
+
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "loc_06_nominatim_search_results.png"))
+
+            # Second distinct search immediately after -> client-side 1-req/sec throttle
+            page.locator("#locSearchInput").fill("قضاء الحي")
+            page.wait_for_selector('#locRemoteList .loc-item[data-place-id="9002"]', timeout=4000)
+            self.assertEqual(len(search_calls), 2)
+            elapsed_ms = (search_calls[1]["ts"] - search_calls[0]["ts"]) * 1000
+            self.assertGreaterEqual(elapsed_ms, 950, f"Expected >= 1s throttle between calls, got {elapsed_ms:.0f}ms")
+
+            # Searching "علي الغربي" again -> served from localStorage cache with 0 new network calls
+            page.locator("#locSearchInput").fill("علي الغربي")
+            page.wait_for_selector('#locRemoteList .loc-item[data-place-id="9001"]', timeout=2000)
+            self.assertEqual(len(search_calls), 2, "Expected cached forward search to skip network")
+
+            # Select remote town -> updates pill, closes modal, persists source=nominatim
+            page.locator('#locRemoteList .loc-item[data-place-id="9001"]').click()
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertEqual(page.locator("#locationPillText").text_content().strip(), "علي الغربي")
+            saved = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_coords'))")
+            self.assertEqual(saved["cityAr"], "علي الغربي")
+            self.assertEqual(saved["countryAr"], "العراق")
+            self.assertEqual(saved["source"], "nominatim")
+        finally:
+            self.assertEqual(errors, [])
+            ctx.close()
+
+    def test_nominatim_error_shows_offline_notice_and_uses_embedded_fallback(self):
+        ctx, page, errors = self._new_page(viewport={"width": 375, "height": 812})
+        page.route("**/data/cities.json", lambda route: route.abort("failed"))
+        page.route(
+            "https://nominatim.openstreetmap.org/search*",
+            lambda route: route.fulfill(status=429, body="Too Many Requests"),
+        )
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_function("() => state.citiesLoaded === true")
+            fallback_len = page.evaluate("() => state.cities.length")
+            self.assertEqual(fallback_len, 50, "Expected 50-city embedded fallback when cities.json is unavailable")
+
+            page.locator("#locationPillBtn").click()
+            page.locator("#locSearchInput").fill("النجف")
+            page.wait_for_selector("#locOfflineNotice:not([hidden])", timeout=4000)
+            self.assertTrue(page.locator("#locRemoteLoading").is_hidden())
+
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "loc_07_offline_fallback_notice.png"))
+
+            # Fallback city is still selectable immediately
+            najaf_btn = page.locator('#locCityList .loc-item[data-city-id="najaf"]')
+            self.assertEqual(najaf_btn.count(), 1)
+            najaf_btn.click()
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertEqual(page.locator("#locationPillText").text_content().strip(), "النجف الأشرف")
+        finally:
+            self.assertEqual(errors, [])
+            ctx.close()
+
+    def test_gps_online_reverse_geocode_and_offline_coord_fallback(self):
+        gps_online_script = """(() => {
+            Object.defineProperty(navigator, 'geolocation', {
+                configurable: true,
+                value: {
+                    getCurrentPosition(success) {
+                        success({ coords: { latitude: 32.4631, longitude: 46.6875 } });
+                    }
+                }
+            });
+        })();"""
+        ctx, page, errors = self._new_page(viewport={"width": 375, "height": 812}, denied_gps=False, init_script=gps_online_script)
+        reverse_calls = []
+
+        def handle_reverse_ok(route):
+            reverse_calls.append(route.request.url)
+            route.fulfill(
+                status=200,
+                content_type="application/json; charset=utf-8",
+                body=json.dumps(
+                    {
+                        "place_id": 9100,
+                        "lat": "32.4631",
+                        "lon": "46.6875",
+                        "display_name": "علي الغربي، محافظة ميسان، العراق",
+                        "address": {"town": "علي الغربي", "state": "ميسان", "country": "العراق"},
+                    },
+                    ensure_ascii=False,
+                ),
+            )
+
+        page.route("https://nominatim.openstreetmap.org/reverse*", handle_reverse_ok)
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_function("() => document.getElementById('locationPillText')?.textContent?.trim() === 'علي الغربي'", timeout=5000)
+            self.assertGreaterEqual(len(reverse_calls), 1)
+            saved = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_coords'))")
+            self.assertEqual(saved["cityAr"], "علي الغربي")
+            self.assertEqual(saved["countryAr"], "العراق")
+            self.assertEqual(saved["source"], "gps")
+        finally:
+            self.assertEqual(errors, [])
+            ctx.close()
+
+        # Now verify offline/error reverse geocode degrades to readable coordinate fallback label
+        gps_offline_script = """(() => {
+            Object.defineProperty(navigator, 'geolocation', {
+                configurable: true,
+                value: {
+                    getCurrentPosition(success) {
+                        success({ coords: { latitude: 35.1234, longitude: 44.5678 } });
+                    }
+                }
+            });
+        })();"""
+        ctx2, page2, errors2 = self._new_page(viewport={"width": 375, "height": 812}, denied_gps=False, init_script=gps_offline_script)
+        page2.route("https://nominatim.openstreetmap.org/reverse*", lambda route: route.abort("failed"))
+        try:
+            page2.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page2.wait_for_function(
+                "() => document.getElementById('locationPillText')?.textContent?.includes('35.12')",
+                timeout=5000,
+            )
+            pill = page2.locator("#locationPillText").text_content().strip()
+            self.assertEqual(pill, "إحداثيات (35.12، 44.57)")
+            saved2 = page2.evaluate("() => JSON.parse(localStorage.getItem('mafatih_coords'))")
+            self.assertEqual(saved2["source"], "gps")
+            self.assertAlmostEqual(saved2["lat"], 35.1234, places=3)
+            self.assertAlmostEqual(saved2["lng"], 44.5678, places=3)
+        finally:
+            self.assertEqual(errors2, [])
+            ctx2.close()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
