@@ -7,5 +7,17 @@
     "directory": ".",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
+  },
+  "triggers": {
+    "crons": ["* * * * *"]
   }
+  // Configure KV storage and VAPID secrets in Cloudflare before enabling closed-tab push:
+  // "kv_namespaces": [
+  //   { "binding": "PUSH_SUBSCRIPTIONS", "id": "<YOUR_KV_NAMESPACE_ID>" }
+  // ],
+  // "vars": {
+  //   "VAPID_SUBJECT": "mailto:admin@amli.app",
+  //   "VAPID_PUBLIC_KEY": "<YOUR_VAPID_PUBLIC_KEY>"
+  // }
+  // Set VAPID_PRIVATE_KEY via: npx wrangler secret put VAPID_PRIVATE_KEY
 }

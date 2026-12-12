@@ -1,4 +1,5 @@
 import dataset from "../data/mafatih_full.json" with { type: "json" };
+import { dispatchScheduledPushes, handlePushRequest } from "./push-backend.js";
 
 const SLIM_FIELDS = [
   "id",
@@ -173,6 +174,9 @@ export async function handleApiRequest(request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/push/")) {
+      return handlePushRequest(request, env);
+    }
     if (url.pathname.startsWith("/api/")) {
       return handleApiRequest(request);
     }
@@ -180,5 +184,13 @@ export default {
       return env.ASSETS.fetch(request);
     }
     return new Response("Not found", { status: 404 });
+  },
+  async scheduled(controller, env, ctx) {
+    const now = new Date(controller?.scheduledTime || Date.now());
+    const task = dispatchScheduledPushes(env, now);
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(task);
+    }
+    return task;
   },
 };
