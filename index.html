@@ -309,14 +309,16 @@ input{font:inherit;color:inherit;margin:0}
 .cal-prog{display:inline-flex;align-items:center;justify-content:center;gap:2px;height:14px;min-width:16px;padding:0 4px;margin-top:1px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 9px/12px var(--f)}
 .cal-dot{width:4px;height:4px;border-radius:50%;background:currentColor;flex:none}
 
-/* Mobile Compact Filter Bar (<1024px) */
-.mobile-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:4px 10px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:10px}
-.mfb-info{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
-.mfb-tag{font:600 12px/18px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;height:20px;padding:0 7px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10px/14px var(--f);white-space:nowrap}
-.mfb-actions{display:flex;align-items:center;gap:4px;flex:none}
-.mfb-reset{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px solid var(--c-control-border);--sl:var(--c-on-surface)}
-.mfb-trigger{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 12px;border-radius:18px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
+/* Compact Single-Row Filter Toolbar (All Viewports) */
+.other-filter-bar{display:flex;align-items:center;gap:6px;min-height:40px;max-height:44px;padding:3px 6px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:8px;overflow:hidden}
+.ofb-trigger{display:inline-flex;align-items:center;gap:5px;flex:none;height:34px;padding:0 11px;border-radius:17px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11.5px/16px var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
+.ofb-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 10px/14px var(--f);direction:ltr}
+.ofb-pills{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;white-space:nowrap}
+.ofb-pills::-webkit-scrollbar{display:none}
+.ofb-empty-label{font:500 11px/16px var(--f);color:var(--c-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:2px}
+.ofb-pill{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;height:30px;padding:0 9px 0 6px;border-radius:15px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 11px/15px var(--f);white-space:nowrap;--sl:var(--c-on-secondary-container)}
+.ofb-pill .ms{color:var(--c-on-secondary-container);opacity:.85}
+.mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;height:22px;padding:0 8px;border-radius:11px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10.5px/14px var(--f);white-space:nowrap}
 
 /* Single-Row Horizontal Scrollable Chips */
 .chips{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 0;margin-bottom:10px}
@@ -622,10 +624,24 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .calc-step-btn{width:28px}
 }
 
-/* Mobile Category Picker Sheet */
+/* Multi-Facet Filter Bottom Sheet */
 .cat-modal-root{align-items:flex-end;padding:0}
-.cat-dialog{max-width:480px;max-height:82vh;border-radius:24px 24px 0 0}
-.cat-dialog .dlg-body{padding:10px 12px 16px;gap:4px}
+.cat-dialog{max-width:500px;max-height:85vh;border-radius:24px 24px 0 0}
+.cat-dialog .dlg-body{padding:12px 14px;gap:14px}
+.filter-sheet-sec{display:flex;flex-direction:column;gap:8px}
+.filter-sheet-sec-title{display:flex;align-items:center;justify-content:space-between;gap:8px;font:700 12px/18px var(--f);color:var(--c-primary)}
+.filter-opt-grid{display:flex;flex-wrap:wrap;gap:6px}
+.filter-opt{display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:100%;padding:5px 10px;border-radius:12px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:500 11.5px/16px var(--f);text-align:right;--sl:var(--c-on-surface);transition:background .15s,color .15s,border-color .15s}
+.filter-opt[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);font-weight:700;--sl:var(--c-on-primary-container)}
+.filter-opt:disabled{opacity:.42;cursor:not-allowed;background:var(--c-sc-lowest)}
+.filter-opt-text{overflow-wrap:anywhere}
+.filter-opt-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:18px;padding:0 6px;border-radius:999px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:700 10px/14px var(--f);direction:ltr}
+.filter-opt[aria-pressed="true"] .filter-opt-count{background:var(--c-primary);color:var(--c-on-primary)}
+.filter-sheet-foot{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--c-sc);border-top:1px solid var(--c-outline-variant);flex:none}
+.filter-sheet-foot .btn{min-height:42px}
+.filter-sheet-foot #filterResetBtn{flex:0 0 auto}
+.filter-sheet-foot #filterApplyBtn{flex:1 1 auto}
+.filter-sheet-foot .btn:disabled{opacity:.45;cursor:not-allowed}
 
 /* Floating Tasbih Action Button & Material 3 Tasbih Counter Modal */
 .tasbih-fab{position:fixed;bottom:16px;inset-inline-end:16px;z-index:50;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:56px;height:56px;padding:0 16px;border-radius:16px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid color-mix(in srgb,var(--c-primary) 35%,transparent);box-shadow:var(--e3);font:700 12px/18px var(--f);--sl:var(--c-on-primary-container)}
@@ -823,7 +839,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .sidebar-cats-count{font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
   .sidebar-cats .cat-list{padding:8px;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto}
   .two-col-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-  .mobile-filter-bar{display:none}
   .cat-modal-root{align-items:center;padding:10px}
   .cat-dialog{border-radius:24px}
 }
@@ -1064,24 +1079,19 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 
     <!-- TAB 3: أعمال أخرى -->
     <section id="tab-other" role="tabpanel" aria-labelledby="tab-btn-other" hidden>
-      <div class="sbar" style="margin-top:0;margin-bottom:10px">
+      <div class="sbar" style="margin-top:0;margin-bottom:8px">
         <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
         <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية..." aria-label="البحث في الأعمال الأخرى">
         <button type="button" class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
-      <div class="chips" id="otherTagChips" role="group" aria-label="تصفية سريعة حسب التصنيف"></div>
-      <div class="mobile-filter-bar" id="otherFilterBar">
-        <div class="mfb-info">
-          <span class="mfb-tag" id="otherActiveTag">الكل</span>
-          <span class="mfb-count" id="otherResultCount">0</span>
-        </div>
-        <div class="mfb-actions">
-          <button type="button" class="mfb-reset sl" id="otherResetTagBtn" hidden aria-label="إزالة التصنيف" title="إزالة التصنيف"><svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg></button>
-          <button type="button" class="mfb-trigger sl" id="openCatsBtn" aria-haspopup="dialog" aria-controls="catModalRoot">
-            <span>التصنيفات</span>
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-          </button>
-        </div>
+      <div class="other-filter-bar" id="otherFilterBar" role="region" aria-label="تصفية الأعمال الأخرى">
+        <button type="button" class="ofb-trigger sl" id="openCatsBtn" aria-haspopup="dialog" aria-controls="catModalRoot" aria-label="تصفية الأعمال حسب النوع والمناسبة">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg>
+          <span>تصفية</span>
+          <span class="ofb-badge" id="otherFilterCountBadge" hidden>0</span>
+        </button>
+        <div class="ofb-pills" id="otherActivePills" role="group" aria-label="الفلاتر النشطة"></div>
+        <span class="mfb-count" id="otherResultCount">0 عمل</span>
       </div>
       <div class="two-col-grid" id="otherGrid"></div>
       <div style="text-align:center;margin-top:12px">
@@ -1366,18 +1376,29 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   </div>
 </div>
 
-<!-- MOBILE CATEGORY PICKER DIALOG -->
+<!-- MULTI-FACET FILTER BOTTOM SHEET -->
 <div class="modal-root cat-modal-root" id="catModalRoot" hidden>
   <div class="m-scrim" id="catModalScrim"></div>
   <div class="dialog cat-dialog" id="catModalDialog" role="dialog" aria-modal="true" aria-labelledby="catDlgTitle" tabindex="-1">
     <div class="dlg-head">
-      <h3 class="dlg-title" id="catDlgTitle">التصنيفات</h3>
+      <h3 class="dlg-title" id="catDlgTitle">تصفية الأعمال الأخرى</h3>
       <div class="dlg-actions">
         <button type="button" class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
     <div class="dlg-body">
-      <div class="cat-list" id="mobileCatList" role="group" aria-label="اختر تصنيفاً"></div>
+      <section class="filter-sheet-sec" aria-labelledby="filterTypeHeading">
+        <h4 class="filter-sheet-sec-title" id="filterTypeHeading">نوع العمل</h4>
+        <div class="filter-opt-grid" id="filterTypeList" role="group" aria-label="تصفية حسب نوع العمل"></div>
+      </section>
+      <section class="filter-sheet-sec" aria-labelledby="filterOccasionHeading">
+        <h4 class="filter-sheet-sec-title" id="filterOccasionHeading">المناسبة والتصنيف</h4>
+        <div class="filter-opt-grid" id="mobileCatList" role="group" aria-label="تصفية حسب المناسبة والتصنيف"></div>
+      </section>
+    </div>
+    <div class="filter-sheet-foot">
+      <button type="button" class="btn outlined sl" id="filterResetBtn">إعادة ضبط</button>
+      <button type="button" class="btn sl" id="filterApplyBtn">عرض النتائج</button>
     </div>
   </div>
 </div>
@@ -1664,6 +1685,7 @@ const state = {
   calSearch: "",
   otherSearch: "",
   otherTag: "الكل",
+  otherType: "الكل",
   readerFontSize: READER_FONT_DEFAULT,
   readerLineHeight: READER_LINE_HEIGHT_DEFAULT,
   readerSepia: false,
@@ -7499,6 +7521,18 @@ function selectOtherTag(tag, fromMobileModal = false) {
   if (fromMobileModal) closeCatModal(true);
 }
 
+function selectOtherType(type) {
+  debouncedRenderOtherDeeds.cancel();
+  state.otherType = type || "الكل";
+  state.otherLimit = 40;
+  renderOtherCategories();
+  renderOtherDeeds();
+}
+
+function getOtherDeedTypeValue(it) {
+  return it && typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
+}
+
 function getBookmarkedItems() {
   const bmSet = new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : []);
   if (!bmSet.size || !Array.isArray(state.data)) return [];
@@ -7511,6 +7545,73 @@ function getOtherTagsWithFavorites() {
   const favEntry = { tag: FAVORITES_TAG, count: favCount, isFavorites: true };
   return base.length ? [base[0], favEntry, ...base.slice(1)] : [favEntry];
 }
+
+function getOtherSearchTokens(searchText = state.otherSearch) {
+  const q = normArSearch(searchText);
+  return q ? q.split(" ") : [];
+}
+
+function filterOtherDeedItems({ search = state.otherSearch, type = state.otherType || "الكل", tag = state.otherTag || "الكل" } = {}) {
+  const tokens = getOtherSearchTokens(search);
+  const favTag = typeof FAVORITES_TAG === "string" ? FAVORITES_TAG : "المفضلة";
+  const isFavMode = tag === favTag;
+  const bmSet = isFavMode
+    ? new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : [])
+    : null;
+  return state.data.filter(it => {
+    if (isFavMode) {
+      if (!bmSet.has(Number(it.id))) return false;
+      if (type !== "الكل" && getOtherDeedTypeValue(it) !== type) return false;
+      if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
+      return true;
+    }
+    if (!isOtherDeedsItem(it)) return false;
+    if (type !== "الكل" && getOtherDeedTypeValue(it) !== type) return false;
+    if (tag !== "الكل" && getCanonicalShelf(it) !== tag) return false;
+    if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
+    return true;
+  });
+}
+
+function getOtherTypes(searchText = state.otherSearch, selectedTag = state.otherTag || "الكل") {
+  const baseTotals = new Map();
+  state.data.forEach(it => {
+    if (!isOtherDeedsItem(it)) return;
+    const t = getOtherDeedTypeValue(it);
+    baseTotals.set(t, (baseTotals.get(t) || 0) + 1);
+  });
+  const matching = filterOtherDeedItems({ search: searchText, type: "الكل", tag: selectedTag });
+  const liveCounts = new Map();
+  matching.forEach(it => {
+    const t = getOtherDeedTypeValue(it);
+    liveCounts.set(t, (liveCounts.get(t) || 0) + 1);
+  });
+  const orderedTypes = Array.from(baseTotals.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
+    .map(([type]) => ({ type, count: liveCounts.get(type) || 0 }));
+  return [{ type: "الكل", count: matching.length }, ...orderedTypes];
+}
+
+function getOtherTagsWithLiveCounts(searchText = state.otherSearch, selectedType = state.otherType || "الكل") {
+  const baseTags = getOtherTags();
+  const matching = filterOtherDeedItems({ search: searchText, type: selectedType, tag: "الكل" });
+  const liveCounts = new Map();
+  matching.forEach(it => {
+    const shelf = getCanonicalShelf(it);
+    liveCounts.set(shelf, (liveCounts.get(shelf) || 0) + 1);
+  });
+  const favMatching = filterOtherDeedItems({ search: searchText, type: selectedType, tag: FAVORITES_TAG });
+  const result = [
+    { tag: "الكل", count: matching.length },
+    { tag: FAVORITES_TAG, count: favMatching.length, isFavorites: true }
+  ];
+  baseTags.slice(1).forEach(({ tag }) => {
+    result.push({ tag, count: liveCounts.get(tag) || 0 });
+  });
+  return result;
+}
+
+let filterSheetDraft = { type: "الكل", tag: "الكل" };
 
 function buildCategoryButton({ tag, count, isFavorites }, fromMobileModal) {
   const b = document.createElement("button");
@@ -7532,41 +7633,154 @@ function buildCategoryButton({ tag, count, isFavorites }, fromMobileModal) {
   return b;
 }
 
-const MAX_OTHER_TAG_CHIPS = 10;
-
-function getVisibleOtherTagChips(tags = getOtherTagsWithFavorites()) {
-  if (!Array.isArray(tags) || tags.length <= MAX_OTHER_TAG_CHIPS) return tags || [];
-  const visible = tags.slice(0, MAX_OTHER_TAG_CHIPS);
-  if (state.otherTag && !visible.some(entry => entry.tag === state.otherTag)) {
-    const activeEntry = tags.find(entry => entry.tag === state.otherTag);
-    if (activeEntry) visible[MAX_OTHER_TAG_CHIPS - 1] = activeEntry;
+function buildFilterSheetOption({ label, count, active, disabled, iconName, facet, value, onSelect }) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "filter-opt sl";
+  b.dataset.facet = facet;
+  b.dataset.value = value;
+  b.setAttribute("aria-pressed", String(active));
+  if (disabled) {
+    b.disabled = true;
+    b.setAttribute("aria-disabled", "true");
   }
-  return visible;
+  const iconHtml = iconName ? ic(iconName, "s16") : "";
+  b.innerHTML = `${iconHtml}<span class="filter-opt-text">${label}</span><span class="filter-opt-count">${count}</span>`;
+  b.onclick = onSelect;
+  return b;
 }
 
-function renderOtherTagChips(tags = getOtherTagsWithFavorites()) {
-  const chipsEl = $("#otherTagChips");
-  if (!chipsEl) return;
-  chipsEl.innerHTML = "";
-  getVisibleOtherTagChips(tags).forEach(({ tag, count, isFavorites }) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    const active = state.otherTag === tag;
-    b.className = "chip sl" + (active ? " active" : "");
-    b.dataset.tag = tag;
-    b.setAttribute("aria-pressed", String(active));
-    const iconHtml = isFavorites ? ic(active ? "bookmark-fill" : "bookmark", "s16") : "";
-    const countHtml = isFavorites && count > 0 ? `<span class="chip-count">${count}</span>` : "";
-    b.innerHTML = `${iconHtml}<span>${tag}</span>${countHtml}`;
-    b.onclick = () => selectOtherTag(tag, false);
-    chipsEl.appendChild(b);
-  });
+function renderFilterSheetOptions() {
+  const typeList = $("#filterTypeList");
+  const occList = $("#mobileCatList");
+  const types = getOtherTypes(state.otherSearch, filterSheetDraft.tag);
+  const tags = getOtherTagsWithLiveCounts(state.otherSearch, filterSheetDraft.type);
+
+  if (typeList) {
+    typeList.innerHTML = "";
+    types.forEach(({ type, count }) => {
+      const active = filterSheetDraft.type === type;
+      const disabled = type !== "الكل" && !active && count === 0;
+      typeList.appendChild(buildFilterSheetOption({
+        label: type,
+        count,
+        active,
+        disabled,
+        iconName: active ? "check" : "",
+        facet: "type",
+        value: type,
+        onSelect: () => {
+          filterSheetDraft.type = type;
+          renderFilterSheetOptions();
+        }
+      }));
+    });
+  }
+
+  if (occList) {
+    occList.innerHTML = "";
+    tags.forEach(({ tag, count, isFavorites }) => {
+      const active = filterSheetDraft.tag === tag;
+      const disabled = tag !== "الكل" && !isFavorites && !active && count === 0;
+      const iconName = isFavorites
+        ? (active ? "bookmark-fill" : "bookmark")
+        : (active ? "check" : "");
+      occList.appendChild(buildFilterSheetOption({
+        label: tag,
+        count,
+        active,
+        disabled,
+        iconName,
+        facet: "tag",
+        value: tag,
+        onSelect: () => {
+          filterSheetDraft.tag = tag;
+          renderFilterSheetOptions();
+        }
+      }));
+    });
+  }
+
+  const combinedCount = filterOtherDeedItems({
+    search: state.otherSearch,
+    type: filterSheetDraft.type,
+    tag: filterSheetDraft.tag
+  }).length;
+  const applyBtn = $("#filterApplyBtn");
+  if (applyBtn) {
+    applyBtn.textContent = `عرض النتائج (${combinedCount})`;
+  }
+  const resetBtn = $("#filterResetBtn");
+  if (resetBtn) {
+    resetBtn.disabled = filterSheetDraft.type === "الكل" && filterSheetDraft.tag === "الكل";
+  }
+}
+
+function applyFilterSheet() {
+  if (typeof debouncedRenderOtherDeeds !== "undefined" && debouncedRenderOtherDeeds && typeof debouncedRenderOtherDeeds.cancel === "function") {
+    debouncedRenderOtherDeeds.cancel();
+  }
+  state.otherType = filterSheetDraft.type || "الكل";
+  state.otherTag = filterSheetDraft.tag || "الكل";
+  state.otherLimit = 40;
+  renderOtherCategories();
+  renderOtherDeeds();
+  closeCatModal(true);
+  announceStatus("تم تطبيق فلاتر الأعمال الأخرى");
+}
+
+function renderOtherFilterToolbar() {
+  const activeType = state.otherType || "الكل";
+  const activeTag = state.otherTag || "الكل";
+  const activeFilters = [];
+  if (activeType !== "الكل") activeFilters.push({ facet: "type", label: activeType, ariaLabel: `إزالة تصفية النوع: ${activeType}` });
+  if (activeTag !== "الكل") activeFilters.push({ facet: "tag", label: activeTag, ariaLabel: `إزالة تصفية المناسبة: ${activeTag}` });
+
+  const badgeEl = $("#otherFilterCountBadge");
+  if (badgeEl) {
+    badgeEl.textContent = String(activeFilters.length);
+    badgeEl.hidden = activeFilters.length === 0;
+  }
+
+  const pillsEl = $("#otherActivePills");
+  if (pillsEl) {
+    pillsEl.innerHTML = "";
+    if (!activeFilters.length) {
+      const summary = document.createElement("span");
+      summary.className = "ofb-empty-label";
+      summary.textContent = "جميع الأعمال";
+      pillsEl.appendChild(summary);
+    } else {
+      activeFilters.forEach(({ facet, label, ariaLabel }) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "ofb-pill sl";
+        pill.dataset.facet = facet;
+        pill.dataset.value = label;
+        pill.setAttribute("aria-label", ariaLabel);
+        pill.innerHTML = `<span>${label}</span>${ic("close", "s14")}`;
+        pill.onclick = () => {
+          if (facet === "type") state.otherType = "الكل";
+          else state.otherTag = "الكل";
+          state.otherLimit = 40;
+          renderOtherCategories();
+          renderOtherDeeds();
+          const nextPill = pillsEl.querySelector && pillsEl.querySelector(".ofb-pill");
+          const focusTarget = nextPill || $("#openCatsBtn");
+          if (focusTarget && typeof focusTarget.focus === "function") focusTarget.focus();
+          announceStatus(ariaLabel);
+        };
+        pillsEl.appendChild(pill);
+      });
+    }
+  }
 }
 
 function renderOtherCategories() {
   if (!state.dataLoaded) return;
   const tags = getOtherTagsWithFavorites();
-  renderOtherTagChips(tags);
+  renderOtherFilterToolbar();
+
   const desktopList = $("#desktopCatList");
   if (desktopList) {
     desktopList.innerHTML = "";
@@ -7575,17 +7789,9 @@ function renderOtherCategories() {
   const desktopTotal = $("#desktopCatsTotal");
   if (desktopTotal) desktopTotal.textContent = `${tags.length} تصنيف`;
 
-  const mobileList = $("#mobileCatList");
-  if (mobileList) {
-    mobileList.innerHTML = "";
-    tags.forEach(entry => mobileList.appendChild(buildCategoryButton(entry, true)));
-  }
-  const activeTagEl = $("#otherActiveTag");
-  if (activeTagEl) activeTagEl.textContent = state.otherTag;
-  const resetBtn = $("#otherResetTagBtn");
-  if (resetBtn) {
-    if (state.otherTag === "الكل") hideAndMoveFocus(resetBtn, $("#openCatsBtn"));
-    else resetBtn.hidden = false;
+  const catRoot = $("#catModalRoot");
+  if (catRoot && !catRoot.hidden) {
+    renderFilterSheetOptions();
   }
 }
 
@@ -7598,19 +7804,24 @@ function renderOtherDeeds() {
   }
   const q = normArSearch(state.otherSearch);
   const tokens = q ? q.split(" ") : [];
-  const isFavMode = state.otherTag === "المفضلة";
+  const activeTag = state.otherTag || "الكل";
+  const activeType = state.otherType || "الكل";
+  const isFavMode = activeTag === "المفضلة";
   const bmSet = isFavMode
     ? new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : [])
     : null;
   const undated = state.data.filter(it => {
+    const itemType = it && typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
     if (isFavMode) {
       if (!bmSet.has(Number(it.id))) return false;
+      if (activeType !== "الكل" && itemType !== activeType) return false;
       if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
       return true;
     }
     if (!isOtherDeedsItem(it)) return false;
+    if (activeType !== "الكل" && itemType !== activeType) return false;
     const shelf = getCanonicalShelf(it);
-    if (state.otherTag !== "الكل" && shelf !== state.otherTag) return false;
+    if (activeTag !== "الكل" && shelf !== activeTag) return false;
     if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
     return true;
   });
@@ -7636,33 +7847,58 @@ function renderOtherDeeds() {
     const msgEl = document.createElement("p");
     msgEl.className = "other-empty-msg";
     const trimmedQuery = String(state.otherSearch || "").trim();
+    const hasFilter = activeTag !== "الكل" || activeType !== "الكل";
+    const filterParts = [];
+    if (activeType !== "الكل") filterParts.push(`النوع «${activeType}»`);
+    if (activeTag !== "الكل") filterParts.push(`المناسبة «${activeTag}»`);
+    const filterDesc = filterParts.join(" و");
 
     if (isFavMode && bmSet.size === 0) {
       titleEl.textContent = "المفضلة فارغة حالياً";
       msgEl.textContent = "لا توجد أعمال محفوظة في المفضلة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته هنا.";
-    } else if (isFavMode && trimmedQuery) {
-      titleEl.textContent = "لا توجد نتائج مطابقة في المفضلة";
-      msgEl.textContent = `لم نعثر على أعمال محفوظة تطابق «${trimmedQuery}». يمكنك إعادة ضبط البحث والتصفية لعرض جميع الأعمال.`;
-    } else if (trimmedQuery && state.otherTag !== "الكل") {
+    } else if (trimmedQuery && hasFilter) {
       titleEl.textContent = "لا توجد أعمال مطابقة";
-      msgEl.textContent = `لا توجد نتائج مطابقة لـ «${trimmedQuery}» ضمن تصنيف «${state.otherTag}».`;
+      msgEl.textContent = `لا توجد نتائج مطابقة لـ «${trimmedQuery}» ضمن ${filterDesc}.`;
     } else if (trimmedQuery) {
       titleEl.textContent = "لا توجد أعمال مطابقة";
-      msgEl.textContent = `لم نعثر على أعمال تطابق «${trimmedQuery}». جرّب كلمات أخرى أو أعد ضبط البحث.`;
+      msgEl.textContent = `لم نعثر على أعمال تطابق «${trimmedQuery}». جرّب كلمات أخرى أو امسح البحث.`;
     } else {
-      titleEl.textContent = "لا توجد أعمال في هذا التصنيف حالياً";
-      msgEl.textContent = "يمكنك إعادة ضبط التصفية للعودة إلى عرض جميع الأعمال الأخرى.";
+      titleEl.textContent = "لا توجد أعمال مطابقة للفلاتر المحددة";
+      msgEl.textContent = `لا توجد أعمال ضمن ${filterDesc} حالياً. يمكنك مسح الفلاتر للعودة إلى عرض جميع الأعمال.`;
     }
     emptyCard.appendChild(titleEl);
     emptyCard.appendChild(msgEl);
 
     const actions = document.createElement("div");
     actions.className = "other-empty-actions";
+
+    if (hasFilter && !(isFavMode && bmSet.size === 0)) {
+      const clearFiltersBtn = document.createElement("button");
+      clearFiltersBtn.type = "button";
+      clearFiltersBtn.id = "otherEmptyClearFiltersBtn";
+      clearFiltersBtn.className = "btn outlined sl";
+      clearFiltersBtn.textContent = "مسح الفلاتر";
+      clearFiltersBtn.onclick = () => clearOtherActiveFilters();
+      actions.appendChild(clearFiltersBtn);
+    }
+
+    if (trimmedQuery && hasFilter) {
+      const clearSearchBtn = document.createElement("button");
+      clearSearchBtn.type = "button";
+      clearSearchBtn.id = "otherEmptyClearSearchBtn";
+      clearSearchBtn.className = "btn outlined sl";
+      clearSearchBtn.textContent = "مسح البحث";
+      clearSearchBtn.onclick = () => clearOtherSearchOnly();
+      actions.appendChild(clearSearchBtn);
+    }
+
     const resetBtn = document.createElement("button");
     resetBtn.type = "button";
     resetBtn.id = "otherEmptyResetBtn";
     resetBtn.className = "btn tonal sl";
-    resetBtn.textContent = isFavMode && bmSet.size === 0 ? "عرض جميع الأعمال" : "إعادة ضبط البحث والتصفية";
+    resetBtn.textContent = isFavMode && bmSet.size === 0
+      ? "عرض جميع الأعمال"
+      : (trimmedQuery && hasFilter ? "إعادة ضبط الكل" : (trimmedQuery ? "مسح البحث" : "إعادة ضبط الفلاتر"));
     resetBtn.onclick = () => resetOtherDeedsFilters();
     actions.appendChild(resetBtn);
     emptyCard.appendChild(actions);
@@ -7674,12 +7910,43 @@ function renderOtherDeeds() {
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
 
+function clearOtherActiveFilters() {
+  if (typeof debouncedRenderOtherDeeds !== "undefined" && debouncedRenderOtherDeeds && typeof debouncedRenderOtherDeeds.cancel === "function") {
+    debouncedRenderOtherDeeds.cancel();
+  }
+  state.otherType = "الكل";
+  state.otherTag = "الكل";
+  state.otherLimit = 40;
+  if (typeof renderOtherCategories === "function") renderOtherCategories();
+  renderOtherDeeds();
+  const triggerBtn = $("#openCatsBtn");
+  if (triggerBtn && typeof triggerBtn.focus === "function") triggerBtn.focus();
+  if (typeof announceStatus === "function") announceStatus("تم مسح فلاتر الأعمال الأخرى");
+}
+
+function clearOtherSearchOnly() {
+  if (typeof debouncedRenderOtherDeeds !== "undefined" && debouncedRenderOtherDeeds && typeof debouncedRenderOtherDeeds.cancel === "function") {
+    debouncedRenderOtherDeeds.cancel();
+  }
+  state.otherSearch = "";
+  state.otherLimit = 40;
+  const searchInput = $("#otherSearchInput");
+  if (searchInput) searchInput.value = "";
+  const clearBtn = $("#clearOtherSearch");
+  if (clearBtn) clearBtn.hidden = true;
+  if (typeof renderOtherCategories === "function") renderOtherCategories();
+  renderOtherDeeds();
+  if (searchInput && typeof searchInput.focus === "function") searchInput.focus();
+  if (typeof announceStatus === "function") announceStatus("تم مسح بحث الأعمال الأخرى");
+}
+
 function resetOtherDeedsFilters() {
   if (typeof debouncedRenderOtherDeeds !== "undefined" && debouncedRenderOtherDeeds && typeof debouncedRenderOtherDeeds.cancel === "function") {
     debouncedRenderOtherDeeds.cancel();
   }
   state.otherSearch = "";
   state.otherTag = "الكل";
+  state.otherType = "الكل";
   state.otherLimit = 40;
   const searchInput = $("#otherSearchInput");
   if (searchInput) searchInput.value = "";
@@ -7711,11 +7978,6 @@ $("#clearOtherSearch").onclick = () => {
   hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"), true);
   renderOtherDeeds();
   announceStatus("تم مسح بحث الأعمال الأخرى");
-};
-$("#otherResetTagBtn").onclick = () => {
-  hideAndMoveFocus($("#otherResetTagBtn"), $("#openCatsBtn"), true);
-  selectOtherTag("الكل", false);
-  announceStatus("تمت إزالة تصفية التصنيف");
 };
 
 function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state.hijri) {
@@ -9093,14 +9355,18 @@ function showModal(triggerEl) {
 
 function openCatModal() {
   closeHeaderPopovers();
-  renderOtherCategories();
+  filterSheetDraft = {
+    type: state.otherType || "الكل",
+    tag: state.otherTag || "الكل"
+  };
+  renderFilterSheetOptions();
   const root = $("#catModalRoot");
   if (root.hidden) {
     catModalTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : $("#openCatsBtn");
   }
   setBackgroundInert(true);
   root.hidden = false;
-  const activeBtn = $("#mobileCatList .cat-item[aria-pressed='true']") || $("#catDlgCloseBtn") || $("#catModalDialog");
+  const activeBtn = $("#filterTypeList .filter-opt[aria-pressed='true']") || $("#mobileCatList .filter-opt[aria-pressed='true']") || $("#catDlgCloseBtn") || $("#catModalDialog");
   if (activeBtn) activeBtn.focus();
 }
 
@@ -9111,12 +9377,21 @@ function closeCatModal(restoreFocus = true) {
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = catModalTriggerEl || $("#openCatsBtn");
   catModalTriggerEl = null;
-  if (restoreFocus && target && target.isConnected) target.focus();
+  if (restoreFocus && target && target.isConnected) target.focus({ preventScroll: true });
 }
 
 $("#openCatsBtn").onclick = openCatModal;
 $("#catDlgCloseBtn").onclick = () => closeCatModal(true);
 $("#catModalScrim").onclick = () => closeCatModal(true);
+if ($("#filterResetBtn")) {
+  $("#filterResetBtn").onclick = () => {
+    filterSheetDraft = { type: "الكل", tag: "الكل" };
+    renderFilterSheetOptions();
+  };
+}
+if ($("#filterApplyBtn")) {
+  $("#filterApplyBtn").onclick = () => applyFilterSheet();
+}
 
 /* On-Demand Detail Loading (Cloudflare Worker API + Static Chunk Fallback) */
 let modalRequestToken = 0;
