@@ -71,24 +71,79 @@ export function buildAdhanParams(coords, calcSettings) {
   return params;
 }
 
-export function safeTimeZone(tz) {
-  if (typeof tz !== "string" || !tz.trim()) return "UTC";
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz.trim() }).format(new Date(0));
-    return tz.trim();
-  } catch {
-    return "UTC";
+const EPOCH_DATE = new Date(0);
+export const TIMEZONE_CACHE_LIMIT = 64;
+
+const validatedTimeZoneCache = new Map();
+const dateKeyFormatterCache = new Map();
+const arabicTimeFormatterCache = new Map();
+
+function lruGet(cache, key) {
+  if (!cache.has(key)) return undefined;
+  const value = cache.get(key);
+  cache.delete(key);
+  cache.set(key, value);
+  return value;
+}
+
+function lruSet(cache, key, value, maxEntries = TIMEZONE_CACHE_LIMIT) {
+  if (cache.has(key)) {
+    cache.delete(key);
   }
+  cache.set(key, value);
+  while (cache.size > maxEntries) {
+    const oldestKey = cache.keys().next().value;
+    cache.delete(oldestKey);
+  }
+}
+
+export function getTimezoneCacheStats() {
+  return {
+    validatedTimeZones: validatedTimeZoneCache.size,
+    dateKeyFormatters: dateKeyFormatterCache.size,
+    arabicTimeFormatters: arabicTimeFormatterCache.size,
+  };
+}
+
+export function resetTimezoneCachesForTesting() {
+  validatedTimeZoneCache.clear();
+  dateKeyFormatterCache.clear();
+  arabicTimeFormatterCache.clear();
+}
+
+export function safeTimeZone(tz) {
+  if (typeof tz !== "string") return "UTC";
+  const trimmed = tz.trim();
+  if (!trimmed || trimmed === "UTC") return "UTC";
+
+  const cached = lruGet(validatedTimeZoneCache, trimmed);
+  if (cached !== undefined) return cached;
+
+  let resolved = "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: trimmed }).format(EPOCH_DATE);
+    resolved = trimmed;
+  } catch {
+    resolved = "UTC";
+  }
+
+  lruSet(validatedTimeZoneCache, trimmed, resolved);
+  return resolved;
 }
 
 export function getLocalDateKey(date, timeZone) {
   const tz = safeTimeZone(timeZone);
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
+  let formatter = lruGet(dateKeyFormatterCache, tz);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    lruSet(dateKeyFormatterCache, tz, formatter);
+  }
+  const parts = formatter.formatToParts(date);
   const year = parts.find((p) => p.type === "year")?.value || "1970";
   const month = parts.find((p) => p.type === "month")?.value || "01";
   const day = parts.find((p) => p.type === "day")?.value || "01";
@@ -98,11 +153,16 @@ export function getLocalDateKey(date, timeZone) {
 export function formatArabicTime(date, timeZone) {
   const tz = safeTimeZone(timeZone);
   try {
-    return new Intl.DateTimeFormat("ar", {
-      timeZone: tz,
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(date);
+    let formatter = lruGet(arabicTimeFormatterCache, tz);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat("ar", {
+        timeZone: tz,
+        hour: "numeric",
+        minute: "2-digit",
+      });
+      lruSet(arabicTimeFormatterCache, tz, formatter);
+    }
+    return formatter.format(date);
   } catch {
     return date.toISOString().slice(11, 16);
   }

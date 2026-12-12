@@ -9,12 +9,19 @@ import {
   base64UrlDecode,
   base64UrlEncode,
   createVapidAuthHeader,
+  createVapidSigner,
   encryptWebPushPayload,
   generateVapidKeys,
 } from "../src/webpush.js";
 import {
+  TIMEZONE_CACHE_LIMIT,
   computeSubscriberPrayers,
   findDuePrayers,
+  formatArabicTime,
+  getLocalDateKey,
+  getTimezoneCacheStats,
+  resetTimezoneCachesForTesting,
+  safeTimeZone,
 } from "../src/prayer-schedule.js";
 import {
   coarsenCoordinate,
@@ -491,4 +498,318 @@ test("sw.js handles push and notificationclick events and never caches /api/push
   await waitPromise;
   assert.equal(focusedExisting, true);
   assert.equal(openedUrls.length, 1);
+});
+
+test("dispatchScheduledPushes bounds outgoing push concurrency, separates KV concurrency, prunes 404/410 and invalid JSON, and preserves lastSent deduplication", async () => {
+  const store = new Map();
+  let inFlightKv = 0;
+  let peakKv = 0;
+  const putKeys = [];
+  const deletedKeys = [];
+
+  const kv = {
+    store,
+    async get(key) {
+      inFlightKv++;
+      if (inFlightKv > peakKv) peakKv = inFlightKv;
+      await new Promise((r) => setTimeout(r, 8));
+      inFlightKv--;
+      return store.has(key) ? store.get(key) : null;
+    },
+    async put(key, val) {
+      putKeys.push(key);
+      store.set(key, String(val));
+    },
+    async delete(key) {
+      deletedKeys.push(key);
+      store.delete(key);
+    },
+    async list({ prefix = "" } = {}) {
+      const keys = [];
+      for (const k of store.keys()) {
+        if (k.startsWith(prefix)) keys.push({ name: k });
+      }
+      return { keys, list_complete: true };
+    },
+  };
+
+  const vapid = await generateVapidKeys();
+  const env = {
+    PUSH_SUBSCRIPTIONS: kv,
+    VAPID_PUBLIC_KEY: vapid.publicKey,
+    VAPID_PRIVATE_KEY: vapid.privateKey,
+    VAPID_SUBJECT: "mailto:test@amli.app",
+  };
+
+  const baseRecord = {
+    lat: 32.03,
+    lng: 44.31,
+    timezone: "Asia/Baghdad",
+    prefs: { showShuruq: false, showAsrFadila: false, showIshaOpt: false },
+    calcSettings: { method: "Jafari" },
+    lastSent: {},
+  };
+
+  const prayers = computeSubscriberPrayers(baseRecord, new Date("2026-06-15T12:00:00Z"));
+  const fajr = prayers.find((p) => p.id === "fajr");
+  const triggerTime = new Date(fajr.time.getTime() + 30 * 1000);
+  const subKeys = await generateSubscriberKeys();
+
+  // 10 active due subscribers + 1 expired 410 + 1 expired 404 + 1 server 500 + 1 invalid JSON + 6 non-due subscribers
+  const activeEndpoints = [];
+  for (let i = 0; i < 10; i++) {
+    const endpoint = `https://fcm.googleapis.com/fcm/send/active-${i}`;
+    activeEndpoints.push(endpoint);
+    store.set(
+      await hashEndpoint(endpoint),
+      JSON.stringify({
+        ...baseRecord,
+        subscription: { endpoint, keys: { p256dh: subKeys.p256dh, auth: subKeys.authB64 } },
+      })
+    );
+  }
+
+  const expired410Endpoint = "https://fcm.googleapis.com/fcm/send/expired-410";
+  const expired404Endpoint = "https://updates.push.services.mozilla.com/wpush/v2/expired-404";
+  const error500Endpoint = "https://updates.push.services.mozilla.com/wpush/v2/error-500";
+  const expired410Key = await hashEndpoint(expired410Endpoint);
+  const expired404Key = await hashEndpoint(expired404Endpoint);
+
+  for (const endpoint of [expired410Endpoint, expired404Endpoint, error500Endpoint]) {
+    store.set(
+      await hashEndpoint(endpoint),
+      JSON.stringify({
+        ...baseRecord,
+        subscription: { endpoint, keys: { p256dh: subKeys.p256dh, auth: subKeys.authB64 } },
+      })
+    );
+  }
+
+  const invalidJsonKey = "sub:corrupted-json-entry";
+  store.set(invalidJsonKey, "{not-valid-json");
+
+  // 6 non-due subscribers (different longitude/timezone where Fajr is not due at triggerTime)
+  for (let i = 0; i < 6; i++) {
+    const endpoint = `https://fcm.googleapis.com/fcm/send/not-due-${i}`;
+    store.set(
+      await hashEndpoint(endpoint),
+      JSON.stringify({
+        ...baseRecord,
+        lat: 34.05,
+        lng: -118.24,
+        timezone: "America/Los_Angeles",
+        subscription: { endpoint, keys: { p256dh: subKeys.p256dh, auth: subKeys.authB64 } },
+      })
+    );
+  }
+
+  let inFlightPush = 0;
+  let peakPush = 0;
+  const mockFetch = async (url) => {
+    inFlightPush++;
+    if (inFlightPush > peakPush) peakPush = inFlightPush;
+    await new Promise((r) => setTimeout(r, 25));
+    inFlightPush--;
+    if (url === expired410Endpoint) return new Response("Gone", { status: 410 });
+    if (url === expired404Endpoint) return new Response("Not Found", { status: 404 });
+    if (url === error500Endpoint) return new Response("Server Error", { status: 500 });
+    return new Response("", { status: 201 });
+  };
+
+  const configuredLimit = 4;
+  const firstStats = await dispatchScheduledPushes(env, triggerTime, {
+    fetchImpl: mockFetch,
+    concurrency: configuredLimit,
+  });
+
+  assert.equal(firstStats.checked, 20);
+  assert.equal(firstStats.sent, 10);
+  assert.equal(firstStats.pruned, 3, "Expected 410, 404, and invalid JSON entries to be pruned");
+  assert.equal(firstStats.errors, 1);
+
+  assert.ok(peakPush > 1, `Expected concurrent Web Push requests (peakPush=${peakPush})`);
+  assert.ok(
+    peakPush <= configuredLimit,
+    `Expected peakPush (${peakPush}) <= configured concurrency (${configuredLimit})`
+  );
+  assert.ok(peakKv > configuredLimit, `Expected KV reads to run beyond push limit (peakKv=${peakKv})`);
+  assert.ok(peakKv <= 16, `Expected peakKv (${peakKv}) <= 16`);
+
+  assert.equal(store.has(expired410Key), false);
+  assert.equal(store.has(expired404Key), false);
+  assert.equal(store.has(invalidJsonKey), false);
+  assert.equal(putKeys.includes(expired410Key), false, "Expired 410 endpoint must not receive follow-up KV.put");
+  assert.equal(putKeys.includes(expired404Key), false, "Expired 404 endpoint must not receive follow-up KV.put");
+  assert.equal(putKeys.length, 10);
+
+  // Repeat tick 20 seconds later must deduplicate all 10 already-sent subscribers
+  const secondStats = await dispatchScheduledPushes(
+    env,
+    new Date(triggerTime.getTime() + 20 * 1000),
+    { fetchImpl: mockFetch, concurrency: configuredLimit }
+  );
+  assert.equal(secondStats.checked, 17);
+  assert.equal(secondStats.sent, 0);
+  assert.equal(secondStats.pruned, 0);
+  assert.equal(secondStats.errors, 1, "Only the previously failing 500 endpoint should retry");
+});
+
+test("dispatchScheduledPushes default concurrency stays at or below 6 and caches VAPID key import + per-origin JWTs", async () => {
+  const kv = createMockKV();
+  const vapid = await generateVapidKeys();
+  const subKeys = await generateSubscriberKeys();
+  const env = {
+    PUSH_SUBSCRIPTIONS: kv,
+    VAPID_PUBLIC_KEY: vapid.publicKey,
+    VAPID_PRIVATE_KEY: vapid.privateKey,
+    VAPID_SUBJECT: "mailto:test@amli.app",
+  };
+
+  const baseRecord = {
+    lat: 32.03,
+    lng: 44.31,
+    timezone: "Asia/Baghdad",
+    prefs: { showShuruq: false, showAsrFadila: false, showIshaOpt: false },
+    calcSettings: { method: "Jafari" },
+    lastSent: {},
+  };
+
+  const prayers = computeSubscriberPrayers(baseRecord, new Date("2026-06-15T12:00:00Z"));
+  const fajr = prayers.find((p) => p.id === "fajr");
+  const triggerTime = new Date(fajr.time.getTime() + 30 * 1000);
+
+  // 12 due subscribers across 2 push gateway origins (6 FCM, 6 Mozilla)
+  for (let i = 0; i < 6; i++) {
+    const fcmUrl = `https://fcm.googleapis.com/fcm/send/sub-${i}`;
+    const mozUrl = `https://updates.push.services.mozilla.com/wpush/v2/sub-${i}`;
+    await kv.put(
+      await hashEndpoint(fcmUrl),
+      JSON.stringify({
+        ...baseRecord,
+        subscription: { endpoint: fcmUrl, keys: { p256dh: subKeys.p256dh, auth: subKeys.authB64 } },
+      })
+    );
+    await kv.put(
+      await hashEndpoint(mozUrl),
+      JSON.stringify({
+        ...baseRecord,
+        subscription: { endpoint: mozUrl, keys: { p256dh: subKeys.p256dh, auth: subKeys.authB64 } },
+      })
+    );
+  }
+
+  let ecdsaImportCount = 0;
+  let ecdsaSignCount = 0;
+  const origImportKey = crypto.subtle.importKey.bind(crypto.subtle);
+  const origSign = crypto.subtle.sign.bind(crypto.subtle);
+
+  crypto.subtle.importKey = async (format, keyData, algorithm, extractable, usages) => {
+    if (format === "jwk" && algorithm?.name === "ECDSA") {
+      ecdsaImportCount++;
+    }
+    return origImportKey(format, keyData, algorithm, extractable, usages);
+  };
+  crypto.subtle.sign = async (algorithm, key, data) => {
+    if (algorithm?.name === "ECDSA") {
+      ecdsaSignCount++;
+    }
+    return origSign(algorithm, key, data);
+  };
+
+  let inFlightPush = 0;
+  let peakPush = 0;
+  const headersByOrigin = new Map();
+
+  try {
+    const stats = await dispatchScheduledPushes(env, triggerTime, {
+      fetchImpl: async (url, init) => {
+        inFlightPush++;
+        if (inFlightPush > peakPush) peakPush = inFlightPush;
+        const origin = new URL(url).origin;
+        if (!headersByOrigin.has(origin)) headersByOrigin.set(origin, new Set());
+        headersByOrigin.get(origin).add(init.headers.Authorization);
+        await new Promise((r) => setTimeout(r, 20));
+        inFlightPush--;
+        return new Response("", { status: 201 });
+      },
+    });
+
+    assert.equal(stats.checked, 12);
+    assert.equal(stats.sent, 12);
+    assert.equal(stats.pruned, 0);
+    assert.equal(stats.errors, 0);
+  } finally {
+    crypto.subtle.importKey = origImportKey;
+    crypto.subtle.sign = origSign;
+  }
+
+  assert.ok(peakPush > 1, `Expected default concurrent push delivery (peakPush=${peakPush})`);
+  assert.ok(peakPush <= 6, `Expected default peakPush (${peakPush}) <= 6`);
+  assert.equal(ecdsaImportCount, 1, "ECDSA P-256 VAPID JWK should be imported once per run");
+  assert.equal(ecdsaSignCount, 2, "VAPID JWT should be signed once per unique push origin");
+  assert.equal(headersByOrigin.get("https://fcm.googleapis.com").size, 1);
+  assert.equal(headersByOrigin.get("https://updates.push.services.mozilla.com").size, 1);
+
+  // Also verify direct createVapidAuthHeader with explicit signer reuses cached header
+  const signer = createVapidSigner({
+    subject: "mailto:test@amli.app",
+    publicKey: vapid.publicKey,
+    privateKey: vapid.privateKey,
+    nowMs: triggerTime.getTime(),
+  });
+  const h1 = await createVapidAuthHeader({
+    endpoint: "https://fcm.googleapis.com/fcm/send/a",
+    signer,
+  });
+  const h2 = await createVapidAuthHeader({
+    endpoint: "https://fcm.googleapis.com/fcm/send/b",
+    signer,
+  });
+  assert.equal(h1, h2, "Same-origin endpoints must share cached VAPID Authorization header");
+});
+
+test("safeTimeZone, getLocalDateKey, and formatArabicTime match Intl outputs and keep formatter caches bounded", () => {
+  resetTimezoneCachesForTesting();
+  const sampleDate = new Date("2026-06-15T15:45:00Z");
+
+  assert.equal(safeTimeZone("Asia/Baghdad"), "Asia/Baghdad");
+  assert.equal(safeTimeZone("  Asia/Baghdad  "), "Asia/Baghdad");
+  assert.equal(safeTimeZone("Invalid/Time_Zone"), "UTC");
+  assert.equal(safeTimeZone(""), "UTC");
+  assert.equal(safeTimeZone(null), "UTC");
+
+  for (const tz of ["Asia/Baghdad", "America/Los_Angeles", "Europe/London", "UTC", "Invalid/Zone"]) {
+    const expectedTz = tz === "Invalid/Zone" ? "UTC" : tz;
+    const expectedDateKeyParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: expectedTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(sampleDate);
+    const expectedDateKey = `${expectedDateKeyParts.find((p) => p.type === "year").value}-${expectedDateKeyParts.find((p) => p.type === "month").value}-${expectedDateKeyParts.find((p) => p.type === "day").value}`;
+    const expectedArabic = new Intl.DateTimeFormat("ar", {
+      timeZone: expectedTz,
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(sampleDate);
+
+    assert.equal(getLocalDateKey(sampleDate, tz), expectedDateKey);
+    assert.equal(formatArabicTime(sampleDate, tz), expectedArabic);
+  }
+
+  // Feed more than TIMEZONE_CACHE_LIMIT distinct valid timezones and verify LRU cap holds
+  const allZones = Intl.supportedValuesOf("timeZone").slice(0, TIMEZONE_CACHE_LIMIT + 20);
+  for (const tz of allZones) {
+    assert.equal(safeTimeZone(tz), tz);
+    getLocalDateKey(sampleDate, tz);
+    formatArabicTime(sampleDate, tz);
+  }
+
+  const stats = getTimezoneCacheStats();
+  assert.ok(stats.validatedTimeZones <= TIMEZONE_CACHE_LIMIT);
+  assert.ok(stats.dateKeyFormatters <= TIMEZONE_CACHE_LIMIT);
+  assert.ok(stats.arabicTimeFormatters <= TIMEZONE_CACHE_LIMIT);
+  assert.equal(stats.validatedTimeZones, TIMEZONE_CACHE_LIMIT);
+  assert.equal(stats.dateKeyFormatters, TIMEZONE_CACHE_LIMIT);
+  assert.equal(stats.arabicTimeFormatters, TIMEZONE_CACHE_LIMIT);
 });

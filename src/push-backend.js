@@ -2,7 +2,7 @@
 // Stores only minimal subscription data (endpoint, keys, coarse coordinates,
 // timezone, prayer toggles, and calculation settings) with no user accounts or PII.
 
-import { base64UrlDecode, sendWebPush } from "./webpush.js";
+import { base64UrlDecode, createVapidSigner, sendWebPush } from "./webpush.js";
 import {
   DEFAULT_DISPATCH_WINDOW_MS,
   findDuePrayers,
@@ -13,7 +13,15 @@ import {
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
 const SUB_KEY_PREFIX = "sub:";
+const DEFAULT_PUSH_CONCURRENCY = 6;
+const DEFAULT_KV_CONCURRENCY = 16;
 const textEncoder = new TextEncoder();
+
+function normalizeConcurrency(value, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 1) return fallback;
+  return Math.floor(num);
+}
 
 function jsonResponse(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
@@ -217,18 +225,33 @@ async function handleUnsubscribe(request, env) {
 export async function dispatchScheduledPushes(
   env,
   now = new Date(),
-  { fetchImpl = fetch, windowMs = DEFAULT_DISPATCH_WINDOW_MS } = {}
+  {
+    fetchImpl = fetch,
+    windowMs = DEFAULT_DISPATCH_WINDOW_MS,
+    concurrency = DEFAULT_PUSH_CONCURRENCY,
+    kvConcurrency = DEFAULT_KV_CONCURRENCY,
+  } = {}
 ) {
   const stats = { checked: 0, sent: 0, pruned: 0, errors: 0 };
   if (!env || !env.PUSH_SUBSCRIPTIONS || !env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
     return stats;
   }
 
+  const pushLimit = normalizeConcurrency(concurrency, DEFAULT_PUSH_CONCURRENCY);
+  const kvLimit = normalizeConcurrency(kvConcurrency, DEFAULT_KV_CONCURRENCY);
+  const subject = env.VAPID_SUBJECT || "mailto:admin@amli.app";
+  const vapidSigner = createVapidSigner({
+    publicKey: env.VAPID_PUBLIC_KEY,
+    privateKey: env.VAPID_PRIVATE_KEY,
+    subject,
+  });
+
   const vapidConfig = {
     publicKey: env.VAPID_PUBLIC_KEY,
     privateKey: env.VAPID_PRIVATE_KEY,
-    subject: env.VAPID_SUBJECT || "mailto:admin@amli.app",
+    subject,
     ttl: 300,
+    signer: vapidSigner,
   };
 
   let cursor = undefined;
@@ -241,58 +264,124 @@ export async function dispatchScheduledPushes(
     });
     const keys = Array.isArray(page?.keys) ? page.keys : [];
 
-    for (const entry of keys) {
-      stats.checked++;
-      let raw;
-      try {
-        raw = await env.PUSH_SUBSCRIPTIONS.get(entry.name);
-        if (!raw) continue;
-      } catch {
-        stats.errors++;
-        continue;
-      }
+    if (keys.length > 0) {
+      const dueQueue = [];
+      const pushWaiters = [];
+      let kvReadsDone = false;
 
-      let record;
-      try {
-        record = JSON.parse(raw);
-      } catch {
-        await env.PUSH_SUBSCRIPTIONS.delete(entry.name);
-        stats.pruned++;
-        continue;
-      }
+      const enqueueDue = (task) => {
+        if (pushWaiters.length > 0) {
+          const resolve = pushWaiters.shift();
+          resolve(task);
+        } else {
+          dueQueue.push(task);
+        }
+      };
 
-      const due = findDuePrayers(record, now, windowMs);
-      if (!due.length) continue;
+      const dequeueDue = () => {
+        if (dueQueue.length > 0) {
+          return Promise.resolve(dueQueue.shift());
+        }
+        if (kvReadsDone) {
+          return Promise.resolve(null);
+        }
+        return new Promise((resolve) => {
+          pushWaiters.push(resolve);
+        });
+      };
 
-      let pruned = false;
-      let updated = false;
-      const nextLastSent = pruneLastSent(record.lastSent, now, record.timezone);
+      const finishKvReads = () => {
+        kvReadsDone = true;
+        while (pushWaiters.length > 0) {
+          const resolve = pushWaiters.shift();
+          resolve(null);
+        }
+      };
 
-      for (const item of due) {
-        try {
-          const result = await sendWebPush(record.subscription, item.payload, vapidConfig, fetchImpl);
-          if (result.expired) {
+      let nextKeyIndex = 0;
+      const runKvWorker = async () => {
+        while (nextKeyIndex < keys.length) {
+          const entry = keys[nextKeyIndex++];
+          stats.checked++;
+          let raw;
+          try {
+            raw = await env.PUSH_SUBSCRIPTIONS.get(entry.name);
+            if (!raw) continue;
+          } catch {
+            stats.errors++;
+            continue;
+          }
+
+          let record;
+          try {
+            record = JSON.parse(raw);
+          } catch {
             await env.PUSH_SUBSCRIPTIONS.delete(entry.name);
             stats.pruned++;
-            pruned = true;
-            break;
+            continue;
           }
-          if (result.ok) {
-            nextLastSent[item.dedupKey] = now.toISOString();
-            stats.sent++;
-            updated = true;
-          } else {
-            stats.errors++;
-          }
-        } catch {
-          stats.errors++;
+
+          const due = findDuePrayers(record, now, windowMs);
+          if (!due.length) continue;
+
+          enqueueDue({ entryName: entry.name, record, due });
         }
+      };
+
+      const runPushWorker = async () => {
+        while (true) {
+          const task = await dequeueDue();
+          if (!task) break;
+
+          const { entryName, record, due } = task;
+          let pruned = false;
+          let updated = false;
+          const nextLastSent = pruneLastSent(record.lastSent, now, record.timezone);
+
+          for (const item of due) {
+            try {
+              const result = await sendWebPush(record.subscription, item.payload, vapidConfig, fetchImpl);
+              if (result.expired) {
+                await env.PUSH_SUBSCRIPTIONS.delete(entryName);
+                stats.pruned++;
+                pruned = true;
+                break;
+              }
+              if (result.ok) {
+                nextLastSent[item.dedupKey] = now.toISOString();
+                stats.sent++;
+                updated = true;
+              } else {
+                stats.errors++;
+              }
+            } catch {
+              stats.errors++;
+            }
+          }
+
+          if (!pruned && updated) {
+            record.lastSent = nextLastSent;
+            await env.PUSH_SUBSCRIPTIONS.put(entryName, JSON.stringify(record));
+          }
+        }
+      };
+
+      const kvWorkerCount = Math.min(kvLimit, keys.length);
+      const pushWorkerCount = Math.min(pushLimit, keys.length);
+      const pushWorkers = Array.from({ length: pushWorkerCount }, () => runPushWorker());
+      const kvWorkers = Array.from({ length: kvWorkerCount }, () => runKvWorker());
+
+      let kvError = null;
+      try {
+        await Promise.all(kvWorkers);
+      } catch (err) {
+        kvError = err;
+      } finally {
+        finishKvReads();
       }
 
-      if (!pruned && updated) {
-        record.lastSent = nextLastSent;
-        await env.PUSH_SUBSCRIPTIONS.put(entry.name, JSON.stringify(record));
-      }
+      await Promise.all(pushWorkers);
+      if (kvError) throw kvError;
     }
 
     listComplete = page?.list_complete !== false;
