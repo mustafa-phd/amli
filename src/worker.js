@@ -18,6 +18,7 @@ const SLIM_FIELDS = [
   "verification_status",
   "entry_kind",
   "content_status",
+  "requires_wudu",
 ];
 
 const DETAIL_FIELDS = [
