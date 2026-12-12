@@ -20,6 +20,7 @@ VALID_CONTENT_STATUSES = {"complete", "pending_text"}
 REMOVED_STUB_IDS = {202, 203, 206, 298}
 EXPECTED_STRUCTURAL_NOTE_IDS = {2, 197, 216, 331}
 WAVE1_CORE_IDS = {10, 11, 14, 38, 44, 51, 306, 365, 413}
+WAVE1_TEMPORALS = {"يومي / أوقات اليوم", "أسبوعي / أيام الأسبوع"}
 
 PERSIAN_CHARS_RE = re.compile(r"[پچژگکی]")
 
@@ -43,6 +44,7 @@ def validate_catalog(
     content_status_counts = {s: 0 for s in sorted(VALID_CONTENT_STATUSES)}
     publishable_count = 0
     fadila_populated_count = 0
+    wave1_daily_weekly_pending = 0
 
     for it in items:
         item_id = it.get("id")
@@ -106,6 +108,16 @@ def validate_catalog(
                 )
         elif entry_kind == "practice" and content_status == "complete":
             publishable_count += 1
+
+        # Wave 1 gate: all daily and weekly practices must be complete with non-empty text
+        if entry_kind == "practice" and it.get("temporal") in WAVE1_TEMPORALS:
+            if content_status != "complete" or not has_text:
+                wave1_daily_weekly_pending += 1
+                add_error(
+                    "wave1_daily_weekly_incomplete",
+                    item_id,
+                    f"Wave 1 daily/weekly practice id={item_id} must have content_status='complete' and non-empty arabic_text",
+                )
 
         # fadila validation: zero empty strings allowed
         if "fadila" in it:
@@ -182,6 +194,7 @@ def validate_catalog(
         "content_status_counts": content_status_counts,
         "publishable_practices": publishable_count,
         "fadila_populated": fadila_populated_count,
+        "wave1_daily_weekly_pending": wave1_daily_weekly_pending,
     }
     return errors, summary
 

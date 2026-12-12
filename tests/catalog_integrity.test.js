@@ -107,9 +107,10 @@ test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_s
   assert.equal(report.summary.total, 696);
   assert.equal(report.summary.entry_kind_counts.structural_note, 4);
   assert.equal(report.summary.entry_kind_counts.practice, 692);
-  assert.equal(report.summary.content_status_counts.complete, 421);
-  assert.equal(report.summary.content_status_counts.pending_text, 275);
-  assert.equal(report.summary.publishable_practices, 417);
+  assert.equal(report.summary.content_status_counts.complete, 450);
+  assert.equal(report.summary.content_status_counts.pending_text, 246);
+  assert.equal(report.summary.publishable_practices, 446);
+  assert.equal(report.summary.wave1_daily_weekly_pending, 0);
 });
 
 test("removed chapter divider stubs (202, 203, 206, 298) are absent and structural notes (2, 197, 216, 331) have no guide", () => {
@@ -137,11 +138,16 @@ test("removed chapter divider stubs (202, 203, 206, 298) are absent and structur
   }
 });
 
-test("core Wave 1 weekday and daily entries (10, 11, 14, 38, 44, 51, 306, 365, 413) have verified complete Arabic texts", () => {
+test("all 38 Wave 1 daily and weekly entries have verified complete Arabic texts", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   const idxById = new Map(indexDataset.map((it) => [it.id, it]));
+  const wave1Ids = [
+    10, 11, 14, 17, 19, 20, 25, 38, 39, 44, 51, 304, 306, 364, 365,
+    403, 409, 411, 413, 414, 425, 426, 427, 429, 430, 435, 436, 437,
+    441, 459, 467, 480, 505, 549, 551, 554, 560, 574,
+  ];
 
-  for (const id of [10, 11, 14, 38, 44, 51, 306, 365, 413]) {
+  for (const id of wave1Ids) {
     const item = byId.get(id);
     assert.ok(item, `Missing Wave 1 id=${id}`);
     assert.equal(item.entry_kind, "practice");
@@ -149,6 +155,13 @@ test("core Wave 1 weekday and daily entries (10, 11, 14, 38, 44, 51, 306, 365, 4
     assert.equal(idxById.get(id)?.content_status, "complete");
     assert.ok(typeof item.arabic_text === "string" && item.arabic_text.trim().length > 40, `Expected full Arabic text for id=${id}`);
   }
+
+  // Zero daily/weekly practices remain pending_text
+  const dailyWeeklyTemporals = new Set(["يومي / أوقات اليوم", "أسبوعي / أيام الأسبوع"]);
+  const pendingDailyWeekly = fullDataset.filter(
+    (it) => it.entry_kind === "practice" && dailyWeeklyTemporals.has(it.temporal) && it.content_status !== "complete"
+  );
+  assert.equal(pendingDailyWeekly.length, 0, `Unexpected pending daily/weekly entries: ${pendingDailyWeekly.map((x) => x.id).join(", ")}`);
 });
 
 test("validate_catalog.py rejects empty fadila, missing entry_kind, complete without text, and structural_note with guide", () => {
@@ -181,6 +194,15 @@ test("validate_catalog.py rejects empty fadila, missing entry_kind, complete wit
       expectedCategory: "structural_note_has_guide",
       mutate: (items) => {
         items.find((x) => x.id === 2).guide = { waking: "test" };
+      },
+    },
+    {
+      name: "pending Wave 1 daily/weekly practice",
+      expectedCategory: "wave1_daily_weekly_incomplete",
+      mutate: (items) => {
+        const it = items.find((x) => x.id === 304);
+        it.content_status = "pending_text";
+        it.arabic_text = "";
       },
     },
   ];
