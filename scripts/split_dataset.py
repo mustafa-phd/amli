@@ -37,6 +37,7 @@ DETAIL_FIELDS = (
     "book",
     "part",
     "citations",
+    "primary_source_note",
 )
 
 
