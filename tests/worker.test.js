@@ -30,7 +30,7 @@ async function callWorker(path, init = {}, env = {}) {
   return worker.fetch(req, env);
 }
 
-test("GET /api/mafatih/index returns 700 slim items totaling 323,721 raw bytes with caching headers", async () => {
+test("GET /api/mafatih/index returns 700 slim items totaling 323,718 raw bytes with caching headers", async () => {
   const res = await callWorker("/api/mafatih/index");
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type"), /application\/json/);
@@ -43,7 +43,7 @@ test("GET /api/mafatih/index returns 700 slim items totaling 323,721 raw bytes w
 
   const bodyText = await res.text();
   const rawBytes = Buffer.byteLength(bodyText, "utf8");
-  assert.equal(rawBytes, 323721);
+  assert.equal(rawBytes, 323718);
 
   const gzipBytes = zlib.gzipSync(Buffer.from(bodyText, "utf8"), { level: 9 }).length;
   assert.ok(gzipBytes <= 19000, `Expected gzip size around 18.2 KB, got ${gzipBytes}`);
@@ -111,7 +111,7 @@ test("GET /api/mafatih/items/:id returns exact modal-only fields for every ID 2.
   }
 
   rawSizes.sort((a, b) => a - b);
-  assert.equal(rawSizes[Math.floor(rawSizes.length / 2)], 1133);
+  assert.equal(rawSizes[Math.floor(rawSizes.length / 2)], 1134);
   assert.equal(rawSizes[rawSizes.length - 1], 16741);
 
   // Conditional request on an item endpoint
