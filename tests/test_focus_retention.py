@@ -246,6 +246,109 @@ class FocusRetentionTests(unittest.TestCase):
         self.assertTrue(fallback_check["isFirstCardFocused"])
         self.assertIsNotNone(fallback_check["activeStationId"])
 
+    def test_mobile_390_no_clipping_and_default_sw_registration(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.wait_for_timeout(300)
+
+        layout_and_sw = self.page.evaluate(
+            """async () => {
+                if ("serviceWorker" in navigator) {
+                    await navigator.serviceWorker.ready;
+                }
+                const hijriLabel = document.getElementById("hijriDateLabel");
+                const hijriBtn = document.getElementById("hijriOffsetBtn");
+                const swLabels = Array.from(document.querySelectorAll(".sw-label")).map(el => ({
+                    text: el.textContent.trim(),
+                    scrollWidth: el.scrollWidth,
+                    clientWidth: el.clientWidth,
+                }));
+                const regs = "serviceWorker" in navigator
+                    ? (await navigator.serviceWorker.getRegistrations()).map(r => ({
+                        scope: r.scope,
+                        active: Boolean(r.active),
+                    }))
+                    : [];
+                const notifHandlerSrc = document.getElementById("notifBtn")?.onclick?.toString() || "";
+                return {
+                    hijriText: hijriLabel?.textContent?.trim() || "",
+                    hijriLabelClipped: hijriLabel ? hijriLabel.scrollWidth > hijriLabel.clientWidth : true,
+                    hijriBtnClipped: hijriBtn ? hijriBtn.scrollWidth > hijriBtn.clientWidth : true,
+                    swLabels,
+                    regs,
+                    notifHasDuplicateSwRegister: notifHandlerSrc.includes("serviceWorker.register"),
+                };
+            }"""
+        )
+
+        self.assertRegex(layout_and_sw["hijriText"], r"\b\d{4}\b")
+        self.assertFalse(layout_and_sw["hijriLabelClipped"], "Expected #hijriDateLabel not to clip at 390px")
+        self.assertFalse(layout_and_sw["hijriBtnClipped"], "Expected #hijriOffsetBtn not to clip at 390px")
+        self.assertEqual(len(layout_and_sw["swLabels"]), 3)
+        for lbl in layout_and_sw["swLabels"]:
+            self.assertLessEqual(
+                lbl["scrollWidth"],
+                lbl["clientWidth"],
+                f"Expected switch label '{lbl['text']}' not to clip at 390px ({lbl})",
+            )
+        self.assertEqual(len(layout_and_sw["regs"]), 1, f"Expected 1 SW registration on default load: {layout_and_sw['regs']}")
+        self.assertTrue(layout_and_sw["regs"][0]["active"], "Expected active service worker on default load")
+        self.assertFalse(layout_and_sw["notifHasDuplicateSwRegister"], "Expected #notifBtn onclick not to duplicate sw.js registration")
+
+        if self.screenshot_dir:
+            self.page.screenshot(path=os.path.join(self.screenshot_dir, "amli_mobile_390.png"))
+
+    def test_fajr_phase_transition_rebuilds_layl_and_sahar(self):
+        result = self.page.evaluate(
+            """() => {
+                const RealDate = Date;
+                const todayBase = getBaseTimes(new RealDate());
+                const fajrMs = todayBase.pt.fajr.getTime();
+                let fakeNowMs = fajrMs - 10 * 60 * 1000;
+
+                class FakeDate extends RealDate {
+                    constructor(...args) {
+                        if (args.length === 0) super(fakeNowMs);
+                        else super(...args);
+                    }
+                    static now() { return fakeNowMs; }
+                }
+
+                window.Date = FakeDate;
+                try {
+                    invalidateWorshipCache();
+                    renderWorshipTimes();
+                    const beforeLayl = state.stations.find(s => s.id === "layl");
+                    const beforeSahar = state.stations.find(s => s.id === "sahar");
+                    const beforeDayKey = state.stationsDayKey;
+                    const beforeLaylEnd = beforeLayl.endTime.getTime();
+                    const beforeSaharEnd = beforeSahar.endTime.getTime();
+
+                    // Advance past Fajr on the same calendar day and invoke tickWorshipClock()
+                    fakeNowMs = fajrMs + 10 * 60 * 1000;
+                    tickWorshipClock();
+
+                    const afterLayl = state.stations.find(s => s.id === "layl");
+                    const afterSahar = state.stations.find(s => s.id === "sahar");
+                    return {
+                        sameCalendarDay: beforeDayKey === new FakeDate().toDateString(),
+                        fajrMs,
+                        beforeLaylEnd,
+                        beforeSaharEnd,
+                        afterLaylEnd: afterLayl.endTime.getTime(),
+                        afterSaharEnd: afterSahar.endTime.getTime(),
+                    };
+                } finally {
+                    window.Date = RealDate;
+                }
+            }"""
+        )
+
+        self.assertTrue(result["sameCalendarDay"])
+        self.assertEqual(result["beforeLaylEnd"], result["fajrMs"])
+        self.assertEqual(result["beforeSaharEnd"], result["fajrMs"])
+        self.assertGreater(result["afterLaylEnd"], result["fajrMs"], "Expected layl endTime to advance to nextFajr after Fajr")
+        self.assertGreater(result["afterSaharEnd"], result["fajrMs"], "Expected sahar endTime to advance to nextFajr after Fajr")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

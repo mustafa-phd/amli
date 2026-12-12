@@ -906,7 +906,6 @@ $("#notifBtn").onclick = async e => {
     syncNotifBtn();
     if (p === "granted") {
       toast("تم تفعيل الإشعارات");
-      if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     } else if (p === "denied") {
       toast("تم حظر الإشعارات");
       toggleHeaderPopover("notifPopover", "notifBtn");
@@ -2083,7 +2082,7 @@ function renderWorshipTimes() {
 function tickWorshipClock() {
   const now = new Date();
   const dayKey = now.toDateString();
-  if (!state.stations.length || state.stationsDayKey !== dayKey) {
+  if (!state.stations.length || state.stationsDayKey !== dayKey || worshipCache.key !== getWorshipCacheKey(now)) {
     renderWorshipTimes();
     return;
   }
