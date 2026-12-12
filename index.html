@@ -1673,6 +1673,11 @@ function readSavedLocation() {
 }
 
 const INITIAL_LOCATION = readSavedLocation();
+const WORSHIP_TOGGLES = [
+  { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: "mafatih_shuruq" },
+  { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: "mafatih_asr_fadila" },
+  { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: "mafatih_isha_opt" }
+];
 const state = {
   data: [],
   cities: [],
@@ -1713,9 +1718,10 @@ const state = {
   hijri: null,
   viewHijri: null,
   selectedDay: null,
-  showShuruq: localStorage.getItem("mafatih_shuruq") === "1",
-  showAsrFadila: localStorage.getItem("mafatih_asr_fadila") === "1",
-  showIshaOpt: localStorage.getItem("mafatih_isha_opt") === "1",
+  ...Object.fromEntries(WORSHIP_TOGGLES.map(({ stateKey, storageKey }) => [
+    stateKey,
+    localStorage.getItem(storageKey) === "1"
+  ])),
   firedToday: {},
   pushSubscribed: false,
   pushBusy: false,
@@ -6673,27 +6679,17 @@ function tickWorshipClock() {
   checkStationNotifications(now, coreStations);
 }
 
-$("#toggleShuruq").checked = state.showShuruq;
-$("#toggleShuruq").onchange = e => {
-  state.showShuruq = e.target.checked;
-  try { localStorage.setItem("mafatih_shuruq", state.showShuruq ? "1" : "0"); } catch {}
-  renderWorshipTimes();
-  syncPushPreferences();
-};
-$("#toggleAsrFadila").checked = state.showAsrFadila;
-$("#toggleAsrFadila").onchange = e => {
-  state.showAsrFadila = e.target.checked;
-  try { localStorage.setItem("mafatih_asr_fadila", state.showAsrFadila ? "1" : "0"); } catch {}
-  renderWorshipTimes();
-  syncPushPreferences();
-};
-$("#toggleIshaOpt").checked = state.showIshaOpt;
-$("#toggleIshaOpt").onchange = e => {
-  state.showIshaOpt = e.target.checked;
-  try { localStorage.setItem("mafatih_isha_opt", state.showIshaOpt ? "1" : "0"); } catch {}
-  renderWorshipTimes();
-  syncPushPreferences();
-};
+WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
+  const el = $(selector);
+  if (!el) return;
+  el.checked = state[stateKey];
+  el.onchange = e => {
+    state[stateKey] = e.target.checked;
+    try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
+    renderWorshipTimes();
+    syncPushPreferences();
+  };
+});
 
 /* Prayer Calculation Settings Summary & Material 3 Dialog */
 function countNonZeroAdjustments(adjustments) {
