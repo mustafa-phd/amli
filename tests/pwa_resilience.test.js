@@ -57,17 +57,39 @@ test("manifest.json declares valid 192x192, 512x512, and maskable PNG icons that
   }
 });
 
-test("sw.js bumps CACHE_NAME to v24+, precaches icons and mafatih_index.json, caches Google Fonts, and has offline fallbacks", () => {
+function readWoff2Signature(filePath) {
+  const buf = fs.readFileSync(filePath);
+  return buf.subarray(0, 4).toString("ascii");
+}
+
+test("self-hosted Noto Kufi Arabic WOFF2 fonts exist on disk with valid headers and zero external Google Fonts links", () => {
+  const arabicFont = path.join(ROOT, "fonts", "noto-kufi-arabic-arabic.woff2");
+  const latinFont = path.join(ROOT, "fonts", "noto-kufi-arabic-latin.woff2");
+  assert.ok(fs.existsSync(arabicFont), "Missing fonts/noto-kufi-arabic-arabic.woff2");
+  assert.ok(fs.existsSync(latinFont), "Missing fonts/noto-kufi-arabic-latin.woff2");
+  assert.equal(readWoff2Signature(arabicFont), "wOF2", "Arabic font must be a valid WOFF2 file");
+  assert.equal(readWoff2Signature(latinFont), "wOF2", "Latin font must be a valid WOFF2 file");
+
+  assert.doesNotMatch(INDEX_HTML, /fonts\.googleapis\.com/, "index.html must not reference fonts.googleapis.com");
+  assert.doesNotMatch(INDEX_HTML, /fonts\.gstatic\.com/, "index.html must not reference fonts.gstatic.com");
+  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-arabic\.woff2/);
+  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-latin\.woff2/);
+  assert.match(INDEX_HTML, /font-display:swap/);
+});
+
+test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and mafatih_index.json, and has offline fallbacks", () => {
   const m = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 24, `Expected CACHE_NAME >= v24, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 25, `Expected CACHE_NAME >= v25, got v${m[1]}`);
 
   assert.match(SW_JS, /['"]\.\/icons\/icon-192\.png['"]/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-512\.png['"]/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-512-maskable\.png['"]/);
+  assert.match(SW_JS, /['"]\.\/fonts\/noto-kufi-arabic-arabic\.woff2['"]/);
+  assert.match(SW_JS, /['"]\.\/fonts\/noto-kufi-arabic-latin\.woff2['"]/);
   assert.match(SW_JS, /['"]\.\/data\/mafatih_index\.json['"]/);
-  assert.match(SW_JS, /https:\/\/fonts\.googleapis\.com/);
-  assert.match(SW_JS, /https:\/\/fonts\.gstatic\.com/);
+  assert.doesNotMatch(SW_JS, /fonts\.googleapis\.com/);
+  assert.doesNotMatch(SW_JS, /fonts\.gstatic\.com/);
   assert.match(SW_JS, /url\.origin !== self\.location\.origin/);
   assert.match(SW_JS, /e\.request\.mode === ['"]navigate['"]/);
   assert.match(SW_JS, /status:\s*503/);
@@ -75,7 +97,6 @@ test("sw.js bumps CACHE_NAME to v24+, precaches icons and mafatih_index.json, ca
 
 test("index.html renders worship times and calendar immediately in init(), registers sw.js unconditionally, and provides Arabic notification feedback", () => {
   assert.match(INDEX_HTML, /<link rel="icon" type="image\/png" sizes="192x192" href="icons\/icon-192\.png">/);
-  assert.match(INDEX_HTML, /fonts\.googleapis\.com\/css2\?family=Noto\+Kufi\+Arabic[^"]*display=swap/);
   assert.match(INDEX_HTML, /navigator\.serviceWorker\.register\("sw\.js"\)/);
 
   const initSrc = extractFunctionSource(INDEX_HTML, "init");
@@ -89,6 +110,154 @@ test("index.html renders worship times and calendar immediately in init(), regis
 
   assert.match(INDEX_HTML, /أثناء بقاء التطبيق مفتوحاً/);
   assert.match(INDEX_HTML, /Notification\.permission === "denied"/);
+});
+
+test("IndexedDB helpers degrade cleanly when storage is unavailable and support stale-while-revalidate hydration", async () => {
+  const idbStart = INDEX_HTML.indexOf("const MAFATIH_IDB_NAME =");
+  const idbEnd = INDEX_HTML.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
+  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in index.html");
+  const idbSrc = INDEX_HTML.slice(idbStart, idbEnd);
+
+  // 1. Graceful degradation when indexedDB is unavailable or throws (e.g. strict private browsing)
+  const degradedCtx = {
+    indexedDB: {
+      open() {
+        throw new Error("SecurityError: IndexedDB disabled");
+      }
+    },
+    Date,
+    Promise,
+    Object,
+    Array
+  };
+  vm.runInNewContext(idbSrc, degradedCtx);
+  assert.equal(await degradedCtx.openLibraryDb(), null);
+  assert.equal(await degradedCtx.readCatalogFromIdb(), null);
+  assert.equal(await degradedCtx.writeCatalogToIdb({ data: [{ id: 1 }] }), false);
+  assert.equal(await degradedCtx.readDetailFromIdb(1), null);
+  assert.equal(await degradedCtx.writeDetailToIdb(1, { arabic: "نص" }), false);
+
+  // 2. Successful read/write + stale-while-revalidate with mock IndexedDB
+  const stores = { catalog: new Map(), details: new Map() };
+  function makeMockIdb() {
+    const db = {
+      objectStoreNames: {
+        contains: name => Boolean(stores[name])
+      },
+      createObjectStore: name => {
+        if (!stores[name]) stores[name] = new Map();
+      },
+      transaction: storeName => {
+        const tx = {
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore: () => ({
+            get: key => {
+              const req = { result: undefined, onsuccess: null, onerror: null };
+              queueMicrotask(() => {
+                req.result = stores[storeName].get(key);
+                if (req.onsuccess) req.onsuccess();
+              });
+              return req;
+            },
+            put: (val, key) => {
+              stores[storeName].set(key, val);
+              queueMicrotask(() => {
+                if (tx.oncomplete) tx.oncomplete();
+              });
+            }
+          })
+        };
+        return tx;
+      }
+    };
+    return {
+      open: () => {
+        const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+        queueMicrotask(() => {
+          if (req.onupgradeneeded) req.onupgradeneeded();
+          if (req.onsuccess) req.onsuccess();
+        });
+        return req;
+      }
+    };
+  }
+
+  let rehydrateCalls = 0;
+  let networkCalls = 0;
+  const mockState = {
+    data: [],
+    dataLoaded: false,
+    dataPromise: null,
+    dataError: null,
+    dataMode: null,
+    activeTab: "times",
+    dirtyTabs: { calendar: false, other: false, library: false }
+  };
+  const swrCtx = {
+    indexedDB: makeMockIdb(),
+    state: mockState,
+    document: { getElementById: () => null },
+    $: () => null,
+    dayMatchCache: new Map(),
+    mergeTimingWindows: items => items,
+    indexSourcesCatalog: () => new Map(),
+    precomputeSearchFields: () => {},
+    invalidateWorshipCache: () => {},
+    renderWorshipTimes: () => { rehydrateCalls++; },
+    ensureTabRendered: () => {},
+    renderDayOccasions: () => {},
+    renderDataPending: () => {},
+    toast: () => {},
+    loadCatalogIndex: async () => {
+      networkCalls++;
+      return [{ id: 1, title: "محدّث" }, { id: 2, title: "جديد" }];
+    },
+    loadCalendarSchedule: async () => ({ "1-1": [1] }),
+    loadTimingWindows: async () => ({ "1": { anchor: "fajr" } }),
+    loadSourcesCatalog: async () => [],
+    loadCitationsById: async () => ({}),
+    Date,
+    Promise,
+    Object,
+    Array,
+    Map
+  };
+
+  const loadBgSrc = extractFunctionSource(INDEX_HTML, "loadCatalogInBackground");
+  vm.runInNewContext(`${idbSrc}\n${loadBgSrc}`, swrCtx);
+
+  // Seed IndexedDB with stale v1 catalog
+  const wrote = await swrCtx.writeCatalogToIdb({
+    data: [{ id: 1, title: "قديم" }],
+    calendarSchedule: null,
+    timingWindows: null,
+    sourcesCatalog: [],
+    citationsById: null,
+    dataMode: "static"
+  });
+  assert.equal(wrote, true);
+
+  // First loadCatalogInBackground() should hydrate immediately from IDB, then revalidate in background
+  const hydrated = await swrCtx.loadCatalogInBackground();
+  assert.equal(mockState.dataSource, "idb", "Should hydrate immediately from IndexedDB");
+  assert.equal(hydrated.length, 1);
+  assert.equal(hydrated[0].title, "قديم");
+
+  // Wait for background revalidation to finish and refresh state + IDB
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(networkCalls, 1, "Background revalidation should fetch fresh catalog");
+  assert.equal(mockState.data.length, 2, "Fresh catalog should update state when signature changes");
+  assert.ok(rehydrateCalls >= 2, "Should hydrate from IDB first, then re-hydrate on changed network bundle");
+
+  const refreshedInIdb = await swrCtx.readCatalogFromIdb();
+  assert.equal(refreshedInIdb.data.length, 2, "Refreshed catalog should be persisted back to IndexedDB");
+
+  // Detail read/write round-trip
+  assert.equal(await swrCtx.writeDetailToIdb(42, { arabic: "اللهم صل على محمد" }), true);
+  const cachedDetail = await swrCtx.readDetailFromIdb(42);
+  assert.deepEqual(cachedDetail, { arabic: "اللهم صل على محمد" });
 });
 
 test("checkStationNotifications persists fired alerts in localStorage, triggers within 5-minute catch-up window, and prefers SW showNotification()", async () => {

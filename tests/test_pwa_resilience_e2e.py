@@ -137,25 +137,111 @@ class PwaResilienceE2ETests(unittest.TestCase):
 
         self.assertGreaterEqual(sw_info["regCount"], 1, "Expected active SW registration on default load")
         self.assertTrue(any("sw.js" in s for s in sw_info["activeScripts"]), f"Expected sw.js active, got {sw_info}")
-        self.assertTrue(any(c.startswith("mafatih-m3-v24") for c in sw_info["cacheNames"]), f"Expected v24 cache, got {sw_info['cacheNames']}")
+        self.assertTrue(any(c.startswith("mafatih-m3-v25") for c in sw_info["cacheNames"]), f"Expected v25 cache, got {sw_info['cacheNames']}")
         self.assertGreaterEqual(len(sw_info["iconStatuses"]), 3)
         for st in sw_info["iconStatuses"]:
             self.assertTrue(st["ok"], f"Icon failed to load: {st}")
             self.assertIn("image/png", st["ct"] or "")
 
-        # Now go offline and reload: index.html and data/mafatih_index.json must be served from SW cache
+        # Verify IndexedDB was populated and self-hosted fonts are loaded with zero external font requests
+        idb_and_fonts = page.evaluate("""async () => {
+            await document.fonts.ready;
+            const loadedFamilies = [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family);
+            const idbCount = await new Promise(resolve => {
+                const req = indexedDB.open('mafatih_library_db', 1);
+                req.onsuccess = () => {
+                    const db = req.result;
+                    const tx = db.transaction('catalog', 'readonly');
+                    const getReq = tx.objectStore('catalog').get('bundle_v1');
+                    getReq.onsuccess = () => resolve(getReq.result && Array.isArray(getReq.result.data) ? getReq.result.data.length : 0);
+                    getReq.onerror = () => resolve(0);
+                };
+                req.onerror = () => resolve(0);
+            });
+            return { loadedFamilies, idbCount };
+        }""")
+        self.assertGreater(idb_and_fonts["idbCount"], 500, f"Expected IndexedDB to store catalog records, got {idb_and_fonts}")
+        self.assertTrue(
+            any("Noto Kufi Arabic" in fam for fam in idb_and_fonts["loadedFamilies"]),
+            f"Expected self-hosted Noto Kufi Arabic to load, got {idb_and_fonts['loadedFamilies']}"
+        )
+
+        # Now go offline and reload: index.html, fonts, and catalog must render from SW cache + IndexedDB
+        page_errors = []
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
         context.set_offline(True)
         page.reload(wait_until="domcontentloaded")
         page.wait_for_selector("#heroClockWrap .hero-clock", timeout=5000)
         page.wait_for_selector("#worshipSections .w-card-wrap", timeout=5000)
+        page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded && state.data.length > 0", timeout=8000)
+        data_source = page.evaluate("() => state.dataSource")
+        self.assertEqual(data_source, "idb", f"Expected repeat offline reload to hydrate from IndexedDB, got {data_source}")
+
+        page.click("#tab-btn-calendar")
+        page.wait_for_selector("#calGrid .cal-cell:not(.empty)", timeout=5000)
         page.click("#tab-btn-other")
         page.wait_for_selector("#otherGrid .lib-card-wrap", timeout=8000)
-        self.assertGreater(page.locator("#otherGrid .lib-card-wrap").count(), 0, "Expected deeds to load offline from SW cache")
+        self.assertGreater(page.locator("#otherGrid .lib-card-wrap").count(), 0, "Expected deeds to load offline from IndexedDB")
+        self.assertEqual(page_errors, [], f"Expected zero unhandled rejections offline, got {page_errors}")
 
         if os.environ.get("SAVE_SCREENSHOTS") == "1":
             page.click("#tab-btn-times")
             page.wait_for_timeout(200)
             page.screenshot(path=os.path.join(SCREENSHOT_DIR, "pwa-offline-loaded.png"), full_page=False)
+
+        context.close()
+
+    def test_zero_external_google_fonts_requests_and_idb_resilience_on_repeat_visit(self):
+        context = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            locale="ar",
+            service_workers="block"
+        )
+        page = context.new_page()
+        external_font_requests = []
+        page_errors = []
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+        def block_google_fonts(route):
+            external_font_requests.append(route.request.url)
+            route.abort("blockedbyclient")
+
+        page.route("https://fonts.googleapis.com/**", block_google_fonts)
+        page.route("https://fonts.gstatic.com/**", block_google_fonts)
+
+        page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+        page.wait_for_selector("#heroClockWrap .hero-clock", timeout=5000)
+        page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded && state.data.length > 0", timeout=8000)
+
+        # Wait briefly for IndexedDB write to commit
+        page.wait_for_function("""() => new Promise(resolve => {
+            const req = indexedDB.open('mafatih_library_db', 1);
+            req.onsuccess = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains('catalog')) return resolve(false);
+                const tx = db.transaction('catalog', 'readonly');
+                const g = tx.objectStore('catalog').get('bundle_v1');
+                g.onsuccess = () => resolve(Boolean(g.result && g.result.data && g.result.data.length > 0));
+                g.onerror = () => resolve(false);
+            };
+            req.onerror = () => resolve(false);
+        })""", timeout=5000)
+
+        self.assertEqual(external_font_requests, [], f"Expected zero requests to Google Fonts, got {external_font_requests}")
+
+        # Now fail catalog network endpoints with HTTP 500 on repeat visit: IndexedDB must hydrate immediately
+        page.route("**/api/mafatih/index", lambda r: r.fulfill(status=500, body="Error"))
+        page.route("**/data/mafatih_index.json", lambda r: r.fulfill(status=500, body="Error"))
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded && state.dataSource === 'idb'", timeout=5000)
+        page.click("#tab-btn-other")
+        page.wait_for_selector("#otherGrid .lib-card-wrap", timeout=5000)
+        self.assertGreater(page.locator("#otherGrid .lib-card-wrap").count(), 0)
+        self.assertEqual(external_font_requests, [], f"Expected zero Google Fonts requests on reload, got {external_font_requests}")
+        self.assertEqual(page_errors, [], f"Expected zero page errors on IDB reload, got {page_errors}")
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "pwa-selfhosted-fonts-idb.png"), full_page=False)
 
         context.close()
 
