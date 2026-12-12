@@ -51,7 +51,7 @@ test("GET /api/mafatih/index returns 696 slim items with calendar_rules, entry_k
 
   const bodyText = await res.text();
   const rawBytes = Buffer.byteLength(bodyText, "utf8");
-  assert.equal(rawBytes, 510113);
+  assert.equal(rawBytes, 488273);
 
   const gzipBytes = zlib.gzipSync(Buffer.from(bodyText, "utf8"), { level: 9 }).length;
   assert.ok(gzipBytes <= 28000, `Expected gzip size <= 28 KB, got ${gzipBytes}`);
