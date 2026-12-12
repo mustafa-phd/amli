@@ -4,7 +4,7 @@ import zlib from "node:zlib";
 import worker from "../src/worker.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 
-const SLIM_FIELDS = new Set([
+const BASE_SLIM_FIELDS = new Set([
   "id",
   "title",
   "type",
@@ -14,6 +14,7 @@ const SLIM_FIELDS = new Set([
   "when_tag",
   "about",
 ]);
+const SLIM_FIELDS = new Set([...BASE_SLIM_FIELDS, "calendar_rules"]);
 
 const DETAIL_FIELDS = new Set([
   "id",
@@ -30,7 +31,7 @@ async function callWorker(path, init = {}, env = {}) {
   return worker.fetch(req, env);
 }
 
-test("GET /api/mafatih/index returns 700 slim items totaling 325,011 raw bytes with caching headers", async () => {
+test("GET /api/mafatih/index returns 700 slim items with calendar_rules and caching headers", async () => {
   const res = await callWorker("/api/mafatih/index");
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type"), /application\/json/);
@@ -43,20 +44,27 @@ test("GET /api/mafatih/index returns 700 slim items totaling 325,011 raw bytes w
 
   const bodyText = await res.text();
   const rawBytes = Buffer.byteLength(bodyText, "utf8");
-  assert.equal(rawBytes, 325011);
+  assert.equal(rawBytes, 335857);
 
   const gzipBytes = zlib.gzipSync(Buffer.from(bodyText, "utf8"), { level: 9 }).length;
-  assert.ok(gzipBytes <= 19000, `Expected gzip size around 18.2 KB, got ${gzipBytes}`);
+  assert.ok(gzipBytes <= 19000, `Expected gzip size <= 19 KB, got ${gzipBytes}`);
 
   const items = JSON.parse(bodyText);
   assert.equal(items.length, 700);
+  let calendarRuleCount = 0;
   for (const item of items) {
     const keys = Object.keys(item);
-    assert.equal(keys.length, SLIM_FIELDS.size);
+    for (const k of BASE_SLIM_FIELDS) {
+      assert.ok(Object.prototype.hasOwnProperty.call(item, k), `Missing base slim field: ${k}`);
+    }
     for (const k of keys) {
       assert.ok(SLIM_FIELDS.has(k), `Unexpected slim field: ${k}`);
     }
+    if (Object.prototype.hasOwnProperty.call(item, "calendar_rules")) {
+      calendarRuleCount++;
+    }
   }
+  assert.equal(calendarRuleCount, 180);
 
   // Conditional requests with If-None-Match
   const res304 = await callWorker("/api/mafatih/index", {
