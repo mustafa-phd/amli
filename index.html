@@ -656,6 +656,8 @@ const SAVED_COORDS = readSavedCoords();
 const state = {
   data: [],
   calendarSchedule: null,
+  timingWindows: null,
+  timingWindowsLoaded: false,
   sourcesCatalog: [],
   sourcesById: new Map(),
   citationsById: null,
@@ -3029,7 +3031,10 @@ const RECURRENCE_LABELS_AR = {
 };
 
 function renderTimingSummaryHtml(item) {
-  const ew = item && item.execution_window ? item.execution_window : null;
+  const sidecarEw = (typeof state !== "undefined" && state && state.timingWindows && item && item.id != null)
+    ? state.timingWindows[String(item.id)]
+    : null;
+  const ew = (item && item.execution_window) || sidecarEw || null;
   const recLabel = (ew && RECURRENCE_LABELS_AR[ew.recurrence]) || (item.temporal || "توقيت العمل");
   const mainLabel = (ew && ew.label_ar && ew.label_ar.trim())
     || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
@@ -3059,7 +3064,9 @@ function renderTimingSummaryHtml(item) {
 }
 
 function renderItemModalContent(it, detail, dateKey) {
-  const merged = detail ? { ...it, ...detail } : it;
+  const merged = detail
+    ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
+    : it;
   const itemId = "m-" + it.id;
   const desc = getItemDesc(merged);
   const timingHtml = renderTimingSummaryHtml(merged);
@@ -3365,6 +3372,39 @@ async function loadCitationsById() {
   return null;
 }
 
+async function loadTimingWindows() {
+  const emb = document.getElementById("timing-windows-data");
+  if (emb && emb.textContent.trim().length > 2) {
+    try {
+      const parsed = JSON.parse(emb.textContent);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch {}
+  }
+  try {
+    const res = await fetch("./data/timing_windows.json");
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+function mergeTimingWindows(items, timingMap) {
+  if (!Array.isArray(items)) return [];
+  const hasMap = Boolean(timingMap && typeof timingMap === "object" && !Array.isArray(timingMap));
+  if (!hasMap) return items;
+  return items.map(it => {
+    if (!it || typeof it !== "object") return it;
+    const key = String(it.id);
+    const sidecar = Object.prototype.hasOwnProperty.call(timingMap, key) ? timingMap[key] : null;
+    if (sidecar && typeof sidecar === "object" && !Array.isArray(sidecar)) {
+      return { ...it, execution_window: sidecar };
+    }
+    return it;
+  });
+}
+
 function loadCatalogInBackground() {
   if (state.dataLoaded) return Promise.resolve(state.data);
   if (state.dataPromise) return state.dataPromise;
@@ -3372,11 +3412,17 @@ function loadCatalogInBackground() {
   state.dataError = null;
   state.dataPromise = Promise.all([
     Promise.all([loadCatalogIndex(), loadCalendarSchedule()]),
+    loadTimingWindows(),
     loadSourcesCatalog(),
     loadCitationsById()
   ])
-    .then(([[data, schedule], sourcesCatalog, citationsById]) => {
-      state.data = Array.isArray(data) ? data : [];
+    .then(([[data, schedule], timingWindows, sourcesCatalog, citationsById]) => {
+      const validTiming = timingWindows && typeof timingWindows === "object" && !Array.isArray(timingWindows)
+        ? timingWindows
+        : null;
+      state.timingWindows = validTiming;
+      state.timingWindowsLoaded = Boolean(validTiming);
+      state.data = mergeTimingWindows(Array.isArray(data) ? data : [], validTiming);
       state.calendarSchedule = schedule && typeof schedule === "object" && !Array.isArray(schedule) ? schedule : null;
       state.sourcesCatalog = Array.isArray(sourcesCatalog) ? sourcesCatalog : [];
       state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);

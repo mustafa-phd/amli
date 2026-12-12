@@ -1,0 +1,4420 @@
+{
+  "2": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "3": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "4": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "dhuhr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "dhuhr",
+    "end_anchor": "asr",
+    "start_offset_mins": 12,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند الزوال وبعد صلاة الظهر حتى وقت العصر"
+  },
+  "5": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "asr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "asr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة العصر حتى غروب الشمس"
+  },
+  "6": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "maghrib"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "maghrib",
+    "end_anchor": "isha",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة المغرب حتى وقت العشاء"
+  },
+  "7": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة العشاء حتى منتصف الليل"
+  },
+  "8": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "9": {
+    "recurrence": "daily",
+    "start_anchor": "sunrise",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 0,
+    "end_offset_mins": 35,
+    "label_ar": "يومي • عند طلوع الشمس وعند غروبها"
+  },
+  "10": {
+    "recurrence": "weekly",
+    "weekdays": [
+      0
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
+  },
+  "11": {
+    "recurrence": "weekly",
+    "weekdays": [
+      1
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الاثنين (من طلوع الشمس حتى الغروب)"
+  },
+  "12": {
+    "recurrence": "weekly",
+    "weekdays": [
+      2
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الثلاثاء (من طلوع الشمس حتى الغروب)"
+  },
+  "13": {
+    "recurrence": "weekly",
+    "weekdays": [
+      3
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الأربعاء (من طلوع الشمس حتى الغروب)"
+  },
+  "14": {
+    "recurrence": "weekly",
+    "weekdays": [
+      4
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الخميس (من طلوع الشمس حتى الغروب)"
+  },
+  "15": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "16": {
+    "recurrence": "weekly",
+    "weekdays": [
+      6
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم السبت (من طلوع الشمس حتى الغروب)"
+  },
+  "17": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "include_eve": true,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • ليلة الجمعة ويومها"
+  },
+  "18": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": true,
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 30,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
+  },
+  "19": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "20": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "21": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "22": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "23": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "24": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "25": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "26": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "27": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "28": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "29": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "30": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "31": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "32": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "33": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "34": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "35": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "36": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "dhuhr",
+    "end_anchor": "dhuhr",
+    "start_offset_mins": -5,
+    "end_offset_mins": 20,
+    "label_ar": "أسبوعي • يوم الجمعة عند زوال الشمس"
+  },
+  "37": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "asr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
+  },
+  "38": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "asr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
+  },
+  "39": {
+    "recurrence": "weekly",
+    "weekdays": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
+  },
+  "40": {
+    "recurrence": "weekly",
+    "weekdays": [
+      6
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم السبت (من طلوع الشمس حتى الغروب)"
+  },
+  "41": {
+    "recurrence": "weekly",
+    "weekdays": [
+      0
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
+  },
+  "42": {
+    "recurrence": "weekly",
+    "weekdays": [
+      0
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
+  },
+  "43": {
+    "recurrence": "weekly",
+    "weekdays": [
+      0
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الأحد (من طلوع الشمس حتى الغروب)"
+  },
+  "44": {
+    "recurrence": "weekly",
+    "weekdays": [
+      1
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الاثنين (من طلوع الشمس حتى الغروب)"
+  },
+  "45": {
+    "recurrence": "weekly",
+    "weekdays": [
+      1
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الاثنين (من طلوع الشمس حتى الغروب)"
+  },
+  "46": {
+    "recurrence": "weekly",
+    "weekdays": [
+      2
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الثلاثاء (من طلوع الشمس حتى الغروب)"
+  },
+  "47": {
+    "recurrence": "weekly",
+    "weekdays": [
+      3
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الأربعاء (من طلوع الشمس حتى الغروب)"
+  },
+  "48": {
+    "recurrence": "weekly",
+    "weekdays": [
+      4
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الخميس (من طلوع الشمس حتى الغروب)"
+  },
+  "49": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+  },
+  "50": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
+  },
+  "51": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": true,
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 30,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
+  },
+  "52": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "53": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "asr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
+  },
+  "54": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "55": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "56": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "57": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "58": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "59": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "60": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "61": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "62": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "63": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "64": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "65": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "66": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "67": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "68": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "69": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "70": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "71": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "72": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "73": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "74": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "75": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "76": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "77": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "78": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "79": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "80": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "81": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "82": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "83": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "84": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "85": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "86": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "87": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "88": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "89": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "90": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "91": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "92": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "93": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "94": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "95": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "96": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "97": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "98": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "99": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "100": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "101": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "102": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "103": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "104": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "105": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
+  },
+  "106": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "weekdays": [
+      5
+    ],
+    "weekday_occurrence": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • أول ليلة جمعة من شهر رجب (ليلة الرغائب)"
+  },
+  "107": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١ رجب"
+  },
+  "108": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ رجب"
+  },
+  "109": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 13,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١٣ رجب"
+  },
+  "110": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 13,
+    "label_ar": "سنوي • ١٣ رجب"
+  },
+  "111": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 15,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١٥ رجب"
+  },
+  "112": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 15,
+    "label_ar": "سنوي • ١٥ رجب"
+  },
+  "113": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 15,
+    "label_ar": "سنوي • ١٥ رجب"
+  },
+  "114": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 25,
+    "label_ar": "سنوي • ٢٥ رجب"
+  },
+  "115": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 27,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٧ رجب"
+  },
+  "116": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 27,
+    "label_ar": "سنوي • ٢٧ رجب"
+  },
+  "117": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_last_day": true,
+    "label_ar": "سنوي • آخر يوم وليلة من شهر رجب"
+  },
+  "118": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
+  },
+  "119": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
+  },
+  "120": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
+  },
+  "121": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
+  },
+  "122": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "hijri_day": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١ شعبان"
+  },
+  "123": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ شعبان"
+  },
+  "124": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "hijri_day": 3,
+    "label_ar": "سنوي • ٣ شعبان"
+  },
+  "125": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "hijri_day": 13,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١٣ شعبان"
+  },
+  "126": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "hijri_day": 15,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١٥ شعبان"
+  },
+  "127": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "hijri_day": 15,
+    "label_ar": "سنوي • ١٥ شعبان"
+  },
+  "128": {
+    "recurrence": "annual",
+    "dates": [
+      {
+        "hijri_month": 8,
+        "hijri_last_day": true
+      },
+      {
+        "hijri_month": 9,
+        "hijri_day": 1
+      }
+    ],
+    "label_ar": "سنوي • آخر يوم وليلة من شهر شعبان و١ رمضان",
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0
+  },
+  "129": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "130": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "131": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "132": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "133": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "134": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "135": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "136": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "137": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "138": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "139": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "140": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "start_anchor": "last_third",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "141": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "start_anchor": "last_third",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "142": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "143": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "start_anchor": "last_third",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "144": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "start_anchor": "last_third",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "145": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "start_anchor": "last_third",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "146": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "147": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "148": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "149": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١ رمضان"
+  },
+  "150": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ رمضان"
+  },
+  "151": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ رمضان"
+  },
+  "152": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١ رمضان"
+  },
+  "153": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ رمضان"
+  },
+  "154": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ رمضان"
+  },
+  "155": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 6,
+    "label_ar": "سنوي • ٦ رمضان"
+  },
+  "156": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day_range": {
+      "start": 13,
+      "end": 15
+    },
+    "label_ar": "سنوي • من ١٣ إلى ١٥ رمضان"
+  },
+  "157": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 15,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١٥ رمضان"
+  },
+  "158": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 17,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١٧ رمضان"
+  },
+  "159": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_days": [
+      19,
+      21,
+      23
+    ],
+    "label_ar": "سنوي • أيام ١٩، ٢١، ٢٣ من شهر رمضان"
+  },
+  "160": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 19,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١٩ رمضان"
+  },
+  "161": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 21,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢١ رمضان"
+  },
+  "162": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 21,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢١ رمضان"
+  },
+  "163": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 22,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٢ رمضان"
+  },
+  "164": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 23,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٣ رمضان"
+  },
+  "165": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 24,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٤ رمضان"
+  },
+  "166": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 25,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٥ رمضان"
+  },
+  "167": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 26,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٦ رمضان"
+  },
+  "168": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 27,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٧ رمضان"
+  },
+  "169": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 28,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٨ رمضان"
+  },
+  "170": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 29,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٩ رمضان"
+  },
+  "171": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 30,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٣٠ رمضان"
+  },
+  "172": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 21,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢١ رمضان"
+  },
+  "173": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 23,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٢٣ رمضان"
+  },
+  "174": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_last_day": true,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • آخر يوم وليلة من شهر رمضان"
+  },
+  "175": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 30,
+    "label_ar": "سنوي • ٣٠ رمضان"
+  },
+  "176": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "177": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
+  },
+  "178": {
+    "recurrence": "annual",
+    "hijri_month": 10,
+    "hijri_day": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١ شوال"
+  },
+  "179": {
+    "recurrence": "annual",
+    "hijri_month": 11,
+    "weekdays": [
+      0
+    ],
+    "label_ar": "سنوي • كل يوم الأحد من شهر ذو القعدة"
+  },
+  "180": {
+    "recurrence": "annual",
+    "hijri_month": 11,
+    "hijri_day": 25,
+    "label_ar": "سنوي • ٢٥ ذو القعدة"
+  },
+  "181": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day_range": {
+      "start": 1,
+      "end": 10
+    },
+    "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
+  },
+  "182": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day_range": {
+      "start": 1,
+      "end": 9
+    },
+    "label_ar": "سنوي • من ١ إلى ٩ ذو الحجة"
+  },
+  "183": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day_range": {
+      "start": 1,
+      "end": 10
+    },
+    "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
+  },
+  "184": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day_range": {
+      "start": 1,
+      "end": 10
+    },
+    "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
+  },
+  "185": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ ذو الحجة"
+  },
+  "186": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 9,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ٩ ذو الحجة"
+  },
+  "187": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 9,
+    "label_ar": "سنوي • ٩ ذو الحجة"
+  },
+  "188": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 9,
+    "label_ar": "سنوي • ٩ ذو الحجة"
+  },
+  "189": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 9,
+    "label_ar": "سنوي • ٩ ذو الحجة"
+  },
+  "190": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 9,
+    "label_ar": "سنوي • ٩ ذو الحجة"
+  },
+  "191": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 10,
+    "label_ar": "سنوي • ١٠ ذو الحجة"
+  },
+  "192": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 18,
+    "label_ar": "سنوي • ١٨ ذو الحجة"
+  },
+  "193": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 24,
+    "label_ar": "سنوي • ٢٤ ذو الحجة"
+  },
+  "194": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر محرم"
+  },
+  "195": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ محرم"
+  },
+  "196": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "hijri_day": 10,
+    "label_ar": "سنوي • ١٠ محرم"
+  },
+  "197": {
+    "recurrence": "annual",
+    "hijri_month": 2,
+    "all_month": true,
+    "label_ar": "سنوي • طوال أيام وليالي شهر صفر"
+  },
+  "198": {
+    "recurrence": "annual",
+    "hijri_month": 2,
+    "hijri_day": 20,
+    "label_ar": "سنوي • ٢٠ صفر"
+  },
+  "199": {
+    "recurrence": "annual",
+    "hijri_month": 2,
+    "hijri_day": 28,
+    "label_ar": "سنوي • ٢٨ صفر"
+  },
+  "200": {
+    "recurrence": "annual",
+    "hijri_month": 3,
+    "hijri_day": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ١ ربيع الأول"
+  },
+  "201": {
+    "recurrence": "annual",
+    "hijri_month": 3,
+    "hijri_day": 17,
+    "label_ar": "سنوي • ١٧ ربيع الأول"
+  },
+  "204": {
+    "recurrence": "annual",
+    "hijri_month": 6,
+    "hijri_day": 3,
+    "label_ar": "سنوي • ٣ جمادى الآخرة"
+  },
+  "205": {
+    "recurrence": "annual",
+    "hijri_month": 6,
+    "hijri_day": 20,
+    "label_ar": "سنوي • ٢٠ جمادى الآخرة"
+  },
+  "207": {
+    "recurrence": "monthly",
+    "hijri_day": 1,
+    "label_ar": "شهري • اليوم الأول من كل شهر هجري"
+  },
+  "208": {
+    "recurrence": "monthly",
+    "hijri_day": 1,
+    "start_anchor": "maghrib",
+    "end_anchor": "midnight",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "شهري • الليلة الأولى من كل شهر هجري"
+  },
+  "209": {
+    "recurrence": "monthly",
+    "hijri_day": 1,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "شهري • نهار اليوم الأول من كل شهر هجري"
+  },
+  "210": {
+    "recurrence": "annual",
+    "solar_month": 3,
+    "solar_day": 21,
+    "label_ar": "سنوي • ٢١ آذار (التقويم الشمسي)"
+  },
+  "211": {
+    "recurrence": "annual",
+    "solar_month": 4,
+    "label_ar": "سنوي • شهر نيسان (التقويم الشمسي)"
+  },
+  "212": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند السفر والركوب"
+  },
+  "213": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "214": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "215": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "216": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "217": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "218": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "219": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "220": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "221": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "222": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "223": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "224": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "225": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "226": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "227": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "228": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "229": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "230": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "231": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "232": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "233": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "234": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "235": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 18,
+    "label_ar": "سنوي • ١٨ ذو الحجة"
+  },
+  "236": {
+    "recurrence": "annual",
+    "hijri_month": 3,
+    "hijri_day": 17,
+    "label_ar": "سنوي • ١٧ ربيع الأول"
+  },
+  "237": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "238": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 27,
+    "start_anchor": "maghrib",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ليلة ويوم المبعث النبوي (٢٧ رجب)"
+  },
+  "239": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "240": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "241": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "242": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "243": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "244": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "245": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "246": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "247": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "248": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "249": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "250": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "251": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "252": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "253": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "254": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "255": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "256": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "257": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ رجب"
+  },
+  "258": {
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "hijri_day": 15,
+    "label_ar": "سنوي • ١٥ رجب"
+  },
+  "259": {
+    "recurrence": "annual",
+    "hijri_month": 8,
+    "hijri_day": 15,
+    "label_ar": "سنوي • ١٥ شعبان"
+  },
+  "260": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_days": [
+      19,
+      21,
+      23
+    ],
+    "label_ar": "سنوي • أيام ١٩، ٢١، ٢٣ من شهر رمضان"
+  },
+  "261": {
+    "recurrence": "annual",
+    "dates": [
+      {
+        "hijri_month": 10,
+        "hijri_day": 1
+      },
+      {
+        "hijri_month": 12,
+        "hijri_day": 10
+      }
+    ],
+    "label_ar": "سنوي • ١ شوال و١٠ ذو الحجة"
+  },
+  "262": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 9,
+    "label_ar": "سنوي • ٩ ذو الحجة"
+  },
+  "263": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "hijri_day": 10,
+    "label_ar": "سنوي • ١٠ محرم"
+  },
+  "264": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "hijri_day": 10,
+    "label_ar": "سنوي • ١٠ محرم"
+  },
+  "265": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "hijri_day": 10,
+    "label_ar": "سنوي • ١٠ محرم"
+  },
+  "266": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "hijri_day": 10,
+    "label_ar": "سنوي • ١٠ محرم"
+  },
+  "267": {
+    "recurrence": "annual",
+    "hijri_month": 1,
+    "hijri_day": 10,
+    "label_ar": "سنوي • ١٠ محرم"
+  },
+  "268": {
+    "recurrence": "annual",
+    "hijri_month": 2,
+    "hijri_day": 20,
+    "label_ar": "سنوي • ٢٠ صفر"
+  },
+  "269": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "270": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "271": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "272": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "273": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "274": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "275": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "276": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "277": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "278": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "279": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "280": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "281": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "282": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "283": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "284": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "285": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "286": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "287": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "288": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "289": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "290": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "291": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "292": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "293": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "294": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "295": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "296": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "297": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "299": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "300": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "301": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "302": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "303": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "304": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "dhuhr",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • صباح يوم الجمعة بعد طلوع الشمس حتى الظهر"
+  },
+  "305": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "306": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس (ما بين الطلوعين)"
+  },
+  "307": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "308": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "309": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "310": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "311": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "312": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "313": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "314": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "315": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "316": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "317": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "318": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "319": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "320": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "321": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "322": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "323": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "324": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "325": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "326": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "327": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "328": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "329": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "330": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "331": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "332": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "333": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "334": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "335": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "336": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "337": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "338": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "339": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "340": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "341": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "342": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "343": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "344": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "345": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "346": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "347": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "348": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "349": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "350": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "351": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "352": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "353": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "354": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "355": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "356": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "357": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "358": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "359": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "360": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "361": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "362": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "363": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "364": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في وقت صلاة الوتر وصلاة الليل (من منتصف الليل حتى الفجر)"
+  },
+  "365": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
+  },
+  "366": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
+  },
+  "367": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "368": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "369": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
+  },
+  "370": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "371": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "372": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_last_day": true,
+    "label_ar": "سنوي • آخر يوم وليلة من شهر رمضان"
+  },
+  "373": {
+    "recurrence": "annual",
+    "hijri_month": 10,
+    "hijri_day": 1,
+    "label_ar": "سنوي • ١ شوال"
+  },
+  "374": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "375": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "376": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "377": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "378": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "379": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "380": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "381": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "382": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "383": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "384": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "385": {
+    "recurrence": "annual",
+    "hijri_month": 12,
+    "hijri_day": 9,
+    "label_ar": "سنوي • ٩ ذو الحجة"
+  },
+  "386": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
+  },
+  "387": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 23,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
+  },
+  "388": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 23,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
+  },
+  "389": {
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "hijri_day": 23,
+    "start_anchor": "maghrib",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
+  },
+  "390": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "391": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)"
+  },
+  "392": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)"
+  },
+  "393": {
+    "recurrence": "daily",
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+  },
+  "394": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": false,
+    "include_eve": true,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • ليلة الجمعة ويومها"
+  },
+  "395": {
+    "recurrence": "daily",
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+  },
+  "396": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)"
+  },
+  "397": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
+  },
+  "398": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
+  },
+  "399": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
+  },
+  "400": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصلوات اليومية الفرائض والنوافل"
+  },
+  "401": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "402": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "403": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
+  },
+  "404": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
+  },
+  "405": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
+  },
+  "406": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
+  },
+  "407": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
+  },
+  "408": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "before",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -5,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+  },
+  "409": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "before",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -5,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+  },
+  "410": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "before",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -5,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+  },
+  "411": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "before",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -5,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+  },
+  "412": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "413": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "414": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "415": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "416": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "417": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "418": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "419": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "420": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "421": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "422": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "423": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "424": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "425": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "426": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "427": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "428": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "429": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "430": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "431": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "432": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "433": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "434": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+  },
+  "435": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
+  },
+  "436": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
+  },
+  "437": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
+  },
+  "438": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
+  },
+  "439": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "dhuhr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "dhuhr",
+    "end_anchor": "asr",
+    "start_offset_mins": 12,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند الزوال وبعد صلاة الظهر حتى وقت العصر"
+  },
+  "440": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "asr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "asr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة العصر حتى غروب الشمس"
+  },
+  "441": {
+    "recurrence": "daily",
+    "start_anchor": "sunset",
+    "end_anchor": "maghrib",
+    "start_offset_mins": -12,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند غروب الشمس ودخول المساء"
+  },
+  "442": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "maghrib"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "maghrib",
+    "end_anchor": "isha",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة المغرب حتى وقت العشاء"
+  },
+  "443": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • بعد صلاة العشاء حتى منتصف الليل"
+  },
+  "444": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "midnight",
+    "start_offset_mins": -25,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند النوم قبل منتصف الليل"
+  },
+  "445": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
+  },
+  "446": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
+  },
+  "447": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
+  },
+  "448": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
+  },
+  "449": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 1,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الأولى من ساعات النهار"
+  },
+  "450": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 2,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الثانية من ساعات النهار"
+  },
+  "451": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 3,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الثالثة من ساعات النهار"
+  },
+  "452": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 4,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الرابعة من ساعات النهار"
+  },
+  "453": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 5,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الخامسة من ساعات النهار"
+  },
+  "454": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 6,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة السادسة من ساعات النهار"
+  },
+  "455": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 7,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة السابعة من ساعات النهار"
+  },
+  "456": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 8,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الثامنة من ساعات النهار"
+  },
+  "457": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 9,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة التاسعة من ساعات النهار"
+  },
+  "458": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 10,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة العاشرة من ساعات النهار"
+  },
+  "459": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 11,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الحادية عشرة من ساعات النهار"
+  },
+  "460": {
+    "recurrence": "daily",
+    "start_anchor": "day_hour",
+    "end_anchor": "day_hour",
+    "day_hour": 12,
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • الساعة الثانية عشرة من ساعات النهار"
+  },
+  "461": {
+    "recurrence": "daily",
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في ثلاث ساعات من الليل وثلاث ساعات من النهار"
+  },
+  "462": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "463": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "464": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "465": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "466": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "467": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "468": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "469": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "470": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "471": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "472": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "473": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
+  },
+  "474": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "475": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "476": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "477": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "478": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "479": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "480": {
+    "recurrence": "weekly",
+    "weekdays": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
+  },
+  "481": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "482": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "483": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "484": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "485": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "486": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "487": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "488": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "489": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "490": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "491": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "492": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "493": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "494": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "495": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "496": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "497": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "498": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند زيارة المشاهد والقبور"
+  },
+  "499": {
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "is_eve": true,
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 30,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
+  },
+  "500": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "501": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
+  },
+  "502": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "503": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاحتضار والموت والأموات"
+  },
+  "504": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "505": {
+    "recurrence": "weekly",
+    "weekdays": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
+  },
+  "506": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "507": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "508": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "509": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "510": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "511": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "512": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "513": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "514": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "515": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "516": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "517": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "518": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "519": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "520": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "521": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "522": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "523": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "524": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
+  },
+  "525": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "526": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "527": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "528": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "529": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "530": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "531": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "532": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "533": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "534": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "535": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "536": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "537": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "538": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "539": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "540": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "541": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "542": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "543": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
+  },
+  "544": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "545": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "546": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "547": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "548": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "549": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
+  },
+  "550": {
+    "recurrence": "daily",
+    "start_anchor": "sunset",
+    "end_anchor": "maghrib",
+    "start_offset_mins": -12,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند غروب الشمس ودخول المساء"
+  },
+  "551": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
+  },
+  "552": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
+  },
+  "553": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
+  },
+  "554": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
+  },
+  "555": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
+  },
+  "556": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
+  },
+  "557": {
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
+  },
+  "558": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "midnight",
+    "start_offset_mins": -25,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند النوم قبل منتصف الليل"
+  },
+  "559": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "midnight",
+    "start_offset_mins": -25,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند النوم قبل منتصف الليل"
+  },
+  "560": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "midnight",
+    "start_offset_mins": -25,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند النوم قبل منتصف الليل"
+  },
+  "561": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
+  },
+  "562": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
+  },
+  "563": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "564": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "565": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "566": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "567": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "568": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "569": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "570": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "571": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "before",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -5,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+  },
+  "572": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "before",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": -5,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+  },
+  "573": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "dhuhr"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "dhuhr",
+    "end_anchor": "asr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند الزوال وبعد صلاة الظهر حتى وقت العصر"
+  },
+  "574": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "575": {
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+  },
+  "576": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "577": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "578": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
+  },
+  "579": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "580": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "581": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "582": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "583": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "584": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "585": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "586": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "587": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "588": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "589": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "590": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "591": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "592": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "593": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "594": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "595": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "596": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "597": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "598": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "599": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "600": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "601": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "602": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "603": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "604": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "605": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "606": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "607": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
+  },
+  "608": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "609": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "610": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "611": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "612": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "613": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "614": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "615": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "616": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "617": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "618": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "619": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "620": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "621": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "622": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "623": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "624": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "625": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "626": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "627": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "628": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "629": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "630": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "631": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "632": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "633": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "634": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "635": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "636": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "637": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "638": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "639": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "640": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "641": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "642": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الخروج من المنزل"
+  },
+  "643": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "644": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "645": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند السفر والركوب"
+  },
+  "646": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "647": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "648": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "649": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "650": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "651": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند التوبة والمناجاة"
+  },
+  "652": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "653": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "654": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "655": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "656": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "657": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "658": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "659": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
+  },
+  "660": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "661": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "662": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "663": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "664": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "665": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "666": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "667": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "668": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "669": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "670": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "671": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "672": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "673": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "674": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند طلب الحاجة والتوسل"
+  },
+  "675": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "midnight",
+    "start_offset_mins": -25,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند النوم قبل منتصف الليل"
+  },
+  "676": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
+  },
+  "677": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • لطلب الرزق وقضاء الدَّين"
+  },
+  "678": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند المرض والحمى والألم"
+  },
+  "679": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "680": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "681": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
+  },
+  "682": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
+  },
+  "683": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
+  },
+  "684": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الزواج والولادة والأسرة"
+  },
+  "685": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "686": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "687": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "688": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الاستخارة واتخاذ القرار"
+  },
+  "689": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "690": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "691": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "692": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "693": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "694": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "695": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • عند الضيق والهم والخوف"
+  },
+  "696": {
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "midnight",
+    "start_offset_mins": -25,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • عند النوم قبل منتصف الليل"
+  },
+  "697": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • تلاوة السور والآيات المباركة"
+  },
+  "698": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للتحصين والحرز ودفع البلاء"
+  },
+  "699": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "700": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت • للإيمان والعلم ومكارم الأخلاق"
+  },
+  "701": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  }
+}
