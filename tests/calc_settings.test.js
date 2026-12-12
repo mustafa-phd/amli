@@ -1,0 +1,217 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+const INDEX_HTML_PATH = path.join(ROOT, "index.html");
+const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
+const SW_PATH = path.join(ROOT, "sw.js");
+
+function loadCalcHelpersFromIndexHtml(initialCoords = { lat: 31.8356, lng: 47.1449 }) {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
+
+  const start = html.indexOf("const CALC_SETTINGS_KEY = ");
+  const end = html.indexOf("function getPrayerPeriodBucket(");
+  assert.ok(start !== -1 && end > start, "Could not locate prayer calculation helpers in index.html");
+
+  const storageMap = new Map();
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+    clear: () => storageMap.clear(),
+  };
+
+  const sandbox = {
+    window: {},
+    self: {},
+    Date,
+    Math,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Set,
+    Map,
+    JSON,
+    localStorage,
+    state: {
+      coords: { ...initialCoords },
+      calcSettings: null,
+    },
+    moduleExports: null,
+  };
+  sandbox.globalThis = sandbox;
+
+  const code = `
+    ${adhanSrc}
+    const adhan = globalThis.adhan || window.adhan || self.adhan;
+    ${html.slice(start, end)}
+    moduleExports = {
+      adhan,
+      CALC_SETTINGS_KEY,
+      CALC_SETTINGS_VERSION,
+      CALC_METHODS,
+      HIGH_LATITUDE_RULES,
+      ASR_MADHABS,
+      PRAYER_ADJUSTMENT_FIELDS,
+      DEFAULT_CALC_SETTINGS,
+      cloneDefaultCalcSettings,
+      parseCalcNumber,
+      clampAngle,
+      clampOffset,
+      normalizeCalcSettings,
+      readCalcSettings,
+      persistCalcSettings,
+      getCalcSettingsKey,
+      buildAdhanParameters,
+      getBaseTimes,
+      getCachedBaseTimes,
+      invalidateWorshipCache,
+      state,
+      localStorage,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
+}
+
+test("default Jafari calculation matches legacy hardcoded Tehran(16, 4.5, 14) prayer times identically", () => {
+  const mod = loadCalcHelpersFromIndexHtml({ lat: 31.8356, lng: 47.1449 });
+  const probe = new Date(2026, 5, 12, 12, 0, 0);
+
+  const legacyCoords = new mod.adhan.Coordinates(31.8356, 47.1449);
+  const legacyParams = mod.adhan.CalculationMethod.Tehran();
+  legacyParams.fajrAngle = 16;
+  legacyParams.maghribAngle = 4.5;
+  legacyParams.ishaAngle = 14;
+  const legacyPt = new mod.adhan.PrayerTimes(legacyCoords, probe, legacyParams);
+
+  const { pt } = mod.getBaseTimes(probe);
+  for (const key of ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]) {
+    assert.equal(pt[key].getTime(), legacyPt[key].getTime(), `Mismatch for ${key}`);
+  }
+});
+
+test("all 12 named adhan presets, Jafari, and Other produce valid ordered prayer times", () => {
+  const mod = loadCalcHelpersFromIndexHtml({ lat: 33.3152, lng: 44.3661 });
+  const expectedMethods = [
+    "Jafari",
+    "MuslimWorldLeague",
+    "Egyptian",
+    "Karachi",
+    "UmmAlQura",
+    "Dubai",
+    "MoonsightingCommittee",
+    "NorthAmerica",
+    "Kuwait",
+    "Qatar",
+    "Singapore",
+    "Tehran",
+    "Turkey",
+    "Other",
+  ];
+  const actualIds = mod.CALC_METHODS.map((m) => m.id);
+  for (const id of expectedMethods) {
+    assert.ok(actualIds.includes(id), `Missing method preset: ${id}`);
+  }
+  assert.equal(actualIds.length, 14);
+
+  const probe = new Date(2026, 2, 20, 12, 0, 0);
+  for (const id of expectedMethods) {
+    const settings = {
+      ...mod.cloneDefaultCalcSettings(),
+      method: id,
+      customAngles: { fajr: 17, maghrib: 4, isha: 15 },
+    };
+    const { pt, sunnah } = mod.getBaseTimes(probe, settings);
+    for (const key of ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]) {
+      assert.ok(pt[key] instanceof Date && !isNaN(pt[key].getTime()), `Invalid ${key} for ${id}`);
+    }
+    assert.ok(pt.fajr < pt.sunrise && pt.sunrise < pt.dhuhr && pt.dhuhr < pt.asr && pt.asr < pt.maghrib && pt.maghrib < pt.isha, `Ordering failed for ${id}`);
+    assert.ok(sunnah.middleOfTheNight instanceof Date && !isNaN(sunnah.middleOfTheNight.getTime()));
+  }
+});
+
+test("high-latitude rule recommended applies adhan.HighLatitudeRule.recommended(coords) and avoids NaN above 48 deg", () => {
+  const mod = loadCalcHelpersFromIndexHtml({ lat: 59.3293, lng: 18.0686 }); // Stockholm
+  const summerSolstice = new Date(2026, 5, 21, 12, 0, 0);
+  const coords = new mod.adhan.Coordinates(59.3293, 18.0686);
+
+  const paramsRec = mod.buildAdhanParameters(coords, {
+    ...mod.cloneDefaultCalcSettings(),
+    highLatitudeRule: "recommended",
+  });
+  assert.equal(paramsRec.highLatitudeRule, mod.adhan.HighLatitudeRule.recommended(coords));
+  assert.equal(paramsRec.highLatitudeRule, mod.adhan.HighLatitudeRule.SeventhOfTheNight);
+
+  for (const rule of ["recommended", "MiddleOfTheNight", "SeventhOfTheNight", "TwilightAngle"]) {
+    const { pt } = mod.getBaseTimes(summerSolstice, {
+      ...mod.cloneDefaultCalcSettings(),
+      highLatitudeRule: rule,
+    });
+    for (const key of ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]) {
+      assert.ok(pt[key] instanceof Date && !isNaN(pt[key].getTime()), `NaN ${key} for rule ${rule}`);
+    }
+  }
+});
+
+test("Asr madhab switches between Shafi and Hanafi with later Asr for Hanafi", () => {
+  const mod = loadCalcHelpersFromIndexHtml({ lat: 31.8356, lng: 47.1449 });
+  const probe = new Date(2026, 4, 15, 12, 0, 0);
+
+  const shafi = mod.getBaseTimes(probe, { ...mod.cloneDefaultCalcSettings(), madhab: "Shafi" }).pt;
+  const hanafi = mod.getBaseTimes(probe, { ...mod.cloneDefaultCalcSettings(), madhab: "Hanafi" }).pt;
+
+  assert.ok(hanafi.asr.getTime() > shafi.asr.getTime(), "Expected Hanafi Asr to be later than Shafi Asr");
+  assert.equal(hanafi.fajr.getTime(), shafi.fajr.getTime());
+  assert.equal(hanafi.maghrib.getTime(), shafi.maghrib.getTime());
+});
+
+test("minute offsets shift prayer times accurately and clamp to [-60, +60]", () => {
+  const mod = loadCalcHelpersFromIndexHtml({ lat: 31.8356, lng: 47.1449 });
+  const probe = new Date(2026, 4, 15, 12, 0, 0);
+
+  const base = mod.getBaseTimes(probe, mod.cloneDefaultCalcSettings()).pt;
+  const adjusted = mod.getBaseTimes(probe, {
+    ...mod.cloneDefaultCalcSettings(),
+    adjustments: { fajr: -2, sunrise: 5, dhuhr: -1, asr: 4, maghrib: 3, isha: -10 },
+  }).pt;
+
+  assert.equal((adjusted.fajr - base.fajr) / 60000, -2);
+  assert.equal((adjusted.sunrise - base.sunrise) / 60000, 5);
+  assert.equal((adjusted.dhuhr - base.dhuhr) / 60000, -1);
+  assert.equal((adjusted.asr - base.asr) / 60000, 4);
+  assert.equal((adjusted.maghrib - base.maghrib) / 60000, 3);
+  assert.equal((adjusted.isha - base.isha) / 60000, -10);
+
+  const clamped = mod.normalizeCalcSettings({
+    customAngles: { fajr: -5, maghrib: 99, isha: "١٥.٥" },
+    adjustments: { fajr: -999, sunrise: 120.7, dhuhr: "−٤", asr: "abc", maghrib: 60, isha: -60 },
+  });
+  assert.deepEqual({ ...clamped.customAngles }, { fajr: 0, maghrib: 30, isha: 15.5 });
+  assert.deepEqual({ ...clamped.adjustments }, { fajr: -60, sunrise: 60, dhuhr: -4, asr: 0, maghrib: 60, isha: -60 });
+});
+
+test("corrupted or invalid localStorage values for mafatih_calc_settings fall back cleanly to defaults", () => {
+  const mod = loadCalcHelpersFromIndexHtml();
+  const def = JSON.parse(JSON.stringify(mod.cloneDefaultCalcSettings()));
+
+  for (const badVal of ["{broken json", "null", "[]", "123", JSON.stringify({ method: "Unknown", highLatitudeRule: "Bad", madhab: "Bad", customAngles: null, adjustments: "nope" })]) {
+    mod.localStorage.setItem(mod.CALC_SETTINGS_KEY, badVal);
+    assert.deepEqual(JSON.parse(JSON.stringify(mod.readCalcSettings())), def);
+  }
+});
+
+test("sw.js bumps CACHE_NAME to mafatih-m3-v19 or newer", () => {
+  const sw = fs.readFileSync(SW_PATH, "utf8");
+  const match = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(match, "Could not find CACHE_NAME in sw.js");
+  assert.ok(Number(match[1]) >= 19, `Expected CACHE_NAME >= v19, got v${match[1]}`);
+});
