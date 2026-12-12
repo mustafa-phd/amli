@@ -18,11 +18,12 @@ DEFAULT_BASELINE = ROOT / "data" / "routing_baseline.json"
 DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 PERSIAN_CHARS_RE = re.compile(r"[پچژگکی]")
 
-NIYYAH_GENERAL_PREFIX = "استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «"
-NIYYAH_GENERAL_SUFFIX = "» قربةً إلى الله تعالى."
-NIYYAH_TAQIB_PREFIX = "البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «"
-NIYYAH_TAQIB_SUFFIX = "»."
-GUILLEMET_RE = re.compile(r"«([^»]+)»")
+NIYYAH_GENERAL_RE = re.compile(
+    r"^استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «[^»]+» قربةً إلى الله تعالى\.$"
+)
+NIYYAH_TAQIB_RE = re.compile(
+    r"^البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «[^»]+»\.$"
+)
 
 # Persian words that must not appear in Arabic titles
 PERSIAN_TITLE_WORDS = {
@@ -340,15 +341,12 @@ def lint_dataset(
     if actual_ids != expected_ids:
         add_error("schema", None, "Entry IDs do not match expected sequence 2..701")
 
-    general_niyyah_count = 0
-    taqib_niyyah_count = 0
-
     for it in items:
         item_id = it.get("id")
         title = it.get("title") or ""
         item_type = it.get("type") or ""
         arabic_text = it.get("arabic_text") or ""
-        niyyah = ((it.get("guide") or {}).get("niyyah")) or ""
+        guide = it.get("guide") if isinstance(it.get("guide"), dict) else {}
 
         # 2. (نماز) label check
         if "نماز" in item_type:
@@ -386,35 +384,36 @@ def lint_dataset(
             if pat.search(stripped_text):
                 add_error("persian_arabic_text", item_id, f"Persian prose ({pat_name}) in arabic_text")
 
-        # 8. guide.niyyah synchronization and template check
-        m = GUILLEMET_RE.search(niyyah)
-        if not m:
-            add_error("niyyah_sync", item_id, f"Missing guillemet quote in guide.niyyah: {niyyah!r}")
-        else:
-            quoted = m.group(1)
-            if quoted != title:
-                add_error(
-                    "niyyah_sync",
-                    item_id,
-                    f"Stale guide.niyyah quote {quoted!r} != title {title!r}",
-                )
-            expected_general = f"{NIYYAH_GENERAL_PREFIX}{title}{NIYYAH_GENERAL_SUFFIX}"
-            expected_taqib = f"{NIYYAH_TAQIB_PREFIX}{title}{NIYYAH_TAQIB_SUFFIX}"
-            if niyyah == expected_general:
-                general_niyyah_count += 1
-            elif niyyah == expected_taqib:
-                taqib_niyyah_count += 1
+        # 8. guide.niyyah check (standard templates must be omitted; custom values are linted)
+        if "niyyah" in guide:
+            niyyah = guide.get("niyyah")
+            if not isinstance(niyyah, str) or not niyyah.strip():
+                add_error("niyyah_invalid", item_id, f"Invalid empty or non-string guide.niyyah: {niyyah!r}")
             else:
-                add_error("niyyah_template", item_id, f"Unexpected guide.niyyah template: {niyyah!r}")
-
-    if len(items) == 700 and (general_niyyah_count != 688 or taqib_niyyah_count != 12):
-        # Only report template-count mismatch if individual niyyah checks didn't already explain it
-        if not any(e["category"] in ("niyyah_sync", "niyyah_template") for e in errors):
-            add_error(
-                "niyyah_template",
-                None,
-                f"Expected 688 general and 12 تعقيبات templates, got {general_niyyah_count} and {taqib_niyyah_count}",
-            )
+                stripped_niyyah = niyyah.strip()
+                if NIYYAH_GENERAL_RE.match(stripped_niyyah) or NIYYAH_TAQIB_RE.match(stripped_niyyah):
+                    add_error(
+                        "niyyah_redundant",
+                        item_id,
+                        "Standard-template guide.niyyah must be omitted (rendered dynamically at runtime)",
+                    )
+                else:
+                    # Lint custom guide.niyyah values for localization defects
+                    if "نماز" in stripped_niyyah:
+                        add_error("niyyah_custom_localization", item_id, f"Found 'نماز' in custom guide.niyyah: {niyyah!r}")
+                    if PERSIAN_CHARS_RE.search(stripped_niyyah):
+                        add_error("niyyah_custom_localization", item_id, f"Persian character in custom guide.niyyah: {niyyah!r}")
+                    clean_niyyah = strip_diacritics(stripped_niyyah)
+                    for w in re.findall(r"[\u0621-\u064A]+", clean_niyyah):
+                        if w in PERSIAN_TITLE_WORDS:
+                            add_error("niyyah_custom_localization", item_id, f"Persian word {w!r} in custom guide.niyyah: {niyyah!r}")
+                        if w in OPEN_TAA_WORDS:
+                            add_error("niyyah_custom_localization", item_id, f"Open-taa spelling {w!r} in custom guide.niyyah: {niyyah!r}")
+                    for calque_name, pat in CALQUE_PATTERNS:
+                        if pat.search(clean_niyyah):
+                            add_error("niyyah_custom_localization", item_id, f"Broken calque ({calque_name}) in custom guide.niyyah: {niyyah!r}")
+                    if HONORIFIC_ERROR_RE.search(clean_niyyah):
+                        add_error("niyyah_custom_localization", item_id, f"Doctrinal honorific error in custom guide.niyyah: {niyyah!r}")
 
     # 9. Routing-parity check against baseline
     if baseline is not None:

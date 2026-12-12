@@ -2344,6 +2344,29 @@ function getItemDesc(it) {
   return (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
 }
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function buildNiyyahText(merged) {
+  const safeTitle = escapeHtml(merged.title || "");
+  const customNiyyah = merged.guide && typeof merged.guide.niyyah === "string"
+    ? merged.guide.niyyah.trim()
+    : "";
+  if (customNiyyah) {
+    return escapeHtml(customNiyyah).replace(/\{title\}/g, safeTitle);
+  }
+  if (merged.type === "تعقيبات") {
+    return `البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «${safeTitle}».`;
+  }
+  return `استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «${safeTitle}» قربةً إلى الله تعالى.`;
+}
+
 function getItemSteps(it) {
   const merged = getMergedItem(it);
   const g = merged.guide || {};
@@ -2353,7 +2376,7 @@ function getItemSteps(it) {
   }
   steps.push(
     { title: "النهوض والاستعداد", text: g.waking || "الاستعداد والتهيؤ بسكينة وطمأنينة." },
-    { title: "النية واستقبال القبلة", text: g.niyyah || `استحضار نية «${merged.title}» قربةً إلى الله تعالى.` },
+    { title: "النية واستقبال القبلة", text: buildNiyyahText(merged) },
     { title: "كيفية الأداء", text: g.performance || "تُقرأ الفقرات بتدبر وخشوع." },
     { title: "التعقيب والختام", text: g.closing || "الصلاة على محمد وآل محمد والدعاء بالقبول." }
   );

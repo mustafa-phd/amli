@@ -11,6 +11,16 @@ The canonical dataset lives in `data/mafatih_full.json` and is served by the Clo
 
 Both endpoints set `Cache-Control` and strong `ETag` headers and support conditional `If-None-Match` (`304 Not Modified`) requests.
 
+### Dataset Schema Note (`guide.niyyah`)
+
+To prevent intention prompts from drifting out of sync with devotional titles, standard-template `guide.niyyah` strings are omitted from `data/mafatih_full.json` (and derived `data/details/chunk_*.json` files). At render time, `index.html` dynamically generates the intention step from `title` and `type`:
+
+- For `type === "تعقيبات"`: `البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «{title}».`
+- For all other types: `استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «{title}» قربةً إلى الله تعالى.`
+- Entries that require custom intention text may still define `guide.niyyah` (with optional `{title}` token interpolation), which takes precedence over the default template.
+
+After editing `data/mafatih_full.json`, run `python3 scripts/split_dataset.py` to regenerate `data/mafatih_index.json` and `data/details/chunk_*.json`.
+
 > **Note on hosting & offline support:** The app renders local prayer times immediately on startup, then hydrates the catalog in the background from `/api/mafatih/index` and `/api/mafatih/items/:id` (with automatic fallback to static `data/mafatih_index.json` and `data/details/chunk_*.json` chunks, or inline `#mafatih-data` embeds). A stale-while-revalidate service worker (`sw.js`) caches the app shell and static/API assets for offline use, and all UI icons are embedded as an inline SVG `<symbol>` sprite with zero external icon-font requests.
 
 ### Key UI & Accessibility Features

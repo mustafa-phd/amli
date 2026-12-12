@@ -14,7 +14,20 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
 DEFAULT_MAP = ROOT / "data" / "localization_map.json"
 
-GUILLEMET_RE = re.compile(r"«[^»]+»")
+STANDARD_NIYYAH_GENERAL_RE = re.compile(
+    r"^استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «[^»]+» قربةً إلى الله تعالى\.$"
+)
+STANDARD_NIYYAH_TAQIB_RE = re.compile(
+    r"^البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «[^»]+»\.$"
+)
+
+
+def is_standard_niyyah_template(niyyah: str) -> bool:
+    stripped = niyyah.strip()
+    return bool(
+        STANDARD_NIYYAH_GENERAL_RE.match(stripped)
+        or STANDARD_NIYYAH_TAQIB_RE.match(stripped)
+    )
 
 
 def normalize_dataset(
@@ -29,7 +42,7 @@ def normalize_dataset(
         "types_updated": 0,
         "titles_updated": 0,
         "arabic_text_updated": 0,
-        "niyyah_updated": 0,
+        "niyyah_removed": 0,
     }
 
     for item in items:
@@ -76,17 +89,14 @@ def normalize_dataset(
                 item["arabic_text"] = text
                 stats["arabic_text_updated"] += 1
 
-        # 4. Regenerate guillemet-quoted title inside guide.niyyah from canonical title
+        # 4. Omit standard-template guide.niyyah (rendered dynamically at runtime in index.html);
+        #    preserve custom guide.niyyah strings if present.
         guide = item.get("guide")
-        if isinstance(guide, dict) and isinstance(guide.get("niyyah"), str):
+        if isinstance(guide, dict) and "niyyah" in guide:
             niyyah = guide["niyyah"]
-            canonical_quote = f"«{item['title']}»"
-            new_niyyah, count = GUILLEMET_RE.subn(canonical_quote, niyyah, count=1)
-            if count != 1:
-                raise ValueError(f"Could not locate guillemet quote in guide.niyyah for id={item_id_str}: {niyyah!r}")
-            if new_niyyah != niyyah:
-                guide["niyyah"] = new_niyyah
-                stats["niyyah_updated"] += 1
+            if isinstance(niyyah, str) and is_standard_niyyah_template(niyyah):
+                del guide["niyyah"]
+                stats["niyyah_removed"] += 1
 
     return items, stats
 
@@ -111,7 +121,7 @@ def main() -> int:
     print(
         f"Localization normalization summary: "
         f"types={stats['types_updated']}, titles={stats['titles_updated']}, "
-        f"arabic_text={stats['arabic_text_updated']}, niyyah={stats['niyyah_updated']}"
+        f"arabic_text={stats['arabic_text_updated']}, niyyah_removed={stats['niyyah_removed']}"
     )
 
     if args.check:
