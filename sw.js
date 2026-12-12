@@ -1,7 +1,8 @@
-const CACHE_NAME = 'mafatih-m3-v34';
+const CACHE_NAME = 'mafatih-m3-v35';
 const CORE_ASSETS = [
   './',
   './index.html',
+  './adhan.umd.min.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

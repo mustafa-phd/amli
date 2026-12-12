@@ -82,6 +82,7 @@ test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and ma
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
   assert.ok(Number(m[1]) >= 25, `Expected CACHE_NAME >= v25, got v${m[1]}`);
 
+  assert.match(SW_JS, /['"]\.\/adhan\.umd\.min\.js['"]/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-192\.png['"]/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-512\.png['"]/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-512-maskable\.png['"]/);
@@ -347,3 +348,25 @@ test("checkStationNotifications persists fired alerts in localStorage, triggers 
   assert.equal(fallbackNotifs.length, 1, "Should fall back to new Notification() when SW registration is absent");
   assert.match(fallbackNotifs[0].title, /العصر/);
 });
+
+test("index.html loads adhan.umd.min.js externally without inline duplication or dangling sourceMappingURL and sw.js precaches it", () => {
+  const adhanPath = path.join(ROOT, "adhan.umd.min.js");
+  assert.ok(fs.existsSync(adhanPath), "Missing standalone adhan.umd.min.js");
+  const adhanSrc = fs.readFileSync(adhanPath, "utf8");
+
+  assert.doesNotMatch(adhanSrc, /sourceMappingURL/, "adhan.umd.min.js must not contain a dangling sourceMappingURL comment");
+  assert.doesNotMatch(INDEX_HTML, /sourceMappingURL/, "index.html must not contain a dangling sourceMappingURL comment");
+  assert.doesNotMatch(INDEX_HTML, /globalThis\?globalThis:t\|\|self\)\.adhan=/, "index.html must not embed an inline copy of Adhan");
+
+  const extTagMatch = INDEX_HTML.match(/<script\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
+  assert.ok(extTagMatch, "index.html must include a synchronous <script src=\"./adhan.umd.min.js\"></script> tag");
+
+  const appScriptIdx = INDEX_HTML.indexOf("<script>\nconst HIJRI_CONFIG");
+  assert.ok(appScriptIdx !== -1, "Could not locate main application inline script in index.html");
+  assert.ok(extTagMatch.index < appScriptIdx, "External adhan.umd.min.js script must precede the main application script");
+
+  const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 35, "sw.js must bump CACHE_NAME to v35+");
+  assert.match(SW_JS, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js must precache ./adhan.umd.min.js");
+});
+
