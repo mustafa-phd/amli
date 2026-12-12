@@ -6,6 +6,8 @@
 <title>مفاتيح الجنان</title>
 <meta name="theme-color" content="#F5FBF6" id="themeMeta">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap">
@@ -260,6 +262,11 @@ input{font:inherit;color:inherit;margin:0}
 .card-bm-icon{display:inline-flex;align-items:center;justify-content:center;color:var(--c-primary);flex:none}
 .fav-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:22px 16px;border-radius:14px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);text-align:center;color:var(--c-on-surface-variant);font:500 12px/20px var(--f)}
 .fav-empty .ms{color:var(--c-primary)}
+.data-status-card{grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 16px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
+.data-status-card.is-error{border-style:dashed;border-color:var(--c-primary);background:var(--c-sc)}
+.data-status-text{display:flex;align-items:center;gap:8px;font:500 12px/20px var(--f);color:var(--c-on-surface-variant)}
+.data-status-card.is-error .data-status-text{color:var(--c-on-surface)}
+.data-status-card .ms{color:var(--c-primary);flex:none}
 
 /* Sidebar Category List (Desktop >=1024px + Mobile Sheet) */
 .sidebar-cats{display:none}
@@ -1374,6 +1381,8 @@ const BOOKMARKS_KEY = "mafatih_bookmarks";
 const COLLECTIONS_KEY = "mafatih_collections";
 const READING_PROGRESS_KEY = "mafatih_reading_progress";
 const RECENT_READS_KEY = "mafatih_recent_reads";
+const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
+const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const DEFAULT_COLLECTION_ID = "favorites";
 const READER_FONT_MIN = 14;
 const READER_FONT_MAX = 30;
@@ -1674,7 +1683,7 @@ function syncNotifBtn() {
     btn.title = "الإشعارات مفعّلة";
     badge.textContent = "مفعّلة";
     badge.className = "pop-badge ok";
-    status.textContent = "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت.";
+    status.textContent = "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً.";
     steps.innerHTML = "";
     steps.hidden = true;
   } else if (perm === "denied") {
@@ -1696,7 +1705,7 @@ function syncNotifBtn() {
     btn.title = "تفعيل الإشعارات";
     badge.textContent = "غير مفعّلة";
     badge.className = "pop-badge";
-    status.textContent = "فعّل الإشعارات لاستلام تنبيه عند دخول أوقات الصلاة والأعمال.";
+    status.textContent = "فعّل الإشعارات لاستلام تنبيه عند دخول أوقات الصلاة والأعمال أثناء بقاء التطبيق مفتوحاً.";
     steps.innerHTML = "";
     steps.hidden = true;
   }
@@ -1706,6 +1715,7 @@ $("#notifBtn").onclick = async e => {
   e.stopPropagation();
   syncNotifBtn();
   if (!("Notification" in window)) {
+    toast("هذا المتصفح لا يدعم إشعارات الويب.");
     toggleHeaderPopover("notifPopover", "notifBtn");
     return;
   }
@@ -1714,11 +1724,18 @@ $("#notifBtn").onclick = async e => {
     const p = await Notification.requestPermission();
     syncNotifBtn();
     if (p === "granted") {
-      toast("تم تفعيل الإشعارات");
+      toast("تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)");
     } else if (p === "denied") {
-      toast("تم حظر الإشعارات");
+      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.");
       toggleHeaderPopover("notifPopover", "notifBtn");
+    } else {
+      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.");
     }
+    return;
+  }
+  if (Notification.permission === "denied") {
+    toast("الإشعارات محظورة في المتصفح. افتح إعدادات الموقع بجانب شريط العنوان وغيّر الإشعارات إلى «سماح».");
+    toggleHeaderPopover("notifPopover", "notifBtn");
     return;
   }
   toggleHeaderPopover("notifPopover", "notifBtn");
@@ -4460,18 +4477,68 @@ function refreshWorshipProgressUI() {
   });
 }
 
-function checkStationNotifications(now, stations) {
-  const keyPrefix = now.toDateString();
-  stations.forEach(st => {
-    const diff = Math.abs(now - st.time);
-    const fk = `${keyPrefix}-${st.id}`;
-    if (diff < 2000 && !state.firedToday[fk]) {
-      state.firedToday[fk] = true;
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification(`مفاتيح الجنان — ${st.name}`, { body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})` });
+function loadFiredAlerts(todayKey) {
+  const out = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(FIRED_ALERTS_KEY) || "null");
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const prefix = `${todayKey}-`;
+      Object.keys(raw).forEach(k => {
+        if (k.startsWith(prefix) && raw[k]) out[k] = true;
+      });
+    }
+  } catch {}
+  return out;
+}
+
+function saveFiredAlerts(firedMap, todayKey) {
+  const pruned = {};
+  const prefix = `${todayKey}-`;
+  Object.keys(firedMap || {}).forEach(k => {
+    if (k.startsWith(prefix) && firedMap[k]) pruned[k] = true;
+  });
+  try {
+    localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(pruned));
+  } catch {}
+}
+
+function showPrayerNotification(title, options) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
+    navigator.serviceWorker.getRegistration().then(reg => {
+      if (reg && reg.active && typeof reg.showNotification === "function") {
+        return reg.showNotification(title, options);
       }
+      new Notification(title, options);
+    }).catch(() => {
+      try { new Notification(title, options); } catch {}
+    });
+    return;
+  }
+  try { new Notification(title, options); } catch {}
+}
+
+function checkStationNotifications(now, stations) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const keyPrefix = now.toDateString();
+  let changed = false;
+  stations.forEach(st => {
+    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    const elapsed = now.getTime() - st.time.getTime();
+    const fk = `${keyPrefix}-${st.id}`;
+    if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
+      state.firedToday[fk] = true;
+      changed = true;
+      showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
+        body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
+        icon: "./icons/icon-192.png",
+        tag: fk,
+        dir: "rtl",
+        lang: "ar"
+      });
     }
   });
+  if (changed) saveFiredAlerts(state.firedToday, keyPrefix);
 }
 
 function renderWorshipTimes() {
@@ -4961,11 +5028,12 @@ function renderDataPending(box) {
   if (!box) return;
   box.innerHTML = "";
   const wrap = document.createElement("div");
-  wrap.style.cssText = "grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:8px";
+  wrap.className = "data-status-card" + (state.dataError ? " is-error" : "");
+  wrap.setAttribute("role", state.dataError ? "alert" : "status");
   const p = document.createElement("p");
-  p.style.cssText = "font:400 12px/18px var(--f);color:var(--c-on-surface-variant)";
+  p.className = "data-status-text";
   if (state.dataError) {
-    p.textContent = "تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.";
+    p.innerHTML = `${ic("refresh", "s18")}<span>تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.</span>`;
     wrap.appendChild(p);
     const btn = document.createElement("button");
     btn.type = "button";
@@ -4974,7 +5042,7 @@ function renderDataPending(box) {
     btn.onclick = retryLoadCatalog;
     wrap.appendChild(btn);
   } else {
-    p.textContent = "جارٍ تحميل الأعمال والمناسبات...";
+    p.innerHTML = `${ic("schedule", "s18")}<span>جارٍ تحميل الأعمال والمناسبات...</span>`;
     wrap.appendChild(p);
   }
   box.appendChild(wrap);
@@ -8958,8 +9026,8 @@ function loadCatalogInBackground() {
       state.dataLoaded = false;
       state.dataPromise = null;
       toast("تعذر تحميل قائمة الأعمال");
-      if (state.activeTab === "calendar") renderDayOccasions();
-      else if (state.activeTab === "other") renderOtherDeeds();
+      renderDayOccasions();
+      renderDataPending($("#otherGrid"));
       return [];
     });
   return state.dataPromise;
@@ -8967,8 +9035,8 @@ function loadCatalogInBackground() {
 
 function retryLoadCatalog() {
   state.dataError = null;
-  if (state.activeTab === "calendar") renderDayOccasions();
-  else if (state.activeTab === "other") renderOtherDeeds();
+  renderDayOccasions();
+  renderDataPending($("#otherGrid"));
   return loadCatalogInBackground();
 }
 
@@ -8980,7 +9048,11 @@ function init() {
   loadDailyLog();
   loadWorshipHistory();
   loadTasbihState();
+  state.firedToday = loadFiredAlerts(new Date().toDateString());
   renderWorshipTimes();
+  renderCalendar();
+  renderDayOccasions();
+  renderDataPending($("#otherGrid"));
   syncLocationUI();
   syncCalcMethodSummary();
   state.renderedTabs.times = true;
@@ -8990,6 +9062,9 @@ function init() {
     requestGPS(false);
   }
   setInterval(tickWorshipClock, 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) tickWorshipClock();
+  });
 }
 init();
 </script>
