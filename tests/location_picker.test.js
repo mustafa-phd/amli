@@ -264,3 +264,90 @@ test("extractNominatimPlace parses Arabic town/governorate labels and formatCoor
   assert.equal(extractNominatimPlace({ lat: "999", lon: "44", address: { city: "x" } }), null);
   assert.equal(formatCoordFallbackLabel(35.1234, 44.5678), "إحداثيات (35.12، 44.57)");
 });
+
+test("data/cities.json is under 50 KB and every city has a valid IANA timezone", () => {
+  const raw = fs.readFileSync(CITIES_JSON_PATH, "utf8");
+  const byteSize = Buffer.byteLength(raw, "utf8");
+  assert.ok(byteSize < 50 * 1024, `Expected data/cities.json < 50 KB, got ${byteSize} bytes`);
+
+  const cities = JSON.parse(raw);
+  const sampleDate = new Date("2026-12-12T12:00:00Z");
+  for (const c of cities) {
+    assert.equal(typeof c.tz, "string", `Missing tz for ${c.id}`);
+    assert.ok(c.tz.includes("/"), `Expected IANA timezone for ${c.id}, got ${c.tz}`);
+    const formatted = new Intl.DateTimeFormat("ar-IQ", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: c.tz,
+    }).format(sampleDate);
+    assert.ok(formatted.length > 0, `Failed formatting timezone ${c.tz} for ${c.id}`);
+  }
+});
+
+test("readSavedLocation migrates legacy mafatih_coords into mafatih_location and preserves IANA tz", () => {
+  const { readSavedLocation, persistLocation, localStorage } = loadLocationHelpersFromIndexHtml();
+
+  // Legacy mafatih_coords without mafatih_location
+  localStorage.setItem("mafatih_coords", JSON.stringify({ lat: 51.5074, lng: -0.1278 }));
+  localStorage.setItem("mafatih_coords_source", "gps");
+  const migrated = readSavedLocation();
+  assert.equal(migrated.lat, 51.5074);
+  assert.equal(migrated.lng, -0.1278);
+  assert.equal(migrated.source, "gps");
+  assert.equal(migrated.needsMigration, true);
+  const storedNew = JSON.parse(localStorage.getItem("mafatih_location"));
+  assert.equal(storedNew.lat, 51.5074);
+  assert.equal(storedNew.lng, -0.1278);
+  assert.equal(storedNew.source, "gps");
+
+  // Structured mafatih_location with IANA tz round-trip
+  persistLocation({
+    lat: 51.5074,
+    lng: -0.1278,
+    cityAr: "لندن",
+    countryAr: "المملكة المتحدة",
+    tz: "Europe/London",
+    source: "catalog",
+  });
+  const saved = readSavedLocation();
+  assert.equal(saved.cityAr, "لندن");
+  assert.equal(saved.tz, "Europe/London");
+  assert.equal(JSON.parse(localStorage.getItem("mafatih_location")).tz, "Europe/London");
+});
+
+test("fmtTime formats prayer times using state.location.tz and falls back safely on invalid timezone", () => {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const start = html.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
+  const end = html.indexOf("function fmtCountdown(");
+  assert.ok(start !== -1 && end > start, "Could not locate fmtTime in index.html");
+
+  const sandbox = { state: { location: { tz: "Asia/Baghdad" } }, moduleExports: null };
+  vm.runInNewContext(
+    html.slice(start, end) + "\nmoduleExports = { fmtTime };",
+    sandbox
+  );
+  const { fmtTime } = sandbox.moduleExports;
+  const noonUtc = new Date("2026-12-12T12:00:00Z");
+
+  const baghdadTime = fmtTime(noonUtc);
+  sandbox.state.location.tz = "Europe/London";
+  const londonTime = fmtTime(noonUtc);
+  sandbox.state.location.tz = "America/Detroit";
+  const detroitTime = fmtTime(noonUtc);
+
+  assert.notEqual(baghdadTime, londonTime, "Baghdad and London formatted times should differ");
+  assert.notEqual(londonTime, detroitTime, "London and Detroit formatted times should differ");
+
+  // Invalid timezone degrades safely without throwing
+  sandbox.state.location.tz = "Invalid/Zone";
+  const fallbackTime = fmtTime(noonUtc);
+  assert.ok(typeof fallbackTime === "string" && fallbackTime.length > 0 && fallbackTime !== "--:--");
+});
+
+test("init() does not trigger eager requestGPS(false) on startup", () => {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const initIdx = html.indexOf("function init()");
+  assert.ok(initIdx !== -1, "Could not locate init() in index.html");
+  const initBody = html.slice(initIdx, initIdx + 1200);
+  assert.ok(!initBody.includes("requestGPS("), "init() must not call requestGPS() automatically on load");
+});

@@ -484,6 +484,18 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .loc-remote-loading{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 11px/17px var(--f);color:var(--c-on-surface-variant)}
 .loc-remote-loading .ms{color:var(--c-primary);animation:spin .9s linear infinite}
 .loc-attribution{font:400 10px/16px var(--f);color:var(--c-on-surface-subtle);text-align:center;padding:2px 4px}
+.loc-calc-info{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 11px/18px var(--f);color:var(--c-on-surface-variant);text-align:right}
+.loc-calc-info .ms{color:var(--c-primary);flex:none;margin-top:1px}
+.loc-calc-info strong{color:var(--c-on-surface);font-weight:700}
+.loc-unconfirmed-banner{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:10px;border-radius:16px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:right}
+.loc-unconfirmed-banner[hidden]{display:none}
+.loc-banner-head{display:flex;align-items:flex-start;gap:8px}
+.loc-banner-ic{color:var(--c-primary);flex:none;margin-top:2px}
+.loc-banner-text{margin:0;font:500 12px/19px var(--f);color:var(--c-on-secondary-container)}
+.loc-banner-actions{display:flex;flex-wrap:wrap;gap:8px}
+.loc-banner-btn{min-height:40px;padding:0 14px;font:600 11px/16px var(--f);flex:1 1 130px}
+.loc-banner-btn.outlined{background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);--sl:var(--c-on-surface)}
+.loc-banner-btn.loading .ms{animation:spin .9s linear infinite}
 
 /* Prayer Calculation Summary Chip & Settings Dialog */
 .calc-summary-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 12px;margin-bottom:10px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
@@ -878,6 +890,22 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   <div class="shell-main" id="shellMain">
     <!-- TAB 1: أوقات -->
     <section id="tab-times" role="tabpanel" aria-labelledby="tab-btn-times">
+      <div class="loc-unconfirmed-banner" id="locUnconfirmedBanner" role="region" aria-label="تنبيه الموقع الجغرافي" hidden>
+        <div class="loc-banner-head">
+          <svg class="ms s18 loc-banner-ic" aria-hidden="true"><use href="#ic-location_on"/></svg>
+          <p class="loc-banner-text">لم يتم تحديد موقعك بعد — الأوقات المعروضة تقريبية لمدينة العمارة. اختر مدينتك أو فعّل GPS لحساب أوقات صلاتك بدقة.</p>
+        </div>
+        <div class="loc-banner-actions">
+          <button type="button" class="btn sl loc-banner-btn" id="locBannerPickBtn">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-search"/></svg>
+            <span>اختيار المدينة</span>
+          </button>
+          <button type="button" class="btn outlined sl loc-banner-btn" id="locBannerGpsBtn" aria-busy="false">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-my_location"/></svg>
+            <span id="locBannerGpsLabel">تفعيل GPS</span>
+          </button>
+        </div>
+      </div>
       <button type="button" class="qibla-inline-bar sl" id="qiblaInlineBar" aria-label="اتجاه القبلة — اضغط لتحديث الموقع عبر GPS" aria-busy="false">
         <span class="qibla-inline-main">
           <span class="qibla-arrow-chip" aria-hidden="true">
@@ -1403,8 +1431,10 @@ const DEFAULT_LOCATION = {
   lng: 47.1449,
   cityAr: "العمارة",
   countryAr: "العراق",
+  tz: "Asia/Baghdad",
   source: "default"
 };
+const LOCATION_STORAGE_KEY = "mafatih_location";
 const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "manual"]);
 
 function isValidCoords(lat, lng) {
@@ -1420,23 +1450,49 @@ function isValidCoords(lat, lng) {
   );
 }
 
+function parseSavedLocationRecord(parsed, fallbackSource) {
+  if (!parsed || !isValidCoords(parsed.lat, parsed.lng)) return null;
+  const hasLabel = typeof parsed.cityAr === "string" && parsed.cityAr.trim().length > 0;
+  const rawSource = typeof parsed.source === "string" ? parsed.source : fallbackSource;
+  const source = VALID_LOCATION_SOURCES.has(rawSource) ? rawSource : "gps";
+  const tz = typeof parsed.tz === "string" ? parsed.tz.trim() : "";
+  return {
+    lat: parsed.lat,
+    lng: parsed.lng,
+    cityAr: hasLabel ? parsed.cityAr.trim() : "",
+    countryAr: typeof parsed.countryAr === "string" ? parsed.countryAr.trim() : "",
+    tz,
+    source,
+    needsMigration: !hasLabel
+  };
+}
+
 function readSavedLocation() {
   try {
-    const parsed = JSON.parse(localStorage.getItem("mafatih_coords") || "null");
-    if (parsed && isValidCoords(parsed.lat, parsed.lng)) {
-      const hasLabel = typeof parsed.cityAr === "string" && parsed.cityAr.trim().length > 0;
-      const rawSource = typeof parsed.source === "string"
-        ? parsed.source
-        : (localStorage.getItem("mafatih_coords_source") || "gps");
-      const source = VALID_LOCATION_SOURCES.has(rawSource) ? rawSource : "gps";
-      return {
-        lat: parsed.lat,
-        lng: parsed.lng,
-        cityAr: hasLabel ? parsed.cityAr.trim() : "",
-        countryAr: typeof parsed.countryAr === "string" ? parsed.countryAr.trim() : "",
-        source,
-        needsMigration: !hasLabel
-      };
+    const rawNew = localStorage.getItem(LOCATION_STORAGE_KEY);
+    if (rawNew) {
+      const parsedNew = JSON.parse(rawNew);
+      const recNew = parseSavedLocationRecord(parsedNew, "gps");
+      if (recNew) return recNew;
+    }
+    const rawLegacy = localStorage.getItem("mafatih_coords");
+    if (rawLegacy) {
+      const parsedLegacy = JSON.parse(rawLegacy);
+      const legacySource = localStorage.getItem("mafatih_coords_source") || "gps";
+      const recLegacy = parseSavedLocationRecord(parsedLegacy, legacySource);
+      if (recLegacy) {
+        try {
+          localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify({
+            lat: recLegacy.lat,
+            lng: recLegacy.lng,
+            cityAr: recLegacy.cityAr,
+            countryAr: recLegacy.countryAr,
+            tz: recLegacy.tz,
+            source: recLegacy.source
+          }));
+        } catch {}
+        return recLegacy;
+      }
     }
   } catch {}
   return { ...DEFAULT_LOCATION, needsMigration: false };
@@ -1466,6 +1522,7 @@ const state = {
     lng: INITIAL_LOCATION.lng,
     cityAr: INITIAL_LOCATION.cityAr,
     countryAr: INITIAL_LOCATION.countryAr,
+    tz: INITIAL_LOCATION.tz || "",
     source: INITIAL_LOCATION.source
   },
   locationNeedsMigration: Boolean(INITIAL_LOCATION.needsMigration),
@@ -2764,6 +2821,7 @@ function indexCitiesCatalog(rawCities) {
       aliases,
       lat: c.lat,
       lng: c.lng,
+      tz: typeof c.tz === "string" ? c.tz.trim() : "",
       featured: Boolean(c.featured),
       _cityNorm: normArSearch(c.cityAr),
       _aliasesNorm: aliases.map(a => normArSearch(a)),
@@ -2820,66 +2878,69 @@ function persistLocation(loc) {
     lng: Number(loc.lng),
     cityAr: loc.cityAr || "",
     countryAr: loc.countryAr || "",
+    tz: typeof loc.tz === "string" ? loc.tz.trim() : "",
     source: loc.source || "default"
   };
   try {
-    localStorage.setItem("mafatih_coords", JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    localStorage.setItem(LOCATION_STORAGE_KEY, serialized);
+    localStorage.setItem("mafatih_coords", serialized);
     localStorage.setItem("mafatih_coords_source", payload.source);
   } catch {}
 }
 
 /* Embedded 50-City Offline Fallback & Nominatim Geocoding (Forward + Reverse + Bounded Cache) */
 const OFFLINE_FALLBACK_CITIES = [
-  { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, featured: true },
-  { id: "baghdad", cityAr: "بغداد", countryAr: "العراق", aliases: ["Baghdad"], lat: 33.3152, lng: 44.3661, featured: true },
-  { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", aliases: ["Najaf", "Al Najaf", "النجف"], lat: 32.0000, lng: 44.3360, featured: true },
-  { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", aliases: ["Karbala", "Kerbala", "كربلاء"], lat: 32.6160, lng: 44.0249, featured: true },
-  { id: "basra", cityAr: "البصرة", countryAr: "العراق", aliases: ["Basra", "Al Basra"], lat: 30.5085, lng: 47.7804, featured: true },
-  { id: "mosul", cityAr: "الموصل", countryAr: "العراق", aliases: ["Mosul", "نينوى"], lat: 36.3489, lng: 43.1577 },
-  { id: "erbil", cityAr: "أربيل", countryAr: "العراق", aliases: ["Erbil", "Arbil"], lat: 36.1911, lng: 44.0092 },
-  { id: "nasiriyah", cityAr: "الناصرية", countryAr: "العراق", aliases: ["Nasiriyah", "ذي قار"], lat: 31.0439, lng: 46.2573 },
-  { id: "hillah", cityAr: "الحلة", countryAr: "العراق", aliases: ["Hillah", "بابل"], lat: 32.4637, lng: 44.4196 },
-  { id: "kut", cityAr: "الكوت", countryAr: "العراق", aliases: ["Kut", "واسط"], lat: 32.5128, lng: 45.8182 },
-  { id: "makkah", cityAr: "مكة المكرمة", countryAr: "السعودية", aliases: ["Makkah", "Mecca", "مكة"], lat: 21.4225, lng: 39.8262, featured: true },
-  { id: "madinah", cityAr: "المدينة المنورة", countryAr: "السعودية", aliases: ["Madinah", "Medina", "المدينة"], lat: 24.4672, lng: 39.6112, featured: true },
-  { id: "riyadh", cityAr: "الرياض", countryAr: "السعودية", aliases: ["Riyadh"], lat: 24.7136, lng: 46.6753 },
-  { id: "jeddah", cityAr: "جدة", countryAr: "السعودية", aliases: ["Jeddah"], lat: 21.4858, lng: 39.1925 },
-  { id: "qatif", cityAr: "القطيف", countryAr: "السعودية", aliases: ["Qatif", "Al Qatif"], lat: 26.5654, lng: 49.9964 },
-  { id: "mashhad", cityAr: "مشهد", countryAr: "إيران", aliases: ["Mashhad", "مشهد المقدسة"], lat: 36.2972, lng: 59.6067, featured: true },
-  { id: "qom", cityAr: "قم", countryAr: "إيران", aliases: ["Qom", "Qum", "قم المقدسة"], lat: 34.6416, lng: 50.8746, featured: true },
-  { id: "tehran", cityAr: "طهران", countryAr: "إيران", aliases: ["Tehran"], lat: 35.6892, lng: 51.3890 },
-  { id: "isfahan", cityAr: "أصفهان", countryAr: "إيران", aliases: ["Isfahan"], lat: 32.6546, lng: 51.6680 },
-  { id: "kuwait", cityAr: "الكويت", countryAr: "الكويت", aliases: ["Kuwait", "Kuwait City"], lat: 29.3759, lng: 47.9774 },
-  { id: "manama", cityAr: "المنامة", countryAr: "البحرين", aliases: ["Manama", "Bahrain"], lat: 26.2285, lng: 50.5860 },
-  { id: "doha", cityAr: "الدوحة", countryAr: "قطر", aliases: ["Doha", "Qatar"], lat: 25.2854, lng: 51.5310 },
-  { id: "dubai", cityAr: "دبي", countryAr: "الإمارات", aliases: ["Dubai"], lat: 25.2048, lng: 55.2708 },
-  { id: "abudhabi", cityAr: "أبو ظبي", countryAr: "الإمارات", aliases: ["Abu Dhabi", "أبوظبي"], lat: 24.4539, lng: 54.3773 },
-  { id: "muscat", cityAr: "مسقط", countryAr: "عُمان", aliases: ["Muscat", "Oman"], lat: 23.5880, lng: 58.3829 },
-  { id: "sanaa", cityAr: "صنعاء", countryAr: "اليمن", aliases: ["Sanaa", "Sana'a"], lat: 15.3694, lng: 44.1910 },
-  { id: "damascus", cityAr: "دمشق", countryAr: "سوريا", aliases: ["Damascus", "الشام"], lat: 33.5138, lng: 36.2765 },
-  { id: "beirut", cityAr: "بيروت", countryAr: "لبنان", aliases: ["Beirut", "Lebanon"], lat: 33.8938, lng: 35.5018, featured: true },
-  { id: "amman", cityAr: "عمّان", countryAr: "الأردن", aliases: ["Amman", "عمان"], lat: 31.9454, lng: 35.9284 },
-  { id: "jerusalem", cityAr: "القدس", countryAr: "فلسطين", aliases: ["Jerusalem", "Al Quds", "القدس الشريف"], lat: 31.7683, lng: 35.2137 },
-  { id: "cairo", cityAr: "القاهرة", countryAr: "مصر", aliases: ["Cairo", "Egypt"], lat: 30.0444, lng: 31.2357, featured: true },
-  { id: "alexandria", cityAr: "الإسكندرية", countryAr: "مصر", aliases: ["Alexandria"], lat: 31.2001, lng: 29.9187 },
-  { id: "tripoli_ly", cityAr: "طرابلس", countryAr: "ليبيا", aliases: ["Tripoli"], lat: 32.8872, lng: 13.1913 },
-  { id: "tunis", cityAr: "تونس", countryAr: "تونس", aliases: ["Tunis", "Tunisia"], lat: 36.8065, lng: 10.1815 },
-  { id: "algiers", cityAr: "الجزائر", countryAr: "الجزائر", aliases: ["Algiers", "Algeria"], lat: 36.7538, lng: 3.0588 },
-  { id: "casablanca", cityAr: "الدار البيضاء", countryAr: "المغرب", aliases: ["Casablanca"], lat: 33.5731, lng: -7.5898 },
-  { id: "khartoum", cityAr: "الخرطوم", countryAr: "السودان", aliases: ["Khartoum", "Sudan"], lat: 15.5007, lng: 32.5599 },
-  { id: "istanbul", cityAr: "إسطنبول", countryAr: "تركيا", aliases: ["Istanbul", "اسطنبول"], lat: 41.0082, lng: 28.9784 },
-  { id: "karachi", cityAr: "كراتشي", countryAr: "باكستان", aliases: ["Karachi"], lat: 24.8607, lng: 67.0011 },
-  { id: "lahore", cityAr: "لاهور", countryAr: "باكستان", aliases: ["Lahore"], lat: 31.5204, lng: 74.3587 },
-  { id: "mumbai", cityAr: "مومباي", countryAr: "الهند", aliases: ["Mumbai", "Bombay"], lat: 19.0760, lng: 72.8777 },
-  { id: "jakarta", cityAr: "جاكرتا", countryAr: "إندونيسيا", aliases: ["Jakarta"], lat: -6.2088, lng: 106.8456 },
-  { id: "kualalumpur", cityAr: "كوالالمبور", countryAr: "ماليزيا", aliases: ["Kuala Lumpur"], lat: 3.1390, lng: 101.6869 },
-  { id: "london", cityAr: "لندن", countryAr: "المملكة المتحدة", aliases: ["London", "UK"], lat: 51.5074, lng: -0.1278, featured: true },
-  { id: "paris", cityAr: "باريس", countryAr: "فرنسا", aliases: ["Paris", "France"], lat: 48.8566, lng: 2.3522 },
-  { id: "berlin", cityAr: "برلين", countryAr: "ألمانيا", aliases: ["Berlin", "Germany"], lat: 52.5200, lng: 13.4050 },
-  { id: "stockholm", cityAr: "ستوكهولم", countryAr: "السويد", aliases: ["Stockholm", "Sweden"], lat: 59.3293, lng: 18.0686 },
-  { id: "dearborn", cityAr: "ديربورن", countryAr: "الولايات المتحدة", aliases: ["Dearborn", "Michigan"], lat: 42.3223, lng: -83.1763 },
-  { id: "newyork", cityAr: "نيويورك", countryAr: "الولايات المتحدة", aliases: ["New York", "NYC"], lat: 40.7128, lng: -74.0060 },
-  { id: "sydney", cityAr: "سيدني", countryAr: "أستراليا", aliases: ["Sydney", "Australia"], lat: -33.8688, lng: 151.2093 }
+  { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad", featured: true },
+  { id: "baghdad", cityAr: "بغداد", countryAr: "العراق", aliases: ["Baghdad"], lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad", featured: true },
+  { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", aliases: ["Najaf", "Al Najaf", "النجف"], lat: 32.0000, lng: 44.3360, tz: "Asia/Baghdad", featured: true },
+  { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", aliases: ["Karbala", "Kerbala", "كربلاء"], lat: 32.6160, lng: 44.0249, tz: "Asia/Baghdad", featured: true },
+  { id: "basra", cityAr: "البصرة", countryAr: "العراق", aliases: ["Basra", "Al Basra"], lat: 30.5085, lng: 47.7804, tz: "Asia/Baghdad", featured: true },
+  { id: "mosul", cityAr: "الموصل", countryAr: "العراق", aliases: ["Mosul", "نينوى"], lat: 36.3489, lng: 43.1577, tz: "Asia/Baghdad" },
+  { id: "erbil", cityAr: "أربيل", countryAr: "العراق", aliases: ["Erbil", "Arbil"], lat: 36.1911, lng: 44.0092, tz: "Asia/Baghdad" },
+  { id: "nasiriyah", cityAr: "الناصرية", countryAr: "العراق", aliases: ["Nasiriyah", "ذي قار"], lat: 31.0439, lng: 46.2573, tz: "Asia/Baghdad" },
+  { id: "hillah", cityAr: "الحلة", countryAr: "العراق", aliases: ["Hillah", "بابل"], lat: 32.4637, lng: 44.4196, tz: "Asia/Baghdad" },
+  { id: "kut", cityAr: "الكوت", countryAr: "العراق", aliases: ["Kut", "واسط"], lat: 32.5128, lng: 45.8182, tz: "Asia/Baghdad" },
+  { id: "makkah", cityAr: "مكة المكرمة", countryAr: "السعودية", aliases: ["Makkah", "Mecca", "مكة"], lat: 21.4225, lng: 39.8262, tz: "Asia/Riyadh", featured: true },
+  { id: "madinah", cityAr: "المدينة المنورة", countryAr: "السعودية", aliases: ["Madinah", "Medina", "المدينة"], lat: 24.4672, lng: 39.6112, tz: "Asia/Riyadh", featured: true },
+  { id: "riyadh", cityAr: "الرياض", countryAr: "السعودية", aliases: ["Riyadh"], lat: 24.7136, lng: 46.6753, tz: "Asia/Riyadh" },
+  { id: "jeddah", cityAr: "جدة", countryAr: "السعودية", aliases: ["Jeddah"], lat: 21.4858, lng: 39.1925, tz: "Asia/Riyadh" },
+  { id: "qatif", cityAr: "القطيف", countryAr: "السعودية", aliases: ["Qatif", "Al Qatif"], lat: 26.5654, lng: 49.9964, tz: "Asia/Riyadh" },
+  { id: "mashhad", cityAr: "مشهد", countryAr: "إيران", aliases: ["Mashhad", "مشهد المقدسة"], lat: 36.2972, lng: 59.6067, tz: "Asia/Tehran", featured: true },
+  { id: "qom", cityAr: "قم", countryAr: "إيران", aliases: ["Qom", "Qum", "قم المقدسة"], lat: 34.6416, lng: 50.8746, tz: "Asia/Tehran", featured: true },
+  { id: "tehran", cityAr: "طهران", countryAr: "إيران", aliases: ["Tehran"], lat: 35.6892, lng: 51.3890, tz: "Asia/Tehran" },
+  { id: "isfahan", cityAr: "أصفهان", countryAr: "إيران", aliases: ["Isfahan"], lat: 32.6546, lng: 51.6680, tz: "Asia/Tehran" },
+  { id: "kuwait", cityAr: "الكويت", countryAr: "الكويت", aliases: ["Kuwait", "Kuwait City"], lat: 29.3759, lng: 47.9774, tz: "Asia/Kuwait" },
+  { id: "manama", cityAr: "المنامة", countryAr: "البحرين", aliases: ["Manama", "Bahrain"], lat: 26.2285, lng: 50.5860, tz: "Asia/Bahrain" },
+  { id: "doha", cityAr: "الدوحة", countryAr: "قطر", aliases: ["Doha", "Qatar"], lat: 25.2854, lng: 51.5310, tz: "Asia/Qatar" },
+  { id: "dubai", cityAr: "دبي", countryAr: "الإمارات", aliases: ["Dubai"], lat: 25.2048, lng: 55.2708, tz: "Asia/Dubai" },
+  { id: "abudhabi", cityAr: "أبو ظبي", countryAr: "الإمارات", aliases: ["Abu Dhabi", "أبوظبي"], lat: 24.4539, lng: 54.3773, tz: "Asia/Dubai" },
+  { id: "muscat", cityAr: "مسقط", countryAr: "عُمان", aliases: ["Muscat", "Oman"], lat: 23.5880, lng: 58.3829, tz: "Asia/Muscat" },
+  { id: "sanaa", cityAr: "صنعاء", countryAr: "اليمن", aliases: ["Sanaa", "Sana'a"], lat: 15.3694, lng: 44.1910, tz: "Asia/Aden" },
+  { id: "damascus", cityAr: "دمشق", countryAr: "سوريا", aliases: ["Damascus", "الشام"], lat: 33.5138, lng: 36.2765, tz: "Asia/Damascus" },
+  { id: "beirut", cityAr: "بيروت", countryAr: "لبنان", aliases: ["Beirut", "Lebanon"], lat: 33.8938, lng: 35.5018, tz: "Asia/Beirut", featured: true },
+  { id: "amman", cityAr: "عمّان", countryAr: "الأردن", aliases: ["Amman", "عمان"], lat: 31.9454, lng: 35.9284, tz: "Asia/Amman" },
+  { id: "jerusalem", cityAr: "القدس", countryAr: "فلسطين", aliases: ["Jerusalem", "Al Quds", "القدس الشريف"], lat: 31.7683, lng: 35.2137, tz: "Asia/Jerusalem" },
+  { id: "cairo", cityAr: "القاهرة", countryAr: "مصر", aliases: ["Cairo", "Egypt"], lat: 30.0444, lng: 31.2357, tz: "Africa/Cairo", featured: true },
+  { id: "alexandria", cityAr: "الإسكندرية", countryAr: "مصر", aliases: ["Alexandria"], lat: 31.2001, lng: 29.9187, tz: "Africa/Cairo" },
+  { id: "tripoli_ly", cityAr: "طرابلس", countryAr: "ليبيا", aliases: ["Tripoli"], lat: 32.8872, lng: 13.1913, tz: "Africa/Tripoli" },
+  { id: "tunis", cityAr: "تونس", countryAr: "تونس", aliases: ["Tunis", "Tunisia"], lat: 36.8065, lng: 10.1815, tz: "Africa/Tunis" },
+  { id: "algiers", cityAr: "الجزائر", countryAr: "الجزائر", aliases: ["Algiers", "Algeria"], lat: 36.7538, lng: 3.0588, tz: "Africa/Algiers" },
+  { id: "casablanca", cityAr: "الدار البيضاء", countryAr: "المغرب", aliases: ["Casablanca"], lat: 33.5731, lng: -7.5898, tz: "Africa/Casablanca" },
+  { id: "khartoum", cityAr: "الخرطوم", countryAr: "السودان", aliases: ["Khartoum", "Sudan"], lat: 15.5007, lng: 32.5599, tz: "Africa/Khartoum" },
+  { id: "istanbul", cityAr: "إسطنبول", countryAr: "تركيا", aliases: ["Istanbul", "اسطنبول"], lat: 41.0082, lng: 28.9784, tz: "Europe/Istanbul" },
+  { id: "karachi", cityAr: "كراتشي", countryAr: "باكستان", aliases: ["Karachi"], lat: 24.8607, lng: 67.0011, tz: "Asia/Karachi" },
+  { id: "lahore", cityAr: "لاهور", countryAr: "باكستان", aliases: ["Lahore"], lat: 31.5204, lng: 74.3587, tz: "Asia/Karachi" },
+  { id: "mumbai", cityAr: "مومباي", countryAr: "الهند", aliases: ["Mumbai", "Bombay"], lat: 19.0760, lng: 72.8777, tz: "Asia/Kolkata" },
+  { id: "jakarta", cityAr: "جاكرتا", countryAr: "إندونيسيا", aliases: ["Jakarta"], lat: -6.2088, lng: 106.8456, tz: "Asia/Jakarta" },
+  { id: "kualalumpur", cityAr: "كوالالمبور", countryAr: "ماليزيا", aliases: ["Kuala Lumpur"], lat: 3.1390, lng: 101.6869, tz: "Asia/Kuala_Lumpur" },
+  { id: "london", cityAr: "لندن", countryAr: "المملكة المتحدة", aliases: ["London", "UK"], lat: 51.5074, lng: -0.1278, tz: "Europe/London", featured: true },
+  { id: "paris", cityAr: "باريس", countryAr: "فرنسا", aliases: ["Paris", "France"], lat: 48.8566, lng: 2.3522, tz: "Europe/Paris" },
+  { id: "berlin", cityAr: "برلين", countryAr: "ألمانيا", aliases: ["Berlin", "Germany"], lat: 52.5200, lng: 13.4050, tz: "Europe/Berlin" },
+  { id: "stockholm", cityAr: "ستوكهولم", countryAr: "السويد", aliases: ["Stockholm", "Sweden"], lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm" },
+  { id: "dearborn", cityAr: "ديربورن", countryAr: "الولايات المتحدة", aliases: ["Dearborn", "Michigan"], lat: 42.3223, lng: -83.1763, tz: "America/Detroit" },
+  { id: "newyork", cityAr: "نيويورك", countryAr: "الولايات المتحدة", aliases: ["New York", "NYC"], lat: 40.7128, lng: -74.0060, tz: "America/New_York" },
+  { id: "sydney", cityAr: "سيدني", countryAr: "أستراليا", aliases: ["Sydney", "Australia"], lat: -33.8688, lng: 151.2093, tz: "Australia/Sydney" }
 ];
 
 const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
@@ -3123,6 +3184,22 @@ function cancelPendingNominatimSearch() {
   }
 }
 
+function syncUnconfirmedLocationBanner(loc = state.location) {
+  const banner = $("#locUnconfirmedBanner");
+  if (!banner) return;
+  banner.hidden = !loc || loc.source !== "default";
+  const bannerGpsBtn = $("#locBannerGpsBtn");
+  const bannerGpsLabel = $("#locBannerGpsLabel");
+  if (bannerGpsBtn) {
+    bannerGpsBtn.disabled = state.gpsLoading;
+    bannerGpsBtn.classList.toggle("loading", state.gpsLoading);
+    bannerGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
+  }
+  if (bannerGpsLabel) {
+    bannerGpsLabel.textContent = state.gpsLoading ? "جارٍ التحديد..." : "تفعيل GPS";
+  }
+}
+
 function syncLocationUI() {
   const gpsBtn = $("#gpsBtn");
   const loc = state.location;
@@ -3145,6 +3222,8 @@ function syncLocationUI() {
     refs.locPill.setAttribute("aria-label", aria);
     refs.locPill.title = aria;
   }
+
+  syncUnconfirmedLocationBanner(loc);
 
   if (state.locationDialogOpen && !$("#modalRoot").hidden) {
     const dlgGpsBtn = $("#locGpsBtn");
@@ -3184,6 +3263,9 @@ function migrateLegacyLocationIfNeeded() {
   if (nearest && nearest.city) {
     state.location.cityAr = nearest.city.cityAr;
     state.location.countryAr = nearest.city.countryAr || "";
+    if (!state.location.tz && nearest.city.tz) {
+      state.location.tz = nearest.city.tz;
+    }
   } else {
     state.location.cityAr = "موقع محفوظ";
     state.location.countryAr = "";
@@ -3235,6 +3317,7 @@ function applyLocationUpdate(nextLoc, options = {}) {
     lng: Number(nextLoc.lng),
     cityAr: typeof nextLoc.cityAr === "string" ? nextLoc.cityAr.trim() : "",
     countryAr: typeof nextLoc.countryAr === "string" ? nextLoc.countryAr.trim() : "",
+    tz: typeof nextLoc.tz === "string" ? nextLoc.tz.trim() : "",
     source
   };
   state.locationNeedsMigration = Boolean(options.needsMigration);
@@ -3355,6 +3438,7 @@ function selectCatalogCity(city) {
       lng: city.lng,
       cityAr: city.cityAr,
       countryAr: city.countryAr || "",
+      tz: city.tz || "",
       source: "catalog"
     },
     { announce: true }
@@ -3551,6 +3635,24 @@ function triggerRemoteLocationSearch(rawQuery) {
   }, NOMINATIM_DEBOUNCE_MS);
 }
 
+function formatLocationCalcMethodText() {
+  const settings = typeof normalizeCalcSettings === "function"
+    ? normalizeCalcSettings(state.calcSettings)
+    : { method: "Jafari", customAngles: { fajr: 16, maghrib: 4.5, isha: 14 } };
+  const meta = typeof getCalcMethodMeta === "function" ? getCalcMethodMeta(settings.method) : null;
+  if (settings.method === "Jafari") {
+    return "الجعفري (طهران — Tehran): الفجر 16° · المغرب 4.5° · العشاء 14°";
+  }
+  if (settings.method === "Other") {
+    const a = settings.customAngles || { fajr: 16, maghrib: 4.5, isha: 14 };
+    return `مخصص: الفجر ${a.fajr}° · المغرب ${a.maghrib}° · العشاء ${a.isha}°`;
+  }
+  if (meta) {
+    return `${meta.labelAr} (${meta.anglesHint})`;
+  }
+  return "الجعفري (طهران — Tehran): الفجر 16° · المغرب 4.5° · العشاء 14°";
+}
+
 function openLocationModal(triggerEl) {
   cancelModalRequest();
   cancelPendingNominatimSearch();
@@ -3575,6 +3677,11 @@ function openLocationModal(triggerEl) {
         </div>
       </div>
       ${ic("location_on", "s20")}
+    </div>
+
+    <div class="loc-calc-info" id="locCalcMethodInfo">
+      ${ic("tune", "s18")}
+      <span><strong>طريقة الحساب النشطة:</strong> ${escapeHtml(formatLocationCalcMethodText())}</span>
     </div>
 
     <button type="button" class="btn tonal sl loc-gps-btn" id="locGpsBtn" aria-busy="${String(state.gpsLoading)}">
@@ -3731,12 +3838,38 @@ function openLocationModal(triggerEl) {
 }
 
 $("#gpsBtn").onclick = () => openLocationModal($("#gpsBtn"));
+const locBannerPickBtnEl = $("#locBannerPickBtn");
+if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationModal(locBannerPickBtnEl);
+const locBannerGpsBtnEl = $("#locBannerGpsBtn");
+if (locBannerGpsBtnEl) locBannerGpsBtnEl.onclick = () => requestGPS(true);
 
 /* Prayer Time Formatting, Memoization & Builders */
 const TIME_FMT = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
-function fmtTime(d) {
+const TIME_FMT_CACHE = new Map();
+function getTimeFormatter(timeZone) {
+  const tz = typeof timeZone === "string" ? timeZone.trim() : "";
+  if (!tz) return TIME_FMT;
+  if (TIME_FMT_CACHE.has(tz)) return TIME_FMT_CACHE.get(tz);
+  try {
+    const fmt = new Intl.DateTimeFormat("ar-IQ", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: tz
+    });
+    TIME_FMT_CACHE.set(tz, fmt);
+    return fmt;
+  } catch {
+    TIME_FMT_CACHE.set(tz, TIME_FMT);
+    return TIME_FMT;
+  }
+}
+function fmtTime(d, tzOverride) {
   if (!d || isNaN(d.getTime())) return "--:--";
-  return TIME_FMT.format(d);
+  const tz = tzOverride !== undefined
+    ? tzOverride
+    : (typeof state !== "undefined" && state.location && state.location.tz ? state.location.tz : "");
+  return getTimeFormatter(tz).format(d);
 }
 function fmtCountdown(ms) {
   const pos = ms > 0 ? ms : ms + 86400000;
@@ -9538,9 +9671,6 @@ function init() {
   state.renderedTabs.times = true;
   ensureCitiesLoaded();
   loadCatalogInBackground();
-  if (state.location.source === "default") {
-    requestGPS(false);
-  }
   setInterval(tickWorshipClock, 1000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) tickWorshipClock();
