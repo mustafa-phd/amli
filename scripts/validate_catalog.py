@@ -45,6 +45,8 @@ def validate_catalog(
     publishable_count = 0
     fadila_populated_count = 0
     wave1_daily_weekly_pending = 0
+    requires_wudu_true = 0
+    requires_wudu_false = 0
 
     for it in items:
         item_id = it.get("id")
@@ -57,6 +59,19 @@ def validate_catalog(
 
         if item_id in REMOVED_STUB_IDS:
             add_error("removed_stub_present", item_id, f"Removed empty chapter divider stub id={item_id} must not exist")
+
+        # requires_wudu validation
+        requires_wudu = it.get("requires_wudu")
+        if not isinstance(requires_wudu, bool):
+            add_error(
+                "invalid_requires_wudu",
+                item_id,
+                f"Field 'requires_wudu' must be a boolean, got {requires_wudu!r}",
+            )
+        elif requires_wudu:
+            requires_wudu_true += 1
+        else:
+            requires_wudu_false += 1
 
         # entry_kind validation
         entry_kind = it.get("entry_kind")
@@ -156,7 +171,7 @@ def validate_catalog(
             add_error("index_sync", None, f"Index length {len(index_items)} != full length {len(items)}")
         else:
             for full_it, idx_it in zip(items, index_items):
-                for field in ("id", "entry_kind", "content_status"):
+                for field in ("id", "entry_kind", "content_status", "requires_wudu"):
                     if full_it.get(field) != idx_it.get(field):
                         add_error(
                             "index_sync",
@@ -195,6 +210,8 @@ def validate_catalog(
         "publishable_practices": publishable_count,
         "fadila_populated": fadila_populated_count,
         "wave1_daily_weekly_pending": wave1_daily_weekly_pending,
+        "requires_wudu_true": requires_wudu_true,
+        "requires_wudu_false": requires_wudu_false,
     }
     return errors, summary
 

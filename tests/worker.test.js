@@ -17,6 +17,7 @@ const BASE_SLIM_FIELDS = new Set([
   "verification_status",
   "entry_kind",
   "content_status",
+  "requires_wudu",
 ]);
 const SLIM_FIELDS = new Set([
   ...BASE_SLIM_FIELDS,
@@ -57,7 +58,7 @@ test("GET /api/mafatih/index returns 696 slim items with calendar_rules, entry_k
 
   const bodyText = await res.text();
   const rawBytes = Buffer.byteLength(bodyText, "utf8");
-  assert.equal(rawBytes, 514783);
+  assert.equal(rawBytes, 530025);
 
   const gzipBytes = zlib.gzipSync(Buffer.from(bodyText, "utf8"), { level: 9 }).length;
   assert.ok(gzipBytes <= 28000, `Expected gzip size <= 28 KB, got ${gzipBytes}`);
@@ -132,8 +133,8 @@ test("GET /api/mafatih/items/:id returns exact modal-only fields for all 696 ret
   }
 
   rawSizes.sort((a, b) => a - b);
-  assert.equal(rawSizes[Math.floor(rawSizes.length / 2)], 1170);
-  assert.equal(rawSizes[rawSizes.length - 1], 22629);
+  assert.equal(rawSizes[Math.floor(rawSizes.length / 2)], 915);
+  assert.equal(rawSizes[rawSizes.length - 1], 22268);
 
   // Conditional request on an item endpoint
   const first = await callWorker("/api/mafatih/items/42");

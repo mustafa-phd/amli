@@ -31,6 +31,7 @@ INDEX_FIELDS = (
     "verification_status",
     "entry_kind",
     "content_status",
+    "requires_wudu",
 )
 DETAIL_FIELDS = (
     "arabic_text",
