@@ -90,15 +90,16 @@ input{font:inherit;color:inherit;margin:0}
 /* Top App Bar */
 .app-bar{position:sticky;top:0;z-index:40;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:min(100%,960px);margin:0 auto}
 .app-bar.scrolled{background:var(--c-sc)}
-.hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:20px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));min-height:40px;padding:0 4px;white-space:nowrap;min-width:0}
+.hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:20px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));min-height:40px;padding:0 2px;white-space:nowrap;min-width:0}
 .hijri-bar:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
-.hijri-seg{display:inline-flex;align-items:center;padding:0 4px;height:100%}
-.hijri-div{width:1px;height:18px;background:var(--c-outline-variant);flex:none}
-.hijri-bar input{background:transparent;border:0;font:600 12px/18px var(--f);color:var(--c-on-surface);text-align:center;min-height:var(--target-min-size);min-width:var(--target-min-size);-moz-appearance:textfield}
-.hijri-bar input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:calc(var(--focus-ring-offset) * -1);border-radius:10px;box-shadow:none}
-.hijri-bar input::-webkit-outer-spin-button,.hijri-bar input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.hijri-bar input.day-in{width:28px}
-.hijri-bar input.year-in{width:48px}
+.hijri-trigger{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 10px 0 6px;border-radius:18px;font:600 12px/18px var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface)}
+.hijri-trigger:focus-visible{outline:none;box-shadow:none}
+.hijri-offset-badge{display:inline-flex;align-items:center;justify-content:center;min-height:18px;padding:0 6px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 10px/14px var(--f);direction:ltr;white-space:nowrap}
+.menu-item-tag{font:600 11px/16px var(--f);color:var(--c-on-surface-variant);direction:ltr;white-space:nowrap}
+.menu-item.active .menu-item-tag{color:var(--c-on-secondary-container)}
+.menu-sep{height:1px;background:var(--c-outline-variant);margin:4px 0}
+.menu-item-reset{color:var(--c-primary);font-weight:600;--sl:var(--c-primary)}
+#hijriOffsetMenu{min-width:192px;max-height:min(340px,75vh)}
 
 /* M3 Menu & Status Popovers */
 .menu-wrap{position:relative;display:inline-flex;align-items:center}
@@ -216,6 +217,9 @@ input{font:inherit;color:inherit;margin:0}
 .cal-cell.selected:not(.today){border:2px solid var(--c-secondary);background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .cal-cell .h-num{font:700 12px/16px var(--f)}
 .cal-cell .g-num{font:400 9px/12px var(--f);opacity:.78;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-cell .occ-dot{position:absolute;top:5px;inset-inline-end:5px;width:6px;height:6px;border-radius:50%;background:var(--c-primary);pointer-events:none}
+.cal-cell.today .occ-dot{background:var(--c-on-primary-container)}
+.cal-cell.selected:not(.today) .occ-dot{background:var(--c-on-secondary-container)}
 .cal-prog{display:inline-flex;align-items:center;justify-content:center;gap:2px;height:14px;min-width:16px;padding:0 4px;margin-top:1px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 9px/12px var(--f)}
 .cal-dot{width:4px;height:4px;border-radius:50%;background:currentColor;flex:none}
 
@@ -330,9 +334,7 @@ input{font:inherit;color:inherit;margin:0}
 /* Narrow Mobile RTL Clipping Prevention (<=400px) */
 @media (max-width:400px){
   .app-bar{padding:6px 4px;gap:4px}
-  .hijri-seg{padding:0 2px}
-  .hijri-bar input.day-in{width:24px}
-  .hijri-bar input.year-in{width:42px}
+  .hijri-trigger{padding:0 8px 0 4px;gap:4px;font-size:11px}
   .menu-trigger{padding:0 4px}
   .bar-actions{gap:0}
   .icon-btn{width:40px;height:40px}
@@ -366,7 +368,8 @@ input{font:inherit;color:inherit;margin:0}
 @media (forced-colors:active){
   :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
   :focus-visible,.hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within,.hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
-  .hijri-bar input:focus-visible,.sbar input:focus-visible,.menu-item:focus-visible,.acc-toggle:focus-visible{outline:var(--focus-ring-width) solid Highlight;outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
+  .sbar input:focus-visible,.menu-item:focus-visible,.acc-toggle:focus-visible{outline:var(--focus-ring-width) solid Highlight;outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
+  .cal-cell .occ-dot{background:CanvasText;forced-color-adjust:none}
 }
 </style>
 </head>
@@ -414,22 +417,13 @@ input{font:inherit;color:inherit;margin:0}
 </svg>
 
 <header class="app-bar" id="appBar">
-  <div class="hijri-bar" title="التاريخ الهجري">
-    <div class="hijri-seg">
-      <input type="number" min="1" max="30" id="hDayIn" class="day-in" aria-label="اليوم الهجري">
-    </div>
-    <span class="hijri-div"></span>
-    <div class="hijri-seg menu-wrap" id="monthMenuWrap">
-      <button type="button" class="menu-trigger sl" id="hMonthBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="hMonthMenu">
-        <span id="hMonthLabel">رجب</span>
-        <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-      </button>
-      <div class="menu" id="hMonthMenu" role="menu" hidden></div>
-    </div>
-    <span class="hijri-div"></span>
-    <div class="hijri-seg">
-      <input type="number" min="1400" max="1500" id="hYearIn" class="year-in" aria-label="السنة الهجرية">
-    </div>
+  <div class="hijri-bar menu-wrap" id="hijriMenuWrap" title="التاريخ الهجري">
+    <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="hijriOffsetMenu" aria-label="التاريخ الهجري وتعديل الإزاحة">
+      <span id="hijriDateLabel">1 رجب 1448</span>
+      <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
+      <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+    </button>
+    <div class="menu" id="hijriOffsetMenu" role="menu" aria-label="تعديل التاريخ الهجري" hidden></div>
   </div>
 
   <div class="bar-actions">
@@ -643,6 +637,10 @@ const WUDU_STEPS = [
 const PROGRESS_KEY = "mafatih_progress_v1";
 const LEGACY_COMPLETIONS_KEY = "mafatih_completions_v1";
 const PROGRESS_MAX_DAYS = 60;
+const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
+const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
+const HIJRI_OFFSET_MIN = -2;
+const HIJRI_OFFSET_MAX = 2;
 
 function readSavedCoords() {
   try {
@@ -671,6 +669,7 @@ const state = {
   coords: SAVED_COORDS || { lat: 31.8356, lng: 47.1449 },
   coordsSource: SAVED_COORDS ? (localStorage.getItem("mafatih_coords_source") || "gps") : "default",
   gpsLoading: false,
+  hijriOffset: 0,
   hijri: null,
   viewHijri: null,
   selectedDay: null,
@@ -800,7 +799,7 @@ if ("serviceWorker" in navigator) {
 
 /* Header Popovers */
 const HEADER_POPOVERS = [
-  { wrap: "#monthMenuWrap", trigger: "#hMonthBtn", panel: "#hMonthMenu" },
+  { wrap: "#hijriMenuWrap", trigger: "#hijriOffsetBtn", panel: "#hijriOffsetMenu" },
   { wrap: "#gpsMenuWrap", trigger: "#gpsBtn", panel: "#gpsPopover" },
   { wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }
 ];
@@ -1091,64 +1090,143 @@ function getCompletionAriaLabel(name, done) {
   return done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
 }
 
-/* Hijri Month Menu */
-function buildMonthMenu() {
-  const menu = $("#hMonthMenu");
+/* Hijri Offset Control & Relative Date Calculation */
+const HIJRI_OFFSET_OPTIONS = [
+  { value: -2, label: "تأخير يومين", tag: "-2" },
+  { value: -1, label: "تأخير يوم", tag: "-1" },
+  { value: 0, label: "تلقائي", tag: "0" },
+  { value: 1, label: "تقديم يوم", tag: "+1" },
+  { value: 2, label: "تقديم يومين", tag: "+2" }
+];
+
+function formatHijriOffsetTag(offset) {
+  return offset > 0 ? `+${offset}` : String(offset);
+}
+
+function normalizeHijriOffset(val) {
+  if (typeof val === "number") {
+    return Number.isInteger(val) && val >= HIJRI_OFFSET_MIN && val <= HIJRI_OFFSET_MAX ? val : 0;
+  }
+  const str = String(val ?? "").trim();
+  if (!/^[+-]?\d+$/.test(str)) return 0;
+  const parsed = Number.parseInt(str, 10);
+  if (!Number.isInteger(parsed) || parsed < HIJRI_OFFSET_MIN || parsed > HIJRI_OFFSET_MAX) return 0;
+  return parsed;
+}
+
+function readHijriOffset() {
+  try {
+    const raw = localStorage.getItem(HIJRI_OFFSET_KEY);
+    if (raw === null) return 0;
+    const normalized = normalizeHijriOffset(raw);
+    if (String(normalized) !== raw.trim() && !(normalized > 0 && raw.trim() === `+${normalized}`)) {
+      localStorage.setItem(HIJRI_OFFSET_KEY, String(normalized));
+    }
+    return normalized;
+  } catch {
+    return 0;
+  }
+}
+
+function computeAutoHijriDate(now = new Date()) {
+  const { pt } = getBaseTimes(now);
+  const afterMaghrib = now >= pt.maghrib ? 1 : 0;
+  const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
+  const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - anchor) / 86400000) + afterMaghrib;
+  return addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
+}
+
+function loadHijriDate(now = new Date()) {
+  try { localStorage.removeItem(LEGACY_HIJRI_OVERRIDE_KEY); } catch {}
+  state.hijriOffset = readHijriOffset();
+  state.hijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+  state.viewHijri = { ...state.hijri };
+  state.selectedDay = { ...state.hijri };
+  syncHijriDisplay();
+}
+
+function syncHijriDisplay() {
+  const label = $("#hijriDateLabel");
+  const badge = $("#hijriOffsetBadge");
+  const btn = $("#hijriOffsetBtn");
+  const dateText = `${state.hijri.day} ${HIJRI_MONTHS[state.hijri.month - 1]} ${state.hijri.year}`;
+  if (label) label.textContent = dateText;
+  if (badge) {
+    if (state.hijriOffset !== 0) {
+      badge.textContent = formatHijriOffsetTag(state.hijriOffset);
+      badge.hidden = false;
+    } else {
+      badge.textContent = "";
+      badge.hidden = true;
+    }
+  }
+  if (btn) {
+    const offsetSuffix = state.hijriOffset !== 0
+      ? ` — إزاحة ${formatHijriOffsetTag(state.hijriOffset)} يوم`
+      : " — حساب تلقائي";
+    btn.setAttribute("aria-label", `التاريخ الهجري: ${dateText}${offsetSuffix}`);
+  }
+}
+
+function buildHijriOffsetMenu() {
+  const menu = $("#hijriOffsetMenu");
   menu.innerHTML = "";
-  HIJRI_MONTHS.forEach((name, idx) => {
-    const mNum = idx + 1;
+  HIJRI_OFFSET_OPTIONS.forEach(opt => {
+    const isActive = state.hijriOffset === opt.value;
     const item = document.createElement("button");
     item.type = "button";
-    item.className = "menu-item sl" + (state.hijri.month === mNum ? " active" : "");
-    item.setAttribute("role", "menuitem");
-    item.innerHTML = `<span class="lbl">${name}</span>${state.hijri.month === mNum ? ic("check", "s16") : ""}`;
+    item.className = "menu-item sl" + (isActive ? " active" : "");
+    item.setAttribute("role", "menuitemradio");
+    item.setAttribute("aria-checked", String(isActive));
+    item.dataset.hijriOffset = String(opt.value);
+    item.innerHTML = `<span class="lbl">${opt.label}</span><span style="display:inline-flex;align-items:center;gap:6px"><span class="menu-item-tag">${opt.tag}</span>${isActive ? ic("check", "s16") : ""}</span>`;
     item.onclick = () => {
-      state.hijri.month = mNum;
       menu.hidden = true;
-      $("#hMonthBtn").setAttribute("aria-expanded", "false");
-      saveManualHijri();
+      $("#hijriOffsetBtn").setAttribute("aria-expanded", "false");
+      setHijriOffset(opt.value);
     };
     menu.appendChild(item);
   });
+
+  if (state.hijriOffset !== 0) {
+    const sep = document.createElement("div");
+    sep.className = "menu-sep";
+    sep.setAttribute("role", "separator");
+    menu.appendChild(sep);
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.id = "hijriResetBtn";
+    resetBtn.className = "menu-item menu-item-reset sl";
+    resetBtn.setAttribute("role", "menuitem");
+    resetBtn.innerHTML = `<span class="lbl">إعادة الضبط للتلقائي</span>${ic("refresh", "s16")}`;
+    resetBtn.onclick = () => {
+      menu.hidden = true;
+      $("#hijriOffsetBtn").setAttribute("aria-expanded", "false");
+      setHijriOffset(0);
+    };
+    menu.appendChild(resetBtn);
+  }
 }
-$("#hMonthBtn").onclick = e => {
+
+$("#hijriOffsetBtn").onclick = e => {
   e.stopPropagation();
-  toggleHeaderPopover("hMonthMenu", "hMonthBtn", buildMonthMenu);
+  toggleHeaderPopover("hijriOffsetMenu", "hijriOffsetBtn", buildHijriOffsetMenu);
 };
 
-function loadHijriDate() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem("mafatih_hijri_override") || "null"); } catch {}
-  if (saved && saved.year && saved.month && saved.day) {
-    state.hijri = saved;
-  } else {
-    const now = new Date();
-    const { pt } = getBaseTimes(now);
-    const afterMaghrib = now >= pt.maghrib ? 1 : 0;
-    const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
-    const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - anchor) / 86400000) + afterMaghrib;
-    state.hijri = addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
-  }
+function setHijriOffset(offset) {
+  const nextOffset = normalizeHijriOffset(offset);
+  state.hijriOffset = nextOffset;
+  try {
+    localStorage.setItem(HIJRI_OFFSET_KEY, String(nextOffset));
+    localStorage.removeItem(LEGACY_HIJRI_OVERRIDE_KEY);
+  } catch {}
+  state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
-  syncHijriInputs();
-}
-
-function syncHijriInputs() {
-  $("#hDayIn").value = state.hijri.day;
-  $("#hMonthLabel").textContent = HIJRI_MONTHS[state.hijri.month - 1];
-  $("#hYearIn").value = state.hijri.year;
-}
-
-function saveManualHijri() {
-  state.hijri.day = Math.max(1, Math.min(30, parseInt($("#hDayIn").value, 10) || 1));
-  state.hijri.year = Math.max(1400, Math.min(1500, parseInt($("#hYearIn").value, 10) || 1448));
-  state.viewHijri = { ...state.hijri };
-  state.selectedDay = { ...state.hijri };
-  try { localStorage.setItem("mafatih_hijri_override", JSON.stringify(state.hijri)); } catch {}
   dayMatchCache.clear();
   debouncedRenderDayOccasions.cancel();
-  syncHijriInputs();
+  syncHijriDisplay();
   loadProgressStore();
   renderWorshipTimes();
   if (state.activeTab === "calendar") {
@@ -1166,10 +1244,12 @@ function saveManualHijri() {
   } else {
     state.dirtyTabs.other = true;
   }
-  toast("تم حفظ التاريخ الهجري");
+  const msg = nextOffset === 0
+    ? "تمت إعادة التاريخ الهجري إلى الحساب التلقائي"
+    : `تم تعديل التاريخ الهجري (${formatHijriOffsetTag(nextOffset)})`;
+  toast(msg);
+  announceStatus(msg);
 }
-$("#hDayIn").onchange = saveManualHijri;
-$("#hYearIn").onchange = saveManualHijri;
 
 /* GPS Popover & Geolocation */
 function syncGpsUI() {
@@ -2227,6 +2307,82 @@ function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
   return out;
 }
 
+function matchesDateSpecificCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
+  switch (rule.type) {
+    case "hijri_date":
+    case "hijri_last_day":
+      return matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay);
+    case "hijri_month_weekday":
+      return rule.occurrence != null && matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay);
+    case "solar_date":
+      return rule.day != null && matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay);
+    case "hijri_monthly":
+      return d === 1 && Array.isArray(rule.days) && rule.days.includes(1);
+    default:
+      return false;
+  }
+}
+
+function matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
+  if (!spec || typeof spec !== "object") return false;
+  if (spec.all_month === true) return false;
+  if (typeof spec.solar_month === "number") {
+    return typeof spec.solar_day === "number" && gMonth === spec.solar_month && gDay === spec.solar_day;
+  }
+  if (Array.isArray(spec.weekdays) && typeof spec.weekday_occurrence !== "number") {
+    return false;
+  }
+  return matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay);
+}
+
+function matchesDateSpecificExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
+  if (!ew || typeof ew !== "object") return false;
+  if (ew.recurrence === "weekly") return false;
+  if (ew.recurrence === "monthly") {
+    if (d !== 1) return false;
+    if (Array.isArray(ew.dates) && ew.dates.length > 0) {
+      return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay));
+    }
+    return matchesDateSpecificExecutionDateSpec(ew, m, d, mLen, dow, gMonth, gDay);
+  }
+  if (ew.recurrence === "annual") {
+    if (Array.isArray(ew.dates) && ew.dates.length > 0) {
+      return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay));
+    }
+    return matchesDateSpecificExecutionDateSpec(ew, m, d, mLen, dow, gMonth, gDay);
+  }
+  return false;
+}
+
+function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+  const schedule = scheduleMap !== undefined
+    ? scheduleMap
+    : (typeof state !== "undefined" && state ? state.calendarSchedule : null);
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.temporal === "أسبوعي / أيام الأسبوع") continue;
+    const schedRules = schedule && Object.prototype.hasOwnProperty.call(schedule, String(it.id))
+      ? schedule[String(it.id)]
+      : null;
+    if (Array.isArray(schedRules) && schedRules.length > 0) {
+      for (let j = 0; j < schedRules.length; j++) {
+        if (matchesDateSpecificCalendarRule(schedRules[j], m, d, mLen, dow, gMonth, gDay)) return true;
+      }
+      continue;
+    }
+    if (it.execution_window) {
+      if (matchesDateSpecificExecutionWindow(it.execution_window, m, d, mLen, dow, gMonth, gDay)) return true;
+      continue;
+    }
+    const rules = it.calendar_rules;
+    if (!Array.isArray(rules) || rules.length === 0) continue;
+    for (let j = 0; j < rules.length; j++) {
+      if (matchesDateSpecificCalendarRule(rules[j], m, d, mLen, dow, gMonth, gDay)) return true;
+    }
+  }
+  return false;
+}
+
 function getDayMatches(y, m, d) {
   const curDayOfYear = (yy, mm, dd) => yy * 354 + (mm - 1) * 29.5 + dd;
   const approxOffset = Math.round(curDayOfYear(y, m, d) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
@@ -2278,6 +2434,7 @@ function renderCalendar() {
   }
 
   const len = monthLen(year, month);
+  const publishable = state.dataLoaded ? state.data.filter(isPublishablePractice) : [];
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
     const gLabel = CAL_GREG_FMT.format(gDate);
@@ -2285,15 +2442,21 @@ function renderCalendar() {
     const isSel = state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day;
     const dateKey = getHijriDateKey({ year, month, day: d });
     const completedCount = getDateCompletedCount(dateKey);
+    const hasOccasion = publishable.length > 0 && hasDateSpecificOccasion(
+      publishable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule
+    );
 
     const cell = document.createElement("button");
     cell.type = "button";
-    cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "") + (completedCount > 0 ? " has-progress" : "");
+    cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "") + (hasOccasion ? " has-occasion" : "") + (completedCount > 0 ? " has-progress" : "");
     cell.dataset.dateKey = dateKey;
-    if (completedCount > 0) {
-      cell.setAttribute("aria-label", `${d} ${HIJRI_MONTHS[month - 1]} ${year} — ${completedCount} عمل مكتمل`);
+    if (hasOccasion || completedCount > 0) {
+      const labelParts = [`${d} ${HIJRI_MONTHS[month - 1]} ${year}`];
+      if (hasOccasion) labelParts.push("مناسبة خاصة");
+      if (completedCount > 0) labelParts.push(`${completedCount} عمل مكتمل`);
+      cell.setAttribute("aria-label", labelParts.join(" — "));
     }
-    cell.innerHTML = `<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>${completedCount > 0 ? `<span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
+    cell.innerHTML = `${hasOccasion ? `<span class="occ-dot" aria-hidden="true"></span>` : ""}<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>${completedCount > 0 ? `<span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
     cell.onclick = () => {
       debouncedRenderDayOccasions.cancel();
       state.selectedDay = { year, month, day: d };
