@@ -47,7 +47,7 @@ html[data-theme="dark"]{color-scheme:dark;
 --e2:0 1px 2px 0 rgb(0 0 0/.26),0 2px 6px 2px rgb(0 0 0/.14);
 --e3:0 1px 3px 0 rgb(0 0 0/.28),0 4px 8px 3px rgb(0 0 0/.15);
 --m-emph:cubic-bezier(.2,0,0,1);--m-emph-dec:cubic-bezier(.05,.7,.1,1);
---focus-ring-width:2px;--focus-ring-offset:2px;--target-min-size:24px;--reader-font-size:17px;
+--focus-ring-width:2px;--focus-ring-offset:2px;--target-min-size:24px;--reader-font-size:17px;--reader-line-height:2.15;
 }
 html[data-contrast="high"]{
 --hc-border-w:1.5px;--hc-border-c:var(--c-on-surface-variant);--hc-thumb:var(--c-on-surface-variant);
@@ -147,14 +147,19 @@ input{font:inherit;color:inherit;margin:0}
 .mini-clock .mc-cd{font:700 12px/16px var(--f);direction:ltr;flex:none}
 
 /* Tabs */
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
 .tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:44px;padding:0 6px;border-radius:22px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
 .tab-btn.active{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
 .tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 @media (max-width:480px){
-  .tabs{gap:4px}
-  .tab-btn{flex-direction:column;gap:2px;min-height:52px;padding:5px 2px;border-radius:14px;font:600 10.5px/14px var(--f)}
+  .tabs{gap:3px}
+  .tab-btn{flex-direction:column;gap:2px;min-height:52px;padding:5px 2px;border-radius:14px;font:600 10px/14px var(--f)}
   .tab-btn .ms{font-size:18px}
+}
+@media (max-width:400px){
+  .tabs{gap:2px}
+  .tab-btn{padding:4px 1px;font:600 9.5px/13px var(--f)}
+  .tab-btn .ms{font-size:17px}
 }
 
 /* M3 Cards & Explicit Status Pills */
@@ -324,10 +329,79 @@ input{font:inherit;color:inherit;margin:0}
 .acc-item.open .acc-panel{display:block;padding-top:8px}
 .acc-panel ol{margin:4px 0 0;padding-right:18px;list-style:decimal;display:flex;flex-direction:column;gap:5px}
 
-.arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);padding:16px;font:500 var(--reader-font-size,17px)/2.15 var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
+.arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);padding:16px;font:500 var(--reader-font-size,17px)/var(--reader-line-height,2.15) var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
 .after-ziyarah-box{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
 .after-ziyarah-title{display:inline-flex;align-items:center;gap:5px;font:700 12px/18px var(--f);color:var(--c-primary)}
-.after-ziyarah-text{font:500 var(--reader-font-size,17px)/2 var(--f);color:var(--c-on-surface);white-space:pre-line;overflow-wrap:break-word}
+.after-ziyarah-text{font:500 var(--reader-font-size,17px)/var(--reader-line-height,2.15) var(--f);color:var(--c-on-surface);white-space:pre-line;overflow-wrap:break-word}
+
+/* Full-Screen Reader Overlay (#readerView) */
+.reader-view{position:fixed;inset:0;z-index:75;display:flex;flex-direction:column;background:var(--c-surface);color:var(--c-on-surface);--reader-bg:var(--c-surface);--reader-header-bg:var(--c-sc);--reader-card-bg:var(--c-sc-lowest);--reader-subtle-bg:var(--c-sc-low);--reader-border:var(--c-outline-variant);--reader-text:var(--c-on-surface);--reader-muted:var(--c-on-surface-variant)}
+.reader-view[data-reader-surface="sepia"]{background:#F6EFE0;color:#2C2217;--reader-bg:#F6EFE0;--reader-header-bg:#EFE5D0;--reader-card-bg:#FBF6EA;--reader-subtle-bg:#EDE2CC;--reader-border:#D2C3A7;--reader-text:#2C2217;--reader-muted:#5C4D3B;--c-surface:#F6EFE0;--c-on-surface:#2C2217;--c-on-surface-variant:#5C4D3B;--c-on-surface-subtle:#6E5D49;--c-sc-lowest:#FBF6EA;--c-sc-low:#EDE2CC;--c-sc:#EFE5D0;--c-sc-high:#E5D8BD;--c-outline-variant:#D2C3A7}
+html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#211B14;color:#EFE4D2;--reader-bg:#211B14;--reader-header-bg:#2A2219;--reader-card-bg:#272017;--reader-subtle-bg:#2E261C;--reader-border:#4B3F30;--reader-text:#EFE4D2;--reader-muted:#C5B69F;--c-surface:#211B14;--c-on-surface:#EFE4D2;--c-on-surface-variant:#C5B69F;--c-on-surface-subtle:#AA9B85;--c-sc-lowest:#272017;--c-sc-low:#2E261C;--c-sc:#2A2219;--c-sc-high:#362D21;--c-outline-variant:#4B3F30}
+.reader-header{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:56px;padding:6px 8px;background:var(--reader-header-bg);border-bottom:1px solid var(--reader-border);flex:none}
+.reader-head-main{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.reader-title{font:700 14px/20px var(--f);color:var(--reader-text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reader-toolbar{display:flex;align-items:center;gap:2px;flex:none}
+.reader-toolbar .icon-btn{width:40px;height:40px;min-width:40px;min-height:40px;color:var(--reader-muted)}
+.reader-toolbar .icon-btn[aria-pressed="true"],.reader-toolbar .icon-btn[aria-expanded="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
+.reader-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--reader-bg)}
+.reader-canvas{max-width:740px;margin:0 auto;padding:12px 14px 48px;display:flex;flex-direction:column;gap:12px}
+.reader-canvas .arabic-box{background:var(--reader-card-bg);border-color:var(--reader-border);color:var(--reader-text);padding:18px 16px}
+.reader-canvas .dlg-desc{background:var(--reader-subtle-bg);color:var(--reader-muted);padding:8px 12px;font:400 12px/19px var(--f)}
+.reader-resume-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:14px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 40%,transparent);font:600 12px/18px var(--f)}
+.reader-resume-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 4px;border-radius:10px;color:inherit;font:inherit;flex:1;text-align:right;--sl:var(--c-on-primary-container)}
+.reader-resume-dismiss{width:32px;height:32px;min-width:32px;min-height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:inherit;flex:none;--sl:var(--c-on-primary-container)}
+
+/* Typography Popover */
+.reader-typo-popover{position:fixed;top:60px;left:10px;z-index:6;width:min(300px,calc(100vw - 20px));padding:14px;border-radius:16px;background:var(--c-sc);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);box-shadow:var(--e3);display:flex;flex-direction:column;gap:12px;text-align:right}
+.typo-row{display:flex;flex-direction:column;gap:6px}
+.typo-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.typo-val{font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
+.typo-size-controls{display:flex;align-items:center;gap:8px}
+.typo-size-controls input[type="range"]{flex:1;accent-color:var(--c-primary);min-height:36px}
+.typo-step-btn{width:36px;height:36px;min-width:36px;min-height:36px;border-radius:10px;background:var(--c-sc-high);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);display:inline-flex;align-items:center;justify-content:center;font:700 14px/1 var(--f);--sl:var(--c-on-surface)}
+.typo-step-btn:disabled{opacity:.4;cursor:not-allowed}
+.typo-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.typo-seg-btn{min-height:38px;padding:0 6px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
+.typo-seg-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
+.typo-sepia-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);cursor:pointer;font:600 12px/18px var(--f);color:var(--c-on-surface)}
+
+/* Reader On-Demand Bottom Sheets */
+.reader-sheet-root{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.reader-sheet-scrim{position:absolute;inset:0;background:var(--scrim)}
+.reader-sheet{position:relative;z-index:1;width:100%;max-width:560px;max-height:82vh;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
+.reader-sheet-handle{width:38px;height:4px;border-radius:999px;background:var(--c-outline-variant);margin:8px auto 2px;flex:none}
+.reader-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 10px;border-bottom:1px solid var(--c-outline-variant);background:var(--c-sc);flex:none}
+.reader-sheet-title{font:700 14px/20px var(--f);color:var(--c-on-surface);display:inline-flex;align-items:center;gap:6px}
+.reader-sheet-body{padding:12px 14px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.col-pick-list{display:flex;flex-direction:column;gap:6px}
+.col-pick-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;padding:8px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);text-align:right;width:100%;--sl:var(--c-on-surface)}
+.col-pick-row[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
+.col-pick-main{display:flex;align-items:center;gap:8px;min-width:0;font:600 12px/18px var(--f)}
+.col-pick-count{font:600 11px/16px var(--f);color:var(--c-on-surface-variant);white-space:nowrap}
+.col-pick-row[aria-pressed="true"] .col-pick-count{color:var(--c-on-primary-container)}
+.col-new-form{display:flex;align-items:center;gap:6px;padding-top:6px;border-top:1px solid var(--c-outline-variant)}
+.col-new-input{flex:1;min-width:0;min-height:42px;padding:6px 12px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-control-border);font:500 12px/18px var(--f)}
+
+/* My Library Tab (#tab-library) */
+.lib-stack{display:flex;flex-direction:column;gap:12px}
+.lib-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.lib-section-title{display:inline-flex;align-items:center;gap:6px;font:700 13px/20px var(--f);color:var(--c-primary)}
+.lib-col-bar{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0;margin-bottom:10px}
+.lib-col-bar::-webkit-scrollbar{display:none}
+.lib-col-manage{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);margin-bottom:10px}
+.lib-col-manage-info{display:flex;align-items:center;gap:6px;min-width:0;font:700 12px/18px var(--f);color:var(--c-on-surface)}
+.lib-col-manage-actions{display:flex;align-items:center;gap:6px;flex:none}
+.lib-inline-form{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--c-sc);border:1px solid var(--c-outline-variant);margin-bottom:10px}
+.lib-inline-form input{flex:1 1 160px;min-height:40px;padding:6px 10px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-control-border);font:500 12px/18px var(--f)}
+.lib-btn-sm{min-height:36px;padding:0 12px;font-size:11px}
+.lib-progress-pill{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 7px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 10px/14px var(--f);white-space:nowrap}
+@media (max-width:400px){
+  .reader-header{padding:4px 4px;gap:4px}
+  .reader-toolbar .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
+  .reader-canvas{padding:10px 10px 44px}
+  .reader-canvas .arabic-box{padding:14px 12px}
+}
 .prep-disclosure{border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
 .prep-disclosure summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:700 12px/18px var(--f);color:var(--c-on-surface);user-select:none}
 .prep-disclosure summary::-webkit-details-marker{display:none}
@@ -715,6 +789,13 @@ input{font:inherit;color:inherit;margin:0}
   <symbol id="ic-bookmark" viewBox="0 -960 960 960"><path d="M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Zm80-122 200-86 200 86v-518H280v518Zm0-518h400-400Z"/></symbol>
   <symbol id="ic-bookmark-fill" viewBox="0 -960 960 960"><path d="M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Z"/></symbol>
   <symbol id="ic-share" viewBox="0 -960 960 960"><path d="M680-80q-50 0-85-35t-35-85q0-6 3-28L282-392q-16 15-37 23.5t-45 8.5q-50 0-85-35t-35-85q0-50 35-85t85-35q24 0 45 8.5t37 23.5l281-164q-2-7-2.5-13.5T560-760q0-50 35-85t85-35q50 0 85 35t35 85q0 50-35 85t-85 35q-24 0-45-8.5T598-672L317-508q2 7 2.5 13.5t.5 14.5q0 8-.5 14.5T317-452l281 164q16-15 37-23.5t45-8.5q50 0 85 35t35 85q0 50-35 85t-85 35Zm0-80q17 0 28.5-11.5T720-200q0-17-11.5-28.5T680-240q-17 0-28.5 11.5T640-200q0 17 11.5 28.5T680-160ZM200-440q17 0 28.5-11.5T240-480q0-17-11.5-28.5T200-520q-17 0-28.5 11.5T160-480q0 17 11.5 28.5T200-440Zm480-280q17 0 28.5-11.5T720-760q0-17-11.5-28.5T680-800q-17 0-28.5 11.5T640-760q0 17 11.5 28.5T680-720Zm0 520ZM200-480Zm480-280Z"/></symbol>
+  <symbol id="ic-arrow_forward" viewBox="0 -960 960 960"><path d="M647-440H160v-80h487L423-744l57-56 320 320-320 320-57-56 224-224Z"/></symbol>
+  <symbol id="ic-text_fields" viewBox="0 -960 960 960"><path d="M280-160v-520H80v-120h520v120H400v520H280Zm360 0v-320H520v-120h360v120H760v320H640Z"/></symbol>
+  <symbol id="ic-collections_bookmark" viewBox="0 -960 960 960"><path d="M320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480h-80v280l-100-60-100 60v-280H320v480ZM160-80q-33 0-56.5-23.5T80-160v-560h80v560h560v80H160Zm360-720h200-200Zm-200 0h480-480Z"/></symbol>
+  <symbol id="ic-collections_bookmark-fill" viewBox="0 -960 960 960"><path d="M320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm200-560v280l100-60 100 60v-280H520ZM160-80q-33 0-56.5-23.5T80-160v-560h80v560h560v80H160Z"/></symbol>
+  <symbol id="ic-add" viewBox="0 -960 960 960"><path d="M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z"/></symbol>
+  <symbol id="ic-edit" viewBox="0 -960 960 960"><path d="M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z"/></symbol>
+  <symbol id="ic-delete" viewBox="0 -960 960 960"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></symbol>
 </svg>
 
 <header class="app-bar" id="appBar">
@@ -772,6 +853,7 @@ input{font:inherit;color:inherit;margin:0}
       <button type="button" class="tab-btn sl active" id="tab-btn-times" data-tab="times" role="tab" aria-selected="true" aria-controls="tab-times" tabindex="0"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg><span class="tab-label">أوقات</span></button>
       <button type="button" class="tab-btn sl" id="tab-btn-calendar" data-tab="calendar" role="tab" aria-selected="false" aria-controls="tab-calendar" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-calendar_month"/><use class="ic-fill" href="#ic-calendar_month-fill"/></svg><span class="tab-label">تقويم</span></button>
       <button type="button" class="tab-btn sl" id="tab-btn-other" data-tab="other" role="tab" aria-selected="false" aria-controls="tab-other" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-menu_book"/><use class="ic-fill" href="#ic-menu_book-fill"/></svg><span class="tab-label">أعمال أخرى</span></button>
+      <button type="button" class="tab-btn sl" id="tab-btn-library" data-tab="library" role="tab" aria-selected="false" aria-controls="tab-library" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-collections_bookmark"/><use class="ic-fill" href="#ic-collections_bookmark-fill"/></svg><span class="tab-label">مكتبتي</span></button>
       <button type="button" class="tab-btn sl" id="tab-btn-tracker" data-tab="tracker" role="tab" aria-selected="false" aria-controls="tab-tracker" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-tasbih"/><use class="ic-fill" href="#ic-tasbih"/></svg><span class="tab-label">متابعة وتسبيح</span></button>
     </nav>
 
@@ -885,7 +967,56 @@ input{font:inherit;color:inherit;margin:0}
       </div>
     </section>
 
-    <!-- TAB 4: متابعة وتسبيح -->
+    <!-- TAB 4: مكتبتي -->
+    <section id="tab-library" role="tabpanel" aria-labelledby="tab-btn-library" hidden>
+      <div class="lib-stack">
+        <section class="card" aria-label="المجموعات المحفوظة">
+          <div class="lib-section-head">
+            <h2 class="lib-section-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>مجموعاتي</h2>
+            <button type="button" class="btn tonal sl lib-btn-sm" id="libNewColToggleBtn">
+              <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+              <span>مجموعة جديدة</span>
+            </button>
+          </div>
+          <form class="lib-inline-form" id="libNewColForm" hidden>
+            <input type="text" id="libNewColInput" placeholder="اسم المجموعة الجديدة (مثل: أدعية الصباح)" maxlength="40" aria-label="اسم المجموعة الجديدة">
+            <button type="submit" class="btn sl lib-btn-sm" id="libNewColSubmitBtn">إنشاء</button>
+            <button type="button" class="btn outlined sl lib-btn-sm" id="libNewColCancelBtn">إلغاء</button>
+          </form>
+          <div class="lib-col-bar" id="libraryCollectionChips" role="group" aria-label="اختر مجموعة"></div>
+          <div class="lib-col-manage" id="libraryCollectionManageBar" hidden>
+            <div class="lib-col-manage-info">
+              <span id="libraryActiveColName"></span>
+              <span class="mfb-count" id="libraryActiveColCount">0</span>
+            </div>
+            <div class="lib-col-manage-actions">
+              <button type="button" class="btn tonal sl lib-btn-sm" id="libRenameColBtn" aria-label="إعادة تسمية المجموعة"><svg class="ms s16" aria-hidden="true"><use href="#ic-edit"/></svg><span>تسمية</span></button>
+              <button type="button" class="btn outlined sl lib-btn-sm" id="libDeleteColBtn" aria-label="حذف المجموعة"><svg class="ms s16" aria-hidden="true"><use href="#ic-delete"/></svg><span>حذف</span></button>
+            </div>
+          </div>
+          <form class="lib-inline-form" id="libRenameColForm" hidden>
+            <input type="text" id="libRenameColInput" placeholder="الاسم الجديد للمجموعة" maxlength="40" aria-label="الاسم الجديد للمجموعة">
+            <button type="submit" class="btn sl lib-btn-sm" id="libRenameColSaveBtn">حفظ</button>
+            <button type="button" class="btn outlined sl lib-btn-sm" id="libRenameColCancelBtn">إلغاء</button>
+          </form>
+          <div class="lib-inline-form" id="libDeleteColConfirm" hidden>
+            <span style="flex:1;font:500 12px/18px var(--f)" id="libDeleteColConfirmMsg">هل تريد حذف هذه المجموعة؟</span>
+            <button type="button" class="btn sl lib-btn-sm" id="libDeleteColConfirmBtn">تأكيد الحذف</button>
+            <button type="button" class="btn outlined sl lib-btn-sm" id="libDeleteColCancelBtn">إلغاء</button>
+          </div>
+          <div class="two-col-grid" id="libraryCollectionGrid"></div>
+        </section>
+
+        <section class="card" id="libraryRecentSection" aria-label="آخر ما تمت قراءته">
+          <div class="lib-section-head">
+            <h2 class="lib-section-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>قُرئ مؤخراً</h2>
+          </div>
+          <div class="two-col-grid" id="libraryRecentGrid"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 5: متابعة وتسبيح -->
     <section id="tab-tracker" role="tabpanel" aria-labelledby="tab-btn-tracker" hidden>
       <div class="tracker-stack">
         <!-- Daily Prayer & Nawafil Checklist -->
@@ -990,6 +1121,108 @@ input{font:inherit;color:inherit;margin:0}
     </section>
   </div>
 </main>
+
+<!-- FULL-SCREEN READER OVERLAY (#readerView) -->
+<div class="reader-view" id="readerView" role="dialog" aria-modal="true" aria-labelledby="readerTitle" tabindex="-1" hidden>
+  <header class="reader-header" id="readerHeader">
+    <div class="reader-head-main">
+      <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
+      </button>
+      <h2 class="reader-title" id="readerTitle"></h2>
+    </div>
+    <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
+      <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والوضوء" title="التحضير والوضوء">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
+    <div class="typo-row">
+      <div class="typo-row-head">
+        <span>حجم الخط</span>
+        <span class="typo-val" id="readerFontSizeVal">17px</span>
+      </div>
+      <div class="typo-size-controls">
+        <button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
+        <input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
+        <button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <div class="typo-row-head">
+        <span>تباعد الأسطر</span>
+        <span class="typo-val" id="readerLineHeightVal">2.15</span>
+      </div>
+      <div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
+        <button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
+        <button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
+        <button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
+      </div>
+    </div>
+    <label class="typo-sepia-row">
+      <span>خلفية دافئة للقراءة (سيبيا)</span>
+      <span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
+    </label>
+  </div>
+
+  <div class="reader-scroll" id="readerScroll">
+    <div class="reader-canvas">
+      <div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
+        <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
+          <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
+        </button>
+        <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
+        </button>
+      </div>
+      <div id="readerBody" style="display:flex;flex-direction:column;gap:12px"></div>
+    </div>
+  </div>
+
+  <!-- On-Demand Preparation & Wudu Bottom Sheet -->
+  <div class="reader-sheet-root" id="readerGuideSheet" hidden>
+    <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
+    <div class="reader-sheet" id="readerGuideDialog" role="dialog" aria-modal="true" aria-labelledby="readerGuideTitle" tabindex="-1">
+      <div class="reader-sheet-handle" aria-hidden="true"></div>
+      <div class="reader-sheet-head">
+        <h3 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-water_drop"/></svg>إرشادات التحضير والوضوء</h3>
+        <button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="reader-sheet-body" id="readerGuideBody"></div>
+    </div>
+  </div>
+
+  <!-- On-Demand Save-to-Collection Bottom Sheet -->
+  <div class="reader-sheet-root" id="readerCollectionSheet" hidden>
+    <div class="reader-sheet-scrim" id="readerCollectionScrim"></div>
+    <div class="reader-sheet" id="readerCollectionDialog" role="dialog" aria-modal="true" aria-labelledby="readerCollectionTitle" tabindex="-1">
+      <div class="reader-sheet-handle" aria-hidden="true"></div>
+      <div class="reader-sheet-head">
+        <h3 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>حفظ في مجموعة</h3>
+        <button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="reader-sheet-body">
+        <div class="col-pick-list" id="readerCollectionList"></div>
+        <form class="col-new-form" id="readerNewColForm">
+          <input type="text" class="col-new-input" id="readerNewColInput" placeholder="إنشاء مجموعة جديدة..." maxlength="40" aria-label="اسم المجموعة الجديدة">
+          <button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- DETAIL & CHECKLIST DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
@@ -1136,11 +1369,22 @@ const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
 const HIJRI_OFFSET_MIN = -2;
 const HIJRI_OFFSET_MAX = 2;
 const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";
+const READER_PREFS_KEY = "mafatih_reader_prefs";
 const BOOKMARKS_KEY = "mafatih_bookmarks";
+const COLLECTIONS_KEY = "mafatih_collections";
+const READING_PROGRESS_KEY = "mafatih_reading_progress";
+const RECENT_READS_KEY = "mafatih_recent_reads";
+const DEFAULT_COLLECTION_ID = "favorites";
 const READER_FONT_MIN = 14;
-const READER_FONT_MAX = 28;
+const READER_FONT_MAX = 30;
 const READER_FONT_DEFAULT = 17;
 const READER_FONT_STEP = 2;
+const READER_LINE_HEIGHTS = [1.8, 2.15, 2.5];
+const READER_LINE_HEIGHT_DEFAULT = 2.15;
+const READING_PROGRESS_MIN_CHARS = 1000;
+const READING_PROGRESS_MAX_ITEMS = 50;
+const READING_PROGRESS_DEBOUNCE_MS = 450;
+const RECENT_READS_MAX_ITEMS = 24;
 const FAVORITES_TAG = "المفضلة";
 
 const DEFAULT_LOCATION = {
@@ -1204,8 +1448,8 @@ const state = {
   dataLoaded: false,
   dataError: null,
   dataPromise: null,
-  renderedTabs: { times: false, calendar: false, other: false, tracker: false },
-  dirtyTabs: { calendar: true, other: true, tracker: true },
+  renderedTabs: { times: false, calendar: false, other: false, library: false, tracker: false },
+  dirtyTabs: { calendar: true, other: true, library: true, tracker: true },
   location: {
     lat: INITIAL_LOCATION.lat,
     lng: INITIAL_LOCATION.lng,
@@ -1234,7 +1478,15 @@ const state = {
   otherSearch: "",
   otherTag: "الكل",
   readerFontSize: READER_FONT_DEFAULT,
+  readerLineHeight: READER_LINE_HEIGHT_DEFAULT,
+  readerSepia: false,
   bookmarks: [],
+  collections: [],
+  activeLibraryCollectionId: DEFAULT_COLLECTION_ID,
+  readingProgress: {},
+  recentReads: [],
+  activeReader: null,
+  readerHistoryPushed: false,
   activeTab: "times",
   progress: {},
   dailyLog: {},
@@ -5831,31 +6083,32 @@ function buildModalProgressBarHtml(progress, totalSteps) {
     <div class="dlg-prog-bar">
       <div class="dlg-prog-meta">
         <span>تقدم الخطوات:</span>
-        <strong id="dlgProgText">${checkedCount}/${totalSteps}</strong>
+        <strong id="dlgProgText" class="dlg-prog-text">${checkedCount}/${totalSteps}</strong>
       </div>
       <button type="button" class="btn dlg-complete-btn sl" id="dlgCompleteAllBtn" aria-pressed="${progress.done}">
         ${ic(progress.done ? "check_circle-fill" : "check_circle", "s16")}
-        <span id="dlgCompleteAllLabel">${progress.done ? "تم الإتمام" : "إتمام الكل"}</span>
+        <span id="dlgCompleteAllLabel" class="dlg-complete-label">${progress.done ? "تم الإتمام" : "إتمام الكل"}</span>
       </button>
     </div>
   `;
 }
 
-function syncModalProgressUI(progress, totalSteps) {
+function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
+  if (!container) return;
   const checkedCount = progress.done ? totalSteps : progress.steps.length;
   const doneSet = new Set(progress.steps || []);
-  const progText = $("#dlgProgText");
+  const progText = $(".dlg-prog-text", container) || $("#dlgProgText");
   if (progText) progText.textContent = `${checkedCount}/${totalSteps}`;
 
-  const completeBtn = $("#dlgCompleteAllBtn");
+  const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
   if (completeBtn) {
     completeBtn.setAttribute("aria-pressed", String(progress.done));
     setSvgIcon($(".ms", completeBtn), progress.done ? "check_circle-fill" : "check_circle");
-    const lbl = $("#dlgCompleteAllLabel");
+    const lbl = $(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel");
     if (lbl) lbl.textContent = progress.done ? "تم الإتمام" : "إتمام الكل";
   }
 
-  $$("#dlgBody .acc-item[data-step-index]").forEach(item => {
+  $$(".acc-item[data-step-index]", container).forEach(item => {
     const idx = parseInt(item.dataset.stepIndex, 10);
     const checked = progress.done || doneSet.has(idx);
     item.classList.toggle("step-done", checked);
@@ -5876,6 +6129,8 @@ function syncProgressViews(dateKey) {
     else state.dirtyTabs.tracker = true;
     if (state.renderedTabs.other) renderOtherDeeds();
     else state.dirtyTabs.other = true;
+    if (state.renderedTabs.library) renderLibraryTab();
+    else state.dirtyTabs.library = true;
   }
   if (state.renderedTabs.calendar) {
     renderCalendar();
@@ -5887,11 +6142,10 @@ function syncProgressViews(dateKey) {
   }
 }
 
-function bindModalChecklistHandlers() {
-  const ctx = state.activeModal;
-  if (!ctx) return;
+function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activeModal) {
+  if (!ctx || !container) return;
 
-  $$("#dlgBody .acc-toggle").forEach(btn => {
+  $$(".acc-toggle", container).forEach(btn => {
     btn.onclick = () => {
       const item = btn.closest(".acc-item");
       const isOpen = item.classList.toggle("open");
@@ -5899,26 +6153,26 @@ function bindModalChecklistHandlers() {
     };
   });
 
-  $$("#dlgBody .acc-check").forEach(btn => {
+  $$(".acc-check", container).forEach(btn => {
     btn.onclick = () => {
       const stepIndex = parseInt(btn.dataset.stepIndex, 10);
       const nextChecked = btn.getAttribute("aria-checked") !== "true";
       const res = ctx.isDailyStation
         ? setDailyStationStepChecked(ctx.localDateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps)
         : setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
-      syncModalProgressUI(res, ctx.totalSteps);
+      syncModalProgressUI(res, ctx.totalSteps, container);
       syncProgressViews(ctx.dateKey);
       if (res.justCompleted) toast(`تم إتمام «${ctx.title}»`);
     };
   });
 
-  const completeBtn = $("#dlgCompleteAllBtn");
+  const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
   if (completeBtn) {
     completeBtn.onclick = () => {
       const res = ctx.isDailyStation
         ? toggleDailyStationCompleteAll(ctx.localDateKey, ctx.itemId, ctx.totalSteps)
         : toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
-      syncModalProgressUI(res, ctx.totalSteps);
+      syncModalProgressUI(res, ctx.totalSteps, container);
       syncProgressViews(ctx.dateKey);
       const msg = res.done ? `تم إتمام «${ctx.title}»` : `تم إلغاء إتمام «${ctx.title}»`;
       toast(msg);
@@ -5926,13 +6180,13 @@ function bindModalChecklistHandlers() {
     };
   }
 
-  $$("#dlgBody .tasbih-launch-btn").forEach(btn => {
+  $$(".tasbih-launch-btn", container).forEach(btn => {
     btn.onclick = () => {
       openTasbihInTracker(btn.dataset.tasbihPreset);
     };
   });
 
-  bindModalQiblaLauncher();
+  bindModalQiblaLauncher(container);
 }
 
 /* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */
@@ -6407,10 +6661,10 @@ function renderQiblaLaunchButtonHtml() {
   `;
 }
 
-function bindModalQiblaLauncher() {
-  const btn = $("#dlgQiblaBtn");
+function bindModalQiblaLauncher(container = $("#dlgBody")) {
+  const btn = (container && $(".qibla-launch-btn", container)) || $("#dlgQiblaBtn");
   if (btn) {
-    btn.onclick = () => openQiblaDialog({ triggerEl: modalTriggerEl });
+    btn.onclick = () => openQiblaDialog({ triggerEl: btn });
   }
 }
 
@@ -6557,7 +6811,7 @@ function closeTasbihModal() {
   root.hidden = true;
   const detailRoot = $("#modalRoot");
   if (detailRoot) detailRoot.inert = false;
-  if ($("#modalRoot").hidden && $("#catModalRoot").hidden) {
+  if (!isAnyOverlayOpen()) {
     setBackgroundInert(false);
   }
   const target = tasbihTriggerEl;
@@ -6605,12 +6859,27 @@ function getDialogFocusables(dlg) {
   return $$(FOCUSABLE_SEL, dlg).filter(el => el.getClientRects().length > 0 && !el.closest("[hidden]"));
 }
 
+function isAnyOverlayOpen() {
+  const rv = $("#readerView");
+  const mr = $("#modalRoot");
+  const cr = $("#catModalRoot");
+  const tr = $("#tasbihModalRoot");
+  return Boolean(
+    (rv && !rv.hidden) ||
+    (mr && !mr.hidden) ||
+    (cr && !cr.hidden) ||
+    (tr && !tr.hidden)
+  );
+}
+
 function showModal(triggerEl) {
   closeHeaderPopovers();
   const root = $("#modalRoot");
   if (root.hidden) {
     modalTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   }
+  const rv = $("#readerView");
+  if (rv && !rv.hidden) rv.inert = true;
   setBackgroundInert(true);
   root.hidden = false;
   const focusTarget = $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog");
@@ -6634,7 +6903,7 @@ function closeCatModal(restoreFocus = true) {
   const root = $("#catModalRoot");
   if (root.hidden) return;
   root.hidden = true;
-  if ($("#modalRoot").hidden && $("#tasbihModalRoot").hidden) setBackgroundInert(false);
+  if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = catModalTriggerEl || $("#openCatsBtn");
   catModalTriggerEl = null;
   if (restoreFocus && target && target.isConnected) target.focus();
@@ -6992,65 +7261,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
 }
 
 async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {}) {
-  const token = cancelModalRequest();
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  const dateKey = getHijriDateKey(dateObj || state.hijri);
-  $("#dlgTitle").textContent = it.title;
-  state.activeModal = { dateKey, itemId: "m-" + it.id, title: it.title, item: it, totalSteps: 0 };
-  syncModalReaderActions(it);
-
-  if ("guide" in it || "arabic_text" in it) {
-    renderItemModalContent(it, null, dateKey);
-    showModal(triggerEl);
-    return;
-  }
-
-  const cached = itemDetailCache.get(it.id);
-  if (cached) {
-    renderItemModalContent(it, cached, dateKey);
-    showModal(triggerEl);
-    return;
-  }
-
-  const desc = getItemDesc(it);
-  const timingHtml = renderTimingSummaryHtml(it);
-  $("#dlgBody").innerHTML = `
-    <p class="dlg-desc">${desc}</p>
-    ${timingHtml}
-    <div class="dlg-state" role="status" aria-live="polite">
-      ${ic("hourglass_top", "s20")}
-      <p class="dlg-state-text">جارٍ تحميل تفاصيل العمل...</p>
-    </div>
-  `;
-  showModal(triggerEl);
-
-  const controller = new AbortController();
-  modalAbortController = controller;
-
-  try {
-    const detail = await fetchItemDetail(it.id, controller.signal);
-    itemDetailCache.set(it.id, detail);
-    if (token !== modalRequestToken || $("#modalRoot").hidden) return;
-    renderItemModalContent(it, detail, dateKey);
-  } catch (err) {
-    if (err && err.name === "AbortError") return;
-    if (token !== modalRequestToken || $("#modalRoot").hidden) return;
-    $("#dlgBody").innerHTML = `
-      <p class="dlg-desc">${desc}</p>
-      ${timingHtml}
-      <div class="dlg-state" role="alert">
-        ${ic("cloud_off", "s20")}
-        <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
-        <button type="button" class="btn tonal sl" id="dlgRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
-      </div>
-    `;
-    const retryBtn = $("#dlgRetryBtn");
-    if (retryBtn) retryBtn.onclick = () => openItemModal(it, { dateObj, triggerEl: modalTriggerEl });
-  } finally {
-    if (modalAbortController === controller) modalAbortController = null;
-  }
+  return openItemReader(it, { dateObj, triggerEl });
 }
 
 function closeModal() {
@@ -7065,7 +7276,9 @@ function closeModal() {
   const root = $("#modalRoot");
   if (root.hidden) return;
   root.hidden = true;
-  if ($("#catModalRoot").hidden && $("#tasbihModalRoot").hidden) setBackgroundInert(false);
+  const rv = $("#readerView");
+  if (rv) rv.inert = false;
+  if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = modalTriggerEl;
   modalTriggerEl = null;
   if (target && target.isConnected) target.focus();
@@ -7073,11 +7286,77 @@ function closeModal() {
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
 
-/* Reader Preferences, Bookmarks & Share/Copy Helpers */
+/* Full-Screen Reader, Typography Prefs, Collections Store & Reading Progress */
+let readerTriggerEl = null;
+let readerSheetTriggerEl = null;
+let readerScrollSaveTimer = null;
+let pendingReaderScrollState = null;
+
 function clampReaderFontSize(val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return READER_FONT_DEFAULT;
   return Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(num)));
+}
+
+function normalizeReaderLineHeight(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return READER_LINE_HEIGHT_DEFAULT;
+  let best = READER_LINE_HEIGHT_DEFAULT;
+  let bestDiff = Infinity;
+  for (const lh of READER_LINE_HEIGHTS) {
+    const diff = Math.abs(lh - num);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = lh;
+    }
+  }
+  return best;
+}
+
+function saveReaderPrefsToStorage() {
+  try {
+    localStorage.setItem(READER_PREFS_KEY, JSON.stringify({
+      fontSize: state.readerFontSize,
+      lineHeight: state.readerLineHeight,
+      sepia: Boolean(state.readerSepia)
+    }));
+    localStorage.setItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
+  } catch {}
+}
+
+function syncTypographyControlsUI() {
+  const size = state.readerFontSize || READER_FONT_DEFAULT;
+  const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
+  const sepia = Boolean(state.readerSepia);
+
+  const decBtn = $("#dlgFontDecBtn");
+  const incBtn = $("#dlgFontIncBtn");
+  if (decBtn) decBtn.disabled = size <= READER_FONT_MIN;
+  if (incBtn) incBtn.disabled = size >= READER_FONT_MAX;
+
+  const rDec = $("#readerFontDecBtn");
+  const rInc = $("#readerFontIncBtn");
+  const rRange = $("#readerFontRange");
+  const rVal = $("#readerFontSizeVal");
+  if (rDec) rDec.disabled = size <= READER_FONT_MIN;
+  if (rInc) rInc.disabled = size >= READER_FONT_MAX;
+  if (rRange) rRange.value = String(size);
+  if (rVal) rVal.textContent = `${size}px`;
+
+  const lhVal = $("#readerLineHeightVal");
+  if (lhVal) lhVal.textContent = String(lh);
+  $$("#readerLineHeightGroup .typo-seg-btn").forEach(btn => {
+    const isMatch = Math.abs(Number(btn.dataset.lh) - lh) < 0.01;
+    btn.setAttribute("aria-pressed", String(isMatch));
+  });
+
+  const sepiaToggle = $("#readerSepiaToggle");
+  if (sepiaToggle) sepiaToggle.checked = sepia;
+  const rv = $("#readerView");
+  if (rv) {
+    if (sepia) rv.setAttribute("data-reader-surface", "sepia");
+    else rv.removeAttribute("data-reader-surface");
+  }
 }
 
 function applyReaderFontSize(size, persist = false) {
@@ -7086,16 +7365,43 @@ function applyReaderFontSize(size, persist = false) {
   if (typeof document !== "undefined" && document.documentElement) {
     document.documentElement.style.setProperty("--reader-font-size", `${clamped}px`);
   }
-  if (persist) {
-    try {
-      localStorage.setItem(READER_FONT_SIZE_KEY, String(clamped));
-    } catch {}
-  }
-  const decBtn = $("#dlgFontDecBtn");
-  const incBtn = $("#dlgFontIncBtn");
-  if (decBtn) decBtn.disabled = clamped <= READER_FONT_MIN;
-  if (incBtn) incBtn.disabled = clamped >= READER_FONT_MAX;
+  if (persist) saveReaderPrefsToStorage();
+  syncTypographyControlsUI();
   return clamped;
+}
+
+function applyReaderLineHeight(lh, persist = false) {
+  const normalized = normalizeReaderLineHeight(lh);
+  state.readerLineHeight = normalized;
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.style.setProperty("--reader-line-height", String(normalized));
+  }
+  if (persist) saveReaderPrefsToStorage();
+  syncTypographyControlsUI();
+  return normalized;
+}
+
+function applyReaderSepia(enabled, persist = false) {
+  state.readerSepia = Boolean(enabled);
+  if (persist) saveReaderPrefsToStorage();
+  syncTypographyControlsUI();
+  return state.readerSepia;
+}
+
+function applyReaderPrefs(prefs = {}, persist = false) {
+  const fontSize = clampReaderFontSize(prefs.fontSize != null ? prefs.fontSize : state.readerFontSize);
+  const lineHeight = normalizeReaderLineHeight(prefs.lineHeight != null ? prefs.lineHeight : state.readerLineHeight);
+  const sepia = typeof prefs.sepia === "boolean" ? prefs.sepia : Boolean(state.readerSepia);
+  state.readerFontSize = fontSize;
+  state.readerLineHeight = lineHeight;
+  state.readerSepia = sepia;
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.style.setProperty("--reader-font-size", `${fontSize}px`);
+    document.documentElement.style.setProperty("--reader-line-height", String(lineHeight));
+  }
+  if (persist) saveReaderPrefsToStorage();
+  syncTypographyControlsUI();
+  return { fontSize, lineHeight, sepia };
 }
 
 function stepReaderFontSize(delta) {
@@ -7118,32 +7424,304 @@ function normalizeBookmarksList(raw) {
   return out;
 }
 
-function loadReaderPrefs() {
-  let savedFont = READER_FONT_DEFAULT;
-  try {
-    const rawFont = localStorage.getItem(READER_FONT_SIZE_KEY);
-    if (rawFont !== null && rawFont !== "") {
-      savedFont = clampReaderFontSize(Number(rawFont));
-    }
-  } catch {}
-  applyReaderFontSize(savedFont, false);
-
-  let savedBookmarks = [];
-  try {
-    const rawBm = localStorage.getItem(BOOKMARKS_KEY);
-    if (rawBm) {
-      savedBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
-    }
-  } catch {
-    savedBookmarks = [];
+function normalizeCollectionsStore(raw, legacyBookmarks = []) {
+  const fallbackFav = {
+    id: DEFAULT_COLLECTION_ID,
+    name: FAVORITES_TAG,
+    isDefault: true,
+    items: normalizeBookmarksList(legacyBookmarks)
+  };
+  if (!Array.isArray(raw) || !raw.length) {
+    return [fallbackFav];
   }
-  state.bookmarks = savedBookmarks;
+  const seenIds = new Set();
+  const out = [];
+  let favCol = null;
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
+    const id = isDef ? DEFAULT_COLLECTION_ID : (typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : `col-${out.length + 1}`);
+    if (seenIds.has(id)) continue;
+    const name = isDef
+      ? FAVORITES_TAG
+      : (typeof entry.name === "string" ? entry.name.trim().slice(0, 40) : "");
+    if (!name) continue;
+    seenIds.add(id);
+    const col = {
+      id,
+      name,
+      isDefault: isDef,
+      items: normalizeBookmarksList(entry.items)
+    };
+    if (isDef) favCol = col;
+    else out.push(col);
+  }
+  if (!favCol) {
+    favCol = fallbackFav;
+  } else if (legacyBookmarks.length) {
+    favCol.items = normalizeBookmarksList([...favCol.items, ...legacyBookmarks]);
+  }
+  return [favCol, ...out];
 }
 
-function saveBookmarks() {
+function syncBookmarksFromCollections() {
+  const fav = state.collections.find(c => c.id === DEFAULT_COLLECTION_ID);
+  state.bookmarks = fav ? [...fav.items] : [];
   try {
     localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
   } catch {}
+}
+
+function saveCollectionsStore() {
+  syncBookmarksFromCollections();
+  try {
+    localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(state.collections));
+  } catch {}
+}
+
+function getDefaultCollection() {
+  let fav = state.collections.find(c => c.id === DEFAULT_COLLECTION_ID);
+  if (!fav) {
+    fav = { id: DEFAULT_COLLECTION_ID, name: FAVORITES_TAG, isDefault: true, items: [] };
+    state.collections.unshift(fav);
+  }
+  return fav;
+}
+
+function getItemCollectionIds(itemId) {
+  const num = Number(itemId);
+  if (!Number.isInteger(num)) return [];
+  return (state.collections || []).filter(c => c.items.includes(num)).map(c => c.id);
+}
+
+function isItemInAnyCollection(itemId) {
+  return getItemCollectionIds(itemId).length > 0;
+}
+
+function createCollection(rawName) {
+  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
+  if (!name) return { ok: false, reason: "empty" };
+  const exists = state.collections.some(c => c.name.trim() === name);
+  if (exists) return { ok: false, reason: "duplicate" };
+  const col = {
+    id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name,
+    isDefault: false,
+    items: []
+  };
+  state.collections.push(col);
+  saveCollectionsStore();
+  markCollectionsViewsDirty();
+  return { ok: true, collection: col };
+}
+
+function renameCollection(colId, rawName) {
+  const col = state.collections.find(c => c.id === colId);
+  if (!col || col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "protected" };
+  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
+  if (!name) return { ok: false, reason: "empty" };
+  const duplicate = state.collections.some(c => c.id !== colId && c.name.trim() === name);
+  if (duplicate) return { ok: false, reason: "duplicate" };
+  col.name = name;
+  saveCollectionsStore();
+  markCollectionsViewsDirty();
+  return { ok: true, collection: col };
+}
+
+function deleteCollection(colId) {
+  const idx = state.collections.findIndex(c => c.id === colId);
+  if (idx === -1) return { ok: false, reason: "not_found" };
+  const col = state.collections[idx];
+  if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "protected" };
+  state.collections.splice(idx, 1);
+  if (state.activeLibraryCollectionId === colId) {
+    state.activeLibraryCollectionId = DEFAULT_COLLECTION_ID;
+  }
+  saveCollectionsStore();
+  markCollectionsViewsDirty();
+  return { ok: true, deleted: col };
+}
+
+function toggleItemInCollection(colId, itemId) {
+  const col = state.collections.find(c => c.id === colId);
+  const num = Number(itemId);
+  if (!col || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
+  const idx = col.items.indexOf(num);
+  let saved;
+  if (idx === -1) {
+    col.items.push(num);
+    saved = true;
+  } else {
+    col.items.splice(idx, 1);
+    saved = false;
+  }
+  saveCollectionsStore();
+  markCollectionsViewsDirty();
+  if (state.activeReader && state.activeReader.item && Number(state.activeReader.item.id) === num) {
+    syncReaderSaveButton(state.activeReader.item);
+  }
+  return { ok: true, saved, collection: col };
+}
+
+function markCollectionsViewsDirty() {
+  if (state.renderedTabs.other) {
+    renderOtherCategories();
+    renderOtherDeeds();
+  } else {
+    state.dirtyTabs.other = true;
+  }
+  if (state.renderedTabs.calendar) {
+    renderDayOccasions();
+  } else {
+    state.dirtyTabs.calendar = true;
+  }
+  if (state.renderedTabs.library) {
+    renderLibraryTab();
+  } else {
+    state.dirtyTabs.library = true;
+  }
+}
+
+/* Reading Progress (mafatih_reading_progress) & Recent Reads */
+function getItemReadingTextLength(item) {
+  if (!item || typeof item !== "object") return 0;
+  const arabic = typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
+  const after = typeof item.after_ziyarah === "string" ? item.after_ziyarah.trim() : "";
+  return arabic.length + after.length;
+}
+
+function pruneReadingProgressMap(map, maxItems = READING_PROGRESS_MAX_ITEMS) {
+  if (!map || typeof map !== "object" || Array.isArray(map)) return {};
+  const entries = [];
+  for (const [k, v] of Object.entries(map)) {
+    const id = Number(k);
+    if (!Number.isInteger(id) || id <= 0 || !v || typeof v !== "object") continue;
+    const ratio = Number(v.ratio);
+    if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) continue;
+    const updatedAt = Number.isFinite(Number(v.updatedAt)) ? Number(v.updatedAt) : 0;
+    entries.push([String(id), { ratio: Math.round(ratio * 1000) / 1000, updatedAt }]);
+  }
+  entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt);
+  const pruned = {};
+  for (const [k, v] of entries.slice(0, maxItems)) {
+    pruned[k] = v;
+  }
+  return pruned;
+}
+
+function saveReadingProgressStore() {
+  state.readingProgress = pruneReadingProgressMap(state.readingProgress, READING_PROGRESS_MAX_ITEMS);
+  try {
+    localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(state.readingProgress));
+  } catch {}
+}
+
+function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
+  const num = Number(itemId);
+  if (!Number.isInteger(num) || num <= 0) return false;
+  if (Number(textLength) <= READING_PROGRESS_MIN_CHARS) return false;
+  const clamped = Math.max(0, Math.min(1, Number(ratio)));
+  if (!Number.isFinite(clamped)) return false;
+  if (clamped < 0.02) {
+    if (state.readingProgress[String(num)]) {
+      delete state.readingProgress[String(num)];
+      saveReadingProgressStore();
+    }
+    return false;
+  }
+  state.readingProgress[String(num)] = {
+    ratio: Math.round(clamped * 1000) / 1000,
+    updatedAt: nowMs
+  };
+  saveReadingProgressStore();
+  if (state.renderedTabs.library) renderLibraryRecent();
+  else state.dirtyTabs.library = true;
+  return true;
+}
+
+function getSavedReadingProgress(itemId) {
+  const rec = state.readingProgress && state.readingProgress[String(itemId)];
+  if (!rec || typeof rec !== "object") return null;
+  const ratio = Number(rec.ratio);
+  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio >= 0.98) return null;
+  return rec;
+}
+
+function recordRecentRead(itemId, nowMs = Date.now()) {
+  const num = Number(itemId);
+  if (!Number.isInteger(num) || num <= 0) return;
+  const filtered = (state.recentReads || []).filter(r => r && Number(r.id) !== num);
+  filtered.unshift({ id: num, updatedAt: nowMs });
+  state.recentReads = filtered.slice(0, RECENT_READS_MAX_ITEMS);
+  try {
+    localStorage.setItem(RECENT_READS_KEY, JSON.stringify(state.recentReads));
+  } catch {}
+  if (state.renderedTabs.library) renderLibraryRecent();
+  else state.dirtyTabs.library = true;
+}
+
+function loadReaderPrefs() {
+  let savedFont = READER_FONT_DEFAULT;
+  let savedLh = READER_LINE_HEIGHT_DEFAULT;
+  let savedSepia = false;
+  try {
+    const rawPrefs = localStorage.getItem(READER_PREFS_KEY);
+    if (rawPrefs) {
+      const parsed = JSON.parse(rawPrefs);
+      if (parsed && typeof parsed === "object") {
+        if (parsed.fontSize != null) savedFont = clampReaderFontSize(parsed.fontSize);
+        if (parsed.lineHeight != null) savedLh = normalizeReaderLineHeight(parsed.lineHeight);
+        if (typeof parsed.sepia === "boolean") savedSepia = parsed.sepia;
+      }
+    } else {
+      const rawFont = localStorage.getItem(READER_FONT_SIZE_KEY);
+      if (rawFont !== null && rawFont !== "") {
+        savedFont = clampReaderFontSize(Number(rawFont));
+      }
+    }
+  } catch {}
+  applyReaderPrefs({ fontSize: savedFont, lineHeight: savedLh, sepia: savedSepia }, false);
+
+  let legacyBookmarks = [];
+  try {
+    const rawBm = localStorage.getItem(BOOKMARKS_KEY);
+    if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
+  } catch {
+    legacyBookmarks = [];
+  }
+
+  let savedCollections = null;
+  try {
+    const rawCols = localStorage.getItem(COLLECTIONS_KEY);
+    if (rawCols) savedCollections = JSON.parse(rawCols);
+  } catch {
+    savedCollections = null;
+  }
+  state.collections = normalizeCollectionsStore(savedCollections, legacyBookmarks);
+  syncBookmarksFromCollections();
+
+  try {
+    const rawProg = localStorage.getItem(READING_PROGRESS_KEY);
+    state.readingProgress = rawProg ? pruneReadingProgressMap(JSON.parse(rawProg)) : {};
+  } catch {
+    state.readingProgress = {};
+  }
+
+  try {
+    const rawRec = localStorage.getItem(RECENT_READS_KEY);
+    const parsedRec = rawRec ? JSON.parse(rawRec) : [];
+    state.recentReads = Array.isArray(parsedRec)
+      ? parsedRec.filter(r => r && Number.isInteger(Number(r.id)) && Number(r.id) > 0).slice(0, RECENT_READS_MAX_ITEMS)
+      : [];
+  } catch {
+    state.recentReads = [];
+  }
+}
+
+function saveBookmarks() {
+  const fav = getDefaultCollection();
+  fav.items = normalizeBookmarksList(state.bookmarks);
+  saveCollectionsStore();
 }
 
 function isBookmarked(id) {
@@ -7170,36 +7748,26 @@ function syncModalReaderActions(item) {
   }
 }
 
+function syncReaderSaveButton(item) {
+  const saveBtn = $("#readerSaveBtn");
+  if (!saveBtn || !item) return;
+  const saved = isItemInAnyCollection(item.id);
+  saveBtn.setAttribute("aria-pressed", String(saved));
+  const label = saved ? "محفوظ في المجموعات — تعديل" : "حفظ في المجموعات";
+  saveBtn.setAttribute("aria-label", label);
+  saveBtn.setAttribute("title", label);
+  setSvgIcon($(".ms", saveBtn), saved ? "bookmark-fill" : "bookmark");
+}
+
 function toggleBookmark(item) {
   if (!item || item.id == null) return false;
-  const id = Number(item.id);
-  if (!Number.isInteger(id)) return false;
-  const idx = state.bookmarks.indexOf(id);
-  let saved;
-  if (idx === -1) {
-    state.bookmarks.push(id);
-    saved = true;
-  } else {
-    state.bookmarks.splice(idx, 1);
-    saved = false;
-  }
-  saveBookmarks();
+  const res = toggleItemInCollection(DEFAULT_COLLECTION_ID, item.id);
+  if (!res.ok) return false;
   syncModalReaderActions(item);
-  if (state.renderedTabs.other) {
-    renderOtherCategories();
-    renderOtherDeeds();
-  } else {
-    state.dirtyTabs.other = true;
-  }
-  if (state.renderedTabs.calendar) {
-    renderDayOccasions();
-  } else {
-    state.dirtyTabs.calendar = true;
-  }
-  const msg = saved ? `تم حفظ «${item.title}» في المفضلة` : `تمت إزالة «${item.title}» من المفضلة`;
+  const msg = res.saved ? `تم حفظ «${item.title}» في المفضلة` : `تمت إزالة «${item.title}» من المفضلة`;
   toast(msg);
   announceStatus(msg);
-  return saved;
+  return res.saved;
 }
 
 function buildSharePayload(item) {
@@ -7234,7 +7802,7 @@ async function copyTextFallback(text) {
 }
 
 async function shareActiveItem() {
-  const item = state.activeModal && state.activeModal.item;
+  const item = (state.activeReader && state.activeReader.item) || (state.activeModal && state.activeModal.item);
   if (!item) return;
   const { title, text } = buildSharePayload(item);
   if (!text) return;
@@ -7259,6 +7827,433 @@ async function shareActiveItem() {
   } catch {
     toast("تعذر نسخ النص");
   }
+}
+
+/* Full-Screen Reader UI Lifecycle */
+function closeReaderTypoPopover(restoreFocus = false) {
+  const pop = $("#readerTypoPopover");
+  const btn = $("#readerTypoBtn");
+  if (!pop || pop.hidden) return;
+  pop.hidden = true;
+  if (btn) {
+    btn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) btn.focus();
+  }
+}
+
+function toggleReaderTypoPopover() {
+  const pop = $("#readerTypoPopover");
+  const btn = $("#readerTypoBtn");
+  if (!pop || !btn) return;
+  const willOpen = pop.hidden;
+  closeReaderGuideSheet(false);
+  closeReaderCollectionSheet(false);
+  pop.hidden = !willOpen;
+  btn.setAttribute("aria-expanded", String(willOpen));
+  if (willOpen) {
+    syncTypographyControlsUI();
+    const range = $("#readerFontRange");
+    if (range) range.focus();
+  }
+}
+
+function openReaderGuideSheet() {
+  const sheet = $("#readerGuideSheet");
+  if (!sheet) return;
+  closeReaderTypoPopover(false);
+  closeReaderCollectionSheet(false);
+  readerSheetTriggerEl = $("#readerGuideBtn");
+  sheet.hidden = false;
+  const closeBtn = $("#readerGuideCloseBtn") || $("#readerGuideDialog");
+  if (closeBtn) closeBtn.focus();
+}
+
+function closeReaderGuideSheet(restoreFocus = true) {
+  const sheet = $("#readerGuideSheet");
+  if (!sheet || sheet.hidden) return;
+  sheet.hidden = true;
+  const target = readerSheetTriggerEl || $("#readerGuideBtn");
+  readerSheetTriggerEl = null;
+  if (restoreFocus && target && target.isConnected) target.focus();
+}
+
+function renderReaderCollectionSheetList() {
+  const list = $("#readerCollectionList");
+  const item = state.activeReader && state.activeReader.item;
+  if (!list || !item) return;
+  const itemId = Number(item.id);
+  list.innerHTML = "";
+  state.collections.forEach(col => {
+    const inCol = col.items.includes(itemId);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "col-pick-row sl";
+    btn.dataset.colId = col.id;
+    btn.setAttribute("aria-pressed", String(inCol));
+    btn.innerHTML = `
+      <span class="col-pick-main">
+        ${ic(inCol ? "check_circle-fill" : "radio_button_unchecked", "s18")}
+        <span>${escapeHtml(col.name)}</span>
+      </span>
+      <span class="col-pick-count">${col.items.length} عمل</span>
+    `;
+    btn.onclick = () => {
+      const res = toggleItemInCollection(col.id, itemId);
+      if (res.ok) {
+        renderReaderCollectionSheetList();
+        const msg = res.saved
+          ? `تم الحفظ في «${col.name}»`
+          : `تمت الإزالة من «${col.name}»`;
+        toast(msg);
+        announceStatus(msg);
+      }
+    };
+    list.appendChild(btn);
+  });
+}
+
+function openReaderCollectionSheet() {
+  const sheet = $("#readerCollectionSheet");
+  if (!sheet || !state.activeReader || !state.activeReader.item) return;
+  closeReaderTypoPopover(false);
+  closeReaderGuideSheet(false);
+  readerSheetTriggerEl = $("#readerSaveBtn");
+  renderReaderCollectionSheetList();
+  sheet.hidden = false;
+  const closeBtn = $("#readerCollectionCloseBtn") || $("#readerCollectionDialog");
+  if (closeBtn) closeBtn.focus();
+}
+
+function closeReaderCollectionSheet(restoreFocus = true) {
+  const sheet = $("#readerCollectionSheet");
+  if (!sheet || sheet.hidden) return;
+  sheet.hidden = true;
+  const target = readerSheetTriggerEl || $("#readerSaveBtn");
+  readerSheetTriggerEl = null;
+  if (restoreFocus && target && target.isConnected) target.focus();
+}
+
+function flushPendingReadingProgress() {
+  if (readerScrollSaveTimer) {
+    clearTimeout(readerScrollSaveTimer);
+    readerScrollSaveTimer = null;
+  }
+  if (pendingReaderScrollState) {
+    const { itemId, ratio, textLength } = pendingReaderScrollState;
+    pendingReaderScrollState = null;
+    recordReadingProgress(itemId, ratio, textLength, Date.now());
+  }
+}
+
+function hideResumeChip() {
+  const chip = $("#readerResumeChip");
+  if (chip) chip.hidden = true;
+}
+
+function showResumeChipIfEligible(merged) {
+  const chip = $("#readerResumeChip");
+  const label = $("#readerResumeLabel");
+  const btn = $("#readerResumeBtn");
+  if (!chip || !label || !btn) return;
+  const textLength = getItemReadingTextLength(merged);
+  if (textLength <= READING_PROGRESS_MIN_CHARS) {
+    chip.hidden = true;
+    return;
+  }
+  const saved = getSavedReadingProgress(merged.id);
+  if (!saved) {
+    chip.hidden = true;
+    return;
+  }
+  const pct = Math.max(1, Math.min(99, Math.round(saved.ratio * 100)));
+  label.textContent = `متابعة القراءة من ${pct}%`;
+  btn.onclick = () => {
+    const scroller = $("#readerScroll");
+    if (scroller) {
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      scroller.scrollTo({ top: Math.round(saved.ratio * maxScroll), behavior: "smooth" });
+    }
+    chip.hidden = true;
+    announceStatus(`تم الانتقال إلى ${pct}% من النص`);
+  };
+  chip.hidden = false;
+}
+
+function renderReaderItemContent(it, detail, dateKey) {
+  const merged = detail
+    ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
+    : it;
+  const itemId = "m-" + it.id;
+  const desc = getItemDesc(merged);
+  const timingHtml = renderTimingSummaryHtml(merged);
+  const arabicText = typeof merged.arabic_text === "string" ? merged.arabic_text.trim() : "";
+  const afterZiyarahText = typeof merged.after_ziyarah === "string" ? merged.after_ziyarah.trim() : "";
+  const afterZiyarahHtml = afterZiyarahText
+    ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h4 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h4><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
+    : "";
+  const qiblaBtnHtml = typeof renderQiblaLaunchButtonHtml === "function" ? renderQiblaLaunchButtonHtml() : "";
+  const structural = isStructuralNote(merged);
+
+  const textBlock = arabicText
+    ? `<div class="arabic-box">${arabicText}</div>`
+    : (structural
+      ? ""
+      : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`);
+
+  const steps = structural ? [] : getItemSteps(merged);
+  const includeWudu = !structural;
+  const totalSteps = structural ? 0 : getAccordionItems(steps, { includeWudu }).length;
+  const progress = structural ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
+  const textLength = getItemReadingTextLength(merged);
+
+  const readerCtx = { dateKey, itemId, title: it.title, item: merged, totalSteps, textLength };
+  state.activeReader = readerCtx;
+
+  const bodyEl = $("#readerBody");
+  if (bodyEl) {
+    bodyEl.innerHTML = `
+      ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
+      ${textBlock}
+      ${afterZiyarahHtml}
+      ${qiblaBtnHtml}
+      ${timingHtml}
+      ${renderProvenanceHtml(merged)}
+    `;
+    bindModalQiblaLauncher(bodyEl);
+  }
+
+  const guideBtn = $("#readerGuideBtn");
+  const guideBody = $("#readerGuideBody");
+  if (guideBtn) guideBtn.hidden = structural;
+  if (guideBody) {
+    if (structural) {
+      guideBody.innerHTML = "";
+    } else {
+      guideBody.innerHTML = `
+        ${buildModalProgressBarHtml(progress, totalSteps)}
+        ${buildAccordionHtml(steps, progress, { includeWudu })}
+      `;
+      bindModalChecklistHandlers(guideBody, readerCtx);
+    }
+  }
+
+  syncReaderSaveButton(merged);
+  syncTypographyControlsUI();
+
+  const scroller = $("#readerScroll");
+  if (scroller) scroller.scrollTop = 0;
+  showResumeChipIfEligible(merged);
+}
+
+async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = {}) {
+  const token = cancelModalRequest();
+  closeHeaderPopovers();
+  closeReaderTypoPopover(false);
+  closeReaderGuideSheet(false);
+  closeReaderCollectionSheet(false);
+  flushPendingReadingProgress();
+
+  const rv = $("#readerView");
+  if (!rv) return;
+  const wasHidden = rv.hidden;
+  if (wasHidden) {
+    readerTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  }
+
+  const dateKey = getHijriDateKey(dateObj || state.hijri);
+  $("#readerTitle").textContent = it.title;
+  state.activeReader = { dateKey, itemId: "m-" + it.id, title: it.title, item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
+  syncReaderSaveButton(it);
+  syncTypographyControlsUI();
+  hideResumeChip();
+  recordRecentRead(it.id);
+
+  setBackgroundInert(true);
+  rv.inert = false;
+  rv.hidden = false;
+
+  if (wasHidden) {
+    state.readerHistoryPushed = false;
+    try {
+      if (typeof history !== "undefined" && typeof history.pushState === "function") {
+        history.pushState({ mafatihReader: true, itemId: it.id }, "");
+        state.readerHistoryPushed = true;
+      }
+    } catch {
+      state.readerHistoryPushed = false;
+    }
+  }
+
+  const backBtn = $("#readerBackBtn") || rv;
+  if (backBtn) backBtn.focus();
+
+  if ("guide" in it || "arabic_text" in it) {
+    renderReaderItemContent(it, null, dateKey);
+    return;
+  }
+
+  const cached = itemDetailCache.get(it.id);
+  if (cached) {
+    renderReaderItemContent(it, cached, dateKey);
+    return;
+  }
+
+  const desc = getItemDesc(it);
+  const timingHtml = renderTimingSummaryHtml(it);
+  $("#readerBody").innerHTML = `
+    ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
+    ${timingHtml}
+    <div class="dlg-state" role="status" aria-live="polite">
+      ${ic("hourglass_top", "s20")}
+      <p class="dlg-state-text">جارٍ تحميل تفاصيل العمل...</p>
+    </div>
+  `;
+
+  const controller = new AbortController();
+  modalAbortController = controller;
+
+  try {
+    const detail = await fetchItemDetail(it.id, controller.signal);
+    itemDetailCache.set(it.id, detail);
+    if (token !== modalRequestToken || rv.hidden) return;
+    renderReaderItemContent(it, detail, dateKey);
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    if (token !== modalRequestToken || rv.hidden) return;
+    $("#readerBody").innerHTML = `
+      ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
+      ${timingHtml}
+      <div class="dlg-state" role="alert">
+        ${ic("cloud_off", "s20")}
+        <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
+        <button type="button" class="btn tonal sl" id="readerRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
+      </div>
+    `;
+    const retryBtn = $("#readerRetryBtn");
+    if (retryBtn) retryBtn.onclick = () => openItemReader(it, { dateObj, triggerEl: readerTriggerEl });
+  } finally {
+    if (modalAbortController === controller) modalAbortController = null;
+  }
+}
+
+function closeReader({ fromPopstate = false } = {}) {
+  flushPendingReadingProgress();
+  cancelModalRequest();
+  closeReaderTypoPopover(false);
+  closeReaderGuideSheet(false);
+  closeReaderCollectionSheet(false);
+  hideResumeChip();
+
+  const rv = $("#readerView");
+  if (!rv || rv.hidden) return;
+  rv.hidden = true;
+  rv.inert = false;
+  state.activeReader = null;
+
+  const shouldPopHistory = !fromPopstate && state.readerHistoryPushed;
+  state.readerHistoryPushed = false;
+  if (shouldPopHistory) {
+    try {
+      if (typeof history !== "undefined" && typeof history.back === "function") {
+        history.back();
+      }
+    } catch {}
+  }
+
+  if (!isAnyOverlayOpen()) setBackgroundInert(false);
+  const target = readerTriggerEl;
+  readerTriggerEl = null;
+  if (target && target.isConnected) target.focus();
+}
+
+window.addEventListener("popstate", () => {
+  const rv = $("#readerView");
+  if (rv && !rv.hidden) {
+    closeReader({ fromPopstate: true });
+  }
+});
+
+if ($("#readerScroll")) {
+  $("#readerScroll").addEventListener("scroll", () => {
+    const ctx = state.activeReader;
+    if (!ctx || !ctx.item || ctx.textLength <= READING_PROGRESS_MIN_CHARS) return;
+    const scroller = $("#readerScroll");
+    const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+    if (maxScroll <= 20) return;
+    const ratio = Math.max(0, Math.min(1, scroller.scrollTop / maxScroll));
+    pendingReaderScrollState = {
+      itemId: ctx.item.id,
+      ratio,
+      textLength: ctx.textLength
+    };
+    if (readerScrollSaveTimer) clearTimeout(readerScrollSaveTimer);
+    readerScrollSaveTimer = setTimeout(() => {
+      flushPendingReadingProgress();
+    }, READING_PROGRESS_DEBOUNCE_MS);
+  }, { passive: true });
+}
+
+if ($("#readerBackBtn")) $("#readerBackBtn").onclick = () => closeReader({ fromPopstate: false });
+if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectionSheet();
+if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
+if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
+if ($("#readerTypoBtn")) $("#readerTypoBtn").onclick = () => toggleReaderTypoPopover();
+if ($("#readerResumeDismissBtn")) $("#readerResumeDismissBtn").onclick = () => hideResumeChip();
+
+if ($("#readerFontDecBtn")) $("#readerFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
+if ($("#readerFontIncBtn")) $("#readerFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
+if ($("#readerFontRange")) {
+  $("#readerFontRange").oninput = e => {
+    applyReaderFontSize(Number(e.target.value), true);
+  };
+}
+$$("#readerLineHeightGroup .typo-seg-btn").forEach(btn => {
+  btn.onclick = () => {
+    const lh = applyReaderLineHeight(Number(btn.dataset.lh), true);
+    announceStatus(`تباعد الأسطر ${lh}`);
+  };
+});
+if ($("#readerSepiaToggle")) {
+  $("#readerSepiaToggle").onchange = e => {
+    const on = applyReaderSepia(e.target.checked, true);
+    announceStatus(on ? "تم تفعيل خلفية القراءة الدافئة" : "تم إيقاف خلفية القراءة الدافئة");
+  };
+}
+
+if ($("#readerGuideCloseBtn")) $("#readerGuideCloseBtn").onclick = () => closeReaderGuideSheet(true);
+if ($("#readerGuideScrim")) $("#readerGuideScrim").onclick = () => closeReaderGuideSheet(true);
+if ($("#readerCollectionCloseBtn")) $("#readerCollectionCloseBtn").onclick = () => closeReaderCollectionSheet(true);
+if ($("#readerCollectionScrim")) $("#readerCollectionScrim").onclick = () => closeReaderCollectionSheet(true);
+
+if ($("#readerNewColForm")) {
+  $("#readerNewColForm").onsubmit = e => {
+    e.preventDefault();
+    const input = $("#readerNewColInput");
+    const name = input ? input.value : "";
+    const res = createCollection(name);
+    if (!res.ok) {
+      toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة");
+      return;
+    }
+    if (input) input.value = "";
+    const activeItem = state.activeReader && state.activeReader.item;
+    if (activeItem) {
+      toggleItemInCollection(res.collection.id, activeItem.id);
+    }
+    renderReaderCollectionSheetList();
+    toast(`تم إنشاء «${res.collection.name}» وحفظ العمل فيها`);
+    announceStatus(`تم إنشاء مجموعة ${res.collection.name}`);
+  };
+}
+
+if ($("#readerView")) {
+  $("#readerView").addEventListener("click", e => {
+    const pop = $("#readerTypoPopover");
+    const btn = $("#readerTypoBtn");
+    if (pop && !pop.hidden && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
+      closeReaderTypoPopover(false);
+    }
+  });
 }
 
 if ($("#dlgFontDecBtn")) {
@@ -7318,6 +8313,27 @@ document.addEventListener("keydown", e => {
   }
   if (!$("#modalRoot").hidden) {
     handleDialogKeydown(e, $("#modalDialog"), closeModal);
+    return;
+  }
+  if ($("#readerCollectionSheet") && !$("#readerCollectionSheet").hidden) {
+    handleDialogKeydown(e, $("#readerCollectionDialog"), () => closeReaderCollectionSheet(true));
+    return;
+  }
+  if ($("#readerGuideSheet") && !$("#readerGuideSheet").hidden) {
+    handleDialogKeydown(e, $("#readerGuideDialog"), () => closeReaderGuideSheet(true));
+    return;
+  }
+  if ($("#readerView") && !$("#readerView").hidden) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if ($("#readerTypoPopover") && !$("#readerTypoPopover").hidden) {
+        closeReaderTypoPopover(true);
+      } else {
+        closeReader({ fromPopstate: false });
+      }
+      return;
+    }
     return;
   }
   if (e.key === "Escape") {
@@ -7503,6 +8519,222 @@ if ($("#trackerResetConfirmBtn")) {
   };
 }
 
+/* My Library Tab (#tab-library) */
+function hideLibraryCollectionForms() {
+  const f1 = $("#libNewColForm");
+  const f2 = $("#libRenameColForm");
+  const f3 = $("#libDeleteColConfirm");
+  if (f1) f1.hidden = true;
+  if (f2) f2.hidden = true;
+  if (f3) f3.hidden = true;
+}
+
+function getCatalogItemById(id) {
+  const num = Number(id);
+  if (!Number.isInteger(num) || !Array.isArray(state.data)) return null;
+  return state.data.find(it => it && Number(it.id) === num) || null;
+}
+
+function renderLibraryRecent() {
+  const grid = $("#libraryRecentGrid");
+  if (!grid) return;
+  if (!state.dataLoaded) {
+    renderDataPending(grid);
+    return;
+  }
+  const mergedMap = new Map();
+  (state.recentReads || []).forEach(r => {
+    if (r && Number.isInteger(Number(r.id))) {
+      mergedMap.set(Number(r.id), Number(r.updatedAt) || 0);
+    }
+  });
+  Object.entries(state.readingProgress || {}).forEach(([k, v]) => {
+    const id = Number(k);
+    const ts = v && Number.isFinite(Number(v.updatedAt)) ? Number(v.updatedAt) : 0;
+    if (Number.isInteger(id) && (!mergedMap.has(id) || ts > mergedMap.get(id))) {
+      mergedMap.set(id, ts);
+    }
+  });
+  const sortedIds = Array.from(mergedMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => id);
+  const items = sortedIds.map(id => getCatalogItemById(id)).filter(Boolean).slice(0, 12);
+
+  grid.innerHTML = "";
+  if (!items.length) {
+    grid.innerHTML = `<div class="fav-empty" role="status">${ic("history", "s20")}<p>لم تقرأ أي عمل بعد. ستظهر هنا آخر الأدعية والزيارات التي فتحتها للعودة إليها بسرعة.</p></div>`;
+    return;
+  }
+  items.forEach(it => {
+    const card = createLibCard(it, false, true, state.hijri);
+    const savedProg = getSavedReadingProgress(it.id);
+    if (savedProg) {
+      const pct = Math.max(1, Math.min(99, Math.round(savedProg.ratio * 100)));
+      const foot = $(".card-prog-foot", card);
+      if (foot) {
+        const pill = document.createElement("span");
+        pill.className = "lib-progress-pill";
+        pill.textContent = `قراءة ${pct}%`;
+        foot.appendChild(pill);
+      }
+    }
+    grid.appendChild(card);
+  });
+}
+
+function renderLibraryTab() {
+  const chipsEl = $("#libraryCollectionChips");
+  const grid = $("#libraryCollectionGrid");
+  const manageBar = $("#libraryCollectionManageBar");
+  const activeNameEl = $("#libraryActiveColName");
+  const activeCountEl = $("#libraryActiveColCount");
+  if (!chipsEl || !grid) return;
+
+  if (!state.collections.some(c => c.id === state.activeLibraryCollectionId)) {
+    state.activeLibraryCollectionId = DEFAULT_COLLECTION_ID;
+  }
+  const activeCol = state.collections.find(c => c.id === state.activeLibraryCollectionId) || getDefaultCollection();
+
+  chipsEl.innerHTML = "";
+  state.collections.forEach(col => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const isActive = col.id === activeCol.id;
+    b.className = "chip sl" + (isActive ? " active" : "");
+    b.dataset.colId = col.id;
+    b.setAttribute("aria-pressed", String(isActive));
+    const iconHtml = col.isDefault ? ic(isActive ? "bookmark-fill" : "bookmark", "s16") : "";
+    b.innerHTML = `${iconHtml}<span>${escapeHtml(col.name)}</span><span class="chip-count">${col.items.length}</span>`;
+    b.onclick = () => {
+      state.activeLibraryCollectionId = col.id;
+      hideLibraryCollectionForms();
+      renderLibraryTab();
+    };
+    chipsEl.appendChild(b);
+  });
+
+  if (manageBar) {
+    const isCustom = !activeCol.isDefault && activeCol.id !== DEFAULT_COLLECTION_ID;
+    manageBar.hidden = !isCustom;
+    if (activeNameEl) activeNameEl.textContent = activeCol.name;
+    if (activeCountEl) activeCountEl.textContent = `${activeCol.items.length} عمل`;
+  }
+
+  if (!state.dataLoaded) {
+    renderDataPending(grid);
+  } else {
+    const items = activeCol.items.map(id => getCatalogItemById(id)).filter(Boolean);
+    grid.innerHTML = "";
+    if (!items.length) {
+      grid.innerHTML = `<div class="fav-empty" role="status">${ic("collections_bookmark", "s20")}<p>لا توجد أعمال محفوظة في «${escapeHtml(activeCol.name)}» بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته هنا.</p></div>`;
+    } else {
+      items.forEach(it => grid.appendChild(createLibCard(it, false, true, state.hijri)));
+    }
+  }
+  renderLibraryRecent();
+}
+
+if ($("#libNewColToggleBtn")) {
+  $("#libNewColToggleBtn").onclick = () => {
+    const form = $("#libNewColForm");
+    if (!form) return;
+    const willShow = form.hidden;
+    hideLibraryCollectionForms();
+    form.hidden = !willShow;
+    if (willShow) {
+      const inp = $("#libNewColInput");
+      if (inp) { inp.value = ""; inp.focus(); }
+    }
+  };
+}
+if ($("#libNewColCancelBtn")) {
+  $("#libNewColCancelBtn").onclick = () => {
+    hideAndMoveFocus($("#libNewColForm"), $("#libNewColToggleBtn"));
+  };
+}
+if ($("#libNewColForm")) {
+  $("#libNewColForm").onsubmit = e => {
+    e.preventDefault();
+    const inp = $("#libNewColInput");
+    const res = createCollection(inp ? inp.value : "");
+    if (!res.ok) {
+      toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة");
+      return;
+    }
+    state.activeLibraryCollectionId = res.collection.id;
+    hideLibraryCollectionForms();
+    renderLibraryTab();
+    toast(`تم إنشاء مجموعة «${res.collection.name}»`);
+    announceStatus(`تم إنشاء مجموعة ${res.collection.name}`);
+  };
+}
+if ($("#libRenameColBtn")) {
+  $("#libRenameColBtn").onclick = () => {
+    const activeCol = state.collections.find(c => c.id === state.activeLibraryCollectionId);
+    if (!activeCol || activeCol.isDefault) return;
+    hideLibraryCollectionForms();
+    const form = $("#libRenameColForm");
+    const inp = $("#libRenameColInput");
+    if (form && inp) {
+      inp.value = activeCol.name;
+      form.hidden = false;
+      inp.focus();
+      inp.select();
+    }
+  };
+}
+if ($("#libRenameColCancelBtn")) {
+  $("#libRenameColCancelBtn").onclick = () => {
+    hideAndMoveFocus($("#libRenameColForm"), $("#libRenameColBtn"));
+  };
+}
+if ($("#libRenameColForm")) {
+  $("#libRenameColForm").onsubmit = e => {
+    e.preventDefault();
+    const inp = $("#libRenameColInput");
+    const res = renameCollection(state.activeLibraryCollectionId, inp ? inp.value : "");
+    if (!res.ok) {
+      toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً صالحاً للمجموعة");
+      return;
+    }
+    hideLibraryCollectionForms();
+    renderLibraryTab();
+    toast(`تم تغيير الاسم إلى «${res.collection.name}»`);
+    announceStatus(`تمت إعادة تسمية المجموعة إلى ${res.collection.name}`);
+  };
+}
+if ($("#libDeleteColBtn")) {
+  $("#libDeleteColBtn").onclick = () => {
+    const activeCol = state.collections.find(c => c.id === state.activeLibraryCollectionId);
+    if (!activeCol || activeCol.isDefault) return;
+    hideLibraryCollectionForms();
+    const box = $("#libDeleteColConfirm");
+    const msg = $("#libDeleteColConfirmMsg");
+    if (msg) msg.textContent = `هل تريد حذف مجموعة «${activeCol.name}»؟`;
+    if (box) {
+      box.hidden = false;
+      const cancelBtn = $("#libDeleteColCancelBtn");
+      if (cancelBtn) cancelBtn.focus();
+    }
+  };
+}
+if ($("#libDeleteColCancelBtn")) {
+  $("#libDeleteColCancelBtn").onclick = () => {
+    hideAndMoveFocus($("#libDeleteColConfirm"), $("#libDeleteColBtn"));
+  };
+}
+if ($("#libDeleteColConfirmBtn")) {
+  $("#libDeleteColConfirmBtn").onclick = () => {
+    const res = deleteCollection(state.activeLibraryCollectionId);
+    hideLibraryCollectionForms();
+    if (res.ok) {
+      renderLibraryTab();
+      toast(`تم حذف مجموعة «${res.deleted.name}»`);
+      announceStatus(`تم حذف مجموعة ${res.deleted.name}`);
+    }
+  };
+}
+
 /* Tabs & Lazy Rendering */
 function ensureTabRendered(name) {
   if (name === "calendar") {
@@ -7518,6 +8750,12 @@ function ensureTabRendered(name) {
       renderOtherDeeds();
       state.renderedTabs.other = true;
       state.dirtyTabs.other = false;
+    }
+  } else if (name === "library") {
+    if (!state.renderedTabs.library || state.dirtyTabs.library) {
+      renderLibraryTab();
+      state.renderedTabs.library = true;
+      state.dirtyTabs.library = false;
     }
   } else if (name === "tracker") {
     if (!state.renderedTabs.tracker || state.dirtyTabs.tracker) {
@@ -7542,6 +8780,7 @@ function switchTab(name, opts = {}) {
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+  $("#tab-library").hidden = name !== "library";
   $("#tab-tracker").hidden = name !== "tracker";
   $("#desktopOtherCats").hidden = name !== "other";
   const fab = $("#tasbihFab");
@@ -7708,7 +8947,8 @@ function loadCatalogInBackground() {
       renderWorshipTimes();
       state.dirtyTabs.calendar = true;
       state.dirtyTabs.other = true;
-      if (state.activeTab === "calendar" || state.activeTab === "other") {
+      state.dirtyTabs.library = true;
+      if (state.activeTab === "calendar" || state.activeTab === "other" || state.activeTab === "library") {
         ensureTabRendered(state.activeTab);
       }
       return state.data;
