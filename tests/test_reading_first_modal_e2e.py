@@ -142,11 +142,11 @@ class ReadingFirstModalE2ETest(unittest.TestCase):
                     showModal(document.querySelector('#otherGrid .lib-card'));
                     const bodyRect = document.getElementById('dlgBody').getBoundingClientRect();
                     const boxRect = document.querySelector('#dlgBody .arabic-box').getBoundingClientRect();
-                    const accRect = document.querySelector('#dlgBody .prep-disclosure').getBoundingClientRect();
+                    const guidePanel = document.getElementById('dlgPanelGuide');
                     return {
                         bodyOverflow: document.body.style.overflow,
                         offsetInDlgBody: Math.round(boxRect.top - bodyRect.top),
-                        arabicAboveAcc: boxRect.bottom <= accRect.top + 2,
+                        arabicAboveAcc: Boolean(guidePanel && guidePanel.hidden && document.querySelectorAll('#dlgPanelText .acc-item').length === 0),
                         hasWudu: document.getElementById('dlgBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
                         openAccs: document.querySelectorAll('#dlgBody .acc-item.open').length,
                         fontDecHidden: document.getElementById('dlgFontDecBtn').hidden,
