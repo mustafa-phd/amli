@@ -328,8 +328,11 @@ input{font:inherit;color:inherit;margin:0}
 .chip-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:700 10px/14px var(--f)}
 .chip.active .chip-count,.chip[aria-pressed="true"] .chip-count{background:var(--c-primary);color:var(--c-on-primary)}
 .card-bm-icon{display:inline-flex;align-items:center;justify-content:center;color:var(--c-primary);flex:none}
-.fav-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:22px 16px;border-radius:14px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);text-align:center;color:var(--c-on-surface-variant);font:500 12px/20px var(--f)}
-.fav-empty .ms{color:var(--c-primary)}
+.fav-empty,.other-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:22px 16px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-outline-variant));text-align:center;color:var(--c-on-surface-variant);font:500 12px/20px var(--f)}
+.fav-empty .ms,.other-empty .ms{color:var(--c-primary)}
+.other-empty-title{margin:0;color:var(--c-on-surface);font:700 13.5px/20px var(--f)}
+.other-empty-msg{margin:0;max-width:34ch;color:var(--c-on-surface-variant);font:400 12px/19px var(--f)}
+.other-empty-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:4px}
 .data-status-card{grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 16px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
 .data-status-card.is-error{border-style:dashed;border-color:var(--c-primary);background:var(--c-sc)}
 .data-status-text{display:flex;align-items:center;gap:8px;font:500 12px/20px var(--f);color:var(--c-on-surface-variant)}
@@ -7362,11 +7365,23 @@ function buildCategoryButton({ tag, count, isFavorites }, fromMobileModal) {
   return b;
 }
 
+const MAX_OTHER_TAG_CHIPS = 10;
+
+function getVisibleOtherTagChips(tags = getOtherTagsWithFavorites()) {
+  if (!Array.isArray(tags) || tags.length <= MAX_OTHER_TAG_CHIPS) return tags || [];
+  const visible = tags.slice(0, MAX_OTHER_TAG_CHIPS);
+  if (state.otherTag && !visible.some(entry => entry.tag === state.otherTag)) {
+    const activeEntry = tags.find(entry => entry.tag === state.otherTag);
+    if (activeEntry) visible[MAX_OTHER_TAG_CHIPS - 1] = activeEntry;
+  }
+  return visible;
+}
+
 function renderOtherTagChips(tags = getOtherTagsWithFavorites()) {
   const chipsEl = $("#otherTagChips");
   if (!chipsEl) return;
   chipsEl.innerHTML = "";
-  tags.forEach(({ tag, count, isFavorites }) => {
+  getVisibleOtherTagChips(tags).forEach(({ tag, count, isFavorites }) => {
     const b = document.createElement("button");
     b.type = "button";
     const active = state.otherTag === tag;
@@ -7439,17 +7454,74 @@ function renderOtherDeeds() {
   if (countEl) countEl.textContent = `${undated.length} عمل`;
   grid.innerHTML = "";
   if (!undated.length) {
+    const emptyCard = document.createElement("div");
+    emptyCard.className = isFavMode && bmSet.size === 0 ? "fav-empty" : "other-empty";
+    emptyCard.setAttribute("role", "status");
+    emptyCard.setAttribute("aria-live", "polite");
+
+    const iconWrap = document.createElement("div");
+    iconWrap.setAttribute("aria-hidden", "true");
+    iconWrap.innerHTML = ic(isFavMode && bmSet.size === 0 ? "bookmark" : "search", "s20");
+    emptyCard.appendChild(iconWrap);
+
+    const titleEl = document.createElement("p");
+    titleEl.className = "other-empty-title";
+    const msgEl = document.createElement("p");
+    msgEl.className = "other-empty-msg";
+    const trimmedQuery = String(state.otherSearch || "").trim();
+
     if (isFavMode && bmSet.size === 0) {
-      grid.innerHTML = `<div class="fav-empty" role="status">${ic("bookmark", "s20")}<p>لا توجد أعمال محفوظة في المفضلة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته هنا.</p></div>`;
-    } else if (isFavMode) {
-      grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة في المفضلة.</p>`;
+      titleEl.textContent = "المفضلة فارغة حالياً";
+      msgEl.textContent = "لا توجد أعمال محفوظة في المفضلة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته هنا.";
+    } else if (isFavMode && trimmedQuery) {
+      titleEl.textContent = "لا توجد نتائج مطابقة في المفضلة";
+      msgEl.textContent = `لم نعثر على أعمال محفوظة تطابق «${trimmedQuery}». يمكنك إعادة ضبط البحث والتصفية لعرض جميع الأعمال.`;
+    } else if (trimmedQuery && state.otherTag !== "الكل") {
+      titleEl.textContent = "لا توجد أعمال مطابقة";
+      msgEl.textContent = `لا توجد نتائج مطابقة لـ «${trimmedQuery}» ضمن تصنيف «${state.otherTag}».`;
+    } else if (trimmedQuery) {
+      titleEl.textContent = "لا توجد أعمال مطابقة";
+      msgEl.textContent = `لم نعثر على أعمال تطابق «${trimmedQuery}». جرّب كلمات أخرى أو أعد ضبط البحث.`;
     } else {
-      grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+      titleEl.textContent = "لا توجد أعمال في هذا التصنيف حالياً";
+      msgEl.textContent = "يمكنك إعادة ضبط التصفية للعودة إلى عرض جميع الأعمال الأخرى.";
     }
+    emptyCard.appendChild(titleEl);
+    emptyCard.appendChild(msgEl);
+
+    const actions = document.createElement("div");
+    actions.className = "other-empty-actions";
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.id = "otherEmptyResetBtn";
+    resetBtn.className = "btn tonal sl";
+    resetBtn.textContent = isFavMode && bmSet.size === 0 ? "عرض جميع الأعمال" : "إعادة ضبط البحث والتصفية";
+    resetBtn.onclick = () => resetOtherDeedsFilters();
+    actions.appendChild(resetBtn);
+    emptyCard.appendChild(actions);
+
+    grid.appendChild(emptyCard);
   } else {
     undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true, state.hijri)));
   }
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
+}
+
+function resetOtherDeedsFilters() {
+  if (typeof debouncedRenderOtherDeeds !== "undefined" && debouncedRenderOtherDeeds && typeof debouncedRenderOtherDeeds.cancel === "function") {
+    debouncedRenderOtherDeeds.cancel();
+  }
+  state.otherSearch = "";
+  state.otherTag = "الكل";
+  state.otherLimit = 40;
+  const searchInput = $("#otherSearchInput");
+  if (searchInput) searchInput.value = "";
+  const clearBtn = $("#clearOtherSearch");
+  if (clearBtn) clearBtn.hidden = true;
+  if (typeof renderOtherCategories === "function") renderOtherCategories();
+  renderOtherDeeds();
+  if (searchInput && typeof searchInput.focus === "function") searchInput.focus();
+  if (typeof announceStatus === "function") announceStatus("تمت إعادة ضبط البحث والتصفية وعرض جميع الأعمال");
 }
 const debouncedRenderOtherDeeds = debounce(renderOtherDeeds, 150);
 
