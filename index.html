@@ -654,6 +654,10 @@ const SAVED_COORDS = readSavedCoords();
 const state = {
   data: [],
   calendarSchedule: null,
+  sourcesCatalog: [],
+  sourcesById: new Map(),
+  citationsById: null,
+  citationsLoaded: false,
   dataMode: "api",
   dataLoaded: false,
   dataError: null,
@@ -2480,7 +2484,10 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
   el.type = "button";
   el.className = "lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
   const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
-  const verifyPill = renderVerificationBadgeHtml(it.verification_status);
+  const resolvedStatus = typeof resolveItemCitations === "function"
+    ? resolveItemCitations(it).verification_status
+    : it.verification_status;
+  const verifyPill = renderVerificationBadgeHtml(resolvedStatus);
   const whenTag = typeof it.when_tag === "string" ? it.when_tag.trim() : "";
   const metaText = showWhenTag && whenTag ? `${whenTag} • ${it.type}` : it.type;
   el.innerHTML = `
@@ -2869,9 +2876,87 @@ function renderVerificationBadgeHtml(status) {
   return "";
 }
 
-function renderProvenanceHtml(item) {
-  const status = item.verification_status || "pending_review";
-  const citations = Array.isArray(item.citations) ? item.citations : [];
+function indexSourcesCatalog(catalog) {
+  const map = new Map();
+  if (Array.isArray(catalog)) {
+    for (const src of catalog) {
+      if (src && typeof src === "object" && typeof src.source_id === "string" && src.source_id.trim()) {
+        map.set(src.source_id.trim(), src);
+      }
+    }
+  } else if (catalog && typeof catalog === "object") {
+    for (const [key, src] of Object.entries(catalog)) {
+      if (src && typeof src === "object") {
+        const sid = typeof src.source_id === "string" && src.source_id.trim() ? src.source_id.trim() : key;
+        if (sid) map.set(sid, { source_id: sid, ...src });
+      }
+    }
+  }
+  return map;
+}
+
+function resolveItemCitations(itemOrId, options = {}) {
+  const item = itemOrId && typeof itemOrId === "object" ? itemOrId : null;
+  const id = item ? item.id : itemOrId;
+  const hasState = typeof state !== "undefined" && state;
+  const citationsMap = options.citationsById !== undefined
+    ? options.citationsById
+    : (hasState ? state.citationsById : null);
+  const rawSources = options.sourcesById !== undefined
+    ? options.sourcesById
+    : (hasState ? state.sourcesById : null);
+  const sourcesMap = rawSources && typeof rawSources.get === "function"
+    ? rawSources
+    : (rawSources && typeof rawSources === "object" ? indexSourcesCatalog(rawSources) : null);
+
+  const entry = citationsMap && typeof citationsMap === "object" && id !== undefined && id !== null
+    ? citationsMap[String(id)]
+    : null;
+
+  const status = (entry && typeof entry.verification_status === "string" && entry.verification_status)
+    || (item && typeof item.verification_status === "string" && item.verification_status)
+    || "pending_review";
+
+  if (entry && Array.isArray(entry.citations) && sourcesMap && sourcesMap.size > 0) {
+    const resolved = [];
+    for (const ref of entry.citations) {
+      if (!ref || typeof ref !== "object") continue;
+      const src = typeof ref.source_id === "string" ? sourcesMap.get(ref.source_id) : null;
+      if (!src) continue;
+      resolved.push({
+        source_id: src.source_id,
+        book_title: src.book_title || "",
+        primary_book: src.book_title || "",
+        author: src.author || "",
+        edition: src.edition || "",
+        narrator: ref.narrator || "",
+        volume_page: ref.volume_page || "",
+        note: ref.note || ""
+      });
+    }
+    return { verification_status: status, citations: resolved, fromCatalog: true };
+  }
+
+  const fallbackCitations = item && Array.isArray(item.citations)
+    ? item.citations.map(c => ({
+      source_id: c.source_id || "",
+      book_title: c.book_title || c.primary_book || "",
+      primary_book: c.primary_book || c.book_title || "",
+      author: c.author || "",
+      edition: c.edition || "",
+      narrator: c.narrator || "",
+      volume_page: c.volume_page || "",
+      note: c.note || ""
+    }))
+    : [];
+
+  return { verification_status: status, citations: fallbackCitations, fromCatalog: false };
+}
+
+function renderProvenanceHtml(item, options = {}) {
+  const resolved = resolveItemCitations(item, options);
+  const status = resolved.verification_status || "pending_review";
+  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
   const pathParts = [];
   for (const seg of [item.book, item.part, item.main]) {
     const clean = typeof seg === "string" ? seg.trim() : "";
@@ -2894,9 +2979,10 @@ function renderProvenanceHtml(item) {
   if (citations.length > 0) {
     bodyHtml = `<ul class="prov-list">${citations.map(c => `
       <li class="prov-item">
-        <div class="prov-book">${escapeHtml(c.primary_book || "")}</div>
+        <div class="prov-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>
         <dl class="prov-meta">
           <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(c.author || "")}</dd></div>
+          ${c.edition ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(c.edition)}</dd></div>` : ""}
           <div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(c.narrator || "")}</dd></div>
           <div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(c.volume_page || "")}</dd></div>
         </dl>
@@ -3234,15 +3320,59 @@ async function loadCalendarSchedule() {
   return null;
 }
 
+async function loadSourcesCatalog() {
+  const emb = document.getElementById("sources-catalog-data");
+  if (emb && emb.textContent.trim().length > 2) {
+    try {
+      const parsed = JSON.parse(emb.textContent);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {}
+  }
+  try {
+    const res = await fetch("./data/sources_catalog.json");
+    if (res.ok) {
+      const parsed = await res.json();
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+async function loadCitationsById() {
+  const emb = document.getElementById("citations-by-id-data");
+  if (emb && emb.textContent.trim().length > 2) {
+    try {
+      const parsed = JSON.parse(emb.textContent);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch {}
+  }
+  try {
+    const res = await fetch("./data/citations_by_id.json");
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 function loadCatalogInBackground() {
   if (state.dataLoaded) return Promise.resolve(state.data);
   if (state.dataPromise) return state.dataPromise;
 
   state.dataError = null;
-  state.dataPromise = Promise.all([loadCatalogIndex(), loadCalendarSchedule()])
-    .then(([data, schedule]) => {
+  state.dataPromise = Promise.all([
+    Promise.all([loadCatalogIndex(), loadCalendarSchedule()]),
+    loadSourcesCatalog(),
+    loadCitationsById()
+  ])
+    .then(([[data, schedule], sourcesCatalog, citationsById]) => {
       state.data = Array.isArray(data) ? data : [];
       state.calendarSchedule = schedule && typeof schedule === "object" && !Array.isArray(schedule) ? schedule : null;
+      state.sourcesCatalog = Array.isArray(sourcesCatalog) ? sourcesCatalog : [];
+      state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
+      state.citationsById = citationsById && typeof citationsById === "object" && !Array.isArray(citationsById) ? citationsById : null;
+      state.citationsLoaded = Boolean(state.sourcesById.size > 0 && state.citationsById);
       state.dataLoaded = true;
       state.dataError = null;
       precomputeSearchFields(state.data);
