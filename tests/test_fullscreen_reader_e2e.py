@@ -1,0 +1,276 @@
+import argparse
+import http.server
+import json
+import socketserver
+import threading
+import unittest
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def log_message(self, format, *args):
+        pass
+
+
+class FullscreenReaderE2ETest(unittest.TestCase):
+    screenshot_dir = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+        cls.port = cls.httpd.server_address[1]
+        cls.server_thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.server_thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.port}/index.html"
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def _new_mobile_context(self):
+        ctx = self.browser.new_context(
+            viewport={"width": 360, "height": 780},
+            locale="ar-IQ",
+            is_mobile=True,
+            has_touch=True,
+        )
+        page = ctx.new_page()
+        page_errors = []
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+        page.goto(self.base_url, wait_until="domcontentloaded")
+        page.wait_for_function("() => window.state ? true : document.querySelectorAll('.w-card').length > 0", timeout=10000)
+        page.wait_for_timeout(400)
+        return ctx, page, page_errors
+
+    def test_fullscreen_reader_typography_guide_collections_resume_and_back(self):
+        ctx, page, page_errors = self._new_mobile_context()
+        try:
+            # 1. Verify 5 tabs fit on 360px without horizontal overflow
+            tabs_check = page.evaluate(
+                """() => {
+                    const nav = document.querySelector('.tabs');
+                    const btns = Array.from(document.querySelectorAll('.tab-btn'));
+                    return {
+                        count: btns.length,
+                        navOverflow: nav.scrollWidth > nav.clientWidth + 1,
+                        docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+                        labels: btns.map(b => b.textContent.trim())
+                    };
+                }"""
+            )
+            self.assertEqual(tabs_check["count"], 5)
+            self.assertFalse(tabs_check["navOverflow"], f"Tabs overflowed on 360px: {tabs_check}")
+            self.assertFalse(tabs_check["docOverflow"], "Document overflowed horizontally on 360px")
+            self.assertIn("مكتبتي", tabs_check["labels"])
+
+            # 2. Verify prayer station modal still opens #modalRoot (not #readerView)
+            page.locator(".w-card").first.click()
+            page.wait_for_selector("#modalRoot:not([hidden])", timeout=5000)
+            self.assertTrue(page.locator("#readerView").is_hidden())
+            page.click("#dlgCloseBtn")
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+
+            # 3. Verify Other Deeds #otherTagChips is single row < 44px tall
+            page.click("#tab-btn-other")
+            page.wait_for_selector("#otherTagChips .chip", timeout=5000)
+            page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
+            chips_metrics = page.evaluate(
+                """() => {
+                    const el = document.getElementById('otherTagChips');
+                    const rect = el.getBoundingClientRect();
+                    const firstCard = document.querySelector('#otherGrid .lib-card');
+                    const cardRect = firstCard ? firstCard.getBoundingClientRect() : null;
+                    return {
+                        height: rect.height,
+                        firstCardTop: cardRect ? cardRect.top : null
+                    };
+                }"""
+            )
+            self.assertLess(chips_metrics["height"], 44, f"#otherTagChips height was {chips_metrics['height']}px")
+            self.assertIsNotNone(chips_metrics["firstCardTop"])
+            self.assertLess(chips_metrics["firstCardTop"], 600, "First Other Deeds card should be above the fold")
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "other-deeds-360.png"))
+
+            # 4. Open a long supplication (>1000 chars) into #readerView
+            # Search for دعاء مشلول (long well-known dua > 7000 chars in Other Deeds)
+            page.fill("#otherSearchInput", "مشلول")
+            page.wait_for_timeout(300)
+            page.locator("#otherGrid .lib-card").first.click()
+            page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+            page.wait_for_selector("#readerBody .arabic-box", timeout=5000)
+            self.assertTrue(page.locator("#modalRoot").is_hidden(), "Mafatih item should open #readerView, not #modalRoot")
+
+            # Verify zero accordion panels above .arabic-box and Arabic text visible near top
+            reader_layout = page.evaluate(
+                """() => {
+                    const rv = document.getElementById('readerView');
+                    const box = document.querySelector('#readerBody .arabic-box');
+                    const accsInBody = document.querySelectorAll('#readerBody .acc-item').length;
+                    return {
+                        rvHeight: rv.getBoundingClientRect().height,
+                        boxTop: box.getBoundingClientRect().top,
+                        textLen: box.textContent.trim().length,
+                        accsInBody
+                    };
+                }"""
+            )
+            self.assertEqual(reader_layout["accsInBody"], 0, "Zero accordion panels should exist in #readerBody")
+            self.assertGreater(reader_layout["textLen"], 1000, "Expected long supplication > 1000 chars")
+            self.assertLess(reader_layout["boxTop"], 220, f"Arabic box top should be near top of viewport, got {reader_layout['boxTop']}")
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "reader-fullscreen-360.png"))
+
+            # 5. Typography popover: font size, line height, sepia surface + persistence
+            page.click("#readerTypoBtn")
+            page.wait_for_selector("#readerTypoPopover:not([hidden])", timeout=3000)
+            page.click("#readerFontIncBtn")
+            page.click("#readerFontIncBtn")
+            page.locator("#readerLineHeightGroup .typo-seg-btn[data-lh='2.5']").click()
+            page.locator("label.typo-sepia-row").click()
+
+            typo_state = page.evaluate(
+                """() => ({
+                    fontVar: getComputedStyle(document.documentElement).getPropertyValue('--reader-font-size').trim(),
+                    lhVar: getComputedStyle(document.documentElement).getPropertyValue('--reader-line-height').trim(),
+                    surface: document.getElementById('readerView').getAttribute('data-reader-surface'),
+                    prefs: JSON.parse(localStorage.getItem('mafatih_reader_prefs') || '{}')
+                })"""
+            )
+            self.assertEqual(typo_state["fontVar"], "21px")
+            self.assertEqual(typo_state["lhVar"], "2.5")
+            self.assertEqual(typo_state["surface"], "sepia")
+            self.assertEqual(typo_state["prefs"], {"fontSize": 21, "lineHeight": 2.5, "sepia": True})
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "reader-sepia-typo-360.png"))
+
+            # Close typography popover
+            page.click("#readerTypoBtn")
+            self.assertTrue(page.locator("#readerTypoPopover").is_hidden())
+
+            # 6. Scroll long supplication, open Guide bottom sheet, verify scroll position preserved
+            scrolled_top = page.evaluate(
+                """() => {
+                    const s = document.getElementById('readerScroll');
+                    const target = Math.round((s.scrollHeight - s.clientHeight) * 0.45);
+                    s.scrollTop = target;
+                    s.dispatchEvent(new Event('scroll'));
+                    return s.scrollTop;
+                }"""
+            )
+            self.assertGreater(scrolled_top, 100)
+            page.wait_for_timeout(550)  # Wait for >=400ms debounced localStorage save
+
+            page.click("#readerGuideBtn")
+            page.wait_for_selector("#readerGuideSheet:not([hidden])", timeout=3000)
+            guide_has_wudu = page.evaluate(
+                """() => document.getElementById('readerGuideBody').textContent.includes('الوضوء')"""
+            )
+            self.assertTrue(guide_has_wudu, "Guide sheet must include WUDU_STEPS")
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "reader-guide-sheet-360.png"))
+
+            page.click("#readerGuideCloseBtn")
+            self.assertTrue(page.locator("#readerGuideSheet").is_hidden())
+            after_guide_scroll = page.evaluate("() => document.getElementById('readerScroll').scrollTop")
+            self.assertAlmostEqual(after_guide_scroll, scrolled_top, delta=5, msg="Guide sheet must not reset reader scroll position")
+
+            # 7. Save to Favorites and create a custom collection via Collection bottom sheet
+            page.click("#readerSaveBtn")
+            page.wait_for_selector("#readerCollectionSheet:not([hidden])", timeout=3000)
+            page.locator("#readerCollectionList .col-pick-row[data-col-id='favorites']").click()
+            page.fill("#readerNewColInput", "ليالي الجمعة")
+            page.click("#readerNewColSubmitBtn")
+            page.wait_for_timeout(150)
+            page.click("#readerCollectionCloseBtn")
+            self.assertTrue(page.locator("#readerCollectionSheet").is_hidden())
+
+            # 8. Press browser Back button -> closes #readerView and returns to active tab
+            page.go_back()
+            page.wait_for_timeout(200)
+            self.assertTrue(page.locator("#readerView").is_hidden(), "Browser Back should close #readerView")
+            self.assertFalse(page.locator("#tab-other").is_hidden(), "Should remain on active Other Deeds tab")
+
+            # 9. Reopen long supplication -> verify resume chip appears and restores scroll position
+            page.locator("#otherGrid .lib-card").first.click()
+            page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+            page.wait_for_selector("#readerResumeChip:not([hidden])", timeout=3000)
+            page.click("#readerResumeBtn")
+            page.wait_for_timeout(450)
+            resumed_scroll = page.evaluate("() => document.getElementById('readerScroll').scrollTop")
+            self.assertGreater(resumed_scroll, 80, "Resume chip should scroll back toward saved position")
+
+            # Close via in-app back button
+            page.click("#readerBackBtn")
+            page.wait_for_timeout(200)
+            self.assertTrue(page.locator("#readerView").is_hidden())
+
+            # 10. Reload page and verify prefs, collections, and Library tab (مكتبتي) persist
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_selector("#tab-btn-library", timeout=5000)
+            page.click("#tab-btn-library")
+            page.wait_for_selector("#libraryCollectionChips .chip", timeout=5000)
+            page.wait_for_selector("#libraryCollectionGrid .lib-card", timeout=5000)
+
+            lib_state = page.evaluate(
+                """() => ({
+                    prefs: JSON.parse(localStorage.getItem('mafatih_reader_prefs') || '{}'),
+                    cols: JSON.parse(localStorage.getItem('mafatih_collections') || '[]').map(c => ({ name: c.name, len: c.items.length })),
+                    recentCards: document.querySelectorAll('#libraryRecentGrid .lib-card').length,
+                    fontVar: getComputedStyle(document.documentElement).getPropertyValue('--reader-font-size').trim()
+                })"""
+            )
+            self.assertEqual(lib_state["prefs"], {"fontSize": 21, "lineHeight": 2.5, "sepia": True})
+            self.assertEqual(lib_state["fontVar"], "21px")
+            self.assertEqual(len(lib_state["cols"]), 2)
+            self.assertEqual(lib_state["cols"][0]["name"], "المفضلة")
+            self.assertEqual(lib_state["cols"][0]["len"], 1)
+            self.assertEqual(lib_state["cols"][1]["name"], "ليالي الجمعة")
+            self.assertEqual(lib_state["cols"][1]["len"], 1)
+            self.assertGreaterEqual(lib_state["recentCards"], 1)
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "library-tab-360.png"))
+
+            # Rename and delete custom collection in Library tab
+            page.locator("#libraryCollectionChips .chip", has_text="ليالي الجمعة").click()
+            page.wait_for_selector("#libraryCollectionManageBar:not([hidden])", timeout=3000)
+            page.click("#libRenameColBtn")
+            page.fill("#libRenameColInput", "أدعية الجمعة")
+            page.click("#libRenameColSaveBtn")
+            page.wait_for_timeout(150)
+            self.assertTrue(page.locator("#libraryCollectionChips .chip", has_text="أدعية الجمعة").is_visible())
+
+            page.click("#libDeleteColBtn")
+            page.click("#libDeleteColConfirmBtn")
+            page.wait_for_timeout(150)
+            self.assertEqual(page.locator("#libraryCollectionChips .chip").count(), 1)
+
+            self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
+        finally:
+            ctx.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--screenshots-dir", type=Path, default=None)
+    args, remaining = parser.parse_known_args()
+    if args.screenshots_dir:
+        args.screenshots_dir.mkdir(parents=True, exist_ok=True)
+        FullscreenReaderE2ETest.screenshot_dir = args.screenshots_dir
+    unittest.main(argv=[__file__, *remaining])
