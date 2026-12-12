@@ -96,6 +96,8 @@ input{font:inherit;color:inherit;margin:0}
 .hijri-bar:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .hijri-trigger{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 10px 0 6px;border-radius:18px;font:600 12px/18px var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface)}
 .hijri-trigger:focus-visible{outline:none;box-shadow:none}
+.hijri-reset-inline{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;margin-inline-end:2px;border-radius:50%;color:var(--c-primary);background:color-mix(in srgb,var(--c-primary-container) 55%,transparent);--sl:var(--c-primary)}
+.hijri-reset-inline:focus-visible{outline:none;box-shadow:none}
 .hijri-offset-badge{display:inline-flex;align-items:center;justify-content:center;min-height:18px;padding:0 6px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 10px/14px var(--f);direction:ltr;white-space:nowrap}
 .menu-item-tag{font:600 11px/16px var(--f);color:var(--c-on-surface-variant);direction:ltr;white-space:nowrap}
 .menu-item.active .menu-item-tag{color:var(--c-on-secondary-container)}
@@ -757,6 +759,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .app-bar{padding:6px 4px;gap:3px}
   .hijri-bar{max-width:calc(100% - 200px)}
   .hijri-trigger{padding:0 7px 0 4px;gap:3px;font-size:11px;min-width:0;overflow:hidden}
+  .hijri-reset-inline{width:26px;height:26px;margin-inline-end:2px}
   #hijriDateLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .menu-trigger{padding:0 4px}
   .bar-actions{gap:0}
@@ -866,6 +869,9 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
       <span id="hijriDateLabel">1 رجب 1448</span>
       <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
       <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+    </button>
+    <button type="button" class="hijri-reset-inline sl" id="hijriBarResetBtn" aria-label="إعادة الضبط للتاريخ الهجري التلقائي" title="إعادة الضبط للتلقائي" hidden>
+      <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
     </button>
     <div class="menu" id="hijriOffsetMenu" role="menu" aria-label="تعديل التاريخ الهجري" hidden></div>
   </div>
@@ -2102,8 +2108,43 @@ if ($("#notifUnsubscribeBtn")) {
 }
 
 /* Hijri Date Utilities */
+function isHijriLeapYear(y) {
+  return ((((11 * y + 14) % 30) + 30) % 30) < 11;
+}
+
 function monthLen(y, m) {
-  return HIJRI_CONFIG.monthLengths[`${y}-${m}`] || (m % 2 === 1 ? 30 : 29);
+  const override = HIJRI_CONFIG.monthLengths[`${y}-${m}`];
+  if (override) return override;
+  if (m === 12 && isHijriLeapYear(y)) return 30;
+  return m % 2 === 1 ? 30 : 29;
+}
+
+function compareHijriDates(a, b) {
+  if (a.year !== b.year) return a.year - b.year;
+  if (a.month !== b.month) return a.month - b.month;
+  return a.day - b.day;
+}
+
+function diffHijriDays(from, to) {
+  const cmp = compareHijriDates(from, to);
+  if (cmp === 0) return 0;
+  const sign = cmp < 0 ? 1 : -1;
+  const start = cmp < 0 ? from : to;
+  const end = cmp < 0 ? to : from;
+  if (start.year === end.year && start.month === end.month) {
+    return sign * (end.day - start.day);
+  }
+  let days = monthLen(start.year, start.month) - start.day;
+  let y = start.year;
+  let m = start.month + 1;
+  if (m > 12) { m = 1; y++; }
+  while (y < end.year || (y === end.year && m < end.month)) {
+    days += monthLen(y, m);
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+  days += end.day;
+  return sign * days;
 }
 
 function addHijriDays(h, delta) {
@@ -2670,7 +2711,7 @@ function readHijriOffset() {
 }
 
 function computeAutoHijriDate(now = new Date()) {
-  const { pt } = getBaseTimes(now);
+  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
   const afterMaghrib = now >= pt.maghrib ? 1 : 0;
   const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
   const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - anchor) / 86400000) + afterMaghrib;
@@ -2690,6 +2731,7 @@ function syncHijriDisplay() {
   const label = $("#hijriDateLabel");
   const badge = $("#hijriOffsetBadge");
   const btn = $("#hijriOffsetBtn");
+  const resetBtn = $("#hijriBarResetBtn");
   const dateText = `${state.hijri.day} ${HIJRI_MONTHS[state.hijri.month - 1]} ${state.hijri.year}`;
   if (label) label.textContent = dateText;
   if (badge) {
@@ -2699,6 +2741,15 @@ function syncHijriDisplay() {
     } else {
       badge.textContent = "";
       badge.hidden = true;
+    }
+  }
+  if (resetBtn) {
+    if (state.hijriOffset !== 0) {
+      resetBtn.hidden = false;
+    } else if (typeof hideAndMoveFocus === "function") {
+      hideAndMoveFocus(resetBtn, btn);
+    } else {
+      resetBtn.hidden = true;
     }
   }
   if (btn) {
@@ -2755,6 +2806,15 @@ $("#hijriOffsetBtn").onclick = e => {
   toggleHeaderPopover("hijriOffsetMenu", "hijriOffsetBtn", buildHijriOffsetMenu);
 };
 
+$("#hijriBarResetBtn").onclick = e => {
+  e.stopPropagation();
+  const menu = $("#hijriOffsetMenu");
+  if (menu) menu.hidden = true;
+  const btn = $("#hijriOffsetBtn");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+  setHijriOffset(0);
+};
+
 function setHijriOffset(offset) {
   const nextOffset = normalizeHijriOffset(offset);
   state.hijriOffset = nextOffset;
@@ -2790,6 +2850,42 @@ function setHijriOffset(offset) {
     : `تم تعديل التاريخ الهجري (${formatHijriOffsetTag(nextOffset)})`;
   toast(msg);
   announceStatus(msg);
+}
+
+function syncHijriRollover(now = new Date()) {
+  if (!state.hijri) return false;
+  const nextHijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+  if (
+    nextHijri.year === state.hijri.year &&
+    nextHijri.month === state.hijri.month &&
+    nextHijri.day === state.hijri.day
+  ) {
+    return false;
+  }
+  const prevHijri = state.hijri;
+  const wasViewingTodayMonth = Boolean(
+    state.viewHijri &&
+    state.viewHijri.year === prevHijri.year &&
+    state.viewHijri.month === prevHijri.month
+  );
+  const wasSelectingToday = Boolean(
+    state.selectedDay &&
+    state.selectedDay.year === prevHijri.year &&
+    state.selectedDay.month === prevHijri.month &&
+    state.selectedDay.day === prevHijri.day
+  );
+  state.hijri = nextHijri;
+  if (wasViewingTodayMonth) state.viewHijri = { ...nextHijri };
+  if (wasSelectingToday) state.selectedDay = { ...nextHijri };
+  dayMatchCache.clear();
+  debouncedRenderDayOccasions.cancel();
+  syncHijriDisplay();
+  loadProgressStore();
+  renderCalendar();
+  renderDayOccasions();
+  state.renderedTabs.calendar = true;
+  state.dirtyTabs.calendar = false;
+  return true;
 }
 
 /* Offline City Catalog, Geolocation & Location Picker Dialog */
@@ -5733,8 +5829,9 @@ function renderWorshipTimes() {
 
 function tickWorshipClock() {
   const now = new Date();
+  const hijriRolled = syncHijriRollover(now);
   const dayKey = now.toDateString();
-  if (!state.stations.length || state.stationsDayKey !== dayKey || worshipCache.key !== getWorshipCacheKey(now)) {
+  if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || worshipCache.key !== getWorshipCacheKey(now)) {
     renderWorshipTimes();
     return;
   }
@@ -6418,13 +6515,12 @@ function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay, schedu
 }
 
 function getDayMatches(y, m, d) {
-  const curDayOfYear = (yy, mm, dd) => yy * 354 + (mm - 1) * 29.5 + dd;
-  const approxOffset = Math.round(curDayOfYear(y, m, d) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
+  const dayOffset = diffHijriDays(state.hijri, { year: y, month: m, day: d });
   const now = new Date();
-  const { pt } = getBaseTimes(now);
+  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
   const afterMaghrib = now >= pt.maghrib ? 1 : 0;
   const baseGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
-  const targetGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + approxOffset);
+  const targetGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + dayOffset);
   const dow = targetGreg.getDay();
   const gMonth = targetGreg.getMonth() + 1;
   const gDay = targetGreg.getDate();
@@ -6453,12 +6549,11 @@ function renderCalendar() {
     grid.appendChild(el);
   });
 
-  const curDayOfYear = (y, m, d) => y * 354 + (m - 1) * 29.5 + d;
-  const approxOffset = Math.round(curDayOfYear(year, month, 1) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
+  const dayOffset = diffHijriDays(state.hijri, { year, month, day: 1 });
   const now = new Date();
-  const { pt } = getBaseTimes(now);
+  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
   const afterMaghrib = now >= pt.maghrib ? 1 : 0;
-  const firstGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + approxOffset);
+  const firstGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + dayOffset);
   const startDow = firstGreg.getDay();
 
   for (let i = 0; i < startDow; i++) {
@@ -6573,6 +6668,7 @@ $("#calNext").onclick = () => {
 };
 $("#calTodayBtn").onclick = () => {
   debouncedRenderDayOccasions.cancel();
+  syncHijriRollover();
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   renderCalendar();
