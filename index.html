@@ -2163,6 +2163,17 @@ function addHijriDays(h, delta) {
   return { year, month, day };
 }
 
+function getMaghribRollover(now = new Date()) {
+  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
+  return now >= pt.maghrib ? 1 : 0;
+}
+
+function hijriToGregorian(y, m, d, now = new Date()) {
+  const dayOffset = diffHijriDays(state.hijri, { year: y, month: m, day: d });
+  const afterMaghrib = getMaghribRollover(now);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + dayOffset);
+}
+
 function getHijriDateKey(h = state.hijri) {
   if (!h || !h.year || !h.month || !h.day) return "";
   return `${String(h.year).padStart(4, "0")}-${String(h.month).padStart(2, "0")}-${String(h.day).padStart(2, "0")}`;
@@ -2711,8 +2722,7 @@ function readHijriOffset() {
 }
 
 function computeAutoHijriDate(now = new Date()) {
-  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
-  const afterMaghrib = now >= pt.maghrib ? 1 : 0;
+  const afterMaghrib = getMaghribRollover(now);
   const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
   const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - anchor) / 86400000) + afterMaghrib;
   return addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
@@ -6515,12 +6525,7 @@ function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay, schedu
 }
 
 function getDayMatches(y, m, d) {
-  const dayOffset = diffHijriDays(state.hijri, { year: y, month: m, day: d });
-  const now = new Date();
-  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
-  const afterMaghrib = now >= pt.maghrib ? 1 : 0;
-  const baseGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
-  const targetGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + dayOffset);
+  const targetGreg = hijriToGregorian(y, m, d);
   const dow = targetGreg.getDay();
   const gMonth = targetGreg.getMonth() + 1;
   const gDay = targetGreg.getDate();
@@ -6549,11 +6554,7 @@ function renderCalendar() {
     grid.appendChild(el);
   });
 
-  const dayOffset = diffHijriDays(state.hijri, { year, month, day: 1 });
-  const now = new Date();
-  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
-  const afterMaghrib = now >= pt.maghrib ? 1 : 0;
-  const firstGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + dayOffset);
+  const firstGreg = hijriToGregorian(year, month, 1);
   const startDow = firstGreg.getDay();
 
   for (let i = 0; i < startDow; i++) {
