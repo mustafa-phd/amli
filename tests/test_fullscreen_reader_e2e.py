@@ -81,13 +81,13 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.click("#dlgCloseBtn")
             self.assertTrue(page.locator("#modalRoot").is_hidden())
 
-            # 3. Verify Other Deeds #otherTagChips is single row < 44px tall
+            # 3. Verify Other Deeds #otherFilterBar is single row <= 48px tall
             page.click("#tab-btn-other")
-            page.wait_for_selector("#otherTagChips .chip", timeout=5000)
+            page.wait_for_selector("#otherFilterBar", timeout=5000)
             page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
             chips_metrics = page.evaluate(
                 """() => {
-                    const el = document.getElementById('otherTagChips');
+                    const el = document.getElementById('otherFilterBar');
                     const rect = el.getBoundingClientRect();
                     const firstCard = document.querySelector('#otherGrid .lib-card');
                     const cardRect = firstCard ? firstCard.getBoundingClientRect() : null;
@@ -97,7 +97,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                     };
                 }"""
             )
-            self.assertLess(chips_metrics["height"], 44, f"#otherTagChips height was {chips_metrics['height']}px")
+            self.assertLessEqual(chips_metrics["height"], 48, f"#otherFilterBar height was {chips_metrics['height']}px")
             self.assertIsNotNone(chips_metrics["firstCardTop"])
             self.assertLess(chips_metrics["firstCardTop"], 600, "First Other Deeds card should be above the fold")
 

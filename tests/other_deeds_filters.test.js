@@ -36,6 +36,7 @@ function loadOtherDeedsRuntime(items) {
       value: "",
       textContent: "",
       hidden: false,
+      disabled: false,
       focused: false,
       dataset: {},
       attrs: {},
@@ -58,6 +59,12 @@ function loadOtherDeedsRuntime(items) {
       focus() {
         this.focused = true;
       },
+      querySelector(sel) {
+        if (sel === ".ofb-pill") {
+          return this.children.find((c) => c.className && c.className.includes("ofb-pill")) || null;
+        }
+        return null;
+      },
       querySelectorById(targetId) {
         if (this.id === targetId) return this;
         for (const child of this.children) {
@@ -73,7 +80,9 @@ function loadOtherDeedsRuntime(items) {
   }
 
   const domMap = {
-    "#otherTagChips": makeEl("div"),
+    "#otherFilterBar": makeEl("div"),
+    "#otherFilterCountBadge": makeEl("span"),
+    "#otherActivePills": makeEl("div"),
     "#otherGrid": makeEl("div"),
     "#otherResultCount": makeEl("span"),
     "#loadMoreOtherBtn": makeEl("button"),
@@ -81,13 +90,16 @@ function loadOtherDeedsRuntime(items) {
     "#clearOtherSearch": makeEl("button"),
     "#desktopCatList": makeEl("div"),
     "#desktopCatsTotal": makeEl("span"),
+    "#filterTypeList": makeEl("div"),
     "#mobileCatList": makeEl("div"),
-    "#otherActiveTag": makeEl("span"),
-    "#otherResetTagBtn": makeEl("button"),
+    "#filterApplyBtn": makeEl("button"),
+    "#filterResetBtn": makeEl("button"),
+    "#catModalRoot": Object.assign(makeEl("div"), { hidden: true }),
     "#openCatsBtn": makeEl("button"),
   };
 
   const announcements = [];
+  let closedModalCount = 0;
   const sandbox = {
     domMap,
     announcements,
@@ -96,6 +108,7 @@ function loadOtherDeedsRuntime(items) {
       data: items,
       dataLoaded: true,
       otherTag: "الكل",
+      otherType: "الكل",
       otherSearch: "",
       otherLimit: 40,
       bookmarks: [],
@@ -115,7 +128,10 @@ function loadOtherDeedsRuntime(items) {
     openItemModal: () => {},
     toggleItemCompleteAll: () => ({ done: false }),
     syncProgressViews: () => {},
-    closeCatModal: () => {},
+    closeCatModal: () => {
+      closedModalCount++;
+      domMap["#catModalRoot"].hidden = true;
+    },
     hideAndMoveFocus: (el) => {
       if (el) el.hidden = true;
     },
@@ -138,14 +154,19 @@ function loadOtherDeedsRuntime(items) {
       state,
       domMap,
       announcements,
-      MAX_OTHER_TAG_CHIPS,
+      getClosedModalCount: () => closedModalCount,
+      setDraft: (type, tag) => { filterSheetDraft = { type, tag }; },
       precomputeSearchFields,
       getOtherTags,
-      getOtherTagsWithFavorites,
-      getVisibleOtherTagChips,
-      renderOtherTagChips,
+      getOtherTypes,
+      getOtherTagsWithLiveCounts,
+      renderFilterSheetOptions,
+      applyFilterSheet,
+      renderOtherFilterToolbar,
       renderOtherCategories,
       renderOtherDeeds,
+      clearOtherActiveFilters,
+      clearOtherSearchOnly,
       resetOtherDeedsFilters,
     };
   `;
@@ -154,37 +175,76 @@ function loadOtherDeedsRuntime(items) {
   return sandbox.moduleExports;
 }
 
-test("#otherTagChips caps visible chips at 10 and preserves active shelf selection from full category list", () => {
+test("filter sheet computes live cross-faceted counts against search query and disables 0-match options", () => {
   const items = indexDataset.map((it) => ({ ...it }));
   const rt = loadOtherDeedsRuntime(items);
 
-  rt.renderOtherCategories();
-  const chips = rt.domMap["#otherTagChips"].children;
-  assert.ok(chips.length <= 10, `Expected <= 10 chips, got ${chips.length}`);
-  assert.equal(chips.length, 10);
-  assert.equal(chips[0].dataset.tag, "الكل");
-  assert.equal(chips[0].attrs["aria-pressed"], "true");
+  rt.setDraft("أحراز وعوذات", "الكل");
+  rt.renderFilterSheetOptions();
 
-  // Full desktop and mobile category lists still include all categories
-  const allTags = rt.getOtherTagsWithFavorites();
-  assert.equal(rt.domMap["#desktopCatList"].children.length, allTags.length);
-  assert.equal(rt.domMap["#mobileCatList"].children.length, allTags.length);
+  const typeBtns = rt.domMap["#filterTypeList"].children;
+  const occBtns = rt.domMap["#mobileCatList"].children;
+  assert.ok(typeBtns.length > 1, "Expected Deed Type options in filter sheet");
+  assert.ok(occBtns.length > 2, "Expected Occasion options in filter sheet");
 
-  // Selecting a shelf beyond the first 10 swaps it into the visible chip rail
-  const tailTag = allTags[allTags.length - 1].tag;
-  rt.state.otherTag = tailTag;
-  rt.renderOtherCategories();
-  const updatedChips = rt.domMap["#otherTagChips"].children;
-  assert.equal(updatedChips.length, 10);
-  const activeChip = updatedChips.find((c) => c.dataset.tag === tailTag);
-  assert.ok(activeChip, `Expected active shelf '${tailTag}' to appear in #otherTagChips`);
-  assert.equal(activeChip.attrs["aria-pressed"], "true");
+  const activeTypeBtn = typeBtns.find((b) => b.dataset.value === "أحراز وعوذات");
+  assert.ok(activeTypeBtn);
+  assert.equal(activeTypeBtn.attrs["aria-pressed"], "true");
+
+  // Occasions with 0 matches for 'أحراز وعوذات' must be disabled
+  const liveTags = rt.getOtherTagsWithLiveCounts("", "أحراز وعوذات");
+  const zeroTag = liveTags.find((t) => t.tag !== "الكل" && !t.isFavorites && t.count === 0);
+  assert.ok(zeroTag, "Expected at least one occasion with 0 matches for أحراز وعوذات");
+  const zeroBtn = occBtns.find((b) => b.dataset.value === zeroTag.tag);
+  assert.equal(zeroBtn.disabled, true);
+  assert.equal(zeroBtn.attrs["aria-disabled"], "true");
+
+  // Live counts also respond to state.otherSearch
+  rt.state.otherSearch = "الرزق";
+  rt.setDraft("الكل", "الكل");
+  rt.renderFilterSheetOptions();
+  const searchTypes = rt.getOtherTypes("الرزق", "الكل");
+  assert.ok(searchTypes[0].count > 0 && searchTypes[0].count < items.length);
+  assert.equal(rt.domMap["#filterApplyBtn"].textContent, `عرض النتائج (${searchTypes[0].count})`);
 });
 
-test("renderOtherDeeds renders Arabic empty-state card with one-tap reset button that restores default list", () => {
+test("applying type and occasion filters updates toolbar pills, badge count, and allows pill removal", () => {
   const items = indexDataset.map((it) => ({ ...it }));
   const rt = loadOtherDeedsRuntime(items);
 
+  rt.setDraft("أحراز وعوذات", "الأحراز والعوذات");
+  rt.applyFilterSheet();
+
+  assert.equal(rt.state.otherType, "أحراز وعوذات");
+  assert.equal(rt.state.otherTag, "الأحراز والعوذات");
+  assert.equal(rt.domMap["#otherFilterCountBadge"].hidden, false);
+  assert.equal(rt.domMap["#otherFilterCountBadge"].textContent, "2");
+
+  const pills = rt.domMap["#otherActivePills"].children;
+  assert.equal(pills.length, 2);
+  assert.equal(pills[0].dataset.facet, "type");
+  assert.equal(pills[1].dataset.facet, "tag");
+  assert.ok(rt.domMap["#otherGrid"].children.length > 0);
+
+  // Removing the type pill keeps the occasion filter active and updates badge to 1
+  pills[0].onclick();
+  assert.equal(rt.state.otherType, "الكل");
+  assert.equal(rt.state.otherTag, "الأحراز والعوذات");
+  assert.equal(rt.domMap["#otherFilterCountBadge"].textContent, "1");
+  assert.equal(rt.domMap["#otherActivePills"].children.length, 1);
+
+  // Removing the remaining pill hides the badge and shows default label
+  rt.domMap["#otherActivePills"].children[0].onclick();
+  assert.equal(rt.state.otherTag, "الكل");
+  assert.equal(rt.domMap["#otherFilterCountBadge"].hidden, true);
+  assert.equal(rt.domMap["#otherActivePills"].children[0].className, "ofb-empty-label");
+});
+
+test("renderOtherDeeds renders contextual Arabic empty-state with separate clear-filters, clear-search, and reset-all buttons", () => {
+  const items = indexDataset.map((it) => ({ ...it }));
+  const rt = loadOtherDeedsRuntime(items);
+
+  rt.state.otherType = "أحراز وعوذات";
   rt.state.otherTag = "الزيارات";
   rt.state.otherSearch = "كلمةغيرموجودةإطلاقاً";
   rt.domMap["#otherSearchInput"].value = rt.state.otherSearch;
@@ -198,23 +258,34 @@ test("renderOtherDeeds renders Arabic empty-state card with one-tap reset button
   assert.equal(emptyCard.className, "other-empty");
   assert.equal(emptyCard.attrs.role, "status");
 
+  const clearFiltersBtn = emptyCard.querySelectorById("otherEmptyClearFiltersBtn");
+  const clearSearchBtn = emptyCard.querySelectorById("otherEmptyClearSearchBtn");
   const resetBtn = emptyCard.querySelectorById("otherEmptyResetBtn");
-  assert.ok(resetBtn, "Expected #otherEmptyResetBtn inside empty-state card");
-  assert.equal(typeof resetBtn.onclick, "function");
+  assert.ok(clearFiltersBtn, "Expected #otherEmptyClearFiltersBtn");
+  assert.ok(clearSearchBtn, "Expected #otherEmptyClearSearchBtn");
+  assert.ok(resetBtn, "Expected #otherEmptyResetBtn");
 
-  // One-tap reset restores search, tag, input, focus, and deed cards
-  resetBtn.onclick();
+  // Clear filters keeps search query intact
+  clearFiltersBtn.onclick();
+  assert.equal(rt.state.otherType, "الكل");
+  assert.equal(rt.state.otherTag, "الكل");
+  assert.equal(rt.state.otherSearch, "كلمةغيرموجودةإطلاقاً");
+
+  // Re-apply a filter and test full reset
+  rt.state.otherType = "أدعية";
+  rt.renderOtherDeeds();
+  const resetBtn2 = rt.domMap["#otherGrid"].children[0].querySelectorById("otherEmptyResetBtn");
+  resetBtn2.onclick();
   assert.equal(rt.state.otherSearch, "");
+  assert.equal(rt.state.otherType, "الكل");
   assert.equal(rt.state.otherTag, "الكل");
   assert.equal(rt.domMap["#otherSearchInput"].value, "");
   assert.equal(rt.domMap["#clearOtherSearch"].hidden, true);
-  assert.equal(rt.domMap["#otherSearchInput"].focused, true);
-  assert.ok(rt.domMap["#otherGrid"].children.length > 0, "Expected deeds to render after reset");
-  assert.ok(rt.announcements.some((m) => m.includes("إعادة ضبط")));
+  assert.ok(rt.domMap["#otherGrid"].children.length > 0);
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v32 or newer", () => {
+test("sw.js bumps CACHE_NAME to mafatih-m3-v33 or newer", () => {
   const m = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 32, `Expected CACHE_NAME >= v32, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 33, `Expected CACHE_NAME >= v33, got v${m[1]}`);
 });
