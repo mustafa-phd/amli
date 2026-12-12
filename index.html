@@ -47,7 +47,7 @@ html[data-theme="dark"]{color-scheme:dark;
 --e2:0 1px 2px 0 rgb(0 0 0/.26),0 2px 6px 2px rgb(0 0 0/.14);
 --e3:0 1px 3px 0 rgb(0 0 0/.28),0 4px 8px 3px rgb(0 0 0/.15);
 --m-emph:cubic-bezier(.2,0,0,1);--m-emph-dec:cubic-bezier(.05,.7,.1,1);
---focus-ring-width:2px;--focus-ring-offset:2px;--target-min-size:24px;
+--focus-ring-width:2px;--focus-ring-offset:2px;--target-min-size:24px;--reader-font-size:17px;
 }
 html[data-contrast="high"]{
 --hc-border-w:1.5px;--hc-border-c:var(--c-on-surface-variant);--hc-thumb:var(--c-on-surface-variant);
@@ -243,6 +243,19 @@ input{font:inherit;color:inherit;margin:0}
 .mfb-reset{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px solid var(--c-control-border);--sl:var(--c-on-surface)}
 .mfb-trigger{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 12px;border-radius:18px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
 
+/* Single-Row Horizontal Scrollable Chips */
+.chips{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 0;margin-bottom:10px}
+.chips::-webkit-scrollbar{display:none}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;height:36px;padding:0 12px;border-radius:18px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 11.5px/16px var(--f);white-space:nowrap;--sl:var(--c-on-surface)}
+.chip .ms{color:var(--c-primary)}
+.chip.active,.chip[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
+.chip.active .ms,.chip[aria-pressed="true"] .ms{color:var(--c-on-primary-container)}
+.chip-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:700 10px/14px var(--f)}
+.chip.active .chip-count,.chip[aria-pressed="true"] .chip-count{background:var(--c-primary);color:var(--c-on-primary)}
+.card-bm-icon{display:inline-flex;align-items:center;justify-content:center;color:var(--c-primary);flex:none}
+.fav-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:22px 16px;border-radius:14px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);text-align:center;color:var(--c-on-surface-variant);font:500 12px/20px var(--f)}
+.fav-empty .ms{color:var(--c-primary)}
+
 /* Sidebar Category List (Desktop >=1024px + Mobile Sheet) */
 .sidebar-cats{display:none}
 .cat-list{display:flex;flex-direction:column;gap:4px}
@@ -270,9 +283,13 @@ input{font:inherit;color:inherit;margin:0}
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
 .m-scrim{position:absolute;inset:0;background:var(--scrim)}
 .dialog{position:relative;z-index:1;width:100%;max-width:460px;max-height:90vh;display:flex;flex-direction:column;border-radius:24px;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
-.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant)}
-.dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0}
-.dlg-actions{display:flex;align-items:center;gap:2px}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant)}
+.dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0;overflow-wrap:anywhere}
+.dlg-actions{display:flex;align-items:center;gap:2px;flex:none}
+.dlg-item-actions{display:inline-flex;align-items:center;gap:2px;flex:none}
+.dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
+.dlg-actions .icon-btn:disabled{opacity:.38;cursor:not-allowed}
+.dlg-actions .icon-btn[aria-pressed="true"]{color:var(--c-primary);background:var(--c-primary-container);--sl:var(--c-on-primary-container)}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
 .dlg-body>*{flex-shrink:0}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
@@ -307,7 +324,17 @@ input{font:inherit;color:inherit;margin:0}
 .acc-item.open .acc-panel{display:block;padding-top:8px}
 .acc-panel ol{margin:4px 0 0;padding-right:18px;list-style:decimal;display:flex;flex-direction:column;gap:5px}
 
-.arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);padding:16px;font:500 15px/2.15 var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
+.arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);padding:16px;font:500 var(--reader-font-size,17px)/2.15 var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
+.after-ziyarah-box{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
+.after-ziyarah-title{display:inline-flex;align-items:center;gap:5px;font:700 12px/18px var(--f);color:var(--c-primary)}
+.after-ziyarah-text{font:500 var(--reader-font-size,17px)/2 var(--f);color:var(--c-on-surface);white-space:pre-line;overflow-wrap:break-word}
+.prep-disclosure{border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
+.prep-disclosure summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:700 12px/18px var(--f);color:var(--c-on-surface);user-select:none}
+.prep-disclosure summary::-webkit-details-marker{display:none}
+.prep-disclosure-title{display:inline-flex;align-items:center;gap:6px;color:var(--c-primary)}
+.prep-disclosure-chev{transition:transform .2s var(--m-emph);flex:none;color:var(--c-on-surface-variant)}
+.prep-disclosure[open] .prep-disclosure-chev{transform:rotate(180deg)}
+.prep-disclosure-body{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent)}
 .pending-text-notice{display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border-radius:14px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);font:500 13px/21px var(--f);color:var(--c-on-surface-variant);text-align:right}
 .verify-badge{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-height:20px;padding:1px 7px;border-radius:999px;font:600 10px/14px var(--f);white-space:nowrap}
 .verify-badge.is-verified{background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent)}
@@ -598,6 +625,9 @@ input{font:inherit;color:inherit;margin:0}
   .menu-trigger{padding:0 4px}
   .bar-actions{gap:0}
   .icon-btn{width:33px;height:36px}
+  .dlg-head{padding:10px 10px;gap:6px}
+  .dlg-actions,.dlg-item-actions{gap:0}
+  .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .wrap{padding:12px 6px 64px}
   #tab-calendar .card{padding:12px 6px}
   .cal-grid{gap:2px}
@@ -680,6 +710,11 @@ input{font:inherit;color:inherit;margin:0}
   <symbol id="ic-undo" viewBox="0 -960 960 960"><path d="M280-200v-80h284q63 0 109.5-40T720-420q0-60-46.5-100T564-560H312l104 104-56 56-200-200 200-200 56 56-104 104h252q97 0 166.5 63T800-420q0 94-69.5 157T564-200H280Z"/></symbol>
   <symbol id="ic-explore" viewBox="0 -960 960 960"><path d="m300-300 280-80 80-280-280 80-80 280Zm180-120q-25 0-42.5-17.5T420-480q0-25 17.5-42.5T480-540q25 0 42.5 17.5T540-480q0 25-17.5 42.5T480-420Zm0 340q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
   <symbol id="ic-info" viewBox="0 -960 960 960"><path d="M440-280h80v-240h-80v240Zm40-320q17 0 28.5-11.5T520-640q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640q0 17 11.5 28.5T480-600Zm0 520q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
+  <symbol id="ic-text_decrease" viewBox="0 -960 960 960"><path d="M40-200 250-760h100l210 560h-96l-51-143H187l-51 143H40Zm176-224h168l-82-232h-4l-82 232Zm384-16v-80h320v80H600Z"/></symbol>
+  <symbol id="ic-text_increase" viewBox="0 -960 960 960"><path d="M40-200 250-760h100l210 560h-96l-51-143H187l-51 143H40Zm176-224h168l-82-232h-4l-82 232Zm504 104v-120H600v-80h120v-120h80v120h120v80H800v120h-80Z"/></symbol>
+  <symbol id="ic-bookmark" viewBox="0 -960 960 960"><path d="M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Zm80-122 200-86 200 86v-518H280v518Zm0-518h400-400Z"/></symbol>
+  <symbol id="ic-bookmark-fill" viewBox="0 -960 960 960"><path d="M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Z"/></symbol>
+  <symbol id="ic-share" viewBox="0 -960 960 960"><path d="M680-80q-50 0-85-35t-35-85q0-6 3-28L282-392q-16 15-37 23.5t-45 8.5q-50 0-85-35t-35-85q0-50 35-85t85-35q24 0 45 8.5t37 23.5l281-164q-2-7-2.5-13.5T560-760q0-50 35-85t85-35q50 0 85 35t35 85q0 50-35 85t-85 35q-24 0-45-8.5T598-672L317-508q2 7 2.5 13.5t.5 14.5q0 8-.5 14.5T317-452l281 164q16-15 37-23.5t45-8.5q50 0 85 35t35 85q0 50-35 85t-85 35Zm0-80q17 0 28.5-11.5T720-200q0-17-11.5-28.5T680-240q-17 0-28.5 11.5T640-200q0 17 11.5 28.5T680-160ZM200-440q17 0 28.5-11.5T240-480q0-17-11.5-28.5T200-520q-17 0-28.5 11.5T160-480q0 17 11.5 28.5T200-440Zm480-280q17 0 28.5-11.5T720-760q0-17-11.5-28.5T680-800q-17 0-28.5 11.5T640-760q0 17 11.5 28.5T680-720Zm0 520ZM200-480Zm480-280Z"/></symbol>
 </svg>
 
 <header class="app-bar" id="appBar">
@@ -830,6 +865,7 @@ input{font:inherit;color:inherit;margin:0}
         <input type="search" id="otherSearchInput" placeholder="ابحث في الأعمال المطلقة والأحراز والأدعية..." aria-label="البحث في الأعمال الأخرى">
         <button type="button" class="icon-btn sl" id="clearOtherSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
+      <div class="chips" id="otherTagChips" role="group" aria-label="تصفية سريعة حسب التصنيف"></div>
       <div class="mobile-filter-bar" id="otherFilterBar">
         <div class="mfb-info">
           <span class="mfb-tag" id="otherActiveTag">الكل</span>
@@ -962,6 +998,12 @@ input{font:inherit;color:inherit;margin:0}
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
+        <div class="dlg-item-actions" id="dlgItemActions" hidden>
+          <button type="button" class="icon-btn sl" id="dlgFontDecBtn" aria-label="تصغير الخط" title="تصغير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_decrease"/></svg></button>
+          <button type="button" class="icon-btn sl" id="dlgFontIncBtn" aria-label="تكبير الخط" title="تكبير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_increase"/></svg></button>
+          <button type="button" class="icon-btn sl" id="dlgBookmarkBtn" aria-pressed="false" aria-label="حفظ في المفضلة" title="حفظ في المفضلة"><svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg></button>
+          <button type="button" class="icon-btn sl" id="dlgShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ"><svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg></button>
+        </div>
         <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
@@ -1093,6 +1135,13 @@ const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
 const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
 const HIJRI_OFFSET_MIN = -2;
 const HIJRI_OFFSET_MAX = 2;
+const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";
+const BOOKMARKS_KEY = "mafatih_bookmarks";
+const READER_FONT_MIN = 14;
+const READER_FONT_MAX = 28;
+const READER_FONT_DEFAULT = 17;
+const READER_FONT_STEP = 2;
+const FAVORITES_TAG = "المفضلة";
 
 const DEFAULT_LOCATION = {
   lat: 31.8356,
@@ -1184,6 +1233,8 @@ const state = {
   calSearch: "",
   otherSearch: "",
   otherTag: "الكل",
+  readerFontSize: READER_FONT_DEFAULT,
+  bookmarks: [],
   activeTab: "times",
   progress: {},
   dailyLog: {},
@@ -2977,6 +3028,7 @@ function openLocationModal(triggerEl) {
   state.calcDialogOpen = false;
   state.qiblaDialogOpen = false;
   state.locationDialogOpen = true;
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
 
   const loc = state.location;
   const pillText = getLocationPillText(loc);
@@ -4327,6 +4379,7 @@ function openCalcSettingsModal(triggerEl) {
   }).join("");
 
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
   $("#dlgBody").innerHTML = `
     <form class="calc-form" id="calcSettingsForm" novalidate>
       <div class="calc-preview-card" id="calcLivePreview" aria-live="polite">
@@ -5059,15 +5112,31 @@ function selectOtherTag(tag, fromMobileModal = false) {
   if (fromMobileModal) closeCatModal(true);
 }
 
-function buildCategoryButton({ tag, count }, fromMobileModal) {
+function getBookmarkedItems() {
+  const bmSet = new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : []);
+  if (!bmSet.size || !Array.isArray(state.data)) return [];
+  return state.data.filter(it => it && bmSet.has(Number(it.id)));
+}
+
+function getOtherTagsWithFavorites() {
+  const base = getOtherTags();
+  const favCount = getBookmarkedItems().length;
+  const favEntry = { tag: FAVORITES_TAG, count: favCount, isFavorites: true };
+  return base.length ? [base[0], favEntry, ...base.slice(1)] : [favEntry];
+}
+
+function buildCategoryButton({ tag, count, isFavorites }, fromMobileModal) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "cat-item sl";
   const active = state.otherTag === tag;
   b.setAttribute("aria-pressed", String(active));
+  const iconHtml = isFavorites
+    ? ic(active ? "bookmark-fill" : "bookmark", "s16")
+    : ic("check", "s16 cat-item-check");
   b.innerHTML = `
     <span class="cat-item-label">
-      ${ic("check", "s16 cat-item-check")}
+      ${iconHtml}
       <span class="cat-item-text">${tag}</span>
     </span>
     <span class="cat-count">${count}</span>
@@ -5076,9 +5145,29 @@ function buildCategoryButton({ tag, count }, fromMobileModal) {
   return b;
 }
 
+function renderOtherTagChips(tags = getOtherTagsWithFavorites()) {
+  const chipsEl = $("#otherTagChips");
+  if (!chipsEl) return;
+  chipsEl.innerHTML = "";
+  tags.forEach(({ tag, count, isFavorites }) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const active = state.otherTag === tag;
+    b.className = "chip sl" + (active ? " active" : "");
+    b.dataset.tag = tag;
+    b.setAttribute("aria-pressed", String(active));
+    const iconHtml = isFavorites ? ic(active ? "bookmark-fill" : "bookmark", "s16") : "";
+    const countHtml = isFavorites && count > 0 ? `<span class="chip-count">${count}</span>` : "";
+    b.innerHTML = `${iconHtml}<span>${tag}</span>${countHtml}`;
+    b.onclick = () => selectOtherTag(tag, false);
+    chipsEl.appendChild(b);
+  });
+}
+
 function renderOtherCategories() {
   if (!state.dataLoaded) return;
-  const tags = getOtherTags();
+  const tags = getOtherTagsWithFavorites();
+  renderOtherTagChips(tags);
   const desktopList = $("#desktopCatList");
   if (desktopList) {
     desktopList.innerHTML = "";
@@ -5110,7 +5199,16 @@ function renderOtherDeeds() {
   }
   const q = normArSearch(state.otherSearch);
   const tokens = q ? q.split(" ") : [];
+  const isFavMode = state.otherTag === "المفضلة";
+  const bmSet = isFavMode
+    ? new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : [])
+    : null;
   const undated = state.data.filter(it => {
+    if (isFavMode) {
+      if (!bmSet.has(Number(it.id))) return false;
+      if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
+      return true;
+    }
     if (!isOtherDeedsItem(it)) return false;
     const shelf = getCanonicalShelf(it);
     if (state.otherTag !== "الكل" && shelf !== state.otherTag) return false;
@@ -5124,7 +5222,13 @@ function renderOtherDeeds() {
   if (countEl) countEl.textContent = `${undated.length} عمل`;
   grid.innerHTML = "";
   if (!undated.length) {
-    grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+    if (isFavMode && bmSet.size === 0) {
+      grid.innerHTML = `<div class="fav-empty" role="status">${ic("bookmark", "s20")}<p>لا توجد أعمال محفوظة في المفضلة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته هنا.</p></div>`;
+    } else if (isFavMode) {
+      grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة في المفضلة.</p>`;
+    } else {
+      grid.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+    }
   } else {
     undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true, state.hijri)));
   }
@@ -5181,11 +5285,16 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state
   const metaText = showShelf && shelf
     ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
     : (itemType || shelf || "");
+  const bookmarked = Array.isArray(state.bookmarks) && state.bookmarks.includes(Number(it.id));
+  const bmIconHtml = bookmarked
+    ? `<span class="card-bm-icon" aria-label="محفوظ في المفضلة" title="محفوظ في المفضلة">${ic("bookmark-fill", "s14")}</span>`
+    : "";
   el.innerHTML = `
     <div style="min-width:0;width:100%">
       <div class="lib-title">${it.title}</div>
       <div class="lib-card-foot">
         <div class="lib-meta">${metaText}</div>
+        ${bmIconHtml}
       </div>
     </div>
     <div class="card-prog-foot">${verifyPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
@@ -6313,6 +6422,7 @@ function openQiblaDialog({ triggerEl = null } = {}) {
   state.locationDialogOpen = false;
   state.calcDialogOpen = false;
   state.qiblaDialogOpen = true;
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
 
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);
@@ -6799,18 +6909,24 @@ function renderItemModalContent(it, detail, dateKey) {
   const desc = getItemDesc(merged);
   const timingHtml = renderTimingSummaryHtml(merged);
   const arabicText = typeof merged.arabic_text === "string" ? merged.arabic_text.trim() : "";
+  const afterZiyarahText = typeof merged.after_ziyarah === "string" ? merged.after_ziyarah.trim() : "";
+  const afterZiyarahHtml = afterZiyarahText
+    ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h4 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h4><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
+    : "";
 
   const qiblaBtnHtml = typeof renderQiblaLaunchButtonHtml === "function" ? renderQiblaLaunchButtonHtml() : "";
 
   if (isStructuralNote(merged)) {
-    state.activeModal = { dateKey, itemId, title: it.title, totalSteps: 0 };
+    state.activeModal = { dateKey, itemId, title: it.title, item: merged, totalSteps: 0 };
     $("#dlgBody").innerHTML = `
       <p class="dlg-desc">${desc}</p>
+      ${arabicText ? `<div class="arabic-box">${arabicText}</div>` : ""}
+      ${afterZiyarahHtml}
       ${qiblaBtnHtml}
       ${timingHtml}
-      ${arabicText ? `<div class="arabic-box">${arabicText}</div>` : ""}
       ${renderProvenanceHtml(merged)}
     `;
+    if (typeof syncModalReaderActions === "function") syncModalReaderActions(merged);
     if (typeof bindModalQiblaLauncher === "function") bindModalQiblaLauncher();
     return;
   }
@@ -6819,21 +6935,35 @@ function renderItemModalContent(it, detail, dateKey) {
   const includeWudu = true;
   const totalSteps = getAccordionItems(steps, { includeWudu }).length;
   const progress = getItemProgress(dateKey, itemId);
-  state.activeModal = { dateKey, itemId, title: it.title, totalSteps };
+  state.activeModal = { dateKey, itemId, title: it.title, item: merged, totalSteps };
 
   const textBlock = arabicText
     ? `<div class="arabic-box">${arabicText}</div>`
     : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`;
 
+  const prepDisclosureHtml = `
+    <details class="prep-disclosure" id="dlgPrepDisclosure">
+      <summary>
+        <span class="prep-disclosure-title">${ic("water_drop", "s18")}<span>إرشادات التحضير والوضوء</span></span>
+        ${ic("expand_more", "s18 prep-disclosure-chev")}
+      </summary>
+      <div class="prep-disclosure-body">
+        ${buildModalProgressBarHtml(progress, totalSteps)}
+        ${buildAccordionHtml(steps, progress, { includeWudu })}
+      </div>
+    </details>
+  `;
+
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
+    ${textBlock}
+    ${afterZiyarahHtml}
+    ${prepDisclosureHtml}
     ${qiblaBtnHtml}
     ${timingHtml}
-    ${buildModalProgressBarHtml(progress, totalSteps)}
-    ${buildAccordionHtml(steps, progress, { includeWudu })}
-    ${textBlock}
     ${renderProvenanceHtml(merged)}
   `;
+  if (typeof syncModalReaderActions === "function") syncModalReaderActions(merged);
   bindModalChecklistHandlers();
 }
 
@@ -6842,6 +6972,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   state.locationDialogOpen = false;
   state.calcDialogOpen = false;
   state.qiblaDialogOpen = false;
+  setModalItemActionsVisible(false);
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const localDateKey = getLocalDateKey();
   const totalSteps = getAccordionItems(st.steps).length;
@@ -6867,6 +6998,8 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
   state.qiblaDialogOpen = false;
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   $("#dlgTitle").textContent = it.title;
+  state.activeModal = { dateKey, itemId: "m-" + it.id, title: it.title, item: it, totalSteps: 0 };
+  syncModalReaderActions(it);
 
   if ("guide" in it || "arabic_text" in it) {
     renderItemModalContent(it, null, dateKey);
@@ -6928,6 +7061,7 @@ function closeModal() {
   state.locationDialogOpen = false;
   state.calcDialogOpen = false;
   state.qiblaDialogOpen = false;
+  setModalItemActionsVisible(false);
   const root = $("#modalRoot");
   if (root.hidden) return;
   root.hidden = true;
@@ -6938,6 +7072,211 @@ function closeModal() {
 }
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
+
+/* Reader Preferences, Bookmarks & Share/Copy Helpers */
+function clampReaderFontSize(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return READER_FONT_DEFAULT;
+  return Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(num)));
+}
+
+function applyReaderFontSize(size, persist = false) {
+  const clamped = clampReaderFontSize(size);
+  state.readerFontSize = clamped;
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.style.setProperty("--reader-font-size", `${clamped}px`);
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(READER_FONT_SIZE_KEY, String(clamped));
+    } catch {}
+  }
+  const decBtn = $("#dlgFontDecBtn");
+  const incBtn = $("#dlgFontIncBtn");
+  if (decBtn) decBtn.disabled = clamped <= READER_FONT_MIN;
+  if (incBtn) incBtn.disabled = clamped >= READER_FONT_MAX;
+  return clamped;
+}
+
+function stepReaderFontSize(delta) {
+  const next = applyReaderFontSize((state.readerFontSize || READER_FONT_DEFAULT) + delta, true);
+  announceStatus(`حجم الخط ${next}`);
+  return next;
+}
+
+function normalizeBookmarksList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const v of raw) {
+    const num = Number(v);
+    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
+      seen.add(num);
+      out.push(num);
+    }
+  }
+  return out;
+}
+
+function loadReaderPrefs() {
+  let savedFont = READER_FONT_DEFAULT;
+  try {
+    const rawFont = localStorage.getItem(READER_FONT_SIZE_KEY);
+    if (rawFont !== null && rawFont !== "") {
+      savedFont = clampReaderFontSize(Number(rawFont));
+    }
+  } catch {}
+  applyReaderFontSize(savedFont, false);
+
+  let savedBookmarks = [];
+  try {
+    const rawBm = localStorage.getItem(BOOKMARKS_KEY);
+    if (rawBm) {
+      savedBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
+    }
+  } catch {
+    savedBookmarks = [];
+  }
+  state.bookmarks = savedBookmarks;
+}
+
+function saveBookmarks() {
+  try {
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
+  } catch {}
+}
+
+function isBookmarked(id) {
+  const num = Number(id);
+  return Array.isArray(state.bookmarks) && state.bookmarks.includes(num);
+}
+
+function setModalItemActionsVisible(visible) {
+  const box = $("#dlgItemActions");
+  if (box) box.hidden = !visible;
+}
+
+function syncModalReaderActions(item) {
+  setModalItemActionsVisible(Boolean(item));
+  applyReaderFontSize(state.readerFontSize || READER_FONT_DEFAULT, false);
+  const bmBtn = $("#dlgBookmarkBtn");
+  if (bmBtn && item) {
+    const saved = isBookmarked(item.id);
+    bmBtn.setAttribute("aria-pressed", String(saved));
+    const label = saved ? "إزالة من المفضلة" : "حفظ في المفضلة";
+    bmBtn.setAttribute("aria-label", label);
+    bmBtn.setAttribute("title", label);
+    setSvgIcon($(".ms", bmBtn), saved ? "bookmark-fill" : "bookmark");
+  }
+}
+
+function toggleBookmark(item) {
+  if (!item || item.id == null) return false;
+  const id = Number(item.id);
+  if (!Number.isInteger(id)) return false;
+  const idx = state.bookmarks.indexOf(id);
+  let saved;
+  if (idx === -1) {
+    state.bookmarks.push(id);
+    saved = true;
+  } else {
+    state.bookmarks.splice(idx, 1);
+    saved = false;
+  }
+  saveBookmarks();
+  syncModalReaderActions(item);
+  if (state.renderedTabs.other) {
+    renderOtherCategories();
+    renderOtherDeeds();
+  } else {
+    state.dirtyTabs.other = true;
+  }
+  if (state.renderedTabs.calendar) {
+    renderDayOccasions();
+  } else {
+    state.dirtyTabs.calendar = true;
+  }
+  const msg = saved ? `تم حفظ «${item.title}» في المفضلة` : `تمت إزالة «${item.title}» من المفضلة`;
+  toast(msg);
+  announceStatus(msg);
+  return saved;
+}
+
+function buildSharePayload(item) {
+  const title = item && typeof item.title === "string" ? item.title.trim() : "";
+  const arabic = item && typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
+  const about = item && typeof item.about === "string" ? item.about.trim() : "";
+  const body = arabic || about || getItemDesc(item);
+  const text = body ? (title ? `${title}\n\n${body}` : body) : title;
+  return { title, text };
+}
+
+async function copyTextFallback(text) {
+  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  if (typeof document !== "undefined" && document.body) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:-9999px;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      return true;
+    } finally {
+      ta.remove();
+    }
+  }
+  return false;
+}
+
+async function shareActiveItem() {
+  const item = state.activeModal && state.activeModal.item;
+  if (!item) return;
+  const { title, text } = buildSharePayload(item);
+  if (!text) return;
+  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title, text });
+      toast("تمت المشاركة بنجاح");
+      announceStatus("تمت المشاركة بنجاح");
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+  try {
+    const copied = await copyTextFallback(text);
+    if (copied) {
+      toast("تم نسخ النص إلى الحافظة");
+      announceStatus("تم نسخ النص إلى الحافظة");
+    } else {
+      toast("تعذر نسخ النص");
+    }
+  } catch {
+    toast("تعذر نسخ النص");
+  }
+}
+
+if ($("#dlgFontDecBtn")) {
+  $("#dlgFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
+}
+if ($("#dlgFontIncBtn")) {
+  $("#dlgFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
+}
+if ($("#dlgBookmarkBtn")) {
+  $("#dlgBookmarkBtn").onclick = () => {
+    if (state.activeModal && state.activeModal.item) {
+      toggleBookmark(state.activeModal.item);
+    }
+  };
+}
+if ($("#dlgShareBtn")) {
+  $("#dlgShareBtn").onclick = () => shareActiveItem();
+}
 
 /* Global Keyboard Handler for Dialog Focus Traps & Popover Escape */
 function handleDialogKeydown(e, dlg, onClose) {
@@ -7395,6 +7734,7 @@ function retryLoadCatalog() {
 
 function init() {
   state.calcSettings = readCalcSettings();
+  loadReaderPrefs();
   loadHijriDate();
   loadProgressStore();
   loadDailyLog();
