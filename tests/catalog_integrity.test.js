@@ -1,0 +1,253 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import fullDataset from "../data/mafatih_full.json" with { type: "json" };
+import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
+const INDEX_HTML_PATH = path.join(ROOT, "index.html");
+const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_catalog.py");
+
+function runCatalogValidator(extraArgs = []) {
+  return spawnSync("python3", [VALIDATOR_SCRIPT, "--json", ...extraArgs], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+}
+
+function withMutatedDataset(mutateFn) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-cat-"));
+  const tmpFile = path.join(tmpDir, "mafatih_full.json");
+  try {
+    const items = JSON.parse(fs.readFileSync(DATA_PATH, "utf8"));
+    mutateFn(items);
+    fs.writeFileSync(tmpFile, JSON.stringify(items), "utf8");
+    return runCatalogValidator(["--data", tmpFile]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+function loadModalHelpersFromIndexHtml() {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+
+  const predStart = html.indexOf("function isPublishablePractice(");
+  const predEnd = html.indexOf("function buildWorshipStations(");
+  assert.ok(predStart !== -1 && predEnd > predStart, "Could not locate isPublishablePractice helpers");
+
+  const accStart = html.indexOf("function getItemDesc(");
+  const accEnd = html.indexOf("function buildModalProgressBarHtml(");
+  assert.ok(accStart !== -1 && accEnd > accStart, "Could not locate modal step/accordion helpers");
+
+  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = html.indexOf("function openStationModal(");
+  assert.ok(provStart !== -1 && provEnd > provStart, "Could not locate renderItemModalContent");
+
+  let lastRenderedBody = "";
+  const sandbox = {
+    WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
+    itemDetailCache: new Map(),
+    state: { activeModal: null },
+    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
+    getItemProgress: () => ({ done: false, steps: [] }),
+    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
+    bindModalChecklistHandlers: () => {},
+    $: (sel) => {
+      if (sel === "#dlgBody") {
+        return {
+          set innerHTML(val) {
+            lastRenderedBody = val;
+          },
+          get innerHTML() {
+            return lastRenderedBody;
+          },
+        };
+      }
+      return {};
+    },
+    getMergedItem: (it) => it,
+    moduleExports: null,
+  };
+
+  const code = `
+    ${html.slice(predStart, predEnd)}
+    ${html.slice(accStart, accEnd)}
+    ${html.slice(provStart, provEnd)}
+    moduleExports = {
+      isPublishablePractice,
+      isStructuralNote,
+      hasArabicText,
+      getFadilaHeading,
+      getItemSteps,
+      getAccordionItems,
+      getItemAccordionCount,
+      buildAccordionHtml,
+      renderItemModalContent,
+      getLastBody: () => { return $("#dlgBody").innerHTML; },
+      getState: () => state
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
+}
+
+test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_status, and zero blank fadila", () => {
+  const res = runCatalogValidator(["--check-split"]);
+  assert.equal(res.status, 0, `Expected exit 0, got ${res.status}: ${res.stdout}\n${res.stderr}`);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.ok, true);
+  assert.equal(report.error_count, 0);
+  assert.equal(report.summary.total, 696);
+  assert.equal(report.summary.entry_kind_counts.structural_note, 4);
+  assert.equal(report.summary.entry_kind_counts.practice, 692);
+  assert.equal(report.summary.content_status_counts.complete, 421);
+  assert.equal(report.summary.content_status_counts.pending_text, 275);
+  assert.equal(report.summary.publishable_practices, 417);
+});
+
+test("removed chapter divider stubs (202, 203, 206, 298) are absent and structural notes (2, 197, 216, 331) have no guide", () => {
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+  const idxById = new Map(indexDataset.map((it) => [it.id, it]));
+
+  for (const removedId of [202, 203, 206, 298]) {
+    assert.equal(byId.has(removedId), false, `Stub id=${removedId} should be removed from mafatih_full.json`);
+    assert.equal(idxById.has(removedId), false, `Stub id=${removedId} should be removed from mafatih_index.json`);
+  }
+
+  for (const snId of [2, 197, 216, 331]) {
+    const item = byId.get(snId);
+    assert.ok(item, `Missing structural_note id=${snId}`);
+    assert.equal(item.entry_kind, "structural_note");
+    assert.equal(idxById.get(snId)?.entry_kind, "structural_note");
+    assert.equal(Object.prototype.hasOwnProperty.call(item, "guide"), false, `Structural note id=${snId} must not have guide`);
+  }
+
+  // Zero blank fadila strings remain anywhere in dataset
+  for (const item of fullDataset) {
+    if (Object.prototype.hasOwnProperty.call(item, "fadila")) {
+      assert.ok(typeof item.fadila === "string" && item.fadila.trim().length > 0, `Blank fadila on id=${item.id}`);
+    }
+  }
+});
+
+test("core Wave 1 weekday and daily entries (10, 11, 14, 38, 44, 51, 306, 365, 413) have verified complete Arabic texts", () => {
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+  const idxById = new Map(indexDataset.map((it) => [it.id, it]));
+
+  for (const id of [10, 11, 14, 38, 44, 51, 306, 365, 413]) {
+    const item = byId.get(id);
+    assert.ok(item, `Missing Wave 1 id=${id}`);
+    assert.equal(item.entry_kind, "practice");
+    assert.equal(item.content_status, "complete");
+    assert.equal(idxById.get(id)?.content_status, "complete");
+    assert.ok(typeof item.arabic_text === "string" && item.arabic_text.trim().length > 40, `Expected full Arabic text for id=${id}`);
+  }
+});
+
+test("validate_catalog.py rejects empty fadila, missing entry_kind, complete without text, and structural_note with guide", () => {
+  const cases = [
+    {
+      name: "empty fadila string",
+      expectedCategory: "empty_fadila",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).fadila = "";
+      },
+    },
+    {
+      name: "invalid entry_kind",
+      expectedCategory: "invalid_entry_kind",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).entry_kind = "heading";
+      },
+    },
+    {
+      name: "complete status with empty arabic_text",
+      expectedCategory: "complete_without_text",
+      mutate: (items) => {
+        const it = items.find((x) => x.id === 10);
+        it.content_status = "complete";
+        it.arabic_text = "   ";
+      },
+    },
+    {
+      name: "structural_note carrying worship guide",
+      expectedCategory: "structural_note_has_guide",
+      mutate: (items) => {
+        items.find((x) => x.id === 2).guide = { waking: "test" };
+      },
+    },
+  ];
+
+  for (const tc of cases) {
+    const res = withMutatedDataset(tc.mutate);
+    assert.notEqual(res.status, 0, `Expected non-zero exit for: ${tc.name}`);
+    const report = JSON.parse(res.stdout);
+    const categories = new Set(report.errors.map((e) => e.category));
+    assert.ok(
+      categories.has(tc.expectedCategory),
+      `Expected '${tc.expectedCategory}' for ${tc.name}, got: ${[...categories].join(", ")}`
+    );
+  }
+});
+
+test("index.html filters non-publishable items, skips Wudu/niyyah on structural notes, guards empty text, and uses type-aware fadila headings", () => {
+  const h = loadModalHelpersFromIndexHtml();
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+
+  // 1. isPublishablePractice filtering
+  assert.equal(h.isPublishablePractice(byId.get(10)), true);
+  assert.equal(h.isPublishablePractice(byId.get(2)), false); // structural_note
+  const pendingEntry = fullDataset.find((it) => it.content_status === "pending_text");
+  assert.ok(pendingEntry);
+  assert.equal(h.isPublishablePractice(pendingEntry), false);
+
+  // 2. Type-aware fadila headings
+  assert.equal(h.getFadilaHeading("صلوات ركعتية"), "فضيلة هذه الصلاة");
+  assert.equal(h.getFadilaHeading("أدعية"), "فضيلة هذا الدعاء");
+  assert.equal(h.getFadilaHeading("زيارات وإذن دخول ووداع"), "فضيلة هذه الزيارة");
+  assert.equal(h.getFadilaHeading("صلوات على المعصومين"), "فضيلة هذه الصلوات");
+  assert.equal(h.getFadilaHeading("مناجاة"), "فضيلة هذه المناجاة");
+  assert.equal(h.getFadilaHeading("نوع غير معروف"), "فضيلة هذا العمل");
+
+  // 3. buildAccordionHtml respects includeWudu option
+  const sampleSteps = [
+    { title: "الخطوة الأولى", text: "نص ١" },
+    { title: "الخطوة الثانية", text: "نص ٢" },
+  ];
+  const withWudu = h.buildAccordionHtml(sampleSteps, { done: false, steps: [] }, { includeWudu: true });
+  const withoutWudu = h.buildAccordionHtml(sampleSteps, { done: false, steps: [] }, { includeWudu: false });
+  assert.match(withWudu, /الوضوء الكامل خطوة بخطوة/);
+  assert.doesNotMatch(withoutWudu, /الوضوء الكامل خطوة بخطوة/);
+
+  // 4. structural_note modal skips Wudu, niyyah, and worship accordions
+  const note = byId.get(2);
+  h.renderItemModalContent(note, null, "1448-01-01");
+  const noteHtml = h.getLastBody();
+  assert.match(noteHtml, /dlg-desc/);
+  assert.match(noteHtml, /arabic-box/);
+  assert.match(noteHtml, /المصدر والتخريج/);
+  assert.doesNotMatch(noteHtml, /الوضوء الكامل/);
+  assert.doesNotMatch(noteHtml, /النية واستقبال القبلة/);
+  assert.doesNotMatch(noteHtml, /acc-list/);
+  assert.equal(h.getState().activeModal.totalSteps, 0);
+
+  // 5. Empty-text practice suppresses contradictory "قراءة النص الوارد" and shows honest pending-text notice
+  h.renderItemModalContent(pendingEntry, null, "1448-01-01");
+  const pendingHtml = h.getLastBody();
+  assert.doesNotMatch(pendingHtml, /قراءة النص الوارد/);
+  assert.match(pendingHtml, /pending-text-notice/);
+  assert.match(pendingHtml, /قيد التحقيق والإضافة/);
+  assert.doesNotMatch(pendingHtml, /arabic-box/);
+
+  // 6. Populated fadila renders under type-appropriate heading (not hardcoded prayer label for a dua)
+  const duaWithFadila = { ...byId.get(10), fadila: "روي في فضل هذا الدعاء ثواب عظيم." };
+  const duaSteps = h.getItemSteps(duaWithFadila);
+  assert.equal(duaSteps[0].title, "فضيلة هذا الدعاء");
+});

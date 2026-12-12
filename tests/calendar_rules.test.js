@@ -106,9 +106,9 @@ function validateRule(rule, itemId) {
   }
 }
 
-test("all 180 calendar-scoped entries have valid non-empty calendar_rules and 520 non-calendar entries omit them", () => {
+test("all 177 calendar-scoped entries have valid non-empty calendar_rules and 519 non-calendar entries omit them", () => {
   const calendarItems = fullDataset.filter((it) => CALENDAR_TEMPORALS.has(it.temporal));
-  assert.equal(calendarItems.length, 180);
+  assert.equal(calendarItems.length, 177);
 
   for (const it of fullDataset) {
     if (CALENDAR_TEMPORALS.has(it.temporal)) {
@@ -165,7 +165,7 @@ test("full-year simulation across 12 Hijri months, 29/30-day endings, 7 weekdays
   const calendarIds = new Set(fullDataset.filter((it) => CALENDAR_TEMPORALS.has(it.temporal)).map((it) => it.id));
   const orphaned = [...calendarIds].filter((id) => !matchedIds.has(id));
   assert.deepEqual(orphaned, [], `Found orphaned calendar entries: ${orphaned.join(", ")}`);
-  assert.equal(matchedIds.size, 180);
+  assert.equal(matchedIds.size, 177);
 });
 
 test("month-end entries (ids 117, 128, 174, 372) resolve dynamically for 29-day and 30-day months", () => {
@@ -262,8 +262,6 @@ test("exact date verification for previously misdated and orphaned entries (0 fa
   assert.deepEqual(daysMatchedInMonth(200, 3), [1]);
   assert.deepEqual(daysMatchedInMonth(201, 3), [17]);
   assert.deepEqual(daysMatchedInMonth(236, 3), [17]);
-  assert.equal(daysMatchedInMonth(202, 5).length, 30);
-  assert.equal(daysMatchedInMonth(202, 6, 29).length, 29);
   assert.deepEqual(daysMatchedInMonth(204, 6), [3]);
   assert.deepEqual(daysMatchedInMonth(205, 6), [20]);
 

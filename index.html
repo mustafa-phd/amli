@@ -285,6 +285,7 @@ input{font:inherit;color:inherit;margin:0}
 .acc-panel ol{margin:4px 0 0;padding-right:18px;list-style:decimal;display:flex;flex-direction:column;gap:5px}
 
 .arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);padding:16px;font:500 15px/2.15 var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
+.pending-text-notice{display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border-radius:14px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);font:500 13px/21px var(--f);color:var(--c-on-surface-variant);text-align:right}
 .verify-badge{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-height:20px;padding:1px 7px;border-radius:999px;font:600 10px/14px var(--f);white-space:nowrap}
 .verify-badge.is-verified{background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent)}
 .verify-badge.is-mafatih{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-outline) 30%,transparent)}
@@ -1298,6 +1299,18 @@ function getWorshipCacheKey(now = new Date()) {
   return `${baseKey}|${beforeFajr}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
 }
 
+function isPublishablePractice(it) {
+  return Boolean(it && it.entry_kind === "practice" && it.content_status === "complete");
+}
+
+function isStructuralNote(it) {
+  return Boolean(it && it.entry_kind === "structural_note");
+}
+
+function hasArabicText(it) {
+  return Boolean(it && typeof it.arabic_text === "string" && it.arabic_text.trim().length > 0);
+}
+
 function buildWorshipStations(now = new Date()) {
   const cacheKey = getWorshipCacheKey(now);
   if (worshipCache.key === cacheKey && worshipCache.stations) {
@@ -1477,6 +1490,7 @@ function buildWorshipStations(now = new Date()) {
   const todayDowAr = DOW_NAMES[dow];
   const tonightDowAr = DOW_NAMES[(dow + 1) % 7];
   const dayMafatih = state.data.filter(it => {
+    if (!isPublishablePractice(it)) return false;
     const t = it.temporal || "";
     if (t === "يومي / أوقات اليوم") return true;
     if (t === "أسبوعي / أيام الأسبوع") {
@@ -2042,7 +2056,8 @@ function getDayMatches(y, m, d) {
   const cached = dayMatchCache.get(cacheKey);
   if (cached) return cached;
 
-  const items = matchDayItems(state.data, y, m, d, mLen, dow, gMonth, gDay);
+  const publishable = state.data.filter(isPublishablePractice);
+  const items = matchDayItems(publishable, y, m, d, mLen, dow, gMonth, gDay);
   const entry = { items, occIds: new Set(items.map(x => x.id)) };
   dayMatchCache.set(cacheKey, entry);
   return entry;
@@ -2127,7 +2142,7 @@ function renderDayOccasions() {
 
   const tokens = q.split(" ");
   const matches = state.data
-    .filter(it => matchesAllTokens(it._sCal, tokens))
+    .filter(it => isPublishablePractice(it) && matchesAllTokens(it._sCal, tokens))
     .sort((a, b) => titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
@@ -2184,6 +2199,7 @@ function getOtherTags() {
   const counts = new Map();
   let total = 0;
   state.data.forEach(it => {
+    if (!isPublishablePractice(it)) return;
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return;
     total++;
     if (!it.when_tag) return;
@@ -2258,6 +2274,7 @@ function renderOtherDeeds() {
   const q = normArSearch(state.otherSearch);
   const tokens = q ? q.split(" ") : [];
   const undated = state.data.filter(it => {
+    if (!isPublishablePractice(it)) return false;
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
     if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
     if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
@@ -2385,17 +2402,44 @@ function buildNiyyahText(merged) {
   return `استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «${safeTitle}» قربةً إلى الله تعالى.`;
 }
 
+const FADILA_HEADINGS = {
+  "صلوات ركعتية": "فضيلة هذه الصلاة",
+  "أدعية": "فضيلة هذا الدعاء",
+  "زيارات وإذن دخول ووداع": "فضيلة هذه الزيارة",
+  "مناجاة": "فضيلة هذه المناجاة",
+  "تعقيبات": "فضيلة هذا التعقيب",
+  "تسبيحات وتهليلات واستغفار": "فضيلة هذا الذكر",
+  "صلوات على المعصومين": "فضيلة هذه الصلوات",
+  "أحراز وعوذات": "فضيلة هذا الحرز",
+  "أعمال ومناسك": "فضيلة هذا العمل",
+  "سور وآيات ومرويات ومقدمات": "فضيلة هذا النص",
+  "آداب وأحكام": "فضيلة هذه الآداب",
+  "استخارة وتفاؤل": "فضيلة هذه الاستخارة",
+  "فضائل وثواب وخواص": "فضيلة هذا العمل"
+};
+
+function getFadilaHeading(type) {
+  return FADILA_HEADINGS[type] || "فضيلة هذا العمل";
+}
+
 function getItemSteps(it) {
   const merged = getMergedItem(it);
+  if (isStructuralNote(merged)) return [];
   const g = merged.guide || {};
   const steps = [];
-  if (merged.fadila) {
-    steps.push({ title: "فضيلة هذه الصلاة", text: merged.fadila });
+  if (typeof merged.fadila === "string" && merged.fadila.trim()) {
+    steps.push({ title: getFadilaHeading(merged.type), text: merged.fadila.trim() });
+  }
+  const hasDetailPayload = Object.prototype.hasOwnProperty.call(merged, "arabic_text");
+  const missingText = hasDetailPayload && !hasArabicText(merged);
+  let perfText = g.performance || "تُقرأ الفقرات بتدبر وخشوع.";
+  if (missingText && perfText.includes("قراءة النص الوارد")) {
+    perfText = "النص العربي الكامل لهذا العمل قيد التحقيق والإضافة، ويمكن مراجعته في كتاب مفاتيح الجنان إلى حين اكتماله.";
   }
   steps.push(
     { title: "النهوض والاستعداد", text: g.waking || "الاستعداد والتهيؤ بسكينة وطمأنينة." },
     { title: "النية واستقبال القبلة", text: buildNiyyahText(merged) },
-    { title: "كيفية الأداء", text: g.performance || "تُقرأ الفقرات بتدبر وخشوع." },
+    { title: "كيفية الأداء", text: perfText },
     { title: "التعقيب والختام", text: g.closing || "الصلاة على محمد وآل محمد والدعاء بالقبول." }
   );
   if (merged.after_ziyarah) {
@@ -2404,7 +2448,16 @@ function getItemSteps(it) {
   return steps;
 }
 
-function getAccordionItems(steps) {
+function getAccordionItems(steps, opts = {}) {
+  if (!Array.isArray(steps) || steps.length === 0) return [];
+  const includeWudu = opts.includeWudu !== false;
+  if (!includeWudu) {
+    return steps.map((st, idx) => ({
+      title: st.title,
+      icon: idx === 0 ? "accessibility_new" : (idx === steps.length - 1 ? "task_alt" : "menu_book"),
+      body: `<p>${st.text}</p>`
+    }));
+  }
   const wuduItem = {
     title: "الوضوء الكامل خطوة بخطوة",
     icon: "water_drop",
@@ -2422,11 +2475,13 @@ function getAccordionItems(steps) {
 }
 
 function getItemAccordionCount(it) {
-  return getAccordionItems(getItemSteps(it)).length;
+  if (isStructuralNote(it)) return 0;
+  return getAccordionItems(getItemSteps(it), { includeWudu: true }).length;
 }
 
-function buildAccordionHtml(steps, progress = { done: false, steps: [] }) {
-  const all = getAccordionItems(steps);
+function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts = {}) {
+  const all = getAccordionItems(steps, opts);
+  if (!all.length) return "";
   const doneSet = new Set(progress.steps || []);
   return `<div class="acc-list">` + all.map((a, i) => {
     const checked = progress.done || doneSet.has(i);
@@ -2724,17 +2779,34 @@ function renderProvenanceHtml(item) {
 function renderItemModalContent(it, detail, dateKey) {
   const merged = detail ? { ...it, ...detail } : it;
   const itemId = "m-" + it.id;
+  const desc = getItemDesc(merged);
+  const arabicText = typeof merged.arabic_text === "string" ? merged.arabic_text.trim() : "";
+
+  if (isStructuralNote(merged)) {
+    state.activeModal = { dateKey, itemId, title: it.title, totalSteps: 0 };
+    $("#dlgBody").innerHTML = `
+      <p class="dlg-desc">${desc}</p>
+      ${arabicText ? `<div class="arabic-box">${arabicText}</div>` : ""}
+      ${renderProvenanceHtml(merged)}
+    `;
+    return;
+  }
+
   const steps = getItemSteps(merged);
-  const totalSteps = getAccordionItems(steps).length;
+  const includeWudu = true;
+  const totalSteps = getAccordionItems(steps, { includeWudu }).length;
   const progress = getItemProgress(dateKey, itemId);
   state.activeModal = { dateKey, itemId, title: it.title, totalSteps };
 
-  const desc = getItemDesc(merged);
+  const textBlock = arabicText
+    ? `<div class="arabic-box">${arabicText}</div>`
+    : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`;
+
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     ${buildModalProgressBarHtml(progress, totalSteps)}
-    ${buildAccordionHtml(steps, progress)}
-    ${merged.arabic_text ? `<div class="arabic-box">${merged.arabic_text}</div>` : ""}
+    ${buildAccordionHtml(steps, progress, { includeWudu })}
+    ${textBlock}
     ${renderProvenanceHtml(merged)}
   `;
   bindModalChecklistHandlers();

@@ -44,7 +44,7 @@ test("dataset has zero (نماز) labels and 70 صلوات ركعتية entries"
   assert.equal(rakahPrayers.length, 70);
 });
 
-test("dataset omits standard guide.niyyah across all 700 entries", () => {
+test("dataset omits standard guide.niyyah across all 696 entries", () => {
   const withNiyyah = fullDataset.filter(
     (it) => it.guide && Object.prototype.hasOwnProperty.call(it.guide, "niyyah")
   );
@@ -66,7 +66,7 @@ test("non-Imam entries do not carry the الإمام honorific", () => {
   }
 });
 
-test("all 700 titles contain zero Persian characters/words, open-taa spellings, or broken calques", () => {
+test("all 696 titles contain zero Persian characters/words, open-taa spellings, or broken calques", () => {
   const openTaaRe =
     /(?:^|\s)(ولادت|وفات|كيفيت|كيفيّت|مجعوليت|مداومت|تربت|حكايت|جلالت|غيبت|عبرت|وصيّت|وصيت|شهادت|نيابت|غفلت|قرائت|فراغت|عافيت|آخرت|كفايت|عسرت|عُسْرت|حجت|حجّت|قوت|قوّت|كربت|وحشت|شدت|مذمت|زراعت|مناجات|مُناجات|خدمت)(?:\s|$)/u;
   const persianRe =
@@ -119,7 +119,7 @@ test("normalize_localization.py --check confirms dataset is already normalized a
 
 test("lint_localization.py accepts valid custom guide.niyyah with {title} interpolation", () => {
   const res = withMutatedDataset((items) => {
-    items.find((x) => x.id === 2).guide.niyyah = "استحضار نية خاصة لـ «{title}» قربةً إلى الله تعالى.";
+    items.find((x) => x.id === 3).guide.niyyah = "استحضار نية خاصة لـ «{title}» قربةً إلى الله تعالى.";
   });
   assert.equal(res.status, 0, `Expected exit 0 for valid custom niyyah, got ${res.status}: ${res.stdout}`);
   const report = JSON.parse(res.stdout);
@@ -174,7 +174,7 @@ test("lint_localization.py exits non-zero on synthetic localization and routing 
       name: "Redundant static standard guide.niyyah",
       expectedCategory: "niyyah_redundant",
       mutate: (items) => {
-        const it = items.find((x) => x.id === 2);
+        const it = items.find((x) => x.id === 3);
         it.guide.niyyah = `استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «${it.title}» قربةً إلى الله تعالى.`;
       },
     },
@@ -182,14 +182,14 @@ test("lint_localization.py exits non-zero on synthetic localization and routing 
       name: "Empty guide.niyyah",
       expectedCategory: "niyyah_invalid",
       mutate: (items) => {
-        items.find((x) => x.id === 2).guide.niyyah = "   ";
+        items.find((x) => x.id === 3).guide.niyyah = "   ";
       },
     },
     {
       name: "Defective custom guide.niyyah with Persian word",
       expectedCategory: "niyyah_custom_localization",
       mutate: (items) => {
-        items.find((x) => x.id === 2).guide.niyyah = "نية خاصة لـ نماز الصبح";
+        items.find((x) => x.id === 3).guide.niyyah = "نية خاصة لـ نماز الصبح";
       },
     },
     {

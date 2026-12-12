@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Offline catalog integrity validator for data/mafatih_full.json and split artifacts."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
+DEFAULT_INDEX = ROOT / "data" / "mafatih_index.json"
+DEFAULT_DETAILS_DIR = ROOT / "data" / "details"
+
+VALID_ENTRY_KINDS = {"practice", "structural_note"}
+VALID_CONTENT_STATUSES = {"complete", "pending_text"}
+REMOVED_STUB_IDS = {202, 203, 206, 298}
+EXPECTED_STRUCTURAL_NOTE_IDS = {2, 197, 216, 331}
+WAVE1_CORE_IDS = {10, 11, 14, 38, 44, 51, 306, 365, 413}
+
+PERSIAN_CHARS_RE = re.compile(r"[پچژگکی]")
+
+
+def validate_catalog(
+    items: list[dict[str, Any]],
+    index_items: list[dict[str, Any]] | None = None,
+    details_dir: Path | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    errors: list[dict[str, Any]] = []
+
+    def add_error(category: str, item_id: Any, message: str) -> None:
+        errors.append({"category": category, "id": item_id, "message": message})
+
+    if not isinstance(items, list) or len(items) == 0:
+        add_error("dataset_invalid", None, "Dataset must be a non-empty JSON array")
+        return errors, {"total": 0}
+
+    seen_ids: set[int] = set()
+    entry_kind_counts = {k: 0 for k in sorted(VALID_ENTRY_KINDS)}
+    content_status_counts = {s: 0 for s in sorted(VALID_CONTENT_STATUSES)}
+    publishable_count = 0
+    fadila_populated_count = 0
+
+    for it in items:
+        item_id = it.get("id")
+        if not isinstance(item_id, int):
+            add_error("invalid_id", item_id, f"Entry id must be an integer, got {item_id!r}")
+            continue
+        if item_id in seen_ids:
+            add_error("duplicate_id", item_id, f"Duplicate entry id={item_id}")
+        seen_ids.add(item_id)
+
+        if item_id in REMOVED_STUB_IDS:
+            add_error("removed_stub_present", item_id, f"Removed empty chapter divider stub id={item_id} must not exist")
+
+        # entry_kind validation
+        entry_kind = it.get("entry_kind")
+        if entry_kind not in VALID_ENTRY_KINDS:
+            add_error(
+                "invalid_entry_kind",
+                item_id,
+                f"Invalid entry_kind {entry_kind!r}; expected one of {sorted(VALID_ENTRY_KINDS)}",
+            )
+        else:
+            entry_kind_counts[entry_kind] += 1
+
+        # content_status validation
+        content_status = it.get("content_status")
+        if content_status not in VALID_CONTENT_STATUSES:
+            add_error(
+                "invalid_content_status",
+                item_id,
+                f"Invalid content_status {content_status!r}; expected one of {sorted(VALID_CONTENT_STATUSES)}",
+            )
+        else:
+            content_status_counts[content_status] += 1
+
+        # arabic_text <-> content_status consistency
+        arabic_text = it.get("arabic_text")
+        has_text = isinstance(arabic_text, str) and bool(arabic_text.strip())
+        if content_status == "complete" and not has_text:
+            add_error(
+                "complete_without_text",
+                item_id,
+                "Entries with content_status='complete' must have non-empty arabic_text",
+            )
+        if content_status == "pending_text" and has_text:
+            add_error(
+                "pending_with_text",
+                item_id,
+                "Entries with non-empty arabic_text should have content_status='complete'",
+            )
+        if has_text and PERSIAN_CHARS_RE.search(arabic_text):
+            add_error("persian_char_arabic_text", item_id, "Persian character found in arabic_text")
+
+        # structural_note rules
+        if entry_kind == "structural_note":
+            if "guide" in it:
+                add_error(
+                    "structural_note_has_guide",
+                    item_id,
+                    "Structural notes must not carry boilerplate worship 'guide' objects",
+                )
+        elif entry_kind == "practice" and content_status == "complete":
+            publishable_count += 1
+
+        # fadila validation: zero empty strings allowed
+        if "fadila" in it:
+            fadila = it.get("fadila")
+            if not isinstance(fadila, str) or not fadila.strip():
+                add_error("empty_fadila", item_id, "Field 'fadila' must be omitted when empty (never empty string)")
+            else:
+                fadila_populated_count += 1
+                if PERSIAN_CHARS_RE.search(fadila):
+                    add_error("persian_char_fadila", item_id, "Persian character found in fadila")
+
+    # Verify expected structural notes are classified properly
+    by_id = {it["id"]: it for it in items if isinstance(it.get("id"), int)}
+    for sn_id in sorted(EXPECTED_STRUCTURAL_NOTE_IDS):
+        sn = by_id.get(sn_id)
+        if sn is None:
+            add_error("missing_structural_note", sn_id, f"Expected structural_note id={sn_id} not found")
+        elif sn.get("entry_kind") != "structural_note":
+            add_error("structural_note_misclassified", sn_id, f"Expected id={sn_id} to have entry_kind='structural_note'")
+
+    # Verify Wave 1 core practices are complete with non-empty text
+    for w1_id in sorted(WAVE1_CORE_IDS):
+        w1 = by_id.get(w1_id)
+        if w1 is None:
+            add_error("missing_wave1_entry", w1_id, f"Expected Wave 1 entry id={w1_id} not found")
+        elif w1.get("entry_kind") != "practice" or w1.get("content_status") != "complete":
+            add_error(
+                "wave1_incomplete",
+                w1_id,
+                f"Expected Wave 1 entry id={w1_id} to be a complete practice",
+            )
+
+    # Optional split-dataset sync checks
+    if index_items is not None:
+        if len(index_items) != len(items):
+            add_error("index_sync", None, f"Index length {len(index_items)} != full length {len(items)}")
+        else:
+            for full_it, idx_it in zip(items, index_items):
+                for field in ("id", "entry_kind", "content_status"):
+                    if full_it.get(field) != idx_it.get(field):
+                        add_error(
+                            "index_sync",
+                            full_it.get("id"),
+                            f"Index field {field!r} out of sync: {idx_it.get(field)!r} != {full_it.get(field)!r}",
+                        )
+
+    if details_dir is not None:
+        chunk_cache: dict[int, dict[str, Any]] = {}
+        for full_it in items:
+            item_id = int(full_it["id"])
+            bucket = item_id // 50
+            if bucket not in chunk_cache:
+                chunk_path = details_dir / f"chunk_{bucket}.json"
+                if not chunk_path.exists():
+                    add_error("details_sync", item_id, f"Missing detail chunk {chunk_path.name}")
+                    chunk_cache[bucket] = {}
+                else:
+                    chunk_cache[bucket] = json.loads(chunk_path.read_text(encoding="utf-8"))
+            detail = chunk_cache[bucket].get(str(item_id))
+            if not isinstance(detail, dict):
+                add_error("details_sync", item_id, f"Missing entry id={item_id} in chunk_{bucket}.json")
+                continue
+            for field in ("arabic_text", "guide", "fadila"):
+                if (field in full_it) != (field in detail) or detail.get(field) != full_it.get(field):
+                    add_error(
+                        "details_sync",
+                        item_id,
+                        f"Detail chunk_{bucket}.json out of sync on field {field!r}",
+                    )
+
+    summary = {
+        "total": len(items),
+        "entry_kind_counts": entry_kind_counts,
+        "content_status_counts": content_status_counts,
+        "publishable_practices": publishable_count,
+        "fadila_populated": fadila_populated_count,
+    }
+    return errors, summary
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Validate catalog integrity for data/mafatih_full.json.")
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Path to mafatih_full.json")
+    parser.add_argument("--check-split", action="store_true", help="Verify mafatih_index.json and details/chunk_*.json sync")
+    parser.add_argument("--index", type=Path, default=DEFAULT_INDEX, help="Path to mafatih_index.json")
+    parser.add_argument("--details-dir", type=Path, default=DEFAULT_DETAILS_DIR, help="Path to data/details directory")
+    parser.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
+    args = parser.parse_args()
+
+    items = json.loads(args.data.read_text(encoding="utf-8"))
+    index_items = json.loads(args.index.read_text(encoding="utf-8")) if args.check_split else None
+    details_dir = args.details_dir if args.check_split else None
+
+    errors, summary = validate_catalog(items, index_items=index_items, details_dir=details_dir)
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": len(errors) == 0,
+                    "error_count": len(errors),
+                    "summary": summary,
+                    "errors": errors,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        if not errors:
+            ek = summary["entry_kind_counts"]
+            cs = summary["content_status_counts"]
+            print(
+                f"OK: Catalog integrity verified across {summary['total']} entries "
+                f"(practice={ek['practice']}, structural_note={ek['structural_note']} | "
+                f"complete={cs['complete']}, pending_text={cs['pending_text']} | "
+                f"publishable={summary['publishable_practices']}, fadila_populated={summary['fadila_populated']})"
+            )
+        else:
+            print(f"FAIL: {len(errors)} catalog integrity error(s) found:")
+            for err in errors[:50]:
+                prefix = f"id={err['id']}" if err["id"] is not None else "global"
+                print(f"  [{err['category']}] {prefix}: {err['message']}")
+            if len(errors) > 50:
+                print(f"  ... and {len(errors) - 50} more")
+
+    return 0 if not errors else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

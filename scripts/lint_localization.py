@@ -333,13 +333,14 @@ def lint_dataset(
     def add_error(category: str, item_id: int | None, message: str) -> None:
         errors.append({"category": category, "id": item_id, "message": message})
 
-    # 1. Schema & ID check
-    if len(items) != 700:
-        add_error("schema", None, f"Expected 700 items, found {len(items)}")
-    expected_ids = list(range(2, 702))
+    # 1. Schema & ID check (696 retained entries: 2..701 minus 4 removed empty chapter divider stubs)
+    removed_stub_ids = {202, 203, 206, 298}
+    expected_ids = [i for i in range(2, 702) if i not in removed_stub_ids]
+    if len(items) != len(expected_ids):
+        add_error("schema", None, f"Expected {len(expected_ids)} items, found {len(items)}")
     actual_ids = [it.get("id") for it in items]
     if actual_ids != expected_ids:
-        add_error("schema", None, "Entry IDs do not match expected sequence 2..701")
+        add_error("schema", None, "Entry IDs do not match expected retained sequence (2..701 minus removed stubs)")
 
     for it in items:
         item_id = it.get("id")
