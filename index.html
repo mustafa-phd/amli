@@ -8,10 +8,10 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap">
+<link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:"Noto Kufi Arabic";font-style:normal;font-weight:400 700;font-display:swap;src:url("./fonts/noto-kufi-arabic-arabic.woff2") format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC7,U+10EC9-10EEE,U+10EF0-10EFF,U+1EE00-1EE03,U+1EE05-1EE1F,U+1EE21-1EE22,U+1EE24,U+1EE27,U+1EE29-1EE32,U+1EE34-1EE37,U+1EE39,U+1EE3B,U+1EE42,U+1EE47,U+1EE49,U+1EE4B,U+1EE4D-1EE4F,U+1EE51-1EE52,U+1EE54,U+1EE57,U+1EE59,U+1EE5B,U+1EE5D,U+1EE5F,U+1EE61-1EE62,U+1EE64,U+1EE67-1EE6A,U+1EE6C-1EE72,U+1EE74-1EE77,U+1EE79-1EE7C,U+1EE7E,U+1EE80-1EE89,U+1EE8B-1EE9B,U+1EEA1-1EEA3,U+1EEA5-1EEA9,U+1EEAB-1EEBB,U+1EEF0-1EEF1}
+@font-face{font-family:"Noto Kufi Arabic";font-style:normal;font-weight:400 700;font-display:swap;src:url("./fonts/noto-kufi-arabic-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{color-scheme:light;
 --md-sys-color-primary:#1B6D3D;--md-sys-color-on-primary:#FFFFFF;--md-sys-color-primary-container:#A6F2BC;--md-sys-color-on-primary-container:#00210E;
 --md-sys-color-secondary:#4E6354;--md-sys-color-on-secondary:#FFFFFF;--md-sys-color-secondary-container:#D0E8D5;--md-sys-color-on-secondary-container:#0B1F13;
@@ -7020,7 +7020,7 @@ function loadDetailChunk(bucket) {
   return req;
 }
 
-async function fetchItemDetail(itemId, signal) {
+async function fetchItemDetailFromNetwork(itemId, signal) {
   if (state.dataMode === "api") {
     try {
       const res = await fetch(`/api/mafatih/items/${itemId}`, { signal });
@@ -7036,6 +7036,26 @@ async function fetchItemDetail(itemId, signal) {
   const chunk = await loadDetailChunk(bucket);
   const detail = chunk && chunk[String(itemId)];
   if (!detail) throw new Error("Detail not found");
+  return detail;
+}
+
+async function fetchItemDetail(itemId, signal) {
+  if (signal && signal.aborted) {
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    throw abortErr;
+  }
+  const cached = await readDetailFromIdb(itemId);
+  if (cached) {
+    fetchItemDetailFromNetwork(itemId)
+      .then(fresh => {
+        if (fresh) writeDetailToIdb(itemId, fresh);
+      })
+      .catch(() => {});
+    return cached;
+  }
+  const detail = await fetchItemDetailFromNetwork(itemId, signal);
+  writeDetailToIdb(itemId, detail);
   return detail;
 }
 
@@ -8874,6 +8894,189 @@ tabButtons.forEach((b, idx) => {
   });
 });
 
+/* Versioned IndexedDB Store (Stale-While-Revalidate with Clean Degradation) */
+const MAFATIH_IDB_NAME = "mafatih_library_db";
+const MAFATIH_IDB_VERSION = 1;
+const MAFATIH_IDB_CATALOG_STORE = "catalog";
+const MAFATIH_IDB_DETAILS_STORE = "details";
+const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
+const MAFATIH_IDB_SCHEMA_VERSION = 1;
+let libraryDbPromise = null;
+
+function openLibraryDb() {
+  if (libraryDbPromise) return libraryDbPromise;
+  if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
+    return Promise.resolve(null);
+  }
+  libraryDbPromise = new Promise(resolve => {
+    try {
+      const req = indexedDB.open(MAFATIH_IDB_NAME, MAFATIH_IDB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(MAFATIH_IDB_CATALOG_STORE)) {
+          db.createObjectStore(MAFATIH_IDB_CATALOG_STORE);
+        }
+        if (!db.objectStoreNames.contains(MAFATIH_IDB_DETAILS_STORE)) {
+          db.createObjectStore(MAFATIH_IDB_DETAILS_STORE);
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          try { db.close(); } catch {}
+          libraryDbPromise = null;
+        };
+        db.onclose = () => { libraryDbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = () => {
+        libraryDbPromise = null;
+        resolve(null);
+      };
+      req.onblocked = () => {
+        libraryDbPromise = null;
+        resolve(null);
+      };
+    } catch {
+      libraryDbPromise = null;
+      resolve(null);
+    }
+  });
+  return libraryDbPromise;
+}
+
+async function readCatalogFromIdb() {
+  const db = await openLibraryDb();
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readonly");
+      const req = tx.objectStore(MAFATIH_IDB_CATALOG_STORE).get(MAFATIH_IDB_CATALOG_KEY);
+      req.onsuccess = () => {
+        const rec = req.result;
+        if (rec && rec.schemaVersion === MAFATIH_IDB_SCHEMA_VERSION && Array.isArray(rec.data) && rec.data.length > 0) {
+          resolve(rec);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeCatalogToIdb(bundle) {
+  if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return false;
+  const db = await openLibraryDb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readwrite");
+      const payload = {
+        schemaVersion: MAFATIH_IDB_SCHEMA_VERSION,
+        updatedAt: Date.now(),
+        data: bundle.data,
+        calendarSchedule: bundle.calendarSchedule || null,
+        timingWindows: bundle.timingWindows || null,
+        sourcesCatalog: Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog : [],
+        citationsById: bundle.citationsById || null,
+        dataMode: bundle.dataMode || "static"
+      };
+      tx.objectStore(MAFATIH_IDB_CATALOG_STORE).put(payload, MAFATIH_IDB_CATALOG_KEY);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function readDetailFromIdb(itemId) {
+  const db = await openLibraryDb();
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readonly");
+      const req = tx.objectStore(MAFATIH_IDB_DETAILS_STORE).get(String(itemId));
+      req.onsuccess = () => {
+        const rec = req.result;
+        resolve(rec && rec.detail ? rec.detail : null);
+      };
+      req.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeDetailToIdb(itemId, detail) {
+  if (!detail) return false;
+  const db = await openLibraryDb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readwrite");
+      tx.objectStore(MAFATIH_IDB_DETAILS_STORE).put({ detail, updatedAt: Date.now() }, String(itemId));
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+function computeCatalogSignature(bundle) {
+  if (!bundle || !Array.isArray(bundle.data)) return "";
+  const items = bundle.data;
+  const firstId = items.length ? items[0].id : "";
+  const lastId = items.length ? items[items.length - 1].id : "";
+  const firstTitle = items.length ? items[0].title || "" : "";
+  const lastTitle = items.length ? items[items.length - 1].title || "" : "";
+  const twLen = bundle.timingWindows && typeof bundle.timingWindows === "object" ? Object.keys(bundle.timingWindows).length : 0;
+  const calLen = bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" ? Object.keys(bundle.calendarSchedule).length : 0;
+  const srcLen = Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog.length : 0;
+  const citLen = bundle.citationsById && typeof bundle.citationsById === "object" ? Object.keys(bundle.citationsById).length : 0;
+  return `${items.length}|${firstId}:${firstTitle}|${lastId}:${lastTitle}|${twLen}|${calLen}|${srcLen}|${citLen}`;
+}
+
+function hydrateCatalogState(bundle) {
+  const validTiming = bundle.timingWindows && typeof bundle.timingWindows === "object" && !Array.isArray(bundle.timingWindows)
+    ? bundle.timingWindows
+    : null;
+  state.timingWindows = validTiming;
+  state.timingWindowsLoaded = Boolean(validTiming);
+  state.data = mergeTimingWindows(Array.isArray(bundle.data) ? bundle.data : [], validTiming);
+  state.calendarSchedule = bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" && !Array.isArray(bundle.calendarSchedule)
+    ? bundle.calendarSchedule
+    : null;
+  state.sourcesCatalog = Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog : [];
+  state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
+  state.citationsById = bundle.citationsById && typeof bundle.citationsById === "object" && !Array.isArray(bundle.citationsById)
+    ? bundle.citationsById
+    : null;
+  state.citationsLoaded = Boolean(state.sourcesById.size > 0 && state.citationsById);
+  if (bundle.dataMode && !state.dataMode) state.dataMode = bundle.dataMode;
+  state.dataLoaded = true;
+  state.dataError = null;
+  precomputeSearchFields(state.data);
+  dayMatchCache.clear();
+  invalidateWorshipCache();
+  renderWorshipTimes();
+  state.dirtyTabs.calendar = true;
+  state.dirtyTabs.other = true;
+  state.dirtyTabs.library = true;
+  if (state.activeTab === "calendar" || state.activeTab === "other" || state.activeTab === "library") {
+    ensureTabRendered(state.activeTab);
+  }
+  return state.data;
+}
+
 /* Data Loading, Immediate Core Render & Background Hydration */
 async function loadCatalogIndex() {
   const emb = document.getElementById("mafatih-data");
@@ -8989,37 +9192,48 @@ function loadCatalogInBackground() {
   if (state.dataPromise) return state.dataPromise;
 
   state.dataError = null;
-  state.dataPromise = Promise.all([
+  const fetchNetworkBundle = () => Promise.all([
     Promise.all([loadCatalogIndex(), loadCalendarSchedule()]),
     loadTimingWindows(),
     loadSourcesCatalog(),
     loadCitationsById()
-  ])
-    .then(([[data, schedule], timingWindows, sourcesCatalog, citationsById]) => {
-      const validTiming = timingWindows && typeof timingWindows === "object" && !Array.isArray(timingWindows)
-        ? timingWindows
-        : null;
-      state.timingWindows = validTiming;
-      state.timingWindowsLoaded = Boolean(validTiming);
-      state.data = mergeTimingWindows(Array.isArray(data) ? data : [], validTiming);
-      state.calendarSchedule = schedule && typeof schedule === "object" && !Array.isArray(schedule) ? schedule : null;
-      state.sourcesCatalog = Array.isArray(sourcesCatalog) ? sourcesCatalog : [];
-      state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
-      state.citationsById = citationsById && typeof citationsById === "object" && !Array.isArray(citationsById) ? citationsById : null;
-      state.citationsLoaded = Boolean(state.sourcesById.size > 0 && state.citationsById);
-      state.dataLoaded = true;
-      state.dataError = null;
-      precomputeSearchFields(state.data);
-      dayMatchCache.clear();
-      invalidateWorshipCache();
-      renderWorshipTimes();
-      state.dirtyTabs.calendar = true;
-      state.dirtyTabs.other = true;
-      state.dirtyTabs.library = true;
-      if (state.activeTab === "calendar" || state.activeTab === "other" || state.activeTab === "library") {
-        ensureTabRendered(state.activeTab);
+  ]).then(([[data, schedule], timingWindows, sourcesCatalog, citationsById]) => ({
+    data: Array.isArray(data) ? data : [],
+    calendarSchedule: schedule && typeof schedule === "object" && !Array.isArray(schedule) ? schedule : null,
+    timingWindows: timingWindows && typeof timingWindows === "object" && !Array.isArray(timingWindows) ? timingWindows : null,
+    sourcesCatalog: Array.isArray(sourcesCatalog) ? sourcesCatalog : [],
+    citationsById: citationsById && typeof citationsById === "object" && !Array.isArray(citationsById) ? citationsById : null,
+    dataMode: state.dataMode || "static"
+  }));
+
+  const hasInlineData = (() => {
+    const emb = document.getElementById("mafatih-data");
+    return Boolean(emb && emb.textContent.trim().length > 10);
+  })();
+
+  state.dataPromise = (hasInlineData ? Promise.resolve(null) : readCatalogFromIdb())
+    .then(cached => {
+      if (cached) {
+        const cachedSig = computeCatalogSignature(cached);
+        hydrateCatalogState(cached);
+        state.dataSource = "idb";
+        fetchNetworkBundle()
+          .then(fresh => {
+            if (!fresh || !fresh.data.length) return;
+            writeCatalogToIdb(fresh);
+            if (computeCatalogSignature(fresh) !== cachedSig) {
+              hydrateCatalogState(fresh);
+            }
+          })
+          .catch(() => {});
+        return state.data;
       }
-      return state.data;
+      return fetchNetworkBundle().then(fresh => {
+        hydrateCatalogState(fresh);
+        state.dataSource = "network";
+        if (!hasInlineData) writeCatalogToIdb(fresh);
+        return state.data;
+      });
     })
     .catch(err => {
       state.dataError = err || new Error("Failed to load catalog");
