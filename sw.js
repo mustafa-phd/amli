@@ -33,6 +33,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/push/')) return;
 
   const cachePromise = caches.open(CACHE_NAME);
   const networkPromise = fetch(e.request).then(res => {
@@ -58,4 +59,61 @@ self.addEventListener('fetch', e => {
   );
 
   e.waitUntil(networkPromise.catch(() => {}));
+});
+
+self.addEventListener('push', e => {
+  let payload = {};
+  if (e.data) {
+    try {
+      payload = e.data.json();
+    } catch {
+      try {
+        const text = e.data.text();
+        if (text) payload = { body: text };
+      } catch {}
+    }
+  }
+  const title = typeof payload.title === 'string' && payload.title.trim()
+    ? payload.title.trim()
+    : 'مفاتيح الجنان — تنبيه وقت الصلاة';
+  const body = typeof payload.body === 'string' && payload.body.trim()
+    ? payload.body.trim()
+    : 'حان الآن وقت الصلاة.';
+  const options = {
+    body,
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    tag: typeof payload.tag === 'string' && payload.tag ? payload.tag : 'mafatih-prayer-push',
+    dir: 'rtl',
+    lang: 'ar',
+    renotify: false,
+    data: {
+      url: typeof payload.url === 'string' && payload.url ? payload.url : './index.html',
+      prayerId: payload.prayerId || null
+    }
+  };
+  e.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const targetUrl = (e.notification && e.notification.data && e.notification.data.url) || './index.html';
+  const resolvedUrl = new URL(targetUrl, self.location.href).href;
+
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+      for (const client of clientList) {
+        try {
+          const clientUrl = new URL(client.url);
+          if (clientUrl.origin === self.location.origin && typeof client.focus === 'function') {
+            return client.focus();
+          }
+        } catch {}
+      }
+      if (self.clients && typeof self.clients.openWindow === 'function') {
+        return self.clients.openWindow(resolvedUrl);
+      }
+      return undefined;
+    })
+  );
 });

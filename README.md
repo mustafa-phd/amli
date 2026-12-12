@@ -11,6 +11,17 @@ The canonical dataset lives in `data/mafatih_full.json` and is served by the Clo
 
 Both endpoints set `Cache-Control` and strong `ETag` headers and support conditional `If-None-Match` (`304 Not Modified`) requests.
 
+### Web Push Prayer Reminders
+
+The Cloudflare Worker (`src/worker.js`, `src/push-backend.js`, `src/prayer-schedule.js`, `src/webpush.js`) also powers closed-tab Web Push prayer reminders using pure Web Crypto (RFC 8292 VAPID ES256 + RFC 8291 `aes128gcm`), `adhan`, Cloudflare KV (`PUSH_SUBSCRIPTIONS`), and a 1-minute Cron Trigger (`* * * * *`):
+
+- **`GET /api/push/vapid-public-key`**: Returns the public VAPID key (`VAPID_PUBLIC_KEY`) for `pushManager.subscribe()` (returns HTTP `503` if unconfigured; `VAPID_PRIVATE_KEY` is never exposed to clients).
+- **`POST /api/push/subscribe`**: Stores minimal subscription data in KV (push endpoint, keys, coarse coordinates rounded to 2 decimal places, timezone, prayer toggles `showShuruq`/`showAsrFadila`/`showIshaOpt`, and calculation settings) with no user accounts or PII.
+- **`POST /api/push/unsubscribe`** / **`DELETE /api/push/subscribe`**: Removes a subscription from KV.
+- **`scheduled` cron handler**: Computes upcoming prayer times per subscriber with `adhan`, dispatches VAPID-signed encrypted Web Push payloads to `sw.js`, and automatically prunes expired endpoints returning HTTP `404` or `410`.
+
+To enable Web Push in Cloudflare Workers, bind a KV namespace named `PUSH_SUBSCRIPTIONS` in `wrangler.jsonc`, set `VAPID_PUBLIC_KEY` and `VAPID_SUBJECT` vars, and store the private key as a secret via `npx wrangler secret put VAPID_PRIVATE_KEY`. If the push backend is unconfigured or unreachable, `index.html` degrades gracefully to foreground catch-up notifications.
+
 ### Dataset Schema Note (`guide.niyyah`)
 
 To prevent intention prompts from drifting out of sync with devotional titles, standard-template `guide.niyyah` strings are omitted from `data/mafatih_full.json` (and derived `data/details/chunk_*.json` files). At render time, `index.html` dynamically generates the intention step from `title` and `type`:
