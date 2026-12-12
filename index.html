@@ -137,11 +137,15 @@ input{font:inherit;color:inherit;margin:0}
 
 /* Hero Clock (Sibling Native Buttons) */
 .hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
+.hero-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0}
 .loc-pill{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;min-height:36px;padding:4px 10px 4px 8px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 82%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
 .loc-pill.is-default{border-style:dashed;border-color:var(--c-primary)}
 .loc-pill .ms{color:var(--c-primary);flex:none}
 .loc-pill-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .loc-pill-chev{color:var(--c-on-surface-variant)!important}
+.hero-method-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:36px;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 74%,transparent);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
+.hero-method-pill .ms{color:var(--c-primary);flex:none}
+.hero-method-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:right;border-radius:12px;--sl:var(--c-on-primary-container)}
 .hc-label{font:500 11px/16px var(--f);opacity:.88;display:flex;align-items:center;gap:4px}
 .hc-name{font:700 17px/24px var(--f);margin-top:2px}
@@ -529,9 +533,20 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .loc-remote-loading{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 11px/17px var(--f);color:var(--c-on-surface-variant)}
 .loc-remote-loading .ms{color:var(--c-primary);animation:spin .9s linear infinite}
 .loc-attribution{font:400 10px/16px var(--f);color:var(--c-on-surface-subtle);text-align:center;padding:2px 4px}
-.loc-calc-info{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 11px/18px var(--f);color:var(--c-on-surface-variant);text-align:right}
+.loc-calc-info{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 11px/18px var(--f);color:var(--c-on-surface-variant);text-align:right}
+.loc-calc-info-main{display:flex;align-items:flex-start;gap:8px;min-width:0;flex:1}
 .loc-calc-info .ms{color:var(--c-primary);flex:none;margin-top:1px}
 .loc-calc-info strong{color:var(--c-on-surface);font-weight:700}
+.loc-calc-switch-btn{flex:none;min-height:32px;padding:0 10px;border-radius:999px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);color:var(--c-primary);font:700 11px/16px var(--f);white-space:nowrap;--sl:var(--c-primary)}
+.hub-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);margin-bottom:4px}
+.hub-tab{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:4px 10px;border-radius:10px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);background:transparent;border:1px solid transparent;white-space:nowrap;min-width:0;--sl:var(--c-on-surface)}
+.hub-tab[aria-selected="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 30%,transparent)}
+.loc-privacy-notice{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 11px/17px var(--f);color:var(--c-on-surface-variant);text-align:right}
+.loc-privacy-head{display:flex;align-items:flex-start;gap:8px}
+.loc-privacy-head .ms{color:var(--c-primary);flex:none;margin-top:1px}
+.loc-privacy-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);font:600 11px/16px var(--f);color:var(--c-on-surface);cursor:pointer}
+.loc-tz-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:6px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:500 10px/15px var(--f);direction:ltr;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.calc-preview-loc-btn{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 80%,transparent);color:var(--c-primary);border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);font:600 11px/16px var(--f);max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;--sl:var(--c-primary)}
 .loc-unconfirmed-banner{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:10px;border-radius:16px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:right}
 .loc-unconfirmed-banner[hidden]{display:none}
 .loc-banner-head{display:flex;align-items:flex-start;gap:8px}
@@ -881,7 +896,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
       <svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg>
     </button>
 
-    <button type="button" class="icon-btn sl" id="gpsBtn" aria-label="اختيار الموقع الجغرافي" title="اختيار الموقع الجغرافي" aria-haspopup="dialog" aria-controls="modalRoot" aria-busy="false">
+    <button type="button" class="icon-btn sl" id="gpsBtn" aria-label="مركز الموقع وإعدادات الحساب" title="مركز الموقع وإعدادات الحساب" aria-haspopup="dialog" aria-controls="modalRoot" aria-busy="false">
       <svg class="ms s20" id="gpsIcon" aria-hidden="true"><use href="#ic-my_location"/></svg>
     </button>
 
@@ -1484,7 +1499,28 @@ const DEFAULT_LOCATION = {
   source: "default"
 };
 const LOCATION_STORAGE_KEY = "mafatih_location";
+const LOCATION_SETTINGS_KEY = "mafatih_location_settings";
 const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "manual"]);
+
+function readUnifiedLocationSettingsRaw() {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(LOCATION_SETTINGS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readOnlineGeocodingEnabled() {
+  const unified = readUnifiedLocationSettingsRaw();
+  if (unified && typeof unified.onlineGeocodingEnabled === "boolean") {
+    return unified.onlineGeocodingEnabled;
+  }
+  return true;
+}
 
 function isValidCoords(lat, lng) {
   return (
@@ -1518,6 +1554,11 @@ function parseSavedLocationRecord(parsed, fallbackSource) {
 
 function readSavedLocation() {
   try {
+    const unified = readUnifiedLocationSettingsRaw();
+    if (unified) {
+      const recUnified = parseSavedLocationRecord(unified, "gps");
+      if (recUnified) return recUnified;
+    }
     const rawNew = localStorage.getItem(LOCATION_STORAGE_KEY);
     if (rawNew) {
       const parsedNew = JSON.parse(rawNew);
@@ -1575,6 +1616,7 @@ const state = {
     source: INITIAL_LOCATION.source
   },
   locationNeedsMigration: Boolean(INITIAL_LOCATION.needsMigration),
+  onlineGeocodingEnabled: readOnlineGeocodingEnabled(),
   locationDialogOpen: false,
   calcDialogOpen: false,
   qiblaDialogOpen: false,
@@ -3021,6 +3063,28 @@ function getLocationSourceLabel(source) {
   return "افتراضي";
 }
 
+function writeUnifiedLocationSettings(partial) {
+  if (typeof localStorage === "undefined") return null;
+  const key = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
+  let existing = {};
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) existing = parsed;
+    }
+  } catch {}
+  const next = {
+    version: 1,
+    ...existing,
+    ...partial
+  };
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
 function persistLocation(loc) {
   const payload = {
     lat: Number(loc.lat),
@@ -3036,6 +3100,20 @@ function persistLocation(loc) {
     localStorage.setItem("mafatih_coords", serialized);
     localStorage.setItem("mafatih_coords_source", payload.source);
   } catch {}
+  const unifiedPatch = {
+    ...payload,
+    onlineGeocodingEnabled: typeof state !== "undefined" && typeof state.onlineGeocodingEnabled === "boolean"
+      ? state.onlineGeocodingEnabled
+      : true
+  };
+  if (typeof state !== "undefined" && state && state.calcSettings && typeof state.calcSettings === "object") {
+    unifiedPatch.method = state.calcSettings.method || "Jafari";
+    unifiedPatch.customAngles = state.calcSettings.customAngles || { fajr: 16, maghrib: 4.5, isha: 14 };
+    unifiedPatch.highLatitudeRule = state.calcSettings.highLatitudeRule || "recommended";
+    unifiedPatch.madhab = state.calcSettings.madhab || "Shafi";
+    if (state.calcSettings.adjustments) unifiedPatch.adjustments = state.calcSettings.adjustments;
+  }
+  writeUnifiedLocationSettings(unifiedPatch);
 }
 
 /* Embedded 50-City Offline Fallback & Nominatim Geocoding (Forward + Reverse + Bounded Cache) */
@@ -3164,6 +3242,36 @@ function formatCoordFallbackLabel(lat, lng) {
   return `إحداثيات (${Number(lat).toFixed(2)}، ${Number(lng).toFixed(2)})`;
 }
 
+function isValidIanaTimeZone(tz) {
+  if (typeof tz !== "string" || !tz.trim()) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz.trim() }).format(new Date(0));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
+  if (!isValidCoords(lat, lng)) return DEFAULT_LOCATION.tz;
+  const catalog = Array.isArray(citiesList) && citiesList.length
+    ? citiesList
+    : (typeof state !== "undefined" && state && Array.isArray(state.cities) && state.cities.length
+        ? state.cities
+        : OFFLINE_FALLBACK_CITIES);
+  const nearest = findNearestCity(lat, lng, catalog);
+  if (nearest && nearest.city && isValidIanaTimeZone(nearest.city.tz)) {
+    const normCountry = countryAr ? normArSearch(countryAr) : "";
+    const cityCountry = nearest.city.countryAr ? normArSearch(nearest.city.countryAr) : "";
+    if (nearest.distanceKm <= 600 || (normCountry && cityCountry === normCountry && nearest.distanceKm <= 1500)) {
+      return nearest.city.tz;
+    }
+  }
+  const offsetHours = Math.max(-12, Math.min(14, Math.round(lng / 15)));
+  const etcTz = offsetHours === 0 ? "Etc/GMT" : (offsetHours > 0 ? `Etc/GMT-${offsetHours}` : `Etc/GMT+${Math.abs(offsetHours)}`);
+  return isValidIanaTimeZone(etcTz) ? etcTz : "UTC";
+}
+
 function extractNominatimPlace(item) {
   if (!item || typeof item !== "object") return null;
   const lat = Number(item.lat);
@@ -3192,6 +3300,7 @@ function extractNominatimPlace(item) {
     .join("، ");
   const displayName = typeof item.display_name === "string" ? item.display_name.trim() : "";
   const contextAr = regionPart || (displayName && displayName !== cityAr ? displayName : countryAr);
+  const tz = resolveTimezoneForCoords(lat, lng, countryAr);
   return {
     placeId: String(item.place_id || `${lat.toFixed(4)},${lng.toFixed(4)}`),
     lat,
@@ -3199,7 +3308,8 @@ function extractNominatimPlace(item) {
     cityAr,
     countryAr,
     contextAr,
-    displayName
+    displayName,
+    tz
   };
 }
 
@@ -3388,6 +3498,7 @@ function syncLocationUI() {
     const curCity = $("#locCurrentCity");
     const curBadge = $("#locCurrentBadge");
     const curCoords = $("#locCurrentCoords");
+    const curTz = $("#locCurrentTz");
     if (curCity) curCity.textContent = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
     if (curBadge) {
       curBadge.textContent = getLocationSourceLabel(loc.source);
@@ -3395,6 +3506,10 @@ function syncLocationUI() {
     }
     if (curCoords) {
       curCoords.textContent = `${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}`;
+    }
+    if (curTz) {
+      curTz.textContent = loc.tz || "";
+      curTz.hidden = !loc.tz;
     }
   }
 
@@ -3531,13 +3646,22 @@ function requestGPS(manual = false, options = {}) {
     const lat = pos.coords.latitude;
     const lng = pos.coords.longitude;
     const fallbackLabel = formatCoordFallbackLabel(lat, lng);
+    const resolvedTz = resolveTimezoneForCoords(lat, lng, "");
     state.gpsLoading = false;
     applyLocationUpdate(
-      { lat, lng, cityAr: fallbackLabel, countryAr: "", source: "gps" },
+      { lat, lng, cityAr: fallbackLabel, countryAr: "", tz: resolvedTz, source: "gps" },
       { announce: false }
     );
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
       closeModal();
+    }
+    if (state.onlineGeocodingEnabled === false) {
+      if (manual || fromDialog) {
+        const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
+        toast(msg);
+        announceStatus(msg);
+      }
+      return;
     }
     reverseGeocodeNominatim(lat, lng).then(reversed => {
       const stillSameGps =
@@ -3547,6 +3671,7 @@ function requestGPS(manual = false, options = {}) {
       if (stillSameGps && reversed && reversed.cityAr) {
         state.location.cityAr = reversed.cityAr;
         state.location.countryAr = reversed.countryAr || "";
+        state.location.tz = resolveTimezoneForCoords(lat, lng, state.location.countryAr);
         persistLocation(state.location);
         syncLocationUI();
       }
@@ -3667,12 +3792,16 @@ function renderLocationDialogLists() {
 
 function selectNominatimPlace(place) {
   if (!place || !isValidCoords(place.lat, place.lng)) return;
+  const tz = isValidIanaTimeZone(place.tz)
+    ? place.tz
+    : resolveTimezoneForCoords(place.lat, place.lng, place.countryAr || "");
   applyLocationUpdate(
     {
       lat: place.lat,
       lng: place.lng,
       cityAr: place.cityAr,
       countryAr: place.countryAr || "",
+      tz,
       source: "nominatim"
     },
     { announce: true }
@@ -3699,21 +3828,28 @@ function renderRemoteSearchResults(results) {
   }
   results.forEach(place => {
     const active = isCitySelected(place);
+    const placeTz = isValidIanaTimeZone(place.tz)
+      ? place.tz
+      : resolveTimezoneForCoords(place.lat, place.lng, place.countryAr || "");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "loc-item sl" + (active ? " active" : "");
     btn.dataset.placeId = place.placeId;
+    btn.dataset.tz = placeTz;
     btn.innerHTML = `
       <span class="loc-item-main">
         <span class="loc-item-city">${escapeHtml(place.cityAr)}</span>
         <span class="loc-item-country">${escapeHtml(place.contextAr || place.countryAr || "")}</span>
       </span>
-      <span style="display:inline-flex;align-items:center;gap:6px;flex:none">
-        <span class="loc-coords-ltr" dir="ltr">${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}</span>
-        ${active ? ic("check", "s16") : ""}
+      <span style="display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none">
+        <span style="display:inline-flex;align-items:center;gap:4px">
+          <span class="loc-coords-ltr" dir="ltr">${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}</span>
+          ${active ? ic("check", "s16") : ""}
+        </span>
+        <span class="loc-tz-badge">${escapeHtml(placeTz)}</span>
       </span>
     `;
-    btn.onclick = () => selectNominatimPlace(place);
+    btn.onclick = () => selectNominatimPlace({ ...place, tz: placeTz });
     remoteList.appendChild(btn);
   });
   remoteSection.hidden = false;
@@ -3733,6 +3869,18 @@ function triggerRemoteLocationSearch(rawQuery) {
     if (remoteLoading) remoteLoading.hidden = true;
     if (remoteList) remoteList.innerHTML = "";
     if (offlineNotice) offlineNotice.hidden = true;
+    return;
+  }
+
+  if (state.onlineGeocodingEnabled === false) {
+    if (remoteSection) remoteSection.hidden = true;
+    if (remoteLoading) remoteLoading.hidden = true;
+    if (remoteList) remoteList.innerHTML = "";
+    if (offlineNotice) {
+      offlineNotice.hidden = false;
+      const msgEl = $("#locOfflineNoticeText");
+      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيل البحث عبر الإنترنت من الأعلى.";
+    }
     return;
   }
 
@@ -3802,7 +3950,50 @@ function formatLocationCalcMethodText() {
   return "الجعفري (طهران — Tehran): الفجر 16° · المغرب 4.5° · العشاء 14°";
 }
 
-function openLocationModal(triggerEl) {
+function renderHubTabsHtml(activeTab) {
+  const isLoc = activeTab === "location";
+  return `
+    <div class="hub-tabs" role="tablist" aria-label="أقسام مركز الموقع والحساب">
+      <button type="button" class="hub-tab sl" id="hubTabLocation" role="tab" aria-selected="${String(isLoc)}" tabindex="${isLoc ? "0" : "-1"}">
+        ${ic("location_on", "s16")}
+        <span>الموقع الجغرافي</span>
+      </button>
+      <button type="button" class="hub-tab sl" id="hubTabCalc" role="tab" aria-selected="${String(!isLoc)}" tabindex="${isLoc ? "-1" : "0"}">
+        ${ic("tune", "s16")}
+        <span>حساب الأوقات</span>
+      </button>
+    </div>
+  `;
+}
+
+function bindHubTabHandlers(activeTab) {
+  const locTab = $("#hubTabLocation");
+  const calcTab = $("#hubTabCalc");
+  if (locTab) {
+    locTab.onclick = () => {
+      if (activeTab !== "location") {
+        openLocationModal(null, { keepFocusOnTab: true });
+      }
+    };
+  }
+  if (calcTab) {
+    calcTab.onclick = () => {
+      if (activeTab !== "calc") {
+        openCalcSettingsModal(null, { keepFocusOnTab: true });
+      }
+    };
+  }
+}
+
+function openLocationCalcHub(triggerEl, initialTab = "location") {
+  if (initialTab === "calc") {
+    openCalcSettingsModal(triggerEl);
+  } else {
+    openLocationModal(triggerEl);
+  }
+}
+
+function openLocationModal(triggerEl, options = {}) {
   cancelModalRequest();
   cancelPendingNominatimSearch();
   state.activeModal = null;
@@ -3817,20 +4008,37 @@ function openLocationModal(triggerEl) {
 
   $("#dlgTitle").textContent = "اختيار الموقع الجغرافي";
   $("#dlgBody").innerHTML = `
+    ${renderHubTabsHtml("location")}
+
     <div class="loc-current" id="locCurrentCard">
       <div class="loc-current-info">
         <span class="loc-current-city" id="locCurrentCity">${escapeHtml(currentTitle)}</span>
         <div class="loc-current-meta">
           <span class="pop-badge${loc.source === "default" ? "" : " ok"}" id="locCurrentBadge">${escapeHtml(getLocationSourceLabel(loc.source))}</span>
           <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
+          <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
         </div>
       </div>
       ${ic("location_on", "s20")}
     </div>
 
     <div class="loc-calc-info" id="locCalcMethodInfo">
-      ${ic("tune", "s18")}
-      <span><strong>طريقة الحساب النشطة:</strong> ${escapeHtml(formatLocationCalcMethodText())}</span>
+      <div class="loc-calc-info-main">
+        ${ic("tune", "s18")}
+        <span><strong>طريقة الحساب النشطة:</strong> ${escapeHtml(formatLocationCalcMethodText())}</span>
+      </div>
+      <button type="button" class="loc-calc-switch-btn sl" id="locSwitchToCalcBtn">تعديل</button>
+    </div>
+
+    <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
+      <div class="loc-privacy-head">
+        ${ic("info", "s16")}
+        <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد GPS، يُرسل اسم البحث أو الإحداثيات إلى خدمة OpenStreetMap (Nominatim) فقط لإظهار الاسم العربي دون تخزين أي حساب أو هوية.</span>
+      </div>
+      <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
+        <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
+        <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
+      </label>
     </div>
 
     <button type="button" class="btn tonal sl loc-gps-btn" id="locGpsBtn" aria-busy="${String(state.gpsLoading)}">
@@ -3897,6 +4105,28 @@ function openLocationModal(triggerEl) {
 
     <div class="loc-attribution" id="locAttribution">يستخدم البحث عبر الإنترنت وتحديد اسم المدينة بيانات OpenStreetMap (Nominatim).</div>
   `;
+
+  bindHubTabHandlers("location");
+  const switchToCalcBtn = $("#locSwitchToCalcBtn");
+  if (switchToCalcBtn) {
+    switchToCalcBtn.onclick = () => openCalcSettingsModal(null, { keepFocusOnTab: true });
+  }
+  const onlineToggle = $("#locOnlineGeocodeToggle");
+  if (onlineToggle) {
+    onlineToggle.onchange = () => {
+      state.onlineGeocodingEnabled = Boolean(onlineToggle.checked);
+      writeUnifiedLocationSettings({ onlineGeocodingEnabled: state.onlineGeocodingEnabled });
+      if (!state.onlineGeocodingEnabled) {
+        cancelPendingNominatimSearch();
+      }
+      if (searchInput && searchInput.value.trim()) {
+        triggerRemoteLocationSearch(searchInput.value);
+      } else {
+        const offlineNotice = $("#locOfflineNotice");
+        if (offlineNotice) offlineNotice.hidden = true;
+      }
+    };
+  }
 
   const searchInput = $("#locSearchInput");
   const clearBtn = $("#locSearchClear");
@@ -3972,8 +4202,9 @@ function openLocationModal(triggerEl) {
           cityAr = "موقع مخصص";
         }
       }
+      const tz = resolveTimezoneForCoords(check.lat, check.lng, countryAr);
       applyLocationUpdate(
-        { lat: check.lat, lng: check.lng, cityAr, countryAr, source: "manual" },
+        { lat: check.lat, lng: check.lng, cityAr, countryAr, tz, source: "manual" },
         { announce: true }
       );
       closeModal();
@@ -3983,6 +4214,10 @@ function openLocationModal(triggerEl) {
   renderLocationDialogLists();
   syncLocationUI();
   showModal(triggerEl);
+  if (options.keepFocusOnTab) {
+    const locTab = $("#hubTabLocation");
+    if (locTab) locTab.focus();
+  }
   ensureCitiesLoaded();
 }
 
@@ -4185,6 +4420,16 @@ function normalizeCalcSettings(raw) {
 function readCalcSettings() {
   if (typeof localStorage === "undefined") return cloneDefaultCalcSettings();
   try {
+    const unifiedKey = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
+    const unifiedStr = localStorage.getItem(unifiedKey);
+    if (unifiedStr) {
+      const parsedUnified = JSON.parse(unifiedStr);
+      if (parsedUnified && typeof parsedUnified === "object" && !Array.isArray(parsedUnified) && typeof parsedUnified.method === "string") {
+        return normalizeCalcSettings(parsedUnified);
+      }
+    }
+  } catch {}
+  try {
     const rawStr = localStorage.getItem(CALC_SETTINGS_KEY);
     if (!rawStr) return cloneDefaultCalcSettings();
     const parsed = JSON.parse(rawStr);
@@ -4199,6 +4444,39 @@ function persistCalcSettings(settings) {
   if (typeof localStorage !== "undefined") {
     try {
       localStorage.setItem(CALC_SETTINGS_KEY, JSON.stringify(normalized));
+    } catch {}
+    try {
+      const unifiedKey = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
+      let existing = {};
+      const prevRaw = localStorage.getItem(unifiedKey);
+      if (prevRaw) {
+        const parsedPrev = JSON.parse(prevRaw);
+        if (parsedPrev && typeof parsedPrev === "object" && !Array.isArray(parsedPrev)) existing = parsedPrev;
+      }
+      const locPatch = typeof state !== "undefined" && state && state.location && typeof state.location === "object"
+        ? {
+            lat: Number(state.location.lat),
+            lng: Number(state.location.lng),
+            cityAr: state.location.cityAr || "",
+            countryAr: state.location.countryAr || "",
+            tz: typeof state.location.tz === "string" ? state.location.tz.trim() : "",
+            source: state.location.source || "default"
+          }
+        : {};
+      const merged = {
+        version: 1,
+        ...existing,
+        ...locPatch,
+        method: normalized.method,
+        customAngles: normalized.customAngles,
+        highLatitudeRule: normalized.highLatitudeRule,
+        madhab: normalized.madhab,
+        adjustments: normalized.adjustments
+      };
+      if (typeof state !== "undefined" && state && typeof state.onlineGeocodingEnabled === "boolean") {
+        merged.onlineGeocodingEnabled = state.onlineGeocodingEnabled;
+      }
+      localStorage.setItem(unifiedKey, JSON.stringify(merged));
     } catch {}
   }
   return normalized;
@@ -5067,11 +5345,17 @@ const worshipRenderState = {
 function mountHeroClock(heroWrap) {
   heroWrap.innerHTML = `
     <div class="hero-clock">
-      <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
-        <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
-        <span class="loc-pill-text" id="locationPillText"></span>
-        <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-      </button>
+      <div class="hero-meta-row">
+        <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+          <span class="loc-pill-text" id="locationPillText"></span>
+          <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+        </button>
+        <button type="button" class="hero-method-pill sl" id="heroMethodBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="طريقة حساب أوقات الصلاة">
+          <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
+          <span class="hero-method-text" id="heroMethodText"></span>
+        </button>
+      </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
           <div class="hc-label"><svg class="ms s16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
@@ -5086,6 +5370,7 @@ function mountHeroClock(heroWrap) {
     </div>
   `;
   const locPill = $("#locationPillBtn", heroWrap);
+  const heroMethodBtn = $("#heroMethodBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
 
@@ -5098,13 +5383,16 @@ function mountHeroClock(heroWrap) {
     }
   };
 
-  locPill.onclick = () => openLocationModal(locPill);
+  locPill.onclick = () => openLocationCalcHub(locPill, "location");
+  heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
 
   worshipRenderState.heroRefs = {
     locPill,
     locPillText: $("#locationPillText", heroWrap),
+    heroMethodBtn,
+    heroMethodText: $("#heroMethodText", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -5118,6 +5406,7 @@ function mountHeroClock(heroWrap) {
   worshipRenderState.bigKey = null;
   worshipRenderState.smallKey = null;
   syncLocationUI();
+  if (typeof syncCalcMethodSummary === "function") syncCalcMethodSummary();
 }
 
 function updateHeroClock(now, stations) {
@@ -5911,6 +6200,16 @@ function syncCalcMethodSummary() {
     const extra = tags.length ? ` — ${tags.join("، ")}` : "";
     btnEl.setAttribute("aria-label", `إعدادات حساب أوقات الصلاة: ${meta.labelAr}${extra}`);
   }
+  const refs = worshipRenderState.heroRefs;
+  if (refs && refs.heroMethodBtn && refs.heroMethodText) {
+    const shortSummary = settings.method === "Other"
+      ? `${meta.shortAr} (${settings.customAngles.fajr}°/${settings.customAngles.maghrib}°/${settings.customAngles.isha}°)`
+      : meta.shortAr;
+    refs.heroMethodText.textContent = tags.length ? `${shortSummary} · ${tags[0]}` : shortSummary;
+    const aria = `طريقة الحساب: ${meta.labelAr}${tags.length ? ` — ${tags.join("، ")}` : ""} — اضغط للتعديل`;
+    refs.heroMethodBtn.setAttribute("aria-label", aria);
+    refs.heroMethodBtn.title = aria;
+  }
 }
 
 function applyCalcSettingsUpdate(nextSettings, options = {}) {
@@ -5945,7 +6244,7 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
   return normalized;
 }
 
-function openCalcSettingsModal(triggerEl) {
+function openCalcSettingsModal(triggerEl, options = {}) {
   cancelModalRequest();
   cancelPendingNominatimSearch();
   state.activeModal = null;
@@ -5988,11 +6287,15 @@ function openCalcSettingsModal(triggerEl) {
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
   if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
   $("#dlgBody").innerHTML = `
+    ${renderHubTabsHtml("calc")}
     <form class="calc-form" id="calcSettingsForm" novalidate>
       <div class="calc-preview-card" id="calcLivePreview" aria-live="polite">
         <div class="calc-preview-head">
           <span>معاينة أوقات اليوم</span>
-          <span class="calc-preview-loc">${escapeHtml(locText)}</span>
+          <button type="button" class="calc-preview-loc-btn sl" id="calcSwitchToLocBtn" aria-label="تغيير الموقع الجغرافي">
+            ${ic("location_on", "s14")}
+            <span class="calc-preview-loc">${escapeHtml(locText)}</span>
+          </button>
         </div>
         <div class="calc-preview-grid" id="calcPreviewGrid"></div>
       </div>
@@ -6238,8 +6541,18 @@ function openCalcSettingsModal(triggerEl) {
     cancelBtn.onclick = closeModal;
   }
 
+  bindHubTabHandlers("calc");
+  const switchToLocBtn = $("#calcSwitchToLocBtn");
+  if (switchToLocBtn) {
+    switchToLocBtn.onclick = () => openLocationModal(null, { keepFocusOnTab: true });
+  }
+
   renderPreview();
   showModal(triggerEl);
+  if (options.keepFocusOnTab) {
+    const calcTab = $("#hubTabCalc");
+    if (calcTab) calcTab.focus();
+  }
 }
 
 const calcSettingsHeaderBtn = $("#calcSettingsBtn");
