@@ -2330,8 +2330,9 @@ function getOtherTags() {
     if (!isPublishablePractice(it)) return;
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return;
     total++;
-    if (!it.when_tag) return;
-    counts.set(it.when_tag, (counts.get(it.when_tag) || 0) + 1);
+    const tag = typeof it.when_tag === "string" ? it.when_tag.trim() : "";
+    if (!tag) return;
+    counts.set(tag, (counts.get(tag) || 0) + 1);
   });
   return [
     { tag: "الكل", count: total },
@@ -2404,7 +2405,8 @@ function renderOtherDeeds() {
   const undated = state.data.filter(it => {
     if (!isPublishablePractice(it)) return false;
     if (it.temporal !== "بدون تاريخ أو وقت محدد") return false;
-    if (state.otherTag !== "الكل" && it.when_tag !== state.otherTag) return false;
+    const whenTag = typeof it.when_tag === "string" ? it.when_tag.trim() : "";
+    if (state.otherTag !== "الكل" && whenTag !== state.otherTag) return false;
     if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
     return true;
   });
@@ -2463,11 +2465,13 @@ function createLibCard(it, halfFocus = false, showWhenTag = false, dateObj = sta
   el.className = "lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
   const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
   const verifyPill = renderVerificationBadgeHtml(it.verification_status);
+  const whenTag = typeof it.when_tag === "string" ? it.when_tag.trim() : "";
+  const metaText = showWhenTag && whenTag ? `${whenTag} • ${it.type}` : it.type;
   el.innerHTML = `
     <div style="min-width:0;width:100%">
       <div class="lib-title">${it.title}</div>
       <div class="lib-card-foot">
-        <div class="lib-meta">${showWhenTag && it.when_tag ? it.when_tag + " • " : ""}${it.type}</div>
+        <div class="lib-meta">${metaText}</div>
       </div>
     </div>
     <div class="card-prog-foot">${verifyPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
@@ -2504,7 +2508,8 @@ function getMergedItem(it) {
 }
 
 function getItemDesc(it) {
-  return (it.about && it.about.trim()) || `${it.type}${it.when_tag ? " • " + it.when_tag : ""}.`;
+  const whenTag = typeof it.when_tag === "string" ? it.when_tag.trim() : "";
+  return (it.about && it.about.trim()) || `${it.type}${whenTag ? " • " + whenTag : ""}.`;
 }
 
 function escapeHtml(str) {
