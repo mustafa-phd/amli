@@ -11,6 +11,8 @@ const SLIM_FIELDS = [
   "about",
   "calendar_rules",
   "verification_status",
+  "entry_kind",
+  "content_status",
 ];
 
 const DETAIL_FIELDS = [

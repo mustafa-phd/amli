@@ -56,15 +56,15 @@ function loadProvenanceRenderersFromIndexHtml() {
   return sandbox.moduleExports;
 }
 
-test("validate_citations.py --check-split exits 0 with 100% schema coverage across all 700 entries", () => {
+test("validate_citations.py --check-split exits 0 with 100% schema coverage across all 696 entries", () => {
   const res = runValidator(["--check-split"]);
   assert.equal(res.status, 0, `Expected exit 0, got ${res.status}: ${res.stdout}\n${res.stderr}`);
   const report = JSON.parse(res.stdout);
   assert.equal(report.ok, true);
   assert.equal(report.error_count, 0);
-  assert.equal(report.summary.total, 700);
-  assert.equal(report.summary.other_deeds_count, 419);
-  assert.equal(report.summary.calendar_occasions_count, 180);
+  assert.equal(report.summary.total, 696);
+  assert.equal(report.summary.other_deeds_count, 418);
+  assert.equal(report.summary.calendar_occasions_count, 177);
   assert.equal(report.summary.daily_count, 101);
 });
 
@@ -92,7 +92,7 @@ test("migrated prose entries (129, 142, 143, 179, 213, 652) are verified with st
 
   // All remaining entries are honestly marked pending_review with empty citations (zero fabrication)
   const pending = fullDataset.filter((it) => it.verification_status === "pending_review");
-  assert.equal(pending.length, 693);
+  assert.equal(pending.length, 689);
   for (const it of pending) {
     assert.deepEqual(it.citations, []);
   }
@@ -198,7 +198,7 @@ test("index.html renders المصدر والتخريج provenance section and ca
   assert.match(pendingHtml, /موضعه في مفاتيح الجنان/);
 });
 
-test("sw.js CACHE_NAME is bumped to mafatih-m3-v8", () => {
+test("sw.js CACHE_NAME is bumped to mafatih-m3-v9", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v8['"];/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v9['"];/);
 });

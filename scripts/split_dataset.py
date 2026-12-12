@@ -25,6 +25,8 @@ INDEX_FIELDS = (
     "about",
     "calendar_rules",
     "verification_status",
+    "entry_kind",
+    "content_status",
 )
 DETAIL_FIELDS = (
     "arabic_text",

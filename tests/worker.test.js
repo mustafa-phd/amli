@@ -14,6 +14,8 @@ const BASE_SLIM_FIELDS = new Set([
   "when_tag",
   "about",
   "verification_status",
+  "entry_kind",
+  "content_status",
 ]);
 const SLIM_FIELDS = new Set([...BASE_SLIM_FIELDS, "calendar_rules"]);
 
@@ -35,7 +37,7 @@ async function callWorker(path, init = {}, env = {}) {
   return worker.fetch(req, env);
 }
 
-test("GET /api/mafatih/index returns 700 slim items with calendar_rules and caching headers", async () => {
+test("GET /api/mafatih/index returns 696 slim items with calendar_rules, entry_kind, content_status, and caching headers", async () => {
   const res = await callWorker("/api/mafatih/index");
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type"), /application\/json/);
@@ -48,13 +50,13 @@ test("GET /api/mafatih/index returns 700 slim items with calendar_rules and cach
 
   const bodyText = await res.text();
   const rawBytes = Buffer.byteLength(bodyText, "utf8");
-  assert.equal(rawBytes, 363119);
+  assert.equal(rawBytes, 398542);
 
   const gzipBytes = zlib.gzipSync(Buffer.from(bodyText, "utf8"), { level: 9 }).length;
-  assert.ok(gzipBytes <= 19000, `Expected gzip size <= 19 KB, got ${gzipBytes}`);
+  assert.ok(gzipBytes <= 20000, `Expected gzip size <= 20 KB, got ${gzipBytes}`);
 
   const items = JSON.parse(bodyText);
-  assert.equal(items.length, 700);
+  assert.equal(items.length, 696);
   let calendarRuleCount = 0;
   for (const item of items) {
     const keys = Object.keys(item);
@@ -68,7 +70,7 @@ test("GET /api/mafatih/index returns 700 slim items with calendar_rules and cach
       calendarRuleCount++;
     }
   }
-  assert.equal(calendarRuleCount, 180);
+  assert.equal(calendarRuleCount, 177);
 
   // Conditional requests with If-None-Match
   const res304 = await callWorker("/api/mafatih/index", {
@@ -94,11 +96,12 @@ test("GET /api/mafatih/index returns 700 slim items with calendar_rules and cach
   assert.equal(await resHead.text(), "");
 });
 
-test("GET /api/mafatih/items/:id returns exact modal-only fields for every ID 2..701", async () => {
+test("GET /api/mafatih/items/:id returns exact modal-only fields for all 696 retained IDs", async () => {
   const byId = new Map(fullDataset.map((item) => [item.id, item]));
   const rawSizes = [];
 
-  for (let id = 2; id <= 701; id++) {
+  for (const source of fullDataset) {
+    const id = source.id;
     const res = await callWorker(`/api/mafatih/items/${id}`);
     assert.equal(res.status, 200, `Expected 200 for id=${id}`);
     assert.ok(res.headers.get("cache-control")?.includes("public"));
@@ -108,7 +111,6 @@ test("GET /api/mafatih/items/:id returns exact modal-only fields for every ID 2.
     const text = await res.text();
     rawSizes.push(Buffer.byteLength(text, "utf8"));
     const payload = JSON.parse(text);
-    const source = byId.get(id);
 
     assert.equal(payload.id, id);
     for (const key of Object.keys(payload)) {
@@ -123,8 +125,8 @@ test("GET /api/mafatih/items/:id returns exact modal-only fields for every ID 2.
   }
 
   rawSizes.sort((a, b) => a - b);
-  assert.equal(rawSizes[Math.floor(rawSizes.length / 2)], 1026);
-  assert.equal(rawSizes[rawSizes.length - 1], 16694);
+  assert.equal(rawSizes[Math.floor(rawSizes.length / 2)], 1043);
+  assert.equal(rawSizes[rawSizes.length - 1], 22629);
 
   // Conditional request on an item endpoint
   const first = await callWorker("/api/mafatih/items/42");
@@ -138,7 +140,7 @@ test("GET /api/mafatih/items/:id returns exact modal-only fields for every ID 2.
 });
 
 test("GET /api/mafatih/items/:id returns 404 for unknown IDs and 400 for non-numeric IDs", async () => {
-  for (const unknownId of ["0", "1", "702", "9999", "999999999999999999999999"]) {
+  for (const unknownId of ["0", "1", "202", "203", "206", "298", "702", "9999", "999999999999999999999999"]) {
     const res = await callWorker(`/api/mafatih/items/${unknownId}`);
     assert.equal(res.status, 404, `Expected 404 for id=${unknownId}`);
   }
