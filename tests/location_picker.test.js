@@ -197,10 +197,11 @@ test("validateManualCoords enforces -90..90 latitude and -180..180 longitude ran
   assert.equal(nonNum.field, "lat");
 });
 
-test("sw.js precaches ./data/cities.json under bumped CACHE_NAME mafatih-m3-v16 and bypasses cross-origin geocoding", () => {
+test("sw.js caches ./data/cities.json on demand under bumped CACHE_NAME and bypasses cross-origin geocoding", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(1[6-9]|[2-9]\d+)['"];/);
-  assert.match(sw, /['"]\.\/data\/cities\.json['"]/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(3[6-9]|[4-9]\d+)['"];/);
+  assert.doesNotMatch(sw, /['"]\.\/data\/cities\.json['"]/);
+  assert.match(sw, /url\.pathname\.includes\(['"]\/data\/['"]\)/);
   assert.match(sw, /url\.origin !== self\.location\.origin/);
 });
 

@@ -138,8 +138,9 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
   assert.equal(await degradedCtx.readDetailFromIdb(1), null);
   assert.equal(await degradedCtx.writeDetailToIdb(1, { arabic: "نص" }), false);
 
-  // 2. Successful read/write + stale-while-revalidate with mock IndexedDB
+  // 2. Successful read/write + conditional stale-while-revalidate with mock IndexedDB
   const stores = { catalog: new Map(), details: new Map() };
+  let catalogPutCount = 0;
   function makeMockIdb() {
     const db = {
       objectStoreNames: {
@@ -163,6 +164,7 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
               return req;
             },
             put: (val, key) => {
+              if (storeName === "catalog") catalogPutCount++;
               stores[storeName].set(key, val);
               queueMicrotask(() => {
                 if (tx.oncomplete) tx.oncomplete();
@@ -187,12 +189,15 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
 
   let rehydrateCalls = 0;
   let networkCalls = 0;
+  let lastIndexOpts = null;
+  let nextIndexResponse = { notModified: true, data: null, etag: '"v1"', lastModified: "Wed, 01 Jan 2025 00:00:00 GMT", dataMode: "static" };
+  let nextScheduleResponse = { notModified: true, data: null, etag: '"s1"', lastModified: null };
   const mockState = {
     data: [],
     dataLoaded: false,
     dataPromise: null,
     dataError: null,
-    dataMode: null,
+    dataMode: "api",
     activeTab: "times",
     dirtyTabs: { calendar: false, other: false, library: false }
   };
@@ -211,14 +216,12 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
     renderDayOccasions: () => {},
     renderDataPending: () => {},
     toast: () => {},
-    loadCatalogIndex: async () => {
+    loadCatalogIndex: async opts => {
       networkCalls++;
-      return [{ id: 1, title: "محدّث" }, { id: 2, title: "جديد" }];
+      lastIndexOpts = opts;
+      return nextIndexResponse;
     },
-    loadCalendarSchedule: async () => ({ "1-1": [1] }),
-    loadTimingWindows: async () => ({ "1": { anchor: "fajr" } }),
-    loadSourcesCatalog: async () => [],
-    loadCitationsById: async () => ({}),
+    loadCalendarSchedule: async () => nextScheduleResponse,
     Date,
     Promise,
     Object,
@@ -229,31 +232,55 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
   const loadBgSrc = extractFunctionSource(INDEX_HTML, "loadCatalogInBackground");
   vm.runInNewContext(`${idbSrc}\n${loadBgSrc}`, swrCtx);
 
-  // Seed IndexedDB with stale v1 catalog
+  // Seed IndexedDB with v1 catalog + validator metadata
   const wrote = await swrCtx.writeCatalogToIdb({
     data: [{ id: 1, title: "قديم" }],
-    calendarSchedule: null,
+    calendarSchedule: { "1-1": [1] },
     timingWindows: null,
     sourcesCatalog: [],
     citationsById: null,
-    dataMode: "static"
+    dataMode: "static",
+    etag: '"v1"',
+    lastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
+    scheduleEtag: '"s1"'
   });
   assert.equal(wrote, true);
+  assert.equal(catalogPutCount, 1);
 
-  // First loadCatalogInBackground() should hydrate immediately from IDB, then revalidate in background
-  const hydrated = await swrCtx.loadCatalogInBackground();
+  // 2a. Repeat visit receiving 304 Not Modified hydrates from IDB and performs 0 IDB puts
+  const hydrated304 = await swrCtx.loadCatalogInBackground();
   assert.equal(mockState.dataSource, "idb", "Should hydrate immediately from IndexedDB");
-  assert.equal(hydrated.length, 1);
-  assert.equal(hydrated[0].title, "قديم");
-
-  // Wait for background revalidation to finish and refresh state + IDB
+  assert.equal(mockState.dataMode, "static", "Should restore cached dataMode");
+  assert.equal(hydrated304.length, 1);
   await new Promise(r => setTimeout(r, 20));
-  assert.equal(networkCalls, 1, "Background revalidation should fetch fresh catalog");
+  assert.equal(networkCalls, 1, "Background revalidation should check server with validators");
+  assert.equal(lastIndexOpts.etag, '"v1"');
+  assert.equal(lastIndexOpts.dataMode, "static");
+  assert.equal(catalogPutCount, 1, "304 Not Modified must perform 0 additional IDBObjectStore.put calls");
+  assert.equal(rehydrateCalls, 1, "304 Not Modified must not re-hydrate state");
+
+  // 2b. Repeat visit receiving 200 with unchanged signature also performs 0 IDB puts
+  mockState.dataLoaded = false;
+  mockState.dataPromise = null;
+  nextIndexResponse = { notModified: false, data: [{ id: 1, title: "قديم" }], etag: '"v1"', lastModified: null, dataMode: "static" };
+  nextScheduleResponse = { notModified: false, data: { "1-1": [1] }, etag: '"s1"', lastModified: null };
+  await swrCtx.loadCatalogInBackground();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(catalogPutCount, 1, "Unchanged signature must perform 0 additional IDBObjectStore.put calls");
+
+  // 2c. Repeat visit receiving changed catalog updates state and writes to IDB
+  mockState.dataLoaded = false;
+  mockState.dataPromise = null;
+  nextIndexResponse = { notModified: false, data: [{ id: 1, title: "محدّث" }, { id: 2, title: "جديد" }], etag: '"v2"', lastModified: null, dataMode: "static" };
+  nextScheduleResponse = { notModified: false, data: { "1-1": [1] }, etag: '"s1"', lastModified: null };
+  await swrCtx.loadCatalogInBackground();
+  await new Promise(r => setTimeout(r, 20));
   assert.equal(mockState.data.length, 2, "Fresh catalog should update state when signature changes");
-  assert.ok(rehydrateCalls >= 2, "Should hydrate from IDB first, then re-hydrate on changed network bundle");
+  assert.equal(catalogPutCount, 2, "Changed catalog should persist back to IndexedDB");
 
   const refreshedInIdb = await swrCtx.readCatalogFromIdb();
   assert.equal(refreshedInIdb.data.length, 2, "Refreshed catalog should be persisted back to IndexedDB");
+  assert.equal(refreshedInIdb.etag, '"v2"', "Refreshed catalog should persist updated ETag");
 
   // Detail read/write round-trip
   assert.equal(await swrCtx.writeDetailToIdb(42, { arabic: "اللهم صل على محمد" }), true);

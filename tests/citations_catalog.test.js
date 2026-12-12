@@ -223,10 +223,16 @@ test("index.html resolves normalized citations from state catalog and degrades g
   assert.match(degradedHtml, new RegExp(practice179.main));
 });
 
-test("sw.js precaches sources_catalog.json and citations_by_id.json with bumped CACHE_NAME and cleanup", () => {
+test("sw.js caches modal citation catalogs on demand with bumped CACHE_NAME and cleanup while index.html lazy-loads them", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(11|1[2-9]|[2-9]\d+)['"];/);
-  assert.match(sw, /['"]\.\/data\/sources_catalog\.json['"]/);
-  assert.match(sw, /['"]\.\/data\/citations_by_id\.json['"]/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(3[6-9]|[4-9]\d+)['"];/);
+  assert.doesNotMatch(sw, /['"]\.\/data\/sources_catalog\.json['"]/);
+  assert.doesNotMatch(sw, /['"]\.\/data\/citations_by_id\.json['"]/);
   assert.match(sw, /caches\.delete/);
+  assert.match(sw, /c\.put\(e\.request,\s*copy\)/);
+
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  assert.match(html, /function ensureCitationsLoaded\(/);
+  assert.match(html, /loadSourcesCatalog\(\)/);
+  assert.match(html, /loadCitationsById\(\)/);
 });
