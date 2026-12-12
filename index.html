@@ -308,6 +308,8 @@ input{font:inherit;color:inherit;margin:0}
 .prov-row dt{font-weight:700;color:var(--c-on-surface)}
 .prov-row dd{margin:0;color:var(--c-on-surface-variant);overflow-wrap:anywhere}
 .prov-note{margin:2px 0 0;font:400 11px/17px var(--f);color:var(--c-on-surface-subtle)}
+.prov-source-note{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:400 11px/18px var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
+.prov-source-note-label{font-weight:700;color:var(--c-on-surface);margin-inline-end:4px}
 .prov-notice{margin:0;font:400 11px/18px var(--f);color:var(--c-on-surface-variant)}
 .prov-path{display:flex;flex-wrap:wrap;gap:4px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);font:400 11px/17px var(--f);color:var(--c-on-surface-subtle)}
 .prov-path-label{font-weight:600;color:var(--c-on-surface-variant)}
@@ -2957,10 +2959,11 @@ function renderProvenanceHtml(item, options = {}) {
   const resolved = resolveItemCitations(item, options);
   const status = resolved.verification_status || "pending_review";
   const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  const primarySourceNote = typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
   const pathParts = [];
   for (const seg of [item.book, item.part, item.main]) {
     const clean = typeof seg === "string" ? seg.trim() : "";
-    if (clean && pathParts[pathParts.length - 1] !== clean) {
+    if (clean && !pathParts.includes(clean)) {
       pathParts.push(clean);
     }
   }
@@ -2975,6 +2978,10 @@ function renderProvenanceHtml(item, options = {}) {
     statusClass = "is-mafatih";
   }
 
+  const primaryNoteHtml = primarySourceNote
+    ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
+    : "";
+
   let bodyHtml = "";
   if (citations.length > 0) {
     bodyHtml = `<ul class="prov-list">${citations.map(c => `
@@ -2988,9 +2995,11 @@ function renderProvenanceHtml(item, options = {}) {
         </dl>
         ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
       </li>
-    `).join("")}</ul>`;
+    `).join("")}</ul>${primaryNoteHtml}`;
   } else if (status === "mafatih_only") {
-    bodyHtml = `<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`;
+    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`;
+  } else if (primaryNoteHtml) {
+    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">التخريج الحديثي التفصيلي قيد المراجعة والتوثيق؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
   } else {
     bodyHtml = `<p class="prov-notice">جاري العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
   }
