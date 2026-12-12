@@ -131,41 +131,41 @@ class TasbihAndCompletionE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_layl_modal_tasbih_links.png"))
 
-            # Launch 300x Al-Afw from Layl modal
+            # Launch 300x Al-Afw from Layl modal -> closes modal and jumps to #tab-tracker
             page.locator("#dlgBody .tasbih-launch-btn[data-tasbih-preset='afw300']").click()
-            page.wait_for_selector("#tasbihModalRoot:not([hidden])")
-            self.assertEqual(page.locator("#tasbihDhikrLabel").text_content(), "العفو")
-            self.assertEqual(page.locator("#tasbihCountSub").text_content(), "من 300")
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertFalse(page.locator("#tab-tracker").is_hidden())
+            self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "العفو")
+            self.assertEqual(page.locator("#trackerTasbihCountSub").text_content(), "من 300")
 
-            # Close Tasbih modal -> returns to Layl modal
-            page.locator("#tasbihDlgCloseBtn").click()
-            self.assertTrue(page.locator("#tasbihModalRoot").is_hidden())
-            self.assertFalse(page.locator("#modalRoot").is_hidden())
-
-            # Launch Tasbih al-Zahra from Layl modal and complete 34 -> 33 -> 33
+            # Launch Tasbih al-Zahra from Layl modal and complete 34 -> 33 -> 33 in #tab-tracker
+            page.locator("#tab-btn-times").click()
+            page.locator("#worshipSections .w-card[data-station-id='layl']").click()
+            page.wait_for_selector("#modalRoot:not([hidden])")
             page.locator("#dlgBody .tasbih-launch-btn[data-tasbih-preset='zahra']").click()
-            page.wait_for_selector("#tasbihModalRoot:not([hidden])")
-            self.assertEqual(page.locator("#tasbihDhikrLabel").text_content(), "الله أكبر")
-            self.assertEqual(page.locator("#tasbihCountSub").text_content(), "من 34")
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertFalse(page.locator("#tab-tracker").is_hidden())
+            self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "الله أكبر")
+            self.assertEqual(page.locator("#trackerTasbihCountSub").text_content(), "من 34")
 
             # Tap 34 times -> stage 2 (الحمد لله)
             page.evaluate("""() => {
-                const btn = document.getElementById('tasbihTapBtn');
+                const btn = document.getElementById('trackerTasbihTapBtn');
                 for (let i = 0; i < 34; i++) btn.click();
             }""")
-            self.assertEqual(page.locator("#tasbihDhikrLabel").text_content(), "الحمد لله")
-            self.assertEqual(page.locator("#tasbihCountMain").text_content(), "0")
+            self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "الحمد لله")
+            self.assertEqual(page.locator("#trackerTasbihCountMain").text_content(), "0")
 
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tasbih_zahra_stage2.png"))
 
             # Tap 66 more times -> completes at 100
             page.evaluate("""() => {
-                const btn = document.getElementById('tasbihTapBtn');
+                const btn = document.getElementById('trackerTasbihTapBtn');
                 for (let i = 0; i < 66; i++) btn.click();
             }""")
-            self.assertFalse(page.locator("#tasbihCompleteBanner").is_hidden())
-            self.assertIn("100/100", page.locator("#tasbihCompleteMsg").text_content())
+            self.assertFalse(page.locator("#trackerTasbihCompleteBanner").is_hidden())
+            self.assertIn("100/100", page.locator("#trackerTasbihCompleteMsg").text_content())
 
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tasbih_zahra_complete.png"))
@@ -175,7 +175,7 @@ class TasbihAndCompletionE2ETests(unittest.TestCase):
             page.wait_for_selector("#tasbihFab")
             self.assertEqual(page.locator("#tasbihFabBadge").text_content(), "100")
 
-            # Verify FAB is visible across all 3 tabs and check dark mode screenshot
+            # Verify FAB is visible across non-tracker tabs and check dark mode modal screenshot
             for tab_id in ["tab-btn-calendar", "tab-btn-other", "tab-btn-times"]:
                 page.locator(f"#{tab_id}").click()
                 self.assertTrue(page.locator("#tasbihFab").is_visible())
