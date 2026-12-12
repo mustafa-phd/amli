@@ -1,8 +1,9 @@
-const CACHE_NAME = 'mafatih-m3-v14';
+const CACHE_NAME = 'mafatih-m3-v15';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './data/cities.json',
   './data/calendar_schedule.json',
   './data/timing_windows.json',
   './data/sources_catalog.json',
