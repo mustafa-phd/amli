@@ -327,7 +327,7 @@ input{font:inherit;color:inherit;margin:0}
 .dlg-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px 14px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:center;color:var(--c-on-surface-variant)}
 .dlg-state-text{font:500 12px/20px var(--f)}
 
-.snack{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;background:var(--c-inverse-surface);color:var(--c-inverse-on-surface);box-shadow:var(--e3);font:500 12px/18px var(--f)}
+.snack{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;background:var(--c-inverse-surface);color:var(--c-inverse-on-surface);box-shadow:var(--e3);font:500 12px/18px var(--f);max-width:calc(100vw - 32px)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 16px;border-radius:22px;font:500 12px/18px var(--f);background:var(--c-primary);color:var(--c-on-primary);--sl:var(--c-on-primary)}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-control-border);color:var(--c-primary);--sl:var(--c-primary)}
@@ -375,6 +375,46 @@ input{font:inherit;color:inherit;margin:0}
 .cat-modal-root{align-items:flex-end;padding:0}
 .cat-dialog{max-width:480px;max-height:82vh;border-radius:24px 24px 0 0}
 .cat-dialog .dlg-body{padding:10px 12px 16px;gap:4px}
+
+/* Floating Tasbih Action Button & Material 3 Tasbih Counter Modal */
+.tasbih-fab{position:fixed;bottom:16px;inset-inline-end:16px;z-index:50;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:56px;height:56px;padding:0 16px;border-radius:16px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid color-mix(in srgb,var(--c-primary) 35%,transparent);box-shadow:var(--e3);font:700 12px/18px var(--f);--sl:var(--c-on-primary-container)}
+.tasbih-fab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 10px/14px var(--f);direction:ltr}
+.tasbih-modal-root{z-index:85}
+.tasbih-dialog{max-width:440px}
+.tasbih-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.tasbih-preset-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:40px;padding:6px 10px;border-radius:12px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 11px/16px var(--f);text-align:right;--sl:var(--c-on-surface)}
+.tasbih-preset-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
+.tasbih-preset-tag{font:700 10px/14px var(--f);color:var(--c-on-surface-variant);direction:ltr;white-space:nowrap}
+.tasbih-preset-btn[aria-pressed="true"] .tasbih-preset-tag{color:var(--c-on-primary-container)}
+.tasbih-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tasbih-stage-pill{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border-radius:10px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface-variant);font:600 10px/15px var(--f);text-align:center}
+.tasbih-stage-pill.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
+.tasbih-stage-pill.done{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
+.tasbih-stage-num{font:700 10px/14px var(--f);direction:ltr}
+.tasbih-custom-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+.tasbih-custom-row label{font:600 11px/16px var(--f);color:var(--c-on-surface-variant);white-space:nowrap}
+.tasbih-custom-row input{flex:1;min-width:0;min-height:36px;padding:4px 10px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-control-border);font:600 13px/18px var(--f);direction:ltr;text-align:center}
+.tasbih-tap-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0}
+.tasbih-dhikr-label{font:700 17px/26px var(--f);color:var(--c-on-surface);text-align:center;padding:0 4px}
+.tasbih-tap-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:184px;height:184px;border-radius:50%;background:var(--c-sc-low);color:var(--c-on-surface);border:2px solid var(--c-primary);box-shadow:var(--e2);--sl:var(--c-primary);transition:transform .08s var(--m-emph),background .2s}
+.tasbih-tap-btn:active{transform:scale(.97)}
+.tasbih-tap-btn.is-complete{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
+.tasbih-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none}
+.tasbih-ring-track{fill:none;stroke:var(--c-surface-variant);stroke-width:6}
+.tasbih-ring-fill{fill:none;stroke:var(--c-primary);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .18s var(--m-emph)}
+.tasbih-count-main{font:700 38px/44px var(--f);direction:ltr;position:relative;z-index:1}
+.tasbih-count-sub{font:600 12px/18px var(--f);color:var(--c-on-surface-variant);direction:ltr;position:relative;z-index:1}
+.tasbih-tap-btn.is-complete .tasbih-count-sub{color:var(--c-on-primary-container)}
+.tasbih-tap-hint{font:500 10px/14px var(--f);color:var(--c-on-surface-subtle);position:relative;z-index:1}
+.tasbih-tap-btn.is-complete .tasbih-tap-hint{color:var(--c-on-primary-container)}
+.tasbih-total-line{font:600 11px/16px var(--f);color:var(--c-primary);text-align:center}
+.tasbih-complete-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid var(--c-primary);font:600 12px/18px var(--f)}
+.tasbih-complete-text{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.tasbih-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tasbih-actions .btn{min-height:44px;width:100%}
+.tasbih-actions .btn:disabled{opacity:.45;cursor:not-allowed}
+.tasbih-launch-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--c-outline-variant) 65%,transparent)}
+.tasbih-launch-btn{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;border-radius:18px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-secondary-container)}
 
 /* Narrow Mobile RTL Clipping Prevention (<=400px) */
 @media (max-width:400px){
@@ -460,6 +500,8 @@ input{font:inherit;color:inherit;margin:0}
   <symbol id="ic-water_drop" viewBox="0 -960 960 960"><path d="M491-200q12-1 20.5-9.5T520-230q0-14-9-22.5t-23-7.5q-41 3-87-22.5T343-375q-2-11-10.5-18t-19.5-7q-14 0-23 10.5t-6 24.5q17 91 80 130t127 35Zm-239.5 26Q160-268 160-408q0-100 79.5-217.5T480-880q161 137 240.5 254.5T800-408q0 140-91.5 234T480-80q-137 0-228.5-94ZM652-230.5Q720-301 720-408q0-73-60.5-165T480-774Q361-665 300.5-573T240-408q0 107 68 177.5T480-160q104 0 172-70.5ZM480-480Z"/></symbol>
   <symbol id="ic-wb_sunny" viewBox="0 -960 960 960"><path d="M440-800v-120h80v120h-80Zm0 760v-120h80v120h-80Zm360-400v-80h120v80H800Zm-760 0v-80h120v80H40Zm708-252-56-56 70-72 58 58-72 70ZM198-140l-58-58 72-70 56 56-70 72Zm564 0-70-72 56-56 72 70-58 58ZM212-692l-72-70 58-58 70 72-56 56Zm98 382q-70-70-70-170t70-170q70-70 170-70t170 70q70 70 70 170t-70 170q-70 70-170 70t-170-70Zm283.5-56.5Q640-413 640-480t-46.5-113.5Q547-640 480-640t-113.5 46.5Q320-547 320-480t46.5 113.5Q413-320 480-320t113.5-46.5ZM480-480Z"/></symbol>
   <symbol id="ic-wb_twilight" viewBox="0 -960 960 960"><path d="m734-556-56-58 86-84 56 56-86 86ZM80-160v-80h800v80H80Zm360-520v-120h80v120h-80ZM226-558l-84-86 56-56 86 86-58 56Zm71 158h366q-23-54-72-87t-111-33q-62 0-111 33t-72 87Zm-97 80q0-117 81.5-198.5T480-600q117 0 198.5 81.5T760-320H200Zm280-80Z"/></symbol>
+  <symbol id="ic-tasbih" viewBox="0 -960 960 960"><path d="M480-80q-33 0-56.5-23.5T400-160q0-33 23.5-56.5T480-240q33 0 56.5 23.5T560-160q0 33-23.5 56.5T480-80Zm0-640q-33 0-56.5-23.5T400-800q0-33 23.5-56.5T480-880q33 0 56.5 23.5T560-800q0 33-23.5 56.5T480-720ZM220-260q-33 0-56.5-23.5T140-340q0-33 23.5-56.5T220-420q33 0 56.5 23.5T300-340q0 33-23.5 56.5T220-260Zm520 0q-33 0-56.5-23.5T660-340q0-33 23.5-56.5T740-420q33 0 56.5 23.5T820-340q0 33-23.5 56.5T740-260ZM220-540q-33 0-56.5-23.5T140-620q0-33 23.5-56.5T220-700q33 0 56.5 23.5T300-620q0 33-23.5 56.5T220-540Zm520 0q-33 0-56.5-23.5T660-620q0-33 23.5-56.5T740-700q33 0 56.5 23.5T820-620q0 33-23.5 56.5T740-540ZM480-360q-50 0-85-35t-35-85q0-50 35-85t85-35q50 0 85 35t35 85q0 50-35 85t-85 35Z"/></symbol>
+  <symbol id="ic-undo" viewBox="0 -960 960 960"><path d="M280-200v-80h284q63 0 109.5-40T720-420q0-60-46.5-100T564-560H312l104 104-56 56-200-200 200-200 56 56-104 104h252q97 0 166.5 63T800-420q0 94-69.5 157T564-200H280Z"/></symbol>
 </svg>
 
 <header class="app-bar" id="appBar">
@@ -625,6 +667,63 @@ input{font:inherit;color:inherit;margin:0}
   </div>
 </div>
 
+<!-- FLOATING TASBIH ACTION BUTTON -->
+<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
+  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+  <span>مسبحة</span>
+  <span class="tasbih-fab-badge" id="tasbihFabBadge" hidden>0</span>
+</button>
+
+<!-- TASBIH COUNTER DIALOG -->
+<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
+  <div class="m-scrim" id="tasbihModalScrim"></div>
+  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="dlg-body" id="tasbihDlgBody">
+      <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
+      <div class="tasbih-stages" id="tasbihStages" hidden></div>
+      <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>
+        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
+        <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
+      </div>
+      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
+        <span class="tasbih-complete-text">
+          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
+          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
+        </span>
+      </div>
+      <div class="tasbih-tap-wrap">
+        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
+        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح">
+          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
+            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
+            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
+          </svg>
+          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
+          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
+          <span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span>
+        </button>
+        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
+      </div>
+      <div class="tasbih-actions">
+        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+          <span>تراجع</span>
+        </button>
+        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
+          <span>تصفير</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
   <svg class="ms s18" aria-hidden="true"><use href="#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
@@ -666,6 +765,9 @@ const WUDU_STEPS = [
 const PROGRESS_KEY = "mafatih_progress_v1";
 const LEGACY_COMPLETIONS_KEY = "mafatih_completions_v1";
 const PROGRESS_MAX_DAYS = 60;
+const DAILY_LOG_KEY = "mafatih_daily_log";
+const DAILY_LOG_MAX_DAYS = 7;
+const TASBIH_STATE_KEY = "mafatih_tasbih_state";
 const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
 const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
 const HIJRI_OFFSET_MIN = -2;
@@ -760,6 +862,8 @@ const state = {
   otherTag: "الكل",
   activeTab: "times",
   progress: {},
+  dailyLog: {},
+  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null },
   stations: [],
   stationsDayKey: "",
   activeModal: null
@@ -1150,8 +1254,8 @@ function getDateCompletedCount(dateKey) {
   return count;
 }
 
-function renderProgressBadgeHtml(dateKey, itemId, totalSteps) {
-  const prog = getItemProgress(dateKey, itemId);
+function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = null) {
+  const prog = progOverride || getItemProgress(dateKey, itemId);
   if (prog.done) {
     return `<span class="prog-badge done">${ic("check_circle-fill", "s16")}مكتمل</span>`;
   }
@@ -1163,6 +1267,128 @@ function renderProgressBadgeHtml(dateKey, itemId, totalSteps) {
 
 function getCompletionAriaLabel(name, done) {
   return done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
+}
+
+/* Daily Worship Completion Log (local YYYY-MM-DD, 7-day pruning) */
+function getLocalDateKey(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function pruneDailyLog(log, now = new Date()) {
+  if (!log || typeof log !== "object") return {};
+  const cutoffDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - DAILY_LOG_MAX_DAYS);
+  const cutoffKey = getLocalDateKey(cutoffDate);
+  const cleaned = {};
+  Object.keys(log)
+    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= cutoffKey)
+    .sort()
+    .forEach(dateKey => {
+      const dayObj = log[dateKey];
+      if (!dayObj || typeof dayObj !== "object") return;
+      const nextDay = {};
+      Object.keys(dayObj).forEach(stId => {
+        const rec = dayObj[stId];
+        if (rec === true) {
+          nextDay[stId] = { done: true, steps: [] };
+          return;
+        }
+        if (!rec || typeof rec !== "object") return;
+        const steps = Array.isArray(rec.steps)
+          ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
+          : [];
+        const done = Boolean(rec.done);
+        if (done || steps.length > 0) {
+          nextDay[stId] = { done, steps };
+        }
+      });
+      if (Object.keys(nextDay).length > 0) {
+        cleaned[dateKey] = nextDay;
+      }
+    });
+  return cleaned;
+}
+
+function saveDailyLog(now = new Date()) {
+  state.dailyLog = pruneDailyLog(state.dailyLog, now);
+  try {
+    localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(state.dailyLog));
+  } catch {}
+}
+
+function loadDailyLog(now = new Date()) {
+  try {
+    const raw = localStorage.getItem(DAILY_LOG_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    state.dailyLog = pruneDailyLog(parsed, now);
+    saveDailyLog(now);
+  } catch {
+    state.dailyLog = {};
+  }
+}
+
+function getDailyStationProgress(localDateKey, stationId) {
+  const rec = state.dailyLog[localDateKey]?.[stationId];
+  if (!rec) return { done: false, steps: [] };
+  if (rec === true) return { done: true, steps: [] };
+  return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
+}
+
+function setDailyStationStepChecked(localDateKey, stationId, stepIndex, checked, totalSteps) {
+  if (!localDateKey || !stationId) return { done: false, steps: [], justCompleted: false };
+  const prev = getDailyStationProgress(localDateKey, stationId);
+  const initialSteps = prev.done && prev.steps.length === 0
+    ? Array.from({ length: totalSteps }, (_, i) => i)
+    : prev.steps;
+  const stepSet = new Set(initialSteps);
+  if (checked) stepSet.add(stepIndex);
+  else stepSet.delete(stepIndex);
+  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
+  const done = totalSteps > 0 && steps.length >= totalSteps;
+  const justCompleted = !prev.done && done;
+
+  if (!done && steps.length === 0) {
+    if (state.dailyLog[localDateKey]) {
+      delete state.dailyLog[localDateKey][stationId];
+      if (Object.keys(state.dailyLog[localDateKey]).length === 0) delete state.dailyLog[localDateKey];
+    }
+  } else {
+    if (!state.dailyLog[localDateKey]) state.dailyLog[localDateKey] = {};
+    state.dailyLog[localDateKey][stationId] = { done, steps };
+  }
+  saveDailyLog();
+  const hijriKey = getHijriDateKey(state.hijri);
+  if (hijriKey) {
+    setStepChecked(hijriKey, stationId, stepIndex, checked, totalSteps);
+  }
+  return { done, steps, justCompleted };
+}
+
+function toggleDailyStationCompleteAll(localDateKey, stationId, totalSteps) {
+  if (!localDateKey || !stationId) return { done: false, steps: [] };
+  const prev = getDailyStationProgress(localDateKey, stationId);
+  const hijriKey = getHijriDateKey(state.hijri);
+  if (prev.done) {
+    if (state.dailyLog[localDateKey]) {
+      delete state.dailyLog[localDateKey][stationId];
+      if (Object.keys(state.dailyLog[localDateKey]).length === 0) delete state.dailyLog[localDateKey];
+    }
+    saveDailyLog();
+    if (hijriKey && getItemProgress(hijriKey, stationId).done) {
+      toggleItemCompleteAll(hijriKey, stationId, totalSteps);
+    }
+    return { done: false, steps: [] };
+  }
+  const steps = Array.from({ length: totalSteps }, (_, i) => i);
+  if (!state.dailyLog[localDateKey]) state.dailyLog[localDateKey] = {};
+  state.dailyLog[localDateKey][stationId] = { done: true, steps };
+  saveDailyLog();
+  if (hijriKey && !getItemProgress(hijriKey, stationId).done) {
+    toggleItemCompleteAll(hijriKey, stationId, totalSteps);
+  }
+  return { done: true, steps };
 }
 
 /* Hijri Offset Control & Relative Date Calculation */
@@ -2931,16 +3157,16 @@ function getStationTotalSteps(st) {
   return getAccordionItems(st.steps || []).length;
 }
 
-function renderDailySummary(stations) {
+function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
-  const dateKey = getHijriDateKey(state.hijri);
+  const localDateKey = getLocalDateKey(now);
   const total = stations.length;
   let completed = 0;
   let prayersDone = 0;
   let prayersTotal = 0;
   stations.forEach(st => {
-    const isDone = getItemProgress(dateKey, st.id).done;
+    const isDone = getDailyStationProgress(localDateKey, st.id).done;
     if (isDone) completed++;
     if (st.category === "prayer") {
       prayersTotal++;
@@ -2975,9 +3201,10 @@ function partitionStations(now, stations) {
 function renderWorshipSections(now, stations) {
   const { activeNow, upcoming, endedFixed } = partitionStations(now, stations);
   const dateKey = getHijriDateKey(state.hijri);
+  const localDateKey = getLocalDateKey(now);
   const container = $("#worshipSections");
   const groupSig = list => list.map(st => `${st.id}@${fmtTime(st.time)}`).join(",");
-  const nextSignature = `${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}`;
+  const nextSignature = `${localDateKey}|${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}`;
 
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
     return;
@@ -2989,7 +3216,7 @@ function renderWorshipSections(now, stations) {
     : null;
   const focusedWasCheck = Boolean(activeEl && container.contains(activeEl) && activeEl.classList.contains("card-check-btn"));
 
-  renderDailySummary(stations);
+  renderDailySummary(stations, now);
   container.innerHTML = "";
 
   function appendGroup(title, icon, items, mode) {
@@ -3003,7 +3230,7 @@ function renderWorshipSections(now, stations) {
     grid.className = "two-col-grid";
     items.forEach(st => {
       const totalSteps = getStationTotalSteps(st);
-      const prog = getItemProgress(dateKey, st.id);
+      const prog = getDailyStationProgress(localDateKey, st.id);
       const wrap = document.createElement("div");
       wrap.dataset.stationId = st.id;
       wrap.dataset.itemId = st.id;
@@ -3024,7 +3251,7 @@ function renderWorshipSections(now, stations) {
           </div>
           <span class="w-time-badge">${ic("schedule", "s16")}${fmtTime(st.time)}</span>
         </div>
-        <div class="card-prog-foot">${statusPill}${renderProgressBadgeHtml(dateKey, st.id, totalSteps)}</div>
+        <div class="card-prog-foot">${statusPill}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}</div>
       `;
       card.onclick = () => {
         if (st.rawItem) openItemModal(st.rawItem, { dateObj: state.hijri, triggerEl: card });
@@ -3038,8 +3265,9 @@ function renderWorshipSections(now, stations) {
       chkBtn.setAttribute("aria-pressed", String(prog.done));
       chkBtn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
       chkBtn.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
-      chkBtn.onclick = () => {
-        const res = toggleItemCompleteAll(dateKey, st.id, totalSteps);
+      chkBtn.onclick = e => {
+        if (e) e.stopPropagation();
+        const res = toggleDailyStationCompleteAll(localDateKey, st.id, totalSteps);
         syncProgressViews(dateKey);
         const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
         toast(msg);
@@ -3071,6 +3299,7 @@ function renderWorshipSections(now, stations) {
 
 function refreshWorshipProgressUI() {
   const dateKey = getHijriDateKey(state.hijri);
+  const localDateKey = getLocalDateKey();
   if (state.stations.length) {
     renderDailySummary(state.stations);
   }
@@ -3082,14 +3311,14 @@ function refreshWorshipProgressUI() {
     const chkBtn = $(".card-check-btn", wrap);
     const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
     if (card) card.dataset.totalSteps = String(totalSteps);
-    const prog = getItemProgress(dateKey, itemId);
+    const prog = getDailyStationProgress(localDateKey, itemId);
     wrap.classList.toggle("is-done", prog.done);
     if (card) {
       card.classList.toggle("is-done", prog.done);
       const foot = $(".card-prog-foot", card);
       if (foot) {
         const isEnded = wrap.classList.contains("ended-fixed");
-        foot.innerHTML = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}`;
+        foot.innerHTML = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
       }
     }
     if (chkBtn) {
@@ -3888,13 +4117,333 @@ function getItemAccordionCount(it) {
   return getAccordionItems(getItemSteps(it), { includeWudu: true }).length;
 }
 
+/* Contextual Tasbih Presets & Counter Engine */
+const TASBIH_PRESETS = {
+  zahra: {
+    id: "zahra",
+    name: "تسبيح الزهراء",
+    shortTag: "100",
+    launchLabel: "بدء تسبيح الزهراء (34/33/33)",
+    stages: [
+      { label: "الله أكبر", target: 34 },
+      { label: "الحمد لله", target: 33 },
+      { label: "سبحان الله", target: 33 }
+    ],
+    completeMsg: "تقبل الله! أتممت تسبيح السيدة الزهراء عليها السلام (100/100)"
+  },
+  istighfar70: {
+    id: "istighfar70",
+    name: "الاستغفار ٧٠",
+    shortTag: "70",
+    launchLabel: "بدء الاستغفار ٧٠ مرة",
+    stages: [
+      { label: "أستغفر الله ربي وأتوب إليه", target: 70 }
+    ],
+    completeMsg: "تقبل الله! أتممت الاستغفار ٧٠ مرة"
+  },
+  afw300: {
+    id: "afw300",
+    name: "العفو ٣٠٠",
+    shortTag: "300",
+    launchLabel: "بدء «العفو» ٣٠٠ مرة",
+    stages: [
+      { label: "العفو", target: 300 }
+    ],
+    completeMsg: "تقبل الله! أتممت قول «العفو» ٣٠٠ مرة"
+  },
+  custom: {
+    id: "custom",
+    name: "ذكر حر",
+    shortTag: "حر",
+    launchLabel: "فتح الذكر الحر",
+    stages: [
+      { label: "ذكر حر", target: null }
+    ],
+    completeMsg: "تقبل الله! بلغت الهدف المحدد للذكر"
+  }
+};
+
+const TASBIH_PRESET_ORDER = ["zahra", "istighfar70", "afw300", "custom"];
+const STATION_TASBIH_PRESETS = {
+  subh: ["zahra"],
+  duha: ["zahra"],
+  dhuhr: ["zahra"],
+  asr: ["zahra"],
+  maghrib: ["zahra"],
+  isha: ["zahra"],
+  nafila_asr: ["istighfar70"],
+  layl: ["istighfar70", "afw300", "zahra"]
+};
+
+function getTasbihPreset(presetId = state.tasbih.presetId) {
+  return TASBIH_PRESETS[presetId] || TASBIH_PRESETS.zahra;
+}
+
+function getTasbihStageInfo(tasbih = state.tasbih) {
+  const preset = getTasbihPreset(tasbih.presetId);
+  const stageIndex = Math.max(0, Math.min(preset.stages.length - 1, Number(tasbih.stage) || 0));
+  const stage = preset.stages[stageIndex];
+  const target = preset.id === "custom"
+    ? (Number.isInteger(tasbih.customTarget) && tasbih.customTarget > 0 ? tasbih.customTarget : null)
+    : stage.target;
+  const totalTarget = preset.id === "custom"
+    ? target
+    : preset.stages.reduce((sum, s) => sum + (s.target || 0), 0);
+  let priorCount = 0;
+  for (let i = 0; i < stageIndex; i++) {
+    priorCount += preset.stages[i].target || 0;
+  }
+  const totalCount = priorCount + (Number(tasbih.count) || 0);
+  return { preset, stageIndex, stage, target, totalTarget, totalCount };
+}
+
+function normalizeTasbihState(raw) {
+  const fallback = { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null };
+  if (!raw || typeof raw !== "object") return fallback;
+  const presetId = TASBIH_PRESETS[raw.presetId] ? raw.presetId : "zahra";
+  const preset = TASBIH_PRESETS[presetId];
+  const customTarget = Number.isInteger(raw.customTarget) && raw.customTarget > 0 && raw.customTarget <= 10000
+    ? raw.customTarget
+    : null;
+  const stage = Number.isInteger(raw.stage) && raw.stage >= 0 && raw.stage < preset.stages.length ? raw.stage : 0;
+  const maxStageTarget = presetId === "custom" ? customTarget : preset.stages[stage].target;
+  let count = Number.isInteger(raw.count) && raw.count >= 0 ? raw.count : 0;
+  if (maxStageTarget && count > maxStageTarget) count = maxStageTarget;
+  const completed = Boolean(raw.completed && maxStageTarget && stage === preset.stages.length - 1 && count >= maxStageTarget);
+  return { presetId, stage, count, completed, customTarget };
+}
+
+function saveTasbihState() {
+  try {
+    localStorage.setItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
+  } catch {}
+}
+
+function loadTasbihState() {
+  try {
+    const raw = localStorage.getItem(TASBIH_STATE_KEY);
+    state.tasbih = normalizeTasbihState(raw ? JSON.parse(raw) : null);
+  } catch {
+    state.tasbih = normalizeTasbihState(null);
+  }
+  syncTasbihFabBadge();
+}
+
+function vibrateTasbih(kind) {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    if (kind === "complete") navigator.vibrate([40, 60, 40, 60, 80]);
+    else if (kind === "stage") navigator.vibrate([25, 40, 25]);
+    else navigator.vibrate(15);
+  } catch {}
+}
+
+function syncTasbihFabBadge() {
+  const badge = $("#tasbihFabBadge");
+  if (!badge) return;
+  const { totalCount } = getTasbihStageInfo(state.tasbih);
+  if (totalCount > 0) {
+    badge.textContent = String(totalCount);
+    badge.hidden = false;
+  } else {
+    badge.textContent = "0";
+    badge.hidden = true;
+  }
+}
+
+function selectTasbihPreset(presetId, { forceReset = true } = {}) {
+  if (!TASBIH_PRESETS[presetId]) return;
+  const samePreset = state.tasbih.presetId === presetId;
+  if (!samePreset || forceReset || state.tasbih.completed) {
+    state.tasbih = {
+      presetId,
+      stage: 0,
+      count: 0,
+      completed: false,
+      customTarget: state.tasbih.customTarget
+    };
+    saveTasbihState();
+  }
+  syncTasbihFabBadge();
+  renderTasbihUI();
+}
+
+function setTasbihCustomTarget(rawVal) {
+  const str = String(rawVal ?? "").trim();
+  if (!str) {
+    state.tasbih.customTarget = null;
+    state.tasbih.completed = false;
+  } else {
+    const num = Number.parseInt(str, 10);
+    if (Number.isInteger(num) && num > 0) {
+      const clamped = Math.min(10000, num);
+      state.tasbih.customTarget = clamped;
+      state.tasbih.completed = state.tasbih.presetId === "custom" && state.tasbih.count >= clamped;
+    }
+  }
+  saveTasbihState();
+  renderTasbihUI();
+}
+
+function tapTasbih() {
+  const info = getTasbihStageInfo(state.tasbih);
+  if (state.tasbih.completed) {
+    return { event: "already_complete", ...info };
+  }
+  state.tasbih.count += 1;
+  let event = "tap";
+
+  if (info.target && state.tasbih.count >= info.target) {
+    if (info.stageIndex < info.preset.stages.length - 1) {
+      state.tasbih.stage = info.stageIndex + 1;
+      state.tasbih.count = 0;
+      event = "stage";
+      vibrateTasbih("stage");
+      const nextStage = info.preset.stages[state.tasbih.stage];
+      announceStatus(`الانتقال إلى ${nextStage.label} (${nextStage.target} مرة)`);
+    } else {
+      state.tasbih.count = info.target;
+      state.tasbih.completed = true;
+      event = "complete";
+      vibrateTasbih("complete");
+      announceStatus(info.preset.completeMsg);
+    }
+  } else {
+    vibrateTasbih("tap");
+  }
+
+  saveTasbihState();
+  syncTasbihFabBadge();
+  renderTasbihUI();
+  return { event, ...getTasbihStageInfo(state.tasbih) };
+}
+
+function undoTasbih() {
+  const info = getTasbihStageInfo(state.tasbih);
+  if (state.tasbih.completed) {
+    state.tasbih.completed = false;
+    state.tasbih.count = Math.max(0, state.tasbih.count - 1);
+  } else if (state.tasbih.count > 0) {
+    state.tasbih.count -= 1;
+  } else if (state.tasbih.stage > 0) {
+    state.tasbih.stage -= 1;
+    const prevTarget = info.preset.stages[state.tasbih.stage].target || 1;
+    state.tasbih.count = Math.max(0, prevTarget - 1);
+  } else {
+    return;
+  }
+  saveTasbihState();
+  syncTasbihFabBadge();
+  renderTasbihUI();
+}
+
+function resetTasbih() {
+  state.tasbih.stage = 0;
+  state.tasbih.count = 0;
+  state.tasbih.completed = false;
+  saveTasbihState();
+  syncTasbihFabBadge();
+  renderTasbihUI();
+  announceStatus("تم تصفير عداد التسبيح");
+}
+
+function renderTasbihUI() {
+  const presetList = $("#tasbihPresetList");
+  const stagesEl = $("#tasbihStages");
+  const customRow = $("#tasbihCustomRow");
+  const customInput = $("#tasbihCustomTargetInput");
+  const completeBanner = $("#tasbihCompleteBanner");
+  const completeMsg = $("#tasbihCompleteMsg");
+  const dhikrLabel = $("#tasbihDhikrLabel");
+  const tapBtn = $("#tasbihTapBtn");
+  const countMain = $("#tasbihCountMain");
+  const countSub = $("#tasbihCountSub");
+  const tapHint = $("#tasbihTapHint");
+  const totalLine = $("#tasbihTotalLine");
+  const ringFill = $("#tasbihRingFill");
+  const undoBtn = $("#tasbihUndoBtn");
+  if (!presetList || !tapBtn) return;
+
+  const info = getTasbihStageInfo(state.tasbih);
+  const { preset, stageIndex, stage, target, totalTarget, totalCount } = info;
+
+  presetList.innerHTML = TASBIH_PRESET_ORDER.map(id => {
+    const p = TASBIH_PRESETS[id];
+    const active = p.id === preset.id;
+    return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}" aria-label="اختيار ${p.name}"><span>${p.name}</span><span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
+  }).join("");
+  $$(".tasbih-preset-btn", presetList).forEach(btn => {
+    btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihPreset, { forceReset: true });
+  });
+
+  if (preset.stages.length > 1) {
+    stagesEl.hidden = false;
+    stagesEl.innerHTML = preset.stages.map((s, idx) => {
+      const isDone = state.tasbih.completed || idx < stageIndex;
+      const isActive = !state.tasbih.completed && idx === stageIndex;
+      const stageDoneCount = isDone ? s.target : (isActive ? state.tasbih.count : 0);
+      return `<div class="tasbih-stage-pill${isDone ? " done" : (isActive ? " active" : "")}"><span>${s.label}</span><span class="tasbih-stage-num">${stageDoneCount}/${s.target}</span></div>`;
+    }).join("");
+  } else {
+    stagesEl.hidden = true;
+    stagesEl.innerHTML = "";
+  }
+
+  customRow.hidden = preset.id !== "custom";
+  if (preset.id === "custom" && customInput && document.activeElement !== customInput) {
+    customInput.value = state.tasbih.customTarget ? String(state.tasbih.customTarget) : "";
+  }
+
+  completeBanner.hidden = !state.tasbih.completed;
+  if (completeMsg) completeMsg.textContent = preset.completeMsg;
+
+  dhikrLabel.textContent = stage.label;
+  countMain.textContent = String(state.tasbih.count);
+  countSub.textContent = target ? `من ${target}` : "عدّ حر";
+  tapHint.textContent = state.tasbih.completed ? "اكتمل الذكر" : "اضغط للتسبيح";
+  tapBtn.classList.toggle("is-complete", state.tasbih.completed);
+  tapBtn.setAttribute("aria-label", state.tasbih.completed
+    ? `اكتمل ${stage.label}`
+    : `تسبيح ${stage.label}، العدد الحالي ${state.tasbih.count}${target ? ` من ${target}` : ""}`);
+
+  if (preset.stages.length > 1 && totalTarget) {
+    totalLine.hidden = false;
+    totalLine.textContent = `المجموع الكلي: ${totalCount} / ${totalTarget}`;
+  } else {
+    totalLine.hidden = true;
+    totalLine.textContent = "";
+  }
+
+  if (ringFill) {
+    const circumference = 534.07;
+    const ratio = target ? Math.min(1, state.tasbih.count / target) : 0;
+    ringFill.setAttribute("stroke-dashoffset", String((circumference * (1 - ratio)).toFixed(2)));
+  }
+
+  if (undoBtn) {
+    undoBtn.disabled = totalCount === 0 && !state.tasbih.completed;
+  }
+}
+
+function buildTasbihLaunchButtonsHtml(stationId) {
+  const presetIds = STATION_TASBIH_PRESETS[stationId];
+  if (!presetIds || !presetIds.length) return "";
+  return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
+    const p = TASBIH_PRESETS[pid];
+    if (!p) return "";
+    return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${p.id}" aria-label="${p.launchLabel}">${ic("tasbih", "s16")}<span>${p.launchLabel}</span></button>`;
+  }).join("") + `</div>`;
+}
+
 function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts = {}) {
   const all = getAccordionItems(steps, opts);
   if (!all.length) return "";
   const doneSet = new Set(progress.steps || []);
+  const launchHtml = opts.stationId ? buildTasbihLaunchButtonsHtml(opts.stationId) : "";
   return `<div class="acc-list">` + all.map((a, i) => {
     const checked = progress.done || doneSet.has(i);
-    const expanded = i === 0;
+    const isLastWithTasbih = Boolean(launchHtml && i === all.length - 1);
+    const expanded = i === 0 || isLastWithTasbih;
     return `
     <div class="acc-item${expanded ? " open" : ""}${checked ? " step-done" : ""}" data-step-index="${i}">
       <div class="acc-head">
@@ -3906,7 +4455,7 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts =
           ${ic("expand_more", "s18 acc-chevron")}
         </button>
       </div>
-      <div class="acc-panel" id="accPanel-${i}" role="region" aria-labelledby="accToggle-${i}">${a.body}</div>
+      <div class="acc-panel" id="accPanel-${i}" role="region" aria-labelledby="accToggle-${i}">${a.body}${isLastWithTasbih ? launchHtml : ""}</div>
     </div>
   `;
   }).join("") + `</div>`;
@@ -3988,7 +4537,9 @@ function bindModalChecklistHandlers() {
     btn.onclick = () => {
       const stepIndex = parseInt(btn.dataset.stepIndex, 10);
       const nextChecked = btn.getAttribute("aria-checked") !== "true";
-      const res = setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
+      const res = ctx.isDailyStation
+        ? setDailyStationStepChecked(ctx.localDateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps)
+        : setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
       syncModalProgressUI(res, ctx.totalSteps);
       syncProgressViews(ctx.dateKey);
       if (res.justCompleted) toast(`تم إتمام «${ctx.title}»`);
@@ -3998,24 +4549,81 @@ function bindModalChecklistHandlers() {
   const completeBtn = $("#dlgCompleteAllBtn");
   if (completeBtn) {
     completeBtn.onclick = () => {
-      const res = toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
+      const res = ctx.isDailyStation
+        ? toggleDailyStationCompleteAll(ctx.localDateKey, ctx.itemId, ctx.totalSteps)
+        : toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
       syncModalProgressUI(res, ctx.totalSteps);
       syncProgressViews(ctx.dateKey);
-      toast(res.done ? `تم إتمام «${ctx.title}»` : `تم إلغاء إتمام «${ctx.title}»`);
+      const msg = res.done ? `تم إتمام «${ctx.title}»` : `تم إلغاء إتمام «${ctx.title}»`;
+      toast(msg);
+      announceStatus(msg);
     };
   }
+
+  $$("#dlgBody .tasbih-launch-btn").forEach(btn => {
+    btn.onclick = () => {
+      openTasbihModal({ presetId: btn.dataset.tasbihPreset, triggerEl: btn });
+    };
+  });
 }
 
-/* ARIA Dialog Controller (shared by #modalRoot and #catModalRoot) */
+/* ARIA Dialog Controller (shared by #modalRoot, #catModalRoot, and #tasbihModalRoot) */
 const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), [href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
 let modalTriggerEl = null;
 let catModalTriggerEl = null;
+let tasbihTriggerEl = null;
 
 function setBackgroundInert(isInert) {
   const header = $("header");
   const main = $("main");
+  const fab = $("#tasbihFab");
   if (header) header.inert = isInert;
   if (main) main.inert = isInert;
+  if (fab) fab.inert = isInert;
+}
+
+function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
+  closeHeaderPopovers();
+  if (presetId && TASBIH_PRESETS[presetId]) {
+    const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
+    selectTasbihPreset(presetId, { forceReset: shouldReset });
+  } else {
+    renderTasbihUI();
+  }
+  const root = $("#tasbihModalRoot");
+  if (root.hidden) {
+    tasbihTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#tasbihFab"));
+  }
+  setBackgroundInert(true);
+  const detailRoot = $("#modalRoot");
+  if (detailRoot && !detailRoot.hidden) detailRoot.inert = true;
+  root.hidden = false;
+  const focusTarget = $("#tasbihTapBtn") || $("#tasbihDlgCloseBtn") || $("#tasbihModalDialog");
+  if (focusTarget) focusTarget.focus();
+}
+
+function closeTasbihModal() {
+  const root = $("#tasbihModalRoot");
+  if (!root || root.hidden) return;
+  root.hidden = true;
+  const detailRoot = $("#modalRoot");
+  if (detailRoot) detailRoot.inert = false;
+  if ($("#modalRoot").hidden && $("#catModalRoot").hidden) {
+    setBackgroundInert(false);
+  }
+  const target = tasbihTriggerEl;
+  tasbihTriggerEl = null;
+  if (target && target.isConnected) target.focus();
+}
+
+if ($("#tasbihFab")) $("#tasbihFab").onclick = () => openTasbihModal({ triggerEl: $("#tasbihFab") });
+if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
+if ($("#tasbihModalScrim")) $("#tasbihModalScrim").onclick = closeTasbihModal;
+if ($("#tasbihTapBtn")) $("#tasbihTapBtn").onclick = () => tapTasbih();
+if ($("#tasbihUndoBtn")) $("#tasbihUndoBtn").onclick = () => undoTasbih();
+if ($("#tasbihResetBtn")) $("#tasbihResetBtn").onclick = () => resetTasbih();
+if ($("#tasbihCustomTargetInput")) {
+  $("#tasbihCustomTargetInput").oninput = e => setTasbihCustomTarget(e.target.value);
 }
 
 function getDialogFocusables(dlg) {
@@ -4052,7 +4660,7 @@ function closeCatModal(restoreFocus = true) {
   const root = $("#catModalRoot");
   if (root.hidden) return;
   root.hidden = true;
-  if ($("#modalRoot").hidden) setBackgroundInert(false);
+  if ($("#modalRoot").hidden && $("#tasbihModalRoot").hidden) setBackgroundInert(false);
   const target = catModalTriggerEl || $("#openCatsBtn");
   catModalTriggerEl = null;
   if (restoreFocus && target && target.isConnected) target.focus();
@@ -4356,16 +4964,17 @@ function renderItemModalContent(it, detail, dateKey) {
 function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
   cancelModalRequest();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
+  const localDateKey = getLocalDateKey();
   const totalSteps = getAccordionItems(st.steps).length;
-  const progress = getItemProgress(dateKey, st.id);
-  state.activeModal = { dateKey, itemId: st.id, title: st.name, totalSteps };
+  const progress = getDailyStationProgress(localDateKey, st.id);
+  state.activeModal = { dateKey, localDateKey, isDailyStation: true, itemId: st.id, title: st.name, totalSteps };
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     ${buildModalProgressBarHtml(progress, totalSteps)}
-    ${buildAccordionHtml(st.steps, progress)}
+    ${buildAccordionHtml(st.steps, progress, { stationId: st.id })}
   `;
   bindModalChecklistHandlers();
   showModal(triggerEl);
@@ -4436,7 +5045,7 @@ function closeModal() {
   const root = $("#modalRoot");
   if (root.hidden) return;
   root.hidden = true;
-  if ($("#catModalRoot").hidden) setBackgroundInert(false);
+  if ($("#catModalRoot").hidden && $("#tasbihModalRoot").hidden) setBackgroundInert(false);
   const target = modalTriggerEl;
   modalTriggerEl = null;
   if (target && target.isConnected) target.focus();
@@ -4474,6 +5083,10 @@ function handleDialogKeydown(e, dlg, onClose) {
 }
 
 document.addEventListener("keydown", e => {
+  if (!$("#tasbihModalRoot").hidden) {
+    handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
+    return;
+  }
   if (!$("#catModalRoot").hidden) {
     handleDialogKeydown(e, $("#catModalDialog"), () => closeCatModal(true));
     return;
@@ -4714,6 +5327,8 @@ function retryLoadCatalog() {
 function init() {
   loadHijriDate();
   loadProgressStore();
+  loadDailyLog();
+  loadTasbihState();
   renderWorshipTimes();
   syncLocationUI();
   state.renderedTabs.times = true;
