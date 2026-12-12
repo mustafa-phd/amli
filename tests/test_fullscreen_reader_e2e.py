@@ -177,10 +177,16 @@ class FullscreenReaderE2ETest(unittest.TestCase):
 
             page.click("#readerGuideBtn")
             page.wait_for_selector("#readerGuideSheet:not([hidden])", timeout=3000)
-            guide_has_wudu = page.evaluate(
-                """() => document.getElementById('readerGuideBody').textContent.includes('الوضوء')"""
+            guide_state = page.evaluate(
+                """() => ({
+                    hasWudu: document.getElementById('readerGuideBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
+                    openPanels: document.querySelectorAll('#readerGuideBody .acc-item.open').length,
+                    totalPanels: document.querySelectorAll('#readerGuideBody .acc-item').length
+                })"""
             )
-            self.assertTrue(guide_has_wudu, "Guide sheet must include WUDU_STEPS")
+            self.assertFalse(guide_state["hasWudu"], "Non-prayer supplication guide sheet must omit WUDU_STEPS")
+            self.assertEqual(guide_state["openPanels"], 0, "Accordion panels should start collapsed when arabic_text is present")
+            self.assertGreater(guide_state["totalPanels"], 0)
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-guide-sheet-360.png"))

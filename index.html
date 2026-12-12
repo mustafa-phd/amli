@@ -375,7 +375,7 @@ input{font:inherit;color:inherit;margin:0}
 .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
 .dlg-actions .icon-btn:disabled{opacity:.38;cursor:not-allowed}
 .dlg-actions .icon-btn[aria-pressed="true"]{color:var(--c-primary);background:var(--c-primary-container);--sl:var(--c-on-primary-container)}
-.dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.dlg-body{padding:14px 16px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
 .dlg-body>*{flex-shrink:0}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
 .timing-box{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
@@ -820,6 +820,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .dlg-head{padding:10px 10px;gap:6px}
   .dlg-actions,.dlg-item-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
+  .reader-toolbar .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .wrap{padding:12px 6px 64px}
   #tab-calendar .card{padding:12px 6px}
   .cal-grid{gap:2px}
@@ -913,6 +914,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   <symbol id="ic-add" viewBox="0 -960 960 960"><path d="M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z"/></symbol>
   <symbol id="ic-edit" viewBox="0 -960 960 960"><path d="M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z"/></symbol>
   <symbol id="ic-delete" viewBox="0 -960 960 960"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></symbol>
+  <symbol id="ic-content_copy" viewBox="0 -960 960 960"><path d="M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z"/></symbol>
 </svg>
 
 <header class="app-bar" id="appBar">
@@ -1267,6 +1269,9 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
       <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
       </button>
+      <button type="button" class="icon-btn sl" id="readerCopyBtn" aria-label="نسخ النص" title="نسخ النص" hidden>
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-content_copy"/></svg>
+      </button>
       <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
       </button>
@@ -1366,6 +1371,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
         <div class="dlg-item-actions" id="dlgItemActions" hidden>
           <button type="button" class="icon-btn sl" id="dlgFontDecBtn" aria-label="تصغير الخط" title="تصغير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_decrease"/></svg></button>
           <button type="button" class="icon-btn sl" id="dlgFontIncBtn" aria-label="تكبير الخط" title="تكبير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_increase"/></svg></button>
+          <button type="button" class="icon-btn sl" id="dlgCopyBtn" aria-label="نسخ النص" title="نسخ النص"><svg class="ms s20" aria-hidden="true"><use href="#ic-content_copy"/></svg></button>
           <button type="button" class="icon-btn sl" id="dlgBookmarkBtn" aria-pressed="false" aria-label="حفظ في المفضلة" title="حفظ في المفضلة"><svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg></button>
           <button type="button" class="icon-btn sl" id="dlgShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ"><svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg></button>
         </div>
@@ -5977,7 +5983,7 @@ function updateHeroClock(now, stations) {
 
 function getStationTotalSteps(st) {
   if (st.rawItem) return getItemAccordionCount(st.rawItem);
-  return getAccordionItems(st.steps || []).length;
+  return getAccordionItems(st.steps || [], { includeWudu: shouldIncludeWuduForStation(st) }).length;
 }
 
 function renderDailySummary(stations, now = new Date()) {
@@ -8128,6 +8134,22 @@ function getItemSteps(it) {
   return steps;
 }
 
+const PRAYER_STATION_IDS = new Set([
+  "nafila_fajr", "shuruq", "duha", "nafila_dhuhr", "nafila_asr",
+  "nafila_maghrib", "ghufayla", "watira", "layl"
+]);
+
+function shouldIncludeWuduForItem(it) {
+  const t = it && typeof it.type === "string" ? it.type.trim() : "";
+  return t === "صلوات ركعتية" || t === "صلوات ركعتية (نماز)";
+}
+
+function shouldIncludeWuduForStation(st) {
+  if (!st) return false;
+  if (st.rawItem) return shouldIncludeWuduForItem(st.rawItem);
+  return st.category === "prayer" || PRAYER_STATION_IDS.has(st.id);
+}
+
 function getAccordionItems(steps, opts = {}) {
   if (!Array.isArray(steps) || steps.length === 0) return [];
   const includeWudu = opts.includeWudu !== false;
@@ -8156,7 +8178,7 @@ function getAccordionItems(steps, opts = {}) {
 
 function getItemAccordionCount(it) {
   if (isStructuralNote(it)) return 0;
-  return getAccordionItems(getItemSteps(it), { includeWudu: true }).length;
+  return getAccordionItems(getItemSteps(it), { includeWudu: shouldIncludeWuduForItem(it) }).length;
 }
 
 /* Contextual Tasbih Presets & Counter Engine */
@@ -8522,10 +8544,11 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts =
   if (!all.length) return "";
   const doneSet = new Set(progress.steps || []);
   const launchHtml = opts.stationId ? buildTasbihLaunchButtonsHtml(opts.stationId) : "";
+  const openFirst = opts.defaultOpenFirst !== undefined ? Boolean(opts.defaultOpenFirst) : !opts.collapseByDefault;
   return `<div class="acc-list">` + all.map((a, i) => {
     const checked = progress.done || doneSet.has(i);
     const isLastWithTasbih = Boolean(launchHtml && i === all.length - 1);
-    const expanded = i === 0 || isLastWithTasbih;
+    const expanded = (openFirst && i === 0) || isLastWithTasbih;
     return `
     <div class="acc-item${expanded ? " open" : ""}${checked ? " step-done" : ""}" data-step-index="${i}">
       <div class="acc-head">
@@ -9238,7 +9261,7 @@ if ($("#qiblaInlineBar")) {
 }
 
 /* ARIA Dialog Controller (shared by #modalRoot, #catModalRoot, and #tasbihModalRoot) */
-const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), [href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
+const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), summary:not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
 let modalTriggerEl = null;
 let catModalTriggerEl = null;
 let tasbihTriggerEl = null;
@@ -9250,6 +9273,9 @@ function setBackgroundInert(isInert) {
   if (header) header.inert = isInert;
   if (main) main.inert = isInert;
   if (fab) fab.inert = isInert;
+  if (typeof document !== "undefined" && document.body) {
+    document.body.style.overflow = isInert ? "hidden" : "";
+  }
 }
 
 function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
@@ -9323,7 +9349,14 @@ function openTasbihInTracker(presetId) {
 
 function getDialogFocusables(dlg) {
   if (!dlg) return [];
-  return $$(FOCUSABLE_SEL, dlg).filter(el => el.getClientRects().length > 0 && !el.closest("[hidden]"));
+  return $$(FOCUSABLE_SEL, dlg).filter(el => {
+    if (el.getClientRects().length === 0 || el.closest("[hidden]")) return false;
+    const parentDetails = el.closest("details");
+    if (parentDetails && !parentDetails.open) {
+      return el.tagName === "SUMMARY" && el.parentElement === parentDetails;
+    }
+    return true;
+  });
 }
 
 function isAnyOverlayOpen() {
@@ -9701,7 +9734,7 @@ function renderItemModalContent(it, detail, dateKey) {
   }
 
   const steps = getItemSteps(merged);
-  const includeWudu = true;
+  const includeWudu = shouldIncludeWuduForItem(merged);
   const totalSteps = getAccordionItems(steps, { includeWudu }).length;
   const progress = getItemProgress(dateKey, itemId);
   state.activeModal = { dateKey, itemId, title: it.title, item: merged, totalSteps };
@@ -9710,15 +9743,17 @@ function renderItemModalContent(it, detail, dateKey) {
     ? `<div class="arabic-box">${arabicText}</div>`
     : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`;
 
+  const prepIcon = includeWudu ? "water_drop" : "menu_book";
+  const prepLabel = includeWudu ? "إرشادات التحضير والوضوء" : "إرشادات التحضير والأداء";
   const prepDisclosureHtml = `
-    <details class="prep-disclosure" id="dlgPrepDisclosure">
+    <details class="prep-disclosure" id="dlgPrepDisclosure"${arabicText ? "" : " open"}>
       <summary>
-        <span class="prep-disclosure-title">${ic("water_drop", "s18")}<span>إرشادات التحضير والوضوء</span></span>
+        <span class="prep-disclosure-title">${ic(prepIcon, "s18")}<span>${prepLabel}</span></span>
         ${ic("expand_more", "s18 prep-disclosure-chev")}
       </summary>
       <div class="prep-disclosure-body">
         ${buildModalProgressBarHtml(progress, totalSteps)}
-        ${buildAccordionHtml(steps, progress, { includeWudu })}
+        ${buildAccordionHtml(steps, progress, { includeWudu, defaultOpenFirst: !arabicText })}
       </div>
     </details>
   `;
@@ -9745,7 +9780,8 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   setModalItemActionsVisible(false);
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const localDateKey = getLocalDateKey();
-  const totalSteps = getAccordionItems(st.steps).length;
+  const includeWudu = shouldIncludeWuduForStation(st);
+  const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
   const progress = getDailyStationProgress(localDateKey, st.id);
   state.activeModal = { dateKey, localDateKey, isDailyStation: true, itemId: st.id, title: st.name, totalSteps };
 
@@ -9755,7 +9791,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
     <p class="dlg-desc">${desc}</p>
     ${renderQiblaLaunchButtonHtml()}
     ${buildModalProgressBarHtml(progress, totalSteps)}
-    ${buildAccordionHtml(st.steps, progress, { stationId: st.id })}
+    ${buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })}
   `;
   bindModalChecklistHandlers();
   showModal(triggerEl);
@@ -10237,7 +10273,15 @@ function setModalItemActionsVisible(visible) {
 }
 
 function syncModalReaderActions(item) {
-  setModalItemActionsVisible(Boolean(item));
+  const hasItem = Boolean(item);
+  const hasArabic = Boolean(item && typeof item.arabic_text === "string" && item.arabic_text.trim());
+  setModalItemActionsVisible(hasItem);
+  const decBtn = $("#dlgFontDecBtn");
+  const incBtn = $("#dlgFontIncBtn");
+  const copyBtn = $("#dlgCopyBtn");
+  if (decBtn) decBtn.hidden = !hasArabic;
+  if (incBtn) incBtn.hidden = !hasArabic;
+  if (copyBtn) copyBtn.hidden = !hasArabic;
   applyReaderFontSize(state.readerFontSize || READER_FONT_DEFAULT, false);
   const bmBtn = $("#dlgBookmarkBtn");
   if (bmBtn && item) {
@@ -10301,6 +10345,31 @@ async function copyTextFallback(text) {
     }
   }
   return false;
+}
+
+async function copyActiveArabicText() {
+  const modalRoot = $("#modalRoot");
+  const modalOpen = Boolean(modalRoot && !modalRoot.hidden && state.activeModal && state.activeModal.item);
+  const item = modalOpen
+    ? state.activeModal.item
+    : ((state.activeReader && state.activeReader.item) || (state.activeModal && state.activeModal.item));
+  const text = item && typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
+  if (!text) return false;
+  try {
+    const copied = await copyTextFallback(text);
+    if (copied) {
+      toast("تم نسخ النص إلى الحافظة");
+      announceStatus("تم نسخ النص إلى الحافظة");
+      return true;
+    }
+    toast("تعذر نسخ النص — يمكنك تحديده ونسخه يدوياً");
+    announceStatus("تعذر نسخ النص");
+    return false;
+  } catch {
+    toast("تعذر نسخ النص — يمكنك تحديده ونسخه يدوياً");
+    announceStatus("تعذر نسخ النص");
+    return false;
+  }
 }
 
 async function shareActiveItem() {
@@ -10503,13 +10572,16 @@ function renderReaderItemContent(it, detail, dateKey) {
       : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`);
 
   const steps = structural ? [] : getItemSteps(merged);
-  const includeWudu = !structural;
+  const includeWudu = !structural && shouldIncludeWuduForItem(merged);
   const totalSteps = structural ? 0 : getAccordionItems(steps, { includeWudu }).length;
   const progress = structural ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
   const textLength = getItemReadingTextLength(merged);
 
   const readerCtx = { dateKey, itemId, title: it.title, item: merged, totalSteps, textLength };
   state.activeReader = readerCtx;
+
+  const copyBtn = $("#readerCopyBtn");
+  if (copyBtn) copyBtn.hidden = !arabicText;
 
   const bodyEl = $("#readerBody");
   if (bodyEl) {
@@ -10525,15 +10597,26 @@ function renderReaderItemContent(it, detail, dateKey) {
   }
 
   const guideBtn = $("#readerGuideBtn");
+  const guideTitle = $("#readerGuideTitle");
   const guideBody = $("#readerGuideBody");
-  if (guideBtn) guideBtn.hidden = structural;
+  const guideIcon = includeWudu ? "water_drop" : "menu_book";
+  const guideLabel = includeWudu ? "إرشادات التحضير والوضوء" : "إرشادات التحضير والأداء";
+  if (guideBtn) {
+    guideBtn.hidden = structural;
+    guideBtn.setAttribute("aria-label", guideLabel);
+    guideBtn.setAttribute("title", includeWudu ? "التحضير والوضوء" : "التحضير والأداء");
+    setSvgIcon($(".ms", guideBtn), guideIcon);
+  }
+  if (guideTitle) {
+    guideTitle.innerHTML = `${ic(guideIcon, "s18")}${guideLabel}`;
+  }
   if (guideBody) {
     if (structural) {
       guideBody.innerHTML = "";
     } else {
       guideBody.innerHTML = `
         ${buildModalProgressBarHtml(progress, totalSteps)}
-        ${buildAccordionHtml(steps, progress, { includeWudu })}
+        ${buildAccordionHtml(steps, progress, { includeWudu, defaultOpenFirst: !arabicText })}
       `;
       bindModalChecklistHandlers(guideBody, readerCtx);
     }
@@ -10697,6 +10780,7 @@ if ($("#readerScroll")) {
 
 if ($("#readerBackBtn")) $("#readerBackBtn").onclick = () => closeReader({ fromPopstate: false });
 if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectionSheet();
+if ($("#readerCopyBtn")) $("#readerCopyBtn").onclick = () => copyActiveArabicText();
 if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
 if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
 if ($("#readerTypoBtn")) $("#readerTypoBtn").onclick = () => toggleReaderTypoPopover();
@@ -10771,6 +10855,9 @@ if ($("#dlgBookmarkBtn")) {
     }
   };
 }
+if ($("#dlgCopyBtn")) {
+  $("#dlgCopyBtn").onclick = () => copyActiveArabicText();
+}
 if ($("#dlgShareBtn")) {
   $("#dlgShareBtn").onclick = () => shareActiveItem();
 }
@@ -10826,16 +10913,13 @@ document.addEventListener("keydown", e => {
     return;
   }
   if ($("#readerView") && !$("#readerView").hidden) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
+    handleDialogKeydown(e, $("#readerView"), () => {
       if ($("#readerTypoPopover") && !$("#readerTypoPopover").hidden) {
         closeReaderTypoPopover(true);
       } else {
         closeReader({ fromPopstate: false });
       }
-      return;
-    }
+    });
     return;
   }
   if (e.key === "Escape") {
