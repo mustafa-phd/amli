@@ -10,6 +10,7 @@ const SLIM_FIELDS = [
   "when_tag",
   "about",
   "calendar_rules",
+  "execution_window",
   "verification_status",
   "entry_kind",
   "content_status",

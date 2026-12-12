@@ -260,6 +260,13 @@ input{font:inherit;color:inherit;margin:0}
 .dlg-actions{display:flex;align-items:center;gap:2px}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
+.timing-box{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
+.timing-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.timing-title{display:inline-flex;align-items:center;gap:5px;margin:0;font:700 12px/18px var(--f);color:var(--c-primary)}
+.timing-pill{display:inline-flex;align-items:center;min-height:20px;padding:1px 8px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10px/14px var(--f);white-space:nowrap}
+.timing-label{margin:0;font:600 12px/19px var(--f);color:var(--c-on-surface)}
+.timing-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font:400 11px/17px var(--f);color:var(--c-on-surface-variant)}
+.timing-when{display:inline-flex;align-items:center;gap:4px;font:500 11px/17px var(--f);color:var(--c-primary)}
 .dlg-prog-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
 .dlg-prog-meta{display:flex;align-items:center;gap:6px;font:600 11px/16px var(--f);color:var(--c-on-surface-variant);min-width:0}
 .dlg-prog-meta strong{color:var(--c-primary)}
@@ -1293,10 +1300,25 @@ function getCachedBaseTimes(now) {
   return { baseKey, baseTimes: worshipCache.baseTimes };
 }
 
+function getPrayerPeriodBucket(now, baseTimes) {
+  const { pt, sunnah } = baseTimes;
+  const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
+  const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
+  if (now < pt.fajr) return 0;
+  if (now < pt.sunrise) return 1;
+  if (now < pt.dhuhr) return 2;
+  if (now < asrStart) return 3;
+  if (now < pt.sunset) return 4;
+  if (now < pt.maghrib) return 5;
+  if (now < ishaStart) return 6;
+  if (now < sunnah.middleOfTheNight) return 7;
+  return 8;
+}
+
 function getWorshipCacheKey(now = new Date()) {
   const { baseKey, baseTimes } = getCachedBaseTimes(now);
-  const beforeFajr = now < baseTimes.pt.fajr ? 1 : 0;
-  return `${baseKey}|${beforeFajr}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
+  const periodBucket = getPrayerPeriodBucket(now, baseTimes);
+  return `${baseKey}|${periodBucket}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
 }
 
 function isPublishablePractice(it) {
@@ -1309,6 +1331,94 @@ function isStructuralNote(it) {
 
 function hasArabicText(it) {
   return Boolean(it && typeof it.arabic_text === "string" && it.arabic_text.trim().length > 0);
+}
+
+function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
+  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
+  switch (anchor) {
+    case "fajr": return pt.fajr;
+    case "sunrise": return pt.sunrise;
+    case "dhuhr": return pt.dhuhr;
+    case "asr": return asrStart;
+    case "sunset": return pt.sunset;
+    case "maghrib": return pt.maghrib;
+    case "isha": return ishaStart;
+    case "midnight":
+      if (lateNightMode && now < pt.fajr) return addMins(pt.fajr, -180);
+      return endOfNight;
+    case "last_third":
+      if (now < pt.fajr) return addMins(pt.fajr, -60);
+      return sunnah.lastThirdOfTheNight;
+    case "next_fajr":
+      return (now < pt.fajr && isEnd) ? pt.fajr : nextFajr;
+    default:
+      return pt.fajr;
+  }
+}
+
+function resolvePrayerTriggerWindow(ew, ctx) {
+  const { pt, asrStart, ishaStart, endOfNight, now } = ctx;
+  const triggers = ew.prayer_triggers;
+  const pos = ew.trigger_position || "after";
+  const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : (pos === "before" ? -5 : 10);
+  const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
+
+  const prayerWindows = {
+    fajr: { start: pt.fajr, end: pt.sunrise },
+    dhuhr: { start: pt.dhuhr, end: asrStart },
+    asr: { start: asrStart, end: pt.sunset },
+    maghrib: { start: pt.maghrib, end: ishaStart },
+    isha: { start: ishaStart, end: endOfNight }
+  };
+
+  const candidates = [];
+  for (let i = 0; i < triggers.length; i++) {
+    const base = prayerWindows[triggers[i]];
+    if (!base) continue;
+    if (pos === "before") {
+      const s = addMins(base.start, startOff < 0 ? startOff : -5);
+      const e = addMins(base.start, endOff > 0 ? endOff : 5);
+      candidates.push({ start: s, end: e });
+    } else {
+      const s = addMins(base.start, startOff);
+      const e = addMins(base.end, endOff);
+      candidates.push({ start: s, end: e >= s ? e : addMins(s, 30) });
+    }
+  }
+  if (!candidates.length) return null;
+
+  for (let i = 0; i < candidates.length; i++) {
+    if (now >= candidates[i].start && now <= candidates[i].end) return candidates[i];
+  }
+  for (let i = 0; i < candidates.length; i++) {
+    if (now < candidates[i].start) return candidates[i];
+  }
+  return candidates[candidates.length - 1];
+}
+
+function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
+  const { pt, ishaStart, endOfNight, hourStepMs } = ctx;
+  if (isMatchedAsEve && !ew.is_eve) {
+    return { start: addMins(ishaStart, 30), end: endOfNight };
+  }
+  if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
+    const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
+    const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+    const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
+    const baseStart = new Date(pt.sunrise.getTime() + hrIdx * hourStepMs);
+    const baseEnd = new Date(baseStart.getTime() + hourStepMs);
+    return { start: addMins(baseStart, startOff), end: addMins(baseEnd, endOff) };
+  }
+  if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
+    const resolved = resolvePrayerTriggerWindow(ew, ctx);
+    if (resolved) return resolved;
+  }
+  const lateNightMode = (ew.start_anchor === "midnight" || ew.start_anchor === "last_third") && ew.end_anchor === "next_fajr";
+  const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+  const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
+  const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, lateNightMode), startOff);
+  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, lateNightMode), endOff);
+  return { start, end: end >= start ? end : addMins(start, 30) };
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -1487,64 +1597,34 @@ function buildWorshipStations(now = new Date()) {
   ];
 
   const dow = now.getDay();
-  const todayDowAr = DOW_NAMES[dow];
-  const tonightDowAr = DOW_NAMES[(dow + 1) % 7];
-  const dayMafatih = state.data.filter(it => {
-    if (!isPublishablePractice(it)) return false;
-    const t = it.temporal || "";
-    if (t === "يومي / أوقات اليوم") return true;
-    if (t === "أسبوعي / أيام الأسبوع") {
-      if (it.title.includes("ليلة " + tonightDowAr)) return true;
-      if (!it.title.includes("ليلة ") && it.title.includes(todayDowAr)) return true;
-    }
-    return false;
-  });
-
+  const tonightDow = (dow + 1) % 7;
   const daySpanMs = Math.max(3600000, pt.sunset - pt.sunrise);
   const hourStepMs = daySpanMs / 12;
-  const hourNames = ["الأولى","الثانية","الثالثة","الرابعة","الخامسة","السادسة","السابعة","الثامنة","التاسعة","العاشرة","الحادية عشرة","الثانية عشرة"];
-  let genIdx = 0;
+  const timingCtx = { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, hourStepMs };
 
-  const mafatihTimed = dayMafatih.map(it => {
-    const title = it.title + " " + it.main;
-    let start, end;
+  const mafatihTimed = [];
+  for (let i = 0; i < state.data.length; i++) {
+    const it = state.data[i];
+    if (!isPublishablePractice(it)) continue;
+    const ew = it.execution_window;
+    if (!ew) continue;
 
-    const hrIdx = hourNames.findIndex(hn => title.includes("الساعة " + hn));
-    if (hrIdx !== -1) {
-      start = new Date(pt.sunrise.getTime() + hrIdx * hourStepMs);
-      end = new Date(start.getTime() + hourStepMs);
-    } else if (title.includes("الاستيقاظ")) {
-      start = addMins(pt.fajr, -10); end = addMins(pt.fajr, 15);
-    } else if (title.includes("الصبح") || title.includes("صباح") || title.includes("الطلوعين") || title.includes("العهد")) {
-      start = addMins(pt.fajr, 14); end = pt.sunrise;
-    } else if (title.includes("طلوع الشمس")) {
-      start = pt.sunrise; end = addMins(pt.sunrise, 35);
-    } else if (title.includes("زوال")) {
-      start = addMins(pt.dhuhr, -5); end = addMins(pt.dhuhr, 15);
-    } else if (title.includes("الظهر")) {
-      start = addMins(pt.dhuhr, 12); end = asrStart;
-    } else if (title.includes("السمات") || title.includes("العصر")) {
-      start = addMins(asrStart, 10); end = pt.sunset;
-    } else if (title.includes("غروب")) {
-      start = addMins(pt.sunset, -12); end = pt.maghrib;
-    } else if (title.includes("المغرب")) {
-      start = addMins(pt.maghrib, 10); end = ishaStart;
-    } else if (title.includes("العشاء")) {
-      start = addMins(ishaStart, 10); end = endOfNight;
-    } else if (title.includes("كميل") || title.includes("ليلة ")) {
-      start = addMins(ishaStart, 35); end = endOfNight;
-    } else if (title.includes("النوم")) {
-      start = addMins(endOfNight, -25); end = endOfNight;
-    } else if (title.includes("السحر")) {
-      start = now < pt.fajr ? addMins(pt.fajr, -60) : sunnah.lastThirdOfTheNight; end = now < pt.fajr ? pt.fajr : nextFajr;
-    } else if (title.includes("الليل") || title.includes("الحزين")) {
-      start = now < pt.fajr ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight; end = now < pt.fajr ? pt.fajr : nextFajr;
-    } else {
-      start = addMins(pt.sunrise, 35 + (genIdx++ % 16) * 15);
-      end = pt.sunset;
+    let include = false;
+    let matchedAsEve = false;
+    if (ew.recurrence === "daily") {
+      include = true;
+    } else if (ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
+      if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(tonightDow)) {
+        include = true;
+        matchedAsEve = true;
+      } else if (!ew.is_eve && ew.weekdays.includes(dow)) {
+        include = true;
+      }
     }
+    if (!include) continue;
 
-    return {
+    const { start, end } = resolveExecutionWindow(ew, timingCtx, matchedAsEve);
+    mafatihTimed.push({
       id: "m-" + it.id,
       name: it.title,
       kind: it.type,
@@ -1553,8 +1633,8 @@ function buildWorshipStations(now = new Date()) {
       time: start,
       endTime: end,
       rawItem: it
-    };
-  });
+    });
+  }
 
   const stations = [...base, ...mafatihTimed];
   worshipCache.key = cacheKey;
@@ -2023,10 +2103,58 @@ function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
   }
 }
 
+function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
+  if (typeof spec.solar_month === "number") {
+    if (gMonth !== spec.solar_month) return false;
+    return spec.solar_day == null || gDay === spec.solar_day;
+  }
+  if (typeof spec.hijri_month === "number" && m !== spec.hijri_month) {
+    return false;
+  }
+  if (Array.isArray(spec.weekdays)) {
+    if (!spec.weekdays.includes(dow)) return false;
+    if (typeof spec.weekday_occurrence === "number") {
+      return Math.floor((d - 1) / 7) + 1 === spec.weekday_occurrence;
+    }
+    return true;
+  }
+  if (spec.all_month === true) return typeof spec.hijri_month === "number" && m === spec.hijri_month;
+  if (spec.hijri_last_day === true) return d === mLen;
+  if (typeof spec.hijri_day === "number") return d === spec.hijri_day;
+  if (Array.isArray(spec.hijri_days)) return spec.hijri_days.includes(d);
+  if (spec.hijri_day_range && typeof spec.hijri_day_range.start === "number" && typeof spec.hijri_day_range.end === "number") {
+    return d >= spec.hijri_day_range.start && d <= spec.hijri_day_range.end;
+  }
+  return false;
+}
+
+function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
+  if (!ew || typeof ew !== "object") return false;
+  if (ew.recurrence === "weekly") {
+    return Array.isArray(ew.weekdays) && ew.weekdays.includes(dow);
+  }
+  if (ew.recurrence === "monthly" || ew.recurrence === "annual") {
+    if (Array.isArray(ew.dates) && ew.dates.length > 0) {
+      for (let i = 0; i < ew.dates.length; i++) {
+        if (matchesExecutionDateSpec(ew.dates[i], m, d, mLen, dow, gMonth, gDay)) return true;
+      }
+      return false;
+    }
+    return matchesExecutionDateSpec(ew, m, d, mLen, dow, gMonth, gDay);
+  }
+  return false;
+}
+
 function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay) {
   const out = [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
+    if (it.execution_window) {
+      if (matchesExecutionWindow(it.execution_window, m, d, mLen, dow, gMonth, gDay)) {
+        out.push(it);
+      }
+      continue;
+    }
     const rules = it.calendar_rules;
     if (!Array.isArray(rules) || rules.length === 0) continue;
     for (let j = 0; j < rules.length; j++) {
@@ -2776,16 +2904,56 @@ function renderProvenanceHtml(item) {
   `;
 }
 
+const RECURRENCE_LABELS_AR = {
+  daily: "يومي",
+  weekly: "أسبوعي",
+  monthly: "شهري",
+  annual: "سنوي",
+  anytime: "في كل وقت"
+};
+
+function renderTimingSummaryHtml(item) {
+  const ew = item && item.execution_window ? item.execution_window : null;
+  const recLabel = (ew && RECURRENCE_LABELS_AR[ew.recurrence]) || (item.temporal || "توقيت العمل");
+  const mainLabel = (ew && ew.label_ar && ew.label_ar.trim())
+    || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
+    || "في أي وقت";
+  const scopeParts = [];
+  if (item.temporal && item.temporal.trim()) scopeParts.push(item.temporal.trim());
+  if (item.subtemporal && item.subtemporal.trim() && item.subtemporal.trim() !== item.temporal) {
+    scopeParts.push(item.subtemporal.trim());
+  }
+  const whenTag = typeof item.when_tag === "string" ? item.when_tag.trim() : "";
+
+  return `
+    <section class="timing-box" aria-label="وقت العمل وتكراره">
+      <div class="timing-head">
+        <h3 class="timing-title">${ic("schedule", "s16")}وقت العمل وتكراره</h3>
+        <span class="timing-pill">${escapeHtml(recLabel)}</span>
+      </div>
+      <p class="timing-label">${escapeHtml(mainLabel)}</p>
+      ${(scopeParts.length || whenTag) ? `
+        <div class="timing-meta">
+          ${scopeParts.length ? `<span>${escapeHtml(scopeParts.join(" — "))}</span>` : ""}
+          ${whenTag ? `<span class="timing-when">${ic("auto_awesome", "s14")}المناسبة والحال: ${escapeHtml(whenTag)}</span>` : ""}
+        </div>
+      ` : ""}
+    </section>
+  `;
+}
+
 function renderItemModalContent(it, detail, dateKey) {
   const merged = detail ? { ...it, ...detail } : it;
   const itemId = "m-" + it.id;
   const desc = getItemDesc(merged);
+  const timingHtml = renderTimingSummaryHtml(merged);
   const arabicText = typeof merged.arabic_text === "string" ? merged.arabic_text.trim() : "";
 
   if (isStructuralNote(merged)) {
     state.activeModal = { dateKey, itemId, title: it.title, totalSteps: 0 };
     $("#dlgBody").innerHTML = `
       <p class="dlg-desc">${desc}</p>
+      ${timingHtml}
       ${arabicText ? `<div class="arabic-box">${arabicText}</div>` : ""}
       ${renderProvenanceHtml(merged)}
     `;
@@ -2804,6 +2972,7 @@ function renderItemModalContent(it, detail, dateKey) {
 
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
+    ${timingHtml}
     ${buildModalProgressBarHtml(progress, totalSteps)}
     ${buildAccordionHtml(steps, progress, { includeWudu })}
     ${textBlock}
@@ -2849,8 +3018,10 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
   }
 
   const desc = getItemDesc(it);
+  const timingHtml = renderTimingSummaryHtml(it);
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
+    ${timingHtml}
     <div class="dlg-state" role="status" aria-live="polite">
       ${ic("hourglass_top", "s20")}
       <p class="dlg-state-text">جارٍ تحميل تفاصيل العمل...</p>
@@ -2871,6 +3042,7 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
     if (token !== modalRequestToken || $("#modalRoot").hidden) return;
     $("#dlgBody").innerHTML = `
       <p class="dlg-desc">${desc}</p>
+      ${timingHtml}
       <div class="dlg-state" role="alert">
         ${ic("cloud_off", "s20")}
         <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>

@@ -13,6 +13,7 @@ const BASE_SLIM_FIELDS = new Set([
   "main",
   "when_tag",
   "about",
+  "execution_window",
   "verification_status",
   "entry_kind",
   "content_status",
@@ -50,10 +51,10 @@ test("GET /api/mafatih/index returns 696 slim items with calendar_rules, entry_k
 
   const bodyText = await res.text();
   const rawBytes = Buffer.byteLength(bodyText, "utf8");
-  assert.equal(rawBytes, 398542);
+  assert.equal(rawBytes, 510113);
 
   const gzipBytes = zlib.gzipSync(Buffer.from(bodyText, "utf8"), { level: 9 }).length;
-  assert.ok(gzipBytes <= 20000, `Expected gzip size <= 20 KB, got ${gzipBytes}`);
+  assert.ok(gzipBytes <= 28000, `Expected gzip size <= 28 KB, got ${gzipBytes}`);
 
   const items = JSON.parse(bodyText);
   assert.equal(items.length, 696);

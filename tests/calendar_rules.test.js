@@ -165,7 +165,7 @@ test("full-year simulation across 12 Hijri months, 29/30-day endings, 7 weekdays
   const calendarIds = new Set(fullDataset.filter((it) => CALENDAR_TEMPORALS.has(it.temporal)).map((it) => it.id));
   const orphaned = [...calendarIds].filter((id) => !matchedIds.has(id));
   assert.deepEqual(orphaned, [], `Found orphaned calendar entries: ${orphaned.join(", ")}`);
-  assert.equal(matchedIds.size, 177);
+  assert.equal(matchedIds.size, 182);
 });
 
 test("month-end entries (ids 117, 128, 174, 372) resolve dynamically for 29-day and 30-day months", () => {
