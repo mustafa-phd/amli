@@ -47,6 +47,7 @@ function loadHijriHelpersFromIndexHtml() {
   const elements = {
     "#hijriDateLabel": { textContent: "" },
     "#hijriOffsetBadge": { textContent: "", hidden: true },
+    "#hijriBarResetBtn": { hidden: true },
     "#hijriOffsetBtn": {
       attrs: {},
       setAttribute(k, v) { this.attrs[k] = v; },
@@ -69,7 +70,7 @@ function loadHijriHelpersFromIndexHtml() {
     html.slice(configStart, configEnd),
     html.slice(utilStart, utilEnd),
     html.slice(offsetStart, offsetEnd),
-    "moduleExports = { HIJRI_CONFIG, monthLen, addHijriDays, normalizeHijriOffset, readHijriOffset, computeAutoHijriDate, loadHijriDate, syncHijriDisplay };",
+    "moduleExports = { HIJRI_CONFIG, isHijriLeapYear, monthLen, compareHijriDates, diffHijriDays, addHijriDays, normalizeHijriOffset, readHijriOffset, computeAutoHijriDate, loadHijriDate, syncHijriDisplay };",
   ].join("\n");
 
   const sandbox = { localStorage, state, elements, moduleExports: null };
@@ -170,4 +171,192 @@ test("hasDateSpecificOccasion marks date-specific annual and first-of-month days
   // First-of-month (شهري (كل شهر)) marks day 1 even in a month without annual day-1 items (e.g. Jumada I = month 5)
   assert.equal(hasDateSpecificOccasion(fullDataset, 1448, 5, 1, 30, 2, 1, 1, calendarSchedule), true);
   assert.equal(hasDateSpecificOccasion(fullDataset, 1448, 5, 2, 30, 2, 1, 1, calendarSchedule), false);
+});
+
+test("monthLen implements 30-year tabular Islamic leap-year cycle (11 leap, 19 common) and honors HIJRI_CONFIG overrides", () => {
+  const { isHijriLeapYear, monthLen, HIJRI_CONFIG } = loadHijriHelpersFromIndexHtml();
+
+  let leapYears = 0;
+  let commonYears = 0;
+  let totalDays = 0;
+  for (let y = 1449; y < 1479; y++) {
+    let yearDays = 0;
+    for (let m = 1; m <= 12; m++) {
+      yearDays += monthLen(y, m);
+    }
+    totalDays += yearDays;
+    if (yearDays === 355) {
+      leapYears++;
+      assert.equal(isHijriLeapYear(y), true);
+      assert.equal(monthLen(y, 12), 30);
+    } else if (yearDays === 354) {
+      commonYears++;
+      assert.equal(isHijriLeapYear(y), false);
+      assert.equal(monthLen(y, 12), 29);
+    } else {
+      assert.fail(`Unexpected Hijri year length ${yearDays} for year ${y}`);
+    }
+  }
+
+  assert.equal(leapYears, 11);
+  assert.equal(commonYears, 19);
+  assert.equal(totalDays, 10631);
+  assert.ok(Math.abs(totalDays - 30 * 354.367) < 1, "30-year span must match mean synodic lunar year within 1 day");
+
+  // Explicit override in HIJRI_CONFIG.monthLengths takes precedence over tabular fallback
+  const leapYear = 1450;
+  assert.equal(isHijriLeapYear(leapYear), true);
+  assert.equal(monthLen(leapYear, 12), 30);
+  HIJRI_CONFIG.monthLengths[`${leapYear}-12`] = 29;
+  assert.equal(monthLen(leapYear, 12), 29);
+});
+
+test("diffHijriDays eliminates skipped/duplicated Gregorian dates and weekday mismatches across all 12 months of 1448 from 1 Sha'ban", () => {
+  const { monthLen, diffHijriDays, addHijriDays } = loadHijriHelpersFromIndexHtml();
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  assert.equal(html.includes("curDayOfYear"), false, "Approximate curDayOfYear formula must be removed");
+  assert.equal(html.includes("approxOffset"), false, "Approximate approxOffset calculation must be removed");
+
+  // Base date: even month 1 Sha'ban 1448 (2027-01-10, Sunday)
+  const baseHijri = { year: 1448, month: 8, day: 1 };
+  const baseGreg = new Date(2027, 0, 10);
+
+  // Verify all 12 months of 1448 from baseHijri produce continuous Gregorian dates with 0 skips, 0 duplicates, 0 weekday mismatches
+  const seenGregDates = new Set();
+  let prevTime = null;
+  let totalDays = 0;
+
+  for (let m = 1; m <= 12; m++) {
+    const len = monthLen(1448, m);
+    const firstOffset = diffHijriDays(baseHijri, { year: 1448, month: m, day: 1 });
+    const firstGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + firstOffset);
+
+    for (let d = 1; d <= len; d++) {
+      // Calendar grid Gregorian date (from month start + (d - 1))
+      const calGreg = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
+      // getDayMatches Gregorian date (from diffHijriDays(baseHijri, {1448, m, d}))
+      const matchOffset = diffHijriDays(baseHijri, { year: 1448, month: m, day: d });
+      const matchGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + matchOffset);
+
+      assert.equal(calGreg.getTime(), matchGreg.getTime(), `Calendar vs matchDayItems mismatch on 1448-${m}-${d}`);
+      assert.equal(calGreg.getDay(), matchGreg.getDay(), `Weekday mismatch on 1448-${m}-${d}`);
+
+      const key = `${calGreg.getFullYear()}-${calGreg.getMonth() + 1}-${calGreg.getDate()}`;
+      assert.equal(seenGregDates.has(key), false, `Duplicate Gregorian date ${key} on 1448-${m}-${d}`);
+      seenGregDates.add(key);
+
+      if (prevTime !== null) {
+        const stepDays = Math.round((calGreg.getTime() - prevTime) / 86400000);
+        assert.equal(stepDays, 1, `Non-consecutive Gregorian date step (${stepDays} days) on 1448-${m}-${d}`);
+      }
+      prevTime = calGreg.getTime();
+      totalDays++;
+    }
+  }
+  assert.equal(totalDays, 354);
+
+  // Round-trip diffHijriDays(a, addHijriDays(a, k)) === k across multi-year leap spans
+  const origin = { year: 1448, month: 8, day: 15 };
+  for (const delta of [-1100, -355, -354, -30, -29, -1, 0, 1, 29, 30, 354, 355, 1100]) {
+    const shifted = addHijriDays(origin, delta);
+    assert.equal(diffHijriDays(origin, shifted), delta, `Round-trip failed for delta=${delta}`);
+  }
+});
+
+test("syncHijriRollover advances Hijri date, header, calendar, and occasions automatically across Maghrib", () => {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const configStart = html.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = html.indexOf("const DOW_NAMES =");
+  const utilStart = html.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = html.indexOf("/* Unified Progress & Completion Store */");
+  const offsetStart = html.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = html.indexOf("function buildHijriOffsetMenu(");
+  const rolloverStart = html.indexOf("function syncHijriRollover(");
+  const rolloverEnd = html.indexOf("/* Offline City Catalog");
+
+  assert.ok(rolloverStart !== -1 && rolloverEnd > rolloverStart, "Could not locate syncHijriRollover in index.html");
+
+  const storageMap = new Map();
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+  };
+  const state = {
+    hijriOffset: 0,
+    hijri: null,
+    viewHijri: null,
+    selectedDay: null,
+    renderedTabs: { calendar: false },
+    dirtyTabs: { calendar: true },
+  };
+  const elements = {
+    "#hijriDateLabel": { textContent: "" },
+    "#hijriOffsetBadge": { textContent: "", hidden: true },
+    "#hijriBarResetBtn": { hidden: true },
+    "#hijriOffsetBtn": { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
+  };
+  const calls = { clearCache: 0, cancelDebounce: 0, loadProgress: 0, renderCalendar: 0, renderDayOccasions: 0 };
+
+  const preamble = `
+    const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
+    const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
+    const HIJRI_OFFSET_MIN = -2;
+    const HIJRI_OFFSET_MAX = 2;
+    const $ = (sel) => elements[sel] || null;
+    const dayMatchCache = { clear() { calls.clearCache++; } };
+    const debouncedRenderDayOccasions = { cancel() { calls.cancelDebounce++; } };
+    function getBaseTimes(now) {
+      return { pt: { maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 15, 0) } };
+    }
+    function loadProgressStore() { calls.loadProgress++; }
+    function renderCalendar() { calls.renderCalendar++; }
+    function renderDayOccasions() { calls.renderDayOccasions++; }
+  `;
+
+  const code = [
+    preamble,
+    html.slice(configStart, configEnd),
+    html.slice(utilStart, utilEnd),
+    html.slice(offsetStart, offsetEnd),
+    html.slice(rolloverStart, rolloverEnd),
+    "moduleExports = { loadHijriDate, syncHijriRollover };",
+  ].join("\n");
+
+  const sandbox = { localStorage, state, elements, calls, moduleExports: null };
+  vm.runInNewContext(code, sandbox);
+  const { loadHijriDate, syncHijriRollover } = sandbox.moduleExports;
+
+  // Before Maghrib on 2026-12-11 with +1 offset => 2 Rajab 1448
+  localStorage.setItem("mafatih_hijri_offset", "1");
+  loadHijriDate(new Date(2026, 11, 11, 17, 14, 0));
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
+  assert.equal(elements["#hijriBarResetBtn"].hidden, false);
+
+  // Still before Maghrib => no rollover
+  assert.equal(syncHijriRollover(new Date(2026, 11, 11, 17, 14, 59)), false);
+  assert.equal(calls.renderCalendar, 0);
+
+  // Cross Maghrib (17:15:00) => automatic rollover to 3 Rajab 1448 while keeping +1 offset
+  assert.equal(syncHijriRollover(new Date(2026, 11, 11, 17, 15, 0)), true);
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 3 });
+  assert.deepEqual({ ...state.viewHijri }, { year: 1448, month: 7, day: 3 });
+  assert.deepEqual({ ...state.selectedDay }, { year: 1448, month: 7, day: 3 });
+  assert.equal(elements["#hijriDateLabel"].textContent, "3 رجب 1448");
+  assert.equal(calls.clearCache, 1);
+  assert.equal(calls.loadProgress, 1);
+  assert.equal(calls.renderCalendar, 1);
+  assert.equal(calls.renderDayOccasions, 1);
+
+  // Inline reset button hides when offset returns to 0
+  localStorage.setItem("mafatih_hijri_offset", "0");
+  loadHijriDate(new Date(2026, 11, 11, 17, 15, 0));
+  assert.equal(elements["#hijriBarResetBtn"].hidden, true);
+});
+
+test("sw.js bumps CACHE_NAME to mafatih-m3-v29 or newer", () => {
+  const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+  const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(m, "Could not parse CACHE_NAME in sw.js");
+  assert.ok(Number(m[1]) >= 29, `Expected CACHE_NAME >= v29, got v${m[1]}`);
 });
