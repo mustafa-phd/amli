@@ -653,6 +653,7 @@ function readSavedCoords() {
 const SAVED_COORDS = readSavedCoords();
 const state = {
   data: [],
+  calendarSchedule: null,
   dataMode: "api",
   dataLoaded: false,
   dataError: null,
@@ -2145,10 +2146,25 @@ function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
   return false;
 }
 
-function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay) {
+function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+  const schedule = scheduleMap !== undefined
+    ? scheduleMap
+    : (typeof state !== "undefined" && state ? state.calendarSchedule : null);
   const out = [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
+    const schedRules = schedule && Object.prototype.hasOwnProperty.call(schedule, String(it.id))
+      ? schedule[String(it.id)]
+      : null;
+    if (Array.isArray(schedRules) && schedRules.length > 0) {
+      for (let j = 0; j < schedRules.length; j++) {
+        if (matchesCalendarRule(schedRules[j], m, d, mLen, dow, gMonth, gDay)) {
+          out.push(it);
+          break;
+        }
+      }
+      continue;
+    }
     if (it.execution_window) {
       if (matchesExecutionWindow(it.execution_window, m, d, mLen, dow, gMonth, gDay)) {
         out.push(it);
@@ -2185,7 +2201,7 @@ function getDayMatches(y, m, d) {
   if (cached) return cached;
 
   const publishable = state.data.filter(isPublishablePractice);
-  const items = matchDayItems(publishable, y, m, d, mLen, dow, gMonth, gDay);
+  const items = matchDayItems(publishable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule);
   const entry = { items, occIds: new Set(items.map(x => x.id)) };
   dayMatchCache.set(cacheKey, entry);
   return entry;
@@ -3200,14 +3216,33 @@ async function loadCatalogIndex() {
   return await staticRes.json();
 }
 
+async function loadCalendarSchedule() {
+  const emb = document.getElementById("calendar-schedule-data");
+  if (emb && emb.textContent.trim().length > 2) {
+    try {
+      const parsed = JSON.parse(emb.textContent);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch {}
+  }
+  try {
+    const res = await fetch("./data/calendar_schedule.json");
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 function loadCatalogInBackground() {
   if (state.dataLoaded) return Promise.resolve(state.data);
   if (state.dataPromise) return state.dataPromise;
 
   state.dataError = null;
-  state.dataPromise = loadCatalogIndex()
-    .then(data => {
+  state.dataPromise = Promise.all([loadCatalogIndex(), loadCalendarSchedule()])
+    .then(([data, schedule]) => {
       state.data = Array.isArray(data) ? data : [];
+      state.calendarSchedule = schedule && typeof schedule === "object" && !Array.isArray(schedule) ? schedule : null;
       state.dataLoaded = true;
       state.dataError = null;
       precomputeSearchFields(state.data);
