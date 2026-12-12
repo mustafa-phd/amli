@@ -4347,6 +4347,175 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
   return { start, end: end >= start ? end : addMins(start, 30) };
 }
 
+function normArSafe(s) {
+  if (typeof normAr === "function") return normAr(s);
+  return (s || "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/[ىی]/g, "ي")
+    .replace(/ک/g, "ك")
+    .replace(/ة/g, "ه")
+    .replace(/ذو القعده/g, "ذي القعده")
+    .replace(/ذو الحجه/g, "ذي الحجه");
+}
+
+function hasArWord(text, stem) {
+  if (!text) return false;
+  const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])(?:و|ف|ب|ل|ك)?(?:ال)?${stem}(?=$|[\\s،.:؛()«»\\-/])`);
+  return re.test(text);
+}
+
+function matchWorshipSlot(normText, allowSahar) {
+  if (!normText) return null;
+  // Evening / sunset
+  if (
+    hasArWord(normText, "مساء") ||
+    hasArWord(normText, "غروب") ||
+    normText.includes("اصفرار الشمس")
+  ) {
+    return "sunset";
+  }
+  // Pre-dawn / sahar (only when explicitly permitted)
+  if (
+    allowSahar &&
+    (hasArWord(normText, "سحر") || hasArWord(normText, "اسحار"))
+  ) {
+    return "sahar";
+  }
+  // Night / witr / layl
+  if (
+    hasArWord(normText, "وتر") ||
+    normText.includes("صلاه الليل") ||
+    normText.includes("جوف الليل") ||
+    normText.includes("منتصف الليل") ||
+    normText.includes("نصف الليل") ||
+    normText.includes("اخر الليل") ||
+    hasArWord(normText, "تهجد") ||
+    hasArWord(normText, "ليل")
+  ) {
+    return "layl";
+  }
+  // Morning / Fajr / Ahd
+  if (
+    hasArWord(normText, "عهد") ||
+    hasArWord(normText, "صباح") ||
+    hasArWord(normText, "فجر") ||
+    hasArWord(normText, "صبح") ||
+    normText.includes("بين الطلوعين") ||
+    normText.includes("قبل طلوع الشمس")
+  ) {
+    return "fajr";
+  }
+  // Asr / afternoon
+  if (hasArWord(normText, "عصر")) {
+    return "asr";
+  }
+  // Dhuhr / noon
+  if (hasArWord(normText, "ظهر") || hasArWord(normText, "زوال")) {
+    return "dhuhr";
+  }
+  // Maghrib
+  if (hasArWord(normText, "مغرب") || hasArWord(normText, "غفيله")) {
+    return "maghrib";
+  }
+  // Isha / bedtime
+  if (
+    hasArWord(normText, "عشاء") ||
+    hasArWord(normText, "وتيره") ||
+    normText.includes("عند النوم") ||
+    normText.includes("قبل النوم") ||
+    hasArWord(normText, "نوم")
+  ) {
+    return "isha";
+  }
+  // Sunrise / Duha
+  if (
+    hasArWord(normText, "شروق") ||
+    hasArWord(normText, "ضحي") ||
+    normText.includes("طلوع الشمس")
+  ) {
+    return "sunrise";
+  }
+  return null;
+}
+
+function classifyWorshipItem(it) {
+  const titleNorm = normArSafe(it && it.title);
+  const mainNorm = normArSafe(it && it.main);
+  const typeNorm = normArSafe(it && it.type);
+  const isTalisman = typeNorm === "احراز وعوذات";
+  const isAntiSihr =
+    titleNorm.includes("بطلان السحر") ||
+    titleNorm.includes("ابطال السحر") ||
+    titleNorm.includes("لابطال السحر");
+
+  if (isAntiSihr) {
+    return {
+      mode: "excluded",
+      anchor: null,
+      heroEligible: false,
+      isTalisman,
+      isAntiSihr
+    };
+  }
+
+  const allowSahar = !isTalisman && !isAntiSihr;
+  // Evaluate title rules before chapter (it.main) rules
+  const anchor = matchWorshipSlot(titleNorm, allowSahar) || matchWorshipSlot(mainNorm, allowSahar);
+  if (!anchor) {
+    return {
+      mode: "anytime",
+      anchor: null,
+      heroEligible: false,
+      isTalisman,
+      isAntiSihr
+    };
+  }
+
+  return {
+    mode: "timed",
+    anchor,
+    heroEligible: !isTalisman && !isAntiSihr,
+    isTalisman,
+    isAntiSihr
+  };
+}
+
+function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
+  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
+  if (isMatchedAsEve) {
+    return { start: addMins(ishaStart, 30), end: endOfNight };
+  }
+  switch (anchor) {
+    case "fajr":
+      return { start: addMins(pt.fajr, 14), end: pt.sunrise };
+    case "sunrise":
+      return { start: addMins(pt.sunrise, 15), end: addMins(pt.sunrise, 60) };
+    case "dhuhr":
+      return { start: addMins(pt.dhuhr, 10), end: asrStart };
+    case "asr":
+      return { start: addMins(asrStart, 10), end: pt.sunset };
+    case "sunset":
+      return { start: addMins(pt.sunset, -12), end: pt.maghrib };
+    case "maghrib":
+      return { start: addMins(pt.maghrib, 10), end: ishaStart };
+    case "isha":
+      return { start: addMins(ishaStart, 12), end: endOfNight };
+    case "layl":
+      return {
+        start: now < pt.fajr ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight,
+        end: now < pt.fajr ? pt.fajr : nextFajr
+      };
+    case "sahar":
+      return {
+        start: now < pt.fajr ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),
+        end: now < pt.fajr ? pt.fajr : nextFajr
+      };
+    default:
+      return null;
+  }
+}
+
 function buildWorshipStations(now = new Date()) {
   const cacheKey = getWorshipCacheKey(now);
   if (worshipCache.key === cacheKey && worshipCache.stations) {
@@ -4534,26 +4703,48 @@ function buildWorshipStations(now = new Date()) {
     const it = state.data[i];
     if (!isPublishablePractice(it)) continue;
     const ew = it.execution_window;
-    if (!ew) continue;
 
     let include = false;
     let matchedAsEve = false;
-    if (ew.recurrence === "daily") {
+    if (ew) {
+      if (ew.recurrence === "daily") {
+        include = true;
+      } else if (ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
+        if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(tonightDow)) {
+          include = true;
+          matchedAsEve = true;
+        } else if (!ew.is_eve && ew.weekdays.includes(dow)) {
+          include = true;
+        }
+      }
+    } else if (it.temporal === "يومي / أوقات اليوم") {
       include = true;
-    } else if (ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
-      if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(tonightDow)) {
+    } else if (it.temporal === "أسبوعي / أيام الأسبوع") {
+      const titleMainNorm = `${normArSafe(it.title)} ${normArSafe(it.main)}`;
+      const todayName = normArSafe(DOW_NAMES[dow]);
+      const tonightName = normArSafe(DOW_NAMES[tonightDow]);
+      if (titleMainNorm.includes(`ليله ${tonightName}`)) {
         include = true;
         matchedAsEve = true;
-      } else if (!ew.is_eve && ew.weekdays.includes(dow)) {
+      } else if (titleMainNorm.includes(todayName)) {
         include = true;
       }
     }
     if (!include) continue;
 
-    const scheduleMode = it.schedule_mode;
-    if (scheduleMode === "excluded") continue;
+    const classified = classifyWorshipItem(it);
+    if (it.schedule_mode === "excluded" || classified.mode === "excluded") continue;
 
-    if (scheduleMode !== "timed") {
+    const explicitMode = (it.schedule_mode === "timed" || it.schedule_mode === "anytime")
+      ? it.schedule_mode
+      : null;
+    const effectiveMode = explicitMode || classified.mode;
+    const effectiveAnchor = explicitMode
+      ? (it.schedule_anchor || classified.anchor || null)
+      : classified.anchor;
+
+    const blockedSahar = (classified.isTalisman || classified.isAntiSihr) && effectiveAnchor === "sahar";
+    if (effectiveMode !== "timed" || blockedSahar) {
       mafatihUntimed.push({
         id: "m-" + it.id,
         name: it.title,
@@ -4571,7 +4762,28 @@ function buildWorshipStations(now = new Date()) {
       continue;
     }
 
-    const { start, end } = resolveExecutionWindow(ew, timingCtx, matchedAsEve);
+    const resolvedWindow = (ew && explicitMode === "timed")
+      ? resolveExecutionWindow(ew, timingCtx, matchedAsEve)
+      : (resolveClassifiedWindow(effectiveAnchor, timingCtx, matchedAsEve) || (ew ? resolveExecutionWindow(ew, timingCtx, matchedAsEve) : null));
+
+    if (!resolvedWindow) {
+      mafatihUntimed.push({
+        id: "m-" + it.id,
+        name: it.title,
+        kind: it.type,
+        category: "deed",
+        fixed: false,
+        scheduleMode: "anytime",
+        scheduleAnchor: null,
+        heroEligible: false,
+        untimed: true,
+        time: null,
+        endTime: null,
+        rawItem: it
+      });
+      continue;
+    }
+
     mafatihTimed.push({
       id: "m-" + it.id,
       name: it.title,
@@ -4579,11 +4791,11 @@ function buildWorshipStations(now = new Date()) {
       category: "deed",
       fixed: true,
       scheduleMode: "timed",
-      scheduleAnchor: it.schedule_anchor || null,
-      heroEligible: it.hero_eligible !== false,
+      scheduleAnchor: effectiveAnchor,
+      heroEligible: !classified.isTalisman && !classified.isAntiSihr && it.hero_eligible !== false && classified.heroEligible !== false,
       untimed: false,
-      time: start,
-      endTime: end,
+      time: resolvedWindow.start,
+      endTime: resolvedWindow.end,
       rawItem: it
     });
   }
@@ -4781,12 +4993,159 @@ function partitionStations(now, stations) {
   return { activeNow, upcoming, endedFixed, anytime };
 }
 
+function reconcileChildOrder(parent, desiredChildren) {
+  for (let i = 0; i < desiredChildren.length; i++) {
+    const child = desiredChildren[i];
+    const current = parent.children[i] || null;
+    if (current !== child) {
+      if (typeof parent.moveBefore === "function" && child.isConnected && parent.isConnected) {
+        try {
+          parent.moveBefore(child, current);
+          continue;
+        } catch {}
+      }
+      parent.insertBefore(child, current);
+    }
+  }
+  while (parent.children.length > desiredChildren.length) {
+    parent.lastElementChild.remove();
+  }
+}
+
+function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey) {
+  const totalSteps = getStationTotalSteps(st);
+  const prog = getDailyStationProgress(localDateKey, st.id);
+  const isActive = mode === "active";
+  const isEnded = mode === "ended";
+  const showTime = mode !== "anytime" && Boolean(st.time);
+  const timeStr = showTime ? fmtTime(st.time) : "";
+  const footHtml = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}`;
+  const chkIconName = prog.done ? "check_circle-fill" : "radio_button_unchecked";
+  const chkAriaLabel = getCompletionAriaLabel(st.name, prog.done);
+
+  let wrap = existingWrap;
+  if (!wrap || !wrap._refs) {
+    wrap = document.createElement("div");
+    wrap.dataset.stationId = st.id;
+    wrap.dataset.itemId = st.id;
+    wrap.className = "w-card-wrap";
+
+    const card = document.createElement("button");
+    card.type = "button";
+    card.dataset.stationId = st.id;
+    card.dataset.itemId = st.id;
+    card.className = "w-card sl";
+
+    const topEl = document.createElement("div");
+    topEl.className = "w-card-top";
+    const textCol = document.createElement("div");
+    textCol.style.minWidth = "0";
+    const nameEl = document.createElement("div");
+    nameEl.className = "w-name";
+    const kindEl = document.createElement("div");
+    kindEl.className = "w-kind";
+    textCol.appendChild(nameEl);
+    textCol.appendChild(kindEl);
+    topEl.appendChild(textCol);
+
+    const footEl = document.createElement("div");
+    footEl.className = "card-prog-foot";
+
+    card.appendChild(topEl);
+    card.appendChild(footEl);
+    card.onclick = () => {
+      const meta = wrap._meta;
+      if (!meta || !meta.st) return;
+      if (meta.st.rawItem) openItemModal(meta.st.rawItem, { dateObj: state.hijri, triggerEl: card });
+      else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
+    };
+
+    const chkBtn = document.createElement("button");
+    chkBtn.type = "button";
+    chkBtn.className = "card-check-btn sl";
+    chkBtn.dataset.itemId = st.id;
+    chkBtn.innerHTML = ic(chkIconName, "s20");
+    chkBtn.onclick = e => {
+      if (e) e.stopPropagation();
+      const meta = wrap._meta;
+      if (!meta || !meta.st) return;
+      const res = toggleDailyStationCompleteAll(meta.localDateKey, meta.st.id, meta.totalSteps);
+      syncProgressViews(meta.dateKey);
+      const msg = res.done ? `تم إتمام «${meta.st.name}»` : `تم إلغاء إتمام «${meta.st.name}»`;
+      toast(msg);
+      announceStatus(msg);
+    };
+
+    wrap.appendChild(card);
+    wrap.appendChild(chkBtn);
+    wrap._refs = {
+      card,
+      topEl,
+      nameEl,
+      kindEl,
+      timeBadgeEl: null,
+      timeTextNode: null,
+      footEl,
+      chkBtn,
+      chkIcon: $(".ms", chkBtn)
+    };
+  }
+
+  wrap._meta = { st, dateKey, localDateKey, totalSteps };
+  const refs = wrap._refs;
+
+  wrap.classList.toggle("active-now", isActive);
+  wrap.classList.toggle("ended-fixed", isEnded);
+  wrap.classList.toggle("is-done", prog.done);
+
+  refs.card.classList.toggle("active-now", isActive);
+  refs.card.classList.toggle("ended-fixed", isEnded);
+  refs.card.classList.toggle("is-done", prog.done);
+  refs.card.dataset.totalSteps = String(totalSteps);
+
+  if (refs.nameEl.textContent !== st.name) refs.nameEl.textContent = st.name;
+  const kindStr = st.kind || "";
+  if (refs.kindEl.textContent !== kindStr) refs.kindEl.textContent = kindStr;
+
+  if (showTime) {
+    if (!refs.timeBadgeEl) {
+      const badge = document.createElement("span");
+      badge.className = "w-time-badge";
+      badge.innerHTML = ic("schedule", "s16");
+      const textNode = document.createTextNode(timeStr);
+      badge.appendChild(textNode);
+      refs.topEl.appendChild(badge);
+      refs.timeBadgeEl = badge;
+      refs.timeTextNode = textNode;
+    } else if (refs.timeTextNode && refs.timeTextNode.nodeValue !== timeStr) {
+      refs.timeTextNode.nodeValue = timeStr;
+    }
+  } else if (refs.timeBadgeEl) {
+    refs.timeBadgeEl.remove();
+    refs.timeBadgeEl = null;
+    refs.timeTextNode = null;
+  }
+
+  if (refs.footEl.innerHTML !== footHtml) refs.footEl.innerHTML = footHtml;
+
+  const pressedStr = String(prog.done);
+  if (refs.chkBtn.getAttribute("aria-pressed") !== pressedStr) {
+    refs.chkBtn.setAttribute("aria-pressed", pressedStr);
+  }
+  if (refs.chkBtn.getAttribute("aria-label") !== chkAriaLabel) {
+    refs.chkBtn.setAttribute("aria-label", chkAriaLabel);
+  }
+  if (refs.chkIcon) setSvgIcon(refs.chkIcon, chkIconName);
+
+  return wrap;
+}
+
 function renderWorshipSections(now, stations) {
   const { activeNow, upcoming, endedFixed, anytime } = partitionStations(now, stations);
   const dateKey = getHijriDateKey(state.hijri);
   const localDateKey = getLocalDateKey(now);
   const container = $("#worshipSections");
-  const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}`).join(",");
+  const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}`).join(",");
   const nextSignature = `${localDateKey}|${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|${groupSig(anytime)}`;
 
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
@@ -4794,94 +5153,91 @@ function renderWorshipSections(now, stations) {
   }
 
   const activeEl = document.activeElement;
-  const focusedStationId = (activeEl && container.contains(activeEl))
-    ? (activeEl.closest(".w-card-wrap")?.dataset.stationId || activeEl.closest(".w-card")?.dataset.stationId || null)
-    : null;
-  const focusedWasCheck = Boolean(activeEl && container.contains(activeEl) && activeEl.classList.contains("card-check-btn"));
+  const focusInsideSections = Boolean(activeEl && container.contains(activeEl));
 
   renderDailySummary(stations, now);
-  container.innerHTML = "";
 
-  function appendGroup(title, icon, items, mode) {
-    if (!items.length) return;
-    const h = document.createElement("div");
-    h.className = "sec-title";
-    h.innerHTML = `${ic(icon, "s18")}${title}`;
-    container.appendChild(h);
+  const existingWraps = new Map();
+  container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(el => {
+    const id = el.dataset.stationId;
+    if (!existingWraps.has(id)) {
+      existingWraps.set(id, el);
+    } else {
+      el.remove();
+    }
+  });
 
-    const grid = document.createElement("div");
-    grid.className = "two-col-grid";
-    grid.dataset.sectionMode = mode;
-    items.forEach(st => {
-      const totalSteps = getStationTotalSteps(st);
-      const prog = getDailyStationProgress(localDateKey, st.id);
-      const wrap = document.createElement("div");
-      wrap.dataset.stationId = st.id;
-      wrap.dataset.itemId = st.id;
-      wrap.className = "w-card-wrap" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (prog.done ? " is-done" : "");
-
-      const card = document.createElement("button");
-      card.type = "button";
-      card.dataset.stationId = st.id;
-      card.dataset.itemId = st.id;
-      card.dataset.totalSteps = String(totalSteps);
-      card.className = "w-card sl" + (mode === "active" ? " active-now" : "") + (mode === "ended" ? " ended-fixed" : "") + (prog.done ? " is-done" : "");
-      const statusPill = mode === "ended" ? '<span class="state-pill">منتهٍ</span>' : "";
-      const timeBadgeHtml = (mode !== "anytime" && st.time)
-        ? `<span class="w-time-badge">${ic("schedule", "s16")}${fmtTime(st.time)}</span>`
-        : "";
-      card.innerHTML = `
-        <div class="w-card-top">
-          <div style="min-width:0">
-            <div class="w-name">${st.name}</div>
-            <div class="w-kind">${st.kind}</div>
-          </div>
-          ${timeBadgeHtml}
-        </div>
-        <div class="card-prog-foot">${statusPill}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}</div>
-      `;
-      card.onclick = () => {
-        if (st.rawItem) openItemModal(st.rawItem, { dateObj: state.hijri, triggerEl: card });
-        else openStationModal(st, { dateObj: state.hijri, triggerEl: card });
-      };
-
-      const chkBtn = document.createElement("button");
-      chkBtn.type = "button";
-      chkBtn.className = "card-check-btn sl";
-      chkBtn.dataset.itemId = st.id;
-      chkBtn.setAttribute("aria-pressed", String(prog.done));
-      chkBtn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
-      chkBtn.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
-      chkBtn.onclick = e => {
-        if (e) e.stopPropagation();
-        const res = toggleDailyStationCompleteAll(localDateKey, st.id, totalSteps);
-        syncProgressViews(dateKey);
-        const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
-        toast(msg);
-        announceStatus(msg);
-      };
-
-      wrap.appendChild(card);
-      wrap.appendChild(chkBtn);
-      grid.appendChild(wrap);
-    });
-    container.appendChild(grid);
+  const existingHeads = new Map();
+  const existingGrids = new Map();
+  for (let i = 0; i < container.children.length; i++) {
+    const ch = container.children[i];
+    if (ch.classList.contains("sec-title") && ch.dataset && ch.dataset.sectionHead) {
+      existingHeads.set(ch.dataset.sectionHead, ch);
+    } else if (ch.classList.contains("two-col-grid") && ch.dataset && ch.dataset.sectionMode) {
+      existingGrids.set(ch.dataset.sectionMode, ch);
+    }
   }
 
-  appendGroup("النشطة الآن", "play_circle", activeNow, "active");
-  appendGroup("الأوقات القادمة", "upcoming", upcoming, "upcoming");
-  appendGroup("المنتهية اليوم", "history", endedFixed, "ended");
-  appendGroup("أعمال يومية وأسبوعية (في أي وقت)", "auto_awesome", anytime, "anytime");
+  const groups = [
+    { title: "النشطة الآن", icon: "play_circle", items: activeNow, mode: "active" },
+    { title: "الأوقات القادمة", icon: "upcoming", items: upcoming, mode: "upcoming" },
+    { title: "المنتهية اليوم", icon: "history", items: endedFixed, mode: "ended" },
+    { title: "أعمال يومية وأسبوعية (في أي وقت)", icon: "auto_awesome", items: anytime, mode: "anytime" }
+  ];
+
+  const desiredTopLevel = [];
+  const activeGroupEntries = [];
+
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (!g.items.length) continue;
+
+    let head = existingHeads.get(g.mode);
+    if (!head) {
+      head = document.createElement("div");
+      head.className = "sec-title";
+      head.dataset.sectionHead = g.mode;
+      head.innerHTML = `${ic(g.icon, "s18")}${g.title}`;
+    }
+
+    let grid = existingGrids.get(g.mode);
+    if (!grid) {
+      grid = document.createElement("div");
+      grid.className = "two-col-grid";
+      grid.dataset.sectionMode = g.mode;
+    }
+
+    desiredTopLevel.push(head, grid);
+    activeGroupEntries.push({ g, grid });
+  }
+
+  // Ensure headings and grids are connected in canonical order before moving cards
+  reconcileChildOrder(container, desiredTopLevel);
+
+  for (let i = 0; i < activeGroupEntries.length; i++) {
+    const { g, grid } = activeGroupEntries[i];
+    const desiredWraps = g.items.map(st => {
+      const existing = existingWraps.get(st.id) || null;
+      if (existing) existingWraps.delete(st.id);
+      return syncWorshipCardWrap(existing, st, g.mode, dateKey, localDateKey);
+    });
+    reconcileChildOrder(grid, desiredWraps);
+  }
+
+  // Remove any stale wraps no longer present in stations (e.g. toggled-off shuruq)
+  existingWraps.forEach(el => el.remove());
 
   worshipRenderState.sectionsSignature = nextSignature;
 
-  if (focusedStationId) {
-    const targetWrap = Array.from(container.querySelectorAll(".w-card-wrap"))
-      .find(el => el.dataset.stationId === focusedStationId);
-    const targetEl = targetWrap
-      ? (focusedWasCheck ? targetWrap.querySelector(".card-check-btn") : targetWrap.querySelector(".w-card"))
-      : container.querySelector(".w-card");
-    if (targetEl) targetEl.focus({ preventScroll: true });
+  if (focusInsideSections) {
+    if (activeEl && container.contains(activeEl)) {
+      if (document.activeElement !== activeEl) {
+        activeEl.focus({ preventScroll: true });
+      }
+    } else {
+      const fallbackCard = container.querySelector(".w-card");
+      if (fallbackCard) fallbackCard.focus({ preventScroll: true });
+    }
   }
 }
 
