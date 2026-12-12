@@ -287,7 +287,7 @@ test("matchesCalendarRule supports hijri_monthly last_day rule", () => {
   assert.equal(matchesCalendarRule({ type: "hijri_monthly", last_day: true }, 4, 30, 30, 2, 1, 1), true);
 });
 
-test("sw.js CACHE_NAME is bumped to mafatih-m3-v7", () => {
+test("sw.js CACHE_NAME is bumped to mafatih-m3-v7 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v7['"];/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v([7-9]|\d{2,})['"];/);
 });
