@@ -32,7 +32,7 @@ To prevent intention prompts from drifting out of sync with devotional titles, s
 
 After editing `data/mafatih_full.json`, run `python3 scripts/split_dataset.py` to regenerate `data/mafatih_index.json` and `data/details/chunk_*.json`.
 
-> **Note on hosting & offline support:** The app renders local prayer times immediately on startup, then hydrates the catalog in the background from `/api/mafatih/index` and `/api/mafatih/items/:id` (with automatic fallback to static `data/mafatih_index.json` and `data/details/chunk_*.json` chunks, or inline `#mafatih-data` embeds). A stale-while-revalidate service worker (`sw.js`) caches the app shell and static/API assets for offline use, and all UI icons are embedded as an inline SVG `<symbol>` sprite with zero external icon-font requests.
+> **Note on hosting & offline support:** The app renders local prayer times immediately on startup, then hydrates the catalog in the background from `/api/mafatih/index` and `/api/mafatih/items/:id` (with automatic fallback to static `data/mafatih_index.json` and `data/details/chunk_*.json` chunks). A stale-while-revalidate service worker (`sw.js`) caches the app shell and static/API assets for offline use, and all UI icons are embedded as an inline SVG `<symbol>` sprite with zero external icon-font requests.
 
 ### Key UI & Accessibility Features
 - **Responsive RTL layout:** Two-pane desktop workspace (`>=1024px`), fluid tablet grid (`520px–1023px`), and mobile 2-column grid with a bottom-sheet category picker and narrow-screen (`<=400px`) RTL safeguards.
