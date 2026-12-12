@@ -99,11 +99,30 @@ input{font:inherit;color:inherit;margin:0}
 .hijri-reset-inline{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;margin-inline-end:2px;border-radius:50%;color:var(--c-primary);background:color-mix(in srgb,var(--c-primary-container) 55%,transparent);--sl:var(--c-primary)}
 .hijri-reset-inline:focus-visible{outline:none;box-shadow:none}
 .hijri-offset-badge{display:inline-flex;align-items:center;justify-content:center;min-height:18px;padding:0 6px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 10px/14px var(--f);direction:ltr;white-space:nowrap}
-.menu-item-tag{font:600 11px/16px var(--f);color:var(--c-on-surface-variant);direction:ltr;white-space:nowrap}
-.menu-item.active .menu-item-tag{color:var(--c-on-secondary-container)}
-.menu-sep{height:1px;background:var(--c-outline-variant);margin:4px 0}
-.menu-item-reset{color:var(--c-primary);font-weight:600;--sl:var(--c-primary)}
-#hijriOffsetMenu{min-width:192px;max-height:min(340px,75vh)}
+.hijri-dlg-stack{display:flex;flex-direction:column;gap:12px}
+.hijri-dlg-preview{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:16px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);text-align:right}
+.hijri-dlg-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 11px/16px var(--f);opacity:.9}
+.hijri-dlg-preview-date{font:700 20px/28px var(--f)}
+.hijri-dlg-preview-sub{font:500 11px/17px var(--f);opacity:.9}
+.hijri-dlg-meta{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+.hijri-dlg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font:500 11.5px/18px var(--f)}
+.hijri-dlg-row-label{color:var(--c-on-surface-variant)}
+.hijri-dlg-row-val{font-weight:700;color:var(--c-on-surface)}
+.hijri-dlg-sec-title{font:700 12px/18px var(--f);color:var(--c-primary);margin-bottom:6px}
+.hijri-preset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hijri-preset-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:8px 6px;border-radius:14px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:center;--sl:var(--c-primary);transition:background .15s,border-color .15s}
+.hijri-preset-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary);--sl:var(--c-on-primary-container)}
+.hijri-preset-tag{font:700 14px/20px var(--f);direction:ltr}
+.hijri-preset-lbl{font:600 10.5px/15px var(--f);color:var(--c-on-surface-variant)}
+.hijri-preset-btn[aria-pressed="true"] .hijri-preset-lbl{color:var(--c-on-primary-container)}
+.hijri-custom-box{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+.hijri-custom-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 11.5px/18px var(--f);color:var(--c-on-surface)}
+.hijri-custom-hint{font:500 10.5px/15px var(--f);color:var(--c-on-surface-variant);direction:ltr}
+.hijri-dlg-note{display:flex;align-items:flex-start;gap:6px;font:500 11px/18px var(--f);color:var(--c-on-surface-variant)}
+.hijri-dlg-note .ms{color:var(--c-primary);flex:none;margin-top:1px}
+.hijri-dlg-actions{display:flex;flex-wrap:wrap;gap:8px}
+.hijri-dlg-actions .btn{flex:1 1 130px;min-height:44px}
+.hijri-dlg-actions .btn:disabled{opacity:.45;cursor:not-allowed}
 
 /* M3 Menu & Status Popovers */
 .menu-wrap{position:relative;display:inline-flex;align-items:center}
@@ -879,16 +898,15 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 </svg>
 
 <header class="app-bar" id="appBar">
-  <div class="hijri-bar menu-wrap" id="hijriMenuWrap" title="التاريخ الهجري">
-    <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="hijriOffsetMenu" aria-label="التاريخ الهجري وتعديل الإزاحة">
+  <div class="hijri-bar" id="hijriMenuWrap" title="التاريخ الهجري">
+    <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="التاريخ الهجري وتعديل رؤية الهلال">
       <span id="hijriDateLabel">1 رجب 1448</span>
       <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
-      <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+      <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
     </button>
     <button type="button" class="hijri-reset-inline sl" id="hijriBarResetBtn" aria-label="إعادة الضبط للتاريخ الهجري التلقائي" title="إعادة الضبط للتلقائي" hidden>
       <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
     </button>
-    <div class="menu" id="hijriOffsetMenu" role="menu" aria-label="تعديل التاريخ الهجري" hidden></div>
   </div>
 
   <div class="bar-actions">
@@ -1431,6 +1449,8 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 
 <script>
 const HIJRI_CONFIG = {
+  tableVersion: 0,
+  tableSource: "embedded",
   anchorGregorian: "2026-12-11",
   anchorHijri: { year: 1448, month: 7, day: 1 },
   monthLengths: {
@@ -1620,6 +1640,7 @@ const state = {
   locationDialogOpen: false,
   calcDialogOpen: false,
   qiblaDialogOpen: false,
+  hijriDialogOpen: false,
   calcSettings: null,
   coords: { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng },
   coordsSource: INITIAL_LOCATION.source,
@@ -1771,7 +1792,6 @@ if ("serviceWorker" in navigator) {
 
 /* Header Popovers */
 const HEADER_POPOVERS = [
-  { wrap: "#hijriMenuWrap", trigger: "#hijriOffsetBtn", panel: "#hijriOffsetMenu" },
   { wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }
 ];
 
@@ -2150,6 +2170,65 @@ if ($("#notifUnsubscribeBtn")) {
 }
 
 /* Hijri Date Utilities */
+function applyHijriMonthsTable(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { applied: false, count: 0, changed: false, version: HIJRI_CONFIG.tableVersion || 0 };
+  }
+  let count = 0;
+  let changed = false;
+  const assignLen = (y, m, len) => {
+    if ((len !== 29 && len !== 30) || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return;
+    const key = `${y}-${m}`;
+    if (HIJRI_CONFIG.monthLengths[key] !== len) changed = true;
+    HIJRI_CONFIG.monthLengths[key] = len;
+    count++;
+  };
+  if (payload.years && typeof payload.years === "object" && !Array.isArray(payload.years)) {
+    for (const [yearKey, arr] of Object.entries(payload.years)) {
+      if (!/^\d{3,4}$/.test(yearKey) || !Array.isArray(arr) || arr.length !== 12) continue;
+      if (!arr.every(v => v === 29 || v === 30)) continue;
+      const y = Number.parseInt(yearKey, 10);
+      for (let i = 0; i < 12; i++) assignLen(y, i + 1, arr[i]);
+    }
+  }
+  if (payload.monthLengths && typeof payload.monthLengths === "object" && !Array.isArray(payload.monthLengths)) {
+    for (const [key, len] of Object.entries(payload.monthLengths)) {
+      const m = /^(\d{3,4})-(1[0-2]|[1-9])$/.exec(key);
+      if (!m) continue;
+      assignLen(Number.parseInt(m[1], 10), Number.parseInt(m[2], 10), len);
+    }
+  }
+  if (typeof payload.anchorGregorian === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.anchorGregorian)) {
+    if (HIJRI_CONFIG.anchorGregorian !== payload.anchorGregorian) changed = true;
+    HIJRI_CONFIG.anchorGregorian = payload.anchorGregorian;
+  }
+  if (
+    payload.anchorHijri &&
+    typeof payload.anchorHijri === "object" &&
+    Number.isInteger(payload.anchorHijri.year) &&
+    Number.isInteger(payload.anchorHijri.month) &&
+    payload.anchorHijri.month >= 1 && payload.anchorHijri.month <= 12 &&
+    Number.isInteger(payload.anchorHijri.day) &&
+    payload.anchorHijri.day >= 1 && payload.anchorHijri.day <= 30
+  ) {
+    const a = HIJRI_CONFIG.anchorHijri;
+    if (a.year !== payload.anchorHijri.year || a.month !== payload.anchorHijri.month || a.day !== payload.anchorHijri.day) {
+      changed = true;
+    }
+    HIJRI_CONFIG.anchorHijri = {
+      year: payload.anchorHijri.year,
+      month: payload.anchorHijri.month,
+      day: payload.anchorHijri.day
+    };
+  }
+  if (count > 0) {
+    const ver = Number.isInteger(payload.version) && payload.version > 0 ? payload.version : 1;
+    HIJRI_CONFIG.tableVersion = ver;
+    HIJRI_CONFIG.tableSource = "external";
+  }
+  return { applied: count > 0, count, changed, version: HIJRI_CONFIG.tableVersion || 0 };
+}
+
 function isHijriLeapYear(y) {
   return ((((11 * y + 14) % 30) + 30) % 30) < 11;
 }
@@ -2770,8 +2849,47 @@ function computeAutoHijriDate(now = new Date()) {
   return addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
 }
 
+function migrateLegacyHijriOverride(now = new Date()) {
+  try {
+    const rawLegacy = localStorage.getItem(LEGACY_HIJRI_OVERRIDE_KEY);
+    if (rawLegacy === null) return null;
+    const hasModern = localStorage.getItem(HIJRI_OFFSET_KEY) !== null;
+    localStorage.removeItem(LEGACY_HIJRI_OVERRIDE_KEY);
+    if (hasModern) return null;
+
+    let migrated = 0;
+    const trimmed = String(rawLegacy).trim();
+    if (/^[+-]?\d+$/.test(trimmed)) {
+      migrated = normalizeHijriOffset(trimmed);
+    } else {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (typeof parsed === "number") {
+          migrated = normalizeHijriOffset(parsed);
+        } else if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          if (parsed.offset !== undefined) {
+            migrated = normalizeHijriOffset(parsed.offset);
+          } else if (
+            Number.isInteger(parsed.year) &&
+            Number.isInteger(parsed.month) && parsed.month >= 1 && parsed.month <= 12 &&
+            Number.isInteger(parsed.day) && parsed.day >= 1 && parsed.day <= 30
+          ) {
+            const autoDate = computeAutoHijriDate(now);
+            const delta = diffHijriDays(autoDate, { year: parsed.year, month: parsed.month, day: parsed.day });
+            migrated = normalizeHijriOffset(delta);
+          }
+        }
+      } catch {}
+    }
+    localStorage.setItem(HIJRI_OFFSET_KEY, String(migrated));
+    return migrated;
+  } catch {
+    return null;
+  }
+}
+
 function loadHijriDate(now = new Date()) {
-  try { localStorage.removeItem(LEGACY_HIJRI_OVERRIDE_KEY); } catch {}
+  migrateLegacyHijriOverride(now);
   state.hijriOffset = readHijriOffset();
   state.hijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
   state.viewHijri = { ...state.hijri };
@@ -2812,58 +2930,244 @@ function syncHijriDisplay() {
   }
 }
 
-function buildHijriOffsetMenu() {
-  const menu = $("#hijriOffsetMenu");
-  menu.innerHTML = "";
-  HIJRI_OFFSET_OPTIONS.forEach(opt => {
-    const isActive = state.hijriOffset === opt.value;
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "menu-item sl" + (isActive ? " active" : "");
-    item.setAttribute("role", "menuitemradio");
-    item.setAttribute("aria-checked", String(isActive));
-    item.dataset.hijriOffset = String(opt.value);
-    item.innerHTML = `<span class="lbl">${opt.label}</span><span style="display:inline-flex;align-items:center;gap:6px"><span class="menu-item-tag">${opt.tag}</span>${isActive ? ic("check", "s16") : ""}</span>`;
-    item.onclick = () => {
-      menu.hidden = true;
-      $("#hijriOffsetBtn").setAttribute("aria-expanded", "false");
-      setHijriOffset(opt.value);
+function formatHijriDateAr(h) {
+  if (!h || !h.year || !h.month || !h.day) return "";
+  return `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year}`;
+}
+
+function openHijriAdjustModal(triggerEl = null) {
+  cancelModalRequest();
+  cancelPendingNominatimSearch();
+  stopQiblaCompass();
+  state.activeModal = null;
+  state.locationDialogOpen = false;
+  state.calcDialogOpen = false;
+  state.qiblaDialogOpen = false;
+  state.hijriDialogOpen = true;
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+
+  let draftOffset = state.hijriOffset;
+  const presets = [
+    { value: -1, tag: "-1", label: "تأخير يوم" },
+    { value: 0, tag: "0", label: "تلقائي" },
+    { value: 1, tag: "+1", label: "تقديم يوم" }
+  ];
+
+  $("#dlgTitle").textContent = "تعديل التاريخ الهجري (رؤية الهلال)";
+  $("#dlgBody").innerHTML = `
+    <div class="hijri-dlg-stack" id="hijriAdjustDialog">
+      <div class="hijri-dlg-preview" id="hijriDlgPreview" aria-live="polite">
+        <div class="hijri-dlg-preview-head">
+          <span>المعاينة الحية للتاريخ الهجري</span>
+          <span id="hijriDlgPreviewBadge"></span>
+        </div>
+        <div class="hijri-dlg-preview-date" id="hijriDlgPreviewDate"></div>
+        <div class="hijri-dlg-preview-sub" id="hijriDlgPreviewGreg"></div>
+      </div>
+
+      <div class="hijri-dlg-meta">
+        <div class="hijri-dlg-row">
+          <span class="hijri-dlg-row-label">التاريخ التلقائي (بدون إزاحة)</span>
+          <span class="hijri-dlg-row-val" id="hijriDlgAutoDate"></span>
+        </div>
+        <div class="hijri-dlg-row">
+          <span class="hijri-dlg-row-label">الإزاحة المفعّلة حالياً</span>
+          <span class="hijri-dlg-row-val" id="hijriDlgCurrentOffset"></span>
+        </div>
+      </div>
+
+      <div>
+        <div class="hijri-dlg-sec-title">ضبط سريع لرؤية الهلال</div>
+        <div class="hijri-preset-grid" role="group" aria-label="إزاحة رؤية الهلال">
+          ${presets.map(p => `
+            <button type="button" class="hijri-preset-btn sl" data-hijri-preset="${p.value}" aria-pressed="${String(draftOffset === p.value)}">
+              <span class="hijri-preset-tag">${p.tag}</span>
+              <span class="hijri-preset-lbl">${p.label}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="hijri-custom-box">
+        <div class="hijri-custom-head">
+          <label for="hijriCustomOffsetInput">إزاحة مخصصة بالأيام</label>
+          <span class="hijri-custom-hint">(${HIJRI_OFFSET_MIN} .. +${HIJRI_OFFSET_MAX})</span>
+        </div>
+        <div class="calc-stepper">
+          <button type="button" class="calc-step-btn sl" id="hijriCustomDecBtn" aria-label="تأخير يوم واحد">−</button>
+          <input type="number" class="calc-input" id="hijriCustomOffsetInput" min="${HIJRI_OFFSET_MIN}" max="${HIJRI_OFFSET_MAX}" step="1" inputmode="numeric" value="${draftOffset}" aria-label="قيمة الإزاحة بالأيام">
+          <button type="button" class="calc-step-btn sl" id="hijriCustomIncBtn" aria-label="تقديم يوم واحد">+</button>
+        </div>
+      </div>
+
+      <p class="hijri-dlg-note">
+        ${ic("info", "s16")}
+        <span>يُحفظ التعديل كإزاحة نسبية فقط، ويتقدم التاريخ الهجري تلقائياً كل يوم بعد أذان المغرب دون تجميد.</span>
+      </p>
+
+      <div class="hijri-dlg-actions">
+        <button type="button" class="btn outlined sl" id="hijriDlgResetBtn">
+          ${ic("refresh", "s18")}
+          <span>إعادة الضبط للتلقائي</span>
+        </button>
+        <button type="button" class="btn sl" id="hijriDlgApplyBtn">
+          ${ic("check", "s18")}
+          <span>تطبيق الإزاحة</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  const gregFmt = new Intl.DateTimeFormat("ar-IQ", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+  const renderPreview = () => {
+    const now = new Date();
+    const autoDate = computeAutoHijriDate(now);
+    const previewDate = addHijriDays(autoDate, draftOffset);
+    const afterMaghrib = getMaghribRollover(now);
+    const gregDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
+
+    const autoEl = $("#hijriDlgAutoDate");
+    const curEl = $("#hijriDlgCurrentOffset");
+    const prevDateEl = $("#hijriDlgPreviewDate");
+    const prevGregEl = $("#hijriDlgPreviewGreg");
+    const prevBadgeEl = $("#hijriDlgPreviewBadge");
+    const inputEl = $("#hijriCustomOffsetInput");
+    const decBtn = $("#hijriCustomDecBtn");
+    const incBtn = $("#hijriCustomIncBtn");
+    const resetBtn = $("#hijriDlgResetBtn");
+
+    if (autoEl) autoEl.textContent = formatHijriDateAr(autoDate);
+    if (curEl) {
+      curEl.textContent = state.hijriOffset === 0
+        ? "تلقائي (0)"
+        : `${formatHijriOffsetTag(state.hijriOffset)} يوم`;
+    }
+    if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
+    if (prevGregEl) {
+      const maghribNote = afterMaghrib ? " (بعد المغرب)" : "";
+      prevGregEl.textContent = `${gregFmt.format(gregDate)}${maghribNote}`;
+    }
+    if (prevBadgeEl) {
+      prevBadgeEl.textContent = draftOffset === 0 ? "تلقائي (0)" : `${formatHijriOffsetTag(draftOffset)} يوم`;
+    }
+    if (inputEl && document.activeElement !== inputEl) {
+      inputEl.value = String(draftOffset);
+    }
+    if (decBtn) decBtn.disabled = draftOffset <= HIJRI_OFFSET_MIN;
+    if (incBtn) incBtn.disabled = draftOffset >= HIJRI_OFFSET_MAX;
+    if (resetBtn) resetBtn.disabled = state.hijriOffset === 0 && draftOffset === 0;
+
+    $$("#hijriAdjustDialog [data-hijri-preset]").forEach(btn => {
+      const val = Number.parseInt(btn.dataset.hijriPreset, 10);
+      btn.setAttribute("aria-pressed", String(val === draftOffset));
+    });
+  };
+
+  $$("#hijriAdjustDialog [data-hijri-preset]").forEach(btn => {
+    btn.onclick = () => {
+      const val = normalizeHijriOffset(btn.dataset.hijriPreset);
+      draftOffset = val;
+      setHijriOffset(val);
+      renderPreview();
     };
-    menu.appendChild(item);
   });
 
-  if (state.hijriOffset !== 0) {
-    const sep = document.createElement("div");
-    sep.className = "menu-sep";
-    sep.setAttribute("role", "separator");
-    menu.appendChild(sep);
+  const decBtn = $("#hijriCustomDecBtn");
+  const incBtn = $("#hijriCustomIncBtn");
+  const inputEl = $("#hijriCustomOffsetInput");
+  const resetBtn = $("#hijriDlgResetBtn");
+  const applyBtn = $("#hijriDlgApplyBtn");
 
-    const resetBtn = document.createElement("button");
-    resetBtn.type = "button";
-    resetBtn.id = "hijriResetBtn";
-    resetBtn.className = "menu-item menu-item-reset sl";
-    resetBtn.setAttribute("role", "menuitem");
-    resetBtn.innerHTML = `<span class="lbl">إعادة الضبط للتلقائي</span>${ic("refresh", "s16")}`;
-    resetBtn.onclick = () => {
-      menu.hidden = true;
-      $("#hijriOffsetBtn").setAttribute("aria-expanded", "false");
-      setHijriOffset(0);
+  if (decBtn) {
+    decBtn.onclick = () => {
+      draftOffset = Math.max(HIJRI_OFFSET_MIN, draftOffset - 1);
+      if (inputEl) inputEl.value = String(draftOffset);
+      renderPreview();
     };
-    menu.appendChild(resetBtn);
+  }
+  if (incBtn) {
+    incBtn.onclick = () => {
+      draftOffset = Math.min(HIJRI_OFFSET_MAX, draftOffset + 1);
+      if (inputEl) inputEl.value = String(draftOffset);
+      renderPreview();
+    };
+  }
+  if (inputEl) {
+    inputEl.oninput = () => {
+      const raw = inputEl.value.trim();
+      if (!/^[+-]?\d+$/.test(raw)) return;
+      const parsed = Number.parseInt(raw, 10);
+      if (Number.isInteger(parsed)) {
+        draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, parsed));
+        renderPreview();
+      }
+    };
+    inputEl.onblur = () => {
+      inputEl.value = String(draftOffset);
+    };
+  }
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      draftOffset = 0;
+      setHijriOffset(0);
+      closeModal();
+    };
+  }
+  if (applyBtn) {
+    applyBtn.onclick = () => {
+      if (draftOffset !== state.hijriOffset) {
+        setHijriOffset(draftOffset);
+      }
+      closeModal();
+    };
+  }
+
+  renderPreview();
+  showModal(triggerEl || $("#hijriOffsetBtn"));
+}
+
+async function loadHijriMonthsTable() {
+  try {
+    const res = await fetch("./data/hijri_months.json");
+    if (!res.ok) return false;
+    const payload = await res.json();
+    const result = applyHijriMonthsTable(payload);
+    if (result.changed && state.hijri) {
+      const prevHijri = state.hijri;
+      const nextHijri = addHijriDays(computeAutoHijriDate(), state.hijriOffset);
+      const wasViewingToday = Boolean(
+        state.viewHijri &&
+        state.viewHijri.year === prevHijri.year &&
+        state.viewHijri.month === prevHijri.month
+      );
+      const wasSelectingToday = Boolean(
+        state.selectedDay &&
+        state.selectedDay.year === prevHijri.year &&
+        state.selectedDay.month === prevHijri.month &&
+        state.selectedDay.day === prevHijri.day
+      );
+      state.hijri = nextHijri;
+      if (wasViewingToday) state.viewHijri = { ...nextHijri };
+      if (wasSelectingToday) state.selectedDay = { ...nextHijri };
+      dayMatchCache.clear();
+      syncHijriDisplay();
+      renderCalendar();
+      renderDayOccasions();
+    }
+    return result.applied;
+  } catch {
+    return false;
   }
 }
 
 $("#hijriOffsetBtn").onclick = e => {
   e.stopPropagation();
-  toggleHeaderPopover("hijriOffsetMenu", "hijriOffsetBtn", buildHijriOffsetMenu);
+  openHijriAdjustModal($("#hijriOffsetBtn"));
 };
 
 $("#hijriBarResetBtn").onclick = e => {
   e.stopPropagation();
-  const menu = $("#hijriOffsetMenu");
-  if (menu) menu.hidden = true;
-  const btn = $("#hijriOffsetBtn");
-  if (btn) btn.setAttribute("aria-expanded", "false");
   setHijriOffset(0);
 };
 
@@ -3999,6 +4303,7 @@ function openLocationModal(triggerEl, options = {}) {
   state.activeModal = null;
   state.calcDialogOpen = false;
   state.qiblaDialogOpen = false;
+  state.hijriDialogOpen = false;
   state.locationDialogOpen = true;
   if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
 
@@ -6250,6 +6555,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   state.activeModal = null;
   state.locationDialogOpen = false;
   state.qiblaDialogOpen = false;
+  state.hijriDialogOpen = false;
   state.calcDialogOpen = true;
 
   const current = normalizeCalcSettings(state.calcSettings);
@@ -8334,6 +8640,7 @@ function openQiblaDialog({ triggerEl = null } = {}) {
   state.activeModal = null;
   state.locationDialogOpen = false;
   state.calcDialogOpen = false;
+  state.hijriDialogOpen = false;
   state.qiblaDialogOpen = true;
   if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
 
@@ -8920,6 +9227,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   state.locationDialogOpen = false;
   state.calcDialogOpen = false;
   state.qiblaDialogOpen = false;
+  state.hijriDialogOpen = false;
   setModalItemActionsVisible(false);
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const localDateKey = getLocalDateKey();
@@ -8951,6 +9259,7 @@ function closeModal() {
   state.locationDialogOpen = false;
   state.calcDialogOpen = false;
   state.qiblaDialogOpen = false;
+  state.hijriDialogOpen = false;
   setModalItemActionsVisible(false);
   const root = $("#modalRoot");
   if (root.hidden) return;
@@ -10862,6 +11171,7 @@ function init() {
   syncLocationUI();
   syncCalcMethodSummary();
   state.renderedTabs.times = true;
+  loadHijriMonthsTable();
   ensureCitiesLoaded();
   loadCatalogInBackground();
   setInterval(tickWorshipClock, 1000);

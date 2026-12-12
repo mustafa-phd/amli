@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v30';
+const CACHE_NAME = 'mafatih-m3-v31';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,8 @@ const CORE_ASSETS = [
   './data/calendar_schedule.json',
   './data/timing_windows.json',
   './data/sources_catalog.json',
-  './data/citations_by_id.json'
+  './data/citations_by_id.json',
+  './data/hijri_months.json'
 ];
 
 self.addEventListener('install', e => {
