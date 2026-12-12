@@ -147,9 +147,15 @@ input{font:inherit;color:inherit;margin:0}
 .mini-clock .mc-cd{font:700 12px/16px var(--f);direction:ltr;flex:none}
 
 /* Tabs */
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
-.tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 8px;border-radius:22px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
+.tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:44px;padding:0 6px;border-radius:22px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
 .tab-btn.active{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
+.tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media (max-width:480px){
+  .tabs{gap:4px}
+  .tab-btn{flex-direction:column;gap:2px;min-height:52px;padding:5px 2px;border-radius:14px;font:600 10.5px/14px var(--f)}
+  .tab-btn .ms{font-size:18px}
+}
 
 /* M3 Cards & Explicit Status Pills */
 .card{border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));padding:12px}
@@ -416,6 +422,67 @@ input{font:inherit;color:inherit;margin:0}
 .tasbih-launch-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--c-outline-variant) 65%,transparent)}
 .tasbih-launch-btn{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;border-radius:18px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-secondary-container)}
 
+/* Worship Tracker & Dedicated Tasbih Tab (#tab-tracker) */
+.tracker-stack{display:flex;flex-direction:column;gap:12px}
+.tracker-card{display:flex;flex-direction:column;gap:10px}
+.tracker-card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.tracker-card-title{display:inline-flex;align-items:center;gap:6px;font:700 13px/20px var(--f);color:var(--c-on-surface)}
+.tracker-card-title .ms{color:var(--c-primary)}
+.tracker-pill{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:0 9px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 11px/16px var(--f);white-space:nowrap}
+.tracker-pill.complete{background:var(--c-primary);color:var(--c-on-primary)}
+.tracker-stats-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tracker-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 6px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);text-align:center;min-width:0}
+.tracker-stat-val{font:700 18px/24px var(--f);color:var(--c-primary);direction:ltr}
+.tracker-stat-lbl{font:500 10.5px/15px var(--f);color:var(--c-on-surface-variant)}
+.tracker-prayer-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.tracker-prayer-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:66px;padding:8px 4px;border-radius:14px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:center;--sl:var(--c-primary);transition:background .15s,border-color .15s}
+.tracker-prayer-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
+.tracker-prayer-icon{color:var(--c-on-surface-variant)}
+.tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-icon{color:var(--c-primary)}
+.tracker-prayer-name{font:700 11px/15px var(--f);white-space:nowrap}
+.tracker-prayer-time{font:500 9.5px/13px var(--f);color:var(--c-on-surface-subtle);direction:ltr}
+.tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-time{color:var(--c-on-primary-container);opacity:.85}
+.tracker-nawafil-details{border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);overflow:hidden}
+.tracker-nawafil-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.tracker-nawafil-details summary::-webkit-details-marker{display:none}
+.tracker-nawafil-details summary .nawafil-chev{transition:transform .2s var(--m-emph)}
+.tracker-nawafil-details[open] summary .nawafil-chev{transform:rotate(180deg)}
+.tracker-nawafil-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 10px 10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent);padding-top:8px}
+.tracker-nafila-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:42px;padding:6px 10px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:600 11px/16px var(--f);text-align:right;--sl:var(--c-primary)}
+.tracker-nafila-btn[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
+.tracker-nafila-btn .ms{flex:none;color:var(--c-on-surface-variant)}
+.tracker-nafila-btn[aria-pressed="true"] .ms{color:var(--c-primary)}
+.history-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.history-grid.is-30{grid-template-columns:repeat(6,minmax(0,1fr))}
+.history-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;padding:6px 2px;border-radius:11px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);text-align:center;min-width:0}
+.history-cell.is-today{border:2px solid var(--c-primary)}
+.history-cell.is-complete{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
+.history-cell.is-partial{background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-lowest))}
+.history-day-lbl{font:600 10px/14px var(--f);color:var(--c-on-surface-variant);white-space:nowrap}
+.history-cell.is-complete .history-day-lbl{color:var(--c-on-primary-container)}
+.history-date-num{font:700 11px/15px var(--f);direction:ltr}
+.history-dots{display:inline-flex;align-items:center;gap:2px}
+.history-dot{width:5px;height:5px;border-radius:50%;background:var(--c-surface-variant)}
+.history-dot.on{background:var(--c-primary)}
+.history-cell.is-complete .history-dot.on{background:var(--c-on-primary-container)}
+.history-count-lbl{font:600 9.5px/13px var(--f);direction:ltr;color:var(--c-on-surface-subtle)}
+.history-cell.is-complete .history-count-lbl{color:var(--c-on-primary-container)}
+.history-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.history-reset-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline);font:600 11px/17px var(--f)}
+.history-reset-actions{display:flex;align-items:center;gap:6px}
+.tracker-tasbih-head-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tracker-haptic-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border-radius:18px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);font:600 11px/16px var(--f);color:var(--c-on-surface);cursor:pointer}
+.tracker-tasbih-workspace .tasbih-tap-btn{width:200px;height:200px}
+@media (max-width:400px){
+  .tracker-prayer-grid{gap:4px}
+  .tracker-prayer-btn{padding:6px 2px;min-height:60px}
+  .tracker-prayer-name{font-size:10px}
+  .tracker-nawafil-list{grid-template-columns:1fr}
+  .history-grid{gap:3px}
+  .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .history-cell{min-height:54px;padding:4px 1px}
+}
+
 /* Narrow Mobile RTL Clipping Prevention (<=400px) */
 @media (max-width:400px){
   .app-bar{padding:6px 4px;gap:4px}
@@ -435,7 +502,7 @@ input{font:inherit;color:inherit;margin:0}
   .shell-sidebar{position:sticky;top:68px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:2px}
   .shell-sidebar .hero-clock{margin-bottom:0}
   .shell-sidebar .tabs{display:flex;flex-direction:column;gap:4px;margin-bottom:0;border-bottom:0;padding:8px;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-  .shell-sidebar .tab-btn{justify-content:flex-start;min-height:40px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
+  .shell-sidebar .tab-btn{flex-direction:row;justify-content:flex-start;min-height:40px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
   .sidebar-cats{display:flex;flex-direction:column;min-height:180px;flex:1 1 auto;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
   .sidebar-cats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant);flex:none}
   .sidebar-cats-title{font:700 12px/18px var(--f);color:var(--c-primary)}
@@ -548,9 +615,10 @@ input{font:inherit;color:inherit;margin:0}
     <div id="heroClockWrap"></div>
 
     <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
-      <button type="button" class="tab-btn sl active" id="tab-btn-times" data-tab="times" role="tab" aria-selected="true" aria-controls="tab-times" tabindex="0"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg>أوقات</button>
-      <button type="button" class="tab-btn sl" id="tab-btn-calendar" data-tab="calendar" role="tab" aria-selected="false" aria-controls="tab-calendar" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-calendar_month"/><use class="ic-fill" href="#ic-calendar_month-fill"/></svg>تقويم</button>
-      <button type="button" class="tab-btn sl" id="tab-btn-other" data-tab="other" role="tab" aria-selected="false" aria-controls="tab-other" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-menu_book"/><use class="ic-fill" href="#ic-menu_book-fill"/></svg>أعمال أخرى</button>
+      <button type="button" class="tab-btn sl active" id="tab-btn-times" data-tab="times" role="tab" aria-selected="true" aria-controls="tab-times" tabindex="0"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg><span class="tab-label">أوقات</span></button>
+      <button type="button" class="tab-btn sl" id="tab-btn-calendar" data-tab="calendar" role="tab" aria-selected="false" aria-controls="tab-calendar" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-calendar_month"/><use class="ic-fill" href="#ic-calendar_month-fill"/></svg><span class="tab-label">تقويم</span></button>
+      <button type="button" class="tab-btn sl" id="tab-btn-other" data-tab="other" role="tab" aria-selected="false" aria-controls="tab-other" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-menu_book"/><use class="ic-fill" href="#ic-menu_book-fill"/></svg><span class="tab-label">أعمال أخرى</span></button>
+      <button type="button" class="tab-btn sl" id="tab-btn-tracker" data-tab="tracker" role="tab" aria-selected="false" aria-controls="tab-tracker" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-tasbih"/><use class="ic-fill" href="#ic-tasbih"/></svg><span class="tab-label">متابعة وتسبيح</span></button>
     </nav>
 
     <section class="sidebar-cats" id="desktopOtherCats" aria-label="تصنيفات الأعمال الأخرى" hidden>
@@ -632,6 +700,110 @@ input{font:inherit;color:inherit;margin:0}
       <div class="two-col-grid" id="otherGrid"></div>
       <div style="text-align:center;margin-top:12px">
         <button type="button" class="btn outlined sl" id="loadMoreOtherBtn" hidden>عرض المزيد</button>
+      </div>
+    </section>
+
+    <!-- TAB 4: متابعة وتسبيح -->
+    <section id="tab-tracker" role="tabpanel" aria-labelledby="tab-btn-tracker" hidden>
+      <div class="tracker-stack">
+        <!-- Daily Prayer & Nawafil Checklist -->
+        <section class="card tracker-card" id="trackerChecklistCard" aria-label="متابعة الصلوات اليومية">
+          <div class="tracker-card-head">
+            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-task_alt"/></svg>متابعة صلوات اليوم</h2>
+            <span class="tracker-pill" id="trackerTodayObligatoryBadge">0/5 فرائض</span>
+          </div>
+          <div class="tracker-prayer-grid" id="trackerObligatoryGrid" role="group" aria-label="الصلوات الخمس الواجبة"></div>
+          <details class="tracker-nawafil-details" id="trackerNawafilDetails">
+            <summary>
+              <span id="trackerNawafilSummaryLabel">النوافل والأعمال اليومية</span>
+              <svg class="ms s18 nawafil-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+            </summary>
+            <div class="tracker-nawafil-list" id="trackerNawafilList" role="group" aria-label="النوافل والمحطات اليومية"></div>
+          </details>
+        </section>
+
+        <!-- Streak & 7/30-Day History -->
+        <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل الأيام">
+          <div class="tracker-card-head">
+            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>السلسلة وسجل المتابعة</h2>
+            <button type="button" class="btn tonal sl" id="trackerHistoryRangeBtn" style="min-height:36px;padding:0 12px;font-size:11px" aria-expanded="false">عرض ٣٠ يوماً</button>
+          </div>
+          <div class="tracker-stats-row">
+            <div class="tracker-stat">
+              <span class="tracker-stat-val" id="trackerCurrentStreakVal">0</span>
+              <span class="tracker-stat-lbl">السلسلة الحالية</span>
+            </div>
+            <div class="tracker-stat">
+              <span class="tracker-stat-val" id="trackerLongestStreakVal">0</span>
+              <span class="tracker-stat-lbl">أطول سلسلة</span>
+            </div>
+            <div class="tracker-stat">
+              <span class="tracker-stat-val" id="trackerTodayDhikrVal">0</span>
+              <span class="tracker-stat-lbl">أذكار اليوم</span>
+            </div>
+          </div>
+          <div class="history-grid" id="trackerHistoryGrid" aria-label="سجل إتمام الفرائض"></div>
+          <div class="history-footer">
+            <span class="pop-note" id="trackerHistoryHint">السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس.</span>
+            <button type="button" class="btn outlined sl" id="trackerResetAskBtn" style="min-height:36px;padding:0 12px;font-size:11px">تصفير السجل</button>
+          </div>
+          <div class="history-reset-confirm" id="trackerResetConfirmBox" role="region" aria-label="تأكيد تصفير السجل" hidden>
+            <span>هل تريد مسح سجل المتابعة والأذكار المحفوظ محلياً؟</span>
+            <div class="history-reset-actions">
+              <button type="button" class="btn sl" id="trackerResetConfirmBtn" style="min-height:36px;padding:0 12px;font-size:11px">تأكيد المسح</button>
+              <button type="button" class="btn outlined sl" id="trackerResetCancelBtn" style="min-height:36px;padding:0 12px;font-size:11px">إلغاء</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Interactive Distraction-Free Tasbih Workspace -->
+        <section class="card tracker-card tracker-tasbih-workspace" id="trackerTasbihCard" aria-label="مساحة التسبيح والذكر">
+          <div class="tracker-card-head">
+            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-tasbih"/></svg>مسبحة الذكر والتسبيح</h2>
+            <div class="tracker-tasbih-head-tools">
+              <span class="tracker-pill" id="trackerTasbihDailyTotal">تسبيح اليوم: 0</span>
+              <label class="tracker-haptic-chip">
+                <span>اهتزاز</span>
+                <span class="sw"><input type="checkbox" id="trackerTasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
+              </label>
+            </div>
+          </div>
+          <div class="tasbih-presets" id="trackerTasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح في المتابعة"></div>
+          <div class="tasbih-stages" id="trackerTasbihStages" hidden></div>
+          <div class="tasbih-custom-row" id="trackerTasbihCustomRow" hidden>
+            <label for="trackerTasbihCustomTargetInput">الهدف الاختياري:</label>
+            <input type="number" id="trackerTasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر في مساحة التسبيح">
+          </div>
+          <div class="tasbih-complete-banner" id="trackerTasbihCompleteBanner" role="status" aria-live="polite" hidden>
+            <span class="tasbih-complete-text">
+              <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
+              <span id="trackerTasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
+            </span>
+          </div>
+          <div class="tasbih-tap-wrap">
+            <div class="tasbih-dhikr-label" id="trackerTasbihDhikrLabel">الله أكبر</div>
+            <button type="button" class="tasbih-tap-btn sl" id="trackerTasbihTapBtn" aria-label="اضغط للتسبيح">
+              <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
+                <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
+                <circle class="tasbih-ring-fill" id="trackerTasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
+              </svg>
+              <span class="tasbih-count-main" id="trackerTasbihCountMain">0</span>
+              <span class="tasbih-count-sub" id="trackerTasbihCountSub">من 34</span>
+              <span class="tasbih-tap-hint" id="trackerTasbihTapHint">اضغط للتسبيح</span>
+            </button>
+            <div class="tasbih-total-line" id="trackerTasbihTotalLine" hidden></div>
+          </div>
+          <div class="tasbih-actions">
+            <button type="button" class="btn tonal sl" id="trackerTasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
+              <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+              <span>تراجع</span>
+            </button>
+            <button type="button" class="btn outlined sl" id="trackerTasbihResetBtn" aria-label="إعادة تصفير عداد التسبيح">
+              <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
+              <span>تصفير</span>
+            </button>
+          </div>
+        </section>
       </div>
     </section>
   </div>
@@ -767,6 +939,9 @@ const LEGACY_COMPLETIONS_KEY = "mafatih_completions_v1";
 const PROGRESS_MAX_DAYS = 60;
 const DAILY_LOG_KEY = "mafatih_daily_log";
 const DAILY_LOG_MAX_DAYS = 7;
+const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
+const WORSHIP_HISTORY_MAX_DAYS = 90;
+const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 const TASBIH_STATE_KEY = "mafatih_tasbih_state";
 const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
 const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
@@ -834,8 +1009,8 @@ const state = {
   dataLoaded: false,
   dataError: null,
   dataPromise: null,
-  renderedTabs: { times: false, calendar: false, other: false },
-  dirtyTabs: { calendar: true, other: true },
+  renderedTabs: { times: false, calendar: false, other: false, tracker: false },
+  dirtyTabs: { calendar: true, other: true, tracker: true },
   location: {
     lat: INITIAL_LOCATION.lat,
     lng: INITIAL_LOCATION.lng,
@@ -863,7 +1038,9 @@ const state = {
   activeTab: "times",
   progress: {},
   dailyLog: {},
-  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null },
+  worshipHistory: {},
+  historyRangeDays: 7,
+  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true },
   stations: [],
   stationsDayKey: "",
   activeModal: null
@@ -1330,10 +1507,240 @@ function loadDailyLog(now = new Date()) {
 }
 
 function getDailyStationProgress(localDateKey, stationId) {
-  const rec = state.dailyLog[localDateKey]?.[stationId];
+  const rec = state.dailyLog[localDateKey]?.[stationId]
+    || (state.worshipHistory && state.worshipHistory[localDateKey]?.stations?.[stationId]);
   if (!rec) return { done: false, steps: [] };
   if (rec === true) return { done: true, steps: [] };
   return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
+}
+
+function getWorshipHistoryKey() {
+  return typeof WORSHIP_HISTORY_KEY === "string" ? WORSHIP_HISTORY_KEY : "mafatih_worship_history";
+}
+
+function getWorshipHistoryMaxDays() {
+  return typeof WORSHIP_HISTORY_MAX_DAYS === "number" ? WORSHIP_HISTORY_MAX_DAYS : 90;
+}
+
+function getObligatoryPrayerIds() {
+  return typeof OBLIGATORY_PRAYER_IDS !== "undefined" && Array.isArray(OBLIGATORY_PRAYER_IDS)
+    ? OBLIGATORY_PRAYER_IDS
+    : ["subh", "dhuhr", "asr", "maghrib", "isha"];
+}
+
+function parseLocalDateKey(dateKey) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ""));
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function addLocalDateDays(dateOrKey, delta) {
+  const base = typeof dateOrKey === "string" ? parseLocalDateKey(dateOrKey) : dateOrKey;
+  if (!base) return "";
+  return getLocalDateKey(new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta));
+}
+
+function normalizeWorshipDayEntry(rawDay) {
+  if (!rawDay || typeof rawDay !== "object") return null;
+  const stations = {};
+  const srcStations = (rawDay.stations && typeof rawDay.stations === "object") ? rawDay.stations : rawDay;
+  Object.keys(srcStations).forEach(stId => {
+    if (stId === "stations" || stId === "dhikrTotal" || stId === "tasbihSessions" || stId === "prayers") return;
+    const rec = srcStations[stId];
+    if (rec === true) {
+      stations[stId] = { done: true, steps: [] };
+    } else if (rec && typeof rec === "object") {
+      const steps = Array.isArray(rec.steps)
+        ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
+        : [];
+      const done = Boolean(rec.done);
+      if (done || steps.length > 0) {
+        stations[stId] = { done, steps };
+      }
+    }
+  });
+  if (rawDay.prayers && typeof rawDay.prayers === "object") {
+    Object.keys(rawDay.prayers).forEach(pid => {
+      if (rawDay.prayers[pid] && !stations[pid]) {
+        stations[pid] = { done: true, steps: [] };
+      }
+    });
+  }
+  const dhikrTotal = Number.isInteger(rawDay.dhikrTotal) && rawDay.dhikrTotal > 0 ? rawDay.dhikrTotal : 0;
+  const tasbihSessions = Number.isInteger(rawDay.tasbihSessions) && rawDay.tasbihSessions > 0 ? rawDay.tasbihSessions : 0;
+  if (Object.keys(stations).length === 0 && dhikrTotal === 0 && tasbihSessions === 0) return null;
+  return { stations, dhikrTotal, tasbihSessions };
+}
+
+function pruneWorshipHistory(history, now = new Date()) {
+  if (!history || typeof history !== "object") return {};
+  const maxDays = getWorshipHistoryMaxDays();
+  const cutoffDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (maxDays - 1));
+  const cutoffKey = getLocalDateKey(cutoffDate);
+  const cleaned = {};
+  Object.keys(history)
+    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= cutoffKey)
+    .sort()
+    .forEach(dateKey => {
+      const norm = normalizeWorshipDayEntry(history[dateKey]);
+      if (norm) cleaned[dateKey] = norm;
+    });
+  return cleaned;
+}
+
+function saveWorshipHistory(now = new Date()) {
+  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+  state.worshipHistory = pruneWorshipHistory(state.worshipHistory, now);
+  try {
+    localStorage.setItem(getWorshipHistoryKey(), JSON.stringify(state.worshipHistory));
+  } catch {}
+}
+
+function loadWorshipHistory(now = new Date()) {
+  let parsed = {};
+  try {
+    const raw = localStorage.getItem(getWorshipHistoryKey());
+    parsed = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) parsed = {};
+  } catch {
+    parsed = {};
+  }
+  const merged = pruneWorshipHistory(parsed, now);
+  // Merge any existing dailyLog entries so there is zero data drift
+  if (state.dailyLog && typeof state.dailyLog === "object") {
+    Object.keys(state.dailyLog).forEach(dateKey => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+      const dayLog = state.dailyLog[dateKey];
+      if (!dayLog || typeof dayLog !== "object") return;
+      if (!merged[dateKey]) merged[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+      Object.keys(dayLog).forEach(stId => {
+        if (!merged[dateKey].stations[stId]) {
+          const rec = dayLog[stId];
+          if (rec === true) merged[dateKey].stations[stId] = { done: true, steps: [] };
+          else if (rec && typeof rec === "object" && (rec.done || (Array.isArray(rec.steps) && rec.steps.length))) {
+            merged[dateKey].stations[stId] = { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
+          }
+        }
+      });
+    });
+  }
+  state.worshipHistory = pruneWorshipHistory(merged, now);
+  // Also hydrate today's dailyLog from worshipHistory if missing
+  const todayKey = getLocalDateKey(now);
+  if (state.worshipHistory[todayKey]?.stations && state.dailyLog) {
+    if (!state.dailyLog[todayKey]) state.dailyLog[todayKey] = {};
+    Object.keys(state.worshipHistory[todayKey].stations).forEach(stId => {
+      if (!state.dailyLog[todayKey][stId]) {
+        const rec = state.worshipHistory[todayKey].stations[stId];
+        state.dailyLog[todayKey][stId] = { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
+      }
+    });
+  }
+  saveWorshipHistory(now);
+}
+
+function syncStationToWorshipHistory(localDateKey, stationId, recordOrNull, now = new Date()) {
+  if (!localDateKey || !stationId) return;
+  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+  if (!recordOrNull) {
+    if (state.worshipHistory[localDateKey]?.stations) {
+      delete state.worshipHistory[localDateKey].stations[stationId];
+      const day = state.worshipHistory[localDateKey];
+      if (Object.keys(day.stations).length === 0 && !day.dhikrTotal && !day.tasbihSessions) {
+        delete state.worshipHistory[localDateKey];
+      }
+    }
+  } else {
+    if (!state.worshipHistory[localDateKey]) {
+      state.worshipHistory[localDateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+    }
+    state.worshipHistory[localDateKey].stations[stationId] = {
+      done: Boolean(recordOrNull.done),
+      steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
+    };
+  }
+  saveWorshipHistory(now);
+}
+
+function recordWorshipDhikr(delta = 1, completedSession = false, now = new Date()) {
+  const localDateKey = getLocalDateKey(now);
+  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+  if (!state.worshipHistory[localDateKey]) {
+    state.worshipHistory[localDateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+  }
+  const day = state.worshipHistory[localDateKey];
+  day.dhikrTotal = Math.max(0, (Number(day.dhikrTotal) || 0) + delta);
+  if (completedSession) {
+    day.tasbihSessions = (Number(day.tasbihSessions) || 0) + 1;
+  }
+  if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0) {
+    delete state.worshipHistory[localDateKey];
+  }
+  saveWorshipHistory(now);
+  return day;
+}
+
+function getWorshipDayObligatoryCount(history, dateKey) {
+  const day = history && history[dateKey];
+  if (!day || !day.stations) return 0;
+  return getObligatoryPrayerIds().reduce((acc, pid) => acc + (day.stations[pid]?.done ? 1 : 0), 0);
+}
+
+function computeWorshipStreaks(history = state.worshipHistory, now = new Date()) {
+  const safeHist = history && typeof history === "object" ? history : {};
+  const todayKey = getLocalDateKey(now);
+  const reqCount = getObligatoryPrayerIds().length;
+  const todayCompletedPrayers = getWorshipDayObligatoryCount(safeHist, todayKey);
+  const todayAllObligatory = todayCompletedPrayers >= reqCount;
+
+  // Current streak: if today is complete, count back from today; otherwise count back from yesterday
+  let currentStreak = 0;
+  let offset = todayAllObligatory ? 0 : 1;
+  while (offset <= getWorshipHistoryMaxDays()) {
+    const key = addLocalDateDays(now, -offset);
+    if (getWorshipDayObligatoryCount(safeHist, key) >= reqCount) {
+      currentStreak++;
+      offset++;
+    } else {
+      break;
+    }
+  }
+
+  // Longest streak across all stored history
+  const completeKeys = Object.keys(safeHist)
+    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && getWorshipDayObligatoryCount(safeHist, k) >= reqCount)
+    .sort();
+  let longestStreak = currentStreak;
+  let run = 0;
+  let prevKey = "";
+  for (const key of completeKeys) {
+    if (prevKey && addLocalDateDays(prevKey, 1) === key) {
+      run++;
+    } else {
+      run = 1;
+    }
+    if (run > longestStreak) longestStreak = run;
+    prevKey = key;
+  }
+
+  const todayEntry = safeHist[todayKey] || { dhikrTotal: 0, tasbihSessions: 0 };
+  return {
+    currentStreak,
+    longestStreak,
+    todayCompletedPrayers,
+    todayAllObligatory,
+    todayDhikrTotal: Number(todayEntry.dhikrTotal) || 0,
+    todayTasbihSessions: Number(todayEntry.tasbihSessions) || 0
+  };
+}
+
+function resetWorshipHistory() {
+  state.worshipHistory = {};
+  state.dailyLog = {};
+  try {
+    localStorage.removeItem(getWorshipHistoryKey());
+    localStorage.removeItem(DAILY_LOG_KEY);
+  } catch {}
 }
 
 function setDailyStationStepChecked(localDateKey, stationId, stepIndex, checked, totalSteps) {
@@ -1354,9 +1761,11 @@ function setDailyStationStepChecked(localDateKey, stationId, stepIndex, checked,
       delete state.dailyLog[localDateKey][stationId];
       if (Object.keys(state.dailyLog[localDateKey]).length === 0) delete state.dailyLog[localDateKey];
     }
+    syncStationToWorshipHistory(localDateKey, stationId, null);
   } else {
     if (!state.dailyLog[localDateKey]) state.dailyLog[localDateKey] = {};
     state.dailyLog[localDateKey][stationId] = { done, steps };
+    syncStationToWorshipHistory(localDateKey, stationId, { done, steps });
   }
   saveDailyLog();
   const hijriKey = getHijriDateKey(state.hijri);
@@ -1375,6 +1784,7 @@ function toggleDailyStationCompleteAll(localDateKey, stationId, totalSteps) {
       delete state.dailyLog[localDateKey][stationId];
       if (Object.keys(state.dailyLog[localDateKey]).length === 0) delete state.dailyLog[localDateKey];
     }
+    syncStationToWorshipHistory(localDateKey, stationId, null);
     saveDailyLog();
     if (hijriKey && getItemProgress(hijriKey, stationId).done) {
       toggleItemCompleteAll(hijriKey, stationId, totalSteps);
@@ -1384,6 +1794,7 @@ function toggleDailyStationCompleteAll(localDateKey, stationId, totalSteps) {
   const steps = Array.from({ length: totalSteps }, (_, i) => i);
   if (!state.dailyLog[localDateKey]) state.dailyLog[localDateKey] = {};
   state.dailyLog[localDateKey][stationId] = { done: true, steps };
+  syncStationToWorshipHistory(localDateKey, stationId, { done: true, steps });
   saveDailyLog();
   if (hijriKey && !getItemProgress(hijriKey, stationId).done) {
     toggleItemCompleteAll(hijriKey, stationId, totalSteps);
@@ -3350,6 +3761,11 @@ function renderWorshipTimes() {
   updateHeroClock(now, state.stations);
   renderWorshipSections(now, state.stations);
   checkStationNotifications(now, state.stations);
+  if (state.renderedTabs.tracker) {
+    renderTrackerChecklist(now);
+  } else {
+    state.dirtyTabs.tracker = true;
+  }
 }
 
 function tickWorshipClock() {
@@ -4198,7 +4614,7 @@ function getTasbihStageInfo(tasbih = state.tasbih) {
 }
 
 function normalizeTasbihState(raw) {
-  const fallback = { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null };
+  const fallback = { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true };
   if (!raw || typeof raw !== "object") return fallback;
   const presetId = TASBIH_PRESETS[raw.presetId] ? raw.presetId : "zahra";
   const preset = TASBIH_PRESETS[presetId];
@@ -4210,7 +4626,8 @@ function normalizeTasbihState(raw) {
   let count = Number.isInteger(raw.count) && raw.count >= 0 ? raw.count : 0;
   if (maxStageTarget && count > maxStageTarget) count = maxStageTarget;
   const completed = Boolean(raw.completed && maxStageTarget && stage === preset.stages.length - 1 && count >= maxStageTarget);
-  return { presetId, stage, count, completed, customTarget };
+  const haptic = raw.haptic !== false;
+  return { presetId, stage, count, completed, customTarget, haptic };
 }
 
 function saveTasbihState() {
@@ -4231,11 +4648,18 @@ function loadTasbihState() {
 
 function vibrateTasbih(kind) {
   try {
+    if (state.tasbih && state.tasbih.haptic === false) return;
     if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
     if (kind === "complete") navigator.vibrate([40, 60, 40, 60, 80]);
     else if (kind === "stage") navigator.vibrate([25, 40, 25]);
     else navigator.vibrate(15);
   } catch {}
+}
+
+function setTasbihHaptic(enabled) {
+  state.tasbih.haptic = Boolean(enabled);
+  saveTasbihState();
+  renderTasbihUI();
 }
 
 function syncTasbihFabBadge() {
@@ -4260,7 +4684,8 @@ function selectTasbihPreset(presetId, { forceReset = true } = {}) {
       stage: 0,
       count: 0,
       completed: false,
-      customTarget: state.tasbih.customTarget
+      customTarget: state.tasbih.customTarget,
+      haptic: state.tasbih.haptic !== false
     };
     saveTasbihState();
   }
@@ -4312,9 +4737,15 @@ function tapTasbih() {
     vibrateTasbih("tap");
   }
 
+  if (typeof recordWorshipDhikr === "function") {
+    recordWorshipDhikr(1, event === "complete");
+  }
   saveTasbihState();
   syncTasbihFabBadge();
   renderTasbihUI();
+  if (typeof renderTrackerHistory === "function" && state.renderedTabs && state.renderedTabs.tracker) {
+    renderTrackerHistory();
+  }
   return { event, ...getTasbihStageInfo(state.tasbih) };
 }
 
@@ -4332,9 +4763,15 @@ function undoTasbih() {
   } else {
     return;
   }
+  if (typeof recordWorshipDhikr === "function") {
+    recordWorshipDhikr(-1, false);
+  }
   saveTasbihState();
   syncTasbihFabBadge();
   renderTasbihUI();
+  if (typeof renderTrackerHistory === "function" && state.renderedTabs && state.renderedTabs.tracker) {
+    renderTrackerHistory();
+  }
 }
 
 function resetTasbih() {
@@ -4347,28 +4784,31 @@ function resetTasbih() {
   announceStatus("تم تصفير عداد التسبيح");
 }
 
-function renderTasbihUI() {
-  const presetList = $("#tasbihPresetList");
-  const stagesEl = $("#tasbihStages");
-  const customRow = $("#tasbihCustomRow");
-  const customInput = $("#tasbihCustomTargetInput");
-  const completeBanner = $("#tasbihCompleteBanner");
-  const completeMsg = $("#tasbihCompleteMsg");
-  const dhikrLabel = $("#tasbihDhikrLabel");
-  const tapBtn = $("#tasbihTapBtn");
-  const countMain = $("#tasbihCountMain");
-  const countSub = $("#tasbihCountSub");
-  const tapHint = $("#tasbihTapHint");
-  const totalLine = $("#tasbihTotalLine");
-  const ringFill = $("#tasbihRingFill");
-  const undoBtn = $("#tasbihUndoBtn");
+function renderTasbihSurface(prefix) {
+  const id = name => $(`#${prefix}${name}`);
+  const presetList = id("PresetList");
+  const stagesEl = id("Stages");
+  const customRow = id("CustomRow");
+  const customInput = id("CustomTargetInput");
+  const completeBanner = id("CompleteBanner");
+  const completeMsg = id("CompleteMsg");
+  const dhikrLabel = id("DhikrLabel");
+  const tapBtn = id("TapBtn");
+  const countMain = id("CountMain");
+  const countSub = id("CountSub");
+  const tapHint = id("TapHint");
+  const totalLine = id("TotalLine");
+  const ringFill = id("RingFill");
+  const undoBtn = id("UndoBtn");
+  const hapticToggle = id("HapticToggle");
+  const dailyTotalPill = id("DailyTotal");
   if (!presetList || !tapBtn) return;
 
   const info = getTasbihStageInfo(state.tasbih);
   const { preset, stageIndex, stage, target, totalTarget, totalCount } = info;
 
-  presetList.innerHTML = TASBIH_PRESET_ORDER.map(id => {
-    const p = TASBIH_PRESETS[id];
+  presetList.innerHTML = TASBIH_PRESET_ORDER.map(pid => {
+    const p = TASBIH_PRESETS[pid];
     const active = p.id === preset.id;
     return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}" aria-label="اختيار ${p.name}"><span>${p.name}</span><span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
   }).join("");
@@ -4423,6 +4863,22 @@ function renderTasbihUI() {
   if (undoBtn) {
     undoBtn.disabled = totalCount === 0 && !state.tasbih.completed;
   }
+
+  if (hapticToggle) {
+    hapticToggle.checked = state.tasbih.haptic !== false;
+  }
+
+  if (dailyTotalPill && typeof computeWorshipStreaks === "function") {
+    const stats = computeWorshipStreaks(state.worshipHistory);
+    dailyTotalPill.textContent = stats.todayTasbihSessions > 0
+      ? `تسبيح اليوم: ${stats.todayDhikrTotal} (${stats.todayTasbihSessions} مكتمل)`
+      : `تسبيح اليوم: ${stats.todayDhikrTotal}`;
+  }
+}
+
+function renderTasbihUI() {
+  renderTasbihSurface("tasbih");
+  renderTasbihSurface("trackerTasbih");
 }
 
 function buildTasbihLaunchButtonsHtml(stationId) {
@@ -4508,6 +4964,8 @@ function syncProgressViews(dateKey) {
   const todayKey = getHijriDateKey(state.hijri);
   if (dateKey === todayKey) {
     refreshWorshipProgressUI();
+    if (state.renderedTabs.tracker) renderTrackerTab();
+    else state.dirtyTabs.tracker = true;
     if (state.renderedTabs.other) renderOtherDeeds();
     else state.dirtyTabs.other = true;
   }
@@ -4562,7 +5020,7 @@ function bindModalChecklistHandlers() {
 
   $$("#dlgBody .tasbih-launch-btn").forEach(btn => {
     btn.onclick = () => {
-      openTasbihModal({ presetId: btn.dataset.tasbihPreset, triggerEl: btn });
+      openTasbihInTracker(btn.dataset.tasbihPreset);
     };
   });
 }
@@ -4624,6 +5082,31 @@ if ($("#tasbihUndoBtn")) $("#tasbihUndoBtn").onclick = () => undoTasbih();
 if ($("#tasbihResetBtn")) $("#tasbihResetBtn").onclick = () => resetTasbih();
 if ($("#tasbihCustomTargetInput")) {
   $("#tasbihCustomTargetInput").oninput = e => setTasbihCustomTarget(e.target.value);
+}
+if ($("#trackerTasbihTapBtn")) $("#trackerTasbihTapBtn").onclick = () => tapTasbih();
+if ($("#trackerTasbihUndoBtn")) $("#trackerTasbihUndoBtn").onclick = () => undoTasbih();
+if ($("#trackerTasbihResetBtn")) $("#trackerTasbihResetBtn").onclick = () => resetTasbih();
+if ($("#trackerTasbihCustomTargetInput")) {
+  $("#trackerTasbihCustomTargetInput").oninput = e => setTasbihCustomTarget(e.target.value);
+}
+if ($("#trackerTasbihHapticToggle")) {
+  $("#trackerTasbihHapticToggle").onchange = e => setTasbihHaptic(e.target.checked);
+}
+
+function openTasbihInTracker(presetId) {
+  closeModal();
+  if (presetId && TASBIH_PRESETS[presetId]) {
+    const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
+    selectTasbihPreset(presetId, { forceReset: shouldReset });
+  }
+  switchTab("tracker");
+  renderTasbihUI();
+  const card = $("#trackerTasbihCard");
+  if (card && typeof card.scrollIntoView === "function") {
+    card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  const tapBtn = $("#trackerTasbihTapBtn");
+  if (tapBtn) tapBtn.focus();
 }
 
 function getDialogFocusables(dlg) {
@@ -5104,6 +5587,180 @@ document.addEventListener("keydown", e => {
   }
 });
 
+/* Worship Tracker & Streak History Tab (#tab-tracker) */
+const OBLIGATORY_SHORT_LABELS = {
+  subh: "الصبح",
+  dhuhr: "الظهر",
+  asr: "العصر",
+  maghrib: "المغرب",
+  isha: "العشاء"
+};
+const ARABIC_SHORT_DOW = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
+
+function renderTrackerChecklist(now = new Date()) {
+  const obGrid = $("#trackerObligatoryGrid");
+  const nafList = $("#trackerNawafilList");
+  const obBadge = $("#trackerTodayObligatoryBadge");
+  const nafSummary = $("#trackerNawafilSummaryLabel");
+  if (!obGrid) return;
+
+  const localDateKey = getLocalDateKey(now);
+  const hijriKey = getHijriDateKey(state.hijri);
+  const stations = state.stations.length ? state.stations : buildWorshipStations(now);
+  const stationMap = new Map(stations.map(s => [s.id, s]));
+
+  let obDone = 0;
+  obGrid.innerHTML = "";
+  OBLIGATORY_PRAYER_IDS.forEach(pid => {
+    const st = stationMap.get(pid);
+    const totalSteps = st ? getStationTotalSteps(st) : 0;
+    const prog = getDailyStationProgress(localDateKey, pid);
+    if (prog.done) obDone++;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tracker-prayer-btn sl";
+    btn.dataset.stationId = pid;
+    btn.setAttribute("aria-pressed", String(prog.done));
+    btn.setAttribute("aria-label", getCompletionAriaLabel(st ? st.name : OBLIGATORY_SHORT_LABELS[pid], prog.done));
+    btn.innerHTML = `
+      <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
+      <span class="tracker-prayer-name">${OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid)}</span>
+      <span class="tracker-prayer-time">${st ? fmtTime(st.time) : ""}</span>
+    `;
+    btn.onclick = () => {
+      const res = toggleDailyStationCompleteAll(localDateKey, pid, totalSteps);
+      syncProgressViews(hijriKey);
+      const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
+      const msg = res.done ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`;
+      toast(msg);
+      announceStatus(msg);
+    };
+    obGrid.appendChild(btn);
+  });
+
+  if (obBadge) {
+    obBadge.textContent = `${obDone}/5 فرائض`;
+    obBadge.classList.toggle("complete", obDone >= 5);
+  }
+
+  if (nafList) {
+    const obligatorySet = new Set(OBLIGATORY_PRAYER_IDS);
+    const nawafil = stations.filter(st => !obligatorySet.has(st.id));
+    let nafDone = 0;
+    nafList.innerHTML = "";
+    nawafil.forEach(st => {
+      const totalSteps = getStationTotalSteps(st);
+      const prog = getDailyStationProgress(localDateKey, st.id);
+      if (prog.done) nafDone++;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tracker-nafila-btn sl";
+      btn.dataset.stationId = st.id;
+      btn.setAttribute("aria-pressed", String(prog.done));
+      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
+      btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
+      btn.onclick = () => {
+        const res = toggleDailyStationCompleteAll(localDateKey, st.id, totalSteps);
+        syncProgressViews(hijriKey);
+        const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
+        toast(msg);
+        announceStatus(msg);
+      };
+      nafList.appendChild(btn);
+    });
+    if (nafSummary) {
+      nafSummary.textContent = `النوافل والأعمال اليومية (${nafDone}/${nawafil.length})`;
+    }
+  }
+}
+
+function renderTrackerHistory(now = new Date()) {
+  const grid = $("#trackerHistoryGrid");
+  const curVal = $("#trackerCurrentStreakVal");
+  const longVal = $("#trackerLongestStreakVal");
+  const dhikrVal = $("#trackerTodayDhikrVal");
+  const rangeBtn = $("#trackerHistoryRangeBtn");
+  if (!grid) return;
+
+  const stats = computeWorshipStreaks(state.worshipHistory, now);
+  if (curVal) curVal.textContent = String(stats.currentStreak);
+  if (longVal) longVal.textContent = String(stats.longestStreak);
+  if (dhikrVal) dhikrVal.textContent = String(stats.todayDhikrTotal);
+
+  const days = state.historyRangeDays === 30 ? 30 : 7;
+  grid.classList.toggle("is-30", days === 30);
+  if (rangeBtn) {
+    rangeBtn.textContent = days === 30 ? "عرض ٧ أيام" : "عرض ٣٠ يوماً";
+    rangeBtn.setAttribute("aria-expanded", String(days === 30));
+  }
+
+  const todayKey = getLocalDateKey(now);
+  const cells = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const key = getLocalDateKey(d);
+    const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
+    const isComplete = count >= 5;
+    const isPartial = count > 0 && count < 5;
+    const isToday = key === todayKey;
+    const dowLabel = isToday ? "اليوم" : ARABIC_SHORT_DOW[d.getDay()];
+    const dayNum = `${d.getDate()}/${d.getMonth() + 1}`;
+    const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
+      const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
+      return `<span class="history-dot${on ? " on" : ""}"></span>`;
+    }).join("");
+    cells.push(`
+      <div class="history-cell${isToday ? " is-today" : ""}${isComplete ? " is-complete" : (isPartial ? " is-partial" : "")}" data-date-key="${key}" aria-label="${key}: ${count} من 5 فرائض">
+        <span class="history-day-lbl">${dowLabel}</span>
+        <span class="history-date-num">${dayNum}</span>
+        <span class="history-dots" aria-hidden="true">${dotsHtml}</span>
+        <span class="history-count-lbl">${count}/5</span>
+      </div>
+    `);
+  }
+  grid.innerHTML = cells.join("");
+}
+
+function renderTrackerTab() {
+  const now = new Date();
+  renderTrackerChecklist(now);
+  renderTrackerHistory(now);
+  renderTasbihUI();
+}
+
+if ($("#trackerHistoryRangeBtn")) {
+  $("#trackerHistoryRangeBtn").onclick = () => {
+    state.historyRangeDays = state.historyRangeDays === 30 ? 7 : 30;
+    renderTrackerHistory();
+    announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى ٣٠ يوماً" : "تم تقليص السجل إلى ٧ أيام");
+  };
+}
+if ($("#trackerResetAskBtn")) {
+  $("#trackerResetAskBtn").onclick = () => {
+    const box = $("#trackerResetConfirmBox");
+    if (box) {
+      box.hidden = false;
+      const cancelBtn = $("#trackerResetCancelBtn");
+      if (cancelBtn) cancelBtn.focus();
+    }
+  };
+}
+if ($("#trackerResetCancelBtn")) {
+  $("#trackerResetCancelBtn").onclick = () => {
+    hideAndMoveFocus($("#trackerResetConfirmBox"), $("#trackerResetAskBtn"));
+  };
+}
+if ($("#trackerResetConfirmBtn")) {
+  $("#trackerResetConfirmBtn").onclick = () => {
+    resetWorshipHistory();
+    hideAndMoveFocus($("#trackerResetConfirmBox"), $("#trackerResetAskBtn"));
+    syncProgressViews(getHijriDateKey(state.hijri));
+    renderTrackerTab();
+    toast("تم تصفير سجل المتابعة");
+    announceStatus("تم تصفير سجل المتابعة والأذكار");
+  };
+}
+
 /* Tabs & Lazy Rendering */
 function ensureTabRendered(name) {
   if (name === "calendar") {
@@ -5119,6 +5776,12 @@ function ensureTabRendered(name) {
       renderOtherDeeds();
       state.renderedTabs.other = true;
       state.dirtyTabs.other = false;
+    }
+  } else if (name === "tracker") {
+    if (!state.renderedTabs.tracker || state.dirtyTabs.tracker) {
+      renderTrackerTab();
+      state.renderedTabs.tracker = true;
+      state.dirtyTabs.tracker = false;
     }
   }
 }
@@ -5137,7 +5800,10 @@ function switchTab(name, opts = {}) {
   $("#tab-times").hidden = name !== "times";
   $("#tab-calendar").hidden = name !== "calendar";
   $("#tab-other").hidden = name !== "other";
+  $("#tab-tracker").hidden = name !== "tracker";
   $("#desktopOtherCats").hidden = name !== "other";
+  const fab = $("#tasbihFab");
+  if (fab) fab.hidden = name === "tracker";
   ensureTabRendered(name);
   if (opts.focus && activeBtn) activeBtn.focus();
   if (activeBtn) announceStatus(`تم الانتقال إلى قسم ${activeBtn.textContent.trim()}`);
@@ -5328,6 +5994,7 @@ function init() {
   loadHijriDate();
   loadProgressStore();
   loadDailyLog();
+  loadWorshipHistory();
   loadTasbihState();
   renderWorshipTimes();
   syncLocationUI();
