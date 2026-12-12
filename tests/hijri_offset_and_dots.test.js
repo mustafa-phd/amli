@@ -70,7 +70,7 @@ function loadHijriHelpersFromIndexHtml() {
     html.slice(configStart, configEnd),
     html.slice(utilStart, utilEnd),
     html.slice(offsetStart, offsetEnd),
-    "moduleExports = { HIJRI_CONFIG, isHijriLeapYear, monthLen, compareHijriDates, diffHijriDays, addHijriDays, normalizeHijriOffset, readHijriOffset, computeAutoHijriDate, loadHijriDate, syncHijriDisplay };",
+    "moduleExports = { HIJRI_CONFIG, isHijriLeapYear, monthLen, compareHijriDates, diffHijriDays, addHijriDays, getMaghribRollover, hijriToGregorian, normalizeHijriOffset, readHijriOffset, computeAutoHijriDate, loadHijriDate, syncHijriDisplay };",
   ].join("\n");
 
   const sandbox = { localStorage, state, elements, moduleExports: null };
@@ -352,6 +352,60 @@ test("syncHijriRollover advances Hijri date, header, calendar, and occasions aut
   localStorage.setItem("mafatih_hijri_offset", "0");
   loadHijriDate(new Date(2026, 11, 11, 17, 15, 0));
   assert.equal(elements["#hijriBarResetBtn"].hidden, true);
+});
+
+test("getMaghribRollover and hijriToGregorian share rollover and Gregorian offset logic across Maghrib, offsets, and multi-year spans", () => {
+  const { getMaghribRollover, hijriToGregorian, loadHijriDate, addHijriDays, localStorage, state } = loadHijriHelpersFromIndexHtml();
+
+  // Before, at, and after Maghrib (17:15:00 in test preamble)
+  const beforeMaghrib = new Date(2026, 11, 11, 17, 14, 59);
+  const atMaghrib = new Date(2026, 11, 11, 17, 15, 0);
+  const afterMaghrib = new Date(2026, 11, 11, 20, 0, 0);
+  assert.equal(getMaghribRollover(beforeMaghrib), 0);
+  assert.equal(getMaghribRollover(atMaghrib), 1);
+  assert.equal(getMaghribRollover(afterMaghrib), 1);
+
+  // Automatic date on anchor day (2026-12-11 before Maghrib => 1 Rajab 1448)
+  localStorage.setItem("mafatih_hijri_offset", "0");
+  loadHijriDate(beforeMaghrib);
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 1 });
+  const sameDayBefore = hijriToGregorian(1448, 7, 1, beforeMaghrib);
+  assert.equal(sameDayBefore.getFullYear(), 2026);
+  assert.equal(sameDayBefore.getMonth(), 11);
+  assert.equal(sameDayBefore.getDate(), 11);
+  assert.equal(sameDayBefore.getDay(), new Date(2026, 11, 11).getDay());
+
+  // After Maghrib on 2026-12-11 => 2 Rajab 1448 maps to 2026-12-12
+  loadHijriDate(afterMaghrib);
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
+  const sameDayAfter = hijriToGregorian(1448, 7, 2, afterMaghrib);
+  assert.equal(sameDayAfter.getFullYear(), 2026);
+  assert.equal(sameDayAfter.getMonth(), 11);
+  assert.equal(sameDayAfter.getDate(), 12);
+  assert.equal(sameDayAfter.getDay(), new Date(2026, 11, 12).getDay());
+
+  // With non-zero mafatih_hijri_offset (+1) before Maghrib => 2 Rajab 1448 maps to 2026-12-11
+  localStorage.setItem("mafatih_hijri_offset", "1");
+  loadHijriDate(beforeMaghrib);
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
+  const shiftedToday = hijriToGregorian(1448, 7, 2, beforeMaghrib);
+  assert.equal(shiftedToday.getFullYear(), 2026);
+  assert.equal(shiftedToday.getMonth(), 11);
+  assert.equal(shiftedToday.getDate(), 11);
+
+  // Negative and large multi-year offsets normalize cleanly in local time (00:00:00)
+  for (const delta of [-730, -355, -30, -1, 0, 1, 30, 355, 730]) {
+    const targetHijri = addHijriDays(state.hijri, delta);
+    const actual = hijriToGregorian(targetHijri.year, targetHijri.month, targetHijri.day, beforeMaghrib);
+    const expected = new Date(2026, 11, 11 + delta);
+    assert.equal(actual.getTime(), expected.getTime(), `Mismatch for delta=${delta}`);
+    assert.equal(actual.getHours(), 0, `Expected local midnight for delta=${delta}`);
+  }
+
+  // Ensure rollover check is centralized in getMaghribRollover (single occurrence of now >= pt.maghrib)
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const rolloverMatches = html.match(/now\s*>=\s*pt\.maghrib/g) || [];
+  assert.equal(rolloverMatches.length, 1, "Expected only getMaghribRollover to compare now >= pt.maghrib");
 });
 
 test("sw.js bumps CACHE_NAME to mafatih-m3-v29 or newer", () => {
