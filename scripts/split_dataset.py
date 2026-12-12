@@ -23,6 +23,7 @@ INDEX_FIELDS = (
     "main",
     "when_tag",
     "about",
+    "calendar_rules",
 )
 DETAIL_FIELDS = (
     "arabic_text",

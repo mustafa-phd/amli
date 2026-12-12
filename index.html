@@ -1906,13 +1906,6 @@ function titleMatchRank(titleNorm, tokens) {
   return 0;
 }
 
-const HIJRI_MONTHS_NORM = HIJRI_MONTHS.map(normAr);
-const DOW_NAMES_NORM = DOW_NAMES.map(normAr);
-const DAY_WORDS = [
-  "", "الاول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
-  "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر", "التاسع عشر", "العشرون",
-  "الحادي والعشرين", "الثاني والعشرين", "الثالث والعشرين", "الرابع والعشرين", "الخامس والعشرين", "السادس والعشرين", "السابع والعشرين", "الثامن والعشرين", "التاسع والعشرين", "الثلاثون"
-];
 const CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ", { day: "numeric", month: "short" });
 const dayMatchCache = new Map();
 
@@ -1935,10 +1928,6 @@ function debounce(fn, ms) {
 function precomputeSearchFields(items) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    it._tt = normAr(it.title);
-    it._mainNorm = normAr(it.main);
-    it._tm = normAr(it.title + " " + (it.main || ""));
-    it._t = normAr(it.title + " " + (it.main || "") + " " + (it.subtemporal || ""));
     it._sTitle = normArSearch(it.title);
     it._sCal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""}`);
     it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${it.when_tag || ""}`);
@@ -1968,6 +1957,55 @@ function renderDataPending(box) {
   box.appendChild(wrap);
 }
 
+function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
+  switch (rule.type) {
+    case "hijri_date":
+      if (m !== rule.month) return false;
+      if (Array.isArray(rule.days)) return rule.days.includes(d);
+      if (typeof rule.start_day === "number" && typeof rule.end_day === "number") {
+        return d >= rule.start_day && d <= rule.end_day;
+      }
+      return false;
+    case "hijri_month":
+      return m === rule.month;
+    case "hijri_last_day":
+      return m === rule.month && d === mLen;
+    case "hijri_monthly":
+      if (Array.isArray(rule.days) && rule.days.includes(d)) return true;
+      if (rule.last_day === true && d === mLen) return true;
+      return false;
+    case "weekday":
+      return Array.isArray(rule.days_of_week) && rule.days_of_week.includes(dow);
+    case "hijri_month_weekday":
+      if (m !== rule.month || dow !== rule.day_of_week) return false;
+      if (rule.occurrence != null) {
+        return Math.floor((d - 1) / 7) + 1 === rule.occurrence;
+      }
+      return true;
+    case "solar_date":
+      if (gMonth !== rule.month) return false;
+      return rule.day == null || gDay === rule.day;
+    default:
+      return false;
+  }
+}
+
+function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay) {
+  const out = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const rules = it.calendar_rules;
+    if (!Array.isArray(rules) || rules.length === 0) continue;
+    for (let j = 0; j < rules.length; j++) {
+      if (matchesCalendarRule(rules[j], m, d, mLen, dow, gMonth, gDay)) {
+        out.push(it);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 function getDayMatches(y, m, d) {
   const curDayOfYear = (yy, mm, dd) => yy * 354 + (mm - 1) * 29.5 + dd;
   const approxOffset = Math.round(curDayOfYear(y, m, d) - curDayOfYear(state.hijri.year, state.hijri.month, state.hijri.day));
@@ -1976,56 +2014,16 @@ function getDayMatches(y, m, d) {
   const afterMaghrib = now >= pt.maghrib ? 1 : 0;
   const baseGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
   const targetGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + approxOffset);
-  const dowName = DOW_NAMES_NORM[targetGreg.getDay()];
+  const dow = targetGreg.getDay();
+  const gMonth = targetGreg.getMonth() + 1;
+  const gDay = targetGreg.getDate();
+  const mLen = monthLen(y, m);
 
-  const cacheKey = `${y}-${m}-${d}-${dowName}`;
+  const cacheKey = `${y}-${m}-${d}-${mLen}-${dow}-${gMonth}-${gDay}`;
   const cached = dayMatchCache.get(cacheKey);
   if (cached) return cached;
 
-  const mNorm = HIJRI_MONTHS_NORM[m - 1];
-  const dWord = DAY_WORDS[d] || "";
-  const dWordAlt = dWord.replace(/ين$/, "ون");
-
-  const items = state.data.filter(it => {
-    const tt = it._tt;
-    const tm = it._tm;
-    const t = it._t;
-
-    if (it.temporal === "سنوي / أشهر محددة" || it.temporal === "شهري (كل شهر)") {
-      if (d === 1 && it.temporal === "شهري (كل شهر)") return true;
-      if (t.includes(mNorm) || (m === 7 && t.includes("رجبيه"))) {
-        if (tt.includes("المشتركه") || tt.includes("كل يوم") || tt.includes("ايام شهر " + mNorm) || tt.includes("في ايام " + mNorm) || tt.includes("تمام " + mNorm) || tt === "زياره رجبيه" || tt.includes("لكل خير")) return true;
-        if (d === 1 && (tt.includes("الاول") || tt.includes("اول ") || tt.includes("غره"))) return true;
-        if (d >= 13 && d <= 15 && t.includes("البيض")) return true;
-        if (d === 10 && m === 1 && t.includes("عاشوراء")) return true;
-        if (d === 20 && m === 2 && t.includes("الاربعين")) return true;
-        if (d === 27 && m === 7 && t.includes("المبعث")) return true;
-        if (d === 15 && (t.includes("النصف") || t.includes("الخامس عشر"))) return true;
-        if ((d === 19 || d === 21 || d === 23) && m === 9 && t.includes("القدر")) return true;
-        if (d === 23 && m === 9 && (tt.includes("سوره عنكبوت") || tt.includes("سوره روم") || tt.includes("سوره دخان"))) return true;
-        if (m === 9 && (tt.includes("ليالي شهر رمضان") || tt.includes("اسحار شهر رمضان"))) return true;
-        if (d === 1 && m === 10 && t.includes("الفطر")) return true;
-        if (d === 25 && m === 11 && t.includes("دحو الارض")) return true;
-        if (d === 9 && m === 12 && t.includes("عرفه")) return true;
-        if (d === 10 && m === 12 && t.includes("الاضحي")) return true;
-        if (d <= 10 && m === 12 && t.includes("العشر الاوائل")) return true;
-        if (d === 18 && m === 12 && t.includes("الغدير")) return true;
-        if (d === 24 && m === 12 && t.includes("مباهله")) return true;
-        if (dWord && (
-          tt.includes("يوم " + dWord) || tt.includes("ليله " + dWord) ||
-          tt.includes("اليوم " + dWord) || tt.includes("الليله " + dWord) ||
-          (dWordAlt && (tt.includes("يوم " + dWordAlt) || tt.includes("ليله " + dWordAlt) || tt.includes("اليوم " + dWordAlt)))
-        )) return true;
-      }
-    }
-
-    if (it.temporal === "أسبوعي / أيام الأسبوع") {
-      if (tm.includes("ليله " + dowName) || tm.includes("يوم " + dowName) || tm.includes("عصر " + dowName) || it._mainNorm === dowName) return true;
-    }
-
-    return false;
-  });
-
+  const items = matchDayItems(state.data, y, m, d, mLen, dow, gMonth, gDay);
   const entry = { items, occIds: new Set(items.map(x => x.id)) };
   dayMatchCache.set(cacheKey, entry);
   return entry;

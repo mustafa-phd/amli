@@ -9,6 +9,7 @@ const SLIM_FIELDS = [
   "main",
   "when_tag",
   "about",
+  "calendar_rules",
 ];
 
 const DETAIL_FIELDS = [
