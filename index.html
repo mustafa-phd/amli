@@ -268,6 +268,7 @@ input{font:inherit;color:inherit;margin:0}
 .dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0}
 .dlg-actions{display:flex;align-items:center;gap:2px}
 .dlg-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.dlg-body>*{flex-shrink:0}
 .dlg-desc{font:400 12px/19px var(--f);color:var(--c-on-surface-variant);margin:0;padding:8px 12px;border-radius:10px;background:var(--c-sc-low);border-right:3px solid var(--c-primary)}
 .timing-box{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:right}
 .timing-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
@@ -364,6 +365,11 @@ input{font:inherit;color:inherit;margin:0}
 .loc-field label{font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
 .loc-input{width:100%;min-height:44px;padding:8px 10px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-control-border);font:500 13px/18px var(--f)}
 .loc-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-primary)}
+.loc-offline-notice{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline-variant);font:500 11px/18px var(--f);text-align:right}
+.loc-offline-notice .ms{flex:none;margin-top:1px}
+.loc-remote-loading{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 11px/17px var(--f);color:var(--c-on-surface-variant)}
+.loc-remote-loading .ms{color:var(--c-primary);animation:spin .9s linear infinite}
+.loc-attribution{font:400 10px/16px var(--f);color:var(--c-on-surface-subtle);text-align:center;padding:2px 4px}
 
 /* Mobile Category Picker Sheet */
 .cat-modal-root{align-items:flex-end;padding:0}
@@ -672,7 +678,7 @@ const DEFAULT_LOCATION = {
   countryAr: "العراق",
   source: "default"
 };
-const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "gps", "manual"]);
+const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "manual"]);
 
 function isValidCoords(lat, lng) {
   return (
@@ -1436,6 +1442,7 @@ function getLocationPillText(loc = state.location) {
 
 function getLocationSourceLabel(source) {
   if (source === "gps") return "GPS";
+  if (source === "nominatim") return "بحث عبر الإنترنت";
   if (source === "catalog") return "من القائمة";
   if (source === "manual") return "إحداثيات يدوية";
   return "افتراضي";
@@ -1453,6 +1460,301 @@ function persistLocation(loc) {
     localStorage.setItem("mafatih_coords", JSON.stringify(payload));
     localStorage.setItem("mafatih_coords_source", payload.source);
   } catch {}
+}
+
+/* Embedded 50-City Offline Fallback & Nominatim Geocoding (Forward + Reverse + Bounded Cache) */
+const OFFLINE_FALLBACK_CITIES = [
+  { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, featured: true },
+  { id: "baghdad", cityAr: "بغداد", countryAr: "العراق", aliases: ["Baghdad"], lat: 33.3152, lng: 44.3661, featured: true },
+  { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", aliases: ["Najaf", "Al Najaf", "النجف"], lat: 32.0000, lng: 44.3360, featured: true },
+  { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", aliases: ["Karbala", "Kerbala", "كربلاء"], lat: 32.6160, lng: 44.0249, featured: true },
+  { id: "basra", cityAr: "البصرة", countryAr: "العراق", aliases: ["Basra", "Al Basra"], lat: 30.5085, lng: 47.7804, featured: true },
+  { id: "mosul", cityAr: "الموصل", countryAr: "العراق", aliases: ["Mosul", "نينوى"], lat: 36.3489, lng: 43.1577 },
+  { id: "erbil", cityAr: "أربيل", countryAr: "العراق", aliases: ["Erbil", "Arbil"], lat: 36.1911, lng: 44.0092 },
+  { id: "nasiriyah", cityAr: "الناصرية", countryAr: "العراق", aliases: ["Nasiriyah", "ذي قار"], lat: 31.0439, lng: 46.2573 },
+  { id: "hillah", cityAr: "الحلة", countryAr: "العراق", aliases: ["Hillah", "بابل"], lat: 32.4637, lng: 44.4196 },
+  { id: "kut", cityAr: "الكوت", countryAr: "العراق", aliases: ["Kut", "واسط"], lat: 32.5128, lng: 45.8182 },
+  { id: "makkah", cityAr: "مكة المكرمة", countryAr: "السعودية", aliases: ["Makkah", "Mecca", "مكة"], lat: 21.4225, lng: 39.8262, featured: true },
+  { id: "madinah", cityAr: "المدينة المنورة", countryAr: "السعودية", aliases: ["Madinah", "Medina", "المدينة"], lat: 24.4672, lng: 39.6112, featured: true },
+  { id: "riyadh", cityAr: "الرياض", countryAr: "السعودية", aliases: ["Riyadh"], lat: 24.7136, lng: 46.6753 },
+  { id: "jeddah", cityAr: "جدة", countryAr: "السعودية", aliases: ["Jeddah"], lat: 21.4858, lng: 39.1925 },
+  { id: "qatif", cityAr: "القطيف", countryAr: "السعودية", aliases: ["Qatif", "Al Qatif"], lat: 26.5654, lng: 49.9964 },
+  { id: "mashhad", cityAr: "مشهد", countryAr: "إيران", aliases: ["Mashhad", "مشهد المقدسة"], lat: 36.2972, lng: 59.6067, featured: true },
+  { id: "qom", cityAr: "قم", countryAr: "إيران", aliases: ["Qom", "Qum", "قم المقدسة"], lat: 34.6416, lng: 50.8746, featured: true },
+  { id: "tehran", cityAr: "طهران", countryAr: "إيران", aliases: ["Tehran"], lat: 35.6892, lng: 51.3890 },
+  { id: "isfahan", cityAr: "أصفهان", countryAr: "إيران", aliases: ["Isfahan"], lat: 32.6546, lng: 51.6680 },
+  { id: "kuwait", cityAr: "الكويت", countryAr: "الكويت", aliases: ["Kuwait", "Kuwait City"], lat: 29.3759, lng: 47.9774 },
+  { id: "manama", cityAr: "المنامة", countryAr: "البحرين", aliases: ["Manama", "Bahrain"], lat: 26.2285, lng: 50.5860 },
+  { id: "doha", cityAr: "الدوحة", countryAr: "قطر", aliases: ["Doha", "Qatar"], lat: 25.2854, lng: 51.5310 },
+  { id: "dubai", cityAr: "دبي", countryAr: "الإمارات", aliases: ["Dubai"], lat: 25.2048, lng: 55.2708 },
+  { id: "abudhabi", cityAr: "أبو ظبي", countryAr: "الإمارات", aliases: ["Abu Dhabi", "أبوظبي"], lat: 24.4539, lng: 54.3773 },
+  { id: "muscat", cityAr: "مسقط", countryAr: "عُمان", aliases: ["Muscat", "Oman"], lat: 23.5880, lng: 58.3829 },
+  { id: "sanaa", cityAr: "صنعاء", countryAr: "اليمن", aliases: ["Sanaa", "Sana'a"], lat: 15.3694, lng: 44.1910 },
+  { id: "damascus", cityAr: "دمشق", countryAr: "سوريا", aliases: ["Damascus", "الشام"], lat: 33.5138, lng: 36.2765 },
+  { id: "beirut", cityAr: "بيروت", countryAr: "لبنان", aliases: ["Beirut", "Lebanon"], lat: 33.8938, lng: 35.5018, featured: true },
+  { id: "amman", cityAr: "عمّان", countryAr: "الأردن", aliases: ["Amman", "عمان"], lat: 31.9454, lng: 35.9284 },
+  { id: "jerusalem", cityAr: "القدس", countryAr: "فلسطين", aliases: ["Jerusalem", "Al Quds", "القدس الشريف"], lat: 31.7683, lng: 35.2137 },
+  { id: "cairo", cityAr: "القاهرة", countryAr: "مصر", aliases: ["Cairo", "Egypt"], lat: 30.0444, lng: 31.2357, featured: true },
+  { id: "alexandria", cityAr: "الإسكندرية", countryAr: "مصر", aliases: ["Alexandria"], lat: 31.2001, lng: 29.9187 },
+  { id: "tripoli_ly", cityAr: "طرابلس", countryAr: "ليبيا", aliases: ["Tripoli"], lat: 32.8872, lng: 13.1913 },
+  { id: "tunis", cityAr: "تونس", countryAr: "تونس", aliases: ["Tunis", "Tunisia"], lat: 36.8065, lng: 10.1815 },
+  { id: "algiers", cityAr: "الجزائر", countryAr: "الجزائر", aliases: ["Algiers", "Algeria"], lat: 36.7538, lng: 3.0588 },
+  { id: "casablanca", cityAr: "الدار البيضاء", countryAr: "المغرب", aliases: ["Casablanca"], lat: 33.5731, lng: -7.5898 },
+  { id: "khartoum", cityAr: "الخرطوم", countryAr: "السودان", aliases: ["Khartoum", "Sudan"], lat: 15.5007, lng: 32.5599 },
+  { id: "istanbul", cityAr: "إسطنبول", countryAr: "تركيا", aliases: ["Istanbul", "اسطنبول"], lat: 41.0082, lng: 28.9784 },
+  { id: "karachi", cityAr: "كراتشي", countryAr: "باكستان", aliases: ["Karachi"], lat: 24.8607, lng: 67.0011 },
+  { id: "lahore", cityAr: "لاهور", countryAr: "باكستان", aliases: ["Lahore"], lat: 31.5204, lng: 74.3587 },
+  { id: "mumbai", cityAr: "مومباي", countryAr: "الهند", aliases: ["Mumbai", "Bombay"], lat: 19.0760, lng: 72.8777 },
+  { id: "jakarta", cityAr: "جاكرتا", countryAr: "إندونيسيا", aliases: ["Jakarta"], lat: -6.2088, lng: 106.8456 },
+  { id: "kualalumpur", cityAr: "كوالالمبور", countryAr: "ماليزيا", aliases: ["Kuala Lumpur"], lat: 3.1390, lng: 101.6869 },
+  { id: "london", cityAr: "لندن", countryAr: "المملكة المتحدة", aliases: ["London", "UK"], lat: 51.5074, lng: -0.1278, featured: true },
+  { id: "paris", cityAr: "باريس", countryAr: "فرنسا", aliases: ["Paris", "France"], lat: 48.8566, lng: 2.3522 },
+  { id: "berlin", cityAr: "برلين", countryAr: "ألمانيا", aliases: ["Berlin", "Germany"], lat: 52.5200, lng: 13.4050 },
+  { id: "stockholm", cityAr: "ستوكهولم", countryAr: "السويد", aliases: ["Stockholm", "Sweden"], lat: 59.3293, lng: 18.0686 },
+  { id: "dearborn", cityAr: "ديربورن", countryAr: "الولايات المتحدة", aliases: ["Dearborn", "Michigan"], lat: 42.3223, lng: -83.1763 },
+  { id: "newyork", cityAr: "نيويورك", countryAr: "الولايات المتحدة", aliases: ["New York", "NYC"], lat: 40.7128, lng: -74.0060 },
+  { id: "sydney", cityAr: "سيدني", countryAr: "أستراليا", aliases: ["Sydney", "Australia"], lat: -33.8688, lng: 151.2093 }
+];
+
+const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
+const NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
+const NOMINATIM_DEBOUNCE_MS = 400;
+const NOMINATIM_MIN_INTERVAL_MS = 1000;
+const NOMINATIM_TIMEOUT_MS = 5000;
+const GEOCODE_CACHE_KEY = "mafatih_geocode_cache_v1";
+const GEOCODE_CACHE_MAX_ENTRIES = 40;
+const GEOCODE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const nominatimRuntime = {
+  lastRequestAt: 0,
+  debounceTimer: null,
+  searchAbortController: null
+};
+
+function readGeocodeCache() {
+  try {
+    const raw = localStorage.getItem(GEOCODE_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeGeocodeCache(cacheObj) {
+  try {
+    localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(cacheObj));
+  } catch {}
+}
+
+function getCachedGeocode(key, now = Date.now()) {
+  if (!key) return null;
+  const cache = readGeocodeCache();
+  const entry = cache[key];
+  if (!entry || typeof entry !== "object") return null;
+  if (typeof entry.ts !== "number" || now - entry.ts > GEOCODE_CACHE_TTL_MS) {
+    delete cache[key];
+    writeGeocodeCache(cache);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedGeocode(key, data, now = Date.now()) {
+  if (!key) return;
+  const cache = readGeocodeCache();
+  cache[key] = { ts: now, data };
+  const keys = Object.keys(cache);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!cache[k] || typeof cache[k].ts !== "number" || now - cache[k].ts > GEOCODE_CACHE_TTL_MS) {
+      delete cache[k];
+    }
+  }
+  const remaining = Object.keys(cache);
+  if (remaining.length > GEOCODE_CACHE_MAX_ENTRIES) {
+    remaining.sort((a, b) => (cache[a].ts || 0) - (cache[b].ts || 0));
+    const excess = remaining.length - GEOCODE_CACHE_MAX_ENTRIES;
+    for (let i = 0; i < excess; i++) {
+      delete cache[remaining[i]];
+    }
+  }
+  writeGeocodeCache(cache);
+}
+
+function formatCoordFallbackLabel(lat, lng) {
+  if (!isValidCoords(lat, lng)) return "موقعك الحالي";
+  return `إحداثيات (${Number(lat).toFixed(2)}، ${Number(lng).toFixed(2)})`;
+}
+
+function extractNominatimPlace(item) {
+  if (!item || typeof item !== "object") return null;
+  const lat = Number(item.lat);
+  const lng = Number(item.lon);
+  if (!isValidCoords(lat, lng)) return null;
+  const addr = item.address && typeof item.address === "object" ? item.address : {};
+  const primary =
+    addr.city ||
+    addr.town ||
+    addr.village ||
+    addr.municipality ||
+    addr.hamlet ||
+    addr.suburb ||
+    addr.neighbourhood ||
+    addr.county ||
+    addr.state_district ||
+    addr.state ||
+    (typeof item.name === "string" ? item.name.trim() : "") ||
+    (typeof item.display_name === "string" ? item.display_name.split(",")[0].trim() : "");
+  const cityAr = String(primary || "").trim();
+  if (!cityAr) return null;
+  const countryAr = typeof addr.country === "string" ? addr.country.trim() : "";
+  const regionPart = [addr.state || addr.county || addr.region || "", countryAr]
+    .map(p => String(p || "").trim())
+    .filter((p, idx, arr) => p && p !== cityAr && arr.indexOf(p) === idx)
+    .join("، ");
+  const displayName = typeof item.display_name === "string" ? item.display_name.trim() : "";
+  const contextAr = regionPart || (displayName && displayName !== cityAr ? displayName : countryAr);
+  return {
+    placeId: String(item.place_id || `${lat.toFixed(4)},${lng.toFixed(4)}`),
+    lat,
+    lng,
+    cityAr,
+    countryAr,
+    contextAr,
+    displayName
+  };
+}
+
+function waitWithSignal(ms, signal) {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      reject(err);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      reject(err);
+    };
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function scheduleNominatimFetch(url, signal) {
+  const waitMs = Math.max(0, NOMINATIM_MIN_INTERVAL_MS - (Date.now() - nominatimRuntime.lastRequestAt));
+  if (waitMs > 0) {
+    await waitWithSignal(waitMs, signal);
+  }
+  if (signal && signal.aborted) {
+    const err = new Error("Aborted");
+    err.name = "AbortError";
+    throw err;
+  }
+  nominatimRuntime.lastRequestAt = Date.now();
+  const timeoutCtrl = new AbortController();
+  const onCallerAbort = () => timeoutCtrl.abort();
+  if (signal) signal.addEventListener("abort", onCallerAbort, { once: true });
+  const timeoutId = setTimeout(() => timeoutCtrl.abort(), NOMINATIM_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: timeoutCtrl.signal
+    });
+    if (!res.ok) {
+      const err = new Error(`Nominatim HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timeoutId);
+    if (signal) signal.removeEventListener("abort", onCallerAbort);
+  }
+}
+
+async function searchNominatim(query, signal) {
+  const trimmed = String(query || "").trim();
+  const qNorm = normArSearch(trimmed);
+  if (trimmed.length < 2 || !qNorm) {
+    return { ok: true, results: [], fromCache: true };
+  }
+  const cacheKey = `fwd:${qNorm}`;
+  const cached = getCachedGeocode(cacheKey);
+  if (Array.isArray(cached)) {
+    return { ok: true, results: cached, fromCache: true };
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { ok: false, offline: true, results: [] };
+  }
+  const url = `${NOMINATIM_SEARCH_URL}?q=${encodeURIComponent(trimmed)}&format=jsonv2&accept-language=ar&addressdetails=1&limit=8`;
+  try {
+    const raw = await scheduleNominatimFetch(url, signal);
+    const seen = new Set();
+    const results = [];
+    if (Array.isArray(raw)) {
+      for (let i = 0; i < raw.length; i++) {
+        const place = extractNominatimPlace(raw[i]);
+        if (!place) continue;
+        const dedupeKey = `${place.cityAr}|${place.contextAr}|${place.lat.toFixed(3)}|${place.lng.toFixed(3)}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        results.push(place);
+      }
+    }
+    setCachedGeocode(cacheKey, results);
+    return { ok: true, results, fromCache: false };
+  } catch (err) {
+    if (signal && signal.aborted) {
+      return { ok: false, aborted: true, results: [] };
+    }
+    return { ok: false, offline: true, error: err, results: [] };
+  }
+}
+
+async function reverseGeocodeNominatim(lat, lng) {
+  if (!isValidCoords(lat, lng)) return null;
+  const cacheKey = `rev:${Number(lat).toFixed(3)},${Number(lng).toFixed(3)}`;
+  const cached = getCachedGeocode(cacheKey);
+  if (cached && typeof cached.cityAr === "string" && cached.cityAr) {
+    return cached;
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return null;
+  }
+  const url = `${NOMINATIM_REVERSE_URL}?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&format=jsonv2&accept-language=ar&addressdetails=1`;
+  try {
+    const raw = await scheduleNominatimFetch(url);
+    const place = extractNominatimPlace(raw);
+    if (place && place.cityAr) {
+      const resolved = { cityAr: place.cityAr, countryAr: place.countryAr || "" };
+      setCachedGeocode(cacheKey, resolved);
+      return resolved;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function cancelPendingNominatimSearch() {
+  if (nominatimRuntime.debounceTimer) {
+    clearTimeout(nominatimRuntime.debounceTimer);
+    nominatimRuntime.debounceTimer = null;
+  }
+  if (nominatimRuntime.searchAbortController) {
+    nominatimRuntime.searchAbortController.abort();
+    nominatimRuntime.searchAbortController = null;
+  }
 }
 
 function syncLocationUI() {
@@ -1534,7 +1836,7 @@ async function loadCitiesCatalog() {
       if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
     }
   } catch {}
-  return [];
+  return indexCitiesCatalog(OFFLINE_FALLBACK_CITIES);
 }
 
 function ensureCitiesLoaded() {
@@ -1622,19 +1924,32 @@ function requestGPS(manual = false, options = {}) {
   navigator.geolocation.getCurrentPosition(pos => {
     const lat = pos.coords.latitude;
     const lng = pos.coords.longitude;
-    const nearest = state.cities.length ? findNearestCity(lat, lng, state.cities) : null;
-    const cityAr = nearest && nearest.city ? nearest.city.cityAr : "موقعك الحالي";
-    const countryAr = nearest && nearest.city ? (nearest.city.countryAr || "") : "";
-    const needsMigration = !(nearest && nearest.city);
+    const fallbackLabel = formatCoordFallbackLabel(lat, lng);
     state.gpsLoading = false;
     applyLocationUpdate(
-      { lat, lng, cityAr, countryAr, source: "gps" },
-      { announce: manual || fromDialog, needsMigration }
+      { lat, lng, cityAr: fallbackLabel, countryAr: "", source: "gps" },
+      { announce: false }
     );
-    if (needsMigration) ensureCitiesLoaded();
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
       closeModal();
     }
+    reverseGeocodeNominatim(lat, lng).then(reversed => {
+      const stillSameGps =
+        state.location.source === "gps" &&
+        Math.abs(state.location.lat - lat) < 0.0001 &&
+        Math.abs(state.location.lng - lng) < 0.0001;
+      if (stillSameGps && reversed && reversed.cityAr) {
+        state.location.cityAr = reversed.cityAr;
+        state.location.countryAr = reversed.countryAr || "";
+        persistLocation(state.location);
+        syncLocationUI();
+      }
+      if (manual || fromDialog) {
+        const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
+        toast(msg);
+        announceStatus(msg);
+      }
+    });
   }, err => {
     state.gpsLoading = false;
     syncLocationUI();
@@ -1743,8 +2058,128 @@ function renderLocationDialogLists() {
   });
 }
 
+function selectNominatimPlace(place) {
+  if (!place || !isValidCoords(place.lat, place.lng)) return;
+  applyLocationUpdate(
+    {
+      lat: place.lat,
+      lng: place.lng,
+      cityAr: place.cityAr,
+      countryAr: place.countryAr || "",
+      source: "nominatim"
+    },
+    { announce: true }
+  );
+  if (state.locationDialogOpen && !$("#modalRoot").hidden) {
+    closeModal();
+  }
+}
+
+function renderRemoteSearchResults(results) {
+  const remoteSection = $("#locRemoteSection");
+  const remoteList = $("#locRemoteList");
+  const remoteLoading = $("#locRemoteLoading");
+  if (!remoteSection || !remoteList) return;
+  if (remoteLoading) remoteLoading.hidden = true;
+  remoteList.innerHTML = "";
+  if (!Array.isArray(results) || !results.length) {
+    const empty = document.createElement("div");
+    empty.className = "loc-empty";
+    empty.textContent = "لا توجد نتائج مطابقة عبر OpenStreetMap. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
+    remoteList.appendChild(empty);
+    remoteSection.hidden = false;
+    return;
+  }
+  results.forEach(place => {
+    const active = isCitySelected(place);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "loc-item sl" + (active ? " active" : "");
+    btn.dataset.placeId = place.placeId;
+    btn.innerHTML = `
+      <span class="loc-item-main">
+        <span class="loc-item-city">${escapeHtml(place.cityAr)}</span>
+        <span class="loc-item-country">${escapeHtml(place.contextAr || place.countryAr || "")}</span>
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:6px;flex:none">
+        <span class="loc-coords-ltr" dir="ltr">${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}</span>
+        ${active ? ic("check", "s16") : ""}
+      </span>
+    `;
+    btn.onclick = () => selectNominatimPlace(place);
+    remoteList.appendChild(btn);
+  });
+  remoteSection.hidden = false;
+}
+
+function triggerRemoteLocationSearch(rawQuery) {
+  cancelPendingNominatimSearch();
+  const remoteSection = $("#locRemoteSection");
+  const remoteList = $("#locRemoteList");
+  const remoteLoading = $("#locRemoteLoading");
+  const offlineNotice = $("#locOfflineNotice");
+  const trimmed = String(rawQuery || "").trim();
+  const qNorm = normArSearch(trimmed);
+
+  if (trimmed.length < 2 || !qNorm) {
+    if (remoteSection) remoteSection.hidden = true;
+    if (remoteLoading) remoteLoading.hidden = true;
+    if (remoteList) remoteList.innerHTML = "";
+    if (offlineNotice) offlineNotice.hidden = true;
+    return;
+  }
+
+  const cached = getCachedGeocode(`fwd:${qNorm}`);
+  if (Array.isArray(cached)) {
+    if (offlineNotice) offlineNotice.hidden = true;
+    renderRemoteSearchResults(cached);
+    return;
+  }
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (remoteSection) remoteSection.hidden = true;
+    if (remoteLoading) remoteLoading.hidden = true;
+    if (offlineNotice) {
+      offlineNotice.hidden = false;
+      const msgEl = $("#locOfflineNoticeText");
+      if (msgEl) msgEl.textContent = "أنت غير متصل بالإنترنت حالياً. يمكنك الاختيار من قائمة المدن المحلية أدناه أو إدخال الإحداثيات يدوياً.";
+    }
+    return;
+  }
+
+  if (offlineNotice) offlineNotice.hidden = true;
+  if (remoteSection) remoteSection.hidden = false;
+  if (remoteLoading) remoteLoading.hidden = false;
+  if (remoteList) remoteList.innerHTML = "";
+
+  nominatimRuntime.debounceTimer = setTimeout(async () => {
+    nominatimRuntime.debounceTimer = null;
+    if (!state.locationDialogOpen || $("#modalRoot").hidden) return;
+    const ctrl = new AbortController();
+    nominatimRuntime.searchAbortController = ctrl;
+    const res = await searchNominatim(trimmed, ctrl.signal);
+    if (nominatimRuntime.searchAbortController === ctrl) {
+      nominatimRuntime.searchAbortController = null;
+    }
+    if (res.aborted || !state.locationDialogOpen || $("#modalRoot").hidden) return;
+    if (!res.ok) {
+      if (remoteSection) remoteSection.hidden = true;
+      if (remoteLoading) remoteLoading.hidden = true;
+      if (offlineNotice) {
+        offlineNotice.hidden = false;
+        const msgEl = $("#locOfflineNoticeText");
+        if (msgEl) msgEl.textContent = "تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
+      }
+      return;
+    }
+    if (offlineNotice) offlineNotice.hidden = true;
+    renderRemoteSearchResults(res.results);
+  }, NOMINATIM_DEBOUNCE_MS);
+}
+
 function openLocationModal(triggerEl) {
   cancelModalRequest();
+  cancelPendingNominatimSearch();
   state.activeModal = null;
   state.locationDialogOpen = true;
 
@@ -1774,8 +2209,22 @@ function openLocationModal(triggerEl) {
 
     <div class="sbar loc-sbar">
       ${ic("search", "s18")}
-      <input type="search" id="locSearchInput" placeholder="ابحث باسم المدينة بالعربية أو الإنجليزية..." aria-label="البحث عن مدينة" autocomplete="off">
+      <input type="search" id="locSearchInput" placeholder="ابحث عن أي مدينة أو قضاء بالعربية أو الإنجليزية..." aria-label="البحث عن مدينة" autocomplete="off">
       <button type="button" class="icon-btn sl" id="locSearchClear" hidden aria-label="مسح البحث">${ic("close", "s18")}</button>
+    </div>
+
+    <div class="loc-offline-notice" id="locOfflineNotice" role="status" hidden>
+      ${ic("cloud_off", "s18")}
+      <span id="locOfflineNoticeText">تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.</span>
+    </div>
+
+    <div id="locRemoteSection" hidden>
+      <div class="loc-sec-label">نتائج البحث عبر الإنترنت (OpenStreetMap)</div>
+      <div class="loc-remote-loading" id="locRemoteLoading" hidden>
+        ${ic("refresh", "s16")}
+        <span>جارٍ البحث عبر OpenStreetMap...</span>
+      </div>
+      <div class="loc-list" id="locRemoteList" role="list" aria-label="نتائج البحث عبر الإنترنت"></div>
     </div>
 
     <div id="locQuickPicksSection">
@@ -1812,6 +2261,8 @@ function openLocationModal(triggerEl) {
         <button type="submit" class="btn sl" id="locManualSaveBtn">حفظ الإحداثيات</button>
       </form>
     </details>
+
+    <div class="loc-attribution" id="locAttribution">يستخدم البحث عبر الإنترنت وتحديد اسم المدينة بيانات OpenStreetMap (Nominatim).</div>
   `;
 
   const searchInput = $("#locSearchInput");
@@ -1831,6 +2282,7 @@ function openLocationModal(triggerEl) {
     searchInput.oninput = () => {
       if (clearBtn) clearBtn.hidden = !searchInput.value.trim();
       renderLocationDialogLists();
+      triggerRemoteLocationSearch(searchInput.value);
     };
   }
   if (clearBtn) {
@@ -1838,6 +2290,7 @@ function openLocationModal(triggerEl) {
       if (searchInput) searchInput.value = "";
       hideAndMoveFocus(clearBtn, searchInput, true);
       renderLocationDialogLists();
+      triggerRemoteLocationSearch("");
     };
   }
 
@@ -3977,6 +4430,7 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 
 function closeModal() {
   cancelModalRequest();
+  cancelPendingNominatimSearch();
   state.activeModal = null;
   state.locationDialogOpen = false;
   const root = $("#modalRoot");
