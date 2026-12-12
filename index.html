@@ -133,6 +133,11 @@ input{font:inherit;color:inherit;margin:0}
 
 /* Hero Clock (Sibling Native Buttons) */
 .hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
+.loc-pill{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;min-height:36px;padding:4px 10px 4px 8px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 82%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
+.loc-pill.is-default{border-style:dashed;border-color:var(--c-primary)}
+.loc-pill .ms{color:var(--c-primary);flex:none}
+.loc-pill-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.loc-pill-chev{color:var(--c-on-surface-variant)!important}
 .hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:right;border-radius:12px;--sl:var(--c-on-primary-container)}
 .hc-label{font:500 11px/16px var(--f);opacity:.88;display:flex;align-items:center;gap:4px}
 .hc-name{font:700 17px/24px var(--f);margin-top:2px}
@@ -326,6 +331,40 @@ input{font:inherit;color:inherit;margin:0}
 .btn.tonal{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .btn.outlined{background:transparent;border:1px solid var(--c-control-border);color:var(--c-primary);--sl:var(--c-primary)}
 
+/* Location Picker Dialog */
+.loc-current{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+.loc-current-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.loc-current-city{font:700 13px/19px var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.loc-current-meta{font:500 11px/16px var(--f);color:var(--c-on-surface-variant);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.loc-coords-ltr{direction:ltr;unicode-bidi:isolate;font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+.loc-gps-btn{width:100%;min-height:44px}
+.loc-gps-btn.loading .ms{animation:spin .9s linear infinite}
+.loc-alert{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1.5px solid var(--c-outline);font:500 11px/18px var(--f);text-align:right}
+.loc-sbar{margin:0}
+.loc-sec-label{font:700 11px/16px var(--f);color:var(--c-primary);margin-bottom:4px}
+.loc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.loc-chip{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 11px;border-radius:18px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
+.loc-chip.active{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);font-weight:700;--sl:var(--c-on-primary-container)}
+.loc-list{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto;padding:2px}
+.loc-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:7px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
+.loc-item.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary);--sl:var(--c-on-secondary-container)}
+.loc-item-main{display:flex;flex-direction:column;gap:1px;min-width:0}
+.loc-item-city{font:600 12px/18px var(--f);overflow-wrap:anywhere}
+.loc-item-country{font:400 10px/15px var(--f);color:var(--c-on-surface-variant)}
+.loc-item.active .loc-item-country{color:var(--c-on-secondary-container)}
+.loc-empty{padding:12px;border-radius:12px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);text-align:center;font:500 11px/18px var(--f);color:var(--c-on-surface-variant)}
+.loc-manual{border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
+.loc-manual summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.loc-manual summary::-webkit-details-marker{display:none}
+.loc-manual summary .loc-manual-chev{transition:transform .2s var(--m-emph)}
+.loc-manual[open] summary .loc-manual-chev{transform:rotate(180deg)}
+.loc-manual-form{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent)}
+.loc-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.loc-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.loc-field label{font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+.loc-input{width:100%;min-height:44px;padding:8px 10px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-control-border);font:500 13px/18px var(--f)}
+.loc-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-primary)}
+
 /* Mobile Category Picker Sheet */
 .cat-modal-root{align-items:flex-end;padding:0}
 .cat-dialog{max-width:480px;max-height:82vh;border-radius:24px 24px 0 0}
@@ -395,6 +434,7 @@ input{font:inherit;color:inherit;margin:0}
   <symbol id="ic-hourglass_top" viewBox="0 -960 960 960"><path d="M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM160-80v-80h80v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-80v-80h640v80h-80v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h80v80H160Z"/></symbol>
   <symbol id="ic-keyboard_arrow_down" viewBox="0 -960 960 960"><path d="M480-344 240-584l56-56 184 184 184-184 56 56-240 240Z"/></symbol>
   <symbol id="ic-light_mode" viewBox="0 -960 960 960"><path d="M565-395q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35Zm-226.5 56.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM200-440H40v-80h160v80Zm720 0H760v-80h160v80ZM440-760v-160h80v160h-80Zm0 720v-160h80v160h-80ZM256-650l-101-97 57-59 96 100-52 56Zm492 496-97-101 53-55 101 97-57 59Zm-98-550 97-101 59 57-100 96-56-52ZM154-212l101-97 55 53-97 101-59-57Zm326-268Z"/></symbol>
+  <symbol id="ic-location_on" viewBox="0 -960 960 960"><path d="M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 294q122-112 181-203.5T720-552q0-109-69.5-178.5T480-800q-101 0-170.5 69.5T240-552q0 71 59 162.5T480-186Zm0 106Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Zm0-480Z"/></symbol>
   <symbol id="ic-menu_book" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454ZM260-320q47 0 91.5 10.5T440-278v-394q-41-24-87-36t-93-12q-36 0-71.5 7T120-692v396q35-12 69.5-18t70.5-6Zm260 42q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q46-24 96-36t102-12q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 102 12t96 36q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59ZM280-494Z"/></symbol>
   <symbol id="ic-menu_book-fill" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454Zm-40 176q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q47-23 96.5-35.5T260-800q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 101.5 12.5T898-752q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59Z"/></symbol>
   <symbol id="ic-mosque" viewBox="0 -960 960 960"><path d="M40-120v-491q-18-11-29-28.5T0-680q0-23 24-56t56-64q32 31 56 64t24 56q0 23-11 40.5T120-611v171h80v-80q0-25 16-48t46-30q-11-17-16.5-37t-5.5-41q0-40 19-74t51-56l170-114 170 114q32 22 51 56t19 74q0 21-5.5 41T698-598q30 7 46 30t16 48v80h80v-171q-18-11-29-28.5T800-680q0-23 24-56t56-64q32 31 56 64t24 56q0 23-11 40.5T920-611v491H520v-160q0-17-11.5-28.5T480-320q-17 0-28.5 11.5T440-280v160H40Zm356-480h168q32 0 54-22t22-54q0-20-9-36.5T606-740l-126-84-126 84q-16 11-25 27.5t-9 36.5q0 32 22 54t54 22ZM120-200h240v-80q0-50 35-85t85-35q50 0 85 35t35 85v80h240v-160H680v-160H280v160H120v160Zm360-320Zm0-80Zm0 2Z"/></symbol>
@@ -427,26 +467,9 @@ input{font:inherit;color:inherit;margin:0}
   </div>
 
   <div class="bar-actions">
-    <div class="menu-wrap" id="gpsMenuWrap">
-      <button type="button" class="icon-btn sl" id="gpsBtn" aria-label="حالة الموقع وتحديثه" title="حالة الموقع" aria-haspopup="dialog" aria-expanded="false" aria-controls="gpsPopover" aria-busy="false">
-        <svg class="ms s20" id="gpsIcon" aria-hidden="true"><use href="#ic-my_location"/></svg>
-      </button>
-      <div class="menu status-popover" id="gpsPopover" role="region" aria-label="حالة الموقع الجغرافي" hidden>
-        <div class="pop-head">
-          <span class="pop-title">الموقع الجغرافي</span>
-          <span class="pop-badge" id="gpsSourceBadge">افتراضي</span>
-        </div>
-        <div class="pop-row">
-          <span class="pop-label">الإحداثيات</span>
-          <span class="pop-coords" id="gpsCoordsText" dir="ltr">31.8356, 47.1449</span>
-        </div>
-        <p class="pop-note" id="gpsStatusText">يُستخدم الموقع الافتراضي لحساب أوقات الصلاة.</p>
-        <button type="button" class="btn tonal sl pop-action" id="gpsRefreshBtn" aria-busy="false">
-          <svg class="ms s16" id="gpsRefreshIcon" aria-hidden="true"><use href="#ic-refresh"/></svg>
-          <span id="gpsRefreshLabel">تحديث الموقع عبر GPS</span>
-        </button>
-      </div>
-    </div>
+    <button type="button" class="icon-btn sl" id="gpsBtn" aria-label="اختيار الموقع الجغرافي" title="اختيار الموقع الجغرافي" aria-haspopup="dialog" aria-controls="modalRoot" aria-busy="false">
+      <svg class="ms s20" id="gpsIcon" aria-hidden="true"><use href="#ic-my_location"/></svg>
+    </button>
 
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover">
@@ -642,17 +665,56 @@ const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
 const HIJRI_OFFSET_MIN = -2;
 const HIJRI_OFFSET_MAX = 2;
 
-function readSavedCoords() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem("mafatih_coords") || "null");
-    if (parsed && typeof parsed.lat === "number" && typeof parsed.lng === "number") return parsed;
-  } catch {}
-  return null;
+const DEFAULT_LOCATION = {
+  lat: 31.8356,
+  lng: 47.1449,
+  cityAr: "العمارة",
+  countryAr: "العراق",
+  source: "default"
+};
+const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "gps", "manual"]);
+
+function isValidCoords(lat, lng) {
+  return (
+    typeof lat === "number" &&
+    typeof lng === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
 }
 
-const SAVED_COORDS = readSavedCoords();
+function readSavedLocation() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("mafatih_coords") || "null");
+    if (parsed && isValidCoords(parsed.lat, parsed.lng)) {
+      const hasLabel = typeof parsed.cityAr === "string" && parsed.cityAr.trim().length > 0;
+      const rawSource = typeof parsed.source === "string"
+        ? parsed.source
+        : (localStorage.getItem("mafatih_coords_source") || "gps");
+      const source = VALID_LOCATION_SOURCES.has(rawSource) ? rawSource : "gps";
+      return {
+        lat: parsed.lat,
+        lng: parsed.lng,
+        cityAr: hasLabel ? parsed.cityAr.trim() : "",
+        countryAr: typeof parsed.countryAr === "string" ? parsed.countryAr.trim() : "",
+        source,
+        needsMigration: !hasLabel
+      };
+    }
+  } catch {}
+  return { ...DEFAULT_LOCATION, needsMigration: false };
+}
+
+const INITIAL_LOCATION = readSavedLocation();
 const state = {
   data: [],
+  cities: [],
+  citiesLoaded: false,
+  citiesPromise: null,
   calendarSchedule: null,
   timingWindows: null,
   timingWindowsLoaded: false,
@@ -666,8 +728,17 @@ const state = {
   dataPromise: null,
   renderedTabs: { times: false, calendar: false, other: false },
   dirtyTabs: { calendar: true, other: true },
-  coords: SAVED_COORDS || { lat: 31.8356, lng: 47.1449 },
-  coordsSource: SAVED_COORDS ? (localStorage.getItem("mafatih_coords_source") || "gps") : "default",
+  location: {
+    lat: INITIAL_LOCATION.lat,
+    lng: INITIAL_LOCATION.lng,
+    cityAr: INITIAL_LOCATION.cityAr,
+    countryAr: INITIAL_LOCATION.countryAr,
+    source: INITIAL_LOCATION.source
+  },
+  locationNeedsMigration: Boolean(INITIAL_LOCATION.needsMigration),
+  locationDialogOpen: false,
+  coords: { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng },
+  coordsSource: INITIAL_LOCATION.source,
   gpsLoading: false,
   hijriOffset: 0,
   hijri: null,
@@ -800,7 +871,6 @@ if ("serviceWorker" in navigator) {
 /* Header Popovers */
 const HEADER_POPOVERS = [
   { wrap: "#hijriMenuWrap", trigger: "#hijriOffsetBtn", panel: "#hijriOffsetMenu" },
-  { wrap: "#gpsMenuWrap", trigger: "#gpsBtn", panel: "#gpsPopover" },
   { wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }
 ];
 
@@ -1250,76 +1320,587 @@ function setHijriOffset(offset) {
   announceStatus(msg);
 }
 
-/* GPS Popover & Geolocation */
-function syncGpsUI() {
+/* Offline City Catalog, Geolocation & Location Picker Dialog */
+function parseCoordinateInput(raw) {
+  const str = String(raw ?? "")
+    .trim()
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, ".")
+    .replace(/،/g, ".");
+  if (!str) return NaN;
+  const num = Number(str);
+  return Number.isFinite(num) ? num : NaN;
+}
+
+function validateManualCoords(latRaw, lngRaw) {
+  const lat = parseCoordinateInput(latRaw);
+  const lng = parseCoordinateInput(lngRaw);
+  if (!Number.isFinite(lat)) {
+    return { ok: false, field: "lat", error: "يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين -90 و 90)." };
+  }
+  if (lat < -90 || lat > 90) {
+    return { ok: false, field: "lat", error: "خط العرض خارج النطاق المسموح به (يجب أن يكون بين -90 و 90)." };
+  }
+  if (!Number.isFinite(lng)) {
+    return { ok: false, field: "lng", error: "يرجى إدخال قيمة رقمية صحيحة لخط الطول (بين -180 و 180)." };
+  }
+  if (lng < -180 || lng > 180) {
+    return { ok: false, field: "lng", error: "خط الطول خارج النطاق المسموح به (يجب أن يكون بين -180 و 180)." };
+  }
+  return { ok: true, lat, lng, field: null, error: "" };
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function findNearestCity(lat, lng, cities = state.cities) {
+  if (!Array.isArray(cities) || !cities.length || !isValidCoords(lat, lng)) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < cities.length; i++) {
+    const c = cities[i];
+    if (!c || !isValidCoords(c.lat, c.lng)) continue;
+    const d = haversineKm(lat, lng, c.lat, c.lng);
+    if (d < bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return best ? { city: best, distanceKm: bestDist } : null;
+}
+
+function indexCitiesCatalog(rawCities) {
+  if (!Array.isArray(rawCities)) return [];
+  const out = [];
+  for (let i = 0; i < rawCities.length; i++) {
+    const c = rawCities[i];
+    if (!c || typeof c.cityAr !== "string" || !isValidCoords(c.lat, c.lng)) continue;
+    const aliases = Array.isArray(c.aliases) ? c.aliases.filter(a => typeof a === "string") : [];
+    const countryAr = typeof c.countryAr === "string" ? c.countryAr : "";
+    out.push({
+      id: typeof c.id === "string" && c.id ? c.id : `city_${i}`,
+      cityAr: c.cityAr.trim(),
+      countryAr: countryAr.trim(),
+      aliases,
+      lat: c.lat,
+      lng: c.lng,
+      featured: Boolean(c.featured),
+      _cityNorm: normArSearch(c.cityAr),
+      _aliasesNorm: aliases.map(a => normArSearch(a)),
+      _search: normArSearch([c.cityAr, countryAr, ...aliases].join(" "))
+    });
+  }
+  return out;
+}
+
+function filterCities(cities, query) {
+  if (!Array.isArray(cities)) return [];
+  const q = normArSearch(query);
+  if (!q) return cities;
+  const tokens = q.split(" ").filter(Boolean);
+  const scored = [];
+  for (let i = 0; i < cities.length; i++) {
+    const c = cities[i];
+    const searchHay = c._search !== undefined
+      ? c._search
+      : normArSearch([c.cityAr, c.countryAr, ...(c.aliases || [])].join(" "));
+    if (!matchesAllTokens(searchHay, tokens)) continue;
+    const cityNorm = c._cityNorm !== undefined ? c._cityNorm : normArSearch(c.cityAr);
+    const aliasesNorm = c._aliasesNorm !== undefined
+      ? c._aliasesNorm
+      : (c.aliases || []).map(a => normArSearch(a));
+    let rank = 2;
+    if (cityNorm === q || aliasesNorm.includes(q)) rank = 0;
+    else if (cityNorm.startsWith(q) || aliasesNorm.some(a => a.startsWith(q))) rank = 1;
+    scored.push({ city: c, rank, idx: i });
+  }
+  scored.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+  return scored.map(s => s.city);
+}
+
+function getLocationPillText(loc = state.location) {
+  if (!loc || loc.source === "default") {
+    return `${(loc && loc.cityAr) || DEFAULT_LOCATION.cityAr} (افتراضي)`;
+  }
+  if (loc.cityAr) return loc.cityAr;
+  return "موقع محفوظ";
+}
+
+function getLocationSourceLabel(source) {
+  if (source === "gps") return "GPS";
+  if (source === "catalog") return "من القائمة";
+  if (source === "manual") return "إحداثيات يدوية";
+  return "افتراضي";
+}
+
+function persistLocation(loc) {
+  const payload = {
+    lat: Number(loc.lat),
+    lng: Number(loc.lng),
+    cityAr: loc.cityAr || "",
+    countryAr: loc.countryAr || "",
+    source: loc.source || "default"
+  };
+  try {
+    localStorage.setItem("mafatih_coords", JSON.stringify(payload));
+    localStorage.setItem("mafatih_coords_source", payload.source);
+  } catch {}
+}
+
+function syncLocationUI() {
   const gpsBtn = $("#gpsBtn");
-  const refreshBtn = $("#gpsRefreshBtn");
-  const refreshLabel = $("#gpsRefreshLabel");
-  const badge = $("#gpsSourceBadge");
-  const coordsText = $("#gpsCoordsText");
-  const statusText = $("#gpsStatusText");
+  const loc = state.location;
+  const pillText = getLocationPillText(loc);
+  const fullLabel = loc.countryAr ? `${loc.cityAr}، ${loc.countryAr}` : pillText;
 
-  const lat = Number(state.coords.lat).toFixed(4);
-  const lng = Number(state.coords.lng).toFixed(4);
-  coordsText.textContent = `${lat}, ${lng}`;
+  if (gpsBtn) {
+    gpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
+    gpsBtn.classList.toggle("loading", state.gpsLoading);
+    const titleText = `الموقع الحالي: ${fullLabel} — تغيير الموقع`;
+    gpsBtn.title = titleText;
+    gpsBtn.setAttribute("aria-label", titleText);
+  }
 
-  gpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
-  gpsBtn.classList.toggle("loading", state.gpsLoading);
-  refreshBtn.setAttribute("aria-busy", String(state.gpsLoading));
-  refreshBtn.classList.toggle("loading", state.gpsLoading);
-  refreshBtn.disabled = state.gpsLoading;
-  refreshLabel.textContent = state.gpsLoading ? "جارٍ تحديد الموقع..." : "تحديث الموقع عبر GPS";
+  const refs = worshipRenderState.heroRefs;
+  if (refs && refs.locPill && refs.locPillText) {
+    refs.locPillText.textContent = pillText;
+    refs.locPill.classList.toggle("is-default", loc.source === "default");
+    const aria = `الموقع الحالي: ${fullLabel} (${getLocationSourceLabel(loc.source)}) — اضغط لتغيير الموقع`;
+    refs.locPill.setAttribute("aria-label", aria);
+    refs.locPill.title = aria;
+  }
 
-  if (state.gpsLoading) {
-    badge.textContent = "جارٍ التحديد...";
-    badge.className = "pop-badge warn";
-    statusText.textContent = "جارٍ قراءة إحداثيات جهازك عبر GPS لتحديث أوقات الصلاة...";
-  } else if (state.coordsSource === "gps") {
-    badge.textContent = "GPS نشط";
-    badge.className = "pop-badge ok";
-    statusText.textContent = "تُحسب أوقات الصلاة حالياً باستخدام إحداثيات GPS الخاصة بجهازك.";
-  } else {
-    badge.textContent = "افتراضي";
-    badge.className = "pop-badge";
-    statusText.textContent = "يُستخدم الموقع الافتراضي (العمارة) لعدم تحديد موقع GPS بعد.";
+  if (state.locationDialogOpen && !$("#modalRoot").hidden) {
+    const dlgGpsBtn = $("#locGpsBtn");
+    const dlgGpsLabel = $("#locGpsLabel");
+    if (dlgGpsBtn) {
+      dlgGpsBtn.disabled = state.gpsLoading;
+      dlgGpsBtn.classList.toggle("loading", state.gpsLoading);
+      dlgGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
+    }
+    if (dlgGpsLabel) {
+      dlgGpsLabel.textContent = state.gpsLoading ? "جارٍ تحديد الموقع..." : "تحديد موقعي عبر GPS";
+    }
+    const curCity = $("#locCurrentCity");
+    const curBadge = $("#locCurrentBadge");
+    const curCoords = $("#locCurrentCoords");
+    if (curCity) curCity.textContent = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
+    if (curBadge) {
+      curBadge.textContent = getLocationSourceLabel(loc.source);
+      curBadge.className = "pop-badge" + (loc.source === "default" ? "" : " ok");
+    }
+    if (curCoords) {
+      curCoords.textContent = `${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}`;
+    }
   }
 }
-syncGpsUI();
 
-function requestGPS(manual = false) {
+function migrateLegacyLocationIfNeeded() {
+  if (!state.locationNeedsMigration || !state.cities.length) return false;
+  const nearest = findNearestCity(state.location.lat, state.location.lng, state.cities);
+  if (nearest && nearest.city) {
+    state.location.cityAr = nearest.city.cityAr;
+    state.location.countryAr = nearest.city.countryAr || "";
+  } else {
+    state.location.cityAr = "موقع محفوظ";
+    state.location.countryAr = "";
+  }
+  state.locationNeedsMigration = false;
+  persistLocation(state.location);
+  syncLocationUI();
+  return true;
+}
+
+async function loadCitiesCatalog() {
+  const emb = document.getElementById("cities-data");
+  if (emb && emb.textContent.trim().length > 2) {
+    try {
+      const parsed = JSON.parse(emb.textContent);
+      if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
+    } catch {}
+  }
+  try {
+    const res = await fetch("./data/cities.json");
+    if (res.ok) {
+      const parsed = await res.json();
+      if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
+    }
+  } catch {}
+  return [];
+}
+
+function ensureCitiesLoaded() {
+  if (state.citiesLoaded) return Promise.resolve(state.cities);
+  if (state.citiesPromise) return state.citiesPromise;
+  state.citiesPromise = loadCitiesCatalog().then(cities => {
+    state.cities = cities;
+    state.citiesLoaded = true;
+    migrateLegacyLocationIfNeeded();
+    if (state.locationDialogOpen && !$("#modalRoot").hidden) {
+      renderLocationDialogLists();
+    }
+    return state.cities;
+  });
+  return state.citiesPromise;
+}
+
+function applyLocationUpdate(nextLoc, options = {}) {
+  if (!nextLoc || !isValidCoords(nextLoc.lat, nextLoc.lng)) return false;
+  const source = VALID_LOCATION_SOURCES.has(nextLoc.source) ? nextLoc.source : "manual";
+  state.location = {
+    lat: Number(nextLoc.lat),
+    lng: Number(nextLoc.lng),
+    cityAr: typeof nextLoc.cityAr === "string" ? nextLoc.cityAr.trim() : "",
+    countryAr: typeof nextLoc.countryAr === "string" ? nextLoc.countryAr.trim() : "",
+    source
+  };
+  state.locationNeedsMigration = Boolean(options.needsMigration);
+  state.coords = { lat: state.location.lat, lng: state.location.lng };
+  state.coordsSource = source;
+  persistLocation(state.location);
+
+  invalidateWorshipCache();
+  loadHijriDate();
+  dayMatchCache.clear();
+  debouncedRenderDayOccasions.cancel();
+  loadProgressStore();
+  syncLocationUI();
+  renderWorshipTimes();
+  renderCalendar();
+  renderDayOccasions();
+  state.renderedTabs.calendar = true;
+  state.dirtyTabs.calendar = !state.dataLoaded;
+
+  if (options.announce) {
+    const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
+    toast(msg);
+    announceStatus(msg);
+  }
+  return true;
+}
+
+function showLocationDialogGpsError(msg) {
+  const errEl = $("#locGpsError");
+  const searchInput = $("#locSearchInput");
+  if (errEl) {
+    errEl.textContent = msg;
+    errEl.hidden = false;
+  }
+  if (searchInput) {
+    searchInput.focus();
+  }
+  announceStatus(msg);
+}
+
+function requestGPS(manual = false, options = {}) {
+  const fromDialog = Boolean(options.fromDialog);
   if (!navigator.geolocation) {
-    if (manual) toast("المتصفح لا يدعم تحديد الموقع");
+    const msg = "المتصفح لا يدعم تحديد الموقع تلقائياً. ابحث عن مدينتك أدناه أو أدخل الإحداثيات يدوياً.";
+    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+      showLocationDialogGpsError(msg);
+    } else if (manual) {
+      toast("المتصفح لا يدعم تحديد الموقع");
+    }
     return;
   }
   if (state.gpsLoading) return;
   state.gpsLoading = true;
-  syncGpsUI();
+  if (fromDialog) {
+    const errEl = $("#locGpsError");
+    if (errEl) errEl.hidden = true;
+  }
+  syncLocationUI();
+
   navigator.geolocation.getCurrentPosition(pos => {
-    state.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    state.coordsSource = "gps";
-    try {
-      localStorage.setItem("mafatih_coords", JSON.stringify(state.coords));
-      localStorage.setItem("mafatih_coords_source", "gps");
-    } catch {}
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    const nearest = state.cities.length ? findNearestCity(lat, lng, state.cities) : null;
+    const cityAr = nearest && nearest.city ? nearest.city.cityAr : "موقعك الحالي";
+    const countryAr = nearest && nearest.city ? (nearest.city.countryAr || "") : "";
+    const needsMigration = !(nearest && nearest.city);
     state.gpsLoading = false;
-    syncGpsUI();
-    invalidateWorshipCache();
-    renderWorshipTimes();
-    if (manual) toast("تم تحديث الموقع");
-  }, () => {
+    applyLocationUpdate(
+      { lat, lng, cityAr, countryAr, source: "gps" },
+      { announce: manual || fromDialog, needsMigration }
+    );
+    if (needsMigration) ensureCitiesLoaded();
+    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+      closeModal();
+    }
+  }, err => {
     state.gpsLoading = false;
-    syncGpsUI();
-    if (manual) toast("تعذر تحديد الموقع");
+    syncLocationUI();
+    const denied = err && err.code === 1;
+    const msg = denied
+      ? "تم رفض إذن الموقع الجغرافي. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً."
+      : "تعذر تحديد موقعك عبر GPS حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
+    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+      showLocationDialogGpsError(msg);
+    } else if (manual) {
+      toast("تعذر تحديد الموقع");
+    }
   }, { enableHighAccuracy: true, timeout: 8000 });
 }
-$("#gpsBtn").onclick = e => {
-  e.stopPropagation();
-  toggleHeaderPopover("gpsPopover", "gpsBtn", syncGpsUI);
-};
-$("#gpsRefreshBtn").onclick = e => {
-  e.stopPropagation();
-  requestGPS(true);
-};
+
+function isCitySelected(city) {
+  if (!city || !state.location) return false;
+  return (
+    Math.abs(city.lat - state.location.lat) < 0.001 &&
+    Math.abs(city.lng - state.location.lng) < 0.001
+  );
+}
+
+function selectCatalogCity(city) {
+  if (!city) return;
+  applyLocationUpdate(
+    {
+      lat: city.lat,
+      lng: city.lng,
+      cityAr: city.cityAr,
+      countryAr: city.countryAr || "",
+      source: "catalog"
+    },
+    { announce: true }
+  );
+  if (state.locationDialogOpen && !$("#modalRoot").hidden) {
+    closeModal();
+  }
+}
+
+function renderLocationDialogLists() {
+  const chipsWrap = $("#locQuickPicks");
+  const chipsSection = $("#locQuickPicksSection");
+  const listWrap = $("#locCityList");
+  const searchInput = $("#locSearchInput");
+  if (!chipsWrap || !listWrap) return;
+
+  if (!state.citiesLoaded) {
+    if (chipsSection) chipsSection.hidden = true;
+    listWrap.innerHTML = `<div class="loc-empty">جارٍ تحميل قائمة المدن...</div>`;
+    return;
+  }
+
+  const query = searchInput ? searchInput.value : "";
+  const qNorm = normArSearch(query);
+
+  if (chipsSection) {
+    chipsSection.hidden = Boolean(qNorm);
+  }
+  if (!qNorm) {
+    const featured = state.cities.filter(c => c.featured);
+    chipsWrap.innerHTML = "";
+    featured.forEach(city => {
+      const active = isCitySelected(city);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "loc-chip sl" + (active ? " active" : "");
+      chip.dataset.cityId = city.id;
+      chip.setAttribute("aria-pressed", String(active));
+      chip.textContent = city.cityAr;
+      chip.onclick = () => selectCatalogCity(city);
+      chipsWrap.appendChild(chip);
+    });
+  }
+
+  const matches = filterCities(state.cities, query);
+  const shown = qNorm ? matches.slice(0, 60) : matches.slice(0, 25);
+  listWrap.innerHTML = "";
+
+  if (!shown.length) {
+    const empty = document.createElement("div");
+    empty.className = "loc-empty";
+    empty.textContent = "لم يتم العثور على مدينة مطابقة. يمكنك فتح قسم «إحداثيات يدوية» أدناه لإدخال خط العرض وخط الطول مباشرة.";
+    listWrap.appendChild(empty);
+    return;
+  }
+
+  shown.forEach(city => {
+    const active = isCitySelected(city);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "loc-item sl" + (active ? " active" : "");
+    btn.dataset.cityId = city.id;
+    btn.innerHTML = `
+      <span class="loc-item-main">
+        <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
+        <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:6px;flex:none">
+        <span class="loc-coords-ltr" dir="ltr">${city.lat.toFixed(2)}, ${city.lng.toFixed(2)}</span>
+        ${active ? ic("check", "s16") : ""}
+      </span>
+    `;
+    btn.onclick = () => selectCatalogCity(city);
+    listWrap.appendChild(btn);
+  });
+}
+
+function openLocationModal(triggerEl) {
+  cancelModalRequest();
+  state.activeModal = null;
+  state.locationDialogOpen = true;
+
+  const loc = state.location;
+  const pillText = getLocationPillText(loc);
+  const currentTitle = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
+
+  $("#dlgTitle").textContent = "اختيار الموقع الجغرافي";
+  $("#dlgBody").innerHTML = `
+    <div class="loc-current" id="locCurrentCard">
+      <div class="loc-current-info">
+        <span class="loc-current-city" id="locCurrentCity">${escapeHtml(currentTitle)}</span>
+        <div class="loc-current-meta">
+          <span class="pop-badge${loc.source === "default" ? "" : " ok"}" id="locCurrentBadge">${escapeHtml(getLocationSourceLabel(loc.source))}</span>
+          <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
+        </div>
+      </div>
+      ${ic("location_on", "s20")}
+    </div>
+
+    <button type="button" class="btn tonal sl loc-gps-btn" id="locGpsBtn" aria-busy="${String(state.gpsLoading)}">
+      ${ic("my_location", "s18")}
+      <span id="locGpsLabel">${state.gpsLoading ? "جارٍ تحديد الموقع..." : "تحديد موقعي عبر GPS"}</span>
+    </button>
+
+    <div class="loc-alert" id="locGpsError" role="alert" hidden></div>
+
+    <div class="sbar loc-sbar">
+      ${ic("search", "s18")}
+      <input type="search" id="locSearchInput" placeholder="ابحث باسم المدينة بالعربية أو الإنجليزية..." aria-label="البحث عن مدينة" autocomplete="off">
+      <button type="button" class="icon-btn sl" id="locSearchClear" hidden aria-label="مسح البحث">${ic("close", "s18")}</button>
+    </div>
+
+    <div id="locQuickPicksSection">
+      <div class="loc-sec-label">مدن شائعة</div>
+      <div class="loc-chips" id="locQuickPicks" role="group" aria-label="مدن شائعة"></div>
+    </div>
+
+    <div>
+      <div class="loc-sec-label">قائمة المدن (تعمل بدون إنترنت)</div>
+      <div class="loc-list" id="locCityList" role="list" aria-label="نتائج البحث عن المدن"></div>
+    </div>
+
+    <details class="loc-manual" id="locManualDetails">
+      <summary>
+        <span>إدخال الإحداثيات يدوياً</span>
+        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+      </summary>
+      <form class="loc-manual-form" id="locManualForm" novalidate>
+        <div class="loc-field-grid">
+          <div class="loc-field">
+            <label for="locLatInput">خط العرض (Latitude)</label>
+            <input type="text" inputmode="decimal" dir="ltr" class="loc-input" id="locLatInput" value="${Number(loc.lat).toFixed(4)}" placeholder="33.3152" autocomplete="off">
+          </div>
+          <div class="loc-field">
+            <label for="locLngInput">خط الطول (Longitude)</label>
+            <input type="text" inputmode="decimal" dir="ltr" class="loc-input" id="locLngInput" value="${Number(loc.lng).toFixed(4)}" placeholder="44.3661" autocomplete="off">
+          </div>
+        </div>
+        <div class="loc-field">
+          <label for="locLabelInput">اسم المدينة أو المنطقة (اختياري)</label>
+          <input type="text" class="loc-input" id="locLabelInput" value="${loc.source === "manual" ? escapeHtml(loc.cityAr) : ""}" placeholder="مثال: الكوفة أو مدينتي" autocomplete="off">
+        </div>
+        <div class="loc-alert" id="locManualError" role="alert" hidden></div>
+        <button type="submit" class="btn sl" id="locManualSaveBtn">حفظ الإحداثيات</button>
+      </form>
+    </details>
+  `;
+
+  const searchInput = $("#locSearchInput");
+  const clearBtn = $("#locSearchClear");
+  const gpsBtn = $("#locGpsBtn");
+  const manualForm = $("#locManualForm");
+  const latInput = $("#locLatInput");
+  const lngInput = $("#locLngInput");
+  const labelInput = $("#locLabelInput");
+  const manualError = $("#locManualError");
+
+  if (gpsBtn) {
+    gpsBtn.onclick = () => requestGPS(true, { fromDialog: true });
+  }
+
+  if (searchInput) {
+    searchInput.oninput = () => {
+      if (clearBtn) clearBtn.hidden = !searchInput.value.trim();
+      renderLocationDialogLists();
+    };
+  }
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      if (searchInput) searchInput.value = "";
+      hideAndMoveFocus(clearBtn, searchInput, true);
+      renderLocationDialogLists();
+    };
+  }
+
+  const clearManualInvalid = () => {
+    if (latInput) latInput.removeAttribute("aria-invalid");
+    if (lngInput) lngInput.removeAttribute("aria-invalid");
+    if (manualError) manualError.hidden = true;
+  };
+  if (latInput) latInput.oninput = clearManualInvalid;
+  if (lngInput) lngInput.oninput = clearManualInvalid;
+
+  const manualDetails = $("#locManualDetails");
+  if (manualDetails) {
+    manualDetails.ontoggle = () => {
+      if (manualDetails.open) manualDetails.scrollIntoView({ block: "nearest" });
+    };
+  }
+
+  if (manualForm) {
+    manualForm.onsubmit = e => {
+      e.preventDefault();
+      clearManualInvalid();
+      const check = validateManualCoords(latInput ? latInput.value : "", lngInput ? lngInput.value : "");
+      if (!check.ok) {
+        if (manualError) {
+          manualError.textContent = check.error;
+          manualError.hidden = false;
+        }
+        const badEl = check.field === "lng" ? lngInput : latInput;
+        if (badEl) {
+          badEl.setAttribute("aria-invalid", "true");
+          badEl.focus();
+        }
+        announceStatus(check.error);
+        return;
+      }
+      const customLabel = labelInput ? labelInput.value.trim() : "";
+      let cityAr = customLabel;
+      let countryAr = "";
+      if (!cityAr) {
+        const nearest = state.cities.length ? findNearestCity(check.lat, check.lng, state.cities) : null;
+        if (nearest && nearest.city && nearest.distanceKm <= 50) {
+          cityAr = nearest.city.cityAr;
+          countryAr = nearest.city.countryAr || "";
+        } else {
+          cityAr = "موقع مخصص";
+        }
+      }
+      applyLocationUpdate(
+        { lat: check.lat, lng: check.lng, cityAr, countryAr, source: "manual" },
+        { announce: true }
+      );
+      closeModal();
+    };
+  }
+
+  renderLocationDialogLists();
+  syncLocationUI();
+  showModal(triggerEl);
+  ensureCitiesLoaded();
+}
+
+$("#gpsBtn").onclick = () => openLocationModal($("#gpsBtn"));
 
 /* Prayer Time Formatting, Memoization & Builders */
 const TIME_FMT = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
@@ -1779,6 +2360,11 @@ const worshipRenderState = {
 function mountHeroClock(heroWrap) {
   heroWrap.innerHTML = `
     <div class="hero-clock">
+      <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+        <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+        <span class="loc-pill-text" id="locationPillText"></span>
+        <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+      </button>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
           <div class="hc-label"><svg class="ms s16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
@@ -1792,6 +2378,7 @@ function mountHeroClock(heroWrap) {
       </button>
     </div>
   `;
+  const locPill = $("#locationPillBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
 
@@ -1804,10 +2391,13 @@ function mountHeroClock(heroWrap) {
     }
   };
 
+  locPill.onclick = () => openLocationModal(locPill);
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
 
   worshipRenderState.heroRefs = {
+    locPill,
+    locPillText: $("#locationPillText", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -1820,6 +2410,7 @@ function mountHeroClock(heroWrap) {
   };
   worshipRenderState.bigKey = null;
   worshipRenderState.smallKey = null;
+  syncLocationUI();
 }
 
 function updateHeroClock(now, stations) {
@@ -3387,6 +3978,7 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 function closeModal() {
   cancelModalRequest();
   state.activeModal = null;
+  state.locationDialogOpen = false;
   const root = $("#modalRoot");
   if (root.hidden) return;
   root.hidden = true;
@@ -3669,9 +4261,13 @@ function init() {
   loadHijriDate();
   loadProgressStore();
   renderWorshipTimes();
+  syncLocationUI();
   state.renderedTabs.times = true;
+  ensureCitiesLoaded();
   loadCatalogInBackground();
-  requestGPS(false);
+  if (state.location.source === "default") {
+    requestGPS(false);
+  }
   setInterval(tickWorshipClock, 1000);
 }
 init();
