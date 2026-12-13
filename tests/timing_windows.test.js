@@ -9,6 +9,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import timingWindows from "../data/timing_windows.json" with { type: "json" };
+import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,7 +17,6 @@ const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
 const TIMING_PATH = path.join(ROOT, "data", "timing_windows.json");
 const SW_PATH = path.join(ROOT, "sw.js");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_timing_windows.py");
 
 function runTimingValidator(extraArgs = []) {
@@ -49,7 +49,6 @@ function stripExecutionWindow(items) {
 
 function loadRuntimeFromIndexHtml(items, timingMap = null) {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const baseStart = html.indexOf("function addMins(");
   const baseEnd = html.indexOf("/* Persistent Hero Clock");
@@ -73,6 +72,7 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
   const sandbox = {
     window: {},
     self: {},
+    AstroEngine,
     WorshipSchedule,
     Date,
     Math,
@@ -120,8 +120,6 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
   sandbox.globalThis = sandbox;
 
   const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(baseStart, baseEnd)}
     ${html.slice(matchStart, matchEnd)}
     ${html.slice(accStart, accEnd)}
@@ -212,6 +210,13 @@ test("validate_timing_windows.py catches missing IDs, orphan IDs, invalid anchor
       expectedCategory: "override_mismatch",
       mutate: (reg) => {
         reg["238"] = { recurrence: "anytime", label_ar: "في أي وقت" };
+      },
+    },
+    {
+      name: "override regression on id 394 missing dual phase windows",
+      expectedCategory: "override_mismatch",
+      mutate: (reg) => {
+        delete reg["394"].windows;
       },
     },
   ];
