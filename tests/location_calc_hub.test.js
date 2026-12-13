@@ -2,98 +2,60 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { installMockLocalStorage } from "./helpers/test_env.js";
+import {
+  state,
+  LOCATION_SETTINGS_KEY,
+  DEFAULT_LOCATION,
+  readSavedLocation,
+  readOnlineGeocodingEnabled,
+  readCalcSettings,
+  persistCalcSettings,
+  cloneDefaultCalcSettings,
+} from "../js/state.js";
+import { getBaseTimes } from "../js/main.js";
+import {
+  persistLocation,
+  writeUnifiedLocationSettings,
+  indexCitiesCatalog,
+  resolveTimezoneForCoords,
+  extractNominatimPlace,
+  isValidIanaTimeZone,
+} from "../js/location-hub.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const CITIES_JSON_PATH = path.join(ROOT, "data", "cities.json");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadUnifiedHubHelpers() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
-
-  const normStart = html.indexOf("function normAr(");
-  const normEnd = html.indexOf("function precomputeSearchFields(");
-  assert.ok(normStart !== -1 && normEnd > normStart, "Could not locate normAr helpers");
-
-  const defaultStart = html.indexOf("const DEFAULT_LOCATION = {");
-  const defaultEnd = html.indexOf("const INITIAL_LOCATION = readSavedLocation();");
-  assert.ok(defaultStart !== -1 && defaultEnd > defaultStart, "Could not locate location persistence helpers");
-
-  const catalogStart = html.indexOf("/* Offline City Catalog, Geolocation & Location Picker Dialog */");
-  const catalogEnd = html.indexOf("function syncLocationUI(");
-  assert.ok(catalogStart !== -1 && catalogEnd > catalogStart, "Could not locate city catalog helpers");
-
-  const calcStart = html.indexOf("const CALC_SETTINGS_KEY = ");
-  const calcEnd = html.indexOf("function getPrayerPeriodBucket(");
-  assert.ok(calcStart !== -1 && calcEnd > calcStart, "Could not locate calc helpers");
-
-  const storageMap = new Map();
-  const localStorage = {
-    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
-    setItem: (k, v) => storageMap.set(k, String(v)),
-    removeItem: (k) => storageMap.delete(k),
-    clear: () => storageMap.clear(),
-  };
-
-  const sandbox = {
-    window: {},
-    self: {},
-    Date,
-    Math,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Set,
-    Map,
-    JSON,
-    Intl,
+  const localStorage = installMockLocalStorage();
+  Object.assign(state, {
+    cities: [],
+    location: { ...DEFAULT_LOCATION },
+    coords: { lat: 31.8356, lng: 47.1449 },
+    calcSettings: cloneDefaultCalcSettings(),
+    onlineGeocodingEnabled: true,
+  });
+  return {
+    LOCATION_SETTINGS_KEY,
+    DEFAULT_LOCATION,
+    readSavedLocation,
+    readOnlineGeocodingEnabled,
+    persistLocation,
+    writeUnifiedLocationSettings,
+    readCalcSettings,
+    persistCalcSettings,
+    cloneDefaultCalcSettings,
+    indexCitiesCatalog,
+    resolveTimezoneForCoords,
+    extractNominatimPlace,
+    isValidIanaTimeZone,
+    getBaseTimes,
+    state,
     localStorage,
-    state: {
-      cities: [],
-      location: null,
-      coords: { lat: 31.8356, lng: 47.1449 },
-      calcSettings: null,
-      onlineGeocodingEnabled: true,
-    },
-    moduleExports: null,
   };
-  sandbox.globalThis = sandbox;
-
-  const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
-    ${html.slice(normStart, normEnd)}
-    ${html.slice(defaultStart, defaultEnd)}
-    ${html.slice(catalogStart, catalogEnd)}
-    ${html.slice(calcStart, calcEnd)}
-    moduleExports = {
-      LOCATION_SETTINGS_KEY,
-      DEFAULT_LOCATION,
-      readSavedLocation,
-      readOnlineGeocodingEnabled,
-      persistLocation,
-      writeUnifiedLocationSettings,
-      readCalcSettings,
-      persistCalcSettings,
-      cloneDefaultCalcSettings,
-      indexCitiesCatalog,
-      resolveTimezoneForCoords,
-      extractNominatimPlace,
-      isValidIanaTimeZone,
-      getBaseTimes,
-      state,
-      localStorage,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
 }
 
 test("mafatih_location_settings persists and restores unified location, timezone, calc method, custom angles, high-lat rule, and geocoding consent", () => {

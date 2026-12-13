@@ -1,30 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import vm from "node:vm";
+import { readAppSources } from "./helpers/test_env.js";
+import { buildAccessibleButtonLabel } from "../js/state.js";
+import { getCompletionAriaLabel } from "../js/main.js";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8");
-
-function extractInlineAppScript(html) {
-  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.ok(matches.length >= 1, "Expected app inline script in index.html");
-  return matches[matches.length - 1][1];
-}
+const { mainJs: MAIN_JS, trackerTasbihJs: TRACKER_JS } = readAppSources();
 
 function loadLabelHelpers() {
-  const scriptSrc = extractInlineAppScript(INDEX_HTML);
-  const startIdx = scriptSrc.indexOf("function getCompletionAriaLabel(");
-  const endIdx = scriptSrc.indexOf("/* Daily Worship Completion Log");
-  assert.ok(startIdx !== -1 && endIdx !== -1 && endIdx > startIdx, "Could not locate ARIA label helper block");
-  const helperBlock = scriptSrc.slice(startIdx, endIdx);
-  const sandbox = {};
-  vm.createContext(sandbox);
-  vm.runInContext(helperBlock, sandbox);
-  assert.equal(typeof sandbox.buildAccessibleButtonLabel, "function", "Expected buildAccessibleButtonLabel function");
-  assert.equal(typeof sandbox.getCompletionAriaLabel, "function", "Expected getCompletionAriaLabel function");
-  return sandbox;
+  assert.equal(typeof buildAccessibleButtonLabel, "function", "Expected buildAccessibleButtonLabel function");
+  assert.equal(typeof getCompletionAriaLabel, "function", "Expected getCompletionAriaLabel function");
+  return { buildAccessibleButtonLabel, getCompletionAriaLabel };
 }
 
 test("buildAccessibleButtonLabel places Arabic visible text and numerals verbatim at the start before contextSuffix", () => {
@@ -91,16 +76,16 @@ test("buildAccessibleButtonLabel normalizes whitespace and handles empty, null, 
 
 test(".w-drawer-toggle, .tracker-prayer-btn, and .tasbih-preset-btn route aria-label through buildAccessibleButtonLabel", () => {
   assert.ok(
-    INDEX_HTML.includes('buildAccessibleButtonLabel(\n      ["أعمال مفاتيح", countStr],'),
+    MAIN_JS.includes('buildAccessibleButtonLabel(\n      ["أعمال مفاتيح", countStr],'),
     "Expected .w-drawer-toggle to build aria-label via buildAccessibleButtonLabel"
   );
   assert.ok(
-    INDEX_HTML.includes('refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel)'),
+    MAIN_JS.includes('refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel)'),
     "Expected .w-drawer-toggle to set aria-label idempotently"
   );
 
-  const prayerBlockMatch = INDEX_HTML.match(/btn\.className = "tracker-prayer-btn sl";[\s\S]*?obGrid\.appendChild\(btn\);/);
-  assert.ok(prayerBlockMatch, "Expected .tracker-prayer-btn rendering block in index.html");
+  const prayerBlockMatch = TRACKER_JS.match(/btn\.className = "tracker-prayer-btn sl";[\s\S]*?obGrid\.appendChild\(btn\);/);
+  assert.ok(prayerBlockMatch, "Expected .tracker-prayer-btn rendering block in js/tracker-tasbih.js");
   const prayerBlock = prayerBlockMatch[0];
   assert.ok(
     prayerBlock.includes('buildAccessibleButtonLabel([shortLabel, timeStr], prog.done ? "إلغاء الإكمال" : "تحديد كمكتمل")'),
@@ -112,11 +97,11 @@ test(".w-drawer-toggle, .tracker-prayer-btn, and .tasbih-preset-btn route aria-l
   );
 
   assert.ok(
-    INDEX_HTML.includes('const presetAria = buildAccessibleButtonLabel([p.name, p.shortTag], "اختيار صيغة التسبيح");'),
+    TRACKER_JS.includes('const presetAria = buildAccessibleButtonLabel([p.name, p.shortTag], "اختيار صيغة التسبيح");'),
     "Expected .tasbih-preset-btn to build aria-label via buildAccessibleButtonLabel"
   );
   assert.ok(
-    INDEX_HTML.includes('aria-pressed="${active}" aria-label="${presetAria}"'),
+    TRACKER_JS.includes('aria-pressed="${active}" aria-label="${presetAria}"'),
     "Expected .tasbih-preset-btn template to apply presetAria"
   );
 });
@@ -126,10 +111,10 @@ test("getCompletionAriaLabel is preserved for icon-only .card-check-btn and .tra
   assert.equal(getCompletionAriaLabel("صلاة الصبح", false), "تحديد «صلاة الصبح» كمكتمل");
   assert.equal(getCompletionAriaLabel("صلاة الصبح", true), "إلغاء إكمال «صلاة الصبح»");
 
-  assert.ok(INDEX_HTML.includes('refs.chkBtn.setAttribute("aria-label", chkAriaLabel)'), "Expected .card-check-btn to preserve aria-label");
+  assert.ok(MAIN_JS.includes('refs.chkBtn.setAttribute("aria-label", chkAriaLabel)'), "Expected .card-check-btn to preserve aria-label");
   assert.ok(
-    INDEX_HTML.includes('btn.className = "tracker-nafila-btn sl";') &&
-    INDEX_HTML.includes('btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));'),
+    TRACKER_JS.includes('btn.className = "tracker-nafila-btn sl";') &&
+    TRACKER_JS.includes('btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));'),
     "Expected .tracker-nafila-btn to preserve getCompletionAriaLabel"
   );
 });

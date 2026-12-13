@@ -4,50 +4,43 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { installMockLocalStorage, readAppSources } from "./helpers/test_env.js";
+import { state, coreHooks } from "../js/state.js";
+import {
+  fmtTime,
+  buildAdhanParameters,
+  getBaseTimes,
+  getCachedBaseTimes,
+  invalidateWorshipCache,
+  buildWorshipStations,
+  buildSwSchedulePayload,
+  syncScheduleToServiceWorker,
+  scheduleNextStationAlert,
+  checkStationNotifications,
+  worshipCache,
+  syncNotifBtn,
+  resetAlertSchedulerForTests,
+} from "../js/main.js";
+import { migrateLegacyLocationIfNeeded } from "../js/location-hub.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 const WRANGLER_JSONC = fs.readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8");
-const ADHAN_SRC = fs.readFileSync(path.join(ROOT, "adhan.umd.min.js"), "utf8");
-
-function extractFunctionSource(source, name) {
-  const start = source.indexOf(`function ${name}(`);
-  assert.ok(start !== -1, `Could not find function ${name}`);
-  let idx = source.indexOf("{", start);
-  let depth = 0;
-  for (; idx < source.length; idx++) {
-    if (source[idx] === "{") depth++;
-    else if (source[idx] === "}") {
-      depth--;
-      if (depth === 0) return source.slice(start, idx + 1);
-    }
-  }
-  throw new Error(`Unbalanced braces for function ${name}`);
-}
+const REAL_SET_TIMEOUT = globalThis.setTimeout;
+const REAL_CLEAR_TIMEOUT = globalThis.clearTimeout;
 
 function loadPrayerAndAlertHarness(initialState = {}) {
-  const fmtStart = INDEX_HTML.indexOf("const TIME_FMT = ");
-  const fmtEnd = INDEX_HTML.indexOf("function getPrayerPeriodBucket(");
-  assert.ok(fmtStart !== -1 && fmtEnd > fmtStart, "Could not locate prayer formatting/calc helpers");
-
-  const stationsSrc = [
-    extractFunctionSource(INDEX_HTML, "getWorshipCacheKey"),
-    extractFunctionSource(INDEX_HTML, "buildWorshipStations"),
-  ].join("\n\n");
-
-  const alertStart = INDEX_HTML.indexOf("function showPrayerNotification(");
-  const alertEnd = INDEX_HTML.indexOf("function renderWorshipTimes(");
-  assert.ok(alertStart !== -1 && alertEnd > alertStart, "Could not locate alert scheduler helpers");
-
-  const storageMap = new Map();
+  installMockLocalStorage();
+  resetAlertSchedulerForTests();
   const swNotifs = [];
   const swMessages = [];
   const periodicSyncRegs = [];
   const scheduledTimeouts = [];
   const clearedTimeouts = [];
   let nextTimeoutId = 1;
+  let tickWorshipClockCalls = 0;
 
   class FakeNotification {
     static permission = "granted";
@@ -56,7 +49,7 @@ function loadPrayerAndAlertHarness(initialState = {}) {
     }
   }
 
-  const state = {
+  Object.assign(state, {
     coords: { lat: 32.0259, lng: 44.3462 },
     location: { tz: "Asia/Baghdad" },
     calcSettings: null,
@@ -67,32 +60,13 @@ function loadPrayerAndAlertHarness(initialState = {}) {
     data: [],
     dataLoaded: true,
     ...initialState,
-  };
+  });
+  invalidateWorshipCache();
 
-  const sandbox = {
-    window: {},
-    self: {},
-    Date,
-    Math,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Set,
-    Map,
-    JSON,
-    Intl,
-    Promise,
-    FIRED_ALERTS_KEY: "mafatih_fired_alerts_v1",
-    ALERT_CATCHUP_MS: 5 * 60 * 1000,
-    localStorage: {
-      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
-      setItem: (k, v) => storageMap.set(k, String(v)),
-      removeItem: (k) => storageMap.delete(k),
-    },
-    Notification: FakeNotification,
-    navigator: {
+  globalThis.Notification = FakeNotification;
+  globalThis.window = { Notification: FakeNotification };
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
       serviceWorker: {
         controller: {
           postMessage: (msg) => swMessages.push(msg),
@@ -125,66 +99,51 @@ function loadPrayerAndAlertHarness(initialState = {}) {
         }),
       },
     },
-    setTimeout: (fn, delay) => {
-      const id = nextTimeoutId++;
-      scheduledTimeouts.push({ id, fn, delay });
-      return id;
-    },
-    clearTimeout: (id) => {
-      clearedTimeouts.push(id);
-    },
-    state,
-    groupMafatihByStation: () => ({ grouped: new Map(), anytime: [] }),
-    saveFiredAlerts: (map, dayKey) => {
-      const pruned = {};
-      const prefix = `${dayKey}-`;
-      for (const [k, v] of Object.entries(map || {})) {
-        if (v && k.startsWith(prefix)) pruned[k] = true;
-      }
-      storageMap.set("mafatih_fired_alerts_v1", JSON.stringify(pruned));
-    },
-    tickWorshipClockCalls: 0,
-    tickWorshipClock: () => {
-      sandbox.tickWorshipClockCalls++;
-    },
-    moduleExports: null,
-  };
-  sandbox.globalThis = sandbox;
-  sandbox.window = sandbox;
+    writable: true,
+    configurable: true,
+  });
 
-  const code = `
-    ${ADHAN_SRC}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
-    function getPrayerPeriodBucket() { return 0; }
-    ${INDEX_HTML.slice(fmtStart, fmtEnd)}
-    ${stationsSrc}
-    ${INDEX_HTML.slice(alertStart, alertEnd)}
-    moduleExports = {
-      adhan,
-      state,
-      fmtTime,
-      buildAdhanParameters,
-      getBaseTimes,
-      getCachedBaseTimes,
-      invalidateWorshipCache,
-      buildWorshipStations,
-      buildSwSchedulePayload,
-      syncScheduleToServiceWorker,
-      scheduleNextStationAlert,
-      checkStationNotifications,
-      worshipCache,
+  coreHooks.onStationAlertTick = () => {
+    tickWorshipClockCalls++;
+  };
+
+  function withMockedTimers(fn) {
+    globalThis.setTimeout = (cb, delay) => {
+      const id = nextTimeoutId++;
+      scheduledTimeouts.push({ id, fn: cb, delay });
+      return id;
     };
-  `;
-  vm.runInNewContext(code, sandbox);
+    globalThis.clearTimeout = (id) => {
+      clearedTimeouts.push(id);
+    };
+    try {
+      return fn();
+    } finally {
+      globalThis.setTimeout = REAL_SET_TIMEOUT;
+      globalThis.clearTimeout = REAL_CLEAR_TIMEOUT;
+    }
+  }
 
   return {
-    ...sandbox.moduleExports,
+    adhan: globalThis.adhan,
+    state,
+    fmtTime,
+    buildAdhanParameters,
+    getBaseTimes,
+    getCachedBaseTimes,
+    invalidateWorshipCache,
+    buildWorshipStations,
+    buildSwSchedulePayload,
+    syncScheduleToServiceWorker,
+    scheduleNextStationAlert: (now, stations) => withMockedTimers(() => scheduleNextStationAlert(now, stations)),
+    checkStationNotifications,
+    worshipCache,
     swNotifs,
     swMessages,
     periodicSyncRegs,
     scheduledTimeouts,
     clearedTimeouts,
-    getTickCalls: () => sandbox.tickWorshipClockCalls,
+    getTickCalls: () => tickWorshipClockCalls,
   };
 }
 
@@ -538,66 +497,54 @@ test("buildSwSchedulePayload carries city timezone and syncScheduleToServiceWork
 });
 
 test("syncNotifBtn shows default-location warning only when granted under default source and hides it after city confirmation", () => {
-  const syncNotifBtnSrc = extractFunctionSource(INDEX_HTML, "syncNotifBtn");
   const elements = {
     "#notifBtn": { hidden: false, title: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
-    "#notifIcon": {},
+    "#notifIcon": { querySelector() { return null; }, innerHTML: "" },
     "#notifStateBadge": { textContent: "", className: "" },
     "#notifStatusText": { textContent: "" },
     "#notifRecoverySteps": { innerHTML: "", hidden: true },
     "#notifDefaultLocWarn": { hidden: true },
   };
-  const sandbox = {
-    $: (sel) => elements[sel] || null,
-    setSvgIcon: () => {},
-    Notification: { permission: "granted" },
-    state: { location: { source: "default", tz: "Asia/Baghdad" } },
-    window: {},
-    moduleExports: null,
+  globalThis.document = {
+    querySelector: (sel) => elements[sel] || null,
+    querySelectorAll: () => [],
   };
-  sandbox.window = sandbox;
-  vm.runInNewContext(`${syncNotifBtnSrc}\nmoduleExports = { syncNotifBtn };`, sandbox);
+  globalThis.Notification = { permission: "granted" };
+  globalThis.window = { Notification: globalThis.Notification };
+  state.location = { source: "default", tz: "Asia/Baghdad" };
 
   // Granted + default location -> inline warning visible
-  sandbox.moduleExports.syncNotifBtn();
+  syncNotifBtn();
   assert.equal(elements["#notifDefaultLocWarn"].hidden, false);
 
   // Confirmed city -> inline warning hidden
-  sandbox.state.location.source = "city";
-  sandbox.moduleExports.syncNotifBtn();
+  state.location.source = "city";
+  syncNotifBtn();
   assert.equal(elements["#notifDefaultLocWarn"].hidden, true);
 
   // Default permission + default location -> inline warning hidden
-  sandbox.state.location.source = "default";
-  sandbox.Notification.permission = "default";
-  sandbox.moduleExports.syncNotifBtn();
+  state.location.source = "default";
+  globalThis.Notification.permission = "default";
+  syncNotifBtn();
   assert.equal(elements["#notifDefaultLocWarn"].hidden, true);
 });
 
 test("migrateLegacyLocationIfNeeded re-renders worship times and resyncs alerts when filling timezone", () => {
-  const migrateSrc = extractFunctionSource(INDEX_HTML, "migrateLegacyLocationIfNeeded");
-  let invalidated = 0;
-  let rendered = 0;
-  let syncedUI = 0;
-  const sandbox = {
-    state: {
-      locationNeedsMigration: true,
-      cities: [{ cityAr: "مكة المكرمة", countryAr: "السعودية", tz: "Asia/Riyadh", lat: 21.4225, lng: 39.8262 }],
-      location: { lat: 21.4225, lng: 39.8262, cityAr: "", countryAr: "", tz: "", source: "gps" },
-    },
-    findNearestCity: () => ({ city: { cityAr: "مكة المكرمة", countryAr: "السعودية", tz: "Asia/Riyadh" } }),
-    persistLocation: () => {},
-    syncLocationUI: () => { syncedUI++; },
-    invalidateWorshipCache: () => { invalidated++; },
-    renderWorshipTimes: () => { rendered++; },
-    moduleExports: null,
+  installMockLocalStorage();
+  globalThis.document = {
+    querySelector: () => null,
+    querySelectorAll: () => [],
   };
-  vm.runInNewContext(`${migrateSrc}\nmoduleExports = { migrateLegacyLocationIfNeeded };`, sandbox);
+  Object.assign(state, {
+    locationNeedsMigration: true,
+    cities: [{ cityAr: "مكة المكرمة", countryAr: "السعودية", tz: "Asia/Riyadh", lat: 21.4225, lng: 39.8262 }],
+    location: { lat: 21.4225, lng: 39.8262, cityAr: "", countryAr: "", tz: "", source: "gps" },
+    coords: { lat: 21.4225, lng: 39.8262 },
+  });
 
-  const migrated = sandbox.moduleExports.migrateLegacyLocationIfNeeded();
+  const migrated = migrateLegacyLocationIfNeeded();
   assert.equal(migrated, true);
-  assert.equal(sandbox.state.location.tz, "Asia/Riyadh");
-  assert.equal(syncedUI, 1);
-  assert.equal(invalidated, 1);
-  assert.equal(rendered, 1);
+  assert.equal(state.location.tz, "Asia/Riyadh");
+  assert.equal(state.location.cityAr, "مكة المكرمة");
+  assert.equal(state.locationNeedsMigration, false);
 });

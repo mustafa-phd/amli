@@ -2,39 +2,62 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
+import { installMockLocalStorage } from "./helpers/test_env.js";
+import {
+  state,
+  READER_PREFS_KEY,
+  COLLECTIONS_KEY,
+  READING_PROGRESS_KEY,
+  READING_PROGRESS_MIN_CHARS,
+  READING_PROGRESS_MAX_ITEMS,
+  READING_PROGRESS_DEBOUNCE_MS,
+  clampReaderFontSize,
+  normalizeReaderLineHeight,
+  applyReaderPrefs,
+  loadReaderPrefs,
+  pruneReadingProgressMap,
+  isItemInAnyCollection,
+} from "../js/state.js";
+import "../js/main.js";
+import {
+  applyReaderFontSize,
+  applyReaderLineHeight,
+  applyReaderSepia,
+  createCollection,
+  renameCollection,
+  deleteCollection,
+  toggleItemInCollection,
+  getItemReadingTextLength,
+  recordReadingProgress,
+  getSavedReadingProgress,
+  recordRecentRead,
+} from "../js/reader.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const READER_JS = fs.readFileSync(path.join(ROOT, "js", "reader.js"), "utf8");
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 
-function createStorage(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => map.set(k, String(v)),
-    removeItem: (k) => map.delete(k),
-    dump: () => Object.fromEntries(map.entries()),
-  };
-}
-
 function loadReaderRuntime(initialStorage = {}) {
-  const constStart = INDEX_HTML.indexOf('const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";');
-  const constEnd = INDEX_HTML.indexOf("const DEFAULT_LOCATION = {");
-  assert.ok(constStart !== -1 && constEnd > constStart, "Could not locate reader constants");
-
-  const fnStart = INDEX_HTML.indexOf("function clampReaderFontSize(");
-  const fnEnd = INDEX_HTML.indexOf("/* Full-Screen Reader UI Lifecycle */");
-  assert.ok(fnStart !== -1 && fnEnd > fnStart, "Could not locate reader preference & collections helpers");
-
-  const storage = createStorage(initialStorage);
+  const storage = installMockLocalStorage(initialStorage);
+  storage.dump = () => Object.fromEntries(storage._store.entries());
   const cssVars = {};
   const attrs = {};
   const fakeRv = {
     setAttribute: (k, v) => { attrs[k] = v; },
     removeAttribute: (k) => { delete attrs[k]; },
   };
-  const state = {
+  globalThis.document = {
+    documentElement: {
+      style: {
+        setProperty: (k, v) => { cssVars[k] = v; },
+      },
+    },
+    querySelector: (sel) => (sel === "#readerView" ? fakeRv : null),
+    querySelectorAll: () => [],
+    getElementById: () => null,
+  };
+  Object.assign(state, {
     readerFontSize: 17,
     readerLineHeight: 2.15,
     readerSepia: false,
@@ -46,36 +69,10 @@ function loadReaderRuntime(initialStorage = {}) {
     activeReader: null,
     renderedTabs: { times: true, calendar: false, other: false, library: false, tracker: false },
     dirtyTabs: { calendar: false, other: false, library: false, tracker: false },
-  };
+  });
 
-  const sandbox = {
-    localStorage: storage,
-    state,
-    document: {
-      documentElement: {
-        style: {
-          setProperty: (k, v) => { cssVars[k] = v; },
-        },
-      },
-    },
-    $: (sel) => (sel === "#readerView" ? fakeRv : null),
-    $$: () => [],
-    setSvgIcon: () => {},
-    announceStatus: () => {},
-    toast: () => {},
-    getItemDesc: () => "",
-    renderOtherCategories: () => {},
-    renderOtherDeeds: () => {},
-    renderDayOccasions: () => {},
-    renderLibraryTab: () => {},
-    renderLibraryRecent: () => {},
-    moduleExports: null,
-  };
-
-  const code = `
-    ${INDEX_HTML.slice(constStart, constEnd)}
-    ${INDEX_HTML.slice(fnStart, fnEnd)}
-    moduleExports = {
+  return {
+    rt: {
       READER_PREFS_KEY,
       COLLECTIONS_KEY,
       READING_PROGRESS_KEY,
@@ -100,10 +97,11 @@ function loadReaderRuntime(initialStorage = {}) {
       getSavedReadingProgress,
       recordRecentRead,
       state,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return { rt: sandbox.moduleExports, storage, cssVars, attrs };
+    },
+    storage,
+    cssVars,
+    attrs,
+  };
 }
 
 test("typography preferences clamp font size 14-30px, normalize line-height, toggle sepia, and persist under mafatih_reader_prefs", () => {
@@ -214,8 +212,8 @@ test("index.html wires #readerView, #tab-library, history.pushState/popstate, an
   assert.ok(INDEX_HTML.includes('id="readerTypoPopover"'), "Missing #readerTypoPopover");
   assert.ok(INDEX_HTML.includes('id="tab-btn-library"'), "Missing #tab-btn-library");
   assert.ok(INDEX_HTML.includes('id="tab-library"'), "Missing #tab-library");
-  assert.ok(INDEX_HTML.includes("history.pushState"), "Missing history.pushState integration");
-  assert.ok(INDEX_HTML.includes('addEventListener("popstate"'), "Missing popstate listener");
+  assert.ok(READER_JS.includes("history.pushState"), "Missing history.pushState integration");
+  assert.ok(READER_JS.includes('addEventListener("popstate"'), "Missing popstate listener");
 
   const match = SW_JS.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not parse CACHE_NAME in sw.js");

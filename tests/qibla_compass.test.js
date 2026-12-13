@@ -2,55 +2,52 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import "./helpers/test_env.js";
+import {
+  QIBLA_ALIGNMENT_THRESHOLD_DEG,
+  ARABIC_CARDINAL_DIRECTIONS,
+  normalizeAngle,
+  shortestAngleDelta,
+  computeQiblaBearing,
+  getArabicCardinalDirection,
+  formatQiblaDegreeText,
+  extractCompassHeading,
+  smoothHeadingAngle,
+  isQiblaAligned,
+  needsIosOrientationPermission,
+} from "../js/qibla.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const INDEX_HTML_PATH = path.join(ROOT, "index.html");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
+const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
+const QIBLA_JS_PATH = path.join(ROOT, "js", "qibla.js");
+const LOCATION_HUB_JS_PATH = path.join(ROOT, "js", "location-hub.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadQiblaHelpersFromIndexHtml() {
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
-
-  const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
-  const endMarker = "const qiblaRuntime = {";
-  const startIdx = html.indexOf(startMarker);
-  const endIdx = html.indexOf(endMarker);
-  assert.ok(startIdx !== -1 && endIdx > startIdx, "Could not locate Qibla helper block in index.html");
-
-  const sandbox = {
-    window: {},
-    self: {},
-    globalThis: {},
-    moduleExports: null,
+  const mainJs = fs.readFileSync(MAIN_JS_PATH, "utf8");
+  const qiblaJs = fs.readFileSync(QIBLA_JS_PATH, "utf8");
+  const locHubJs = fs.readFileSync(LOCATION_HUB_JS_PATH, "utf8");
+  return {
+    QIBLA_ALIGNMENT_THRESHOLD_DEG,
+    ARABIC_CARDINAL_DIRECTIONS,
+    normalizeAngle,
+    shortestAngleDelta,
+    computeQiblaBearing,
+    getArabicCardinalDirection,
+    formatQiblaDegreeText,
+    extractCompassHeading,
+    smoothHeadingAngle,
+    isQiblaAligned,
+    needsIosOrientationPermission,
+    html,
+    mainJs,
+    qiblaJs,
+    locHubJs,
   };
-  sandbox.window = sandbox;
-  sandbox.self = sandbox;
-  sandbox.globalThis = sandbox;
-
-  const code = [
-    adhanSrc,
-    html.slice(startIdx, endIdx),
-    `moduleExports = {
-      QIBLA_ALIGNMENT_THRESHOLD_DEG,
-      ARABIC_CARDINAL_DIRECTIONS,
-      normalizeAngle,
-      shortestAngleDelta,
-      computeQiblaBearing,
-      getArabicCardinalDirection,
-      formatQiblaDegreeText,
-      extractCompassHeading,
-      smoothHeadingAngle,
-      isQiblaAligned,
-      needsIosOrientationPermission
-    };`,
-  ].join("\n");
-
-  vm.runInNewContext(code, sandbox);
-  return { ...sandbox.moduleExports, html };
 }
 
 test("computeQiblaBearing matches standard geodesic reference bearings within 1 degree", () => {
@@ -126,24 +123,24 @@ test("smoothHeadingAngle and isQiblaAligned handle 0/360 wraparound smoothly", (
 });
 
 test("index.html wires #qiblaBtn, #ic-explore, and closeModal cleanup hook", () => {
-  const { html } = loadQiblaHelpersFromIndexHtml();
+  const { html, mainJs } = loadQiblaHelpersFromIndexHtml();
 
   assert.ok(html.includes('id="ic-explore"'), "Missing #ic-explore SVG symbol");
   assert.ok(html.includes('id="qiblaBtn"'), "Missing #qiblaBtn in .bar-actions");
-  assert.ok(html.includes("stopQiblaCompass()"), "Missing stopQiblaCompass() cleanup call");
+  assert.ok(mainJs.includes("stopQiblaCompass"), "Missing stopQiblaCompass cleanup call");
 
-  const closeModalIdx = html.indexOf("function closeModal()");
+  const closeModalIdx = mainJs.indexOf("function closeModal()");
   assert.ok(closeModalIdx !== -1, "Could not locate closeModal()");
-  const closeModalSlice = html.slice(closeModalIdx, closeModalIdx + 300);
-  assert.ok(closeModalSlice.includes("stopQiblaCompass()"), "closeModal() must call stopQiblaCompass()");
+  const closeModalSlice = mainJs.slice(closeModalIdx, closeModalIdx + 350);
+  assert.ok(closeModalSlice.includes("stopQiblaCompass"), "closeModal() must call stopQiblaCompass()");
 });
 
 test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and routes manual GPS failures to location modal", () => {
-  const { html } = loadQiblaHelpersFromIndexHtml();
+  const { mainJs, qiblaJs, locHubJs } = loadQiblaHelpersFromIndexHtml();
 
-  const dialogIdx = html.indexOf("function openQiblaDialog(");
+  const dialogIdx = qiblaJs.indexOf("function openQiblaDialog(");
   assert.ok(dialogIdx !== -1, "Could not locate openQiblaDialog()");
-  const dialogSlice = html.slice(dialogIdx, dialogIdx + 5500);
+  const dialogSlice = qiblaJs.slice(dialogIdx, dialogIdx + 5500);
   const noticeIdx = dialogSlice.indexOf('id="qiblaNoticeBox"');
   const sensorBtnIdx = dialogSlice.indexOf('id="qiblaEnableSensorBtn"');
   assert.ok(noticeIdx !== -1 && sensorBtnIdx !== -1, "Missing #qiblaNoticeBox or #qiblaEnableSensorBtn in openQiblaDialog");
@@ -153,9 +150,9 @@ test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and r
     "#qiblaGpsBtn must pass triggerEl to requestGPS(true)"
   );
 
-  const reqGpsIdx = html.indexOf("function requestGPS(");
+  const reqGpsIdx = locHubJs.indexOf("function requestGPS(");
   assert.ok(reqGpsIdx !== -1, "Could not locate requestGPS()");
-  const reqGpsSlice = html.slice(reqGpsIdx, reqGpsIdx + 3500);
+  const reqGpsSlice = locHubJs.slice(reqGpsIdx, reqGpsIdx + 3500);
   assert.ok(
     reqGpsSlice.includes("else if (manual && !fromDialog)") &&
       reqGpsSlice.includes("openLocationModal(options.triggerEl || null)") &&
@@ -163,7 +160,7 @@ test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and r
     "Manual non-dialog GPS failures must open the location modal and display #locGpsError"
   );
   assert.ok(
-    html.includes("locBannerGpsBtnEl.onclick = () => requestGPS(true, { triggerEl: locBannerGpsBtnEl });"),
+    mainJs.includes("locBannerGpsBtnEl.onclick = () =>") && mainJs.includes("requestGPS(true, { triggerEl: locBannerGpsBtnEl })"),
     "#locBannerGpsBtn must pass triggerEl to requestGPS(true)"
   );
 });

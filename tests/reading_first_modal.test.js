@@ -2,76 +2,59 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
+import "./helpers/test_env.js";
+import { state } from "../js/state.js";
+import {
+  PRAYER_STATION_IDS,
+  shouldIncludeWuduForItem,
+  shouldIncludeWuduForStation,
+  getAccordionItems,
+  getItemAccordionCount,
+  buildAccordionHtml,
+  renderItemModalContent,
+} from "../js/main.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const MAIN_JS = fs.readFileSync(path.join(ROOT, "js", "main.js"), "utf8");
 const MAFATIH_DATA = JSON.parse(
   fs.readFileSync(path.join(ROOT, "data", "mafatih_full.json"), "utf8")
 );
 
 function loadReadingFirstHelpers() {
-  const predStart = INDEX_HTML.indexOf("function isPublishablePractice(");
-  const predEnd = INDEX_HTML.indexOf("function buildWorshipStations(");
-  const accStart = INDEX_HTML.indexOf("function getItemDesc(");
-  const accEnd = INDEX_HTML.indexOf("function buildModalProgressBarHtml(");
-  const provStart = INDEX_HTML.indexOf("function renderVerificationBadgeHtml(");
-  const provEnd = INDEX_HTML.indexOf("function openStationModal(");
-  assert.ok(predStart !== -1 && predEnd > predStart);
-  assert.ok(accStart !== -1 && accEnd > accStart);
-  assert.ok(provStart !== -1 && provEnd > provStart);
-
   let lastRenderedBody = "";
-  const sandbox = {
-    WUDU_STEPS: [
-      "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
-      "غسل الوجه",
-      "غسل اليد اليمنى",
-      "غسل اليد اليسرى",
-      "مسح الرأس",
-      "مسح القدم اليمنى",
-      "مسح القدم اليسرى",
-    ],
-    itemDetailCache: new Map(),
-    state: { activeModal: null },
-    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
-    getItemProgress: () => ({ done: false, steps: [] }),
-    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
-    bindModalChecklistHandlers: () => {},
-    $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
-    },
-    getMergedItem: (it) => it,
-    moduleExports: null,
+  const dlgBody = {
+    set innerHTML(val) { lastRenderedBody = val; },
+    get innerHTML() { return lastRenderedBody; },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
   };
+  const elements = {
+    "#dlgBody": dlgBody,
+    "#dlgTabs": { hidden: true },
+    "#dlgTabText": { setAttribute() {}, getAttribute() { return "true"; } },
+    "#dlgTabGuide": { setAttribute() {}, getAttribute() { return "false"; } },
+    "#dlgPanelText": { hidden: false },
+    "#dlgPanelGuide": { hidden: true },
+  };
+  globalThis.document = {
+    querySelector: (sel) => elements[sel] || null,
+    querySelectorAll: () => [],
+  };
+  state.activeModal = null;
+  state.progress = {};
+  state.dailyLog = {};
 
-  const code = `
-    ${INDEX_HTML.slice(predStart, predEnd)}
-    ${INDEX_HTML.slice(accStart, accEnd)}
-    ${INDEX_HTML.slice(provStart, provEnd)}
-    moduleExports = {
-      PRAYER_STATION_IDS,
-      shouldIncludeWuduForItem,
-      shouldIncludeWuduForStation,
-      getAccordionItems,
-      getItemAccordionCount,
-      buildAccordionHtml,
-      renderItemModalContent,
-      getLastBody: () => $("#dlgBody").innerHTML,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
+  return {
+    PRAYER_STATION_IDS,
+    shouldIncludeWuduForItem,
+    shouldIncludeWuduForStation,
+    getAccordionItems,
+    getItemAccordionCount,
+    buildAccordionHtml,
+    renderItemModalContent,
+    getLastBody: () => lastRenderedBody,
+  };
 }
 
 test("shouldIncludeWuduForItem gates Wudu strictly to ritual prayers across all 696 dataset entries", () => {
@@ -167,5 +150,5 @@ test("index.html wires copy button, conditional text controls, ARIA dialog attri
   assert.ok(INDEX_HTML.includes('id="readerCopyBtn"'), "Missing #readerCopyBtn in #readerView");
   assert.ok(INDEX_HTML.includes('id="ic-content_copy"'), "Missing #ic-content_copy SVG symbol");
   assert.ok(INDEX_HTML.includes('aria-labelledby="dlgTitle" tabindex="-1"'), "Missing ARIA dialog attributes on #modalDialog");
-  assert.ok(INDEX_HTML.includes("document.body.style.overflow = isInert ? \"hidden\" : \"\""), "Missing body scroll lock in setBackgroundInert");
+  assert.ok(MAIN_JS.includes("document.body.style.overflow = isInert ? \"hidden\" : \"\""), "Missing body scroll lock in setBackgroundInert");
 });

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { readAppSources } from "./helpers/test_env.js";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
@@ -66,17 +68,42 @@ test(".assetsignore excludes dev, test, source, and repository metadata files", 
   }
 });
 
-test("index.html and sw.js make zero /api/ requests and load static data assets directly", () => {
-  const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  const swJs = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+test("index.html, ES modules, and sw.js make zero /api/ requests and load static data assets directly", () => {
+  const { indexHtml, swJs, allJs, stateJs, mainJs } = readAppSources();
 
   assert.doesNotMatch(indexHtml, /\/api\//, "index.html must not contain any /api/ references");
+  assert.doesNotMatch(allJs, /\/api\//, "JS modules must not contain any /api/ references");
   assert.doesNotMatch(swJs, /\/api\//, "sw.js must not contain any /api/ references");
 
-  assert.match(indexHtml, /fetch\(["']\.\/data\/mafatih_index\.json["']/, "index.html must fetch ./data/mafatih_index.json directly");
-  assert.match(indexHtml, /fetch\(`\.\/data\/details\/chunk_\$\{bucket\}\.json`\)/, "index.html must fetch detail chunks directly");
-  assert.match(indexHtml, /dataMode:\s*"static"/, "state.dataMode must default to 'static'");
+  assert.match(mainJs, /fetch\(["']\.\/data\/mafatih_index\.json["']/, "js/main.js must fetch ./data/mafatih_index.json directly");
+  assert.match(mainJs, /fetch\(`\.\/data\/details\/chunk_\$\{bucket\}\.json`\)/, "js/main.js must fetch detail chunks directly");
+  assert.match(stateJs, /dataMode:\s*"static"/, "state.dataMode must default to 'static'");
 
   const cacheMatch = swJs.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 38, "sw.js must bump CACHE_NAME to v38+");
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 46, "sw.js must bump CACHE_NAME to v46+");
+});
+
+test("index.html is a slim shell (<65 KB) referencing hashed assets, _headers configures immutable caching, and sw.js deduplicates index.html", () => {
+  const { indexHtml, swJs } = readAppSources();
+  const indexBytes = Buffer.byteLength(indexHtml, "utf8");
+  assert.ok(indexBytes < 65000, `Expected index.html < 65000 bytes raw, got ${indexBytes}`);
+  assert.doesNotMatch(indexHtml, /<style>/, "index.html must not inline <style>");
+  assert.match(indexHtml, /<link\s+rel="stylesheet"\s+href="\.\/assets\/styles\.[0-9a-f]{8}\.css">/, "index.html must link hashed stylesheet");
+  assert.match(indexHtml, /<script\s+type="module"\s+src="\.\/assets\/main\.[0-9a-f]{8}\.js"><\/script>/, "index.html must load hashed main ES module");
+
+  const headersPath = path.join(ROOT, "_headers");
+  assert.ok(fs.existsSync(headersPath), "_headers must exist for Cloudflare Assets");
+  const headersRaw = fs.readFileSync(headersPath, "utf8");
+  assert.match(headersRaw, /\/assets\/\*\s*\n\s*Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/);
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "manifest.json"), "utf8"));
+  for (const hashedPath of Object.values(manifest)) {
+    assert.ok(fs.existsSync(path.join(ROOT, hashedPath.replace(/^\.\//, ""))), `Missing hashed asset on disk: ${hashedPath}`);
+    assert.ok(swJs.includes(`'${hashedPath}'`), `sw.js CORE_ASSETS must precache ${hashedPath}`);
+  }
+  assert.doesNotMatch(swJs, /['"]\.\/['"]\s*,/, "sw.js CORE_ASSETS must not duplicate './' alongside './index.html'");
+  assert.match(swJs, /e\.request\.mode === ['"]navigate['"]\s*\?\s*['"]\.\/index\.html['"]/, "sw.js must canonicalize navigation requests to ./index.html");
+
+  const checkRes = spawnSync("node", ["scripts/hash_assets.js", "--check"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(checkRes.status, 0, `hash_assets.js --check failed: ${checkRes.stdout}\n${checkRes.stderr}`);
 });

@@ -1,13 +1,22 @@
-const CACHE_NAME = 'mafatih-m3-v45';
+const CACHE_NAME = 'mafatih-m3-v46';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
-  './',
   './index.html',
   './adhan.umd.min.js',
+  // BEGIN_HASHED_ASSETS
+  './assets/styles.c20febed.css',
+  './assets/state.a5ddca69.js',
+  './assets/main.c0e0ae27.js',
+  './assets/location-hub.37638208.js',
+  './assets/reader.2c1b6126.js',
+  './assets/qibla.f9fbceb3.js',
+  './assets/tracker-tasbih.cc709e16.js',
+  './assets/other-deeds.0b2d6d5c.js',
+  // END_HASHED_ASSETS
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -96,17 +105,19 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  const cacheKey = e.request.mode === 'navigate' ? './index.html' : e.request;
+
   const networkPromise = fetch(e.request).then(res => {
     if (res && res.ok && res.status === 200) {
       const copy = res.clone();
-      return cachePromise.then(c => c.put(e.request, copy)).catch(() => {}).then(() => res);
+      return cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {}).then(() => res);
     }
     return res;
   });
 
   e.respondWith(
     cachePromise.then(c =>
-      c.match(e.request).then(cached => {
+      c.match(cacheKey).then(cached => {
         if (cached) return cached;
         return networkPromise.catch(() => {
           if (e.request.mode === 'navigate') {

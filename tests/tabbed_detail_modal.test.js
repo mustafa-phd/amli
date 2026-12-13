@@ -2,28 +2,29 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
+import "./helpers/test_env.js";
+import { state } from "../js/state.js";
+import {
+  DEFAULT_GUIDE_WAKING,
+  DEFAULT_GUIDE_CLOSING,
+  getItemSteps,
+  shouldIncludeWuduForItem,
+  renderOptionalWuduHtml,
+  renderModalReadingToolbarHtml,
+  switchModalTab,
+  renderItemModalContent,
+} from "../js/main.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const MAIN_JS = fs.readFileSync(path.join(ROOT, "js", "main.js"), "utf8");
 const MAFATIH_DATA = JSON.parse(
   fs.readFileSync(path.join(ROOT, "data", "mafatih_full.json"), "utf8")
 );
 
 function loadTabbedModalHelpers() {
-  const predStart = INDEX_HTML.indexOf("function isPublishablePractice(");
-  const predEnd = INDEX_HTML.indexOf("function buildWorshipStations(");
-  const accStart = INDEX_HTML.indexOf("function getItemDesc(");
-  const accEnd = INDEX_HTML.indexOf("function buildModalProgressBarHtml(");
-  const provStart = INDEX_HTML.indexOf("function renderVerificationBadgeHtml(");
-  const provEnd = INDEX_HTML.indexOf("function openStationModal(");
-
-  assert.ok(predStart !== -1 && predEnd > predStart);
-  assert.ok(accStart !== -1 && accEnd > accStart);
-  assert.ok(provStart !== -1 && provEnd > provStart);
-
   const elements = {
-    "#dlgBody": { innerHTML: "", scrollTop: 0 },
+    "#dlgBody": { innerHTML: "", scrollTop: 0, querySelectorAll() { return []; }, querySelector() { return null; } },
     "#dlgTabs": { hidden: true },
     "#dlgTabText": {
       attrs: { "aria-selected": "true", tabindex: "0" },
@@ -38,54 +39,30 @@ function loadTabbedModalHelpers() {
     "#dlgPanelText": { hidden: false },
     "#dlgPanelGuide": { hidden: true },
   };
-
-  const sandbox = {
-    WUDU_STEPS: [
-      "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
-      "غسل الوجه",
-      "غسل اليد اليمنى",
-      "غسل اليد اليسرى",
-      "مسح الرأس",
-      "مسح القدم اليمنى",
-      "مسح القدم اليسرى",
-    ],
-    itemDetailCache: new Map(),
-    state: { activeModal: null, readerFontSize: 17, readerLineHeight: 2.15 },
-    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
-    getItemProgress: () => ({ done: false, steps: [] }),
-    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
-    bindModalChecklistHandlers: () => {},
-    $: (sel) => elements[sel] || null,
-    elements,
-    getMergedItem: (it) => it,
-    moduleExports: null,
+  globalThis.document = {
+    querySelector: (sel) => elements[sel] || null,
+    querySelectorAll: () => [],
   };
+  Object.assign(state, { activeModal: null, readerFontSize: 17, readerLineHeight: 2.15, progress: {}, dailyLog: {} });
 
-  const code = `
-    ${INDEX_HTML.slice(predStart, predEnd)}
-    ${INDEX_HTML.slice(accStart, accEnd)}
-    ${INDEX_HTML.slice(provStart, provEnd)}
-    moduleExports = {
-      DEFAULT_GUIDE_WAKING,
-      DEFAULT_GUIDE_CLOSING,
-      getItemSteps,
-      shouldIncludeWuduForItem,
-      renderOptionalWuduHtml,
-      renderModalReadingToolbarHtml,
-      switchModalTab,
-      renderItemModalContent,
-      elements,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
+  return {
+    DEFAULT_GUIDE_WAKING,
+    DEFAULT_GUIDE_CLOSING,
+    getItemSteps,
+    shouldIncludeWuduForItem,
+    renderOptionalWuduHtml,
+    renderModalReadingToolbarHtml,
+    switchModalTab,
+    renderItemModalContent,
+    elements,
+  };
 }
 
 test("index.html includes accessible modal tablist markup and RTL arrow-key handler", () => {
   assert.ok(INDEX_HTML.includes('id="dlgTabs" role="tablist"'), "Missing #dlgTabs role=tablist");
   assert.ok(INDEX_HTML.includes('id="dlgTabText" role="tab" aria-selected="true" aria-controls="dlgPanelText"'), "Missing #dlgTabText");
   assert.ok(INDEX_HTML.includes('id="dlgTabGuide" role="tab" aria-selected="false" aria-controls="dlgPanelGuide"'), "Missing #dlgTabGuide");
-  assert.ok(INDEX_HTML.includes('e.key === "ArrowLeft" || e.key === "ArrowRight"'), "Missing RTL arrow-key tab navigation");
+  assert.ok(MAIN_JS.includes('e.key === "ArrowLeft" || e.key === "ArrowRight"'), "Missing RTL arrow-key tab navigation");
 });
 
 test("renderItemModalContent enables Text and Guide tabs with reading toolbar when arabic_text is present", () => {

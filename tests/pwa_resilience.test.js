@@ -2,10 +2,35 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
+import { installMockLocalStorage } from "./helpers/test_env.js";
+import { state, dayMatchCache } from "../js/state.js";
+import {
+  resetIdbStateForTests,
+  openLibraryDb,
+  readCatalogFromIdb,
+  writeCatalogToIdb,
+  readDetailFromIdb,
+  writeDetailToIdb,
+  writeChunkToIdb,
+  readCachedDetailKeysFromIdb,
+  loadCatalogInBackground,
+  loadFiredAlerts,
+  saveFiredAlerts,
+  showPrayerNotification,
+  checkStationNotifications,
+  getRequiredDetailBuckets,
+  loadDetailChunk,
+  getCachedDetailBuckets,
+  shouldWarmOfflineChunks,
+  downloadOfflineLibraryPack,
+  scheduleIdleChunkWarming,
+} from "../js/main.js";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const STYLES_CSS = fs.readFileSync(path.join(ROOT, "styles.css"), "utf8");
+const MAIN_JS = fs.readFileSync(path.join(ROOT, "js", "main.js"), "utf8");
+const READER_JS = fs.readFileSync(path.join(ROOT, "js", "reader.js"), "utf8");
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
 
@@ -82,9 +107,11 @@ test("self-hosted Noto Kufi Arabic WOFF2 fonts exist on disk with valid headers 
 
   assert.doesNotMatch(INDEX_HTML, /fonts\.googleapis\.com/, "index.html must not reference fonts.googleapis.com");
   assert.doesNotMatch(INDEX_HTML, /fonts\.gstatic\.com/, "index.html must not reference fonts.gstatic.com");
-  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-arabic\.woff2/);
-  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-latin\.woff2/);
-  assert.match(INDEX_HTML, /font-display:swap/);
+  assert.doesNotMatch(STYLES_CSS, /fonts\.googleapis\.com/, "styles.css must not reference fonts.googleapis.com");
+  assert.doesNotMatch(STYLES_CSS, /fonts\.gstatic\.com/, "styles.css must not reference fonts.gstatic.com");
+  assert.match(STYLES_CSS, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-arabic\.woff2/);
+  assert.match(STYLES_CSS, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-latin\.woff2/);
+  assert.match(STYLES_CSS, /font-display:swap/);
 });
 
 test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and mafatih_index.json, and has offline fallbacks", () => {
@@ -108,9 +135,9 @@ test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and ma
 
 test("index.html renders worship times and calendar immediately in init(), registers sw.js unconditionally, and provides Arabic notification feedback", () => {
   assert.match(INDEX_HTML, /<link rel="icon" type="image\/png" sizes="192x192" href="icons\/icon-192\.png">/);
-  assert.match(INDEX_HTML, /navigator\.serviceWorker\.register\("sw\.js"\)/);
+  assert.match(MAIN_JS, /navigator\.serviceWorker\.register\("sw\.js"\)/);
 
-  const initSrc = extractFunctionSource(INDEX_HTML, "init");
+  const initSrc = extractFunctionSource(MAIN_JS, "init");
   const idxWorship = initSrc.indexOf("renderWorshipTimes()");
   const idxCal = initSrc.indexOf("renderCalendar()");
   const idxBg = initSrc.indexOf("loadCatalogInBackground()");
@@ -119,231 +146,220 @@ test("index.html renders worship times and calendar immediately in init(), regis
   assert.ok(idxCal < idxBg, "renderCalendar() must run before loadCatalogInBackground()");
   assert.match(initSrc, /visibilitychange/);
 
-  assert.match(INDEX_HTML, /أثناء بقاء التطبيق مفتوحاً/);
-  assert.match(INDEX_HTML, /Notification\.permission === "denied"/);
+  assert.match(MAIN_JS, /أثناء بقاء التطبيق مفتوحاً/);
+  assert.match(MAIN_JS, /Notification\.permission === "denied"/);
 });
 
 test("IndexedDB helpers degrade cleanly when storage is unavailable and support stale-while-revalidate hydration", async () => {
-  const idbStart = INDEX_HTML.indexOf("const MAFATIH_IDB_NAME =");
-  const idbEnd = INDEX_HTML.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
-  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in index.html");
-  const idbSrc = INDEX_HTML.slice(idbStart, idbEnd);
-
-  // 1. Graceful degradation when indexedDB is unavailable or throws (e.g. strict private browsing)
-  const degradedCtx = {
-    indexedDB: {
+  const prevIdb = globalThis.indexedDB;
+  const prevFetch = globalThis.fetch;
+  const prevDoc = globalThis.document;
+  try {
+    // 1. Graceful degradation when indexedDB is unavailable or throws (e.g. strict private browsing)
+    resetIdbStateForTests();
+    globalThis.indexedDB = {
       open() {
         throw new Error("SecurityError: IndexedDB disabled");
       }
-    },
-    Date,
-    Promise,
-    Object,
-    Array
-  };
-  vm.runInNewContext(idbSrc, degradedCtx);
-  assert.equal(await degradedCtx.openLibraryDb(), null);
-  assert.equal(await degradedCtx.readCatalogFromIdb(), null);
-  assert.equal(await degradedCtx.writeCatalogToIdb({ data: [{ id: 1 }] }), false);
-  assert.equal(await degradedCtx.readDetailFromIdb(1), null);
-  assert.equal(await degradedCtx.writeDetailToIdb(1, { arabic: "نص" }), false);
+    };
+    assert.equal(await openLibraryDb(), null);
+    assert.equal(await readCatalogFromIdb(), null);
+    assert.equal(await writeCatalogToIdb({ data: [{ id: 1 }] }), false);
+    assert.equal(await readDetailFromIdb(1), null);
+    assert.equal(await writeDetailToIdb(1, { arabic: "نص" }), false);
 
-  // 2. Successful read/write + conditional stale-while-revalidate with mock IndexedDB
-  const stores = { catalog: new Map(), details: new Map() };
-  let catalogPutCount = 0;
-  function makeMockIdb() {
-    const db = {
-      objectStoreNames: {
-        contains: name => Boolean(stores[name])
-      },
-      createObjectStore: name => {
-        if (!stores[name]) stores[name] = new Map();
-      },
-      transaction: storeName => {
-        const tx = {
-          oncomplete: null,
-          onerror: null,
-          onabort: null,
-          objectStore: () => ({
-            get: key => {
-              const req = { result: undefined, onsuccess: null, onerror: null };
-              queueMicrotask(() => {
-                req.result = stores[storeName].get(key);
-                if (req.onsuccess) req.onsuccess();
-              });
-              return req;
-            },
-            put: (val, key) => {
-              if (storeName === "catalog") catalogPutCount++;
-              stores[storeName].set(key, val);
-              queueMicrotask(() => {
-                if (tx.oncomplete) tx.oncomplete();
-              });
-            }
-          })
+    // 2. Successful read/write + conditional stale-while-revalidate with mock IndexedDB
+    resetIdbStateForTests();
+    const stores = { catalog: new Map(), details: new Map() };
+    let catalogPutCount = 0;
+    function makeMockIdb() {
+      const db = {
+        objectStoreNames: {
+          contains: name => Boolean(stores[name])
+        },
+        createObjectStore: name => {
+          if (!stores[name]) stores[name] = new Map();
+        },
+        transaction: storeName => {
+          const tx = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: () => ({
+              get: key => {
+                const req = { result: undefined, onsuccess: null, onerror: null };
+                queueMicrotask(() => {
+                  req.result = stores[storeName].get(key);
+                  if (req.onsuccess) req.onsuccess();
+                });
+                return req;
+              },
+              put: (val, key) => {
+                if (storeName === "catalog") catalogPutCount++;
+                stores[storeName].set(key, val);
+                queueMicrotask(() => {
+                  if (tx.oncomplete) tx.oncomplete();
+                });
+              }
+            })
+          };
+          return tx;
+        }
+      };
+      return {
+        open: () => {
+          const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+          queueMicrotask(() => {
+            if (req.onupgradeneeded) req.onupgradeneeded();
+            if (req.onsuccess) req.onsuccess();
+          });
+          return req;
+        }
+      };
+    }
+
+    let indexNetworkCalls = 0;
+    let scheduleNetworkCalls = 0;
+    let manifestCalls = 0;
+    let lastIndexFetchOpts = null;
+    let nextManifest = {
+      version: 1,
+      files: {
+        "mafatih_index.json": "hash-idx-v1",
+        "calendar_schedule.json": "hash-cal-v1"
+      }
+    };
+    let nextIndexData = [{ id: 1, title: "قديم" }];
+    let nextScheduleData = { "1-1": [1] };
+
+    globalThis.indexedDB = makeMockIdb();
+    globalThis.document = {
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+    globalThis.fetch = async (url, opts) => {
+      const u = String(url);
+      if (u.includes("catalog_manifest.json")) {
+        manifestCalls++;
+        if (!nextManifest) throw new TypeError("Offline");
+        return { ok: true, json: async () => nextManifest };
+      }
+      if (u.includes("mafatih_index.json")) {
+        indexNetworkCalls++;
+        lastIndexFetchOpts = opts || null;
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: (k) => (k.toLowerCase() === "etag" ? '"v2"' : null) },
+          json: async () => nextIndexData,
         };
-        return tx;
+      }
+      if (u.includes("calendar_schedule.json")) {
+        scheduleNetworkCalls++;
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: (k) => (k.toLowerCase() === "etag" ? '"s1"' : null) },
+          json: async () => nextScheduleData,
+        };
+      }
+      return { ok: false, status: 404, headers: { get: () => null } };
+    };
+
+    Object.assign(state, {
+      data: [],
+      dataLoaded: false,
+      dataPromise: null,
+      dataError: null,
+      dataMode: "static",
+      dataSource: null,
+      catalogManifest: null,
+      manifestHashes: {},
+      activeTab: "times",
+      dirtyTabs: { calendar: false, other: false, library: false }
+    });
+    dayMatchCache.clear();
+
+    // Seed IndexedDB with v1 catalog + manifest hashes
+    const wrote = await writeCatalogToIdb({
+      data: [{ id: 1, title: "قديم" }],
+      calendarSchedule: { "1-1": [1] },
+      timingWindows: null,
+      sourcesCatalog: [],
+      citationsById: null,
+      dataMode: "static",
+      etag: '"v1"',
+      lastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
+      scheduleEtag: '"s1"',
+      manifestHashes: {
+        "mafatih_index.json": "hash-idx-v1",
+        "calendar_schedule.json": "hash-cal-v1"
+      }
+    });
+    assert.equal(wrote, true);
+    assert.equal(catalogPutCount, 1);
+
+    // 2a. Repeat visit when manifest hashes match: hydrates from IDB, 0 full JSON fetches, 0 IDB puts
+    const hydratedMatch = await loadCatalogInBackground();
+    assert.equal(state.dataSource, "idb", "Should hydrate immediately from IndexedDB");
+    assert.equal(state.dataMode, "static", "Should restore cached dataMode");
+    assert.equal(hydratedMatch.length, 1);
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(manifestCalls, 1, "Repeat visit should check catalog_manifest.json");
+    assert.equal(indexNetworkCalls, 0, "Matching manifest hash must issue 0 mafatih_index.json fetches");
+    assert.equal(scheduleNetworkCalls, 0, "Matching manifest hash must issue 0 calendar_schedule.json fetches");
+    assert.equal(catalogPutCount, 1, "Matching manifest hash must perform 0 additional IDBObjectStore.put calls");
+
+    // 2b. Repeat visit offline (manifest fetch returns null): continues cleanly from IDB with 0 writes
+    state.dataLoaded = false;
+    state.dataPromise = null;
+    nextManifest = null;
+    await loadCatalogInBackground();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(manifestCalls, 2);
+    assert.equal(indexNetworkCalls, 0, "Offline fallback must not fetch mafatih_index.json");
+    assert.equal(scheduleNetworkCalls, 0, "Offline fallback must not fetch calendar_schedule.json");
+    assert.equal(catalogPutCount, 1, "Offline fallback must perform 0 additional IDBObjectStore.put calls");
+
+    // 2c. Repeat visit when ONLY mafatih_index.json hash changes: fetches only index with forceRefresh and updates IDB
+    state.dataLoaded = false;
+    state.dataPromise = null;
+    nextManifest = {
+      version: 1,
+      files: {
+        "mafatih_index.json": "hash-idx-v2",
+        "calendar_schedule.json": "hash-cal-v1"
       }
     };
-    return {
-      open: () => {
-        const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
-        queueMicrotask(() => {
-          if (req.onupgradeneeded) req.onupgradeneeded();
-          if (req.onsuccess) req.onsuccess();
-        });
-        return req;
-      }
-    };
+    nextIndexData = [{ id: 1, title: "محدّث" }, { id: 2, title: "جديد" }];
+    await loadCatalogInBackground();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(indexNetworkCalls, 1, "Changed index hash must fetch mafatih_index.json");
+    assert.equal(lastIndexFetchOpts?.cache, "reload", "Targeted refresh must pass cache: reload to bypass SW cache");
+    assert.equal(scheduleNetworkCalls, 0, "Unchanged calendar_schedule.json hash must not re-fetch schedule");
+    assert.equal(state.data.length, 2, "Fresh catalog should update state when manifest hash changes");
+    assert.equal(catalogPutCount, 2, "Changed catalog should persist back to IndexedDB");
+
+    const refreshedInIdb = await readCatalogFromIdb();
+    assert.equal(refreshedInIdb.data.length, 2, "Refreshed catalog should be persisted back to IndexedDB");
+    assert.equal(refreshedInIdb.manifestHashes["mafatih_index.json"], "hash-idx-v2", "Refreshed catalog should persist updated manifest hash");
+    assert.equal(refreshedInIdb.manifestHashes["calendar_schedule.json"], "hash-cal-v1", "Unchanged schedule hash should be preserved");
+
+    // Detail read/write round-trip
+    assert.equal(await writeDetailToIdb(42, { arabic: "اللهم صل على محمد" }), true);
+    const cachedDetail = await readDetailFromIdb(42);
+    assert.deepEqual(cachedDetail, { arabic: "اللهم صل على محمد" });
+  } finally {
+    resetIdbStateForTests();
+    globalThis.indexedDB = prevIdb;
+    globalThis.fetch = prevFetch;
+    globalThis.document = prevDoc;
   }
-
-  let rehydrateCalls = 0;
-  let indexNetworkCalls = 0;
-  let scheduleNetworkCalls = 0;
-  let manifestCalls = 0;
-  let lastIndexOpts = null;
-  let nextManifest = {
-    version: 1,
-    files: {
-      "mafatih_index.json": "hash-idx-v1",
-      "calendar_schedule.json": "hash-cal-v1"
-    }
-  };
-  let nextIndexResponse = { notModified: false, data: [{ id: 1, title: "قديم" }], etag: '"v1"', lastModified: null, dataMode: "static" };
-  let nextScheduleResponse = { notModified: false, data: { "1-1": [1] }, etag: '"s1"', lastModified: null };
-  const mockState = {
-    data: [],
-    dataLoaded: false,
-    dataPromise: null,
-    dataError: null,
-    dataMode: "api",
-    catalogManifest: null,
-    manifestHashes: {},
-    activeTab: "times",
-    dirtyTabs: { calendar: false, other: false, library: false }
-  };
-  const swrCtx = {
-    indexedDB: makeMockIdb(),
-    state: mockState,
-    document: { getElementById: () => null },
-    $: () => null,
-    dayMatchCache: new Map(),
-    mergeTimingWindows: items => items,
-    indexSourcesCatalog: () => new Map(),
-    precomputeSearchFields: () => {},
-    invalidateWorshipCache: () => {},
-    renderWorshipTimes: () => { rehydrateCalls++; },
-    ensureTabRendered: () => {},
-    renderDayOccasions: () => {},
-    renderDataPending: () => {},
-    toast: () => {},
-    loadCatalogManifest: async () => {
-      manifestCalls++;
-      return nextManifest;
-    },
-    loadCatalogIndex: async opts => {
-      indexNetworkCalls++;
-      lastIndexOpts = opts;
-      return nextIndexResponse;
-    },
-    loadCalendarSchedule: async () => {
-      scheduleNetworkCalls++;
-      return nextScheduleResponse;
-    },
-    Date,
-    Promise,
-    Object,
-    Array,
-    Map
-  };
-
-  const loadBgSrc = extractFunctionSource(INDEX_HTML, "loadCatalogInBackground");
-  vm.runInNewContext(`${idbSrc}\n${loadBgSrc}`, swrCtx);
-
-  // Seed IndexedDB with v1 catalog + manifest hashes
-  const wrote = await swrCtx.writeCatalogToIdb({
-    data: [{ id: 1, title: "قديم" }],
-    calendarSchedule: { "1-1": [1] },
-    timingWindows: null,
-    sourcesCatalog: [],
-    citationsById: null,
-    dataMode: "static",
-    etag: '"v1"',
-    lastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
-    scheduleEtag: '"s1"',
-    manifestHashes: {
-      "mafatih_index.json": "hash-idx-v1",
-      "calendar_schedule.json": "hash-cal-v1"
-    }
-  });
-  assert.equal(wrote, true);
-  assert.equal(catalogPutCount, 1);
-
-  // 2a. Repeat visit when manifest hashes match: hydrates from IDB, 0 full JSON fetches, 0 IDB puts
-  const hydratedMatch = await swrCtx.loadCatalogInBackground();
-  assert.equal(mockState.dataSource, "idb", "Should hydrate immediately from IndexedDB");
-  assert.equal(mockState.dataMode, "static", "Should restore cached dataMode");
-  assert.equal(hydratedMatch.length, 1);
-  await new Promise(r => setTimeout(r, 20));
-  assert.equal(manifestCalls, 1, "Repeat visit should check catalog_manifest.json");
-  assert.equal(indexNetworkCalls, 0, "Matching manifest hash must issue 0 mafatih_index.json fetches");
-  assert.equal(scheduleNetworkCalls, 0, "Matching manifest hash must issue 0 calendar_schedule.json fetches");
-  assert.equal(catalogPutCount, 1, "Matching manifest hash must perform 0 additional IDBObjectStore.put calls");
-  assert.equal(rehydrateCalls, 1, "Matching manifest hash must not re-hydrate state");
-
-  // 2b. Repeat visit offline (manifest fetch returns null): continues cleanly from IDB with 0 writes
-  mockState.dataLoaded = false;
-  mockState.dataPromise = null;
-  nextManifest = null;
-  await swrCtx.loadCatalogInBackground();
-  await new Promise(r => setTimeout(r, 20));
-  assert.equal(manifestCalls, 2);
-  assert.equal(indexNetworkCalls, 0, "Offline fallback must not fetch mafatih_index.json");
-  assert.equal(scheduleNetworkCalls, 0, "Offline fallback must not fetch calendar_schedule.json");
-  assert.equal(catalogPutCount, 1, "Offline fallback must perform 0 additional IDBObjectStore.put calls");
-
-  // 2c. Repeat visit when ONLY mafatih_index.json hash changes: fetches only index with forceRefresh and updates IDB
-  mockState.dataLoaded = false;
-  mockState.dataPromise = null;
-  nextManifest = {
-    version: 1,
-    files: {
-      "mafatih_index.json": "hash-idx-v2",
-      "calendar_schedule.json": "hash-cal-v1"
-    }
-  };
-  nextIndexResponse = { notModified: false, data: [{ id: 1, title: "محدّث" }, { id: 2, title: "جديد" }], etag: '"v2"', lastModified: null, dataMode: "static" };
-  await swrCtx.loadCatalogInBackground();
-  await new Promise(r => setTimeout(r, 20));
-  assert.equal(indexNetworkCalls, 1, "Changed index hash must fetch mafatih_index.json");
-  assert.equal(lastIndexOpts.forceRefresh, true, "Targeted refresh must pass forceRefresh: true to bypass SW cache");
-  assert.equal(lastIndexOpts.dataMode, "static");
-  assert.equal(scheduleNetworkCalls, 0, "Unchanged calendar_schedule.json hash must not re-fetch schedule");
-  assert.equal(mockState.data.length, 2, "Fresh catalog should update state when manifest hash changes");
-  assert.equal(catalogPutCount, 2, "Changed catalog should persist back to IndexedDB");
-
-  const refreshedInIdb = await swrCtx.readCatalogFromIdb();
-  assert.equal(refreshedInIdb.data.length, 2, "Refreshed catalog should be persisted back to IndexedDB");
-  assert.equal(refreshedInIdb.manifestHashes["mafatih_index.json"], "hash-idx-v2", "Refreshed catalog should persist updated manifest hash");
-  assert.equal(refreshedInIdb.manifestHashes["calendar_schedule.json"], "hash-cal-v1", "Unchanged schedule hash should be preserved");
-
-  // Detail read/write round-trip
-  assert.equal(await swrCtx.writeDetailToIdb(42, { arabic: "اللهم صل على محمد" }), true);
-  const cachedDetail = await swrCtx.readDetailFromIdb(42);
-  assert.deepEqual(cachedDetail, { arabic: "اللهم صل على محمد" });
 });
 
 test("checkStationNotifications persists fired alerts in localStorage, triggers within 5-minute catch-up window, and prefers SW showNotification()", async () => {
-  const helpersSrc = [
-    'const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";',
-    'const ALERT_CATCHUP_MS = 5 * 60 * 1000;',
-    extractFunctionSource(INDEX_HTML, "loadFiredAlerts"),
-    extractFunctionSource(INDEX_HTML, "saveFiredAlerts"),
-    extractFunctionSource(INDEX_HTML, "showPrayerNotification"),
-    extractFunctionSource(INDEX_HTML, "checkStationNotifications")
-  ].join("\n\n");
-
-  const store = new Map();
+  const localStorage = installMockLocalStorage();
   const swNotifs = [];
   const fallbackNotifs = [];
 
@@ -354,71 +370,75 @@ test("checkStationNotifications persists fired alerts in localStorage, triggers 
     }
   }
 
-  const state = { firedToday: {} };
-  const ctx = {
-    state,
-    fmtTime: d => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`,
-    localStorage: {
-      getItem: k => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => store.set(k, String(v))
-    },
-    Notification: FakeNotification,
-    navigator: {
+  const prevNotif = globalThis.Notification;
+  const prevWindow = globalThis.window;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+
+  let swRegGetter = async () => ({
+    active: {},
+    showNotification: async (title, opts) => { swNotifs.push({ title, opts }); }
+  });
+
+  globalThis.Notification = FakeNotification;
+  globalThis.window = { Notification: FakeNotification };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
       serviceWorker: {
-        getRegistration: async () => ({
-          active: {},
-          showNotification: async (title, opts) => { swNotifs.push({ title, opts }); }
-        })
+        getRegistration: () => swRegGetter()
       }
     }
-  };
-  ctx.window = ctx;
+  });
 
-  vm.runInNewContext(helpersSrc, ctx);
+  try {
+    // Seed a stale yesterday entry and verify loadFiredAlerts prunes it
+    const now = new Date(2026, 5, 15, 12, 3, 0); // 12:03:00
+    const todayKey = now.toDateString();
+    localStorage.setItem("mafatih_fired_alerts_v1", JSON.stringify({
+      "Sun Jun 14 2026-fajr": true,
+      [`${todayKey}-fajr`]: true
+    }));
 
-  // Seed a stale yesterday entry and verify loadFiredAlerts prunes it
-  const now = new Date(2026, 5, 15, 12, 3, 0); // 12:03:00
-  const todayKey = now.toDateString();
-  store.set("mafatih_fired_alerts_v1", JSON.stringify({
-    "Sun Jun 14 2026-fajr": true,
-    [`${todayKey}-fajr`]: true
-  }));
+    state.firedToday = loadFiredAlerts(todayKey);
+    assert.equal(state.firedToday["Sun Jun 14 2026-fajr"], undefined, "Stale day key should be pruned");
+    assert.equal(state.firedToday[`${todayKey}-fajr`], true, "Today key should be restored");
 
-  state.firedToday = ctx.loadFiredAlerts(todayKey);
-  assert.equal(state.firedToday["Sun Jun 14 2026-fajr"], undefined, "Stale day key should be pruned");
-  assert.equal(state.firedToday[`${todayKey}-fajr`], true, "Today key should be restored");
+    const stations = [
+      { id: "fajr", name: "الفجر", time: new Date(2026, 5, 15, 12, 2, 0) },    // already fired
+      { id: "dhuhr", name: "الظهر", time: new Date(2026, 5, 15, 12, 0, 0) },   // 3 min ago (within 5m catch-up)
+      { id: "old", name: "قديم", time: new Date(2026, 5, 15, 11, 55, 0) },     // 8 min ago (outside 5m window)
+      { id: "asr", name: "العصر", time: new Date(2026, 5, 15, 12, 5, 0) }      // 2 min in future
+    ];
 
-  const stations = [
-    { id: "fajr", name: "الفجر", time: new Date(2026, 5, 15, 12, 2, 0) },    // already fired
-    { id: "dhuhr", name: "الظهر", time: new Date(2026, 5, 15, 12, 0, 0) },   // 3 min ago (within 5m catch-up)
-    { id: "old", name: "قديم", time: new Date(2026, 5, 15, 11, 55, 0) },     // 8 min ago (outside 5m window)
-    { id: "asr", name: "العصر", time: new Date(2026, 5, 15, 12, 5, 0) }      // 2 min in future
-  ];
+    checkStationNotifications(now, stations);
+    await new Promise(r => setTimeout(r, 10));
 
-  ctx.checkStationNotifications(now, stations);
-  await new Promise(r => setTimeout(r, 10));
+    assert.equal(swNotifs.length, 1, "Only dhuhr (3 min ago) should fire via SW showNotification");
+    assert.equal(fallbackNotifs.length, 0, "Fallback Notification constructor should not be used when SW is active");
+    assert.match(swNotifs[0].title, /الظهر/);
+    assert.equal(swNotifs[0].opts.tag, `${todayKey}-dhuhr`);
 
-  assert.equal(swNotifs.length, 1, "Only dhuhr (3 min ago) should fire via SW showNotification");
-  assert.equal(fallbackNotifs.length, 0, "Fallback Notification constructor should not be used when SW is active");
-  assert.match(swNotifs[0].title, /الظهر/);
-  assert.equal(swNotifs[0].opts.tag, `${todayKey}-dhuhr`);
+    const persisted = JSON.parse(localStorage.getItem("mafatih_fired_alerts_v1"));
+    assert.equal(persisted[`${todayKey}-dhuhr`], true, "Fired key must be persisted in localStorage");
 
-  const persisted = JSON.parse(store.get("mafatih_fired_alerts_v1"));
-  assert.equal(persisted[`${todayKey}-dhuhr`], true, "Fired key must be persisted in localStorage");
+    // Simulate reload: restore from localStorage and run checkStationNotifications again
+    state.firedToday = loadFiredAlerts(todayKey);
+    checkStationNotifications(now, stations);
+    await new Promise(r => setTimeout(r, 10));
+    assert.equal(swNotifs.length, 1, "Reloading within the 5-minute window must not fire a duplicate notification");
 
-  // Simulate reload: restore from localStorage and run checkStationNotifications again
-  state.firedToday = ctx.loadFiredAlerts(todayKey);
-  ctx.checkStationNotifications(now, stations);
-  await new Promise(r => setTimeout(r, 10));
-  assert.equal(swNotifs.length, 1, "Reloading within the 5-minute window must not fire a duplicate notification");
-
-  // Verify fallback to new Notification() when SW registration is unavailable
-  ctx.navigator.serviceWorker.getRegistration = async () => undefined;
-  const later = new Date(2026, 5, 15, 12, 6, 0); // 1 min after asr
-  ctx.checkStationNotifications(later, stations);
-  await new Promise(r => setTimeout(r, 10));
-  assert.equal(fallbackNotifs.length, 1, "Should fall back to new Notification() when SW registration is absent");
-  assert.match(fallbackNotifs[0].title, /العصر/);
+    // Verify fallback to new Notification() when SW registration is unavailable
+    swRegGetter = async () => undefined;
+    const later = new Date(2026, 5, 15, 12, 6, 0); // 1 min after asr
+    checkStationNotifications(later, stations);
+    await new Promise(r => setTimeout(r, 10));
+    assert.equal(fallbackNotifs.length, 1, "Should fall back to new Notification() when SW registration is absent");
+    assert.match(fallbackNotifs[0].title, /العصر/);
+  } finally {
+    globalThis.Notification = prevNotif;
+    globalThis.window = prevWindow;
+    if (prevNavDesc) Object.defineProperty(globalThis, "navigator", prevNavDesc);
+  }
 });
 
 test("index.html loads adhan.umd.min.js externally without inline duplication or dangling sourceMappingURL and sw.js precaches it", () => {
@@ -433,9 +453,9 @@ test("index.html loads adhan.umd.min.js externally without inline duplication or
   const extTagMatch = INDEX_HTML.match(/<script\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
   assert.ok(extTagMatch, "index.html must include a synchronous <script src=\"./adhan.umd.min.js\"></script> tag");
 
-  const appScriptIdx = INDEX_HTML.indexOf("<script>\nconst HIJRI_CONFIG");
-  assert.ok(appScriptIdx !== -1, "Could not locate main application inline script in index.html");
-  assert.ok(extTagMatch.index < appScriptIdx, "External adhan.umd.min.js script must precede the main application script");
+  const appModuleMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/assets\/main\.[0-9a-f]{8}\.js"><\/script>/);
+  assert.ok(appModuleMatch, "Could not locate hashed main ES module script tag in index.html");
+  assert.ok(extTagMatch.index < appModuleMatch.index, "External adhan.umd.min.js script must precede the main ES module script");
 
   const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(cacheMatch && Number(cacheMatch[1]) >= 35, "sw.js must bump CACHE_NAME to v35+");
@@ -443,195 +463,178 @@ test("index.html loads adhan.umd.min.js externally without inline duplication or
 });
 
 test("writeChunkToIdb stores all items in one transaction and degrades cleanly when IndexedDB is unavailable", async () => {
-  const idbStart = INDEX_HTML.indexOf("const MAFATIH_IDB_NAME =");
-  const idbEnd = INDEX_HTML.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
-  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in index.html");
-  const idbSrc = INDEX_HTML.slice(idbStart, idbEnd);
-
-  // Degraded mode (e.g. private browsing where IndexedDB throws)
-  const degradedCtx = {
-    indexedDB: {
+  const prevIdb = globalThis.indexedDB;
+  try {
+    // Degraded mode (e.g. private browsing where IndexedDB throws)
+    resetIdbStateForTests();
+    globalThis.indexedDB = {
       open() {
         throw new Error("SecurityError: IndexedDB disabled");
       }
-    },
-    Date,
-    Promise,
-    Object,
-    Array
-  };
-  vm.runInNewContext(idbSrc, degradedCtx);
-  assert.equal(await degradedCtx.writeChunkToIdb({ "1": { arabic_text: "بسم الله" } }), false);
-  assert.equal(await degradedCtx.writeChunkToIdb(null), false);
-  assert.equal(await degradedCtx.writeChunkToIdb({}), false);
+    };
+    assert.equal(await writeChunkToIdb({ "1": { arabic_text: "بسم الله" } }), false);
+    assert.equal(await writeChunkToIdb(null), false);
+    assert.equal(await writeChunkToIdb({}), false);
 
-  // Single-transaction bulk write verification
-  const stores = { catalog: new Map(), details: new Map() };
-  let readwriteTxCount = 0;
-  let putCount = 0;
-  const mockIdb = {
-    open: () => {
-      const db = {
-        objectStoreNames: { contains: name => Boolean(stores[name]) },
-        createObjectStore: name => { if (!stores[name]) stores[name] = new Map(); },
-        transaction: (storeName, mode) => {
-          if (storeName === "details" && mode === "readwrite") readwriteTxCount++;
-          let scheduled = false;
-          const tx = {
-            oncomplete: null,
-            onerror: null,
-            onabort: null,
-            objectStore: () => ({
-              get: key => {
-                const req = { result: undefined, onsuccess: null, onerror: null };
-                queueMicrotask(() => {
-                  req.result = stores[storeName].get(key);
-                  if (req.onsuccess) req.onsuccess();
-                });
-                return req;
-              },
-              getAllKeys: () => {
-                const req = { result: undefined, onsuccess: null, onerror: null };
-                queueMicrotask(() => {
-                  req.result = Array.from(stores[storeName].keys());
-                  if (req.onsuccess) req.onsuccess();
-                });
-                return req;
-              },
-              put: (val, key) => {
-                putCount++;
-                stores[storeName].set(key, val);
-                if (!scheduled) {
-                  scheduled = true;
+    // Single-transaction bulk write verification
+    resetIdbStateForTests();
+    const stores = { catalog: new Map(), details: new Map() };
+    let readwriteTxCount = 0;
+    let putCount = 0;
+    globalThis.indexedDB = {
+      open: () => {
+        const db = {
+          objectStoreNames: { contains: name => Boolean(stores[name]) },
+          createObjectStore: name => { if (!stores[name]) stores[name] = new Map(); },
+          transaction: (storeName, mode) => {
+            if (storeName === "details" && mode === "readwrite") readwriteTxCount++;
+            let scheduled = false;
+            const tx = {
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              objectStore: () => ({
+                get: key => {
+                  const req = { result: undefined, onsuccess: null, onerror: null };
                   queueMicrotask(() => {
-                    if (tx.oncomplete) tx.oncomplete();
+                    req.result = stores[storeName].get(key);
+                    if (req.onsuccess) req.onsuccess();
                   });
+                  return req;
+                },
+                getAllKeys: () => {
+                  const req = { result: undefined, onsuccess: null, onerror: null };
+                  queueMicrotask(() => {
+                    req.result = Array.from(stores[storeName].keys());
+                    if (req.onsuccess) req.onsuccess();
+                  });
+                  return req;
+                },
+                put: (val, key) => {
+                  putCount++;
+                  stores[storeName].set(key, val);
+                  if (!scheduled) {
+                    scheduled = true;
+                    queueMicrotask(() => {
+                      if (tx.oncomplete) tx.oncomplete();
+                    });
+                  }
                 }
-              }
-            })
-          };
-          return tx;
-        }
-      };
-      const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
-      queueMicrotask(() => {
-        if (req.onupgradeneeded) req.onupgradeneeded();
-        if (req.onsuccess) req.onsuccess();
-      });
-      return req;
-    }
-  };
+              })
+            };
+            return tx;
+          }
+        };
+        const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+        queueMicrotask(() => {
+          if (req.onupgradeneeded) req.onupgradeneeded();
+          if (req.onsuccess) req.onsuccess();
+        });
+        return req;
+      }
+    };
 
-  const ctx = { indexedDB: mockIdb, Date, Promise, Object, Array };
-  vm.runInNewContext(idbSrc, ctx);
-
-  const chunkObj = {
-    "50": { arabic_text: "دعاء 50" },
-    "51": { arabic_text: "دعاء 51" },
-    "99": { arabic_text: "دعاء 99" }
-  };
-  const ok = await ctx.writeChunkToIdb(chunkObj);
-  assert.equal(ok, true, "writeChunkToIdb should return true on success");
-  assert.equal(readwriteTxCount, 1, "writeChunkToIdb must store all items of a chunk in a single readwrite transaction");
-  assert.equal(putCount, 3, "writeChunkToIdb must put all 3 chunk items");
-  assert.deepEqual(await ctx.readDetailFromIdb(50), { arabic_text: "دعاء 50" });
-  assert.deepEqual(await ctx.readDetailFromIdb(99), { arabic_text: "دعاء 99" });
-  const keys = await ctx.readCachedDetailKeysFromIdb();
-  assert.deepEqual(keys.sort(), ["50", "51", "99"]);
+    const chunkObj = {
+      "50": { arabic_text: "دعاء 50" },
+      "51": { arabic_text: "دعاء 51" },
+      "99": { arabic_text: "دعاء 99" }
+    };
+    const ok = await writeChunkToIdb(chunkObj);
+    assert.equal(ok, true, "writeChunkToIdb should return true on success");
+    assert.equal(readwriteTxCount, 1, "writeChunkToIdb must store all items of a chunk in a single readwrite transaction");
+    assert.equal(putCount, 3, "writeChunkToIdb must put all 3 chunk items");
+    assert.deepEqual(await readDetailFromIdb(50), { arabic_text: "دعاء 50" });
+    assert.deepEqual(await readDetailFromIdb(99), { arabic_text: "دعاء 99" });
+    const keys = await readCachedDetailKeysFromIdb();
+    assert.deepEqual(keys.sort(), ["50", "51", "99"]);
+  } finally {
+    resetIdbStateForTests();
+    globalThis.indexedDB = prevIdb;
+  }
 });
 
 test("getRequiredDetailBuckets, saveData idle warming skip, and downloadOfflineLibraryPack concurrency & resume", async () => {
-  const fnSrc = [
-    "const detailChunkCache = new Map();",
-    "const detailChunkInflight = new Map();",
-    extractFunctionSource(INDEX_HTML, "getRequiredDetailBuckets"),
-    extractFunctionSource(INDEX_HTML, "loadDetailChunk"),
-    extractFunctionSource(INDEX_HTML, "getCachedDetailBuckets"),
-    extractFunctionSource(INDEX_HTML, "shouldWarmOfflineChunks"),
-    extractFunctionSource(INDEX_HTML, "downloadOfflineLibraryPack"),
-    "let idleWarmingHandle = null;",
-    extractFunctionSource(INDEX_HTML, "scheduleIdleChunkWarming")
-  ].join("\n\n");
+  const prevIdb = globalThis.indexedDB;
+  const prevFetch = globalThis.fetch;
+  const prevRic = globalThis.requestIdleCallback;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
 
-  // 1. Verify getRequiredDetailBuckets on synthetic items and real mafatih_index.json
-  const indexItems = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "mafatih_index.json"), "utf8"));
-  const bucketCtx = {
-    state: { data: indexItems, offlinePack: { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false } },
-    Map,
-    Set,
-    Array,
-    Number,
-    Math,
-    Promise
-  };
-  vm.runInNewContext(fnSrc, bucketCtx);
+  try {
+    resetIdbStateForTests();
+    globalThis.indexedDB = undefined;
 
-  assert.deepEqual(
-    bucketCtx.getRequiredDetailBuckets([{ id: 120 }, { id: 0 }, { id: 49 }, { id: 50 }, { id: 101 }, { id: -1 }, null]),
-    [0, 1, 2],
-    "getRequiredDetailBuckets must deduplicate, sort, and ignore invalid IDs"
-  );
-  const realBuckets = bucketCtx.getRequiredDetailBuckets();
-  assert.equal(realBuckets.length, 15, "mafatih_index.json should map to 15 detail buckets");
-  assert.deepEqual(realBuckets, Array.from({ length: 15 }, (_, i) => i));
+    // 1. Verify getRequiredDetailBuckets on synthetic items and real mafatih_index.json
+    const indexItems = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "mafatih_index.json"), "utf8"));
+    state.data = indexItems;
+    state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false };
 
-  // 2. Verify saveData: true and offline skip idle warming
-  let idleCallbacksScheduled = 0;
-  let warmFetches = 0;
-  const saveDataCtx = {
-    state: {
-      data: [{ id: 1 }, { id: 55 }],
-      offlinePack: { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false }
-    },
-    navigator: { onLine: true, connection: { saveData: true } },
-    requestIdleCallback: () => { idleCallbacksScheduled++; return 1; },
-    fetch: async () => { warmFetches++; return { ok: true, json: async () => ({}) }; },
-    writeChunkToIdb: async () => true,
-    readCachedDetailKeysFromIdb: async () => [],
-    Map, Set, Array, Number, Math, Promise
-  };
-  vm.runInNewContext(fnSrc, saveDataCtx);
-  assert.equal(saveDataCtx.shouldWarmOfflineChunks(), false, "saveData: true must disable idle warming");
-  assert.equal(saveDataCtx.scheduleIdleChunkWarming(), false, "scheduleIdleChunkWarming must return false when saveData is true");
-  assert.equal(idleCallbacksScheduled, 0);
-  assert.equal(warmFetches, 0);
+    assert.deepEqual(
+      getRequiredDetailBuckets([{ id: 120 }, { id: 0 }, { id: 49 }, { id: 50 }, { id: 101 }, { id: -1 }, null]),
+      [0, 1, 2],
+      "getRequiredDetailBuckets must deduplicate, sort, and ignore invalid IDs"
+    );
+    const realBuckets = getRequiredDetailBuckets();
+    assert.equal(realBuckets.length, 15, "mafatih_index.json should map to 15 detail buckets");
+    assert.deepEqual(realBuckets, Array.from({ length: 15 }, (_, i) => i));
 
-  // Offline also skips
-  saveDataCtx.navigator = { onLine: false, connection: { saveData: false } };
-  assert.equal(saveDataCtx.shouldWarmOfflineChunks(), false, "navigator.onLine === false must disable idle warming");
-  assert.equal(saveDataCtx.scheduleIdleChunkWarming(), false);
+    // 2. Verify saveData: true and offline skip idle warming
+    let idleCallbacksScheduled = 0;
+    let warmFetches = 0;
+    state.data = [{ id: 1 }, { id: 55 }];
+    state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false };
 
-  // Online with saveData: false warms chunks one by one via requestIdleCallback
-  const queuedIdleCbs = [];
-  saveDataCtx.navigator = { onLine: true, connection: { saveData: false } };
-  saveDataCtx.requestIdleCallback = cb => { queuedIdleCbs.push(cb); return queuedIdleCbs.length; };
-  assert.equal(saveDataCtx.shouldWarmOfflineChunks(), true);
-  assert.equal(saveDataCtx.scheduleIdleChunkWarming(), true);
-  await new Promise(r => setTimeout(r, 15));
-  assert.equal(queuedIdleCbs.length, 1, "Idle warming should schedule one chunk at a time");
-  queuedIdleCbs.shift()({ didTimeout: false, timeRemaining: () => 20 });
-  await new Promise(r => setTimeout(r, 15));
-  assert.equal(warmFetches, 1, "First idle turn should warm exactly one chunk");
-  assert.equal(queuedIdleCbs.length, 1, "Second chunk should be scheduled after first completes");
-  queuedIdleCbs.shift()({ didTimeout: false, timeRemaining: () => 20 });
-  await new Promise(r => setTimeout(r, 15));
-  assert.equal(warmFetches, 2, "Second idle turn should warm the remaining chunk");
-  assert.equal(saveDataCtx.state.offlinePack.warming, false);
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { onLine: true, connection: { saveData: true } }
+    });
+    globalThis.requestIdleCallback = () => { idleCallbacksScheduled++; return 1; };
+    globalThis.fetch = async () => { warmFetches++; return { ok: true, json: async () => ({}) }; };
 
-  // 3. Verify downloadOfflineLibraryPack concurrency limit (3) and resume after mid-download failure
-  let inflight = 0;
-  let maxInflight = 0;
-  let failBucket3 = true;
-  const fetchedBuckets = [];
-  const persistedChunks = [];
-  const progressEvents = [];
+    assert.equal(shouldWarmOfflineChunks(), false, "saveData: true must disable idle warming");
+    assert.equal(scheduleIdleChunkWarming(), false, "scheduleIdleChunkWarming must return false when saveData is true");
+    assert.equal(idleCallbacksScheduled, 0);
+    assert.equal(warmFetches, 0);
 
-  const dlCtx = {
-    state: {
-      data: [{ id: 1 }, { id: 51 }, { id: 101 }, { id: 151 }, { id: 201 }, { id: 251 }],
-      offlinePack: { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false }
-    },
-    fetch: async url => {
+    // Offline also skips
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { onLine: false, connection: { saveData: false } }
+    });
+    assert.equal(shouldWarmOfflineChunks(), false, "navigator.onLine === false must disable idle warming");
+    assert.equal(scheduleIdleChunkWarming(), false);
+
+    // Online with saveData: false warms chunks one by one via requestIdleCallback
+    const queuedIdleCbs = [];
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { onLine: true, connection: { saveData: false } }
+    });
+    globalThis.requestIdleCallback = cb => { queuedIdleCbs.push(cb); return queuedIdleCbs.length; };
+    assert.equal(shouldWarmOfflineChunks(), true);
+    assert.equal(scheduleIdleChunkWarming(), true);
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(queuedIdleCbs.length, 1, "Idle warming should schedule one chunk at a time");
+    queuedIdleCbs.shift()({ didTimeout: false, timeRemaining: () => 20 });
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(warmFetches, 1, "First idle turn should warm exactly one chunk");
+    assert.equal(queuedIdleCbs.length, 1, "Second chunk should be scheduled after first completes");
+    queuedIdleCbs.shift()({ didTimeout: false, timeRemaining: () => 20 });
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(warmFetches, 2, "Second idle turn should warm the remaining chunk");
+    assert.equal(state.offlinePack.warming, false);
+
+    // 3. Verify downloadOfflineLibraryPack concurrency limit (3) and resume after mid-download failure
+    resetIdbStateForTests();
+    let inflight = 0;
+    let maxInflight = 0;
+    let failBucket3 = true;
+    const fetchedBuckets = [];
+    const progressEvents = [];
+
+    state.data = [{ id: 1 }, { id: 51 }, { id: 101 }, { id: 151 }, { id: 201 }, { id: 251 }];
+    state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false };
+
+    globalThis.fetch = async url => {
       const m = url.match(/chunk_(\d+)\.json$/);
       const b = Number(m[1]);
       fetchedBuckets.push(b);
@@ -647,38 +650,37 @@ test("getRequiredDetailBuckets, saveData idle warming skip, and downloadOfflineL
         status: 200,
         json: async () => ({ [String(b * 50 + 1)]: { arabic_text: `نص ${b}` } })
       };
-    },
-    writeChunkToIdb: async chunk => {
-      persistedChunks.push(chunk);
-      return true;
-    },
-    readCachedDetailKeysFromIdb: async () => [],
-    Map, Set, Array, Number, Math, Promise, Error
-  };
-  vm.runInNewContext(fnSrc, dlCtx);
+    };
 
-  const firstAttempt = await dlCtx.downloadOfflineLibraryPack({
-    onProgress: p => progressEvents.push(p)
-  });
-  assert.ok(maxInflight <= 3, `Concurrency must not exceed 3, got ${maxInflight}`);
-  assert.equal(firstAttempt.complete, false);
-  assert.deepEqual(Array.from(firstAttempt.failed), [3]);
-  assert.equal(firstAttempt.completed, 5, "Completed chunks must stay cached when one chunk fails");
-  assert.ok(progressEvents.length >= 6, "onProgress must fire during download");
+    const firstAttempt = await downloadOfflineLibraryPack({
+      onProgress: p => progressEvents.push(p)
+    });
+    assert.ok(maxInflight <= 3, `Concurrency must not exceed 3, got ${maxInflight}`);
+    assert.equal(firstAttempt.complete, false);
+    assert.deepEqual(Array.from(firstAttempt.failed), [3]);
+    assert.equal(firstAttempt.completed, 5, "Completed chunks must stay cached when one chunk fails");
+    assert.ok(progressEvents.length >= 6, "onProgress must fire during download");
 
-  // Resume after network recovers: should only fetch bucket 3
-  fetchedBuckets.length = 0;
-  failBucket3 = false;
-  const resumeAttempt = await dlCtx.downloadOfflineLibraryPack();
-  assert.equal(resumeAttempt.complete, true);
-  assert.deepEqual(fetchedBuckets, [3], "Resume must only fetch missing bucket 3");
-  assert.equal(resumeAttempt.completed, 6);
+    // Resume after network recovers: should only fetch bucket 3
+    fetchedBuckets.length = 0;
+    failBucket3 = false;
+    const resumeAttempt = await downloadOfflineLibraryPack();
+    assert.equal(resumeAttempt.complete, true);
+    assert.deepEqual(fetchedBuckets, [3], "Resume must only fetch missing bucket 3");
+    assert.equal(resumeAttempt.completed, 6);
 
-  // Verify UI markup & reader offline hint exist in index.html
-  assert.match(INDEX_HTML, /id="offlineLibraryCard"/);
-  assert.match(INDEX_HTML, /id="offlinePackDownloadBtn"/);
-  assert.match(INDEX_HTML, /id="offlinePackReadyBadge"/);
-  assert.match(INDEX_HTML, /id="offlinePackProgressBar"/);
-  assert.match(INDEX_HTML, /حزمة القراءة دون إنترنت/);
+    // Verify UI markup & reader offline hint exist
+    assert.match(INDEX_HTML, /id="offlineLibraryCard"/);
+    assert.match(INDEX_HTML, /id="offlinePackDownloadBtn"/);
+    assert.match(INDEX_HTML, /id="offlinePackReadyBadge"/);
+    assert.match(INDEX_HTML, /id="offlinePackProgressBar"/);
+    assert.match(READER_JS, /حزمة القراءة دون إنترنت/);
+  } finally {
+    resetIdbStateForTests();
+    globalThis.indexedDB = prevIdb;
+    globalThis.fetch = prevFetch;
+    globalThis.requestIdleCallback = prevRic;
+    if (prevNavDesc) Object.defineProperty(globalThis, "navigator", prevNavDesc);
+  }
 });
 

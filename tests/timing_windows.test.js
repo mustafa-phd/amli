@@ -4,8 +4,20 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import "./helpers/test_env.js";
+import { state } from "../js/state.js";
+import {
+  getBaseTimes,
+  buildWorshipStations,
+  invalidateWorshipCache,
+  resolveExecutionWindow,
+  matchesExecutionWindow,
+  matchDayItems,
+  mergeTimingWindows,
+  renderTimingSummaryHtml,
+  renderItemModalContent,
+} from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import timingWindows from "../data/timing_windows.json" with { type: "json" };
 
@@ -13,9 +25,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
 const TIMING_PATH = path.join(ROOT, "data", "timing_windows.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
+const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
 const SW_PATH = path.join(ROOT, "sw.js");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_timing_windows.py");
 
 function runTimingValidator(extraArgs = []) {
@@ -47,100 +58,53 @@ function stripExecutionWindow(items) {
 }
 
 function loadRuntimeFromIndexHtml(items, timingMap = null) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
-
-  const baseStart = html.indexOf("function addMins(");
-  const baseEnd = html.indexOf("/* Persistent Hero Clock");
-  assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
-
-  const matchStart = html.indexOf("function matchesCalendarRule(");
-  const matchEnd = html.indexOf("function getDayMatches(");
-  assert.ok(matchStart !== -1 && matchEnd > matchStart, "Could not locate matchDayItems in index.html");
-
-  const accStart = html.indexOf("function getItemDesc(");
-  const accEnd = html.indexOf("function buildModalProgressBarHtml(");
-  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
-  const provEnd = html.indexOf("function openStationModal(");
-  const mergeStart = html.indexOf("function mergeTimingWindows(");
-  const mergeEnd = html.indexOf("function loadCatalogInBackground(");
-  assert.ok(accStart !== -1 && accEnd > accStart);
-  assert.ok(provStart !== -1 && provEnd > provStart);
-  assert.ok(mergeStart !== -1 && mergeEnd > mergeStart, "Could not locate mergeTimingWindows in index.html");
-
   let lastRenderedBody = "";
-  const sandbox = {
-    window: {},
-    self: {},
-    Date,
-    Math,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Set,
-    Map,
-    DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
-    WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
-    itemDetailCache: new Map(),
-    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
-    getItemProgress: () => ({ done: false, steps: [] }),
-    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
-    bindModalChecklistHandlers: () => {},
-    getMergedItem: (it) => it,
-    $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
-    },
-    state: {
-      coords: { lat: 31.8359, lng: 47.1448 },
-      showShuruq: true,
-      showAsrFadila: true,
-      showIshaOpt: true,
-      data: items,
-      timingWindows: timingMap,
-      timingWindowsLoaded: Boolean(timingMap),
-      calendarSchedule: null,
-      activeModal: null,
-    },
-    moduleExports: null,
+  const dlgBody = {
+    set innerHTML(val) { lastRenderedBody = val; },
+    get innerHTML() { return lastRenderedBody; },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
   };
-  sandbox.globalThis = sandbox;
-
-  const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
-    ${html.slice(baseStart, baseEnd)}
-    ${html.slice(matchStart, matchEnd)}
-    ${html.slice(accStart, accEnd)}
-    ${html.slice(provStart, provEnd)}
-    ${html.slice(mergeStart, mergeEnd)}
-    moduleExports = {
-      getBaseTimes,
-      buildWorshipStations,
-      invalidateWorshipCache,
-      resolveExecutionWindow,
-      matchesExecutionWindow,
-      matchDayItems,
-      mergeTimingWindows,
-      renderTimingSummaryHtml,
-      renderItemModalContent,
-      getLastBody: () => $("#dlgBody").innerHTML,
-      state,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
+  const elements = {
+    "#dlgBody": dlgBody,
+    "#dlgTabs": { hidden: true },
+    "#dlgTabText": { setAttribute() {}, getAttribute() { return "true"; } },
+    "#dlgTabGuide": { setAttribute() {}, getAttribute() { return "false"; } },
+    "#dlgPanelText": { hidden: false },
+    "#dlgPanelGuide": { hidden: true },
+  };
+  globalThis.document = {
+    querySelector: (sel) => elements[sel] || null,
+    querySelectorAll: () => [],
+  };
+  Object.assign(state, {
+    coords: { lat: 31.8359, lng: 47.1448 },
+    calcSettings: null,
+    showShuruq: true,
+    showAsrFadila: true,
+    showIshaOpt: true,
+    data: items,
+    timingWindows: timingMap,
+    timingWindowsLoaded: Boolean(timingMap),
+    calendarSchedule: null,
+    activeModal: null,
+    progress: {},
+    dailyLog: {},
+  });
+  invalidateWorshipCache();
+  return {
+    getBaseTimes,
+    buildWorshipStations,
+    invalidateWorshipCache,
+    resolveExecutionWindow,
+    matchesExecutionWindow,
+    matchDayItems,
+    mergeTimingWindows,
+    renderTimingSummaryHtml,
+    renderItemModalContent,
+    getLastBody: () => lastRenderedBody,
+    state,
+  };
 }
 
 test("validate_timing_windows.py passes with 1-to-1 ID parity across all entries in mafatih_full.json", () => {
@@ -319,7 +283,7 @@ test("sw.js bumps CACHE_NAME and drops timing_windows.json precache while index.
   assert.doesNotMatch(sw, /['"]\.\/data\/timing_windows\.json['"]/);
   assert.match(sw, /\/data\/catalog_manifest\.json/);
 
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  assert.doesNotMatch(html, /fetch\(["']\.\/data\/timing_windows\.json["']\)/);
-  assert.match(html, /function mergeTimingWindows\(/);
+  const mainJs = fs.readFileSync(MAIN_JS_PATH, "utf8");
+  assert.doesNotMatch(mainJs, /fetch\(["']\.\/data\/timing_windows\.json["']\)/);
+  assert.match(mainJs, /function mergeTimingWindows\(/);
 });

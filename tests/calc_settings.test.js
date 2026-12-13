@@ -2,84 +2,70 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { ensureAdhanGlobal, installMockLocalStorage } from "./helpers/test_env.js";
+import {
+  CALC_SETTINGS_KEY,
+  CALC_SETTINGS_VERSION,
+  CALC_METHODS,
+  HIGH_LATITUDE_RULES,
+  ASR_MADHABS,
+  PRAYER_ADJUSTMENT_FIELDS,
+  DEFAULT_CALC_SETTINGS,
+  cloneDefaultCalcSettings,
+  parseCalcNumber,
+  clampAngle,
+  clampOffset,
+  normalizeCalcSettings,
+  readCalcSettings,
+  persistCalcSettings,
+  getCalcSettingsKey,
+  state,
+} from "../js/state.js";
+import {
+  buildAdhanParameters,
+  getBaseTimes,
+  getCachedBaseTimes,
+  invalidateWorshipCache,
+  fmtTime,
+} from "../js/main.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
+const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
+const LOCATION_HUB_PATH = path.join(ROOT, "js", "location-hub.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadCalcHelpersFromIndexHtml(initialCoords = { lat: 31.8356, lng: 47.1449 }) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
-
-  const start = html.indexOf("const CALC_SETTINGS_KEY = ");
-  const end = html.indexOf("function getPrayerPeriodBucket(");
-  assert.ok(start !== -1 && end > start, "Could not locate prayer calculation helpers in index.html");
-
-  const storageMap = new Map();
-  const localStorage = {
-    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
-    setItem: (k, v) => storageMap.set(k, String(v)),
-    removeItem: (k) => storageMap.delete(k),
-    clear: () => storageMap.clear(),
-  };
-
-  const sandbox = {
-    window: {},
-    self: {},
-    Date,
-    Math,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Set,
-    Map,
-    JSON,
+  const adhan = ensureAdhanGlobal();
+  const localStorage = installMockLocalStorage();
+  state.coords = { ...initialCoords };
+  state.calcSettings = cloneDefaultCalcSettings();
+  invalidateWorshipCache();
+  return {
+    adhan,
+    CALC_SETTINGS_KEY,
+    CALC_SETTINGS_VERSION,
+    CALC_METHODS,
+    HIGH_LATITUDE_RULES,
+    ASR_MADHABS,
+    PRAYER_ADJUSTMENT_FIELDS,
+    DEFAULT_CALC_SETTINGS,
+    cloneDefaultCalcSettings,
+    parseCalcNumber,
+    clampAngle,
+    clampOffset,
+    normalizeCalcSettings,
+    readCalcSettings,
+    persistCalcSettings,
+    getCalcSettingsKey,
+    buildAdhanParameters,
+    getBaseTimes,
+    getCachedBaseTimes,
+    invalidateWorshipCache,
+    state,
     localStorage,
-    state: {
-      coords: { ...initialCoords },
-      calcSettings: null,
-    },
-    moduleExports: null,
   };
-  sandbox.globalThis = sandbox;
-
-  const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
-    ${html.slice(start, end)}
-    moduleExports = {
-      adhan,
-      CALC_SETTINGS_KEY,
-      CALC_SETTINGS_VERSION,
-      CALC_METHODS,
-      HIGH_LATITUDE_RULES,
-      ASR_MADHABS,
-      PRAYER_ADJUSTMENT_FIELDS,
-      DEFAULT_CALC_SETTINGS,
-      cloneDefaultCalcSettings,
-      parseCalcNumber,
-      clampAngle,
-      clampOffset,
-      normalizeCalcSettings,
-      readCalcSettings,
-      persistCalcSettings,
-      getCalcSettingsKey,
-      buildAdhanParameters,
-      getBaseTimes,
-      getCachedBaseTimes,
-      invalidateWorshipCache,
-      state,
-      localStorage,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
 }
 
 test("default Jafari calculation matches legacy hardcoded Tehran(16, 4.5, 14) prayer times identically", () => {
@@ -218,18 +204,15 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v19 or newer", () => {
 });
 
 test("TIME_FMT and getTimeFormatter use ar-IQ-u-nu-latn and emit Western numerals only", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const start = html.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
-  const end = html.indexOf("function fmtCountdown(");
-  assert.ok(start !== -1 && end > start, "Could not locate TIME_FMT slice in index.html");
+  const mainSrc = fs.readFileSync(MAIN_JS_PATH, "utf8");
+  const start = mainSrc.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
+  const end = mainSrc.indexOf("function fmtCountdown(");
+  assert.ok(start !== -1 && end > start, "Could not locate TIME_FMT slice in js/main.js");
 
-  const slice = html.slice(start, end);
+  const slice = mainSrc.slice(start, end);
   assert.ok(slice.includes('"ar-IQ-u-nu-latn"'), "Expected inline ar-IQ-u-nu-latn locale in TIME_FMT/getTimeFormatter");
 
-  const sandbox = { state: { location: { tz: "Asia/Baghdad" } }, moduleExports: null };
-  vm.runInNewContext(slice + "\nmoduleExports = { fmtTime };", sandbox);
-  const { fmtTime } = sandbox.moduleExports;
-
+  state.location = { ...state.location, tz: "Asia/Baghdad" };
   const probe = new Date("2026-12-12T12:00:00Z");
   for (const tz of ["Asia/Baghdad", "Europe/London", "America/Detroit", ""]) {
     const out = fmtTime(probe, tz);
@@ -239,10 +222,10 @@ test("TIME_FMT and getTimeFormatter use ar-IQ-u-nu-latn and emit Western numeral
 });
 
 test("openCalcSettingsModal renders concise labelAr-only #calcMethodSelect options and links #calcMethodAnglesHint", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const start = html.indexOf("function openCalcSettingsModal(");
-  const end = html.indexOf("function bindCalcSettingsHeaderTrigger(", start);
-  const fnSrc = end > start ? html.slice(start, end) : html.slice(start, start + 7000);
+  const hubSrc = fs.readFileSync(LOCATION_HUB_PATH, "utf8");
+  const start = hubSrc.indexOf("function openCalcSettingsModal(");
+  const end = hubSrc.indexOf("function bindCalcSettingsHeaderTrigger(", start);
+  const fnSrc = end > start ? hubSrc.slice(start, end) : hubSrc.slice(start, start + 7000);
 
   assert.ok(
     fnSrc.includes('>${escapeHtml(m.labelAr)}</option>'),

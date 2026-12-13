@@ -3,15 +3,17 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import "./helpers/test_env.js";
+import { matchDayItems } from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import calendarSchedule from "../data/calendar_schedule.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
+const STATE_JS_PATH = path.join(ROOT, "js", "state.js");
+const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 const VALIDATOR_PATH = path.join(ROOT, "scripts", "validate_calendar_schedule.py");
 
@@ -20,19 +22,6 @@ const CALENDAR_TEMPORALS = new Set([
   "شهري (كل شهر)",
   "أسبوعي / أيام الأسبوع",
 ]);
-
-function loadMatchersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const start = html.indexOf("function matchesCalendarRule(");
-  const end = html.indexOf("function getDayMatches(");
-  assert.ok(start !== -1 && end !== -1 && end > start, "Could not locate matchesCalendarRule/matchDayItems in index.html");
-  const code = html.slice(start, end) + "\nmoduleExports = { matchesCalendarRule, matchDayItems };";
-  const sandbox = { moduleExports: null };
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
-}
-
-const { matchDayItems } = loadMatchersFromIndexHtml();
 
 function runValidator(extraArgs = []) {
   return spawnSync("python3", [VALIDATOR_PATH, "--json", ...extraArgs], {
@@ -174,10 +163,11 @@ test("matchDayItems falls back gracefully when scheduleMap is null (inline #mafa
 });
 
 test("index.html fetches data/calendar_schedule.json in parallel and stores it in state.calendarSchedule", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  assert.match(html, /calendarSchedule:\s*null/);
-  assert.match(html, /fetch\(["']\.\/data\/calendar_schedule\.json["']\)/);
-  assert.match(html, /Promise\.all\(\[\s*loadCatalogIndex\([\s\S]*?\),\s*loadCalendarSchedule\([\s\S]*?\)\s*\]\)/);
+  const stateSrc = fs.readFileSync(STATE_JS_PATH, "utf8");
+  const mainSrc = fs.readFileSync(MAIN_JS_PATH, "utf8");
+  assert.match(stateSrc, /calendarSchedule:\s*null/);
+  assert.match(mainSrc, /fetch\(["']\.\/data\/calendar_schedule\.json["']\)/);
+  assert.match(mainSrc, /Promise\.all\(\[\s*loadCatalogIndex\([\s\S]*?\),\s*loadCalendarSchedule\([\s\S]*?\)\s*\]\)/);
 });
 
 test("sw.js caches ./data/calendar_schedule.json under bumped CACHE_NAME mafatih-m3-v10 or newer", () => {

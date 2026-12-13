@@ -4,16 +4,26 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import "./helpers/test_env.js";
+import { state, itemDetailCache, cloneDefaultCalcSettings } from "../js/state.js";
+import {
+  getBaseTimes,
+  buildWorshipStations,
+  invalidateWorshipCache,
+  resolveExecutionWindow,
+  matchesExecutionWindow,
+  matchDayItems,
+  renderTimingSummaryHtml,
+  renderItemModalContent,
+} from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
+const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_execution_windows.py");
 
 function runWindowValidator(extraArgs = []) {
@@ -37,111 +47,45 @@ function withMutatedDataset(mutateFn) {
 }
 
 function loadSchedulerFromIndexHtml(items) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
-
-  const baseStart = html.indexOf("function addMins(");
-  const baseEnd = html.indexOf("/* Persistent Hero Clock");
-  assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
-
-  const matchStart = html.indexOf("function matchesCalendarRule(");
-  const matchEnd = html.indexOf("function getDayMatches(");
-  assert.ok(matchStart !== -1 && matchEnd > matchStart, "Could not locate matchDayItems in index.html");
-
-  const sandbox = {
-    window: {},
-    self: {},
-    Date,
-    Math,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Set,
-    Map,
-    DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
-    state: {
-      coords: { lat: 31.8359, lng: 47.1448 },
-      showShuruq: true,
-      showAsrFadila: true,
-      showIshaOpt: true,
-      data: items,
-    },
-    moduleExports: null,
+  state.coords = { lat: 31.8359, lng: 47.1448 };
+  state.calcSettings = cloneDefaultCalcSettings();
+  state.showShuruq = true;
+  state.showAsrFadila = true;
+  state.showIshaOpt = true;
+  state.data = items;
+  invalidateWorshipCache();
+  return {
+    getBaseTimes,
+    buildWorshipStations,
+    invalidateWorshipCache,
+    resolveExecutionWindow,
+    matchesExecutionWindow,
+    matchDayItems,
+    state,
   };
-  sandbox.globalThis = sandbox;
-
-  const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
-    ${html.slice(baseStart, baseEnd)}
-    ${html.slice(matchStart, matchEnd)}
-    moduleExports = {
-      getBaseTimes,
-      buildWorshipStations,
-      invalidateWorshipCache,
-      resolveExecutionWindow,
-      matchesExecutionWindow,
-      matchDayItems,
-      state,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
 }
 
 function loadModalRenderersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const predStart = html.indexOf("function isPublishablePractice(");
-  const predEnd = html.indexOf("function resolveAnchorTime(");
-  const accStart = html.indexOf("function getItemDesc(");
-  const accEnd = html.indexOf("function buildModalProgressBarHtml(");
-  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
-  const provEnd = html.indexOf("function openStationModal(");
-
-  assert.ok(predStart !== -1 && predEnd > predStart);
-  assert.ok(accStart !== -1 && accEnd > accStart);
-  assert.ok(provStart !== -1 && provEnd > provStart);
-
   let lastRenderedBody = "";
-  const sandbox = {
-    WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
-    itemDetailCache: new Map(),
-    state: { activeModal: null },
-    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
-    getItemProgress: () => ({ done: false, steps: [] }),
-    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
-    bindModalChecklistHandlers: () => {},
-    $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
-    },
-    getMergedItem: (it) => it,
-    moduleExports: null,
+  const dlgBody = {
+    set innerHTML(val) { lastRenderedBody = String(val); },
+    get innerHTML() { return lastRenderedBody; },
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    addEventListener() {},
   };
-
-  const code = `
-    ${html.slice(predStart, predEnd)}
-    ${html.slice(accStart, accEnd)}
-    ${html.slice(provStart, provEnd)}
-    moduleExports = {
-      renderTimingSummaryHtml,
-      renderItemModalContent,
-      getLastBody: () => $("#dlgBody").innerHTML,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
+  globalThis.document = {
+    querySelector: (sel) => (sel === "#dlgBody" ? dlgBody : null),
+    querySelectorAll: () => [],
+    getElementById: () => null,
+  };
+  itemDetailCache.clear();
+  state.activeModal = null;
+  return {
+    renderTimingSummaryHtml,
+    renderItemModalContent,
+    getLastBody: () => lastRenderedBody,
+  };
 }
 
 test("validate_execution_windows.py --check-split exits 0 across all 696 entries with zero errors", () => {
@@ -219,8 +163,8 @@ test("validate_execution_windows.py rejects invalid anchors, Hijri dates, Persia
 });
 
 test("buildWorshipStations removes genIdx fallback and schedules ids 306, 364, 37, 459, and prayer-triggered acts accurately", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  assert.doesNotMatch(html, /let genIdx\s*=/, "Arbitrary post-sunrise genIdx fallback must be removed");
+  const mainSrc = fs.readFileSync(MAIN_JS_PATH, "utf8");
+  assert.doesNotMatch(mainSrc, /let genIdx\s*=/, "Arbitrary post-sunrise genIdx fallback must be removed");
 
   // Force all practices to publishable in a test copy so we can verify scheduling for all daily/weekly IDs
   const allPublishable = fullDataset.map((it) => ({

@@ -4,15 +4,25 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import "./helpers/test_env.js";
+import { state } from "../js/state.js";
+import {
+  CANONICAL_SHELF_ORDER,
+  getCanonicalShelf,
+  isOtherDeedsItem,
+  precomputeSearchFields,
+  createLibCard,
+  getItemDesc,
+  renderTimingSummaryHtml
+} from "../js/main.js";
+import { getOtherTags, renderOtherDeeds } from "../js/other-deeds.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_when_tags.py");
 const ILLNESS_CHAPTER = "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها";
 const ILLNESS_SHELF = "أدعية الآلام والأسقام";
@@ -38,27 +48,6 @@ function withMutatedDataset(mutateFn) {
 }
 
 function loadOtherDeedsHelpersFromIndexHtml(items) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const predStart = html.indexOf("function isPublishablePractice(");
-  const predEnd = html.indexOf("function resolveAnchorTime(");
-  const searchStart = html.indexOf("function normAr(");
-  const searchEnd = html.indexOf("function renderDataPending(");
-  const tagsStart = html.indexOf("function getOtherTags(");
-  const tagsEnd = html.indexOf("function selectOtherTag(");
-  const renderStart = html.indexOf("function renderOtherDeeds(");
-  const renderEnd = html.indexOf("const debouncedRenderOtherDeeds =");
-  const cardStart = html.indexOf("function createLibCard(");
-  const cardEnd = html.indexOf("function buildNiyyahText(");
-  const timingStart = html.indexOf("const RECURRENCE_LABELS_AR =");
-  const timingEnd = html.indexOf("function renderItemModalContent(");
-
-  assert.ok(predStart !== -1 && predEnd > predStart, "Could not locate isPublishablePractice");
-  assert.ok(searchStart !== -1 && searchEnd > searchStart, "Could not locate precomputeSearchFields");
-  assert.ok(tagsStart !== -1 && tagsEnd > tagsStart, "Could not locate getOtherTags");
-  assert.ok(renderStart !== -1 && renderEnd > renderStart, "Could not locate renderOtherDeeds");
-  assert.ok(cardStart !== -1 && cardEnd > cardStart, "Could not locate createLibCard");
-  assert.ok(timingStart !== -1 && timingEnd > timingStart, "Could not locate renderTimingSummaryHtml");
-
   function makeEl(tag) {
     let htmlVal = "";
     return {
@@ -83,6 +72,8 @@ function loadOtherDeedsHelpersFromIndexHtml(items) {
         this.children.push(child);
         return child;
       },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
     };
   }
 
@@ -92,62 +83,35 @@ function loadOtherDeedsHelpersFromIndexHtml(items) {
     "#loadMoreOtherBtn": makeEl("button"),
   };
 
-  const sandbox = {
-    state: {
-      data: items,
-      dataLoaded: true,
-      otherTag: "الكل",
-      otherSearch: "",
-      otherLimit: 500,
-      hijri: { year: 1448, month: 7, day: 1 },
-      timingWindows: null,
-    },
-    $: (sel) => domMap[sel] || makeEl("div"),
-    document: { createElement: makeEl },
-    getHijriDateKey: () => "1448-07-01",
-    getItemAccordionCount: () => 1,
-    getItemProgress: () => ({ done: false, steps: [] }),
-    renderVerificationBadgeHtml: () => "",
-    renderProgressBadgeHtml: () => "",
-    renderDataPending: () => {},
-    getCompletionAriaLabel: (t) => t,
-    ic: () => "",
-    openItemModal: () => {},
-    toggleItemCompleteAll: () => ({ done: false }),
-    syncProgressViews: () => {},
-    toast: () => {},
-    announceStatus: () => {},
-    debounce: (fn) => {
-      const wrapped = (...args) => fn(...args);
-      wrapped.cancel = () => {};
-      return wrapped;
-    },
-    moduleExports: null,
+  globalThis.document = {
+    querySelector: sel => domMap[sel] || null,
+    querySelectorAll: () => [],
+    createElement: makeEl
   };
 
-  const code = `
-    ${html.slice(predStart, predEnd)}
-    ${html.slice(searchStart, searchEnd)}
-    ${html.slice(tagsStart, tagsEnd)}
-    ${html.slice(renderStart, renderEnd)}
-    ${html.slice(cardStart, cardEnd)}
-    ${html.slice(timingStart, timingEnd)}
-    moduleExports = {
-      state,
-      domMap: { otherGrid: $("#otherGrid"), otherResultCount: $("#otherResultCount") },
-      CANONICAL_SHELF_ORDER,
-      getCanonicalShelf,
-      isOtherDeedsItem,
-      precomputeSearchFields,
-      getOtherTags,
-      renderOtherDeeds,
-      createLibCard,
-      getItemDesc,
-      renderTimingSummaryHtml,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
+  state.data = items;
+  state.dataLoaded = true;
+  state.otherTag = "الكل";
+  state.otherType = "الكل";
+  state.otherSearch = "";
+  state.otherLimit = 500;
+  state.hijri = { year: 1448, month: 7, day: 1 };
+  state.timingWindows = null;
+  state.bookmarks = [];
+
+  return {
+    state,
+    domMap: { otherGrid: domMap["#otherGrid"], otherResultCount: domMap["#otherResultCount"] },
+    CANONICAL_SHELF_ORDER,
+    getCanonicalShelf,
+    isOtherDeedsItem,
+    precomputeSearchFields,
+    getOtherTags,
+    renderOtherDeeds,
+    createLibCard,
+    getItemDesc,
+    renderTimingSummaryHtml,
+  };
 }
 
 test("validate_when_tags.py --check-split exits 0 with zero errors and 0 when_tag fields across all 696 entries", () => {

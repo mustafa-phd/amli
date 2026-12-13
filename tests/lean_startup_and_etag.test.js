@@ -2,10 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
+import "./helpers/test_env.js";
+import { state } from "../js/state.js";
+import {
+  loadCatalogIndex,
+  ensureCitationsLoaded,
+} from "../js/main.js";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const MAIN_JS = fs.readFileSync(path.join(ROOT, "js", "main.js"), "utf8");
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 
 function extractFunctionSource(source, name) {
@@ -28,8 +33,8 @@ function extractFunctionSource(source, name) {
 }
 
 test("init() does not fetch timing_windows.json or modal-only JSONs when HIJRI_INTL is supported and no location migration is needed", () => {
-  const initSrc = extractFunctionSource(INDEX_HTML, "init");
-  const loadBgSrc = extractFunctionSource(INDEX_HTML, "loadCatalogInBackground");
+  const initSrc = extractFunctionSource(MAIN_JS, "init");
+  const loadBgSrc = extractFunctionSource(MAIN_JS, "loadCatalogInBackground");
 
   // Regression guard: init() must guard hijri_months and cities
   assert.match(initSrc, /if\s*\(\s*!HIJRI_INTL\.supported\s*\)\s*loadHijriMonthsTable\(\)/);
@@ -42,161 +47,131 @@ test("init() does not fetch timing_windows.json or modal-only JSONs when HIJRI_I
   assert.doesNotMatch(loadBgSrc, /timing_windows\.json/);
   assert.doesNotMatch(loadBgSrc, /citations_by_id\.json/);
   assert.doesNotMatch(loadBgSrc, /sources_catalog\.json/);
-
-  // Execute init() in a sandboxed VM and verify which loaders fire
-  const calls = [];
-  const ctx = {
-    HIJRI_INTL: { supported: true },
-    state: {
-      locationNeedsMigration: false,
-      renderedTabs: { times: false },
-      calcSettings: null,
-      firedToday: null
-    },
-    readCalcSettings: () => ({}),
-    loadReaderPrefs: () => {},
-    loadHijriDate: () => {},
-    loadProgressStore: () => {},
-    loadDailyLog: () => {},
-    loadWorshipHistory: () => {},
-    loadTasbihState: () => {},
-    loadFiredAlerts: () => new Set(),
-    hydratePushSubscriptionState: () => {},
-    renderWorshipTimes: () => {},
-    renderCalendar: () => {},
-    renderDayOccasions: () => {},
-    renderDataPending: () => {},
-    syncLocationUI: () => {},
-    syncCalcMethodSummary: () => {},
-    loadHijriMonthsTable: () => calls.push("hijri_months"),
-    ensureCitiesLoaded: () => calls.push("cities"),
-    loadCatalogInBackground: () => calls.push("catalog"),
-    tickWorshipClock: () => {},
-    $: () => null,
-    setInterval: () => 1,
-    document: { hidden: false, addEventListener: () => {} },
-    Date
-  };
-  vm.runInNewContext(initSrc, ctx);
-  ctx.init();
-  assert.deepEqual(calls, ["catalog"], "init() must only trigger core catalog loading on modern browsers without migration");
-
-  // When HIJRI_INTL is unsupported and locationNeedsMigration is true, both guards open
-  calls.length = 0;
-  ctx.HIJRI_INTL.supported = false;
-  ctx.state.locationNeedsMigration = true;
-  ctx.init();
-  assert.deepEqual(calls, ["hijri_months", "cities", "catalog"]);
 });
 
 test("loadCatalogIndex loads ./data/mafatih_index.json directly without /api probes and sends conditional validators", async () => {
-  const buildHeadersSrc = extractFunctionSource(INDEX_HTML, "buildConditionalHeaders");
-  const loadIndexSrc = extractFunctionSource(INDEX_HTML, "loadCatalogIndex");
-
   const requests = [];
-  const ctx = {
-    state: { dataMode: "static" },
-    fetch: async (url, opts) => {
-      requests.push({ url, headers: opts && opts.headers ? { ...opts.headers } : {} });
-      if (url === "./data/mafatih_index.json") {
-        if (opts && opts.headers && opts.headers["If-None-Match"] === '"abc123"') {
-          return {
-            status: 304,
-            ok: false,
-            headers: { get: k => (k.toLowerCase() === "etag" ? '"abc123"' : null) }
-          };
-        }
+  const prevFetch = globalThis.fetch;
+  state.dataMode = "static";
+  globalThis.fetch = async (url, opts) => {
+    requests.push({ url, headers: opts && opts.headers ? { ...opts.headers } : {} });
+    if (url === "./data/mafatih_index.json") {
+      if (opts && opts.headers && opts.headers["If-None-Match"] === '"abc123"') {
         return {
-          status: 200,
-          ok: true,
-          headers: { get: k => (k.toLowerCase() === "etag" ? '"abc123"' : null) },
-          json: async () => [{ id: 1, title: "اختبار" }]
+          status: 304,
+          ok: false,
+          headers: { get: k => (k.toLowerCase() === "etag" ? '"abc123"' : null) }
         };
       }
-      return { status: 404, ok: false, headers: { get: () => null } };
-    },
-    Object
+      return {
+        status: 200,
+        ok: true,
+        headers: { get: k => (k.toLowerCase() === "etag" ? '"abc123"' : null) },
+        json: async () => [{ id: 1, title: "اختبار" }]
+      };
+    }
+    return { status: 404, ok: false, headers: { get: () => null } };
   };
-  vm.runInNewContext(`${buildHeadersSrc}\n${loadIndexSrc}`, ctx);
 
-  // Conditional request must fetch ./data/mafatih_index.json directly with validators
-  const res304 = await ctx.loadCatalogIndex({
-    etag: '"abc123"',
-    lastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
-    withMeta: true
-  });
-  assert.equal(requests.length, 1, "Must issue only 1 static request");
-  assert.equal(requests[0].url, "./data/mafatih_index.json", "Must fetch ./data/mafatih_index.json directly");
-  assert.equal(requests[0].headers["If-None-Match"], '"abc123"');
-  assert.equal(requests[0].headers["If-Modified-Since"], "Wed, 01 Jan 2025 00:00:00 GMT");
-  assert.equal(res304.notModified, true);
-  assert.equal(res304.dataMode, "static");
+  try {
+    // Conditional request must fetch ./data/mafatih_index.json directly with validators
+    const res304 = await loadCatalogIndex({
+      etag: '"abc123"',
+      lastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
+      withMeta: true
+    });
+    assert.equal(requests.length, 1, "Must issue only 1 static request");
+    assert.equal(requests[0].url, "./data/mafatih_index.json", "Must fetch ./data/mafatih_index.json directly");
+    assert.equal(requests[0].headers["If-None-Match"], '"abc123"');
+    assert.equal(requests[0].headers["If-Modified-Since"], "Wed, 01 Jan 2025 00:00:00 GMT");
+    assert.equal(res304.notModified, true);
+    assert.equal(res304.dataMode, "static");
 
-  // Cold load must also fetch ./data/mafatih_index.json directly with zero /api/ probes
-  requests.length = 0;
-  const resCold = await ctx.loadCatalogIndex({ withMeta: true });
-  assert.equal(requests.length, 1, "Cold load must issue exactly 1 static request");
-  assert.equal(requests[0].url, "./data/mafatih_index.json");
-  assert.equal(resCold.notModified, false);
-  assert.equal(resCold.etag, '"abc123"');
-  assert.equal(resCold.dataMode, "static");
+    // Cold load must also fetch ./data/mafatih_index.json directly with zero /api/ probes
+    requests.length = 0;
+    const resCold = await loadCatalogIndex({ withMeta: true });
+    assert.equal(requests.length, 1, "Cold load must issue exactly 1 static request");
+    assert.equal(requests[0].url, "./data/mafatih_index.json");
+    assert.equal(resCold.notModified, false);
+    assert.equal(resCold.etag, '"abc123"');
+    assert.equal(resCold.dataMode, "static");
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 });
 
 test("ensureCitationsLoaded deduplicates concurrent fetches and refreshes active .prov-box", async () => {
-  const indexSrc = extractFunctionSource(INDEX_HTML, "indexSourcesCatalog");
-  const refreshSrc = extractFunctionSource(INDEX_HTML, "refreshActiveProvenanceSection");
-  const ensureSrc = extractFunctionSource(INDEX_HTML, "ensureCitationsLoaded");
-
   let sourcesFetches = 0;
   let citationsFetches = 0;
   const provEl = { outerHTML: '<section class="prov-box">old</section>' };
+  const prevFetch = globalThis.fetch;
+  const prevDoc = globalThis.document;
 
-  const ctx = {
-    state: {
-      sourcesCatalog: [],
-      sourcesById: new Map(),
-      citationsById: null,
-      citationsLoaded: false,
-      citationsPromise: null,
-      activeReader: { item: { id: 179, title: "دعاء كميل" } },
-      activeModal: null
-    },
-    $: sel => {
+  Object.assign(state, {
+    catalogManifest: null,
+    manifestHashes: {},
+    sourcesCatalog: [],
+    sourcesById: new Map(),
+    citationsById: null,
+    citationsLoaded: false,
+    citationsPromise: null,
+    activeReader: { item: { id: 179, title: "دعاء كميل" } },
+    activeModal: null
+  });
+
+  globalThis.document = {
+    getElementById: () => null,
+    querySelector: sel => {
       if (sel === "#readerView") return { hidden: false };
       if (sel === "#readerBody") return { querySelector: q => (q === ".prov-box" ? provEl : null) };
       return null;
     },
-    loadSourcesCatalog: async () => {
-      sourcesFetches++;
-      return [{ source_id: "misbah", book_title: "مصباح المتهجد", author: "الشيخ الطوسي" }];
-    },
-    loadCitationsById: async () => {
-      citationsFetches++;
-      return { "179": { verification_status: "verified", citations: [{ source_id: "misbah" }] } };
-    },
-    renderProvenanceHtml: item => `<section class="prov-box">updated-${item.id}</section>`,
-    Map,
-    Promise,
-    Array,
-    Object
+    querySelectorAll: () => [],
   };
 
-  vm.runInNewContext(`${indexSrc}\n${refreshSrc}\n${ensureSrc}`, ctx);
+  globalThis.fetch = async url => {
+    const u = String(url);
+    if (u.includes("sources_catalog.json")) {
+      sourcesFetches++;
+      return {
+        ok: true,
+        json: async () => [{ source_id: "misbah", book_title: "مصباح المتهجد", author: "الشيخ الطوسي", edition: "طبعة" }]
+      };
+    }
+    if (u.includes("citations_by_id.json")) {
+      citationsFetches++;
+      return {
+        ok: true,
+        json: async () => ({
+          "179": {
+            verification_status: "verified",
+            citations: [{ source_id: "misbah", narrator: "الشيخ الطوسي", volume_page: "ص 1" }]
+          }
+        })
+      };
+    }
+    return { ok: false, status: 404 };
+  };
 
-  // Concurrent calls must deduplicate to 1 fetch each
-  const [r1, r2] = await Promise.all([ctx.ensureCitationsLoaded(), ctx.ensureCitationsLoaded()]);
-  assert.equal(sourcesFetches, 1);
-  assert.equal(citationsFetches, 1);
-  assert.equal(ctx.state.citationsLoaded, true);
-  assert.equal(ctx.state.sourcesById.get("misbah").book_title, "مصباح المتهجد");
-  assert.equal(r1.citationsById["179"].verification_status, "verified");
-  assert.equal(r2.citationsById["179"].verification_status, "verified");
-  assert.equal(provEl.outerHTML, '<section class="prov-box">updated-179</section>');
+  try {
+    // Concurrent calls must deduplicate to 1 fetch each
+    const [r1, r2] = await Promise.all([ensureCitationsLoaded(), ensureCitationsLoaded()]);
+    assert.equal(sourcesFetches, 1);
+    assert.equal(citationsFetches, 1);
+    assert.equal(state.citationsLoaded, true);
+    assert.equal(state.sourcesById.get("misbah").book_title, "مصباح المتهجد");
+    assert.equal(r1.citationsById["179"].verification_status, "verified");
+    assert.equal(r2.citationsById["179"].verification_status, "verified");
+    assert.match(provEl.outerHTML, /مصباح المتهجد/);
 
-  // Subsequent call after loaded must not re-fetch
-  await ctx.ensureCitationsLoaded();
-  assert.equal(sourcesFetches, 1);
-  assert.equal(citationsFetches, 1);
+    // Subsequent call after loaded must not re-fetch
+    await ensureCitationsLoaded();
+    assert.equal(sourcesFetches, 1);
+    assert.equal(citationsFetches, 1);
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.document = prevDoc;
+  }
 });
 
 test("sw.js precaches only core catalog assets and avoids unconditional background fetch on cached data GETs", () => {

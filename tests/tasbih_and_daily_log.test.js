@@ -2,83 +2,77 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
+import { installMockLocalStorage } from "./helpers/test_env.js";
+import { state, coreHooks } from "../js/state.js";
+import {
+  computeAutoHijriDate,
+  getHijriDateKey,
+  addHijriDays,
+  pruneDailyLog,
+  toggleDailyStationCompleteAll,
+  getIslamicDayKey,
+  getDailyStationProgress,
+  loadHijriDate,
+  loadDailyLog,
+} from "../js/main.js";
+import {
+  STATION_TASBIH_PRESETS,
+  selectTasbihPreset,
+  tapTasbih,
+  undoTasbih,
+  getTasbihStageInfo,
+  setTasbihCustomTarget,
+} from "../js/tracker-tasbih.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8");
 const SW_JS = fs.readFileSync(path.join(REPO_ROOT, "sw.js"), "utf8");
 
-function extractInlineAppScript(html) {
-  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.ok(matches.length >= 1, "Expected app inline script in index.html");
-  return matches[matches.length - 1][1];
-}
-
 function createHarness() {
-  const storage = new Map();
+  const localStorage = installMockLocalStorage();
+  const storage = localStorage._store;
   const vibrateCalls = [];
-  const localStorageMock = {
-    getItem(k) { return storage.has(k) ? storage.get(k) : null; },
-    setItem(k, v) { storage.set(k, String(v)); },
-    removeItem(k) { storage.delete(k); },
-    clear() { storage.clear(); }
+  Object.defineProperty(globalThis, "navigator", {
+    value: { vibrate(p) { vibrateCalls.push(p); return true; } },
+    writable: true,
+    configurable: true,
+  });
+  globalThis.document = {
+    querySelector: () => null,
+    querySelectorAll: () => [],
   };
+  coreHooks.getBaseTimesOverride = null;
 
-  const scriptSrc = extractInlineAppScript(INDEX_HTML);
-  const configStart = scriptSrc.indexOf("const HIJRI_CONFIG = {");
-  const configEnd = scriptSrc.indexOf("const DOW_NAMES =");
-  const utilStart = scriptSrc.indexOf("/* Hijri Date Utilities */");
-  const utilEnd = scriptSrc.indexOf("/* Unified Progress & Completion Store */");
-  const startDaily = scriptSrc.indexOf("/* Daily Worship Completion Log");
-  const endDaily = scriptSrc.indexOf("/* Hijri Offset Control");
-  const offsetStart = scriptSrc.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
-  const offsetEnd = scriptSrc.indexOf("function openHijriAdjustModal(");
-  assert.ok(configStart !== -1 && configEnd > configStart, "Could not locate HIJRI_CONFIG");
-  assert.ok(utilStart !== -1 && utilEnd > utilStart, "Could not locate Hijri Date Utilities");
-  assert.ok(startDaily !== -1 && endDaily !== -1, "Could not locate Daily Worship Completion Log block");
-  assert.ok(offsetStart !== -1 && offsetEnd > offsetStart, "Could not locate Hijri Offset Control block");
-
-  const startTasbih = scriptSrc.indexOf("/* Contextual Tasbih Presets & Counter Engine */");
-  const endTasbih = scriptSrc.indexOf("function buildAccordionHtml(");
-  assert.ok(startTasbih !== -1 && endTasbih !== -1, "Could not locate Tasbih Engine block");
-
-  const configBlock = scriptSrc.slice(configStart, configEnd);
-  const utilBlock = scriptSrc.slice(utilStart, utilEnd);
-  const dailyBlock = scriptSrc.slice(startDaily, endDaily);
-  const offsetBlock = scriptSrc.slice(offsetStart, offsetEnd);
-  const tasbihBlock = scriptSrc.slice(startTasbih, endTasbih);
+  Object.assign(state, {
+    hijriOffset: 0,
+    hijri: { year: 1448, month: 7, day: 3 },
+    viewHijri: { year: 1448, month: 7, day: 3 },
+    selectedDay: { year: 1448, month: 7, day: 3 },
+    progress: {},
+    dailyLog: {},
+    worshipHistory: {},
+    tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true },
+  });
 
   const sandbox = {
-    HIJRI_OFFSET_KEY: "mafatih_hijri_offset",
-    LEGACY_HIJRI_OVERRIDE_KEY: "mafatih_hijri_override",
-    HIJRI_OFFSET_MIN: -2,
-    HIJRI_OFFSET_MAX: 2,
-    DAILY_LOG_KEY: "mafatih_daily_log",
-    DAILY_LOG_MAX_DAYS: 7,
-    TASBIH_STATE_KEY: "mafatih_tasbih_state",
-    localStorage: localStorageMock,
-    navigator: { vibrate(p) { vibrateCalls.push(p); return true; } },
-    state: {
-      hijriOffset: 0,
-      hijri: { year: 1448, month: 7, day: 3 },
-      viewHijri: { year: 1448, month: 7, day: 3 },
-      selectedDay: { year: 1448, month: 7, day: 3 },
-      progress: {},
-      dailyLog: {},
-      tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null }
-    },
-    $: () => null,
-    $$: () => [],
-    ic: (name) => `<svg data-ic="${name}"></svg>`,
-    getItemProgress: () => ({ done: false, steps: [] }),
-    setStepChecked: () => ({ done: false, steps: [], justCompleted: false }),
-    toggleItemCompleteAll: () => ({ done: false, steps: [] }),
-    announceStatus: () => {},
-    toast: () => {}
+    state,
+    __STATION_TASBIH_PRESETS: STATION_TASBIH_PRESETS,
+    computeAutoHijriDate,
+    getHijriDateKey,
+    addHijriDays,
+    pruneDailyLog,
+    toggleDailyStationCompleteAll,
+    getIslamicDayKey,
+    getDailyStationProgress,
+    loadHijriDate,
+    loadDailyLog,
+    selectTasbihPreset,
+    tapTasbih,
+    undoTasbih,
+    getTasbihStageInfo,
+    setTasbihCustomTarget,
+    set getBaseTimes(fn) { coreHooks.getBaseTimesOverride = fn; },
+    get getBaseTimes() { return coreHooks.getBaseTimesOverride; },
   };
-
-  vm.createContext(sandbox);
-  vm.runInContext(`${configBlock}\n${utilBlock}\n${dailyBlock}\n${offsetBlock}\n${tasbihBlock}\nthis.__STATION_TASBIH_PRESETS = STATION_TASBIH_PRESETS;`, sandbox);
   return { sandbox, storage, vibrateCalls };
 }
 

@@ -2,15 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import "./helpers/test_env.js";
+import { state } from "../js/state.js";
+import {
+  getBaseTimes,
+  buildWorshipStations,
+  invalidateWorshipCache,
+  getWorshipCacheKey,
+  partitionStations,
+} from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 const VALID_MODES = new Set(["timed", "anytime", "excluded"]);
@@ -28,57 +34,23 @@ const VALID_ANCHORS = new Set([
 ]);
 
 function loadSchedulerFromIndexHtml(items) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
-
-  const baseStart = html.indexOf("function addMins(");
-  const baseEnd = html.indexOf("/* Persistent Hero Clock");
-  assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
-
-  const partStart = html.indexOf("function partitionStations(");
-  const partEnd = html.indexOf("function renderWorshipSections(");
-  assert.ok(partStart !== -1 && partEnd > partStart, "Could not locate partitionStations in index.html");
-
-  const sandbox = {
-    window: {},
-    self: {},
-    Date,
-    Math,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Set,
-    Map,
-    DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
-    state: {
-      coords: { lat: 31.8359, lng: 47.1448 },
-      showShuruq: true,
-      showAsrFadila: true,
-      showIshaOpt: true,
-      data: items,
-    },
-    moduleExports: null,
+  Object.assign(state, {
+    coords: { lat: 31.8359, lng: 47.1448 },
+    calcSettings: null,
+    showShuruq: true,
+    showAsrFadila: true,
+    showIshaOpt: true,
+    data: items,
+  });
+  invalidateWorshipCache();
+  return {
+    getBaseTimes,
+    buildWorshipStations,
+    invalidateWorshipCache,
+    getWorshipCacheKey,
+    partitionStations,
+    state,
   };
-  sandbox.globalThis = sandbox;
-
-  const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
-    ${html.slice(baseStart, baseEnd)}
-    ${html.slice(partStart, partEnd)}
-    moduleExports = {
-      getBaseTimes,
-      buildWorshipStations,
-      invalidateWorshipCache,
-      getWorshipCacheKey,
-      partitionStations,
-      state,
-    };
-  `;
-  vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
 }
 
 test("all 110 daily and 47 weekly items in mafatih_full.json and mafatih_index.json have explicit schedule metadata", () => {
