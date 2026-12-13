@@ -1,26 +1,20 @@
 # مفاتيح الجنان (Amli)
 
-A Progressive Web App for Shia daily prayer times, Hijri calendar occasions, and Mafatih al-Jinan deeds and supplications, deployed on Cloudflare Workers with Static Assets.
+A Progressive Web App for Shia daily prayer times, Hijri calendar occasions, and Mafatih al-Jinan deeds and supplications, deployed as **100% pure Cloudflare Workers Static Assets** with zero Worker script invocations, zero `/api/*` endpoints, and zero per-request billing.
 
 ## Architecture
 
-The canonical dataset lives in `data/mafatih_full.json` and is served by the Cloudflare Worker (`src/worker.js`) through two read-only JSON endpoints:
+The site is served exclusively from Cloudflare's edge static asset network (`wrangler.jsonc` declares `"assets": { "directory": "." }` with no `"main"` Worker entrypoint and no server-side scripts):
 
-- **`GET /api/mafatih/index`**: Returns the 700-item minified slim index containing only the 8 fields required for startup rendering (`id`, `title`, `type`, `temporal`, `subtemporal`, `main`, `when_tag`, `about`).
-- **`GET /api/mafatih/items/:id`**: Validates that `:id` is an integer present in the dataset (`2`–`701`) and returns only the modal detail fields (`id`, `arabic_text`, `guide`, `fadila`, `after_ziyarah`). Returns HTTP `400` for non-numeric IDs and HTTP `404` for unknown IDs.
+- **`data/mafatih_index.json`**: Minified slim catalog index loaded directly as a static asset for fast startup rendering.
+- **`data/details/chunk_*.json`**: 50-item static detail chunks loaded on demand when a user opens an entry modal or full-screen reader.
+- **`data/catalog_manifest.json`**: Tiny SHA-256 hash manifest used by the client for targeted IndexedDB cache invalidation without re-downloading unchanged JSON files.
+- **`data/calendar_schedule.json`**, **`data/cities.json`**, **`data/hijri_months.json`**, **`data/sources_catalog.json`**, **`data/citations_by_id.json`**: Static JSON datasets loaded directly from edge storage on demand.
+- **`.assetsignore`**: Excludes development, test, and repository files (`tests/`, `scripts/`, `node_modules/`, `.git/`, `.github/`, `wrangler.jsonc`, `package.json`, `README.md`, `data/mafatih_full.json`) from deployment.
 
-Both endpoints set `Cache-Control` and strong `ETag` headers and support conditional `If-None-Match` (`304 Not Modified`) requests.
+### Prayer Time Notifications
 
-### Web Push Prayer Reminders
-
-The Cloudflare Worker (`src/worker.js`, `src/push-backend.js`, `src/prayer-schedule.js`, `src/webpush.js`) also powers closed-tab Web Push prayer reminders using pure Web Crypto (RFC 8292 VAPID ES256 + RFC 8291 `aes128gcm`), `adhan`, Cloudflare KV (`PUSH_SUBSCRIPTIONS`), and a 1-minute Cron Trigger (`* * * * *`):
-
-- **`GET /api/push/vapid-public-key`**: Returns the public VAPID key (`VAPID_PUBLIC_KEY`) for `pushManager.subscribe()` (returns HTTP `503` if unconfigured; `VAPID_PRIVATE_KEY` is never exposed to clients).
-- **`POST /api/push/subscribe`**: Stores minimal subscription data in KV (push endpoint, keys, coarse coordinates rounded to 2 decimal places, timezone, prayer toggles `showShuruq`/`showAsrFadila`/`showIshaOpt`, and calculation settings) with no user accounts or PII.
-- **`POST /api/push/unsubscribe`** / **`DELETE /api/push/subscribe`**: Removes a subscription from KV.
-- **`scheduled` cron handler**: Computes upcoming prayer times per subscriber with `adhan`, dispatches VAPID-signed encrypted Web Push payloads to `sw.js`, and automatically prunes expired endpoints returning HTTP `404` or `410`.
-
-To enable Web Push in Cloudflare Workers, bind a KV namespace named `PUSH_SUBSCRIPTIONS` in `wrangler.jsonc`, set `VAPID_PUBLIC_KEY` and `VAPID_SUBJECT` vars, and store the private key as a secret via `npx wrangler secret put VAPID_PRIVATE_KEY`. If the push backend is unconfigured or unreachable, `index.html` degrades gracefully to foreground catch-up notifications.
+Prayer times are calculated 100% client-side using `adhan.umd.min.js`. Browser notifications (`Notification` API + Service Worker `showNotification`) run locally in the foreground while the app is open, with zero backend push server or Cron triggers.
 
 ### Dataset Schema Note (`guide.niyyah`)
 
@@ -32,7 +26,7 @@ To prevent intention prompts from drifting out of sync with devotional titles, s
 
 After editing `data/mafatih_full.json`, run `python3 scripts/split_dataset.py` to regenerate `data/mafatih_index.json` and `data/details/chunk_*.json`.
 
-> **Note on hosting & offline support:** The app renders local prayer times immediately on startup, then hydrates the catalog in the background from `/api/mafatih/index` and `/api/mafatih/items/:id` (with automatic fallback to static `data/mafatih_index.json` and `data/details/chunk_*.json` chunks). A stale-while-revalidate service worker (`sw.js`) caches the app shell and static/API assets for offline use, and all UI icons are embedded as an inline SVG `<symbol>` sprite with zero external icon-font requests.
+> **Note on hosting & offline support:** The app renders local prayer times immediately on startup, then hydrates the catalog in the background directly from static `data/mafatih_index.json` and `data/details/chunk_*.json` files with IndexedDB persistence. A service worker (`sw.js`) caches the app shell and static assets for offline use, and all UI icons are embedded as an inline SVG `<symbol>` sprite with zero external icon-font requests.
 
 ### Key UI & Accessibility Features
 - **Responsive RTL layout:** Two-pane desktop workspace (`>=1024px`), fluid tablet grid (`520px–1023px`), and mobile 2-column grid with a bottom-sheet category picker and narrow-screen (`<=400px`) RTL safeguards.
@@ -41,14 +35,14 @@ After editing `data/mafatih_full.json`, run `python3 scripts/split_dataset.py` t
 
 ## Development & Testing
 
-Run the Cloudflare Worker unit tests (Node.js v22+) and Playwright focus-retention tests:
+Run the Node.js unit test suite (Node.js v22+) and Playwright E2E tests:
 
 ```bash
 npm test
 python3 tests/test_focus_retention.py
 ```
 
-Run locally or deploy with Cloudflare Wrangler:
+Preview locally or deploy pure static assets with Cloudflare Wrangler:
 
 ```bash
 npx wrangler dev

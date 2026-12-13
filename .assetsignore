@@ -1,4 +1,5 @@
 .git
+.github
 .assetsignore
 README.md
 node_modules
