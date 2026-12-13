@@ -110,27 +110,29 @@ class QiblaInlineE2ETests(unittest.TestCase):
         )
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#qiblaInlineBar")
+            page.wait_for_selector("#heroQiblaBtn")
             page.wait_for_selector(".w-card")
 
-            # Verify initial bearing, rotated arrow, Arabic cardinal, default source, and compact height
+            # Verify initial bearing, rotated arrow, cardinal/source metadata, and compact pill height
             initial = page.evaluate(
                 """() => {
-                    const bar = document.getElementById('qiblaInlineBar');
+                    const pill = document.getElementById('heroQiblaBtn');
                     const arrow = document.getElementById('qiblaInlineArrow');
-                    const rect = bar.getBoundingClientRect();
+                    const rect = pill.getBoundingClientRect();
                     const firstCard = document.querySelector('#worshipSections .w-card');
                     const cardRect = firstCard ? firstCard.getBoundingClientRect() : null;
-                    window.__qiblaBarRef = bar;
+                    window.__qiblaPillRef = pill;
                     return {
                         deg: document.getElementById('qiblaInlineDeg').textContent,
-                        cardinal: document.getElementById('qiblaInlineCardinal').textContent,
-                        source: document.getElementById('qiblaInlineSource').textContent,
+                        cardinal: pill.dataset.cardinal,
+                        source: pill.dataset.source,
                         transform: arrow.style.transform,
-                        barHeight: Math.round(rect.height),
+                        pillHeight: Math.round(rect.height),
+                        inHeroMetaRow: Boolean(pill.closest('.hero-meta-row')),
+                        noLegacyBar: !document.getElementById('qiblaInlineBar'),
                         docOverflow: document.documentElement.scrollWidth > window.innerWidth,
                         cardVisibleInViewport: cardRect ? cardRect.top < window.innerHeight : false,
-                        outsideSections: !document.getElementById('worshipSections').contains(bar)
+                        outsideSections: !document.getElementById('worshipSections').contains(pill)
                     };
                 }"""
             )
@@ -138,7 +140,9 @@ class QiblaInlineE2ETests(unittest.TestCase):
             self.assertEqual(initial["cardinal"], "الجنوب الغربي")
             self.assertEqual(initial["source"], "موقع افتراضي")
             self.assertIn("rotate(213.9deg)", initial["transform"])
-            self.assertLessEqual(initial["barHeight"], 48, f"Inline bar too tall: {initial}")
+            self.assertLessEqual(initial["pillHeight"], 48, f"Hero Qibla pill too tall: {initial}")
+            self.assertTrue(initial["inHeroMetaRow"])
+            self.assertTrue(initial["noLegacyBar"])
             self.assertFalse(initial["docOverflow"], f"Horizontal overflow at 360px: {initial}")
             self.assertTrue(initial["cardVisibleInViewport"], f"First prayer card pushed off viewport: {initial}")
             self.assertTrue(initial["outsideSections"])
@@ -146,31 +150,39 @@ class QiblaInlineE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "qibla-inline-light-360.png"))
 
-            # Verify 1-second renderWorshipTimes timer does NOT recreate #qiblaInlineBar DOM node
+            # Verify 1-second renderWorshipTimes timer does NOT recreate #heroQiblaBtn DOM node
             page.wait_for_timeout(1600)
             same_node = page.evaluate(
-                "() => window.__qiblaBarRef === document.getElementById('qiblaInlineBar')"
+                "() => window.__qiblaPillRef === document.getElementById('heroQiblaBtn')"
             )
-            self.assertTrue(same_node, "#qiblaInlineBar DOM node was recreated during renderWorshipTimes tick")
+            self.assertTrue(same_node, "#heroQiblaBtn DOM node was recreated during renderWorshipTimes tick")
 
-            # Tap inline bar with GPS granted (London -> 119.0°, الجنوب الشرقي)
+            # Tap hero Qibla pill -> opens Qibla compass dialog with #qiblaGpsBtn
             page.evaluate(
                 "() => { window.__geoBehavior = { mode: 'grant', lat: 51.5074, lng: -0.1278 }; }"
             )
             calls_before = page.evaluate("() => window.__geoCalls")
-            page.click("#qiblaInlineBar")
+            page.click("#heroQiblaBtn")
+            page.wait_for_selector("#qiblaDialogShell")
+            page.wait_for_selector("#qiblaGpsBtn")
+            page.click("#qiblaGpsBtn")
             page.wait_for_function(
                 "() => document.getElementById('qiblaInlineDeg')?.textContent === '119.0°'",
                 timeout=3000,
             )
+            page.click("#dlgCloseBtn")
+            self.assertTrue(page.is_hidden("#modalRoot"))
             updated = page.evaluate(
-                """() => ({
-                    calls: window.__geoCalls,
-                    deg: document.getElementById('qiblaInlineDeg').textContent,
-                    cardinal: document.getElementById('qiblaInlineCardinal').textContent,
-                    source: document.getElementById('qiblaInlineSource').textContent,
-                    transform: document.getElementById('qiblaInlineArrow').style.transform
-                })"""
+                """() => {
+                    const pill = document.getElementById('heroQiblaBtn');
+                    return {
+                        calls: window.__geoCalls,
+                        deg: document.getElementById('qiblaInlineDeg').textContent,
+                        cardinal: pill.dataset.cardinal,
+                        source: pill.dataset.source,
+                        transform: document.getElementById('qiblaInlineArrow').style.transform
+                    };
+                }"""
             )
             self.assertGreater(updated["calls"], calls_before)
             self.assertEqual(updated["deg"], "119.0°")

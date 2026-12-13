@@ -91,8 +91,9 @@ class CalcSettingsE2ETests(unittest.TestCase):
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_selector("#calcSettingsBtn")
-            page.wait_for_selector("#calcMethodSummaryBtn")
+            page.wait_for_selector("#heroMethodBtn")
             page.wait_for_selector("#worshipSections .w-card")
+            self.assertEqual(page.locator("#calcMethodSummaryBtn").count(), 0)
 
             # Verify zero horizontal overflow at 360px on main view
             overflow_main = page.evaluate(
@@ -133,13 +134,13 @@ class CalcSettingsE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "calc_02_dialog_360_light.png"))
 
-            # Close and switch to dark theme, then open from #tab-times summary chip
+            # Close and switch to dark theme, then open from hero method pill
             page.locator("#calcCancelBtn").click()
             self.assertTrue(page.locator("#modalRoot").is_hidden())
             page.locator("#themeBtn").click()
             self.assertEqual(page.locator("html").get_attribute("data-theme"), "dark")
 
-            page.locator("#calcMethodSummaryBtn").click()
+            page.locator("#heroMethodBtn").click()
             self.assertFalse(page.locator("#modalRoot").is_hidden())
             # Select Other so custom angle inputs are visible in dark screenshot too
             page.locator("#calcMethodSelect").select_option("Other")
@@ -159,7 +160,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
 
             fajr_default = page.locator('#worshipSections .w-card[data-station-id="subh"] .w-time-badge').text_content().strip()
 
-            page.locator("#calcMethodSummaryBtn").click()
+            page.locator("#heroMethodBtn").click()
             preview_before = page.locator("#calcPreview_fajr").text_content().strip()
 
             # Switch to NorthAmerica (ISNA) and apply offsets fajr=-2, maghrib=+3
@@ -176,16 +177,17 @@ class CalcSettingsE2ETests(unittest.TestCase):
             self.assertTrue(page.locator("#modalRoot").is_hidden())
             self.assertFalse(page.locator("#snack").is_hidden())
 
-            # Summary chip and worship card updated immediately
-            self.assertIn("ISNA", page.locator("#calcMethodSummaryLabel").text_content())
-            self.assertIn("تعديل 2", page.locator("#calcMethodSummaryBadge").text_content())
+            # Hero method pill and worship card updated immediately
+            hero_method_text = page.locator("#heroMethodText").text_content()
+            self.assertIn("ISNA", hero_method_text)
+            self.assertIn("تعديل 2", hero_method_text)
             fajr_updated = page.locator('#worshipSections .w-card[data-station-id="subh"] .w-time-badge').text_content().strip()
             self.assertNotEqual(fajr_default, fajr_updated)
 
             # Reload and verify persistence
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#worshipSections .w-card")
-            self.assertIn("ISNA", page.locator("#calcMethodSummaryLabel").text_content())
+            self.assertIn("ISNA", page.locator("#heroMethodText").text_content())
             fajr_reloaded = page.locator('#worshipSections .w-card[data-station-id="subh"] .w-time-badge').text_content().strip()
             self.assertEqual(fajr_updated, fajr_reloaded)
 
@@ -201,7 +203,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
             page.locator("#calcCancelBtn").click()
             fajr_reset = page.locator('#worshipSections .w-card[data-station-id="subh"] .w-time-badge').text_content().strip()
             self.assertEqual(fajr_reset, fajr_default)
-            self.assertIn("الجعفري", page.locator("#calcMethodSummaryLabel").text_content())
+            self.assertIn("الجعفري", page.locator("#heroMethodText").text_content())
         finally:
             self.assertEqual(errors, [])
             ctx.close()
@@ -223,7 +225,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
             page.wait_for_selector("#worshipSections .w-card")
 
             # Fallback to Jafari default with zero errors
-            self.assertIn("الجعفري", page.locator("#calcMethodSummaryLabel").text_content())
+            self.assertIn("الجعفري", page.locator("#heroMethodText").text_content())
 
             # Verify valid non-NaN prayer times at 59.33 deg latitude in June
             check = page.evaluate(
