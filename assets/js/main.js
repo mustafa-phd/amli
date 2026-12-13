@@ -6774,7 +6774,7 @@ function applyFilterSheet() {
 // @stitch-chunk-end
 
 // @stitch-chunk:09
-function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null, showTemporalBadge = false) {
+function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null, showTemporalBadge = false, options = null) {
   const itemId = "m-" + it.id;
   const resolveDateObj = () => dateObj || state.hijri;
   const dateKey = getHijriDateKey(resolveDateObj());
@@ -6807,9 +6807,11 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const metaText = showShelf && shelf
     ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
     : (itemType || shelf || "");
-  const bookmarked = Array.isArray(state.bookmarks) && state.bookmarks.includes(Number(it.id));
+  const bookmarked = typeof isItemInAnyCollection === "function"
+    ? isItemInAnyCollection(it.id)
+    : (Array.isArray(state.bookmarks) && state.bookmarks.includes(Number(it.id)));
   const bmIconHtml = bookmarked
-    ? `<span class="card-bm-icon" aria-label="محفوظ في المفضلة" title="محفوظ في المفضلة">${ic("bookmark-fill", "s14")}</span>`
+    ? `<span class="card-bm-icon" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
     : "";
   el.innerHTML = `
     <div style="min-width:0;width:100%">
@@ -6839,7 +6841,29 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   };
 
   wrap.appendChild(el);
-  wrap.appendChild(chkBtn);
+  if (options && typeof options.onRemove === "function") {
+    const actionsWrap = document.createElement("div");
+    actionsWrap.className = "lib-card-actions";
+    actionsWrap.appendChild(chkBtn);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "card-remove-btn sl";
+    const removeLabel = typeof options.removeLabel === "string" && options.removeLabel.trim()
+      ? options.removeLabel.trim()
+      : `إزالة «${it.title}» من المحفوظات`;
+    removeBtn.setAttribute("aria-label", removeLabel);
+    removeBtn.title = removeLabel;
+    removeBtn.innerHTML = ic("close", "s18");
+    removeBtn.onclick = e => {
+      if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+      options.onRemove(it, removeBtn);
+    };
+    actionsWrap.appendChild(removeBtn);
+    wrap.appendChild(actionsWrap);
+  } else {
+    wrap.appendChild(chkBtn);
+  }
   return wrap;
 }
 
@@ -9077,6 +9101,37 @@ function createCollection(rawName) {
   return { ok: true, collection: col };
 }
 
+function renameCollection(colId, rawName) {
+  const col = state.collections.find(c => c.id === colId);
+  if (!col) return { ok: false, reason: "not_found" };
+  if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "default" };
+  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
+  if (!name) return { ok: false, reason: "empty" };
+  const exists = state.collections.some(c => c.id !== col.id && c.name.trim() === name);
+  if (exists) return { ok: false, reason: "duplicate" };
+  col.name = name;
+  saveCollectionsStore();
+  markCollectionsViewsDirty();
+  return { ok: true, collection: col };
+}
+
+function deleteCollection(colId) {
+  const idx = state.collections.findIndex(c => c.id === colId);
+  if (idx === -1) return { ok: false, reason: "not_found" };
+  const col = state.collections[idx];
+  if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "default" };
+  state.collections.splice(idx, 1);
+  if (state.activeLibraryCollectionId === col.id) {
+    state.activeLibraryCollectionId = "all";
+  }
+  saveCollectionsStore();
+  markCollectionsViewsDirty();
+  if (state.activeReader && state.activeReader.item) {
+    syncReaderSaveButton(state.activeReader.item);
+  }
+  return { ok: true, collection: col };
+}
+
 function toggleItemInCollection(colId, itemId) {
   const col = state.collections.find(c => c.id === colId);
   const num = Number(itemId);
@@ -10611,7 +10666,10 @@ Object.assign(coreHooks, {
   applyReaderSepia,
   stepReaderFontSize,
   isItemInAnyCollection,
+  getItemCollectionIds,
   createCollection,
+  renameCollection,
+  deleteCollection,
   toggleItemInCollection,
   getItemReadingTextLength,
   recordReadingProgress,
