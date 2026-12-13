@@ -28,7 +28,10 @@
     }
   } catch {}
   const s = r.style;
+  const appPx = Math.max(12, Math.min(16, Math.round((13 + (fs - 17) * 0.25) * 10) / 10));
+  const uiScale = Math.round((appPx / 13) * 10000) / 10000;
   s.setProperty("--reader-font-size", `${fs}px`);
-  s.setProperty("--app-font-size", `${Math.max(12, Math.min(16, Math.round((13 + (fs - 17) * 0.25) * 10) / 10))}px`);
+  s.setProperty("--app-font-size", `${appPx}px`);
+  s.setProperty("--ui-font-scale", String(uiScale));
   s.setProperty("--reader-line-height", String(lh));
 })();

@@ -8882,12 +8882,17 @@ function computeAppFontSizePx(readerSize) {
   return Math.max(12, Math.min(16, Math.round((13 + delta * 0.25) * 10) / 10));
 }
 
+function computeUiFontScale(readerSize) {
+  return Math.round((computeAppFontSizePx(readerSize) / 13) * 10000) / 10000;
+}
+
 function applyReaderFontSize(size, persist = false) {
   const clamped = clampReaderFontSize(size);
   state.readerFontSize = clamped;
   if (typeof document !== "undefined" && document.documentElement) {
     document.documentElement.style.setProperty("--reader-font-size", `${clamped}px`);
     document.documentElement.style.setProperty("--app-font-size", `${computeAppFontSizePx(clamped)}px`);
+    document.documentElement.style.setProperty("--ui-font-scale", String(computeUiFontScale(clamped)));
   }
   if (persist) saveReaderPrefsToStorage();
   syncTypographyControlsUI();
@@ -8963,6 +8968,7 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   if (typeof document !== "undefined" && document.documentElement) {
     document.documentElement.style.setProperty("--reader-font-size", `${fontSize}px`);
     document.documentElement.style.setProperty("--app-font-size", `${computeAppFontSizePx(fontSize)}px`);
+    document.documentElement.style.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize)));
     document.documentElement.style.setProperty("--reader-line-height", String(lineHeight));
   }
   if (persist) saveReaderPrefsToStorage();
