@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
-import { isDirectExecution, readJson, repoPath, sha256Prefix32 } from "./lib/load-data.mjs";
+import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
+import { REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
 
@@ -442,8 +443,15 @@ export function runBuild() {
   writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(calendarSchedule, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/hijri_day_buckets.json"), JSON.stringify(hijriDayBuckets), "utf8");
 
+  const discoveredChunks = walkFiles("data/details")
+    .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
+    .map(rel => rel.slice("data/".length))
+    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const manifestFileList = Array.from(
+    new Set([...REQUIRED_MANIFEST_FILES, ...discoveredChunks, ...Object.keys(manifest.files || {})])
+  );
   const nextFiles = {};
-  for (const fname of Object.keys(manifest.files)) {
+  for (const fname of manifestFileList) {
     nextFiles[fname] = sha256Prefix32(repoPath("data", fname));
   }
   const nextManifest = {

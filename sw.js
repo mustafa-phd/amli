@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v79';
+const CACHE_NAME = 'mafatih-m3-v80';
 const DETAIL_CACHE_NAME = 'mafatih-details-v3';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -15,9 +15,9 @@ const CORE_ASSETS = [
   './assets/js/astro-engine.js',
   './assets/js/prayer-timing.js',
   './assets/js/worship-schedule.js',
-  './assets/css/styles.css?v=79',
+  './assets/css/styles.css?v=80',
   './assets/js/state.js',
-  './assets/js/main.js?v=79',
+  './assets/js/main.js?v=80',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
   './assets/js/qibla.js',
@@ -31,7 +31,9 @@ const CORE_ASSETS = [
   './assets/fonts/noto-kufi-arabic-latin.woff2',
   './data/mafatih_index.json',
   './data/calendar_schedule.json',
-  './data/hijri_day_buckets.json'
+  './data/hijri_day_buckets.json',
+  './data/sources_catalog.json',
+  './data/citations_by_id.json'
 ];
 const HTML_PAGES = [
   './index.html',
