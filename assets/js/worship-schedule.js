@@ -331,6 +331,14 @@ function buildCoreWorshipStations({
   const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
     ? effectiveOngoingSunnah.middleOfTheNight
     : effectiveEveningSunnah.middleOfTheNight;
+  const daySunsetBoundary = getSunsetBoundary(effectiveDayPt);
+  const eveningSunsetBoundary = getSunsetBoundary(effectiveEveningPt);
+  const eveDeedsStart = isPreFajr
+    ? (effectivePrevSunset
+      || (effectiveEveningPt !== effectiveDayPt ? eveningSunsetBoundary : null)
+      || (daySunsetBoundary ? addMins(daySunsetBoundary, -1440) : null))
+    : (eveningSunsetBoundary || daySunsetBoundary);
+  const eveDeedsEnd = isPreFajr ? effectiveDayPt.fajr : effectiveNextFajr;
 
   return [
     {
@@ -498,6 +506,21 @@ function buildCoreWorshipStations({
       ]
     },
     {
+      id: "eve_deeds",
+      desc: "الأدعية والأعمال الليلية المأثورة التي يبدأ وقتها بدخول الليلة عند غروب الشمس وتمتد حتى طلوع الفجر.",
+      name: "أعمال الليلة",
+      kind: "أعمال وأدعية ليلية",
+      category: "deed",
+      isCore: true,
+      heroEligible: false,
+      time: eveDeedsStart,
+      endTime: eveDeedsEnd,
+      steps: [
+        { title: "الاستقبال والنية", text: "استقبال الليلة بعد غروب الشمس بالسكينة والذكر، واستحضار نية الإتيان بأعمال هذه الليلة قربةً إلى الله تعالى." },
+        { title: "أعمال الليلة المأثورة", text: "المواظبة على الأدعية والزيارات والصلوات المأثورة الخاصة بهذه الليلة من غروب الشمس حتى طلوع الفجر." }
+      ]
+    },
+    {
       id: "maghrib",
       desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.",
       name: "صلاة المغرب",
@@ -648,6 +671,15 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
       return { start: addMins(pt.maghrib, 10), end: endOfNight };
     case "isha":
       return { start: addMins(ishaStart, 12), end: endOfNight };
+    case "eve_deeds":
+      if (ctx.nightStart && ctx.nightEnd) {
+        return { start: ctx.nightStart, end: ctx.nightEnd };
+      }
+      if (isPreFajr) {
+        const start = ctx.prevSunset || ctx.eveSunset || ctx.eveningSunset || addMins(pt.sunset, -1440);
+        return { start, end: pt.fajr };
+      }
+      return { start: ctx.eveSunset || ctx.eveningSunset || pt.sunset, end: nextFajr };
     case "layl":
       return {
         start: isPreFajr ? ongoingMidnight : sunnah.middleOfTheNight,
@@ -672,7 +704,10 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   const mainNorm = normArSafe(it && it.main);
   const ew = it && it.execution_window;
   if (isMatchedAsEve || (ew && ew.is_eve === true)) {
-    return "layl";
+    if ((ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr") || effectiveAnchor === "sahar") {
+      return "sahar";
+    }
+    return "eve_deeds";
   }
   switch (effectiveAnchor) {
     case "fajr":
@@ -707,6 +742,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       return "maghrib";
     case "isha":
       return "isha";
+    case "eve_deeds":
+      return "eve_deeds";
     case "layl":
       return "layl";
     case "sahar":
@@ -850,6 +887,7 @@ function getStationFilterCategory(st) {
   if (!st || typeof st !== "object") return "adhkar";
   if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) return "obligatory";
   if (st.id === "layl") return "nightPrayer";
+  if (st.id === "eve_deeds") return "adhkar";
   if (NAWAFIL_STATION_IDS.has(st.id)) return "nawafil";
   return "adhkar";
 }
@@ -868,14 +906,6 @@ function isTaqibatDeed(deed) {
 
 function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytimeDeeds = [], filters = DEFAULT_TIMER_FILTERS) {
   const f = normalizeTimerFilters(filters);
-  const visibleCoreStations = Array.isArray(coreStations)
-    ? coreStations.filter(st => {
-      const cat = getStationFilterCategory(st);
-      if (cat === "obligatory") return true;
-      return Boolean(f[cat]);
-    })
-    : [];
-
   const filteredGroupedMafatih = new Map();
   if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
     groupedMafatih.forEach((deeds, stationId) => {
@@ -884,6 +914,19 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
       if (kept.length > 0) filteredGroupedMafatih.set(stationId, kept);
     });
   }
+
+  const visibleCoreStations = Array.isArray(coreStations)
+    ? coreStations.filter(st => {
+      if (!st) return false;
+      if (st.id === "eve_deeds") {
+        const eveItems = filteredGroupedMafatih.get("eve_deeds");
+        if (!Array.isArray(eveItems) || eveItems.length === 0) return false;
+      }
+      const cat = getStationFilterCategory(st);
+      if (cat === "obligatory") return true;
+      return Boolean(f[cat]);
+    })
+    : [];
 
   const filteredAnytimeDeeds = Array.isArray(anytimeDeeds)
     ? anytimeDeeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar))
