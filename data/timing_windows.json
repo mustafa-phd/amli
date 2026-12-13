@@ -1785,7 +1785,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • كل يوم الأحد من شهر ذو القعدة"
+    "label_ar": "سنوي • كل يوم أحد من شهر ذي القعدة"
   },
   "180": {
     "recurrence": "annual",
@@ -1796,7 +1796,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٥ ذو القعدة"
+    "label_ar": "سنوي • ٢٥ ذي القعدة"
   },
   "181": {
     "recurrence": "annual",
@@ -1810,7 +1810,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
+    "label_ar": "سنوي • من ١ إلى ١٠ ذي الحجة"
   },
   "182": {
     "recurrence": "annual",
@@ -1824,7 +1824,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • من ١ إلى ٩ ذو الحجة"
+    "label_ar": "سنوي • من ١ إلى ٩ ذي الحجة"
   },
   "183": {
     "recurrence": "annual",
@@ -1838,7 +1838,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
+    "label_ar": "سنوي • من ١ إلى ١٠ ذي الحجة"
   },
   "184": {
     "recurrence": "annual",
@@ -1852,7 +1852,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
+    "label_ar": "سنوي • من ١ إلى ١٠ ذي الحجة"
   },
   "185": {
     "recurrence": "annual",
@@ -1863,7 +1863,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ ذو الحجة"
+    "label_ar": "سنوي • ١ ذي الحجة"
   },
   "186": {
     "recurrence": "annual",
@@ -1874,7 +1874,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذو الحجة"
+    "label_ar": "سنوي • ٩ ذي الحجة"
   },
   "187": {
     "recurrence": "annual",
@@ -1885,7 +1885,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذو الحجة"
+    "label_ar": "سنوي • ٩ ذي الحجة"
   },
   "188": {
     "recurrence": "annual",
@@ -1896,7 +1896,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذو الحجة"
+    "label_ar": "سنوي • ٩ ذي الحجة"
   },
   "189": {
     "recurrence": "annual",
@@ -1907,7 +1907,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذو الحجة"
+    "label_ar": "سنوي • ٩ ذي الحجة"
   },
   "190": {
     "recurrence": "annual",
@@ -1918,7 +1918,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذو الحجة"
+    "label_ar": "سنوي • ٩ ذي الحجة"
   },
   "191": {
     "recurrence": "annual",
@@ -1930,7 +1930,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٠ ذو الحجة"
+    "label_ar": "سنوي • ١٠ ذي الحجة"
   },
   "192": {
     "recurrence": "annual",
@@ -1942,7 +1942,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٨ ذو الحجة"
+    "label_ar": "سنوي • ١٨ ذي الحجة"
   },
   "193": {
     "recurrence": "annual",
@@ -1953,7 +1953,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٤ ذو الحجة"
+    "label_ar": "سنوي • ٢٤ ذي الحجة"
   },
   "194": {
     "recurrence": "annual",
@@ -2219,7 +2219,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٨ ذو الحجة"
+    "label_ar": "سنوي • ١٨ ذي الحجة"
   },
   "236": {
     "recurrence": "annual",
@@ -2385,7 +2385,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ شوال و١٠ ذو الحجة"
+    "label_ar": "سنوي • ١ شوال و١٠ ذي الحجة"
   },
   "262": {
     "recurrence": "annual",
@@ -2396,7 +2396,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذو الحجة"
+    "label_ar": "سنوي • ٩ ذي الحجة"
   },
   "263": {
     "recurrence": "annual",
@@ -2976,7 +2976,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذو الحجة"
+    "label_ar": "سنوي • ٩ ذي الحجة"
   },
   "386": {
     "recurrence": "anytime",
