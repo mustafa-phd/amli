@@ -7,49 +7,53 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 
-test("header .app-bar exposes visible brand H1 and calendar month title uses H2", () => {
+test("header .app-bar exposes sr-only H1 and calendar month title uses aria-live H2 with margin:0", () => {
   assert.match(
     html,
-    /<header class="app-bar" id="appBar">[\s\S]*?<h1 class="app-brand-title">مفاتيح الجنان<\/h1>/,
-    "Expected visible <h1 class=\"app-brand-title\">مفاتيح الجنان</h1> inside <header class=\"app-bar\">"
+    /<header class="app-bar" id="appBar">\s*<h1 class="sr-only">مفاتيح الجنان<\/h1>/,
+    "Expected visually hidden <h1 class=\"sr-only\">مفاتيح الجنان</h1> inside <header class=\"app-bar\">"
   );
   assert.match(
     html,
-    /<h2[^>]*id="calMonthTitle"[^>]*>/,
-    "Expected #calMonthTitle to be rendered as <h2>"
+    /<h2[^>]*margin:0[^>]*id="calMonthTitle"[^>]*aria-live="polite"[^>]*>/,
+    "Expected #calMonthTitle to be rendered as <h2> with margin:0 and aria-live=\"polite\""
   );
 });
 
-test("Location Center city and remote lists use ARIA listbox/option with sibling status elements", () => {
+test("Location Center city and remote lists use native <ul>/<li> with aria-pressed buttons and sibling polite status elements", () => {
   assert.match(
     html,
-    /<div class="loc-empty" id="locRemoteEmpty" role="status" hidden><\/div>\s*<div class="loc-list" id="locRemoteList" role="listbox"/,
-    "Expected #locRemoteList to use role=\"listbox\" with sibling role=\"status\" empty element"
+    /\.loc-list\{list-style:none;margin:0;padding:2px;/,
+    "Expected .loc-list to reset default list bullets, margin, and padding"
   );
   assert.match(
     html,
-    /<div class="loc-empty" id="locCityStatus" role="status" hidden><\/div>\s*<div class="loc-list" id="locCityList" role="listbox"/,
-    "Expected #locCityList to use role=\"listbox\" with sibling role=\"status\" status element"
+    /<div class="loc-empty" id="locRemoteEmpty" role="status" aria-live="polite" hidden><\/div>\s*<ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden><\/ul>/,
+    "Expected #locRemoteList to be a native <ul> with sibling polite status element"
   );
-  assert.ok(html.includes('btn.setAttribute("role", "option")'), "Expected option role on city/place buttons");
-  assert.ok(html.includes('btn.setAttribute("aria-selected", String(active))'), "Expected aria-selected on options");
-  assert.ok(html.includes("function bindListboxKeyboard(listboxEl)"), "Expected shared listbox keyboard handler");
+  assert.match(
+    html,
+    /<div class="loc-empty" id="locCityStatus" role="status" aria-live="polite" hidden><\/div>\s*<ul class="loc-list" id="locCityList" aria-label="نتائج البحث عن المدن"><\/ul>/,
+    "Expected #locCityList to be a native <ul> with sibling polite status element"
+  );
+  assert.ok(html.includes("function createLocationListItem("), "Expected shared helper for building <li><button> location rows");
+  assert.ok(html.includes('btn.setAttribute("aria-pressed", String(Boolean(active)))'), "Expected aria-pressed on location list buttons");
+  assert.ok(!html.includes('role="listbox"'), "Expected no ARIA listbox role on location lists");
+  assert.ok(!html.includes('role="option"'), "Expected no ARIA option role on location buttons");
   assert.ok(html.includes('id="locQuickPicks" role="group"'), "Expected #locQuickPicks to retain role=\"group\"");
 });
 
-test("Hijri calendar uses ARIA grid/row/columnheader/gridcell semantics with explicit 7-column rows and RTL keyboard navigation", () => {
+test("Hijri calendar uses native buttons with aria-pressed, aria-current, comma-separated Arabic aria-label, and aria-hidden spacers", () => {
   assert.match(
     html,
-    /<div class="cal-grid" id="calGrid" role="grid" aria-labelledby="calMonthTitle"><\/div>/,
-    "Expected #calGrid to declare role=\"grid\" and aria-labelledby=\"calMonthTitle\""
+    /<div class="cal-grid" id="calGrid"><\/div>/,
+    "Expected #calGrid without ARIA grid role"
   );
-  assert.ok(
-    html.includes(".cal-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}"),
-    "Expected explicit 7-column CSS grid rows on .cal-row instead of display:contents"
-  );
-  assert.ok(html.includes('el.setAttribute("role", "columnheader")'), "Expected role=\"columnheader\" on weekday headers");
-  assert.ok(html.includes('cell.setAttribute("role", "gridcell")'), "Expected role=\"gridcell\" on date cells");
-  assert.ok(html.includes('cell.setAttribute("aria-selected", String(isSel))'), "Expected aria-selected on date cells");
+  assert.ok(!html.includes('role="gridcell"'), "Expected no ARIA gridcell role on calendar cells");
+  assert.ok(html.includes('empty.setAttribute("aria-hidden", "true")'), "Expected aria-hidden=\"true\" on .cal-cell.empty spacers");
+  assert.ok(html.includes('cell.setAttribute("aria-pressed", String(isSel))'), "Expected aria-pressed on every .cal-cell button");
   assert.ok(html.includes('if (isToday) cell.setAttribute("aria-current", "date")'), "Expected aria-current=\"date\" on today cell");
-  assert.ok(html.includes("function bindCalendarGridKeyboard(grid)"), "Expected 2D RTL keyboard controller for #calGrid");
+  assert.ok(html.includes('cell.setAttribute("aria-label", labelParts.join("، "))'), "Expected comma-separated Arabic aria-label on every .cal-cell button");
+  assert.ok(html.includes('prev.setAttribute("aria-pressed", "false")'), "Expected previous selected cell aria-pressed to reset to false on click");
+  assert.ok(html.includes('cell.setAttribute("aria-pressed", "true")'), "Expected newly clicked cell aria-pressed to be set to true");
 });
