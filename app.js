@@ -2073,7 +2073,7 @@ function formatHijriDateAr(h) {
 }
 
 function openHijriAdjustModal(triggerEl = null) {
-  resetModalDialogState("hijriDialogOpen");
+  resetSharedModalState("hijriDialogOpen");
 
   let draftOffset = state.hijriOffset;
   const presets = [
@@ -3557,7 +3557,7 @@ function openLocationCalcHub(triggerEl, initialTab = "location") {
 }
 
 function openLocationModal(triggerEl, options = {}) {
-  resetModalDialogState("locationDialogOpen");
+  resetSharedModalState("locationDialogOpen");
 
   const loc = state.location;
   const pillText = getLocationPillText(loc);
@@ -6236,7 +6236,7 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 }
 
 function openCalcSettingsModal(triggerEl, options = {}) {
-  resetModalDialogState("calcDialogOpen");
+  resetSharedModalState("calcDialogOpen");
 
   const current = normalizeCalcSettings(state.calcSettings);
   const locText = getLocationPillText(state.location);
@@ -8727,7 +8727,7 @@ function bindModalQiblaLauncher(container = $("#dlgBody")) {
 }
 
 function openQiblaDialog({ triggerEl = null } = {}) {
-  resetModalDialogState("qiblaDialogOpen");
+  resetSharedModalState("qiblaDialogOpen");
 
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);
@@ -9015,6 +9015,19 @@ function cancelModalRequest() {
   }
   stopQiblaCompass();
   return modalRequestToken;
+}
+
+function resetSharedModalState(activeDialogFlag = null) {
+  cancelModalRequest();
+  if (typeof cancelPendingNominatimSearch === "function") cancelPendingNominatimSearch();
+  state.activeModal = null;
+  state.locationDialogOpen = activeDialogFlag === "locationDialogOpen";
+  state.calcDialogOpen = activeDialogFlag === "calcDialogOpen";
+  state.qiblaDialogOpen = activeDialogFlag === "qiblaDialogOpen";
+  state.hijriDialogOpen = activeDialogFlag === "hijriDialogOpen";
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  const modalRoot = $("#modalRoot");
+  if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
 }
 
 function getRequiredDetailBuckets(items = state.data) {
@@ -9685,23 +9698,8 @@ function renderItemModalContent(it, detail, dateKey) {
   if (typeof bindModalQiblaLauncher === "function") bindModalQiblaLauncher();
 }
 
-function resetModalDialogState(activeDialogKey = null) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = activeDialogKey === "locationDialogOpen";
-  state.calcDialogOpen = activeDialogKey === "calcDialogOpen";
-  state.qiblaDialogOpen = activeDialogKey === "qiblaDialogOpen";
-  state.hijriDialogOpen = activeDialogKey === "hijriDialogOpen";
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
-  setModalTabsVisible(false);
-  const modalRoot = $("#modalRoot");
-  if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
-}
-
 function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
-  resetModalDialogState();
+  resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
@@ -9728,8 +9726,7 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 }
 
 function closeModal() {
-  stopQiblaCompass();
-  resetModalDialogState();
+  resetSharedModalState();
   const root = $("#modalRoot");
   if (root.hidden) return;
   root.hidden = true;
