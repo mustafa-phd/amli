@@ -74,67 +74,6 @@ const GEOCODE_CACHE_KEY = "mafatih_geocode_cache_v1";
 ensureSharedShell();
 
 // @stitch-chunk:01
-/* Auto-hiding Tasbih FAB on Downward Scroll & Input Focus */
-const FAB_SCROLL_DELTA = 12;
-let fabLastScrollY = typeof window !== "undefined" ? Math.max(0, window.scrollY || 0) : 0;
-let fabScrollTicking = false;
-let tasbihFabInputFocused = false;
-
-function isTextInputElement(el) {
-  if (!el || el.nodeType !== 1) return false;
-  const tag = el.tagName;
-  if (tag === "TEXTAREA") return true;
-  if (tag !== "INPUT") return false;
-  const type = (el.type || "text").toLowerCase();
-  return !["checkbox", "radio", "button", "submit", "reset", "range", "file", "color", "hidden"].includes(type);
-}
-
-function updateTasbihFabOnScroll() {
-  fabScrollTicking = false;
-  const y = Math.max(0, window.scrollY || 0);
-  const fab = $("#tasbihFab");
-  if (!fab || fab.hidden) {
-    fabLastScrollY = y;
-    return;
-  }
-  if (y <= FAB_SCROLL_DELTA) {
-    fab.classList.remove("is-scroll-hidden");
-    fabLastScrollY = y;
-    return;
-  }
-  const delta = y - fabLastScrollY;
-  if (delta > FAB_SCROLL_DELTA) {
-    fab.classList.add("is-scroll-hidden");
-    fabLastScrollY = y;
-  } else if (delta < -FAB_SCROLL_DELTA) {
-    fab.classList.remove("is-scroll-hidden");
-    fabLastScrollY = y;
-  }
-}
-
-if (typeof addEventListener === "function") addEventListener("scroll", () => {
-  if (!fabScrollTicking) {
-    fabScrollTicking = true;
-    requestAnimationFrame(updateTasbihFabOnScroll);
-  }
-}, { passive: true });
-
-if (typeof document !== "undefined") document.addEventListener("focusin", e => {
-  if (isTextInputElement(e.target)) {
-    tasbihFabInputFocused = true;
-    if (typeof syncTasbihFabVisibility === "function") syncTasbihFabVisibility();
-  }
-});
-
-if (typeof document !== "undefined") document.addEventListener("focusout", e => {
-  if (isTextInputElement(e.target)) {
-    tasbihFabInputFocused = isTextInputElement(e.relatedTarget);
-    if (typeof syncTasbihFabVisibility === "function") {
-      syncTasbihFabVisibility({ inputFocused: tasbihFabInputFocused });
-    }
-  }
-});
-
 function dismissToast() {
   clearTimeout(toast._t);
   toast._t = null;
@@ -7226,33 +7165,25 @@ let catModalTriggerEl = null;
 
 // @stitch-chunk:19
 
-function syncTasbihFabVisibility({ overlayOpen = null, inputFocused = null } = {}) {
+function syncTasbihFabVisibility() {
   const fab = $("#tasbihFab");
   if (!fab) return;
-  const hasOverlay = overlayOpen !== null ? Boolean(overlayOpen) : isAnyOverlayOpen();
-  const hasFocusedInput = inputFocused !== null
-    ? Boolean(inputFocused)
-    : (tasbihFabInputFocused || isTextInputElement(document.activeElement));
-  const shouldHide = state.activeTab === "tracker" || hasOverlay || hasFocusedInput;
-  fab.hidden = shouldHide;
-  if (shouldHide) {
-    fab.classList.remove("is-scroll-hidden");
-  }
+  fab.hidden = state.activeTab === "tracker";
 }
 
 function setBackgroundInert(isInert) {
   const header = $("header");
   const main = $("main");
-  const fab = $("#tasbihFab");
   const bottomNav = $("#bottomNav");
+  const fab = $("#tasbihFab");
   if (header) header.inert = isInert;
   if (main) main.inert = isInert;
-  if (fab) fab.inert = isInert;
   if (bottomNav) bottomNav.inert = isInert;
+  if (fab && (!bottomNav || !bottomNav.contains(fab))) fab.inert = isInert;
   if (typeof document !== "undefined" && document.body) {
     document.body.style.overflow = isInert ? "hidden" : "";
   }
-  syncTasbihFabVisibility({ overlayOpen: isInert || isAnyOverlayOpen() });
+  syncTasbihFabVisibility();
 }
 
 // @stitch-chunk-end

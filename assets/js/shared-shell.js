@@ -317,7 +317,7 @@ function ensureModalRoot() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("modalRoot");
   if (existing) return existing;
-  insertBeforeAnchorOrBody(MODAL_ROOT_HTML, ["catModalRoot", "qadaModalRoot", "tasbihFab", "bottomNav"]);
+  insertBeforeAnchorOrBody(MODAL_ROOT_HTML, ["catModalRoot", "qadaModalRoot", "bottomNav"]);
   return document.getElementById("modalRoot");
 }
 
@@ -331,7 +331,7 @@ export function ensureReaderOverlay() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("readerView");
   if (existing) return existing;
-  insertBeforeAnchorOrBody(READER_VIEW_HTML, ["modalRoot", "catModalRoot", "qadaModalRoot", "tasbihFab", "bottomNav"]);
+  insertBeforeAnchorOrBody(READER_VIEW_HTML, ["modalRoot", "catModalRoot", "qadaModalRoot", "bottomNav"]);
   return document.getElementById("readerView");
 }
 
