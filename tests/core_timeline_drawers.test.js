@@ -80,13 +80,19 @@ test("getGroupedWorshipSchedule separates curated core stations from Mafatih dra
 
   rt.state.showShuruq = true;
   const withShuruq = rt.getGroupedWorshipSchedule(fridayNoon);
-  assert.equal(withShuruq.coreStations.length, 17, "Expected 17 curated core stations when showShuruq is on");
+  assert.equal(withShuruq.coreStations.length, 18, "Expected 18 curated core stations when showShuruq is on");
   assert.ok(withShuruq.coreStations.every((s) => s.isCore === true && !s.rawItem));
+  assert.equal(withShuruq.coreStations.some((s) => s.id === "morning_deeds"), true, "morning_deeds must be present in core stations");
   assert.equal(withShuruq.coreStations.some((s) => s.id === "duha"), false, "duha must be omitted from core stations");
 
   rt.state.showShuruq = false;
   const withoutShuruq = rt.getGroupedWorshipSchedule(fridayNoon);
-  assert.equal(withoutShuruq.coreStations.length, 16, "Expected 16 curated core stations when showShuruq is off");
+  assert.equal(withoutShuruq.coreStations.length, 17, "Expected 17 curated core stations when showShuruq is off");
+  assert.equal(
+    withoutShuruq.coreStations.some((s) => s.id === "morning_deeds"),
+    true,
+    "morning_deeds must remain present when showShuruq is false"
+  );
   assert.equal(
     withoutShuruq.coreStations.some((s) => s.id === "shuruq"),
     false,
@@ -316,11 +322,11 @@ test("buildWorshipStations sorts groupedMafatih attached deeds newest first and 
   );
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v46 or newer and precaches ./src/worship-schedule.js", () => {
+test("sw.js bumps CACHE_NAME to mafatih-m3-v52 or newer and precaches ./src/worship-schedule.js", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 46, `Expected CACHE_NAME >= v46, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 52, `Expected CACHE_NAME >= v52, got v${m[1]}`);
   assert.match(sw, /['"]\.\/src\/worship-schedule\.js['"]/, "sw.js CORE_ASSETS must precache ./src/worship-schedule.js");
 });
 
@@ -354,22 +360,37 @@ test("src/worship-schedule.js exports pure Ja'fari scheduler functions matching 
       assert.equal(directCore[i].id, coreStations[i].id);
       assert.equal(directCore[i].time.getTime(), coreStations[i].time.getTime());
       assert.equal(directCore[i].endTime.getTime(), coreStations[i].endTime.getTime());
+      assert.equal(
+        directCore[i].fadilaEnd ? directCore[i].fadilaEnd.getTime() : null,
+        coreStations[i].fadilaEnd ? coreStations[i].fadilaEnd.getTime() : null
+      );
     }
   }
 
-  assert.equal(resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, false), "bayn");
+  assert.equal(resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, false), "morning_deeds");
   assert.equal(resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, true), "shuruq");
   const cls = resolveClassifiedWindow("dhuhr", {
     pt,
     sunnah,
-    asrStart: pt.dhuhr,
-    ishaStart: pt.maghrib,
+    asrStart: pt.asr,
+    ishaStart: pt.isha,
     endOfNight: sunnah.middleOfTheNight,
     nextFajr,
     now: auditDate,
     isAfterSunset: false,
   });
   assert.equal(cls.end.getTime(), pt.sunset.getTime());
+  const clsMaghrib = resolveClassifiedWindow("maghrib", {
+    pt,
+    sunnah,
+    asrStart: pt.asr,
+    ishaStart: pt.isha,
+    endOfNight: sunnah.middleOfTheNight,
+    nextFajr,
+    now: auditDate,
+    isAfterSunset: false,
+  });
+  assert.equal(clsMaghrib.end.getTime(), sunnah.middleOfTheNight.getTime());
 });
 
 test("Ja'fari juristic invariants hold across default and enabled toggle states for Najaf and multi-city audits", () => {
@@ -407,33 +428,57 @@ test("Ja'fari juristic invariants hold across default and enabled toggle states 
       assert.equal(subh.time.getTime(), pt.fajr.getTime(), `${city.name} (${cfg.label}): subh must start at pt.fajr`);
       assert.equal(subh.endTime.getTime(), pt.sunrise.getTime(), `${city.name} (${cfg.label}): subh must end at pt.sunrise`);
 
-      // 2. Nafila Dhuhr and Nafila Asr must begin at or after Zawal (pt.dhuhr) with positive duration
+      // 1b. Non-prayer morning_deeds station spans pt.sunrise..pt.dhuhr with zero Duha references
+      const morningDeeds = byId.get("morning_deeds");
+      assert.ok(morningDeeds, `${city.name} (${cfg.label}): morning_deeds must exist`);
+      assert.equal(morningDeeds.name, "أعمال الصباح والنهار");
+      assert.equal(morningDeeds.category, "deed");
+      assert.equal(morningDeeds.isCore, true);
+      assert.equal(morningDeeds.time.getTime(), pt.sunrise.getTime(), `${city.name} (${cfg.label}): morning_deeds must start at pt.sunrise`);
+      assert.equal(morningDeeds.endTime.getTime(), pt.dhuhr.getTime(), `${city.name} (${cfg.label}): morning_deeds must end at pt.dhuhr`);
+      assert.equal(
+        /ضحى|duha/i.test(JSON.stringify(morningDeeds)),
+        false,
+        "morning_deeds must contain zero references to Salat al-Duha"
+      );
+
+      // 2. Nafila Dhuhr and Nafila Asr must begin at or after Zawal (pt.dhuhr), track fadilaEnd=pt.asr, and remain valid until pt.sunset
       const nafilaDhuhr = byId.get("nafila_dhuhr");
       const nafilaAsr = byId.get("nafila_asr");
       assert.ok(nafilaDhuhr.time.getTime() >= pt.dhuhr.getTime(), `${city.name} (${cfg.label}): nafila_dhuhr must start >= Zawal`);
-      assert.ok(nafilaDhuhr.endTime.getTime() > nafilaDhuhr.time.getTime(), `${city.name} (${cfg.label}): nafila_dhuhr must have positive duration`);
+      assert.equal(nafilaDhuhr.fadilaEnd.getTime(), pt.asr.getTime(), `${city.name} (${cfg.label}): nafila_dhuhr fadilaEnd must equal pt.asr`);
+      assert.equal(nafilaDhuhr.endTime.getTime(), pt.sunset.getTime(), `${city.name} (${cfg.label}): nafila_dhuhr endTime must equal pt.sunset`);
       assert.ok(nafilaAsr.time.getTime() >= pt.dhuhr.getTime(), `${city.name} (${cfg.label}): nafila_asr must start >= Zawal`);
-      assert.ok(nafilaAsr.endTime.getTime() > nafilaAsr.time.getTime(), `${city.name} (${cfg.label}): nafila_asr must have positive duration`);
+      assert.equal(nafilaAsr.fadilaEnd.getTime(), pt.asr.getTime(), `${city.name} (${cfg.label}): nafila_asr fadilaEnd must equal pt.asr`);
+      assert.equal(nafilaAsr.endTime.getTime(), pt.sunset.getTime(), `${city.name} (${cfg.label}): nafila_asr endTime must equal pt.sunset`);
       assert.equal(
         JSON.stringify(nafilaDhuhr).includes("قبل الزوال"),
         false,
         "nafila_dhuhr guidance must not contain pre-Zawal instructions"
       );
 
-      // 3. Obligatory Dhuhr and Maghrib must have valid non-zero windows
+      // 3. Obligatory Dhuhr and Maghrib keep full Ja'fari validity deadlines (pt.sunset / endOfNight) while tracking optional fadilaEnd
       const dhuhr = byId.get("dhuhr");
-      const expectedDhuhrEnd = cfg.showAsrFadila ? pt.asr.getTime() : pt.sunset.getTime();
       assert.equal(dhuhr.time.getTime(), pt.dhuhr.getTime());
-      assert.equal(dhuhr.endTime.getTime(), expectedDhuhrEnd, `${city.name} (${cfg.label}): dhuhr endTime mismatch`);
+      assert.equal(dhuhr.endTime.getTime(), pt.sunset.getTime(), `${city.name} (${cfg.label}): dhuhr endTime must always equal pt.sunset`);
+      if (cfg.showAsrFadila) {
+        assert.equal(dhuhr.fadilaEnd.getTime(), pt.asr.getTime(), `${city.name} (${cfg.label}): dhuhr.fadilaEnd must equal pt.asr when showAsrFadila is true`);
+      } else {
+        assert.equal(dhuhr.fadilaEnd, undefined, `${city.name} (${cfg.label}): dhuhr.fadilaEnd should be omitted when showAsrFadila is false`);
+      }
       assert.ok(dhuhr.endTime.getTime() > dhuhr.time.getTime(), `${city.name} (${cfg.label}): dhuhr must not have zero duration`);
 
       const maghrib = byId.get("maghrib");
-      const expectedMaghribEnd = cfg.showIshaOpt ? pt.isha.getTime() : endOfNight.getTime();
       assert.equal(maghrib.time.getTime(), pt.maghrib.getTime());
-      assert.equal(maghrib.endTime.getTime(), expectedMaghribEnd, `${city.name} (${cfg.label}): maghrib endTime mismatch`);
+      assert.equal(maghrib.endTime.getTime(), endOfNight.getTime(), `${city.name} (${cfg.label}): maghrib endTime must always equal endOfNight`);
+      if (cfg.showIshaOpt) {
+        assert.equal(maghrib.fadilaEnd.getTime(), pt.isha.getTime(), `${city.name} (${cfg.label}): maghrib.fadilaEnd must equal pt.isha when showIshaOpt is true`);
+      } else {
+        assert.equal(maghrib.fadilaEnd, undefined, `${city.name} (${cfg.label}): maghrib.fadilaEnd should be omitted when showIshaOpt is false`);
+      }
       assert.ok(maghrib.endTime.getTime() > maghrib.time.getTime(), `${city.name} (${cfg.label}): maghrib must not have zero duration`);
 
-      // 4. partitionStations activeNow / endedFixed checks
+      // 4. partitionStations activeNow / endedFixed checks (including after Asr fadila & after Isha fadila)
       const oneMinAfterFajr = new Date(pt.fajr.getTime() + 60 * 1000);
       const afterFajr = rt.partitionStations(oneMinAfterFajr, coreStations);
       assert.ok(afterFajr.activeNow.some((s) => s.id === "subh"), `${city.name} (${cfg.label}): subh must be activeNow 1m after pt.fajr`);
@@ -442,25 +487,34 @@ test("Ja'fari juristic invariants hold across default and enabled toggle states 
       const beforeDhuhr = rt.partitionStations(tenMinBeforeDhuhr, coreStations);
       assert.equal(beforeDhuhr.activeNow.some((s) => s.id === "nafila_dhuhr"), false, `${city.name} (${cfg.label}): nafila_dhuhr must not be active 10m before Zawal`);
       assert.equal(beforeDhuhr.activeNow.some((s) => s.id === "nafila_asr"), false, `${city.name} (${cfg.label}): nafila_asr must not be active 10m before Zawal`);
+      assert.ok(beforeDhuhr.activeNow.some((s) => s.id === "morning_deeds"), `${city.name} (${cfg.label}): morning_deeds must be activeNow 10m before Zawal`);
 
       const oneMinAfterDhuhr = new Date(pt.dhuhr.getTime() + 60 * 1000);
       const afterDhuhr = rt.partitionStations(oneMinAfterDhuhr, coreStations);
       assert.ok(afterDhuhr.activeNow.some((s) => s.id === "dhuhr"), `${city.name} (${cfg.label}): dhuhr must be activeNow 1m after pt.dhuhr`);
       assert.equal(afterDhuhr.endedFixed.some((s) => s.id === "dhuhr"), false, `${city.name} (${cfg.label}): dhuhr must not be endedFixed 1m after pt.dhuhr`);
 
+      const fiveMinAfterAsr = new Date(Math.min(pt.asr.getTime() + 5 * 60 * 1000, pt.sunset.getTime() - 60 * 1000));
+      const afterAsr = rt.partitionStations(fiveMinAfterAsr, coreStations);
+      assert.ok(afterAsr.activeNow.some((s) => s.id === "dhuhr"), `${city.name} (${cfg.label}): dhuhr must stay activeNow after Asr virtue time until sunset`);
+      assert.equal(afterAsr.endedFixed.some((s) => s.id === "dhuhr"), false, `${city.name} (${cfg.label}): dhuhr must not transition to endedFixed before pt.sunset`);
+
       const oneMinAfterMaghrib = new Date(pt.maghrib.getTime() + 60 * 1000);
       const afterMaghrib = rt.partitionStations(oneMinAfterMaghrib, coreStations);
       assert.ok(afterMaghrib.activeNow.some((s) => s.id === "maghrib"), `${city.name} (${cfg.label}): maghrib must be activeNow 1m after pt.maghrib`);
       assert.equal(afterMaghrib.endedFixed.some((s) => s.id === "maghrib"), false, `${city.name} (${cfg.label}): maghrib must not be endedFixed 1m after pt.maghrib`);
 
-      // 5. resolveClassifiedWindow returns valid non-zero windows for dhuhr & maghrib under default and enabled toggles
+      const fiveMinAfterIsha = new Date(Math.min(pt.isha.getTime() + 5 * 60 * 1000, endOfNight.getTime() - 60 * 1000));
+      const afterIsha = rt.partitionStations(fiveMinAfterIsha, coreStations);
+      assert.ok(afterIsha.activeNow.some((s) => s.id === "maghrib"), `${city.name} (${cfg.label}): maghrib must stay activeNow after Isha virtue time until endOfNight`);
+      assert.equal(afterIsha.endedFixed.some((s) => s.id === "maghrib"), false, `${city.name} (${cfg.label}): maghrib must not transition to endedFixed before endOfNight`);
+
+      // 5. resolveClassifiedWindow returns full validity windows for dhuhr & maghrib under default and enabled toggles
       const ctx = {
         pt,
         sunnah,
         asrStart: cfg.showAsrFadila ? pt.asr : pt.dhuhr,
         ishaStart: cfg.showIshaOpt ? pt.isha : pt.maghrib,
-        dhuhrEnd: cfg.showAsrFadila ? pt.asr : pt.sunset,
-        maghribEnd: cfg.showIshaOpt ? pt.isha : endOfNight,
         endOfNight,
         nextFajr: new Date(pt.fajr.getTime() + 24 * 3600 * 1000),
         now: auditDate,
@@ -468,24 +522,40 @@ test("Ja'fari juristic invariants hold across default and enabled toggle states 
       };
       const clsDhuhr = rt.resolveClassifiedWindow("dhuhr", ctx);
       const clsMaghrib = rt.resolveClassifiedWindow("maghrib", ctx);
-      assert.equal(clsDhuhr.end.getTime(), expectedDhuhrEnd);
+      assert.equal(clsDhuhr.end.getTime(), pt.sunset.getTime());
       assert.ok(clsDhuhr.end.getTime() > clsDhuhr.start.getTime());
-      assert.equal(clsMaghrib.end.getTime(), expectedMaghribEnd);
+      assert.equal(clsMaghrib.end.getTime(), endOfNight.getTime());
       assert.ok(clsMaghrib.end.getTime() > clsMaghrib.start.getTime());
     }
   }
 });
 
-test("resolveParentStationId routes sunrise and day_hour 1-4 deeds to bayn/shuruq with zero orphaned items under default toggles", () => {
+test("resolveParentStationId routes sunrise and day_hour 1-4 deeds to morning_deeds/shuruq with zero orphaned items under default toggles", () => {
   const rt = loadCoreTimelineRuntime(fullDataset);
 
-  assert.equal(rt.resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, false), "bayn");
+  assert.equal(rt.resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, false), "morning_deeds");
   assert.equal(rt.resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, true), "shuruq");
 
   for (let hr = 1; hr <= 4; hr++) {
     const item = { title: `عمل الساعة ${hr}`, execution_window: { day_hour: hr } };
-    assert.equal(rt.resolveParentStationId(item, "timed", "day_hour", null, false), "bayn");
-    assert.equal(rt.resolveParentStationId(item, "timed", "day_hour", null, true), "shuruq");
+    assert.equal(rt.resolveParentStationId(item, "timed", "day_hour", null, false), "morning_deeds");
+    assert.equal(rt.resolveParentStationId(item, "timed", "day_hour", null, true), "morning_deeds");
+  }
+
+  // Verify items 9, 304 (Friday, showShuruq=false), and 449-452 attach to morning_deeds and stay inside pt.sunrise..pt.dhuhr
+  rt.state.showShuruq = false;
+  rt.state.showAsrFadila = false;
+  rt.state.showIshaOpt = false;
+  const fridayMorning = new Date(2026, 5, 12, 9, 0, 0); // Friday 09:00
+  const { pt: friPt } = rt.getBaseTimes(fridayMorning);
+  const friSched = rt.getGroupedWorshipSchedule(fridayMorning);
+  const morningDeedsList = friSched.groupedMafatih.get("morning_deeds") || [];
+  const morningById = new Map(morningDeedsList.map((d) => [d.rawItem.id, d]));
+  for (const id of [9, 304, 449, 450, 451, 452]) {
+    const entry = morningById.get(id);
+    assert.ok(entry, `Item ${id} must attach to morning_deeds when showShuruq is false`);
+    assert.ok(entry.time.getTime() >= friPt.sunrise.getTime(), `Item ${id} must start at or after pt.sunrise`);
+    assert.ok(entry.endTime.getTime() <= friPt.dhuhr.getTime(), `Item ${id} must end at or before pt.dhuhr`);
   }
 
   // Verify full 7-day reachability under default toggles (showShuruq: false, showAsrFadila: false, showIshaOpt: false)

@@ -156,12 +156,9 @@ export function buildCoreWorshipStations({
   const asrStart = showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.dhuhr;
   const ishaStart = showIshaOpt ? effectiveEveningPt.isha : effectiveEveningPt.maghrib;
   const endOfNight = effectiveEveningSunnah.middleOfTheNight;
-  const dhuhrEnd = showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.sunset;
-  const maghribEnd = showIshaOpt ? effectiveEveningPt.isha : endOfNight;
   const nafilaAsrStart = showAsrFadila
     ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
-  const nafilaAsrEnd = showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.sunset;
   const isPreFajr = !isAfterSunset && now < effectiveDayPt.fajr;
   const effectivePrevSunnah = ongoingNight || prevSunnah || (prevSunset ? computeAstronomicalNight(prevSunset, effectiveDayPt.fajr) : null);
   const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
@@ -227,6 +224,20 @@ export function buildCoreWorshipStations({
         { title: "الأداء", text: "قراءة دعاء العهد، ودعاء الصباح، وسورة يس، والاستغفار والتسبيح حتى طلوع الشمس." }
       ]
     },
+    {
+      id: "morning_deeds",
+      desc: "أذكار وأدعية الصباح وساعات النهار الأولى بعد طلوع الشمس حتى زوالها، للاستعانة بالله وطلب البركة والتوفيق في السعي اليومي.",
+      name: "أعمال الصباح والنهار",
+      kind: "أذكار وأعمال صباحية",
+      category: "deed",
+      isCore: true,
+      time: effectiveDayPt.sunrise,
+      endTime: effectiveDayPt.dhuhr,
+      steps: [
+        { title: "الاستقبال والذكر", text: "بدء ساعات النهار بعد طلوع الشمس بذكر الله وحمده، والصلاة على محمد وآل محمد، وقراءة أذكار الصباح المأثورة." },
+        { title: "أعمال ساعات النهار", text: "المواظبة على الأدعية والأعمال المنسوبة للأئمة عليهم السلام في الساعات الأولى من النهار وطلب الرزق الحلال والتوفيق حتى وقت الزوال." }
+      ]
+    },
     ...(showShuruq ? [{
       id: "shuruq",
       desc: "ركعتان مستحبتان بعد ارتفاع الشمس تُؤدّيان شكراً لله وطلباً للبركة والتوفيق في السعي.",
@@ -250,7 +261,8 @@ export function buildCoreWorshipStations({
       category: "deed",
       isCore: true,
       time: effectiveDayPt.dhuhr,
-      endTime: dhuhrEnd,
+      fadilaEnd: effectiveDayPt.asr,
+      endTime: effectiveDayPt.sunset,
       steps: [
         { title: "النية", text: "تجديد الوضوء بعد زوال الشمس ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
@@ -265,7 +277,8 @@ export function buildCoreWorshipStations({
       category: "prayer",
       isCore: true,
       time: effectiveDayPt.dhuhr,
-      endTime: dhuhrEnd,
+      ...(showAsrFadila ? { fadilaEnd: effectiveDayPt.asr } : {}),
+      endTime: effectiveDayPt.sunset,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
@@ -280,7 +293,8 @@ export function buildCoreWorshipStations({
       category: "deed",
       isCore: true,
       time: nafilaAsrStart,
-      endTime: nafilaAsrEnd,
+      fadilaEnd: effectiveDayPt.asr,
+      endTime: effectiveDayPt.sunset,
       steps: [
         { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة بعد الزوال وقبل صلاة العصر بنية نافلة العصر (4 صلوات × ركعتين)." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
@@ -324,7 +338,8 @@ export function buildCoreWorshipStations({
       category: "prayer",
       isCore: true,
       time: effectiveEveningPt.maghrib,
-      endTime: maghribEnd,
+      ...(showIshaOpt ? { fadilaEnd: effectiveEveningPt.isha } : {}),
+      endTime: endOfNight,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
         { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
@@ -428,8 +443,6 @@ export function buildCoreWorshipStations({
 
 export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
-  const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
-  const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
   const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
   const effectivePrevSunnah = ctx.ongoingNight || prevSunnah || (ctx.prevSunset ? computeAstronomicalNight(ctx.prevSunset, pt.fajr) : null);
   const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
@@ -449,13 +462,13 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
     case "sunrise":
       return { start: addMins(pt.sunrise, 15), end: addMins(pt.sunrise, 60) };
     case "dhuhr":
-      return { start: addMins(pt.dhuhr, 10), end: dhuhrEnd };
+      return { start: addMins(pt.dhuhr, 10), end: pt.sunset };
     case "asr":
       return { start: addMins(asrStart, 10), end: pt.sunset };
     case "sunset":
       return { start: addMins(pt.sunset, -12), end: pt.maghrib };
     case "maghrib":
-      return { start: addMins(pt.maghrib, 10), end: maghribEnd };
+      return { start: addMins(pt.maghrib, 10), end: endOfNight };
     case "isha":
       return { start: addMins(ishaStart, 12), end: endOfNight };
     case "layl":
@@ -500,10 +513,10 @@ export function resolveParentStationId(it, effectiveMode, effectiveAnchor, class
       }
       return "subh";
     case "sunrise":
-      return showShuruq ? "shuruq" : "bayn";
+      return showShuruq ? "shuruq" : "morning_deeds";
     case "day_hour": {
       const hr = ew && Number.isInteger(ew.day_hour) ? ew.day_hour : 1;
-      if (hr <= 4) return showShuruq ? "shuruq" : "bayn";
+      if (hr <= 4) return "morning_deeds";
       if (hr <= 8) return "dhuhr";
       return "asr";
     }
