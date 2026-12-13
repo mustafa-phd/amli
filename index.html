@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./assets/css/styles.css?v=72">
+<link rel="stylesheet" href="./assets/css/styles.css?v=73">
 </head>
 <body data-page="times">
 
@@ -147,8 +147,8 @@
           <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (0)</span></span>
         </div>
         <div class="worship-options-panel" id="worshipOptionsPanel">
-          <div class="worship-options-row" id="worshipOptionsRow" role="group" aria-label="تصفية أعمال اليوم وأوقات وفضيلة إضافية">
-            <div id="timerFilterBar" class="timer-filter-bar"></div>
+          <div id="timerFilterBar" class="worship-options-row timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
+          <div class="worship-options-row worship-timings-row" id="worshipTimingsRow" role="group" aria-label="أوقات وفضيلة إضافية">
             <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label>
             <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label>
             <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label>
@@ -380,6 +380,6 @@
 <script type="module" src="./assets/js/astro-engine.js"></script>
 <script type="module" src="./assets/js/prayer-timing.js"></script>
 <script type="module" src="./assets/js/worship-schedule.js"></script>
-<script type="module" src="./assets/js/main.js?v=72"></script>
+<script type="module" src="./assets/js/main.js?v=73"></script>
 </body>
 </html>
