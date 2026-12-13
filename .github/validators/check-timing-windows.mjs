@@ -1,4 +1,5 @@
 import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
+import { deriveAnnualLabelAr } from "./build-timing-catalog.mjs";
 
 const VALID_RECURRENCES = new Set(["anytime", "daily", "weekly", "annual", "monthly"]);
 const VALID_PHASES = new Set(["day", "night", "both"]);
@@ -18,6 +19,8 @@ const VALID_ANCHORS = new Set([
 const VALID_PRAYER_TRIGGERS = new Set(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const VALID_TRIGGER_POSITIONS = new Set(["before", "after"]);
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
+const NIGHT_WORDING_RE = /(?:وليالي|وليلة|ليالي|ليلة|أسحار|سحر)/;
+const DAY_WORDING_RE = /(?:أيام|يوم|نهار)/;
 
 function validateSubWindow(idStr, idx, sw, errors) {
   if (!sw || typeof sw !== "object" || Array.isArray(sw)) {
@@ -142,6 +145,41 @@ export function validateTimingWindows(datasets) {
       }
       if (Boolean(w.include_eve) !== schedIncEve) {
         errors.push(`ID ${idStr}: timing_windows.include_eve (${Boolean(w.include_eve)}) diverges from calendar_schedule.json (${schedIncEve})`);
+      }
+    }
+
+    // Anchor-phase consistency
+    if (w.is_eve === true && w.start_anchor === "sunrise" && w.end_anchor === "sunset") {
+      errors.push(`ID ${idStr}: is_eve=true contradicts daytime sunrise->sunset anchors`);
+    }
+    if (w.phase === "both" && Array.isArray(w.windows)) {
+      const hasNight = w.windows.some(sw => sw && sw.phase === "night");
+      const hasDay = w.windows.some(sw => sw && sw.phase === "day");
+      if (!hasNight || !hasDay) {
+        errors.push(`ID ${idStr}: phase='both' windows[] must include both 'night' and 'day' entries`);
+      }
+    }
+
+    // Annual label_ar phase contradiction & canonical derivation parity checks
+    if (w.recurrence === "annual" && typeof w.label_ar === "string") {
+      const isEve = w.is_eve === true;
+      const incEve = w.include_eve === true;
+      if (!isEve && !incEve && NIGHT_WORDING_RE.test(w.label_ar)) {
+        errors.push(`ID ${idStr}: daytime-only annual label_ar contains nocturnal wording: ${JSON.stringify(w.label_ar)}`);
+      }
+      if (isEve && DAY_WORDING_RE.test(w.label_ar)) {
+        errors.push(`ID ${idStr}: eve-only annual label_ar contains daytime wording: ${JSON.stringify(w.label_ar)}`);
+      }
+      if (isEve && w.start_anchor === "last_third" && w.end_anchor === "next_fajr" && !/(?:أسحار|سحر)/.test(w.label_ar)) {
+        errors.push(`ID ${idStr}: sahar (last_third->next_fajr) label_ar must indicate sahar: ${JSON.stringify(w.label_ar)}`);
+      }
+      try {
+        const expectedLabel = deriveAnnualLabelAr(w, w.label_ar);
+        if (w.label_ar !== expectedLabel) {
+          errors.push(`ID ${idStr}: annual label_ar diverges from canonical derivation: expected ${JSON.stringify(expectedLabel)}, got ${JSON.stringify(w.label_ar)}`);
+        }
+      } catch (err) {
+        errors.push(`ID ${idStr}: failed to derive annual label_ar: ${err.message}`);
       }
     }
   }
