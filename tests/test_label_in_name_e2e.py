@@ -204,31 +204,19 @@ class LabelInNameE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "tracker_mobile_light.png"))
 
-            # 3. Tasbih modal: switch to Times tab where #tasbihFab is visible, open modal, and audit
+            # 3. Verify retired floating Tasbih FAB/modal are absent and active tracker badge preserves SC 2.5.3
+            page.locator("#trackerTasbihTapBtn").click()
+            self.assertEqual(page.locator("#tasbihFab").count(), 0)
+            self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+            self.assertTrue(page.locator("#trackerTabBadge").is_visible())
+            self.assertEqual(page.locator("#trackerTabBadge").text_content(), "1")
             page.locator("#tab-btn-times").click()
-            page.wait_for_selector("#tasbihFab:not([hidden])")
-            page.locator("#tasbihFab").click()
-            page.wait_for_selector("#tasbihModalRoot:not([hidden])")
-            page.wait_for_selector("#tasbihPresetList .tasbih-preset-btn")
-
-            modal_audit = page.evaluate(AUDIT_BUTTONS_JS, "#tasbihModalDialog")
+            times_with_badge_audit = page.evaluate(AUDIT_BUTTONS_JS, "body")
             self.assertEqual(
-                modal_audit["violations"],
+                times_with_badge_audit["violations"],
                 [],
-                f"SC 2.5.3 violations in Tasbih modal: {modal_audit['violations']}",
+                f"SC 2.5.3 violations with active tracker badge: {times_with_badge_audit['violations']}",
             )
-            modal_presets = [
-                e for e in modal_audit["audited"] if "tasbih-preset-btn" in e["className"]
-            ]
-            self.assertEqual(len(modal_presets), 4, f"Expected 4 modal .tasbih-preset-btn buttons, got {len(modal_presets)}")
-            for entry in modal_presets:
-                self.assertTrue(
-                    entry["startsWithVisible"],
-                    f"Expected modal .tasbih-preset-btn aria-label to start with visible text: {entry}",
-                )
-
-            if self.screenshot_dir:
-                page.screenshot(path=os.path.join(self.screenshot_dir, "tasbih_modal_mobile_light.png"))
 
             self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
         finally:

@@ -180,10 +180,13 @@ input{font:inherit;color:inherit;margin:0}
 .tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:44px;padding:0 6px;border-radius:22px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
 .tab-btn.active{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
 .tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 10px/14px var(--f);direction:ltr;flex:none}
 @media (max-width:480px){
   .tabs{gap:3px}
   .tab-btn{flex-direction:column;gap:1px;min-height:44px;padding:3px 2px;border-radius:12px;font:600 10px/13px var(--f)}
   .tab-btn .ms{font-size:17px}
+  .tab-badge{position:absolute;top:2px;inset-inline-end:3px;min-width:16px;height:16px;padding:0 4px;font:700 9px/12px var(--f);pointer-events:none;z-index:1;box-shadow:0 0 0 1.5px var(--c-surface)}
+  .tab-btn.active .tab-badge{box-shadow:0 0 0 1.5px var(--c-primary-container)}
 }
 @media (max-width:400px){
   .tabs{gap:2px}
@@ -679,11 +682,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .filter-sheet-foot #filterApplyBtn{flex:1 1 auto}
 .filter-sheet-foot .btn:disabled{opacity:.45;cursor:not-allowed}
 
-/* Floating Tasbih Action Button & Material 3 Tasbih Counter Modal */
-.tasbih-fab{position:fixed;bottom:16px;inset-inline-end:16px;z-index:50;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:56px;height:56px;padding:0 16px;border-radius:16px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid color-mix(in srgb,var(--c-primary) 35%,transparent);box-shadow:var(--e3);font:700 12px/18px var(--f);--sl:var(--c-on-primary-container)}
-.tasbih-fab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 10px/14px var(--f);direction:ltr}
-.tasbih-modal-root{z-index:85}
-.tasbih-dialog{max-width:440px}
+/* Material 3 Tasbih Counter */
 .tasbih-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .tasbih-preset-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:40px;padding:6px 10px;border-radius:12px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 11px/16px var(--f);text-align:right;--sl:var(--c-on-surface)}
 .tasbih-preset-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
@@ -857,6 +856,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .shell-sidebar .hero-clock{padding:14px 16px;gap:10px;border-radius:20px;margin-bottom:0}
   .shell-sidebar .tabs{display:flex;flex-direction:column;gap:4px;margin-bottom:0;border-bottom:0;padding:8px;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
   .shell-sidebar .tab-btn{flex-direction:row;justify-content:flex-start;min-height:40px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
+  .shell-sidebar .tab-badge{margin-inline-start:auto}
   .sidebar-cats{display:flex;flex-direction:column;min-height:180px;flex:1 1 auto;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
   .sidebar-cats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant);flex:none}
   .sidebar-cats-title{font:700 12px/18px var(--f);color:var(--c-primary)}
@@ -1000,7 +1000,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
       <button type="button" class="tab-btn sl" id="tab-btn-calendar" data-tab="calendar" role="tab" aria-selected="false" aria-controls="tab-calendar" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-calendar_month"/><use class="ic-fill" href="#ic-calendar_month-fill"/></svg><span class="tab-label">تقويم</span></button>
       <button type="button" class="tab-btn sl" id="tab-btn-other" data-tab="other" role="tab" aria-selected="false" aria-controls="tab-other" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-menu_book"/><use class="ic-fill" href="#ic-menu_book-fill"/></svg><span class="tab-label">أعمال أخرى</span></button>
       <button type="button" class="tab-btn sl" id="tab-btn-library" data-tab="library" role="tab" aria-selected="false" aria-controls="tab-library" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-collections_bookmark"/><use class="ic-fill" href="#ic-collections_bookmark-fill"/></svg><span class="tab-label">مكتبتي</span></button>
-      <button type="button" class="tab-btn sl" id="tab-btn-tracker" data-tab="tracker" role="tab" aria-selected="false" aria-controls="tab-tracker" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-tasbih"/><use class="ic-fill" href="#ic-tasbih"/></svg><span class="tab-label">متابعة وتسبيح</span></button>
+      <button type="button" class="tab-btn sl" id="tab-btn-tracker" data-tab="tracker" role="tab" aria-selected="false" aria-controls="tab-tracker" tabindex="-1"><svg class="ms s18" aria-hidden="true"><use class="ic-out" href="#ic-tasbih"/><use class="ic-fill" href="#ic-tasbih"/></svg><span class="tab-label">متابعة وتسبيح</span><span class="tab-badge" id="trackerTabBadge" hidden>0</span></button>
     </nav>
 
     <section class="sidebar-cats" id="desktopOtherCats" aria-label="تصنيفات الأعمال الأخرى" hidden>
@@ -1409,63 +1409,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
     <div class="filter-sheet-foot">
       <button type="button" class="btn outlined sl" id="filterResetBtn">إعادة ضبط</button>
       <button type="button" class="btn sl" id="filterApplyBtn">عرض النتائج</button>
-    </div>
-  </div>
-</div>
-
-<!-- FLOATING TASBIH ACTION BUTTON -->
-<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
-  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
-  <span>مسبحة</span>
-  <span class="tasbih-fab-badge" id="tasbihFabBadge" hidden>0</span>
-</button>
-
-<!-- TASBIH COUNTER DIALOG -->
-<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
-  <div class="m-scrim" id="tasbihModalScrim"></div>
-  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body" id="tasbihDlgBody">
-      <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
-      <div class="tasbih-stages" id="tasbihStages" hidden></div>
-      <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>
-        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
-      </div>
-      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
-        <span class="tasbih-complete-text">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
-          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
-        </span>
-      </div>
-      <div class="tasbih-tap-wrap">
-        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
-        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح">
-          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
-            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
-            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
-          </svg>
-          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
-          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
-          <span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span>
-        </button>
-        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
-      </div>
-      <div class="tasbih-actions">
-        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-          <span>تراجع</span>
-        </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-          <span>تصفير</span>
-        </button>
-      </div>
     </div>
   </div>
 </div>
@@ -8358,7 +8301,7 @@ function setTasbihHaptic(enabled) {
 }
 
 function syncTasbihFabBadge() {
-  const badge = $("#tasbihFabBadge");
+  const badge = $("#trackerTabBadge");
   if (!badge) return;
   const { totalCount } = getTasbihStageInfo(state.tasbih);
   if (totalCount > 0) {
@@ -8577,7 +8520,6 @@ function renderTasbihSurface(prefix) {
 }
 
 function renderTasbihUI() {
-  renderTasbihSurface("tasbih");
   renderTasbihSurface("trackerTasbih");
 }
 
@@ -9304,67 +9246,21 @@ if ($("#qiblaBtn")) {
   $("#qiblaBtn").onclick = () => openQiblaDialog({ triggerEl: $("#qiblaBtn") });
 }
 
-/* ARIA Dialog Controller (shared by #modalRoot, #catModalRoot, and #tasbihModalRoot) */
+/* ARIA Dialog Controller (shared by #modalRoot and #catModalRoot) */
 const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), summary:not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
 let modalTriggerEl = null;
 let catModalTriggerEl = null;
-let tasbihTriggerEl = null;
 
 function setBackgroundInert(isInert) {
   const header = $("header");
   const main = $("main");
-  const fab = $("#tasbihFab");
   if (header) header.inert = isInert;
   if (main) main.inert = isInert;
-  if (fab) fab.inert = isInert;
   if (typeof document !== "undefined" && document.body) {
     document.body.style.overflow = isInert ? "hidden" : "";
   }
 }
 
-function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
-  closeHeaderPopovers();
-  if (presetId && TASBIH_PRESETS[presetId]) {
-    const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
-    selectTasbihPreset(presetId, { forceReset: shouldReset });
-  } else {
-    renderTasbihUI();
-  }
-  const root = $("#tasbihModalRoot");
-  if (root.hidden) {
-    tasbihTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#tasbihFab"));
-  }
-  setBackgroundInert(true);
-  const detailRoot = $("#modalRoot");
-  if (detailRoot && !detailRoot.hidden) detailRoot.inert = true;
-  root.hidden = false;
-  const focusTarget = $("#tasbihTapBtn") || $("#tasbihDlgCloseBtn") || $("#tasbihModalDialog");
-  if (focusTarget) focusTarget.focus();
-}
-
-function closeTasbihModal() {
-  const root = $("#tasbihModalRoot");
-  if (!root || root.hidden) return;
-  root.hidden = true;
-  const detailRoot = $("#modalRoot");
-  if (detailRoot) detailRoot.inert = false;
-  if (!isAnyOverlayOpen()) {
-    setBackgroundInert(false);
-  }
-  const target = tasbihTriggerEl;
-  tasbihTriggerEl = null;
-  if (target && target.isConnected) target.focus();
-}
-
-if ($("#tasbihFab")) $("#tasbihFab").onclick = () => openTasbihModal({ triggerEl: $("#tasbihFab") });
-if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
-if ($("#tasbihModalScrim")) $("#tasbihModalScrim").onclick = closeTasbihModal;
-if ($("#tasbihTapBtn")) $("#tasbihTapBtn").onclick = () => tapTasbih();
-if ($("#tasbihUndoBtn")) $("#tasbihUndoBtn").onclick = () => undoTasbih();
-if ($("#tasbihResetBtn")) $("#tasbihResetBtn").onclick = () => resetTasbih();
-if ($("#tasbihCustomTargetInput")) {
-  $("#tasbihCustomTargetInput").oninput = e => setTasbihCustomTarget(e.target.value);
-}
 if ($("#trackerTasbihTapBtn")) $("#trackerTasbihTapBtn").onclick = () => tapTasbih();
 if ($("#trackerTasbihUndoBtn")) $("#trackerTasbihUndoBtn").onclick = () => undoTasbih();
 if ($("#trackerTasbihResetBtn")) $("#trackerTasbihResetBtn").onclick = () => resetTasbih();
@@ -9407,12 +9303,10 @@ function isAnyOverlayOpen() {
   const rv = $("#readerView");
   const mr = $("#modalRoot");
   const cr = $("#catModalRoot");
-  const tr = $("#tasbihModalRoot");
   return Boolean(
     (rv && !rv.hidden) ||
     (mr && !mr.hidden) ||
-    (cr && !cr.hidden) ||
-    (tr && !tr.hidden)
+    (cr && !cr.hidden)
   );
 }
 
@@ -11146,10 +11040,6 @@ function handleDialogKeydown(e, dlg, onClose) {
 }
 
 document.addEventListener("keydown", e => {
-  if (!$("#tasbihModalRoot").hidden) {
-    handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
-    return;
-  }
   if (!$("#catModalRoot").hidden) {
     handleDialogKeydown(e, $("#catModalDialog"), () => closeCatModal(true));
     return;
@@ -11628,11 +11518,12 @@ function switchTab(name, opts = {}) {
   $("#tab-library").hidden = name !== "library";
   $("#tab-tracker").hidden = name !== "tracker";
   $("#desktopOtherCats").hidden = name !== "other";
-  const fab = $("#tasbihFab");
-  if (fab) fab.hidden = name === "tracker";
   ensureTabRendered(name);
   if (opts.focus && activeBtn) activeBtn.focus();
-  if (activeBtn) announceStatus(`تم الانتقال إلى قسم ${activeBtn.textContent.trim()}`);
+  if (activeBtn) {
+    const label = activeBtn.querySelector(".tab-label");
+    announceStatus(`تم الانتقال إلى قسم ${(label ? label.textContent : activeBtn.textContent).trim()}`);
+  }
 }
 
 const tabButtons = $$(".tab-btn");

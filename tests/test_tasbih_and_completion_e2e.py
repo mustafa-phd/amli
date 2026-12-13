@@ -170,25 +170,95 @@ class TasbihAndCompletionE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tasbih_zahra_complete.png"))
 
-            # Reload and verify Tasbih state persisted in localStorage and FAB badge shows 100
+            # Reload and verify Tasbih state persisted in localStorage and tracker tab badge shows 100
             page.reload(wait_until="domcontentloaded")
-            page.wait_for_selector("#tasbihFab")
-            self.assertEqual(page.locator("#tasbihFabBadge").text_content(), "100")
+            page.wait_for_selector("#tab-btn-tracker")
+            self.assertEqual(page.locator("#tasbihFab").count(), 0)
+            self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+            self.assertTrue(page.locator("#trackerTabBadge").is_visible())
+            self.assertEqual(page.locator("#trackerTabBadge").text_content(), "100")
 
-            # Verify FAB is visible across non-tracker tabs and check dark mode modal screenshot
-            for tab_id in ["tab-btn-calendar", "tab-btn-other", "tab-btn-times"]:
+            # Verify tracker tab badge remains visible across all non-tracker tabs and #tasbihFab is absent
+            for tab_id in ["tab-btn-calendar", "tab-btn-other", "tab-btn-library", "tab-btn-times"]:
                 page.locator(f"#{tab_id}").click()
-                self.assertTrue(page.locator("#tasbihFab").is_visible())
+                self.assertEqual(page.locator("#tasbihFab").count(), 0)
+                self.assertTrue(page.locator("#trackerTabBadge").is_visible())
+                self.assertEqual(page.locator("#trackerTabBadge").text_content(), "100")
 
+            # Switch to dark mode and navigate directly to #tab-tracker in one tap
             page.locator("#themeBtn").click()
-            page.locator("#tasbihFab").click()
-            page.wait_for_selector("#tasbihModalRoot:not([hidden])")
+            page.locator("#tab-btn-tracker").click()
+            self.assertFalse(page.locator("#tab-tracker").is_hidden())
+            self.assertTrue(page.locator("#trackerTabBadge").is_visible())
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tasbih_dark_mode.png"))
+
+            # Resetting Tasbih hides the tracker tab badge
+            page.locator("#trackerTasbihResetBtn").click()
+            self.assertTrue(page.locator("#trackerTabBadge").is_hidden())
 
             self.assertEqual(errors, [])
         finally:
             ctx.close()
+
+    def test_zero_tap_interception_on_mobile_viewports(self):
+        overlap_js = """(selectors) => {
+            const blocked = [];
+            for (const sel of selectors) {
+                const els = Array.from(document.querySelectorAll(sel)).filter(el => {
+                    if (el.closest('[hidden]')) return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+                });
+                for (const el of els) {
+                    const r = el.getBoundingClientRect();
+                    const cx = r.left + r.width / 2;
+                    const cy = r.top + r.height / 2;
+                    const hit = document.elementFromPoint(cx, cy);
+                    if (!hit || (!el.contains(hit) && !hit.contains(el))) {
+                        blocked.push({
+                            selector: sel,
+                            id: el.id || '',
+                            hitTag: hit ? hit.tagName : null,
+                            hitId: hit ? hit.id : null,
+                            hitClass: hit ? hit.className : null,
+                        });
+                    }
+                }
+            }
+            return blocked;
+        }"""
+
+        tab_checks = [
+            ("tab-btn-times", [".card-check-btn", ".w-card", "#anytimeShelfToggle"]),
+            ("tab-btn-calendar", ["#calSearchInput"]),
+            ("tab-btn-other", [".lib-card"]),
+            ("tab-btn-library", [".lib-card"]),
+            ("tab-btn-tracker", ["#trackerTasbihTapBtn"]),
+        ]
+
+        for width, height in [(390, 844), (360, 800)]:
+            ctx, page, errors = self.new_mobile_page(width, height)
+            try:
+                page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+                page.wait_for_selector("#worshipSections .w-card-wrap[data-station-id='dhuhr']")
+                self.assertEqual(page.locator("#tasbihFab").count(), 0)
+                self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+
+                for tab_btn_id, selectors in tab_checks:
+                    page.locator(f"#{tab_btn_id}").click()
+                    max_y = page.evaluate("() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)")
+                    for scroll_y in [0, max_y // 2, max_y]:
+                        page.evaluate("(y) => window.scrollTo(0, y)", scroll_y)
+                        blocked = page.evaluate(overlap_js, selectors)
+                        self.assertEqual(
+                            blocked,
+                            [],
+                            f"Tap interception detected on {tab_btn_id} at {width}x{height} scroll={scroll_y}: {blocked}",
+                        )
+                self.assertEqual(errors, [])
+            finally:
+                ctx.close()
 
 
 if __name__ == "__main__":
