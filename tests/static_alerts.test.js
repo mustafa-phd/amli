@@ -37,6 +37,10 @@ function loadPrayerAndAlertHarness(initialState = {}) {
     extractFunctionSource(INDEX_HTML, "buildWorshipStations"),
   ].join("\n\n");
 
+  const prefsStart = INDEX_HTML.indexOf('const ALERT_PREFS_KEY = ');
+  const prefsEnd = INDEX_HTML.indexOf('const DEFAULT_COLLECTION_ID = ');
+  assert.ok(prefsStart !== -1 && prefsEnd > prefsStart, "Could not locate alert prefs helpers");
+
   const alertStart = INDEX_HTML.indexOf("function showPrayerNotification(");
   const alertEnd = INDEX_HTML.indexOf("function renderWorshipTimes(");
   assert.ok(alertStart !== -1 && alertEnd > alertStart, "Could not locate alert scheduler helpers");
@@ -156,6 +160,7 @@ function loadPrayerAndAlertHarness(initialState = {}) {
     ${ADHAN_SRC}
     const adhan = globalThis.adhan || window.adhan || self.adhan;
     function getPrayerPeriodBucket() { return 0; }
+    ${INDEX_HTML.slice(prefsStart, prefsEnd)}
     ${INDEX_HTML.slice(fmtStart, fmtEnd)}
     ${stationsSrc}
     ${INDEX_HTML.slice(alertStart, alertEnd)}
@@ -168,6 +173,15 @@ function loadPrayerAndAlertHarness(initialState = {}) {
       getCachedBaseTimes,
       invalidateWorshipCache,
       buildWorshipStations,
+      ALERT_PREFS_KEY,
+      DEFAULT_ALERT_PREFS,
+      normalizeAlertPrefs,
+      loadAlertPrefs,
+      saveAlertPrefs,
+      getStationAlertPrefKey,
+      buildAlertStations,
+      unlockAlertAudio,
+      playAlertChime,
       buildSwSchedulePayload,
       syncScheduleToServiceWorker,
       scheduleNextStationAlert,
@@ -179,6 +193,8 @@ function loadPrayerAndAlertHarness(initialState = {}) {
 
   return {
     ...sandbox.moduleExports,
+    storageMap,
+    sandbox,
     swNotifs,
     swMessages,
     periodicSyncRegs,
@@ -600,4 +616,192 @@ test("migrateLegacyLocationIfNeeded re-renders worship times and resyncs alerts 
   assert.equal(syncedUI, 1);
   assert.equal(invalidated, 1);
   assert.equal(rendered, 1);
+});
+
+test("alertPrefs persist in dedicated localStorage key, decouple from display toggles, and handle Imsak, Midnight, extraStations, and legacy records", async () => {
+  const probe = new Date(2026, 4, 15, 3, 0, 0);
+  const h = loadPrayerAndAlertHarness({
+    coords: { lat: 33.3152, lng: 44.3661 },
+    location: { tz: "Asia/Baghdad" },
+    showShuruq: false,
+    showAsrFadila: false,
+    showIshaOpt: false,
+  });
+
+  // 1. Default prefs load cleanly when localStorage is empty (legacy fallback)
+  const defaults = h.loadAlertPrefs();
+  assert.equal(defaults.fajr, true);
+  assert.equal(defaults.shuruq, true);
+  assert.equal(defaults.dhuhr, true);
+  assert.equal(defaults.asr, true);
+  assert.equal(defaults.maghrib, true);
+  assert.equal(defaults.isha, true);
+  assert.equal(defaults.imsak, false);
+  assert.equal(defaults.midnight, false);
+  assert.equal(defaults.extraStations, false);
+  assert.equal(defaults.soundMode, "soft");
+
+  // Corrupted storage degrades safely
+  h.storageMap.set(h.ALERT_PREFS_KEY, "{not-valid-json");
+  assert.deepEqual(h.loadAlertPrefs(), defaults);
+
+  // 2. Build stations with showShuruq=false; default alertPrefs still schedules shuruq (decoupled from display toggle) and excludes extraStations
+  h.buildWorshipStations(probe);
+  const coreStations = h.worshipCache.coreStations;
+  assert.equal(coreStations.some((s) => s.id === "shuruq"), false, "Display coreStations omit shuruq when showShuruq=false");
+
+  const defaultAlertStations = h.buildAlertStations(probe, coreStations);
+  const defaultIds = defaultAlertStations.map((s) => s.id);
+  assert.deepEqual(new Set(defaultIds), new Set(["subh", "shuruq", "dhuhr", "asr", "maghrib", "isha"]));
+  assert.equal(defaultIds.includes("nafila_fajr"), false, "Extra stations must be off by default");
+  assert.equal(defaultIds.includes("imsak"), false, "Imsak must be off by default");
+  assert.equal(defaultIds.includes("midnight"), false, "Midnight must be off by default");
+
+  // 3. Persist custom prefs: mute dhuhr & shuruq, enable imsak & midnight
+  const saved = h.saveAlertPrefs({
+    ...defaults,
+    shuruq: false,
+    dhuhr: false,
+    imsak: true,
+    midnight: true,
+    soundMode: "tonal",
+  });
+  h.state.alertPrefs = saved;
+  assert.equal(h.storageMap.has(h.ALERT_PREFS_KEY), true);
+  assert.deepEqual(h.loadAlertPrefs(), saved);
+
+  const { pt, sunnah } = h.getCachedBaseTimes(probe).baseTimes;
+  const expectedImsakMs = pt.fajr.getTime() - 10 * 60 * 1000;
+  const expectedMidnightMs = sunnah.middleOfTheNight.getTime();
+
+  const swPayload = h.buildSwSchedulePayload(probe, coreStations);
+  const swById = new Map(swPayload.stations.map((s) => [s.id, s]));
+  assert.equal(swById.has("dhuhr"), false, "Muted dhuhr must be omitted from SW schedule");
+  assert.equal(swById.has("shuruq"), false, "Muted shuruq must be omitted from SW schedule");
+  assert.ok(swById.has("imsak"), "Enabled imsak must be present in SW schedule");
+  assert.ok(swById.has("midnight"), "Enabled midnight must be present in SW schedule");
+  assert.equal(swById.get("imsak").timeMs, expectedImsakMs, "Imsak must be exactly 10 minutes before Fajr");
+  assert.equal(swById.get("midnight").timeMs, expectedMidnightMs, "Midnight must match adhan.SunnahTimes(pt).middleOfTheNight");
+
+  // Foreground checkStationNotifications must NOT fire muted dhuhr, and MUST fire imsak & midnight at exact timestamps
+  h.checkStationNotifications(new Date(pt.dhuhr.getTime()), coreStations);
+  h.checkStationNotifications(new Date(expectedImsakMs), coreStations);
+  h.checkStationNotifications(new Date(expectedMidnightMs), coreStations);
+  await new Promise((r) => setTimeout(r, 15));
+
+  const firedIds = h.swNotifs.map((n) => n.opts.data && n.opts.data.stationId);
+  assert.equal(firedIds.includes("dhuhr"), false, "Muted dhuhr must not fire in foreground");
+  assert.equal(firedIds.includes("imsak"), true, "Enabled imsak must fire in foreground");
+  assert.equal(firedIds.includes("midnight"), true, "Enabled midnight must fire in foreground");
+
+  // 4. Enabling extraStations includes non-prayer foreground stations
+  h.state.alertPrefs = h.saveAlertPrefs({ ...saved, extraStations: true });
+  const withExtras = h.buildAlertStations(probe, coreStations).map((s) => s.id);
+  assert.ok(withExtras.includes("nafila_fajr") && withExtras.includes("layl") && withExtras.includes("sahar"));
+});
+
+test("playAlertChime and unlockAlertAudio synthesize Web Audio chimes safely without binary assets", () => {
+  assert.doesNotMatch(SW_JS, /\.(mp3|wav|ogg|m4a)/i, "sw.js must not bundle binary audio assets");
+  const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 46, `Expected CACHE_NAME >= v46, got ${cacheMatch && cacheMatch[0]}`);
+
+  const h = loadPrayerAndAlertHarness();
+  const createdOscs = [];
+  let resumeCalls = 0;
+  let mockState = "suspended";
+
+  class FakeAudioContext {
+    constructor() {
+      this.currentTime = 1.0;
+      this.destination = {};
+    }
+    get state() {
+      return mockState;
+    }
+    resume() {
+      resumeCalls++;
+      mockState = "running";
+      return Promise.resolve();
+    }
+    createOscillator() {
+      const osc = {
+        type: "sine",
+        frequency: { setValueAtTime() {} },
+        connect() {},
+        start(t) { this.startedAt = t; },
+        stop(t) { this.stoppedAt = t; },
+      };
+      createdOscs.push(osc);
+      return osc;
+    }
+    createGain() {
+      return {
+        gain: {
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+        },
+        connect() {},
+      };
+    }
+  }
+
+  // Without AudioContext -> safe no-op
+  assert.equal(h.playAlertChime("soft"), false);
+
+  h.sandbox.window.AudioContext = FakeAudioContext;
+  h.sandbox.AudioContext = FakeAudioContext;
+
+  // Suspended context on background auto-trigger -> does not throw, returns false
+  assert.equal(h.playAlertChime("soft", { fromUserGesture: false }), false);
+  assert.equal(createdOscs.length, 0);
+
+  // User gesture preview unlocks and plays soft chime (3 notes)
+  assert.equal(h.playAlertChime("soft", { fromUserGesture: true }), true);
+  assert.equal(resumeCalls, 1);
+  assert.equal(createdOscs.length, 3);
+
+  // Tonal call plays 5 notes
+  createdOscs.length = 0;
+  assert.equal(h.playAlertChime("tonal"), true);
+  assert.equal(createdOscs.length, 5);
+
+  // Off mode plays zero notes
+  createdOscs.length = 0;
+  assert.equal(h.playAlertChime("off"), false);
+  assert.equal(createdOscs.length, 0);
+});
+
+test("syncNotifBtn shows #notifEnableBtn only when Notification.permission is default", () => {
+  const syncNotifBtnSrc = extractFunctionSource(INDEX_HTML, "syncNotifBtn");
+  const elements = {
+    "#notifBtn": { hidden: false, title: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
+    "#notifIcon": {},
+    "#notifStateBadge": { textContent: "", className: "" },
+    "#notifStatusText": { textContent: "" },
+    "#notifRecoverySteps": { innerHTML: "", hidden: true },
+    "#notifDefaultLocWarn": { hidden: true },
+    "#notifEnableBtn": { hidden: true },
+  };
+  const sandbox = {
+    $: (sel) => elements[sel] || null,
+    setSvgIcon: () => {},
+    Notification: { permission: "default" },
+    state: { location: { source: "catalog", tz: "Asia/Baghdad" } },
+    window: {},
+    moduleExports: null,
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(`${syncNotifBtnSrc}\nmoduleExports = { syncNotifBtn };`, sandbox);
+
+  sandbox.moduleExports.syncNotifBtn();
+  assert.equal(elements["#notifEnableBtn"].hidden, false, "Enable button must be visible in default state");
+
+  sandbox.Notification.permission = "granted";
+  sandbox.moduleExports.syncNotifBtn();
+  assert.equal(elements["#notifEnableBtn"].hidden, true, "Enable button must be hidden once granted");
+
+  sandbox.Notification.permission = "denied";
+  sandbox.moduleExports.syncNotifBtn();
+  assert.equal(elements["#notifEnableBtn"].hidden, true, "Enable button must be hidden when denied");
 });
