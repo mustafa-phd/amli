@@ -381,7 +381,7 @@ const state = {
   readerAutoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT,
   bookmarks: [],
   collections: [],
-  activeLibraryCollectionId: DEFAULT_COLLECTION_ID,
+  activeLibraryCollectionId: "all",
   readingProgress: {},
   recentReads: [],
   activeReader: null,
