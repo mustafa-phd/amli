@@ -214,6 +214,13 @@ test("validate_timing_windows.py catches missing IDs, orphan IDs, invalid anchor
         reg["238"] = { recurrence: "anytime", label_ar: "في أي وقت" };
       },
     },
+    {
+      name: "override regression on id 394 missing dual phase windows",
+      expectedCategory: "override_mismatch",
+      mutate: (reg) => {
+        delete reg["394"].windows;
+      },
+    },
   ];
 
   for (const tc of cases) {

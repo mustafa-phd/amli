@@ -102,8 +102,23 @@ def validate_timing_windows(
 
     rec_394 = timing_map.get("394")
     if isinstance(rec_394, dict):
-        if rec_394.get("recurrence") != "weekly" or 5 not in (rec_394.get("weekdays") or []):
-            add_error("override_mismatch", 394, "ID 394 must be overridden as weekly Friday (weekdays includes 5)")
+        win_phases_394 = {
+            w.get("phase")
+            for w in (rec_394.get("windows") or [])
+            if isinstance(w, dict)
+        }
+        if (
+            rec_394.get("recurrence") != "weekly"
+            or 5 not in (rec_394.get("weekdays") or [])
+            or rec_394.get("phase") != "both"
+            or rec_394.get("include_eve") is not True
+            or win_phases_394 != {"night", "day"}
+        ):
+            add_error(
+                "override_mismatch",
+                394,
+                "ID 394 must be overridden as weekly Friday with phase='both', include_eve=true, and dual night/day windows",
+            )
 
     for pid in (397, 398, 399, 400):
         rec_p = timing_map.get(str(pid))

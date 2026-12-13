@@ -9,6 +9,8 @@ from collections.abc import Callable
 from typing import Any
 
 VALID_RECURRENCES = {"daily", "weekly", "monthly", "annual", "anytime"}
+VALID_PHASES = {"night", "day", "both"}
+VALID_WINDOW_PHASES = {"night", "day"}
 VALID_ANCHORS = {
     "fajr", "sunrise", "dhuhr", "asr", "sunset",
     "maghrib", "isha", "midnight", "last_third", "next_fajr", "day_hour",
@@ -143,6 +145,15 @@ def validate_window_record(
             if w in PERSIAN_WORDS:
                 add_error("persian_label_ar", item_id, f"Persian word {w!r} in label_ar: {label!r}")
 
+    # 2b. Optional/weekly phase validation
+    phase = ew.get("phase")
+    if phase is not None and phase not in VALID_PHASES:
+        add_error(
+            "invalid_phase",
+            item_id,
+            f"Invalid {field_prefix}phase {phase!r}; expected one of {sorted(VALID_PHASES)}",
+        )
+
     # 3. Anchors & offsets (if present)
     start_anchor = ew.get("start_anchor")
     end_anchor = ew.get("end_anchor")
@@ -194,6 +205,14 @@ def validate_window_record(
                         if not isinstance(dh, int) or isinstance(dh, bool) or not (1 <= dh <= 12):
                             add_error("invalid_day_hour", item_id, f"windows[{w_idx}].day_hour must be integer 1..12, got {dh!r}")
                             all_wins_ok = False
+                w_phase = w.get("phase")
+                if w_phase is not None and w_phase not in VALID_WINDOW_PHASES:
+                    add_error(
+                        "invalid_window_phase",
+                        item_id,
+                        f"Invalid windows[{w_idx}].phase {w_phase!r}; expected one of {sorted(VALID_WINDOW_PHASES)}",
+                    )
+                    all_wins_ok = False
                 for off_field in ("start_offset_mins", "end_offset_mins"):
                     if off_field in w:
                         off = w[off_field]
@@ -238,6 +257,28 @@ def validate_window_record(
                     add_error("invalid_weekdays", item_id, f"Invalid weekday {dow!r}; expected 0..6")
         if not isinstance(ew.get("is_eve"), bool):
             add_error("missing_is_eve", item_id, "Weekly entry must define boolean is_eve")
+        if phase is None:
+            add_error("missing_phase", item_id, "Weekly entry must define phase ('night', 'day', or 'both')")
+        elif phase in VALID_PHASES:
+            expected_phase = "night" if ew.get("is_eve") is True else ("both" if ew.get("include_eve") is True else "day")
+            if phase != expected_phase:
+                add_error(
+                    "phase_mismatch",
+                    item_id,
+                    f"Weekly entry phase {phase!r} conflicts with is_eve={ew.get('is_eve')!r}, include_eve={ew.get('include_eve')!r} (expected {expected_phase!r})",
+                )
+            if phase == "both":
+                win_phases = {
+                    w.get("phase")
+                    for w in (ew.get("windows") or [])
+                    if isinstance(w, dict) and w.get("phase") in VALID_WINDOW_PHASES
+                }
+                if win_phases != {"night", "day"}:
+                    add_error(
+                        "missing_dual_phase_windows",
+                        item_id,
+                        "Weekly phase='both' entry must define both 'night' and 'day' entries in windows[]",
+                    )
         if not has_prayer_triggers and not has_valid_windows and (start_anchor is None or end_anchor is None):
             add_error(
                 "unhandled_weekly_window",
