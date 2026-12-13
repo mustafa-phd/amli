@@ -3641,54 +3641,31 @@ function buildWorshipStations(now = new Date()) {
     }
 
     // Runtime occasion adapter fallback: surface annual and monthly Hijri occasions when hijri_day_buckets.json is not loaded
-    if (activeOccHijri && typeof matchDayItems === "function") {
-      const queryOccasionMatches = (h) => {
-        if (!h || !h.year || !h.month || !h.day) return [];
-        const mLen = typeof monthLen === "function" ? monthLen(h.year, h.month) : 30;
-        const targetGreg = typeof hijriToGregorian === "function"
-          ? hijriToGregorian(h.year, h.month, h.day, now)
-          : now;
-        const dow = targetGreg.getDay();
-        const gMonth = targetGreg.getMonth() + 1;
-        const gDay = targetGreg.getDate();
-        const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
-        return matchDayItems(state.data, h.year, h.month, h.day, mLen, dow, gMonth, gDay, schedMap)
-          .filter(it => {
-            if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) return false;
-            const ew = it.execution_window;
-            if (ew && (ew.recurrence === "daily" || ew.recurrence === "weekly")) return false;
-            if (!ew && (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) return false;
-            return true;
-          });
-      };
-
-      if (isNocturnal) {
-        const occMatches = queryOccasionMatches(activeOccHijri);
-        for (let i = 0; i < occMatches.length; i++) {
-          const it = occMatches[i];
-          const noc = classifyNocturnalPractice(it);
-          if (!noc.isEveEligible) continue;
-          seenMafatihIds.add(it.id);
-          const isSaharAnchor = Boolean(it.execution_window && it.execution_window.start_anchor === "last_third");
-          pushMafatihEntry(it, !isSaharAnchor, false, true);
-        }
-        for (let i = 0; i < occMatches.length; i++) {
-          const it = occMatches[i];
-          if (seenMafatihIds.has(it.id)) continue;
-          const noc = classifyNocturnalPractice(it);
-          if (noc.isEveOnly) continue;
-          seenMafatihIds.add(it.id);
-          pushMafatihEntry(it, false, false, true);
-        }
-      } else {
-        const dayMatches = queryOccasionMatches(activeOccHijri);
-        for (let i = 0; i < dayMatches.length; i++) {
-          const it = dayMatches[i];
-          const noc = classifyNocturnalPractice(it);
-          if (noc.isEveOnly) continue;
-          seenMafatihIds.add(it.id);
-          pushMafatihEntry(it, false, false, true);
-        }
+    if (activeOccHijri && typeof matchOccasionsForDate === "function") {
+      const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
+      const matched = matchOccasionsForDate(
+        state.data,
+        activeOccHijri.year,
+        activeOccHijri.month,
+        activeOccHijri.day,
+        activeMLen,
+        islamicDow,
+        now.getMonth() + 1,
+        now.getDate(),
+        schedMap,
+        { mode: "prayer_times", eveDow: islamicDow }
+      );
+      const activeItems = (isNocturnal ? matched.nightItems : matched.dayItems).filter(it => {
+        if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) return false;
+        const ew = it.execution_window;
+        if (ew && (ew.recurrence === "daily" || ew.recurrence === "weekly")) return false;
+        if (!ew && (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) return false;
+        return true;
+      });
+      for (let i = 0; i < activeItems.length; i++) {
+        const it = activeItems[i];
+        seenMafatihIds.add(it.id);
+        pushMafatihEntry(it, isNocturnal, false, true);
       }
     }
   }
@@ -5923,7 +5900,108 @@ function renderDataPending(box) {
   box.appendChild(wrap);
 }
 
-function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
+function buildCalendarEveContext(y, m, d, mLen, dow, gMonth, gDay, targetGreg = null) {
+  let nextH = null;
+  let eveMLen = mLen;
+  if (Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && typeof addHijriDays === "function") {
+    const resolvedMLen = Number.isInteger(mLen) ? mLen : (typeof monthLen === "function" ? monthLen(y, m) : 30);
+    if (d < resolvedMLen) {
+      nextH = { year: y, month: m, day: d + 1 };
+      eveMLen = resolvedMLen;
+    } else {
+      nextH = addHijriDays({ year: y, month: m, day: d }, 1);
+      if (nextH.month === m && nextH.day > resolvedMLen) {
+        nextH = { year: m === 12 ? y + 1 : y, month: m === 12 ? 1 : m + 1, day: 1 };
+      }
+      eveMLen = typeof monthLen === "function" ? monthLen(nextH.year, nextH.month) : 30;
+    }
+  } else if (Number.isInteger(m) && Number.isInteger(d)) {
+    if (Number.isInteger(mLen) && d >= mLen) {
+      const nextY = Number.isInteger(y) ? (m === 12 ? y + 1 : y) : null;
+      const nextM = m === 12 ? 1 : m + 1;
+      nextH = { year: nextY, month: nextM, day: 1 };
+      eveMLen = (Number.isInteger(nextY) && typeof monthLen === "function") ? monthLen(nextY, nextM) : 30;
+    } else {
+      nextH = { year: Number.isInteger(y) ? y : null, month: m, day: d + 1 };
+      eveMLen = mLen;
+    }
+  }
+
+  const eveDow = Number.isInteger(dow) ? (dow + 1) % 7 : dow;
+  let eveGMonth = gMonth;
+  let eveGDay = gDay;
+  let baseGreg = targetGreg && typeof targetGreg.getTime === "function" && !Number.isNaN(targetGreg.getTime())
+    ? targetGreg
+    : null;
+  if (!baseGreg && Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && typeof hijriToGregorian === "function") {
+    const candidate = hijriToGregorian(y, m, d);
+    if (
+      candidate &&
+      typeof candidate.getTime === "function" &&
+      !Number.isNaN(candidate.getTime()) &&
+      (!Number.isInteger(gMonth) || candidate.getMonth() + 1 === gMonth) &&
+      (!Number.isInteger(gDay) || candidate.getDate() === gDay)
+    ) {
+      baseGreg = candidate;
+    }
+  }
+  if (baseGreg) {
+    const nextGreg = new Date(baseGreg.getFullYear(), baseGreg.getMonth(), baseGreg.getDate() + 1);
+    eveGMonth = nextGreg.getMonth() + 1;
+    eveGDay = nextGreg.getDate();
+  } else if (Number.isInteger(gMonth) && Number.isInteger(gDay)) {
+    const nextGreg = new Date(2001, gMonth - 1, gDay + 1);
+    eveGMonth = nextGreg.getMonth() + 1;
+    eveGDay = nextGreg.getDate();
+  }
+
+  return {
+    year: nextH ? nextH.year : null,
+    month: nextH ? nextH.month : m,
+    day: nextH ? nextH.day : d,
+    mLen: eveMLen,
+    dow: eveDow,
+    gMonth: eveGMonth,
+    gDay: eveGDay
+  };
+}
+
+function resolveMatcherDateContext(y, m, d, mLen, dow, gMonth, gDay, options = {}) {
+  const mode = options && options.mode === "prayer_times" ? "prayer_times" : "calendar";
+  const dayCtx = { year: y, month: m, day: d, mLen, dow, gMonth, gDay };
+  if (mode === "prayer_times") {
+    const eveDow = Number.isInteger(options && options.eveDow) ? options.eveDow : dow;
+    return {
+      mode,
+      dayCtx,
+      eveCtx: { year: y, month: m, day: d, mLen, dow: eveDow, gMonth, gDay }
+    };
+  }
+  const eveOpt = options && (options.eveDate || options.eveContext);
+  if (eveOpt && typeof eveOpt === "object") {
+    const fallbackEve = buildCalendarEveContext(y, m, d, mLen, dow, gMonth, gDay, options && options.targetGreg);
+    return {
+      mode,
+      dayCtx,
+      eveCtx: {
+        year: Number.isInteger(eveOpt.year) ? eveOpt.year : fallbackEve.year,
+        month: Number.isInteger(eveOpt.month) ? eveOpt.month : fallbackEve.month,
+        day: Number.isInteger(eveOpt.day) ? eveOpt.day : fallbackEve.day,
+        mLen: Number.isInteger(eveOpt.mLen) ? eveOpt.mLen : fallbackEve.mLen,
+        dow: Number.isInteger(eveOpt.dow) ? eveOpt.dow : (Number.isInteger(options && options.eveDow) ? options.eveDow : fallbackEve.dow),
+        gMonth: Number.isInteger(eveOpt.gMonth) ? eveOpt.gMonth : fallbackEve.gMonth,
+        gDay: Number.isInteger(eveOpt.gDay) ? eveOpt.gDay : fallbackEve.gDay
+      }
+    };
+  }
+  const eveCtx = buildCalendarEveContext(y, m, d, mLen, dow, gMonth, gDay, options && options.targetGreg);
+  if (Number.isInteger(options && options.eveDow)) {
+    eveCtx.dow = options.eveDow;
+  }
+  return { mode, dayCtx, eveCtx };
+}
+
+function matchesCalendarRuleOnDate(rule, m, d, mLen, dow, gMonth, gDay) {
   switch (rule.type) {
     case "hijri_date":
       if (m !== rule.month) return false;
@@ -5940,15 +6018,8 @@ function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
       if (Array.isArray(rule.days) && rule.days.includes(d)) return true;
       if (rule.last_day === true && d === mLen) return true;
       return false;
-    case "weekday": {
-      if (!Array.isArray(rule.days_of_week)) return false;
-      const tonightDow = (dow + 1) % 7;
-      if (rule.is_eve === true) return rule.days_of_week.includes(tonightDow);
-      if (rule.include_eve === true) {
-        return rule.days_of_week.includes(dow) || rule.days_of_week.includes(tonightDow);
-      }
-      return rule.days_of_week.includes(dow);
-    }
+    case "weekday":
+      return Array.isArray(rule.days_of_week) && rule.days_of_week.includes(dow);
     case "hijri_month_weekday":
       if (m !== rule.month || dow !== rule.day_of_week) return false;
       if (rule.occurrence != null) {
@@ -5961,6 +6032,27 @@ function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
     default:
       return false;
   }
+}
+
+function getCalendarRulePhaseFlags(rule, ew) {
+  const ruleHasEveFlag = typeof rule.is_eve === "boolean" || typeof rule.include_eve === "boolean";
+  const ewHasEveFlag = Boolean(ew && (typeof ew.is_eve === "boolean" || typeof ew.include_eve === "boolean"));
+  let isEve = false;
+  let includeEve = false;
+  if (ruleHasEveFlag) {
+    isEve = rule.is_eve === true;
+    includeEve = rule.include_eve === true;
+  } else if (ewHasEveFlag) {
+    isEve = ew.is_eve === true;
+    includeEve = ew.include_eve === true;
+  } else if (ew && isNocturnalAnchor(ew.start_anchor)) {
+    isEve = true;
+  }
+  return { isEve, includeEve };
+}
+
+function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay, options = {}) {
+  return resolveCalendarRuleBuckets(rule, null, m, d, mLen, dow, gMonth, gDay, options).matched;
 }
 
 function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
@@ -5988,17 +6080,10 @@ function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
   return false;
 }
 
-function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
+function matchesExecutionWindowOnDate(ew, m, d, mLen, dow, gMonth, gDay) {
   if (!ew || typeof ew !== "object") return false;
   if (ew.recurrence === "weekly") {
-    if (!Array.isArray(ew.weekdays)) return false;
-    const ewPhase = ew.phase || (ew.is_eve === true ? "night" : (ew.include_eve === true ? "both" : "day"));
-    const tonightDow = (dow + 1) % 7;
-    if (ewPhase === "night") return ew.weekdays.includes(tonightDow);
-    if (ewPhase === "both") {
-      return ew.weekdays.includes(dow) || ew.weekdays.includes(tonightDow);
-    }
-    return ew.weekdays.includes(dow);
+    return Array.isArray(ew.weekdays) && ew.weekdays.includes(dow);
   }
   if (ew.recurrence === "monthly" || ew.recurrence === "annual") {
     if (Array.isArray(ew.dates) && ew.dates.length > 0) {
@@ -6012,85 +6097,69 @@ function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
   return false;
 }
 
+function getExecutionWindowPhaseFlags(ew) {
+  if (ew.recurrence === "weekly") {
+    const ewPhase = ew.phase || (ew.is_eve === true ? "night" : (ew.include_eve === true ? "both" : "day"));
+    return { isEve: ewPhase === "night", includeEve: ewPhase === "both" };
+  }
+  if (ew.is_eve === true) return { isEve: true, includeEve: false };
+  if (ew.include_eve === true) return { isEve: false, includeEve: true };
+  if (ew.is_eve !== false && isNocturnalAnchor(ew.start_anchor)) {
+    return { isEve: true, includeEve: false };
+  }
+  return { isEve: false, includeEve: false };
+}
+
+function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay, options = {}) {
+  return resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, options).matched;
+}
+
 function isNocturnalAnchor(anchor) {
   return anchor === "sunset" || anchor === "maghrib" || anchor === "last_third" || anchor === "midnight";
 }
 
-function resolveCalendarRuleBuckets(rule, ew, m, d, mLen, dow, gMonth, gDay) {
+function resolveCalendarRuleBuckets(rule, ew, m, d, mLen, dow, gMonth, gDay, options = {}) {
   if (!rule || typeof rule !== "object") return { matched: false, night: false, day: false };
-  if (rule.type === "weekday") {
-    if (!Array.isArray(rule.days_of_week)) return { matched: false, night: false, day: false };
-    const tonightDow = (dow + 1) % 7;
-    if (rule.is_eve === true) {
-      const mEve = rule.days_of_week.includes(tonightDow);
-      return { matched: mEve, night: mEve, day: false };
-    }
-    if (rule.include_eve === true) {
-      const mDay = rule.days_of_week.includes(dow);
-      const mEve = rule.days_of_week.includes(tonightDow);
-      return { matched: mDay || mEve, night: mEve, day: mDay };
-    }
-    const mDay = rule.days_of_week.includes(dow);
-    return { matched: mDay, night: false, day: mDay };
-  }
+  const { dayCtx, eveCtx } = resolveMatcherDateContext(null, m, d, mLen, dow, gMonth, gDay, options);
+  const { isEve, includeEve } = getCalendarRulePhaseFlags(rule, ew);
 
-  if (!matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay)) {
-    return { matched: false, night: false, day: false };
+  if (isEve) {
+    const mEve = matchesCalendarRuleOnDate(rule, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    return { matched: mEve, night: mEve, day: false };
   }
-
-  const ruleHasEveFlag = typeof rule.is_eve === "boolean" || typeof rule.include_eve === "boolean";
-  const ewHasEveFlag = Boolean(ew && (typeof ew.is_eve === "boolean" || typeof ew.include_eve === "boolean"));
-  let isEve = false;
-  let includeEve = false;
-  if (ruleHasEveFlag) {
-    isEve = rule.is_eve === true;
-    includeEve = rule.include_eve === true;
-  } else if (ewHasEveFlag) {
-    isEve = ew.is_eve === true;
-    includeEve = ew.include_eve === true;
-  } else if (ew && isNocturnalAnchor(ew.start_anchor)) {
-    isEve = true;
+  if (includeEve) {
+    const mDay = matchesCalendarRuleOnDate(rule, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
+    const mEve = matchesCalendarRuleOnDate(rule, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    return { matched: mDay || mEve, night: mEve, day: mDay };
   }
-
-  if (isEve) return { matched: true, night: true, day: false };
-  if (includeEve) return { matched: true, night: true, day: true };
-  return { matched: true, night: false, day: true };
+  const mDay = matchesCalendarRuleOnDate(rule, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
+  return { matched: mDay, night: false, day: mDay };
 }
 
-function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay) {
+function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, options = {}) {
   if (!ew || typeof ew !== "object") return { matched: false, night: false, day: false };
-  if (ew.recurrence === "weekly") {
-    if (!Array.isArray(ew.weekdays)) return { matched: false, night: false, day: false };
-    const tonightDow = (dow + 1) % 7;
-    if (ew.is_eve === true) {
-      const mEve = ew.weekdays.includes(tonightDow);
-      return { matched: mEve, night: mEve, day: false };
-    }
-    if (ew.include_eve === true) {
-      const mDay = ew.weekdays.includes(dow);
-      const mEve = ew.weekdays.includes(tonightDow);
-      return { matched: mDay || mEve, night: mEve, day: mDay };
-    }
-    const mDay = ew.weekdays.includes(dow);
-    return { matched: mDay, night: false, day: mDay };
-  }
+  const { dayCtx, eveCtx } = resolveMatcherDateContext(null, m, d, mLen, dow, gMonth, gDay, options);
+  const { isEve, includeEve } = getExecutionWindowPhaseFlags(ew);
 
-  if (!matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay)) {
-    return { matched: false, night: false, day: false };
+  if (isEve) {
+    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    return { matched: mEve, night: mEve, day: false };
   }
-
-  if (ew.is_eve === true) return { matched: true, night: true, day: false };
-  if (ew.include_eve === true) return { matched: true, night: true, day: true };
-  if (ew.is_eve !== false && isNocturnalAnchor(ew.start_anchor)) {
-    return { matched: true, night: true, day: false };
+  if (includeEve) {
+    const mDay = matchesExecutionWindowOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
+    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    return { matched: mDay || mEve, night: mEve, day: mDay };
   }
-  return { matched: true, night: false, day: true };
+  const mDay = matchesExecutionWindowOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
+  return { matched: mDay, night: false, day: mDay };
 }
 
-function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap, options = {}) {
   const schedule = scheduleMap !== undefined
     ? scheduleMap
     : (typeof state !== "undefined" && state ? state.calendarSchedule : null);
+  const { mode, eveCtx } = resolveMatcherDateContext(y, m, d, mLen, dow, gMonth, gDay, options);
+  const matchOpts = { mode, eveDate: eveCtx };
   const nightItems = [];
   const dayItems = [];
   const nightSeen = new Set();
@@ -6106,21 +6175,21 @@ function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, schedule
     let isDay = false;
     if (Array.isArray(schedRules) && schedRules.length > 0) {
       for (let j = 0; j < schedRules.length; j++) {
-        const res = resolveCalendarRuleBuckets(schedRules[j], it.execution_window, m, d, mLen, dow, gMonth, gDay);
+        const res = resolveCalendarRuleBuckets(schedRules[j], it.execution_window, m, d, mLen, dow, gMonth, gDay, matchOpts);
         if (res.matched) {
           if (res.night) isNight = true;
           if (res.day) isDay = true;
         }
       }
     } else if (it.execution_window) {
-      const res = resolveExecutionWindowBuckets(it.execution_window, m, d, mLen, dow, gMonth, gDay);
+      const res = resolveExecutionWindowBuckets(it.execution_window, m, d, mLen, dow, gMonth, gDay, matchOpts);
       if (res.matched) {
         if (res.night) isNight = true;
         if (res.day) isDay = true;
       }
     } else if (Array.isArray(it.calendar_rules) && it.calendar_rules.length > 0) {
       for (let j = 0; j < it.calendar_rules.length; j++) {
-        const res = resolveCalendarRuleBuckets(it.calendar_rules[j], null, m, d, mLen, dow, gMonth, gDay);
+        const res = resolveCalendarRuleBuckets(it.calendar_rules[j], null, m, d, mLen, dow, gMonth, gDay, matchOpts);
         if (res.matched) {
           if (res.night) isNight = true;
           if (res.day) isDay = true;
@@ -6150,24 +6219,38 @@ function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, schedule
   return { nightItems, dayItems, items: itemsUnion, occIds };
 }
 
-function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
-  return matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap).items;
+function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap, options = {}) {
+  return matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap, options).items;
 }
 
-function matchesDateSpecificCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
+function matchesDateSpecificCalendarRule(rule, ew, dayCtx, eveCtx) {
+  let isDateSpecific = false;
   switch (rule.type) {
     case "hijri_date":
     case "hijri_last_day":
-      return matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay);
+      isDateSpecific = true;
+      break;
     case "hijri_month_weekday":
-      return rule.occurrence != null && matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay);
+      isDateSpecific = rule.occurrence != null;
+      break;
     case "solar_date":
-      return rule.day != null && matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay);
+      isDateSpecific = rule.day != null;
+      break;
     case "hijri_monthly":
-      return d === 1 && Array.isArray(rule.days) && rule.days.includes(1);
+      isDateSpecific = Array.isArray(rule.days) && rule.days.includes(1);
+      break;
     default:
-      return false;
+      isDateSpecific = false;
   }
+  if (!isDateSpecific) return false;
+  const { isEve, includeEve } = getCalendarRulePhaseFlags(rule, ew);
+  const checkCtx = (ctx) => {
+    if (rule.type === "hijri_monthly") return ctx.day === 1 && Array.isArray(rule.days) && rule.days.includes(1);
+    return matchesCalendarRuleOnDate(rule, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay);
+  };
+  if (isEve) return checkCtx(eveCtx);
+  if (includeEve) return checkCtx(dayCtx) || checkCtx(eveCtx);
+  return checkCtx(dayCtx);
 }
 
 function matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
@@ -6182,29 +6265,40 @@ function matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDa
   return matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay);
 }
 
-function matchesDateSpecificExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
+function matchesDateSpecificExecutionWindowOnDate(ew, ctx) {
   if (!ew || typeof ew !== "object") return false;
   if (ew.recurrence === "weekly") return false;
   if (ew.recurrence === "monthly") {
-    if (d !== 1) return false;
+    if (ctx.day !== 1) return false;
     if (Array.isArray(ew.dates) && ew.dates.length > 0) {
-      return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay));
+      return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay));
     }
-    return matchesDateSpecificExecutionDateSpec(ew, m, d, mLen, dow, gMonth, gDay);
+    return matchesDateSpecificExecutionDateSpec(ew, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay);
   }
   if (ew.recurrence === "annual") {
     if (Array.isArray(ew.dates) && ew.dates.length > 0) {
-      return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay));
+      return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay));
     }
-    return matchesDateSpecificExecutionDateSpec(ew, m, d, mLen, dow, gMonth, gDay);
+    return matchesDateSpecificExecutionDateSpec(ew, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay);
   }
   return false;
 }
 
-function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+function matchesDateSpecificExecutionWindow(ew, dayCtx, eveCtx) {
+  if (!ew || typeof ew !== "object" || ew.recurrence === "weekly") return false;
+  const { isEve, includeEve } = getExecutionWindowPhaseFlags(ew);
+  if (isEve) return matchesDateSpecificExecutionWindowOnDate(ew, eveCtx);
+  if (includeEve) {
+    return matchesDateSpecificExecutionWindowOnDate(ew, dayCtx) || matchesDateSpecificExecutionWindowOnDate(ew, eveCtx);
+  }
+  return matchesDateSpecificExecutionWindowOnDate(ew, dayCtx);
+}
+
+function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap, options = {}) {
   const schedule = scheduleMap !== undefined
     ? scheduleMap
     : (typeof state !== "undefined" && state ? state.calendarSchedule : null);
+  const { dayCtx, eveCtx } = resolveMatcherDateContext(y, m, d, mLen, dow, gMonth, gDay, options);
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (it.temporal === "أسبوعي / أيام الأسبوع") continue;
@@ -6213,18 +6307,18 @@ function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay, schedu
       : null;
     if (Array.isArray(schedRules) && schedRules.length > 0) {
       for (let j = 0; j < schedRules.length; j++) {
-        if (matchesDateSpecificCalendarRule(schedRules[j], m, d, mLen, dow, gMonth, gDay)) return true;
+        if (matchesDateSpecificCalendarRule(schedRules[j], it.execution_window, dayCtx, eveCtx)) return true;
       }
       continue;
     }
     if (it.execution_window) {
-      if (matchesDateSpecificExecutionWindow(it.execution_window, m, d, mLen, dow, gMonth, gDay)) return true;
+      if (matchesDateSpecificExecutionWindow(it.execution_window, dayCtx, eveCtx)) return true;
       continue;
     }
     const rules = it.calendar_rules;
     if (!Array.isArray(rules) || rules.length === 0) continue;
     for (let j = 0; j < rules.length; j++) {
-      if (matchesDateSpecificCalendarRule(rules[j], m, d, mLen, dow, gMonth, gDay)) return true;
+      if (matchesDateSpecificCalendarRule(rules[j], null, dayCtx, eveCtx)) return true;
     }
   }
   return false;
@@ -6236,8 +6330,10 @@ function getDayMatches(y, m, d) {
   const gMonth = targetGreg.getMonth() + 1;
   const gDay = targetGreg.getDate();
   const mLen = monthLen(y, m);
+  const eveCtx = buildCalendarEveContext(y, m, d, mLen, dow, gMonth, gDay, targetGreg);
+  const hijriOffsetKey = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
 
-  const cacheKey = `${y}-${m}-${d}-${mLen}-${dow}-${gMonth}-${gDay}-${state.hijriDayBuckets ? 1 : 0}`;
+  const cacheKey = `${y}-${m}-${d}-${mLen}-${dow}-${gMonth}-${gDay}|${eveCtx.year}-${eveCtx.month}-${eveCtx.day}-${eveCtx.mLen}-${eveCtx.dow}-${eveCtx.gMonth}-${eveCtx.gDay}|${hijriOffsetKey}|${state.hijriDayBuckets ? 1 : 0}`;
   const cached = dayMatchCache.get(cacheKey);
   if (cached) return cached;
 
@@ -6254,7 +6350,7 @@ function getDayMatches(y, m, d) {
       ? state.dataById
       : new Map(state.data.map(item => [item.id, item]));
     const { eveIds, dayIds } = WorshipSchedule.lookupDayBucketIds(
-      state.hijriDayBuckets, m, d, mLen, dow, gMonth, gDay, { mode: "calendar" }
+      state.hijriDayBuckets, m, d, mLen, dow, gMonth, gDay, { mode: "calendar", eveDate: eveCtx }
     );
     const resolveIds = ids => {
       const out = [];
@@ -6280,13 +6376,13 @@ function getDayMatches(y, m, d) {
     items.sort(comparePendingOrder);
   } else if (typeof matchOccasionsForDate === "function") {
     const displayable = state.data.filter(isDisplayablePractice);
-    const matched = matchOccasionsForDate(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule);
+    const matched = matchOccasionsForDate(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar", eveDate: eveCtx });
     eveItems = matched.nightItems.slice().sort(comparePendingOrder);
     dayItems = matched.dayItems.slice().sort(comparePendingOrder);
     items = matched.items.slice().sort(comparePendingOrder);
   } else {
     const displayable = state.data.filter(isDisplayablePractice);
-    items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule)
+    items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar", eveDate: eveCtx })
       .sort(comparePendingOrder);
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -6376,12 +6472,13 @@ function renderCalendar() {
     const isSel = Boolean(state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day);
     const dateKey = getHijriDateKey({ year, month, day: d });
     const completedCount = getDateCompletedCount(dateKey);
+    const eveCtx = buildCalendarEveContext(year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), gDate);
     const hasOccasion = state.dataLoaded && (useBucketsForDots
       ? WorshipSchedule.hasDateSpecificOccasionFromBuckets(
-        state.hijriDayBuckets, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate()
+        state.hijriDayBuckets, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), { mode: "calendar", eveDate: eveCtx }
       )
       : (displayable.length > 0 && hasDateSpecificOccasion(
-        displayable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule
+        displayable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule, { mode: "calendar", eveDate: eveCtx }
       )));
 
     const cell = document.createElement("button");
@@ -6444,7 +6541,7 @@ function renderDayOccasions() {
     }
     let nightItems;
     let groupedDayItems;
-    if (state.hijriDayBuckets) {
+    if (state.hijriDayBuckets || eveItems.length || dayItems.length) {
       nightItems = eveItems;
       groupedDayItems = dayItems;
     } else {
