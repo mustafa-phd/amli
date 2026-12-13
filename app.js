@@ -35,6 +35,8 @@ const DAILY_LOG_MAX_DAYS = 7;
 const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
 const WORSHIP_HISTORY_MAX_DAYS = 90;
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+const QADA_LEDGER_KEY = "mafatih_qada_ledger";
+const QADA_AUTO_ACCRUAL_MAX_DAYS = 7;
 const TASBIH_STATE_KEY = "mafatih_tasbih_state";
 const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
 const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
@@ -306,6 +308,12 @@ const state = {
   progress: {},
   dailyLog: {},
   worshipHistory: {},
+  qadaLedger: {
+    counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: []
+  },
   historyRangeDays: 7,
   tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true },
   stations: [],
@@ -9285,6 +9293,7 @@ const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href]
 let modalTriggerEl = null;
 let catModalTriggerEl = null;
 let tasbihTriggerEl = null;
+let qadaTriggerEl = null;
 
 function syncTasbihFabVisibility({ overlayOpen = null, inputFocused = null } = {}) {
   const fab = $("#tasbihFab");
@@ -9406,11 +9415,13 @@ function isAnyOverlayOpen() {
   const mr = $("#modalRoot");
   const cr = $("#catModalRoot");
   const tr = $("#tasbihModalRoot");
+  const qr = $("#qadaModalRoot");
   return Boolean(
     (rv && !rv.hidden) ||
     (mr && !mr.hidden) ||
     (cr && !cr.hidden) ||
-    (tr && !tr.hidden)
+    (tr && !tr.hidden) ||
+    (qr && !qr.hidden)
   );
 }
 
@@ -11392,6 +11403,10 @@ function handleDialogKeydown(e, dlg, onClose) {
 }
 
 document.addEventListener("keydown", e => {
+  if ($("#qadaModalRoot") && !$("#qadaModalRoot").hidden) {
+    handleDialogKeydown(e, $("#qadaModalDialog"), closeQadaModal);
+    return;
+  }
   if ($("#tasbihModalRoot") && !$("#tasbihModalRoot").hidden) {
     handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
     return;
@@ -11430,6 +11445,481 @@ document.addEventListener("keydown", e => {
     }
   }
 });
+
+/* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#qadaModalRoot) */
+const QADA_CATEGORIES = [
+  { id: "subh", name: "صلاة الصبح", unit: "صلاة", isPrayer: true },
+  { id: "dhuhr", name: "صلاة الظهر", unit: "صلاة", isPrayer: true },
+  { id: "asr", name: "صلاة العصر", unit: "صلاة", isPrayer: true },
+  { id: "maghrib", name: "صلاة المغرب", unit: "صلاة", isPrayer: true },
+  { id: "isha", name: "صلاة العشاء", unit: "صلاة", isPrayer: true },
+  { id: "ayat", name: "صلاة الآيات", unit: "صلاة", isPrayer: true },
+  { id: "fasting", name: "قضاء الصيام", unit: "يوم", isPrayer: false }
+];
+const QADA_CATEGORY_IDS = QADA_CATEGORIES.map(c => c.id);
+const QADA_MAX_COUNT = 999999;
+const QADA_MAX_RECONCILED_DATES = 120;
+
+function getQadaLedgerKey() {
+  return typeof QADA_LEDGER_KEY === "string" ? QADA_LEDGER_KEY : "mafatih_qada_ledger";
+}
+
+function getQadaAutoAccrualMaxDays() {
+  return typeof QADA_AUTO_ACCRUAL_MAX_DAYS === "number" && QADA_AUTO_ACCRUAL_MAX_DAYS > 0
+    ? QADA_AUTO_ACCRUAL_MAX_DAYS
+    : 7;
+}
+
+function createDefaultQadaLedger() {
+  const counts = {};
+  QADA_CATEGORY_IDS.forEach(id => { counts[id] = 0; });
+  return {
+    counts,
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: []
+  };
+}
+
+function clampQadaInt(val, max = QADA_MAX_COUNT) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(max, Math.floor(num));
+}
+
+function isQadaValidHijriKey(key) {
+  if (typeof isValidHijriDateKey === "function") return isValidHijriDateKey(key);
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(key || "")) && Number(String(key).slice(0, 4)) < 1900;
+}
+
+function normalizeQadaLedger(raw) {
+  const base = createDefaultQadaLedger();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
+  const srcCounts = raw.counts && typeof raw.counts === "object" && !Array.isArray(raw.counts) ? raw.counts : raw;
+  QADA_CATEGORY_IDS.forEach(id => {
+    base.counts[id] = clampQadaInt(srcCounts[id]);
+  });
+  base.autoAccrualEnabled = raw.autoAccrualEnabled === true;
+  base.lastReconciledDate = isQadaValidHijriKey(raw.lastReconciledDate) ? String(raw.lastReconciledDate) : "";
+  const recSet = new Set();
+  if (Array.isArray(raw.reconciledDates)) {
+    raw.reconciledDates.forEach(k => {
+      if (isQadaValidHijriKey(k)) recSet.add(String(k));
+    });
+  }
+  if (base.lastReconciledDate) recSet.add(base.lastReconciledDate);
+  base.reconciledDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
+  if (base.reconciledDates.length && (!base.lastReconciledDate || base.reconciledDates[base.reconciledDates.length - 1] > base.lastReconciledDate)) {
+    base.lastReconciledDate = base.reconciledDates[base.reconciledDates.length - 1];
+  }
+  return base;
+}
+
+function saveQadaLedger() {
+  state.qadaLedger = normalizeQadaLedger(state.qadaLedger);
+  try {
+    localStorage.setItem(getQadaLedgerKey(), JSON.stringify(state.qadaLedger));
+  } catch {}
+  return state.qadaLedger;
+}
+
+function loadQadaLedger() {
+  let parsed = null;
+  try {
+    const raw = localStorage.getItem(getQadaLedgerKey());
+    parsed = raw ? JSON.parse(raw) : null;
+  } catch {
+    parsed = null;
+  }
+  state.qadaLedger = normalizeQadaLedger(parsed);
+  return state.qadaLedger;
+}
+
+function getQadaTotals(ledger = state.qadaLedger) {
+  const norm = normalizeQadaLedger(ledger);
+  const dailyPrayersTotal = getObligatoryPrayerIds().reduce((sum, id) => sum + (norm.counts[id] || 0), 0);
+  const ayatTotal = norm.counts.ayat || 0;
+  const prayersTotal = dailyPrayersTotal + ayatTotal;
+  const fastingTotal = norm.counts.fasting || 0;
+  return {
+    dailyPrayersTotal,
+    ayatTotal,
+    prayersTotal,
+    fastingTotal,
+    grandTotal: prayersTotal + fastingTotal
+  };
+}
+
+function adjustQadaCount(categoryId, delta) {
+  if (!QADA_CATEGORY_IDS.includes(categoryId)) return 0;
+  if (!state.qadaLedger) loadQadaLedger();
+  const prev = clampQadaInt(state.qadaLedger.counts[categoryId]);
+  const next = clampQadaInt(prev + (Number(delta) || 0));
+  state.qadaLedger.counts[categoryId] = next;
+  saveQadaLedger();
+  return next;
+}
+
+function computeQadaBulkDelta({ years = 0, months = 0, days = 0, includePrayers = true, includeFasting = false } = {}) {
+  const y = clampQadaInt(years, 100);
+  const m = clampQadaInt(months, 1200);
+  const d = clampQadaInt(days, 36500);
+  const totalPrayerDays = y * 365 + m * 30 + d;
+  const perDailyPrayer = includePrayers ? totalPrayerDays : 0;
+  const totalPrayersAdded = perDailyPrayer * getObligatoryPrayerIds().length;
+  const fastingDaysAdded = includeFasting ? (y * 30 + m * 30 + d) : 0;
+  return {
+    years: y,
+    months: m,
+    days: d,
+    totalPrayerDays,
+    perDailyPrayer,
+    totalPrayersAdded,
+    fastingDaysAdded
+  };
+}
+
+function applyQadaBulkCalculation(opts = {}) {
+  const delta = computeQadaBulkDelta(opts);
+  if (delta.totalPrayersAdded <= 0 && delta.fastingDaysAdded <= 0) {
+    return { applied: false, delta };
+  }
+  if (!state.qadaLedger) loadQadaLedger();
+  if (delta.perDailyPrayer > 0) {
+    getObligatoryPrayerIds().forEach(pid => {
+      state.qadaLedger.counts[pid] = clampQadaInt((state.qadaLedger.counts[pid] || 0) + delta.perDailyPrayer);
+    });
+  }
+  if (delta.fastingDaysAdded > 0) {
+    state.qadaLedger.counts.fasting = clampQadaInt((state.qadaLedger.counts.fasting || 0) + delta.fastingDaysAdded);
+  }
+  saveQadaLedger();
+  return { applied: true, delta };
+}
+
+function setQadaAutoAccrualEnabled(enabled) {
+  if (!state.qadaLedger) loadQadaLedger();
+  state.qadaLedger.autoAccrualEnabled = Boolean(enabled);
+  saveQadaLedger();
+  return state.qadaLedger.autoAccrualEnabled;
+}
+
+function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qadaLedger, now) {
+  const normLedger = normalizeQadaLedger(ledger);
+  if (!normLedger.autoAccrualEnabled) {
+    return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
+  }
+  const todayHijri = typeof resolveHijriDate === "function" ? resolveHijriDate(now) : (state && state.hijri);
+  if (!todayHijri || typeof addHijriDays !== "function" || typeof getHijriDateKey !== "function") {
+    return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
+  }
+  const safeHist = history && typeof history === "object" ? history : {};
+  const obligatoryIds = getObligatoryPrayerIds();
+  const maxDays = getQadaAutoAccrualMaxDays();
+  const reconciledSet = new Set(normLedger.reconciledDates);
+  const yesterdayKey = getHijriDateKey(addHijriDays(todayHijri, -1));
+  const items = [];
+  let totalMissed = 0;
+
+  for (let offset = maxDays; offset >= 1; offset--) {
+    const h = addHijriDays(todayHijri, -offset);
+    const dateKey = getHijriDateKey(h);
+    if (!isQadaValidHijriKey(dateKey)) continue;
+    if (normLedger.lastReconciledDate && dateKey <= normLedger.lastReconciledDate) continue;
+    if (reconciledSet.has(dateKey)) continue;
+
+    const dayEntry = safeHist[dateKey];
+    let missed = [];
+    if (dayEntry && typeof dayEntry === "object") {
+      missed = obligatoryIds.filter(pid => !dayEntry.stations?.[pid]?.done);
+    } else if (normLedger.lastReconciledDate || offset === 1) {
+      missed = obligatoryIds.slice();
+    } else {
+      continue;
+    }
+
+    if (missed.length > 0) {
+      items.push({ dateKey, missed });
+      totalMissed += missed.length;
+    }
+  }
+
+  return {
+    items,
+    totalMissed,
+    dateKeys: items.map(it => it.dateKey),
+    yesterdayKey
+  };
+}
+
+function reconcilePendingQadaAccrual(action, history = state.worshipHistory, now) {
+  if (!state.qadaLedger) loadQadaLedger();
+  const pending = getPendingQadaAccrual(history, state.qadaLedger, now);
+  if (!pending.items.length) {
+    return { applied: 0, dates: [], action };
+  }
+  let applied = 0;
+  if (action === "confirm") {
+    pending.items.forEach(item => {
+      item.missed.forEach(pid => {
+        if (QADA_CATEGORY_IDS.includes(pid)) {
+          state.qadaLedger.counts[pid] = clampQadaInt((state.qadaLedger.counts[pid] || 0) + 1);
+          applied++;
+        }
+      });
+    });
+  }
+  const recSet = new Set(state.qadaLedger.reconciledDates || []);
+  pending.dateKeys.forEach(k => recSet.add(k));
+  if (pending.yesterdayKey && isQadaValidHijriKey(pending.yesterdayKey)) {
+    recSet.add(pending.yesterdayKey);
+  }
+  const sortedDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
+  state.qadaLedger.reconciledDates = sortedDates;
+  const latest = sortedDates.length ? sortedDates[sortedDates.length - 1] : state.qadaLedger.lastReconciledDate;
+  if (latest && (!state.qadaLedger.lastReconciledDate || latest > state.qadaLedger.lastReconciledDate)) {
+    state.qadaLedger.lastReconciledDate = latest;
+  }
+  saveQadaLedger();
+  return { applied, dates: pending.dateKeys, action };
+}
+
+function formatQadaPendingSummary(pending) {
+  if (!pending || !pending.items.length) return "";
+  const parts = pending.items.map(item => {
+    const names = item.missed.map(pid => OBLIGATORY_SHORT_LABELS[pid] || pid).join("، ");
+    const dayTag = item.dateKey === pending.yesterdayKey ? `الأمس (${item.dateKey})` : item.dateKey;
+    return `${dayTag}: ${names}`;
+  });
+  return `العدد المقترح: ${pending.totalMissed} صلاة — ${parts.join(" • ")}`;
+}
+
+function renderTrackerQadaSummary(now = new Date()) {
+  const prayersEl = $("#qadaSummaryPrayersVal");
+  const fastingEl = $("#qadaSummaryFastingVal");
+  const banner = $("#qadaAccrualBanner");
+  const summaryEl = $("#qadaAccrualSummary");
+  if (!prayersEl && !banner) return;
+
+  if (!state.qadaLedger) loadQadaLedger();
+  const totals = getQadaTotals(state.qadaLedger);
+  if (prayersEl) prayersEl.textContent = `الصلوات: ${totals.prayersTotal}`;
+  if (fastingEl) fastingEl.textContent = `الصيام: ${totals.fastingTotal} يوم`;
+
+  if (banner) {
+    const pending = getPendingQadaAccrual(state.worshipHistory, state.qadaLedger, now);
+    if (pending.items.length > 0) {
+      if (summaryEl) summaryEl.textContent = formatQadaPendingSummary(pending);
+      banner.hidden = false;
+    } else {
+      if (summaryEl) summaryEl.textContent = "";
+      banner.hidden = true;
+    }
+  }
+}
+
+function readQadaCalcInputs() {
+  return {
+    years: Number($("#qadaCalcYears")?.value || 0),
+    months: Number($("#qadaCalcMonths")?.value || 0),
+    days: Number($("#qadaCalcDays")?.value || 0),
+    includePrayers: Boolean($("#qadaCalcIncludePrayers")?.checked),
+    includeFasting: Boolean($("#qadaCalcIncludeFasting")?.checked)
+  };
+}
+
+function renderQadaCalcPreview() {
+  const previewEl = $("#qadaCalcPreview");
+  const applyBtn = $("#qadaCalcApplyBtn");
+  if (!previewEl) return;
+  const delta = computeQadaBulkDelta(readQadaCalcInputs());
+  const parts = [];
+  if (delta.perDailyPrayer > 0) {
+    parts.push(`+${delta.perDailyPrayer} لكل صلاة يومية (الإجمالي ${delta.totalPrayersAdded} صلاة)`);
+  }
+  if (delta.fastingDaysAdded > 0) {
+    parts.push(`+${delta.fastingDaysAdded} يوم صيام`);
+  }
+  if (parts.length > 0) {
+    previewEl.textContent = `سيُضاف: ${parts.join(" و ")}`;
+    if (applyBtn) applyBtn.disabled = false;
+  } else {
+    previewEl.textContent = "أدخل مدة لحساب العدد المضاف.";
+    if (applyBtn) applyBtn.disabled = true;
+  }
+}
+
+function renderQadaModal() {
+  if (!state.qadaLedger) loadQadaLedger();
+  const totals = getQadaTotals(state.qadaLedger);
+  const prayersVal = $("#qadaModalPrayersTotal");
+  const fastingVal = $("#qadaModalFastingTotal");
+  const listEl = $("#qadaCategoryList");
+  const accrualToggle = $("#qadaAutoAccrualToggle");
+
+  if (prayersVal) prayersVal.textContent = String(totals.prayersTotal);
+  if (fastingVal) fastingVal.textContent = String(totals.fastingTotal);
+  if (accrualToggle) accrualToggle.checked = Boolean(state.qadaLedger.autoAccrualEnabled);
+
+  if (listEl) {
+    listEl.innerHTML = "";
+    QADA_CATEGORIES.forEach(cat => {
+      const count = clampQadaInt(state.qadaLedger.counts[cat.id]);
+      const row = document.createElement("div");
+      row.className = "qada-row";
+      row.setAttribute("role", "listitem");
+      row.dataset.qadaCategory = cat.id;
+
+      const info = document.createElement("div");
+      info.className = "qada-row-info";
+      info.innerHTML = `<span class="qada-row-name">${cat.name}</span><span class="qada-row-unit">${cat.unit}</span>`;
+
+      const stepper = document.createElement("div");
+      stepper.className = "qada-stepper";
+
+      const decBtn = document.createElement("button");
+      decBtn.type = "button";
+      decBtn.className = "qada-step-btn sl";
+      decBtn.dataset.qadaAction = "dec";
+      decBtn.dataset.qadaCategory = cat.id;
+      decBtn.disabled = count <= 0;
+      decBtn.setAttribute("aria-label", `إنقاص ${cat.name} بمقدار 1`);
+      decBtn.innerHTML = `<span aria-hidden="true">−</span>`;
+      decBtn.onclick = () => {
+        const next = adjustQadaCount(cat.id, -1);
+        renderQadaModal();
+        renderTrackerQadaSummary();
+        announceStatus(`تم تحديث ${cat.name} إلى ${next}`);
+        const sameBtn = $(`#qadaCategoryList [data-qada-category="${cat.id}"][data-qada-action="dec"]`);
+        if (sameBtn && !sameBtn.disabled) sameBtn.focus();
+        else {
+          const incSibling = $(`#qadaCategoryList [data-qada-category="${cat.id}"][data-qada-action="inc"]`);
+          if (incSibling) incSibling.focus();
+        }
+      };
+
+      const valEl = document.createElement("span");
+      valEl.className = "qada-step-val";
+      valEl.id = `qadaCount-${cat.id}`;
+      valEl.textContent = String(count);
+
+      const incBtn = document.createElement("button");
+      incBtn.type = "button";
+      incBtn.className = "qada-step-btn sl";
+      incBtn.dataset.qadaAction = "inc";
+      incBtn.dataset.qadaCategory = cat.id;
+      incBtn.setAttribute("aria-label", `زيادة ${cat.name} بمقدار 1`);
+      incBtn.innerHTML = `<span aria-hidden="true">+</span>`;
+      incBtn.onclick = () => {
+        const next = adjustQadaCount(cat.id, 1);
+        renderQadaModal();
+        renderTrackerQadaSummary();
+        announceStatus(`تم تحديث ${cat.name} إلى ${next}`);
+        const sameBtn = $(`#qadaCategoryList [data-qada-category="${cat.id}"][data-qada-action="inc"]`);
+        if (sameBtn) sameBtn.focus();
+      };
+
+      stepper.appendChild(decBtn);
+      stepper.appendChild(valEl);
+      stepper.appendChild(incBtn);
+      row.appendChild(info);
+      row.appendChild(stepper);
+      listEl.appendChild(row);
+    });
+  }
+  renderQadaCalcPreview();
+}
+
+function openQadaModal({ triggerEl = null } = {}) {
+  const root = $("#qadaModalRoot");
+  if (!root) return;
+  closeHeaderPopovers();
+  dismissToast();
+  if (root.hidden) {
+    qadaTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#openQadaModalBtn"));
+  }
+  renderQadaModal();
+  setBackgroundInert(true);
+  const detailRoot = $("#modalRoot");
+  if (detailRoot && !detailRoot.hidden) detailRoot.inert = true;
+  root.hidden = false;
+  const focusTarget = $("#qadaDlgCloseBtn") || getDialogFocusables($("#qadaModalDialog"))[0] || $("#qadaModalDialog");
+  if (focusTarget) focusTarget.focus();
+}
+
+function closeQadaModal() {
+  const root = $("#qadaModalRoot");
+  if (!root || root.hidden) return;
+  root.hidden = true;
+  const detailRoot = $("#modalRoot");
+  if (detailRoot) detailRoot.inert = false;
+  if (!isAnyOverlayOpen()) {
+    setBackgroundInert(false);
+  }
+  renderTrackerQadaSummary();
+  const target = qadaTriggerEl || $("#openQadaModalBtn");
+  qadaTriggerEl = null;
+  if (target && target.isConnected) target.focus({ preventScroll: true });
+}
+
+if ($("#openQadaModalBtn")) {
+  $("#openQadaModalBtn").onclick = () => openQadaModal({ triggerEl: $("#openQadaModalBtn") });
+}
+if ($("#qadaDlgCloseBtn")) $("#qadaDlgCloseBtn").onclick = closeQadaModal;
+if ($("#qadaModalScrim")) $("#qadaModalScrim").onclick = closeQadaModal;
+["#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays"].forEach(sel => {
+  if ($(sel)) $(sel).oninput = renderQadaCalcPreview;
+});
+["#qadaCalcIncludePrayers", "#qadaCalcIncludeFasting"].forEach(sel => {
+  if ($(sel)) $(sel).onchange = renderQadaCalcPreview;
+});
+if ($("#qadaCalcApplyBtn")) {
+  $("#qadaCalcApplyBtn").onclick = () => {
+    const res = applyQadaBulkCalculation(readQadaCalcInputs());
+    if (!res.applied) {
+      toast("أدخل مدة صالحة لحساب القضاء");
+      return;
+    }
+    if ($("#qadaCalcYears")) $("#qadaCalcYears").value = "0";
+    if ($("#qadaCalcMonths")) $("#qadaCalcMonths").value = "0";
+    if ($("#qadaCalcDays")) $("#qadaCalcDays").value = "0";
+    renderQadaModal();
+    renderTrackerQadaSummary();
+    const msg = "تمت إضافة القضاء المحسوب إلى الدفتر";
+    toast(msg);
+    announceStatus(msg);
+  };
+}
+if ($("#qadaAutoAccrualToggle")) {
+  $("#qadaAutoAccrualToggle").onchange = e => {
+    const enabled = setQadaAutoAccrualEnabled(e.target.checked);
+    renderTrackerQadaSummary();
+    const msg = enabled ? "تم تفعيل الترحيل التلقائي الاختياري للفوائت" : "تم إيقاف الترحيل التلقائي للفوائت";
+    toast(msg);
+    announceStatus(msg);
+  };
+}
+if ($("#qadaAccrualConfirmBtn")) {
+  $("#qadaAccrualConfirmBtn").onclick = () => {
+    const res = reconcilePendingQadaAccrual("confirm", state.worshipHistory, new Date());
+    hideAndMoveFocus($("#qadaAccrualBanner"), $("#openQadaModalBtn"));
+    renderTrackerQadaSummary();
+    const msg = res.applied > 0 ? `تمت إضافة ${res.applied} صلاة فائتة إلى دفتر القضاء` : "تمت تسوية الأيام السابقة";
+    toast(msg);
+    announceStatus(msg);
+  };
+}
+if ($("#qadaAccrualDismissBtn")) {
+  $("#qadaAccrualDismissBtn").onclick = () => {
+    reconcilePendingQadaAccrual("dismiss", state.worshipHistory, new Date());
+    hideAndMoveFocus($("#qadaAccrualBanner"), $("#openQadaModalBtn"));
+    renderTrackerQadaSummary();
+    const msg = "تم تجاهل الفوائت السابقة وتسوية التاريخ";
+    toast(msg);
+    announceStatus(msg);
+  };
+}
+/* End Qada Prayer & Fasting Ledger */
 
 /* Worship Tracker & Streak History Tab (#tab-tracker) */
 const OBLIGATORY_SHORT_LABELS = {
@@ -11577,6 +12067,7 @@ function renderTrackerHistory(now) {
 function renderTrackerTab() {
   const now = new Date();
   renderTrackerChecklist(now);
+  if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary(now);
   renderTrackerHistory(now);
   renderTasbihUI();
 }
@@ -12679,6 +13170,7 @@ function init() {
   loadProgressStore();
   loadDailyLog();
   loadWorshipHistory();
+  if (typeof loadQadaLedger === "function") loadQadaLedger();
   loadTasbihState();
   state.firedToday = loadFiredAlerts(new Date().toDateString());
   renderWorshipTimes();
