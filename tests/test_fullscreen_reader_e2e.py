@@ -311,13 +311,11 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             """
         )
         try:
-            page.goto(self.base_url, wait_until="domcontentloaded")
-            page.wait_for_function("() => document.querySelectorAll('.w-card').length > 0", timeout=10000)
+            page.goto(f"http://127.0.0.1:{self.port}/other.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#otherGrid .lib-card", timeout=10000)
             page.wait_for_timeout(300)
 
             # Open long supplication (دعاء مشلول)
-            page.click("#tab-btn-other")
-            page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
             page.fill("#otherSearchInput", "مشلول")
             page.wait_for_timeout(300)
             page.locator("#otherGrid .lib-card").first.click()
@@ -448,10 +446,8 @@ class FullscreenReaderE2ETest(unittest.TestCase):
         rm_page.on("pageerror", lambda err: rm_errors.append(str(err)))
         rm_page.add_init_script("Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: undefined });")
         try:
-            rm_page.goto(self.base_url, wait_until="domcontentloaded")
-            rm_page.wait_for_function("() => document.querySelectorAll('.w-card').length > 0", timeout=10000)
-            rm_page.click("#tab-btn-other")
-            rm_page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
+            rm_page.goto(f"http://127.0.0.1:{self.port}/other.html", wait_until="domcontentloaded")
+            rm_page.wait_for_selector("#otherGrid .lib-card", timeout=10000)
             rm_page.fill("#otherSearchInput", "مشلول")
             rm_page.wait_for_timeout(300)
             rm_page.locator("#otherGrid .lib-card").first.click()
