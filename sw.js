@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v66';
+const CACHE_NAME = 'mafatih-m3-v67';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -13,26 +13,24 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './src/astro-engine.js',
-  './src/prayer-timing.js',
-  './src/worship-schedule.js',
-  // BEGIN_HASHED_ASSETS
-  './assets/styles.b28dcb37.css',
-  './assets/state.7423916f.js',
-  './assets/main.da5213a6.js',
-  './assets/location-hub.4f4cfbf6.js',
-  './assets/reader.76e00764.js',
-  './assets/qibla.682016c1.js',
-  './assets/tracker-tasbih.9ade343d.js',
-  './assets/other-deeds.94fecbdf.js',
-  './assets/backup.db85c3d7.js',
-  // END_HASHED_ASSETS
+  './js/astro-engine.js',
+  './js/prayer-timing.js',
+  './js/worship-schedule.js',
+  './styles.css?v=67',
+  './js/state.js',
+  './js/main.js?v=67',
+  './js/location-hub.js',
+  './js/reader.js',
+  './js/qibla.js',
+  './js/tracker-tasbih.js',
+  './js/other-deeds.js',
+  './js/backup.js',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-512-maskable.png',
-  './fonts/noto-kufi-arabic-arabic.woff2',
-  './fonts/noto-kufi-arabic-latin.woff2',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/icon-512-maskable.png',
+  './assets/fonts/noto-kufi-arabic-arabic.woff2',
+  './assets/fonts/noto-kufi-arabic-latin.woff2',
   './data/mafatih_index.json',
   './data/calendar_schedule.json',
   './data/hijri_day_buckets.json'
@@ -98,7 +96,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
 
-  if (url.pathname.includes('/audio/')) {
+  if (url.pathname.includes('/assets/audio/')) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(cache =>
         cache.match(e.request.url).then(cached => {
@@ -259,7 +257,7 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
           : `./index.html?playAdhan=${encodeURIComponent(st.id)}`;
         await self.registration.showNotification(title, {
           body,
-          icon: './icons/icon-192.png',
+          icon: './assets/icons/icon-192.png',
           tag: st.tag,
           dir: 'rtl',
           lang: 'ar',

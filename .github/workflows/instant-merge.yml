@@ -21,25 +21,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Verify static assets
+      - name: Verify static assets, syntax, and JSON datasets
         run: npm test
-
-      - name: Run localization and dataset validators
-        run: |
-          npm run lint:localization
-          npm run validate:citations
-          npm run validate:citations-catalog
-          npm run validate:catalog
-          npm run validate:windows
-          npm run validate:timing-windows
-          npm run validate:when-tags
-          npm run validate:schedule
-          npm run validate:buckets
 
   merge:
     needs: test

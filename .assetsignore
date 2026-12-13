@@ -5,11 +5,7 @@ README.md
 node_modules
 package.json
 package-lock.json
-scripts
-src/*
-!src/astro-engine.js
-!src/worship-schedule.js
-!src/prayer-timing.js
+assets/m3 amax.html
 wrangler.jsonc
 data/mafatih_full.json
 data/localization_map.json
