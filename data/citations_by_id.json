@@ -64,8 +64,15 @@
     "citations": []
   },
   "18": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "مروي عن الأئمة الأطهار عليهم السلام في أعمال ليلة الجمعة",
+        "volume_page": "أعمال الأسبوع — أعمال ليلة الجمعة",
+        "note": "مجموع الأعمال والأدعية المأثورة لليلة الجمعة في مصباح المتهجد."
+      }
+    ]
   },
   "19": {
     "verification_status": "pending_review",
@@ -144,8 +151,15 @@
     "citations": []
   },
   "38": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "jamal_al_usbu",
+        "narrator": "أبو الحسن الضراب الأصفهاني عن الإمام المهدي عجل الله تعالى فرجه",
+        "volume_page": "الفصل الثامن والعشرون — أعمال عصر يوم الجمعة",
+        "note": "من الصلوات المأثورة في عصر يوم الجمعة المروية بسند أبي الحسن الضراب."
+      }
+    ]
   },
   "39": {
     "verification_status": "pending_review",
@@ -164,8 +178,15 @@
     "citations": []
   },
   "43": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "tahdhib_al_ahkam",
+        "narrator": "مروي عن الأئمة الأطهار عليهم السلام",
+        "volume_page": "كتاب المزار — باب زيارة السيدة فاطمة عليها السلام",
+        "note": "أشهر صيغ زيارة السيدة فاطمة الزهراء عليها السلام، ونقلها أيضاً الشيخ الصدوق وابن قولويه."
+      }
+    ]
   },
   "44": {
     "verification_status": "pending_review",
@@ -188,48 +209,111 @@
     "citations": []
   },
   "49": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "jamal_al_usbu",
+        "narrator": "من الزيارات الأسبوعية المروية عن الأئمة عليهم السلام",
+        "volume_page": "الفصل الثامن والعشرون — زيارة يوم الجمعة",
+        "note": "الزيارة الأسبوعية المختصة بالإمام صاحب الزمان عجل الله تعالى فرجه في يوم الجمعة."
+      }
+    ]
   },
   "50": {
     "verification_status": "pending_review",
     "citations": []
   },
   "51": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "كميل بن زياد النخعي عن أمير المؤمنين علي بن أبي طالب عليه السلام",
+        "volume_page": "أعمال شهر شعبان — دعاء ليلة النصف من شعبان وليلة الجمعة",
+        "note": "من أشهر الأدعية المأثورة عن أمير المؤمنين عليه السلام برواية كميل بن زياد، ويُقرأ في ليلة النصف من شعبان وليالي الجمعة."
+      }
+    ]
   },
   "52": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "عن الإمام أبي جعفر الباقر والإمام جعفر الصادق عليهما السلام",
+        "volume_page": "أدعية الصباح والمساء — دعاء العشرات",
+        "note": "مروي أيضاً في البلد الأمين والدرع الحصين للشيخ الكفعمي."
+      }
+    ]
   },
   "53": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "محمد بن عثمان العمري عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال يوم الجمعة — دعاء آخر ساعة من يوم الجمعة",
+        "note": "يُعرف أيضاً بدعاء الشبور ويُستحب قراءته في آخر ساعة من نهار يوم الجمعة، وأورده ابن طاووس في جمال الأسبوع."
+      }
+    ]
   },
   "54": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "muhaj_al_daawat",
+        "narrator": "عن أمير المؤمنين علي بن أبي طالب عليه السلام",
+        "volume_page": "دعاء الشاب المأخوذ بذنبه المعروف بدعاء المشلول",
+        "note": "وأورده الشيخ الكفعمي أيضاً في كتابه المصباح."
+      }
+    ]
   },
   "55": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "muhaj_al_daawat",
+        "narrator": "عن أمير المؤمنين علي بن أبي طالب عليه السلام عن النبي صلى الله عليه وآله",
+        "volume_page": "الدعاء المعروف بدعاء يستشير",
+        "note": "رواه السيد ابن طاووس في مهج الدعوات وعنونه بدعاء علّمه النبي صلى الله عليه وآله لأمير المؤمنين عليه السلام."
+      }
+    ]
   },
   "56": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "al_misbah_kafami",
+        "narrator": "مروي عن النبي صلى الله عليه وآله",
+        "volume_page": "الأدعية المختارة — دعاء المجير في الأيام البيض من شهر رمضان",
+        "note": "أورده الشيخ الكفعمي في المصباح والبلد الأمين، ويُستحب قراءته في الأيام البيض من شهر رمضان."
+      }
+    ]
   },
   "57": {
     "verification_status": "pending_review",
     "citations": []
   },
   "58": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "al_balad_al_amin",
+        "narrator": "عن الإمام علي بن الحسين زين العابدين عن آبائه عن النبي صلى الله عليه وآله",
+        "volume_page": "أدعية الأسماء الحسنى — دعاء الجوشن الكبير",
+        "note": "أورده الشيخ الكفعمي في البلد الأمين والمصباح، ويشتمل على مئة فصل من الأسماء والصفات الإلهية."
+      }
+    ]
   },
   "59": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "muhaj_al_daawat",
+        "narrator": "عن الإمام موسى بن جعفر الكاظم عليه السلام",
+        "volume_page": "الدعاء المعروف بدعاء الجوشن الصغير",
+        "note": "رواه السيد ابن طاووس في مهج الدعوات والشيخ الكفعمي في المصباح."
+      }
+    ]
   },
   "60": {
     "verification_status": "pending_review",
@@ -244,8 +328,15 @@
     "citations": []
   },
   "63": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "bihar_al_anwar",
+        "narrator": "نقل العلامة المجلسي عن بعض النسخ القديمة المنسوبة للأئمة عليهم السلام",
+        "volume_page": "كتاب الدعاء — باب التوسل بالمعصومين عليهم السلام",
+        "note": "أورده العلامة المجلسي في بحار الأنوار نقلاً عن نسخة قديمة من مؤلفات الأصحاب."
+      }
+    ]
   },
   "64": {
     "verification_status": "pending_review",
@@ -300,8 +391,15 @@
     "citations": []
   },
   "77": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "bihar_al_anwar",
+        "narrator": "عن الإمام علي بن الحسين زين العابدين عليه السلام",
+        "volume_page": "كتاب الدعاء — باب المناجاة الخمس عشرة",
+        "note": "أوردها العلامة المجلسي في بحار الأنوار نقلاً عن بعض كتب أصحابنا المعتبرة."
+      }
+    ]
   },
   "78": {
     "verification_status": "pending_review",
@@ -444,8 +542,15 @@
     "citations": []
   },
   "113": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "أم داود عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال شهر رجب — عمل يوم النصف من رجب (دعاء أم داود)",
+        "note": "رواه الشيخ الطوسي في مصباح المتهجد والسيد ابن طاووس في إقبال الأعمال."
+      }
+    ]
   },
   "114": {
     "verification_status": "pending_review",
@@ -472,12 +577,26 @@
     "citations": []
   },
   "120": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "عن الإمام علي بن الحسين زين العابدين عليه السلام",
+        "volume_page": "أعمال شهر شعبان — الصلاة على النبي وآله عند الزوال",
+        "note": "من الصلوات المأثورة عند زوال كل يوم من شهر شعبان وفي ليلة النصف منه."
+      }
+    ]
   },
   "121": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "iqbal_al_amal",
+        "narrator": "ابن خالويه عن أمير المؤمنين والأئمة من ولده عليهم السلام",
+        "volume_page": "أعمال شهر شعبان — المناجاة الشعبانية",
+        "note": "رواها السيد ابن طاووس في إقبال الأعمال والعلامة المجلسي في بحار الأنوار."
+      }
+    ]
   },
   "122": {
     "verification_status": "pending_review",
@@ -496,8 +615,15 @@
     "citations": []
   },
   "126": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "iqbal_al_amal",
+        "narrator": "مروي عن الإمام الباقر والإمام الصادق عليهما السلام",
+        "volume_page": "أعمال شهر شعبان — أعمال ليلة النصف من شعبان",
+        "note": "جمع السيد ابن طاووس والشيخ الطوسي أعمال هذه الليلة المباركة في إقبال الأعمال ومصباح المتهجد."
+      }
+    ]
   },
   "127": {
     "verification_status": "pending_review",
@@ -527,8 +653,15 @@
     "citations": []
   },
   "132": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "al_kafi",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "كتاب الصيام — باب أدعية شهر رمضان عقب الفرائض",
+        "note": "ورواه الشيخ الكفعمي في المصباح والبلد الأمين."
+      }
+    ]
   },
   "133": {
     "verification_status": "pending_review",
@@ -543,8 +676,15 @@
     "citations": []
   },
   "136": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "محمد بن عثمان العمري عن الناحية المقدسة",
+        "volume_page": "أعمال شهر رمضان — الدعاء في كل ليلة من شهر رمضان",
+        "note": "رواه الشيخ الطوسي في مصباح المتهجد والسيد ابن طاووس في إقبال الأعمال."
+      }
+    ]
   },
   "137": {
     "verification_status": "pending_review",
@@ -563,8 +703,15 @@
     "citations": []
   },
   "141": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "أبو حمزة الثمالي عن الإمام محمد الباقر عليه السلام",
+        "volume_page": "أعمال شهر رمضان — أدعية الأسحار (دعاء البهاء)",
+        "note": "يُعرف بدعاء البهاء، ورواه أيضاً السيد ابن طاووس في إقبال الأعمال."
+      }
+    ]
   },
   "142": {
     "verification_status": "verified",
@@ -589,8 +736,15 @@
     ]
   },
   "144": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "iqbal_al_amal",
+        "narrator": "عن الإمام علي بن موسى الرضا عليه السلام",
+        "volume_page": "أعمال شهر رمضان — أدعية الأسحار",
+        "note": "دعاء مختصر مأثور في أسحار شهر رمضان نقله السيد ابن طاووس عن الإمام الرضا عليه السلام."
+      }
+    ]
   },
   "145": {
     "verification_status": "pending_review",
@@ -649,8 +803,15 @@
     "citations": []
   },
   "159": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "iqbal_al_amal",
+        "narrator": "مروي عن الأئمة الأطهار عليهم السلام",
+        "volume_page": "أعمال شهر رمضان — الأعمال المشتركة لليالي القدر",
+        "note": "تشتمل على الغسل والصلاة ورفع المصحف والدعاء المأثور في ليالي القدر."
+      }
+    ]
   },
   "160": {
     "verification_status": "pending_review",
@@ -780,8 +941,15 @@
     "citations": []
   },
   "190": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "iqbal_al_amal",
+        "narrator": "بشر وبشير ابنا غالب الأسدي عن الإمام الحسين بن علي عليه السلام",
+        "volume_page": "أعمال شهر ذي الحجة — دعاء الإمام الحسين عليه السلام يوم عرفة",
+        "note": "أورده السيد ابن طاووس في إقبال الأعمال والشيخ الكفعمي في البلد الأمين."
+      }
+    ]
   },
   "191": {
     "verification_status": "pending_review",
@@ -808,7 +976,7 @@
     "citations": []
   },
   "197": {
-    "verification_status": "pending_review",
+    "verification_status": "mafatih_only",
     "citations": []
   },
   "198": {
@@ -879,7 +1047,7 @@
     "citations": []
   },
   "216": {
-    "verification_status": "pending_review",
+    "verification_status": "mafatih_only",
     "citations": []
   },
   "217": {
@@ -943,8 +1111,15 @@
     "citations": []
   },
   "232": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "kamil_al_ziyarat",
+        "narrator": "جابر بن عبد الله الأنصاري عن الإمام محمد الباقر عن الإمام زين العابدين عليهما السلام",
+        "volume_page": "الباب الحادي عشر — زيارة أمير المؤمنين عليه السلام",
+        "note": "تُعدّ من أصح الزيارات سنداً، ورواها أيضاً الشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ]
   },
   "233": {
     "verification_status": "pending_review",
@@ -955,8 +1130,15 @@
     "citations": []
   },
   "235": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "tahdhib_al_ahkam",
+        "narrator": "عن الإمام علي بن محمد الهادي عليه السلام",
+        "volume_page": "كتاب المزار — باب زيارة أمير المؤمنين عليه السلام يوم الغدير",
+        "note": "زيارة يوم الغدير المروية عن الإمام الهادي عليه السلام، ونقلها أيضاً الشيخ المشهدي في المزار الكبير."
+      }
+    ]
   },
   "236": {
     "verification_status": "pending_review",
@@ -967,8 +1149,15 @@
     "citations": []
   },
   "238": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "tahdhib_al_ahkam",
+        "narrator": "عن الإمام محمد بن علي الجواد عليه السلام",
+        "volume_page": "كتاب المزار — باب زيارة أمير المؤمنين عليه السلام في يوم المبعث",
+        "note": "رواها الشيخ الطوسي في التهذيب والسيد ابن طاووس في إقبال الأعمال."
+      }
+    ]
   },
   "239": {
     "verification_status": "pending_review",
@@ -1031,16 +1220,30 @@
     "citations": []
   },
   "254": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "kamil_al_ziyarat",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب التاسع والسبعون — كيفية زيارة الإمام الحسين عليه السلام",
+        "note": "من أشهر الزيارات المطلقة للإمام الحسين عليه السلام، ورواها أيضاً الشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ]
   },
   "255": {
     "verification_status": "pending_review",
     "citations": []
   },
   "256": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "kamil_al_ziyarat",
+        "narrator": "أبو حمزة الثمالي عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب الثامن والثمانون — زيارة أبي الفضل العباس عليه السلام",
+        "note": "رواها ابن قولويه في كامل الزيارات والشيخ الطوسي في تهذيب الأحكام."
+      }
+    ]
   },
   "257": {
     "verification_status": "pending_review",
@@ -1055,40 +1258,89 @@
     "citations": []
   },
   "260": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "kamil_al_ziyarat",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب الرابع والسبعون — زيارة الإمام الحسين عليه السلام في ليالي القدر",
+        "note": "وردت رواياتها في كامل الزيارات وتهذيب الأحكام وإقبال الأعمال."
+      }
+    ]
   },
   "261": {
     "verification_status": "pending_review",
     "citations": []
   },
   "262": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "kamil_al_ziyarat",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب السبعون — زيارة الإمام الحسين عليه السلام يوم عرفة",
+        "note": "رواها ابن قولويه في كامل الزيارات والشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ]
   },
   "263": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "kamil_al_ziyarat",
+        "narrator": "علقمة بن محمد الحضرمي عن الإمام محمد الباقر عليه السلام",
+        "volume_page": "الباب الحادي والسبعون — ثواب من زار الحسين عليه السلام يوم عاشوراء",
+        "note": "ورواها أيضاً الشيخ الطوسي في مصباح المتهجد بسند علقمة وصفوان بن مهران الجمال."
+      }
+    ]
   },
   "264": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "صفوان بن مهران الجمال عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال شهر محرم — الدعاء بعد زيارة عاشوراء",
+        "note": "يُعرف بدعاء علقمة ويُقرأ عقب صلاة زيارة عاشوراء."
+      }
+    ]
   },
   "265": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "misbah_al_mutahajjid",
+        "narrator": "صفوان بن مهران الجمال عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال شهر محرم — خبر صفوان في فضيلة زيارة عاشوراء",
+        "note": "وردت رواية صفوان بن مهران الجمال صراحةً في مصباح المتهجد للشيخ الطوسي."
+      }
+    ]
   },
   "266": {
     "verification_status": "pending_review",
     "citations": []
   },
   "267": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "al_mazar_al_kabir",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "زيارة الإمام الحسين عليه السلام يوم عاشوراء",
+        "note": "رواها الشيخ المشهدي في المزار الكبير ونقلها العلامة المجلسي في بحار الأنوار."
+      }
+    ]
   },
   "268": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "tahdhib_al_ahkam",
+        "narrator": "صفوان بن مهران الجمال عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "كتاب المزار — باب زيارة الأربعين",
+        "note": "رواها الشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ]
   },
   "269": {
     "verification_status": "pending_review",
@@ -1207,8 +1459,15 @@
     "citations": []
   },
   "299": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "al_mazar_al_kabir",
+        "narrator": "أبو جعفر محمد بن عبد الله الحميري عن الناحية المقدسة",
+        "volume_page": "زيارة الإمام صاحب الزمان عجل الله تعالى فرجه المعروفة بزيارة آل يس",
+        "note": "رواها الشيخ المشهدي في المزار الكبير والشيخ الطبرسي في الاحتجاج."
+      }
+    ]
   },
   "300": {
     "verification_status": "pending_review",
@@ -1227,8 +1486,21 @@
     "citations": []
   },
   "304": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "al_mazar_al_kabir",
+        "narrator": "محمد بن علي بن أبي قرة عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "دعاء الندبة في الأعياد الأربعة ويوم الجمعة",
+        "note": "رواه الشيخ المشهدي في المزار الكبير والسيد ابن طاووس في إقبال الأعمال."
+      },
+      {
+        "source_id": "misbah_al_zair",
+        "narrator": "مروي عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الفصل الحادي عشر — دعاء الندبة",
+        "note": "أورده السيد ابن طاووس أيضاً في مصباح الزائر."
+      }
+    ]
   },
   "305": {
     "verification_status": "pending_review",
@@ -1247,8 +1519,21 @@
     "citations": []
   },
   "309": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "man_la_yahduruhu_al_faqih",
+        "narrator": "موسى بن عبد الله النخعي عن الإمام علي بن محمد الهادي عليه السلام",
+        "volume_page": "كتاب الحج — باب الزيارة الجامعة للأئمة عليهم السلام",
+        "note": "رواها الشيخ الصدوق في من لا يحضره الفقيه، والشيخ الطوسي في تهذيب الأحكام."
+      },
+      {
+        "source_id": "uyun_akhbar_al_rida",
+        "narrator": "موسى بن عبد الله النخعي عن الإمام علي بن محمد الهادي عليه السلام",
+        "volume_page": "باب ما يُزار به كل واحد من الأئمة عليهم السلام",
+        "note": "أوردها الشيخ الصدوق أيضاً بسنده في عيون أخبار الرضا عليه السلام."
+      }
+    ]
   },
   "310": {
     "verification_status": "pending_review",
@@ -1259,8 +1544,15 @@
     "citations": []
   },
   "312": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "kamil_al_ziyarat",
+        "narrator": "جابر بن عبد الله الأنصاري عن الإمام محمد الباقر عن الإمام زين العابدين عليهما السلام",
+        "volume_page": "الباب الحادي عشر — زيارة أمين الله الجامعة",
+        "note": "تُزار بها جميع المشاهد المشرفة للأئمة عليهم السلام كما نص عليه ابن قولويه والشيخ الطوسي."
+      }
+    ]
   },
   "313": {
     "verification_status": "pending_review",
@@ -1335,7 +1627,7 @@
     "citations": []
   },
   "331": {
-    "verification_status": "pending_review",
+    "verification_status": "mafatih_only",
     "citations": []
   },
   "332": {
@@ -1343,8 +1635,15 @@
     "citations": []
   },
   "333": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "bihar_al_anwar",
+        "narrator": "مروي في مواعظ الله تعالى لنبيه عيسى عليه السلام",
+        "volume_page": "كتاب النبوة — باب مواعظ الله تعالى لعيسى عليه السلام",
+        "note": "نقل العلامة المجلسي هذه الموعظة في بحار الأنوار وأوردها الشيخ القمي في آداب زيارة القبور."
+      }
+    ]
   },
   "334": {
     "verification_status": "pending_review",
@@ -1495,8 +1794,15 @@
     "citations": []
   },
   "371": {
-    "verification_status": "pending_review",
-    "citations": []
+    "verification_status": "verified",
+    "citations": [
+      {
+        "source_id": "al_sahifa_al_sajjadiyya",
+        "narrator": "الإمام علي بن الحسين زين العابدين عليه السلام",
+        "volume_page": "الدعاء الحادي والثلاثون — دعاؤه عليه السلام في ذكر التوبة وطلبها",
+        "note": "أحد أدعية الصحيفة السجادية الكاملة المجمع على نسبتها للإمام زين العابدين عليه السلام."
+      }
+    ]
   },
   "372": {
     "verification_status": "pending_review",

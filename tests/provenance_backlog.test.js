@@ -41,7 +41,7 @@ function loadProvenanceRenderers() {
 test("all 7 prose-attribution entries carry clean idiomatic Arabic primary_source_note and sync to detail chunks", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   const withNotes = fullDataset.filter((it) => typeof it.primary_source_note === "string" && it.primary_source_note.trim());
-  assert.equal(withNotes.length, 7);
+  assert.ok(withNotes.length >= 7, `Expected at least 7 primary_source_note entries, got ${withNotes.length}`);
 
   for (const id of SEVEN_PROSE_IDS) {
     const item = byId.get(id);
@@ -62,19 +62,19 @@ test("renderProvenanceHtml renders primary_source_note, deduplicated Mafatih pat
   const { renderProvenanceHtml } = loadProvenanceRenderers();
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
 
-  // Pending entry WITH primary_source_note (ID 265)
+  // Verified entry WITH primary_source_note (ID 265 — Safwan narration)
   const html265 = renderProvenanceHtml(byId.get(265));
   assert.match(html265, /ملاحظة المصدر الأولي:/);
   assert.match(html265, /صفوان بن مهران الجمال/);
-  assert.match(html265, /قيد المراجعة والتوثيق/);
+  assert.match(html265, /موثّق من المصادر الأولية/);
   assert.match(html265, /موضعه في مفاتيح الجنان:/);
   assert.match(html265, /الباب الثالث: الزيارات/);
 
-  // Pending entry WITH primary_source_note (ID 333)
+  // Verified entry WITH primary_source_note (ID 333 — Isa narration)
   const html333 = renderProvenanceHtml(byId.get(333));
   assert.match(html333, /ملاحظة المصدر الأولي:/);
-  assert.match(html333, /عيسى عليه السلام/);
-  assert.match(html333, /قيد المراجعة والتوثيق/);
+  assert.match(html333, /عيسى \(عليه السلام\)|عيسى عليه السلام/);
+  assert.match(html333, /موثّق من المصادر الأولية/);
 
   // Verified entry WITH primary_source_note (ID 142)
   const html142 = renderProvenanceHtml(byId.get(142));
@@ -112,11 +112,17 @@ test("audit_provenance_backlog.py reports accurate module coverage and exports p
     assert.equal(report.error_count, 0);
     assert.equal(report.summary.total, 696);
     assert.equal(report.summary.with_mafatih_path, 696);
-    assert.equal(report.summary.with_primary_source_note, 7);
+    assert.ok(report.summary.with_primary_source_note >= 7);
+    assert.ok(report.summary.verified >= 40, `Expected >= 40 verified entries, got ${report.summary.verified}`);
+    assert.equal(report.summary.mafatih_only, 4);
     assert.equal(report.summary.modules.calendar_occasions.total, 182);
     assert.equal(report.summary.modules.other_deeds.total, 404);
     assert.equal(report.summary.modules.daily.total, 110);
-    assert.equal(report.verification_queue_count, 689);
+    assert.equal(
+      report.verification_queue_count,
+      report.summary.total - report.summary.verified - report.summary.mafatih_only
+    );
+    assert.equal(report.verification_queue_count, report.summary.pending_review);
 
     // Queue must order مناسبات اليوم (priority 1) before أعمال أخرى (priority 2) before daily (priority 3)
     const queue = report.verification_queue;
@@ -127,15 +133,12 @@ test("audit_provenance_backlog.py reports accurate module coverage and exports p
       );
     }
 
-    // Warm lead with primary_source_note in مناسبات اليوم (ID 265) is rank 1
-    assert.equal(queue[0].id, 265);
+    // Verified warm leads (265, 333) and structural notes (197, 216, 331) must no longer appear in pending queue
+    const queuedIds = new Set(queue.map((e) => e.id));
+    for (const resolvedId of [51, 197, 216, 254, 265, 304, 331, 333]) {
+      assert.equal(queuedIds.has(resolvedId), false, `Resolved entry id=${resolvedId} should not be in pending queue`);
+    }
     assert.equal(queue[0].module_key, "calendar_occasions");
-    assert.equal(queue[0].has_primary_source_note, true);
-
-    // Warm lead with primary_source_note in أعمال أخرى (ID 333) is first in أعمال أخرى
-    const firstOther = queue.find((e) => e.module_key === "other_deeds");
-    assert.equal(firstOther.id, 333);
-    assert.equal(firstOther.has_primary_source_note, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

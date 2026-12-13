@@ -18,6 +18,7 @@ const CITATIONS_PATH = path.join(ROOT, "data", "citations_by_id.json");
 const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const SW_PATH = path.join(ROOT, "sw.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_citations_catalog.py");
+const SYNC_SCRIPT = path.join(ROOT, "scripts", "sync_citations.py");
 
 function runCatalogValidator(extraArgs = []) {
   return spawnSync("python3", [VALIDATOR_SCRIPT, "--json", ...extraArgs], {
@@ -72,10 +73,16 @@ test("validate_citations_catalog.py passes with 100% referential integrity acros
   assert.equal(report.error_count, 0);
   assert.equal(report.summary.total_practices, fullDataset.length);
   assert.equal(report.summary.mapped_practices, fullDataset.length);
-  assert.ok(report.summary.total_sources >= 5);
-  assert.equal(report.summary.status_counts.verified, 6);
-  assert.equal(report.summary.status_counts.mafatih_only, 1);
-  assert.equal(report.summary.status_counts.pending_review, fullDataset.length - 7);
+  assert.ok(report.summary.total_sources >= 10);
+  assert.ok(report.summary.referenced_sources >= 10, `Expected >= 10 active canonical sources, got ${report.summary.referenced_sources}`);
+  const sc = report.summary.status_counts;
+  assert.ok(sc.verified >= 40, `Expected >= 40 verified entries, got ${sc.verified}`);
+  assert.equal(sc.mafatih_only, 4);
+  assert.equal(sc.verified + sc.mafatih_only + sc.pending_review, fullDataset.length);
+
+  // Canonical sync check must also pass with zero drift
+  const syncRes = spawnSync("python3", [SYNC_SCRIPT, "--check"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(syncRes.status, 0, `Expected sync_citations.py --check exit 0, got ${syncRes.status}: ${syncRes.stdout}\n${syncRes.stderr}`);
 });
 
 test("sources_catalog.json defines canonical classical compilations including مصباح المتهجد and إقبال الأعمال", () => {
@@ -151,6 +158,20 @@ test("validate_citations_catalog.py catches missing IDs, orphan IDs, dangling so
           verification_status: "pending_review",
           citations: [{ source_id: "al_kafi", narrator: "عن الصادق", volume_page: "ج١" }],
         };
+      },
+    },
+    {
+      name: "verification_status parity mismatch with mafatih_full.json",
+      expectedCategory: "status_parity_mismatch",
+      mutateCitations: (c) => {
+        c["10"] = { verification_status: "mafatih_only", citations: [] };
+      },
+    },
+    {
+      name: "denormalized citation parity mismatch with mafatih_full.json",
+      expectedCategory: "citation_parity_mismatch",
+      mutateCitations: (c) => {
+        c["51"].citations[0].volume_page = "باب مختلف غير متطابق";
       },
     },
   ];

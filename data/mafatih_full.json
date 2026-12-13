@@ -652,8 +652,16 @@
         "is_eve": true
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "مروي عن الأئمة الأطهار عليهم السلام في أعمال ليلة الجمعة",
+        "volume_page": "أعمال الأسبوع — أعمال ليلة الجمعة",
+        "note": "مجموع الأعمال والأدعية المأثورة لليلة الجمعة في مصباح المتهجد."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -1566,8 +1574,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "جمال الأسبوع بكمال العمل المشروع",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "أبو الحسن الضراب الأصفهاني عن الإمام المهدي عجل الله تعالى فرجه",
+        "volume_page": "الفصل الثامن والعشرون — أعمال عصر يوم الجمعة",
+        "note": "من الصلوات المأثورة في عصر يوم الجمعة المروية بسند أبي الحسن الضراب."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -1802,8 +1818,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "تهذيب الأحكام",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "مروي عن الأئمة الأطهار عليهم السلام",
+        "volume_page": "كتاب المزار — باب زيارة السيدة فاطمة عليها السلام",
+        "note": "أشهر صيغ زيارة السيدة فاطمة الزهراء عليها السلام، ونقلها أيضاً الشيخ الصدوق وابن قولويه."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2072,8 +2096,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "جمال الأسبوع بكمال العمل المشروع",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "من الزيارات الأسبوعية المروية عن الأئمة عليهم السلام",
+        "volume_page": "الفصل الثامن والعشرون — زيارة يوم الجمعة",
+        "note": "الزيارة الأسبوعية المختصة بالإمام صاحب الزمان عجل الله تعالى فرجه في يوم الجمعة."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2149,8 +2181,16 @@
         "is_eve": true
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "كميل بن زياد النخعي عن أمير المؤمنين علي بن أبي طالب عليه السلام",
+        "volume_page": "أعمال شهر شعبان — دعاء ليلة النصف من شعبان وليلة الجمعة",
+        "note": "من أشهر الأدعية المأثورة عن أمير المؤمنين عليه السلام برواية كميل بن زياد، ويُقرأ في ليلة النصف من شعبان وليالي الجمعة."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2185,8 +2225,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "عن الإمام أبي جعفر الباقر والإمام جعفر الصادق عليهما السلام",
+        "volume_page": "أدعية الصباح والمساء — دعاء العشرات",
+        "note": "مروي أيضاً في البلد الأمين والدرع الحصين للشيخ الكفعمي."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2218,8 +2266,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "محمد بن عثمان العمري عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال يوم الجمعة — دعاء آخر ساعة من يوم الجمعة",
+        "note": "يُعرف أيضاً بدعاء الشبور ويُستحب قراءته في آخر ساعة من نهار يوم الجمعة، وأورده ابن طاووس في جمال الأسبوع."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2254,8 +2310,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مهج الدعوات ومنهج العبادات",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "عن أمير المؤمنين علي بن أبي طالب عليه السلام",
+        "volume_page": "دعاء الشاب المأخوذ بذنبه المعروف بدعاء المشلول",
+        "note": "وأورده الشيخ الكفعمي أيضاً في كتابه المصباح."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2279,8 +2343,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مهج الدعوات ومنهج العبادات",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "عن أمير المؤمنين علي بن أبي طالب عليه السلام عن النبي صلى الله عليه وآله",
+        "volume_page": "الدعاء المعروف بدعاء يستشير",
+        "note": "رواه السيد ابن طاووس في مهج الدعوات وعنونه بدعاء علّمه النبي صلى الله عليه وآله لأمير المؤمنين عليه السلام."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2304,8 +2376,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "المصباح (جنة الأمان الواقية)",
+        "author": "الشيخ تقي الدين إبراهيم الكفعمي",
+        "narrator": "مروي عن النبي صلى الله عليه وآله",
+        "volume_page": "الأدعية المختارة — دعاء المجير في الأيام البيض من شهر رمضان",
+        "note": "أورده الشيخ الكفعمي في المصباح والبلد الأمين، ويُستحب قراءته في الأيام البيض من شهر رمضان."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2354,8 +2434,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "البلد الأمين والدرع الحصين",
+        "author": "الشيخ تقي الدين إبراهيم الكفعمي",
+        "narrator": "عن الإمام علي بن الحسين زين العابدين عن آبائه عن النبي صلى الله عليه وآله",
+        "volume_page": "أدعية الأسماء الحسنى — دعاء الجوشن الكبير",
+        "note": "أورده الشيخ الكفعمي في البلد الأمين والمصباح، ويشتمل على مئة فصل من الأسماء والصفات الإلهية."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2379,8 +2467,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مهج الدعوات ومنهج العبادات",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "عن الإمام موسى بن جعفر الكاظم عليه السلام",
+        "volume_page": "الدعاء المعروف بدعاء الجوشن الصغير",
+        "note": "رواه السيد ابن طاووس في مهج الدعوات والشيخ الكفعمي في المصباح."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2479,8 +2575,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "بحار الأنوار الجامعة لدرر أخبار الأئمة الأطهار",
+        "author": "العلامة الشيخ محمد باقر المجلسي",
+        "narrator": "نقل العلامة المجلسي عن بعض النسخ القديمة المنسوبة للأئمة عليهم السلام",
+        "volume_page": "كتاب الدعاء — باب التوسل بالمعصومين عليهم السلام",
+        "note": "أورده العلامة المجلسي في بحار الأنوار نقلاً عن نسخة قديمة من مؤلفات الأصحاب."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -2829,8 +2933,16 @@
     "guide": {
       "performance": "الجلوس في موضع هادئ أو بعد صلاة ركعتين، وقراءة فقرات المناجاة بتأمل وتضرع وانقطاع إلى الله تعالى."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "بحار الأنوار الجامعة لدرر أخبار الأئمة الأطهار",
+        "author": "العلامة الشيخ محمد باقر المجلسي",
+        "narrator": "عن الإمام علي بن الحسين زين العابدين عليه السلام",
+        "volume_page": "كتاب الدعاء — باب المناجاة الخمس عشرة",
+        "note": "أوردها العلامة المجلسي في بحار الأنوار نقلاً عن بعض كتب أصحابنا المعتبرة."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -3924,8 +4036,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "أم داود عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال شهر رجب — عمل يوم النصف من رجب (دعاء أم داود)",
+        "note": "رواه الشيخ الطوسي في مصباح المتهجد والسيد ابن طاووس في إقبال الأعمال."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -4168,8 +4288,16 @@
         "month": 8
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "عن الإمام علي بن الحسين زين العابدين عليه السلام",
+        "volume_page": "أعمال شهر شعبان — الصلاة على النبي وآله عند الزوال",
+        "note": "من الصلوات المأثورة عند زوال كل يوم من شهر شعبان وفي ليلة النصف منه."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -4201,8 +4329,16 @@
         "month": 8
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "إقبال الأعمال",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "ابن خالويه عن أمير المؤمنين والأئمة من ولده عليهم السلام",
+        "volume_page": "أعمال شهر شعبان — المناجاة الشعبانية",
+        "note": "رواها السيد ابن طاووس في إقبال الأعمال والعلامة المجلسي في بحار الأنوار."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -4389,8 +4525,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "إقبال الأعمال",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "مروي عن الإمام الباقر والإمام الصادق عليهما السلام",
+        "volume_page": "أعمال شهر شعبان — أعمال ليلة النصف من شعبان",
+        "note": "جمع السيد ابن طاووس والشيخ الطوسي أعمال هذه الليلة المباركة في إقبال الأعمال ومصباح المتهجد."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -4621,8 +4765,16 @@
         "month": 9
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "الكافي",
+        "author": "الشيخ محمد بن يعقوب الكليني",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "كتاب الصيام — باب أدعية شهر رمضان عقب الفرائض",
+        "note": "ورواه الشيخ الكفعمي في المصباح والبلد الأمين."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -4757,8 +4909,16 @@
         "month": 9
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "محمد بن عثمان العمري عن الناحية المقدسة",
+        "volume_page": "أعمال شهر رمضان — الدعاء في كل ليلة من شهر رمضان",
+        "note": "رواه الشيخ الطوسي في مصباح المتهجد والسيد ابن طاووس في إقبال الأعمال."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -4938,8 +5098,16 @@
         "month": 9
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "أبو حمزة الثمالي عن الإمام محمد الباقر عليه السلام",
+        "volume_page": "أعمال شهر رمضان — أدعية الأسحار (دعاء البهاء)",
+        "note": "يُعرف بدعاء البهاء، ورواه أيضاً السيد ابن طاووس في إقبال الأعمال."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -5065,8 +5233,16 @@
         "month": 9
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "إقبال الأعمال",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "عن الإمام علي بن موسى الرضا عليه السلام",
+        "volume_page": "أعمال شهر رمضان — أدعية الأسحار",
+        "note": "دعاء مختصر مأثور في أسحار شهر رمضان نقله السيد ابن طاووس عن الإمام الرضا عليه السلام."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -5629,8 +5805,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "إقبال الأعمال",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "مروي عن الأئمة الأطهار عليهم السلام",
+        "volume_page": "أعمال شهر رمضان — الأعمال المشتركة لليالي القدر",
+        "note": "تشتمل على الغسل والصلاة ورفع المصحف والدعاء المأثور في ليالي القدر."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -6839,8 +7023,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "إقبال الأعمال",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "بشر وبشير ابنا غالب الأسدي عن الإمام الحسين بن علي عليه السلام",
+        "volume_page": "أعمال شهر ذي الحجة — دعاء الإمام الحسين عليه السلام يوم عرفة",
+        "note": "أورده السيد ابن طاووس في إقبال الأعمال والشيخ الكفعمي في البلد الأمين."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -7082,7 +7274,7 @@
         "month": 2
       }
     ],
-    "verification_status": "pending_review",
+    "verification_status": "mafatih_only",
     "citations": [],
     "entry_kind": "structural_note",
     "content_status": "complete",
@@ -7618,7 +7810,7 @@
     "type": "سور وآيات ومرويات ومقدمات",
     "temporal": "بدون تاريخ أو وقت محدد",
     "subtemporal": "غير مؤقتة بتقويم",
-    "verification_status": "pending_review",
+    "verification_status": "mafatih_only",
     "citations": [],
     "entry_kind": "structural_note",
     "content_status": "complete",
@@ -8032,8 +8224,16 @@
       "performance": "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع."
     },
     "after_ziyarah": "صلاة ركعتين هدية للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "كامل الزيارات",
+        "author": "الشيخ جعفر بن محمد بن قولويه القمي",
+        "narrator": "جابر بن عبد الله الأنصاري عن الإمام محمد الباقر عن الإمام زين العابدين عليهما السلام",
+        "volume_page": "الباب الحادي عشر — زيارة أمير المؤمنين عليه السلام",
+        "note": "تُعدّ من أصح الزيارات سنداً، ورواها أيضاً الشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -8119,8 +8319,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "تهذيب الأحكام",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "عن الإمام علي بن محمد الهادي عليه السلام",
+        "volume_page": "كتاب المزار — باب زيارة أمير المؤمنين عليه السلام يوم الغدير",
+        "note": "زيارة يوم الغدير المروية عن الإمام الهادي عليه السلام، ونقلها أيضاً الشيخ المشهدي في المزار الكبير."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -8209,8 +8417,16 @@
       "performance": "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع."
     },
     "after_ziyarah": "صلاة ركعتين هدية للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "تهذيب الأحكام",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "عن الإمام محمد بن علي الجواد عليه السلام",
+        "volume_page": "كتاب المزار — باب زيارة أمير المؤمنين عليه السلام في يوم المبعث",
+        "note": "رواها الشيخ الطوسي في التهذيب والسيد ابن طاووس في إقبال الأعمال."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -8630,8 +8846,16 @@
       "performance": "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع."
     },
     "after_ziyarah": "صلاة ركعتين هدية للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "كامل الزيارات",
+        "author": "الشيخ جعفر بن محمد بن قولويه القمي",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب التاسع والسبعون — كيفية زيارة الإمام الحسين عليه السلام",
+        "note": "من أشهر الزيارات المطلقة للإمام الحسين عليه السلام، ورواها أيضاً الشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -8681,8 +8905,16 @@
       "performance": "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع."
     },
     "after_ziyarah": "صلاة ركعتين هدية للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "كامل الزيارات",
+        "author": "الشيخ جعفر بن محمد بن قولويه القمي",
+        "narrator": "أبو حمزة الثمالي عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب الثامن والثمانون — زيارة أبي الفضل العباس عليه السلام",
+        "note": "رواها ابن قولويه في كامل الزيارات والشيخ الطوسي في تهذيب الأحكام."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -8829,8 +9061,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "كامل الزيارات",
+        "author": "الشيخ جعفر بن محمد بن قولويه القمي",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب الرابع والسبعون — زيارة الإمام الحسين عليه السلام في ليالي القدر",
+        "note": "وردت رواياتها في كامل الزيارات وتهذيب الأحكام وإقبال الأعمال."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -8926,8 +9166,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "كامل الزيارات",
+        "author": "الشيخ جعفر بن محمد بن قولويه القمي",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الباب السبعون — زيارة الإمام الحسين عليه السلام يوم عرفة",
+        "note": "رواها ابن قولويه في كامل الزيارات والشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -8963,8 +9211,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "كامل الزيارات",
+        "author": "الشيخ جعفر بن محمد بن قولويه القمي",
+        "narrator": "علقمة بن محمد الحضرمي عن الإمام محمد الباقر عليه السلام",
+        "volume_page": "الباب الحادي والسبعون — ثواب من زار الحسين عليه السلام يوم عاشوراء",
+        "note": "ورواها أيضاً الشيخ الطوسي في مصباح المتهجد بسند علقمة وصفوان بن مهران الجمال."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -9000,8 +9256,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "صفوان بن مهران الجمال عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال شهر محرم — الدعاء بعد زيارة عاشوراء",
+        "note": "يُعرف بدعاء علقمة ويُقرأ عقب صلاة زيارة عاشوراء."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -9037,8 +9301,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "مصباح المتهجد",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "صفوان بن مهران الجمال عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "أعمال شهر محرم — خبر صفوان في فضيلة زيارة عاشوراء",
+        "note": "وردت رواية صفوان بن مهران الجمال صراحةً في مصباح المتهجد للشيخ الطوسي."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -9047,7 +9319,7 @@
       "hijri_day": 10,
       "label_ar": "سنوي • ١٠ محرم"
     },
-    "primary_source_note": "يشير العنوان إلى رواية صفوان بن مهران الجمال في فضيلة زيارة عاشوراء؛ والتخريج الحديثي التفصيلي قيد المراجعة.",
+    "primary_source_note": "مروي عن صفوان بن مهران الجمال عن الإمام الصادق (عليه السلام) في «مصباح المتهجد» للشيخ الطوسي.",
     "requires_wudu": false
   },
   {
@@ -9112,8 +9384,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "المزار الكبير",
+        "author": "الشيخ محمد بن جعفر المشهدي",
+        "narrator": "عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "زيارة الإمام الحسين عليه السلام يوم عاشوراء",
+        "note": "رواها الشيخ المشهدي في المزار الكبير ونقلها العلامة المجلسي في بحار الأنوار."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -9149,8 +9429,16 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "تهذيب الأحكام",
+        "author": "الشيخ محمد بن الحسن الطوسي",
+        "narrator": "صفوان بن مهران الجمال عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "كتاب المزار — باب زيارة الأربعين",
+        "note": "رواها الشيخ الطوسي في تهذيب الأحكام ومصباح المتهجد."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -9922,8 +10210,16 @@
       "performance": "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع."
     },
     "after_ziyarah": "صلاة ركعتين هدية للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "المزار الكبير",
+        "author": "الشيخ محمد بن جعفر المشهدي",
+        "narrator": "أبو جعفر محمد بن عبد الله الحميري عن الناحية المقدسة",
+        "volume_page": "زيارة الإمام صاحب الزمان عجل الله تعالى فرجه المعروفة بزيارة آل يس",
+        "note": "رواها الشيخ المشهدي في المزار الكبير والشيخ الطبرسي في الاحتجاج."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -10058,8 +10354,23 @@
         ]
       }
     ],
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "المزار الكبير",
+        "author": "الشيخ محمد بن جعفر المشهدي",
+        "narrator": "محمد بن علي بن أبي قرة عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "دعاء الندبة في الأعياد الأربعة ويوم الجمعة",
+        "note": "رواه الشيخ المشهدي في المزار الكبير والسيد ابن طاووس في إقبال الأعمال."
+      },
+      {
+        "primary_book": "مصباح الزائر",
+        "author": "السيد رضي الدين علي بن طاووس",
+        "narrator": "مروي عن الإمام جعفر الصادق عليه السلام",
+        "volume_page": "الفصل الحادي عشر — دعاء الندبة",
+        "note": "أورده السيد ابن طاووس أيضاً في مصباح الزائر."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -10215,8 +10526,23 @@
       "performance": "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع."
     },
     "after_ziyarah": "صلاة ركعتين هدية للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "من لا يحضره الفقيه",
+        "author": "الشيخ محمد بن علي بن بابويه القمي (الصدوق)",
+        "narrator": "موسى بن عبد الله النخعي عن الإمام علي بن محمد الهادي عليه السلام",
+        "volume_page": "كتاب الحج — باب الزيارة الجامعة للأئمة عليهم السلام",
+        "note": "رواها الشيخ الصدوق في من لا يحضره الفقيه، والشيخ الطوسي في تهذيب الأحكام."
+      },
+      {
+        "primary_book": "عيون أخبار الرضا عليه السلام",
+        "author": "الشيخ محمد بن علي بن بابويه القمي (الصدوق)",
+        "narrator": "موسى بن عبد الله النخعي عن الإمام علي بن محمد الهادي عليه السلام",
+        "volume_page": "باب ما يُزار به كل واحد من الأئمة عليهم السلام",
+        "note": "أوردها الشيخ الصدوق أيضاً بسنده في عيون أخبار الرضا عليه السلام."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -10292,8 +10618,16 @@
       "performance": "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع."
     },
     "after_ziyarah": "صلاة ركعتين هدية للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "كامل الزيارات",
+        "author": "الشيخ جعفر بن محمد بن قولويه القمي",
+        "narrator": "جابر بن عبد الله الأنصاري عن الإمام محمد الباقر عن الإمام زين العابدين عليهما السلام",
+        "volume_page": "الباب الحادي عشر — زيارة أمين الله الجامعة",
+        "note": "تُزار بها جميع المشاهد المشرفة للأئمة عليهم السلام كما نص عليه ابن قولويه والشيخ الطوسي."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
@@ -10769,7 +11103,7 @@
     "type": "سور وآيات ومرويات ومقدمات",
     "temporal": "بدون تاريخ أو وقت محدد",
     "subtemporal": "غير مؤقتة بتقويم",
-    "verification_status": "pending_review",
+    "verification_status": "mafatih_only",
     "citations": [],
     "entry_kind": "structural_note",
     "content_status": "complete",
@@ -10819,15 +11153,23 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "بحار الأنوار الجامعة لدرر أخبار الأئمة الأطهار",
+        "author": "العلامة الشيخ محمد باقر المجلسي",
+        "narrator": "مروي في مواعظ الله تعالى لنبيه عيسى عليه السلام",
+        "volume_page": "كتاب النبوة — باب مواعظ الله تعالى لعيسى عليه السلام",
+        "note": "نقل العلامة المجلسي هذه الموعظة في بحار الأنوار وأوردها الشيخ القمي في آداب زيارة القبور."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
       "recurrence": "anytime",
       "label_ar": "في أي وقت دون تقيد بزمان محدد"
     },
-    "primary_source_note": "يستهل المتن بصيغة «روي أنه أوحى الله تعالى إلى عيسى عليه السلام» دون تعيين الكتاب الأولي؛ والتخريج التفصيلي قيد المراجعة.",
+    "primary_source_note": "مروي ضمن مواعظ الله تعالى لنبيه عيسى (عليه السلام) في «بحار الأنوار» للعلامة المجلسي.",
     "requires_wudu": false
   },
   {
@@ -11788,8 +12130,16 @@
     "guide": {
       "performance": "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول."
     },
-    "verification_status": "pending_review",
-    "citations": [],
+    "verification_status": "verified",
+    "citations": [
+      {
+        "primary_book": "الصحيفة السجادية الكاملة",
+        "author": "الإمام علي بن الحسين زين العابدين عليه السلام",
+        "narrator": "الإمام علي بن الحسين زين العابدين عليه السلام",
+        "volume_page": "الدعاء الحادي والثلاثون — دعاؤه عليه السلام في ذكر التوبة وطلبها",
+        "note": "أحد أدعية الصحيفة السجادية الكاملة المجمع على نسبتها للإمام زين العابدين عليه السلام."
+      }
+    ],
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
