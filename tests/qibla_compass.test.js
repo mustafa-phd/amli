@@ -169,7 +169,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   let aborted = 0;
   let compassStopped = 0;
   let nominatimCancelled = 0;
-  const itemActionsCalls = [];
+  const dlgItemActions = { hidden: false };
+  const dlgTabs = { hidden: false };
   const modalRootClasses = new Set(["is-reader-sheet", "other-class"]);
 
   const runSandbox = (overrides = {}) => {
@@ -187,10 +188,9 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
       cancelPendingNominatimSearch() {
         nominatimCancelled += 1;
       },
-      setModalItemActionsVisible(visible) {
-        itemActionsCalls.push(visible);
-      },
       $(selector) {
+        if (selector === "#dlgItemActions") return dlgItemActions;
+        if (selector === "#dlgTabs") return dlgTabs;
         if (selector === "#modalRoot") {
           return {
             classList: {
@@ -220,7 +220,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   aborted = 0;
   compassStopped = 0;
   nominatimCancelled = 0;
-  itemActionsCalls.length = 0;
+  dlgItemActions.hidden = false;
+  dlgTabs.hidden = false;
 
   const ctx = runSandbox();
   ctx.__api.setAbortController({ abort() { aborted += 1; } });
@@ -236,7 +237,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   assert.equal(ctx.__api.getToken(), 1);
   assert.equal(compassStopped, 1);
   assert.equal(nominatimCancelled, 1);
-  assert.deepEqual(itemActionsCalls, [false]);
+  assert.equal(dlgItemActions.hidden, true);
+  assert.equal(dlgTabs.hidden, true);
   assert.equal(modalRootClasses.has("is-reader-sheet"), false);
   assert.equal(modalRootClasses.has("other-class"), true);
 
@@ -252,7 +254,6 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   // Isolated harness safety when optional helpers and #modalRoot are absent
   const minimalCtx = runSandbox({
     cancelPendingNominatimSearch: undefined,
-    setModalItemActionsVisible: undefined,
     $: () => null,
   });
   minimalCtx.__api.resetSharedModalState("hijriDialogOpen");

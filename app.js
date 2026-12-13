@@ -9081,7 +9081,11 @@ function resetSharedModalState(activeDialogFlag = null) {
   state.calcDialogOpen = activeDialogFlag === "calcDialogOpen";
   state.qiblaDialogOpen = activeDialogFlag === "qiblaDialogOpen";
   state.hijriDialogOpen = activeDialogFlag === "hijriDialogOpen";
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  /* @deprecated Legacy modal reader elements — remove in Phase 2 once legacy modal tests migrate to #readerView */
+  const dlgItemActions = $("#dlgItemActions");
+  if (dlgItemActions) dlgItemActions.hidden = true;
+  const dlgTabs = $("#dlgTabs");
+  if (dlgTabs) dlgTabs.hidden = true;
   const modalRoot = $("#modalRoot");
   if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
 }
@@ -9595,18 +9599,15 @@ function bindOptionalWuduHandlers(container = $("#dlgBody")) {
   });
 }
 
-function getLineHeightLabel(lh) {
-  const n = Number(lh);
-  if (!Number.isFinite(n)) return "عادي";
-  if (n <= 1.9) return "مضغوط";
-  if (n >= 2.4) return "مريح";
-  return "عادي";
-}
-
+/*
+ * @deprecated Legacy #modalRoot item reader shim (Phase 1 isolation).
+ * Kept temporarily because legacy modal test suites still invoke
+ * renderModalReadingToolbarHtml, switchModalTab, and renderItemModalContent.
+ * Remove this block in the Phase 2 legacy test migration to #readerView.
+ */
 function renderModalReadingToolbarHtml() {
   const fontSize = (typeof state !== "undefined" && typeof state.readerFontSize === "number") ? state.readerFontSize : 17;
   const lineHeight = (typeof state !== "undefined" && typeof state.readerLineHeight === "number") ? state.readerLineHeight : 2.15;
-  const lhLabel = getLineHeightLabel(lineHeight);
   return `
     <div class="dlg-reading-toolbar" id="dlgReadingToolbar" role="toolbar" aria-label="أدوات القراءة">
       <div class="dlg-rt-group">
@@ -9617,7 +9618,7 @@ function renderModalReadingToolbarHtml() {
       <div class="dlg-rt-group">
         <button type="button" class="dlg-rt-btn sl" id="dlgToolbarLineHeight" aria-label="تبديل تباعد الأسطر" title="تباعد الأسطر">
           ${ic("text_fields", "s16")}
-          <span id="dlgToolbarLineHeightLabel">${lhLabel}</span>
+          <span id="dlgToolbarLineHeightLabel">${String(lineHeight)}</span>
         </button>
         <button type="button" class="dlg-rt-btn sl" id="dlgToolbarCopy" aria-label="نسخ النص" title="نسخ النص">
           ${ic("content_copy", "s16")}
@@ -9626,23 +9627,6 @@ function renderModalReadingToolbarHtml() {
       </div>
     </div>
   `;
-}
-
-function bindModalReadingToolbarHandlers(container = $("#dlgBody")) {
-  if (!container || typeof container.querySelector !== "function") return;
-  const decBtn = container.querySelector("#dlgToolbarFontDec");
-  const incBtn = container.querySelector("#dlgToolbarFontInc");
-  const lhBtn = container.querySelector("#dlgToolbarLineHeight");
-  const copyBtn = container.querySelector("#dlgToolbarCopy");
-  if (decBtn) decBtn.onclick = () => { if (typeof stepReaderFontSize === "function") stepReaderFontSize(-READER_FONT_STEP); };
-  if (incBtn) incBtn.onclick = () => { if (typeof stepReaderFontSize === "function") stepReaderFontSize(READER_FONT_STEP); };
-  if (lhBtn) lhBtn.onclick = () => { if (typeof cycleReaderLineHeight === "function") cycleReaderLineHeight(); };
-  if (copyBtn) copyBtn.onclick = () => { if (typeof copyActiveArabicText === "function") copyActiveArabicText(); };
-}
-
-function setModalTabsVisible(visible) {
-  const tabs = $("#dlgTabs");
-  if (tabs) tabs.hidden = !visible;
 }
 
 function switchModalTab(tabKey, { focusTab = false } = {}) {
@@ -9685,10 +9669,42 @@ function renderItemModalContent(it, detail, dateKey) {
     : "";
 
   const qiblaBtnHtml = typeof renderQiblaLaunchButtonHtml === "function" ? renderQiblaLaunchButtonHtml() : "";
+  const dlgTabs = $("#dlgTabs");
+  const syncLegacyModalControls = () => {
+    const dlgItemActions = $("#dlgItemActions");
+    if (dlgItemActions) dlgItemActions.hidden = false;
+    const hasArabic = Boolean(arabicText);
+    const decBtn = $("#dlgFontDecBtn");
+    const incBtn = $("#dlgFontIncBtn");
+    const copyBtn = $("#dlgCopyBtn");
+    if (decBtn) decBtn.hidden = !hasArabic;
+    if (incBtn) incBtn.hidden = !hasArabic;
+    if (copyBtn) copyBtn.hidden = !hasArabic;
+    if (typeof applyReaderFontSize === "function" && typeof READER_FONT_DEFAULT !== "undefined") {
+      applyReaderFontSize(state.readerFontSize || READER_FONT_DEFAULT, false);
+    }
+    const dlgBody = $("#dlgBody");
+    if (dlgBody && typeof dlgBody.querySelector === "function") {
+      const tbDec = dlgBody.querySelector("#dlgToolbarFontDec");
+      const tbInc = dlgBody.querySelector("#dlgToolbarFontInc");
+      const tbLh = dlgBody.querySelector("#dlgToolbarLineHeight");
+      const tbCopy = dlgBody.querySelector("#dlgToolbarCopy");
+      if (tbDec) tbDec.onclick = () => { if (typeof stepReaderFontSize === "function") stepReaderFontSize(-READER_FONT_STEP); };
+      if (tbInc) tbInc.onclick = () => { if (typeof stepReaderFontSize === "function") stepReaderFontSize(READER_FONT_STEP); };
+      if (tbLh) tbLh.onclick = () => {
+        if (typeof applyReaderLineHeight === "function" && typeof normalizeReaderLineHeight === "function" && Array.isArray(READER_LINE_HEIGHTS)) {
+          const cur = normalizeReaderLineHeight(state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT);
+          const idx = READER_LINE_HEIGHTS.findIndex(v => Math.abs(v - cur) < 0.01);
+          applyReaderLineHeight(READER_LINE_HEIGHTS[(idx + 1) % READER_LINE_HEIGHTS.length], true);
+        }
+      };
+      if (tbCopy) tbCopy.onclick = () => { if (typeof copyActiveArabicText === "function") copyActiveArabicText(); };
+    }
+  };
 
   if (isStructuralNote(merged)) {
     state.activeModal = { dateKey, itemId, title: it.title, item: merged, totalSteps: 0 };
-    setModalTabsVisible(false);
+    if (dlgTabs) dlgTabs.hidden = true;
     $("#dlgBody").innerHTML = `
       ${arabicText ? renderModalReadingToolbarHtml() : ""}
       <p class="dlg-desc">${desc}</p>
@@ -9698,8 +9714,7 @@ function renderItemModalContent(it, detail, dateKey) {
       ${timingHtml}
       ${renderProvenanceHtml(merged)}
     `;
-    bindModalReadingToolbarHandlers();
-    if (typeof syncModalReaderActions === "function") syncModalReaderActions(merged);
+    syncLegacyModalControls();
     if (typeof bindModalQiblaLauncher === "function") bindModalQiblaLauncher();
     return;
   }
@@ -9712,7 +9727,7 @@ function renderItemModalContent(it, detail, dateKey) {
   const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("dlgOptWuduPanel");
 
   if (arabicText) {
-    setModalTabsVisible(true);
+    if (dlgTabs) dlgTabs.hidden = false;
     $("#dlgBody").innerHTML = `
       <div class="dlg-tabpanel" id="dlgPanelText" role="tabpanel" aria-labelledby="dlgTabText">
         ${renderModalReadingToolbarHtml()}
@@ -9732,7 +9747,7 @@ function renderItemModalContent(it, detail, dateKey) {
     `;
     switchModalTab("text", { focusTab: false });
   } else {
-    setModalTabsVisible(false);
+    if (dlgTabs) dlgTabs.hidden = true;
     const pendingNotice = `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`;
     $("#dlgBody").innerHTML = `
       <p class="dlg-desc">${desc}</p>
@@ -9747,9 +9762,8 @@ function renderItemModalContent(it, detail, dateKey) {
     `;
   }
 
-  bindModalReadingToolbarHandlers();
+  syncLegacyModalControls();
   bindOptionalWuduHandlers();
-  if (typeof syncModalReaderActions === "function") syncModalReaderActions(merged);
   bindModalChecklistHandlers();
   if (typeof bindModalQiblaLauncher === "function") bindModalQiblaLauncher();
 }
@@ -9795,6 +9809,7 @@ function closeModal() {
 }
 $("#dlgCloseBtn").onclick = closeModal;
 $("#modalScrim").onclick = closeModal;
+/* @deprecated Legacy #dlgTabs handlers — remove in Phase 2 once legacy modal tests migrate to #readerView */
 if ($("#dlgTabText")) $("#dlgTabText").onclick = () => switchModalTab("text");
 if ($("#dlgTabGuide")) $("#dlgTabGuide").onclick = () => switchModalTab("guide");
 if ($("#dlgTabs")) {
@@ -9872,7 +9887,7 @@ function syncTypographyControlsUI() {
   if (tbDec) tbDec.disabled = size <= READER_FONT_MIN;
   if (tbInc) tbInc.disabled = size >= READER_FONT_MAX;
   if (tbVal) tbVal.textContent = `${size}px`;
-  if (tbLhLbl) tbLhLbl.textContent = typeof getLineHeightLabel === "function" ? getLineHeightLabel(lh) : String(lh);
+  if (tbLhLbl) tbLhLbl.textContent = String(lh);
 
   const rDec = $("#readerFontDecBtn");
   const rInc = $("#readerFontIncBtn");
@@ -9947,16 +9962,6 @@ function applyReaderPrefs(prefs = {}, persist = false) {
 function stepReaderFontSize(delta) {
   const next = applyReaderFontSize((state.readerFontSize || READER_FONT_DEFAULT) + delta, true);
   announceStatus(`حجم الخط ${next}`);
-  return next;
-}
-
-function cycleReaderLineHeight() {
-  const cur = normalizeReaderLineHeight(state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT);
-  const idx = READER_LINE_HEIGHTS.findIndex(v => Math.abs(v - cur) < 0.01);
-  const next = READER_LINE_HEIGHTS[(idx + 1) % READER_LINE_HEIGHTS.length];
-  applyReaderLineHeight(next, true);
-  const label = typeof getLineHeightLabel === "function" ? getLineHeightLabel(next) : String(next);
-  announceStatus(`تباعد الأسطر ${label}`);
   return next;
 }
 
@@ -10268,39 +10273,6 @@ function loadReaderPrefs() {
   }
 }
 
-function isBookmarked(id) {
-  const num = Number(id);
-  return Array.isArray(state.bookmarks) && state.bookmarks.includes(num);
-}
-
-function setModalItemActionsVisible(visible) {
-  const box = $("#dlgItemActions");
-  if (box) box.hidden = !visible;
-  if (!visible && typeof setModalTabsVisible === "function") setModalTabsVisible(false);
-}
-
-function syncModalReaderActions(item) {
-  const hasItem = Boolean(item);
-  const hasArabic = Boolean(item && typeof item.arabic_text === "string" && item.arabic_text.trim());
-  setModalItemActionsVisible(hasItem);
-  const decBtn = $("#dlgFontDecBtn");
-  const incBtn = $("#dlgFontIncBtn");
-  const copyBtn = $("#dlgCopyBtn");
-  if (decBtn) decBtn.hidden = !hasArabic;
-  if (incBtn) incBtn.hidden = !hasArabic;
-  if (copyBtn) copyBtn.hidden = !hasArabic;
-  applyReaderFontSize(state.readerFontSize || READER_FONT_DEFAULT, false);
-  const bmBtn = $("#dlgBookmarkBtn");
-  if (bmBtn && item) {
-    const saved = isBookmarked(item.id);
-    bmBtn.setAttribute("aria-pressed", String(saved));
-    const label = saved ? "إزالة من المفضلة" : "حفظ في المفضلة";
-    bmBtn.setAttribute("aria-label", label);
-    bmBtn.setAttribute("title", label);
-    setSvgIcon($(".ms", bmBtn), saved ? "bookmark-fill" : "bookmark");
-  }
-}
-
 function syncReaderSaveButton(item) {
   const saveBtn = $("#readerSaveBtn");
   if (!saveBtn || !item) return;
@@ -10310,17 +10282,6 @@ function syncReaderSaveButton(item) {
   saveBtn.setAttribute("aria-label", label);
   saveBtn.setAttribute("title", label);
   setSvgIcon($(".ms", saveBtn), saved ? "bookmark-fill" : "bookmark");
-}
-
-function toggleBookmark(item) {
-  if (!item || item.id == null) return false;
-  const res = toggleItemInCollection(DEFAULT_COLLECTION_ID, item.id);
-  if (!res.ok) return false;
-  syncModalReaderActions(item);
-  const msg = res.saved ? `تم حفظ «${item.title}» في المفضلة` : `تمت إزالة «${item.title}» من المفضلة`;
-  toast(msg);
-  announceStatus(msg);
-  return res.saved;
 }
 
 function buildSharePayload(item) {
@@ -10898,24 +10859,15 @@ if ($("#readerView")) {
   });
 }
 
+/* @deprecated Legacy #dlgItemActions handlers — remove in Phase 2 once legacy modal tests migrate to #readerView */
 if ($("#dlgFontDecBtn")) {
   $("#dlgFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
 }
 if ($("#dlgFontIncBtn")) {
   $("#dlgFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
 }
-if ($("#dlgBookmarkBtn")) {
-  $("#dlgBookmarkBtn").onclick = () => {
-    if (state.activeModal && state.activeModal.item) {
-      toggleBookmark(state.activeModal.item);
-    }
-  };
-}
 if ($("#dlgCopyBtn")) {
   $("#dlgCopyBtn").onclick = () => copyActiveArabicText();
-}
-if ($("#dlgShareBtn")) {
-  $("#dlgShareBtn").onclick = () => shareActiveItem();
 }
 
 /* Global Keyboard Handler for Dialog Focus Traps & Popover Escape */
