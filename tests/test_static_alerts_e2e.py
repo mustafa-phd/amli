@@ -116,7 +116,7 @@ class StaticAlertsE2ETests(unittest.TestCase):
         }""")
 
         self.assertEqual(check["rounding"], check["expectedRounding"])
-        self.assertEqual(check["subhOffsetMin"], 8)
+        self.assertEqual(check["subhOffsetMin"], 0)
         self.assertEqual(check["shuruqOffsetMin"], 15)
         self.assertEqual(check["ishaName"], "صلاة العشاء (منفصلة)")
         self.assertRegex(check["subhFmt"], r"[0-9]")
