@@ -773,7 +773,10 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
     assert.equal(ctxPostMaghrib.isAfterSunset, true, `${label}: post-Maghrib should be after sunset`);
     assert.equal(ctxPostMidnight.isAfterSunset, false, `${label}: 00:30 should be before next sunset`);
 
-    // Islamic day advances at pt.sunset and stays identical across T+10m, post-Maghrib, and 00:30
+    // Islamic day advances at pt.sunset as a unified Hijri YYYY-MM-DD key across T+10m, post-Maghrib, and 00:30
+    assert.match(ctxBefore.islamicDayKey, /^14\d{2}-\d{2}-\d{2}$/, `${label}: expected Hijri YYYY-MM-DD key`);
+    assert.equal(ctxBefore.islamicDayKey, ctxBefore.hijriKey, `${label}: islamicDayKey must match hijriKey before sunset`);
+    assert.equal(ctxAfterSunset.islamicDayKey, ctxAfterSunset.hijriKey, `${label}: islamicDayKey must match hijriKey after sunset`);
     assert.notEqual(ctxAfterSunset.islamicDayKey, ctxBefore.islamicDayKey, `${label}: islamicDayKey must advance at sunset`);
     assert.equal(ctxAfterSunset.islamicDayKey, ctxPostMaghrib.islamicDayKey, `${label}: islamicDayKey must match between T+10m and post-Maghrib`);
     assert.equal(ctxAfterSunset.islamicDayKey, ctxPostMidnight.islamicDayKey, `${label}: islamicDayKey must not reset at 00:00`);

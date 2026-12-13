@@ -14,7 +14,8 @@ function extractInlineAppScript(html) {
   return matches[matches.length - 1][1];
 }
 
-function createHarness() {
+function createHarness(options = {}) {
+  const { disableIntlUmmAlQura = false } = options;
   const storage = new Map();
   const vibrateCalls = [];
   const localStorageMock = {
@@ -25,18 +26,38 @@ function createHarness() {
   };
 
   const scriptSrc = extractInlineAppScript(INDEX_HTML);
+  const configStart = scriptSrc.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = scriptSrc.indexOf("const DOW_NAMES =");
+  const utilStart = scriptSrc.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = scriptSrc.indexOf("/* Unified Progress & Completion Store */");
   const startDaily = scriptSrc.indexOf("/* Daily Worship Completion Log");
   const endDaily = scriptSrc.indexOf("/* Hijri Offset Control");
+  const offsetStart = scriptSrc.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = scriptSrc.indexOf("function openHijriAdjustModal(");
+  const setOffsetStart = scriptSrc.indexOf("function setHijriOffset(");
+  const setOffsetEnd = scriptSrc.indexOf("function syncHijriRollover(");
+  assert.ok(configStart !== -1 && configEnd > configStart, "Could not locate HIJRI_CONFIG");
+  assert.ok(utilStart !== -1 && utilEnd > utilStart, "Could not locate Hijri Date Utilities");
   assert.ok(startDaily !== -1 && endDaily !== -1, "Could not locate Daily Worship Completion Log block");
+  assert.ok(offsetStart !== -1 && offsetEnd > offsetStart, "Could not locate Hijri Offset Control block");
+  assert.ok(setOffsetStart !== -1 && setOffsetEnd > setOffsetStart, "Could not locate setHijriOffset");
 
   const startTasbih = scriptSrc.indexOf("/* Contextual Tasbih Presets & Counter Engine */");
   const endTasbih = scriptSrc.indexOf("function buildAccordionHtml(");
   assert.ok(startTasbih !== -1 && endTasbih !== -1, "Could not locate Tasbih Engine block");
 
+  const configBlock = scriptSrc.slice(configStart, configEnd);
+  const utilBlock = scriptSrc.slice(utilStart, utilEnd);
   const dailyBlock = scriptSrc.slice(startDaily, endDaily);
+  const offsetBlock = scriptSrc.slice(offsetStart, offsetEnd);
+  const setOffsetBlock = scriptSrc.slice(setOffsetStart, setOffsetEnd);
   const tasbihBlock = scriptSrc.slice(startTasbih, endTasbih);
 
   const sandbox = {
+    HIJRI_OFFSET_KEY: "mafatih_hijri_offset",
+    LEGACY_HIJRI_OVERRIDE_KEY: "mafatih_hijri_override",
+    HIJRI_OFFSET_MIN: -2,
+    HIJRI_OFFSET_MAX: 2,
     DAILY_LOG_KEY: "mafatih_daily_log",
     DAILY_LOG_MAX_DAYS: 7,
     WORSHIP_HISTORY_KEY: "mafatih_worship_history",
@@ -46,26 +67,41 @@ function createHarness() {
     localStorage: localStorageMock,
     navigator: { vibrate(p) { vibrateCalls.push(p); return true; } },
     state: {
-      hijri: { year: 1448, month: 7, day: 2 },
+      hijriOffset: 0,
+      hijri: { year: 1448, month: 7, day: 3 },
+      viewHijri: { year: 1448, month: 7, day: 3 },
+      selectedDay: { year: 1448, month: 7, day: 3 },
       progress: {},
       dailyLog: {},
       worshipHistory: {},
-      renderedTabs: { times: true, calendar: false, other: false, tracker: false },
+      renderedTabs: { times: true, calendar: false, other: false, tracker: false, library: false },
+      dirtyTabs: { calendar: false, other: false, tracker: false, library: false },
       tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true }
     },
     $: () => null,
     $$: () => [],
     ic: (name) => `<svg data-ic="${name}"></svg>`,
-    getHijriDateKey: () => "1448-07-02",
     getItemProgress: () => ({ done: false, steps: [] }),
     setStepChecked: () => ({ done: false, steps: [], justCompleted: false }),
     toggleItemCompleteAll: () => ({ done: false, steps: [] }),
+    saveProgressStore: () => {},
     announceStatus: () => {},
     toast: () => {}
   };
 
+  if (disableIntlUmmAlQura) {
+    sandbox.Intl = {
+      DateTimeFormat: function MockDateTimeFormat() {
+        return {
+          resolvedOptions: () => ({ calendar: "gregory", numberingSystem: "latn", timeZone: "UTC" }),
+          formatToParts: () => [],
+        };
+      },
+    };
+  }
+
   vm.createContext(sandbox);
-  vm.runInContext(`${dailyBlock}\n${tasbihBlock}`, sandbox);
+  vm.runInContext(`${configBlock}\n${utilBlock}\n${dailyBlock}\n${offsetBlock}\n${setOffsetBlock}\n${tasbihBlock}`, sandbox);
   return { sandbox, storage, vibrateCalls };
 }
 
@@ -89,12 +125,13 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v18 or newer", () => {
   assert.match(SW_JS, /const CACHE_NAME = ['"]mafatih-m3-v(1[8-9]|[2-9]\d+)['"];/);
 });
 
-test("pruneWorshipHistory retains up to 90 local calendar days and handles corrupted storage safely", () => {
+test("pruneWorshipHistory retains up to 90 Hijri calendar days and handles corrupted storage safely", () => {
   const { sandbox, storage } = createHarness();
-  const now = new Date(2026, 11, 12, 10, 0, 0); // 2026-12-12
-  const key90DaysAgo = sandbox.addLocalDateDays(now, -90); // 91st day -> pruned
-  const key89DaysAgo = sandbox.addLocalDateDays(now, -89); // 90th day -> kept
-  const todayKey = sandbox.getLocalDateKey(now);
+  const now = new Date(2026, 11, 12, 10, 0, 0); // 2026-12-12 -> 1448-07-03
+  const todayHijri = sandbox.computeAutoHijriDate(now);
+  const key90DaysAgo = sandbox.getHijriDateKey(sandbox.addHijriDays(todayHijri, -90)); // 91st day -> pruned
+  const key89DaysAgo = sandbox.getHijriDateKey(sandbox.addHijriDays(todayHijri, -89)); // 90th day -> kept
+  const todayKey = sandbox.getHijriDateKey(todayHijri);
 
   const raw = {
     [key90DaysAgo]: makeCompleteDay(),
@@ -105,7 +142,7 @@ test("pruneWorshipHistory retains up to 90 local calendar days and handles corru
   const pruned = plain(sandbox.pruneWorshipHistory(raw, now));
   assert.equal(pruned[key90DaysAgo], undefined);
   assert.equal(pruned["not-a-date"], undefined);
-  assert.ok(pruned[key89DaysAgo], "Expected day 89 days ago to be kept within 90-day window");
+  assert.ok(pruned[key89DaysAgo], "Expected day 89 Hijri days ago to be kept within 90-day window");
   assert.equal(pruned[todayKey].dhikrTotal, 34);
 
   // Corrupted JSON in localStorage should fall back cleanly to {}
@@ -114,10 +151,11 @@ test("pruneWorshipHistory retains up to 90 local calendar days and handles corru
   assert.deepEqual(plain(sandbox.state.worshipHistory), {});
 });
 
-test("computeWorshipStreaks computes current streak, increments when 5th prayer completes today, and tracks longest streak", () => {
+test("computeWorshipStreaks computes current streak across Hijri month boundaries, increments when 5th prayer completes today, and tracks longest streak", () => {
   const { sandbox } = createHarness();
-  const now = new Date(2026, 11, 12, 10, 0, 0);
-  const d = offset => sandbox.addLocalDateDays(now, offset);
+  const now = new Date(2026, 11, 12, 10, 0, 0); // 1448-07-03 (crosses 29-day Jumada II 1448 boundary)
+  const todayHijri = sandbox.computeAutoHijriDate(now);
+  const d = offset => sandbox.getHijriDateKey(sandbox.addHijriDays(todayHijri, offset));
 
   // Older 4-day streak (days -12 to -9) + active 2-day streak ending yesterday (-2, -1)
   const history = {
@@ -154,7 +192,7 @@ test("computeWorshipStreaks computes current streak, increments when 5th prayer 
   assert.equal(after.longestStreak, 4);
 });
 
-test("completing Tasbih al-Zahra logs 100 dhikr and 1 completed session in today's mafatih_worship_history and respects haptic toggle", () => {
+test("completing Tasbih al-Zahra logs 100 dhikr and 1 completed session in today's Hijri mafatih_worship_history and respects haptic toggle", () => {
   const { sandbox, storage, vibrateCalls } = createHarness();
   sandbox.selectTasbihPreset("zahra", { forceReset: true });
 
@@ -170,7 +208,8 @@ test("completing Tasbih al-Zahra logs 100 dhikr and 1 completed session in today
   assert.ok(vibrateCalls.length > 0);
 
   const savedHistory = JSON.parse(storage.get("mafatih_worship_history"));
-  const todayKey = sandbox.getLocalDateKey();
+  const todayKey = sandbox.getHijriDateKey(sandbox.state.hijri);
+  assert.equal(todayKey, "1448-07-03");
   assert.equal(savedHistory[todayKey].dhikrTotal, 100);
   assert.equal(savedHistory[todayKey].tasbihSessions, 1);
 
@@ -180,7 +219,7 @@ test("completing Tasbih al-Zahra logs 100 dhikr and 1 completed session in today
   assert.equal(sandbox.computeWorshipStreaks().currentStreak, 0);
 });
 
-test("worship tracker streaks and dhikr history anchor to pt.sunset across T-10m, T+10m, post-Maghrib, and post-midnight", () => {
+test("worship tracker streaks and dhikr history anchor to pt.sunset with Hijri keys across T-10m, T+10m, post-Maghrib, and post-midnight", () => {
   const { sandbox, storage } = createHarness();
   sandbox.getBaseTimes = (now) => ({
     pt: {
@@ -189,30 +228,34 @@ test("worship tracker streaks and dhikr history anchor to pt.sunset across T-10m
     },
   });
 
-  const tMinus10 = new Date(2026, 11, 12, 16, 50, 0);
-  const tPlus10 = new Date(2026, 11, 12, 17, 10, 0);
-  const postMaghrib = new Date(2026, 11, 12, 17, 30, 0);
-  const postMidnight = new Date(2026, 11, 13, 0, 30, 0);
+  const tMinus10 = new Date(2026, 11, 12, 16, 50, 0); // 1448-07-03
+  const tPlus10 = new Date(2026, 11, 12, 17, 10, 0); // 1448-07-04
+  const postMaghrib = new Date(2026, 11, 12, 17, 30, 0); // 1448-07-04
+  const postMidnight = new Date(2026, 11, 13, 0, 30, 0); // 1448-07-04
 
-  // Two complete prior Islamic days (2026-12-11, 2026-12-12)
+  // Two complete prior Hijri days (1448-07-02, 1448-07-03)
   const history = {
-    "2026-12-11": makeCompleteDay(),
-    "2026-12-12": makeCompleteDay(),
+    "1448-07-02": makeCompleteDay(),
+    "1448-07-03": makeCompleteDay(),
   };
 
-  // T-10m (still 2026-12-12): today is complete, streak = 2
+  // T-10m (still 1448-07-03): today is complete, streak = 2
   const beforeSunset = plain(sandbox.computeWorshipStreaks(history, tMinus10));
   assert.equal(beforeSunset.todayCompletedPrayers, 5);
   assert.equal(beforeSunset.currentStreak, 2);
 
-  // T+10m (2026-12-13 started at sunset): 0 prayers done yet for the new Islamic day, streak stays 2 from yesterday
+  // T+10m (1448-07-04 started at sunset): 0 prayers done yet for the new Hijri day, streak stays 2 from yesterday
   const afterSunset = plain(sandbox.computeWorshipStreaks(history, tPlus10));
   assert.equal(afterSunset.todayCompletedPrayers, 0);
   assert.equal(afterSunset.currentStreak, 2);
 
-  // Log Maghrib & dhikr after Maghrib on Dec 12 -> writes to 2026-12-13 and persists unchanged at 00:30 Dec 13
+  // Log Maghrib & dhikr after Maghrib on Dec 12 -> writes to 1448-07-04 and persists unchanged at 00:30 Dec 13
   const postMaghribKey = sandbox.getIslamicDayKey(postMaghrib);
-  assert.equal(postMaghribKey, "2026-12-13");
+  assert.equal(postMaghribKey, "1448-07-04");
+  assert.equal(sandbox.getIslamicDayKey(tMinus10), "1448-07-03");
+  assert.equal(sandbox.getIslamicDayKey(tPlus10), "1448-07-04");
+  assert.equal(sandbox.getIslamicDayKey(postMidnight), "1448-07-04");
+
   sandbox.state.worshipHistory = JSON.parse(JSON.stringify(history));
   sandbox.syncStationToWorshipHistory(postMaghribKey, "maghrib", { done: true, steps: [0] }, postMaghrib);
   sandbox.recordWorshipDhikr(100, true, postMaghrib);
@@ -223,10 +266,85 @@ test("worship tracker streaks and dhikr history anchor to pt.sunset across T-10m
   assert.equal(atPostMaghrib.todayDhikrTotal, 100);
   assert.deepEqual(atPostMidnight, atPostMaghrib);
 
-  // Adjusting Hijri crescent offset does not alter sunset-anchored streak keys or history
-  sandbox.state.hijriOffset = 1;
-  const afterOffset = plain(sandbox.computeWorshipStreaks(sandbox.state.worshipHistory, postMidnight));
-  assert.deepEqual(afterOffset, atPostMaghrib);
   const persisted = JSON.parse(storage.get("mafatih_worship_history"));
-  assert.equal(persisted["2026-12-13"].stations.maghrib.done, true);
+  assert.equal(persisted["1448-07-04"].stations.maghrib.done, true);
+});
+
+test("loadWorshipHistory migrates 30-day legacy Gregorian history idempotently to Hijri keys without duplicating or dropping prayers", () => {
+  for (const disableIntlUmmAlQura of [false, true]) {
+    const { sandbox, storage } = createHarness({ disableIntlUmmAlQura });
+    const now = new Date(2026, 11, 12, 10, 0, 0); // 2026-12-12
+    sandbox.loadHijriDate(now);
+
+    // Seed 30 consecutive legacy Gregorian days ending yesterday (2026-11-12 .. 2026-12-11)
+    const legacy = {};
+    for (let i = 1; i <= 30; i++) {
+      const d = new Date(2026, 11, 12 - i);
+      legacy[sandbox.getLocalDateKey(d)] = makeCompleteDay();
+    }
+    // Also seed a collision on today: legacy Gregorian key has subh, existing Hijri key has dhuhr
+    const todayHijriKey = sandbox.getHijriDateKey(sandbox.state.hijri);
+    legacy["2026-12-12"] = { stations: { subh: { done: true, steps: [0] } }, dhikrTotal: 34, tasbihSessions: 0 };
+    legacy[todayHijriKey] = { stations: { dhuhr: { done: true, steps: [0] } }, dhikrTotal: 100, tasbihSessions: 1 };
+
+    storage.set("mafatih_worship_history", JSON.stringify(legacy));
+    sandbox.loadWorshipHistory(now);
+
+    const firstLoad = JSON.parse(storage.get("mafatih_worship_history"));
+    // Zero legacy Gregorian keys remain
+    assert.ok(Object.keys(firstLoad).every(k => Number(k.slice(0, 4)) < 1900), "Expected all keys to be migrated to Hijri years");
+    // Collision merged without dropping either obligatory prayer or duplicating dhikr
+    assert.equal(firstLoad[todayHijriKey].stations.subh.done, true);
+    assert.equal(firstLoad[todayHijriKey].stations.dhuhr.done, true);
+    assert.equal(firstLoad[todayHijriKey].dhikrTotal, 100);
+    assert.equal(firstLoad[todayHijriKey].tasbihSessions, 1);
+
+    // All 30 prior days preserved -> streak = 30
+    const stats = plain(sandbox.computeWorshipStreaks(sandbox.state.worshipHistory, now));
+    assert.equal(stats.currentStreak, 30);
+    assert.equal(stats.todayCompletedPrayers, 2);
+
+    // Second load is strictly idempotent
+    sandbox.loadWorshipHistory(now);
+    const secondLoad = JSON.parse(storage.get("mafatih_worship_history"));
+    assert.deepEqual(secondLoad, firstLoad);
+  }
+});
+
+test("setHijriOffset shifts Hijri completion store keys cleanly without corrupting active streaks", () => {
+  const { sandbox, storage } = createHarness();
+  // Anchor to current time so setHijriOffset's internal computeAutoHijriDate() aligns with state.hijri
+  sandbox.loadHijriDate();
+  const baseHijri = { ...sandbox.state.hijri };
+  const k0 = sandbox.getHijriDateKey(baseHijri);
+  const kMinus1 = sandbox.getHijriDateKey(sandbox.addHijriDays(baseHijri, -1));
+  const kMinus2 = sandbox.getHijriDateKey(sandbox.addHijriDays(baseHijri, -2));
+
+  sandbox.state.worshipHistory = {
+    [kMinus2]: makeCompleteDay(),
+    [kMinus1]: makeCompleteDay(),
+    [k0]: makeCompleteDay(),
+  };
+  sandbox.state.dailyLog = { [k0]: { subh: { done: true, steps: [0] } } };
+  sandbox.state.progress = { [k0]: { "m-1": { done: true, steps: [0] } } };
+  sandbox.saveWorshipHistory();
+  sandbox.saveDailyLog();
+
+  assert.equal(sandbox.computeWorshipStreaks().currentStreak, 3);
+
+  // Shift +2 days -> streak stays 3 and today's completions move to the shifted Hijri date
+  sandbox.setHijriOffset(2);
+  const shiftedToday = sandbox.getHijriDateKey(sandbox.state.hijri);
+  assert.equal(shiftedToday, sandbox.getHijriDateKey(sandbox.addHijriDays(baseHijri, 2)));
+  assert.equal(sandbox.computeWorshipStreaks().currentStreak, 3);
+  assert.equal(sandbox.state.dailyLog[shiftedToday].subh.done, true);
+  assert.equal(sandbox.state.progress[shiftedToday]["m-1"].done, true);
+
+  // Shift back to 0 -> lossless round-trip
+  sandbox.setHijriOffset(0);
+  assert.equal(sandbox.getHijriDateKey(sandbox.state.hijri), k0);
+  assert.equal(sandbox.computeWorshipStreaks().currentStreak, 3);
+  assert.equal(sandbox.state.dailyLog[k0].subh.done, true);
+  const savedHist = JSON.parse(storage.get("mafatih_worship_history"));
+  assert.ok(savedHist[k0] && savedHist[kMinus1] && savedHist[kMinus2]);
 });

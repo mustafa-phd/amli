@@ -136,8 +136,7 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.locator("#tab-btn-tracker").click()
             self.assertFalse(page.locator("#tab-tracker").is_hidden())
             self.assertTrue(page.locator("#tab-times").is_hidden())
-            self.assertEqual(page.locator("#tasbihFab").count(), 0)
-            self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
             self.assertTrue(page.locator("#trackerTabBadge").is_hidden())
 
             # Before checking today's prayers, streak from yesterday+dayBefore is 2
@@ -152,7 +151,11 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             self.assertEqual(page.locator("#trackerCurrentStreakVal").text_content(), "3")
             self.assertEqual(page.locator("#trackerLongestStreakVal").text_content(), "3")
 
-            today_cell = page.locator(f"#trackerHistoryGrid .history-cell[data-date-key='{today.isoformat()}']")
+            today_hijri_key = page.evaluate("() => getHijriDateKey(state.hijri)")
+            self.assertRegex(today_hijri_key, r"^14\d{2}-\d{2}-\d{2}$")
+            stored_keys = page.evaluate("() => Object.keys(JSON.parse(localStorage.getItem('mafatih_worship_history') || '{}'))")
+            self.assertTrue(all(int(k[:4]) < 1900 for k in stored_keys), f"Expected all keys migrated to Hijri: {stored_keys}")
+            today_cell = page.locator(f"#trackerHistoryGrid .history-cell[data-date-key='{today_hijri_key}']")
             self.assertIn("is-complete", today_cell.get_attribute("class") or "")
             self.assertIn("5/5", today_cell.text_content() or "")
 
