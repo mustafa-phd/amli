@@ -148,42 +148,47 @@ input{font:inherit;color:inherit;margin:0}
 .pop-action{width:100%;min-height:44px;font-size:11px}
 .pop-action:disabled{opacity:.65;cursor:wait}
 
-.wrap{max-width:min(100%,960px);margin:0 auto;padding:12px 10px 64px}
+.wrap{max-width:min(100%,960px);margin:0 auto;padding:8px 10px 64px}
 .shell-sidebar,.shell-main{min-width:0}
 
 /* Hero Clock (Sibling Native Buttons) */
-.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:12px;text-align:right}
-.hero-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0}
-.loc-pill{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;min-height:36px;padding:4px 10px 4px 8px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 82%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
+.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:18px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:8px;text-align:right}
+.hero-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;min-width:0}
+.loc-pill{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;max-width:100%;min-height:36px;padding:4px 9px 4px 7px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 82%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
 .loc-pill.is-default{border-style:dashed;border-color:var(--c-primary)}
 .loc-pill .ms{color:var(--c-primary);flex:none}
 .loc-pill-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .loc-pill-chev{color:var(--c-on-surface-variant)!important}
-.hero-method-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:36px;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 74%,transparent);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
+.hero-method-pill{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:36px;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 74%,transparent);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
 .hero-method-pill .ms{color:var(--c-primary);flex:none}
 .hero-method-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.hc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:right;border-radius:12px;--sl:var(--c-on-primary-container)}
-.hc-label{font:500 11px/16px var(--f);opacity:.88;display:flex;align-items:center;gap:4px}
-.hc-name{font:700 17px/24px var(--f);margin-top:2px}
-.hc-cd{font:700 22px/28px var(--f);direction:ltr;white-space:nowrap}
-.mini-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-surface) 78%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
+.hero-qibla-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:36px;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 74%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);white-space:nowrap;flex:none;--sl:var(--c-on-surface)}
+.hero-qibla-arrow{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
+.hero-qibla-arrow .qibla-arrow-svg{width:11px;height:11px}
+.hero-qibla-label{color:var(--c-on-surface-variant);font-weight:500}
+.hero-qibla-deg{font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
+.hc-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;text-align:right;border-radius:12px;--sl:var(--c-on-primary-container)}
+.hc-label{font:500 11px/15px var(--f);opacity:.88;display:flex;align-items:center;gap:4px}
+.hc-name{font:700 16px/22px var(--f);margin-top:1px}
+.hc-cd{font:700 20px/24px var(--f);direction:ltr;white-space:nowrap}
+.mini-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:6px 10px;border-radius:12px;background:color-mix(in srgb,var(--c-surface) 78%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
 .mini-clock .mc-l{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini-clock .mc-cd{font:700 12px/16px var(--f);direction:ltr;flex:none}
 
 /* Tabs */
-.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:6px;margin-bottom:12px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:8px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:6px;margin-bottom:8px;border-bottom:1px solid var(--c-outline-variant);padding-bottom:6px}
 .tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:44px;padding:0 6px;border-radius:22px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);white-space:nowrap;--sl:var(--c-on-surface)}
 .tab-btn.active{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
 .tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 @media (max-width:480px){
   .tabs{gap:3px}
-  .tab-btn{flex-direction:column;gap:2px;min-height:52px;padding:5px 2px;border-radius:14px;font:600 10px/14px var(--f)}
-  .tab-btn .ms{font-size:18px}
+  .tab-btn{flex-direction:column;gap:1px;min-height:44px;padding:3px 2px;border-radius:12px;font:600 10px/13px var(--f)}
+  .tab-btn .ms{font-size:17px}
 }
 @media (max-width:400px){
   .tabs{gap:2px}
-  .tab-btn{padding:4px 2px;font:600 9.5px/13px var(--f);white-space:normal;overflow:visible;text-overflow:clip;text-align:center;overflow-wrap:break-word}
-  .tab-btn .ms{font-size:17px;flex:none}
+  .tab-btn{padding:3px 2px;font:600 9.5px/12.5px var(--f);white-space:normal;overflow:visible;text-overflow:clip;text-align:center;overflow-wrap:break-word}
+  .tab-btn .ms{font-size:16px;flex:none}
   .tab-label{max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;text-align:center;overflow-wrap:break-word}
 }
 
@@ -194,29 +199,37 @@ input{font:inherit;color:inherit;margin:0}
 .card.half-focus .lib-meta,.lib-card-wrap.half-focus .lib-meta{color:var(--c-on-surface-subtle)}
 .state-pill{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;height:20px;padding:0 8px;border-radius:999px;background:var(--c-surface-variant);color:var(--c-on-surface-variant);font:600 10px/14px var(--f);white-space:nowrap}
 
-/* Switches — Reflowable Flex Grid with Wrapping Labels */
-.worship-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.sw-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1 1 145px;min-height:44px;padding:6px 10px;border-radius:12px;background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));min-width:0;cursor:pointer}
-.sw-label{display:flex;align-items:center;gap:4px;font:500 11px/16px var(--f);color:var(--c-on-surface);min-width:0}
+/* Switches — Compact Single-Row Three-Column Strip */
+.worship-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:6px}
+.sw-row{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:44px;padding:4px 8px;border-radius:12px;background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));min-width:0;cursor:pointer}
+.sw-label{display:flex;align-items:center;gap:4px;font:500 11px/14px var(--f);color:var(--c-on-surface);min-width:0;overflow-wrap:break-word}
 .sw{position:relative;width:34px;height:24px;min-width:var(--target-min-size);min-height:var(--target-min-size);flex:none;border-radius:12px;background:var(--c-switch-track);border:1.5px solid var(--hc-border-c,var(--c-control-border));cursor:pointer;transition:background .2s,border-color .2s}
 .sw:focus-within{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .sw input{position:absolute;opacity:0;top:50%;left:50%;transform:translate(-50%,-50%);cursor:pointer;margin:0;width:44px;height:44px}
 .sw .thumb{position:absolute;top:50%;right:3px;width:12px;height:12px;border-radius:50%;background:var(--hc-thumb,var(--c-switch-thumb));transform:translateY(-50%);transition:all .2s var(--m-emph)}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
 .sw:has(input:checked) .thumb{right:15px;width:14px;height:14px;background:var(--c-on-primary)}
+@media (max-width:480px){
+  .worship-controls{gap:4px}
+  .sw-row{padding:3px 6px;gap:3px}
+  .sw-label{font:500 10px/13px var(--f)}
+  .sw-label .ms{display:none}
+  .sw{width:30px;height:20px;min-width:30px;min-height:20px}
+  .sw .thumb{right:2px;width:11px;height:11px}
+  .sw:has(input:checked) .thumb{right:13px;width:12px;height:12px}
+}
 
 /* Responsive Grid: 2 Cols Phone, Fluid Tablet, 3 Cols Desktop */
-.sec-title{font:700 12px/18px var(--f);color:var(--c-primary);margin:14px 0 8px;display:flex;align-items:center;gap:5px}
+.sec-title{font:700 12px/18px var(--f);color:var(--c-primary);margin:8px 0 6px;display:flex;align-items:center;gap:5px}
 .two-col-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media (min-width:520px){.two-col-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}}
 
 /* Daily Progress Summary & Worship Cards with Sibling Inline Check Toggle */
-.daily-summary{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:10px}
-.ds-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.ds-title{display:inline-flex;align-items:center;gap:5px;font:600 12px/18px var(--f);color:var(--c-on-surface)}
-.ds-title .ms{color:var(--c-primary)}
-.ds-count{font:700 11px/16px var(--f);color:var(--c-primary);white-space:nowrap}
-.ds-bar{width:100%;height:6px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
+.daily-summary{display:flex;align-items:center;gap:8px;min-height:30px;padding:5px 10px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:6px}
+.ds-title{display:inline-flex;align-items:center;gap:4px;font:600 11px/16px var(--f);color:var(--c-on-surface);white-space:nowrap;flex:none}
+.ds-title .ms{color:var(--c-primary);flex:none}
+.ds-count{font:700 11px/16px var(--f);color:var(--c-primary);white-space:nowrap;flex:none;direction:ltr}
+.ds-bar{flex:1;min-width:40px;height:6px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
 .ds-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .25s var(--m-emph)}
 
 .w-card-wrap,.lib-card-wrap{position:relative;display:flex;align-items:stretch;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));min-width:0;overflow:hidden}
@@ -598,25 +611,21 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .loc-privacy-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);font:600 11px/16px var(--f);color:var(--c-on-surface);cursor:pointer}
 .loc-tz-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:6px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:500 10px/15px var(--f);direction:ltr;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .calc-preview-loc-btn{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 80%,transparent);color:var(--c-primary);border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);font:600 11px/16px var(--f);max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;--sl:var(--c-primary)}
-.loc-unconfirmed-banner{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:10px;border-radius:16px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:right}
+.loc-unconfirmed-banner{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 8px;margin-bottom:6px;min-height:44px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:right}
 .loc-unconfirmed-banner[hidden]{display:none}
-.loc-banner-head{display:flex;align-items:flex-start;gap:8px}
-.loc-banner-ic{color:var(--c-primary);flex:none;margin-top:2px}
-.loc-banner-text{margin:0;font:500 12px/19px var(--f);color:var(--c-on-secondary-container)}
-.loc-banner-actions{display:flex;flex-wrap:wrap;gap:8px}
-.loc-banner-btn{min-height:40px;padding:0 14px;font:600 11px/16px var(--f);flex:1 1 130px}
+.loc-banner-head{display:flex;align-items:center;gap:5px;min-width:0;flex:1}
+.loc-banner-ic{color:var(--c-primary);flex:none}
+.loc-banner-text{margin:0;font:600 11px/15px var(--f);color:var(--c-on-secondary-container);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.loc-banner-actions{display:flex;align-items:center;gap:4px;flex:none}
+.loc-banner-btn{min-height:44px;padding:0 9px;font:600 10.5px/14px var(--f);border-radius:10px;white-space:nowrap;gap:4px}
 .loc-banner-btn.outlined{background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);--sl:var(--c-on-surface)}
 .loc-banner-btn.loading .ms{animation:spin .9s linear infinite}
+@media (max-width:340px){
+  .loc-unconfirmed-banner{flex-wrap:wrap;row-gap:4px}
+  .loc-banner-text{white-space:normal;overflow:visible;text-overflow:clip}
+}
 
-/* Prayer Calculation Summary Chip & Settings Dialog */
-.calc-summary-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 12px;margin-bottom:10px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
-.calc-summary-main{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
-.calc-summary-main .ms{color:var(--c-primary);flex:none}
-.calc-summary-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0;font:600 11px/16px var(--f);color:var(--c-on-surface)}
-.calc-summary-label{color:var(--c-on-surface-variant);font-weight:500}
-.calc-summary-method{color:var(--c-on-surface);font-weight:700;overflow-wrap:anywhere}
-.calc-summary-badge{display:inline-flex;align-items:center;min-height:18px;padding:0 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10px/14px var(--f);white-space:nowrap}
-.calc-summary-edit{display:inline-flex;align-items:center;gap:2px;font:600 11px/16px var(--f);color:var(--c-primary);white-space:nowrap;flex:none}
+/* Prayer Calculation Settings Dialog */
 
 .calc-form{display:flex;flex-direction:column;gap:12px}
 .calc-section{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
@@ -813,20 +822,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-gps-btn{width:100%;min-height:44px}
 .qibla-gps-btn.loading .ms{animation:spin .9s linear infinite}
 .qibla-inline-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.qibla-inline-bar{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-height:40px;padding:5px 10px;margin-bottom:8px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
-.qibla-inline-bar:disabled{opacity:.75;cursor:wait}
-.qibla-inline-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
-.qibla-arrow-chip{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
 .qibla-arrow-svg{width:14px;height:14px;fill:currentColor;display:block;transition:transform .25s var(--m-emph)}
-.qibla-inline-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;min-width:0}
-.qibla-inline-label{font:500 11px/16px var(--f);color:var(--c-on-surface-variant);flex:none}
-.qibla-inline-deg{font:700 12px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate;flex:none}
-.qibla-inline-cardinal{font:600 11.5px/16px var(--f);color:var(--c-on-surface);min-width:0}
-.qibla-inline-meta{display:inline-flex;align-items:center;gap:5px;flex:none}
-.qibla-source-badge{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:999px;font:600 10px/14px var(--f);background:var(--c-secondary-container);color:var(--c-on-secondary-container);white-space:nowrap}
-.qibla-source-badge.is-gps{background:var(--c-primary-container);color:var(--c-on-primary-container)}
-.qibla-inline-gps-ic{color:var(--c-primary);flex:none}
-.qibla-inline-bar.loading .qibla-inline-gps-ic{animation:spin .9s linear infinite}
 .qibla-launch-btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:19px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-secondary-container)}
 .qibla-launch-btn .ms{color:var(--c-primary)}
 .qibla-badge-arrow{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
@@ -848,7 +844,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .dlg-actions,.dlg-item-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .reader-toolbar .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
-  .wrap{padding:12px 6px 64px}
+  .wrap{padding:8px 6px 64px}
   #tab-calendar .card{padding:12px 6px}
   .cal-grid{gap:2px}
 }
@@ -858,7 +854,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .app-bar{max-width:1160px;padding:6px 20px}
   .wrap{max-width:1160px;padding:16px 20px 32px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
   .shell-sidebar{position:sticky;top:68px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:2px}
-  .shell-sidebar .hero-clock{margin-bottom:0}
+  .shell-sidebar .hero-clock{padding:14px 16px;gap:10px;border-radius:20px;margin-bottom:0}
   .shell-sidebar .tabs{display:flex;flex-direction:column;gap:4px;margin-bottom:0;border-bottom:0;padding:8px;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
   .shell-sidebar .tab-btn{flex-direction:row;justify-content:flex-start;min-height:40px;padding:0 12px;border-radius:12px;width:100%;font-size:13px}
   .sidebar-cats{display:flex;flex-direction:column;min-height:180px;flex:1 1 auto;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
@@ -1021,36 +1017,20 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
     <section id="tab-times" role="tabpanel" aria-labelledby="tab-btn-times">
       <div class="loc-unconfirmed-banner" id="locUnconfirmedBanner" role="region" aria-label="تنبيه الموقع الجغرافي" hidden>
         <div class="loc-banner-head">
-          <svg class="ms s18 loc-banner-ic" aria-hidden="true"><use href="#ic-location_on"/></svg>
-          <p class="loc-banner-text">لم يتم تحديد موقعك بعد — الأوقات المعروضة تقريبية لمدينة العمارة. اختر مدينتك أو فعّل GPS لحساب أوقات صلاتك بدقة.</p>
+          <svg class="ms s16 loc-banner-ic" aria-hidden="true"><use href="#ic-location_on"/></svg>
+          <p class="loc-banner-text">موقع تقريبي (العمارة)</p>
         </div>
         <div class="loc-banner-actions">
           <button type="button" class="btn sl loc-banner-btn" id="locBannerPickBtn">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-search"/></svg>
-            <span>اختيار المدينة</span>
+            <svg class="ms s14" aria-hidden="true"><use href="#ic-search"/></svg>
+            <span>المدينة</span>
           </button>
           <button type="button" class="btn outlined sl loc-banner-btn" id="locBannerGpsBtn" aria-busy="false">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-my_location"/></svg>
-            <span id="locBannerGpsLabel">تفعيل GPS</span>
+            <svg class="ms s14" aria-hidden="true"><use href="#ic-my_location"/></svg>
+            <span id="locBannerGpsLabel">GPS</span>
           </button>
         </div>
       </div>
-      <button type="button" class="qibla-inline-bar sl" id="qiblaInlineBar" aria-label="اتجاه القبلة — اضغط لتحديث الموقع عبر GPS" aria-busy="false">
-        <span class="qibla-inline-main">
-          <span class="qibla-arrow-chip" aria-hidden="true">
-            <svg class="qibla-arrow-svg" id="qiblaInlineArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
-          </span>
-          <span class="qibla-inline-text">
-            <span class="qibla-inline-label">القبلة:</span>
-            <span class="qibla-inline-deg" id="qiblaInlineDeg">213.9°</span>
-            <span class="qibla-inline-cardinal" id="qiblaInlineCardinal">الجنوب الغربي</span>
-          </span>
-        </span>
-        <span class="qibla-inline-meta">
-          <span class="qibla-source-badge" id="qiblaInlineSource">موقع افتراضي</span>
-          <svg class="ms s16 qibla-inline-gps-ic" aria-hidden="true"><use href="#ic-my_location"/></svg>
-        </span>
-      </button>
       <div class="worship-controls">
         <label class="sw-row">
           <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span>
@@ -1065,17 +1045,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
           <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
         </label>
       </div>
-      <button type="button" class="calc-summary-btn sl" id="calcMethodSummaryBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="إعدادات حساب أوقات الصلاة">
-        <span class="calc-summary-main">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg>
-          <span class="calc-summary-text">
-            <span class="calc-summary-label">طريقة الحساب:</span>
-            <span class="calc-summary-method" id="calcMethodSummaryLabel">الجعفري (الافتراضي)</span>
-            <span class="calc-summary-badge" id="calcMethodSummaryBadge" hidden></span>
-          </span>
-        </span>
-        <span class="calc-summary-edit">تعديل<svg class="ms s16" aria-hidden="true"><use href="#ic-chevron_left"/></svg></span>
-      </button>
       <div id="dailySummaryBar" class="daily-summary" aria-live="polite"></div>
       <div id="worshipSections"></div>
     </section>
@@ -3771,7 +3740,7 @@ function syncUnconfirmedLocationBanner(loc = state.location) {
     bannerGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
   }
   if (bannerGpsLabel) {
-    bannerGpsLabel.textContent = state.gpsLoading ? "جارٍ التحديد..." : "تفعيل GPS";
+    bannerGpsLabel.textContent = state.gpsLoading ? "جارٍ..." : "GPS";
   }
 }
 
@@ -5739,6 +5708,13 @@ function mountHeroClock(heroWrap) {
           <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
           <span class="hero-method-text" id="heroMethodText"></span>
         </button>
+        <button type="button" class="hero-qibla-pill sl" id="heroQiblaBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="القبلة — فتح بوصلة اتجاه القبلة">
+          <span class="hero-qibla-arrow" aria-hidden="true">
+            <svg class="qibla-arrow-svg" id="qiblaInlineArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
+          </span>
+          <span class="hero-qibla-label">القبلة</span>
+          <span class="hero-qibla-deg" id="qiblaInlineDeg">213.9°</span>
+        </button>
       </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
@@ -5755,6 +5731,7 @@ function mountHeroClock(heroWrap) {
   `;
   const locPill = $("#locationPillBtn", heroWrap);
   const heroMethodBtn = $("#heroMethodBtn", heroWrap);
+  const heroQiblaBtn = $("#heroQiblaBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
 
@@ -5769,6 +5746,7 @@ function mountHeroClock(heroWrap) {
 
   locPill.onclick = () => openLocationCalcHub(locPill, "location");
   heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
+  heroQiblaBtn.onclick = () => openQiblaDialog({ triggerEl: heroQiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
 
@@ -5777,6 +5755,9 @@ function mountHeroClock(heroWrap) {
     locPillText: $("#locationPillText", heroWrap),
     heroMethodBtn,
     heroMethodText: $("#heroMethodText", heroWrap),
+    heroQiblaBtn,
+    qiblaArrow: $("#qiblaInlineArrow", heroWrap),
+    qiblaDeg: $("#qiblaInlineDeg", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -5885,13 +5866,11 @@ function renderDailySummary(stations, now = new Date()) {
   });
   const pct = total ? Math.round((completed / total) * 100) : 0;
   bar.innerHTML = `
-    <div class="ds-top">
-      <span class="ds-title">${ic("task_alt", "s18")}إنجاز اليوم (${prayersDone}/${prayersTotal} فرائض)</span>
-      <span class="ds-count">${completed}/${total} (${pct}%)</span>
-    </div>
+    <span class="ds-title">${ic("task_alt", "s16")}<span>${prayersDone}/${prayersTotal} فرائض</span></span>
     <div class="ds-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${completed}" aria-label="نسبة إنجاز أعمال اليوم">
       <div class="ds-fill" style="width:${pct}%"></div>
     </div>
+    <span class="ds-count">${completed}/${total} (${pct}%)</span>
   `;
 }
 
@@ -6683,48 +6662,26 @@ function countNonZeroAdjustments(adjustments) {
 }
 
 function syncCalcMethodSummary() {
-  const labelEl = $("#calcMethodSummaryLabel");
-  const badgeEl = $("#calcMethodSummaryBadge");
-  const btnEl = $("#calcMethodSummaryBtn");
   const settings = normalizeCalcSettings(state.calcSettings);
   const meta = getCalcMethodMeta(settings.method);
   const adjCount = countNonZeroAdjustments(settings.adjustments);
-
-  const methodLabelText = settings.method === "Other"
-    ? `${meta.shortAr} (${settings.customAngles.fajr}° / ${settings.customAngles.maghrib}° / ${settings.customAngles.isha}°)`
-    : meta.labelAr;
-  if (labelEl) {
-    labelEl.textContent = methodLabelText;
-  }
 
   const tags = [];
   if (adjCount > 0) tags.push(`تعديل ${adjCount}`);
   if (settings.madhab === "Hanafi") tags.push("حنفي");
   if (settings.highLatitudeRule !== "recommended") tags.push("خطوط عرض عليا");
 
-  const badgeText = tags.length ? tags.join(" · ") : "";
-  if (badgeEl) {
-    if (tags.length) {
-      badgeEl.textContent = badgeText;
-      badgeEl.hidden = false;
-    } else {
-      badgeEl.textContent = "";
-      badgeEl.hidden = true;
-    }
-  }
-  if (btnEl) {
-    btnEl.setAttribute(
-      "aria-label",
-      buildAccessibleButtonLabel(["طريقة الحساب:", methodLabelText, badgeText, "تعديل"], "إعدادات حساب أوقات الصلاة")
-    );
-  }
   const refs = worshipRenderState.heroRefs;
   if (refs && refs.heroMethodBtn && refs.heroMethodText) {
     const shortSummary = settings.method === "Other"
       ? `${meta.shortAr} (${settings.customAngles.fajr}°/${settings.customAngles.maghrib}°/${settings.customAngles.isha}°)`
       : meta.shortAr;
-    refs.heroMethodText.textContent = tags.length ? `${shortSummary} · ${tags[0]}` : shortSummary;
-    const aria = `طريقة الحساب: ${meta.labelAr}${tags.length ? ` — ${tags.join("، ")}` : ""} — اضغط للتعديل`;
+    const pillText = tags.length ? `${shortSummary} · ${tags[0]}` : shortSummary;
+    refs.heroMethodText.textContent = pillText;
+    const aria = buildAccessibleButtonLabel(
+      [pillText],
+      `طريقة الحساب: ${meta.labelAr}${tags.length ? ` — ${tags.join("، ")}` : ""} — اضغط للتعديل`
+    );
     refs.heroMethodBtn.setAttribute("aria-label", aria);
     refs.heroMethodBtn.title = aria;
   }
@@ -7076,10 +7033,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
 const calcSettingsHeaderBtn = $("#calcSettingsBtn");
 if (calcSettingsHeaderBtn) {
   calcSettingsHeaderBtn.onclick = () => openCalcSettingsModal(calcSettingsHeaderBtn);
-}
-const calcMethodSummaryBtn = $("#calcMethodSummaryBtn");
-if (calcMethodSummaryBtn) {
-  calcMethodSummaryBtn.onclick = () => openCalcSettingsModal(calcMethodSummaryBtn);
 }
 
 /* Search Indexing & Calendar Caching */
@@ -9136,11 +9089,10 @@ function syncQiblaInlineUI() {
     state.coords.lng,
     state.location && state.location.source ? state.location.source : "default"
   );
-  const bar = $("#qiblaInlineBar");
-  const arrow = $("#qiblaInlineArrow");
-  const degEl = $("#qiblaInlineDeg");
-  const cardEl = $("#qiblaInlineCardinal");
-  const srcEl = $("#qiblaInlineSource");
+  const refs = worshipRenderState.heroRefs;
+  const pill = (refs && refs.heroQiblaBtn) || $("#heroQiblaBtn");
+  const arrow = (refs && refs.qiblaArrow) || $("#qiblaInlineArrow");
+  const degEl = (refs && refs.qiblaDeg) || $("#qiblaInlineDeg");
 
   if (arrow) {
     arrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
@@ -9150,24 +9102,16 @@ function syncQiblaInlineUI() {
     degEl.textContent = summary.degreeText;
     degEl.dataset.bearingExact = summary.bearing.toFixed(2);
   }
-  if (cardEl) {
-    cardEl.textContent = summary.cardinal;
-  }
   const sourceText = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
-  if (srcEl) {
-    srcEl.textContent = sourceText;
-    srcEl.className = "qibla-source-badge" + (summary.isGps ? " is-gps" : "");
-  }
-  if (bar) {
-    bar.disabled = state.gpsLoading;
-    bar.classList.toggle("loading", state.gpsLoading);
-    bar.setAttribute("aria-busy", String(state.gpsLoading));
+  if (pill) {
+    pill.dataset.cardinal = summary.cardinal;
+    pill.dataset.source = sourceText;
     const aria = buildAccessibleButtonLabel(
-      ["القبلة:", summary.degreeText, summary.cardinal, sourceText],
-      "اضغط لتحديث الموقع عبر GPS"
+      ["القبلة", summary.degreeText],
+      `${summary.cardinal} — ${sourceText} — فتح بوصلة اتجاه القبلة`
     );
-    bar.setAttribute("aria-label", aria);
-    bar.title = aria;
+    pill.setAttribute("aria-label", aria);
+    pill.title = aria;
   }
 
   const dlgBtn = $("#dlgQiblaBtn");
@@ -9315,9 +9259,6 @@ function openQiblaDialog({ triggerEl = null } = {}) {
 
 if ($("#qiblaBtn")) {
   $("#qiblaBtn").onclick = () => openQiblaDialog({ triggerEl: $("#qiblaBtn") });
-}
-if ($("#qiblaInlineBar")) {
-  $("#qiblaInlineBar").onclick = () => requestGPS(true);
 }
 
 /* ARIA Dialog Controller (shared by #modalRoot, #catModalRoot, and #tasbihModalRoot) */

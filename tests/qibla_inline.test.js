@@ -69,26 +69,23 @@ test("formatQiblaBearingSummary formats degrees, Arabic cardinal direction, and 
   assert.equal(nyc.isDefault, false);
 });
 
-test("inline Qibla bar is placed in #tab-times above .worship-controls and outside #worshipSections", () => {
+test("compact Qibla pill is placed in .hero-meta-row and full-width #qiblaInlineBar is removed from #tab-times", () => {
   const { html } = loadQiblaSummaryHelpers();
 
-  const tabTimesIdx = html.indexOf('id="tab-times"');
-  const qiblaBarIdx = html.indexOf('id="qiblaInlineBar"');
-  const controlsIdx = html.indexOf('class="worship-controls"');
-  const sectionsIdx = html.indexOf('id="worshipSections"');
+  const metaRowIdx = html.indexOf('class="hero-meta-row"');
+  const heroQiblaIdx = html.indexOf('id="heroQiblaBtn"');
+  const bigCardIdx = html.indexOf('id="bigClockCard"');
 
-  assert.ok(tabTimesIdx !== -1, "Missing #tab-times");
-  assert.ok(qiblaBarIdx > tabTimesIdx, "#qiblaInlineBar must be inside #tab-times");
-  assert.ok(qiblaBarIdx < controlsIdx, "#qiblaInlineBar must appear above .worship-controls");
-  assert.ok(qiblaBarIdx < sectionsIdx, "#qiblaInlineBar must be outside #worshipSections");
+  assert.ok(metaRowIdx !== -1, "Missing .hero-meta-row");
+  assert.ok(heroQiblaIdx > metaRowIdx, "#heroQiblaBtn must be inside .hero-meta-row");
+  assert.ok(heroQiblaIdx < bigCardIdx, "#heroQiblaBtn must appear before #bigClockCard");
+  assert.equal(html.indexOf('id="qiblaInlineBar"'), -1, "Duplicate full-width #qiblaInlineBar should be removed");
 
   assert.ok(html.includes('id="qiblaInlineArrow"'), "Missing rotated arrow element");
   assert.ok(html.includes('id="qiblaInlineDeg"'), "Missing degree display element");
-  assert.ok(html.includes('id="qiblaInlineCardinal"'), "Missing Arabic cardinal element");
-  assert.ok(html.includes('id="qiblaInlineSource"'), "Missing location source badge");
 });
 
-test("index.html wires syncQiblaInlineUI in syncLocationUI, #qiblaInlineBar click to requestGPS(true), and modal badge", () => {
+test("index.html wires syncQiblaInlineUI in syncLocationUI, #heroQiblaBtn click to openQiblaDialog, and modal badge", () => {
   const { html } = loadQiblaSummaryHelpers();
 
   const syncLocIdx = html.indexOf("function syncLocationUI()");
@@ -97,8 +94,8 @@ test("index.html wires syncQiblaInlineUI in syncLocationUI, #qiblaInlineBar clic
   assert.ok(syncLocSlice.includes("syncQiblaInlineUI()"), "syncLocationUI() must call syncQiblaInlineUI()");
 
   assert.ok(
-    html.includes('$("#qiblaInlineBar").onclick = () => requestGPS(true);'),
-    "Tapping #qiblaInlineBar must call requestGPS(true)"
+    html.includes("heroQiblaBtn.onclick = () => openQiblaDialog({ triggerEl: heroQiblaBtn });"),
+    "Tapping #heroQiblaBtn must call openQiblaDialog"
   );
   assert.ok(html.includes('id="dlgQiblaArrow"'), "Modal Qibla badge must include rotated arrow");
   assert.ok(html.includes('id="dlgQiblaCardinal"'), "Modal Qibla badge must include Arabic cardinal direction");

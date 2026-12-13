@@ -105,7 +105,7 @@ class Reflow320E2ETests(unittest.TestCase):
                     innerWidth: window.innerWidth,
                     tabs: collect('.tab-btn'),
                     tabLabels: collect('.tab-label'),
-                    qibla: collect('#qiblaInlineBar, .qibla-inline-text, #qiblaInlineCardinal, #qiblaInlineSource'),
+                    qibla: collect('#heroQiblaBtn, .hero-qibla-label, #qiblaInlineDeg'),
                     swLabels: collect('.sw-label'),
                     appBarIcons: collect('.app-bar .icon-btn'),
                     hijriBar: collect('.hijri-bar, #hijriOffsetBtn, #hijriDateLabel'),
@@ -162,7 +162,7 @@ class Reflow320E2ETests(unittest.TestCase):
         )
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#qiblaInlineBar")
+            page.wait_for_selector("#heroQiblaBtn")
             page.wait_for_selector(".w-card")
 
             # Initial times view
@@ -202,7 +202,7 @@ class Reflow320E2ETests(unittest.TestCase):
                 "localStorage.setItem('mafatih_hijri_offset', '1');"
             )
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#qiblaInlineBar")
+            page.wait_for_selector("#heroQiblaBtn")
             page.wait_for_selector("#hijriBarResetBtn:not([hidden])")
 
             metrics_with_reset = self._collect_reflow_metrics(page)
