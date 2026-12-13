@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v85';
+const CACHE_NAME = 'mafatih-m3-v86';
 const DETAIL_CACHE_NAME = 'mafatih-details-v4';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -61,8 +61,36 @@ const DETAIL_CHUNKS = [
   './data/details/chunk_14.json'
 ];
 
+async function sanitizeResponse(res) {
+  if (!res || !res.redirected) return res;
+  const body = await res.arrayBuffer();
+  const headers = new Headers(res.headers);
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers
+  });
+}
+
+async function precacheAssets(cache, urls) {
+  await Promise.all(
+    urls.map(async url => {
+      const res = await fetch(url);
+      if (!res || !res.ok || res.status !== 200) {
+        throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
+      }
+      const clean = await sanitizeResponse(res);
+      if (!clean.redirected) {
+        await cache.put(url, clean);
+      }
+    })
+  );
+}
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE_ASSETS)));
+  e.waitUntil(caches.open(CACHE_NAME).then(c => precacheAssets(c, CORE_ASSETS)));
   self.skipWaiting();
 });
 
@@ -78,10 +106,13 @@ self.addEventListener('activate', e => {
     await Promise.allSettled(
       DETAIL_CHUNKS.map(async url => {
         const cached = await detailCache.match(url);
-        if (cached) return;
+        if (cached && !cached.redirected) return;
         const res = await fetch(url);
         if (res && res.ok && res.status === 200) {
-          await detailCache.put(url, res);
+          const clean = await sanitizeResponse(res);
+          if (!clean.redirected) {
+            await detailCache.put(url, clean);
+          }
         }
       })
     );
@@ -115,14 +146,21 @@ self.addEventListener('fetch', e => {
   const cachePromise = caches.open(targetCacheName);
 
   const networkFirstWithCache = () =>
-    fetch(e.request).then(res => {
+    fetch(e.request).then(async res => {
       if (res && res.ok && res.status === 200) {
-        const copy = res.clone();
-        return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
+        const clean = await sanitizeResponse(res);
+        if (!clean.redirected) {
+          const copy = clean.clone();
+          await cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {});
+        }
+        return clean;
       }
       return res;
     }).catch(() =>
-      caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
+      caches.match(e.request.url).then(async cached => {
+        if (cached) return sanitizeResponse(cached);
+        return new Response('', { status: 503, statusText: 'Offline' });
+      })
     );
 
   if (isConditional) {
@@ -138,12 +176,16 @@ self.addEventListener('fetch', e => {
     }
 
     e.respondWith(
-      caches.match(e.request).then(cached => {
-        if (cached) return cached;
-        return fetch(e.request).then(res => {
+      caches.match(e.request).then(async cached => {
+        if (cached) return sanitizeResponse(cached);
+        return fetch(e.request).then(async res => {
           if (res && res.ok && res.status === 200) {
-            const copy = res.clone();
-            return cachePromise.then(c => c.put(e.request, copy)).catch(() => {}).then(() => res);
+            const clean = await sanitizeResponse(res);
+            if (!clean.redirected) {
+              const copy = clean.clone();
+              await cachePromise.then(c => c.put(e.request, copy)).catch(() => {});
+            }
+            return clean;
           }
           return res;
         }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
@@ -168,22 +210,28 @@ self.addEventListener('fetch', e => {
   const isNavDoc = e.request.mode === 'navigate' || Boolean(matchedHtmlKey);
   const cacheKey = matchedHtmlKey || (e.request.mode === 'navigate' ? './index.html' : e.request);
 
-  const networkPromise = fetch(e.request).then(res => {
+  const networkPromise = fetch(e.request).then(async res => {
     if (res && res.ok && res.status === 200) {
-      const copy = res.clone();
-      return cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {}).then(() => res);
+      const clean = await sanitizeResponse(res);
+      if (!clean.redirected) {
+        const copy = clean.clone();
+        await cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {});
+      }
+      return clean;
     }
     return res;
   });
 
   e.respondWith(
-    caches.match(cacheKey).then(cached => {
-      if (cached) return cached;
+    caches.match(cacheKey).then(async cached => {
+      if (cached) {
+        return cached.redirected ? sanitizeResponse(cached) : cached;
+      }
       return networkPromise.catch(() => {
         if (isNavDoc) {
           return caches.match(matchedHtmlKey || './index.html')
             .then(fallback => fallback || caches.match('./index.html'))
-            .then(fallback => fallback || new Response('', { status: 503, statusText: 'Offline' }));
+            .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }));
         }
         return new Response('', { status: 503, statusText: 'Offline' });
       });

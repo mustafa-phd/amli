@@ -1,0 +1,94 @@
+name: Deploy Static Assets to Cloudflare Workers
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: cloudflare-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Cloudflare credentials
+        id: creds
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Cloudflare deployment: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret is not configured."
+          fi
+
+      - name: Setup Node.js
+        if: steps.creds.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Deploy static assets with Wrangler
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler deploy
+
+      - name: Verify live static route parity
+        if: steps.creds.outputs.configured == 'true'
+        run: |
+          BASE_URL="https://amli.mustafa-phd.workers.dev"
+          EXPECTED_CACHE="$(node -e '
+            const fs = require("node:fs");
+            const m = fs.readFileSync("sw.js", "utf8").match(/const CACHE_NAME = ["'\'']([^"'\'']+)["'\'']/);
+            if (!m) process.exit(1);
+            process.stdout.write(m[1]);
+          ')"
+          echo "Expected CACHE_NAME: $EXPECTED_CACHE"
+
+          for path in "/" "/calendar" "/library" "/tracker" "/settings" "/assets/js/main.js" "/sw.js"; do
+            status=""
+            for attempt in 1 2 3 4 5; do
+              status="$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}${path}")"
+              if [ "$status" = "200" ]; then
+                break
+              fi
+              sleep 2
+            done
+            echo "GET ${path} -> HTTP ${status}"
+            if [ "$status" != "200" ]; then
+              echo "Parity check failed: expected HTTP 200 for ${path}, got ${status}" >&2
+              exit 1
+            fi
+          done
+
+          LIVE_CACHE=""
+          for attempt in 1 2 3 4 5; do
+            LIVE_CACHE="$(curl -fsSL "${BASE_URL}/sw.js" | node -e '
+              const fs = require("node:fs");
+              const m = fs.readFileSync(0, "utf8").match(/const CACHE_NAME = ["'\'']([^"'\'']+)["'\'']/);
+              if (m) process.stdout.write(m[1]);
+            ')"
+            if [ "$LIVE_CACHE" = "$EXPECTED_CACHE" ]; then
+              break
+            fi
+            sleep 3
+          done
+          echo "Live CACHE_NAME: ${LIVE_CACHE}"
+          if [ "$LIVE_CACHE" != "$EXPECTED_CACHE" ]; then
+            echo "Parity check failed: live /sw.js CACHE_NAME (${LIVE_CACHE}) != expected (${EXPECTED_CACHE})" >&2
+            exit 1
+          fi
+          echo "Post-deploy parity check PASSED"
