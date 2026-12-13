@@ -6,6 +6,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import WorshipSchedule, { buildCoreWorshipStations } from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -78,6 +79,7 @@ function loadPrayerAndAlertHarness(initialState = {}) {
   const sandbox = {
     window: {},
     self: {},
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,
@@ -764,9 +766,10 @@ test("alertPrefs persist in dedicated localStorage key, decouple from display to
   assert.equal(h.storageMap.has(h.ALERT_PREFS_KEY), true);
   assert.deepEqual(h.loadAlertPrefs(), saved);
 
-  const { pt, sunnah } = h.getCachedBaseTimes(probe).baseTimes;
+  const { pt, sunnah, nextFajr } = h.getCachedBaseTimes(probe).baseTimes;
   const expectedImsakMs = pt.fajr.getTime() - 10 * 60 * 1000;
-  const expectedMidnightMs = sunnah.middleOfTheNight.getTime();
+  const expectedMidnightMs = pt.sunset.getTime() + Math.round((nextFajr.getTime() - pt.sunset.getTime()) / 2);
+  assert.equal(sunnah.middleOfTheNight.getTime(), expectedMidnightMs, "sunnah.middleOfTheNight must match exact sunset-to-next-Fajr midpoint");
 
   const swPayload = h.buildSwSchedulePayload(probe, coreStations);
   const swById = new Map(swPayload.stations.map((s) => [s.id, s]));
@@ -775,7 +778,7 @@ test("alertPrefs persist in dedicated localStorage key, decouple from display to
   assert.ok(swById.has("imsak"), "Enabled imsak must be present in SW schedule");
   assert.ok(swById.has("midnight"), "Enabled midnight must be present in SW schedule");
   assert.equal(swById.get("imsak").timeMs, expectedImsakMs, "Imsak must be exactly 10 minutes before Fajr");
-  assert.equal(swById.get("midnight").timeMs, expectedMidnightMs, "Midnight must match adhan.SunnahTimes(pt).middleOfTheNight");
+  assert.equal(swById.get("midnight").timeMs, expectedMidnightMs, "Midnight must match exact Jafari sunset-to-next-Fajr middleOfTheNight");
 
   // Foreground checkStationNotifications must NOT fire muted dhuhr, and MUST fire imsak & midnight at exact timestamps
   h.checkStationNotifications(new Date(pt.dhuhr.getTime()), coreStations);

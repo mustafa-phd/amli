@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -43,6 +44,7 @@ function loadUnifiedHubHelpers() {
   const sandbox = {
     window: {},
     self: {},
+    PrayerTiming,
     Date,
     Math,
     Array,

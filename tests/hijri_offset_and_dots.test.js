@@ -6,6 +6,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import calendarSchedule from "../data/calendar_schedule.json" with { type: "json" };
 
@@ -694,6 +695,7 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
   const sandbox = {
     window: {},
     self: {},
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,
