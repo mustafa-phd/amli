@@ -4,6 +4,21 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/calendar.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/other.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/library.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/tracker.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/settings.html
+  Cache-Control: public, max-age=0, must-revalidate
+
 /sw.js
   Cache-Control: public, max-age=0, must-revalidate
 

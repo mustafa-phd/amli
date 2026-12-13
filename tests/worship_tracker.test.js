@@ -343,3 +343,207 @@ test("setHijriOffset shifts Hijri completion store keys cleanly without corrupti
   const savedHist = JSON.parse(storage.get("mafatih_worship_history"));
   assert.ok(savedHist[k0] && savedHist[kMinus1] && savedHist[kMinus2]);
 });
+
+function createSyncAndChecklistHarness() {
+  const storage = new Map();
+  const localStorageMock = {
+    getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+    setItem(k, v) { storage.set(k, String(v)); },
+    removeItem(k) { storage.delete(k); },
+    clear() { storage.clear(); }
+  };
+
+  const scriptSrc = APP_JS;
+  const configStart = scriptSrc.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = scriptSrc.indexOf("const DOW_NAMES =");
+  const utilStart = scriptSrc.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = scriptSrc.indexOf("/* Unified Progress & Completion Store */");
+  const progressStart = utilEnd;
+  const progressEnd = scriptSrc.indexOf("/* Daily Worship Completion Log");
+  const startDaily = progressEnd;
+  const endDaily = scriptSrc.indexOf("/* Hijri Offset Control");
+  const offsetStart = scriptSrc.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = scriptSrc.indexOf("function openHijriAdjustModal(");
+  const trackerStart = scriptSrc.indexOf("/* Worship Tracker & Streak History Tab (#tab-tracker) */");
+  const trackerEnd = scriptSrc.indexOf("function renderTrackerHistory(");
+
+  assert.ok(progressStart !== -1 && progressEnd > progressStart, "Could not locate Unified Progress Store block");
+  assert.ok(trackerStart !== -1 && trackerEnd > trackerStart, "Could not locate renderTrackerChecklist block");
+
+  function makeEl(tag = "div") {
+    const attrs = new Map();
+    const classes = new Set();
+    return {
+      tagName: tag.toUpperCase(),
+      children: [],
+      dataset: {},
+      textContent: "",
+      _innerHTML: "",
+      get innerHTML() { return this._innerHTML; },
+      set innerHTML(v) {
+        this._innerHTML = String(v);
+        if (v === "") this.children = [];
+      },
+      className: "",
+      classList: {
+        toggle(cls, force) {
+          if (force === undefined) {
+            if (classes.has(cls)) { classes.delete(cls); return false; }
+            classes.add(cls); return true;
+          }
+          if (force) classes.add(cls); else classes.delete(cls);
+          return Boolean(force);
+        },
+        contains(cls) { return classes.has(cls); }
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      appendChild(child) { this.children.push(child); return child; }
+    };
+  }
+
+  const dom = {
+    "#trackerObligatoryGrid": makeEl("div"),
+    "#trackerNawafilList": makeEl("div"),
+    "#trackerTodayObligatoryBadge": makeEl("span"),
+    "#trackerNawafilSummaryLabel": makeEl("span")
+  };
+
+  const sandbox = {
+    PROGRESS_KEY: "mafatih_progress_v1",
+    LEGACY_COMPLETIONS_KEY: "mafatih_completions",
+    PROGRESS_MAX_DAYS: 90,
+    HIJRI_OFFSET_KEY: "mafatih_hijri_offset",
+    LEGACY_HIJRI_OVERRIDE_KEY: "mafatih_hijri_override",
+    HIJRI_OFFSET_MIN: -2,
+    HIJRI_OFFSET_MAX: 2,
+    DAILY_LOG_KEY: "mafatih_daily_log",
+    DAILY_LOG_MAX_DAYS: 7,
+    WORSHIP_HISTORY_KEY: "mafatih_worship_history",
+    WORSHIP_HISTORY_MAX_DAYS: 90,
+    OBLIGATORY_PRAYER_IDS: ["subh", "dhuhr", "asr", "maghrib", "isha"],
+    localStorage: localStorageMock,
+    document: { createElement: (tag) => makeEl(tag) },
+    $: (sel) => dom[sel] || null,
+    $$: () => [],
+    ic: (name) => `<svg data-ic="${name}"></svg>`,
+    fmtTime: () => "05:00",
+    getStationTotalSteps: () => 2,
+    buildAccessibleButtonLabel: (parts, suffix) => [...parts, suffix].filter(Boolean).join(" - "),
+    syncProgressViews: () => {},
+    announceStatus: () => {},
+    toast: () => {},
+    state: {
+      hijriOffset: 0,
+      hijri: { year: 1448, month: 7, day: 3 },
+      viewHijri: { year: 1448, month: 7, day: 3 },
+      selectedDay: { year: 1448, month: 7, day: 3 },
+      progress: {},
+      dailyLog: {},
+      worshipHistory: {},
+      stations: []
+    }
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      scriptSrc.slice(configStart, configEnd),
+      scriptSrc.slice(utilStart, utilEnd),
+      scriptSrc.slice(progressStart, progressEnd),
+      scriptSrc.slice(startDaily, endDaily),
+      scriptSrc.slice(offsetStart, offsetEnd),
+      scriptSrc.slice(trackerStart, trackerEnd)
+    ].join("\n"),
+    sandbox
+  );
+  return { sandbox, storage, dom };
+}
+
+test("renderTrackerChecklist filters nawafil to 12 core stations and excludes non-core Mafatih deeds", () => {
+  const { sandbox, dom } = createSyncAndChecklistHarness();
+  const coreObligatory = ["subh", "dhuhr", "asr", "maghrib", "isha"].map(id => ({
+    id, name: id, isCore: true, time: new Date(2026, 11, 12, 5, 0, 0)
+  }));
+  const coreNawafil = Array.from({ length: 12 }, (_, i) => ({
+    id: `core_nafila_${i + 1}`, name: `نافلة ${i + 1}`, isCore: true, time: new Date(2026, 11, 12, 6, i, 0)
+  }));
+  const mafatihDeeds = Array.from({ length: 107 }, (_, i) => ({
+    id: `m-${i + 1}`, name: `عمل مفاتيح ${i + 1}`, isCore: false, rawItem: { id: i + 1 }
+  }));
+  sandbox.state.stations = [...coreObligatory, ...coreNawafil, ...mafatihDeeds];
+
+  const todayKey = sandbox.getHijriDateKey(sandbox.state.hijri);
+  sandbox.state.dailyLog[todayKey] = {
+    subh: { done: true, steps: [0, 1] },
+    core_nafila_1: { done: true, steps: [0, 1] },
+    "m-1": { done: true, steps: [0] }
+  };
+
+  sandbox.renderTrackerChecklist(new Date(2026, 11, 12, 10, 0, 0));
+
+  assert.equal(dom["#trackerObligatoryGrid"].children.length, 5);
+  assert.equal(dom["#trackerTodayObligatoryBadge"].textContent, "1/5 فرائض");
+  assert.equal(dom["#trackerNawafilList"].children.length, 12);
+  assert.ok(
+    dom["#trackerNawafilList"].children.every(btn => !String(btn.dataset.stationId).startsWith("m-")),
+    "Expected zero m-* Mafatih deeds inside #trackerNawafilList"
+  );
+  assert.equal(dom["#trackerNawafilSummaryLabel"].textContent, "النوافل والأعمال اليومية (1/12)");
+});
+
+test("setStepChecked and toggleItemCompleteAll mirror today's Hijri updates to dailyLog and worshipHistory without recursive writes", () => {
+  const { sandbox, storage } = createSyncAndChecklistHarness();
+  const todayKey = sandbox.getHijriDateKey(sandbox.state.hijri);
+  const otherDayKey = sandbox.getHijriDateKey(sandbox.addHijriDays(sandbox.state.hijri, 1));
+
+  // 1. Completing a Mafatih deed for today mirrors to dailyLog and worshipHistory
+  const r1 = plain(sandbox.toggleItemCompleteAll(todayKey, "m-42", 2));
+  assert.equal(r1.done, true);
+  assert.deepEqual(plain(sandbox.state.progress[todayKey]["m-42"]), { done: true, steps: [0, 1] });
+  assert.deepEqual(plain(sandbox.state.dailyLog[todayKey]["m-42"]), { done: true, steps: [0, 1] });
+  assert.deepEqual(plain(sandbox.state.worshipHistory[todayKey].stations["m-42"]), { done: true, steps: [0, 1] });
+
+  // 2. Unchecking the Mafatih deed clears both stores cleanly
+  const r2 = plain(sandbox.toggleItemCompleteAll(todayKey, "m-42", 2));
+  assert.equal(r2.done, false);
+  assert.equal(sandbox.state.progress[todayKey]?.["m-42"], undefined);
+  assert.equal(sandbox.state.dailyLog[todayKey]?.["m-42"], undefined);
+  assert.equal(sandbox.state.worshipHistory[todayKey]?.stations?.["m-42"], undefined);
+
+  // 3. Step-level updates via setStepChecked mirror partial and cleared state for today
+  sandbox.setStepChecked(todayKey, "m-99", 0, true, 2);
+  assert.deepEqual(plain(sandbox.state.dailyLog[todayKey]["m-99"]), { done: false, steps: [0] });
+  sandbox.setStepChecked(todayKey, "m-99", 1, true, 2);
+  assert.deepEqual(plain(sandbox.state.dailyLog[todayKey]["m-99"]), { done: true, steps: [0, 1] });
+  assert.equal(sandbox.state.worshipHistory[todayKey].stations["m-99"].done, true);
+  sandbox.setStepChecked(todayKey, "m-99", 0, false, 2);
+  sandbox.setStepChecked(todayKey, "m-99", 1, false, 2);
+  assert.equal(sandbox.state.dailyLog[todayKey]?.["m-99"], undefined);
+  assert.equal(sandbox.state.worshipHistory[todayKey]?.stations?.["m-99"], undefined);
+
+  // 4. Non-today Hijri date mutations stay in state.progress only (do not pollute today's dailyLog)
+  sandbox.toggleItemCompleteAll(otherDayKey, "m-77", 1);
+  assert.equal(sandbox.state.progress[otherDayKey]["m-77"].done, true);
+  assert.equal(sandbox.state.dailyLog[otherDayKey], undefined);
+  assert.equal(sandbox.state.worshipHistory[otherDayKey], undefined);
+
+  // 5. Daily station toggles mirror to state.progress via skipDailySync without recursion
+  const d1 = plain(sandbox.toggleDailyStationCompleteAll(todayKey, "subh", 2));
+  assert.equal(d1.done, true);
+  assert.equal(sandbox.state.dailyLog[todayKey].subh.done, true);
+  assert.equal(sandbox.state.worshipHistory[todayKey].stations.subh.done, true);
+  assert.equal(sandbox.state.progress[todayKey].subh.done, true);
+
+  const d2 = plain(sandbox.toggleDailyStationCompleteAll(todayKey, "subh", 2));
+  assert.equal(d2.done, false);
+  assert.equal(sandbox.state.dailyLog[todayKey]?.subh, undefined);
+  assert.equal(sandbox.state.progress[todayKey]?.subh, undefined);
+
+  const s1 = plain(sandbox.setDailyStationStepChecked(todayKey, "dhuhr", 0, true, 2));
+  assert.equal(s1.done, false);
+  assert.deepEqual(plain(sandbox.state.dailyLog[todayKey].dhuhr), { done: false, steps: [0] });
+  assert.deepEqual(plain(sandbox.state.progress[todayKey].dhuhr), { done: false, steps: [0] });
+  assert.ok(storage.get("mafatih_daily_log"));
+  assert.ok(storage.get("mafatih_progress_v1"));
+});

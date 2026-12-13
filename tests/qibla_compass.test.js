@@ -11,7 +11,7 @@ const ROOT = path.resolve(__dirname, "..");
 const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
-function loadQiblaHelpersFromIndexHtml() {
+function loadQiblaHelpersFromIndexHtml(sandboxOverrides = {}) {
   const html = loadAppSources().combined;
   const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
@@ -26,6 +26,7 @@ function loadQiblaHelpersFromIndexHtml() {
     self: {},
     globalThis: {},
     moduleExports: null,
+    ...sandboxOverrides,
   };
   sandbox.window = sandbox;
   sandbox.self = sandbox;
@@ -42,6 +43,7 @@ function loadQiblaHelpersFromIndexHtml() {
       computeQiblaBearing,
       getArabicCardinalDirection,
       formatQiblaDegreeText,
+      getScreenOrientationAngle,
       extractCompassHeading,
       smoothHeadingAngle,
       isQiblaAligned,
@@ -50,7 +52,7 @@ function loadQiblaHelpersFromIndexHtml() {
   ].join("\n");
 
   vm.runInNewContext(code, sandbox);
-  return { ...sandbox.moduleExports, html };
+  return { ...sandbox.moduleExports, html, sandbox };
 }
 
 test("computeQiblaBearing matches standard geodesic reference bearings within 1 degree", () => {
@@ -292,6 +294,169 @@ test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and r
     html.includes("locBannerGpsBtnEl.onclick = () => requestGPS(true, { triggerEl: locBannerGpsBtnEl });"),
     "#locBannerGpsBtn must pass triggerEl to requestGPS(true)"
   );
+});
+
+test("getScreenOrientationAngle reads finite screen.orientation.angle and falls back to 0", () => {
+  const { getScreenOrientationAngle, sandbox } = loadQiblaHelpersFromIndexHtml({
+    screen: { orientation: { angle: 90 } },
+  });
+
+  assert.equal(getScreenOrientationAngle(), 90);
+
+  sandbox.screen = { orientation: { angle: 0 } };
+  assert.equal(getScreenOrientationAngle(), 0);
+
+  sandbox.screen = { orientation: { angle: 270 } };
+  assert.equal(getScreenOrientationAngle(), 270);
+
+  // Reject non-finite values so NaN/Infinity cannot corrupt qiblaRuntime.screenAngle
+  sandbox.screen = { orientation: { angle: Number.NaN } };
+  assert.equal(getScreenOrientationAngle(), 0);
+
+  sandbox.screen = { orientation: { angle: Number.POSITIVE_INFINITY } };
+  assert.equal(getScreenOrientationAngle(), 0);
+
+  sandbox.screen = { orientation: { angle: Number.NEGATIVE_INFINITY } };
+  assert.equal(getScreenOrientationAngle(), 0);
+
+  // Missing screen.orientation or screen should return 0 without using deprecated window.orientation
+  sandbox.orientation = 180;
+  sandbox.screen = {};
+  assert.equal(getScreenOrientationAngle(), 0);
+
+  sandbox.screen = undefined;
+  assert.equal(getScreenOrientationAngle(), 0);
+});
+
+test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orientation change listeners safely", () => {
+  const html = loadAppSources().combined;
+  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
+
+  const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
+  const endMarker = "function startQiblaSensor(";
+  const startIdx = html.indexOf(startMarker);
+  const endIdx = html.indexOf(endMarker);
+  assert.ok(startIdx !== -1 && endIdx > startIdx, "Could not locate Qibla lifecycle block");
+
+  const runLifecycleSandbox = (screenValue) => {
+    const windowAdded = [];
+    const windowRemoved = [];
+    const timers = new Set();
+    let nextTimerId = 1;
+
+    const sandbox = {
+      state: { qiblaDialogOpen: true },
+      $: () => ({ hidden: false, classList: { toggle() {}, remove() {} }, dataset: {}, setAttribute() {} }),
+      screen: screenValue,
+      addEventListener(type, fn) {
+        windowAdded.push({ type, fn });
+      },
+      removeEventListener(type, fn) {
+        windowRemoved.push({ type, fn });
+      },
+      setTimeout(fn) {
+        const id = nextTimerId++;
+        timers.add(id);
+        return id;
+      },
+      clearTimeout(id) {
+        timers.delete(id);
+      },
+      requestAnimationFrame() {
+        return 1;
+      },
+      cancelAnimationFrame() {},
+      moduleExports: null,
+    };
+    sandbox.window = sandbox;
+    sandbox.self = sandbox;
+    sandbox.globalThis = sandbox;
+
+    const code = [
+      adhanSrc,
+      html.slice(startIdx, endIdx),
+      `moduleExports = {
+        qiblaRuntime,
+        attachQiblaOrientationListeners,
+        stopQiblaCompass
+      };`,
+    ].join("\n");
+
+    vm.runInNewContext(code, sandbox);
+    return { ...sandbox.moduleExports, windowAdded, windowRemoved, sandbox };
+  };
+
+  // Standard Screen Orientation API path
+  const orientationListeners = new Map();
+  const orientationAdded = [];
+  const orientationRemoved = [];
+  const mockOrientation = {
+    angle: 90,
+    addEventListener(type, fn) {
+      orientationAdded.push({ type, fn });
+      if (!orientationListeners.has(type)) orientationListeners.set(type, new Set());
+      orientationListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      orientationRemoved.push({ type, fn });
+      orientationListeners.get(type)?.delete(fn);
+    },
+    dispatch(type) {
+      for (const fn of orientationListeners.get(type) || []) fn();
+    },
+  };
+
+  const ctx = runLifecycleSandbox({ orientation: mockOrientation });
+  ctx.attachQiblaOrientationListeners();
+
+  assert.equal(ctx.qiblaRuntime.screenAngle, 90);
+  assert.equal(orientationAdded.length, 1);
+  assert.equal(orientationAdded[0].type, "change");
+  assert.equal(orientationAdded[0].fn, ctx.qiblaRuntime.onScreenChange);
+  assert.equal(
+    ctx.windowAdded.some(entry => entry.type === "orientationchange"),
+    false,
+    "Should not attach deprecated window orientationchange listener"
+  );
+
+  mockOrientation.angle = 270;
+  mockOrientation.dispatch("change");
+  assert.equal(ctx.qiblaRuntime.screenAngle, 270);
+
+  mockOrientation.angle = Number.NaN;
+  mockOrientation.dispatch("change");
+  assert.equal(ctx.qiblaRuntime.screenAngle, 0);
+
+  const registeredHandler = ctx.qiblaRuntime.onScreenChange;
+  ctx.stopQiblaCompass();
+
+  assert.equal(ctx.qiblaRuntime.onScreenChange, null);
+  assert.equal(orientationRemoved.length, 1);
+  assert.equal(orientationRemoved[0].type, "change");
+  assert.equal(orientationRemoved[0].fn, registeredHandler);
+  assert.equal(orientationListeners.get("change").size, 0);
+  assert.equal(
+    ctx.windowRemoved.some(entry => entry.type === "orientationchange"),
+    false,
+    "Should not remove deprecated window orientationchange listener"
+  );
+
+  // Repeated stopQiblaCompass calls remain idempotent
+  ctx.stopQiblaCompass();
+  assert.equal(orientationRemoved.length, 1);
+
+  // Graceful no-op when screen or screen.orientation lacks listener methods
+  const noScreenCtx = runLifecycleSandbox(undefined);
+  assert.doesNotThrow(() => noScreenCtx.attachQiblaOrientationListeners());
+  assert.equal(noScreenCtx.qiblaRuntime.screenAngle, 0);
+  assert.doesNotThrow(() => noScreenCtx.stopQiblaCompass());
+  assert.equal(noScreenCtx.qiblaRuntime.onScreenChange, null);
+
+  const partialOrientationCtx = runLifecycleSandbox({ orientation: { angle: 180 } });
+  assert.doesNotThrow(() => partialOrientationCtx.attachQiblaOrientationListeners());
+  assert.equal(partialOrientationCtx.qiblaRuntime.screenAngle, 180);
+  assert.doesNotThrow(() => partialOrientationCtx.stopQiblaCompass());
+  assert.equal(partialOrientationCtx.qiblaRuntime.onScreenChange, null);
 });
 
 test("sw.js bumps CACHE_NAME to mafatih-m3-v21 or newer", () => {
