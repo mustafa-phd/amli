@@ -202,17 +202,17 @@
         <h3 class="settings-card-title" id="settingsDataTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg>الموقع وإدارة الإعدادات</h3>
         <div class="settings-action-row">
           <div class="settings-row-info">
+            <span class="settings-row-label">النسخ الاحتياطي والاستعادة</span>
+            <span class="settings-row-sub">تصدير ملف JSON، مشاركة نسخة، إنشاء رمز محمول، أو الاستعادة من جهاز آخر</span>
+          </div>
+          <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">النسخ الاحتياطي</button>
+        </div>
+        <div class="settings-action-row">
+          <div class="settings-row-info">
             <span class="settings-row-label">الموقع الجغرافي</span>
             <span class="settings-row-sub" id="settingsLocationSummary">العمارة</span>
           </div>
           <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenLocationBtn">تغيير الموقع</button>
-        </div>
-        <div class="settings-action-row">
-          <div class="settings-row-info">
-            <span class="settings-row-label">النسخ الاحتياطي والاستعادة</span>
-            <span class="settings-row-sub">تصدير سجل العبادات والمجموعات والإعدادات إلى ملف JSON أو استعادتها</span>
-          </div>
-          <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">إدارة النسخ</button>
         </div>
         <div class="settings-action-row">
           <div class="settings-row-info">
@@ -336,6 +336,7 @@
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
   <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
+  <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
