@@ -540,7 +540,10 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
       const id = Number(r.id);
       if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue;
       seen.add(id);
-      cleaned.push({ id, ts: Number.isFinite(Number(r.ts)) ? Number(r.ts) : Date.now() });
+      const rawTs = r.updatedAt !== undefined ? r.updatedAt : r.ts;
+      const parsedTs = rawTs !== null && rawTs !== "" ? Number(rawTs) : NaN;
+      const updatedAt = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : Date.now();
+      cleaned.push({ id, updatedAt });
       if (cleaned.length >= maxItems) break;
     }
     return cleaned;
@@ -582,7 +585,7 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   }
   if (key === "mafatih_contrast") {
     const v = String(rawVal).trim();
-    return v === "more" ? "more" : undefined;
+    return v === "high" || v === "normal" ? v : undefined;
   }
   if (key === "mafatih_shuruq" || key === "mafatih_asr_fadila" || key === "mafatih_isha_opt") {
     const v = String(rawVal).trim();
@@ -598,18 +601,22 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   if (envelope.schemaVersion !== BACKUP_SCHEMA_VERSION) {
     throw new Error("إصدار النسخة الاحتياطية غير مدعوم. لم يتم تعديل بياناتك.");
   }
-  if (!envelope.data || typeof envelope.data !== "object" || Array.isArray(envelope.data)) {
+  const hasData = envelope.data !== undefined && envelope.data !== null;
+  const rawPayload = hasData
+    ? (typeof envelope.data === "object" && !Array.isArray(envelope.data) ? envelope.data : null)
+    : (envelope.keys && typeof envelope.keys === "object" && !Array.isArray(envelope.keys) ? envelope.keys : null);
+  if (!rawPayload) {
     throw new Error("النسخة الاحتياطية لا تحتوي على قسم البيانات المطلوب. لم يتم تعديل بياناتك.");
   }
 
   const normalizedData = {};
   let ignoredKeysCount = 0;
-  for (const key of Object.keys(envelope.data)) {
+  for (const key of Object.keys(rawPayload)) {
     if (!BACKUP_ALLOWED_KEY_SET.has(key)) {
       ignoredKeysCount += 1;
       continue;
     }
-    const normalizedVal = normalizeBackupKeyValue(key, envelope.data[key], now);
+    const normalizedVal = normalizeBackupKeyValue(key, rawPayload[key], now);
     if (normalizedVal !== undefined) {
       normalizedData[key] = normalizedVal;
     }
@@ -814,17 +821,19 @@ function mergeRecentReadsLists(existing, incoming) {
       if (!r || typeof r !== "object") continue;
       const id = Number(r.id);
       if (!Number.isInteger(id) || id <= 0) continue;
-      const ts = Number.isFinite(Number(r.ts)) ? Number(r.ts) : 0;
+      const rawTs = r.updatedAt !== undefined ? r.updatedAt : r.ts;
+      const parsedTs = rawTs !== null && rawTs !== "" ? Number(rawTs) : NaN;
+      const updatedAt = Number.isFinite(parsedTs) ? parsedTs : 0;
       const prev = byId.get(id);
-      if (!prev || ts >= prev.ts) {
-        byId.set(id, { id, ts });
+      if (!prev || updatedAt >= prev.updatedAt) {
+        byId.set(id, { id, updatedAt });
       }
     }
   };
   addList(existing);
   addList(incoming);
   return Array.from(byId.values())
-    .sort((a, b) => b.ts - a.ts)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, maxItems);
 }
 
@@ -983,6 +992,15 @@ function downloadBackupBlob(envelope, now = new Date()) {
     URL.revokeObjectURL(url);
   }, 100);
   return { method: "download", filename };
+}
+
+function exportBackupToFile(now = new Date()) {
+  const envelope = buildBackupEnvelope(now);
+  const res = downloadBackupBlob(envelope, now);
+  const msg = `تم تصدير النسخة الاحتياطية (${res.filename})`;
+  if (typeof toast === "function") toast(msg);
+  if (typeof announceStatus === "function") announceStatus(msg);
+  return { ok: true, filename: res.filename, envelope, keyCount: Object.keys(envelope.data).length };
 }
 
 async function shareOrDownloadBackup(envelope, now = new Date()) {
@@ -1589,6 +1607,7 @@ Object.assign(lazyHooks, {
   validateAndNormalizeBackupEnvelope,
   applyBackupRestore,
   rehydrateAppStateAfterImport,
+  exportBackupToFile,
   openBackupModal,
 });
 
@@ -1622,6 +1641,7 @@ export {
   validateAndNormalizeBackupEnvelope,
   applyBackupRestore,
   rehydrateAppStateAfterImport,
+  exportBackupToFile,
   openBackupModal
 };
 // @stitch-module-footer-end
