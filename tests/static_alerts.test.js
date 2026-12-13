@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import WorshipSchedule, { buildCoreWorshipStations } from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -77,6 +78,7 @@ function loadPrayerAndAlertHarness(initialState = {}) {
   const sandbox = {
     window: {},
     self: {},
+    WorshipSchedule,
     Date,
     Math,
     Array,
@@ -308,7 +310,22 @@ test("buildWorshipStations offsets, labels, ar-IQ Eastern Arabic formatting, and
   const stations = h.buildWorshipStations(probe);
   const byId = new Map(stations.map((s) => [s.id, s]));
 
-  // Verify exact offsets and labels
+  // Verify exact offsets and labels match shared WorshipSchedule module
+  const cachedBase = h.getCachedBaseTimes(probe);
+  const directCore = buildCoreWorshipStations({
+    pt,
+    sunnah: cachedBase.baseTimes.sunnah,
+    nextFajr: cachedBase.nextBaseTimes ? cachedBase.nextBaseTimes.pt.fajr : h.getBaseTimes(new Date(probe.getFullYear(), probe.getMonth(), probe.getDate() + 1, 12, 0, 0)).pt.fajr,
+    now: probe,
+    showShuruq: true,
+    showAsrFadila: true,
+    showIshaOpt: true,
+  });
+  const directById = new Map(directCore.map((s) => [s.id, s]));
+  for (const id of ["subh", "shuruq", "dhuhr", "asr", "maghrib", "isha"]) {
+    assert.equal(byId.get(id).time.getTime(), directById.get(id).time.getTime(), `${id}: alert station must match shared WorshipSchedule start time`);
+  }
+
   assert.equal(byId.get("subh").time.getTime() - pt.fajr.getTime(), 0, "subh must start at pt.fajr with 0 min offset");
   assert.equal(byId.get("subh").name, "صلاة الصبح");
 
@@ -626,6 +643,73 @@ test("migrateLegacyLocationIfNeeded re-renders worship times and resyncs alerts 
   assert.equal(syncedUI, 1);
   assert.equal(invalidated, 1);
   assert.equal(rendered, 1);
+});
+
+test("toast switches #snackIcon by variant and dismissToast clears timeout and hides #snack", () => {
+  assert.match(INDEX_HTML, /<symbol id="ic-error" viewBox="0 -960 960 960">/, "inline SVG sprite must define #ic-error");
+  assert.match(INDEX_HTML, /<svg class="ms s18" id="snackIcon" aria-hidden="true">/, "#snack must include #snackIcon");
+
+  const setSvgIconSrc = extractFunctionSource(INDEX_HTML, "setSvgIcon");
+  const dismissToastSrc = extractFunctionSource(INDEX_HTML, "dismissToast");
+  const toastSrc = extractFunctionSource(INDEX_HTML, "toast");
+
+  const useEl = {
+    href: "#ic-check_circle",
+    setAttribute(k, v) {
+      if (k === "href") this.href = v;
+    },
+  };
+  const snackEl = { hidden: true };
+  const snackMsgEl = { textContent: "" };
+  const snackIconEl = { querySelector: (sel) => (sel === "use" ? useEl : null) };
+  const cleared = [];
+  let nextId = 10;
+
+  const sandbox = {
+    $: (sel) => ({ "#snack": snackEl, "#snackMsg": snackMsgEl, "#snackIcon": snackIconEl }[sel] || null),
+    setTimeout: (fn) => {
+      const id = nextId++;
+      sandbox._lastFn = fn;
+      return id;
+    },
+    clearTimeout: (id) => {
+      if (id != null) cleared.push(id);
+    },
+    moduleExports: null,
+  };
+
+  vm.runInNewContext(
+    `${setSvgIconSrc}\n${dismissToastSrc}\n${toastSrc}\nmoduleExports = { toast, dismissToast };`,
+    sandbox
+  );
+
+  // Default variant -> check_circle
+  sandbox.moduleExports.toast("تم الحفظ");
+  assert.equal(snackEl.hidden, false);
+  assert.equal(snackMsgEl.textContent, "تم الحفظ");
+  assert.equal(useEl.href, "#ic-check_circle");
+
+  // Error variant -> #ic-error
+  sandbox.moduleExports.toast("تم حظر الإشعارات", "error");
+  assert.equal(useEl.href, "#ic-error");
+
+  // Warn variant -> #ic-error
+  sandbox.moduleExports.toast("تنبيه الموقع الافتراضي", "warn");
+  assert.equal(useEl.href, "#ic-error");
+
+  // Info variant -> #ic-info
+  sandbox.moduleExports.toast("معلومة", "info");
+  assert.equal(useEl.href, "#ic-info");
+
+  // Explicit success variant -> #ic-check_circle
+  sandbox.moduleExports.toast("تم بنجاح", "success");
+  assert.equal(useEl.href, "#ic-check_circle");
+
+  // dismissToast clears timeout and hides #snack
+  const clearedBefore = cleared.length;
+  sandbox.moduleExports.dismissToast();
+  assert.equal(snackEl.hidden, true);
+  assert.ok(cleared.length > clearedBefore, "dismissToast must clear active toast timer");
 });
 
 test("alertPrefs persist in dedicated localStorage key, decouple from display toggles, and handle Imsak, Midnight, extraStations, and legacy records", async () => {

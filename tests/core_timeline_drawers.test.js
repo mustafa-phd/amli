@@ -6,6 +6,12 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
+import WorshipSchedule, {
+  buildCoreWorshipStations,
+  resolveParentStationId,
+  resolveClassifiedWindow,
+  partitionStations,
+} from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -20,13 +26,10 @@ function loadCoreTimelineRuntime(items) {
   const baseEnd = html.indexOf("/* Persistent Hero Clock");
   assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
 
-  const partStart = html.indexOf("function partitionStations(");
-  const partEnd = html.indexOf("function reconcileChildOrder(");
-  assert.ok(partStart !== -1 && partEnd > partStart, "Could not locate partitionStations in index.html");
-
   const sandbox = {
     window: {},
     self: {},
+    WorshipSchedule,
     Date,
     Math,
     Array,
@@ -52,7 +55,6 @@ function loadCoreTimelineRuntime(items) {
     ${adhanSrc}
     const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(baseStart, baseEnd)}
-    ${html.slice(partStart, partEnd)}
     moduleExports = {
       getBaseTimes,
       buildWorshipStations,
@@ -63,12 +65,15 @@ function loadCoreTimelineRuntime(items) {
       getCanonicalShelf,
       invalidateWorshipCache,
       worshipCache,
-      partitionStations,
       state,
     };
   `;
   vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
+  return {
+    ...sandbox.moduleExports,
+    buildCoreWorshipStations,
+    partitionStations,
+  };
 }
 
 test("getGroupedWorshipSchedule separates curated core stations from Mafatih drawers and anytime shelf", () => {
@@ -306,11 +311,60 @@ test("buildWorshipStations sorts groupedMafatih attached deeds newest first and 
   );
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v45 or newer", () => {
+test("sw.js bumps CACHE_NAME to mafatih-m3-v46 or newer and precaches ./src/worship-schedule.js", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 45, `Expected CACHE_NAME >= v45, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 46, `Expected CACHE_NAME >= v46, got v${m[1]}`);
+  assert.match(sw, /['"]\.\/src\/worship-schedule\.js['"]/, "sw.js CORE_ASSETS must precache ./src/worship-schedule.js");
+});
+
+test("src/worship-schedule.js exports pure Ja'fari scheduler functions matching index.html output with zero divergence", () => {
+  const rt = loadCoreTimelineRuntime(fullDataset);
+  const auditDate = new Date(2026, 11, 13, 12, 0, 0);
+  rt.state.coords = { lat: 32.0259, lng: 44.3462 }; // Najaf
+  const { pt, sunnah } = rt.getBaseTimes(auditDate);
+  const nextFajr = rt.getBaseTimes(new Date(2026, 11, 14, 12, 0, 0)).pt.fajr;
+
+  for (const cfg of [
+    { showShuruq: false, showAsrFadila: false, showIshaOpt: false },
+    { showShuruq: true, showAsrFadila: true, showIshaOpt: true },
+  ]) {
+    rt.state.showShuruq = cfg.showShuruq;
+    rt.state.showAsrFadila = cfg.showAsrFadila;
+    rt.state.showIshaOpt = cfg.showIshaOpt;
+
+    const directCore = buildCoreWorshipStations({
+      pt,
+      sunnah,
+      nextFajr,
+      now: auditDate,
+      isAfterSunset: false,
+      ...cfg,
+    });
+    const { coreStations } = rt.getGroupedWorshipSchedule(auditDate);
+
+    assert.equal(directCore.length, coreStations.length);
+    for (let i = 0; i < directCore.length; i++) {
+      assert.equal(directCore[i].id, coreStations[i].id);
+      assert.equal(directCore[i].time.getTime(), coreStations[i].time.getTime());
+      assert.equal(directCore[i].endTime.getTime(), coreStations[i].endTime.getTime());
+    }
+  }
+
+  assert.equal(resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, false), "bayn");
+  assert.equal(resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, true), "shuruq");
+  const cls = resolveClassifiedWindow("dhuhr", {
+    pt,
+    sunnah,
+    asrStart: pt.dhuhr,
+    ishaStart: pt.maghrib,
+    endOfNight: sunnah.middleOfTheNight,
+    nextFajr,
+    now: auditDate,
+    isAfterSunset: false,
+  });
+  assert.equal(cls.end.getTime(), pt.sunset.getTime());
 });
 
 test("Ja'fari juristic invariants hold across default and enabled toggle states for Najaf and multi-city audits", () => {

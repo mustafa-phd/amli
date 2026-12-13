@@ -403,6 +403,130 @@ class StaticAlertsE2ETests(unittest.TestCase):
 
         context.close()
 
+    def test_mobile_notif_popover_bounds_no_duplicate_toast_icon_variants_and_modal_dismiss(self):
+        for width, height, tag in [(390, 844, "390x844"), (320, 568, "320x568")]:
+            context = self.browser.new_context(
+                viewport={"width": width, "height": height},
+                locale="ar",
+            )
+            page = context.new_page()
+            page_errors = []
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+            page.add_init_script("""
+                window.__permState = 'denied';
+                window.Notification = function() {};
+                Object.defineProperty(window.Notification, 'permission', {
+                    get: () => window.__permState
+                });
+                window.Notification.requestPermission = async () => window.__permState;
+            """)
+
+            page.goto(f"{self.base_url}/index.html", wait_until="networkidle")
+            page.wait_for_selector("#notifBtn", timeout=5000)
+
+            # Open #notifPopover in denied state: must NOT fire #snack
+            page.click("#notifBtn")
+            page.wait_for_selector("#notifPopover:not([hidden])", timeout=5000)
+            self.assertTrue(
+                page.locator("#snack").is_hidden(),
+                f"[{tag}] Clicking #notifBtn in denied state must not show #snack",
+            )
+
+            # Verify #notifPopover stays within [0, window.innerWidth] with unclipped RTL recovery steps
+            bounds = page.evaluate("""() => {
+                const pop = document.getElementById('notifPopover');
+                const bar = document.getElementById('appBar');
+                const steps = document.getElementById('notifRecoverySteps');
+                const r = pop.getBoundingClientRect();
+                const br = bar.getBoundingClientRect();
+                return {
+                    left: r.left,
+                    right: r.right,
+                    top: r.top,
+                    barBottom: br.bottom,
+                    innerWidth: window.innerWidth,
+                    docScrollWidth: document.documentElement.scrollWidth,
+                    docClientWidth: document.documentElement.clientWidth,
+                    stepsVisible: !steps.hidden && steps.children.length > 0,
+                    stepsClipped: steps.scrollWidth > steps.clientWidth + 1,
+                };
+            }""")
+            self.assertGreaterEqual(bounds["left"], 0, f"[{tag}] Popover clipped on left: {bounds}")
+            self.assertLessEqual(bounds["right"], bounds["innerWidth"], f"[{tag}] Popover clipped on right: {bounds}")
+            self.assertGreaterEqual(bounds["top"], bounds["barBottom"], f"[{tag}] Popover overlapped appBar: {bounds}")
+            self.assertLessEqual(bounds["docScrollWidth"], bounds["docClientWidth"], f"[{tag}] Horizontal overflow: {bounds}")
+            self.assertTrue(bounds["stepsVisible"], f"[{tag}] Recovery steps should be visible in denied state")
+            self.assertFalse(bounds["stepsClipped"], f"[{tag}] Recovery steps clipped horizontally: {bounds}")
+
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page.wait_for_timeout(220)
+                page.screenshot(path=os.path.join(SCREENSHOT_DIR, f"notif-popover-denied-{tag}.png"), full_page=False)
+
+            # Close #notifPopover via second click: must still NOT fire #snack
+            page.click("#notifBtn")
+            page.wait_for_selector("#notifPopover[hidden]", state="attached", timeout=5000)
+            self.assertTrue(
+                page.locator("#snack").is_hidden(),
+                f"[{tag}] Closing #notifPopover in denied state must not show #snack",
+            )
+
+            # Verify unsupported state also toggles popover without firing #snack
+            page.evaluate("() => { delete window.Notification; }")
+            page.click("#notifBtn")
+            page.wait_for_selector("#notifPopover:not([hidden])", timeout=5000)
+            self.assertTrue(
+                page.locator("#snack").is_hidden(),
+                f"[{tag}] Clicking #notifBtn when Notification is unsupported must not show #snack",
+            )
+            page.click("#notifBtn")
+            page.wait_for_selector("#notifPopover[hidden]", state="attached", timeout=5000)
+            self.assertTrue(
+                page.locator("#snack").is_hidden(),
+                f"[{tag}] Closing #notifPopover when Notification is unsupported must not show #snack",
+            )
+
+            # Verify error/warn/info/success toast icon switching
+            icons = page.evaluate("""() => {
+                const href = () => document.querySelector('#snackIcon use').getAttribute('href');
+                toast('خطأ تجريبي', 'error');
+                const errIcon = href();
+                toast('تحذير تجريبي', 'warn');
+                const warnIcon = href();
+                toast('معلومة تجريبية', 'info');
+                const infoIcon = href();
+                toast('تم بنجاح');
+                const okIcon = href();
+                return { errIcon, warnIcon, infoIcon, okIcon };
+            }""")
+            self.assertEqual(icons["errIcon"], "#ic-error")
+            self.assertEqual(icons["warnIcon"], "#ic-error")
+            self.assertEqual(icons["infoIcon"], "#ic-info")
+            self.assertEqual(icons["okIcon"], "#ic-check_circle")
+
+            # Verify opening #gpsBtn modal dismisses an active #snack
+            page.evaluate("() => { toast('تنبيه نشط قبل فتح النافذة', 'error'); }")
+            page.wait_for_selector("#snack:not([hidden])", timeout=5000)
+            if os.environ.get("SAVE_SCREENSHOTS") == "1" and tag == "390x844":
+                page.screenshot(path=os.path.join(SCREENSHOT_DIR, "snack-error-icon-390x844.png"), full_page=False)
+            page.click("#gpsBtn")
+            page.wait_for_selector("#modalRoot:not([hidden])", timeout=5000)
+            self.assertTrue(
+                page.locator("#snack").is_hidden(),
+                f"[{tag}] Opening #gpsBtn modal must dismiss active #snack",
+            )
+
+            # Verify in-modal toast still works while modal is already open
+            page.evaluate("() => { toast('تم النسخ داخل النافذة'); }")
+            page.wait_for_selector("#snack:not([hidden])", timeout=5000)
+            self.assertEqual(
+                page.evaluate("() => document.querySelector('#snackIcon use').getAttribute('href')"),
+                "#ic-check_circle",
+            )
+
+            self.assertEqual(page_errors, [], f"[{tag}] Expected zero page errors, got {page_errors}")
+            context.close()
+
 
 if __name__ == "__main__":
     unittest.main()

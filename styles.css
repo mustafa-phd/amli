@@ -864,6 +864,12 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-launch-deg{font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
 .qibla-launch-cardinal{font:600 11px/16px var(--f);color:var(--c-on-secondary-container)}
 
+/* Mobile Status Popover Viewport Anchoring (<=639px) */
+@media (max-width:639px){
+  .bar-actions .menu-wrap{position:static}
+  .status-popover{left:12px;right:12px;width:auto;max-width:320px;margin-inline:auto;transform-origin:top center}
+}
+
 /* Narrow Mobile RTL Clipping Prevention (<=400px) */
 @media (max-width:400px){
   .app-bar{flex-wrap:wrap;row-gap:4px;padding:6px 6px;gap:4px}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v49';
+const CACHE_NAME = 'mafatih-m3-v51';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -8,9 +8,10 @@ const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
   './index.html',
-  './styles.css?v=49',
+  './styles.css?v=51',
   './adhan.umd.min.js',
-  './app.js?v=49',
+  './src/worship-schedule.js',
+  './app.js?v=51',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
