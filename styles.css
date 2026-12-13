@@ -1322,7 +1322,33 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .source-pop-path span{font-weight:700;color:var(--c-on-surface)}
 .source-pop-empty{margin:0;font:500 12.5px/20px var(--f);color:var(--c-on-surface-variant);text-align:center;padding:8px 0}
 @media (prefers-reduced-motion:reduce){
-  .timer-filter-chip,.w-card-wrap.is-obligatory-prayer,.source-info-btn,.source-popover{animation:none!important;transition:none!important}
+  .timer-filter-chip,.w-card-wrap.is-obligatory-prayer,.source-info-btn,.source-popover,.sticky-clock-bar{animation:none!important;transition:none!important}
+  .sticky-clock-bar{transform:none!important}
+}
+
+/* Sticky Compact Clock Strip on Scroll (M3 Expressive Surface aligned with m3 amax.html) */
+.sticky-clock-bar{position:fixed;top:var(--app-bar-h,56px);inset-inline:0;z-index:35;pointer-events:none;opacity:0;transform:translateY(-100%);transition:transform .24s var(--m-emph-dec),opacity .2s var(--m-emph)}
+.sticky-clock-bar.is-visible{opacity:1;transform:translateY(0);pointer-events:auto}
+.sticky-clock-inner{max-width:min(100%,960px);margin:0 auto;padding:6px 10px 0}
+.sticky-clock-card{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0;min-height:44px;padding:6px 12px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));box-shadow:var(--md-sys-elevation-level2);text-align:right;--sl:var(--c-primary)}
+.sticky-clock-lead{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.sticky-clock-ic{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
+.sticky-clock-info{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.sticky-clock-label{font:500 10px/13px var(--f);color:var(--c-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sticky-clock-name{font:700 12.5px/17px var(--f);color:var(--c-on-surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sticky-clock-cd{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:4px 10px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 13px/18px var(--f);font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
+@media (max-width:400px){
+  .sticky-clock-inner{padding:4px 6px 0}
+  .sticky-clock-card{padding:5px 8px;gap:6px;border-radius:var(--md-sys-shape-corner-medium)}
+  .sticky-clock-ic{width:24px;height:24px}
+  .sticky-clock-name{font-size:11.5px;line-height:15px}
+  .sticky-clock-cd{padding:3px 8px;font-size:12px;line-height:16px}
+}
+@media (min-width:840px){
+  .sticky-clock-bar{inset-inline-start:var(--nav-rail-w);inset-inline-end:0}
+}
+@media (min-width:1024px){
+  .sticky-clock-bar{display:none!important}
 }
 
 @supports selector(:has(*)){

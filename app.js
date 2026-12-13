@@ -5513,6 +5513,7 @@ function mountHeroClock(heroWrap) {
   const heroMethodBtn = $("#heroMethodBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
+  const stickyMainBtn = $("#stickyClockMainBtn");
 
   const openHeroEntry = (entry, triggerEl) => {
     if (!entry || !entry.item) return;
@@ -5527,6 +5528,9 @@ function mountHeroClock(heroWrap) {
   heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
+  if (stickyMainBtn) {
+    stickyMainBtn.onclick = () => openHeroEntry(worshipRenderState.big, stickyMainBtn);
+  }
 
   worshipRenderState.heroRefs = {
     locPill,
@@ -5541,12 +5545,106 @@ function mountHeroClock(heroWrap) {
     bigCd: $("#bigClockCd", heroWrap),
     smallIcon: $("#miniClockIcon", heroWrap),
     smallText: $("#miniClockText", heroWrap),
-    smallCd: $("#miniClockCd", heroWrap)
+    smallCd: $("#miniClockCd", heroWrap),
+    stickyMainBtn,
+    stickyIcon: $("#stickyClockIcon"),
+    stickyLabel: $("#stickyClockLabel"),
+    stickyName: $("#stickyClockName"),
+    stickyCd: $("#stickyClockCd")
   };
   worshipRenderState.bigKey = null;
   worshipRenderState.smallKey = null;
   syncLocationUI();
   if (typeof syncCalcMethodSummary === "function") syncCalcMethodSummary();
+  if (typeof initStickyClockObserver === "function") initStickyClockObserver();
+}
+
+const stickyClockState = {
+  initialized: false,
+  heroOutOfView: false,
+  observer: null,
+  resizeObserver: null,
+  mq: null
+};
+
+function syncAppBarHeight() {
+  const appBar = $("#appBar");
+  if (!appBar || typeof document === "undefined" || !document.documentElement) return 56;
+  const h = Math.max(48, Math.round(appBar.getBoundingClientRect().height || appBar.offsetHeight || 56));
+  document.documentElement.style.setProperty("--app-bar-h", `${h}px`);
+  return h;
+}
+
+function syncStickyClockVisibility() {
+  const bar = $("#stickyClockBar");
+  if (!bar) return;
+  const isCompactViewport = stickyClockState.mq ? stickyClockState.mq.matches : (typeof window !== "undefined" ? window.innerWidth < 1024 : true);
+  const shouldShow = Boolean(isCompactViewport && stickyClockState.heroOutOfView);
+  bar.classList.toggle("is-visible", shouldShow);
+  bar.setAttribute("aria-hidden", shouldShow ? "false" : "true");
+  if ("inert" in bar) bar.inert = !shouldShow;
+  else if (shouldShow) bar.removeAttribute("inert");
+  else bar.setAttribute("inert", "");
+  const btn = $("#stickyClockMainBtn", bar);
+  if (btn) btn.tabIndex = shouldShow ? 0 : -1;
+}
+
+function initStickyClockObserver() {
+  const bar = $("#stickyClockBar");
+  const heroWrap = $("#heroClockWrap");
+  if (!bar || !heroWrap) return;
+
+  const appBarH = syncAppBarHeight();
+
+  if (stickyClockState.observer) {
+    stickyClockState.observer.disconnect();
+    stickyClockState.observer = null;
+  }
+
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function" && !stickyClockState.mq) {
+    stickyClockState.mq = window.matchMedia("(max-width: 1023px)");
+    const onMqChange = () => syncStickyClockVisibility();
+    if (typeof stickyClockState.mq.addEventListener === "function") {
+      stickyClockState.mq.addEventListener("change", onMqChange);
+    } else if (typeof stickyClockState.mq.addListener === "function") {
+      stickyClockState.mq.addListener(onMqChange);
+    }
+  }
+
+  if (!stickyClockState.initialized && typeof window !== "undefined") {
+    stickyClockState.initialized = true;
+    const onResize = () => {
+      syncAppBarHeight();
+      syncStickyClockVisibility();
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+    const appBar = $("#appBar");
+    if (appBar && typeof ResizeObserver === "function") {
+      stickyClockState.resizeObserver = new ResizeObserver(() => {
+        syncAppBarHeight();
+      });
+      stickyClockState.resizeObserver.observe(appBar);
+    }
+  }
+
+  if (typeof IntersectionObserver === "function") {
+    stickyClockState.observer = new IntersectionObserver(
+      entries => {
+        const entry = entries && entries[0];
+        if (!entry) return;
+        const barHeight = syncAppBarHeight();
+        stickyClockState.heroOutOfView = !entry.isIntersecting && entry.boundingClientRect.bottom <= barHeight + 4;
+        syncStickyClockVisibility();
+      },
+      {
+        root: null,
+        rootMargin: `-${appBarH}px 0px 0px 0px`,
+        threshold: 0
+      }
+    );
+    stickyClockState.observer.observe(heroWrap);
+  }
+  syncStickyClockVisibility();
 }
 
 function renderTimerFilterBar() {
@@ -5694,6 +5792,9 @@ function updateHeroClock(now, stations) {
     setSvgIcon(refs.bigIcon, big.icon);
     refs.bigLabel.textContent = big.label;
     refs.bigName.textContent = big.item.name;
+    if (refs.stickyIcon) setSvgIcon(refs.stickyIcon, big.icon);
+    if (refs.stickyLabel) refs.stickyLabel.textContent = big.label;
+    if (refs.stickyName) refs.stickyName.textContent = big.item.name;
     worshipRenderState.bigKey = bigKey;
   }
 
@@ -5709,6 +5810,13 @@ function updateHeroClock(now, stations) {
     if (refs.bigCd.firstChild.nodeValue !== bigCdText) refs.bigCd.firstChild.nodeValue = bigCdText;
   } else if (refs.bigCd.textContent !== bigCdText) {
     refs.bigCd.textContent = bigCdText;
+  }
+  if (refs.stickyCd) {
+    if (refs.stickyCd.firstChild && refs.stickyCd.firstChild.nodeType === 3) {
+      if (refs.stickyCd.firstChild.nodeValue !== bigCdText) refs.stickyCd.firstChild.nodeValue = bigCdText;
+    } else if (refs.stickyCd.textContent !== bigCdText) {
+      refs.stickyCd.textContent = bigCdText;
+    }
   }
   const smallCdText = fmtCountdown(small.diff);
   if (refs.smallCd.firstChild && refs.smallCd.firstChild.nodeType === 3) {
