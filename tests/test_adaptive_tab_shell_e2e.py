@@ -183,32 +183,27 @@ class AdaptiveTabShellE2ETests(unittest.TestCase):
                 f"Confirmed/dismissed first .w-card top exceeded 330px: {confirmed_top}",
             )
 
-            # 4. Non-Times tabs collapse .hero-clock to 44px strip and start panel <= 180px
+            # 4. Secondary pages (calendar, other, library, tracker) start panel <= 180px with zero overflow
             for tab in ("calendar", "other", "library", "tracker"):
-                page.click(f"#tab-btn-{tab}")
+                page.click(f'#bottomNav a[href="{tab}.html"]')
                 page.wait_for_selector(f"#tab-{tab}:not([hidden])")
                 tab_metrics = page.evaluate(
                     f"""() => {{
-                        const sidebar = document.getElementById('shellSidebar');
-                        const hero = document.querySelector('.hero-clock').getBoundingClientRect();
                         const panel = document.getElementById('tab-{tab}').getBoundingClientRect();
                         return {{
-                            compact: sidebar.classList.contains('is-compact-hero'),
-                            heroHeight: Math.round(hero.height),
                             panelTop: Math.round(panel.top),
                             overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
                         }};
                     }}"""
                 )
-                self.assertTrue(tab_metrics["compact"], f"Expected is-compact-hero on {tab}")
-                self.assertLessEqual(tab_metrics["heroHeight"], 46, f"Compact hero too tall on {tab}: {tab_metrics}")
                 self.assertLessEqual(tab_metrics["panelTop"], 180, f"Tab panel {tab} top > 180px: {tab_metrics}")
                 self.assertFalse(tab_metrics["overflow"])
                 if self.screenshot_dir and tab == "calendar":
                     page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_03_mobile_390_calendar_compact.png"))
 
-            # Return to times tab -> full hero restored
-            page.click("#tab-btn-times")
+            # Return to times page -> full hero restored
+            page.click('#bottomNav a[href="index.html"]')
+            page.wait_for_selector("#worshipSections .w-card")
             self.assertFalse(
                 page.evaluate("() => document.getElementById('shellSidebar').classList.contains('is-compact-hero')")
             )
@@ -276,8 +271,7 @@ class AdaptiveTabShellE2ETests(unittest.TestCase):
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_selector("#worshipSections .w-card")
 
-            # Switch to calendar on desktop -> full hero clock stays expanded in sticky sidebar
-            page.click("#tab-btn-calendar")
+            # Desktop preserves sticky full-height hero sidebar and hides mobile sticky bar
             desktop_metrics = page.evaluate(
                 """() => {
                     const sidebar = document.getElementById('shellSidebar');
@@ -297,7 +291,6 @@ class AdaptiveTabShellE2ETests(unittest.TestCase):
             self.assertFalse(desktop_metrics["overflow"])
 
             if self.screenshot_dir:
-                page.click("#tab-btn-times")
                 page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_06_desktop_1280.png"))
             self.assertEqual(errors, [])
         finally:

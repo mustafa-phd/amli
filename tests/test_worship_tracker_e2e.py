@@ -270,6 +270,128 @@ class WorshipTrackerE2ETests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_tracker_nawafil_filter_and_bidirectional_store_sync(self):
+        ctx, page, errors = self.new_mobile_page(390, 844)
+        try:
+            console_errors = []
+            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#worshipSections .w-card[data-station-id='subh']")
+            page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded === true")
+
+            # Verify home #dailySummaryBar denominator equals 5 obligatory + core nawafil (16 default, 17 with Shuruq)
+            core_total = page.evaluate("() => (worshipCache.coreStations || state.stations.filter(s => s.isCore)).length")
+            expected_nawafil = core_total - 5
+            self.assertIn(core_total, (16, 17))
+            summary_text = page.locator("#dailySummaryBar").text_content() or ""
+            self.assertIn("0/5 فرائض", summary_text)
+            self.assertIn(f"0/{core_total}", summary_text)
+
+            # Switch to #tab-tracker and expand #trackerNawafilDetails
+            page.locator("#tab-btn-tracker").click()
+            page.wait_for_selector("#trackerNawafilDetails summary")
+            page.locator("#trackerNawafilDetails summary").click()
+
+            nawafil_ids = page.evaluate(
+                """() => Array.from(document.querySelectorAll('#trackerNawafilList .tracker-nafila-btn'))
+                    .map(btn => btn.dataset.stationId || '')"""
+            )
+            self.assertEqual(len(nawafil_ids), expected_nawafil, f"Expected {expected_nawafil} core nawafil buttons, got {len(nawafil_ids)}: {nawafil_ids[:15]}")
+            self.assertEqual(5 + len(nawafil_ids), core_total)
+            self.assertFalse(any(sid.startswith("m-") for sid in nawafil_ids), f"Unexpected m-* Mafatih deeds in tracker nawafil: {nawafil_ids}")
+            self.assertEqual(page.locator("#trackerTodayObligatoryBadge").text_content(), "0/5 فرائض")
+            self.assertIn(f"(0/{expected_nawafil})", page.locator("#trackerNawafilSummaryLabel").text_content() or "")
+
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tracker_nawafil_390.png"), full_page=True)
+
+            # Toggle first core nawafil station in #tab-tracker -> updates dailyLog, worshipHistory, progress, and #dailySummaryBar
+            first_nafila_id = nawafil_ids[0]
+            page.locator(f"#trackerNawafilList .tracker-nafila-btn[data-station-id='{first_nafila_id}']").click()
+            self.assertIn(f"(1/{expected_nawafil})", page.locator("#trackerNawafilSummaryLabel").text_content() or "")
+            today_key = page.evaluate("() => getHijriDateKey(state.hijri)")
+            tracker_sync = page.evaluate(
+                """([key, sid]) => ({
+                    dailyDone: Boolean(state.dailyLog[key]?.[sid]?.done),
+                    histDone: Boolean(state.worshipHistory[key]?.stations?.[sid]?.done),
+                    progDone: Boolean(state.progress[key]?.[sid]?.done)
+                })""",
+                [today_key, first_nafila_id],
+            )
+            self.assertTrue(tracker_sync["dailyDone"])
+            self.assertTrue(tracker_sync["histDone"])
+            self.assertTrue(tracker_sync["progDone"])
+
+            page.locator("#tab-btn-times").click()
+            self.assertIn(f"1/{core_total}", page.locator("#dailySummaryBar").text_content() or "")
+
+            # Complete and uncheck a Mafatih deed (m-*) via createLibCard in #tab-other
+            page.locator("#tab-btn-other").click()
+            page.wait_for_selector("#otherGrid .lib-card-wrap .card-check-btn")
+            first_card_wrap = page.locator("#otherGrid .lib-card-wrap").first
+            first_card_wrap.locator(".card-check-btn").click()
+
+            lib_item_id = page.evaluate(
+                """(key) => Object.keys(state.progress[key] || {}).find(k => k.startsWith('m-')) || ''""",
+                today_key,
+            )
+            self.assertTrue(lib_item_id.startswith("m-"), f"Expected m-* item in state.progress, got {lib_item_id!r}")
+            lib_checked = page.evaluate(
+                """([key, id]) => ({
+                    progDone: Boolean(state.progress[key]?.[id]?.done),
+                    dailyDone: Boolean(state.dailyLog[key]?.[id]?.done),
+                    histDone: Boolean(state.worshipHistory[key]?.stations?.[id]?.done)
+                })""",
+                [today_key, lib_item_id],
+            )
+            self.assertTrue(lib_checked["progDone"])
+            self.assertTrue(lib_checked["dailyDone"])
+            self.assertTrue(lib_checked["histDone"])
+
+            # Uncheck via #readerView and verify both stores clear with no stale state
+            first_card_wrap.locator(".lib-card").click()
+            page.wait_for_selector("#readerView:not([hidden])")
+            page.locator("#readerGuideBtn").click()
+            page.wait_for_selector("#readerGuideSheet:not([hidden])")
+            complete_btn = page.locator("#readerGuideBody .dlg-complete-btn")
+            self.assertEqual(complete_btn.get_attribute("aria-pressed"), "true")
+
+            # Uncheck inside #readerView
+            complete_btn.click()
+            self.assertEqual(complete_btn.get_attribute("aria-pressed"), "false")
+            reader_unchecked = page.evaluate(
+                """([key, id]) => ({
+                    prog: state.progress[key]?.[id] || null,
+                    daily: state.dailyLog[key]?.[id] || null,
+                    hist: state.worshipHistory[key]?.stations?.[id] || null
+                })""",
+                [today_key, lib_item_id],
+            )
+            self.assertIsNone(reader_unchecked["prog"])
+            self.assertIsNone(reader_unchecked["daily"])
+            self.assertIsNone(reader_unchecked["hist"])
+
+            # Re-check inside #readerView -> updates both state.progress and state.dailyLog
+            complete_btn.click()
+            self.assertEqual(complete_btn.get_attribute("aria-pressed"), "true")
+            reader_checked = page.evaluate(
+                """([key, id]) => ({
+                    progDone: Boolean(state.progress[key]?.[id]?.done),
+                    dailyDone: Boolean(state.dailyLog[key]?.[id]?.done),
+                    histDone: Boolean(state.worshipHistory[key]?.stations?.[id]?.done)
+                })""",
+                [today_key, lib_item_id],
+            )
+            self.assertTrue(reader_checked["progDone"])
+            self.assertTrue(reader_checked["dailyDone"])
+            self.assertTrue(reader_checked["histDone"])
+
+            self.assertEqual(errors, [])
+            self.assertEqual(console_errors, [])
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
