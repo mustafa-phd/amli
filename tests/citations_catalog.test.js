@@ -49,7 +49,7 @@ function loadCitationHelpersFromIndexHtml(initialState = {}) {
   const escStart = html.indexOf("function escapeHtml(");
   const escEnd = html.indexOf("function buildNiyyahText(");
   const provStart = html.indexOf("function renderVerificationBadgeHtml(");
-  const provEnd = html.indexOf("function renderItemModalContent(");
+  const provEnd = html.indexOf("function openStationModal(");
   assert.ok(escStart !== -1 && escEnd > escStart, "Could not locate escapeHtml in index.html");
   assert.ok(provStart !== -1 && provEnd > provStart, "Could not locate provenance helpers in index.html");
 

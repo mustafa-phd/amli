@@ -437,31 +437,14 @@ input{font:inherit;color:inherit;margin:0}
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
 .m-scrim{position:absolute;inset:0;background:var(--scrim)}
 .dialog{position:relative;z-index:1;width:100%;max-width:460px;max-height:90vh;display:flex;flex-direction:column;border-radius:24px;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
-/* @deprecated Legacy .modal-root.is-reader-sheet styles — remove in Phase 2 once legacy modal tests migrate to #readerView */
-.modal-root.is-reader-sheet .dialog{max-width:640px}
-@media (max-width:639px){
-  .modal-root.is-reader-sheet{padding:0}
-  .modal-root.is-reader-sheet .dialog{max-width:none;width:100%;height:100%;max-height:100dvh;border-radius:0}
-}
 .dlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant);flex:none}
 .dlg-title{font:700 14px/20px var(--f);flex:1;min-width:0;overflow-wrap:anywhere}
 .dlg-actions{display:flex;align-items:center;gap:2px;flex:none}
-.dlg-item-actions{display:inline-flex;align-items:center;gap:2px;flex:none}
 .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
 .dlg-actions .icon-btn:disabled{opacity:.38;cursor:not-allowed}
 .dlg-actions .icon-btn[aria-pressed="true"]{color:var(--c-primary);background:var(--c-primary-container);--sl:var(--c-on-primary-container)}
-.dlg-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px 12px;background:var(--c-sc);border-bottom:1px solid var(--c-outline-variant);flex:none}
-.dlg-tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:0 10px;border-radius:17px;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);background:transparent;--sl:var(--c-on-surface);transition:background .15s,color .15s}
-.dlg-tab-btn[aria-selected="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
 .dlg-body{padding:8px 12px 12px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
 .dlg-body>*{flex-shrink:0}
-.dlg-tabpanel{display:flex;flex-direction:column;gap:8px}
-.dlg-reading-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 6px;border-radius:11px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);min-height:36px}
-.dlg-rt-group{display:inline-flex;align-items:center;gap:4px;min-width:0}
-.dlg-rt-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:30px;height:30px;padding:0 8px;border-radius:8px;background:var(--c-sc-high);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);white-space:nowrap;--sl:var(--c-on-surface)}
-.dlg-rt-btn:disabled{opacity:.38;cursor:not-allowed}
-.dlg-rt-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
-.dlg-rt-size{font:700 11px/16px var(--f);color:var(--c-primary);min-width:34px;text-align:center;direction:ltr;unicode-bidi:isolate}
 .wudu-opt-box{border-radius:12px;background:var(--c-sc-low);border:1px dashed var(--c-outline-variant);overflow:hidden}
 .wudu-opt-btn{width:100%;min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;font:600 11.5px/17px var(--f);color:var(--c-primary);text-align:right;--sl:var(--c-primary)}
 .wudu-opt-btn-main{display:inline-flex;align-items:center;gap:6px;min-width:0}
@@ -1140,7 +1123,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .wo-qibla-cardinal{font-size:10px}
   .wo-toggle-badge{padding:0 5px;font-size:10px}
   .dlg-head{padding:10px 10px;gap:6px}
-  .dlg-actions,.dlg-item-actions{gap:0}
+  .dlg-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .wrap{padding:4px 6px calc(120px + env(safe-area-inset-bottom, 0px))}
   #tab-calendar .card{padding:12px 6px}
