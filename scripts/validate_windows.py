@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
-"""Shared schema constants, record validation rules, and CLI reporting for worship timing windows."""
+"""Unified schema, parity, and scheduling validator for worship timing windows."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
+import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT = SCRIPT_DIR.parent
+DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
+DEFAULT_INDEX = ROOT / "data" / "mafatih_index.json"
+DEFAULT_TIMING = ROOT / "data" / "timing_windows.json"
 
 VALID_RECURRENCES = {"daily", "weekly", "monthly", "annual", "anytime"}
 VALID_ANCHORS = {
@@ -275,6 +284,163 @@ def validate_window_record(
     return rec, has_prayer_triggers
 
 
+def validate_execution_windows(
+    items: list[dict[str, Any]],
+    index_items: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Validate inline `execution_window` objects across mafatih_full.json (with optional index sync)."""
+    errors: list[dict[str, Any]] = []
+
+    def add_error(category: str, item_id: Any, message: str) -> None:
+        errors.append({"category": category, "id": item_id, "message": message})
+
+    if not isinstance(items, list) or len(items) == 0:
+        add_error("dataset_invalid", None, "Dataset must be a non-empty JSON array")
+        return errors, {"total": 0}
+
+    recurrence_counts = {r: 0 for r in sorted(VALID_RECURRENCES)}
+    prayer_triggered_count = 0
+
+    for item in items:
+        item_id = item.get("id")
+        ew = item.get("execution_window")
+        if not isinstance(ew, dict):
+            add_error("missing_execution_window", item_id, "Entry is missing required execution_window object")
+            continue
+
+        rec, has_prayer_triggers = validate_window_record(
+            ew,
+            item_id,
+            add_error,
+            date_prefix="execution_window",
+            field_prefix="execution_window.",
+            unhandled_suffix=" (no fallback allowed)",
+        )
+        if rec is None:
+            continue
+        recurrence_counts[rec] += 1
+        if has_prayer_triggers:
+            prayer_triggered_count += 1
+
+    # Index sync check
+    if index_items is not None:
+        if len(index_items) != len(items):
+            add_error("index_sync", None, f"Index length {len(index_items)} != full length {len(items)}")
+        else:
+            for full_it, idx_it in zip(items, index_items):
+                if full_it.get("id") != idx_it.get("id"):
+                    add_error("index_sync", full_it.get("id"), f"Index ID mismatch: {idx_it.get('id')}")
+                elif full_it.get("execution_window") != idx_it.get("execution_window"):
+                    add_error(
+                        "index_sync",
+                        full_it.get("id"),
+                        "Index execution_window out of sync with data/mafatih_full.json; run scripts/split_dataset.py",
+                    )
+
+    summary = {
+        "total": len(items),
+        "recurrence_counts": recurrence_counts,
+        "prayer_triggered_count": prayer_triggered_count,
+    }
+    return errors, summary
+
+
+def validate_timing_windows(
+    items: list[dict[str, Any]],
+    timing_map: Any,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Validate sidecar data/timing_windows.json parity, schema, and misfiled-entry overrides."""
+    errors: list[dict[str, Any]] = []
+
+    def add_error(category: str, item_id: Any, message: str) -> None:
+        errors.append({"category": category, "id": item_id, "message": message})
+
+    if not isinstance(items, list) or len(items) == 0:
+        add_error("dataset_invalid", None, "Dataset must be a non-empty JSON array")
+        return errors, {"total_entries": 0, "mapped_entries": 0}
+
+    if not isinstance(timing_map, dict):
+        add_error("registry_invalid", None, "timing_windows.json must be a JSON object keyed by entry ID")
+        return errors, {"total_entries": len(items), "mapped_entries": 0}
+
+    dataset_ids = {str(it["id"]) for it in items if isinstance(it, dict) and "id" in it}
+    registry_keys = set(timing_map.keys())
+
+    # 1. 1-to-1 ID parity checks
+    for key in sorted(registry_keys):
+        if not re.fullmatch(r"\d+", str(key)):
+            add_error("invalid_id_key", key, f"Registry key {key!r} is not a numeric ID string")
+
+    missing_ids = sorted(dataset_ids - registry_keys, key=lambda x: int(x) if x.isdigit() else -1)
+    for mid in missing_ids:
+        add_error("missing_id", int(mid) if mid.isdigit() else mid, f"Entry ID {mid} missing from timing_windows.json")
+
+    orphan_ids = sorted(registry_keys - dataset_ids, key=lambda x: int(x) if x.isdigit() else -1)
+    for oid in orphan_ids:
+        add_error("orphan_id", int(oid) if oid.isdigit() else oid, f"Orphan ID {oid} in timing_windows.json not in mafatih_full.json")
+
+    recurrence_counts = {r: 0 for r in sorted(VALID_RECURRENCES)}
+    prayer_triggered_count = 0
+
+    # 2. Per-record schema validation
+    for key in sorted(registry_keys & dataset_ids, key=int):
+        item_id = int(key)
+        ew = timing_map[key]
+        if not isinstance(ew, dict):
+            add_error("invalid_record", item_id, "Timing record must be a JSON object")
+            continue
+
+        rec, has_prayer_triggers = validate_window_record(
+            ew,
+            item_id,
+            add_error,
+            date_prefix="timing_window",
+            field_prefix="",
+            unhandled_suffix="",
+        )
+        if rec is None:
+            continue
+        recurrence_counts[rec] += 1
+        if has_prayer_triggers:
+            prayer_triggered_count += 1
+
+    # 3. Verify critical misfiled-entry overrides
+    rec_238 = timing_map.get("238")
+    if isinstance(rec_238, dict):
+        if rec_238.get("recurrence") != "annual" or rec_238.get("hijri_month") != 7 or rec_238.get("hijri_day") != 27:
+            add_error("override_mismatch", 238, "ID 238 must be overridden as annual 27 Rajab (hijri_month=7, hijri_day=27)")
+
+    for rid in (387, 388, 389):
+        rec_r = timing_map.get(str(rid))
+        if isinstance(rec_r, dict):
+            if rec_r.get("recurrence") != "annual" or rec_r.get("hijri_month") != 9 or rec_r.get("hijri_day") != 23:
+                add_error("override_mismatch", rid, f"ID {rid} must be overridden as annual 23 Ramadan")
+
+    for did in (391, 392, 393, 395, 396):
+        rec_d = timing_map.get(str(did))
+        if isinstance(rec_d, dict) and rec_d.get("recurrence") != "daily":
+            add_error("override_mismatch", did, f"ID {did} must be overridden as daily")
+
+    rec_394 = timing_map.get("394")
+    if isinstance(rec_394, dict):
+        if rec_394.get("recurrence") != "weekly" or 5 not in (rec_394.get("weekdays") or []):
+            add_error("override_mismatch", 394, "ID 394 must be overridden as weekly Friday (weekdays includes 5)")
+
+    for pid in (397, 398, 399, 400):
+        rec_p = timing_map.get(str(pid))
+        if isinstance(rec_p, dict):
+            if rec_p.get("recurrence") != "daily" or not rec_p.get("prayer_triggers"):
+                add_error("override_mismatch", pid, f"ID {pid} must be overridden as daily with prayer_triggers")
+
+    summary = {
+        "total_entries": len(items),
+        "mapped_entries": len(registry_keys),
+        "recurrence_counts": recurrence_counts,
+        "prayer_triggered_count": prayer_triggered_count,
+    }
+    return errors, summary
+
+
 def emit_validation_report(
     errors: list[dict[str, Any]],
     summary: dict[str, Any],
@@ -315,3 +481,98 @@ def emit_validation_report(
                 print(f"  ... and {len(errors) - max_text_errors} more")
 
     return 0 if not errors else 1
+
+
+def _build_parser(fixed_mode: str | None = None) -> argparse.ArgumentParser:
+    if fixed_mode == "execution":
+        parser = argparse.ArgumentParser(
+            description="Validate execution_window schema across data/mafatih_full.json."
+        )
+        parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Path to mafatih_full.json")
+        parser.add_argument("--check-split", action="store_true", help="Also verify mafatih_index.json sync")
+        parser.add_argument("--index", type=Path, default=DEFAULT_INDEX, help="Path to mafatih_index.json")
+        parser.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
+        return parser
+
+    if fixed_mode == "timing":
+        parser = argparse.ArgumentParser(
+            description="Validate data/timing_windows.json parity and schema."
+        )
+        parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Path to mafatih_full.json")
+        parser.add_argument("--timing", type=Path, default=DEFAULT_TIMING, help="Path to timing_windows.json")
+        parser.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
+        return parser
+
+    parser = argparse.ArgumentParser(
+        description="Unified validator for inline execution_window and sidecar timing_windows.json."
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("execution", "timing"),
+        required=True,
+        help="Validation mode: 'execution' for inline execution_window, 'timing' for sidecar timing_windows.json",
+    )
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Path to mafatih_full.json")
+    parser.add_argument(
+        "--check-split",
+        action="store_true",
+        help="Also verify mafatih_index.json sync (execution mode only)",
+    )
+    parser.add_argument(
+        "--index",
+        type=Path,
+        default=None,
+        help="Path to mafatih_index.json (execution mode only)",
+    )
+    parser.add_argument(
+        "--timing",
+        type=Path,
+        default=None,
+        help="Path to timing_windows.json (timing mode only)",
+    )
+    parser.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
+    return parser
+
+
+def main(argv: list[str] | None = None, *, fixed_mode: str | None = None) -> int:
+    parser = _build_parser(fixed_mode)
+    args = parser.parse_args(argv)
+    mode = fixed_mode if fixed_mode is not None else args.mode
+
+    if fixed_mode is None:
+        if mode == "execution" and args.timing is not None:
+            parser.error("--timing is only valid with --mode timing")
+        if mode == "timing":
+            if args.check_split:
+                parser.error("--check-split is only valid with --mode execution")
+            if args.index is not None:
+                parser.error("--index is only valid with --mode execution")
+
+    items = json.loads(args.data.read_text(encoding="utf-8"))
+
+    if mode == "execution":
+        index_path = args.index if args.index is not None else DEFAULT_INDEX
+        index_items = json.loads(index_path.read_text(encoding="utf-8")) if args.check_split else None
+        errors, summary = validate_execution_windows(items, index_items=index_items)
+        return emit_validation_report(
+            errors,
+            summary,
+            as_json=args.json,
+            ok_header=f"OK: execution_window validated across {summary['total']} entries",
+            fail_label="execution_window",
+        )
+
+    timing_path = args.timing if args.timing is not None else DEFAULT_TIMING
+    timing_map = json.loads(timing_path.read_text(encoding="utf-8"))
+    errors, summary = validate_timing_windows(items, timing_map)
+    return emit_validation_report(
+        errors,
+        summary,
+        as_json=args.json,
+        ok_header=f"OK: timing_windows.json validated with 1-to-1 parity across {summary['total_entries']} entries",
+        fail_label="timing_windows",
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -124,8 +124,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                         boxTop: box.getBoundingClientRect().top,
                         textLen: box.textContent.trim().length,
                         accsInBody,
-                        bodyOverflow: document.body.style.overflow,
-                        copyVisible: !document.getElementById('readerCopyBtn').hidden
+                        bodyOverflow: document.body.style.overflow
                     };
                 }"""
             )
@@ -133,29 +132,6 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             self.assertGreater(reader_layout["textLen"], 1000, "Expected long supplication > 1000 chars")
             self.assertLess(reader_layout["boxTop"], 220, f"Arabic box top should be near top of viewport, got {reader_layout['boxTop']}")
             self.assertEqual(reader_layout["bodyOverflow"], "hidden", "Body scroll must be locked while #readerView is open")
-            self.assertTrue(reader_layout["copyVisible"], "Copy button should be visible when arabic_text exists")
-
-            # One-tap copy button with clipboard stub -> shows #snack toast
-            copied_payload = page.evaluate(
-                """async () => {
-                    let written = null;
-                    Object.defineProperty(navigator, 'clipboard', {
-                        configurable: true,
-                        value: { writeText: async (txt) => { written = txt; } }
-                    });
-                    document.getElementById('readerCopyBtn').click();
-                    await new Promise(r => setTimeout(r, 80));
-                    const snack = document.getElementById('snack');
-                    return {
-                        writtenLen: written ? written.length : 0,
-                        snackVisible: !snack.hidden,
-                        snackText: (document.getElementById('snackMsg')?.textContent || snack.textContent).trim()
-                    };
-                }"""
-            )
-            self.assertGreater(copied_payload["writtenLen"], 1000)
-            self.assertTrue(copied_payload["snackVisible"], "Copy button should trigger #snack toast")
-            self.assertIn("نسخ", copied_payload["snackText"])
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-fullscreen-360.png"))

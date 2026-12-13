@@ -213,7 +213,7 @@ test("index.html wires #readerView, #tab-library, history.pushState/popstate, an
   assert.ok(INDEX_HTML.includes('id="readerGuideSheet"'), "Missing #readerGuideSheet");
   assert.ok(INDEX_HTML.includes('id="readerCollectionSheet"'), "Missing #readerCollectionSheet");
   assert.ok(INDEX_HTML.includes('id="readerTypoPopover"'), "Missing #readerTypoPopover");
-  assert.ok(INDEX_HTML.includes('id="tab-btn-library"'), "Missing #tab-btn-library");
+  assert.ok(INDEX_HTML.includes('href="library.html"'), "Missing library.html bottom navigation link");
   assert.ok(INDEX_HTML.includes('id="tab-library"'), "Missing #tab-library");
   assert.ok(INDEX_HTML.includes("history.pushState"), "Missing history.pushState integration");
   assert.ok(INDEX_HTML.includes('addEventListener("popstate"'), "Missing popstate listener");
@@ -221,8 +221,8 @@ test("index.html wires #readerView, #tab-library, history.pushState/popstate, an
   const match = SW_JS.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not parse CACHE_NAME in sw.js");
   assert.ok(Number(match[1]) >= 23, `Expected sw.js CACHE_NAME >= v23, got v${match[1]}`);
-  assert.ok(INDEX_HTML.includes('id="readerCopyBtn"'), "Missing #readerCopyBtn in #readerView");
-  assert.ok(INDEX_HTML.includes('id="ic-content_copy"'), "Missing #ic-content_copy SVG symbol");
+  assert.ok(!INDEX_HTML.includes('id="readerCopyBtn"'), "#readerCopyBtn should be removed");
+  assert.ok(!INDEX_HTML.includes('id="ic-content_copy"'), "#ic-content_copy SVG symbol should be removed");
   assert.ok(INDEX_HTML.includes('aria-labelledby="dlgTitle" tabindex="-1"'), "Missing ARIA dialog attributes on #modalDialog");
   assert.ok(INDEX_HTML.includes('document.body.style.overflow = isInert ? "hidden" : ""'), "Missing body scroll lock in setBackgroundInert");
 });
@@ -251,7 +251,6 @@ function loadReaderContentHelpers() {
     "#readerGuideBody": { innerHTML: "", querySelectorAll: () => [] },
     "#readerGuideBtn": { hidden: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); } },
     "#readerGuideTitle": { innerHTML: "" },
-    "#readerCopyBtn": { hidden: false },
     "#readerScroll": { scrollTop: 0 },
     "#readerScrollTopBtn": { hidden: true },
   };
@@ -408,7 +407,6 @@ test("renderReaderItemContent renders reading-first layout, optional Wudu disclo
   const mashlulBody = h.elements["#readerBody"].innerHTML;
   const mashlulGuide = h.elements["#readerGuideBody"].innerHTML;
 
-  assert.equal(h.elements["#readerCopyBtn"].hidden, false, "Copy button must be visible when arabic_text exists");
   assert.ok(mashlulBody.indexOf('class="arabic-box"') !== -1, "Expected .arabic-box in #readerBody");
   assert.ok(mashlulBody.indexOf('class="arabic-box"') < mashlulBody.indexOf('id="readerPrepDisclosure"'), "Expected .arabic-box before #readerPrepDisclosure");
   assert.doesNotMatch(mashlulBody, /class="acc-list"/, "No accordion list allowed directly inside #readerBody");
@@ -427,7 +425,6 @@ test("renderReaderItemContent renders reading-first layout, optional Wudu disclo
   h.renderReaderItemContent(stepOnly, null, "1448-07-01");
   const stepOnlyBody = h.elements["#readerBody"].innerHTML;
   const stepOnlyGuide = h.elements["#readerGuideBody"].innerHTML;
-  assert.equal(h.elements["#readerCopyBtn"].hidden, true, "Copy button must be hidden when arabic_text is empty");
   assert.match(stepOnlyBody, /id="readerPrepDisclosure" open/, "Prep disclosure must open automatically for step-only items");
   assert.match(stepOnlyGuide, /class="acc-item open" data-step-index="0"/, "First accordion panel must open automatically for step-only items");
   assert.doesNotMatch(stepOnlyGuide, /class="acc-item open" data-step-index="1"/);
