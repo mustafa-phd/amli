@@ -14,7 +14,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from orthography import normalize_dotless_ya, normalize_ocr_spacing
+from orthography import normalize_archaic_hamza, normalize_dotless_ya, normalize_ocr_spacing
 
 ROOT = SCRIPT_DIR.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
@@ -51,6 +51,7 @@ def normalize_dataset(
         "about_updated": 0,
         "arabic_text_updated": 0,
         "ocr_spacing_fixed": 0,
+        "archaic_hamza_fixed": 0,
         "dotless_ya_fixed": 0,
         "niyyah_removed": 0,
     }
@@ -106,7 +107,11 @@ def normalize_dataset(
                 if src in text:
                     text = text.replace(src, dst)
                     changed = True
-                elif dst not in text and dst not in normalize_dotless_ya(text)[0]:
+                elif (
+                    dst not in text
+                    and dst not in normalize_dotless_ya(text)[0]
+                    and dst not in normalize_ocr_spacing(normalize_dotless_ya(text)[0])[0]
+                ):
                     raise ValueError(
                         f"Expected substring {src!r} (or replacement {dst!r}) not found in arabic_text for id={item_id_str}"
                     )
@@ -121,6 +126,13 @@ def normalize_dataset(
             if spacing_total > 0:
                 item["arabic_text"] = spaced_text
                 stats["ocr_spacing_fixed"] += spacing_total
+
+        # 5b. Deterministic archaic hamza (سْئَل / سَئَل -> سْأَل / سَأَل) normalization outside Quranic exemptions
+        if isinstance(item.get("arabic_text"), str) and item["arabic_text"]:
+            hamza_text, hamza_count = normalize_archaic_hamza(item["arabic_text"])
+            if hamza_count > 0:
+                item["arabic_text"] = hamza_text
+                stats["archaic_hamza_fixed"] += hamza_count
 
         # 6. Deterministic dotless-ya (U+0649 -> U+064A) orthography normalization
         for field in ("title", "about", "arabic_text"):
@@ -164,7 +176,8 @@ def main() -> int:
         f"Localization normalization summary: "
         f"types={stats['types_updated']}, titles={stats['titles_updated']}, "
         f"about={stats['about_updated']}, arabic_text={stats['arabic_text_updated']}, "
-        f"ocr_spacing={stats['ocr_spacing_fixed']}, dotless_ya={stats['dotless_ya_fixed']}, "
+        f"ocr_spacing={stats['ocr_spacing_fixed']}, archaic_hamza={stats['archaic_hamza_fixed']}, "
+        f"dotless_ya={stats['dotless_ya_fixed']}, "
         f"niyyah_removed={stats['niyyah_removed']}"
     )
 

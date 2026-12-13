@@ -272,6 +272,27 @@ test("lint_localization.py exits non-zero on synthetic localization and routing 
         items.find((x) => x.id === 3).arabic_text += " عَلى كُلِّشَيءٍ قَديرٌ";
       },
     },
+    {
+      name: "OCR spaced-waw defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " وَ قُلْ سُبْحَانَ اللَّهِ";
+      },
+    },
+    {
+      name: "Archaic hamza اَسْئَلُكَ defect in arabic_text",
+      expectedCategory: "archaic_hamza",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " اَللّهُمَّ اِنّي اَسْئَلُكَ";
+      },
+    },
+    {
+      name: "Unknown U+0649 token outside ALIF_MAQSURA_ALLOWLIST",
+      expectedCategory: "dotless_ya_arabic_text",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " قَلَمَى";
+      },
+    },
   ];
 
   for (const tc of cases) {
@@ -327,6 +348,62 @@ test("entries 75, 391, 396, and 398 display corrected titles and about summaries
   const repl488 = localizationMap.arabic_text_replacements["488"][0].to;
   assert.ok(repl488.includes("وَافْعَلْ بي"), `Expected بي in id=488 map replacement, got: ${repl488}`);
   assert.ok(!repl488.includes("بى"), `Residual dotless-ya بى remains in id=488 map replacement: ${repl488}`);
+});
+
+test("all 14 standardized bare-noun titles include Arabic definite article الـ in full and index datasets", () => {
+  const expectedTitles = {
+    50: "دعاء الصباح",
+    52: "دعاء العشرات",
+    53: "دعاء السمات",
+    54: "دعاء المشلول",
+    56: "دعاء المجير",
+    58: "دعاء الجوشن الكبير",
+    59: "دعاء الجوشن الصغير",
+    65: "دعاء الفرج المأثور",
+    67: "دعاء النور (بسم الله النور)",
+    134: "دعاء الحج في شهر رمضان",
+    136: "دعاء الافتتاح",
+    387: "سورة العنكبوت",
+    388: "سورة الروم",
+    389: "سورة الدخان",
+  };
+
+  const fullById = new Map(fullDataset.map((it) => [it.id, it]));
+  const indexById = new Map(indexDataset.map((it) => [it.id, it]));
+
+  for (const [idStr, expectedTitle] of Object.entries(expectedTitles)) {
+    const id = Number(idStr);
+    assert.equal(fullById.get(id)?.title, expectedTitle, `Mismatch in mafatih_full.json for id=${id}`);
+    assert.equal(indexById.get(id)?.title, expectedTitle, `Mismatch in mafatih_index.json for id=${id}`);
+  }
+});
+
+test("homographs and verified Quranic quotations are disambiguated without false conversions", () => {
+  const fullById = new Map(fullDataset.map((it) => [it.id, it]));
+
+  // Homographs: yaa vs genuine alif maqsura
+  assert.ok(fullById.get(644).arabic_text.includes("اَسْري"), "id=644 should use اَسْري (my bondage)");
+  assert.ok(fullById.get(698).arabic_text.includes("اَسْرى"), "id=698 should preserve اَسْرى (Quran 17:1)");
+  assert.ok(fullById.get(387).arabic_text.includes("اَرْضي"), "id=387 should use اَرْضي (My earth)");
+  assert.ok(fullById.get(149).arabic_text.includes("اَرْضى"), "id=149 should preserve اَرْضى (most pleasing)");
+  assert.ok(fullById.get(13).arabic_text.includes("لا يُحْصي"), "id=13 should use active يُحْصي");
+  assert.ok(fullById.get(189).arabic_text.includes("لا يُحْصى"), "id=189 should preserve passive يُحْصى");
+  assert.ok(fullById.get(15).arabic_text.includes("اَنّي اَشْهَدُ"), "id=15 should use اَنّي (that I)");
+  assert.ok(fullById.get(35).arabic_text.includes("وَاَنّى لِخَليقَتِكَ"), "id=35 should preserve وَاَنّى (how/whence)");
+
+  // Passive سُئِلَ and verified Quranic quotations preserved
+  assert.ok(fullById.get(30).arabic_text.includes("سُئِلَ"), "id=30 should preserve passive سُئِلَ");
+  assert.ok(fullById.get(387).arabic_text.includes("وَلَئِنْ سَئَلْتَهُمْ"), "id=387 should preserve Quran 29:61/63");
+  assert.ok(fullById.get(522).arabic_text.includes("يَسْئَلُونَكَ عَنِ الْجِبالِ"), "id=522 should preserve Quran 20:105");
+});
+
+test("lint_localization.py preserves passive سُئِلَ and Quranic exemptions without false positives", () => {
+  const res = withMutatedDataset((items) => {
+    items.find((x) => x.id === 3).arabic_text += " يَا خَيْرَ مَنْ سُئِلَ وَوَلَئِنْ سَئَلْتَهُمْ";
+  });
+  assert.equal(res.status, 0, `False positive on passive سُئِلَ or Quranic exemption: ${res.stdout}\n${res.stderr}`);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.ok, true);
 });
 
 test("lint_localization.py preserves genuine Arabic alif maqsura words without false positives", () => {
