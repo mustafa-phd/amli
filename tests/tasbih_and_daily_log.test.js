@@ -125,9 +125,10 @@ test("toggleDailyStationCompleteAll persists and clears stations under mafatih_d
 test("STATION_TASBIH_PRESETS maps all required prayer stations to their contextual dhikr presets", () => {
   const { sandbox } = createHarness();
   const map = plain(sandbox.__STATION_TASBIH_PRESETS);
-  for (const id of ["subh", "duha", "dhuhr", "asr", "maghrib", "isha"]) {
+  for (const id of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
     assert.deepEqual(map[id], ["zahra"], `Expected ${id} to map to zahra`);
   }
+  assert.equal(map.duha, undefined, "duha must be removed from STATION_TASBIH_PRESETS");
   assert.deepEqual(map.nafila_asr, ["istighfar70"]);
   assert.deepEqual(map.layl, ["istighfar70", "afw300", "zahra"]);
 });

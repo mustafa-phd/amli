@@ -24,9 +24,19 @@ function readPngDimensions(filePath) {
 }
 
 function extractFunctionSource(source, name) {
-  const start = source.indexOf(`function ${name}(`);
+  let start = source.indexOf(`async function ${name}(`);
+  if (start === -1) start = source.indexOf(`function ${name}(`);
   assert.ok(start !== -1, `Could not find function ${name}`);
-  let idx = source.indexOf("{", start);
+  let parenIdx = source.indexOf("(", start);
+  let parenDepth = 0;
+  for (; parenIdx < source.length; parenIdx++) {
+    if (source[parenIdx] === "(") parenDepth++;
+    else if (source[parenIdx] === ")") {
+      parenDepth--;
+      if (parenDepth === 0) break;
+    }
+  }
+  let idx = source.indexOf("{", parenIdx);
   let depth = 0;
   for (; idx < source.length; idx++) {
     if (source[idx] === "{") depth++;
@@ -450,5 +460,245 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
   assert.ok(coreBlock.includes(`'${cssLinkMatch[1]}'`), `sw.js CORE_ASSETS must precache ${cssLinkMatch[1]}`);
   assert.match(coreBlock, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js CORE_ASSETS must precache ./adhan.umd.min.js");
   assert.ok(coreBlock.includes(`'${appTagMatch[1]}'`), `sw.js CORE_ASSETS must precache ${appTagMatch[1]}`);
+});
+
+test("writeChunkToIdb stores all items in one transaction and degrades cleanly when IndexedDB is unavailable", async () => {
+  const idbStart = APP_JS.indexOf("const MAFATIH_IDB_NAME =");
+  const idbEnd = APP_JS.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
+  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in app.js");
+  const idbSrc = APP_JS.slice(idbStart, idbEnd);
+
+  // Degraded mode (e.g. private browsing where IndexedDB throws)
+  const degradedCtx = {
+    indexedDB: {
+      open() {
+        throw new Error("SecurityError: IndexedDB disabled");
+      }
+    },
+    Date,
+    Promise,
+    Object,
+    Array
+  };
+  vm.runInNewContext(idbSrc, degradedCtx);
+  assert.equal(await degradedCtx.writeChunkToIdb({ "1": { arabic_text: "بسم الله" } }), false);
+  assert.equal(await degradedCtx.writeChunkToIdb(null), false);
+  assert.equal(await degradedCtx.writeChunkToIdb({}), false);
+
+  // Single-transaction bulk write verification
+  const stores = { catalog: new Map(), details: new Map() };
+  let readwriteTxCount = 0;
+  let putCount = 0;
+  const mockIdb = {
+    open: () => {
+      const db = {
+        objectStoreNames: { contains: name => Boolean(stores[name]) },
+        createObjectStore: name => { if (!stores[name]) stores[name] = new Map(); },
+        transaction: (storeName, mode) => {
+          if (storeName === "details" && mode === "readwrite") readwriteTxCount++;
+          let scheduled = false;
+          const tx = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: () => ({
+              get: key => {
+                const req = { result: undefined, onsuccess: null, onerror: null };
+                queueMicrotask(() => {
+                  req.result = stores[storeName].get(key);
+                  if (req.onsuccess) req.onsuccess();
+                });
+                return req;
+              },
+              getAllKeys: () => {
+                const req = { result: undefined, onsuccess: null, onerror: null };
+                queueMicrotask(() => {
+                  req.result = Array.from(stores[storeName].keys());
+                  if (req.onsuccess) req.onsuccess();
+                });
+                return req;
+              },
+              put: (val, key) => {
+                putCount++;
+                stores[storeName].set(key, val);
+                if (!scheduled) {
+                  scheduled = true;
+                  queueMicrotask(() => {
+                    if (tx.oncomplete) tx.oncomplete();
+                  });
+                }
+              }
+            })
+          };
+          return tx;
+        }
+      };
+      const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+      queueMicrotask(() => {
+        if (req.onupgradeneeded) req.onupgradeneeded();
+        if (req.onsuccess) req.onsuccess();
+      });
+      return req;
+    }
+  };
+
+  const ctx = { indexedDB: mockIdb, Date, Promise, Object, Array };
+  vm.runInNewContext(idbSrc, ctx);
+
+  const chunkObj = {
+    "50": { arabic_text: "دعاء 50" },
+    "51": { arabic_text: "دعاء 51" },
+    "99": { arabic_text: "دعاء 99" }
+  };
+  const ok = await ctx.writeChunkToIdb(chunkObj);
+  assert.equal(ok, true, "writeChunkToIdb should return true on success");
+  assert.equal(readwriteTxCount, 1, "writeChunkToIdb must store all items of a chunk in a single readwrite transaction");
+  assert.equal(putCount, 3, "writeChunkToIdb must put all 3 chunk items");
+  assert.deepEqual(await ctx.readDetailFromIdb(50), { arabic_text: "دعاء 50" });
+  assert.deepEqual(await ctx.readDetailFromIdb(99), { arabic_text: "دعاء 99" });
+  const keys = await ctx.readCachedDetailKeysFromIdb();
+  assert.deepEqual(keys.sort(), ["50", "51", "99"]);
+});
+
+test("getRequiredDetailBuckets, saveData idle warming skip, and downloadOfflineLibraryPack concurrency & resume", async () => {
+  const fnSrc = [
+    "const detailChunkCache = new Map();",
+    "const detailChunkInflight = new Map();",
+    extractFunctionSource(APP_JS, "getRequiredDetailBuckets"),
+    extractFunctionSource(APP_JS, "loadDetailChunk"),
+    extractFunctionSource(APP_JS, "getCachedDetailBuckets"),
+    extractFunctionSource(APP_JS, "shouldWarmOfflineChunks"),
+    extractFunctionSource(APP_JS, "downloadOfflineLibraryPack"),
+    "let idleWarmingHandle = null;",
+    extractFunctionSource(APP_JS, "scheduleIdleChunkWarming")
+  ].join("\n\n");
+
+  // 1. Verify getRequiredDetailBuckets on synthetic items and real mafatih_index.json
+  const indexItems = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "mafatih_index.json"), "utf8"));
+  const bucketCtx = {
+    state: { data: indexItems, offlinePack: { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false } },
+    Map,
+    Set,
+    Array,
+    Number,
+    Math,
+    Promise
+  };
+  vm.runInNewContext(fnSrc, bucketCtx);
+
+  assert.deepEqual(
+    bucketCtx.getRequiredDetailBuckets([{ id: 120 }, { id: 0 }, { id: 49 }, { id: 50 }, { id: 101 }, { id: -1 }, null]),
+    [0, 1, 2],
+    "getRequiredDetailBuckets must deduplicate, sort, and ignore invalid IDs"
+  );
+  const realBuckets = bucketCtx.getRequiredDetailBuckets();
+  assert.equal(realBuckets.length, 15, "mafatih_index.json should map to 15 detail buckets");
+  assert.deepEqual(realBuckets, Array.from({ length: 15 }, (_, i) => i));
+
+  // 2. Verify saveData: true and offline skip idle warming
+  let idleCallbacksScheduled = 0;
+  let warmFetches = 0;
+  const saveDataCtx = {
+    state: {
+      data: [{ id: 1 }, { id: 55 }],
+      offlinePack: { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false }
+    },
+    navigator: { onLine: true, connection: { saveData: true } },
+    requestIdleCallback: () => { idleCallbacksScheduled++; return 1; },
+    fetch: async () => { warmFetches++; return { ok: true, json: async () => ({}) }; },
+    writeChunkToIdb: async () => true,
+    readCachedDetailKeysFromIdb: async () => [],
+    Map, Set, Array, Number, Math, Promise
+  };
+  vm.runInNewContext(fnSrc, saveDataCtx);
+  assert.equal(saveDataCtx.shouldWarmOfflineChunks(), false, "saveData: true must disable idle warming");
+  assert.equal(saveDataCtx.scheduleIdleChunkWarming(), false, "scheduleIdleChunkWarming must return false when saveData is true");
+  assert.equal(idleCallbacksScheduled, 0);
+  assert.equal(warmFetches, 0);
+
+  // Offline also skips
+  saveDataCtx.navigator = { onLine: false, connection: { saveData: false } };
+  assert.equal(saveDataCtx.shouldWarmOfflineChunks(), false, "navigator.onLine === false must disable idle warming");
+  assert.equal(saveDataCtx.scheduleIdleChunkWarming(), false);
+
+  // Online with saveData: false warms chunks one by one via requestIdleCallback
+  const queuedIdleCbs = [];
+  saveDataCtx.navigator = { onLine: true, connection: { saveData: false } };
+  saveDataCtx.requestIdleCallback = cb => { queuedIdleCbs.push(cb); return queuedIdleCbs.length; };
+  assert.equal(saveDataCtx.shouldWarmOfflineChunks(), true);
+  assert.equal(saveDataCtx.scheduleIdleChunkWarming(), true);
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(queuedIdleCbs.length, 1, "Idle warming should schedule one chunk at a time");
+  queuedIdleCbs.shift()({ didTimeout: false, timeRemaining: () => 20 });
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(warmFetches, 1, "First idle turn should warm exactly one chunk");
+  assert.equal(queuedIdleCbs.length, 1, "Second chunk should be scheduled after first completes");
+  queuedIdleCbs.shift()({ didTimeout: false, timeRemaining: () => 20 });
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(warmFetches, 2, "Second idle turn should warm the remaining chunk");
+  assert.equal(saveDataCtx.state.offlinePack.warming, false);
+
+  // 3. Verify downloadOfflineLibraryPack concurrency limit (3) and resume after mid-download failure
+  let inflight = 0;
+  let maxInflight = 0;
+  let failBucket3 = true;
+  const fetchedBuckets = [];
+  const persistedChunks = [];
+  const progressEvents = [];
+
+  const dlCtx = {
+    state: {
+      data: [{ id: 1 }, { id: 51 }, { id: 101 }, { id: 151 }, { id: 201 }, { id: 251 }],
+      offlinePack: { totalBuckets: 0, cachedBuckets: new Set(), downloading: false, warming: false, error: false, probed: false }
+    },
+    fetch: async url => {
+      const m = url.match(/chunk_(\d+)\.json$/);
+      const b = Number(m[1]);
+      fetchedBuckets.push(b);
+      inflight++;
+      if (inflight > maxInflight) maxInflight = inflight;
+      await new Promise(r => setTimeout(r, 12));
+      inflight--;
+      if (b === 3 && failBucket3) {
+        return { ok: false, status: 503 };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ [String(b * 50 + 1)]: { arabic_text: `نص ${b}` } })
+      };
+    },
+    writeChunkToIdb: async chunk => {
+      persistedChunks.push(chunk);
+      return true;
+    },
+    readCachedDetailKeysFromIdb: async () => [],
+    Map, Set, Array, Number, Math, Promise, Error
+  };
+  vm.runInNewContext(fnSrc, dlCtx);
+
+  const firstAttempt = await dlCtx.downloadOfflineLibraryPack({
+    onProgress: p => progressEvents.push(p)
+  });
+  assert.ok(maxInflight <= 3, `Concurrency must not exceed 3, got ${maxInflight}`);
+  assert.equal(firstAttempt.complete, false);
+  assert.deepEqual(Array.from(firstAttempt.failed), [3]);
+  assert.equal(firstAttempt.completed, 5, "Completed chunks must stay cached when one chunk fails");
+  assert.ok(progressEvents.length >= 6, "onProgress must fire during download");
+
+  // Resume after network recovers: should only fetch bucket 3
+  fetchedBuckets.length = 0;
+  failBucket3 = false;
+  const resumeAttempt = await dlCtx.downloadOfflineLibraryPack();
+  assert.equal(resumeAttempt.complete, true);
+  assert.deepEqual(fetchedBuckets, [3], "Resume must only fetch missing bucket 3");
+  assert.equal(resumeAttempt.completed, 6);
+
+  // Verify UI markup & reader offline hint exist in index.html and app.js
+  assert.match(INDEX_HTML, /id="offlineLibraryCard"/);
+  assert.match(INDEX_HTML, /id="offlinePackDownloadBtn"/);
+  assert.match(INDEX_HTML, /id="offlinePackReadyBadge"/);
+  assert.match(INDEX_HTML, /id="offlinePackProgressBar"/);
+  assert.match(APP_JS, /حزمة القراءة دون إنترنت/);
 });
 

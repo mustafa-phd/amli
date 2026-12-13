@@ -106,7 +106,6 @@ test("shouldIncludeWuduForStation enables Wudu only for prayer and optional-pray
     { id: "isha", category: "prayer" },
     { id: "nafila_fajr", category: "deed" },
     { id: "shuruq", category: "deed" },
-    { id: "duha", category: "deed" },
     { id: "nafila_dhuhr", category: "deed" },
     { id: "nafila_asr", category: "deed" },
     { id: "nafila_maghrib", category: "deed" },
@@ -117,6 +116,7 @@ test("shouldIncludeWuduForStation enables Wudu only for prayer and optional-pray
   const nonPrayerStations = [
     { id: "fajr", category: "deed" },
     { id: "bayn", category: "deed" },
+    { id: "duha", category: "deed" },
     { id: "ghuroob", category: "deed" },
     { id: "sahar", category: "deed" },
   ];

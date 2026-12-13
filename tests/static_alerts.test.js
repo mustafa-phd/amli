@@ -284,7 +284,7 @@ test("buildWorshipStations offsets, labels, ar-IQ Eastern Arabic formatting, and
   const byId = new Map(stations.map((s) => [s.id, s]));
 
   // Verify exact offsets and labels
-  assert.equal(byId.get("subh").time.getTime() - pt.fajr.getTime(), 8 * 60 * 1000, "subh must be pt.fajr + 8 min");
+  assert.equal(byId.get("subh").time.getTime() - pt.fajr.getTime(), 0, "subh must start at pt.fajr with 0 min offset");
   assert.equal(byId.get("subh").name, "صلاة الصبح");
 
   assert.equal(byId.get("shuruq").time.getTime() - pt.sunrise.getTime(), 15 * 60 * 1000, "shuruq must be pt.sunrise + 15 min");
@@ -313,17 +313,20 @@ test("buildWorshipStations offsets, labels, ar-IQ Eastern Arabic formatting, and
   await new Promise((r) => setTimeout(r, 15));
 
   const swFired = h.swNotifs.filter((n) => n.via === "sw");
-  assert.equal(swFired.length, 3, "Expected 3 notifications dispatched through SW showNotification");
+  const swByTag = new Map(swFired.map((n) => [n.opts.tag, n]));
+  assert.ok(swFired.length >= 3, "Expected at least 3 notifications dispatched through SW showNotification");
 
-  for (let i = 0; i < 3; i++) {
-    const id = ["subh", "shuruq", "isha"][i];
+  for (const id of ["subh", "shuruq", "isha"]) {
     const st = byId.get(id);
+    const expectedTag = `${st.time.toDateString()}-${id}`;
+    const notif = swByTag.get(expectedTag);
+    assert.ok(notif, `Expected SW notification for ${id}`);
     const expectedTime = h.fmtTime(st.time, "Asia/Baghdad");
-    assert.equal(swFired[i].title, `مفاتيح الجنان — ${st.name}`);
-    assert.equal(swFired[i].opts.body, `حان الآن وقت ${st.name} (${expectedTime})`);
-    assert.equal(swFired[i].opts.tag, `${st.time.toDateString()}-${id}`);
-    assert.equal(swFired[i].opts.dir, "rtl");
-    assert.equal(swFired[i].opts.lang, "ar");
+    assert.equal(notif.title, `مفاتيح الجنان — ${st.name}`);
+    assert.equal(notif.opts.body, `حان الآن وقت ${st.name} (${expectedTime})`);
+    assert.equal(notif.opts.tag, expectedTag);
+    assert.equal(notif.opts.dir, "rtl");
+    assert.equal(notif.opts.lang, "ar");
   }
 });
 
@@ -342,13 +345,14 @@ test("scheduleNextStationAlert schedules exact millisecond setTimeout and syncSc
   const nowBeforeSubh = new Date(subh.time.getTime() - 12345);
 
   const scheduled1 = h.scheduleNextStationAlert(nowBeforeSubh, coreStations);
-  assert.equal(scheduled1.id, "subh");
+  assert.ok(["fajr", "subh"].includes(scheduled1.id), `Expected fajr/subh at pt.fajr, got ${scheduled1.id}`);
+  assert.equal(scheduled1.time, subh.time.getTime(), "Expected target time to match pt.fajr/subh");
   assert.equal(scheduled1.delay, 12345, "Expected exact millisecond delay to next core station");
   assert.equal(h.scheduledTimeouts.length, 1);
 
   // Calling again with same next target should not churn setTimeout
   const scheduled2 = h.scheduleNextStationAlert(new Date(subh.time.getTime() - 11345), coreStations);
-  assert.equal(scheduled2.id, "subh");
+  assert.equal(scheduled2.id, scheduled1.id);
   assert.equal(h.scheduledTimeouts.length, 1, "Redundant schedule calls for same target must not recreate setTimeout");
 
   // Triggering the timeout invokes tickWorshipClock

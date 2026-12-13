@@ -312,6 +312,73 @@ class PwaResilienceE2ETests(unittest.TestCase):
         self.assertEqual(len(second_run), 0, f"Expected zero duplicate alerts after reload, got {second_run}")
         context2.close()
 
+    def test_offline_pack_download_enables_unopened_prayer_offline(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 844}, locale="ar")
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+        # Disable idle warming via saveData so we explicitly exercise the 1-tap download button
+        page.add_init_script("""
+            try {
+                Object.defineProperty(navigator, 'connection', {
+                    value: { saveData: true },
+                    configurable: true
+                });
+            } catch {}
+        """)
+
+        page.goto(f"{self.base_url}/index.html", wait_until="networkidle")
+        page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded && state.data.length > 500", timeout=8000)
+
+        # Navigate to My Library tab and verify compact offline library card
+        page.click("#tab-btn-library")
+        page.wait_for_selector("#offlineLibraryCard", timeout=5000)
+        page.wait_for_selector("#offlinePackDownloadBtn:not([hidden])", timeout=5000)
+        page.wait_for_function(
+            "() => (document.getElementById('offlinePackStatusText')?.innerText || '').includes('15')",
+            timeout=5000
+        )
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "offline-pack-before.png"), full_page=False)
+
+        # Trigger 1-tap offline library pack download and wait for ready badge
+        page.click("#offlinePackDownloadBtn")
+        page.wait_for_selector("#offlinePackReadyBadge:not([hidden])", timeout=20000)
+        status_text = page.locator("#offlinePackStatusText").inner_text()
+        self.assertIn("15", status_text, f"Expected all 15 chunks ready in status text, got: {status_text}")
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "offline-pack-ready.png"), full_page=False)
+
+        # Go offline and open an unopened prayer from a high detail chunk (e.g. id >= 500, bucket >= 10)
+        context.set_offline(True)
+        opened_id = page.evaluate("""() => {
+            const target = state.data.find(it => it && Number(it.id) >= 500 && !itemDetailCache.has(it.id));
+            if (!target) return null;
+            openItemReader(target);
+            return target.id;
+        }""")
+        self.assertIsNotNone(opened_id, "Expected an unopened prayer with id >= 500 in state.data")
+
+        # Verify reader renders content cleanly offline with zero offline alert
+        page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+        page.wait_for_function(
+            "() => { const b = document.getElementById('readerBody'); return b && !b.querySelector('.dlg-state[role=\"status\"]') && b.innerText.trim().length > 20; }",
+            timeout=8000
+        )
+        alert_count = page.locator("#readerBody .dlg-state[role='alert']").count()
+        self.assertEqual(alert_count, 0, "Expected unopened prayer to open offline without error alert after pack download")
+        reader_text = page.locator("#readerBody").inner_text().strip()
+        self.assertGreater(len(reader_text), 20, "Expected prayer body content to render offline")
+        self.assertEqual(page_errors, [], f"Expected zero page errors during offline pack flow, got: {page_errors}")
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "offline-reader-unopened.png"), full_page=False)
+
+        context.close()
+
 
 if __name__ == "__main__":
     unittest.main()

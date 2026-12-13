@@ -184,6 +184,15 @@ const state = {
   dataPromise: null,
   catalogManifest: null,
   manifestHashes: {},
+  offlinePack: {
+    totalBuckets: 0,
+    cachedBuckets: new Set(),
+    downloading: false,
+    warming: false,
+    error: false,
+    probed: false,
+    abortController: null
+  },
   renderedTabs: { times: false, calendar: false, other: false, library: false, tracker: false },
   dirtyTabs: { calendar: true, other: true, library: true, tracker: true },
   location: {
@@ -4045,11 +4054,13 @@ function resolvePrayerTriggerWindow(ew, ctx) {
   const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : (pos === "before" ? -5 : 10);
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
 
+  const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
+  const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
   const prayerWindows = {
     fajr: { start: pt.fajr, end: pt.sunrise },
-    dhuhr: { start: pt.dhuhr, end: asrStart },
+    dhuhr: { start: pt.dhuhr, end: dhuhrEnd },
     asr: { start: asrStart, end: pt.sunset },
-    maghrib: { start: pt.maghrib, end: ishaStart },
+    maghrib: { start: pt.maghrib, end: maghribEnd },
     isha: { start: ishaStart, end: endOfNight }
   };
 
@@ -4265,6 +4276,8 @@ function classifyWorshipItem(it) {
 
 function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
+  const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
+  const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
   if (isMatchedAsEve) {
     return { start: addMins(ishaStart, 30), end: endOfNight };
   }
@@ -4274,13 +4287,13 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
     case "sunrise":
       return { start: addMins(pt.sunrise, 15), end: addMins(pt.sunrise, 60) };
     case "dhuhr":
-      return { start: addMins(pt.dhuhr, 10), end: asrStart };
+      return { start: addMins(pt.dhuhr, 10), end: dhuhrEnd };
     case "asr":
       return { start: addMins(asrStart, 10), end: pt.sunset };
     case "sunset":
       return { start: addMins(pt.sunset, -12), end: pt.maghrib };
     case "maghrib":
-      return { start: addMins(pt.maghrib, 10), end: ishaStart };
+      return { start: addMins(pt.maghrib, 10), end: maghribEnd };
     case "isha":
       return { start: addMins(ishaStart, 12), end: endOfNight };
     case "layl":
@@ -4322,10 +4335,10 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       }
       return "subh";
     case "sunrise":
-      return showShuruq ? "shuruq" : "duha";
+      return showShuruq ? "shuruq" : "bayn";
     case "day_hour": {
       const hr = ew && Number.isInteger(ew.day_hour) ? ew.day_hour : 1;
-      if (hr <= 4) return "duha";
+      if (hr <= 4) return showShuruq ? "shuruq" : "bayn";
       if (hr <= 8) return "dhuhr";
       return "asr";
     }
@@ -4366,6 +4379,12 @@ function buildWorshipStations(now = new Date()) {
   const asrStart = state.showAsrFadila ? dayPt.asr : dayPt.dhuhr;
   const ishaStart = state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib;
   const endOfNight = eveningSunnah.middleOfTheNight;
+  const dhuhrEnd = state.showAsrFadila ? dayPt.asr : dayPt.sunset;
+  const maghribEnd = state.showIshaOpt ? eveningPt.isha : endOfNight;
+  const nafilaAsrStart = state.showAsrFadila
+    ? new Date(Math.max(dayPt.dhuhr.getTime(), addMins(dayPt.asr, -20).getTime()))
+    : new Date(Math.min(addMins(dayPt.dhuhr, 15).getTime(), dayPt.sunset.getTime()));
+  const nafilaAsrEnd = state.showAsrFadila ? dayPt.asr : dayPt.sunset;
   const isPreFajr = !isAfterSunset && now < dayPt.fajr;
 
   const base = [
@@ -4388,7 +4407,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "subh", desc: "أولى الصلوات الخمس المفروضة؛ ركعتان جهريتان تُستفتح بهما الصحيفة اليومية بالخشوع والتعقيب.", name: "صلاة الصبح", kind: "فريضة • ركعتان", category: "prayer", isCore: true,
-      time: addMins(dayPt.fajr, 8), endTime: dayPt.sunrise,
+      time: dayPt.fajr, endTime: dayPt.sunrise,
       steps: [
         { title: "النهوض والأذان والإقامة", text: "الوقوف بخشوع وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة الصبح ركعتين قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة كاملة جهراً (كالقدر)", "سورة كاملة جهراً (كالتوحيد)", true),
@@ -4413,26 +4432,17 @@ function buildWorshipStations(now = new Date()) {
       ]
     }] : []),
     {
-      id: "duha", desc: "صلاة مستحبة في وقت الضحى من ركعتين إلى ثماني ركعات لطلب الرزق والعافية وقضاء الحوائج.", name: "صلاة الضحى", kind: "مستحبة", category: "deed", isCore: true,
-      time: addMins(dayPt.sunrise, 75), endTime: addMins(dayPt.dhuhr, -35),
+      id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى بعد زوال الشمس وقبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "8 ركعات", category: "deed", isCore: true,
+      time: dayPt.dhuhr, endTime: dhuhrEnd,
       steps: [
-        { title: "الاستعداد والنية", text: "التفرغ للعبادة في الضحى مع طهارة الوضوء ونية صلاة الضحى ركعتين (أو حتى 8 ركعات مثنى مثنى)." },
-        ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
-        { title: "الختام", text: "تسبيح الزهراء عليها السلام والدعاء بقضاء الحوائج." }
-      ]
-    },
-    {
-      id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى قبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "8 ركعات", category: "deed", isCore: true,
-      time: addMins(dayPt.dhuhr, -25), endTime: dayPt.dhuhr,
-      steps: [
-        { title: "النية", text: "تجديد الوضوء قبل الزوال ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
+        { title: "النية", text: "تجديد الوضوء بعد زوال الشمس ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
         { title: "تكرار الصلوات", text: "تُكرر هذه الركعتان 4 مرات لإتمام 8 ركعات، ثم الاستغفار والتهيؤ لفريضة الظهر." }
       ]
     },
     {
       id: "dhuhr", desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.", name: "صلاة الظهر", kind: "فريضة • 4 ركعات", category: "prayer", isCore: true,
-      time: dayPt.dhuhr, endTime: asrStart,
+      time: dayPt.dhuhr, endTime: dhuhrEnd,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
@@ -4440,10 +4450,10 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "nafila_asr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى قبل فريضة العصر للاستزادة من القرب والاستغفار.", name: "نافلة العصر", kind: "8 ركعات قبل العصر", category: "deed", isCore: true,
-      time: addMins(asrStart, -20), endTime: asrStart,
+      id: "nafila_asr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى بعد الزوال وقبل فريضة العصر للاستزادة من القرب والاستغفار.", name: "نافلة العصر", kind: "8 ركعات قبل العصر", category: "deed", isCore: true,
+      time: nafilaAsrStart, endTime: nafilaAsrEnd,
       steps: [
-        { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة في وقت الفضيلة قبل صلاة العصر بنية نافلة العصر (4 صلوات × ركعتين)." },
+        { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة بعد الزوال وقبل صلاة العصر بنية نافلة العصر (4 صلوات × ركعتين)." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
         { title: "الختام", text: "تُتم 8 ركعات (ركعتين ركعتين)، ثم الاستغفار 70 مرة والاستعداد لفريضة العصر." }
       ]
@@ -4467,7 +4477,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "maghrib", desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.", name: "صلاة المغرب", kind: "فريضة • 3 ركعات", category: "prayer", isCore: true,
-      time: eveningPt.maghrib, endTime: ishaStart,
+      time: eveningPt.maghrib, endTime: maghribEnd,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
         { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
@@ -4545,7 +4555,19 @@ function buildWorshipStations(now = new Date()) {
   const tonightDow = (now.getDay() + 1) % 7;
   const daySpanMs = Math.max(3600000, schedulePt.sunset - schedulePt.sunrise);
   const hourStepMs = daySpanMs / 12;
-  const timingCtx = { pt: schedulePt, sunnah: eveningSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, hourStepMs, isAfterSunset };
+  const timingCtx = {
+    pt: schedulePt,
+    sunnah: eveningSunnah,
+    asrStart,
+    ishaStart,
+    dhuhrEnd: state.showAsrFadila ? schedulePt.asr : schedulePt.sunset,
+    maghribEnd: state.showIshaOpt ? schedulePt.isha : endOfNight,
+    endOfNight,
+    nextFajr,
+    now,
+    hourStepMs,
+    isAfterSunset
+  };
 
   const coreIdSet = new Set(base.map(s => s.id));
   const groupedMafatih = new Map();
@@ -7207,7 +7229,7 @@ function getItemSteps(it) {
 }
 
 const PRAYER_STATION_IDS = new Set([
-  "nafila_fajr", "shuruq", "duha", "nafila_dhuhr", "nafila_asr",
+  "nafila_fajr", "shuruq", "nafila_dhuhr", "nafila_asr",
   "nafila_maghrib", "ghufayla", "watira", "layl"
 ]);
 
@@ -7304,7 +7326,6 @@ const TASBIH_PRESETS = {
 const TASBIH_PRESET_ORDER = ["zahra", "istighfar70", "afw300", "custom"];
 const STATION_TASBIH_PRESETS = {
   subh: ["zahra"],
-  duha: ["zahra"],
   dhuhr: ["zahra"],
   asr: ["zahra"],
   maghrib: ["zahra"],
@@ -8537,6 +8558,19 @@ function cancelModalRequest() {
   return modalRequestToken;
 }
 
+function getRequiredDetailBuckets(items = state.data) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const buckets = new Set();
+  for (const it of items) {
+    if (!it || typeof it !== "object") continue;
+    const id = Number(it.id);
+    if (Number.isFinite(id) && id >= 0) {
+      buckets.add(Math.floor(id / 50));
+    }
+  }
+  return Array.from(buckets).sort((a, b) => a - b);
+}
+
 function loadDetailChunk(bucket) {
   if (detailChunkCache.has(bucket)) {
     return Promise.resolve(detailChunkCache.get(bucket));
@@ -8552,6 +8586,9 @@ function loadDetailChunk(bucket) {
     .then(chunk => {
       detailChunkCache.set(bucket, chunk);
       detailChunkInflight.delete(bucket);
+      if (typeof writeChunkToIdb === "function") {
+        writeChunkToIdb(chunk).catch(() => {});
+      }
       return chunk;
     })
     .catch(err => {
@@ -8560,6 +8597,214 @@ function loadDetailChunk(bucket) {
     });
   detailChunkInflight.set(bucket, req);
   return req;
+}
+
+async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
+  const cached = new Set();
+  if (!Array.isArray(buckets) || !buckets.length) return cached;
+
+  const bucketItems = new Map();
+  if (Array.isArray(state.data)) {
+    for (const it of state.data) {
+      if (!it || typeof it !== "object") continue;
+      const id = Number(it.id);
+      if (!Number.isFinite(id) || id < 0) continue;
+      const b = Math.floor(id / 50);
+      if (!bucketItems.has(b)) bucketItems.set(b, []);
+      bucketItems.get(b).push(String(id));
+    }
+  }
+
+  let idbKeySet = null;
+  if (typeof readCachedDetailKeysFromIdb === "function") {
+    try {
+      const keys = await readCachedDetailKeysFromIdb();
+      if (Array.isArray(keys) && keys.length) {
+        idbKeySet = new Set(keys.map(String));
+      }
+    } catch {}
+  }
+
+  const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.match === "function";
+
+  await Promise.all(buckets.map(async bucket => {
+    if (detailChunkCache.has(bucket)) {
+      cached.add(bucket);
+      return;
+    }
+    if (idbKeySet) {
+      const expectedIds = bucketItems.get(bucket);
+      if (expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) {
+        cached.add(bucket);
+        return;
+      }
+    }
+    if (hasCachesApi) {
+      try {
+        const rel = `./data/details/chunk_${bucket}.json`;
+        const match = await caches.match(rel);
+        if (match && match.ok) {
+          cached.add(bucket);
+        }
+      } catch {}
+    }
+  }));
+
+  return cached;
+}
+
+function shouldWarmOfflineChunks() {
+  if (typeof navigator !== "undefined") {
+    if (navigator.onLine === false) return false;
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && conn.saveData === true) return false;
+  }
+  return true;
+}
+
+async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
+  const buckets = getRequiredDetailBuckets();
+  const total = buckets.length;
+  const cachedSet = await getCachedDetailBuckets(buckets);
+
+  if (state.offlinePack) {
+    state.offlinePack.totalBuckets = total;
+    state.offlinePack.cachedBuckets = new Set(cachedSet);
+    state.offlinePack.probed = true;
+  }
+
+  if (!total) {
+    if (typeof onProgress === "function") {
+      onProgress({ completed: 0, total: 0, downloaded: 0, failed: 0, bucket: null });
+    }
+    return { total: 0, completed: 0, downloaded: 0, failed: [], aborted: false, complete: true };
+  }
+
+  const missing = buckets.filter(b => !cachedSet.has(b));
+  let downloaded = 0;
+  const failed = [];
+  let aborted = false;
+
+  if (typeof onProgress === "function") {
+    onProgress({ completed: cachedSet.size, total, downloaded, failed: 0, bucket: null });
+  }
+
+  if (!missing.length) {
+    return { total, completed: cachedSet.size, downloaded: 0, failed: [], aborted: false, complete: true };
+  }
+
+  const CONCURRENCY = 3;
+  let nextIdx = 0;
+
+  async function worker() {
+    while (nextIdx < missing.length) {
+      if (signal && signal.aborted) {
+        aborted = true;
+        return;
+      }
+      const bucket = missing[nextIdx++];
+      try {
+        const chunk = await loadDetailChunk(bucket);
+        if (typeof writeChunkToIdb === "function") {
+          await writeChunkToIdb(chunk);
+        }
+        cachedSet.add(bucket);
+        downloaded++;
+        if (state.offlinePack) {
+          state.offlinePack.cachedBuckets.add(bucket);
+        }
+      } catch {
+        failed.push(bucket);
+      }
+      if (typeof onProgress === "function") {
+        onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
+      }
+    }
+  }
+
+  const workerCount = Math.min(CONCURRENCY, missing.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+  const complete = !aborted && failed.length === 0 && cachedSet.size === total;
+  return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
+}
+
+let idleWarmingHandle = null;
+function scheduleIdleChunkWarming() {
+  if (!shouldWarmOfflineChunks()) return false;
+  if (state.offlinePack && (state.offlinePack.warming || state.offlinePack.downloading)) return false;
+  const buckets = getRequiredDetailBuckets();
+  if (!buckets.length) return false;
+
+  if (state.offlinePack) {
+    state.offlinePack.warming = true;
+    state.offlinePack.totalBuckets = buckets.length;
+  }
+
+  const scheduleIdle = cb => {
+    if (typeof requestIdleCallback === "function") {
+      return requestIdleCallback(cb, { timeout: 4000 });
+    }
+    return setTimeout(() => cb({ didTimeout: true, timeRemaining: () => 16 }), 1500);
+  };
+
+  let remaining = [];
+
+  const warmNext = () => {
+    idleWarmingHandle = null;
+    if (!shouldWarmOfflineChunks() || (state.offlinePack && state.offlinePack.downloading)) {
+      if (state.offlinePack) state.offlinePack.warming = false;
+      return;
+    }
+    while (remaining.length && state.offlinePack && state.offlinePack.cachedBuckets.has(remaining[0])) {
+      remaining.shift();
+    }
+    if (!remaining.length) {
+      if (state.offlinePack) state.offlinePack.warming = false;
+      if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
+      return;
+    }
+    const bucket = remaining.shift();
+    loadDetailChunk(bucket)
+      .then(async chunk => {
+        if (typeof writeChunkToIdb === "function") {
+          await writeChunkToIdb(chunk);
+        }
+        if (state.offlinePack) {
+          state.offlinePack.cachedBuckets.add(bucket);
+        }
+        if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
+        if (remaining.length && shouldWarmOfflineChunks() && !(state.offlinePack && state.offlinePack.downloading)) {
+          idleWarmingHandle = scheduleIdle(warmNext);
+        } else if (state.offlinePack) {
+          state.offlinePack.warming = false;
+        }
+      })
+      .catch(() => {
+        if (state.offlinePack) state.offlinePack.warming = false;
+      });
+  };
+
+  getCachedDetailBuckets(buckets)
+    .then(cachedSet => {
+      if (state.offlinePack) {
+        state.offlinePack.cachedBuckets = new Set(cachedSet);
+        state.offlinePack.totalBuckets = buckets.length;
+        state.offlinePack.probed = true;
+      }
+      if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
+      remaining = buckets.filter(b => !cachedSet.has(b));
+      if (!remaining.length || !shouldWarmOfflineChunks() || (state.offlinePack && state.offlinePack.downloading)) {
+        if (state.offlinePack) state.offlinePack.warming = false;
+        return;
+      }
+      idleWarmingHandle = scheduleIdle(warmNext);
+    })
+    .catch(() => {
+      if (state.offlinePack) state.offlinePack.warming = false;
+    });
+
+  return true;
 }
 
 async function fetchItemDetailFromNetwork(itemId, signal) {
@@ -10006,6 +10251,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
       <div class="dlg-state" role="alert">
         ${ic("cloud_off", "s20")}
         <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
+        <p class="dlg-state-hint">تلميح: عند عودة الاتصال، يمكنك تحميل حزمة القراءة دون إنترنت من تبويب «مكتبتي» لقراءة جميع الأعمال في أي وقت.</p>
         <button type="button" class="btn tonal sl" id="readerRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
       </div>
     `;
@@ -10483,7 +10729,80 @@ function renderLibraryRecent() {
   });
 }
 
+function renderOfflineLibraryCard() {
+  const card = $("#offlineLibraryCard");
+  if (!card) return;
+  const btn = $("#offlinePackDownloadBtn");
+  const btnLabel = $("#offlinePackBtnLabel");
+  const badge = $("#offlinePackReadyBadge");
+  const statusEl = $("#offlinePackStatusText");
+  const progWrap = $("#offlinePackProgressWrap");
+  const progBar = $("#offlinePackProgressBar");
+
+  const pack = state.offlinePack;
+  const buckets = getRequiredDetailBuckets();
+  const total = buckets.length || pack.totalBuckets || 15;
+  const cachedCount = Math.min(total, pack.cachedBuckets ? pack.cachedBuckets.size : 0);
+  const pct = total > 0 ? Math.round((cachedCount / total) * 100) : 0;
+  const isReady = state.dataLoaded && total > 0 && cachedCount >= total;
+
+  if (progWrap) {
+    progWrap.setAttribute("aria-valuemax", String(total));
+    progWrap.setAttribute("aria-valuenow", String(cachedCount));
+  }
+  if (progBar) {
+    progBar.style.width = `${pct}%`;
+  }
+  if (badge) {
+    badge.hidden = !isReady;
+  }
+  if (btn) {
+    btn.hidden = isReady;
+    btn.disabled = !state.dataLoaded || pack.downloading;
+  }
+  if (btnLabel) {
+    if (pack.downloading) {
+      btnLabel.textContent = `جارٍ التحميل (${cachedCount}/${total})...`;
+    } else if (pack.error && cachedCount > 0) {
+      btnLabel.textContent = `استئناف التحميل (${cachedCount}/${total})`;
+    } else {
+      btnLabel.textContent = "تحميل المكتبة (~1.3 م.ب)";
+    }
+  }
+  if (statusEl) {
+    if (!state.dataLoaded) {
+      statusEl.textContent = "جارٍ تحضير قائمة الأعمال...";
+    } else if (isReady) {
+      const totalItems = Array.isArray(state.data) ? state.data.length : 696;
+      statusEl.textContent = `تم حفظ جميع الحزم (${cachedCount} من ${total} • ${totalItems} عملاً) للقراءة دون إنترنت.`;
+    } else if (pack.downloading) {
+      statusEl.textContent = `جارٍ تنزيل حزم القراءة دون إنترنت: ${cachedCount} من ${total} حزمة (~1.3 م.ب)...`;
+    } else if (pack.error) {
+      statusEl.textContent = `توقف التحميل عند ${cachedCount} من ${total} حزمة. أعد المحاولة للاستئناف عند توفر الاتصال.`;
+    } else {
+      statusEl.textContent = `تم حفظ ${cachedCount} من ${total} حزمة (~1.3 م.ب) لقراءة جميع الأعمال دون إنترنت.`;
+    }
+  }
+}
+
+async function refreshOfflinePackStatus() {
+  if (!state.dataLoaded) {
+    renderOfflineLibraryCard();
+    return;
+  }
+  const buckets = getRequiredDetailBuckets();
+  const cachedSet = await getCachedDetailBuckets(buckets);
+  state.offlinePack.totalBuckets = buckets.length;
+  state.offlinePack.cachedBuckets = new Set(cachedSet);
+  state.offlinePack.probed = true;
+  renderOfflineLibraryCard();
+}
+
 function renderLibraryTab() {
+  renderOfflineLibraryCard();
+  if (state.dataLoaded && !state.offlinePack.downloading) {
+    refreshOfflinePackStatus();
+  }
   const chipsEl = $("#libraryCollectionChips");
   const grid = $("#libraryCollectionGrid");
   const manageBar = $("#libraryCollectionManageBar");
@@ -10533,6 +10852,57 @@ function renderLibraryTab() {
     }
   }
   renderLibraryRecent();
+}
+
+if ($("#offlinePackDownloadBtn")) {
+  $("#offlinePackDownloadBtn").onclick = async () => {
+    if (!state.dataLoaded || state.offlinePack.downloading) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      state.offlinePack.error = true;
+      renderOfflineLibraryCard();
+      toast("تعذر التحميل: لا يوجد اتصال بالإنترنت");
+      return;
+    }
+    state.offlinePack.downloading = true;
+    state.offlinePack.error = false;
+    const controller = new AbortController();
+    state.offlinePack.abortController = controller;
+    renderOfflineLibraryCard();
+    try {
+      const res = await downloadOfflineLibraryPack({
+        signal: controller.signal,
+        onProgress: () => renderOfflineLibraryCard()
+      });
+      state.offlinePack.downloading = false;
+      state.offlinePack.abortController = null;
+      if (res.complete) {
+        state.offlinePack.error = false;
+        renderOfflineLibraryCard();
+        toast("أصبحت المكتبة كاملة جاهزة للقراءة دون إنترنت");
+        announceStatus("تم تحميل جميع حزم المكتبة للقراءة دون إنترنت");
+      } else {
+        state.offlinePack.error = res.failed.length > 0;
+        renderOfflineLibraryCard();
+        if (res.failed.length > 0) {
+          toast("تعذر إكمال بعض الحزم. يمكنك الاستئناف لاحقاً");
+        }
+      }
+    } catch {
+      state.offlinePack.downloading = false;
+      state.offlinePack.abortController = null;
+      state.offlinePack.error = true;
+      renderOfflineLibraryCard();
+      toast("تعذر إكمال تحميل المكتبة دون إنترنت");
+    }
+  };
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", () => {
+    if (state.dataLoaded && !state.offlinePack.downloading) {
+      scheduleIdleChunkWarming();
+      renderOfflineLibraryCard();
+    }
+  });
 }
 
 if ($("#libNewColToggleBtn")) {
@@ -10850,6 +11220,50 @@ async function writeDetailToIdb(itemId, detail) {
       tx.onabort = () => resolve(false);
     } catch {
       resolve(false);
+    }
+  });
+}
+
+async function writeChunkToIdb(chunkObj) {
+  if (!chunkObj || typeof chunkObj !== "object" || Array.isArray(chunkObj)) return false;
+  const entries = Object.entries(chunkObj).filter(([, detail]) => Boolean(detail));
+  if (!entries.length) return false;
+  const db = await openLibraryDb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readwrite");
+      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
+      const updatedAt = Date.now();
+      for (const [itemId, detail] of entries) {
+        store.put({ detail, updatedAt }, String(itemId));
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function readCachedDetailKeysFromIdb() {
+  const db = await openLibraryDb();
+  if (!db) return [];
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readonly");
+      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
+      if (typeof store.getAllKeys !== "function") {
+        resolve([]);
+        return;
+      }
+      const req = store.getAllKeys();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => resolve([]);
+      tx.onabort = () => resolve([]);
+    } catch {
+      resolve([]);
     }
   });
 }
@@ -11325,12 +11739,18 @@ function loadCatalogInBackground() {
             hydrateCatalogState(fresh);
           })
           .catch(() => {});
+        if (Array.isArray(state.data) && state.data.length > 0 && typeof scheduleIdleChunkWarming === "function") {
+          scheduleIdleChunkWarming();
+        }
         return state.data;
       }
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
         state.dataSource = "network";
         writeCatalogToIdb(fresh);
+        if (Array.isArray(state.data) && state.data.length > 0 && typeof scheduleIdleChunkWarming === "function") {
+          scheduleIdleChunkWarming();
+        }
         return state.data;
       });
     })

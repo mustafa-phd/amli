@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v45';
+const CACHE_NAME = 'mafatih-m3-v46';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
@@ -6,9 +6,9 @@ const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
   './index.html',
-  './styles.css?v=45',
+  './styles.css?v=46',
   './adhan.umd.min.js',
-  './app.js?v=45',
+  './app.js?v=46',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
