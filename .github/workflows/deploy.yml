@@ -5,6 +5,8 @@ on:
     branches:
       - main
   workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
 
 concurrency:
   group: cloudflare-deploy-${{ github.ref }}
@@ -15,53 +17,117 @@ permissions:
 
 jobs:
   deploy:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Cloudflare credentials
-        id: creds
+      - name: Validate Cloudflare credentials
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping Cloudflare deployment: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret is not configured."
+          set -euo pipefail
+          SUMMARY_FILE="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          missing=()
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            missing+=("CLOUDFLARE_API_TOKEN")
+          fi
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            missing+=("CLOUDFLARE_ACCOUNT_ID")
           fi
 
+          if [ "${#missing[@]}" -gt 0 ]; then
+            missing_list="$(printf '`%s`, ' "${missing[@]}")"
+            missing_list="${missing_list%, }"
+            echo "::error::Missing required Cloudflare repository secret(s): ${missing[*]}" >&2
+            {
+              echo "### Cloudflare Deployment Blocked: Missing Repository Secrets"
+              echo ""
+              echo "Deployment failed fast because the following required GitHub Actions secret(s) are empty or unset: ${missing_list}."
+              echo ""
+              echo "**How to fix:**"
+              echo "1. Open **Settings → Secrets and variables → Actions → Repository secrets**."
+              echo "2. Add \`CLOUDFLARE_API_TOKEN\` (Cloudflare API token with **Account → Workers Scripts: Edit** permission)."
+              echo "3. Add \`CLOUDFLARE_ACCOUNT_ID\` (the Cloudflare Account ID owning the \`amli\` Workers Static Assets project)."
+              echo "4. Re-run this workflow via **Actions → Deploy Static Assets to Cloudflare Workers → Run workflow**."
+            } >> "$SUMMARY_FILE"
+            exit 1
+          fi
+
+          echo "Cloudflare credentials are configured."
+
       - name: Setup Node.js
-        if: steps.creds.outputs.configured == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Deploy static assets with Wrangler
-        if: steps.creds.outputs.configured == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler deploy
-
-      - name: Verify live static route parity
-        if: steps.creds.outputs.configured == 'true'
         run: |
-          BASE_URL="https://amli.mustafa-phd.workers.dev"
+          set -euo pipefail
+          SUMMARY_FILE="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if ! npx --yes wrangler@4.173.1 deploy; then
+            echo "::error::Wrangler static asset deployment failed." >&2
+            {
+              echo "### Cloudflare Static Asset Deployment Failed"
+              echo ""
+              echo "\`npx --yes wrangler@4.173.1 deploy\` exited with a non-zero status."
+              echo ""
+              echo "**Next steps:**"
+              echo "- Confirm \`CLOUDFLARE_API_TOKEN\` is valid, unexpired, and has **Account → Workers Scripts: Edit** permission."
+              echo "- Confirm \`CLOUDFLARE_ACCOUNT_ID\` matches the Cloudflare account owning the \`amli\` Worker."
+              echo "- Review the Wrangler CLI output in the step logs above for the exact error."
+            } >> "$SUMMARY_FILE"
+            exit 1
+          fi
+
+  verify-parity:
+    needs: [deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify live static route and content parity
+        run: |
+          set -euo pipefail
+          BASE_URL="${PARITY_BASE_URL:-https://amli.mustafa-phd.workers.dev}"
+          SUMMARY_FILE="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          TMP_SW="$(mktemp)"
+          TMP_INDEX="$(mktemp)"
+          trap 'rm -f "$TMP_SW" "$TMP_INDEX"' EXIT
+
           EXPECTED_CACHE="$(node -e '
             const fs = require("node:fs");
             const m = fs.readFileSync("sw.js", "utf8").match(/const CACHE_NAME = ["'\'']([^"'\'']+)["'\'']/);
             if (!m) process.exit(1);
             process.stdout.write(m[1]);
           ')"
-          echo "Expected CACHE_NAME: $EXPECTED_CACHE"
+          EXPECTED_SW_SHA="$(sha256sum sw.js | awk '{print $1}')"
+          EXPECTED_INDEX_SHA="$(sha256sum index.html | awk '{print $1}')"
 
-          for path in "/" "/calendar" "/library" "/tracker" "/settings" "/assets/js/main.js" "/sw.js"; do
-            status=""
+          echo "Target URL: ${BASE_URL}"
+          echo "Expected CACHE_NAME: ${EXPECTED_CACHE}"
+          echo "Expected sw.js SHA-256: ${EXPECTED_SW_SHA}"
+          echo "Expected index.html SHA-256: ${EXPECTED_INDEX_SHA}"
+
+          failures=()
+
+          # 1. Verify HTTP 200 on all required production routes and static assets
+          for path in "/" "/calendar" "/library" "/tracker" "/settings" "/assets/js/main.js" "/assets/css/styles.css" "/sw.js"; do
+            status="000"
             for attempt in 1 2 3 4 5; do
-              status="$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}${path}")"
+              status="$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}${path}" || true)"
               if [ "$status" = "200" ]; then
                 break
               fi
@@ -69,26 +135,95 @@ jobs:
             done
             echo "GET ${path} -> HTTP ${status}"
             if [ "$status" != "200" ]; then
-              echo "Parity check failed: expected HTTP 200 for ${path}, got ${status}" >&2
-              exit 1
+              failures+=("Route \`${path}\` returned HTTP \`${status}\` (expected \`200\`).")
             fi
           done
 
+          # 2. Verify .assetsignore-excluded files return HTTP 404
+          excluded_status="000"
+          for attempt in 1 2 3 4 5; do
+            excluded_status="$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}/data/mafatih_full.json" || true)"
+            if [ "$excluded_status" = "404" ]; then
+              break
+            fi
+            sleep 2
+          done
+          echo "GET /data/mafatih_full.json -> HTTP ${excluded_status} (expected 404)"
+          if [ "$excluded_status" != "404" ]; then
+            failures+=("Excluded asset \`/data/mafatih_full.json\` returned HTTP \`${excluded_status}\` (expected \`404\`).")
+          fi
+
+          # 3. Verify exact SHA-256 digest and CACHE_NAME parity for /sw.js
+          LIVE_SW_SHA="unavailable"
           LIVE_CACHE=""
           for attempt in 1 2 3 4 5; do
-            LIVE_CACHE="$(curl -fsSL "${BASE_URL}/sw.js" | node -e '
-              const fs = require("node:fs");
-              const m = fs.readFileSync(0, "utf8").match(/const CACHE_NAME = ["'\'']([^"'\'']+)["'\'']/);
-              if (m) process.stdout.write(m[1]);
-            ')"
-            if [ "$LIVE_CACHE" = "$EXPECTED_CACHE" ]; then
-              break
+            if curl -fsSL "${BASE_URL}/sw.js" -o "$TMP_SW"; then
+              LIVE_SW_SHA="$(sha256sum "$TMP_SW" | awk '{print $1}')"
+              LIVE_CACHE="$(node -e '
+                const fs = require("node:fs");
+                const m = fs.readFileSync(process.argv[1], "utf8").match(/const CACHE_NAME = ["'\'']([^"'\'']+)["'\'']/);
+                if (m) process.stdout.write(m[1]);
+              ' "$TMP_SW" || true)"
+              if [ "$LIVE_SW_SHA" = "$EXPECTED_SW_SHA" ] && [ "$LIVE_CACHE" = "$EXPECTED_CACHE" ]; then
+                break
+              fi
             fi
             sleep 3
           done
-          echo "Live CACHE_NAME: ${LIVE_CACHE}"
+          echo "Live CACHE_NAME: ${LIVE_CACHE:-<empty>}"
+          echo "Live /sw.js SHA-256: ${LIVE_SW_SHA}"
           if [ "$LIVE_CACHE" != "$EXPECTED_CACHE" ]; then
-            echo "Parity check failed: live /sw.js CACHE_NAME (${LIVE_CACHE}) != expected (${EXPECTED_CACHE})" >&2
+            failures+=("Live \`/sw.js\` \`CACHE_NAME\` is \`${LIVE_CACHE:-<empty>}\` (expected \`${EXPECTED_CACHE}\`).")
+          fi
+          if [ "$LIVE_SW_SHA" != "$EXPECTED_SW_SHA" ]; then
+            failures+=("Live \`/sw.js\` SHA-256 is \`${LIVE_SW_SHA}\` (expected \`${EXPECTED_SW_SHA}\`).")
+          fi
+
+          # 4. Verify exact SHA-256 digest parity for / (index.html)
+          LIVE_INDEX_SHA="unavailable"
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL "${BASE_URL}/" -o "$TMP_INDEX"; then
+              LIVE_INDEX_SHA="$(sha256sum "$TMP_INDEX" | awk '{print $1}')"
+              if [ "$LIVE_INDEX_SHA" = "$EXPECTED_INDEX_SHA" ]; then
+                break
+              fi
+            fi
+            sleep 3
+          done
+          echo "Live / (index.html) SHA-256: ${LIVE_INDEX_SHA}"
+          if [ "$LIVE_INDEX_SHA" != "$EXPECTED_INDEX_SHA" ]; then
+            failures+=("Live \`/\` (\`index.html\`) SHA-256 is \`${LIVE_INDEX_SHA}\` (expected \`${EXPECTED_INDEX_SHA}\`).")
+          fi
+
+          # 5. Emit actionable step summary and exit non-zero on any drift
+          if [ "${#failures[@]}" -gt 0 ]; then
+            {
+              echo "### Live Production Parity Check FAILED"
+              echo ""
+              echo "Live production at \`${BASE_URL}\` diverged from \`main\` HEAD (\`${GITHUB_SHA:-local}\`)."
+              echo ""
+              echo "**Failures detected:**"
+              for item in "${failures[@]}"; do
+                echo "- ${item}"
+              done
+              echo ""
+              echo "**Next steps:**"
+              echo "- Check the \`deploy\` job above for missing Cloudflare secrets or Wrangler deployment errors."
+              echo "- Once secrets/deployment issues are resolved, re-run **Deploy Static Assets to Cloudflare Workers** to publish \`main\` HEAD."
+            } >> "$SUMMARY_FILE"
+            printf 'Parity check failed:\n' >&2
+            printf ' - %s\n' "${failures[@]}" >&2
             exit 1
           fi
-          echo "Post-deploy parity check PASSED"
+
+          {
+            echo "### Live Production Parity Check PASSED"
+            echo ""
+            echo "- **Target**: \`${BASE_URL}\`"
+            echo "- **Routes verified (HTTP 200)**: \`/\`, \`/calendar\`, \`/library\`, \`/tracker\`, \`/settings\`, \`/assets/js/main.js\`, \`/assets/css/styles.css\`, \`/sw.js\`"
+            echo "- **Excluded asset verified (HTTP 404)**: \`/data/mafatih_full.json\`"
+            echo "- **\`/sw.js\` \`CACHE_NAME\`**: \`${LIVE_CACHE}\`"
+            echo "- **\`/sw.js\` SHA-256**: \`${LIVE_SW_SHA}\`"
+            echo "- **\`/\` (\`index.html\`) SHA-256**: \`${LIVE_INDEX_SHA}\`"
+          } >> "$SUMMARY_FILE"
+          echo "Live production parity check PASSED"
