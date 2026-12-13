@@ -111,8 +111,9 @@ class CalcSettingsE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "calc_01_main_360_light.png"))
 
-            # Open from unified hub header trigger -> Calc tab
-            page.locator("#gpsBtn").click()
+            # Open unified hub from header #headerBrandLocBtn and switch to calculation tab
+            page.locator("#headerBrandLocBtn").click()
+            page.wait_for_selector("#hubTabCalc")
             page.locator("#hubTabCalc").click()
             self.assertFalse(page.locator("#modalRoot").is_hidden())
             self.assertEqual(page.locator("#calcMethodSelect option").count(), 14)
@@ -233,11 +234,11 @@ class CalcSettingsE2ETests(unittest.TestCase):
                 """() => {
                     const june21 = new Date(2026, 5, 21, 12, 0, 0);
                     const { pt } = getBaseTimes(june21);
-                    const coords = new adhan.Coordinates(59.3293, 18.0686);
-                    const params = buildAdhanParameters(coords, state.calcSettings);
+                    const coords = { lat: 59.3293, lng: 18.0686 };
+                    const params = buildCalcParameters(coords, state.calcSettings);
                     return {
                         rule: params.highLatitudeRule,
-                        expectedRule: adhan.HighLatitudeRule.recommended(coords),
+                        expectedRule: AstroEngine.HighLatitudeRule.recommended(coords),
                         fajrValid: !isNaN(pt.fajr.getTime()),
                         ishaValid: !isNaN(pt.isha.getTime()),
                         maghribValid: !isNaN(pt.maghrib.getTime())
@@ -346,8 +347,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
                     self.assertIn("2027", cal_audit["rajabSpan"], f"Expected 2027 in Rajab 1448 span: {cal_audit['rajabSpan']}")
 
                     # 3. Calculation settings modal: concise options, no clipping, hint updates, >=40px steppers, zero Eastern digits
-                    page.locator("#gpsBtn").click()
-                    page.locator("#hubTabCalc").click()
+                    page.locator("#heroMethodBtn").click()
                     page.wait_for_selector("#calcMethodSelect")
                     page.wait_for_selector("#calcMethodAnglesHint")
 

@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=52">
+<link rel="stylesheet" href="./styles.css?v=57">
 </head>
 <body data-page="settings">
 
@@ -199,6 +199,13 @@
         <h3 class="settings-card-title" id="settingsDataTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg>الموقع وإدارة الإعدادات</h3>
         <div class="settings-action-row">
           <div class="settings-row-info">
+            <span class="settings-row-label">النسخ الاحتياطي والاستعادة</span>
+            <span class="settings-row-sub">مشاركة نسخة، إنشاء رمز محمول، أو الاستعادة من جهاز آخر</span>
+          </div>
+          <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">النسخ الاحتياطي</button>
+        </div>
+        <div class="settings-action-row">
+          <div class="settings-row-info">
             <span class="settings-row-label">الموقع الجغرافي</span>
             <span class="settings-row-sub" id="settingsLocationSummary">العمارة</span>
           </div>
@@ -330,8 +337,8 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script defer src="./adhan.umd.min.js"></script>
+<script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=52"></script>
+<script defer src="./app.js?v=57"></script>
 </body>
 </html>
