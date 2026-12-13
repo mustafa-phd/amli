@@ -252,7 +252,7 @@ test("index.html resolves normalized citations from state catalog and degrades g
 
 test("sw.js caches modal citation catalogs on demand with bumped CACHE_NAME and cleanup while index.html lazy-loads them", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(4[4-9]|[5-9]\d+)['"];/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(4[5-9]|[5-9]\d+)['"];/);
   assert.doesNotMatch(sw, /['"]\.\/data\/sources_catalog\.json['"]/);
   assert.doesNotMatch(sw, /['"]\.\/data\/citations_by_id\.json['"]/);
   assert.match(sw, /\/data\/catalog_manifest\.json/);
