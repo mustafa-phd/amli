@@ -70,6 +70,7 @@ function loadCalcHelpersFromIndexHtml(initialCoords = { lat: 31.8356, lng: 47.14
       readCalcSettings,
       persistCalcSettings,
       getCalcSettingsKey,
+      isCalcDraftDirty,
       buildAdhanParameters,
       getBaseTimes,
       getCachedBaseTimes,
@@ -262,6 +263,37 @@ test("openCalcSettingsModal renders concise labelAr-only #calcMethodSelect optio
   );
 });
 
+test("isCalcDraftDirty detects changes across method, custom angles, high-lat rule, madhab, and offsets via normalizeCalcSettings", () => {
+  const mod = loadCalcHelpersFromIndexHtml();
+  const saved = mod.cloneDefaultCalcSettings();
+
+  assert.equal(mod.isCalcDraftDirty(saved, saved), false);
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, adjustments: { ...saved.adjustments, fajr: "0" } }, saved),
+    false
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, method: "NorthAmerica" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, highLatitudeRule: "SeventhOfTheNight" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, madhab: "Hanafi" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, customAngles: { ...saved.customAngles, fajr: 17.5 } }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, adjustments: { ...saved.adjustments, maghrib: 3 } }, saved),
+    true
+  );
+});
+
 test("Najaf, Tehran, and London across all four 2026 seasonal dates preserve exact seconds and Jafari sunset-to-next-Fajr midnight", () => {
   const cities = [
     { name: "Najaf", lat: 32.0259, lng: 44.3462 },
@@ -379,4 +411,3 @@ test("getBaseTimes is deterministic and ordered across all 14 methods, 4 high-la
     }
   }
 });
-

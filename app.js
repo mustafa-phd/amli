@@ -438,9 +438,19 @@ function dismissToast() {
   toast._t = null;
   const el = $("#snack");
   if (el) el.hidden = true;
+  const actionBtn = $("#snackActionBtn");
+  if (actionBtn) {
+    actionBtn.hidden = true;
+    actionBtn.textContent = "";
+    actionBtn.onclick = null;
+  }
 }
 
-function toast(msg, variant = "success") {
+function toast(msg, variantOrOptions = "success") {
+  const opts = variantOrOptions && typeof variantOrOptions === "object"
+    ? variantOrOptions
+    : { variant: variantOrOptions };
+  const variant = opts.variant || "success";
   const iconName = variant === "error" || variant === "warn"
     ? "error"
     : variant === "info"
@@ -448,9 +458,27 @@ function toast(msg, variant = "success") {
       : "check_circle";
   setSvgIcon($("#snackIcon"), iconName);
   $("#snackMsg").textContent = msg;
+  const actionBtn = $("#snackActionBtn");
+  const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
+  if (actionBtn) {
+    if (hasAction) {
+      actionBtn.textContent = opts.actionLabel;
+      actionBtn.hidden = false;
+      actionBtn.onclick = () => {
+        const cb = opts.onAction;
+        dismissToast();
+        cb();
+      };
+    } else {
+      actionBtn.hidden = true;
+      actionBtn.textContent = "";
+      actionBtn.onclick = null;
+    }
+  }
   $("#snack").hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { $("#snack").hidden = true; }, 2600);
+  const duration = Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600);
+  toast._t = setTimeout(() => { dismissToast(); }, duration);
 }
 
 /* Theme & High-Contrast Mode */
@@ -3446,7 +3474,7 @@ function renderRemoteSearchResults(results) {
   if (!Array.isArray(results) || !results.length) {
     remoteList.hidden = true;
     if (remoteEmpty) {
-      remoteEmpty.textContent = "لا توجد نتائج مطابقة عبر الإنترنت. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
+      remoteEmpty.textContent = "لا توجد نتائج مطابقة عبر البحث بالإنترنت. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
       remoteEmpty.hidden = false;
     }
     remoteSection.hidden = false;
@@ -3510,7 +3538,7 @@ function triggerRemoteLocationSearch(rawQuery) {
     if (offlineNotice) {
       offlineNotice.hidden = false;
       const msgEl = $("#locOfflineNoticeText");
-      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيله من «تفاصيل الموقع وخصوصية البحث» أدناه.";
+      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيل البحث عبر الإنترنت من قسم «تفاصيل الموقع والخصوصية» أدناه.";
     }
     return;
   }
@@ -3638,14 +3666,22 @@ function renderHubTabsHtml(activeTab) {
   `;
 }
 
+function requestHubLocationSwitch(triggerEl = null) {
+  if (state.calcDialogOpen && typeof handleCalcDirtyNavigationAttempt === "function") {
+    if (handleCalcDirtyNavigationAttempt("location", triggerEl)) {
+      return;
+    }
+  }
+  openLocationModal(null, { keepFocusOnTab: true });
+}
+
 function bindHubTabHandlers(activeTab) {
   const locTab = $("#hubTabLocation");
   const calcTab = $("#hubTabCalc");
   if (locTab) {
     locTab.onclick = () => {
       if (activeTab !== "location") {
-        if (activeTab === "calc") captureCalcSettingsDraft();
-        openLocationModal(null, { keepFocusOnTab: true });
+        requestHubLocationSwitch(locTab);
       }
     };
   }
@@ -3709,7 +3745,7 @@ function openLocationModal(triggerEl, options = {}) {
       <div class="loc-sec-label">نتائج البحث عبر الإنترنت</div>
       <div class="loc-remote-loading" id="locRemoteLoading" role="status" aria-live="polite" hidden>
         ${ic("refresh", "s16")}
-        <span>جارٍ البحث عبر الإنترنت...</span>
+        <span>جارٍ البحث عن المدن عبر الإنترنت...</span>
       </div>
       <div class="loc-empty" id="locRemoteEmpty" role="status" aria-live="polite" hidden></div>
       <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
@@ -3725,6 +3761,35 @@ function openLocationModal(triggerEl, options = {}) {
       <div class="loc-empty" id="locCityStatus" role="status" aria-live="polite" hidden></div>
       <ul class="loc-list" id="locCityList" aria-label="نتائج البحث عن المدن"></ul>
     </div>
+
+    <details class="loc-manual loc-details" id="locDetailsDisclosure">
+      <summary>
+        <span>تفاصيل الموقع والخصوصية</span>
+        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+      </summary>
+      <div class="loc-details-body">
+        <div class="loc-details-meta">
+          <span class="loc-details-row">
+            <span class="loc-details-label">الإحداثيات:</span>
+            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
+          </span>
+          <span class="loc-details-row">
+            <span class="loc-details-label">المنطقة الزمنية:</span>
+            <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
+          </span>
+        </div>
+        <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
+          <div class="loc-privacy-head">
+            ${ic("info", "s16")}
+            <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد تحديد الموقع، يُرسل اسم البحث أو الإحداثيات فقط لإظهار اسم المدينة بالعربية دون حفظ أي حساب أو هوية.</span>
+          </div>
+          <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
+            <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
+            <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
+          </label>
+        </div>
+      </div>
+    </details>
 
     <details class="loc-manual" id="locManualDetails">
       <summary>
@@ -3751,40 +3816,16 @@ function openLocationModal(triggerEl, options = {}) {
       </form>
     </details>
 
-    <details class="loc-manual loc-advanced" id="locAdvancedDetails">
-      <summary>
-        <span>تفاصيل الموقع وخصوصية البحث</span>
-        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-      </summary>
-      <div class="loc-advanced-body">
-        <div class="loc-tech-meta">
-          <div class="loc-tech-row">
-            <span class="loc-tech-label">الإحداثيات المحفوظة</span>
-            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
-          </div>
-          <div class="loc-tech-row">
-            <span class="loc-tech-label">المنطقة الزمنية</span>
-            <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
-          </div>
-        </div>
-
-        <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
-          <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
-            <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
-            <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
-          </label>
-          <div class="loc-privacy-head">
-            ${ic("info", "s16")}
-            <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد GPS، يُرسل اسم البحث أو الإحداثيات إلى خدمة خرائط خارجية لإظهار الاسم العربي فقط دون تخزين أي حساب أو هوية.</span>
-          </div>
-        </div>
-
-        <div class="loc-attribution" id="locAttribution">تعتمد خدمة البحث عن المدن عبر الإنترنت على خرائط مفتوحة المصدر.</div>
-      </div>
-    </details>
+    <div class="loc-attribution" id="locAttribution">تعتمد خدمة البحث عبر الإنترنت على خرائط مفتوحة المصدر لإظهار أسماء المدن وإحداثياتها.</div>
   `;
 
   bindHubTabHandlers("location");
+  const detailsDisclosure = $("#locDetailsDisclosure");
+  if (detailsDisclosure) {
+    detailsDisclosure.ontoggle = () => {
+      if (detailsDisclosure.open) detailsDisclosure.scrollIntoView({ block: "nearest" });
+    };
+  }
   const onlineToggle = $("#locOnlineGeocodeToggle");
   if (onlineToggle) {
     onlineToggle.onchange = () => {
@@ -3845,12 +3886,6 @@ function openLocationModal(triggerEl, options = {}) {
       if (manualDetails.open) manualDetails.scrollIntoView({ block: "nearest" });
     };
   }
-  const advancedDetails = $("#locAdvancedDetails");
-  if (advancedDetails) {
-    advancedDetails.ontoggle = () => {
-      if (advancedDetails.open) advancedDetails.scrollIntoView({ block: "nearest" });
-    };
-  }
 
   if (manualForm) {
     manualForm.onsubmit = e => {
@@ -3893,7 +3928,7 @@ function openLocationModal(triggerEl, options = {}) {
 
   renderLocationDialogLists();
   syncLocationUI();
-  showModal(triggerEl);
+  showModal(triggerEl, { preserveToast: Boolean(options.preserveToast) });
   if (options.keepFocusOnTab) {
     const locTab = $("#hubTabLocation");
     if (locTab) locTab.focus();
@@ -4160,6 +4195,10 @@ function getCalcSettingsKey(settings) {
   const a = s.adjustments;
   const c = s.customAngles;
   return `${s.method}|${c.fajr},${c.maghrib},${c.isha}|${s.highLatitudeRule}|${s.madhab}|${a.fajr},${a.sunrise},${a.dhuhr},${a.asr},${a.maghrib},${a.isha}`;
+}
+
+function isCalcDraftDirty(draft, saved) {
+  return getCalcSettingsKey(normalizeCalcSettings(draft)) !== getCalcSettingsKey(normalizeCalcSettings(saved));
 }
 
 function buildAdhanParameters(coords, settings) {
@@ -6409,6 +6448,34 @@ function syncCalcMethodSummary() {
   }
 }
 
+let activeCalcHubGuard = null;
+
+function resetCalcHubGuard() {
+  activeCalcHubGuard = null;
+}
+
+function handleCalcDirtyNavigationAttempt(target, triggerEl = null) {
+  if (!state.calcDialogOpen || !activeCalcHubGuard) return false;
+  if (!activeCalcHubGuard.isDirty()) return false;
+  activeCalcHubGuard.showBanner(target, triggerEl);
+  return true;
+}
+
+function handleCalcDirtyCloseAttempt(options = {}) {
+  if (!state.calcDialogOpen || !activeCalcHubGuard) return false;
+  if (activeCalcHubGuard.isBannerVisible()) {
+    if (options && options.fromEscape) {
+      activeCalcHubGuard.dismissBanner(true);
+    } else {
+      activeCalcHubGuard.focusBanner();
+    }
+    return true;
+  }
+  if (!activeCalcHubGuard.isDirty()) return false;
+  activeCalcHubGuard.showBanner("close", (options && options.triggerEl) || document.activeElement);
+  return true;
+}
+
 function applyCalcSettingsUpdate(nextSettings, options = {}) {
   const normalized = persistCalcSettings(nextSettings);
   state.calcSettings = normalized;
@@ -6434,7 +6501,23 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
   state.dirtyTabs.calendar = !state.dataLoaded;
 
   if (options.message) {
-    toast(options.message);
+    if (options.undoSnapshot) {
+      const undoSnapshot = normalizeCalcSettings(options.undoSnapshot);
+      toast(options.message, {
+        variant: "success",
+        actionLabel: "تراجع",
+        onAction: () => {
+          applyCalcSettingsUpdate(undoSnapshot, {
+            message: "تم التراجع عن تعديل إعدادات الحساب"
+          });
+          if (state.calcDialogOpen && activeCalcHubGuard && typeof activeCalcHubGuard.syncForm === "function") {
+            activeCalcHubGuard.syncForm(undoSnapshot);
+          }
+        }
+      });
+    } else {
+      toast(options.message);
+    }
     announceStatus(options.message);
   }
   return normalized;
@@ -6478,6 +6561,20 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
   $("#dlgBody").innerHTML = `
     ${renderHubTabsHtml("calc")}
+    <div class="calc-dirty-guard" id="calcDirtyGuard" role="alert" hidden>
+      <div class="calc-dirty-guard-head">
+        ${ic("info", "s18")}
+        <div class="calc-dirty-guard-text">
+          <span class="calc-dirty-guard-title">لديك تعديلات غير محفوظة</span>
+          <span id="calcDirtyGuardDesc">هل تريد حفظ التعديلات قبل المتابعة أم تجاهلها؟</span>
+        </div>
+      </div>
+      <div class="calc-dirty-guard-actions">
+        <button type="button" class="btn sl" id="calcDirtySaveBtn">حفظ والمتابعة</button>
+        <button type="button" class="btn tonal sl" id="calcDirtyDiscardBtn">تجاهل التعديلات</button>
+        <button type="button" class="btn outlined sl" id="calcDirtyKeepBtn">متابعة التعديل</button>
+      </div>
+    </div>
     <form class="calc-form" id="calcSettingsForm" novalidate>
       <div class="calc-preview-card" id="calcLivePreview" aria-live="polite">
         <div class="calc-preview-head">
@@ -6566,6 +6663,13 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   const errEl = $("#calcValidationError");
   const resetBtn = $("#calcResetBtn");
   const cancelBtn = $("#calcCancelBtn");
+  const dirtyGuardEl = $("#calcDirtyGuard");
+  const dirtySaveBtn = $("#calcDirtySaveBtn");
+  const dirtyDiscardBtn = $("#calcDirtyDiscardBtn");
+  const dirtyKeepBtn = $("#calcDirtyKeepBtn");
+
+  let pendingNavTarget = null;
+  let dirtyReturnFocusEl = null;
 
   const getOffsetInputs = () => PRAYER_ADJUSTMENT_FIELDS.map(f => ({
     key: f.key,
@@ -6631,6 +6735,12 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     };
   }
 
+  function isCalcFormDirty() {
+    const draft = readDraftFromForm(false).settings;
+    if (isCalcDraftDirty(draft, state.calcSettings)) return true;
+    return !readDraftFromForm(true).ok;
+  }
+
   function clearValidationUI() {
     if (errEl) {
       errEl.textContent = "";
@@ -6642,6 +6752,70 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     getOffsetInputs().forEach(({ el }) => {
       if (el) el.removeAttribute("aria-invalid");
     });
+  }
+
+  function dismissDirtyBanner(restoreFocus = false) {
+    pendingNavTarget = null;
+    if (dirtyGuardEl) dirtyGuardEl.hidden = true;
+    const targetFocus = dirtyReturnFocusEl;
+    dirtyReturnFocusEl = null;
+    if (restoreFocus) {
+      if (targetFocus && targetFocus.isConnected && targetFocus !== document.body && !targetFocus.closest("#calcDirtyGuard")) {
+        targetFocus.focus();
+      } else if (methodEl) {
+        methodEl.focus();
+      }
+    }
+  }
+
+  function showDirtyBanner(target, triggerEl = null) {
+    pendingNavTarget = target;
+    if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) {
+      dirtyReturnFocusEl = triggerEl;
+    }
+    if (dirtyGuardEl) {
+      dirtyGuardEl.hidden = false;
+      const bodyEl = $("#dlgBody");
+      if (bodyEl) bodyEl.scrollTop = 0;
+      dirtyGuardEl.scrollIntoView({ block: "nearest" });
+    }
+    if (dirtySaveBtn) dirtySaveBtn.focus();
+    announceStatus("لديك تعديلات غير محفوظة في إعدادات الحساب. يمكنك الحفظ والمتابعة أو تجاهل التعديلات أو متابعة التعديل.");
+  }
+
+  function completePendingNavigation(target, navOptions = {}) {
+    dismissDirtyBanner(false);
+    if (target === "location") {
+      openLocationModal(null, { keepFocusOnTab: true, preserveToast: Boolean(navOptions.preserveToast) });
+    } else {
+      closeModal({ force: true });
+    }
+  }
+
+  function validateAndSaveDraft() {
+    clearValidationUI();
+    const check = readDraftFromForm(true);
+    if (!check.ok) {
+      dismissDirtyBanner(false);
+      if (errEl) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+      }
+      if (check.badEl) {
+        check.badEl.setAttribute("aria-invalid", "true");
+        check.badEl.focus();
+      }
+      announceStatus(check.error);
+      return false;
+    }
+    const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
+    const meta = getCalcMethodMeta(check.settings.method);
+    if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
+    applyCalcSettingsUpdate(check.settings, {
+      message: `تم حفظ إعدادات الحساب (${meta.shortAr})`,
+      undoSnapshot: previousCalcSettings
+    });
+    return true;
   }
 
   function renderPreview() {
@@ -6661,6 +6835,9 @@ function openCalcSettingsModal(triggerEl, options = {}) {
         <span class="calc-preview-time" id="calcPreview_${f.key}">${fmtTime(pt[f.key])}</span>
       </div>
     `).join("");
+    if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) {
+      dismissDirtyBanner(false);
+    }
   }
 
   function populateForm(settings) {
@@ -6675,7 +6852,39 @@ function openCalcSettingsModal(triggerEl, options = {}) {
       if (el) el.value = String(s.adjustments[key] || 0);
     });
     clearValidationUI();
+    dismissDirtyBanner(false);
     renderPreview();
+  }
+
+  activeCalcHubGuard = {
+    isDirty: isCalcFormDirty,
+    isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
+    showBanner: showDirtyBanner,
+    dismissBanner: dismissDirtyBanner,
+    focusBanner: () => { if (dirtySaveBtn) dirtySaveBtn.focus(); },
+    syncForm: populateForm
+  };
+
+  if (dirtySaveBtn) {
+    dirtySaveBtn.onclick = () => {
+      const target = pendingNavTarget || "close";
+      if (validateAndSaveDraft()) {
+        completePendingNavigation(target, { preserveToast: true });
+      }
+    };
+  }
+  if (dirtyDiscardBtn) {
+    dirtyDiscardBtn.onclick = () => {
+      const target = pendingNavTarget || "close";
+      if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
+      populateForm(state.calcSettings);
+      completePendingNavigation(target);
+    };
+  }
+  if (dirtyKeepBtn) {
+    dirtyKeepBtn.onclick = () => {
+      dismissDirtyBanner(true);
+    };
   }
 
   if (formEl) {
@@ -6701,55 +6910,34 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     });
     formEl.onsubmit = e => {
       e.preventDefault();
-      clearValidationUI();
-      const check = readDraftFromForm(true);
-      if (!check.ok) {
-        if (errEl) {
-          errEl.textContent = check.error;
-          errEl.hidden = false;
-        }
-        if (check.badEl) {
-          check.badEl.setAttribute("aria-invalid", "true");
-          check.badEl.focus();
-        }
-        announceStatus(check.error);
-        return;
+      if (validateAndSaveDraft()) {
+        closeModal({ force: true });
       }
-      const meta = getCalcMethodMeta(check.settings.method);
-      clearCalcSettingsDraft();
-      applyCalcSettingsUpdate(check.settings, {
-        message: `تم حفظ إعدادات الحساب (${meta.shortAr})`
-      });
-      closeModal();
     };
   }
 
   if (resetBtn) {
     resetBtn.onclick = () => {
+      const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
       const defaults = cloneDefaultCalcSettings();
       state.calcSettingsDraft = null;
       applyCalcSettingsUpdate(defaults, {
-        message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)"
+        message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)",
+        undoSnapshot: previousCalcSettings
       });
       populateForm(defaults);
     };
   }
 
   if (cancelBtn) {
-    cancelBtn.onclick = () => {
-      clearCalcSettingsDraft();
-      closeModal();
-    };
+    cancelBtn.onclick = () => closeModal({ triggerEl: cancelBtn });
   }
 
   readActiveCalcSettingsDraft = () => readDraftFromForm(false).settings;
   bindHubTabHandlers("calc");
   const switchToLocBtn = $("#calcSwitchToLocBtn");
   if (switchToLocBtn) {
-    switchToLocBtn.onclick = () => {
-      captureCalcSettingsDraft();
-      openLocationModal(null, { keepFocusOnTab: true });
-    };
+    switchToLocBtn.onclick = () => requestHubLocationSwitch(switchToLocBtn);
   }
 
   renderPreview();
@@ -9226,9 +9414,9 @@ function isAnyOverlayOpen() {
   );
 }
 
-function showModal(triggerEl) {
+function showModal(triggerEl, options = {}) {
   closeHeaderPopovers();
-  dismissToast();
+  if (!options.preserveToast) dismissToast();
   const root = $("#modalRoot");
   if (root.hidden) {
     modalTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -9299,6 +9487,7 @@ function cancelModalRequest() {
 function resetSharedModalState(activeDialogFlag = null) {
   cancelModalRequest();
   if (typeof cancelPendingNominatimSearch === "function") cancelPendingNominatimSearch();
+  if (typeof resetCalcHubGuard === "function") resetCalcHubGuard();
   state.activeModal = null;
   if (activeDialogFlag !== "calcDialogOpen" && typeof clearActiveCalcDraftReader === "function") {
     clearActiveCalcDraftReader();
@@ -10005,8 +10194,10 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 }
 
 function closeModal() {
-  if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
+  const o = arguments[0];
+  if (!(o && o.force === true) && state.calcDialogOpen && typeof handleCalcDirtyCloseAttempt === "function" && handleCalcDirtyCloseAttempt(o)) return;
   resetSharedModalState();
+  if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
   const root = $("#modalRoot");
   if (root.hidden) return;
   root.hidden = true;
@@ -10017,8 +10208,8 @@ function closeModal() {
   modalTriggerEl = null;
   if (target && target.isConnected) target.focus();
 }
-$("#dlgCloseBtn").onclick = closeModal;
-$("#modalScrim").onclick = closeModal;
+$("#dlgCloseBtn").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
+$("#modalScrim").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
 if ($("#dlgTabText")) $("#dlgTabText").onclick = () => switchModalTab("text");
 if ($("#dlgTabGuide")) $("#dlgTabGuide").onclick = () => switchModalTab("guide");
 if ($("#dlgTabs")) {
@@ -11210,7 +11401,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if ($("#modalRoot") && !$("#modalRoot").hidden) {
-    handleDialogKeydown(e, $("#modalDialog"), closeModal);
+    handleDialogKeydown(e, $("#modalDialog"), () => closeModal({ fromEscape: true }));
     return;
   }
   if ($("#readerCollectionSheet") && !$("#readerCollectionSheet").hidden) {
