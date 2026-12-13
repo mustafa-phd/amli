@@ -1,4 +1,9 @@
-const CACHE_NAME = 'mafatih-m3-v40';
+const CACHE_NAME = 'mafatih-m3-v41';
+const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
+const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
+const ALERT_FIRED_KEY = './__prayer_fired__.json';
+const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
+const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -20,7 +25,9 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+    caches.keys().then(keys =>
+      Promise.all(keys.filter(k => k !== CACHE_NAME && k !== ALERT_SCHEDULE_CACHE).map(k => caches.delete(k)))
+    )
   );
   self.clients.claim();
 });
@@ -112,6 +119,99 @@ self.addEventListener('fetch', e => {
   );
 
   e.waitUntil(networkPromise.catch(() => {}));
+});
+
+async function readAlertCacheJson(relKey) {
+  try {
+    const cache = await caches.open(ALERT_SCHEDULE_CACHE);
+    const url = new URL(relKey, self.location.href).href;
+    const res = await cache.match(url);
+    if (!res) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function writeAlertCacheJson(relKey, value) {
+  try {
+    const cache = await caches.open(ALERT_SCHEDULE_CACHE);
+    const url = new URL(relKey, self.location.href).href;
+    await cache.put(
+      url,
+      new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function pruneFiredMap(fired, dayKey) {
+  const out = {};
+  if (!fired || typeof fired !== 'object') return out;
+  const prefix = dayKey ? `${dayKey}-` : '';
+  for (const [k, v] of Object.entries(fired)) {
+    if (v && (!prefix || k.startsWith(prefix))) out[k] = true;
+  }
+  return out;
+}
+
+async function checkScheduledAlertsInSw(nowMs = Date.now()) {
+  const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
+  if (!schedule || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
+  const catchupMs = Number.isFinite(schedule.catchupMs) && schedule.catchupMs > 0
+    ? schedule.catchupMs
+    : DEFAULT_ALERT_CATCHUP_MS;
+  const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), schedule.dayKey);
+  let firedCount = 0;
+
+  for (const st of schedule.stations) {
+    if (!st || typeof st.timeMs !== 'number' || Number.isNaN(st.timeMs) || !st.tag) continue;
+    const elapsed = nowMs - st.timeMs;
+    if (elapsed >= 0 && elapsed <= catchupMs && !fired[st.tag]) {
+      fired[st.tag] = true;
+      firedCount++;
+      if (self.registration && typeof self.registration.showNotification === 'function') {
+        await self.registration.showNotification(`مفاتيح الجنان — ${st.name}`, {
+          body: `حان الآن وقت ${st.name} (${st.formattedTime})`,
+          icon: './icons/icon-192.png',
+          tag: st.tag,
+          dir: 'rtl',
+          lang: 'ar',
+          data: { url: './index.html', stationId: st.id }
+        });
+      }
+    }
+  }
+
+  if (firedCount > 0) {
+    await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+  }
+  return firedCount;
+}
+
+self.addEventListener('message', e => {
+  const data = e && e.data;
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'SYNC_PRAYER_SCHEDULE' && data.schedule && Array.isArray(data.schedule.stations)) {
+    const work = writeAlertCacheJson(ALERT_SCHEDULE_KEY, data.schedule);
+    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+  } else if (data.type === 'MARK_PRAYER_FIRED' && data.tag) {
+    const work = (async () => {
+      const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
+      const fired = pruneFiredMap(existing, data.dayKey);
+      fired[data.tag] = true;
+      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+    })();
+    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+  }
+});
+
+self.addEventListener('periodicsync', e => {
+  if (e && e.tag === PERIODIC_SYNC_TAG) {
+    e.waitUntil(checkScheduledAlertsInSw());
+  }
 });
 
 self.addEventListener('notificationclick', e => {
