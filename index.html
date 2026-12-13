@@ -856,6 +856,12 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-launch-deg{font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
 .qibla-launch-cardinal{font:600 11px/16px var(--f);color:var(--c-on-secondary-container)}
 
+/* Mobile Status Popover Viewport Anchoring (<=639px) */
+@media (max-width:639px){
+  .bar-actions .menu-wrap{position:static}
+  .status-popover{left:12px;right:12px;width:auto;max-width:320px;margin-inline:auto;transform-origin:top center}
+}
+
 /* Narrow Mobile RTL Clipping Prevention (<=400px) */
 @media (max-width:400px){
   .app-bar{flex-wrap:wrap;row-gap:4px;padding:6px 6px;gap:4px}
@@ -925,6 +931,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   <symbol id="ic-cloud_off" viewBox="0 -960 960 960"><path d="M792-56 686-160H260q-92 0-156-64T40-380q0-77 47.5-137T210-594l-154-154 56-56 736 736-56 56ZM260-240h346L284-562q-71 10-117.5 62.5T120-380q0 58 41 99t99 41Zm588 30-58-58q24-19 37-47t13-61q0-50-35-85t-85-35h-60v-80q0-83-58.5-141.5T460-760q-44 0-84 18.5T308-690l-58-58q39-44 93-68t117-24q112 0 192.5 76T740-578q76 11 128 69.5T920-376q0 51-20.5 96T848-210Z"/></symbol>
   <symbol id="ic-contrast" viewBox="0 -960 960 960"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm40-83q119-15 199.5-104.5T800-480q0-123-80.5-212.5T520-797v634Z"/></symbol>
   <symbol id="ic-dark_mode" viewBox="0 -960 960 960"><path d="M480-120q-150 0-255-105T120-480q0-150 105-255t255-105q14 0 27.5 1t26.5 3q-41 29-65.5 75.5T444-660q0 90 63 153t153 63q55 0 101-24.5t75-65.5q2 13 3 26.5t1 27.5q0 150-105 255T480-120Zm0-80q88 0 158-48.5T740-375q-20 5-40 8t-40 3q-123 0-209.5-86.5T364-660q0-20 3-40t8-40q-78 32-126.5 102T200-480q0 116 82 198t198 82Zm-10-270Z"/></symbol>
+  <symbol id="ic-error" viewBox="0 -960 960 960"><path d="M480-280q17 0 28.5-11.5T520-320q0-17-11.5-28.5T480-360q-17 0-28.5 11.5T440-320q0 17 11.5 28.5T480-280Zm-40-160h80v-240h-80v240Zm40 360q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
   <symbol id="ic-expand_more" viewBox="0 -960 960 960"><path d="M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z"/></symbol>
   <symbol id="ic-history" viewBox="0 -960 960 960"><path d="M480-120q-138 0-240.5-91.5T122-440h82q14 104 92.5 172T480-200q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h110v80H120v-240h80v94q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm112-192L440-464v-216h80v184l128 128-56 56Z"/></symbol>
   <symbol id="ic-hourglass_top" viewBox="0 -960 960 960"><path d="M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM160-80v-80h80v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-80v-80h640v80h-80v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h80v80H160Z"/></symbol>
@@ -1531,7 +1538,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 </div>
 
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
-  <svg class="ms s18" aria-hidden="true"><use href="#ic-check_circle"/></svg>
+  <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -1909,7 +1916,20 @@ document.addEventListener("focusout", e => {
   }
 });
 
-function toast(msg) {
+function dismissToast() {
+  clearTimeout(toast._t);
+  toast._t = null;
+  const el = $("#snack");
+  if (el) el.hidden = true;
+}
+
+function toast(msg, variant = "success") {
+  const iconName = variant === "error" || variant === "warn"
+    ? "error"
+    : variant === "info"
+      ? "info"
+      : "check_circle";
+  setSvgIcon($("#snackIcon"), iconName);
   $("#snackMsg").textContent = msg;
   $("#snack").hidden = false;
   clearTimeout(toast._t);
@@ -2081,7 +2101,6 @@ $("#notifBtn").onclick = async e => {
   e.stopPropagation();
   syncNotifBtn();
   if (!("Notification" in window)) {
-    toast("هذا المتصفح لا يدعم إشعارات الويب.");
     toggleHeaderPopover("notifPopover", "notifBtn");
     return;
   }
@@ -2094,7 +2113,8 @@ $("#notifBtn").onclick = async e => {
       toast(
         isDefaultLoc
           ? "تم تفعيل الإشعارات، لكنها تستخدم الموقع الافتراضي (العمارة). اختر مدينتك لضبط الأوقات."
-          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)"
+          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)",
+        isDefaultLoc ? "warn" : "success"
       );
       const now = new Date();
       const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
@@ -2104,15 +2124,14 @@ $("#notifBtn").onclick = async e => {
         syncScheduleToServiceWorker(now, coreStations, true);
       }
     } else if (p === "denied") {
-      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.");
+      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
       toggleHeaderPopover("notifPopover", "notifBtn");
     } else {
-      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.");
+      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
     }
     return;
   }
   if (Notification.permission === "denied") {
-    toast("الإشعارات محظورة في المتصفح. افتح إعدادات الموقع بجانب شريط العنوان وغيّر الإشعارات إلى «سماح».");
     toggleHeaderPopover("notifPopover", "notifBtn");
     return;
   }
@@ -9967,6 +9986,7 @@ function setBackgroundInert(isInert) {
 
 function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
   closeHeaderPopovers();
+  dismissToast();
   if (presetId && TASBIH_PRESETS[presetId]) {
     const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
     selectTasbihPreset(presetId, { forceReset: shouldReset });
@@ -10062,6 +10082,7 @@ function isAnyOverlayOpen() {
 
 function showModal(triggerEl) {
   closeHeaderPopovers();
+  dismissToast();
   const root = $("#modalRoot");
   if (root.hidden) {
     modalTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -10076,6 +10097,7 @@ function showModal(triggerEl) {
 
 function openCatModal() {
   closeHeaderPopovers();
+  dismissToast();
   filterSheetDraft = {
     type: state.otherType || "الكل",
     tag: state.otherTag || "الكل"
