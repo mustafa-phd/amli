@@ -623,13 +623,23 @@ export function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = 
 export const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 
 export const PRAYER_ASSOCIATED_STATION_MAP = {
+  fajr: "subh",
   nafila_fajr: "subh",
   nafila_dhuhr: "dhuhr",
   nafila_asr: "asr",
+  ghuroob: "maghrib",
   nafila_maghrib: "maghrib",
   ghufayla: "maghrib",
   watira: "isha"
 };
+
+export const PRE_PRAYER_STATION_IDS = new Set([
+  "fajr",
+  "nafila_fajr",
+  "nafila_dhuhr",
+  "nafila_asr",
+  "ghuroob"
+]);
 
 export const NAWAFIL_STATION_IDS = new Set([
   "nafila_fajr",
@@ -767,15 +777,17 @@ export function groupSectionStations(items = []) {
     }
   }
 
-  const associatedByPrayer = new Map();
+  const preByPrayer = new Map();
+  const postByPrayer = new Map();
   const claimedIds = new Set();
   for (let i = 0; i < items.length; i++) {
     const st = items[i];
     if (!st) continue;
     const parentPrayerId = PRAYER_ASSOCIATED_STATION_MAP[st.id];
     if (parentPrayerId && obligatoryPresent.has(parentPrayerId)) {
-      if (!associatedByPrayer.has(parentPrayerId)) associatedByPrayer.set(parentPrayerId, []);
-      associatedByPrayer.get(parentPrayerId).push(st);
+      const targetMap = PRE_PRAYER_STATION_IDS.has(st.id) ? preByPrayer : postByPrayer;
+      if (!targetMap.has(parentPrayerId)) targetMap.set(parentPrayerId, []);
+      targetMap.get(parentPrayerId).push(st);
       claimedIds.add(st.id);
     }
   }
@@ -794,10 +806,14 @@ export function groupSectionStations(items = []) {
     if (!st || claimedIds.has(st.id)) continue;
     if (obligatoryPresent.has(st.id)) {
       flushStandalone();
+      const preAssociated = preByPrayer.get(st.id) || [];
+      const postAssociated = postByPrayer.get(st.id) || [];
       blocks.push({
         type: "prayer-group",
         prayer: st,
-        associated: associatedByPrayer.get(st.id) || []
+        preAssociated,
+        postAssociated,
+        associated: [...preAssociated, ...postAssociated]
       });
     } else {
       standaloneBuf.push(st);
@@ -908,6 +924,7 @@ const WorshipSchedule = {
   partitionStations,
   OBLIGATORY_PRAYER_IDS,
   PRAYER_ASSOCIATED_STATION_MAP,
+  PRE_PRAYER_STATION_IDS,
   NAWAFIL_STATION_IDS,
   DEFAULT_TIMER_FILTERS,
   normalizeTimerFilters,

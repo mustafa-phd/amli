@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v64';
+const CACHE_NAME = 'mafatih-m3-v65';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -17,9 +17,9 @@ const CORE_ASSETS = [
   './src/prayer-timing.js',
   './src/worship-schedule.js',
   // BEGIN_HASHED_ASSETS
-  './assets/styles.93f8b098.css',
+  './assets/styles.fda68054.css',
   './assets/state.1604a59d.js',
-  './assets/main.b65dcfbd.js',
+  './assets/main.663abdd2.js',
   './assets/location-hub.343c5228.js',
   './assets/reader.ddf9429f.js',
   './assets/qibla.a464dd2a.js',
