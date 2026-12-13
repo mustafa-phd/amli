@@ -124,18 +124,25 @@ test("all 100 publishable daily items and 46 weekly items across the week are re
   const seenIds = new Set();
   for (let offset = 0; offset < 7; offset++) {
     const day = new Date(2026, 5, 7 + offset, 12, 0, 0); // Sun..Sat
-    const { groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(day);
+    const { pt } = rt.getBaseTimes(day);
+    const probes = [
+      new Date(Math.floor((pt.fajr.getTime() + pt.sunset.getTime()) / 2)),
+      new Date(pt.sunset.getTime() + 10 * 60000),
+    ];
+    for (const probe of probes) {
+      const { groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(probe);
 
-    for (const deeds of groupedMafatih.values()) {
-      for (const d of deeds) {
-        assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in any station drawer");
+      for (const deeds of groupedMafatih.values()) {
+        for (const d of deeds) {
+          assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in any station drawer");
+          seenIds.add(d.rawItem.id);
+        }
+      }
+      for (const d of anytimeDeeds) {
+        assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in anytime shelf");
+        assert.equal(d.time, null, `Anytime deed m-${d.rawItem.id} must have null time`);
         seenIds.add(d.rawItem.id);
       }
-    }
-    for (const d of anytimeDeeds) {
-      assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in anytime shelf");
-      assert.equal(d.time, null, `Anytime deed m-${d.rawItem.id} must have null time`);
-      seenIds.add(d.rawItem.id);
     }
   }
 
@@ -490,14 +497,21 @@ test("resolveParentStationId routes sunrise and day_hour 1-4 deeds to bayn/shuru
   const seenIds = new Set();
   for (let offset = 0; offset < 7; offset++) {
     const day = new Date(2026, 5, 7 + offset, 12, 0, 0);
-    const { coreStations, groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(day);
-    const coreIds = new Set(coreStations.map((s) => s.id));
-    assert.equal(coreIds.has("duha"), false);
-    for (const [stationId, deeds] of groupedMafatih.entries()) {
-      assert.ok(coreIds.has(stationId), `Drawer '${stationId}' must map to an active core station`);
-      for (const d of deeds) seenIds.add(d.rawItem.id);
+    const { pt } = rt.getBaseTimes(day);
+    const probes = [
+      new Date(Math.floor((pt.fajr.getTime() + pt.sunset.getTime()) / 2)),
+      new Date(pt.sunset.getTime() + 10 * 60000),
+    ];
+    for (const probe of probes) {
+      const { coreStations, groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(probe);
+      const coreIds = new Set(coreStations.map((s) => s.id));
+      assert.equal(coreIds.has("duha"), false);
+      for (const [stationId, deeds] of groupedMafatih.entries()) {
+        assert.ok(coreIds.has(stationId), `Drawer '${stationId}' must map to an active core station`);
+        for (const d of deeds) seenIds.add(d.rawItem.id);
+      }
+      for (const d of anytimeDeeds) seenIds.add(d.rawItem.id);
     }
-    for (const d of anytimeDeeds) seenIds.add(d.rawItem.id);
   }
   const expectedDailyWeekly = fullDataset.filter(
     (x) =>
