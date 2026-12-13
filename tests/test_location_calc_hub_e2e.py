@@ -6,6 +6,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import socketserver
 import threading
 import unittest
@@ -116,26 +117,33 @@ class LocationCalcHubE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "hub_01_hero_360_light.png"))
 
-            # Open unified hub from #gpsBtn -> simplified Location tab with collapsed details disclosure
-            page.locator("#gpsBtn").click()
+            # Open unified hub from #headerBrandLocBtn -> simplified Location tab with collapsed details disclosure
+            page.locator("#headerBrandLocBtn").click()
             self.assertFalse(page.locator("#modalRoot").is_hidden())
             self.assertEqual(page.locator("#hubTabLocation").get_attribute("aria-selected"), "true")
             self.assertEqual(page.locator("#hubTabCalc").get_attribute("aria-selected"), "false")
             self.assertEqual(page.locator("#locCalcMethodInfo").count(), 0)
+            self.assertEqual(page.locator("#locSwitchToCalcBtn").count(), 0)
             self.assertFalse(page.locator("#locDetailsDisclosure").evaluate("el => el.open"))
             self.assertTrue(page.locator("#locPrivacyNotice").is_hidden())
             self.assertTrue(page.locator("#locCurrentCoords").is_hidden())
             self.assertTrue(page.locator("#locCurrentTz").is_hidden())
 
-            # Visible modal text contains no Nominatim or OpenStreetMap jargon
+            # Visible modal text contains no Nominatim, OpenStreetMap, Tehran, raw coords, or IANA timezone
             modal_visible_text = page.locator("#modalDialog").inner_text()
             self.assertNotIn("Nominatim", modal_visible_text)
             self.assertNotIn("OpenStreetMap", modal_visible_text)
+            self.assertNotIn("Tehran", modal_visible_text)
+            self.assertIsNone(re.search(r"-?\d+\.\d{2,},\s*-?\d+\.\d{2,}", modal_visible_text), f"Unexpected coords in default Location tab: {modal_visible_text}")
+            self.assertIsNone(re.search(r"\b(?:Asia|Europe|America|Africa|Australia|Pacific|Etc)/[A-Za-z_+-]+\b", modal_visible_text), f"Unexpected IANA tz in default Location tab: {modal_visible_text}")
 
             # Expanding details disclosure reveals coords, timezone, privacy notice, and toggle
             page.locator("#locDetailsDisclosure > summary").click()
+            self.assertTrue(page.locator("#locDetailsDisclosure").evaluate("el => el.open"))
             self.assertFalse(page.locator("#locPrivacyNotice").is_hidden())
             self.assertTrue(page.locator("#locOnlineGeocodeToggle").is_checked())
+            self.assertFalse(page.locator("#locCurrentCoords").is_hidden())
+            page.locator("#locDetailsDisclosure > summary").click()
 
             dlg_overflow = page.evaluate(
                 """() => {
@@ -240,7 +248,7 @@ class LocationCalcHubE2ETests(unittest.TestCase):
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#locationPillBtn")
             self.assertEqual(page.locator("#locationPillText").text_content().strip(), "مانشستر")
-            page.locator("#themeBtn").click()
+            page.evaluate("() => { document.documentElement.setAttribute('data-theme', 'dark'); }")
             page.locator("#locationPillBtn").click()
             page.locator("#locDetailsDisclosure > summary").click()
             self.assertEqual(page.locator("#locCurrentTz").text_content().strip(), "Europe/London")

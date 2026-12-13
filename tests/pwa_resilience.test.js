@@ -699,11 +699,12 @@ test("getRequiredDetailBuckets, saveData idle warming skip, and downloadOfflineL
   assert.deepEqual(fetchedBuckets, [3], "Resume must only fetch missing bucket 3");
   assert.equal(resumeAttempt.completed, 6);
 
-  // Verify UI markup & reader offline hint exist in index.html and app.js
-  assert.match(INDEX_HTML, /id="offlineLibraryCard"/);
-  assert.match(INDEX_HTML, /id="offlinePackDownloadBtn"/);
-  assert.match(INDEX_HTML, /id="offlinePackReadyBadge"/);
-  assert.match(INDEX_HTML, /id="offlinePackProgressBar"/);
+  // Verify UI markup & reader offline hint exist in settings.html and app.js
+  const settingsHtml = fs.readFileSync(path.join(ROOT, "settings.html"), "utf8");
+  assert.match(settingsHtml, /id="offlineLibraryCard"/);
+  assert.match(settingsHtml, /id="offlinePackDownloadBtn"/);
+  assert.match(settingsHtml, /id="offlinePackReadyBadge"/);
+  assert.match(settingsHtml, /id="offlinePackProgressBar"/);
   assert.match(APP_JS, /حزمة القراءة دون إنترنت/);
 });
 
