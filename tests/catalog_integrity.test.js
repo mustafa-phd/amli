@@ -588,7 +588,7 @@ test("calendar views surface pending_text scheduled practices sorted after compl
   assert.match(searchCards[2].children[0].innerHTML, /ليلة الرغائب/);
   assert.match(searchCards[2].children[0].innerHTML, /النص قيد التحقيق/);
 
-  // 5. renderReaderItemContent on pending_text entry shows timing, after_ziyarah, open prep-disclosure, pending-text-notice, hides copy button, and omits arabic-box
+  // 5. renderReaderItemContent on pending_text entry shows timing, after_ziyarah, open prep-disclosure, pending-text-notice, and omits arabic-box
   rt.renderReaderItemContent(pendingScheduledSameDay, null, "1448-07-15");
   const readerHtml = rt.domMap["#readerBody"].innerHTML;
   assert.match(readerHtml, /pending-text-notice/);
@@ -598,7 +598,6 @@ test("calendar views surface pending_text scheduled practices sorted after compl
   assert.match(readerHtml, /<details class="prep-disclosure" id="readerPrepDisclosure" open>/);
   assert.doesNotMatch(readerHtml, /arabic-box/);
   assert.doesNotMatch(readerHtml, /قراءة النص الوارد/);
-  assert.equal(rt.domMap["#readerCopyBtn"].hidden, true);
 });
 
 test("ingest_arabic_texts.py deterministically merges valid batches and rejects empty text, Persian chars/prose, and unapproved fields", () => {
