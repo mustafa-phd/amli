@@ -2085,13 +2085,6 @@ function setHijriOffset(offset) {
   } else {
     state.dirtyTabs.calendar = true;
   }
-  if (state.activeTab === "other") {
-    if (typeof renderOtherDeeds === "function") renderOtherDeeds();
-    state.renderedTabs.other = true;
-    state.dirtyTabs.other = false;
-  } else {
-    state.dirtyTabs.other = true;
-  }
   if (state.activeTab === "tracker") {
     if (typeof renderTrackerTab === "function") renderTrackerTab();
     state.renderedTabs.tracker = true;
@@ -2156,14 +2149,6 @@ function syncHijriRollover(now = new Date()) {
     state.dirtyTabs.calendar = false;
   } else {
     state.dirtyTabs.calendar = true;
-  }
-
-  if (activeTab === "other" && typeof renderOtherDeeds === "function") {
-    renderOtherDeeds();
-    state.renderedTabs.other = true;
-    state.dirtyTabs.other = false;
-  } else {
-    state.dirtyTabs.other = true;
   }
 
   if (activeTab === "tracker" && typeof renderTrackerTab === "function") {
@@ -3553,9 +3538,7 @@ function buildWorshipStations(now = new Date()) {
       rawItem: it
     };
     mafatihTimed.push(timedEntry);
-    if (parentStationId === "anytime_daily") {
-      mafatihUntimed.push(timedEntry);
-    } else {
+    if (parentStationId !== "anytime_daily") {
       if (!groupedMafatih.has(parentStationId)) groupedMafatih.set(parentStationId, []);
       groupedMafatih.get(parentStationId).push(timedEntry);
     }
@@ -3765,7 +3748,7 @@ const worshipRenderState = {
   sectionsSignature: null,
   heroRefs: null,
   openDrawers: new Set(),
-  anytimeShelfOpen: false
+  anytimeShelfOpen: null
 };
 
 function mountHeroClock(heroWrap) {
@@ -4431,13 +4414,52 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   return wrap;
 }
 
+function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
+  const timedIds = new Set();
+  if (groupedMafatih && typeof groupedMafatih.values === "function") {
+    for (const list of groupedMafatih.values()) {
+      if (!Array.isArray(list)) continue;
+      for (let i = 0; i < list.length; i++) {
+        const entry = list[i];
+        if (!entry) continue;
+        if (entry.id != null) timedIds.add(String(entry.id));
+        if (entry.rawItem && entry.rawItem.id != null) {
+          timedIds.add(String(entry.rawItem.id));
+          timedIds.add("m-" + entry.rawItem.id);
+        }
+      }
+    }
+  }
+  const seen = new Set();
+  const result = [];
+  const src = Array.isArray(anytimeDeeds) ? anytimeDeeds : [];
+  for (let i = 0; i < src.length; i++) {
+    const deed = src[i];
+    if (!deed) continue;
+    if (deed.untimed !== true || deed.scheduleMode === "timed" || deed.time != null) continue;
+    if (deed.rawItem && deed.rawItem.schedule_mode === "timed") continue;
+    const rawId = deed.rawItem && deed.rawItem.id != null ? String(deed.rawItem.id) : null;
+    const deedId = deed.id != null ? String(deed.id) : null;
+    if ((rawId && timedIds.has(rawId)) || (deedId && timedIds.has(deedId))) continue;
+    const dedupeKey = rawId || deedId;
+    if (!dedupeKey || seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    result.push(deed);
+  }
+  return result;
+}
+
+function isDesktopViewport() {
+  return typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+}
+
 function syncAnytimeShelf(existingShelf, anytimeDeeds) {
   let shelf = existingShelf;
   if (!shelf || !shelf._refs) {
     shelf = document.createElement("section");
-    shelf.className = "anytime-shelf";
+    shelf.className = "anytime-shelf daily-untimed-shelf";
     shelf.dataset.sectionMode = "anytime";
-    shelf.setAttribute("aria-label", "أعمال يومية وأسبوعية في أي وقت");
+    shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد");
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
@@ -4448,8 +4470,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
       <span class="anytime-shelf-toggle-main">
         ${ic("auto_awesome", "s20")}
         <span style="min-width:0">
-          <div class="anytime-shelf-title">أعمال يومية وأسبوعية (في أي وقت)</div>
-          <div class="anytime-shelf-sub">أدعية عامة وزيارات اليوم بدون أوقات محددة</div>
+          <div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>
+          <div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>
         </span>
       </span>
       <span class="anytime-shelf-right">
@@ -4468,9 +4490,14 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
     panel.appendChild(grid);
 
     toggleBtn.onclick = () => {
-      worshipRenderState.anytimeShelfOpen = !worshipRenderState.anytimeShelfOpen;
-      toggleBtn.setAttribute("aria-expanded", String(worshipRenderState.anytimeShelfOpen));
-      panel.hidden = !worshipRenderState.anytimeShelfOpen;
+      const currentOpen = worshipRenderState.anytimeShelfOpen === null
+        ? isDesktopViewport()
+        : Boolean(worshipRenderState.anytimeShelfOpen);
+      const nextOpen = !currentOpen;
+      worshipRenderState.anytimeShelfOpen = nextOpen;
+      toggleBtn.setAttribute("aria-expanded", String(nextOpen));
+      panel.hidden = !nextOpen;
+      shelf.classList.toggle("is-open", nextOpen);
     };
 
     shelf.appendChild(toggleBtn);
@@ -4485,14 +4512,17 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
   }
 
   const refs = shelf._refs;
-  const isOpen = Boolean(worshipRenderState.anytimeShelfOpen);
+  const isOpen = worshipRenderState.anytimeShelfOpen === null
+    ? isDesktopViewport()
+    : Boolean(worshipRenderState.anytimeShelfOpen);
   if (refs.toggleBtn.getAttribute("aria-expanded") !== String(isOpen)) {
     refs.toggleBtn.setAttribute("aria-expanded", String(isOpen));
   }
   if (refs.panel.hidden !== !isOpen) {
     refs.panel.hidden = !isOpen;
   }
-  const badgeText = `${anytimeDeeds.length} عملاً`;
+  shelf.classList.toggle("is-open", isOpen);
+  const badgeText = `${anytimeDeeds.length} عمل`;
   if (refs.countEl.textContent !== badgeText) {
     refs.countEl.textContent = badgeText;
   }
@@ -4512,7 +4542,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
       metaEl.className = "shelf-deed-meta";
       const pillEl = document.createElement("span");
       pillEl.className = "shelf-deed-pill";
-      pillEl.textContent = deed.isWeekly ? "أسبوعي" : "يومي";
+      pillEl.textContent = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
       metaEl.appendChild(pillEl);
       if (deed.kind) {
         const kindEl = document.createElement("span");
@@ -4532,6 +4562,23 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
   return shelf;
 }
 
+function renderDailyUntimedSidebar(anytimeDeeds) {
+  const wrap = $("#dailyUntimedWrap");
+  if (!wrap) return;
+  if (!Array.isArray(anytimeDeeds) || anytimeDeeds.length === 0) {
+    wrap.hidden = true;
+    wrap.innerHTML = "";
+    return;
+  }
+  const existingShelf = wrap.querySelector(".anytime-shelf");
+  const shelf = syncAnytimeShelf(existingShelf, anytimeDeeds);
+  if (shelf.parentNode !== wrap) {
+    wrap.innerHTML = "";
+    wrap.appendChild(shelf);
+  }
+  wrap.hidden = false;
+}
+
 function renderWorshipSections(now, stations) {
   const rawCoreStations = worshipCache.coreStations || stations.filter(s => s.isCore);
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
@@ -4546,7 +4593,7 @@ function renderWorshipSections(now, stations) {
 
   const coreStations = filtered.coreStations;
   const groupedMafatih = filtered.groupedMafatih;
-  const anytimeDeeds = filtered.anytimeDeeds;
+  const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, groupedMafatih);
 
   const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
@@ -4634,12 +4681,9 @@ function renderWorshipSections(now, stations) {
     activeGroupEntries.push({ g, grid });
   }
 
-  if (anytimeDeeds.length > 0) {
-    const shelf = syncAnytimeShelf(existingShelf, anytimeDeeds);
-    desiredTopLevel.push(shelf);
-  }
+  renderDailyUntimedSidebar(anytimeDeeds);
 
-  // Ensure headings, grids, and shelf are connected in canonical order before moving cards
+  // Ensure headings and grids are connected in canonical order before moving cards
   reconcileChildOrder(container, desiredTopLevel);
 
   const createDivider = () => {
@@ -5742,11 +5786,17 @@ function precomputeSearchFields(items) {
   }
 }
 
-function getGlobalSearchMatches(query = state.globalSearch, temporalFilter = state.globalSearchTemporal, typeFilter = state.globalSearchType) {
+function getGlobalSearchMatches(
+  query = state.globalSearch,
+  temporalFilter = state.globalSearchTemporal,
+  typeFilter = state.globalSearchType,
+  categoryFilter = state.globalSearchCategory
+) {
   const q = normArSearch(query);
   const tokens = q ? q.split(" ") : [];
   const tf = temporalFilter || "all";
   const typeF = typeFilter || "all";
+  const catF = categoryFilter || "all";
   const matches = [];
   for (let i = 0; i < state.data.length; i++) {
     const it = state.data[i];
@@ -5759,6 +5809,9 @@ function getGlobalSearchMatches(query = state.globalSearch, temporalFilter = sta
     if (typeF !== "all") {
       const itemType = typeof it.type === "string" ? it.type.trim() : "";
       if (itemType !== typeF) continue;
+    }
+    if (catF !== "all" && catF !== "الكل") {
+      if (getCanonicalShelf(it) !== catF) continue;
     }
     if (tokens.length) {
       const hay = typeof it._sGlobal === "string"
@@ -6466,136 +6519,109 @@ if ($("#calTodayBtn")) {
   };
 }
 
-/* Other Deeds Categories (Desktop Sidebar + Mobile Sheet) */
-function getOtherTags() {
+/* Search Categories (Sidebar + Multi-Facet Filter Sheet) */
+function getSearchCategories() {
   const counts = new Map();
   let total = 0;
-  state.data.forEach(it => {
-    if (!isOtherDeedsItem(it)) return;
+  let savedCount = 0;
+  const items = Array.isArray(state.data) ? state.data : [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!isPublishablePractice(it)) continue;
     total++;
+    if (isItemInAnyCollection(it.id)) savedCount++;
     const shelf = getCanonicalShelf(it);
     counts.set(shelf, (counts.get(shelf) || 0) + 1);
-  });
+  }
+  const sorted = Array.from(counts.entries())
+    .sort((a, b) => {
+      const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
+      const pb = CANONICAL_SHELF_ORDER.indexOf(b[0]);
+      if (pa !== -1 && pb !== -1) return pa - pb;
+      if (pa !== -1) return -1;
+      if (pb !== -1) return 1;
+      return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
+    })
+    .map(([tag, count]) => ({ tag, count }));
   return [
-    { tag: "الكل", count: total },
-    ...Array.from(counts.entries())
-      .sort((a, b) => {
-        const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
-        const pb = CANONICAL_SHELF_ORDER.indexOf(b[0]);
-        if (pa !== -1 && pb !== -1) return pa - pb;
-        if (pa !== -1) return -1;
-        if (pb !== -1) return 1;
-        return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
-      })
-      .map(([tag, count]) => ({ tag, count }))
+    { tag: "الكل", value: "all", count: total },
+    { tag: "محفوظاتي", value: "saved", count: savedCount, isSaved: true },
+    ...sorted.map(({ tag, count }) => ({ tag, value: tag, count }))
   ];
 }
 
-function selectOtherTag(tag, fromMobileModal = false) {
-  debouncedRenderOtherDeeds.cancel();
-  state.otherTag = tag;
-  state.otherLimit = 40;
-  renderOtherCategories();
-  renderOtherDeeds();
-  if (fromMobileModal) closeCatModal(true);
-}
-
-function getOtherDeedTypeValue(it) {
-  return it && typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
-}
-
-function getBookmarkedItems() {
-  const bmSet = new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : []);
-  if (!bmSet.size || !Array.isArray(state.data)) return [];
-  return state.data.filter(it => it && bmSet.has(Number(it.id)));
-}
-
-function getOtherTagsWithFavorites() {
-  const base = getOtherTags();
-  const favCount = getBookmarkedItems().length;
-  const favEntry = { tag: FAVORITES_TAG, count: favCount, isFavorites: true };
-  return base.length ? [base[0], favEntry, ...base.slice(1)] : [favEntry];
-}
-
-function getOtherSearchTokens(searchText = state.otherSearch) {
-  const q = normArSearch(searchText);
-  return q ? q.split(" ") : [];
-}
-
-function filterOtherDeedItems({ search = state.otherSearch, type = state.otherType || "الكل", tag = state.otherTag || "الكل" } = {}) {
-  const tokens = getOtherSearchTokens(search);
-  const favTag = typeof FAVORITES_TAG === "string" ? FAVORITES_TAG : "المفضلة";
-  const isFavMode = tag === favTag;
-  const isCatalogSearch = Boolean(!isFavMode && tokens.length && state.otherSearchAllCatalog !== false);
-  const bmSet = isFavMode
-    ? new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : [])
-    : null;
-  return state.data.filter(it => {
-    if (isFavMode) {
-      if (!bmSet.has(Number(it.id))) return false;
-      if (type !== "الكل" && getOtherDeedTypeValue(it) !== type) return false;
-      if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
-      return true;
-    }
-    if (isCatalogSearch) {
-      if (!isDisplayablePractice(it)) return false;
-    } else if (!isOtherDeedsItem(it)) {
-      return false;
-    }
-    if (type !== "الكل" && getOtherDeedTypeValue(it) !== type) return false;
-    if (tag !== "الكل" && getCanonicalShelf(it) !== tag) return false;
-    if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
-    return true;
-  });
-}
-
-function getOtherTypes(searchText = state.otherSearch, selectedTag = state.otherTag || "الكل") {
+function getSearchTypesWithLiveCounts(selectedCategory = state.globalSearchCategory || "all") {
   const baseTotals = new Map();
-  state.data.forEach(it => {
-    if (!isOtherDeedsItem(it)) return;
-    const t = getOtherDeedTypeValue(it);
+  const items = Array.isArray(state.data) ? state.data : [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!isPublishablePractice(it)) continue;
+    const t = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
     baseTotals.set(t, (baseTotals.get(t) || 0) + 1);
-  });
-  const matching = filterOtherDeedItems({ search: searchText, type: "الكل", tag: selectedTag });
+  }
+  const effectiveTemporal = selectedCategory === "saved" ? "saved" : (state.globalSearchTemporal || "all");
+  const effectiveCat = selectedCategory === "saved" ? "all" : selectedCategory;
+  const matching = getGlobalSearchMatches(state.globalSearch, effectiveTemporal, "all", effectiveCat);
   const liveCounts = new Map();
-  matching.forEach(it => {
-    const t = getOtherDeedTypeValue(it);
+  for (let i = 0; i < matching.length; i++) {
+    const it = matching[i];
+    const t = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
     liveCounts.set(t, (liveCounts.get(t) || 0) + 1);
-  });
+  }
   const orderedTypes = Array.from(baseTotals.entries())
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
     .map(([type]) => ({ type, count: liveCounts.get(type) || 0 }));
-  return [{ type: "الكل", count: matching.length }, ...orderedTypes];
+  return [{ type: "all", label: "الكل", count: matching.length }, ...orderedTypes.map(x => ({ type: x.type, label: x.type, count: x.count }))];
 }
 
-function getOtherTagsWithLiveCounts(searchText = state.otherSearch, selectedType = state.otherType || "الكل") {
-  const baseTags = getOtherTags();
-  const matching = filterOtherDeedItems({ search: searchText, type: selectedType, tag: "الكل" });
+function getSearchCategoriesWithLiveCounts(selectedType = state.globalSearchType || "all") {
+  const baseCats = getSearchCategories();
+  const baseTemporal = state.globalSearchTemporal === "saved" ? "all" : (state.globalSearchTemporal || "all");
+  const matching = getGlobalSearchMatches(state.globalSearch, baseTemporal, selectedType, "all");
   const liveCounts = new Map();
-  matching.forEach(it => {
-    const shelf = getCanonicalShelf(it);
+  for (let i = 0; i < matching.length; i++) {
+    const shelf = getCanonicalShelf(matching[i]);
     liveCounts.set(shelf, (liveCounts.get(shelf) || 0) + 1);
+  }
+  const savedMatching = getGlobalSearchMatches(state.globalSearch, "saved", selectedType, "all");
+  return baseCats.map(entry => {
+    if (entry.value === "all") return { ...entry, count: matching.length };
+    if (entry.isSaved) return { ...entry, count: savedMatching.length };
+    return { ...entry, count: liveCounts.get(entry.value) || 0 };
   });
-  const favMatching = filterOtherDeedItems({ search: searchText, type: selectedType, tag: FAVORITES_TAG });
-  const result = [
-    { tag: "الكل", count: matching.length },
-    { tag: FAVORITES_TAG, count: favMatching.length, isFavorites: true }
-  ];
-  baseTags.slice(1).forEach(({ tag }) => {
-    result.push({ tag, count: liveCounts.get(tag) || 0 });
-  });
-  return result;
 }
 
-let filterSheetDraft = { type: "الكل", tag: "الكل" };
+function selectSearchCategory(value, fromMobileModal = false) {
+  debouncedRenderGlobalSearch.cancel();
+  if (value === "saved") {
+    state.globalSearchTemporal = "saved";
+    state.globalSearchCategory = "all";
+  } else if (value === "all" || value === "الكل") {
+    state.globalSearchCategory = "all";
+    if (state.globalSearchTemporal === "saved") state.globalSearchTemporal = "all";
+  } else {
+    state.globalSearchCategory = value;
+    if (state.globalSearchTemporal === "saved") state.globalSearchTemporal = "all";
+  }
+  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  renderSearchCategories();
+  renderGlobalSearchResults({ announce: true });
+  if (fromMobileModal) closeCatModal(true);
+}
 
-function buildCategoryButton({ tag, count, isFavorites }, fromMobileModal) {
+let filterSheetDraft = { type: "all", category: "all" };
+
+function buildCategoryButton({ tag, value, count, isSaved }, fromMobileModal) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "cat-item sl";
-  const active = state.otherTag === tag;
+  const isSavedActive = state.globalSearchTemporal === "saved";
+  const activeCat = state.globalSearchCategory || "all";
+  const active = isSaved
+    ? isSavedActive
+    : (value === "all" ? (!isSavedActive && activeCat === "all") : (!isSavedActive && activeCat === value));
   b.setAttribute("aria-pressed", String(active));
-  const iconHtml = isFavorites
+  const iconHtml = isSaved
     ? ic(active ? "bookmark-fill" : "bookmark", "s16")
     : ic("check", "s16 cat-item-check");
   b.innerHTML = `
@@ -6605,8 +6631,84 @@ function buildCategoryButton({ tag, count, isFavorites }, fromMobileModal) {
     </span>
     <span class="cat-count">${count}</span>
   `;
-  b.onclick = () => selectOtherTag(tag, fromMobileModal);
+  b.onclick = () => selectSearchCategory(value, fromMobileModal);
   return b;
+}
+
+function renderSearchFilterToolbar() {
+  const activeType = state.globalSearchType || "all";
+  const activeCat = state.globalSearchCategory || "all";
+  const activeTemporal = state.globalSearchTemporal || "all";
+  const activeFilters = [];
+  if (activeTemporal === "saved") {
+    activeFilters.push({ facet: "temporal", label: "محفوظاتي", ariaLabel: "إزالة تصفية محفوظاتي" });
+  }
+  if (activeType !== "all") {
+    activeFilters.push({ facet: "type", label: activeType, ariaLabel: `إزالة تصفية النوع: ${activeType}` });
+  }
+  if (activeCat !== "all" && activeCat !== "الكل") {
+    activeFilters.push({ facet: "category", label: activeCat, ariaLabel: `إزالة تصفية التصنيف: ${activeCat}` });
+  }
+
+  const badgeEl = $("#searchFilterCountBadge");
+  if (badgeEl) {
+    badgeEl.textContent = String(activeFilters.length);
+    badgeEl.hidden = activeFilters.length === 0;
+  }
+
+  const pillsEl = $("#searchActivePills");
+  if (pillsEl) {
+    pillsEl.innerHTML = "";
+    if (!activeFilters.length) {
+      const summary = document.createElement("span");
+      summary.className = "ofb-empty-label";
+      summary.textContent = "جميع الأعمال";
+      pillsEl.appendChild(summary);
+    } else {
+      activeFilters.forEach(({ facet, label, ariaLabel }) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "ofb-pill sl";
+        pill.dataset.facet = facet;
+        pill.dataset.value = label;
+        pill.setAttribute("aria-label", ariaLabel);
+        pill.innerHTML = `<span>${label}</span>${ic("close", "s14")}`;
+        pill.onclick = () => {
+          if (facet === "type") state.globalSearchType = "all";
+          else if (facet === "category") state.globalSearchCategory = "all";
+          else if (facet === "temporal") state.globalSearchTemporal = "all";
+          state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+          renderSearchCategories();
+          renderGlobalSearchResults({ announce: true });
+          const nextPill = pillsEl.querySelector && pillsEl.querySelector(".ofb-pill");
+          const focusTarget = nextPill || $("#openCatsBtn");
+          if (focusTarget && typeof focusTarget.focus === "function") focusTarget.focus();
+          announceStatus(ariaLabel);
+        };
+        pillsEl.appendChild(pill);
+      });
+    }
+  }
+}
+
+function renderSearchCategories() {
+  renderSearchFilterToolbar();
+  const desktopList = $("#desktopCatList");
+  const desktopTotal = $("#desktopCatsTotal");
+  if (!state.dataLoaded) return;
+  const cats = getSearchCategories();
+  if (desktopList) {
+    desktopList.innerHTML = "";
+    cats.forEach(entry => desktopList.appendChild(buildCategoryButton(entry, false)));
+  }
+  if (desktopTotal) {
+    const shelfCount = Math.max(0, cats.length - 2);
+    desktopTotal.textContent = `${shelfCount} تصنيف`;
+  }
+  const catRoot = $("#catModalRoot");
+  if (catRoot && !catRoot.hidden) {
+    renderFilterSheetOptions();
+  }
 }
 
 function buildFilterSheetOption({ label, count, active, disabled, iconName, facet, value, onSelect }) {
@@ -6629,16 +6731,16 @@ function buildFilterSheetOption({ label, count, active, disabled, iconName, face
 function renderFilterSheetOptions() {
   const typeList = $("#filterTypeList");
   const occList = $("#mobileCatList");
-  const types = getOtherTypes(state.otherSearch, filterSheetDraft.tag);
-  const tags = getOtherTagsWithLiveCounts(state.otherSearch, filterSheetDraft.type);
+  const types = getSearchTypesWithLiveCounts(filterSheetDraft.category);
+  const cats = getSearchCategoriesWithLiveCounts(filterSheetDraft.type);
 
   if (typeList) {
     typeList.innerHTML = "";
-    types.forEach(({ type, count }) => {
+    types.forEach(({ type, label, count }) => {
       const active = filterSheetDraft.type === type;
-      const disabled = type !== "الكل" && !active && count === 0;
+      const disabled = type !== "all" && !active && count === 0;
       typeList.appendChild(buildFilterSheetOption({
-        label: type,
+        label,
         count,
         active,
         disabled,
@@ -6655,10 +6757,10 @@ function renderFilterSheetOptions() {
 
   if (occList) {
     occList.innerHTML = "";
-    tags.forEach(({ tag, count, isFavorites }) => {
-      const active = filterSheetDraft.tag === tag;
-      const disabled = tag !== "الكل" && !isFavorites && !active && count === 0;
-      const iconName = isFavorites
+    cats.forEach(({ tag, value, count, isSaved }) => {
+      const active = filterSheetDraft.category === value;
+      const disabled = value !== "all" && !isSaved && !active && count === 0;
+      const iconName = isSaved
         ? (active ? "bookmark-fill" : "bookmark")
         : (active ? "check" : "");
       occList.appendChild(buildFilterSheetOption({
@@ -6667,55 +6769,51 @@ function renderFilterSheetOptions() {
         active,
         disabled,
         iconName,
-        facet: "tag",
-        value: tag,
+        facet: "category",
+        value,
         onSelect: () => {
-          filterSheetDraft.tag = tag;
+          filterSheetDraft.category = value;
           renderFilterSheetOptions();
         }
       }));
     });
   }
 
-  const combinedCount = filterOtherDeedItems({
-    search: state.otherSearch,
-    type: filterSheetDraft.type,
-    tag: filterSheetDraft.tag
-  }).length;
+  const draftTemporal = filterSheetDraft.category === "saved"
+    ? "saved"
+    : (state.globalSearchTemporal === "saved" ? "all" : (state.globalSearchTemporal || "all"));
+  const draftCat = filterSheetDraft.category === "saved" ? "all" : filterSheetDraft.category;
+  const combinedCount = getGlobalSearchMatches(
+    state.globalSearch,
+    draftTemporal,
+    filterSheetDraft.type,
+    draftCat
+  ).length;
   const applyBtn = $("#filterApplyBtn");
   if (applyBtn) {
     applyBtn.textContent = `عرض النتائج (${combinedCount})`;
   }
   const resetBtn = $("#filterResetBtn");
   if (resetBtn) {
-    resetBtn.disabled = filterSheetDraft.type === "الكل" && filterSheetDraft.tag === "الكل";
+    resetBtn.disabled = filterSheetDraft.type === "all" && filterSheetDraft.category === "all";
   }
 }
 
 function applyFilterSheet() {
-  if (typeof debouncedRenderOtherDeeds !== "undefined" && debouncedRenderOtherDeeds && typeof debouncedRenderOtherDeeds.cancel === "function") {
-    debouncedRenderOtherDeeds.cancel();
+  debouncedRenderGlobalSearch.cancel();
+  state.globalSearchType = filterSheetDraft.type || "all";
+  if (filterSheetDraft.category === "saved") {
+    state.globalSearchTemporal = "saved";
+    state.globalSearchCategory = "all";
+  } else {
+    state.globalSearchCategory = filterSheetDraft.category || "all";
+    if (state.globalSearchTemporal === "saved") state.globalSearchTemporal = "all";
   }
-  state.otherType = filterSheetDraft.type || "الكل";
-  state.otherTag = filterSheetDraft.tag || "الكل";
-  state.otherLimit = 40;
-  renderOtherCategories();
-  renderOtherDeeds();
+  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  renderSearchCategories();
+  renderGlobalSearchResults({ announce: true });
   closeCatModal(true);
-  announceStatus("تم تطبيق فلاتر الأعمال الأخرى");
-}
-
-function syncOtherScopeToggle() {
-  const scopeBtn = $("#otherScopeToggle");
-  if (!scopeBtn) return;
-  const hasQuery = Boolean(normArSearch(state.otherSearch));
-  const isFavMode = (state.otherTag || "الكل") === "المفضلة";
-  scopeBtn.hidden = !hasQuery || isFavMode;
-  const allCatalog = state.otherSearchAllCatalog !== false;
-  const label = allCatalog ? "كل مفاتيح الجنان" : "الأعمال المطلقة فقط";
-  scopeBtn.textContent = label;
-  scopeBtn.setAttribute("aria-pressed", String(allCatalog));
-  scopeBtn.setAttribute("aria-label", `نطاق البحث: ${label}`);
+  announceStatus("تم تطبيق فلاتر البحث");
 }
 
 // @stitch-chunk-end
@@ -7047,8 +7145,6 @@ function syncProgressViews(dateKey) {
     refreshWorshipProgressUI();
     if (state.renderedTabs.tracker) renderTrackerTab();
     else state.dirtyTabs.tracker = true;
-    if (state.renderedTabs.other) renderOtherDeeds();
-    else state.dirtyTabs.other = true;
     if (state.renderedTabs.library) renderLibraryTab();
     else state.dirtyTabs.library = true;
   }
@@ -7196,11 +7292,12 @@ function openCatModal() {
   closeHeaderPopovers();
   dismissToast();
   filterSheetDraft = {
-    type: state.otherType || "الكل",
-    tag: state.otherTag || "الكل"
+    type: state.globalSearchType || "all",
+    category: state.globalSearchTemporal === "saved" ? "saved" : (state.globalSearchCategory || "all")
   };
   renderFilterSheetOptions();
   const root = $("#catModalRoot");
+  if (!root) return;
   if (root.hidden) {
     catModalTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : $("#openCatsBtn");
   }
@@ -7212,7 +7309,7 @@ function openCatModal() {
 
 function closeCatModal(restoreFocus = true) {
   const root = $("#catModalRoot");
-  if (root.hidden) return;
+  if (!root || root.hidden) return;
   root.hidden = true;
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = catModalTriggerEl || $("#openCatsBtn");
@@ -7225,7 +7322,7 @@ if ($("#catDlgCloseBtn")) $("#catDlgCloseBtn").onclick = () => closeCatModal(tru
 if ($("#catModalScrim")) $("#catModalScrim").onclick = () => closeCatModal(true);
 if ($("#filterResetBtn")) {
   $("#filterResetBtn").onclick = () => {
-    filterSheetDraft = { type: "الكل", tag: "الكل" };
+    filterSheetDraft = { type: "all", category: "all" };
     renderFilterSheetOptions();
   };
 }
@@ -7695,6 +7792,21 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   const qNorm = normArSearch(state.globalSearch);
   const tf = state.globalSearchTemporal || "all";
   const typeF = state.globalSearchType || "all";
+  const catF = state.globalSearchCategory || "all";
+  const allActsLabel = $("#searchAllActsLabel");
+  if (allActsLabel) {
+    if (qNorm) {
+      allActsLabel.textContent = `نتائج البحث`;
+    } else if (tf === "saved") {
+      allActsLabel.textContent = "محفوظاتي";
+    } else if (catF !== "all" && catF !== "الكل") {
+      allActsLabel.textContent = catF;
+    } else if (typeF !== "all") {
+      allActsLabel.textContent = typeF;
+    } else {
+      allActsLabel.textContent = "جميع الأعمال";
+    }
+  }
   const useBodyMatches = Boolean(state.bodyTextSearchEnabled && qNorm && activeBodyMatchesById && activeBodyMatchesById.size > 0);
   const metaIds = new Set(metaMatches.map(it => it.id));
   const combined = metaMatches.map(it => {
@@ -7713,6 +7825,9 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
       if (typeF !== "all") {
         const itemType = typeof hit.item.type === "string" ? hit.item.type.trim() : "";
         if (itemType !== typeF) return;
+      }
+      if (catF !== "all" && catF !== "الكل") {
+        if (getCanonicalShelf(hit.item) !== catF) return;
       }
       combined.push({ item: hit.item, snippetHtml: hit.snippetHtml || "" });
     });
@@ -7932,7 +8047,11 @@ if ($("#globalSearchChips")) {
     if (!chip || !chip.dataset.temporal) return;
     debouncedRenderGlobalSearch.cancel();
     state.globalSearchTemporal = chip.dataset.temporal;
+    if (state.globalSearchTemporal === "saved") {
+      state.globalSearchCategory = "all";
+    }
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+    renderSearchCategories();
     renderGlobalSearchResults({ announce: true });
   };
 }
@@ -7943,6 +8062,7 @@ if ($("#globalSearchTypeChips")) {
     debouncedRenderGlobalSearch.cancel();
     state.globalSearchType = chip.dataset.type;
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+    renderSearchFilterToolbar();
     renderGlobalSearchResults({ announce: true });
   };
 }
@@ -9075,14 +9195,9 @@ function toggleItemInCollection(colId, itemId) {
 }
 
 function markCollectionsViewsDirty() {
-  if (state.renderedTabs.other) {
-    renderOtherCategories();
-    renderOtherDeeds();
-  } else {
-    state.dirtyTabs.other = true;
-  }
   if (state.renderedTabs.calendar) {
     renderDayOccasions();
+    renderSearchCategories();
     if ($("#globalSearchGrid")) renderGlobalSearchResults({ announce: false });
   } else {
     state.dirtyTabs.calendar = true;
@@ -9397,16 +9512,10 @@ function ensureTabRendered(name) {
       renderCalendar();
       renderDayOccasions();
       renderGlobalSearchTypeChips();
+      renderSearchCategories();
       renderGlobalSearchResults({ announce: false });
       state.renderedTabs.calendar = true;
       state.dirtyTabs.calendar = false;
-    }
-  } else if (name === "other") {
-    if (!state.renderedTabs.other || state.dirtyTabs.other) {
-      renderOtherCategories();
-      renderOtherDeeds();
-      state.renderedTabs.other = true;
-      state.dirtyTabs.other = false;
     }
   } else if (name === "library") {
     if (!state.renderedTabs.library || state.dirtyTabs.library) {
@@ -9658,10 +9767,9 @@ function hydrateCatalogState(bundle) {
   invalidateWorshipCache();
   renderWorshipTimes();
   state.dirtyTabs.calendar = true;
-  state.dirtyTabs.other = true;
   state.dirtyTabs.library = true;
   state.dirtyTabs.tracker = true;
-  if (state.activeTab === "calendar" || state.activeTab === "other" || state.activeTab === "library" || state.activeTab === "tracker") {
+  if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker") {
     ensureTabRendered(state.activeTab);
   }
   if ($("#globalSearchModalRoot") && !$("#globalSearchModalRoot").hidden) {
@@ -10770,12 +10878,6 @@ function rehydrateStateFromStorage(now = new Date()) {
   } else {
     state.dirtyTabs.calendar = true;
   }
-  if (state.activeTab === "other" || state.renderedTabs.other) {
-    if (typeof renderOtherCategories === "function") renderOtherCategories();
-    if (typeof renderOtherDeeds === "function") renderOtherDeeds();
-  } else {
-    state.dirtyTabs.other = true;
-  }
   if (state.activeTab === "library" || state.renderedTabs.library) {
     if (typeof renderLibraryTab === "function") renderLibraryTab();
   } else {
@@ -11133,11 +11235,9 @@ function init() {
   if (page === "calendar") {
     renderCalendar();
     renderDayOccasions();
+    renderSearchCategories();
     renderGlobalSearchResults({ announce: false });
     state.renderedTabs.calendar = true;
-  } else if (page === "other") {
-    renderDataPending($("#otherGrid"));
-    if (typeof ensureTabRendered === "function") ensureTabRendered("other");
   } else if (page === "library") {
     if (typeof ensureTabRendered === "function") ensureTabRendered("library");
   } else if (page === "tracker") {
@@ -11185,7 +11285,6 @@ function _loadLazyModule(key, importer) {
 }
 
 function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.js")); }
-function loadOtherDeedsModule() { return _loadLazyModule("other-deeds", () => import("./other-deeds.js")); }
 function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.js")); }
 function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.js")); }
 function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.js")); }
@@ -11219,16 +11318,6 @@ function autoDetectLocationByIpIfUnset(options = {}) {
 function cancelPendingNominatimSearch() { return lazyHooks.cancelPendingNominatimSearch?.(); }
 function clearActiveCalcDraftReader() { return lazyHooks.clearActiveCalcDraftReader?.(); }
 function clearCalcSettingsDraft() { return lazyHooks.clearCalcSettingsDraft?.(); }
-
-async function renderOtherCategories() {
-  const mod = await loadOtherDeedsModule();
-  return mod.renderOtherCategories();
-}
-async function renderOtherDeeds() {
-  const mod = await loadOtherDeedsModule();
-  return mod.renderOtherDeeds();
-}
-const debouncedRenderOtherDeeds = debounce(() => { renderOtherDeeds(); }, 150);
 
 async function openQiblaDialog(opts = {}) {
   const mod = await loadQiblaModule();
@@ -11340,10 +11429,8 @@ Object.assign(coreHooks, {
   titleMatchRank,
   debounce,
   renderDataPending,
-  getOtherTagsWithFavorites,
   buildCategoryButton,
   renderFilterSheetOptions,
-  syncOtherScopeToggle,
   createLibCard,
   closeHeaderPopovers,
   getHijriDateKey,
@@ -11494,7 +11581,6 @@ if (typeof document !== "undefined") {
 
 export {
   loadLocationHubModule,
-  loadOtherDeedsModule,
   loadQiblaModule,
   loadReaderModule,
   loadTrackerTasbihModule,
@@ -11509,7 +11595,6 @@ export {
   openBackupModal,
   renderTrackerTab,
   renderLibraryTab,
-  renderOtherDeeds,
   init
 };
 // @stitch-module-footer-end

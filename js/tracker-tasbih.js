@@ -2282,7 +2282,6 @@ function renderLibraryTab() {
   }
   const grid = $("#libraryCollectionGrid");
   const totalCountEl = $("#libraryTotalCount");
-  const favCountEl = $("#libraryFavCount");
   if (!grid) return;
 
   const seenIds = new Set();
@@ -2301,7 +2300,6 @@ function renderLibraryTab() {
   }
 
   if (totalCountEl) totalCountEl.textContent = String(savedIds.length);
-  if (favCountEl) favCountEl.textContent = String(savedIds.length);
 
   if (!state.dataLoaded) {
     renderDataPending(grid);
@@ -2310,7 +2308,6 @@ function renderLibraryTab() {
 
   const items = savedIds.map(id => getCatalogItemById(id)).filter(Boolean);
   if (totalCountEl) totalCountEl.textContent = String(items.length);
-  if (favCountEl) favCountEl.textContent = String(items.length);
 
   grid.innerHTML = "";
   if (!items.length) {

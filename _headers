@@ -7,9 +7,6 @@
 /calendar.html
   Cache-Control: public, max-age=0, must-revalidate
 
-/other.html
-  Cache-Control: public, max-age=0, must-revalidate
-
 /library.html
   Cache-Control: public, max-age=0, must-revalidate
 
