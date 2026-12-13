@@ -407,6 +407,102 @@ class TasbihAndCompletionE2ETests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_mobile_calendar_labels_and_fab_non_overlap(self):
+        ctx, page, errors = self.new_mobile_page(390, 844)
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#worshipSections .w-card-wrap[data-station-id='dhuhr']")
+
+            # Switch to Calendar tab and audit all 12 months of Hijri 1448 (5-row and 6-row months)
+            page.locator("#tab-btn-calendar").click()
+            page.wait_for_selector("#calGrid .cal-cell .g-num")
+
+            cal_report = page.evaluate("""() => {
+                const truncated = [];
+                const badBidi = [];
+                const emptySpans = [];
+                const searchOverlaps = [];
+                let rajabSpan = '';
+                const fab = document.getElementById('tasbihFab');
+                fab.classList.remove('is-scroll-hidden');
+
+                for (let m = 1; m <= 12; m++) {
+                    state.viewHijri = { year: 1448, month: m, day: 1 };
+                    renderCalendar();
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    const spanText = (document.getElementById('calGregSpan')?.textContent || '').trim();
+                    if (!spanText) emptySpans.push(m);
+                    if (m === 7) rajabSpan = spanText;
+
+                    const gNums = document.querySelectorAll('#calGrid .cal-cell .g-num');
+                    for (const el of gNums) {
+                        if (el.scrollWidth > el.clientWidth) {
+                            truncated.push({ month: m, text: el.textContent, sw: el.scrollWidth, cw: el.clientWidth });
+                        }
+                        const st = getComputedStyle(el);
+                        if (st.direction !== 'ltr' || st.unicodeBidi !== 'isolate') {
+                            badBidi.push({ month: m, dir: st.direction, bidi: st.unicodeBidi });
+                        }
+                    }
+
+                    const fabRect = fab.getBoundingClientRect();
+                    const inpRect = document.getElementById('calSearchInput').getBoundingClientRect();
+                    const overlaps = !(
+                        fabRect.right <= inpRect.left ||
+                        fabRect.left >= inpRect.right ||
+                        fabRect.bottom <= inpRect.top ||
+                        fabRect.top >= inpRect.bottom
+                    );
+                    if (overlaps) {
+                        searchOverlaps.push({
+                            month: m,
+                            fabTop: Math.round(fabRect.top),
+                            inpTop: Math.round(inpRect.top),
+                            inpBottom: Math.round(inpRect.bottom),
+                        });
+                    }
+                }
+                return { truncated, badBidi, emptySpans, searchOverlaps, rajabSpan };
+            }""")
+
+            self.assertEqual(cal_report["truncated"], [], f"Truncated .cal-cell .g-num labels: {cal_report['truncated'][:5]}")
+            self.assertEqual(cal_report["badBidi"], [], f"Expected direction:ltr and unicode-bidi:isolate on .g-num: {cal_report['badBidi'][:5]}")
+            self.assertEqual(cal_report["emptySpans"], [], f"Empty #calGregSpan for months: {cal_report['emptySpans']}")
+            self.assertIn("2026", cal_report["rajabSpan"])
+            self.assertIn("2027", cal_report["rajabSpan"])
+            self.assertEqual(cal_report["searchOverlaps"], [], f"#tasbihFab overlapped #calSearchInput at 390x844: {cal_report['searchOverlaps']}")
+
+            # Verify zero #tasbihFab overlap with scrolled .card-check-btn targets on #tab-times
+            page.locator("#tab-btn-times").click()
+            page.wait_for_selector("#worshipSections .card-check-btn")
+            max_y = page.evaluate("() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)")
+            page.evaluate("(y) => window.scrollTo({ top: y, behavior: 'instant' })", max_y)
+            page.wait_for_timeout(120)
+
+            check_overlaps = page.evaluate("""() => {
+                const fab = document.getElementById('tasbihFab');
+                fab.classList.remove('is-scroll-hidden');
+                const fabRect = fab.getBoundingClientRect();
+                const hits = [];
+                for (const btn of document.querySelectorAll('#tab-times .card-check-btn')) {
+                    if (btn.closest('[hidden]')) continue;
+                    const r = btn.getBoundingClientRect();
+                    if (r.width === 0 || r.height === 0) continue;
+                    const overlaps = !(
+                        fabRect.right <= r.left ||
+                        fabRect.left >= r.right ||
+                        fabRect.bottom <= r.top ||
+                        fabRect.top >= r.bottom
+                    );
+                    if (overlaps) hits.push({ label: btn.getAttribute('aria-label'), bottom: Math.round(r.bottom), fabTop: Math.round(fabRect.top) });
+                }
+                return hits;
+            }""")
+            self.assertEqual(check_overlaps, [], f"#tasbihFab overlapped scrolled .card-check-btn at 390x844: {check_overlaps}")
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
