@@ -11,6 +11,7 @@ import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import timingWindows from "../data/timing_windows.json" with { type: "json" };
 import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -85,6 +86,7 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,

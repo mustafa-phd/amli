@@ -7,6 +7,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule, { buildCoreWorshipStations } from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -78,6 +79,7 @@ function loadPrayerAndAlertHarness(initialState = {}) {
   const sandbox = {
     window: {},
     self: {},
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,
@@ -760,9 +762,10 @@ test("alertPrefs persist in dedicated localStorage key, decouple from display to
   assert.equal(h.storageMap.has(h.ALERT_PREFS_KEY), true);
   assert.deepEqual(h.loadAlertPrefs(), saved);
 
-  const { pt, sunnah } = h.getCachedBaseTimes(probe).baseTimes;
+  const { pt, sunnah, nextFajr } = h.getCachedBaseTimes(probe).baseTimes;
   const expectedImsakMs = pt.fajr.getTime() - 10 * 60 * 1000;
-  const expectedMidnightMs = sunnah.middleOfTheNight.getTime();
+  const expectedMidnightMs = Math.trunc(pt.sunset.getTime() + (nextFajr.getTime() - pt.sunset.getTime()) / 2);
+  assert.equal(sunnah.middleOfTheNight.getTime(), expectedMidnightMs, "sunnah.middleOfTheNight must match exact sunset-to-next-Fajr midpoint");
 
   const swPayload = h.buildSwSchedulePayload(probe, coreStations);
   const swById = new Map(swPayload.stations.map((s) => [s.id, s]));
