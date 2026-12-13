@@ -1,16 +1,17 @@
-const CACHE_NAME = 'mafatih-m3-v49';
+const CACHE_NAME = 'mafatih-m3-v51';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
+const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
   './index.html',
-  './styles.css?v=49',
+  './styles.css?v=51',
   './adhan.umd.min.js',
   './src/worship-schedule.js',
-  './app.js?v=49',
+  './app.js?v=51',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -48,7 +49,7 @@ self.addEventListener('activate', e => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter(k => k !== CACHE_NAME && k !== DETAIL_CACHE_NAME && k !== ALERT_SCHEDULE_CACHE)
+        .filter(k => k !== CACHE_NAME && k !== DETAIL_CACHE_NAME && k !== ALERT_SCHEDULE_CACHE && k !== AUDIO_CACHE_NAME)
         .map(k => caches.delete(k))
     );
     const detailCache = await caches.open(DETAIL_CACHE_NAME);
@@ -73,41 +74,44 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
 
+  if (url.pathname.includes('/audio/')) {
+    e.respondWith(
+      caches.open(AUDIO_CACHE_NAME).then(cache =>
+        cache.match(e.request.url).then(cached => {
+          if (cached) return cached;
+          return fetch(e.request).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+        })
+      )
+    );
+    return;
+  }
+
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
   const isDataRequest = url.pathname.includes('/data/');
   const isDetailRequest = url.pathname.includes('/data/details/');
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
   const cachePromise = caches.open(targetCacheName);
 
-  if (isConditional) {
-    e.respondWith(
-      fetch(e.request).then(res => {
-        if (res && res.ok && res.status === 200) {
-          const copy = res.clone();
-          return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
-        }
-        return res;
-      }).catch(() =>
-        caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-      )
+  const networkFirstWithCache = () =>
+    fetch(e.request).then(res => {
+      if (res && res.ok && res.status === 200) {
+        const copy = res.clone();
+        return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
+      }
+      return res;
+    }).catch(() =>
+      caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
     );
+
+  if (isConditional) {
+    e.respondWith(networkFirstWithCache());
     return;
   }
 
   if (isDataRequest) {
     const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
     if (forceRefresh) {
-      e.respondWith(
-        fetch(e.request).then(res => {
-          if (res && res.ok && res.status === 200) {
-            const copy = res.clone();
-            return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
-          }
-          return res;
-        }).catch(() =>
-          caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-        )
-      );
+      e.respondWith(networkFirstWithCache());
       return;
     }
 
@@ -206,13 +210,23 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
       fired[st.tag] = true;
       firedCount++;
       if (self.registration && typeof self.registration.showNotification === 'function') {
-        await self.registration.showNotification(`مفاتيح الجنان — ${st.name}`, {
-          body: `حان الآن وقت ${st.name} (${st.formattedTime})`,
+        const isPreAlert = Boolean(st.isPreAlert);
+        const title = isPreAlert
+          ? (st.title || `مفاتيح الجنان — تذكير قبل ${st.name}`)
+          : `مفاتيح الجنان — ${st.name}`;
+        const body = isPreAlert
+          ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
+          : `حان الآن وقت ${st.name} (${st.formattedTime})`;
+        const clickUrl = isPreAlert
+          ? './index.html'
+          : `./index.html?playAdhan=${encodeURIComponent(st.id)}`;
+        await self.registration.showNotification(title, {
+          body,
           icon: './icons/icon-192.png',
           tag: st.tag,
           dir: 'rtl',
           lang: 'ar',
-          data: { url: './index.html', stationId: st.id }
+          data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert }
         });
       }
     }
@@ -249,7 +263,14 @@ self.addEventListener('periodicsync', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const targetUrl = (e.notification && e.notification.data && e.notification.data.url) || './index.html';
+  const data = (e.notification && e.notification.data) || {};
+  const stationId = data.stationId || '';
+  const stationName = data.stationName || '';
+  const isPreAlert = Boolean(data.isPreAlert);
+  const defaultUrl = stationId && !isPreAlert
+    ? `./index.html?playAdhan=${encodeURIComponent(stationId)}`
+    : './index.html';
+  const targetUrl = data.url || defaultUrl;
   const resolvedUrl = new URL(targetUrl, self.location.href).href;
 
   e.waitUntil(
@@ -258,7 +279,19 @@ self.addEventListener('notificationclick', e => {
         try {
           const clientUrl = new URL(client.url);
           if (clientUrl.origin === self.location.origin && typeof client.focus === 'function') {
-            return client.focus();
+            return Promise.resolve(client.focus()).then(focusedClient => {
+              const targetClient = focusedClient || client;
+              if (stationId && !isPreAlert && targetClient && typeof targetClient.postMessage === 'function') {
+                try {
+                  targetClient.postMessage({
+                    type: 'PLAY_ADHAN',
+                    prayerId: stationId,
+                    stationName
+                  });
+                } catch {}
+              }
+              return targetClient;
+            });
           }
         } catch {}
       }
