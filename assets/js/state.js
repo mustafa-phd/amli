@@ -8,26 +8,6 @@ export const sharedRefs = {
   modalAbortController: null,
 };
 const renderTasbihUI = (...args) => lazyHooks.renderTasbihUI?.(...args);
-const _QIBLA_CARDINALS = ["الشمال","الشمال الشرقي","الشرق","الجنوب الشرقي","الجنوب","الجنوب الغربي","الغرب","الشمال الغربي"];
-function formatQiblaBearingSummary(lat, lng, source = "default") {
-  if (typeof lazyHooks.formatQiblaBearingSummary === "function") {
-    return lazyHooks.formatQiblaBearingSummary(lat, lng, source);
-  }
-  const latNum = Number(lat);
-  const lngNum = Number(lng);
-  const raw = Number.isFinite(latNum) && Number.isFinite(lngNum) && globalThis.AstroEngine?.computeQibla
-    ? Number(globalThis.AstroEngine.computeQibla(latNum, lngNum))
-    : 0;
-  const bearing = Number.isFinite(raw) ? ((raw % 360) + 360) % 360 : 0;
-  const degreeText = `${bearing.toFixed(1)}°`;
-  const cardinal = _QIBLA_CARDINALS[Math.floor(((bearing + 22.5) % 360) / 45)] || _QIBLA_CARDINALS[0];
-  const isGps = source === "gps";
-  const isDefault = source === "default";
-  const sourceLabel = isGps
-    ? "موقع GPS"
-    : (isDefault ? "موقع افتراضي" : (typeof coreHooks.getLocationSourceLabel === "function" ? coreHooks.getLocationSourceLabel(source) : "موقع محفوظ"));
-  return { bearing, degreeText, cardinal, isGps, isDefault, sourceLabel };
-}
 // @stitch-module-header-end
 
 // @stitch-chunk:00
@@ -668,7 +648,6 @@ export {
   WUDU_STEPS,
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
-  PROGRESS_MAX_DAYS,
   DAILY_LOG_KEY,
   DAILY_LOG_MAX_DAYS,
   WORSHIP_HISTORY_KEY,
@@ -681,7 +660,6 @@ export {
   QADA_DAILY_PACE_MAX,
   QADA_MAX_COUNT,
   QADA_AUTO_ACCRUAL_MAX_DAYS,
-  TASBIH_STATE_KEY,
   HIJRI_OFFSET_KEY,
   LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN,
@@ -693,13 +671,9 @@ export {
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
   FIRED_ALERTS_KEY,
-  ALERT_PREFS_KEY,
   ADHAN_AUDIO_CACHE,
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
-  DEFAULT_ALERT_PREFS,
-  VALID_PRE_ALERT_MINUTES,
-  VALID_ALERT_SOUND_MODES,
   isAdhanClipMode,
   normalizeAlertPrefs,
   loadAlertPrefs,
@@ -731,7 +705,6 @@ export {
   isValidCoords,
   parseSavedLocationRecord,
   readSavedLocation,
-  INITIAL_LOCATION,
   WORSHIP_TOGGLES,
   TIMER_FILTER_DEFS,
   saveTimerFilters,
@@ -744,10 +717,7 @@ export {
   hideAndMoveFocus,
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
-  STATION_TASBIH_PRESETS,
-  getTasbihPreset,
   getTasbihStageInfo,
-  normalizeTasbihState,
   saveTasbihState,
   loadTasbihState,
   vibrateTasbih,

@@ -20,7 +20,7 @@ function isValidDate(d) {
   return d instanceof Date && !Number.isNaN(d.getTime());
 }
 
-export function shiftCalendarDate(date, deltaDays) {
+function shiftCalendarDate(date, deltaDays) {
   const base = isValidDate(date) ? date : new Date();
   return new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays, 12, 0, 0);
 }
@@ -59,14 +59,12 @@ function normalizeTimingSettings(settings) {
   };
 }
 
-export function buildCalcParameters(coordsOrLatLng, settings, engineLib) {
+function buildCalcParameters(coordsOrLatLng, settings, engineLib) {
   const engine = resolveEngine(engineLib);
   const coords = resolveCoordinates(coordsOrLatLng);
   const s = normalizeTimingSettings(settings);
   return engine.buildParameters(coords, s);
 }
-
-export const buildAdhanParameters = buildCalcParameters;
 
 export function computeNightBoundaries(sunset, nextFajr) {
   if (!isValidDate(sunset) || !isValidDate(nextFajr)) {
@@ -86,7 +84,7 @@ export function computeNightBoundaries(sunset, nextFajr) {
   return AstroEngine.computeNightBoundaries(sunset, nextFajr);
 }
 
-export function computePrayerTimes(coordsOrLatLng, date, settings, options = {}) {
+function computePrayerTimes(coordsOrLatLng, date, settings, options = {}) {
   const engine = resolveEngine(options.engine || options.astroEngine);
   const coords = resolveCoordinates(coordsOrLatLng);
   const params = options.params || buildCalcParameters(coords, settings, engine);
@@ -97,30 +95,7 @@ export function computePrayerTimes(coordsOrLatLng, date, settings, options = {})
   };
 }
 
-export function computeOngoingNightTimes(coordsOrLatLng, date, settings, options = {}) {
-  const engine = resolveEngine(options.engine || options.astroEngine);
-  const coords = resolveCoordinates(coordsOrLatLng);
-  const params = options.params || buildCalcParameters(coords, settings, engine);
-  if (options.todayPt && options.prevPt) {
-    const prevNightStart = isValidDate(options.prevPt.sunset) ? options.prevPt.sunset : options.prevPt.maghrib;
-    const boundaries = computeNightBoundaries(prevNightStart, options.todayPt.fajr);
-    return {
-      middleOfTheNight: boundaries.middleOfTheNight,
-      lastThirdOfTheNight: boundaries.lastThirdOfTheNight,
-      prevSunset: prevNightStart,
-      fajr: options.todayPt.fajr
-    };
-  }
-  const schedule = engine.computeDaySchedule(coords, date, params);
-  return {
-    middleOfTheNight: schedule.ongoingNight.middleOfTheNight,
-    lastThirdOfTheNight: schedule.ongoingNight.lastThirdOfTheNight,
-    prevSunset: schedule.prevSunset,
-    fajr: schedule.pt.fajr
-  };
-}
-
-export function getPrayerPeriodBucket(now, baseTimes, options = {}) {
+function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   const { pt, sunnah } = baseTimes;
   const showAsrFadila = Boolean(options.showAsrFadila);
   const showIshaOpt = Boolean(options.showIshaOpt);
@@ -152,10 +127,8 @@ const PrayerTiming = {
   DEFAULT_TIMING_SETTINGS,
   shiftCalendarDate,
   buildCalcParameters,
-  buildAdhanParameters,
   computeNightBoundaries,
   computePrayerTimes,
-  computeOngoingNightTimes,
   getPrayerPeriodBucket
 };
 
