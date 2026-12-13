@@ -92,6 +92,7 @@ class Reflow320E2ETests(unittest.TestCase):
                             text: (el.textContent || '').trim().slice(0, 40),
                             clientWidth: el.clientWidth,
                             scrollWidth: el.scrollWidth,
+                            top: Math.round(rect.top),
                             width: Math.round(rect.width),
                             height: Math.round(rect.height),
                             clipped: el.scrollWidth > el.clientWidth + 1,
@@ -131,6 +132,18 @@ class Reflow320E2ETests(unittest.TestCase):
                 44,
                 f"Tab button below 44px min-height in {context_label}: {btn}",
             )
+        tab_tops = [btn["top"] for btn in metrics["tabs"]]
+        self.assertLessEqual(
+            max(tab_tops) - min(tab_tops),
+            1,
+            f"Tabs did not stay on a single horizontal row in {context_label}: {metrics['tabs']}",
+        )
+        tab_heights = [btn["height"] for btn in metrics["tabs"]]
+        self.assertLessEqual(
+            max(tab_heights) - min(tab_heights),
+            1,
+            f"Tabs did not stretch to matching height in {context_label}: {metrics['tabs']}",
+        )
         for icon in metrics["appBarIcons"]:
             self.assertGreaterEqual(
                 icon["width"],
