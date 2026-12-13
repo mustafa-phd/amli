@@ -4688,7 +4688,7 @@ function renderWorshipSections(now, stations) {
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
     const blocks = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.groupSectionStations === "function")
-      ? WorshipSchedule.groupSectionStations(g.items)
+      ? WorshipSchedule.groupSectionStations(g.items, { mode: g.mode })
       : [{ type: "standalone", items: g.items }];
 
     const desiredGridChildren = [];
@@ -4759,7 +4759,8 @@ function renderWorshipSections(now, stations) {
           if (existing) existingWraps.delete(st.id);
           const attachedDeeds = groupedMafatih.get(st.id) || [];
           const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
-          wrap.classList.remove("is-obligatory-prayer");
+          const isObligatory = Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)));
+          wrap.classList.toggle("is-obligatory-prayer", isObligatory);
           desiredGridChildren.push(wrap);
         }
       }
