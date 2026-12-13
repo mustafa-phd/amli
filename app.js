@@ -1360,7 +1360,35 @@ function getItemProgress(dateKey, itemId) {
   return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
 }
 
-function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps) {
+function mirrorProgressToDailyLog(dateKey, itemId, recordOrNull) {
+  if (!dateKey || !itemId || !state || !state.hijri) return;
+  const todayHijriKey = typeof getHijriDateKey === "function" ? getHijriDateKey(state.hijri) : "";
+  if (!todayHijriKey || dateKey !== todayHijriKey) return;
+  if (!state.dailyLog || typeof state.dailyLog !== "object") state.dailyLog = {};
+  if (!recordOrNull) {
+    if (state.dailyLog[dateKey]) {
+      delete state.dailyLog[dateKey][itemId];
+      if (Object.keys(state.dailyLog[dateKey]).length === 0) delete state.dailyLog[dateKey];
+    }
+    if (typeof syncStationToWorshipHistory === "function") {
+      syncStationToWorshipHistory(dateKey, itemId, null);
+    }
+  } else {
+    if (!state.dailyLog[dateKey]) state.dailyLog[dateKey] = {};
+    state.dailyLog[dateKey][itemId] = {
+      done: Boolean(recordOrNull.done),
+      steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
+    };
+    if (typeof syncStationToWorshipHistory === "function") {
+      syncStationToWorshipHistory(dateKey, itemId, state.dailyLog[dateKey][itemId]);
+    }
+  }
+  if (typeof saveDailyLog === "function") {
+    saveDailyLog();
+  }
+}
+
+function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, skipDailySync = false) {
   if (!dateKey || !itemId) return { done: false, steps: [], justCompleted: false };
   const prev = getItemProgress(dateKey, itemId);
   const initialSteps = prev.done && prev.steps.length === 0
@@ -1373,7 +1401,8 @@ function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps) {
   const done = totalSteps > 0 && steps.length >= totalSteps;
   const justCompleted = !prev.done && done;
 
-  if (!done && steps.length === 0) {
+  const cleared = !done && steps.length === 0;
+  if (cleared) {
     if (state.progress[dateKey]) {
       delete state.progress[dateKey][itemId];
       if (Object.keys(state.progress[dateKey]).length === 0) delete state.progress[dateKey];
@@ -1383,10 +1412,13 @@ function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps) {
     state.progress[dateKey][itemId] = { done, steps };
   }
   saveProgressStore();
+  if (!skipDailySync) {
+    mirrorProgressToDailyLog(dateKey, itemId, cleared ? null : { done, steps });
+  }
   return { done, steps, justCompleted };
 }
 
-function toggleItemCompleteAll(dateKey, itemId, totalSteps) {
+function toggleItemCompleteAll(dateKey, itemId, totalSteps, skipDailySync = false) {
   if (!dateKey || !itemId) return { done: false, steps: [] };
   const prev = getItemProgress(dateKey, itemId);
   if (prev.done) {
@@ -1395,12 +1427,18 @@ function toggleItemCompleteAll(dateKey, itemId, totalSteps) {
       if (Object.keys(state.progress[dateKey]).length === 0) delete state.progress[dateKey];
     }
     saveProgressStore();
+    if (!skipDailySync) {
+      mirrorProgressToDailyLog(dateKey, itemId, null);
+    }
     return { done: false, steps: [] };
   }
   const steps = Array.from({ length: totalSteps }, (_, i) => i);
   if (!state.progress[dateKey]) state.progress[dateKey] = {};
   state.progress[dateKey][itemId] = { done: true, steps };
   saveProgressStore();
+  if (!skipDailySync) {
+    mirrorProgressToDailyLog(dateKey, itemId, { done: true, steps });
+  }
   return { done: true, steps };
 }
 
@@ -1911,7 +1949,7 @@ function setDailyStationStepChecked(dateKey, stationId, stepIndex, checked, tota
   saveDailyLog();
   const hijriKey = dateKey || getHijriDateKey(state.hijri);
   if (hijriKey) {
-    setStepChecked(hijriKey, stationId, stepIndex, checked, totalSteps);
+    setStepChecked(hijriKey, stationId, stepIndex, checked, totalSteps, true);
   }
   return { done, steps, justCompleted };
 }
@@ -1928,7 +1966,7 @@ function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps) {
     syncStationToWorshipHistory(dateKey, stationId, null);
     saveDailyLog();
     if (hijriKey && getItemProgress(hijriKey, stationId).done) {
-      toggleItemCompleteAll(hijriKey, stationId, totalSteps);
+      toggleItemCompleteAll(hijriKey, stationId, totalSteps, true);
     }
     return { done: false, steps: [] };
   }
@@ -1938,7 +1976,7 @@ function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps) {
   syncStationToWorshipHistory(dateKey, stationId, { done: true, steps });
   saveDailyLog();
   if (hijriKey && !getItemProgress(hijriKey, stationId).done) {
-    toggleItemCompleteAll(hijriKey, stationId, totalSteps);
+    toggleItemCompleteAll(hijriKey, stationId, totalSteps, true);
   }
   return { done: true, steps };
 }
@@ -11116,7 +11154,7 @@ function renderTrackerChecklist(now = new Date()) {
 
   if (nafList) {
     const obligatorySet = new Set(OBLIGATORY_PRAYER_IDS);
-    const nawafil = stations.filter(st => !obligatorySet.has(st.id));
+    const nawafil = stations.filter(st => st && st.isCore && !obligatorySet.has(st.id));
     let nafDone = 0;
     nafList.innerHTML = "";
     nawafil.forEach(st => {
