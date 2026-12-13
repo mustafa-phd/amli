@@ -59,13 +59,15 @@ test(".assetsignore excludes dev, test, source, and repository metadata files", 
     "node_modules",
     "package.json",
     "scripts",
-    "src",
+    "src/*",
+    "!src/worship-schedule.js",
     "tests",
     "wrangler.jsonc",
     "data/mafatih_full.json",
   ]) {
-    assert.ok(lines.includes(required), `.assetsignore must exclude '${required}'`);
+    assert.ok(lines.includes(required), `.assetsignore must include '${required}'`);
   }
+  assert.equal(fs.existsSync(path.join(ROOT, "src/worship-schedule.js")), true, "src/worship-schedule.js must exist as a static asset");
 });
 
 test("index.html, ES modules, and sw.js make zero /api/ requests and load static data assets directly", () => {
@@ -94,6 +96,10 @@ test("index.html is a slim shell (<65 KB) referencing hashed assets, _headers co
   const headersPath = path.join(ROOT, "_headers");
   assert.ok(fs.existsSync(headersPath), "_headers must exist for Cloudflare Assets");
   const headersRaw = fs.readFileSync(headersPath, "utf8");
+  assert.match(headersRaw, /^\/\r?\n\s+Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/m);
+  assert.match(headersRaw, /^\/index\.html\r?\n\s+Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/m);
+  assert.match(headersRaw, /^\/sw\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/m);
+  assert.match(headersRaw, /^\/adhan\.umd\.min\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
   assert.match(headersRaw, /\/assets\/\*\s*\n\s*Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/);
 
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "manifest.json"), "utf8"));
@@ -101,8 +107,9 @@ test("index.html is a slim shell (<65 KB) referencing hashed assets, _headers co
     assert.ok(fs.existsSync(path.join(ROOT, hashedPath.replace(/^\.\//, ""))), `Missing hashed asset on disk: ${hashedPath}`);
     assert.ok(swJs.includes(`'${hashedPath}'`), `sw.js CORE_ASSETS must precache ${hashedPath}`);
   }
-  assert.doesNotMatch(swJs, /['"]\.\/['"]\s*,/, "sw.js CORE_ASSETS must not duplicate './' alongside './index.html'");
-  assert.match(swJs, /e\.request\.mode === ['"]navigate['"]\s*\?\s*['"]\.\/index\.html['"]/, "sw.js must canonicalize navigation requests to ./index.html");
+  const coreBlock = swJs.slice(swJs.indexOf("const CORE_ASSETS"), swJs.indexOf("];") + 2);
+  assert.doesNotMatch(coreBlock, /['"]\.\/['"]\s*,/, "sw.js CORE_ASSETS must not duplicate './' alongside './index.html'");
+  assert.match(swJs, /isRootDoc\s*\?\s*['"]\.\/index\.html['"]\s*:\s*e\.request/, "sw.js must canonicalize root/navigation requests to ./index.html");
 
   const checkRes = spawnSync("node", ["scripts/hash_assets.js", "--check"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(checkRes.status, 0, `hash_assets.js --check failed: ${checkRes.stdout}\n${checkRes.stderr}`);

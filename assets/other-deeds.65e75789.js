@@ -9,9 +9,10 @@ import {
   escapeHtml,
   announceStatus,
   hideAndMoveFocus,
+  dismissToast,
   FAVORITES_TAG,
   isBookmarked
-} from "./state.a5ddca69.js";
+} from "./state.798089b3.js";
 
 const debounce = (...a) => coreHooks.debounce?.(...a);
 const normArSearch = (...a) => coreHooks.normArSearch?.(...a);
@@ -532,6 +533,7 @@ $("#clearOtherSearch").onclick = () => {
 
 function openCatModal() {
   closeHeaderPopovers();
+  dismissToast();
   filterSheetDraft = {
     type: state.otherType || "الكل",
     tag: state.otherTag || "الكل"

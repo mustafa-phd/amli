@@ -21,19 +21,17 @@ import {
   formatQiblaBearingSummary,
   syncQiblaInlineUI,
   renderQiblaLaunchButtonHtml
-} from "./state.a5ddca69.js";
+} from "./state.798089b3.js";
 
 const showModal = (...a) => coreHooks.showModal?.(...a);
 const cancelModalRequest = (...a) => coreHooks.cancelModalRequest?.(...a);
+const resetSharedModalState = (...a) => coreHooks.resetSharedModalState?.(...a);
 const requestGPS = (...a) => coreHooks.requestGPS?.(...a);
 const cancelPendingNominatimSearch = (...a) => lazyHooks.cancelPendingNominatimSearch?.(...a);
 
 function getScreenOrientationAngle() {
   if (typeof screen !== "undefined" && screen.orientation && typeof screen.orientation.angle === "number") {
     return screen.orientation.angle;
-  }
-  if (typeof window !== "undefined" && typeof window.orientation === "number") {
-    return window.orientation;
   }
   return 0;
 }
@@ -371,15 +369,8 @@ function refreshQiblaLocationUI() {
 
 
 function openQiblaDialog({ triggerEl = null } = {}) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
   stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.hijriDialogOpen = false;
-  state.qiblaDialogOpen = true;
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  resetSharedModalState("qiblaDialogOpen");
 
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);

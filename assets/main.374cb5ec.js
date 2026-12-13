@@ -1,4 +1,5 @@
 // Core startup ES module: Worship Times, Hijri Header, Calendar, Other Deeds, Modal Detail Loader, IndexedDB & Lazy Loaders.
+import WorshipSchedule from "../src/worship-schedule.js";
 import {
   coreHooks,
   lazyHooks,
@@ -29,7 +30,17 @@ import {
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
   FIRED_ALERTS_KEY,
+  ALERT_PREFS_KEY,
+  ADHAN_AUDIO_CACHE,
   ALERT_CATCHUP_MS,
+  ADHAN_CLIPS,
+  DEFAULT_ALERT_PREFS,
+  VALID_PRE_ALERT_MINUTES,
+  VALID_ALERT_SOUND_MODES,
+  isAdhanClipMode,
+  normalizeAlertPrefs,
+  loadAlertPrefs,
+  saveAlertPrefs,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
   READER_FONT_MAX,
@@ -60,6 +71,7 @@ import {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
+  dismissToast,
   toast,
   escapeHtml,
   buildAccessibleButtonLabel,
@@ -130,7 +142,7 @@ import {
   isBookmarked,
   setModalItemActionsVisible,
   syncModalReaderActions
-} from "./state.a5ddca69.js";
+} from "./state.798089b3.js";
 
 /* Guarded Lazy Native ES Module Loaders (Double-Click & Race Safe) */
 const lazyModuleCache = new Map();
@@ -152,23 +164,23 @@ function loadLazyModule(key, importer) {
 }
 
 function loadLocationHub() {
-  return loadLazyModule("location-hub", () => import("./location-hub.37638208.js"));
+  return loadLazyModule("location-hub", () => import("./location-hub.264ef4db.js"));
 }
 
 function loadReaderModule() {
-  return loadLazyModule("reader", () => import("./reader.2c1b6126.js"));
+  return loadLazyModule("reader", () => import("./reader.be5ac68f.js"));
 }
 
 function loadQiblaModule() {
-  return loadLazyModule("qibla", () => import("./qibla.f9fbceb3.js"));
+  return loadLazyModule("qibla", () => import("./qibla.99dbcd45.js"));
 }
 
 function loadTrackerTasbihModule() {
-  return loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.cc709e16.js"));
+  return loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.7acb8f48.js"));
 }
 
 function loadOtherDeedsModule() {
-  return loadLazyModule("other-deeds", () => import("./other-deeds.0b2d6d5c.js"));
+  return loadLazyModule("other-deeds", () => import("./other-deeds.65e75789.js"));
 }
 
 function openHijriAdjustModal(triggerEl = null) {
@@ -452,6 +464,71 @@ document.addEventListener("click", e => {
 }
 
 /* Notifications Popover */
+function updateAlertCacheStatusUI(text, visible = true) {
+  const el = $("#alertCacheStatus");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !visible || !text;
+}
+
+function ensureNotifOffsetSection() {
+  if (typeof document === "undefined" || typeof $ !== "function") return null;
+  let el = $("#alertPreOffsetSelect");
+  if (el) return el;
+  const soundSec = $("#notifSoundSection");
+  if (!soundSec || !soundSec.parentNode) return null;
+  const sec = document.createElement("div");
+  sec.className = "notif-section";
+  sec.id = "notifOffsetSection";
+  sec.innerHTML =
+    '<label class="notif-section-title" for="alertPreOffsetSelect">التذكير قبل دخول الوقت</label>' +
+    '<select class="notif-sound-select" id="alertPreOffsetSelect">' +
+      '<option value="0">عند دخول الوقت فقط</option>' +
+      '<option value="5">قبل 5 دقائق</option>' +
+      '<option value="10">قبل 10 دقائق</option>' +
+      '<option value="15">قبل 15 دقيقة</option>' +
+    '</select>';
+  soundSec.parentNode.insertBefore(sec, soundSec);
+  return $("#alertPreOffsetSelect");
+}
+
+function syncAlertPrefsUI() {
+  const prefs = normalizeAlertPrefs(typeof state !== "undefined" ? state.alertPrefs : null);
+  const pop = $("#notifPopover");
+  if (pop && typeof pop.querySelectorAll === "function") {
+    pop.querySelectorAll("input[data-alert-key]").forEach(input => {
+      const key = input.getAttribute("data-alert-key");
+      if (key && key in prefs) input.checked = Boolean(prefs[key]);
+    });
+  }
+  const offsetSelect = ensureNotifOffsetSection();
+  if (offsetSelect) offsetSelect.value = String(prefs.preAlertMinutes);
+  const soundSelect = $("#alertSoundSelect");
+  if (soundSelect) {
+    if (typeof document !== "undefined" && !soundSelect.querySelector('optgroup[data-adhan-group="1"]')) {
+      const grp = document.createElement("optgroup");
+      grp.label = "مقاطع الأذان (محفوظة دون إنترنت)";
+      grp.setAttribute("data-adhan-group", "1");
+      Object.values(ADHAN_CLIPS).forEach(clip => {
+        const opt = document.createElement("option");
+        opt.value = clip.id;
+        opt.textContent = clip.label;
+        grp.appendChild(opt);
+      });
+      soundSelect.appendChild(grp);
+    }
+    soundSelect.value = prefs.soundMode;
+  }
+  if (isAdhanClipMode(prefs.soundMode) && typeof isAdhanClipCached === "function") {
+    isAdhanClipCached(prefs.soundMode).then(cached => {
+      if (normalizeAlertPrefs(state.alertPrefs).soundMode !== prefs.soundMode) return;
+      updateAlertCacheStatusUI(cached ? "مقطع الأذان محفوظ للتشغيل دون إنترنت." : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.", true);
+    }).catch(() => {});
+  } else {
+    updateAlertCacheStatusUI("", false);
+  }
+}
+
 function syncNotifBtn() {
   const btn = $("#notifBtn");
   if (!btn) return;
@@ -460,8 +537,10 @@ function syncNotifBtn() {
   const status = $("#notifStatusText");
   const steps = $("#notifRecoverySteps");
   const defaultLocWarn = $("#notifDefaultLocWarn");
+  const enableBtn = $("#notifEnableBtn");
   const isDefaultLoc = Boolean(typeof state !== "undefined" && state.location && state.location.source === "default");
   btn.hidden = false;
+  if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI();
 
   if (!("Notification" in window)) {
     setSvgIcon(icon, "notifications_off");
@@ -470,6 +549,7 @@ function syncNotifBtn() {
     badge.textContent = "غير مدعومة";
     badge.className = "pop-badge warn";
     status.textContent = "هذا المتصفح لا يدعم إشعارات الويب لتنبيهات أوقات الصلاة.";
+    if (enableBtn) enableBtn.hidden = true;
     if (defaultLocWarn) defaultLocWarn.hidden = true;
     steps.innerHTML = "";
     steps.hidden = true;
@@ -484,6 +564,7 @@ function syncNotifBtn() {
     badge.textContent = "مفعّلة";
     badge.className = "pop-badge ok";
     status.textContent = "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً.";
+    if (enableBtn) enableBtn.hidden = true;
     if (defaultLocWarn) defaultLocWarn.hidden = !isDefaultLoc;
     steps.innerHTML = "";
     steps.hidden = true;
@@ -494,6 +575,7 @@ function syncNotifBtn() {
     badge.textContent = "محظورة";
     badge.className = "pop-badge warn";
     status.textContent = "تم حظر الإشعارات في المتصفح. لإعادة تفعيلها اتبع الخطوات التالية:";
+    if (enableBtn) enableBtn.hidden = true;
     if (defaultLocWarn) defaultLocWarn.hidden = true;
     steps.innerHTML = [
       "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
@@ -507,7 +589,8 @@ function syncNotifBtn() {
     btn.title = "تفعيل الإشعارات";
     badge.textContent = "غير مفعّلة";
     badge.className = "pop-badge";
-    status.textContent = "فعّل الإشعارات لاستلام تنبيهات أوقات الصلاة أثناء بقاء التطبيق مفتوحاً.";
+    status.textContent = "خصّص تنبيهات الصلوات وصوت الإشعار أدناه، ثم اضغط «تفعيل الإشعارات» للسماح بها أثناء بقاء التطبيق مفتوحاً.";
+    if (enableBtn) enableBtn.hidden = false;
     if (defaultLocWarn) defaultLocWarn.hidden = true;
     steps.innerHTML = "";
     steps.hidden = true;
@@ -523,16 +606,20 @@ if (notifPickCityBtnEl) {
     openLocationModal($("#notifBtn"));
   };
 }
-$("#notifBtn").onclick = async e => {
-  e.stopPropagation();
-  syncNotifBtn();
-  if (!("Notification" in window)) {
-    toast("هذا المتصفح لا يدعم إشعارات الويب.");
-    toggleHeaderPopover("notifPopover", "notifBtn");
-    return;
-  }
-  if (Notification.permission === "default") {
-    closeHeaderPopovers();
+const notifEnableBtnEl = $("#notifEnableBtn");
+if (notifEnableBtnEl) {
+  notifEnableBtnEl.onclick = async e => {
+    e.stopPropagation();
+    if (typeof unlockAlertAudio === "function") unlockAlertAudio();
+    if (!("Notification" in window)) {
+      toast("هذا المتصفح لا يدعم إشعارات الويب.", "error");
+      syncNotifBtn();
+      return;
+    }
+    if (Notification.permission === "denied") {
+      syncNotifBtn();
+      return;
+    }
     const p = await Notification.requestPermission();
     syncNotifBtn();
     if (p === "granted") {
@@ -540,7 +627,8 @@ $("#notifBtn").onclick = async e => {
       toast(
         isDefaultLoc
           ? "تم تفعيل الإشعارات، لكنها تستخدم الموقع الافتراضي (العمارة). اختر مدينتك لضبط الأوقات."
-          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)"
+          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)",
+        isDefaultLoc ? "warn" : "success"
       );
       const now = new Date();
       const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
@@ -550,18 +638,150 @@ $("#notifBtn").onclick = async e => {
         syncScheduleToServiceWorker(now, coreStations, true);
       }
     } else if (p === "denied") {
-      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.");
-      toggleHeaderPopover("notifPopover", "notifBtn");
+      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
     } else {
-      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.");
+      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
     }
-    return;
-  }
-  if (Notification.permission === "denied") {
-    toast("الإشعارات محظورة في المتصفح. افتح إعدادات الموقع بجانب شريط العنوان وغيّر الإشعارات إلى «سماح».");
-    toggleHeaderPopover("notifPopover", "notifBtn");
-    return;
-  }
+  };
+}
+const notifPopoverEl = $("#notifPopover");
+if (notifPopoverEl) {
+  notifPopoverEl.querySelectorAll("input[data-alert-key]").forEach(input => {
+    input.onchange = () => {
+      const key = input.getAttribute("data-alert-key");
+      if (!key) return;
+      state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), [key]: input.checked });
+      const now = new Date();
+      const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
+      if (coreStations.length && ("Notification" in window) && Notification.permission === "granted") {
+        scheduleNextStationAlert(now, coreStations);
+        syncScheduleToServiceWorker(now, coreStations, true);
+      }
+    };
+  });
+}
+const alertPreOffsetSelectEl = $("#alertPreOffsetSelect");
+if (alertPreOffsetSelectEl) {
+  alertPreOffsetSelectEl.onchange = () => {
+    const mins = Number(alertPreOffsetSelectEl.value);
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), preAlertMinutes: mins });
+    const now = new Date();
+    const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
+    if (coreStations.length && ("Notification" in window) && Notification.permission === "granted") {
+      scheduleNextStationAlert(now, coreStations);
+      syncScheduleToServiceWorker(now, coreStations, true);
+    }
+  };
+}
+const alertSoundSelectEl = $("#alertSoundSelect");
+if (alertSoundSelectEl) {
+  alertSoundSelectEl.onchange = () => {
+    if (typeof unlockAlertAudio === "function") unlockAlertAudio();
+    if (typeof stopAdhanPlayback === "function") stopAdhanPlayback();
+    const nextMode = alertSoundSelectEl.value;
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: nextMode });
+    if (isAdhanClipMode(nextMode)) {
+      updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
+      if (typeof cacheAdhanClip === "function") {
+        cacheAdhanClip(nextMode).then(ok => {
+          if (normalizeAlertPrefs(state.alertPrefs).soundMode !== nextMode) return;
+          updateAlertCacheStatusUI(
+            ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
+            true
+          );
+        }).catch(() => {
+          updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
+        });
+      }
+    } else {
+      updateAlertCacheStatusUI("", false);
+      if (typeof pruneUnusedAdhanCache === "function") {
+        pruneUnusedAdhanCache(null).catch(() => {});
+      }
+    }
+  };
+}
+const alertSoundPreviewBtnEl = $("#alertSoundPreviewBtn");
+if (alertSoundPreviewBtnEl) {
+  alertSoundPreviewBtnEl.onclick = async e => {
+    e.stopPropagation();
+    const prefs = normalizeAlertPrefs(state.alertPrefs);
+    if (prefs.soundMode === "off") {
+      toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
+      return;
+    }
+    if (isAdhanClipMode(prefs.soundMode)) {
+      const clip = ADHAN_CLIPS[prefs.soundMode];
+      updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
+      const res = typeof playAdhanClip === "function"
+        ? await playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationName: clip.label })
+        : { played: false };
+      if (res && res.cached) {
+        updateAlertCacheStatusUI("تم حفظ مقطع الأذان للتشغيل دون إنترنت.", true);
+      } else if (res && res.reason === "unavailable") {
+        updateAlertCacheStatusUI("المقطع غير محفوظ حالياً دون إنترنت.", true);
+        toast("تعذر تحميل مقطع الأذان. تأكد من الاتصال لحفظه أولاً.", "error");
+      }
+      return;
+    }
+    if (typeof unlockAlertAudio === "function") unlockAlertAudio();
+    const played = typeof playAlertChime === "function" ? playAlertChime(prefs.soundMode, { fromUserGesture: true }) : false;
+    if (!played) {
+      toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
+    }
+  };
+}
+const adhanStopBtnEl = $("#adhanStopBtn");
+if (adhanStopBtnEl) {
+  adhanStopBtnEl.onclick = () => {
+    if (typeof stopAdhanPlayback === "function") stopAdhanPlayback();
+  };
+}
+const adhanBannerCloseBtnEl = $("#adhanBannerCloseBtn");
+if (adhanBannerCloseBtnEl) {
+  adhanBannerCloseBtnEl.onclick = () => {
+    if (typeof stopAdhanPlayback === "function") stopAdhanPlayback();
+  };
+}
+const adhanBannerPlayBtnEl = $("#adhanBannerPlayBtn");
+if (adhanBannerPlayBtnEl) {
+  adhanBannerPlayBtnEl.onclick = () => {
+    const clipId = adhanBannerPlayBtnEl.dataset.clipId || normalizeAlertPrefs(state.alertPrefs).soundMode;
+    const label = adhanBannerPlayBtnEl.dataset.stationName || "";
+    if (typeof playAdhanClip === "function") {
+      playAdhanClip(clipId, { fromUserGesture: true, stationName: label });
+    }
+  };
+}
+if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListener === "function") {
+  navigator.serviceWorker.addEventListener("message", e => {
+    const data = e && e.data;
+    if (data && data.type === "PLAY_ADHAN" && typeof handlePlayAdhanTrigger === "function") {
+      handlePlayAdhanTrigger(data.prayerId || "", data.stationName || "");
+    }
+  });
+}
+(() => {
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    const prayerId = params.get("playAdhan");
+    if (!prayerId) return;
+    params.delete("playAdhan");
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash || ""}`;
+    if (window.history && typeof window.history.replaceState === "function") {
+      window.history.replaceState(null, "", cleanUrl);
+    }
+    setTimeout(() => {
+      if (typeof handlePlayAdhanTrigger === "function") {
+        handlePlayAdhanTrigger(prayerId, "");
+      }
+    }, 0);
+  } catch {}
+})();
+$("#notifBtn").onclick = e => {
+  e.stopPropagation();
+  syncNotifBtn();
   toggleHeaderPopover("notifPopover", "notifBtn");
 };
 }
@@ -2006,22 +2226,12 @@ function fmtCountdown(ms) {
   const ss = String(Math.floor((pos % 60000) / 1000)).padStart(2, "0");
   return `${hh}:${mm}:${ss}`;
 }
-function addMins(d, m) { return new Date(d.getTime() + m * 60000); }
-
+function addMins(d, m) { return WorshipSchedule.addMins(d, m); }
 function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true) {
-  return [
-    { title: "الركعة الأولى", text: `الوقوف تجاه القبلة، تكبيرة الإحرام «الله أكبر»، ثم قراءة سورة الفاتحة، ثم ${qiraah1}، ثم الركوع (سبحان ربي العظيم وبحمده)، ثم الاعتدال واقفاً، ثم السجدة الأولى (سبحان ربي الأعلى وبحمده)، ثم الجلوس بين السجدتين، ثم السجدة الثانية، ثم القيام للركعة الثانية.` },
-    { title: "الركعة الثانية والتشهد والتسليم", text: `قراءة سورة الفاتحة، ثم ${qiraah2}، ${hasQunut ? "ثم رفع اليدين للقنوت والدعاء قبل الركوع، " : ""}ثم الركوع والاعتدال، ثم السجدة الأولى فالجلوس فالسجدة الثانية، ثم الجلوس لقراءة التشهد («أشهد أن لا إله إلا الله...») ثم التسليم («السلام عليك أيها النبي... السلام علينا... السلام عليكم ورحمة الله وبركاته»).` }
-  ];
+  return WorshipSchedule.buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut);
 }
 function buildPrayerSteps4Rak(loudFirstTwo) {
-  const mode = loudFirstTwo ? "جهراً" : "إخفاتاً";
-  return [
-    { title: "الركعة الأولى", text: `الوقوف تجاه القبلة، تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة ${mode}، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام.` },
-    { title: "الركعة الثانية والتشهد الأوسط", text: `قراءة الفاتحة وسورة كاملة ${mode}، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأوسط (من دون تسليم)، ثم القيام للركعة الثالثة.` },
-    { title: "الركعة الثالثة", text: "قراءة الفاتحة أو التسبيحات الأربع ثلاث مرات إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام للركعة الرابعة." },
-    { title: "الركعة الرابعة والختام", text: "قراءة الفاتحة أو التسبيحات الأربع ثلاث مرات إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم." }
-  ];
+  return WorshipSchedule.buildPrayerSteps4Rak(loudFirstTwo);
 }
 
 
@@ -2082,9 +2292,11 @@ const worshipCache = {
   baseKey: null,
   baseTimes: null,
   nextBaseTimes: null,
+  prevBaseTimes: null,
   key: null,
   stations: null,
   coreStations: null,
+  alertSpecials: null,
   groupedMafatih: null,
   anytimeDeeds: null
 };
@@ -2093,9 +2305,11 @@ function invalidateWorshipCache() {
   worshipCache.baseKey = null;
   worshipCache.baseTimes = null;
   worshipCache.nextBaseTimes = null;
+  worshipCache.prevBaseTimes = null;
   worshipCache.key = null;
   worshipCache.stations = null;
   worshipCache.coreStations = null;
+  worshipCache.alertSpecials = null;
   worshipCache.groupedMafatih = null;
   worshipCache.anytimeDeeds = null;
 }
@@ -2109,6 +2323,7 @@ function getCachedBaseTimes(now) {
     worshipCache.baseKey = baseKey;
     worshipCache.baseTimes = getBaseTimes(now);
     worshipCache.nextBaseTimes = null;
+    worshipCache.prevBaseTimes = null;
   }
   const baseTimes = worshipCache.baseTimes;
   const pt = baseTimes && baseTimes.pt;
@@ -2116,9 +2331,14 @@ function getCachedBaseTimes(now) {
     ? pt.sunset
     : (pt && pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime()) ? pt.maghrib : null);
   const isAfterSunset = Boolean(boundary && now >= boundary);
+  const isPreFajr = !isAfterSunset && Boolean(pt && pt.fajr && typeof pt.fajr.getTime === "function" && !Number.isNaN(pt.fajr.getTime()) && now < pt.fajr);
   if (isAfterSunset && !worshipCache.nextBaseTimes) {
     const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
     worshipCache.nextBaseTimes = getBaseTimes(nextDay);
+  }
+  if (isPreFajr && !worshipCache.prevBaseTimes) {
+    const prevDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0);
+    worshipCache.prevBaseTimes = getBaseTimes(prevDay);
   }
   const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0;
   const autoHijri = typeof computeAutoHijriDate === "function"
@@ -2133,7 +2353,9 @@ function getCachedBaseTimes(now) {
     hijriKey,
     baseTimes,
     nextBaseTimes: worshipCache.nextBaseTimes,
-    isAfterSunset
+    prevBaseTimes: worshipCache.prevBaseTimes,
+    isAfterSunset,
+    isPreFajr
   };
 }
 
@@ -2340,9 +2562,22 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 }
 
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
-  const { pt, ishaStart, endOfNight, hourStepMs, now } = ctx;
-  if (isMatchedAsEve && !ew.is_eve) {
-    return { start: addMins(ishaStart, 30), end: endOfNight };
+  const { pt, nextFajr, hourStepMs, now } = ctx;
+  const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
+  if (isMatchedAsEve || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr")) {
+    const applyOffsets = Boolean(ew.is_eve || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"));
+    const startOff = applyOffsets && Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+    const endOff = applyOffsets && Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
+    if (isPreFajr) {
+      const prevSunset = ctx.prevSunset || (
+        typeof getBaseTimes === "function"
+          ? getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset
+          : addMins(pt.sunset, -1440)
+      );
+      return { start: addMins(prevSunset, startOff), end: addMins(pt.fajr, endOff) };
+    }
+    const eveSunset = ctx.eveSunset || pt.sunset;
+    return { start: addMins(eveSunset, startOff), end: addMins(nextFajr, endOff) };
   }
   if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
     const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
@@ -2391,21 +2626,11 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
 }
 
 function normArSafe(s) {
-  if (typeof normAr === "function") return normAr(s);
-  return (s || "")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/[ىی]/g, "ي")
-    .replace(/ک/g, "ك")
-    .replace(/ة/g, "ه")
-    .replace(/ذو القعده/g, "ذي القعده")
-    .replace(/ذو الحجه/g, "ذي الحجه");
+  return WorshipSchedule.normArSafe(s);
 }
 
 function hasArWord(text, stem) {
-  if (!text) return false;
-  const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])(?:و|ف|ب|ل|ك)?(?:ال)?${stem}(?=$|[\\s،.:؛()«»\\-/])`);
-  return re.test(text);
+  return WorshipSchedule.hasArWord(text, stem);
 }
 
 function matchWorshipSlot(normText, allowSahar) {
@@ -2525,90 +2750,11 @@ function classifyWorshipItem(it) {
 }
 
 function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
-  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
-  const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
-  const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
-  if (isMatchedAsEve) {
-    return { start: addMins(ishaStart, 30), end: endOfNight };
-  }
-  switch (anchor) {
-    case "fajr":
-      return { start: addMins(pt.fajr, 14), end: pt.sunrise };
-    case "sunrise":
-      return { start: addMins(pt.sunrise, 15), end: addMins(pt.sunrise, 60) };
-    case "dhuhr":
-      return { start: addMins(pt.dhuhr, 10), end: dhuhrEnd };
-    case "asr":
-      return { start: addMins(asrStart, 10), end: pt.sunset };
-    case "sunset":
-      return { start: addMins(pt.sunset, -12), end: pt.maghrib };
-    case "maghrib":
-      return { start: addMins(pt.maghrib, 10), end: maghribEnd };
-    case "isha":
-      return { start: addMins(ishaStart, 12), end: endOfNight };
-    case "layl":
-      return {
-        start: (!ctx.isAfterSunset && now < pt.fajr) ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight,
-        end: (!ctx.isAfterSunset && now < pt.fajr) ? pt.fajr : nextFajr
-      };
-    case "sahar":
-      return {
-        start: (!ctx.isAfterSunset && now < pt.fajr) ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),
-        end: (!ctx.isAfterSunset && now < pt.fajr) ? pt.fajr : nextFajr
-      };
-    default:
-      return null;
-  }
+  return WorshipSchedule.resolveClassifiedWindow(anchor, ctx, isMatchedAsEve);
 }
 
-function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq) {
-  if (effectiveMode !== "timed") return "anytime_daily";
-  if ((classified && (classified.isTalisman || classified.isAntiSihr)) && effectiveAnchor === "sahar") {
-    return "anytime_daily";
-  }
-  const titleNorm = normArSafe(it && it.title);
-  const mainNorm = normArSafe(it && it.main);
-  const ew = it && it.execution_window;
-  switch (effectiveAnchor) {
-    case "fajr":
-      if (
-        !titleNorm.includes("تعقيب صلاه الصبح") &&
-        (
-          hasArWord(titleNorm, "عهد") ||
-          hasArWord(titleNorm, "صباح") ||
-          titleNorm.includes("بين الطلوعين") ||
-          titleNorm.includes("قبل طلوع الشمس") ||
-          mainNorm.includes("بين الطلوعين")
-        )
-      ) {
-        return "bayn";
-      }
-      return "subh";
-    case "sunrise":
-      return showShuruq ? "shuruq" : "bayn";
-    case "day_hour": {
-      const hr = ew && Number.isInteger(ew.day_hour) ? ew.day_hour : 1;
-      if (hr <= 4) return showShuruq ? "shuruq" : "bayn";
-      if (hr <= 8) return "dhuhr";
-      return "asr";
-    }
-    case "dhuhr":
-      return "dhuhr";
-    case "asr":
-      return "asr";
-    case "sunset":
-      return "ghuroob";
-    case "maghrib":
-      return "maghrib";
-    case "isha":
-      return "isha";
-    case "layl":
-      return "layl";
-    case "sahar":
-      return "sahar";
-    default:
-      return "anytime_daily";
-  }
+function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false) {
+  return WorshipSchedule.resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve);
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -2616,7 +2762,7 @@ function buildWorshipStations(now = new Date()) {
   if (worshipCache.key === cacheKey && worshipCache.stations) {
     return worshipCache.stations;
   }
-  const { baseTimes, nextBaseTimes, isAfterSunset } = getCachedBaseTimes(now);
+  const { baseTimes, nextBaseTimes, prevBaseTimes, isAfterSunset, isPreFajr } = getCachedBaseTimes(now);
   const eveningPt = baseTimes.pt;
   const eveningSunnah = baseTimes.sunnah;
   const dayTimes = isAfterSunset && nextBaseTimes
@@ -2626,171 +2772,24 @@ function buildWorshipStations(now = new Date()) {
   const nextFajr = isAfterSunset
     ? dayPt.fajr
     : (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr);
+  const prevSunset = isPreFajr
+    ? (prevBaseTimes ? prevBaseTimes.pt.sunset : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset)
+    : null;
   const asrStart = state.showAsrFadila ? dayPt.asr : dayPt.dhuhr;
   const ishaStart = state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib;
   const endOfNight = eveningSunnah.middleOfTheNight;
-  const dhuhrEnd = state.showAsrFadila ? dayPt.asr : dayPt.sunset;
-  const maghribEnd = state.showIshaOpt ? eveningPt.isha : endOfNight;
-  const nafilaAsrStart = state.showAsrFadila
-    ? new Date(Math.max(dayPt.dhuhr.getTime(), addMins(dayPt.asr, -20).getTime()))
-    : new Date(Math.min(addMins(dayPt.dhuhr, 15).getTime(), dayPt.sunset.getTime()));
-  const nafilaAsrEnd = state.showAsrFadila ? dayPt.asr : dayPt.sunset;
-  const isPreFajr = !isAfterSunset && now < dayPt.fajr;
 
-  const base = [
-    {
-      id: "fajr", desc: "أذكار الاستيقاظ والاستعداد الروحي قبل طلوع الفجر، تبدأ بالحمد والشكر على تجدد الحياة وطلب البركة في اليوم.", name: "الفجر", kind: "أذكار الفجر", category: "deed", isCore: true,
-      time: dayPt.fajr, endTime: addMins(dayPt.fajr, 15),
-      steps: [
-        { title: "النهوض والاستعداد", text: "الاستيقاظ قبل أذان الفجر بنشاط، وقول: «الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور»، والسواك والمضمضة." },
-        { title: "النية والذكر", text: "التوجه للقبلة وذكر الله بالاستغفار والتسبيح عند دخول وقت الفجر." }
-      ]
-    },
-    {
-      id: "nafila_fajr", desc: "ركعتان مستحبتان تُصلّيان بين أذان الفجر وصلاة الصبح تقرباً إلى الله وتمهيداً لفريضة الفجر.", name: "نافلة الفجر", kind: "ركعتان", category: "deed", isCore: true,
-      time: addMins(dayPt.fajr, 2), endTime: dayPt.sunrise,
-      steps: [
-        { title: "النهوض والنية", text: "الوضوء الكامل واستقبال القبلة بنية أداء نافلة الفجر ركعتين قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
-        { title: "الختام", text: "التعقيب بالاستغفار والتهيؤ لصلاة الصبح." }
-      ]
-    },
-    {
-      id: "subh", desc: "أولى الصلوات الخمس المفروضة؛ ركعتان جهريتان تُستفتح بهما الصحيفة اليومية بالخشوع والتعقيب.", name: "صلاة الصبح", kind: "فريضة • ركعتان", category: "prayer", isCore: true,
-      time: dayPt.fajr, endTime: dayPt.sunrise,
-      steps: [
-        { title: "النهوض والأذان والإقامة", text: "الوقوف بخشوع وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة الصبح ركعتين قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة كاملة جهراً (كالقدر)", "سورة كاملة جهراً (كالتوحيد)", true),
-        { title: "التعقيب والختام", text: "تسبيح السيدة الزهراء عليها السلام، وسجدة الشكر، وقراءة تعقيب صلاة الصبح." }
-      ]
-    },
-    {
-      id: "bayn", desc: "أشرف أوقات الصباح للذكر وتلاوة القرآن ودعاء العهد ودعاء الصباح قبل بزوغ الشمس.", name: "ما بين الطلوعين", kind: "أذكار الصباح", category: "deed", isCore: true,
-      time: addMins(dayPt.fajr, 22), endTime: dayPt.sunrise,
-      steps: [
-        { title: "الجلوس في المصلى", text: "البقاء في المصلى متجهاً للقبلة على طهارة الوضوء." },
-        { title: "الأداء", text: "قراءة دعاء العهد، ودعاء الصباح، وسورة يس، والاستغفار والتسبيح حتى طلوع الشمس." }
-      ]
-    },
-    ...(state.showShuruq ? [{
-      id: "shuruq", desc: "ركعتان مستحبتان بعد ارتفاع الشمس تُؤدّيان شكراً لله وطلباً للبركة والتوفيق في السعي.", name: "صلاة الشروق", kind: "ركعتان", category: "deed", isCore: true,
-      time: addMins(dayPt.sunrise, 15), endTime: addMins(dayPt.sunrise, 60),
-      steps: [
-        { title: "النية", text: "تجديد الوضوء واستقبال القبلة بنية صلاة الشروق ركعتين قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة الشمس أو الأعلى", "سورة الضحى أو التوحيد", true),
-        { title: "الختام", text: "سجدة الشكر والدعاء بالبركة في اليوم." }
-      ]
-    }] : []),
-    {
-      id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى بعد زوال الشمس وقبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "8 ركعات", category: "deed", isCore: true,
-      time: dayPt.dhuhr, endTime: dhuhrEnd,
-      steps: [
-        { title: "النية", text: "تجديد الوضوء بعد زوال الشمس ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
-        { title: "تكرار الصلوات", text: "تُكرر هذه الركعتان 4 مرات لإتمام 8 ركعات، ثم الاستغفار والتهيؤ لفريضة الظهر." }
-      ]
-    },
-    {
-      id: "dhuhr", desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.", name: "صلاة الظهر", kind: "فريضة • 4 ركعات", category: "prayer", isCore: true,
-      time: dayPt.dhuhr, endTime: dhuhrEnd,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
-        ...buildPrayerSteps4Rak(false),
-        { title: "التعقيب والختام", text: "تسبيح السيدة الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة الظهر." }
-      ]
-    },
-    {
-      id: "nafila_asr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى بعد الزوال وقبل فريضة العصر للاستزادة من القرب والاستغفار.", name: "نافلة العصر", kind: "8 ركعات قبل العصر", category: "deed", isCore: true,
-      time: nafilaAsrStart, endTime: nafilaAsrEnd,
-      steps: [
-        { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة بعد الزوال وقبل صلاة العصر بنية نافلة العصر (4 صلوات × ركعتين)." },
-        ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
-        { title: "الختام", text: "تُتم 8 ركعات (ركعتين ركعتين)، ثم الاستغفار 70 مرة والاستعداد لفريضة العصر." }
-      ]
-    },
-    {
-      id: "asr", desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.", name: state.showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر", kind: "فريضة • 4 ركعات", category: "prayer", isCore: true,
-      time: asrStart, endTime: dayPt.sunset,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر 4 ركعات قربةً إلى الله تعالى." },
-        ...buildPrayerSteps4Rak(false),
-        { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العصر." }
-      ]
-    },
-    {
-      id: "ghuroob", desc: "أذكار وأدعية مسائية مأثورة عند اصفرار الشمس وقبيل الغروب للتحصين وختام النهار بالذكر.", name: "أذكار الغروب", kind: "أذكار مسائية", category: "deed", isCore: true,
-      time: addMins(dayPt.sunset, -15), endTime: dayPt.maghrib,
-      steps: [
-        { title: "الجلوس باستقبال القبلة", text: "الجلوس عند اصفرار الشمس وقرب الغروب على طهارة." },
-        { title: "الأداء", text: "قراءة دعاء الغروب المأثور والاستغفار والصلاة على محمد وآل محمد." }
-      ]
-    },
-    {
-      id: "maghrib", desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.", name: "صلاة المغرب", kind: "فريضة • 3 ركعات", category: "prayer", isCore: true,
-      time: eveningPt.maghrib, endTime: maghribEnd,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
-        { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
-        { title: "الركعة الثانية والتشهد الأوسط", text: "قراءة الفاتحة وسورة كاملة جهراً، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأوسط (من دون تسليم)، ثم القيام للركعة الثالثة." },
-        { title: "الركعة الثالثة والختام", text: "قراءة الفاتحة أو التسبيحات الأربع إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم." },
-        { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة المغرب." }
-      ]
-    },
-    {
-      id: "nafila_maghrib", desc: "أربع ركعات نافلة (ركعتان ثم ركعتان) تُصلّى بعد فريضة المغرب وتُعدّ من آكد النوافل اليومية.", name: "نافلة المغرب", kind: "4 ركعات", category: "deed", isCore: true,
-      time: addMins(eveningPt.maghrib, 12), endTime: eveningPt.isha,
-      steps: [
-        { title: "النية", text: "القيام بعد تعقيب المغرب بنية نافلة المغرب (ركعتين + ركعتين) قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
-        { title: "الختام", text: "تُصلى ركعتان أخريان بنفس الترتيب، ثم الدعاء بالقبول." }
-      ]
-    },
-    {
-      id: "ghufayla", desc: "ركعتان مستحبتان بين المغرب والعشاء بآيات وأدعية مخصوصة لطلب الحاجات ومغفرة الذنوب.", name: "صلاة الغفيلة", kind: "ركعتان", category: "deed", isCore: true,
-      time: addMins(eveningPt.maghrib, 20), endTime: eveningPt.isha,
-      steps: [
-        { title: "النية", text: "الوقوف بين المغرب والعشاء بنية صلاة الغفيلة ركعتين قربةً إلى الله تعالى." },
-        { title: "الركعة الأولى", text: "تكبيرة الإحرام، الفاتحة، ثم آية «وذا النون إذ ذهب مغاضباً...»، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
-        { title: "الركعة الثانية والقنوت", text: "الفاتحة، ثم آية «وعنده مفاتح الغيب...»، ثم القنوت بدعاء «اللهم إني أسألك بمفاتح الغيب...» وطلب الحاجة، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم." }
-      ]
-    },
-    {
-      id: "isha", desc: "الفريضة الخامسة والأخيرة في اليوم (أربع ركعات)، يُختم بها يوم المسلم بالطاعة والاستقرار.", name: state.showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء", kind: "فريضة • 4 ركعات", category: "prayer", isCore: true,
-      time: ishaStart, endTime: endOfNight,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة العشاء 4 ركعات قربةً إلى الله تعالى." },
-        ...buildPrayerSteps4Rak(true),
-        { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العشاء." }
-      ]
-    },
-    {
-      id: "watira", desc: "ركعتان مستحبتان من جلوس بعد صلاة العشاء تعوضان نقص النوافل وتُختم بهما صلوات أول الليل.", name: "صلاة الوتيرة", kind: "ركعتان من جلوس", category: "deed", isCore: true,
-      time: addMins(ishaStart, 14), endTime: endOfNight,
-      steps: [
-        { title: "الجلوس والنية", text: "الجلوس متجهاً للقبلة بعد تعقيب العشاء بنية صلاة الوتيرة ركعتين من جلوس قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true),
-        { title: "الختام", text: "الاستغفار والدعاء قبل النوم." }
-      ]
-    },
-    {
-      id: "layl", desc: "إحدى عشرة ركعة في جوف الليل (8 نافلة الليل + 2 الشفع + 1 الوتر)، من أعظم القربات ومناجاة الأسحار.", name: "صلاة الليل", kind: "11 ركعة", category: "deed", isCore: true,
-      time: isPreFajr ? addMins(dayPt.fajr, -180) : eveningSunnah.middleOfTheNight, endTime: isPreFajr ? dayPt.fajr : nextFajr,
-      steps: [
-        { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (8 ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
-        { title: "نافلة الليل (8 ركعات)", text: "تُصلى 8 ركعات مثنى مثنى (4 صلوات كل صلاة ركعتان: الفاتحة وسورة، ركوع، سجدتين، ثم في الثانية القنوت فالركوع فالسجدتين فالتشهد والتسليم)." },
-        { title: "ركعتا الشفع", text: "ركعتان بنية الشفع: في الأولى الفاتحة والناس، وفي الثانية الفاتحة والفلق، ثم الركوع والسجدتان والتشهد والتسليم (من دون قنوت)." },
-        { title: "ركعة الوتر والختام", text: "ركعة واحدة: الفاتحة والتوحيد 3 مرات والمعوذتان، ثم القنوت بالاستغفار 70 مرة والدعاء لـ 40 مؤمناً وقول «العفو» 300 مرة، ثم الركوع والاعتدال والسجدتان والتشهد والتسليم، ثم تسبيح الزهراء عليها السلام." }
-      ]
-    },
-    {
-      id: "sahar", desc: "أوقات الاستغفار والمناجاة الخالصة في السحر قبيل الفجر، وهي من أرجى ساعات استجابة الدعاء.", name: "أعمال السحر", kind: "أسحار وأدعية", category: "deed", isCore: true,
-      time: isPreFajr ? addMins(dayPt.fajr, -45) : addMins(nextFajr, -45), endTime: isPreFajr ? dayPt.fajr : nextFajr,
-      steps: [
-        { title: "الاستعداد", text: "البقاء على طهارة بعد صلاة الليل أو الاستيقاظ قبل الفجر." },
-        { title: "الأداء", text: "الاستغفار في الأسحار، وقراءة دعاء السحر أو المناجاة حتى أذان الفجر." }
-      ]
-    }
-  ];
+  const base = WorshipSchedule.buildCoreWorshipStations({
+    dayPt,
+    eveningPt,
+    eveningSunnah,
+    nextFajr,
+    now,
+    isAfterSunset,
+    showShuruq: state.showShuruq,
+    showAsrFadila: state.showAsrFadila,
+    showIshaOpt: state.showIshaOpt
+  });
 
   const schedulePt = isAfterSunset ? {
     fajr: dayPt.fajr,
@@ -2801,8 +2800,9 @@ function buildWorshipStations(now = new Date()) {
     maghrib: eveningPt.maghrib,
     isha: eveningPt.isha
   } : eveningPt;
-  const dow = isAfterSunset ? (now.getDay() + 1) % 7 : now.getDay();
-  const tonightDow = (now.getDay() + 1) % 7;
+  const isNocturnal = isAfterSunset || isPreFajr;
+  const dayDow = now.getDay();
+  const eveDow = isAfterSunset ? (dayDow + 1) % 7 : dayDow;
   const daySpanMs = Math.max(3600000, schedulePt.sunset - schedulePt.sunrise);
   const hourStepMs = daySpanMs / 12;
   const timingCtx = {
@@ -2814,6 +2814,8 @@ function buildWorshipStations(now = new Date()) {
     maghribEnd: state.showIshaOpt ? schedulePt.isha : endOfNight,
     endOfNight,
     nextFajr,
+    eveSunset: eveningPt.sunset,
+    prevSunset,
     now,
     hourStepMs,
     isAfterSunset
@@ -2835,11 +2837,13 @@ function buildWorshipStations(now = new Date()) {
       if (ew.recurrence === "daily") {
         include = true;
       } else if (ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
-        if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(tonightDow)) {
-          include = true;
-          matchedAsEve = true;
-          isWeeklyMatch = true;
-        } else if (!ew.is_eve && ew.weekdays.includes(dow)) {
+        if (isNocturnal) {
+          if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(eveDow)) {
+            include = true;
+            matchedAsEve = true;
+            isWeeklyMatch = true;
+          }
+        } else if (!ew.is_eve && ew.weekdays.includes(dayDow)) {
           include = true;
           isWeeklyMatch = true;
         }
@@ -2848,13 +2852,19 @@ function buildWorshipStations(now = new Date()) {
       include = true;
     } else if (it.temporal === "أسبوعي / أيام الأسبوع") {
       const titleMainNorm = `${normArSafe(it.title)} ${normArSafe(it.main)}`;
-      const todayName = normArSafe(DOW_NAMES[dow]);
-      const tonightName = normArSafe(DOW_NAMES[tonightDow]);
-      if (titleMainNorm.includes(`ليله ${tonightName}`)) {
-        include = true;
-        matchedAsEve = true;
-        isWeeklyMatch = true;
-      } else if (titleMainNorm.includes(todayName)) {
+      const dayName = normArSafe(DOW_NAMES[dayDow]);
+      const eveName = normArSafe(DOW_NAMES[eveDow]);
+      const isEveOnlyTitle = titleMainNorm.includes(`ليله ${dayName}`) && !titleMainNorm.includes(`يوم ${dayName}`);
+      if (isNocturnal) {
+        if (
+          titleMainNorm.includes(`ليله ${eveName}`) ||
+          (titleMainNorm.includes("ليله") && titleMainNorm.includes(eveName))
+        ) {
+          include = true;
+          matchedAsEve = true;
+          isWeeklyMatch = true;
+        }
+      } else if (titleMainNorm.includes(dayName) && !isEveOnlyTitle) {
         include = true;
         isWeeklyMatch = true;
       }
@@ -2917,7 +2927,7 @@ function buildWorshipStations(now = new Date()) {
       continue;
     }
 
-    let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq);
+    let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve);
     if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
       parentStationId = "anytime_daily";
     }
@@ -2955,6 +2965,7 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.key = cacheKey;
   worshipCache.stations = stations;
   worshipCache.coreStations = base;
+  worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
   worshipCache.groupedMafatih = groupedMafatih;
   worshipCache.anytimeDeeds = mafatihUntimed;
   return stations;
@@ -3154,22 +3165,7 @@ function renderDailySummary(stations, now = new Date()) {
 }
 
 function partitionStations(now, stations) {
-  const activeNow = [], upcoming = [], endedFixed = [], anytime = [];
-  stations.forEach(st => {
-    if (st.untimed || st.scheduleMode === "anytime" || !st.time) {
-      anytime.push(st);
-    } else if (now >= st.time && now <= st.endTime) {
-      activeNow.push(st);
-    } else if (now < st.time) {
-      upcoming.push(st);
-    } else {
-      endedFixed.push(st);
-    }
-  });
-  activeNow.sort((a, b) => b.time - a.time);
-  upcoming.sort((a, b) => a.time - b.time);
-  endedFixed.sort((a, b) => a.time - b.time);
-  return { activeNow, upcoming, endedFixed, anytime };
+  return WorshipSchedule.partitionStations(now, stations);
 }
 
 function reconcileChildOrder(parent, desiredChildren) {
@@ -3738,24 +3734,461 @@ const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * 60 * 1000;
 let nextStationAlertTimer = null;
 let nextStationAlertTargetMs = null;
 let lastSwScheduleSig = null;
+let alertAudioCtx = null;
+
+function getEffectiveAlertPrefs(override) {
+  const src = override || (typeof state !== "undefined" && state ? state.alertPrefs : null);
+  if (typeof normalizeAlertPrefs === "function") return normalizeAlertPrefs(src);
+  const raw = src && typeof src === "object" && !Array.isArray(src) ? src : {};
+  const validModes = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
+  const soundMode = validModes.has(raw.soundMode) ? raw.soundMode : "soft";
+  const rawPreMins = Number(raw.preAlertMinutes);
+  const preAlertMinutes = [0, 5, 10, 15].includes(rawPreMins) ? rawPreMins : 0;
+  return {
+    fajr: typeof raw.fajr === "boolean" ? raw.fajr : true,
+    shuruq: typeof raw.shuruq === "boolean" ? raw.shuruq : true,
+    dhuhr: typeof raw.dhuhr === "boolean" ? raw.dhuhr : true,
+    asr: typeof raw.asr === "boolean" ? raw.asr : true,
+    maghrib: typeof raw.maghrib === "boolean" ? raw.maghrib : true,
+    isha: typeof raw.isha === "boolean" ? raw.isha : true,
+    imsak: typeof raw.imsak === "boolean" ? raw.imsak : false,
+    midnight: typeof raw.midnight === "boolean" ? raw.midnight : false,
+    extraStations: typeof raw.extraStations === "boolean" ? raw.extraStations : false,
+    preAlertMinutes,
+    soundMode
+  };
+}
+
+const EXTRA_ALERT_STATION_IDS = new Set([
+  "fajr", "nafila_fajr", "bayn", "nafila_dhuhr", "nafila_asr",
+  "ghuroob", "nafila_maghrib", "ghufayla", "watira", "layl", "sahar"
+]);
+
+function getStationAlertPrefKey(stationId) {
+  if (stationId === "subh") return "fajr";
+  if (stationId === "shuruq") return "shuruq";
+  if (stationId === "dhuhr") return "dhuhr";
+  if (stationId === "asr") return "asr";
+  if (stationId === "maghrib") return "maghrib";
+  if (stationId === "isha") return "isha";
+  if (stationId === "imsak") return "imsak";
+  if (stationId === "midnight") return "midnight";
+  if (EXTRA_ALERT_STATION_IDS.has(stationId)) return "extraStations";
+  return null;
+}
+
+function getAlertSpecialStations(now) {
+  if (typeof worshipCache !== "undefined" && worshipCache && worshipCache.alertSpecials) {
+    return worshipCache.alertSpecials;
+  }
+  if (typeof getCachedBaseTimes === "function") {
+    const { baseTimes, nextBaseTimes, isAfterSunset } = getCachedBaseTimes(now);
+    const dayPt = isAfterSunset && nextBaseTimes ? nextBaseTimes.pt : baseTimes.pt;
+    const eveningSunnah = baseTimes.sunnah;
+    return WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
+  }
+  return {};
+}
+
+function buildAlertStations(now, stations, alertPrefsOverride) {
+  const prefs = getEffectiveAlertPrefs(alertPrefsOverride);
+  const byId = new Map();
+  (stations || []).forEach(st => {
+    if (!st || !st.id || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    const prefKey = getStationAlertPrefKey(st.id);
+    if (prefKey && !prefs[prefKey]) return;
+    if (!byId.has(st.id)) byId.set(st.id, st);
+  });
+
+  const specials = getAlertSpecialStations(now);
+  if (prefs.shuruq && !byId.has("shuruq") && specials.shuruq && specials.shuruq.time) {
+    byId.set("shuruq", specials.shuruq);
+  }
+  if (prefs.imsak && !byId.has("imsak") && specials.imsak && specials.imsak.time) {
+    byId.set("imsak", specials.imsak);
+  }
+  if (prefs.midnight && !byId.has("midnight") && specials.midnight && specials.midnight.time) {
+    byId.set("midnight", specials.midnight);
+  }
+
+  const baseStations = [...byId.values()];
+  const result = [...baseStations];
+  const preMins = Number(prefs.preAlertMinutes) || 0;
+  if (preMins > 0) {
+    baseStations.forEach(st => {
+      if (!st || !st.id || EXTRA_ALERT_STATION_IDS.has(st.id)) return;
+      if (!st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+      result.push({
+        id: `${st.id}-pre-${preMins}`,
+        baseStationId: st.id,
+        isPreAlert: true,
+        preAlertMinutes: preMins,
+        name: st.name,
+        time: new Date(st.time.getTime() - preMins * 60 * 1000),
+        targetTime: st.time
+      });
+    });
+  }
+
+  return result.sort((a, b) => a.time.getTime() - b.time.getTime());
+}
+
+function getOrCreateAlertAudioContext() {
+  try {
+    const AudioCtx = (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext))
+      || (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
+    if (!AudioCtx) return null;
+    if (!alertAudioCtx || alertAudioCtx.state === "closed") {
+      alertAudioCtx = new AudioCtx();
+    }
+    return alertAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function unlockAlertAudio() {
+  try {
+    const ctx = getOrCreateAlertAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+      Promise.resolve(ctx.resume()).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function playAlertChime(modeOverride, opts = {}) {
+  const prefs = getEffectiveAlertPrefs();
+  const mode = modeOverride || prefs.soundMode;
+  if (mode === "off") return false;
+  try {
+    const ctx = getOrCreateAlertAudioContext();
+    if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") return false;
+    if (ctx.state === "suspended") {
+      if (opts && opts.fromUserGesture && typeof ctx.resume === "function") {
+        Promise.resolve(ctx.resume()).catch(() => {});
+      } else {
+        return false;
+      }
+    }
+    const baseTime = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
+    const notes = mode === "tonal"
+      ? [
+          { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
+          { freq: 622.25, start: 0.28, dur: 0.34, gain: 0.13, type: "sine" },
+          { freq: 739.99, start: 0.58, dur: 0.44, gain: 0.14, type: "triangle" },
+          { freq: 783.99, start: 0.96, dur: 0.42, gain: 0.13, type: "sine" },
+          { freq: 587.33, start: 1.32, dur: 0.55, gain: 0.12, type: "sine" }
+        ]
+      : [
+          { freq: 523.25, start: 0.0, dur: 0.42, gain: 0.12, type: "sine" },
+          { freq: 659.25, start: 0.22, dur: 0.46, gain: 0.11, type: "sine" },
+          { freq: 783.99, start: 0.46, dur: 0.62, gain: 0.10, type: "triangle" }
+        ];
+    notes.forEach(n => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = n.type;
+      if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
+        osc.frequency.setValueAtTime(n.freq, baseTime + n.start);
+      }
+      if (gain.gain && typeof gain.gain.setValueAtTime === "function") {
+        gain.gain.setValueAtTime(0.0001, baseTime + n.start);
+        if (typeof gain.gain.linearRampToValueAtTime === "function") {
+          gain.gain.linearRampToValueAtTime(n.gain, baseTime + n.start + 0.03);
+        }
+        if (typeof gain.gain.exponentialRampToValueAtTime === "function") {
+          gain.gain.exponentialRampToValueAtTime(0.0001, baseTime + n.start + n.dur);
+        }
+      }
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(baseTime + n.start);
+      osc.stop(baseTime + n.start + n.dur + 0.02);
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let activeAdhanAudio = null;
+let activeAdhanBlobUrl = null;
+let activeAdhanClipId = null;
+
+function resolveAdhanClipUrl(clipId) {
+  const clip = typeof ADHAN_CLIPS !== "undefined" && ADHAN_CLIPS ? ADHAN_CLIPS[clipId] : null;
+  if (!clip || !clip.url) return null;
+  try {
+    const base = (typeof window !== "undefined" && window.location && window.location.href)
+      ? window.location.href
+      : "https://amli.local/";
+    return new URL(clip.url, base).href;
+  } catch {
+    return clip.url;
+  }
+}
+
+async function isAdhanClipCached(clipId) {
+  const resolved = resolveAdhanClipUrl(clipId);
+  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
+  try {
+    const cache = await caches.open(ADHAN_AUDIO_CACHE);
+    const match = await cache.match(resolved);
+    return Boolean(match);
+  } catch {
+    return false;
+  }
+}
+
+async function pruneUnusedAdhanCache(keepClipId) {
+  if (typeof caches === "undefined" || typeof caches.open !== "function") return 0;
+  try {
+    const cache = await caches.open(ADHAN_AUDIO_CACHE);
+    if (!cache || typeof cache.keys !== "function" || typeof cache.delete !== "function") return 0;
+    const keepUrl = keepClipId ? resolveAdhanClipUrl(keepClipId) : null;
+    const keys = await cache.keys();
+    let deleted = 0;
+    for (const req of keys) {
+      const reqUrl = typeof req === "string" ? req : (req && req.url ? req.url : "");
+      if (!keepUrl || reqUrl !== keepUrl) {
+        const ok = await cache.delete(req);
+        if (ok) deleted++;
+      }
+    }
+    return deleted;
+  } catch {
+    return 0;
+  }
+}
+
+async function cacheAdhanClip(clipId) {
+  const resolved = resolveAdhanClipUrl(clipId);
+  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
+  try {
+    const cache = await caches.open(ADHAN_AUDIO_CACHE);
+    const existing = await cache.match(resolved);
+    if (existing) {
+      await pruneUnusedAdhanCache(clipId);
+      return true;
+    }
+    if (typeof fetch !== "function") return false;
+    const res = await fetch(resolved);
+    if (!res || !res.ok || res.status !== 200) return false;
+    await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
+    await pruneUnusedAdhanCache(clipId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function getCachedAdhanBlobUrl(clipId, opts = {}) {
+  const allowNetwork = opts.allowNetwork !== false;
+  const resolved = resolveAdhanClipUrl(clipId);
+  if (!resolved) return { url: null, cached: false };
+  if (typeof caches !== "undefined" && typeof caches.open === "function") {
+    try {
+      const cache = await caches.open(ADHAN_AUDIO_CACHE);
+      let res = await cache.match(resolved);
+      if (!res && allowNetwork) {
+        const ok = await cacheAdhanClip(clipId);
+        if (ok) res = await cache.match(resolved);
+      }
+      if (res && typeof res.blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const blob = await res.blob();
+        return { url: URL.createObjectURL(blob), cached: true, isBlob: true };
+      }
+      if (res) {
+        return { url: resolved, cached: true, isBlob: false };
+      }
+    } catch {}
+  }
+  return { url: null, cached: false };
+}
+
+function ensureAdhanBanner() {
+  if (typeof $ !== "function") return null;
+  let banner = $("#adhanBanner");
+  if (banner || typeof document === "undefined" || !document.body) return banner;
+  banner = document.createElement("div");
+  banner.className = "adhan-banner";
+  banner.id = "adhanBanner";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("aria-live", "polite");
+  banner.hidden = true;
+  banner.innerHTML =
+    '<div class="adhan-banner-info">' +
+      '<svg class="ms s18" aria-hidden="true"><use href="#ic-mosque"/></svg>' +
+      '<span class="adhan-banner-text" id="adhanBannerText">الأذان</span>' +
+    '</div>' +
+    '<div class="adhan-banner-actions">' +
+      '<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>تشغيل</span></button>' +
+      '<button type="button" class="btn tonal sl adhan-banner-btn" id="adhanStopBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_off"/></svg><span>إيقاف</span></button>' +
+      '<button type="button" class="icon-btn sl adhan-banner-close" id="adhanBannerCloseBtn" aria-label="إغلاق شريط الأذان"><svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg></button>' +
+    '</div>';
+  document.body.appendChild(banner);
+  const stopBtn = $("#adhanStopBtn");
+  if (stopBtn) stopBtn.onclick = () => stopAdhanPlayback();
+  const closeBtn = $("#adhanBannerCloseBtn");
+  if (closeBtn) closeBtn.onclick = () => stopAdhanPlayback();
+  const playBtn = $("#adhanBannerPlayBtn");
+  if (playBtn) {
+    playBtn.onclick = () => {
+      const clipId = playBtn.dataset.clipId || getEffectiveAlertPrefs().soundMode;
+      const label = playBtn.dataset.stationName || "";
+      playAdhanClip(clipId, { fromUserGesture: true, stationName: label });
+    };
+  }
+  return banner;
+}
+
+function showAdhanBanner(text, opts = {}) {
+  const banner = ensureAdhanBanner();
+  if (!banner || typeof $ !== "function") return;
+  const textEl = $("#adhanBannerText");
+  const playBtn = $("#adhanBannerPlayBtn");
+  const stopBtn = $("#adhanStopBtn");
+  if (textEl) textEl.textContent = text || "الأذان";
+  if (playBtn) {
+    playBtn.hidden = !opts.needsGesture;
+    if (opts.clipId) playBtn.dataset.clipId = opts.clipId;
+    if (opts.stationName) playBtn.dataset.stationName = opts.stationName;
+  }
+  if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
+  banner.hidden = false;
+}
+
+function hideAdhanBanner() {
+  if (typeof $ !== "function") return;
+  const banner = $("#adhanBanner");
+  if (banner) banner.hidden = true;
+}
+
+function stopAdhanPlayback() {
+  try {
+    if (activeAdhanAudio) {
+      if (typeof activeAdhanAudio.pause === "function") activeAdhanAudio.pause();
+      try { activeAdhanAudio.currentTime = 0; } catch {}
+      activeAdhanAudio.onended = null;
+      activeAdhanAudio.onerror = null;
+      activeAdhanAudio = null;
+    }
+    if (activeAdhanBlobUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(activeAdhanBlobUrl);
+    }
+  } catch {}
+  activeAdhanBlobUrl = null;
+  activeAdhanClipId = null;
+  hideAdhanBanner();
+}
+
+async function playAdhanClip(clipIdOverride, opts = {}) {
+  const prefs = getEffectiveAlertPrefs();
+  const clipId = clipIdOverride || prefs.soundMode;
+  if (!isAdhanClipMode(clipId)) return { played: false, cached: false, reason: "invalid" };
+  const clip = ADHAN_CLIPS[clipId];
+  const label = opts.stationName ? `الأذان — ${opts.stationName}` : clip.label;
+
+  stopAdhanPlayback();
+
+  const allowNetwork = opts.allowNetwork !== false;
+  const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId, { allowNetwork });
+  if (!url) {
+    hideAdhanBanner();
+    return { played: false, cached: false, reason: "unavailable" };
+  }
+
+  const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
+  if (typeof AudioCtor !== "function") {
+    if (isBlob && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(url);
+    }
+    return { played: false, cached, reason: "no-audio-api" };
+  }
+
+  try {
+    const audio = new AudioCtor(url);
+    activeAdhanAudio = audio;
+    activeAdhanBlobUrl = isBlob ? url : null;
+    activeAdhanClipId = clipId;
+    audio.onended = () => {
+      if (activeAdhanAudio === audio) stopAdhanPlayback();
+    };
+    audio.onerror = () => {
+      if (activeAdhanAudio === audio) stopAdhanPlayback();
+    };
+    showAdhanBanner(label, { needsGesture: false, clipId, stationName: opts.stationName || clip.label });
+    const playResult = typeof audio.play === "function" ? audio.play() : null;
+    await Promise.resolve(playResult);
+    return { played: true, cached };
+  } catch {
+    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName: opts.stationName || clip.label });
+    return { played: false, cached, reason: "autoplay-blocked" };
+  }
+}
+
+const ADHAN_STATION_LABELS = Object.freeze({
+  subh: "صلاة الصبح",
+  shuruq: "صلاة الشروق",
+  dhuhr: "صلاة الظهر",
+  asr: "صلاة العصر",
+  maghrib: "صلاة المغرب",
+  isha: "صلاة العشاء",
+  imsak: "الإمساك",
+  midnight: "منتصف الليل الشرعي"
+});
+
+async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
+  const prefs = getEffectiveAlertPrefs();
+  if (prefs.soundMode === "off") return { played: false, reason: "muted" };
+  const stationName = stationNameOverride || ADHAN_STATION_LABELS[prayerId] || "";
+  if (isAdhanClipMode(prefs.soundMode)) {
+    return playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationId: prayerId, stationName });
+  }
+  const played = playAlertChime(prefs.soundMode, { fromUserGesture: true });
+  return { played, reason: played ? "chime" : "blocked" };
+}
 
 function buildSwSchedulePayload(now, stations) {
   const dayKey = now.toDateString();
   const timezone = (typeof state !== "undefined" && state.location && state.location.tz) ? state.location.tz : "";
+  const prefs = getEffectiveAlertPrefs();
+  const alertStations = buildAlertStations(now, stations);
   const items = [];
-  (stations || []).forEach(st => {
+  alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
-    items.push({
-      id: st.id,
-      name: st.name,
-      timeMs: st.time.getTime(),
-      formattedTime: fmtTime(st.time),
-      tag: `${dayKey}-${st.id}`
-    });
+    if (st.isPreAlert) {
+      const targetFmt = fmtTime(st.targetTime || st.time);
+      items.push({
+        id: st.id,
+        baseStationId: st.baseStationId || st.id,
+        isPreAlert: true,
+        preAlertMinutes: st.preAlertMinutes,
+        name: st.name,
+        title: `مفاتيح الجنان — تذكير قبل ${st.name}`,
+        body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
+        timeMs: st.time.getTime(),
+        formattedTime: targetFmt,
+        tag: `${dayKey}-${st.id}`
+      });
+    } else {
+      items.push({
+        id: st.id,
+        name: st.name,
+        timeMs: st.time.getTime(),
+        formattedTime: fmtTime(st.time),
+        tag: `${dayKey}-${st.id}`
+      });
+    }
   });
   return {
     dayKey,
     timezone,
+    preAlertMinutes: prefs.preAlertMinutes,
     catchupMs: ALERT_CATCHUP_MS,
     updatedAt: now.getTime(),
     stations: items
@@ -3784,7 +4217,7 @@ function syncScheduleToServiceWorker(now, stations, force = false) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
   if (!("Notification" in window) || Notification.permission !== "granted") return null;
   const payload = buildSwSchedulePayload(now, stations);
-  const sig = `${payload.dayKey}|${payload.timezone}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.formattedTime}:${s.name}`).join(",")}`;
+  const sig = `${payload.dayKey}|${payload.timezone}|${payload.preAlertMinutes || 0}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.formattedTime}:${s.name}:${s.isPreAlert ? 1 : 0}`).join(",")}`;
   if (!force && sig === lastSwScheduleSig) return payload;
   lastSwScheduleSig = sig;
 
@@ -3830,8 +4263,9 @@ function scheduleNextStationAlert(now, stations) {
     return null;
   }
   const nowMs = now.getTime();
+  const alertStations = buildAlertStations(now, stations);
   let nextStation = null;
-  (stations || []).forEach(st => {
+  alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const t = st.time.getTime();
     if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) {
@@ -3873,33 +4307,70 @@ function resetAlertSchedulerForTests() {
   }
   nextStationAlertTargetMs = null;
   lastSwScheduleSig = null;
+  alertAudioCtx = null;
+  activeAdhanAudio = null;
+  activeAdhanBlobUrl = null;
 }
 
 function checkStationNotifications(now, stations) {
   if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return;
   const keyPrefix = now.toDateString();
+  const alertStations = typeof buildAlertStations === "function" ? buildAlertStations(now, stations) : (stations || []);
   let changed = false;
-  stations.forEach(st => {
+  let firedMainStation = null;
+  let firedPreAlert = false;
+  alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const elapsed = now.getTime() - st.time.getTime();
     const fk = `${keyPrefix}-${st.id}`;
     if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
       state.firedToday[fk] = true;
       changed = true;
-      showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
-        body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
-        icon: "./icons/icon-192.png",
-        tag: fk,
-        dir: "rtl",
-        lang: "ar",
-        data: { url: "./index.html", stationId: st.id }
-      });
+      if (st.isPreAlert) {
+        firedPreAlert = true;
+        const targetFmt = fmtTime(st.targetTime || st.time);
+        showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
+          body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
+          icon: "./icons/icon-192.png",
+          tag: fk,
+          dir: "rtl",
+          lang: "ar",
+          data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
+        });
+      } else {
+        firedMainStation = st;
+        showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
+          body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
+          icon: "./icons/icon-192.png",
+          tag: fk,
+          dir: "rtl",
+          lang: "ar",
+          data: { url: `./index.html?playAdhan=${encodeURIComponent(st.id)}`, stationId: st.id, stationName: st.name, isPreAlert: false }
+        });
+      }
       if (typeof notifyServiceWorkerAlertFired === "function") {
         notifyServiceWorkerAlertFired(fk, keyPrefix);
       }
     }
   });
-  if (changed) saveFiredAlerts(state.firedToday, keyPrefix);
+  if (changed) {
+    const prefs = typeof getEffectiveAlertPrefs === "function" ? getEffectiveAlertPrefs() : null;
+    const isAdhan = Boolean(prefs && typeof isAdhanClipMode === "function" && isAdhanClipMode(prefs.soundMode));
+    if (firedMainStation && isAdhan && typeof playAdhanClip === "function") {
+      Promise.resolve(
+        playAdhanClip(prefs.soundMode, {
+          fromUserGesture: false,
+          stationId: firedMainStation.id,
+          stationName: firedMainStation.name
+        })
+      ).catch(() => {});
+    } else if (firedPreAlert && isAdhan && typeof playAlertChime === "function") {
+      playAlertChime("soft");
+    } else if (typeof playAlertChime === "function") {
+      playAlertChime();
+    }
+    saveFiredAlerts(state.firedToday, keyPrefix);
+  }
 }
 
 function renderWorshipTimes() {
@@ -4557,6 +5028,18 @@ function getFadilaHeading(type) {
 
 const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
 const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
+const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
+  "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.",
+  "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
+  "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم.",
+  "الطهارة والوضوء، ثم قراءة نص الحرز أو العوذة بيقين وتوكل على الله تعالى للحفظ والتحصين.",
+  "الجلوس في موضع هادئ أو بعد صلاة ركعتين، وقراءة فقرات المناجاة بتأمل وتضرع وانقطاع إلى الله تعالى.",
+  "تكبير الله ثلاثاً، ثم تسبيح السيدة الزهراء عليها السلام (٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)، ثم قراءة نص التعقيب المأثور.",
+  "استحضار عظمة الله تعالى وترديد التسبيحات والتهليلات بالعدد الوارد مع التدبر.",
+  "الوضوء واستقبال القبلة، ثم قراءة الدعاء الوارد والتوسل قبل الأخذ بالاستخارة وفق الكيفية المذكورة في النص."
+]);
+const PENDING_GUIDE_PERFORMANCE_NOTICE =
+  "كيفية الأداء التفصيلية لهذا العمل قيد التحقيق والمراجعة من كتاب مفاتيح الجنان، ويُرجى الرجوع إلى النص المأثور أعلاه والعمل بما ورد فيه.";
 
 function isDefaultGuideWaking(text) {
   return typeof text === "string" && text.trim() === DEFAULT_GUIDE_WAKING;
@@ -4564,6 +5047,10 @@ function isDefaultGuideWaking(text) {
 
 function isDefaultGuideClosing(text) {
   return typeof text === "string" && text.trim() === DEFAULT_GUIDE_CLOSING;
+}
+
+function isBoilerplateGuidePerformance(text) {
+  return typeof text === "string" && BOILERPLATE_GUIDE_PERFORMANCES.has(text.trim());
 }
 
 function getItemSteps(it) {
@@ -4577,9 +5064,12 @@ function getItemSteps(it) {
   }
   const hasDetailPayload = Object.prototype.hasOwnProperty.call(merged, "arabic_text");
   const missingText = (hasDetailPayload || isPendingTextPractice(merged)) && !hasArabicText(merged);
-  let perfText = g.performance || "تُقرأ الفقرات بتدبر وخشوع.";
-  if (missingText && perfText.includes("قراءة النص الوارد")) {
+  const rawPerf = typeof g.performance === "string" ? g.performance.trim() : "";
+  let perfText = rawPerf || PENDING_GUIDE_PERFORMANCE_NOTICE;
+  if (missingText && (perfText.includes("قراءة النص الوارد") || isBoilerplateGuidePerformance(perfText))) {
     perfText = "النص العربي الكامل لهذا العمل قيد التحقيق والإضافة، ويمكن مراجعته في كتاب مفاتيح الجنان إلى حين اكتماله.";
+  } else if (isBoilerplateGuidePerformance(perfText)) {
+    perfText = PENDING_GUIDE_PERFORMANCE_NOTICE;
   }
   const wakingText = typeof g.waking === "string" ? g.waking.trim() : "";
   if (isPrayer || (wakingText && !isDefaultGuideWaking(wakingText))) {
@@ -4835,6 +5325,7 @@ function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
     const mod = await loadTrackerTasbihModule();
     if (token !== lazyDialogToken) return;
     closeHeaderPopovers();
+    dismissToast();
     if (presetId && mod.TASBIH_PRESETS[presetId]) {
       const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
       mod.selectTasbihPreset(presetId, { forceReset: shouldReset });
@@ -4922,6 +5413,7 @@ function isAnyOverlayOpen() {
 
 function showModal(triggerEl) {
   closeHeaderPopovers();
+  dismissToast();
   const root = $("#modalRoot");
   if (root.hidden) {
     modalTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -4944,6 +5436,25 @@ function cancelModalRequest() {
   }
   lazyHooks.stopQiblaCompass?.();
   return modalRequestState.token;
+}
+
+function resetSharedModalState(activeDialogFlag = null) {
+  cancelModalRequest();
+  lazyHooks.cancelPendingNominatimSearch?.();
+  state.activeModal = null;
+  if (activeDialogFlag !== "calcDialogOpen") {
+    lazyHooks.clearActiveCalcDraftReader?.();
+  }
+  if (activeDialogFlag !== "locationDialogOpen" && activeDialogFlag !== "calcDialogOpen") {
+    lazyHooks.clearCalcSettingsDraft?.();
+  }
+  state.locationDialogOpen = activeDialogFlag === "locationDialogOpen";
+  state.calcDialogOpen = activeDialogFlag === "calcDialogOpen";
+  state.qiblaDialogOpen = activeDialogFlag === "qiblaDialogOpen";
+  state.hijriDialogOpen = activeDialogFlag === "hijriDialogOpen";
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  const modalRoot = $("#modalRoot");
+  if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
 }
 
 function getRequiredDetailBuckets(items = state.data) {
@@ -5615,15 +6126,7 @@ function renderItemModalContent(it, detail, dateKey) {
 }
 
 function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
-  cancelModalRequest();
-  const modalRoot = $("#modalRoot");
-  if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  setModalItemActionsVisible(false);
-  setModalTabsVisible(false);
+  resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
@@ -5650,18 +6153,9 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 }
 
 function closeModal() {
-  cancelModalRequest();
-  lazyHooks.cancelPendingNominatimSearch?.();
-  lazyHooks.stopQiblaCompass?.();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  setModalItemActionsVisible(false);
-  setModalTabsVisible(false);
+  lazyHooks.clearCalcSettingsDraft?.();
+  resetSharedModalState();
   const root = $("#modalRoot");
-  if (root && root.classList) root.classList.remove("is-reader-sheet");
   if (root.hidden) return;
   root.hidden = true;
   const rv = $("#readerView");
@@ -6592,6 +7086,7 @@ Object.assign(coreHooks, {
   debouncedRenderDayOccasions,
   showModal,
   cancelModalRequest,
+  resetSharedModalState,
   closeModal,
   isManifestFileStale,
   recordManifestFileHash,
@@ -7042,5 +7537,32 @@ export {
   openQiblaDialog,
   openItemReader,
   bindLazyTriggers,
-  resetAlertSchedulerForTests
+  resetAlertSchedulerForTests,
+  resetSharedModalState,
+  updateAlertCacheStatusUI,
+  ensureNotifOffsetSection,
+  syncAlertPrefsUI,
+  getEffectiveAlertPrefs,
+  EXTRA_ALERT_STATION_IDS,
+  getStationAlertPrefKey,
+  getAlertSpecialStations,
+  buildAlertStations,
+  getOrCreateAlertAudioContext,
+  unlockAlertAudio,
+  playAlertChime,
+  resolveAdhanClipUrl,
+  isAdhanClipCached,
+  pruneUnusedAdhanCache,
+  cacheAdhanClip,
+  getCachedAdhanBlobUrl,
+  ensureAdhanBanner,
+  showAdhanBanner,
+  hideAdhanBanner,
+  stopAdhanPlayback,
+  playAdhanClip,
+  ADHAN_STATION_LABELS,
+  handlePlayAdhanTrigger,
+  BOILERPLATE_GUIDE_PERFORMANCES,
+  PENDING_GUIDE_PERFORMANCE_NOTICE,
+  isBoilerplateGuidePerformance
 };

@@ -6,10 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
+import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import localizationMap from "../data/localization_map.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
+const INDEX_PATH = path.join(ROOT, "data", "mafatih_index.json");
 const LINT_SCRIPT = path.join(ROOT, "scripts", "lint_localization.py");
 const NORMALIZE_SCRIPT = path.join(ROOT, "scripts", "normalize_localization.py");
 
@@ -36,22 +39,28 @@ function withMutatedDataset(mutateFn) {
   }
 }
 
-test("dataset has zero (نماز) labels and 70 صلوات ركعتية entries", () => {
+test("dataset has zero (نماز) labels and 64 صلوات ركعتية entries", () => {
   const namaz = fullDataset.filter((it) => (it.type || "").includes("نماز"));
   assert.equal(namaz.length, 0);
 
   const rakahPrayers = fullDataset.filter((it) => it.type === "صلوات ركعتية");
-  assert.equal(rakahPrayers.length, 70);
+  assert.equal(rakahPrayers.length, 64);
 });
 
-test("dataset omits standard guide.niyyah across all 696 entries", () => {
-  const withNiyyah = fullDataset.filter(
-    (it) => it.guide && Object.prototype.hasOwnProperty.call(it.guide, "niyyah")
-  );
-  assert.equal(withNiyyah.length, 0);
+test("dataset omits standard boilerplate guide.niyyah while permitting custom authored niyyah", () => {
+  const niyyahGeneralRe =
+    /^استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «[^»]+» قربةً إلى الله تعالى\.$/;
+  const niyyahTaqibRe =
+    /^البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «[^»]+»\.$/;
+
+  const withBoilerplateNiyyah = fullDataset.filter((it) => {
+    const n = it.guide && typeof it.guide.niyyah === "string" ? it.guide.niyyah.trim() : "";
+    return niyyahGeneralRe.test(n) || niyyahTaqibRe.test(n);
+  });
+  assert.equal(withBoilerplateNiyyah.length, 0);
 
   const taqibat = fullDataset.filter((it) => it.type === "تعقيبات");
-  assert.equal(taqibat.length, 12);
+  assert.equal(taqibat.length, 16);
 });
 
 test("non-Imam entries do not carry the الإمام honorific", () => {
@@ -206,6 +215,90 @@ test("lint_localization.py exits non-zero on synthetic localization and routing 
         items.find((x) => x.id === 196).title = "أعمال ليلة ويوم مبارك";
       },
     },
+    {
+      name: "Unambiguous dotless-ya (U+0649) in title",
+      expectedCategory: "dotless_ya_title",
+      mutate: (items) => {
+        items.find((x) => x.id === 75).title = "دعاء الهِى بحق من ناجاك";
+      },
+    },
+    {
+      name: "Unambiguous dotless-ya (U+0649) in about",
+      expectedCategory: "dotless_ya_about",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).about = "دعاء مأثور فى طلب الحاجة";
+      },
+    },
+    {
+      name: "Unambiguous dotless-ya (U+0649) in arabic_text",
+      expectedCategory: "dotless_ya_arabic_text",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " اَللّهُمَّ اِنّى اَسْئَلُكَ بِنَفْسى";
+      },
+    },
+    {
+      name: "Misspelled Quranic surah title (سورة يسَّ)",
+      expectedCategory: "surah_title_typo",
+      mutate: (items) => {
+        items.find((x) => x.id === 391).title = "فضيلة سورة يسَّ";
+      },
+    },
+    {
+      name: "Misspelled Quranic surah title (سورة النَّبَاء)",
+      expectedCategory: "surah_title_typo",
+      mutate: (items) => {
+        items.find((x) => x.id === 396).title = "فضيلة سورة النَّبَاء";
+      },
+    },
+    {
+      name: "Misspelled Quranic surah title (سورة والشّمس)",
+      expectedCategory: "surah_title_typo",
+      mutate: (items) => {
+        items.find((x) => x.id === 398).title = "فضيلة سورة والشّمس";
+      },
+    },
+    {
+      name: "OCR double-colon spacing defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " تقول:: سبحان الله";
+      },
+    },
+    {
+      name: "OCR split شَي ء spacing defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " عَلى كُلِّ شَي ءٍ قَديرٌ";
+      },
+    },
+    {
+      name: "OCR glued كُلِّشَيء spacing defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " عَلى كُلِّشَيءٍ قَديرٌ";
+      },
+    },
+    {
+      name: "OCR spaced-waw defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " وَ قُلْ سُبْحَانَ اللَّهِ";
+      },
+    },
+    {
+      name: "Archaic hamza اَسْئَلُكَ defect in arabic_text",
+      expectedCategory: "archaic_hamza",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " اَللّهُمَّ اِنّي اَسْئَلُكَ";
+      },
+    },
+    {
+      name: "Unknown U+0649 token outside ALIF_MAQSURA_ALLOWLIST",
+      expectedCategory: "dotless_ya_arabic_text",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " قَلَمَى";
+      },
+    },
   ];
 
   for (const tc of cases) {
@@ -218,5 +311,133 @@ test("lint_localization.py exits non-zero on synthetic localization and routing 
       categories.has(tc.expectedCategory),
       `Expected category '${tc.expectedCategory}' for ${tc.name}, got: ${[...categories].join(", ")}`
     );
+  }
+});
+
+test("entries 75, 391, 396, and 398 display corrected titles and about summaries in full and index datasets", () => {
+  const expected = {
+    75: {
+      title: "دعاء إلهي بحق من ناجاك",
+    },
+    391: {
+      title: "فضيلة سورة يس",
+      about: "بيان فضيلة قراءة سورة يس وما ورد عن أهل البيت عليهم السلام في ثواب تلاوتها وآثارها الروحية.",
+    },
+    396: {
+      title: "فضيلة سورة النبأ",
+      about: "بيان فضيلة قراءة سورة النبأ وما ورد عن أهل البيت عليهم السلام في ثواب تلاوتها وآثارها الروحية.",
+    },
+    398: {
+      title: "فضيلة سورة الشمس",
+      about: "بيان فضيلة قراءة سورة الشمس وما ورد عن أهل البيت عليهم السلام في ثواب تلاوتها وآثارها الروحية.",
+    },
+  };
+
+  const fullById = new Map(fullDataset.map((it) => [it.id, it]));
+  const indexById = new Map(indexDataset.map((it) => [it.id, it]));
+
+  for (const [idStr, exp] of Object.entries(expected)) {
+    const id = Number(idStr);
+    const fullItem = fullById.get(id);
+    const idxItem = indexById.get(id);
+    assert.ok(fullItem, `Missing id=${id} in mafatih_full.json`);
+    assert.ok(idxItem, `Missing id=${id} in mafatih_index.json`);
+    assert.equal(fullItem.title, exp.title);
+    assert.equal(idxItem.title, exp.title);
+    if (exp.about) {
+      assert.equal(fullItem.about, exp.about);
+      assert.equal(idxItem.about, exp.about);
+    }
+  }
+
+  // Residual dotless-ya fixed in localization_map.json for id 488
+  const repl488 = localizationMap.arabic_text_replacements["488"][0].to;
+  assert.ok(repl488.includes("وَافْعَلْ بي"), `Expected بي in id=488 map replacement, got: ${repl488}`);
+  assert.ok(!repl488.includes("بى"), `Residual dotless-ya بى remains in id=488 map replacement: ${repl488}`);
+});
+
+test("all 14 standardized bare-noun titles include Arabic definite article الـ in full and index datasets", () => {
+  const expectedTitles = {
+    50: "دعاء الصباح",
+    52: "دعاء العشرات",
+    53: "دعاء السمات",
+    54: "دعاء المشلول",
+    56: "دعاء المجير",
+    58: "دعاء الجوشن الكبير",
+    59: "دعاء الجوشن الصغير",
+    65: "دعاء الفرج المأثور",
+    67: "دعاء النور (بسم الله النور)",
+    134: "دعاء الحج في شهر رمضان",
+    136: "دعاء الافتتاح",
+    387: "سورة العنكبوت",
+    388: "سورة الروم",
+    389: "سورة الدخان",
+  };
+
+  const fullById = new Map(fullDataset.map((it) => [it.id, it]));
+  const indexById = new Map(indexDataset.map((it) => [it.id, it]));
+
+  for (const [idStr, expectedTitle] of Object.entries(expectedTitles)) {
+    const id = Number(idStr);
+    assert.equal(fullById.get(id)?.title, expectedTitle, `Mismatch in mafatih_full.json for id=${id}`);
+    assert.equal(indexById.get(id)?.title, expectedTitle, `Mismatch in mafatih_index.json for id=${id}`);
+  }
+});
+
+test("homographs and verified Quranic quotations are disambiguated without false conversions", () => {
+  const fullById = new Map(fullDataset.map((it) => [it.id, it]));
+
+  // Homographs: yaa vs genuine alif maqsura
+  assert.ok(fullById.get(644).arabic_text.includes("اَسْري"), "id=644 should use اَسْري (my bondage)");
+  assert.ok(fullById.get(698).arabic_text.includes("اَسْرى"), "id=698 should preserve اَسْرى (Quran 17:1)");
+  assert.ok(fullById.get(387).arabic_text.includes("اَرْضي"), "id=387 should use اَرْضي (My earth)");
+  assert.ok(fullById.get(149).arabic_text.includes("اَرْضى"), "id=149 should preserve اَرْضى (most pleasing)");
+  assert.ok(fullById.get(13).arabic_text.includes("لا يُحْصي"), "id=13 should use active يُحْصي");
+  assert.ok(fullById.get(189).arabic_text.includes("لا يُحْصى"), "id=189 should preserve passive يُحْصى");
+  assert.ok(fullById.get(15).arabic_text.includes("اَنّي اَشْهَدُ"), "id=15 should use اَنّي (that I)");
+  assert.ok(fullById.get(35).arabic_text.includes("وَاَنّى لِخَليقَتِكَ"), "id=35 should preserve وَاَنّى (how/whence)");
+
+  // Passive سُئِلَ and verified Quranic quotations preserved
+  assert.ok(fullById.get(30).arabic_text.includes("سُئِلَ"), "id=30 should preserve passive سُئِلَ");
+  assert.ok(fullById.get(387).arabic_text.includes("وَلَئِنْ سَئَلْتَهُمْ"), "id=387 should preserve Quran 29:61/63");
+  assert.ok(fullById.get(522).arabic_text.includes("يَسْئَلُونَكَ عَنِ الْجِبالِ"), "id=522 should preserve Quran 20:105");
+});
+
+test("lint_localization.py preserves passive سُئِلَ and Quranic exemptions without false positives", () => {
+  const res = withMutatedDataset((items) => {
+    items.find((x) => x.id === 3).arabic_text += " يَا خَيْرَ مَنْ سُئِلَ وَوَلَئِنْ سَئَلْتَهُمْ";
+  });
+  assert.equal(res.status, 0, `False positive on passive سُئِلَ or Quranic exemption: ${res.stdout}\n${res.stderr}`);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.ok, true);
+});
+
+test("lint_localization.py preserves genuine Arabic alif maqsura words without false positives", () => {
+  const res = withMutatedDataset((items) => {
+    items.find((x) => x.id === 3).arabic_text +=
+      " على إلى تعالى حتى صلى موسى عيسى تُصَلَّى يُؤْتَى هُدىً مَوْلىً مُنى مَرْضَى كَفى يَحْيَى العشى";
+  });
+  assert.equal(res.status, 0, `False positive on genuine alif maqsura: ${res.stdout}\n${res.stderr}`);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.ok, true);
+});
+
+test("lint_localization.py --check-index detects about field sync drift between full and index datasets", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-idx-drift-"));
+  const tmpIdx = path.join(tmpDir, "mafatih_index.json");
+  try {
+    const idxItems = JSON.parse(fs.readFileSync(INDEX_PATH, "utf8"));
+    idxItems.find((x) => x.id === 391).about = "ملخص غير متطابق";
+    fs.writeFileSync(tmpIdx, JSON.stringify(idxItems), "utf8");
+    const res = runLint(["--check-index", "--index", tmpIdx]);
+    assert.notEqual(res.status, 0, "Expected non-zero exit when mafatih_index.json about field drifts");
+    const report = JSON.parse(res.stdout);
+    assert.equal(report.ok, false);
+    assert.ok(
+      report.errors.some((e) => e.category === "index_sync" && e.id === 391 && e.message.includes("'about'")),
+      `Expected index_sync error on about for id=391, got: ${JSON.stringify(report.errors)}`
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

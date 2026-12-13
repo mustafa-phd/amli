@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -24,7 +25,7 @@ import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const INDEX_HTML = loadAppSources().combined;
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 
 function loadOtherDeedsRuntime(items) {

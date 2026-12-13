@@ -6,7 +6,11 @@ node_modules
 package.json
 package-lock.json
 scripts
-src
+src/*
+!src/worship-schedule.js
 tests
 wrangler.jsonc
 data/mafatih_full.json
+data/localization_map.json
+data/routing_baseline.json
+data/timing_windows.json

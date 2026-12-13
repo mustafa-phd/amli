@@ -52,7 +52,7 @@ import {
   setModalItemActionsVisible,
   syncModalReaderActions,
   renderQiblaLaunchButtonHtml
-} from "./state.a5ddca69.js";
+} from "./state.798089b3.js";
 
 const closeHeaderPopovers = (...a) => coreHooks.closeHeaderPopovers?.(...a);
 const getHijriDateKey = (...a) => coreHooks.getHijriDateKey?.(...a);

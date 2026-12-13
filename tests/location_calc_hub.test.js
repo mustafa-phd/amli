@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { installMockLocalStorage } from "./helpers/test_env.js";
+import { installMockLocalStorage, readAppSources } from "./helpers/test_env.js";
 import {
   state,
   LOCATION_SETTINGS_KEY,
@@ -22,6 +22,9 @@ import {
   resolveTimezoneForCoords,
   extractNominatimPlace,
   isValidIanaTimeZone,
+  formatLocationCalcMethodText,
+  hasUnsavedCalcDraft,
+  clearCalcSettingsDraft,
 } from "../js/location-hub.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -150,4 +153,61 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v30 or newer", () => {
   const match = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not find CACHE_NAME in sw.js");
   assert.ok(Number(match[1]) >= 30, `Expected CACHE_NAME >= v30, got v${match[1]}`);
+});
+
+test("formatLocationCalcMethodText omits unisolated English Tehran token", () => {
+  const mod = loadUnifiedHubHelpers();
+  mod.state.calcSettings = { method: "Jafari", customAngles: { fajr: 16, maghrib: 4.5, isha: 14 } };
+  const text = formatLocationCalcMethodText();
+  assert.ok(text.includes("الجعفري (طهران)"), `Expected Arabic Jafari label, got: ${text}`);
+  assert.ok(!text.includes("Tehran"), `Unexpected unisolated English 'Tehran' in: ${text}`);
+});
+
+test("openLocationModal removes redundant calc card, puts search first, and collapses technical details", () => {
+  const { locationHubJs: js } = readAppSources();
+  const start = js.indexOf("function openLocationModal(");
+  const end = js.indexOf('bindHubTabHandlers("location")', start);
+  assert.ok(start !== -1 && end > start, "Could not locate openLocationModal markup");
+  const markup = js.slice(start, end);
+
+  assert.ok(!markup.includes('id="locCalcMethodInfo"'), "Redundant #locCalcMethodInfo must be removed");
+  assert.ok(!markup.includes('id="locSwitchToCalcBtn"'), "Redundant #locSwitchToCalcBtn must be removed");
+  assert.ok(!markup.includes("Nominatim"), "Location tab markup must not contain raw Nominatim jargon");
+  assert.ok(!markup.includes("OpenStreetMap"), "Location tab markup must use plain Arabic copy");
+
+  const searchIdx = markup.indexOf('id="locSearchInput"');
+  const gpsIdx = markup.indexOf('id="locGpsBtn"');
+  const advIdx = markup.indexOf('id="locAdvancedDetails"');
+  const coordsIdx = markup.indexOf('id="locCurrentCoords"');
+  const tzIdx = markup.indexOf('id="locCurrentTz"');
+  const privacyIdx = markup.indexOf('id="locPrivacyNotice"');
+  const toggleIdx = markup.indexOf('id="locOnlineGeocodeToggle"');
+
+  assert.ok(searchIdx !== -1 && gpsIdx > searchIdx, "#locSearchInput should appear before #locGpsBtn");
+  assert.ok(advIdx !== -1, "Expected collapsed #locAdvancedDetails disclosure");
+  assert.ok(coordsIdx > advIdx && tzIdx > advIdx, "Coordinates and timezone must live inside #locAdvancedDetails");
+  assert.ok(privacyIdx > advIdx && toggleIdx > advIdx, "Privacy notice and toggle must live inside #locAdvancedDetails");
+});
+
+test("hasUnsavedCalcDraft detects edited draft differences against state.calcSettings", () => {
+  const mod = loadUnifiedHubHelpers();
+  mod.state.calcDialogOpen = true;
+  mod.state.calcSettings = mod.cloneDefaultCalcSettings();
+  mod.state.calcSettingsDraft = null;
+  assert.equal(hasUnsavedCalcDraft(), false);
+
+  mod.state.calcSettingsDraft = { ...mod.cloneDefaultCalcSettings() };
+  assert.equal(hasUnsavedCalcDraft(), false);
+
+  mod.state.calcSettingsDraft = {
+    ...mod.cloneDefaultCalcSettings(),
+    method: "Other",
+    customAngles: { fajr: 17.5, maghrib: 4.5, isha: 14 },
+    madhab: "Hanafi",
+  };
+  assert.equal(hasUnsavedCalcDraft(), true);
+
+  clearCalcSettingsDraft();
+  assert.equal(mod.state.calcSettingsDraft, null);
+  assert.equal(hasUnsavedCalcDraft(), false);
 });

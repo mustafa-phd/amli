@@ -1,13 +1,7 @@
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/fonts/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/index.html
+/
   Cache-Control: public, max-age=0, must-revalidate
 
-/
+/index.html
   Cache-Control: public, max-age=0, must-revalidate
 
 /sw.js
@@ -15,3 +9,15 @@
 
 /manifest.json
   Cache-Control: public, max-age=0, must-revalidate
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/adhan.umd.min.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/audio/*
+  Cache-Control: public, max-age=31536000, immutable

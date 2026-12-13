@@ -9,6 +9,7 @@ import {
   escapeHtml,
   announceStatus,
   hideAndMoveFocus,
+  dismissToast,
   FAVORITES_TAG,
   isBookmarked
 } from "./state.js";
@@ -532,6 +533,7 @@ $("#clearOtherSearch").onclick = () => {
 
 function openCatModal() {
   closeHeaderPopovers();
+  dismissToast();
   filterSheetDraft = {
     type: state.otherType || "الكل",
     tag: state.otherTag || "الكل"

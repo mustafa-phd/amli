@@ -18,6 +18,7 @@ import {
   partitionStations,
 } from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
+import { buildCoreWorshipStations } from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -94,18 +95,25 @@ test("all 100 publishable daily items and 46 weekly items across the week are re
   const seenIds = new Set();
   for (let offset = 0; offset < 7; offset++) {
     const day = new Date(2026, 5, 7 + offset, 12, 0, 0); // Sun..Sat
-    const { groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(day);
+    const { pt } = rt.getBaseTimes(day);
+    const probes = [
+      new Date(Math.floor((pt.fajr.getTime() + pt.sunset.getTime()) / 2)),
+      new Date(pt.sunset.getTime() + 10 * 60000),
+    ];
+    for (const probe of probes) {
+      const { groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(probe);
 
-    for (const deeds of groupedMafatih.values()) {
-      for (const d of deeds) {
-        assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in any station drawer");
+      for (const deeds of groupedMafatih.values()) {
+        for (const d of deeds) {
+          assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in any station drawer");
+          seenIds.add(d.rawItem.id);
+        }
+      }
+      for (const d of anytimeDeeds) {
+        assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in anytime shelf");
+        assert.equal(d.time, null, `Anytime deed m-${d.rawItem.id} must have null time`);
         seenIds.add(d.rawItem.id);
       }
-    }
-    for (const d of anytimeDeeds) {
-      assert.notEqual(d.rawItem.id, 543, "id=543 must never appear in anytime shelf");
-      assert.equal(d.time, null, `Anytime deed m-${d.rawItem.id} must have null time`);
-      seenIds.add(d.rawItem.id);
     }
   }
 
@@ -281,11 +289,60 @@ test("buildWorshipStations sorts groupedMafatih attached deeds newest first and 
   );
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v45 or newer", () => {
+test("sw.js bumps CACHE_NAME to mafatih-m3-v46 or newer and precaches ./src/worship-schedule.js", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 45, `Expected CACHE_NAME >= v45, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 46, `Expected CACHE_NAME >= v46, got v${m[1]}`);
+  assert.match(sw, /['"]\.\/src\/worship-schedule\.js['"]/, "sw.js CORE_ASSETS must precache ./src/worship-schedule.js");
+});
+
+test("src/worship-schedule.js exports pure Ja'fari scheduler functions matching js/main.js output with zero divergence", () => {
+  const rt = loadCoreTimelineRuntime(fullDataset);
+  const auditDate = new Date(2026, 11, 13, 12, 0, 0);
+  rt.state.coords = { lat: 32.0259, lng: 44.3462 }; // Najaf
+  const { pt, sunnah } = rt.getBaseTimes(auditDate);
+  const nextFajr = rt.getBaseTimes(new Date(2026, 11, 14, 12, 0, 0)).pt.fajr;
+
+  for (const cfg of [
+    { showShuruq: false, showAsrFadila: false, showIshaOpt: false },
+    { showShuruq: true, showAsrFadila: true, showIshaOpt: true },
+  ]) {
+    rt.state.showShuruq = cfg.showShuruq;
+    rt.state.showAsrFadila = cfg.showAsrFadila;
+    rt.state.showIshaOpt = cfg.showIshaOpt;
+
+    const directCore = buildCoreWorshipStations({
+      pt,
+      sunnah,
+      nextFajr,
+      now: auditDate,
+      isAfterSunset: false,
+      ...cfg,
+    });
+    const { coreStations } = rt.getGroupedWorshipSchedule(auditDate);
+
+    assert.equal(directCore.length, coreStations.length);
+    for (let i = 0; i < directCore.length; i++) {
+      assert.equal(directCore[i].id, coreStations[i].id);
+      assert.equal(directCore[i].time.getTime(), coreStations[i].time.getTime());
+      assert.equal(directCore[i].endTime.getTime(), coreStations[i].endTime.getTime());
+    }
+  }
+
+  assert.equal(resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, false), "bayn");
+  assert.equal(resolveParentStationId({ title: "دعاء الشروق" }, "timed", "sunrise", null, true), "shuruq");
+  const cls = resolveClassifiedWindow("dhuhr", {
+    pt,
+    sunnah,
+    asrStart: pt.dhuhr,
+    ishaStart: pt.maghrib,
+    endOfNight: sunnah.middleOfTheNight,
+    nextFajr,
+    now: auditDate,
+    isAfterSunset: false,
+  });
+  assert.equal(cls.end.getTime(), pt.sunset.getTime());
 });
 
 test("Ja'fari juristic invariants hold across default and enabled toggle states for Najaf and multi-city audits", () => {
@@ -411,14 +468,21 @@ test("resolveParentStationId routes sunrise and day_hour 1-4 deeds to bayn/shuru
   const seenIds = new Set();
   for (let offset = 0; offset < 7; offset++) {
     const day = new Date(2026, 5, 7 + offset, 12, 0, 0);
-    const { coreStations, groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(day);
-    const coreIds = new Set(coreStations.map((s) => s.id));
-    assert.equal(coreIds.has("duha"), false);
-    for (const [stationId, deeds] of groupedMafatih.entries()) {
-      assert.ok(coreIds.has(stationId), `Drawer '${stationId}' must map to an active core station`);
-      for (const d of deeds) seenIds.add(d.rawItem.id);
+    const { pt } = rt.getBaseTimes(day);
+    const probes = [
+      new Date(Math.floor((pt.fajr.getTime() + pt.sunset.getTime()) / 2)),
+      new Date(pt.sunset.getTime() + 10 * 60000),
+    ];
+    for (const probe of probes) {
+      const { coreStations, groupedMafatih, anytimeDeeds } = rt.getGroupedWorshipSchedule(probe);
+      const coreIds = new Set(coreStations.map((s) => s.id));
+      assert.equal(coreIds.has("duha"), false);
+      for (const [stationId, deeds] of groupedMafatih.entries()) {
+        assert.ok(coreIds.has(stationId), `Drawer '${stationId}' must map to an active core station`);
+        for (const d of deeds) seenIds.add(d.rawItem.id);
+      }
+      for (const d of anytimeDeeds) seenIds.add(d.rawItem.id);
     }
-    for (const d of anytimeDeeds) seenIds.add(d.rawItem.id);
   }
   const expectedDailyWeekly = fullDataset.filter(
     (x) =>

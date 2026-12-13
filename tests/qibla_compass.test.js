@@ -132,7 +132,75 @@ test("index.html wires #qiblaBtn, #ic-explore, and closeModal cleanup hook", () 
   const closeModalIdx = mainJs.indexOf("function closeModal()");
   assert.ok(closeModalIdx !== -1, "Could not locate closeModal()");
   const closeModalSlice = mainJs.slice(closeModalIdx, closeModalIdx + 350);
-  assert.ok(closeModalSlice.includes("stopQiblaCompass"), "closeModal() must call stopQiblaCompass()");
+  assert.ok(closeModalSlice.includes("resetSharedModalState()"), "closeModal() must call resetSharedModalState()");
+
+  const resetStateIdx = mainJs.indexOf("function resetSharedModalState(");
+  assert.ok(resetStateIdx !== -1, "Could not locate resetSharedModalState()");
+  const resetStateSlice = mainJs.slice(resetStateIdx, resetStateIdx + 600);
+  assert.ok(resetStateSlice.includes("cancelModalRequest()"), "resetSharedModalState() must call cancelModalRequest()");
+
+  const cancelReqIdx = mainJs.indexOf("function cancelModalRequest()");
+  assert.ok(cancelReqIdx !== -1, "Could not locate cancelModalRequest()");
+  const cancelReqSlice = mainJs.slice(cancelReqIdx, cancelReqIdx + 300);
+  assert.ok(cancelReqSlice.includes("stopQiblaCompass"), "cancelModalRequest() must call stopQiblaCompass()");
+});
+
+test("resetSharedModalState resets activeModal, dialog flags, pending requests, actions, and reader-sheet class", async () => {
+  const { state, lazyHooks } = await import("../js/state.js");
+  const { resetSharedModalState } = await import("../js/main.js");
+
+  let compassStopped = 0;
+  let nominatimCancelled = 0;
+  const modalRootClasses = new Set(["is-reader-sheet", "other-class"]);
+  const prevStop = lazyHooks.stopQiblaCompass;
+  const prevCancelNom = lazyHooks.cancelPendingNominatimSearch;
+  const prevDoc = globalThis.document;
+
+  lazyHooks.stopQiblaCompass = () => { compassStopped += 1; };
+  lazyHooks.cancelPendingNominatimSearch = () => { nominatimCancelled += 1; };
+  globalThis.document = {
+    querySelector(sel) {
+      if (sel === "#modalRoot") {
+        return { classList: { remove(cls) { modalRootClasses.delete(cls); } } };
+      }
+      return null;
+    },
+    querySelectorAll: () => [],
+  };
+
+  try {
+    Object.assign(state, {
+      activeModal: { itemId: 42 },
+      locationDialogOpen: true,
+      calcDialogOpen: true,
+      qiblaDialogOpen: true,
+      hijriDialogOpen: true,
+    });
+
+    resetSharedModalState("qiblaDialogOpen");
+    assert.equal(state.activeModal, null);
+    assert.equal(state.locationDialogOpen, false);
+    assert.equal(state.calcDialogOpen, false);
+    assert.equal(state.qiblaDialogOpen, true);
+    assert.equal(state.hijriDialogOpen, false);
+    assert.equal(compassStopped, 1);
+    assert.equal(nominatimCancelled, 1);
+    assert.equal(modalRootClasses.has("is-reader-sheet"), false);
+    assert.equal(modalRootClasses.has("other-class"), true);
+
+    // Calling with no argument clears all four dialog flags
+    state.activeModal = { itemId: 99 };
+    resetSharedModalState();
+    assert.equal(state.activeModal, null);
+    assert.equal(state.locationDialogOpen, false);
+    assert.equal(state.calcDialogOpen, false);
+    assert.equal(state.qiblaDialogOpen, false);
+    assert.equal(state.hijriDialogOpen, false);
+  } finally {
+    lazyHooks.stopQiblaCompass = prevStop;
+    lazyHooks.cancelPendingNominatimSearch = prevCancelNom;
+    globalThis.document = prevDoc;
+  }
 });
 
 test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and routes manual GPS failures to location modal", () => {

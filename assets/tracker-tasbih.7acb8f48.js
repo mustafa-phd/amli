@@ -27,7 +27,7 @@ import {
   buildTasbihLaunchButtonsHtml,
   getDefaultCollection,
   getSavedReadingProgress
-} from "./state.a5ddca69.js";
+} from "./state.798089b3.js";
 
 const addHijriDays = (...a) => coreHooks.addHijriDays?.(...a);
 const hijriToGregorian = (...a) => coreHooks.hijriToGregorian?.(...a);

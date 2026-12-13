@@ -56,7 +56,72 @@ const COLLECTIONS_KEY = "mafatih_collections";
 const READING_PROGRESS_KEY = "mafatih_reading_progress";
 const RECENT_READS_KEY = "mafatih_recent_reads";
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
+const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
+const ADHAN_AUDIO_CACHE = "mafatih-audio-v1";
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
+const ADHAN_CLIPS = Object.freeze({
+  adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./audio/adhan-najaf.mp3" }),
+  adhan_hijaz: Object.freeze({ id: "adhan_hijaz", label: "أذان الحجاز (مقام الحجاز)", url: "./audio/adhan-hijaz.mp3" }),
+  adhan_mashhad: Object.freeze({ id: "adhan_mashhad", label: "أذان مشهد (مقام الصبا)", url: "./audio/adhan-mashhad.mp3" })
+});
+const DEFAULT_ALERT_PREFS = Object.freeze({
+  fajr: true,
+  shuruq: true,
+  dhuhr: true,
+  asr: true,
+  maghrib: true,
+  isha: true,
+  imsak: false,
+  midnight: false,
+  extraStations: false,
+  preAlertMinutes: 0,
+  soundMode: "soft"
+});
+const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
+const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
+
+function isAdhanClipMode(mode) {
+  return Boolean(mode && Object.prototype.hasOwnProperty.call(ADHAN_CLIPS, mode));
+}
+
+function normalizeAlertPrefs(raw) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
+  const rawPreMins = Number(src.preAlertMinutes);
+  const preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
+  return {
+    fajr: typeof src.fajr === "boolean" ? src.fajr : DEFAULT_ALERT_PREFS.fajr,
+    shuruq: typeof src.shuruq === "boolean" ? src.shuruq : DEFAULT_ALERT_PREFS.shuruq,
+    dhuhr: typeof src.dhuhr === "boolean" ? src.dhuhr : DEFAULT_ALERT_PREFS.dhuhr,
+    asr: typeof src.asr === "boolean" ? src.asr : DEFAULT_ALERT_PREFS.asr,
+    maghrib: typeof src.maghrib === "boolean" ? src.maghrib : DEFAULT_ALERT_PREFS.maghrib,
+    isha: typeof src.isha === "boolean" ? src.isha : DEFAULT_ALERT_PREFS.isha,
+    imsak: typeof src.imsak === "boolean" ? src.imsak : DEFAULT_ALERT_PREFS.imsak,
+    midnight: typeof src.midnight === "boolean" ? src.midnight : DEFAULT_ALERT_PREFS.midnight,
+    extraStations: typeof src.extraStations === "boolean" ? src.extraStations : DEFAULT_ALERT_PREFS.extraStations,
+    preAlertMinutes,
+    soundMode
+  };
+}
+
+function loadAlertPrefs() {
+  try {
+    const raw = typeof localStorage !== "undefined" ? JSON.parse(localStorage.getItem(ALERT_PREFS_KEY) || "null") : null;
+    return normalizeAlertPrefs(raw);
+  } catch {
+    return normalizeAlertPrefs(null);
+  }
+}
+
+function saveAlertPrefs(prefs) {
+  const normalized = normalizeAlertPrefs(prefs);
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
+    }
+  } catch {}
+  return normalized;
+}
 const DEFAULT_COLLECTION_ID = "favorites";
 const READER_FONT_MIN = 14;
 const READER_FONT_MAX = 30;
@@ -219,6 +284,7 @@ const state = {
   qiblaDialogOpen: false,
   hijriDialogOpen: false,
   calcSettings: null,
+  calcSettingsDraft: null,
   coords: { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng },
   coordsSource: INITIAL_LOCATION.source,
   gpsLoading: false,
@@ -231,6 +297,7 @@ const state = {
     typeof localStorage !== "undefined" && localStorage.getItem(storageKey) === "1"
   ])),
   firedToday: {},
+  alertPrefs: loadAlertPrefs(),
   otherLimit: 40,
   calSearch: "",
   otherSearch: "",
@@ -283,7 +350,20 @@ function hideAndMoveFocus(control, target, force = false) {
   control.hidden = true;
 }
 
-function toast(msg) {
+function dismissToast() {
+  clearTimeout(toast._t);
+  toast._t = null;
+  const el = $("#snack");
+  if (el) el.hidden = true;
+}
+
+function toast(msg, variant = "success") {
+  const iconName = variant === "error" || variant === "warn"
+    ? "error"
+    : variant === "info"
+      ? "info"
+      : "check_circle";
+  setSvgIcon($("#snackIcon"), iconName);
   const snackMsg = $("#snackMsg");
   const snack = $("#snack");
   if (!snackMsg || !snack) return;
@@ -1267,7 +1347,17 @@ export {
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
   FIRED_ALERTS_KEY,
+  ALERT_PREFS_KEY,
+  ADHAN_AUDIO_CACHE,
   ALERT_CATCHUP_MS,
+  ADHAN_CLIPS,
+  DEFAULT_ALERT_PREFS,
+  VALID_PRE_ALERT_MINUTES,
+  VALID_ALERT_SOUND_MODES,
+  isAdhanClipMode,
+  normalizeAlertPrefs,
+  loadAlertPrefs,
+  saveAlertPrefs,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
   READER_FONT_MAX,
@@ -1298,6 +1388,7 @@ export {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
+  dismissToast,
   toast,
   escapeHtml,
   buildAccessibleButtonLabel,
