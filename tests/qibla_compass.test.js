@@ -138,6 +138,36 @@ test("index.html wires #qiblaBtn, #ic-explore, and closeModal cleanup hook", () 
   assert.ok(closeModalSlice.includes("stopQiblaCompass()"), "closeModal() must call stopQiblaCompass()");
 });
 
+test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and routes manual GPS failures to location modal", () => {
+  const { html } = loadQiblaHelpersFromIndexHtml();
+
+  const dialogIdx = html.indexOf("function openQiblaDialog(");
+  assert.ok(dialogIdx !== -1, "Could not locate openQiblaDialog()");
+  const dialogSlice = html.slice(dialogIdx, dialogIdx + 5500);
+  const noticeIdx = dialogSlice.indexOf('id="qiblaNoticeBox"');
+  const sensorBtnIdx = dialogSlice.indexOf('id="qiblaEnableSensorBtn"');
+  assert.ok(noticeIdx !== -1 && sensorBtnIdx !== -1, "Missing #qiblaNoticeBox or #qiblaEnableSensorBtn in openQiblaDialog");
+  assert.ok(noticeIdx < sensorBtnIdx, "#qiblaNoticeBox must render above #qiblaEnableSensorBtn");
+  assert.ok(
+    dialogSlice.includes("gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });"),
+    "#qiblaGpsBtn must pass triggerEl to requestGPS(true)"
+  );
+
+  const reqGpsIdx = html.indexOf("function requestGPS(");
+  assert.ok(reqGpsIdx !== -1, "Could not locate requestGPS()");
+  const reqGpsSlice = html.slice(reqGpsIdx, reqGpsIdx + 3500);
+  assert.ok(
+    reqGpsSlice.includes("else if (manual && !fromDialog)") &&
+      reqGpsSlice.includes("openLocationModal(options.triggerEl || null)") &&
+      reqGpsSlice.includes("showLocationDialogGpsError(msg)"),
+    "Manual non-dialog GPS failures must open the location modal and display #locGpsError"
+  );
+  assert.ok(
+    html.includes("locBannerGpsBtnEl.onclick = () => requestGPS(true, { triggerEl: locBannerGpsBtnEl });"),
+    "#locBannerGpsBtn must pass triggerEl to requestGPS(true)"
+  );
+});
+
 test("sw.js bumps CACHE_NAME to mafatih-m3-v21 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);

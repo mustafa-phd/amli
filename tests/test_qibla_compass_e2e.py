@@ -355,11 +355,32 @@ class QiblaCompassE2ETests(unittest.TestCase):
             # Must NEVER call requestPermission on page load
             self.assertEqual(page.evaluate("() => window.__iosPermCalls"), 0)
 
-            # Opening dialog shows explicit enable button without auto-calling requestPermission
+            # Opening dialog shows notice above explicit enable button without auto-calling requestPermission
             page.click("#qiblaBtn")
             page.wait_for_selector("#qiblaEnableSensorBtn")
+            self.assertFalse(page.is_hidden("#qiblaNoticeBox"))
             self.assertFalse(page.is_hidden("#qiblaEnableSensorBtn"))
             self.assertEqual(page.evaluate("() => window.__iosPermCalls"), 0)
+
+            order_check = page.evaluate(
+                """() => {
+                    const notice = document.getElementById('qiblaNoticeBox');
+                    const btn = document.getElementById('qiblaEnableSensorBtn');
+                    const nRect = notice.getBoundingClientRect();
+                    const bRect = btn.getBoundingClientRect();
+                    return {
+                        noticePrecedesBtn: Boolean(notice.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING),
+                        noticeBottom: nRect.bottom,
+                        btnTop: bRect.top
+                    };
+                }"""
+            )
+            self.assertTrue(order_check["noticePrecedesBtn"], "#qiblaNoticeBox must precede #qiblaEnableSensorBtn in DOM")
+            self.assertLessEqual(
+                order_check["noticeBottom"],
+                order_check["btnTop"] + 1,
+                f"#qiblaNoticeBox must render visually above #qiblaEnableSensorBtn: {order_check}",
+            )
 
             # Tap enable button -> denied transitions cleanly to static fallback
             page.evaluate("() => { window.__iosPermResult = 'denied'; }")
@@ -388,6 +409,82 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 "() => document.getElementById('qiblaCompassWrap')?.classList.contains('is-aligned')"
             )
             self.assertTrue(page.is_hidden("#qiblaEnableSensorBtn"))
+
+            self.assertEqual(page_errors, [])
+            self.assertEqual(console_errors, [])
+        finally:
+            ctx.close()
+
+    def test_manual_gps_failure_opens_location_dialog_and_cleans_up_compass(self):
+        listener_tracker = """(() => {
+            if (typeof window.DeviceOrientationEvent !== 'undefined') {
+                Object.defineProperty(window.DeviceOrientationEvent, 'requestPermission', {
+                    configurable: true,
+                    value: undefined
+                });
+            }
+            window.__orientationListeners = { active: 0 };
+            const origAdd = window.addEventListener.bind(window);
+            const origRemove = window.removeEventListener.bind(window);
+            window.addEventListener = function(type, fn, opts) {
+                if (type === 'deviceorientation' || type === 'deviceorientationabsolute') {
+                    window.__orientationListeners.active += 1;
+                }
+                return origAdd(type, fn, opts);
+            };
+            window.removeEventListener = function(type, fn, opts) {
+                if (type === 'deviceorientation' || type === 'deviceorientationabsolute') {
+                    window.__orientationListeners.active = Math.max(0, window.__orientationListeners.active - 1);
+                }
+                return origRemove(type, fn, opts);
+            };
+        })();"""
+        ctx, page, page_errors, console_errors = self._new_page(
+            viewport={"width": 360, "height": 800},
+            init_script=listener_tracker,
+        )
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#locBannerGpsBtn")
+
+            # 1. Non-manual requestGPS(false) failure must stay silent and not open modal
+            page.evaluate("() => { requestGPS(false); }")
+            page.wait_for_timeout(150)
+            self.assertTrue(page.is_hidden("#modalRoot"))
+
+            # 2. Manual GPS failure from #locBannerGpsBtn opens location modal with #locGpsError visible
+            page.click("#locBannerGpsBtn")
+            page.wait_for_selector("#locGpsError")
+            self.assertFalse(page.is_hidden("#modalRoot"))
+            self.assertFalse(page.is_hidden("#locGpsError"))
+            self.assertIn("رفض إذن الموقع", page.text_content("#locGpsError"))
+            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "locSearchInput")
+
+            # Closing location modal returns focus to #locBannerGpsBtn
+            page.click("#dlgCloseBtn")
+            self.assertTrue(page.is_hidden("#modalRoot"))
+            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "locBannerGpsBtn")
+
+            # 3. Manual GPS failure from #qiblaGpsBtn inside Qibla dialog cleans up orientation listeners
+            #    before switching to the location dialog with #locGpsError visible
+            page.click("#qiblaBtn")
+            page.wait_for_selector("#qiblaGpsBtn")
+            self.assertEqual(page.evaluate("() => window.__orientationListeners.active"), 2)
+
+            page.click("#qiblaGpsBtn")
+            page.wait_for_selector("#locGpsError")
+            self.assertFalse(page.is_hidden("#locGpsError"))
+            self.assertIn("رفض إذن الموقع", page.text_content("#locGpsError"))
+            self.assertEqual(
+                page.evaluate("() => window.__orientationListeners.active"),
+                0,
+                "Active Qibla orientation listeners must be cleaned up when GPS failure opens location modal",
+            )
+
+            # Closing returns focus to #qiblaBtn (original connected trigger)
+            page.click("#dlgCloseBtn")
+            self.assertTrue(page.is_hidden("#modalRoot"))
+            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "qiblaBtn")
 
             self.assertEqual(page_errors, [])
             self.assertEqual(console_errors, [])
