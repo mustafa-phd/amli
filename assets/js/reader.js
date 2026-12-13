@@ -23,6 +23,7 @@ const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
 const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
 const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
 const isStructuralNote = (...args) => coreHooks.isStructuralNote(...args);
+const hasArabicText = (...args) => coreHooks.hasArabicText(...args);
 const getItemDesc = (...args) => coreHooks.getItemDesc(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const getItemSteps = (...args) => coreHooks.getItemSteps(...args);
@@ -85,7 +86,7 @@ function syncReaderSaveButton(item) {
 
 function buildSharePayload(item) {
   const title = item && typeof item.title === "string" ? item.title.trim() : "";
-  const arabic = item && typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
+  const arabic = hasArabicText(item) ? item.arabic_text.trim() : "";
   const about = item && typeof item.about === "string" ? item.about.trim() : "";
   const body = arabic || about || getItemDesc(item);
   const text = body ? (title ? `${title}\n\n${body}` : body) : title;
@@ -564,7 +565,7 @@ function renderReaderItemContent(it, detail, dateKey) {
   const itemId = "m-" + it.id;
   const desc = getItemDesc(merged);
   const timingHtml = renderTimingSummaryHtml(merged);
-  const arabicText = typeof merged.arabic_text === "string" ? merged.arabic_text.trim() : "";
+  const arabicText = hasArabicText(merged) ? merged.arabic_text.trim() : "";
   const afterZiyarahText = typeof merged.after_ziyarah === "string" ? merged.after_ziyarah.trim() : "";
   const afterZiyarahHtml = afterZiyarahText
     ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h4 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h4><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`

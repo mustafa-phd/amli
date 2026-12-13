@@ -553,7 +553,7 @@
     ]
   },
   "58": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "al_balad_al_amin",
@@ -564,7 +564,7 @@
     ]
   },
   "59": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "muhaj_al_daawat",
@@ -630,7 +630,7 @@
     ]
   },
   "65": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "muhaj_al_daawat",
@@ -949,7 +949,7 @@
     ]
   },
   "94": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "bihar_al_anwar",
@@ -1158,7 +1158,7 @@
     ]
   },
   "113": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "misbah_al_mutahajjid",
@@ -1763,7 +1763,7 @@
     ]
   },
   "168": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "al_kafi",
@@ -1994,7 +1994,7 @@
     ]
   },
   "189": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "iqbal_al_amal",
@@ -2071,7 +2071,7 @@
     ]
   },
   "196": {
-    "verification_status": "verified",
+    "verification_status": "pending_review",
     "citations": [
       {
         "source_id": "iqbal_al_amal",
