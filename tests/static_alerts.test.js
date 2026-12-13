@@ -775,7 +775,7 @@ test("alertPrefs persist in dedicated localStorage key, decouple from display to
   assert.ok(swById.has("imsak"), "Enabled imsak must be present in SW schedule");
   assert.ok(swById.has("midnight"), "Enabled midnight must be present in SW schedule");
   assert.equal(swById.get("imsak").timeMs, expectedImsakMs, "Imsak must be exactly 10 minutes before Fajr");
-  assert.equal(swById.get("midnight").timeMs, expectedMidnightMs, "Midnight must match adhan.SunnahTimes(pt).middleOfTheNight");
+  assert.equal(swById.get("midnight").timeMs, expectedMidnightMs, "Midnight must match Jafari sunset-to-next-Fajr middleOfTheNight");
 
   // Foreground checkStationNotifications must NOT fire muted dhuhr, and MUST fire imsak & midnight at exact timestamps
   h.checkStationNotifications(new Date(pt.dhuhr.getTime()), coreStations);
