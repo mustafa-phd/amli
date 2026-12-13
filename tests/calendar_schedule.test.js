@@ -9,11 +9,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import calendarSchedule from "../data/calendar_schedule.json" with { type: "json" };
+import hijriDayBuckets from "../data/hijri_day_buckets.json" with { type: "json" };
+import WorshipSchedule from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const SW_PATH = path.join(ROOT, "sw.js");
 const VALIDATOR_PATH = path.join(ROOT, "scripts", "validate_calendar_schedule.py");
+const BUCKETS_VALIDATOR_PATH = path.join(ROOT, "scripts", "validate_hijri_day_buckets.py");
 
 const CALENDAR_TEMPORALS = new Set([
   "سنوي / أشهر محددة",
@@ -173,15 +176,84 @@ test("matchDayItems falls back gracefully when scheduleMap is null (inline #mafa
   assert.ok(matches.includes(238), "Fallback should still match id 238 on 27 Rajab");
 });
 
-test("index.html fetches data/calendar_schedule.json in parallel and stores it in state.calendarSchedule", () => {
+test("index.html fetches data/calendar_schedule.json and data/hijri_day_buckets.json in parallel and stores them in state", () => {
   const html = loadAppSources().combined;
   assert.match(html, /calendarSchedule:\s*null/);
+  assert.match(html, /hijriDayBuckets:\s*null/);
   assert.match(html, /fetch\(["']\.\/data\/calendar_schedule\.json["']\)/);
-  assert.match(html, /Promise\.all\(\[\s*loadCatalogIndex\([\s\S]*?\),\s*loadCalendarSchedule\([\s\S]*?\)\s*\]\)/);
+  assert.match(html, /fetch\(["']\.\/data\/hijri_day_buckets\.json["']\)/);
+  assert.match(
+    html,
+    /Promise\.all\(\[\s*loadCatalogIndex\([\s\S]*?\),\s*loadCalendarSchedule\([\s\S]*?\),[\s\S]*?loadHijriDayBuckets\([\s\S]*?\)\s*\]\)/
+  );
 });
 
-test("sw.js caches ./data/calendar_schedule.json under bumped CACHE_NAME mafatih-m3-v10 or newer", () => {
+test("sw.js caches ./data/calendar_schedule.json and ./data/hijri_day_buckets.json under bumped CACHE_NAME mafatih-m3-v52 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(1\d|[2-9]\d)['"];/);
+  const m = sw.match(/const CACHE_NAME = ['"]mafatih-m3-v(\d+)['"];/);
+  assert.ok(m && Number(m[1]) >= 52, "sw.js must bump CACHE_NAME to v52+");
   assert.match(sw, /['"]\.\/data\/calendar_schedule\.json['"]/);
+  assert.match(sw, /['"]\.\/data\/hijri_day_buckets\.json['"]/);
+});
+
+test("validate_hijri_day_buckets.py exits 0 with zero missing anchors and strict nocturnal eve_after_sunset separation", () => {
+  const res = spawnSync("python3", [BUCKETS_VALIDATOR_PATH, "--json"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(res.status, 0, `Buckets validator failed:\n${res.stdout}\n${res.stderr}`);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.ok, true);
+  assert.equal(report.error_count, 0);
+  assert.equal(report.summary.missing_anchors, 0);
+  assert.ok(report.summary.sunset_anchored_nocturnal_practices >= 18);
+  assert.equal(report.summary.bucketed_calendar_practices, 181);
+
+  // Negative test: nocturnal practice placed in daytime bucket must fail validation
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-buckets-"));
+  const tmpPath = path.join(tmpDir, "hijri_day_buckets.json");
+  const bad = structuredClone(hijriDayBuckets);
+  bad.hijri["9-23"].daytime.push(387);
+  fs.writeFileSync(tmpPath, JSON.stringify(bad), "utf8");
+  try {
+    const badRes = spawnSync("python3", [BUCKETS_VALIDATOR_PATH, "--json", "--buckets", tmpPath], {
+      cwd: ROOT,
+      encoding: "utf8",
+    });
+    assert.notEqual(badRes.status, 0, "Expected validator to reject nocturnal ID in daytime bucket");
+    const badReport = JSON.parse(badRes.stdout);
+    const cats = new Set(badReport.errors.map((e) => e.category));
+    assert.ok(cats.has("nocturnal_in_daytime_bucket"), `Expected nocturnal_in_daytime_bucket, got ${[...cats].join(", ")}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("WorshipSchedule.lookupDayBucketIds separates eve_after_sunset and daytime IDs in O(1) across annual, monthly, and weekly dates", () => {
+  // 23 Ramadan (Laylat al-Qadr): 387, 388, 389, 159, 260 in eve_after_sunset only
+  const qadr = WorshipSchedule.lookupDayBucketIds(hijriDayBuckets, 9, 23, 30, 2, 1, 1, { mode: "calendar" });
+  for (const id of [159, 260, 387, 388, 389]) {
+    assert.ok(qadr.eveIds.includes(id), `23 Ramadan eveIds must include id=${id}`);
+    assert.ok(!qadr.dayIds.includes(id), `23 Ramadan dayIds must exclude nocturnal id=${id}`);
+  }
+
+  // 27 Rajab (Mab'ath): 115 is eve-only, 238 is both eve and day
+  const mabath = WorshipSchedule.lookupDayBucketIds(hijriDayBuckets, 7, 27, 30, 2, 1, 1, { mode: "calendar" });
+  assert.ok(mabath.eveIds.includes(115) && !mabath.dayIds.includes(115));
+  assert.ok(mabath.eveIds.includes(238) && mabath.dayIds.includes(238));
+
+  // Thursday (dow=4): Laylat al-Jumu'ah (18, 51, 499, 17, 394) in eveIds; Thursday daytime (14, 48) in dayIds
+  const thu = WorshipSchedule.lookupDayBucketIds(hijriDayBuckets, 4, 10, 29, 4, 1, 1, { mode: "calendar" });
+  for (const id of [17, 18, 51, 394, 499]) {
+    assert.ok(thu.eveIds.includes(id), `Thursday eveIds must include Laylat al-Jumu'ah id=${id}`);
+  }
+  for (const id of [18, 51, 499]) {
+    assert.ok(!thu.dayIds.includes(id), `Thursday dayIds must exclude eve-only id=${id}`);
+  }
+  assert.ok(thu.dayIds.includes(14) && thu.dayIds.includes(48));
+
+  // 1st of month: 208 in eveIds only; 207, 209 in dayIds only
+  const first = WorshipSchedule.lookupDayBucketIds(hijriDayBuckets, 5, 1, 30, 2, 1, 1, { mode: "calendar" });
+  assert.ok(first.eveIds.includes(208) && !first.dayIds.includes(208));
+  assert.ok(first.dayIds.includes(207) && first.dayIds.includes(209));
 });

@@ -58,6 +58,7 @@ test(".assetsignore excludes dev, test, source, and repository metadata files", 
     "package.json",
     "scripts",
     "src/*",
+    "!src/astro-engine.js",
     "!src/worship-schedule.js",
     "tests",
     "wrangler.jsonc",
@@ -95,10 +96,11 @@ test("_headers configures Cloudflare Static Assets caching for HTML revalidation
   assert.match(headers, /^\/sw\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/m);
   assert.match(headers, /^\/styles\.css\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
   assert.match(headers, /^\/app\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
-  assert.match(headers, /^\/adhan\.umd\.min\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
+  assert.match(headers, /^\/src\/astro-engine\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
 
   const ignoreLines = fs.readFileSync(path.join(ROOT, ".assetsignore"), "utf8").split(/\r?\n/).map(l => l.trim());
-  for (const deployed of ["_headers", "styles.css", "app.js", "adhan.umd.min.js"]) {
+  for (const deployed of ["_headers", "styles.css", "app.js"]) {
     assert.ok(!ignoreLines.includes(deployed), `.assetsignore must NOT exclude '${deployed}'`);
   }
+  assert.equal(fs.existsSync(path.join(ROOT, "src/astro-engine.js")), true, "src/astro-engine.js must exist as a static asset");
 });
