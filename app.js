@@ -230,6 +230,48 @@ function readSavedLocation() {
 }
 
 const INITIAL_LOCATION = readSavedLocation();
+const TIMER_FILTERS_STORAGE_KEY = "mafatih_timer_filters_v1";
+const TIMER_FILTER_DEFS = [
+  { key: "obligatory", label: "أعمال فريضة", lockedAlways: true },
+  { key: "nightPrayer", label: "صلاة الليل", lockedAlways: false },
+  { key: "nawafil", label: "نوافل", lockedAlways: false },
+  { key: "taqibat", label: "تعقيبات", lockedAlways: false },
+  { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false }
+];
+
+function loadTimerFilters() {
+  let raw = null;
+  try {
+    raw = JSON.parse(localStorage.getItem(TIMER_FILTERS_STORAGE_KEY) || "null");
+  } catch {}
+  if (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function") {
+    return WorshipSchedule.normalizeTimerFilters(raw);
+  }
+  const src = raw && typeof raw === "object" ? raw : {};
+  const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : true;
+  const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : true;
+  return {
+    obligatory: true,
+    nightPrayer: nawafil ? true : nightPrayerRaw,
+    nawafil,
+    taqibat: typeof src.taqibat === "boolean" ? src.taqibat : true,
+    adhkar: typeof src.adhkar === "boolean" ? src.adhkar : true,
+    nightPrayerBeforeNawafil: typeof src.nightPrayerBeforeNawafil === "boolean" ? src.nightPrayerBeforeNawafil : (nawafil ? true : nightPrayerRaw)
+  };
+}
+
+function saveTimerFilters(filters) {
+  try {
+    localStorage.setItem(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({
+      nightPrayer: Boolean(filters.nightPrayer),
+      nawafil: Boolean(filters.nawafil),
+      taqibat: Boolean(filters.taqibat),
+      adhkar: Boolean(filters.adhkar),
+      nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
+    }));
+  } catch {}
+}
+
 const WORSHIP_TOGGLES = [
   { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: "mafatih_shuruq" },
   { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: "mafatih_asr_fadila" },
@@ -295,6 +337,7 @@ const state = {
     stateKey,
     localStorage.getItem(storageKey) === "1"
   ])),
+  timerFilters: loadTimerFilters(),
   firedToday: {},
   alertPrefs: loadAlertPrefs(),
   otherLimit: 40,
@@ -5092,6 +5135,89 @@ function mountHeroClock(heroWrap) {
   if (typeof syncCalcMethodSummary === "function") syncCalcMethodSummary();
 }
 
+function renderTimerFilterBar() {
+  const bar = $("#timerFilterBar");
+  if (!bar) return;
+  const f = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function"
+    ? WorshipSchedule.normalizeTimerFilters(state.timerFilters)
+    : state.timerFilters;
+  state.timerFilters = f;
+
+  if (!bar._chipRefs) {
+    bar.innerHTML = "";
+    const refs = {};
+    TIMER_FILTER_DEFS.forEach(def => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "timer-filter-chip sl";
+      btn.dataset.filterKey = def.key;
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "timer-filter-label";
+      labelSpan.textContent = def.label;
+      const lockSpan = document.createElement("span");
+      lockSpan.className = "timer-filter-lock";
+      lockSpan.setAttribute("aria-hidden", "true");
+      lockSpan.innerHTML = ic("lock", "s14");
+      lockSpan.hidden = true;
+      btn.appendChild(labelSpan);
+      btn.appendChild(lockSpan);
+      btn.onclick = () => handleTimerFilterToggle(def.key);
+      bar.appendChild(btn);
+      refs[def.key] = { btn, lockSpan, def };
+    });
+    bar._chipRefs = refs;
+  }
+
+  TIMER_FILTER_DEFS.forEach(def => {
+    const entry = bar._chipRefs[def.key];
+    if (!entry) return;
+    const isEnabled = def.key === "obligatory" ? true : Boolean(f[def.key]);
+    const isLocked = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.isTimerFilterLocked === "function"
+      ? WorshipSchedule.isTimerFilterLocked(f, def.key)
+      : (def.key === "obligatory" || (def.key === "nightPrayer" && f.nawafil));
+    entry.btn.setAttribute("aria-pressed", String(isEnabled));
+    entry.btn.classList.toggle("is-active", isEnabled);
+    entry.btn.classList.toggle("is-locked", isLocked);
+    entry.lockSpan.hidden = !isLocked;
+    if (isLocked) {
+      entry.btn.setAttribute("aria-disabled", "true");
+      const lockMsg = def.key === "obligatory"
+        ? `${def.label} — مفعّلة دائماً ولا يمكن تعطيلها`
+        : `${def.label} — مقفلة بالتفعيل تلقائياً أثناء تفعيل النوافل`;
+      entry.btn.setAttribute("aria-label", lockMsg);
+      entry.btn.title = lockMsg;
+    } else {
+      entry.btn.removeAttribute("aria-disabled");
+      entry.btn.setAttribute("aria-label", def.label);
+      entry.btn.title = def.label;
+    }
+  });
+}
+
+function handleTimerFilterToggle(key) {
+  const prev = state.timerFilters;
+  const isLocked = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.isTimerFilterLocked === "function"
+    ? WorshipSchedule.isTimerFilterLocked(prev, key)
+    : (key === "obligatory" || (key === "nightPrayer" && prev && prev.nawafil));
+  if (isLocked) {
+    const msg = key === "obligatory"
+      ? "الأعمال الفريضة مفعّلة دائماً ولا يمكن تعطيلها"
+      : "صلاة الليل مقفلة بالتفعيل أثناء تفعيل النوافل";
+    announceStatus(msg);
+    return;
+  }
+  const next = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.toggleTimerFilterState === "function"
+    ? WorshipSchedule.toggleTimerFilterState(prev, key)
+    : prev;
+  state.timerFilters = next;
+  saveTimerFilters(next);
+  renderTimerFilterBar();
+  const now = new Date();
+  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  updateHeroClock(now, coreStations);
+  renderWorshipSections(now, state.stations);
+}
+
 function updateHeroClock(now, stations) {
   if (!stations.length) return;
   const heroWrap = $("#heroClockWrap");
@@ -5099,22 +5225,31 @@ function updateHeroClock(now, stations) {
   if (!worshipRenderState.heroRefs || !heroWrap.contains(worshipRenderState.heroRefs.bigCard)) {
     mountHeroClock(heroWrap);
   }
+  renderTimerFilterBar();
+
+  const filteredHeroStations = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.filterWorshipSchedule === "function" && state.timerFilters)
+    ? WorshipSchedule.filterWorshipSchedule(stations, null, [], state.timerFilters).coreStations
+    : stations;
 
   let nextDeed = null, firstDeed = null;
   let nextPrayer = null, firstPrayer = null;
   const nowMs = now.getTime();
-  for (let i = 0; i < stations.length; i++) {
-    const s = stations[i];
-    if (!s.isCore || s.rawItem || s.untimed || s.scheduleMode === "anytime" || s.scheduleMode === "excluded" || s.heroEligible === false || !s.time) continue;
-    const t = s.time.getTime();
-    if (s.category === "deed") {
-      if (!firstDeed) firstDeed = s;
-      if (t > nowMs && (!nextDeed || t < nextDeed.time.getTime())) nextDeed = s;
-    } else if (s.category === "prayer") {
-      if (!firstPrayer) firstPrayer = s;
-      if (t > nowMs && (!nextPrayer || t < nextPrayer.time.getTime())) nextPrayer = s;
+  const scanStations = list => {
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if (!s.isCore || s.rawItem || s.untimed || s.scheduleMode === "anytime" || s.scheduleMode === "excluded" || s.heroEligible === false || !s.time) continue;
+      const t = s.time.getTime();
+      if (s.category === "deed") {
+        if (!firstDeed) firstDeed = s;
+        if (t > nowMs && (!nextDeed || t < nextDeed.time.getTime())) nextDeed = s;
+      } else if (s.category === "prayer") {
+        if (!firstPrayer) firstPrayer = s;
+        if (t > nowMs && (!nextPrayer || t < nextPrayer.time.getTime())) nextPrayer = s;
+      }
     }
-  }
+  };
+  scanStations(filteredHeroStations);
+  if (!nextDeed && !firstDeed) scanStations(stations);
   nextDeed = nextDeed || firstDeed;
   nextPrayer = nextPrayer || firstPrayer;
   if (!nextDeed || !nextPrayer) return;
@@ -5571,17 +5706,31 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
 }
 
 function renderWorshipSections(now, stations) {
-  const coreStations = worshipCache.coreStations || stations.filter(s => s.isCore);
-  const groupedMafatih = worshipCache.groupedMafatih || new Map();
-  const anytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+  const rawCoreStations = worshipCache.coreStations || stations.filter(s => s.isCore);
+  const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
+  const rawAnytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+
+  const filters = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function")
+    ? WorshipSchedule.normalizeTimerFilters(state.timerFilters)
+    : state.timerFilters;
+  const filtered = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.filterWorshipSchedule === "function")
+    ? WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters)
+    : { coreStations: rawCoreStations, groupedMafatih: rawGroupedMafatih, anytimeDeeds: rawAnytimeDeeds };
+
+  const coreStations = filtered.coreStations;
+  const groupedMafatih = filtered.groupedMafatih;
+  const anytimeDeeds = filtered.anytimeDeeds;
 
   const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
   const container = $("#worshipSections");
   if (!container) return;
+  const filterSig = filters
+    ? `${filters.nightPrayer ? 1 : 0}${filters.nawafil ? 1 : 0}${filters.taqibat ? 1 : 0}${filters.adhkar ? 1 : 0}`
+    : "1111";
   const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${(groupedMafatih.get(st.id) || []).length}`).join(",");
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
-  const nextSignature = `${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
+  const nextSignature = `${dateKey}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
 
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
     return;
@@ -5597,6 +5746,16 @@ function renderWorshipSections(now, stations) {
     const id = el.dataset.stationId;
     if (!existingWraps.has(id)) {
       existingWraps.set(id, el);
+    } else {
+      el.remove();
+    }
+  });
+
+  const existingPrayerGroups = new Map();
+  container.querySelectorAll(".prayer-group[data-prayer-group]").forEach(el => {
+    const id = el.dataset.prayerGroup;
+    if (!existingPrayerGroups.has(id)) {
+      existingPrayerGroups.set(id, el);
     } else {
       el.remove();
     }
@@ -5656,19 +5815,81 @@ function renderWorshipSections(now, stations) {
   // Ensure headings, grids, and shelf are connected in canonical order before moving cards
   reconcileChildOrder(container, desiredTopLevel);
 
+  const createDivider = () => {
+    const hr = document.createElement("hr");
+    hr.className = "worship-group-divider";
+    hr.setAttribute("aria-hidden", "true");
+    return hr;
+  };
+
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
-    const desiredWraps = g.items.map(st => {
-      const existing = existingWraps.get(st.id) || null;
-      if (existing) existingWraps.delete(st.id);
-      const attachedDeeds = groupedMafatih.get(st.id) || [];
-      return syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
-    });
-    reconcileChildOrder(grid, desiredWraps);
+    const blocks = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.groupSectionStations === "function")
+      ? WorshipSchedule.groupSectionStations(g.items)
+      : [{ type: "standalone", items: g.items }];
+
+    const desiredGridChildren = [];
+    for (let b = 0; b < blocks.length; b++) {
+      const block = blocks[b];
+      if (b > 0) {
+        desiredGridChildren.push(createDivider());
+      }
+      if (block.type === "prayer-group") {
+        const prayerSt = block.prayer;
+        let groupEl = existingPrayerGroups.get(prayerSt.id);
+        if (groupEl) {
+          existingPrayerGroups.delete(prayerSt.id);
+        } else {
+          groupEl = document.createElement("div");
+          groupEl.className = "prayer-group";
+          groupEl.dataset.prayerGroup = prayerSt.id;
+        }
+        groupEl.dataset.sectionMode = g.mode;
+
+        const existingPrayerWrap = existingWraps.get(prayerSt.id) || null;
+        if (existingPrayerWrap) existingWraps.delete(prayerSt.id);
+        const prayerAttached = groupedMafatih.get(prayerSt.id) || [];
+        const prayerWrap = syncWorshipCardWrap(existingPrayerWrap, prayerSt, g.mode, dateKey, prayerAttached);
+        prayerWrap.classList.add("is-obligatory-prayer");
+
+        const desiredGroupChildren = [prayerWrap];
+        if (block.associated && block.associated.length > 0) {
+          let actsGrid = groupEl.querySelector(":scope > .prayer-group-acts");
+          if (!actsGrid) {
+            actsGrid = document.createElement("div");
+            actsGrid.className = "prayer-group-acts";
+          }
+          const assocWraps = block.associated.map(assocSt => {
+            const existingAssoc = existingWraps.get(assocSt.id) || null;
+            if (existingAssoc) existingWraps.delete(assocSt.id);
+            const assocAttached = groupedMafatih.get(assocSt.id) || [];
+            const assocWrap = syncWorshipCardWrap(existingAssoc, assocSt, g.mode, dateKey, assocAttached);
+            assocWrap.classList.remove("is-obligatory-prayer");
+            return assocWrap;
+          });
+          reconcileChildOrder(actsGrid, assocWraps);
+          desiredGroupChildren.push(actsGrid);
+        }
+        reconcileChildOrder(groupEl, desiredGroupChildren);
+        desiredGridChildren.push(groupEl);
+      } else {
+        for (let k = 0; k < block.items.length; k++) {
+          const st = block.items[k];
+          const existing = existingWraps.get(st.id) || null;
+          if (existing) existingWraps.delete(st.id);
+          const attachedDeeds = groupedMafatih.get(st.id) || [];
+          const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
+          wrap.classList.remove("is-obligatory-prayer");
+          desiredGridChildren.push(wrap);
+        }
+      }
+    }
+    reconcileChildOrder(grid, desiredGridChildren);
   }
 
-  // Remove any stale wraps no longer present in core stations (e.g. toggled-off shuruq)
+  // Remove any stale wraps and prayer groups no longer present
   existingWraps.forEach(el => el.remove());
+  existingPrayerGroups.forEach(el => el.remove());
 
   worshipRenderState.sectionsSignature = nextSignature;
 
@@ -9684,6 +9905,9 @@ function resetSharedModalState(activeDialogFlag = null) {
   if (dlgTabs) dlgTabs.hidden = true;
   const modalRoot = $("#modalRoot");
   if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
+  if (typeof closeDlgSourcePopover === "function") closeDlgSourcePopover(false);
+  const dlgSourceBtn = $("#dlgSourceBtn");
+  if (dlgSourceBtn) dlgSourceBtn.hidden = true;
 }
 
 function getRequiredDetailBuckets(items = state.data) {
@@ -10120,6 +10344,111 @@ function renderProvenanceHtml(item, options = {}) {
   `;
 }
 
+function renderActSourcePopoverHtml(entry, options = {}) {
+  const item = entry && typeof entry === "object" ? entry : null;
+  const resolved = item && typeof resolveItemCitations === "function"
+    ? resolveItemCitations(item, options)
+    : { verification_status: "pending_review", citations: [] };
+  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  const directSource = item && typeof item.source === "string" ? item.source.trim() : "";
+  const directRef = item && typeof item.reference === "string" ? item.reference.trim() : "";
+  const primaryNote = item && typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
+
+  const pathParts = [];
+  if (item) {
+    for (const seg of [item.book, item.part, item.main]) {
+      const clean = typeof seg === "string" ? seg.trim() : "";
+      if (clean && !pathParts.includes(clean)) pathParts.push(clean);
+    }
+  }
+
+  const parts = [];
+  if (citations.length > 0) {
+    parts.push(`<ul class="source-pop-list">${citations.map(c => {
+      const details = [
+        c.author ? `المؤلف: ${escapeHtml(c.author)}` : "",
+        c.edition ? `الطبعة: ${escapeHtml(c.edition)}` : "",
+        c.narrator ? `الراوي: ${escapeHtml(c.narrator)}` : "",
+        c.volume_page ? `الموضع: ${escapeHtml(c.volume_page)}` : ""
+      ].filter(Boolean).join(" • ");
+      return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${c.note ? `<div class="source-pop-note">${escapeHtml(c.note)}</div>` : ""}</li>`;
+    }).join("")}</ul>`);
+  }
+  if (directSource) {
+    parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
+  }
+  if (directRef && directRef !== directSource) {
+    parts.push(`<p class="source-pop-line">${escapeHtml(directRef)}</p>`);
+  }
+  if (primaryNote) {
+    parts.push(`<p class="source-pop-note">${escapeHtml(primaryNote)}</p>`);
+  }
+  if (pathParts.length > 0) {
+    parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
+  }
+
+  const hasVerifiedMeta = parts.length > 0;
+  const contentHtml = hasVerifiedMeta
+    ? parts.join("")
+    : `<p class="source-pop-empty">المصدر غير محدد</p>`;
+
+  return `
+    <div class="source-pop-head">
+      <span class="source-pop-title">${ic("menu_book-fill", "s16")}مصدر العمل</span>
+    </div>
+    <div class="source-pop-body">${contentHtml}</div>
+  `;
+}
+
+function closeDlgSourcePopover(restoreFocus = false) {
+  const pop = $("#dlgSourcePopover");
+  const btn = $("#dlgSourceBtn");
+  if (pop) pop.hidden = true;
+  if (btn) {
+    btn.setAttribute("aria-expanded", "false");
+    if (restoreFocus && !btn.hidden) btn.focus();
+  }
+}
+
+function toggleDlgSourcePopover() {
+  const pop = $("#dlgSourcePopover");
+  const btn = $("#dlgSourceBtn");
+  if (!pop || !btn || btn.hidden) return;
+  const willOpen = pop.hidden;
+  if (willOpen) {
+    const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
+    pop.innerHTML = renderActSourcePopoverHtml(entry);
+  }
+  pop.hidden = !willOpen;
+  btn.setAttribute("aria-expanded", String(willOpen));
+}
+
+function closeReaderSourcePopover(restoreFocus = false) {
+  const pop = $("#readerSourcePopover");
+  const btn = $("#readerSourceBtn");
+  if (pop) pop.hidden = true;
+  if (btn) {
+    btn.setAttribute("aria-expanded", "false");
+    if (restoreFocus && !btn.hidden) btn.focus();
+  }
+}
+
+function toggleReaderSourcePopover() {
+  const pop = $("#readerSourcePopover");
+  const btn = $("#readerSourceBtn");
+  if (!pop || !btn) return;
+  const willOpen = pop.hidden;
+  closeReaderTypoPopover(false);
+  closeReaderGuideSheet(false);
+  closeReaderCollectionSheet(false);
+  if (willOpen) {
+    const entry = state.activeReader ? state.activeReader.item : null;
+    pop.innerHTML = renderActSourcePopoverHtml(entry);
+  }
+  pop.hidden = !willOpen;
+  btn.setAttribute("aria-expanded", String(willOpen));
+}
+
 const RECURRENCE_LABELS_AR = {
   daily: "يومي",
   weekly: "أسبوعي",
@@ -10265,6 +10594,8 @@ function renderItemModalContent(it, detail, dateKey) {
   const syncLegacyModalControls = () => {
     const dlgItemActions = $("#dlgItemActions");
     if (dlgItemActions) dlgItemActions.hidden = false;
+    const dlgSourceBtn = $("#dlgSourceBtn");
+    if (dlgSourceBtn) dlgSourceBtn.hidden = false;
     const hasArabic = Boolean(arabicText);
     const decBtn = $("#dlgFontDecBtn");
     const incBtn = $("#dlgFontIncBtn");
@@ -10362,7 +10693,10 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
   const progress = getItemProgress(dateKey, st.id);
-  state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, totalSteps };
+  state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
+  const dlgSourceBtn = $("#dlgSourceBtn");
+  if (dlgSourceBtn) dlgSourceBtn.hidden = false;
+  closeDlgSourcePopover(false);
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
@@ -10399,6 +10733,7 @@ function closeModal() {
   if (target && target.isConnected) target.focus();
 }
 $("#dlgCloseBtn").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
+if ($("#dlgSourceBtn")) $("#dlgSourceBtn").onclick = () => toggleDlgSourcePopover();
 $("#modalScrim").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
 /* @deprecated Legacy #dlgTabs handlers — remove in Phase 2 once legacy modal tests migrate to #readerView */
 if ($("#dlgTabText")) $("#dlgTabText").onclick = () => switchModalTab("text");
@@ -10979,6 +11314,7 @@ function toggleReaderTypoPopover() {
   const btn = $("#readerTypoBtn");
   if (!pop || !btn) return;
   const willOpen = pop.hidden;
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   pop.hidden = !willOpen;
@@ -10994,6 +11330,7 @@ function openReaderGuideSheet() {
   const sheet = $("#readerGuideSheet");
   if (!sheet) return;
   closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
   closeReaderCollectionSheet(false);
   readerSheetTriggerEl = $("#readerGuideBtn");
   sheet.hidden = false;
@@ -11224,6 +11561,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   const token = cancelModalRequest();
   closeHeaderPopovers();
   closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   flushPendingReadingProgress();
@@ -11322,6 +11660,7 @@ function closeReader({ fromPopstate = false } = {}) {
   flushPendingReadingProgress();
   cancelModalRequest();
   closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   hideResumeChip();
@@ -11391,6 +11730,7 @@ if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectio
 if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
 if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
 if ($("#readerTypoBtn")) $("#readerTypoBtn").onclick = () => toggleReaderTypoPopover();
+if ($("#readerSourceBtn")) $("#readerSourceBtn").onclick = () => toggleReaderSourcePopover();
 if ($("#readerResumeDismissBtn")) $("#readerResumeDismissBtn").onclick = () => hideResumeChip();
 
 if ($("#readerFontDecBtn")) $("#readerFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
@@ -11445,6 +11785,21 @@ if ($("#readerView")) {
     const btn = $("#readerTypoBtn");
     if (pop && !pop.hidden && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
       closeReaderTypoPopover(false);
+    }
+    const srcPop = $("#readerSourcePopover");
+    const srcBtn = $("#readerSourceBtn");
+    if (srcPop && !srcPop.hidden && !srcPop.contains(e.target) && (!srcBtn || !srcBtn.contains(e.target))) {
+      closeReaderSourcePopover(false);
+    }
+  });
+}
+
+if ($("#modalDialog")) {
+  $("#modalDialog").addEventListener("click", e => {
+    const srcPop = $("#dlgSourcePopover");
+    const srcBtn = $("#dlgSourceBtn");
+    if (srcPop && !srcPop.hidden && !srcPop.contains(e.target) && (!srcBtn || !srcBtn.contains(e.target))) {
+      closeDlgSourcePopover(false);
     }
   });
 }
@@ -11538,7 +11893,13 @@ document.addEventListener("keydown", e => {
     return;
   }
   if ($("#modalRoot") && !$("#modalRoot").hidden) {
-    handleDialogKeydown(e, $("#modalDialog"), () => closeModal({ fromEscape: true }));
+    handleDialogKeydown(e, $("#modalDialog"), () => {
+      if ($("#dlgSourcePopover") && !$("#dlgSourcePopover").hidden) {
+        closeDlgSourcePopover(true);
+      } else {
+        closeModal({ fromEscape: true });
+      }
+    });
     return;
   }
   if ($("#readerCollectionSheet") && !$("#readerCollectionSheet").hidden) {
@@ -11551,7 +11912,9 @@ document.addEventListener("keydown", e => {
   }
   if ($("#readerView") && !$("#readerView").hidden) {
     handleDialogKeydown(e, $("#readerView"), () => {
-      if ($("#readerTypoPopover") && !$("#readerTypoPopover").hidden) {
+      if ($("#readerSourcePopover") && !$("#readerSourcePopover").hidden) {
+        closeReaderSourcePopover(true);
+      } else if ($("#readerTypoPopover") && !$("#readerTypoPopover").hidden) {
         closeReaderTypoPopover(true);
       } else {
         closeReader({ fromPopstate: false });
@@ -14142,6 +14505,10 @@ function refreshActiveProvenanceSection() {
       const provEl = bodyEl.querySelector(".prov-box");
       if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeReader.item);
     }
+    const readerSourcePop = $("#readerSourcePopover");
+    if (readerSourcePop && !readerSourcePop.hidden) {
+      readerSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeReader.item);
+    }
   }
   if (state.activeModal && state.activeModal.item) {
     const modalRoot = $("#modalRoot");
@@ -14149,6 +14516,10 @@ function refreshActiveProvenanceSection() {
     if (modalRoot && !modalRoot.hidden && dlgBody && typeof dlgBody.querySelector === "function") {
       const provEl = dlgBody.querySelector(".prov-box");
       if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeModal.item);
+    }
+    const dlgSourcePop = $("#dlgSourcePopover");
+    if (dlgSourcePop && !dlgSourcePop.hidden) {
+      dlgSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeModal.item);
     }
   }
 }

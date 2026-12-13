@@ -559,6 +559,193 @@ export function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = 
   };
 }
 
+export const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+
+export const PRAYER_ASSOCIATED_STATION_MAP = {
+  nafila_fajr: "subh",
+  nafila_dhuhr: "dhuhr",
+  nafila_asr: "asr",
+  nafila_maghrib: "maghrib",
+  ghufayla: "maghrib",
+  watira: "isha"
+};
+
+export const NAWAFIL_STATION_IDS = new Set([
+  "nafila_fajr",
+  "nafila_dhuhr",
+  "nafila_asr",
+  "nafila_maghrib",
+  "watira",
+  "ghufayla",
+  "shuruq"
+]);
+
+export const DEFAULT_TIMER_FILTERS = Object.freeze({
+  obligatory: true,
+  nightPrayer: true,
+  nawafil: true,
+  taqibat: true,
+  adhkar: true,
+  nightPrayerBeforeNawafil: true
+});
+
+export function normalizeTimerFilters(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : DEFAULT_TIMER_FILTERS.nawafil;
+  const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : DEFAULT_TIMER_FILTERS.nightPrayer;
+  const nightPrayerBeforeNawafil = typeof src.nightPrayerBeforeNawafil === "boolean"
+    ? src.nightPrayerBeforeNawafil
+    : (nawafil ? true : nightPrayerRaw);
+  return {
+    obligatory: true,
+    nightPrayer: nawafil ? true : nightPrayerRaw,
+    nawafil,
+    taqibat: typeof src.taqibat === "boolean" ? src.taqibat : DEFAULT_TIMER_FILTERS.taqibat,
+    adhkar: typeof src.adhkar === "boolean" ? src.adhkar : DEFAULT_TIMER_FILTERS.adhkar,
+    nightPrayerBeforeNawafil
+  };
+}
+
+export function isTimerFilterLocked(filters, key) {
+  const f = normalizeTimerFilters(filters);
+  if (key === "obligatory") return true;
+  if (key === "nightPrayer" && f.nawafil) return true;
+  return false;
+}
+
+export function toggleTimerFilterState(current, key) {
+  const f = normalizeTimerFilters(current);
+  if (key === "obligatory") {
+    return f;
+  }
+  if (key === "nightPrayer") {
+    if (f.nawafil) return f;
+    return { ...f, nightPrayer: !f.nightPrayer };
+  }
+  if (key === "nawafil") {
+    if (!f.nawafil) {
+      return {
+        ...f,
+        nightPrayerBeforeNawafil: Boolean(f.nightPrayer),
+        nawafil: true,
+        nightPrayer: true
+      };
+    }
+    return {
+      ...f,
+      nawafil: false,
+      nightPrayer: Boolean(f.nightPrayerBeforeNawafil)
+    };
+  }
+  if (key === "taqibat") {
+    return { ...f, taqibat: !f.taqibat };
+  }
+  if (key === "adhkar") {
+    return { ...f, adhkar: !f.adhkar };
+  }
+  return f;
+}
+
+export function getStationFilterCategory(st) {
+  if (!st || typeof st !== "object") return "adhkar";
+  if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) return "obligatory";
+  if (st.id === "layl") return "nightPrayer";
+  if (NAWAFIL_STATION_IDS.has(st.id)) return "nawafil";
+  return "adhkar";
+}
+
+export function isTaqibatDeed(deed) {
+  if (!deed || typeof deed !== "object") return false;
+  const raw = deed.rawItem || deed;
+  const typeNorm = normArSafe(raw.type || deed.kind || "");
+  if (typeNorm.includes("تعقيب")) return true;
+  const titleNorm = normArSafe(raw.title || deed.name || "");
+  if (titleNorm.includes("تعقيب")) return true;
+  const mainNorm = normArSafe(raw.main || "");
+  if (mainNorm.includes("تعقيب")) return true;
+  return false;
+}
+
+export function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytimeDeeds = [], filters = DEFAULT_TIMER_FILTERS) {
+  const f = normalizeTimerFilters(filters);
+  const visibleCoreStations = Array.isArray(coreStations)
+    ? coreStations.filter(st => {
+      const cat = getStationFilterCategory(st);
+      if (cat === "obligatory") return true;
+      return Boolean(f[cat]);
+    })
+    : [];
+
+  const filteredGroupedMafatih = new Map();
+  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
+    groupedMafatih.forEach((deeds, stationId) => {
+      if (!Array.isArray(deeds) || !deeds.length) return;
+      const kept = deeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar));
+      if (kept.length > 0) filteredGroupedMafatih.set(stationId, kept);
+    });
+  }
+
+  const filteredAnytimeDeeds = Array.isArray(anytimeDeeds)
+    ? anytimeDeeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar))
+    : [];
+
+  return {
+    coreStations: visibleCoreStations,
+    groupedMafatih: filteredGroupedMafatih,
+    anytimeDeeds: filteredAnytimeDeeds
+  };
+}
+
+export function groupSectionStations(items = []) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const obligatoryPresent = new Set();
+  for (let i = 0; i < items.length; i++) {
+    const st = items[i];
+    if (st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id))) {
+      obligatoryPresent.add(st.id);
+    }
+  }
+
+  const associatedByPrayer = new Map();
+  const claimedIds = new Set();
+  for (let i = 0; i < items.length; i++) {
+    const st = items[i];
+    if (!st) continue;
+    const parentPrayerId = PRAYER_ASSOCIATED_STATION_MAP[st.id];
+    if (parentPrayerId && obligatoryPresent.has(parentPrayerId)) {
+      if (!associatedByPrayer.has(parentPrayerId)) associatedByPrayer.set(parentPrayerId, []);
+      associatedByPrayer.get(parentPrayerId).push(st);
+      claimedIds.add(st.id);
+    }
+  }
+
+  const blocks = [];
+  let standaloneBuf = [];
+  const flushStandalone = () => {
+    if (standaloneBuf.length > 0) {
+      blocks.push({ type: "standalone", items: standaloneBuf });
+      standaloneBuf = [];
+    }
+  };
+
+  for (let i = 0; i < items.length; i++) {
+    const st = items[i];
+    if (!st || claimedIds.has(st.id)) continue;
+    if (obligatoryPresent.has(st.id)) {
+      flushStandalone();
+      blocks.push({
+        type: "prayer-group",
+        prayer: st,
+        associated: associatedByPrayer.get(st.id) || []
+      });
+    } else {
+      standaloneBuf.push(st);
+    }
+  }
+  flushStandalone();
+  return blocks;
+}
+
 const WorshipSchedule = {
   addMins,
   computeAstronomicalNight,
@@ -572,7 +759,18 @@ const WorshipSchedule = {
   buildAlertSpecialStations,
   resolveClassifiedWindow,
   resolveParentStationId,
-  partitionStations
+  partitionStations,
+  OBLIGATORY_PRAYER_IDS,
+  PRAYER_ASSOCIATED_STATION_MAP,
+  NAWAFIL_STATION_IDS,
+  DEFAULT_TIMER_FILTERS,
+  normalizeTimerFilters,
+  isTimerFilterLocked,
+  toggleTimerFilterState,
+  getStationFilterCategory,
+  isTaqibatDeed,
+  filterWorshipSchedule,
+  groupSectionStations
 };
 
 if (typeof globalThis !== "undefined") {

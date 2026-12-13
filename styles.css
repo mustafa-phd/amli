@@ -1159,6 +1159,47 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .backup-mode-sub{display:block;font:500 11px/16px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
 .backup-file-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* Phase 4: Timer Filter Bar */
+.timer-filter-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;padding:8px 10px;border-radius:16px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
+.timer-filter-chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;padding:5px 10px;border-radius:999px;background:var(--c-sc-lowest);color:var(--c-on-surface-variant);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 11.5px/16px var(--f);cursor:pointer;max-width:100%;transition:background .15s,color .15s,border-color .15s;--sl:var(--c-primary)}
+.timer-filter-chip.is-active{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 55%,transparent)}
+.timer-filter-chip.is-locked{cursor:not-allowed;background:color-mix(in srgb,var(--c-primary-container) 82%,var(--c-sc));border-style:solid;border-color:var(--c-primary);opacity:.94}
+.timer-filter-chip.is-locked .timer-filter-lock{display:inline-flex;align-items:center;color:var(--c-primary);flex:none}
+.timer-filter-lock[hidden]{display:none}
+.timer-filter-label{white-space:nowrap}
+@media (min-width:1024px){
+  .shell-sidebar .timer-filter-bar{margin-bottom:0;padding:10px}
+}
+
+/* Phase 4: Full-Width Obligatory Prayer Grouping & Dividers */
+.prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.w-card-wrap.is-obligatory-prayer{width:100%;grid-column:1 / -1;border-inline-start:3px solid var(--c-primary)}
+.w-card-wrap.is-obligatory-prayer .w-name{font-size:13.5px;line-height:20px}
+.prayer-group-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-inline-start:10px;border-inline-start:2px solid color-mix(in srgb,var(--c-primary) 30%,var(--c-outline-variant))}
+@media (max-width:359px){.prayer-group-acts{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:520px){.prayer-group-acts{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}}
+@media (min-width:1024px){.prayer-group-acts{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+.worship-group-divider{grid-column:1 / -1;width:100%;height:0;border:0;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 85%,transparent);margin:4px 0}
+
+/* Phase 4: Act Source Popover on ! Icon */
+.source-info-btn[aria-expanded="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container)}
+.source-popover{padding:12px 14px;border-radius:14px;background:var(--c-sc);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);box-shadow:var(--e3);display:flex;flex-direction:column;gap:8px;text-align:right;max-height:52vh;overflow-y:auto;overscroll-behavior:contain}
+.source-popover[hidden]{display:none}
+.dlg-source-popover{margin:8px 12px 0;flex:none}
+.reader-source-popover{position:fixed;top:60px;left:10px;z-index:6;width:min(340px,calc(100vw - 20px))}
+.source-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--c-outline-variant)}
+.source-pop-title{display:inline-flex;align-items:center;gap:6px;font:700 12.5px/18px var(--f);color:var(--c-primary)}
+.source-pop-body{display:flex;flex-direction:column;gap:8px;font:500 12px/19px var(--f);color:var(--c-on-surface)}
+.source-pop-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.source-pop-item{padding:8px 10px;border-radius:10px;background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);display:flex;flex-direction:column;gap:3px}
+.source-pop-book{font:700 12px/18px var(--f);color:var(--c-on-surface)}
+.source-pop-meta{font:500 11px/17px var(--f);color:var(--c-on-surface-variant)}
+.source-pop-note{margin:0;font:500 11.5px/18px var(--f);color:var(--c-on-surface-variant)}
+.source-pop-line{margin:0;font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.source-pop-path{margin:0;padding-top:4px;border-top:1px dashed var(--c-outline-variant);font:500 11px/17px var(--f);color:var(--c-on-surface-variant)}
+.source-pop-path span{font-weight:700;color:var(--c-on-surface)}
+.source-pop-empty{margin:0;font:600 12px/18px var(--f);color:var(--c-on-surface-variant);text-align:center;padding:6px 0}
+
 @supports selector(:has(*)){
   .hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within{outline:none;box-shadow:none}
   .hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
