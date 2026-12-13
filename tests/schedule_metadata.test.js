@@ -9,6 +9,7 @@ import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -39,6 +40,7 @@ function loadSchedulerFromIndexHtml(items) {
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,
@@ -65,6 +67,8 @@ function loadSchedulerFromIndexHtml(items) {
     ${html.slice(baseStart, baseEnd)}
     moduleExports = {
       getBaseTimes,
+      getCachedBaseTimes,
+      getPrayerPeriodBucket,
       buildWorshipStations,
       invalidateWorshipCache,
       getWorshipCacheKey,
@@ -227,4 +231,43 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v27 or newer", () => {
   const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
   assert.ok(Number(m[1]) >= 27, `Expected CACHE_NAME >= v27, got v${m[1]}`);
+});
+
+test("getPrayerPeriodBucket and getWorshipCacheKey distinguish pre-midnight and post-midnight states when now < pt.fajr", () => {
+  const sched = loadSchedulerFromIndexHtml(fullDataset);
+  const probeDate = new Date(2026, 5, 21, 12, 0, 0);
+  const baseTimes = sched.getBaseTimes(probeDate);
+  const ongoingMidnight = new Date(baseTimes.pt.fajr.getTime() - 90 * 60000);
+  const ongoingSunnah = {
+    middleOfTheNight: ongoingMidnight,
+    lastThirdOfTheNight: new Date(baseTimes.pt.fajr.getTime() - 60 * 60000),
+  };
+
+  const beforeOngoingMid = new Date(ongoingMidnight.getTime() - 1000);
+  const afterOngoingMid = new Date(ongoingMidnight.getTime() + 1000);
+
+  assert.ok(beforeOngoingMid < baseTimes.pt.fajr && afterOngoingMid < baseTimes.pt.fajr);
+  const bucketBefore = sched.getPrayerPeriodBucket(beforeOngoingMid, baseTimes, ongoingSunnah);
+  const bucketAfter = sched.getPrayerPeriodBucket(afterOngoingMid, baseTimes, ongoingSunnah);
+  assert.notEqual(
+    bucketBefore,
+    bucketAfter,
+    "getPrayerPeriodBucket must distinguish pre-midnight and post-midnight when now < pt.fajr"
+  );
+  assert.equal(bucketBefore, 0);
+  assert.equal(bucketAfter, -2);
+
+  // Also test real astronomical post-00:00 legal midnight via getWorshipCacheKey (15W -> solar midnight ~01:00 UTC)
+  sched.state.coords = { lat: 35.6892, lng: -15.0 };
+  sched.invalidateWorshipCache();
+  const realPreFajr = new Date(Date.UTC(2026, 5, 21, 0, 5, 0));
+  const cached = sched.getCachedBaseTimes(realPreFajr);
+  assert.ok(cached.isPreFajr && cached.ongoingSunnah, "Expected pre-Fajr ongoingSunnah for 35.6892N 15W at 00:05 UTC");
+  const midMs = cached.ongoingSunnah.middleOfTheNight.getTime();
+  const justBefore = new Date(midMs - 1000);
+  const justAfter = new Date(midMs + 1000);
+  assert.ok(justAfter < cached.baseTimes.pt.fajr, "Expected ongoing midnight to fall before today's Fajr");
+  const keyBefore = sched.getWorshipCacheKey(justBefore);
+  const keyAfter = sched.getWorshipCacheKey(justAfter);
+  assert.notEqual(keyBefore, keyAfter, "getWorshipCacheKey must invalidate when crossing ongoing legal midnight after 00:00");
 });

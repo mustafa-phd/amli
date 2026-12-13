@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './settings.html',
   './styles.css?v=57',
   './src/astro-engine.js',
+  './src/prayer-timing.js',
   './src/worship-schedule.js',
   './app.js?v=57',
   './manifest.json',

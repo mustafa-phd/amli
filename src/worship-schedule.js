@@ -1,3 +1,5 @@
+import { computeNightBoundaries } from "./prayer-timing.js";
+
 export function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
 }
@@ -50,19 +52,7 @@ export function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt =
 }
 
 export function computeAstronomicalNight(nightStart, nightEnd) {
-  const startMs = nightStart && typeof nightStart.getTime === "function" ? nightStart.getTime() : NaN;
-  const endMs = nightEnd && typeof nightEnd.getTime === "function" ? nightEnd.getTime() : NaN;
-  const spanMs = endMs - startMs;
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || spanMs <= 0) {
-    return {
-      middleOfTheNight: new Date(NaN),
-      lastThirdOfTheNight: new Date(NaN)
-    };
-  }
-  return {
-    middleOfTheNight: new Date(Math.round(startMs + spanMs / 2)),
-    lastThirdOfTheNight: new Date(Math.round(startMs + (spanMs * 2) / 3))
-  };
+  return computeNightBoundaries(nightStart, nightEnd);
 }
 
 export function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true) {
@@ -186,6 +176,7 @@ export function buildCoreWorshipStations({
   dayPt = pt,
   eveningPt = pt,
   eveningSunnah = sunnah,
+  ongoingSunnah = null,
   prevSunnah = null,
   prevSunset = null,
   nextFajr,
@@ -199,6 +190,11 @@ export function buildCoreWorshipStations({
   const effectiveEveningPt = eveningPt || dayPt;
   const effectiveEveningSunnah = eveningSunnah || sunnah;
   const effectiveNextFajr = nextFajr || addMins(effectiveDayPt.fajr, 24 * 60);
+  const effectiveOngoingSunnah = ongoingSunnah
+    || ongoingNight
+    || prevSunnah
+    || (prevSunset ? computeNightBoundaries(prevSunset, effectiveDayPt.fajr) : null)
+    || effectiveEveningSunnah;
 
   const asrStart = showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.dhuhr;
   const ishaStart = showIshaOpt ? effectiveEveningPt.isha : effectiveEveningPt.maghrib;
@@ -207,9 +203,8 @@ export function buildCoreWorshipStations({
     ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
   const isPreFajr = !isAfterSunset && now < effectiveDayPt.fajr;
-  const effectivePrevSunnah = ongoingNight || prevSunnah || (prevSunset ? computeAstronomicalNight(prevSunset, effectiveDayPt.fajr) : null);
-  const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
-    ? effectivePrevSunnah.middleOfTheNight
+  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+    ? effectiveOngoingSunnah.middleOfTheNight
     : effectiveEveningSunnah.middleOfTheNight;
 
   return [
@@ -491,9 +486,12 @@ export function buildCoreWorshipStations({
 export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
   const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
-  const effectivePrevSunnah = ctx.ongoingNight || prevSunnah || (ctx.prevSunset ? computeAstronomicalNight(ctx.prevSunset, pt.fajr) : null);
-  const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
-    ? effectivePrevSunnah.middleOfTheNight
+  const effectiveOngoingSunnah = ctx.ongoingSunnah
+    || ctx.ongoingNight
+    || prevSunnah
+    || (ctx.prevSunset ? computeNightBoundaries(ctx.prevSunset, pt.fajr) : null);
+  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+    ? effectiveOngoingSunnah.middleOfTheNight
     : sunnah.middleOfTheNight;
   if (isMatchedAsEve) {
     if (ctx.nightStart && ctx.nightEnd) {
