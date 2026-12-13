@@ -339,3 +339,26 @@ test("Catalog API returns clean 503 with Cache-Control: no-store when ASSETS is 
   const recoveredIndexRes = await callWorker("/api/mafatih/index");
   assert.equal(recoveredIndexRes.status, 200);
 });
+
+test("GET /data/catalog_manifest.json is served via ASSETS with Cache-Control: no-cache", async () => {
+  const res = await callWorker("/data/catalog_manifest.json");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-cache");
+  assert.match(res.headers.get("content-type"), /application\/json/);
+
+  const bodyText = await res.text();
+  assert.ok(Buffer.byteLength(bodyText, "utf8") < 500, "catalog_manifest.json must stay under 500 bytes");
+  const manifest = JSON.parse(bodyText);
+  assert.equal(manifest.version, 1);
+  assert.ok(manifest.files && typeof manifest.files === "object");
+  for (const filename of [
+    "mafatih_index.json",
+    "calendar_schedule.json",
+    "sources_catalog.json",
+    "citations_by_id.json",
+    "cities.json",
+    "hijri_months.json",
+  ]) {
+    assert.match(manifest.files[filename], /^[0-9a-f]{32}$/, `Expected 32-hex SHA-256 hash for ${filename}`);
+  }
+});

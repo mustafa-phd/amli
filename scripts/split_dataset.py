@@ -13,7 +13,17 @@ DATA_DIR = ROOT / "data"
 SOURCE_FILE = DATA_DIR / "mafatih_full.json"
 INDEX_FILE = DATA_DIR / "mafatih_index.json"
 META_FILE = DATA_DIR / "mafatih_meta.json"
+MANIFEST_FILE = DATA_DIR / "catalog_manifest.json"
 DETAILS_DIR = DATA_DIR / "details"
+
+MANIFEST_CATALOG_FILES = (
+    "mafatih_index.json",
+    "calendar_schedule.json",
+    "sources_catalog.json",
+    "citations_by_id.json",
+    "cities.json",
+    "hijri_months.json",
+)
 
 CHUNK_SIZE = 50
 INDEX_FIELDS = (
@@ -51,6 +61,23 @@ def dump_compact(obj: object) -> bytes:
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
+def compute_content_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:32]
+
+
+def build_catalog_manifest(data_dir: Path = DATA_DIR) -> dict[str, object]:
+    files: dict[str, str] = {}
+    for filename in MANIFEST_CATALOG_FILES:
+        file_path = data_dir / filename
+        if not file_path.is_file():
+            raise FileNotFoundError(f"Missing catalog file for manifest: {file_path}")
+        files[filename] = compute_content_hash(file_path)
+    return {
+        "version": 1,
+        "files": files,
+    }
+
+
 def main() -> None:
     items = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))
 
@@ -86,12 +113,20 @@ def main() -> None:
         chunk_file = DETAILS_DIR / f"chunk_{bucket}.json"
         chunk_file.write_bytes(dump_compact(chunks[bucket]))
 
+    manifest = build_catalog_manifest(DATA_DIR)
+    manifest_bytes = dump_compact(manifest)
+    MANIFEST_FILE.write_bytes(manifest_bytes)
+
     index_gz = len(gzip.compress(index_bytes, compresslevel=9))
     print(
         f"Generated {INDEX_FILE.relative_to(ROOT)}: "
         f"{len(slim_index)} items, {len(index_bytes):,} bytes raw, {index_gz:,} bytes gzip"
     )
     print(f"Generated {META_FILE.relative_to(ROOT)}: etag={index_etag}, chunk_size={CHUNK_SIZE}")
+    print(
+        f"Generated {MANIFEST_FILE.relative_to(ROOT)}: "
+        f"{len(manifest['files'])} files, {len(manifest_bytes):,} bytes raw"
+    )
     print(
         f"Generated {len(chunks)} detail chunks in {DETAILS_DIR.relative_to(ROOT)}/ "
         f"(buckets {min(chunks)}..{max(chunks)})"

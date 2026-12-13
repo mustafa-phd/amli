@@ -1704,6 +1704,8 @@ const state = {
   dataLoaded: false,
   dataError: null,
   dataPromise: null,
+  catalogManifest: null,
+  manifestHashes: {},
   renderedTabs: { times: false, calendar: false, other: false, library: false, tracker: false },
   dirtyTabs: { calendar: true, other: true, library: true, tracker: true },
   location: {
@@ -3376,10 +3378,14 @@ function openHijriAdjustModal(triggerEl = null) {
 
 async function loadHijriMonthsTable() {
   try {
-    const res = await fetch("./data/hijri_months.json");
+    const forceRefresh = typeof isManifestFileStale === "function" && isManifestFileStale("hijri_months.json");
+    const res = forceRefresh
+      ? await fetch("./data/hijri_months.json", { cache: "reload" })
+      : await fetch("./data/hijri_months.json");
     if (!res.ok) return false;
     const payload = await res.json();
     const result = applyHijriMonthsTable(payload);
+    if (typeof recordManifestFileHash === "function") recordManifestFileHash("hijri_months.json");
     if (result.changed && !HIJRI_INTL.supported && state.hijri) {
       const prevHijri = state.hijri;
       const nextHijri = addHijriDays(computeAutoHijriDate(), state.hijriOffset);
@@ -4091,7 +4097,7 @@ function migrateLegacyLocationIfNeeded() {
   return true;
 }
 
-async function loadCitiesCatalog() {
+async function loadCitiesCatalog(options = {}) {
   const emb = document.getElementById("cities-data");
   if (emb && emb.textContent.trim().length > 2) {
     try {
@@ -4100,7 +4106,10 @@ async function loadCitiesCatalog() {
     } catch {}
   }
   try {
-    const res = await fetch("./data/cities.json");
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const res = forceRefresh
+      ? await fetch("./data/cities.json", { cache: "reload" })
+      : await fetch("./data/cities.json");
     if (res.ok) {
       const parsed = await res.json();
       if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
@@ -4110,15 +4119,21 @@ async function loadCitiesCatalog() {
 }
 
 function ensureCitiesLoaded() {
-  if (state.citiesLoaded) return Promise.resolve(state.cities);
+  const citiesStale = typeof isManifestFileStale === "function" && isManifestFileStale("cities.json");
+  if (state.citiesLoaded && !citiesStale) return Promise.resolve(state.cities);
   if (state.citiesPromise) return state.citiesPromise;
-  state.citiesPromise = loadCitiesCatalog().then(cities => {
+  state.citiesPromise = (citiesStale ? loadCitiesCatalog({ forceRefresh: true }) : loadCitiesCatalog()).then(cities => {
     state.cities = cities;
     state.citiesLoaded = true;
+    if (typeof recordManifestFileHash === "function") recordManifestFileHash("cities.json");
     migrateLegacyLocationIfNeeded();
     if (state.locationDialogOpen && !$("#modalRoot").hidden) {
       renderLocationDialogLists();
     }
+    state.citiesPromise = null;
+    return state.cities;
+  }).catch(() => {
+    state.citiesPromise = null;
     return state.cities;
   });
   return state.citiesPromise;
@@ -12025,7 +12040,10 @@ async function writeCatalogToIdb(bundle) {
         etag: typeof bundle.etag === "string" && bundle.etag ? bundle.etag : null,
         lastModified: typeof bundle.lastModified === "string" && bundle.lastModified ? bundle.lastModified : null,
         scheduleEtag: typeof bundle.scheduleEtag === "string" && bundle.scheduleEtag ? bundle.scheduleEtag : null,
-        scheduleLastModified: typeof bundle.scheduleLastModified === "string" && bundle.scheduleLastModified ? bundle.scheduleLastModified : null
+        scheduleLastModified: typeof bundle.scheduleLastModified === "string" && bundle.scheduleLastModified ? bundle.scheduleLastModified : null,
+        manifestHashes: bundle.manifestHashes && typeof bundle.manifestHashes === "object" && !Array.isArray(bundle.manifestHashes)
+          ? { ...bundle.manifestHashes }
+          : null
       };
       tx.objectStore(MAFATIH_IDB_CATALOG_STORE).put(payload, MAFATIH_IDB_CATALOG_KEY);
       tx.oncomplete = () => resolve(true);
@@ -12127,6 +12145,66 @@ function hydrateCatalogState(bundle) {
 }
 
 /* Data Loading, Immediate Core Render & Background Hydration */
+const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
+const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
+
+function getManifestFileHash(manifest, filename) {
+  if (!manifest || typeof manifest !== "object" || !manifest.files || typeof manifest.files !== "object") {
+    return null;
+  }
+  const hash = manifest.files[filename];
+  return typeof hash === "string" && hash.length > 0 ? hash : null;
+}
+
+function readStoredManifestHashes() {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return {};
+    const raw = localStorage.getItem(MAFATIH_MANIFEST_HASHES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredManifestHashes(hashes) {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return;
+    localStorage.setItem(MAFATIH_MANIFEST_HASHES_KEY, JSON.stringify(hashes));
+  } catch {}
+}
+
+function isManifestFileStale(filename) {
+  const remoteHash = getManifestFileHash(state.catalogManifest, filename);
+  if (!remoteHash) return false;
+  const stored = readStoredManifestHashes();
+  const localHash = (state.manifestHashes && state.manifestHashes[filename]) || stored[filename] || null;
+  return Boolean(localHash && localHash !== remoteHash);
+}
+
+function recordManifestFileHash(filename) {
+  const remoteHash = getManifestFileHash(state.catalogManifest, filename);
+  if (!remoteHash) return;
+  if (!state.manifestHashes || typeof state.manifestHashes !== "object") state.manifestHashes = {};
+  state.manifestHashes[filename] = remoteHash;
+  const stored = readStoredManifestHashes();
+  stored[filename] = remoteHash;
+  saveStoredManifestHashes(stored);
+}
+
+async function loadCatalogManifest() {
+  try {
+    const res = await fetch(CATALOG_MANIFEST_URL, { cache: "no-cache" });
+    if (!res.ok) return null;
+    const parsed = await res.json();
+    if (parsed && typeof parsed === "object" && parsed.files && typeof parsed.files === "object" && !Array.isArray(parsed.files)) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 function buildConditionalHeaders(validators) {
   const headers = {};
   if (validators && typeof validators.etag === "string" && validators.etag) {
@@ -12141,12 +12219,16 @@ function buildConditionalHeaders(validators) {
 async function loadCatalogIndex(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
   const skipApi = Boolean(options && options.dataMode === "static");
-  const headers = buildConditionalHeaders(options);
-  const fetchOpts = headers ? { headers } : undefined;
+  const forceRefresh = Boolean(options && options.forceRefresh);
+  const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
+  const fetchOpts = {};
+  if (headers) fetchOpts.headers = headers;
+  if (forceRefresh) fetchOpts.cache = "reload";
+  const resolvedFetchOpts = Object.keys(fetchOpts).length ? fetchOpts : undefined;
 
   if (!skipApi) {
     try {
-      const res = await fetch("/api/mafatih/index", fetchOpts);
+      const res = await fetch("/api/mafatih/index", resolvedFetchOpts);
       if (res.status === 304) {
         state.dataMode = "api";
         return withMeta
@@ -12178,7 +12260,7 @@ async function loadCatalogIndex(options = {}) {
     } catch {}
   }
 
-  const staticRes = await fetch("./data/mafatih_index.json", fetchOpts);
+  const staticRes = await fetch("./data/mafatih_index.json", resolvedFetchOpts);
   if (staticRes.status === 304) {
     state.dataMode = "static";
     return withMeta
@@ -12217,9 +12299,13 @@ async function loadCalendarSchedule(options = {}) {
     } catch {}
   }
   try {
-    const headers = buildConditionalHeaders(options);
-    const res = headers
-      ? await fetch("./data/calendar_schedule.json", { headers })
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
+    const fetchOpts = {};
+    if (headers) fetchOpts.headers = headers;
+    if (forceRefresh) fetchOpts.cache = "reload";
+    const res = Object.keys(fetchOpts).length
+      ? await fetch("./data/calendar_schedule.json", fetchOpts)
       : await fetch("./data/calendar_schedule.json");
     if (res.status === 304) {
       return withMeta
@@ -12248,7 +12334,7 @@ async function loadCalendarSchedule(options = {}) {
   return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
 }
 
-async function loadSourcesCatalog() {
+async function loadSourcesCatalog(options = {}) {
   const emb = document.getElementById("sources-catalog-data");
   if (emb && emb.textContent.trim().length > 2) {
     try {
@@ -12257,7 +12343,10 @@ async function loadSourcesCatalog() {
     } catch {}
   }
   try {
-    const res = await fetch("./data/sources_catalog.json");
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const res = forceRefresh
+      ? await fetch("./data/sources_catalog.json", { cache: "reload" })
+      : await fetch("./data/sources_catalog.json");
     if (res.ok) {
       const parsed = await res.json();
       if (Array.isArray(parsed)) return parsed;
@@ -12266,7 +12355,7 @@ async function loadSourcesCatalog() {
   return null;
 }
 
-async function loadCitationsById() {
+async function loadCitationsById(options = {}) {
   const emb = document.getElementById("citations-by-id-data");
   if (emb && emb.textContent.trim().length > 2) {
     try {
@@ -12275,7 +12364,10 @@ async function loadCitationsById() {
     } catch {}
   }
   try {
-    const res = await fetch("./data/citations_by_id.json");
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const res = forceRefresh
+      ? await fetch("./data/citations_by_id.json", { cache: "reload" })
+      : await fetch("./data/citations_by_id.json");
     if (res.ok) {
       const parsed = await res.json();
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
@@ -12304,7 +12396,9 @@ function refreshActiveProvenanceSection() {
 }
 
 function ensureCitationsLoaded() {
-  if (state.citationsLoaded) {
+  const sourcesStale = typeof isManifestFileStale === "function" && isManifestFileStale("sources_catalog.json");
+  const citationsStale = typeof isManifestFileStale === "function" && isManifestFileStale("citations_by_id.json");
+  if (state.citationsLoaded && !sourcesStale && !citationsStale) {
     return Promise.resolve({
       sourcesCatalog: state.sourcesCatalog,
       sourcesById: state.sourcesById,
@@ -12313,8 +12407,8 @@ function ensureCitationsLoaded() {
   }
   if (state.citationsPromise) return state.citationsPromise;
   state.citationsPromise = Promise.all([
-    loadSourcesCatalog(),
-    loadCitationsById()
+    sourcesStale ? loadSourcesCatalog({ forceRefresh: true }) : loadSourcesCatalog(),
+    citationsStale ? loadCitationsById({ forceRefresh: true }) : loadCitationsById()
   ]).then(([sourcesCatalog, citationsById]) => {
     const validSources = Array.isArray(sourcesCatalog) ? sourcesCatalog : [];
     const validCitations = citationsById && typeof citationsById === "object" && !Array.isArray(citationsById)
@@ -12325,10 +12419,13 @@ function ensureCitationsLoaded() {
       state.sourcesById = indexSourcesCatalog(validSources);
       state.citationsById = validCitations;
       state.citationsLoaded = true;
+      if (typeof recordManifestFileHash === "function") {
+        recordManifestFileHash("sources_catalog.json");
+        recordManifestFileHash("citations_by_id.json");
+      }
       refreshActiveProvenanceSection();
-    } else {
-      state.citationsPromise = null;
     }
+    state.citationsPromise = null;
     return {
       sourcesCatalog: state.sourcesCatalog,
       sourcesById: state.sourcesById,
@@ -12365,33 +12462,109 @@ function loadCatalogInBackground() {
   if (state.dataPromise) return state.dataPromise;
 
   state.dataError = null;
-  const fetchNetworkBundle = cached => Promise.all([
-    loadCatalogIndex(cached
-      ? { dataMode: cached.dataMode, etag: cached.etag, lastModified: cached.lastModified, withMeta: true }
-      : { withMeta: true }),
-    loadCalendarSchedule(cached
-      ? { etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified, withMeta: true }
-      : { withMeta: true })
-  ]).then(([indexRes, scheduleRes]) => {
-    const indexMeta = Array.isArray(indexRes)
-      ? { notModified: false, data: indexRes, etag: null, lastModified: null, dataMode: state.dataMode || "static" }
+  const hashOf = (manifest, filename) => (
+    manifest && manifest.files && typeof manifest.files[filename] === "string" && manifest.files[filename]
+      ? manifest.files[filename]
+      : null
+  );
+  const normalizeIndexMeta = (indexRes, fallbackMode) => (
+    Array.isArray(indexRes)
+      ? { notModified: false, data: indexRes, etag: null, lastModified: null, dataMode: fallbackMode }
       : (indexRes && typeof indexRes === "object"
         ? indexRes
-        : { notModified: false, data: [], etag: null, lastModified: null, dataMode: state.dataMode || "static" });
-    const scheduleMeta = scheduleRes && typeof scheduleRes === "object" && !Array.isArray(scheduleRes) && ("notModified" in scheduleRes)
+        : { notModified: false, data: [], etag: null, lastModified: null, dataMode: fallbackMode })
+  );
+  const normalizeScheduleMeta = scheduleRes => (
+    scheduleRes && typeof scheduleRes === "object" && !Array.isArray(scheduleRes) && ("notModified" in scheduleRes)
       ? scheduleRes
-      : { notModified: false, data: scheduleRes && typeof scheduleRes === "object" && !Array.isArray(scheduleRes) ? scheduleRes : null, etag: null, lastModified: null };
+      : { notModified: false, data: scheduleRes && typeof scheduleRes === "object" && !Array.isArray(scheduleRes) ? scheduleRes : null, etag: null, lastModified: null }
+  );
 
-    if (cached && indexMeta.notModified && (scheduleMeta.notModified || !cached.calendarSchedule)) {
+  const fetchColdBundle = () => {
+    const manifestPromise = typeof loadCatalogManifest === "function"
+      ? loadCatalogManifest().catch(() => null)
+      : Promise.resolve(null);
+    return Promise.all([
+      loadCatalogIndex({ withMeta: true }),
+      loadCalendarSchedule({ withMeta: true })
+    ]).then(async ([indexRes, scheduleRes]) => {
+      const manifest = await manifestPromise;
+      if (manifest) state.catalogManifest = manifest;
+      const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
+      const scheduleMeta = normalizeScheduleMeta(scheduleRes);
+      const data = Array.isArray(indexMeta.data) ? indexMeta.data : [];
+      const calendarSchedule = scheduleMeta.data && typeof scheduleMeta.data === "object" && !Array.isArray(scheduleMeta.data)
+        ? scheduleMeta.data
+        : null;
+      const manifestHashes = {};
+      const idxHash = hashOf(manifest, "mafatih_index.json");
+      const calHash = hashOf(manifest, "calendar_schedule.json");
+      if (idxHash && data.length > 0) manifestHashes["mafatih_index.json"] = idxHash;
+      if (calHash && calendarSchedule) manifestHashes["calendar_schedule.json"] = calHash;
+      state.manifestHashes = { ...manifestHashes };
+      return {
+        notModified: false,
+        data,
+        calendarSchedule,
+        timingWindows: null,
+        sourcesCatalog: [],
+        citationsById: null,
+        dataMode: indexMeta.dataMode || state.dataMode || "static",
+        etag: indexMeta.etag || null,
+        lastModified: indexMeta.lastModified || null,
+        scheduleEtag: scheduleMeta.etag || null,
+        scheduleLastModified: scheduleMeta.lastModified || null,
+        manifestHashes: Object.keys(manifestHashes).length ? manifestHashes : null
+      };
+    });
+  };
+
+  const revalidateCachedBundle = async cached => {
+    const manifest = typeof loadCatalogManifest === "function"
+      ? await loadCatalogManifest().catch(() => null)
+      : null;
+    if (!manifest) {
+      return { notModified: true };
+    }
+    state.catalogManifest = manifest;
+
+    const storedHashes = cached.manifestHashes && typeof cached.manifestHashes === "object" && !Array.isArray(cached.manifestHashes)
+      ? cached.manifestHashes
+      : {};
+    const remoteIndexHash = hashOf(manifest, "mafatih_index.json");
+    const remoteScheduleHash = hashOf(manifest, "calendar_schedule.json");
+    const needIndex = !remoteIndexHash || storedHashes["mafatih_index.json"] !== remoteIndexHash;
+    const needSchedule = !remoteScheduleHash || storedHashes["calendar_schedule.json"] !== remoteScheduleHash || !cached.calendarSchedule;
+
+    if (!needIndex && !needSchedule) {
       return { notModified: true };
     }
 
-    const data = indexMeta.notModified && cached
-      ? cached.data
-      : (Array.isArray(indexMeta.data) ? indexMeta.data : []);
-    const calendarSchedule = scheduleMeta.notModified && cached
-      ? cached.calendarSchedule
-      : (scheduleMeta.data && typeof scheduleMeta.data === "object" && !Array.isArray(scheduleMeta.data) ? scheduleMeta.data : null);
+    const [indexRes, scheduleRes] = await Promise.all([
+      needIndex
+        ? loadCatalogIndex({ dataMode: cached.dataMode, forceRefresh: true, withMeta: true })
+        : Promise.resolve({ notModified: true, data: null, etag: cached.etag, lastModified: cached.lastModified, dataMode: cached.dataMode }),
+      needSchedule
+        ? loadCalendarSchedule({ forceRefresh: true, withMeta: true })
+        : Promise.resolve({ notModified: true, data: null, etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified })
+    ]);
+
+    const indexMeta = normalizeIndexMeta(indexRes, cached.dataMode || state.dataMode || "static");
+    const scheduleMeta = normalizeScheduleMeta(scheduleRes);
+
+    const hasFreshIndex = needIndex && !indexMeta.notModified && Array.isArray(indexMeta.data) && indexMeta.data.length > 0;
+    const hasFreshSchedule = needSchedule && !scheduleMeta.notModified && Boolean(scheduleMeta.data && typeof scheduleMeta.data === "object" && !Array.isArray(scheduleMeta.data));
+
+    const data = hasFreshIndex ? indexMeta.data : cached.data;
+    const calendarSchedule = hasFreshSchedule ? scheduleMeta.data : cached.calendarSchedule;
+    const nextHashes = { ...storedHashes };
+    if (remoteIndexHash && (!needIndex || hasFreshIndex)) {
+      nextHashes["mafatih_index.json"] = remoteIndexHash;
+    }
+    if (remoteScheduleHash && (!needSchedule || hasFreshSchedule)) {
+      nextHashes["calendar_schedule.json"] = remoteScheduleHash;
+    }
+    state.manifestHashes = { ...nextHashes };
 
     return {
       notModified: false,
@@ -12400,31 +12573,33 @@ function loadCatalogInBackground() {
       timingWindows: null,
       sourcesCatalog: [],
       citationsById: null,
-      dataMode: indexMeta.dataMode || state.dataMode || (cached && cached.dataMode) || "static",
-      etag: indexMeta.etag || (cached && cached.etag) || null,
-      lastModified: indexMeta.lastModified || (cached && cached.lastModified) || null,
-      scheduleEtag: scheduleMeta.etag || (cached && cached.scheduleEtag) || null,
-      scheduleLastModified: scheduleMeta.lastModified || (cached && cached.scheduleLastModified) || null
+      dataMode: indexMeta.dataMode || cached.dataMode || state.dataMode || "static",
+      etag: indexMeta.etag || cached.etag || null,
+      lastModified: indexMeta.lastModified || cached.lastModified || null,
+      scheduleEtag: scheduleMeta.etag || cached.scheduleEtag || null,
+      scheduleLastModified: scheduleMeta.lastModified || cached.scheduleLastModified || null,
+      manifestHashes: Object.keys(nextHashes).length ? nextHashes : null
     };
-  });
+  };
 
   state.dataPromise = readCatalogFromIdb()
     .then(cached => {
       if (cached) {
-        const cachedSig = computeCatalogSignature(cached);
         hydrateCatalogState(cached);
         state.dataSource = "idb";
-        fetchNetworkBundle(cached)
+        state.manifestHashes = cached.manifestHashes && typeof cached.manifestHashes === "object" && !Array.isArray(cached.manifestHashes)
+          ? { ...cached.manifestHashes }
+          : {};
+        revalidateCachedBundle(cached)
           .then(fresh => {
             if (!fresh || fresh.notModified || !Array.isArray(fresh.data) || !fresh.data.length) return;
-            if (computeCatalogSignature(fresh) === cachedSig) return;
             writeCatalogToIdb(fresh);
             hydrateCatalogState(fresh);
           })
           .catch(() => {});
         return state.data;
       }
-      return fetchNetworkBundle(null).then(fresh => {
+      return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
         state.dataSource = "network";
         writeCatalogToIdb(fresh);

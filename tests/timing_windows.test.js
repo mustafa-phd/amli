@@ -315,8 +315,9 @@ test("renderItemModalContent displays merged Arabic timing guidance for all entr
 
 test("sw.js bumps CACHE_NAME and drops timing_windows.json precache while index.html reads embedded execution_window without eager sidecar fetch", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(3[6-9]|[4-9]\d+)['"];/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(3[7-9]|[4-9]\d+)['"];/);
   assert.doesNotMatch(sw, /['"]\.\/data\/timing_windows\.json['"]/);
+  assert.match(sw, /\/data\/catalog_manifest\.json/);
 
   const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
   assert.doesNotMatch(html, /fetch\(["']\.\/data\/timing_windows\.json["']\)/);
