@@ -345,8 +345,14 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
   const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
   const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
+  const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
   if (isMatchedAsEve) {
-    return { start: addMins(ishaStart, 30), end: endOfNight };
+    if (isPreFajr) {
+      const start = ctx.prevSunset || addMins(pt.sunset, -1440);
+      return { start, end: pt.fajr };
+    }
+    const start = ctx.eveSunset || pt.sunset;
+    return { start, end: nextFajr };
   }
   switch (anchor) {
     case "fajr":
@@ -365,20 +371,20 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
       return { start: addMins(ishaStart, 12), end: endOfNight };
     case "layl":
       return {
-        start: (!ctx.isAfterSunset && now < pt.fajr) ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight,
-        end: (!ctx.isAfterSunset && now < pt.fajr) ? pt.fajr : nextFajr
+        start: isPreFajr ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight,
+        end: isPreFajr ? pt.fajr : nextFajr
       };
     case "sahar":
       return {
-        start: (!ctx.isAfterSunset && now < pt.fajr) ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),
-        end: (!ctx.isAfterSunset && now < pt.fajr) ? pt.fajr : nextFajr
+        start: isPreFajr ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),
+        end: isPreFajr ? pt.fajr : nextFajr
       };
     default:
       return null;
   }
 }
 
-export function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq) {
+export function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false) {
   if (effectiveMode !== "timed") return "anytime_daily";
   if ((classified && (classified.isTalisman || classified.isAntiSihr)) && effectiveAnchor === "sahar") {
     return "anytime_daily";
@@ -386,6 +392,9 @@ export function resolveParentStationId(it, effectiveMode, effectiveAnchor, class
   const titleNorm = normArSafe(it && it.title);
   const mainNorm = normArSafe(it && it.main);
   const ew = it && it.execution_window;
+  if (isMatchedAsEve || (ew && ew.is_eve === true)) {
+    return "layl";
+  }
   switch (effectiveAnchor) {
     case "fajr":
       if (
