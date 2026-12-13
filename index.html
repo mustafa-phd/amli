@@ -6310,6 +6310,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
       chkIcon: $(".ms", chkBtn),
       drawerToggleBtn: null,
       drawerCountEl: null,
+      drawerSrContextEl: null,
       drawerPanelEl: null,
       drawerListEl: null,
       drawerSig: null
@@ -6377,6 +6378,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
           <span class="w-drawer-toggle-label">أعمال مفاتيح</span>
           <span class="w-drawer-count"></span>
         </span>
+        <span class="sr-only w-drawer-sr-context"></span>
         ${ic("keyboard_arrow_down", "s18 w-drawer-chev")}
       `;
       toggleBtn.onclick = e => {
@@ -6403,6 +6405,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
       wrap.appendChild(panel);
       refs.drawerToggleBtn = toggleBtn;
       refs.drawerCountEl = $(".w-drawer-count", toggleBtn);
+      refs.drawerSrContextEl = $(".w-drawer-sr-context", toggleBtn);
       refs.drawerPanelEl = panel;
       refs.drawerListEl = list;
     }
@@ -6420,9 +6423,9 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
     if (refs.drawerCountEl.textContent !== countStr) {
       refs.drawerCountEl.textContent = countStr;
     }
-    const ariaLbl = `أعمال مفاتيح لوقت ${st.name} (${attachedDeeds.length})`;
-    if (refs.drawerToggleBtn.getAttribute("aria-label") !== ariaLbl) {
-      refs.drawerToggleBtn.setAttribute("aria-label", ariaLbl);
+    const srContext = st && st.name ? `لوقت ${st.name}` : "";
+    if (refs.drawerSrContextEl && refs.drawerSrContextEl.textContent !== srContext) {
+      refs.drawerSrContextEl.textContent = srContext;
     }
 
     const drawerSig = attachedDeeds.map(d => d.id).join(",");
@@ -6459,6 +6462,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
     if (refs.drawerPanelEl) refs.drawerPanelEl.remove();
     refs.drawerToggleBtn = null;
     refs.drawerCountEl = null;
+    refs.drawerSrContextEl = null;
     refs.drawerPanelEl = null;
     refs.drawerListEl = null;
     refs.drawerSig = null;
@@ -8807,7 +8811,7 @@ function renderTasbihSurface(prefix) {
   presetList.innerHTML = TASBIH_PRESET_ORDER.map(pid => {
     const p = TASBIH_PRESETS[pid];
     const active = p.id === preset.id;
-    return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}" aria-label="اختيار ${p.name}"><span>${p.name}</span><span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
+    return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}"><span>${p.name}</span> <span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
   }).join("");
   $$(".tasbih-preset-btn", presetList).forEach(btn => {
     btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihPreset, { forceReset: true });
@@ -11530,11 +11534,11 @@ function renderTrackerChecklist(now = new Date()) {
     btn.className = "tracker-prayer-btn sl";
     btn.dataset.stationId = pid;
     btn.setAttribute("aria-pressed", String(prog.done));
-    btn.setAttribute("aria-label", getCompletionAriaLabel(st ? st.name : OBLIGATORY_SHORT_LABELS[pid], prog.done));
     btn.innerHTML = `
       <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
       <span class="tracker-prayer-name">${OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid)}</span>
       <span class="tracker-prayer-time">${st ? fmtTime(st.time) : ""}</span>
+      <span class="sr-only">تبديل إتمام الصلاة</span>
     `;
     btn.onclick = () => {
       const res = toggleDailyStationCompleteAll(localDateKey, pid, totalSteps);
