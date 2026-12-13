@@ -682,3 +682,182 @@ test("getRequiredDetailBuckets, saveData idle warming skip, and downloadOfflineL
   assert.match(INDEX_HTML, /حزمة القراءة دون إنترنت/);
 });
 
+test("sw.js DETAIL_CHUNKS matches every chunk_*.json on disk, warms missing chunks on activate, and routes /data/details/ to DETAIL_CACHE_NAME", async () => {
+  const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 45, `Expected CACHE_NAME >= v45, got ${cacheMatch && cacheMatch[0]}`);
+  assert.match(SW_JS, /const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v1['"]/);
+
+  // 1. Verify DETAIL_CHUNKS in sw.js matches every chunk_*.json file on disk
+  const detailsDir = path.join(ROOT, "data", "details");
+  const diskChunks = fs
+    .readdirSync(detailsDir)
+    .filter(f => /^chunk_\d+\.json$/.test(f))
+    .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]))
+    .map(f => `./data/details/${f}`);
+
+  const detailChunksMatch = SW_JS.match(/const\s+DETAIL_CHUNKS\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(detailChunksMatch, "Could not find DETAIL_CHUNKS array in sw.js");
+  const swChunks = [...detailChunksMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map(m => m[1]);
+  assert.deepEqual(swChunks, diskChunks, "DETAIL_CHUNKS in sw.js must match every data/details/chunk_*.json file on disk");
+
+  // 2. Execute sw.js in a VM to verify install, activate warming, cache retention, and fetch routing
+  const listeners = new Map();
+  const cacheStores = new Map();
+  // Seed an obsolete cache, alert cache, and one pre-existing detail chunk
+  cacheStores.set("mafatih-m3-v43", new Map([["https://amli.example/index.html", { ok: true, status: 200, body: "old" }]]));
+  cacheStores.set("mafatih-alert-schedule-v1", new Map([["https://amli.example/__prayer_schedule__.json", { ok: true, status: 200, body: "{}" }]]));
+  cacheStores.set("mafatih-details-v1", new Map([["https://amli.example/data/details/chunk_0.json", { ok: true, status: 200, body: '{"1":{}}' }]]));
+
+  const normalizeKey = req => {
+    const raw = typeof req === "string" ? req : req.url;
+    return new URL(raw, "https://amli.example/sw.js").href;
+  };
+
+  const mockCaches = {
+    open: async name => {
+      if (!cacheStores.has(name)) cacheStores.set(name, new Map());
+      const store = cacheStores.get(name);
+      return {
+        addAll: async urls => {
+          for (const u of urls) {
+            store.set(normalizeKey(u), { ok: true, status: 200, body: `precached:${u}`, clone() { return { ...this }; } });
+          }
+        },
+        put: async (req, res) => {
+          store.set(normalizeKey(req), res);
+        },
+        match: async req => store.get(normalizeKey(req)) || undefined
+      };
+    },
+    match: async req => {
+      const key = normalizeKey(req);
+      for (const store of cacheStores.values()) {
+        if (store.has(key)) return store.get(key);
+      }
+      return undefined;
+    },
+    keys: async () => [...cacheStores.keys()],
+    delete: async name => cacheStores.delete(name)
+  };
+
+  const fetchedUrls = [];
+  let failChunk7 = true;
+  const mockFetch = async req => {
+    const key = normalizeKey(req);
+    fetchedUrls.push(key);
+    if (failChunk7 && key.endsWith("/data/details/chunk_7.json")) {
+      throw new Error("Simulated transient network error");
+    }
+    const res = {
+      ok: true,
+      status: 200,
+      body: `network:${key}`,
+      clone() {
+        return { ...this };
+      }
+    };
+    return res;
+  };
+
+  class MockResponse {
+    constructor(body, init = {}) {
+      this.body = String(body);
+      this.status = init.status || 200;
+      this.statusText = init.statusText || "OK";
+      this.ok = this.status >= 200 && this.status < 300;
+    }
+  }
+
+  let claimed = false;
+  const swSandbox = {
+    URL,
+    Date,
+    Number,
+    Array,
+    Object,
+    JSON,
+    Promise,
+    Response: MockResponse,
+    caches: mockCaches,
+    fetch: mockFetch,
+    self: null
+  };
+  swSandbox.self = {
+    location: { href: "https://amli.example/sw.js", origin: "https://amli.example" },
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    skipWaiting: () => {},
+    clients: {
+      claim: async () => { claimed = true; },
+      matchAll: async () => []
+    },
+    registration: { showNotification: async () => {} }
+  };
+
+  vm.runInNewContext(SW_JS, swSandbox);
+
+  // Install must precache only CORE_ASSETS (no detail chunks)
+  let installWait = null;
+  listeners.get("install")({ waitUntil: p => { installWait = p; } });
+  await installWait;
+  assert.equal(fetchedUrls.length, 0, "install must not fetch detail chunks");
+  assert.equal(cacheStores.get(cacheMatch[0].match(/['"]([^'"]+)['"]/)[1]).has("https://amli.example/data/details/chunk_1.json"), false);
+
+  // Activate must delete obsolete caches, preserve DETAIL_CACHE_NAME and ALERT_SCHEDULE_CACHE, skip cached chunk_0, and tolerate chunk_7 failure
+  let activateWait = null;
+  listeners.get("activate")({ waitUntil: p => { activateWait = p; } });
+  await activateWait;
+  assert.equal(claimed, true, "activate must call self.clients.claim()");
+  assert.equal(cacheStores.has("mafatih-m3-v43"), false, "obsolete shell cache must be deleted");
+  assert.equal(cacheStores.has("mafatih-alert-schedule-v1"), true, "ALERT_SCHEDULE_CACHE must be preserved");
+  assert.equal(cacheStores.has("mafatih-details-v1"), true, "DETAIL_CACHE_NAME must be preserved");
+  assert.equal(
+    fetchedUrls.includes("https://amli.example/data/details/chunk_0.json"),
+    false,
+    "activate must not re-fetch detail chunks already present in DETAIL_CACHE_NAME"
+  );
+  assert.equal(fetchedUrls.length, diskChunks.length - 1, "activate should attempt to warm only the missing detail chunks");
+  assert.equal(cacheStores.get("mafatih-details-v1").size, diskChunks.length - 1, "all non-failing detail chunks should be cached");
+
+  // Fetch for cached detail chunk_1 returns from DETAIL_CACHE_NAME without network
+  const fetchCountBeforeHit = fetchedUrls.length;
+  let hitPromise = null;
+  listeners.get("fetch")({
+    request: {
+      method: "GET",
+      url: "https://amli.example/data/details/chunk_1.json",
+      headers: { has: () => false },
+      cache: "default",
+      mode: "cors"
+    },
+    respondWith: p => { hitPromise = p; },
+    waitUntil: () => {}
+  });
+  const hitRes = await hitPromise;
+  assert.equal(hitRes.ok, true);
+  assert.equal(fetchedUrls.length, fetchCountBeforeHit, "cached detail chunk must be served from DETAIL_CACHE_NAME without network fetch");
+
+  // Fetch for previously failed chunk_7 fetches from network and writes back to DETAIL_CACHE_NAME (not shell cache)
+  failChunk7 = false;
+  let missPromise = null;
+  listeners.get("fetch")({
+    request: {
+      method: "GET",
+      url: "https://amli.example/data/details/chunk_7.json",
+      headers: { has: () => false },
+      cache: "default",
+      mode: "cors"
+    },
+    respondWith: p => { missPromise = p; },
+    waitUntil: () => {}
+  });
+  const missRes = await missPromise;
+  assert.equal(missRes.ok, true);
+  assert.equal(cacheStores.get("mafatih-details-v1").has("https://amli.example/data/details/chunk_7.json"), true, "detail chunk update must be written to DETAIL_CACHE_NAME");
+  assert.equal(
+    cacheStores.get(cacheMatch[0].match(/['"]([^'"]+)['"]/)[1]).has("https://amli.example/data/details/chunk_7.json"),
+    false,
+    "detail chunk update must not be written to shell CACHE_NAME"
+  );
+});
+
+

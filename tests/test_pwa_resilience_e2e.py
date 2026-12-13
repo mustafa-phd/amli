@@ -313,7 +313,11 @@ class PwaResilienceE2ETests(unittest.TestCase):
         context2.close()
 
     def test_offline_pack_download_enables_unopened_prayer_offline(self):
-        context = self.browser.new_context(viewport={"width": 390, "height": 844}, locale="ar")
+        context = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            locale="ar",
+            service_workers="block"
+        )
         page = context.new_page()
         page_errors = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
@@ -376,6 +380,74 @@ class PwaResilienceE2ETests(unittest.TestCase):
 
         if os.environ.get("SAVE_SCREENSHOTS") == "1":
             page.screenshot(path=os.path.join(SCREENSHOT_DIR, "offline-reader-unopened.png"), full_page=False)
+
+        context.close()
+
+    def test_sw_precaches_detail_chunks_and_opens_unopened_prayer_offline(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 844}, locale="ar")
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+        # Disable page-side idle chunk warming so only sw.js activate warms the detail chunks
+        page.add_init_script("""
+            try {
+                Object.defineProperty(navigator, 'connection', {
+                    value: { saveData: true },
+                    configurable: true
+                });
+            } catch {}
+        """)
+
+        page.goto(f"{self.base_url}/index.html", wait_until="networkidle")
+        page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded && state.data.length > 500", timeout=8000)
+
+        # Wait for sw.js to activate and verify all 15 detail chunks are cached in mafatih-details-v1
+        sw_detail_cache = page.evaluate("""async () => {
+            await navigator.serviceWorker.ready;
+            const cacheNames = await caches.keys();
+            const hasDetailCache = cacheNames.includes('mafatih-details-v1');
+            let detailKeys = [];
+            if (hasDetailCache) {
+                const c = await caches.open('mafatih-details-v1');
+                detailKeys = (await c.keys()).map(req => new URL(req.url).pathname);
+            }
+            return { cacheNames, hasDetailCache, detailCount: detailKeys.length };
+        }""")
+        self.assertTrue(
+            sw_detail_cache["hasDetailCache"],
+            f"Expected mafatih-details-v1 cache after SW activation, got {sw_detail_cache}"
+        )
+        self.assertEqual(
+            sw_detail_cache["detailCount"],
+            15,
+            f"Expected all 15 detail chunks precached in mafatih-details-v1, got {sw_detail_cache}"
+        )
+
+        # Go offline without clicking the manual download button and open an unopened prayer
+        context.set_offline(True)
+        opened_id = page.evaluate("""() => {
+            const target = state.data.find(it => it && Number(it.id) >= 500 && !itemDetailCache.has(it.id));
+            if (!target) return null;
+            openItemReader(target);
+            return target.id;
+        }""")
+        self.assertIsNotNone(opened_id, "Expected an unopened prayer with id >= 500 in state.data")
+
+        # Verify reader renders content cleanly offline from sw.js detail cache with zero error alerts
+        page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+        page.wait_for_function(
+            "() => { const b = document.getElementById('readerBody'); return b && !b.querySelector('.dlg-state[role=\"status\"]') && b.innerText.trim().length > 20; }",
+            timeout=8000
+        )
+        alert_count = page.locator("#readerBody .dlg-state[role='alert']").count()
+        self.assertEqual(alert_count, 0, "Expected unopened prayer to open offline from sw.js without error alert")
+        reader_text = page.locator("#readerBody").inner_text().strip()
+        self.assertGreater(len(reader_text), 20, "Expected prayer body content to render offline from sw.js")
+        self.assertEqual(page_errors, [], f"Expected zero page errors during SW offline reader flow, got: {page_errors}")
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "sw-offline-unopened-reader.png"), full_page=False)
 
         context.close()
 
