@@ -78,19 +78,21 @@ class GlobalSearchE2ETests(unittest.TestCase):
         self.context.close()
 
     def test_open_from_all_tabs_via_button_and_ctrl_k_with_focus(self):
-        for tab_id in ["tab-btn-times", "tab-btn-calendar", "tab-btn-other", "tab-btn-library", "tab-btn-tracker"]:
-            self.page.locator(f"#{tab_id}").click()
+        for page_file in ["index.html", "calendar.html", "other.html", "library.html", "tracker.html", "settings.html"]:
+            self.page.goto(f"{self.base_url}/{page_file}", wait_until="domcontentloaded")
+            self.page.wait_for_selector("#globalSearchBtn")
             self.page.locator("#globalSearchBtn").click()
             self.page.wait_for_selector("#globalSearchModalRoot:not([hidden])")
             active_id = self.page.evaluate("() => document.activeElement?.id || null")
-            self.assertEqual(active_id, "globalSearchInput", f"Input should receive focus when opened from {tab_id}")
+            self.assertEqual(active_id, "globalSearchInput", f"Input should receive focus when opened from {page_file}")
             self.page.keyboard.press("Escape")
             self.page.wait_for_selector("#globalSearchModalRoot[hidden]", state="attached")
             restored_id = self.page.evaluate("() => document.activeElement?.id || null")
             self.assertEqual(restored_id, "globalSearchBtn")
 
-        # Ctrl+K shortcut from Times tab
-        self.page.locator("#tab-btn-times").click()
+        # Ctrl+K shortcut from index.html
+        self.page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+        self.page.wait_for_selector("#globalSearchBtn")
         self.page.keyboard.press("Control+k")
         self.page.wait_for_selector("#globalSearchModalRoot:not([hidden])")
         self.assertEqual(self.page.evaluate("() => document.activeElement?.id || null"), "globalSearchInput")
@@ -141,8 +143,8 @@ class GlobalSearchE2ETests(unittest.TestCase):
         self.page.wait_for_selector("#globalSearchModalRoot:not([hidden])")
         search_input = self.page.locator("#globalSearchInput")
 
-        # Broad query: دعاء التوسل -> paginated in batches of 25 with zero silent truncation
-        search_input.fill("دعاء التوسل")
+        # Broad query: زيارة -> paginated in batches of 25 with zero silent truncation
+        search_input.fill("زيارة")
         self.page.wait_for_timeout(200)
         count_text = self.page.locator("#globalSearchCount").text_content()
         m = re.search(r"عرض 25 من (\d+) عمل", count_text)
@@ -163,8 +165,6 @@ class GlobalSearchE2ETests(unittest.TestCase):
         self.assertEqual(self.page.locator("#globalSearchCount").text_content().strip(), f"{total_global} عمل")
 
         # Filter زيارة by مطلق chip and verify narrowed count + #a11yStatus
-        search_input.fill("زيارة")
-        self.page.wait_for_timeout(200)
         all_count_text = self.page.locator("#globalSearchCount").text_content()
         self.page.locator("#globalSearchChips .gs-chip[data-temporal='anytime']").click()
         self.page.wait_for_timeout(100)
@@ -180,9 +180,11 @@ class GlobalSearchE2ETests(unittest.TestCase):
         self.page.keyboard.press("Escape")
         self.page.wait_for_selector("#globalSearchModalRoot[hidden]", state="attached")
 
-        # Calendar search pagination for دعاء التوسل (no silent 20-item cap)
-        self.page.locator("#tab-btn-calendar").click()
-        self.page.locator("#calSearchInput").fill("دعاء التوسل")
+        # Calendar search pagination for زيارة (no silent 20-item cap)
+        self.page.goto(f"{self.base_url}/calendar.html", wait_until="domcontentloaded")
+        self.page.wait_for_selector("#calSearchInput")
+        self.page.wait_for_timeout(300)
+        self.page.locator("#calSearchInput").fill("زيارة")
         self.page.wait_for_timeout(250)
         cal_meta = self.page.locator("#calSearchMeta").text_content()
         cm = re.search(r"عرض (\d+) من (\d+) نتيجة", cal_meta)

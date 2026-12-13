@@ -172,6 +172,9 @@ class FocusRetentionTests(unittest.TestCase):
         self.page.locator("#dlgCloseBtn").click()
 
     def test_toggles_update_cards_and_preserve_focus(self):
+        # Expand inline disclosure so worship toggles are visible and focusable
+        if self.page.locator("#worshipOptionsPanel").is_hidden():
+            self.page.locator("#worshipOptionsToggle").click()
         # 1. #toggleShuruq adds/removes shuruq card and preserves focus on checkbox
         shuruq_before = self.page.locator('#worshipSections .w-card[data-station-id="shuruq"]').count()
         self.page.locator("#toggleShuruq").focus()
@@ -225,6 +228,9 @@ class FocusRetentionTests(unittest.TestCase):
         self.assertEqual(active_station, target_id, "Expected focus to remain on the same station card after GPS rebuild")
 
     def test_station_transition_and_removal_focus_restoration(self):
+        # Expand inline disclosure if collapsed
+        if self.page.locator("#worshipOptionsPanel").is_hidden():
+            self.page.locator("#worshipOptionsToggle").click()
         # Enable shuruq so we can focus it and then remove it programmatically
         if not self.page.locator("#toggleShuruq").is_checked():
             self.page.locator("#toggleShuruq").click()
@@ -393,7 +399,7 @@ class FocusRetentionTests(unittest.TestCase):
                     [],
                     f"Clipped Arabic labels at {vp_label} on tab '{tab}': {metrics['clippedLabels']}",
                 )
-                self.assertEqual(metrics["barBtnCount"], 7)
+                self.assertEqual(metrics["barBtnCount"], 4)
                 self.assertLessEqual(
                     metrics["barMaxTopDiff"],
                     4,

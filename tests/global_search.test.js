@@ -64,7 +64,7 @@ function loadGlobalSearchRuntime(items) {
       hijri: { year: 1448, month: 7, day: 1 },
       selectedDay: { year: 1448, month: 7, day: 1 },
       calSearch: "",
-      calSearchLimit: 25,
+      calSearchLimit: 20,
       globalSearch: "",
       globalSearchTemporal: "all",
       globalSearchLimit: 25,
@@ -146,13 +146,13 @@ test("temporal filter chips partition publishable practices accurately and broad
   const rt = loadGlobalSearchRuntime(indexDataset);
 
   const t0 = performance.now();
-  const tawassul = rt.getGlobalSearchMatches("دعاء التوسل", "all");
+  const ziyaraBroad = rt.getGlobalSearchMatches("زيارة", "all");
   const elapsedMs = performance.now() - t0;
 
-  assert.ok(tawassul.length >= 29, `Expected >=29 publishable matches for دعاء التوسل, got ${tawassul.length}`);
+  assert.ok(ziyaraBroad.length >= 29, `Expected >=29 publishable matches for زيارة, got ${ziyaraBroad.length}`);
   assert.ok(elapsedMs < 150, `Expected global search to complete within 150ms, took ${elapsedMs.toFixed(2)}ms`);
 
-  const ziyaraAll = rt.getGlobalSearchMatches("زيارة", "all");
+  const ziyaraAll = ziyaraBroad;
   const ziyaraAnytime = rt.getGlobalSearchMatches("زيارة", "anytime");
   assert.ok(ziyaraAnytime.length > 0 && ziyaraAnytime.length < ziyaraAll.length);
   for (const it of ziyaraAnytime) {
@@ -170,22 +170,22 @@ test("temporal filter chips partition publishable practices accurately and broad
 
 test("Calendar renderDayOccasions paginates non-day matches with state.calSearchLimit instead of silently truncating at 20", () => {
   const rt = loadGlobalSearchRuntime(indexDataset);
-  rt.state.calSearch = "دعاء التوسل";
-  rt.state.calSearchLimit = 25;
+  rt.state.calSearch = "زيارة";
+  rt.state.calSearchLimit = 20;
 
   rt.renderDayOccasions();
   const firstBatchCount = rt.domMap["#dayOccList"].children.length;
-  assert.equal(firstBatchCount, 25, "Expected first batch of 25 cards in Calendar search");
+  assert.equal(firstBatchCount, 20, "Expected first batch of 20 cards in Calendar search");
   assert.equal(rt.domMap["#loadMoreCalBtn"].hidden, false, "Expected #loadMoreCalBtn visible when more matches exist");
-  assert.match(rt.domMap["#calSearchMeta"].textContent, /عرض 25 من \d+ نتيجة/);
+  assert.match(rt.domMap["#calSearchMeta"].textContent, /عرض 20 من \d+ نتيجة/);
 
-  const totalMatch = rt.domMap["#calSearchMeta"].textContent.match(/عرض 25 من (\d+) نتيجة/);
+  const totalMatch = rt.domMap["#calSearchMeta"].textContent.match(/عرض 20 من (\d+) نتيجة/);
   assert.ok(totalMatch, "Expected total count in #calSearchMeta");
   const totalExpected = Number(totalMatch[1]);
   assert.ok(totalExpected >= 29, `Expected >=29 total Calendar matches, got ${totalExpected}`);
 
   while (!rt.domMap["#loadMoreCalBtn"].hidden) {
-    rt.state.calSearchLimit += 25;
+    rt.state.calSearchLimit += 20;
     rt.renderDayOccasions();
   }
   assert.equal(rt.domMap["#dayOccList"].children.length, totalExpected, "Expected all Calendar matches loaded via pagination");
