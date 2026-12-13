@@ -317,6 +317,8 @@ const state = {
     reconciledDates: []
   },
   historyRangeDays: 7,
+  trackerMafatihQuery: "",
+  trackerMafatihLimit: 15,
   tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true },
   stations: [],
   stationsDayKey: "",
@@ -1344,172 +1346,33 @@ function resolveHijriDate(now) {
 }
 
 /* Unified Progress & Completion Store */
-function pruneProgressStore(store) {
-  if (!store || typeof store !== "object") return {};
-  const cleaned = {};
-  const cutoffKey = state.hijri ? getHijriDateKey(addHijriDays(state.hijri, -PROGRESS_MAX_DAYS)) : "";
-  const validKeys = Object.keys(store)
-    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k))
-    .filter(k => !cutoffKey || k >= cutoffKey)
-    .sort();
-  const keptKeys = validKeys.length > PROGRESS_MAX_DAYS ? validKeys.slice(-PROGRESS_MAX_DAYS) : validKeys;
-  keptKeys.forEach(dateKey => {
-    const dayObj = store[dateKey];
-    if (!dayObj || typeof dayObj !== "object") return;
-    const nextDay = {};
-    Object.keys(dayObj).forEach(itemId => {
-      const rec = dayObj[itemId];
-      if (rec === true) {
-        nextDay[itemId] = { done: true, steps: [] };
-        return;
-      }
-      if (!rec || typeof rec !== "object") return;
-      const steps = Array.isArray(rec.steps)
-        ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
-        : [];
-      const done = Boolean(rec.done);
-      if (done || steps.length > 0) {
-        nextDay[itemId] = { done, steps };
-      }
-    });
-    if (Object.keys(nextDay).length > 0) {
-      cleaned[dateKey] = nextDay;
-    }
-  });
-  return cleaned;
+function saveProgressStore(now) {
+  if (typeof saveWorshipHistory === "function") saveWorshipHistory(now);
 }
 
-function saveProgressStore() {
-  state.progress = pruneProgressStore(state.progress);
-  try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(state.progress));
-  } catch {}
-}
-
-function loadProgressStore() {
-  try {
-    const raw = localStorage.getItem(PROGRESS_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    const legacyRaw = localStorage.getItem(LEGACY_COMPLETIONS_KEY);
-    if (legacyRaw) {
-      try {
-        const legacy = JSON.parse(legacyRaw);
-        if (legacy && typeof legacy === "object") {
-          Object.keys(legacy).forEach(dateKey => {
-            const dayMap = legacy[dateKey];
-            if (!dayMap || typeof dayMap !== "object") return;
-            if (!parsed[dateKey] || typeof parsed[dateKey] !== "object") parsed[dateKey] = {};
-            Object.keys(dayMap).forEach(itemId => {
-              if (dayMap[itemId] && !parsed[dateKey][itemId]) {
-                parsed[dateKey][itemId] = { done: true, steps: [] };
-              }
-            });
-          });
-        }
-        localStorage.removeItem(LEGACY_COMPLETIONS_KEY);
-      } catch {}
-    }
-    state.progress = pruneProgressStore(parsed);
-    saveProgressStore();
-  } catch {
-    state.progress = {};
-  }
+function loadProgressStore(now) {
+  if (typeof loadWorshipHistory === "function") loadWorshipHistory(now);
 }
 
 function getItemProgress(dateKey, itemId) {
-  const rec = state.progress[dateKey]?.[itemId];
-  if (!rec) return { done: false, steps: [] };
-  return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
+  return getProgressRecord(dateKey, itemId);
 }
 
-function mirrorProgressToDailyLog(dateKey, itemId, recordOrNull) {
-  if (!dateKey || !itemId || !state || !state.hijri) return;
-  const todayHijriKey = typeof getHijriDateKey === "function" ? getHijriDateKey(state.hijri) : "";
-  if (!todayHijriKey || dateKey !== todayHijriKey) return;
-  if (!state.dailyLog || typeof state.dailyLog !== "object") state.dailyLog = {};
-  if (!recordOrNull) {
-    if (state.dailyLog[dateKey]) {
-      delete state.dailyLog[dateKey][itemId];
-      if (Object.keys(state.dailyLog[dateKey]).length === 0) delete state.dailyLog[dateKey];
-    }
-    if (typeof syncStationToWorshipHistory === "function") {
-      syncStationToWorshipHistory(dateKey, itemId, null);
-    }
-  } else {
-    if (!state.dailyLog[dateKey]) state.dailyLog[dateKey] = {};
-    state.dailyLog[dateKey][itemId] = {
-      done: Boolean(recordOrNull.done),
-      steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
-    };
-    if (typeof syncStationToWorshipHistory === "function") {
-      syncStationToWorshipHistory(dateKey, itemId, state.dailyLog[dateKey][itemId]);
-    }
-  }
-  if (typeof saveDailyLog === "function") {
-    saveDailyLog();
-  }
+function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
+  return setProgressStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now);
 }
 
-function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, skipDailySync = false) {
-  if (!dateKey || !itemId) return { done: false, steps: [], justCompleted: false };
-  const prev = getItemProgress(dateKey, itemId);
-  const initialSteps = prev.done && prev.steps.length === 0
-    ? Array.from({ length: totalSteps }, (_, i) => i)
-    : prev.steps;
-  const stepSet = new Set(initialSteps);
-  if (checked) stepSet.add(stepIndex);
-  else stepSet.delete(stepIndex);
-  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
-  const done = totalSteps > 0 && steps.length >= totalSteps;
-  const justCompleted = !prev.done && done;
-
-  const cleared = !done && steps.length === 0;
-  if (cleared) {
-    if (state.progress[dateKey]) {
-      delete state.progress[dateKey][itemId];
-      if (Object.keys(state.progress[dateKey]).length === 0) delete state.progress[dateKey];
-    }
-  } else {
-    if (!state.progress[dateKey]) state.progress[dateKey] = {};
-    state.progress[dateKey][itemId] = { done, steps };
-  }
-  saveProgressStore();
-  if (!skipDailySync) {
-    mirrorProgressToDailyLog(dateKey, itemId, cleared ? null : { done, steps });
-  }
-  return { done, steps, justCompleted };
-}
-
-function toggleItemCompleteAll(dateKey, itemId, totalSteps, skipDailySync = false) {
-  if (!dateKey || !itemId) return { done: false, steps: [] };
-  const prev = getItemProgress(dateKey, itemId);
-  if (prev.done) {
-    if (state.progress[dateKey]) {
-      delete state.progress[dateKey][itemId];
-      if (Object.keys(state.progress[dateKey]).length === 0) delete state.progress[dateKey];
-    }
-    saveProgressStore();
-    if (!skipDailySync) {
-      mirrorProgressToDailyLog(dateKey, itemId, null);
-    }
-    return { done: false, steps: [] };
-  }
-  const steps = Array.from({ length: totalSteps }, (_, i) => i);
-  if (!state.progress[dateKey]) state.progress[dateKey] = {};
-  state.progress[dateKey][itemId] = { done: true, steps };
-  saveProgressStore();
-  if (!skipDailySync) {
-    mirrorProgressToDailyLog(dateKey, itemId, { done: true, steps });
-  }
-  return { done: true, steps };
+function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
+  return toggleProgressCompleteAll(dateKey, itemId, totalSteps, now);
 }
 
 function getDateCompletedCount(dateKey) {
-  const dayObj = state.progress[dateKey];
-  if (!dayObj) return 0;
+  const key = resolveCanonicalProgressDateKey(dateKey);
+  const stations = key && state.worshipHistory?.[key]?.stations;
+  if (!stations || typeof stations !== "object") return 0;
   let count = 0;
-  Object.keys(dayObj).forEach(k => {
-    if (dayObj[k] && dayObj[k].done) count++;
+  Object.keys(stations).forEach(k => {
+    if (stations[k] && stations[k].done) count++;
   });
   return count;
 }
@@ -1700,12 +1563,90 @@ function loadDailyLog(now) {
   }
 }
 
-function getDailyStationProgress(dateKey, stationId) {
-  const rec = state.dailyLog[dateKey]?.[stationId]
-    || (state.worshipHistory && state.worshipHistory[dateKey]?.stations?.[stationId]);
+function getProgressKey() {
+  return typeof PROGRESS_KEY === "string" ? PROGRESS_KEY : "mafatih_progress_v1";
+}
+
+function getLegacyCompletionsKey() {
+  return typeof LEGACY_COMPLETIONS_KEY === "string" ? LEGACY_COMPLETIONS_KEY : "mafatih_completions_v1";
+}
+
+function getDailyLogKey() {
+  return typeof DAILY_LOG_KEY === "string" ? DAILY_LOG_KEY : "mafatih_daily_log";
+}
+
+function resolveCanonicalProgressDateKey(dateKeyOrObj, now) {
+  if (typeof dateKeyOrObj === "string" && dateKeyOrObj.trim()) {
+    const trimmed = dateKeyOrObj.trim();
+    const isValidHijri = typeof isValidHijriDateKey === "function"
+      ? isValidHijriDateKey(trimmed)
+      : (/^\d{4}-\d{2}-\d{2}$/.test(trimmed) && Number(trimmed.slice(0, 4)) < 1900);
+    if (isValidHijri) return trimmed;
+    const isGreg = typeof isLegacyGregorianDateKey === "function"
+      ? isLegacyGregorianDateKey(trimmed)
+      : (/^\d{4}-\d{2}-\d{2}$/.test(trimmed) && Number(trimmed.slice(0, 4)) >= 1900);
+    if (isGreg && typeof gregorianKeyToHijriKey === "function") {
+      return gregorianKeyToHijriKey(trimmed) || "";
+    }
+    return "";
+  }
+  if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
+    if (dateKeyOrObj instanceof Date) {
+      return getIslamicDayKey(dateKeyOrObj);
+    }
+    if (typeof getHijriDateKey === "function" && dateKeyOrObj.year && dateKeyOrObj.month && dateKeyOrObj.day) {
+      return getHijriDateKey(dateKeyOrObj);
+    }
+  }
+  return getIslamicDayKey(now);
+}
+
+function getProgressRecord(dateKey, itemId) {
+  const key = resolveCanonicalProgressDateKey(dateKey);
+  if (!key || !itemId) return { done: false, steps: [] };
+  const rec = state.worshipHistory && state.worshipHistory[key]?.stations?.[itemId];
   if (!rec) return { done: false, steps: [] };
   if (rec === true) return { done: true, steps: [] };
   return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
+}
+
+function setProgressStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
+  const key = resolveCanonicalProgressDateKey(dateKey, now);
+  if (!key || !itemId) return { done: false, steps: [], justCompleted: false };
+  const prev = getProgressRecord(key, itemId);
+  const initialSteps = prev.done && prev.steps.length === 0
+    ? Array.from({ length: totalSteps }, (_, i) => i)
+    : prev.steps;
+  const stepSet = new Set(initialSteps);
+  if (checked) stepSet.add(stepIndex);
+  else stepSet.delete(stepIndex);
+  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
+  const done = totalSteps > 0 && steps.length >= totalSteps;
+  const justCompleted = !prev.done && done;
+
+  if (!done && steps.length === 0) {
+    syncStationToWorshipHistory(key, itemId, null, now);
+  } else {
+    syncStationToWorshipHistory(key, itemId, { done, steps }, now);
+  }
+  return { done, steps, justCompleted };
+}
+
+function toggleProgressCompleteAll(dateKey, itemId, totalSteps, now) {
+  const key = resolveCanonicalProgressDateKey(dateKey, now);
+  if (!key || !itemId) return { done: false, steps: [] };
+  const prev = getProgressRecord(key, itemId);
+  if (prev.done) {
+    syncStationToWorshipHistory(key, itemId, null, now);
+    return { done: false, steps: [] };
+  }
+  const steps = Array.from({ length: totalSteps }, (_, i) => i);
+  syncStationToWorshipHistory(key, itemId, { done: true, steps }, now);
+  return { done: true, steps };
+}
+
+function getDailyStationProgress(dateKey, stationId) {
+  return getProgressRecord(dateKey, stationId);
 }
 
 function getWorshipHistoryKey() {
@@ -1833,6 +1774,40 @@ function saveWorshipHistory(now) {
   } catch {}
 }
 
+function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
+  if (!rawStore || typeof rawStore !== "object" || Array.isArray(rawStore)) return;
+  const isGreg = typeof isLegacyGregorianDateKey === "function"
+    ? isLegacyGregorianDateKey
+    : (k => /^(\d{4})-(\d{2})-(\d{2})$/.test(k) && Number(k.slice(0, 4)) >= 1900);
+  const validKeyFn = typeof isValidHijriDateKey === "function"
+    ? isValidHijriDateKey
+    : (k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(k.slice(0, 4)) < 1900);
+  Object.keys(rawStore).forEach(rawKey => {
+    const dayObj = rawStore[rawKey];
+    if (!dayObj || typeof dayObj !== "object" || Array.isArray(dayObj)) return;
+    let targetKey = rawKey;
+    if (isGreg(rawKey)) {
+      targetKey = typeof gregorianKeyToHijriKey === "function" ? gregorianKeyToHijriKey(rawKey) : "";
+    }
+    if (!targetKey || !validKeyFn(targetKey)) return;
+    const srcStations = (dayObj.stations && typeof dayObj.stations === "object" && !Array.isArray(dayObj.stations))
+      ? dayObj.stations
+      : dayObj;
+    Object.keys(srcStations).forEach(stId => {
+      if (stId === "stations" || stId === "dhikrTotal" || stId === "tasbihSessions" || stId === "prayers") return;
+      const norm = mergeStationRecord(null, srcStations[stId]);
+      if (!norm) return;
+      if (!targetHistory[targetKey]) {
+        targetHistory[targetKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+      }
+      // Never overwrite an existing canonical completion entry in worshipHistory
+      if (!Object.prototype.hasOwnProperty.call(targetHistory[targetKey].stations, stId)) {
+        targetHistory[targetKey].stations[stId] = norm;
+      }
+    });
+  });
+}
+
 function loadWorshipHistory(now) {
   let parsed = {};
   try {
@@ -1844,35 +1819,35 @@ function loadWorshipHistory(now) {
   }
   const migrated = migrateLegacyWorshipHistoryKeys(parsed);
   const merged = pruneWorshipHistory(migrated, now);
-  const validKeyFn = typeof isValidHijriDateKey === "function"
-    ? isValidHijriDateKey
-    : (k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(k.slice(0, 4)) < 1900);
-  // Merge any existing dailyLog entries so there is zero data drift
-  if (state.dailyLog && typeof state.dailyLog === "object") {
-    Object.keys(state.dailyLog).forEach(dateKey => {
-      if (!validKeyFn(dateKey)) return;
-      const dayLog = state.dailyLog[dateKey];
-      if (!dayLog || typeof dayLog !== "object") return;
-      if (!merged[dateKey]) merged[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
-      Object.keys(dayLog).forEach(stId => {
-        const nextRec = mergeStationRecord(merged[dateKey].stations[stId], dayLog[stId]);
-        if (nextRec) merged[dateKey].stations[stId] = nextRec;
-      });
-    });
-  }
+
+  // Idempotent migration from legacy localStorage stores (mafatih_daily_log, mafatih_progress_v1, mafatih_progress, mafatih_completions_v1)
+  const legacyKeys = Array.from(new Set([
+    getDailyLogKey(),
+    getProgressKey(),
+    "mafatih_progress",
+    getLegacyCompletionsKey()
+  ]));
+  const keysToRemove = [];
+  legacyKeys.forEach(storageKey => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw == null) return;
+      keysToRemove.push(storageKey);
+      const legacyParsed = JSON.parse(raw);
+      importLegacyCompletionMapIntoHistory(merged, legacyParsed);
+    } catch {
+      // Corrupted or partial legacy payload: skip safely without throwing
+    }
+  });
+
   state.worshipHistory = pruneWorshipHistory(merged, now);
-  // Also hydrate today's dailyLog from worshipHistory if missing
-  const todayKey = getIslamicDayKey(now);
-  if (todayKey && state.worshipHistory[todayKey]?.stations && state.dailyLog) {
-    if (!state.dailyLog[todayKey]) state.dailyLog[todayKey] = {};
-    Object.keys(state.worshipHistory[todayKey].stations).forEach(stId => {
-      if (!state.dailyLog[todayKey][stId]) {
-        const rec = state.worshipHistory[todayKey].stations[stId];
-        state.dailyLog[todayKey][stId] = { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
-      }
-    });
-  }
   saveWorshipHistory(now);
+
+  keysToRemove.forEach(storageKey => {
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {}
+  });
 }
 
 function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
@@ -1978,69 +1953,22 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
 function resetWorshipHistory() {
   state.worshipHistory = {};
   state.dailyLog = {};
+  state.progress = {};
   try {
     localStorage.removeItem(getWorshipHistoryKey());
-    localStorage.removeItem(DAILY_LOG_KEY);
+    localStorage.removeItem(getDailyLogKey());
+    localStorage.removeItem(getProgressKey());
+    localStorage.removeItem("mafatih_progress");
+    localStorage.removeItem(getLegacyCompletionsKey());
   } catch {}
 }
 
-function setDailyStationStepChecked(dateKey, stationId, stepIndex, checked, totalSteps) {
-  if (!dateKey || !stationId) return { done: false, steps: [], justCompleted: false };
-  const prev = getDailyStationProgress(dateKey, stationId);
-  const initialSteps = prev.done && prev.steps.length === 0
-    ? Array.from({ length: totalSteps }, (_, i) => i)
-    : prev.steps;
-  const stepSet = new Set(initialSteps);
-  if (checked) stepSet.add(stepIndex);
-  else stepSet.delete(stepIndex);
-  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
-  const done = totalSteps > 0 && steps.length >= totalSteps;
-  const justCompleted = !prev.done && done;
-
-  if (!done && steps.length === 0) {
-    if (state.dailyLog[dateKey]) {
-      delete state.dailyLog[dateKey][stationId];
-      if (Object.keys(state.dailyLog[dateKey]).length === 0) delete state.dailyLog[dateKey];
-    }
-    syncStationToWorshipHistory(dateKey, stationId, null);
-  } else {
-    if (!state.dailyLog[dateKey]) state.dailyLog[dateKey] = {};
-    state.dailyLog[dateKey][stationId] = { done, steps };
-    syncStationToWorshipHistory(dateKey, stationId, { done, steps });
-  }
-  saveDailyLog();
-  const hijriKey = dateKey || getHijriDateKey(state.hijri);
-  if (hijriKey) {
-    setStepChecked(hijriKey, stationId, stepIndex, checked, totalSteps, true);
-  }
-  return { done, steps, justCompleted };
+function setDailyStationStepChecked(dateKey, stationId, stepIndex, checked, totalSteps, now) {
+  return setProgressStepChecked(dateKey, stationId, stepIndex, checked, totalSteps, now);
 }
 
-function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps) {
-  if (!dateKey || !stationId) return { done: false, steps: [] };
-  const prev = getDailyStationProgress(dateKey, stationId);
-  const hijriKey = dateKey || getHijriDateKey(state.hijri);
-  if (prev.done) {
-    if (state.dailyLog[dateKey]) {
-      delete state.dailyLog[dateKey][stationId];
-      if (Object.keys(state.dailyLog[dateKey]).length === 0) delete state.dailyLog[dateKey];
-    }
-    syncStationToWorshipHistory(dateKey, stationId, null);
-    saveDailyLog();
-    if (hijriKey && getItemProgress(hijriKey, stationId).done) {
-      toggleItemCompleteAll(hijriKey, stationId, totalSteps, true);
-    }
-    return { done: false, steps: [] };
-  }
-  const steps = Array.from({ length: totalSteps }, (_, i) => i);
-  if (!state.dailyLog[dateKey]) state.dailyLog[dateKey] = {};
-  state.dailyLog[dateKey][stationId] = { done: true, steps };
-  syncStationToWorshipHistory(dateKey, stationId, { done: true, steps });
-  saveDailyLog();
-  if (hijriKey && !getItemProgress(hijriKey, stationId).done) {
-    toggleItemCompleteAll(hijriKey, stationId, totalSteps, true);
-  }
-  return { done: true, steps };
+function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps, now) {
+  return toggleProgressCompleteAll(dateKey, stationId, totalSteps, now);
 }
 
 /* Hijri Offset Control & Relative Date Calculation */
@@ -2422,22 +2350,14 @@ function setHijriOffset(offset) {
   state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
-  // Re-key Hijri-keyed completion stores by delta so historical streaks and today's completions remain aligned
+  // Re-key canonical Hijri-keyed worshipHistory store by delta so historical streaks and today's completions remain aligned
   if (delta !== 0) {
-    if (typeof shiftHijriDailyLogKeys === "function" && state.dailyLog) {
-      state.dailyLog = shiftHijriDailyLogKeys(state.dailyLog, delta);
-      if (typeof saveDailyLog === "function") saveDailyLog();
-    }
     if (typeof shiftHijriWorshipHistoryKeys === "function" && state.worshipHistory) {
       state.worshipHistory = shiftHijriWorshipHistoryKeys(state.worshipHistory, delta);
       if (typeof saveWorshipHistory === "function") saveWorshipHistory();
     }
-    if (typeof shiftHijriProgressKeys === "function" && state.progress) {
-      state.progress = shiftHijriProgressKeys(state.progress, delta);
-      if (typeof saveProgressStore === "function") saveProgressStore();
-    }
-  } else if (typeof loadProgressStore === "function") {
-    loadProgressStore();
+  } else if (typeof loadWorshipHistory === "function") {
+    loadWorshipHistory();
   }
   if (typeof invalidateWorshipCache === "function") invalidateWorshipCache();
   if (typeof dayMatchCache !== "undefined" && dayMatchCache) dayMatchCache.clear();
@@ -5188,7 +5108,7 @@ function renderDailySummary(stations, now = new Date()) {
   let prayersDone = 0;
   let prayersTotal = 0;
   stations.forEach(st => {
-    const isDone = getDailyStationProgress(dateKey, st.id).done;
+    const isDone = getItemProgress(dateKey, st.id).done;
     if (isDone) completed++;
     if (st.category === "prayer") {
       prayersTotal++;
@@ -5239,7 +5159,7 @@ function formatDeedDrawerMeta(deed) {
 
 function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []) {
   const totalSteps = getStationTotalSteps(st);
-  const prog = getDailyStationProgress(dateKey, st.id);
+  const prog = getItemProgress(dateKey, st.id);
   const isActive = mode === "active";
   const isEnded = mode === "ended";
   const showTime = mode !== "anytime" && Boolean(st.time);
@@ -5297,7 +5217,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       if (e) e.stopPropagation();
       const meta = wrap._meta;
       if (!meta || !meta.st) return;
-      const res = toggleDailyStationCompleteAll(meta.dateKey, meta.st.id, meta.totalSteps);
+      const res = toggleItemCompleteAll(meta.dateKey, meta.st.id, meta.totalSteps);
       syncProgressViews(meta.dateKey);
       const msg = res.done ? `تم إتمام «${meta.st.name}»` : `تم إلغاء إتمام «${meta.st.name}»`;
       toast(msg);
@@ -5710,7 +5630,7 @@ function refreshWorshipProgressUI() {
     const chkBtn = $(".card-check-btn", wrap);
     const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
     if (card) card.dataset.totalSteps = String(totalSteps);
-    const prog = getDailyStationProgress(dateKey, itemId);
+    const prog = getItemProgress(dateKey, itemId);
     wrap.classList.toggle("is-done", prog.done);
     if (card) {
       card.classList.toggle("is-done", prog.done);
@@ -8779,9 +8699,7 @@ function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activ
     btn.onclick = () => {
       const stepIndex = parseInt(btn.dataset.stepIndex, 10);
       const nextChecked = btn.getAttribute("aria-checked") !== "true";
-      const res = ctx.isDailyStation
-        ? setDailyStationStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps)
-        : setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
+      const res = setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
       syncModalProgressUI(res, ctx.totalSteps, container);
       syncProgressViews(ctx.dateKey);
       if (res.justCompleted) toast(`تم إتمام «${ctx.title}»`);
@@ -8791,9 +8709,7 @@ function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activ
   const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
   if (completeBtn) {
     completeBtn.onclick = () => {
-      const res = ctx.isDailyStation
-        ? toggleDailyStationCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps)
-        : toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
+      const res = toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
       syncModalProgressUI(res, ctx.totalSteps, container);
       syncProgressViews(ctx.dateKey);
       const msg = res.done ? `تم إتمام «${ctx.title}»` : `تم إلغاء إتمام «${ctx.title}»`;
@@ -10286,7 +10202,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
-  const progress = getDailyStationProgress(dateKey, st.id);
+  const progress = getItemProgress(dateKey, st.id);
   state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, totalSteps };
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
@@ -12035,6 +11951,153 @@ const OBLIGATORY_SHORT_LABELS = {
 };
 const ARABIC_SHORT_DOW = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
 
+const TRACKER_MAFATIH_PAGE_SIZE = 15;
+
+function ensureTrackerMafatihShell() {
+  const details = $("#trackerMafatihDetails");
+  if (!details || details.dataset.hydrated === "1") return;
+  details.dataset.hydrated = "1";
+  details.innerHTML = `
+    <summary>
+      <span id="trackerMafatihSummaryLabel">أعمال مفاتيح الجنان</span>
+      ${ic("expand_more", "s18 nawafil-chev")}
+    </summary>
+    <div class="tracker-mafatih-body">
+      <div class="tracker-mafatih-search-wrap">
+        <label class="sr-only" for="trackerMafatihSearch">ابحث في أعمال مفاتيح الجنان</label>
+        <input type="search" id="trackerMafatihSearch" class="tracker-mafatih-search" placeholder="ابحث في أعمال مفاتيح الجنان..." autocomplete="off" aria-label="ابحث في أعمال مفاتيح الجنان">
+        <button type="button" class="icon-btn sl tracker-mafatih-clear" id="trackerMafatihClearBtn" aria-label="مسح البحث" hidden>
+          ${ic("close", "s18")}
+        </button>
+      </div>
+      <div class="tracker-nawafil-list tracker-mafatih-list" id="trackerMafatihList" role="group" aria-label="قائمة أعمال مفاتيح الجنان"></div>
+      <div class="tracker-mafatih-footer" id="trackerMafatihFooter" hidden>
+        <span class="tracker-mafatih-count" id="trackerMafatihCount"></span>
+        <button type="button" class="btn tonal sl tracker-mafatih-more-btn" id="trackerMafatihMoreBtn">عرض المزيد</button>
+      </div>
+    </div>
+  `;
+  const searchInput = $("#trackerMafatihSearch");
+  if (searchInput) {
+    searchInput.oninput = e => {
+      state.trackerMafatihQuery = e.target.value || "";
+      state.trackerMafatihLimit = TRACKER_MAFATIH_PAGE_SIZE;
+      renderTrackerChecklist();
+    };
+  }
+  const clearBtn = $("#trackerMafatihClearBtn");
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      state.trackerMafatihQuery = "";
+      state.trackerMafatihLimit = TRACKER_MAFATIH_PAGE_SIZE;
+      const input = $("#trackerMafatihSearch");
+      if (input) {
+        input.value = "";
+        input.focus();
+      }
+      renderTrackerChecklist();
+      announceStatus("تم مسح بحث أعمال مفاتيح الجنان");
+    };
+  }
+  const moreBtn = $("#trackerMafatihMoreBtn");
+  if (moreBtn) {
+    moreBtn.onclick = () => {
+      state.trackerMafatihLimit = (Number(state.trackerMafatihLimit) || TRACKER_MAFATIH_PAGE_SIZE) + TRACKER_MAFATIH_PAGE_SIZE;
+      renderTrackerChecklist();
+    };
+  }
+}
+
+function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
+  ensureTrackerMafatihShell();
+  const listEl = $("#trackerMafatihList");
+  const summaryEl = $("#trackerMafatihSummaryLabel");
+  const footerEl = $("#trackerMafatihFooter");
+  const countEl = $("#trackerMafatihCount");
+  const moreBtn = $("#trackerMafatihMoreBtn");
+  const clearBtn = $("#trackerMafatihClearBtn");
+  const searchInput = $("#trackerMafatihSearch");
+
+  let mafDone = 0;
+  mafatihDeeds.forEach(st => {
+    if (getItemProgress(hijriKey, st.id).done) mafDone++;
+  });
+  if (summaryEl) {
+    summaryEl.textContent = `أعمال مفاتيح الجنان (${mafDone}/${mafatihDeeds.length})`;
+  }
+
+  const rawQuery = typeof state.trackerMafatihQuery === "string" ? state.trackerMafatihQuery : "";
+  if (searchInput && document.activeElement !== searchInput && searchInput.value !== rawQuery) {
+    searchInput.value = rawQuery;
+  }
+  if (clearBtn) {
+    clearBtn.hidden = !rawQuery.trim();
+  }
+
+  if (!listEl) return;
+
+  const normQuery = typeof normArSearch === "function" ? normArSearch(rawQuery) : rawQuery.trim().toLowerCase();
+  const tokens = normQuery ? normQuery.split(" ").filter(Boolean) : [];
+  const filtered = tokens.length
+    ? mafatihDeeds.filter(st => {
+        const hay = typeof normArSearch === "function"
+          ? normArSearch(`${st.name || ""} ${st.kind || ""}`)
+          : `${st.name || ""} ${st.kind || ""}`.toLowerCase();
+        return matchesAllTokens(hay, tokens);
+      })
+    : mafatihDeeds;
+
+  const limit = Math.max(TRACKER_MAFATIH_PAGE_SIZE, Number(state.trackerMafatihLimit) || TRACKER_MAFATIH_PAGE_SIZE);
+  const shown = filtered.slice(0, limit);
+
+  listEl.innerHTML = "";
+  if (shown.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "tracker-mafatih-empty";
+    empty.textContent = tokens.length ? "لا توجد أعمال مطابقة للبحث." : "لا توجد أعمال متاحة حالياً.";
+    listEl.appendChild(empty);
+  } else {
+    shown.forEach(st => {
+      const totalSteps = getStationTotalSteps(st);
+      const prog = getItemProgress(hijriKey, st.id);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tracker-nafila-btn sl";
+      btn.dataset.stationId = st.id;
+      btn.setAttribute("aria-pressed", String(prog.done));
+      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
+      btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
+      btn.onclick = () => {
+        const res = toggleItemCompleteAll(hijriKey, st.id, totalSteps);
+        syncProgressViews(hijriKey);
+        const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
+        toast(msg);
+        announceStatus(msg);
+      };
+      listEl.appendChild(btn);
+    });
+  }
+
+  if (footerEl) {
+    const remaining = filtered.length - shown.length;
+    if (remaining > 0) {
+      footerEl.hidden = false;
+      if (countEl) countEl.textContent = `عرض ${shown.length} من ${filtered.length}`;
+      if (moreBtn) {
+        const nextBatch = Math.min(TRACKER_MAFATIH_PAGE_SIZE, remaining);
+        moreBtn.textContent = `عرض المزيد (+${nextBatch})`;
+      }
+    } else if (tokens.length && filtered.length > 0) {
+      footerEl.hidden = false;
+      if (countEl) countEl.textContent = `النتائج: ${filtered.length} من ${mafatihDeeds.length}`;
+      if (moreBtn) moreBtn.hidden = true;
+    } else {
+      footerEl.hidden = true;
+    }
+    if (moreBtn && remaining > 0) moreBtn.hidden = false;
+  }
+}
+
 function renderTrackerChecklist(now = new Date()) {
   const obGrid = $("#trackerObligatoryGrid");
   const nafList = $("#trackerNawafilList");
@@ -12051,7 +12114,7 @@ function renderTrackerChecklist(now = new Date()) {
   OBLIGATORY_PRAYER_IDS.forEach(pid => {
     const st = stationMap.get(pid);
     const totalSteps = st ? getStationTotalSteps(st) : 0;
-    const prog = getDailyStationProgress(hijriKey, pid);
+    const prog = getItemProgress(hijriKey, pid);
     if (prog.done) obDone++;
     const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
     const timeStr = st ? fmtTime(st.time) : "";
@@ -12070,7 +12133,7 @@ function renderTrackerChecklist(now = new Date()) {
       <span class="tracker-prayer-time">${timeStr}</span>
     `;
     btn.onclick = () => {
-      const res = toggleDailyStationCompleteAll(hijriKey, pid, totalSteps);
+      const res = toggleItemCompleteAll(hijriKey, pid, totalSteps);
       syncProgressViews(hijriKey);
       const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
       const msg = res.done ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`;
@@ -12085,14 +12148,14 @@ function renderTrackerChecklist(now = new Date()) {
     obBadge.classList.toggle("complete", obDone >= 5);
   }
 
+  const obligatorySet = new Set(OBLIGATORY_PRAYER_IDS);
   if (nafList) {
-    const obligatorySet = new Set(OBLIGATORY_PRAYER_IDS);
     const nawafil = stations.filter(st => st && st.isCore && !obligatorySet.has(st.id));
     let nafDone = 0;
     nafList.innerHTML = "";
     nawafil.forEach(st => {
       const totalSteps = getStationTotalSteps(st);
-      const prog = getDailyStationProgress(hijriKey, st.id);
+      const prog = getItemProgress(hijriKey, st.id);
       if (prog.done) nafDone++;
       const btn = document.createElement("button");
       btn.type = "button";
@@ -12102,7 +12165,7 @@ function renderTrackerChecklist(now = new Date()) {
       btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
       btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
       btn.onclick = () => {
-        const res = toggleDailyStationCompleteAll(hijriKey, st.id, totalSteps);
+        const res = toggleItemCompleteAll(hijriKey, st.id, totalSteps);
         syncProgressViews(hijriKey);
         const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
         toast(msg);
@@ -12114,6 +12177,14 @@ function renderTrackerChecklist(now = new Date()) {
       nafSummary.textContent = `النوافل والأعمال اليومية (${nafDone}/${nawafil.length})`;
     }
   }
+
+  const seenMafatihIds = new Set();
+  const mafatihDeeds = stations.filter(st => {
+    if (st.isCore || obligatorySet.has(st.id) || seenMafatihIds.has(st.id)) return false;
+    seenMafatihIds.add(st.id);
+    return true;
+  });
+  renderTrackerMafatihList(hijriKey, mafatihDeeds);
 }
 
 function renderTrackerHistory(now) {
@@ -12830,7 +12901,8 @@ function hydrateCatalogState(bundle) {
   state.dirtyTabs.calendar = true;
   state.dirtyTabs.other = true;
   state.dirtyTabs.library = true;
-  if (state.activeTab === "calendar" || state.activeTab === "other" || state.activeTab === "library") {
+  state.dirtyTabs.tracker = true;
+  if (state.activeTab === "calendar" || state.activeTab === "other" || state.activeTab === "library" || state.activeTab === "tracker") {
     ensureTabRendered(state.activeTab);
   }
   return state.data;
@@ -13271,8 +13343,6 @@ function init() {
   state.calcSettings = readCalcSettings();
   loadReaderPrefs();
   loadHijriDate();
-  loadProgressStore();
-  loadDailyLog();
   loadWorshipHistory();
   if (typeof loadQadaLedger === "function") loadQadaLedger();
   loadTasbihState();
@@ -13299,9 +13369,7 @@ function init() {
   if (typeof syncTasbihFabVisibility === "function") syncTasbihFabVisibility();
   if (!HIJRI_INTL.supported) loadHijriMonthsTable();
   if (state.locationNeedsMigration) ensureCitiesLoaded();
-  if (page !== "tracker") {
-    loadCatalogInBackground();
-  }
+  loadCatalogInBackground();
   setInterval(tickWorshipClock, 1000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) tickWorshipClock();
