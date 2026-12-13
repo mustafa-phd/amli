@@ -418,6 +418,14 @@ function closeReaderTypoPopover(restoreFocus = false) {
   }
 }
 
+function syncReaderHeaderHeight() {
+  const rv = $("#readerView");
+  const hdr = $("#readerHeader");
+  if (!rv || !hdr || rv.hidden) return;
+  const h = Math.ceil(hdr.getBoundingClientRect().height);
+  if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
+}
+
 function toggleReaderTypoPopover() {
   const pop = $("#readerTypoPopover");
   const btn = $("#readerTypoBtn");
@@ -426,6 +434,7 @@ function toggleReaderTypoPopover() {
   closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
+  if (willOpen) syncReaderHeaderHeight();
   pop.hidden = !willOpen;
   btn.setAttribute("aria-expanded", String(willOpen));
   if (willOpen) {
@@ -696,6 +705,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   setBackgroundInert(true);
   rv.inert = false;
   rv.hidden = false;
+  syncReaderHeaderHeight();
   readerWakeLockUnavailable = false;
   syncReciteDockUI();
   if (state.readerKeepAwake) {
@@ -766,7 +776,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
       <div class="dlg-state" role="alert">
         ${ic("cloud_off", "s20")}
         <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
-        <p class="dlg-state-hint">تلميح: عند عودة الاتصال، يمكنك تحميل حزمة القراءة دون إنترنت من تبويب «مكتبتي» لقراءة جميع الأعمال في أي وقت.</p>
+        <p class="dlg-state-hint">تلميح: عند عودة الاتصال، يمكنك تحميل حزمة القراءة دون إنترنت من صفحة <a href="settings.html#offlineLibraryCard">«الإعدادات»</a> لقراءة جميع الأعمال في أي وقت.</p>
         <button type="button" class="btn tonal sl" id="readerRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
       </div>
     `;
@@ -937,6 +947,7 @@ if ($("#readerNewColForm")) {
 }
 
 if ($("#readerView")) {
+  window.addEventListener("resize", syncReaderHeaderHeight, { passive: true });
   $("#readerView").addEventListener("click", e => {
     const pop = $("#readerTypoPopover");
     const btn = $("#readerTypoBtn");
