@@ -71,7 +71,7 @@ class CoreTimelineDrawersE2ETests(unittest.TestCase):
         page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
         page.wait_for_selector("#bigClockCard")
         page.wait_for_selector("#worshipSections .w-card")
-        page.wait_for_function("() => typeof state !== 'undefined' && state.data && state.data.length > 0 && state.timingWindowsLoaded")
+        page.wait_for_function("() => typeof state !== 'undefined' && state.data && state.data.length > 0 && state.dataLoaded")
         page.wait_for_selector("#worshipSections .w-drawer-toggle")
         page.wait_for_selector("#anytimeShelfToggle")
         return context, page, page_errors
@@ -79,16 +79,17 @@ class CoreTimelineDrawersE2ETests(unittest.TestCase):
     def test_core_timeline_count_hero_restriction_and_drawers_mobile_and_desktop(self):
         context, page, page_errors = self._open_page(390, 844)
         try:
-            # 1. Verify timeline renders only curated core stations (17 when showShuruq is off, 18 when on)
+            # 1. Verify timeline renders only curated core stations (16 when showShuruq is off, 17 when on)
             shuruq_on = page.locator("#toggleShuruq").is_checked()
-            expected_count = 18 if shuruq_on else 17
+            expected_count = 17 if shuruq_on else 16
             cards_count = page.locator("#worshipSections .w-card").count()
             self.assertEqual(cards_count, expected_count, f"Expected {expected_count} core .w-card items, got {cards_count}")
+            self.assertEqual(page.locator('#worshipSections .w-card[data-station-id="duha"]').count(), 0, "duha must be omitted")
 
             # Toggle showShuruq and verify count updates by 1
             page.locator("#toggleShuruq").click(force=True)
             toggled_count = page.locator("#worshipSections .w-card").count()
-            self.assertEqual(toggled_count, 17 if shuruq_on else 18)
+            self.assertEqual(toggled_count, 16 if shuruq_on else 17)
             page.locator("#toggleShuruq").click(force=True)
             self.assertEqual(page.locator("#worshipSections .w-card").count(), expected_count)
 

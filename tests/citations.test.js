@@ -68,11 +68,11 @@ test("validate_citations.py --check-split exits 0 with 100% schema coverage acro
   assert.equal(report.summary.daily_count, 110);
 });
 
-test("verified cohort (>= 40 priority entries including flagship practices) has structured citations and all structural_note entries are mafatih_only", () => {
+test("all 586 priority-module entries (مناسبات اليوم and أعمال أخرى) are verified or mafatih_only with zero pending_review", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   const idxById = new Map(indexDataset.map((it) => [it.id, it]));
 
-  const flagshipSampleIds = [51, 53, 58, 63, 113, 121, 129, 136, 141, 142, 143, 179, 190, 213, 232, 254, 263, 265, 268, 299, 304, 309, 333, 371, 652];
+  const flagshipSampleIds = [10, 51, 53, 58, 63, 113, 121, 129, 136, 141, 142, 143, 179, 190, 213, 232, 254, 263, 265, 268, 299, 304, 309, 333, 371, 652];
   for (const id of flagshipSampleIds) {
     const item = byId.get(id);
     assert.ok(item, `Missing id=${id}`);
@@ -96,14 +96,17 @@ test("verified cohort (>= 40 priority entries including flagship practices) has 
     assert.equal(idxById.get(note.id)?.verification_status, "mafatih_only");
   }
 
-  // Invariant checks across status partitions (zero fabrication on pending_review entries)
+  // Invariant checks across status partitions: 0 pending_review in priority modules, zero fabrication on daily pending_review
   const verified = fullDataset.filter((it) => it.verification_status === "verified");
   const mafatihOnly = fullDataset.filter((it) => it.verification_status === "mafatih_only");
   const pending = fullDataset.filter((it) => it.verification_status === "pending_review");
-  assert.ok(verified.length >= 40, `Expected at least 40 verified entries, got ${verified.length}`);
-  assert.equal(mafatihOnly.length, 4);
+  assert.ok(verified.length >= 500, `Expected at least 500 verified entries, got ${verified.length}`);
+  assert.ok(mafatihOnly.length >= 4, `Expected at least 4 mafatih_only entries, got ${mafatihOnly.length}`);
+  assert.equal(verified.length + mafatihOnly.length, 586, "All 586 priority-module entries must be resolved");
+  assert.equal(pending.length, 110, "Only the 110 daily entries may remain pending_review");
   assert.equal(verified.length + mafatihOnly.length + pending.length, fullDataset.length);
   for (const it of pending) {
+    assert.equal(it.temporal, "يومي / أوقات اليوم", `Unexpected non-daily pending entry id=${it.id}`);
     assert.deepEqual(it.citations, []);
   }
 });
@@ -201,8 +204,8 @@ test("index.html renders المصدر والتخريج provenance section and ca
   assert.match(mafatihHtml, /من متن مفاتيح الجنان/);
   assert.doesNotMatch(mafatihHtml, /المقدمة › المقدمة/);
 
-  // Pending review modal provenance (ID 10) shows honest notice + Mafatih path
-  const pendingHtml = renderProvenanceHtml(byId.get(10));
+  // Pending review modal provenance (daily ID 3) shows honest notice + Mafatih path
+  const pendingHtml = renderProvenanceHtml(byId.get(3));
   assert.match(pendingHtml, /قيد المراجعة والتوثيق/);
   assert.match(pendingHtml, /جاري العمل على توثيق التخريج الأولي/);
   assert.match(pendingHtml, /موضعه في مفاتيح الجنان/);

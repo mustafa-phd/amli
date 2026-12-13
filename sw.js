@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v45';
+const CACHE_NAME = 'mafatih-m3-v46';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
