@@ -268,11 +268,10 @@ input{font:inherit;color:inherit;margin:0}
 .wo-qibla-label{font:700 13px/20px var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .wo-summary-meta{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap}
 .wo-toggle-badge{display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:0 9px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 11px/16px var(--f);white-space:nowrap}
-.worship-options-panel{display:block;min-width:0;max-width:100%;padding:10px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 65%,transparent);background:var(--c-sc-lowest)}
+.worship-options-panel{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%;padding:10px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 65%,transparent);background:var(--c-sc-lowest)}
 .worship-options-panel[hidden]{display:none}
-.worship-options-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none;padding:2px 0}
-.worship-options-row::-webkit-scrollbar{display:none}
-.worship-options-panel .timer-filter-bar{display:contents}
+.worship-options-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+.worship-timings-row{padding-top:8px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
 
 /* Mobile Filter Icon Button (opposite side of Active Now header in RTL) */
 .worship-filter-icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;overflow:visible;border-radius:var(--md-sys-shape-corner-full);background:var(--c-sc-high);color:var(--c-on-surface-variant);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 85%,transparent));--sl:var(--c-primary);transition:background .2s var(--m-emph),color .2s,border-color .2s,border-radius .3s var(--m-spring),transform .18s var(--m-spring),box-shadow .2s var(--m-emph)}
@@ -287,12 +286,13 @@ input{font:inherit;color:inherit;margin:0}
 @media (min-width:840px){
   .worship-filter-icon-btn{display:none!important}
   .worship-options-disclosure{display:block!important;margin:0 0 20px;animation:none}
-  .worship-options-panel{padding:12px 14px}
+  .worship-options-panel{padding:12px 14px;gap:10px}
+  .worship-timings-row{padding-top:10px}
   #worshipSections > .sec-title:first-child{margin-top:4px}
 }
 
-/* Switches — Unified Compact Single-Row Scrollable Strip */
-.sw-row{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 10px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 78%,transparent));white-space:nowrap;cursor:pointer;transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
+/* Switches — Two Non-Scrolling Wrapping Rows (Acts + Timings) */
+.sw-row{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:8px;min-height:40px;max-width:100%;padding:6px 10px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 78%,transparent));white-space:nowrap;cursor:pointer;transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
 .sw-row:has(input:checked){background:color-mix(in srgb,var(--c-secondary-container) 52%,var(--c-sc));border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 36%,var(--c-outline-variant)))}
 .sw-row.is-locked{cursor:default}
 .sw-label{display:inline-flex;align-items:center;gap:5px;font:600 12px/18px var(--f);color:var(--c-on-surface);white-space:nowrap}
@@ -304,7 +304,9 @@ input{font:inherit;color:inherit;margin:0}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
 .sw:has(input:checked) .thumb{right:15px;width:14px;height:14px;background:var(--c-on-primary)}
 @media (max-width:480px){
+  .worship-options-panel{gap:6px}
   .worship-options-row{gap:6px}
+  .worship-timings-row{padding-top:6px}
   .sw-row{min-height:38px;padding:5px 9px;gap:6px}
   .sw-label{font:600 11.5px/16px var(--f)}
   .sw{width:30px;height:20px;min-width:30px;min-height:20px}
