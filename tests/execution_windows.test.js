@@ -1035,7 +1035,7 @@ test("shared Islamic day context drives identical weekday/phase across getIslami
 });
 
 test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomical night with zero -180/-60 fallbacks", () => {
-  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  const appJs = loadAppSources().js;
   const scheduleJs = fs.readFileSync(path.join(ROOT, "src", "worship-schedule.js"), "utf8");
 
   assert.equal(appJs.includes("new adhan.SunnahTimes("), false, "app.js must not call adhan.SunnahTimes");

@@ -443,8 +443,8 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
     `index.html must stay under 65,000 bytes raw, got ${Buffer.byteLength(INDEX_HTML, "utf8")}`
   );
 
-  const cssLinkMatch = INDEX_HTML.match(/<link\s+rel="stylesheet"\s+href="(\.\/styles\.css\?v=\d+)">/);
-  assert.ok(cssLinkMatch, "index.html must link versioned ./styles.css?v=N in <head>");
+  const cssLinkMatch = INDEX_HTML.match(/<link\s+rel="stylesheet"\s+href="(\.\/assets\/styles\.[0-9a-f]{8}\.css)">/);
+  assert.ok(cssLinkMatch, "index.html must link content-hashed ./assets/styles.<hash>.css in <head>");
 
   const astroTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/astro-engine\.js"><\/script>/);
   assert.ok(astroTagMatch, 'index.html must load ./src/astro-engine.js via <script type="module" src="./src/astro-engine.js"></script>');
@@ -455,11 +455,11 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
   const scheduleTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/worship-schedule\.js"><\/script>/);
   assert.ok(scheduleTagMatch, 'index.html must load ./src/worship-schedule.js via <script type="module" src="./src/worship-schedule.js"></script>');
 
-  const appTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="(\.\/app\.js\?v=\d+)"><\/script>/);
-  assert.ok(appTagMatch, 'index.html must load versioned ./app.js via <script defer src="./app.js?v=N"></script>');
+  const appTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="(\.\/assets\/main\.[0-9a-f]{8}\.js)"><\/script>/);
+  assert.ok(appTagMatch, 'index.html must load content-hashed ./assets/main.<hash>.js via <script type="module">');
   assert.ok(astroTagMatch.index < timingTagMatch.index, "src/astro-engine.js must precede src/prayer-timing.js");
   assert.ok(timingTagMatch.index < scheduleTagMatch.index, "src/prayer-timing.js must precede src/worship-schedule.js");
-  assert.ok(scheduleTagMatch.index < appTagMatch.index, "src/worship-schedule.js must precede app.js so globalThis.WorshipSchedule initializes first");
+  assert.ok(scheduleTagMatch.index < appTagMatch.index, "src/worship-schedule.js must precede main module");
 
   const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(cacheMatch && Number(cacheMatch[1]) >= 52, "sw.js must bump CACHE_NAME to v52+");

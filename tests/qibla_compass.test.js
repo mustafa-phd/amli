@@ -162,7 +162,7 @@ test("index.html wires #qiblaBtn, #ic-explore, and closeModal cleanup hook", () 
 test("resetSharedModalState resets activeModal, dialog flags, and pending requests", () => {
   const { html } = loadQiblaHelpersFromIndexHtml();
 
-  const startMarker = "let modalRequestToken = 0;";
+  const startMarker = "function cancelModalRequest(";
   const endMarker = "function getRequiredDetailBuckets(";
   const startIdx = html.indexOf(startMarker);
   const endIdx = html.indexOf(endMarker);
@@ -174,6 +174,7 @@ test("resetSharedModalState resets activeModal, dialog flags, and pending reques
 
   const runSandbox = (overrides = {}) => {
     const ctx = {
+      sharedRefs: { activeCalcHubGuard: null, modalRequestToken: 0, modalAbortController: null },
       state: {
         activeModal: { itemId: 42 },
         locationDialogOpen: true,
@@ -193,9 +194,9 @@ test("resetSharedModalState resets activeModal, dialog flags, and pending reques
       `${html.slice(startIdx, endIdx)}
       this.__api = {
         resetSharedModalState,
-        setAbortController(ctrl) { modalAbortController = ctrl; },
-        getAbortController() { return modalAbortController; },
-        getToken() { return modalRequestToken; },
+        setAbortController(ctrl) { sharedRefs.modalAbortController = ctrl; },
+        getAbortController() { return sharedRefs.modalAbortController; },
+        getToken() { return sharedRefs.modalRequestToken; },
       };`,
       ctx
     );
