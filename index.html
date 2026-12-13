@@ -75,13 +75,14 @@ input{font:inherit;color:inherit;margin:0}
 .tab-btn.active .ms .ic-out{display:none}
 .tab-btn.active .ms .ic-fill{display:inline}
 
-.sl{position:relative;overflow:hidden;cursor:pointer;user-select:none;isolation:isolate}
+.sl{position:relative;overflow:hidden;overflow:clip;cursor:pointer;user-select:none;isolation:isolate}
 .sl::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sl,currentColor);opacity:0;pointer-events:none;z-index:-1;transition:opacity 15ms linear}
 @media (hover:hover){.sl:hover::before{opacity:.08}}
 .sl:focus-visible::before{opacity:.12}
 :focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .menu-item:focus-visible,.acc-toggle:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
-.rp{position:absolute;border-radius:50%;background:var(--sl,currentColor);opacity:.14;pointer-events:none;z-index:-1;transform:scale(0);animation:rp-in .45s var(--m-emph) forwards}
+.rp-host{position:absolute;inset:0;border-radius:inherit;overflow:hidden;overflow:clip;pointer-events:none;z-index:-1}
+.rp{position:absolute;border-radius:50%;background:var(--sl,currentColor);opacity:.14;pointer-events:none;transform:scale(0);animation:rp-in .45s var(--m-emph) forwards}
 .rp.out{opacity:0;transition:opacity .3s linear}
 @keyframes rp-in{to{transform:scale(1)}}
 
@@ -182,9 +183,10 @@ input{font:inherit;color:inherit;margin:0}
   .tab-btn .ms{font-size:18px}
 }
 @media (max-width:400px){
-  .tabs{gap:2px}
-  .tab-btn{padding:4px 1px;font:600 9.5px/13px var(--f)}
-  .tab-btn .ms{font-size:17px}
+  .tabs{display:flex;flex-wrap:wrap;gap:4px}
+  .tab-btn{flex:1 1 92px;flex-direction:row;gap:4px;min-height:44px;padding:6px 8px;border-radius:14px;font:600 11px/15px var(--f);white-space:normal;text-align:center}
+  .tab-btn .ms{font-size:17px;flex:none}
+  .tab-label{white-space:normal;overflow:visible;text-overflow:clip}
 }
 
 /* M3 Cards & Explicit Status Pills */
@@ -813,15 +815,15 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-gps-btn{width:100%;min-height:44px}
 .qibla-gps-btn.loading .ms{animation:spin .9s linear infinite}
 .qibla-inline-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.qibla-inline-bar{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:5px 10px;margin-bottom:8px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
+.qibla-inline-bar{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-height:40px;padding:5px 10px;margin-bottom:8px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
 .qibla-inline-bar:disabled{opacity:.75;cursor:wait}
-.qibla-inline-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.qibla-inline-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
 .qibla-arrow-chip{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
 .qibla-arrow-svg{width:14px;height:14px;fill:currentColor;display:block;transition:transform .25s var(--m-emph)}
-.qibla-inline-text{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qibla-inline-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;min-width:0}
 .qibla-inline-label{font:500 11px/16px var(--f);color:var(--c-on-surface-variant);flex:none}
 .qibla-inline-deg{font:700 12px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate;flex:none}
-.qibla-inline-cardinal{font:600 11.5px/16px var(--f);color:var(--c-on-surface);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qibla-inline-cardinal{font:600 11.5px/16px var(--f);color:var(--c-on-surface);min-width:0}
 .qibla-inline-meta{display:inline-flex;align-items:center;gap:5px;flex:none}
 .qibla-source-badge{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:999px;font:600 10px/14px var(--f);background:var(--c-secondary-container);color:var(--c-on-secondary-container);white-space:nowrap}
 .qibla-source-badge.is-gps{background:var(--c-primary-container);color:var(--c-on-primary-container)}
@@ -846,10 +848,14 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 /* Narrow Mobile RTL Clipping Prevention (<=400px) */
 @media (max-width:400px){
   .app-bar{padding:6px 6px;gap:4px}
-  .hijri-trigger{padding:0 8px 0 5px;gap:4px;font-size:11px;min-width:0;overflow:hidden}
-  .hijri-reset-inline{width:32px;height:32px;margin-inline-end:2px}
+  .app-bar-start{flex-wrap:wrap;row-gap:4px}
+  .hijri-bar{max-width:100%;white-space:normal}
+  .hijri-trigger{padding:0 8px 0 5px;gap:4px;font-size:11px;min-width:0;flex-wrap:wrap}
+  #hijriDateLabel{white-space:normal;overflow:visible;text-overflow:clip}
+  .hijri-reset-inline{width:36px;height:36px;margin-inline-end:2px}
   .menu-trigger{padding:0 4px}
-  .bar-actions{gap:0}
+  .bar-actions{flex-wrap:wrap;gap:0}
+  .bar-actions .icon-btn{min-width:36px;min-height:36px}
   .dlg-head{padding:10px 10px;gap:6px}
   .dlg-actions,.dlg-item-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
@@ -1797,15 +1803,19 @@ addEventListener("pointerdown", e => {
   if (!h || h.disabled) return;
   const r = h.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const d = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+  const host = document.createElement("span");
+  host.className = "rp-host";
+  host.setAttribute("aria-hidden", "true");
   const w = document.createElement("span");
   w.className = "rp";
   w.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px`;
-  h.appendChild(w);
+  host.appendChild(w);
+  h.appendChild(host);
   const t0 = performance.now();
   const end = () => {
     removeEventListener("pointerup", end);
     removeEventListener("pointercancel", end);
-    setTimeout(() => { w.classList.add("out"); setTimeout(() => w.remove(), 320); }, Math.max(0, 225 - (performance.now() - t0)));
+    setTimeout(() => { w.classList.add("out"); setTimeout(() => host.remove(), 320); }, Math.max(0, 225 - (performance.now() - t0)));
   };
   addEventListener("pointerup", end);
   addEventListener("pointercancel", end);
