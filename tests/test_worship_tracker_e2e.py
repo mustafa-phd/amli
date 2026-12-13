@@ -270,6 +270,146 @@ class WorshipTrackerE2ETests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_legacy_migration_core_nawafil_filter_mafatih_search_and_cross_view_sync(self):
+        ctx, page, errors = self.new_mobile_page(390, 844)
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#tab-btn-tracker")
+            page.wait_for_function("() => state.dataLoaded === true && state.stations.length > 20")
+
+            # Pick a real non-core Mafatih deed present in today's stations so we can test cross-view sync
+            sample_deed = page.evaluate(
+                """() => {
+                    const st = state.stations.find(s => !s.isCore && s.rawItem && s.id.startsWith('m-'));
+                    return st ? { id: st.id, rawId: st.rawItem.id, name: st.name } : null;
+                }"""
+            )
+            self.assertIsNotNone(sample_deed, "Expected at least one non-core m-* Mafatih deed in stations")
+
+            # Seed legacy mafatih_progress_v1 + mafatih_daily_log (including yesterday's 5 prayers for a 1-day streak)
+            today_hijri_key = page.evaluate("() => getHijriDateKey(state.hijri)")
+            yesterday_greg = (date.today() - timedelta(days=1)).isoformat()
+            page.evaluate(
+                """([todayKey, yesterdayGreg, deedId]) => {
+                    localStorage.removeItem('mafatih_worship_history');
+                    localStorage.setItem('mafatih_daily_log', JSON.stringify({
+                        [todayKey]: { subh: { done: true, steps: [0] } },
+                        [yesterdayGreg]: {
+                            subh: { done: true, steps: [0] },
+                            dhuhr: { done: true, steps: [0] },
+                            asr: { done: true, steps: [0] },
+                            maghrib: { done: true, steps: [0] },
+                            isha: { done: true, steps: [0] }
+                        }
+                    }));
+                    localStorage.setItem('mafatih_progress_v1', JSON.stringify({
+                        [todayKey]: { [deedId]: { done: true, steps: [0] } }
+                    }));
+                }""",
+                [today_hijri_key, yesterday_greg, sample_deed["id"]],
+            )
+
+            # Reload and verify legacy migration preserved completions and streak, and cleaned up legacy keys
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("() => state.dataLoaded === true && state.stations.length > 20")
+
+            storage_state = page.evaluate(
+                """() => ({
+                    history: JSON.parse(localStorage.getItem('mafatih_worship_history') || '{}'),
+                    dailyLog: localStorage.getItem('mafatih_daily_log'),
+                    progressV1: localStorage.getItem('mafatih_progress_v1')
+                })"""
+            )
+            self.assertIsNone(storage_state["dailyLog"], "Legacy mafatih_daily_log should be cleaned up after migration")
+            self.assertIsNone(storage_state["progressV1"], "Legacy mafatih_progress_v1 should be cleaned up after migration")
+            self.assertTrue(storage_state["history"][today_hijri_key]["stations"]["subh"]["done"])
+            self.assertTrue(storage_state["history"][today_hijri_key]["stations"][sample_deed["id"]]["done"])
+
+            # Verify #dailySummaryBar core station count matches 5 obligatory + core nawafil in #trackerNawafilList
+            core_total = page.evaluate("() => state.stations.filter(s => s.isCore).length")
+            expected_nawafil = core_total - 5
+            self.assertIn(core_total, (16, 17))
+            summary_text = page.locator("#dailySummaryBar").text_content() or ""
+            self.assertIn("1/5 فرائض", summary_text)
+            self.assertIn(f"/{core_total}", summary_text)
+
+            # Switch to #tab-tracker
+            page.locator("#tab-btn-tracker").click()
+            self.assertEqual(page.locator("#trackerCurrentStreakVal").text_content(), "1")
+            self.assertEqual(page.locator("#trackerTodayObligatoryBadge").text_content(), "1/5 فرائض")
+
+            # #trackerNawafilList contains only core nawafil matching #dailySummaryBar (5 + expected_nawafil = core_total)
+            self.assertEqual(page.locator("#trackerNawafilList .tracker-nafila-btn").count(), expected_nawafil)
+            self.assertIn(f"/{expected_nawafil})", page.locator("#trackerNawafilSummaryLabel").text_content() or "")
+
+            # #trackerMafatihDetails starts collapsed and page height stays bounded on 390x844
+            self.assertFalse(page.locator("#trackerMafatihDetails").evaluate("el => el.open"))
+            collapsed_height = page.evaluate("() => document.documentElement.scrollHeight")
+            self.assertLess(collapsed_height, 2000, f"Expected compact collapsed tracker height on 390x844, got {collapsed_height}px")
+
+            # Open #trackerMafatihDetails: initial list is capped at 15 items with show-more control
+            page.locator("#trackerMafatihDetails summary").click()
+            self.assertTrue(page.locator("#trackerMafatihDetails").evaluate("el => el.open"))
+            initial_count = page.locator("#trackerMafatihList .tracker-nafila-btn").count()
+            self.assertEqual(initial_count, 15)
+            self.assertFalse(page.locator("#trackerMafatihMoreBtn").is_hidden())
+
+            expanded_height = page.evaluate("() => document.documentElement.scrollHeight")
+            self.assertLess(expanded_height, 2600, f"Expected bounded expanded tracker height on 390x844, got {expanded_height}px")
+
+            # Click show-more -> expands by another page (up to 30)
+            page.locator("#trackerMafatihMoreBtn").click()
+            self.assertEqual(page.locator("#trackerMafatihList .tracker-nafila-btn").count(), 30)
+
+            # Search by Arabic query text for our migrated sample deed -> shows it checked
+            query_token = sample_deed["name"].split()[0]
+            page.locator("#trackerMafatihSearch").fill(sample_deed["name"])
+            matching_btn = page.locator(f"#trackerMafatihList .tracker-nafila-btn[data-station-id='{sample_deed['id']}']")
+            self.assertEqual(matching_btn.count(), 1)
+            self.assertEqual(matching_btn.get_attribute("aria-pressed"), "true")
+
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tracker_mafatih_search_390.png"), full_page=True)
+
+            # Uncheck it from #trackerMafatihList -> updates canonical store with zero dual-store writes
+            matching_btn.click()
+            self.assertEqual(matching_btn.get_attribute("aria-pressed"), "false")
+            self.assertIsNone(page.evaluate("() => localStorage.getItem('mafatih_progress_v1')"))
+            self.assertIsNone(page.evaluate("() => localStorage.getItem('mafatih_daily_log')"))
+
+            # Open the same deed in #readerView and mark it complete via the reader checklist sheet -> syncs back to #trackerMafatihList
+            page.evaluate(
+                """(rawId) => {
+                    const it = state.data.find(x => x.id === rawId);
+                    if (it) openItemModal(it, { dateObj: state.hijri });
+                }""",
+                sample_deed["rawId"],
+            )
+            page.wait_for_selector("#readerView:not([hidden])")
+            page.locator("#readerGuideBtn").click()
+            page.wait_for_selector("#readerGuideSheet:not([hidden])")
+            page.locator("#readerGuideBody .dlg-complete-btn").click()
+            page.locator("#readerGuideCloseBtn").click()
+            page.locator("#readerBackBtn").click()
+
+            # Back in #tab-tracker, the same deed is now marked complete from the single canonical store
+            self.assertEqual(
+                page.locator(f"#trackerMafatihList .tracker-nafila-btn[data-station-id='{sample_deed['id']}']").get_attribute("aria-pressed"),
+                "true",
+            )
+            self.assertIsNone(page.evaluate("() => localStorage.getItem('mafatih_progress_v1')"))
+            self.assertIsNone(page.evaluate("() => localStorage.getItem('mafatih_daily_log')"))
+            self.assertFalse(page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth"))
+
+            # Clear search button restores full capped list
+            page.locator("#trackerMafatihClearBtn").click()
+            self.assertEqual(page.locator("#trackerMafatihSearch").input_value(), "")
+            self.assertEqual(page.locator("#trackerMafatihList .tracker-nafila-btn").count(), 15)
+
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

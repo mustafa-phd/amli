@@ -106,19 +106,20 @@ test("pruneDailyLog keeps recent Hijri YYYY-MM-DD entries and prunes entries old
   });
 });
 
-test("toggleDailyStationCompleteAll persists and clears stations under mafatih_daily_log with Hijri key", () => {
+test("toggleDailyStationCompleteAll persists and clears stations under canonical mafatih_worship_history with Hijri key", () => {
   const { sandbox, storage } = createHarness();
   const key = "1448-07-03";
   const r1 = plain(sandbox.toggleDailyStationCompleteAll(key, "dhuhr", 4));
   assert.equal(r1.done, true);
   assert.deepEqual(r1.steps, [0, 1, 2, 3]);
 
-  const saved = JSON.parse(storage.get("mafatih_daily_log"));
-  assert.equal(saved[key].dhuhr.done, true);
+  const saved = JSON.parse(storage.get("mafatih_worship_history"));
+  assert.equal(saved[key].stations.dhuhr.done, true);
+  assert.equal(storage.get("mafatih_daily_log"), undefined, "Should not dual-write to legacy mafatih_daily_log");
 
   const r2 = plain(sandbox.toggleDailyStationCompleteAll(key, "dhuhr", 4));
   assert.equal(r2.done, false);
-  const savedAfter = JSON.parse(storage.get("mafatih_daily_log"));
+  const savedAfter = JSON.parse(storage.get("mafatih_worship_history"));
   assert.equal(savedAfter[key], undefined);
 });
 
@@ -222,8 +223,8 @@ test("daily log keys shift at pt.sunset as Hijri YYYY-MM-DD across T-10m, T+10m,
   // Completing Maghrib after sunset persists under the same sunset-anchored Hijri key after midnight
   const eveningKey = sandbox.getIslamicDayKey(postMaghrib);
   sandbox.toggleDailyStationCompleteAll(eveningKey, "maghrib", 5);
-  const saved = JSON.parse(storage.get("mafatih_daily_log"));
-  assert.equal(saved["1448-07-04"].maghrib.done, true);
+  const saved = JSON.parse(storage.get("mafatih_worship_history"));
+  assert.equal(saved["1448-07-04"].stations.maghrib.done, true);
   assert.equal(sandbox.getDailyStationProgress(sandbox.getIslamicDayKey(postMidnight), "maghrib").done, true);
 
   // Safe fallback to pt.maghrib only when a mock omits pt.sunset
