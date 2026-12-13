@@ -2337,10 +2337,6 @@ function getIslamicDayContext(now = new Date()) {
   const rollover = getSunsetRollover(now);
   const isAfterSunset = rollover === 1;
   const shiftedGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + rollover);
-  const y = shiftedGreg.getFullYear();
-  const m = String(shiftedGreg.getMonth() + 1).padStart(2, "0");
-  const d = String(shiftedGreg.getDate()).padStart(2, "0");
-  const islamicDayKey = `${y}-${m}-${d}`;
   const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset))
     ? state.hijriOffset
     : 0;
@@ -2350,11 +2346,18 @@ function getIslamicDayContext(now = new Date()) {
   const hijriDate = autoHijri
     ? addHijriDays(autoHijri, offset)
     : ((typeof state !== "undefined" && state && state.hijri) ? state.hijri : null);
+  const hijriKey = hijriDate ? getHijriDateKey(hijriDate) : "";
+  const y = shiftedGreg.getFullYear();
+  const m = String(shiftedGreg.getMonth() + 1).padStart(2, "0");
+  const d = String(shiftedGreg.getDate()).padStart(2, "0");
+  const gregKey = `${y}-${m}-${d}`;
+  const islamicDayKey = hijriKey || gregKey;
   return {
     isAfterSunset,
     rollover,
     shiftedGreg,
     islamicDayKey,
+    hijriKey,
     autoHijri,
     hijriDate
   };
@@ -2376,6 +2379,86 @@ function hijriToGregorian(y, m, d, now = new Date()) {
 function getHijriDateKey(h = state.hijri) {
   if (!h || !h.year || !h.month || !h.day) return "";
   return `${String(h.year).padStart(4, "0")}-${String(h.month).padStart(2, "0")}-${String(h.day).padStart(2, "0")}`;
+}
+
+function parseHijriDateKey(dateKey) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ""));
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 30) return null;
+  return { year, month, day };
+}
+
+function isLegacyGregorianDateKey(dateKey) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ""));
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  return year >= 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+function isValidHijriDateKey(dateKey) {
+  const h = parseHijriDateKey(dateKey);
+  if (!h || h.year < 1300 || h.year >= 1900) return false;
+  const maxDay = typeof monthLen === "function" ? monthLen(h.year, h.month) : 30;
+  return h.day >= 1 && h.day <= maxDay;
+}
+
+function addHijriDateKeyDays(hijriOrKey, delta) {
+  const h = typeof hijriOrKey === "string" ? parseHijriDateKey(hijriOrKey) : hijriOrKey;
+  if (!h) return "";
+  return getHijriDateKey(addHijriDays(h, delta));
+}
+
+function gregorianKeyToHijriKey(gregKey, offset = null) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(gregKey || ""));
+  if (!m) return "";
+  const gy = Number(m[1]);
+  const gm = Number(m[2]);
+  const gd = Number(m[3]);
+  if (gy < 1900 || gm < 1 || gm > 12 || gd < 1 || gd > 31) return "";
+  let baseHijri = null;
+  if (typeof HIJRI_INTL !== "undefined" && HIJRI_INTL && HIJRI_INTL.supported) {
+    baseHijri = HIJRI_INTL.fromGregorian(gy, gm, gd);
+  }
+  if (!baseHijri && typeof HIJRI_CONFIG !== "undefined" && HIJRI_CONFIG && HIJRI_CONFIG.anchorGregorian && HIJRI_CONFIG.anchorHijri) {
+    const am = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(HIJRI_CONFIG.anchorGregorian));
+    if (am) {
+      const diff = Math.round((Date.UTC(gy, gm - 1, gd) - Date.UTC(Number(am[1]), Number(am[2]) - 1, Number(am[3]))) / 86400000);
+      baseHijri = addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
+    }
+  }
+  if (!baseHijri) return "";
+  const effOffset = Number.isInteger(offset)
+    ? offset
+    : ((typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0);
+  return getHijriDateKey(effOffset ? addHijriDays(baseHijri, effOffset) : baseHijri);
+}
+
+function isValidDateObj(d) {
+  return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
+}
+
+function resolveHijriDate(now) {
+  if (isValidDateObj(now) && typeof computeAutoHijriDate === "function") {
+    const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset))
+      ? state.hijriOffset
+      : 0;
+    return addHijriDays(computeAutoHijriDate(now), offset);
+  }
+  if (typeof state !== "undefined" && state && state.hijri && state.hijri.year) {
+    return state.hijri;
+  }
+  if (typeof computeAutoHijriDate === "function") {
+    const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset))
+      ? state.hijriOffset
+      : 0;
+    return addHijriDays(computeAutoHijriDate(new Date()), offset);
+  }
+  return null;
 }
 
 /* Unified Progress & Completion Store */
@@ -2542,7 +2625,7 @@ function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
   return visible || suffix;
 }
 
-/* Daily Worship Completion Log (sunset-anchored YYYY-MM-DD, 7-day pruning) */
+/* Daily Worship Completion Log (sunset-anchored Hijri YYYY-MM-DD, 7-day pruning) */
 function getLocalDateKey(now = new Date()) {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
@@ -2550,52 +2633,126 @@ function getLocalDateKey(now = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
-function getIslamicDayKey(now = new Date()) {
+function getIslamicDayKey(now) {
+  if (typeof resolveHijriDate === "function") {
+    const h = resolveHijriDate(now);
+    const hk = h ? getHijriDateKey(h) : "";
+    if (hk) return hk;
+  }
+  const ref = isValidDateObj(now) ? now : new Date();
   if (typeof getIslamicDayContext === "function") {
-    return getIslamicDayContext(now).islamicDayKey;
+    return getIslamicDayContext(ref).islamicDayKey;
+  }
+  if (typeof state !== "undefined" && state && state.hijri) {
+    const hk = getHijriDateKey(state.hijri);
+    if (hk) return hk;
   }
   let rollover = 0;
   if (typeof getSunsetRollover === "function") {
-    rollover = getSunsetRollover(now);
-  } else {
-    const baseTimes = typeof getCachedBaseTimes === "function"
-      ? getCachedBaseTimes(now).baseTimes
-      : (typeof getBaseTimes === "function" ? getBaseTimes(now) : null);
-    const pt = baseTimes && baseTimes.pt ? baseTimes.pt : baseTimes;
-    const boundary = pt && pt.sunset && typeof pt.sunset.getTime === "function" && !Number.isNaN(pt.sunset.getTime())
-      ? pt.sunset
-      : (pt && pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime()) ? pt.maghrib : null);
-    if (boundary && now >= boundary) rollover = 1;
+    rollover = getSunsetRollover(ref);
   }
-  return getLocalDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + rollover));
+  return getLocalDateKey(new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + rollover));
 }
 
-function pruneDailyLog(log, now = new Date()) {
+function mergeStationRecord(existing, incoming) {
+  const normOne = rec => {
+    if (rec === true) return { done: true, steps: [] };
+    if (!rec || typeof rec !== "object") return null;
+    const steps = Array.isArray(rec.steps)
+      ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
+      : [];
+    const done = Boolean(rec.done);
+    return (done || steps.length > 0) ? { done, steps } : null;
+  };
+  const a = normOne(existing);
+  const b = normOne(incoming);
+  if (!a) return b;
+  if (!b) return a;
+  const steps = Array.from(new Set([...a.steps, ...b.steps])).sort((x, y) => x - y);
+  return { done: Boolean(a.done || b.done), steps };
+}
+
+function migrateLegacyDailyLogKeys(rawLog) {
+  if (!rawLog || typeof rawLog !== "object" || Array.isArray(rawLog)) return {};
+  const out = {};
+  const isGreg = typeof isLegacyGregorianDateKey === "function"
+    ? isLegacyGregorianDateKey
+    : (k => /^(\d{4})-(\d{2})-(\d{2})$/.test(k) && Number(k.slice(0, 4)) >= 1900);
+  Object.keys(rawLog).forEach(rawKey => {
+    const dayObj = rawLog[rawKey];
+    if (!dayObj || typeof dayObj !== "object" || Array.isArray(dayObj)) return;
+    let targetKey = rawKey;
+    if (isGreg(rawKey)) {
+      targetKey = typeof gregorianKeyToHijriKey === "function" ? gregorianKeyToHijriKey(rawKey) : "";
+      if (!targetKey) return;
+    }
+    if (!out[targetKey]) out[targetKey] = {};
+    Object.keys(dayObj).forEach(stId => {
+      const merged = mergeStationRecord(out[targetKey][stId], dayObj[stId]);
+      if (merged) out[targetKey][stId] = merged;
+    });
+  });
+  return out;
+}
+
+function shiftHijriDailyLogKeys(log, delta) {
+  if (!delta || !log || typeof log !== "object") return log || {};
+  const out = {};
+  Object.keys(log).forEach(key => {
+    const dayObj = log[key];
+    if (!dayObj || typeof dayObj !== "object") return;
+    const targetKey = (typeof isValidHijriDateKey === "function" ? isValidHijriDateKey(key) : /^\d{4}-\d{2}-\d{2}$/.test(key))
+      ? addHijriDateKeyDays(key, delta)
+      : "";
+    if (!targetKey) return;
+    if (!out[targetKey]) out[targetKey] = {};
+    Object.keys(dayObj).forEach(stId => {
+      const merged = mergeStationRecord(out[targetKey][stId], dayObj[stId]);
+      if (merged) out[targetKey][stId] = merged;
+    });
+  });
+  return out;
+}
+
+function shiftHijriProgressKeys(store, delta) {
+  if (!delta || !store || typeof store !== "object") return store || {};
+  const out = {};
+  Object.keys(store).forEach(key => {
+    const dayObj = store[key];
+    if (!dayObj || typeof dayObj !== "object") return;
+    const targetKey = (typeof isValidHijriDateKey === "function" ? isValidHijriDateKey(key) : /^\d{4}-\d{2}-\d{2}$/.test(key))
+      ? addHijriDateKeyDays(key, delta)
+      : "";
+    if (!targetKey) return;
+    if (!out[targetKey]) out[targetKey] = {};
+    Object.keys(dayObj).forEach(itemId => {
+      const merged = mergeStationRecord(out[targetKey][itemId], dayObj[itemId]);
+      if (merged) out[targetKey][itemId] = merged;
+    });
+  });
+  return out;
+}
+
+function pruneDailyLog(log, now) {
   if (!log || typeof log !== "object") return {};
-  const todayKey = getIslamicDayKey(now);
-  const cutoffKey = addLocalDateDays(todayKey, -DAILY_LOG_MAX_DAYS);
+  const todayHijri = typeof resolveHijriDate === "function" ? resolveHijriDate(now) : (state && state.hijri);
+  const cutoffKey = todayHijri && typeof addHijriDays === "function"
+    ? getHijriDateKey(addHijriDays(todayHijri, -DAILY_LOG_MAX_DAYS))
+    : "";
+  const validKeyFn = typeof isValidHijriDateKey === "function"
+    ? isValidHijriDateKey
+    : (k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(k.slice(0, 4)) < 1900);
   const cleaned = {};
   Object.keys(log)
-    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= cutoffKey)
+    .filter(k => validKeyFn(k) && (!cutoffKey || k >= cutoffKey))
     .sort()
     .forEach(dateKey => {
       const dayObj = log[dateKey];
       if (!dayObj || typeof dayObj !== "object") return;
       const nextDay = {};
       Object.keys(dayObj).forEach(stId => {
-        const rec = dayObj[stId];
-        if (rec === true) {
-          nextDay[stId] = { done: true, steps: [] };
-          return;
-        }
-        if (!rec || typeof rec !== "object") return;
-        const steps = Array.isArray(rec.steps)
-          ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
-          : [];
-        const done = Boolean(rec.done);
-        if (done || steps.length > 0) {
-          nextDay[stId] = { done, steps };
-        }
+        const norm = mergeStationRecord(null, dayObj[stId]);
+        if (norm) nextDay[stId] = norm;
       });
       if (Object.keys(nextDay).length > 0) {
         cleaned[dateKey] = nextDay;
@@ -2604,27 +2761,28 @@ function pruneDailyLog(log, now = new Date()) {
   return cleaned;
 }
 
-function saveDailyLog(now = new Date()) {
+function saveDailyLog(now) {
   state.dailyLog = pruneDailyLog(state.dailyLog, now);
   try {
     localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(state.dailyLog));
   } catch {}
 }
 
-function loadDailyLog(now = new Date()) {
+function loadDailyLog(now) {
   try {
     const raw = localStorage.getItem(DAILY_LOG_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    state.dailyLog = pruneDailyLog(parsed, now);
+    const migrated = migrateLegacyDailyLogKeys(parsed);
+    state.dailyLog = pruneDailyLog(migrated, now);
     saveDailyLog(now);
   } catch {
     state.dailyLog = {};
   }
 }
 
-function getDailyStationProgress(localDateKey, stationId) {
-  const rec = state.dailyLog[localDateKey]?.[stationId]
-    || (state.worshipHistory && state.worshipHistory[localDateKey]?.stations?.[stationId]);
+function getDailyStationProgress(dateKey, stationId) {
+  const rec = state.dailyLog[dateKey]?.[stationId]
+    || (state.worshipHistory && state.worshipHistory[dateKey]?.stations?.[stationId]);
   if (!rec) return { done: false, steps: [] };
   if (rec === true) return { done: true, steps: [] };
   return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
@@ -2662,18 +2820,8 @@ function normalizeWorshipDayEntry(rawDay) {
   const srcStations = (rawDay.stations && typeof rawDay.stations === "object") ? rawDay.stations : rawDay;
   Object.keys(srcStations).forEach(stId => {
     if (stId === "stations" || stId === "dhikrTotal" || stId === "tasbihSessions" || stId === "prayers") return;
-    const rec = srcStations[stId];
-    if (rec === true) {
-      stations[stId] = { done: true, steps: [] };
-    } else if (rec && typeof rec === "object") {
-      const steps = Array.isArray(rec.steps)
-        ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
-        : [];
-      const done = Boolean(rec.done);
-      if (done || steps.length > 0) {
-        stations[stId] = { done, steps };
-      }
-    }
+    const norm = mergeStationRecord(null, srcStations[stId]);
+    if (norm) stations[stId] = norm;
   });
   if (rawDay.prayers && typeof rawDay.prayers === "object") {
     Object.keys(rawDay.prayers).forEach(pid => {
@@ -2688,14 +2836,73 @@ function normalizeWorshipDayEntry(rawDay) {
   return { stations, dhikrTotal, tasbihSessions };
 }
 
-function pruneWorshipHistory(history, now = new Date()) {
+function mergeWorshipDayEntries(existing, incoming) {
+  const a = normalizeWorshipDayEntry(existing);
+  const b = normalizeWorshipDayEntry(incoming);
+  if (!a) return b;
+  if (!b) return a;
+  const stations = {};
+  const allIds = new Set([...Object.keys(a.stations), ...Object.keys(b.stations)]);
+  allIds.forEach(stId => {
+    const merged = mergeStationRecord(a.stations[stId], b.stations[stId]);
+    if (merged) stations[stId] = merged;
+  });
+  return {
+    stations,
+    dhikrTotal: Math.max(a.dhikrTotal, b.dhikrTotal),
+    tasbihSessions: Math.max(a.tasbihSessions, b.tasbihSessions)
+  };
+}
+
+function migrateLegacyWorshipHistoryKeys(rawHistory) {
+  if (!rawHistory || typeof rawHistory !== "object" || Array.isArray(rawHistory)) return {};
+  const out = {};
+  const isGreg = typeof isLegacyGregorianDateKey === "function"
+    ? isLegacyGregorianDateKey
+    : (k => /^(\d{4})-(\d{2})-(\d{2})$/.test(k) && Number(k.slice(0, 4)) >= 1900);
+  Object.keys(rawHistory).forEach(rawKey => {
+    const norm = normalizeWorshipDayEntry(rawHistory[rawKey]);
+    if (!norm) return;
+    let targetKey = rawKey;
+    if (isGreg(rawKey)) {
+      targetKey = typeof gregorianKeyToHijriKey === "function" ? gregorianKeyToHijriKey(rawKey) : "";
+      if (!targetKey) return;
+    }
+    const merged = mergeWorshipDayEntries(out[targetKey], norm);
+    if (merged) out[targetKey] = merged;
+  });
+  return out;
+}
+
+function shiftHijriWorshipHistoryKeys(history, delta) {
+  if (!delta || !history || typeof history !== "object") return history || {};
+  const out = {};
+  Object.keys(history).forEach(key => {
+    const norm = normalizeWorshipDayEntry(history[key]);
+    if (!norm) return;
+    const targetKey = (typeof isValidHijriDateKey === "function" ? isValidHijriDateKey(key) : /^\d{4}-\d{2}-\d{2}$/.test(key))
+      ? addHijriDateKeyDays(key, delta)
+      : "";
+    if (!targetKey) return;
+    const merged = mergeWorshipDayEntries(out[targetKey], norm);
+    if (merged) out[targetKey] = merged;
+  });
+  return out;
+}
+
+function pruneWorshipHistory(history, now) {
   if (!history || typeof history !== "object") return {};
   const maxDays = getWorshipHistoryMaxDays();
-  const todayKey = getIslamicDayKey(now);
-  const cutoffKey = addLocalDateDays(todayKey, -(maxDays - 1));
+  const todayHijri = typeof resolveHijriDate === "function" ? resolveHijriDate(now) : (state && state.hijri);
+  const cutoffKey = todayHijri && typeof addHijriDays === "function"
+    ? getHijriDateKey(addHijriDays(todayHijri, -(maxDays - 1)))
+    : "";
+  const validKeyFn = typeof isValidHijriDateKey === "function"
+    ? isValidHijriDateKey
+    : (k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(k.slice(0, 4)) < 1900);
   const cleaned = {};
   Object.keys(history)
-    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= cutoffKey)
+    .filter(k => validKeyFn(k) && (!cutoffKey || k >= cutoffKey))
     .sort()
     .forEach(dateKey => {
       const norm = normalizeWorshipDayEntry(history[dateKey]);
@@ -2704,7 +2911,7 @@ function pruneWorshipHistory(history, now = new Date()) {
   return cleaned;
 }
 
-function saveWorshipHistory(now = new Date()) {
+function saveWorshipHistory(now) {
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
   state.worshipHistory = pruneWorshipHistory(state.worshipHistory, now);
   try {
@@ -2712,7 +2919,7 @@ function saveWorshipHistory(now = new Date()) {
   } catch {}
 }
 
-function loadWorshipHistory(now = new Date()) {
+function loadWorshipHistory(now) {
   let parsed = {};
   try {
     const raw = localStorage.getItem(getWorshipHistoryKey());
@@ -2721,29 +2928,28 @@ function loadWorshipHistory(now = new Date()) {
   } catch {
     parsed = {};
   }
-  const merged = pruneWorshipHistory(parsed, now);
+  const migrated = migrateLegacyWorshipHistoryKeys(parsed);
+  const merged = pruneWorshipHistory(migrated, now);
+  const validKeyFn = typeof isValidHijriDateKey === "function"
+    ? isValidHijriDateKey
+    : (k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(k.slice(0, 4)) < 1900);
   // Merge any existing dailyLog entries so there is zero data drift
   if (state.dailyLog && typeof state.dailyLog === "object") {
     Object.keys(state.dailyLog).forEach(dateKey => {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+      if (!validKeyFn(dateKey)) return;
       const dayLog = state.dailyLog[dateKey];
       if (!dayLog || typeof dayLog !== "object") return;
       if (!merged[dateKey]) merged[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
       Object.keys(dayLog).forEach(stId => {
-        if (!merged[dateKey].stations[stId]) {
-          const rec = dayLog[stId];
-          if (rec === true) merged[dateKey].stations[stId] = { done: true, steps: [] };
-          else if (rec && typeof rec === "object" && (rec.done || (Array.isArray(rec.steps) && rec.steps.length))) {
-            merged[dateKey].stations[stId] = { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
-          }
-        }
+        const nextRec = mergeStationRecord(merged[dateKey].stations[stId], dayLog[stId]);
+        if (nextRec) merged[dateKey].stations[stId] = nextRec;
       });
     });
   }
   state.worshipHistory = pruneWorshipHistory(merged, now);
   // Also hydrate today's dailyLog from worshipHistory if missing
   const todayKey = getIslamicDayKey(now);
-  if (state.worshipHistory[todayKey]?.stations && state.dailyLog) {
+  if (todayKey && state.worshipHistory[todayKey]?.stations && state.dailyLog) {
     if (!state.dailyLog[todayKey]) state.dailyLog[todayKey] = {};
     Object.keys(state.worshipHistory[todayKey].stations).forEach(stId => {
       if (!state.dailyLog[todayKey][stId]) {
@@ -2755,22 +2961,22 @@ function loadWorshipHistory(now = new Date()) {
   saveWorshipHistory(now);
 }
 
-function syncStationToWorshipHistory(localDateKey, stationId, recordOrNull, now = new Date()) {
-  if (!localDateKey || !stationId) return;
+function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
+  if (!dateKey || !stationId) return;
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
   if (!recordOrNull) {
-    if (state.worshipHistory[localDateKey]?.stations) {
-      delete state.worshipHistory[localDateKey].stations[stationId];
-      const day = state.worshipHistory[localDateKey];
+    if (state.worshipHistory[dateKey]?.stations) {
+      delete state.worshipHistory[dateKey].stations[stationId];
+      const day = state.worshipHistory[dateKey];
       if (Object.keys(day.stations).length === 0 && !day.dhikrTotal && !day.tasbihSessions) {
-        delete state.worshipHistory[localDateKey];
+        delete state.worshipHistory[dateKey];
       }
     }
   } else {
-    if (!state.worshipHistory[localDateKey]) {
-      state.worshipHistory[localDateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+    if (!state.worshipHistory[dateKey]) {
+      state.worshipHistory[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
     }
-    state.worshipHistory[localDateKey].stations[stationId] = {
+    state.worshipHistory[dateKey].stations[stationId] = {
       done: Boolean(recordOrNull.done),
       steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
     };
@@ -2778,19 +2984,20 @@ function syncStationToWorshipHistory(localDateKey, stationId, recordOrNull, now 
   saveWorshipHistory(now);
 }
 
-function recordWorshipDhikr(delta = 1, completedSession = false, now = new Date()) {
-  const localDateKey = getIslamicDayKey(now);
+function recordWorshipDhikr(delta = 1, completedSession = false, now) {
+  const dateKey = getIslamicDayKey(now);
+  if (!dateKey) return { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
-  if (!state.worshipHistory[localDateKey]) {
-    state.worshipHistory[localDateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+  if (!state.worshipHistory[dateKey]) {
+    state.worshipHistory[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
   }
-  const day = state.worshipHistory[localDateKey];
+  const day = state.worshipHistory[dateKey];
   day.dhikrTotal = Math.max(0, (Number(day.dhikrTotal) || 0) + delta);
   if (completedSession) {
     day.tasbihSessions = (Number(day.tasbihSessions) || 0) + 1;
   }
   if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0) {
-    delete state.worshipHistory[localDateKey];
+    delete state.worshipHistory[dateKey];
   }
   saveWorshipHistory(now);
   return day;
@@ -2802,9 +3009,10 @@ function getWorshipDayObligatoryCount(history, dateKey) {
   return getObligatoryPrayerIds().reduce((acc, pid) => acc + (day.stations[pid]?.done ? 1 : 0), 0);
 }
 
-function computeWorshipStreaks(history = state.worshipHistory, now = new Date()) {
+function computeWorshipStreaks(history = state.worshipHistory, now) {
   const safeHist = history && typeof history === "object" ? history : {};
-  const todayKey = getIslamicDayKey(now);
+  const todayHijri = typeof resolveHijriDate === "function" ? resolveHijriDate(now) : (state && state.hijri);
+  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
   const reqCount = getObligatoryPrayerIds().length;
   const todayCompletedPrayers = getWorshipDayObligatoryCount(safeHist, todayKey);
   const todayAllObligatory = todayCompletedPrayers >= reqCount;
@@ -2812,8 +3020,8 @@ function computeWorshipStreaks(history = state.worshipHistory, now = new Date())
   // Current streak: if today is complete, count back from today; otherwise count back from yesterday
   let currentStreak = 0;
   let offset = todayAllObligatory ? 0 : 1;
-  while (offset <= getWorshipHistoryMaxDays()) {
-    const key = addLocalDateDays(todayKey, -offset);
+  while (todayHijri && offset <= getWorshipHistoryMaxDays()) {
+    const key = getHijriDateKey(addHijriDays(todayHijri, -offset));
     if (getWorshipDayObligatoryCount(safeHist, key) >= reqCount) {
       currentStreak++;
       offset++;
@@ -2822,15 +3030,18 @@ function computeWorshipStreaks(history = state.worshipHistory, now = new Date())
     }
   }
 
-  // Longest streak across all stored history
+  // Longest streak across all stored Hijri history
+  const validKeyFn = typeof isValidHijriDateKey === "function"
+    ? isValidHijriDateKey
+    : (k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(k.slice(0, 4)) < 1900);
   const completeKeys = Object.keys(safeHist)
-    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && getWorshipDayObligatoryCount(safeHist, k) >= reqCount)
+    .filter(k => validKeyFn(k) && getWorshipDayObligatoryCount(safeHist, k) >= reqCount)
     .sort();
   let longestStreak = currentStreak;
   let run = 0;
   let prevKey = "";
   for (const key of completeKeys) {
-    if (prevKey && addLocalDateDays(prevKey, 1) === key) {
+    if (prevKey && addHijriDateKeyDays(prevKey, 1) === key) {
       run++;
     } else {
       run = 1;
@@ -2859,9 +3070,9 @@ function resetWorshipHistory() {
   } catch {}
 }
 
-function setDailyStationStepChecked(localDateKey, stationId, stepIndex, checked, totalSteps) {
-  if (!localDateKey || !stationId) return { done: false, steps: [], justCompleted: false };
-  const prev = getDailyStationProgress(localDateKey, stationId);
+function setDailyStationStepChecked(dateKey, stationId, stepIndex, checked, totalSteps) {
+  if (!dateKey || !stationId) return { done: false, steps: [], justCompleted: false };
+  const prev = getDailyStationProgress(dateKey, stationId);
   const initialSteps = prev.done && prev.steps.length === 0
     ? Array.from({ length: totalSteps }, (_, i) => i)
     : prev.steps;
@@ -2873,34 +3084,34 @@ function setDailyStationStepChecked(localDateKey, stationId, stepIndex, checked,
   const justCompleted = !prev.done && done;
 
   if (!done && steps.length === 0) {
-    if (state.dailyLog[localDateKey]) {
-      delete state.dailyLog[localDateKey][stationId];
-      if (Object.keys(state.dailyLog[localDateKey]).length === 0) delete state.dailyLog[localDateKey];
+    if (state.dailyLog[dateKey]) {
+      delete state.dailyLog[dateKey][stationId];
+      if (Object.keys(state.dailyLog[dateKey]).length === 0) delete state.dailyLog[dateKey];
     }
-    syncStationToWorshipHistory(localDateKey, stationId, null);
+    syncStationToWorshipHistory(dateKey, stationId, null);
   } else {
-    if (!state.dailyLog[localDateKey]) state.dailyLog[localDateKey] = {};
-    state.dailyLog[localDateKey][stationId] = { done, steps };
-    syncStationToWorshipHistory(localDateKey, stationId, { done, steps });
+    if (!state.dailyLog[dateKey]) state.dailyLog[dateKey] = {};
+    state.dailyLog[dateKey][stationId] = { done, steps };
+    syncStationToWorshipHistory(dateKey, stationId, { done, steps });
   }
   saveDailyLog();
-  const hijriKey = getHijriDateKey(state.hijri);
+  const hijriKey = dateKey || getHijriDateKey(state.hijri);
   if (hijriKey) {
     setStepChecked(hijriKey, stationId, stepIndex, checked, totalSteps);
   }
   return { done, steps, justCompleted };
 }
 
-function toggleDailyStationCompleteAll(localDateKey, stationId, totalSteps) {
-  if (!localDateKey || !stationId) return { done: false, steps: [] };
-  const prev = getDailyStationProgress(localDateKey, stationId);
-  const hijriKey = getHijriDateKey(state.hijri);
+function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps) {
+  if (!dateKey || !stationId) return { done: false, steps: [] };
+  const prev = getDailyStationProgress(dateKey, stationId);
+  const hijriKey = dateKey || getHijriDateKey(state.hijri);
   if (prev.done) {
-    if (state.dailyLog[localDateKey]) {
-      delete state.dailyLog[localDateKey][stationId];
-      if (Object.keys(state.dailyLog[localDateKey]).length === 0) delete state.dailyLog[localDateKey];
+    if (state.dailyLog[dateKey]) {
+      delete state.dailyLog[dateKey][stationId];
+      if (Object.keys(state.dailyLog[dateKey]).length === 0) delete state.dailyLog[dateKey];
     }
-    syncStationToWorshipHistory(localDateKey, stationId, null);
+    syncStationToWorshipHistory(dateKey, stationId, null);
     saveDailyLog();
     if (hijriKey && getItemProgress(hijriKey, stationId).done) {
       toggleItemCompleteAll(hijriKey, stationId, totalSteps);
@@ -2908,9 +3119,9 @@ function toggleDailyStationCompleteAll(localDateKey, stationId, totalSteps) {
     return { done: false, steps: [] };
   }
   const steps = Array.from({ length: totalSteps }, (_, i) => i);
-  if (!state.dailyLog[localDateKey]) state.dailyLog[localDateKey] = {};
-  state.dailyLog[localDateKey][stationId] = { done: true, steps };
-  syncStationToWorshipHistory(localDateKey, stationId, { done: true, steps });
+  if (!state.dailyLog[dateKey]) state.dailyLog[dateKey] = {};
+  state.dailyLog[dateKey][stationId] = { done: true, steps };
+  syncStationToWorshipHistory(dateKey, stationId, { done: true, steps });
   saveDailyLog();
   if (hijriKey && !getItemProgress(hijriKey, stationId).done) {
     toggleItemCompleteAll(hijriKey, stationId, totalSteps);
@@ -3297,7 +3508,9 @@ $("#hijriBarResetBtn").onclick = e => {
 };
 
 function setHijriOffset(offset) {
+  const prevOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
   const nextOffset = normalizeHijriOffset(offset);
+  const delta = nextOffset - prevOffset;
   state.hijriOffset = nextOffset;
   try {
     localStorage.setItem(HIJRI_OFFSET_KEY, String(nextOffset));
@@ -3306,31 +3519,64 @@ function setHijriOffset(offset) {
   state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
-  dayMatchCache.clear();
-  debouncedRenderDayOccasions.cancel();
+  // Re-key Hijri-keyed completion stores by delta so historical streaks and today's completions remain aligned
+  if (delta !== 0) {
+    if (typeof shiftHijriDailyLogKeys === "function" && state.dailyLog) {
+      state.dailyLog = shiftHijriDailyLogKeys(state.dailyLog, delta);
+      if (typeof saveDailyLog === "function") saveDailyLog();
+    }
+    if (typeof shiftHijriWorshipHistoryKeys === "function" && state.worshipHistory) {
+      state.worshipHistory = shiftHijriWorshipHistoryKeys(state.worshipHistory, delta);
+      if (typeof saveWorshipHistory === "function") saveWorshipHistory();
+    }
+    if (typeof shiftHijriProgressKeys === "function" && state.progress) {
+      state.progress = shiftHijriProgressKeys(state.progress, delta);
+      if (typeof saveProgressStore === "function") saveProgressStore();
+    }
+  } else if (typeof loadProgressStore === "function") {
+    loadProgressStore();
+  }
+  if (typeof invalidateWorshipCache === "function") invalidateWorshipCache();
+  if (typeof dayMatchCache !== "undefined" && dayMatchCache) dayMatchCache.clear();
+  if (typeof debouncedRenderDayOccasions !== "undefined" && debouncedRenderDayOccasions) debouncedRenderDayOccasions.cancel();
   syncHijriDisplay();
-  loadProgressStore();
-  renderWorshipTimes();
+  if (typeof renderWorshipTimes === "function") renderWorshipTimes();
+  if (!state.dirtyTabs || typeof state.dirtyTabs !== "object") state.dirtyTabs = {};
+  if (!state.renderedTabs || typeof state.renderedTabs !== "object") state.renderedTabs = {};
   if (state.activeTab === "calendar") {
-    renderCalendar();
-    renderDayOccasions();
+    if (typeof renderCalendar === "function") renderCalendar();
+    if (typeof renderDayOccasions === "function") renderDayOccasions();
     state.renderedTabs.calendar = true;
     state.dirtyTabs.calendar = false;
   } else {
     state.dirtyTabs.calendar = true;
   }
   if (state.activeTab === "other") {
-    renderOtherDeeds();
+    if (typeof renderOtherDeeds === "function") renderOtherDeeds();
     state.renderedTabs.other = true;
     state.dirtyTabs.other = false;
   } else {
     state.dirtyTabs.other = true;
   }
+  if (state.activeTab === "tracker") {
+    if (typeof renderTrackerTab === "function") renderTrackerTab();
+    state.renderedTabs.tracker = true;
+    state.dirtyTabs.tracker = false;
+  } else {
+    state.dirtyTabs.tracker = true;
+  }
+  if (state.activeTab === "library") {
+    if (typeof renderLibraryTab === "function") renderLibraryTab();
+    state.renderedTabs.library = true;
+    state.dirtyTabs.library = false;
+  } else {
+    state.dirtyTabs.library = true;
+  }
   const msg = nextOffset === 0
     ? "تمت إعادة التاريخ الهجري إلى الحساب التلقائي"
     : `تم تعديل التاريخ الهجري (${formatHijriOffsetTag(nextOffset)})`;
-  toast(msg);
-  announceStatus(msg);
+  if (typeof toast === "function") toast(msg);
+  if (typeof announceStatus === "function") announceStatus(msg);
 }
 
 function syncHijriRollover(now = new Date()) {
@@ -5102,9 +5348,17 @@ function getCachedBaseTimes(now) {
     const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
     worshipCache.nextBaseTimes = getBaseTimes(nextDay);
   }
-  const scheduleKey = `${baseKey}|${isAfterSunset ? "post-sunset" : "pre-sunset"}`;
+  const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0;
+  const autoHijri = typeof computeAutoHijriDate === "function"
+    ? computeAutoHijriDate(now, isAfterSunset ? 1 : 0)
+    : null;
+  const hijriKey = autoHijri && typeof getHijriDateKey === "function"
+    ? getHijriDateKey(addHijriDays(autoHijri, offset))
+    : ((typeof state !== "undefined" && state && state.hijri && typeof getHijriDateKey === "function") ? getHijriDateKey(state.hijri) : "");
+  const scheduleKey = `${hijriKey || baseKey}|${baseKey}|${isAfterSunset ? "post-sunset" : "pre-sunset"}`;
   return {
     baseKey: scheduleKey,
+    hijriKey,
     baseTimes,
     nextBaseTimes: worshipCache.nextBaseTimes,
     isAfterSunset
@@ -6099,13 +6353,13 @@ function getStationTotalSteps(st) {
 function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
-  const localDateKey = getIslamicDayKey(now);
+  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
   const total = stations.length;
   let completed = 0;
   let prayersDone = 0;
   let prayersTotal = 0;
   stations.forEach(st => {
-    const isDone = getDailyStationProgress(localDateKey, st.id).done;
+    const isDone = getDailyStationProgress(dateKey, st.id).done;
     if (isDone) completed++;
     if (st.category === "prayer") {
       prayersTotal++;
@@ -6169,9 +6423,9 @@ function formatDeedDrawerMeta(deed) {
   return parts.join(" • ");
 }
 
-function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, attachedDeeds = []) {
+function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []) {
   const totalSteps = getStationTotalSteps(st);
-  const prog = getDailyStationProgress(localDateKey, st.id);
+  const prog = getDailyStationProgress(dateKey, st.id);
   const isActive = mode === "active";
   const isEnded = mode === "ended";
   const showTime = mode !== "anytime" && Boolean(st.time);
@@ -6229,7 +6483,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
       if (e) e.stopPropagation();
       const meta = wrap._meta;
       if (!meta || !meta.st) return;
-      const res = toggleDailyStationCompleteAll(meta.localDateKey, meta.st.id, meta.totalSteps);
+      const res = toggleDailyStationCompleteAll(meta.dateKey, meta.st.id, meta.totalSteps);
       syncProgressViews(meta.dateKey);
       const msg = res.done ? `تم إتمام «${meta.st.name}»` : `تم إلغاء إتمام «${meta.st.name}»`;
       toast(msg);
@@ -6258,7 +6512,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
     };
   }
 
-  wrap._meta = { st, dateKey, localDateKey, totalSteps, attachedDeeds };
+  wrap._meta = { st, dateKey, totalSteps, attachedDeeds };
   const refs = wrap._refs;
 
   wrap.classList.toggle("active-now", isActive);
@@ -6520,12 +6774,11 @@ function renderWorshipSections(now, stations) {
   const anytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
 
   const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
-  const dateKey = getHijriDateKey(state.hijri);
-  const localDateKey = getIslamicDayKey(now);
+  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
   const container = $("#worshipSections");
   const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${(groupedMafatih.get(st.id) || []).length}`).join(",");
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
-  const nextSignature = `${localDateKey}|${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
+  const nextSignature = `${dateKey}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
 
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
     return;
@@ -6606,7 +6859,7 @@ function renderWorshipSections(now, stations) {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
       const attachedDeeds = groupedMafatih.get(st.id) || [];
-      return syncWorshipCardWrap(existing, st, g.mode, dateKey, localDateKey, attachedDeeds);
+      return syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
     });
     reconcileChildOrder(grid, desiredWraps);
   }
@@ -6629,8 +6882,7 @@ function renderWorshipSections(now, stations) {
 }
 
 function refreshWorshipProgressUI() {
-  const dateKey = getHijriDateKey(state.hijri);
-  const localDateKey = getIslamicDayKey();
+  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   if (coreStations.length) {
     renderDailySummary(coreStations);
@@ -6643,7 +6895,7 @@ function refreshWorshipProgressUI() {
     const chkBtn = $(".card-check-btn", wrap);
     const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
     if (card) card.dataset.totalSteps = String(totalSteps);
-    const prog = getDailyStationProgress(localDateKey, itemId);
+    const prog = getDailyStationProgress(dateKey, itemId);
     wrap.classList.toggle("is-done", prog.done);
     if (card) {
       card.classList.toggle("is-done", prog.done);
@@ -8929,7 +9181,7 @@ function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activ
       const stepIndex = parseInt(btn.dataset.stepIndex, 10);
       const nextChecked = btn.getAttribute("aria-checked") !== "true";
       const res = ctx.isDailyStation
-        ? setDailyStationStepChecked(ctx.localDateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps)
+        ? setDailyStationStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps)
         : setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
       syncModalProgressUI(res, ctx.totalSteps, container);
       syncProgressViews(ctx.dateKey);
@@ -8941,7 +9193,7 @@ function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activ
   if (completeBtn) {
     completeBtn.onclick = () => {
       const res = ctx.isDailyStation
-        ? toggleDailyStationCompleteAll(ctx.localDateKey, ctx.itemId, ctx.totalSteps)
+        ? toggleDailyStationCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps)
         : toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
       syncModalProgressUI(res, ctx.totalSteps, container);
       syncProgressViews(ctx.dateKey);
@@ -10185,11 +10437,10 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   setModalItemActionsVisible(false);
   setModalTabsVisible(false);
   const dateKey = getHijriDateKey(dateObj || state.hijri);
-  const localDateKey = getIslamicDayKey();
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
-  const progress = getDailyStationProgress(localDateKey, st.id);
-  state.activeModal = { dateKey, localDateKey, isDailyStation: true, itemId: st.id, title: st.name, totalSteps };
+  const progress = getDailyStationProgress(dateKey, st.id);
+  state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, totalSteps };
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
@@ -11448,8 +11699,7 @@ function renderTrackerChecklist(now = new Date()) {
   const nafSummary = $("#trackerNawafilSummaryLabel");
   if (!obGrid) return;
 
-  const localDateKey = getIslamicDayKey(now);
-  const hijriKey = getHijriDateKey(state.hijri);
+  const hijriKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
   const stations = state.stations.length ? state.stations : buildWorshipStations(now);
   const stationMap = new Map(stations.map(s => [s.id, s]));
 
@@ -11458,7 +11708,7 @@ function renderTrackerChecklist(now = new Date()) {
   OBLIGATORY_PRAYER_IDS.forEach(pid => {
     const st = stationMap.get(pid);
     const totalSteps = st ? getStationTotalSteps(st) : 0;
-    const prog = getDailyStationProgress(localDateKey, pid);
+    const prog = getDailyStationProgress(hijriKey, pid);
     if (prog.done) obDone++;
     const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
     const timeStr = st ? fmtTime(st.time) : "";
@@ -11477,7 +11727,7 @@ function renderTrackerChecklist(now = new Date()) {
       <span class="tracker-prayer-time">${timeStr}</span>
     `;
     btn.onclick = () => {
-      const res = toggleDailyStationCompleteAll(localDateKey, pid, totalSteps);
+      const res = toggleDailyStationCompleteAll(hijriKey, pid, totalSteps);
       syncProgressViews(hijriKey);
       const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
       const msg = res.done ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`;
@@ -11499,7 +11749,7 @@ function renderTrackerChecklist(now = new Date()) {
     nafList.innerHTML = "";
     nawafil.forEach(st => {
       const totalSteps = getStationTotalSteps(st);
-      const prog = getDailyStationProgress(localDateKey, st.id);
+      const prog = getDailyStationProgress(hijriKey, st.id);
       if (prog.done) nafDone++;
       const btn = document.createElement("button");
       btn.type = "button";
@@ -11509,7 +11759,7 @@ function renderTrackerChecklist(now = new Date()) {
       btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
       btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
       btn.onclick = () => {
-        const res = toggleDailyStationCompleteAll(localDateKey, st.id, totalSteps);
+        const res = toggleDailyStationCompleteAll(hijriKey, st.id, totalSteps);
         syncProgressViews(hijriKey);
         const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
         toast(msg);
@@ -11523,7 +11773,7 @@ function renderTrackerChecklist(now = new Date()) {
   }
 }
 
-function renderTrackerHistory(now = new Date()) {
+function renderTrackerHistory(now) {
   const grid = $("#trackerHistoryGrid");
   const curVal = $("#trackerCurrentStreakVal");
   const longVal = $("#trackerLongestStreakVal");
@@ -11531,6 +11781,7 @@ function renderTrackerHistory(now = new Date()) {
   const rangeBtn = $("#trackerHistoryRangeBtn");
   if (!grid) return;
 
+  const refNow = isValidDateObj(now) ? now : new Date();
   const stats = computeWorshipStreaks(state.worshipHistory, now);
   if (curVal) curVal.textContent = String(stats.currentStreak);
   if (longVal) longVal.textContent = String(stats.longestStreak);
@@ -11543,18 +11794,21 @@ function renderTrackerHistory(now = new Date()) {
     rangeBtn.setAttribute("aria-expanded", String(days === 30));
   }
 
-  const todayKey = getIslamicDayKey(now);
-  const todayDate = parseLocalDateKey(todayKey) || new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayHijri = resolveHijriDate(now) || state.hijri;
+  const todayKey = getHijriDateKey(todayHijri);
   const cells = [];
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() - i);
-    const key = getLocalDateKey(d);
+    const h = addHijriDays(todayHijri, -i);
+    const key = getHijriDateKey(h);
+    const gregDate = typeof hijriToGregorian === "function"
+      ? hijriToGregorian(h.year, h.month, h.day, refNow)
+      : new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - i);
     const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
     const isComplete = count >= 5;
     const isPartial = count > 0 && count < 5;
     const isToday = key === todayKey;
-    const dowLabel = isToday ? "اليوم" : ARABIC_SHORT_DOW[d.getDay()];
-    const dayNum = `${d.getDate()}/${d.getMonth() + 1}`;
+    const dowLabel = isToday ? "اليوم" : (ARABIC_SHORT_DOW[gregDate.getDay()] || "");
+    const dayNum = `${h.day}/${h.month}`;
     const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
       const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
       return `<span class="history-dot${on ? " on" : ""}"></span>`;

@@ -25,25 +25,44 @@ function createHarness() {
   };
 
   const scriptSrc = extractInlineAppScript(INDEX_HTML);
+  const configStart = scriptSrc.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = scriptSrc.indexOf("const DOW_NAMES =");
+  const utilStart = scriptSrc.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = scriptSrc.indexOf("/* Unified Progress & Completion Store */");
   const startDaily = scriptSrc.indexOf("/* Daily Worship Completion Log");
   const endDaily = scriptSrc.indexOf("/* Hijri Offset Control");
+  const offsetStart = scriptSrc.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = scriptSrc.indexOf("function openHijriAdjustModal(");
+  assert.ok(configStart !== -1 && configEnd > configStart, "Could not locate HIJRI_CONFIG");
+  assert.ok(utilStart !== -1 && utilEnd > utilStart, "Could not locate Hijri Date Utilities");
   assert.ok(startDaily !== -1 && endDaily !== -1, "Could not locate Daily Worship Completion Log block");
+  assert.ok(offsetStart !== -1 && offsetEnd > offsetStart, "Could not locate Hijri Offset Control block");
 
   const startTasbih = scriptSrc.indexOf("/* Contextual Tasbih Presets & Counter Engine */");
   const endTasbih = scriptSrc.indexOf("function buildAccordionHtml(");
   assert.ok(startTasbih !== -1 && endTasbih !== -1, "Could not locate Tasbih Engine block");
 
+  const configBlock = scriptSrc.slice(configStart, configEnd);
+  const utilBlock = scriptSrc.slice(utilStart, utilEnd);
   const dailyBlock = scriptSrc.slice(startDaily, endDaily);
+  const offsetBlock = scriptSrc.slice(offsetStart, offsetEnd);
   const tasbihBlock = scriptSrc.slice(startTasbih, endTasbih);
 
   const sandbox = {
+    HIJRI_OFFSET_KEY: "mafatih_hijri_offset",
+    LEGACY_HIJRI_OVERRIDE_KEY: "mafatih_hijri_override",
+    HIJRI_OFFSET_MIN: -2,
+    HIJRI_OFFSET_MAX: 2,
     DAILY_LOG_KEY: "mafatih_daily_log",
     DAILY_LOG_MAX_DAYS: 7,
     TASBIH_STATE_KEY: "mafatih_tasbih_state",
     localStorage: localStorageMock,
     navigator: { vibrate(p) { vibrateCalls.push(p); return true; } },
     state: {
-      hijri: { year: 1448, month: 7, day: 2 },
+      hijriOffset: 0,
+      hijri: { year: 1448, month: 7, day: 3 },
+      viewHijri: { year: 1448, month: 7, day: 3 },
+      selectedDay: { year: 1448, month: 7, day: 3 },
       progress: {},
       dailyLog: {},
       tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null }
@@ -51,7 +70,6 @@ function createHarness() {
     $: () => null,
     $$: () => [],
     ic: (name) => `<svg data-ic="${name}"></svg>`,
-    getHijriDateKey: () => "1448-07-02",
     getItemProgress: () => ({ done: false, steps: [] }),
     setStepChecked: () => ({ done: false, steps: [], justCompleted: false }),
     toggleItemCompleteAll: () => ({ done: false, steps: [] }),
@@ -60,7 +78,7 @@ function createHarness() {
   };
 
   vm.createContext(sandbox);
-  vm.runInContext(`${dailyBlock}\n${tasbihBlock}\nthis.__STATION_TASBIH_PRESETS = STATION_TASBIH_PRESETS;`, sandbox);
+  vm.runInContext(`${configBlock}\n${utilBlock}\n${dailyBlock}\n${offsetBlock}\n${tasbihBlock}\nthis.__STATION_TASBIH_PRESETS = STATION_TASBIH_PRESETS;`, sandbox);
   return { sandbox, storage, vibrateCalls };
 }
 
@@ -70,28 +88,32 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v17 or newer", () => {
   assert.match(SW_JS, /const CACHE_NAME = ['"]mafatih-m3-v(1[7-9]|[2-9]\d+)['"];/);
 });
 
-test("pruneDailyLog keeps recent local YYYY-MM-DD entries and prunes entries older than 7 days", () => {
+test("pruneDailyLog keeps recent Hijri YYYY-MM-DD entries and prunes entries older than 7 Hijri days", () => {
   const { sandbox } = createHarness();
-  const now = new Date(2026, 11, 12, 10, 0, 0); // 2026-12-12
+  const now = new Date(2026, 11, 12, 10, 0, 0); // 2026-12-12 -> 1448-07-03 (before sunset)
+  const todayHijri = sandbox.computeAutoHijriDate(now);
+  const todayKey = sandbox.getHijriDateKey(todayHijri);
+  const keptKey = sandbox.getHijriDateKey(sandbox.addHijriDays(todayHijri, -7));
+  const prunedKey = sandbox.getHijriDateKey(sandbox.addHijriDays(todayHijri, -8));
   const raw = {
-    "2026-12-04": { subh: true }, // 8 days old -> pruned
-    "2026-12-05": { subh: true }, // 7 days old -> kept
-    "2026-12-12": { dhuhr: { done: true, steps: [0, 1, 2] }, asr: { done: false, steps: [0] } },
+    [prunedKey]: { subh: true }, // 8 Hijri days old -> pruned
+    [keptKey]: { subh: true }, // 7 Hijri days old -> kept
+    [todayKey]: { dhuhr: { done: true, steps: [0, 1, 2] }, asr: { done: false, steps: [0] } },
     "bad-key": { subh: true }
   };
   const pruned = plain(sandbox.pruneDailyLog(raw, now));
-  assert.equal(pruned["2026-12-04"], undefined);
+  assert.equal(pruned[prunedKey], undefined);
   assert.equal(pruned["bad-key"], undefined);
-  assert.deepEqual(pruned["2026-12-05"], { subh: { done: true, steps: [] } });
-  assert.deepEqual(pruned["2026-12-12"], {
+  assert.deepEqual(pruned[keptKey], { subh: { done: true, steps: [] } });
+  assert.deepEqual(pruned[todayKey], {
     dhuhr: { done: true, steps: [0, 1, 2] },
     asr: { done: false, steps: [0] }
   });
 });
 
-test("toggleDailyStationCompleteAll persists and clears stations under mafatih_daily_log", () => {
+test("toggleDailyStationCompleteAll persists and clears stations under mafatih_daily_log with Hijri key", () => {
   const { sandbox, storage } = createHarness();
-  const key = "2026-12-12";
+  const key = "1448-07-03";
   const r1 = plain(sandbox.toggleDailyStationCompleteAll(key, "dhuhr", 4));
   assert.equal(r1.done, true);
   assert.deepEqual(r1.steps, [0, 1, 2, 3]);
@@ -182,7 +204,7 @@ test("70x Istighfar, 300x Al-Afw, and custom free-count presets work with option
   assert.equal(sandbox.state.tasbih.completed, true);
 });
 
-test("daily log keys shift at pt.sunset across T-10m, T+10m, post-Maghrib, and post-midnight without resetting at 00:00", () => {
+test("daily log keys shift at pt.sunset as Hijri YYYY-MM-DD across T-10m, T+10m, post-Maghrib, and post-midnight without resetting at 00:00", () => {
   const { sandbox, storage } = createHarness();
   sandbox.getBaseTimes = (now) => ({
     pt: {
@@ -191,27 +213,56 @@ test("daily log keys shift at pt.sunset across T-10m, T+10m, post-Maghrib, and p
     },
   });
 
-  const tMinus10 = new Date(2026, 11, 12, 16, 50, 0);
-  const tPlus10 = new Date(2026, 11, 12, 17, 10, 0);
-  const postMaghrib = new Date(2026, 11, 12, 17, 30, 0);
-  const postMidnight = new Date(2026, 11, 13, 0, 30, 0);
+  const tMinus10 = new Date(2026, 11, 12, 16, 50, 0); // 1448-07-03
+  const tPlus10 = new Date(2026, 11, 12, 17, 10, 0); // 1448-07-04
+  const postMaghrib = new Date(2026, 11, 12, 17, 30, 0); // 1448-07-04
+  const postMidnight = new Date(2026, 11, 13, 0, 30, 0); // 1448-07-04
 
-  assert.equal(sandbox.getIslamicDayKey(tMinus10), "2026-12-12");
-  assert.equal(sandbox.getIslamicDayKey(tPlus10), "2026-12-13");
-  assert.equal(sandbox.getIslamicDayKey(postMaghrib), "2026-12-13");
-  assert.equal(sandbox.getIslamicDayKey(postMidnight), "2026-12-13");
+  assert.equal(sandbox.getIslamicDayKey(tMinus10), "1448-07-03");
+  assert.equal(sandbox.getIslamicDayKey(tPlus10), "1448-07-04");
+  assert.equal(sandbox.getIslamicDayKey(postMaghrib), "1448-07-04");
+  assert.equal(sandbox.getIslamicDayKey(postMidnight), "1448-07-04");
 
-  // Completing Maghrib after sunset persists under the same sunset-anchored key after midnight
+  // Completing Maghrib after sunset persists under the same sunset-anchored Hijri key after midnight
   const eveningKey = sandbox.getIslamicDayKey(postMaghrib);
   sandbox.toggleDailyStationCompleteAll(eveningKey, "maghrib", 5);
   const saved = JSON.parse(storage.get("mafatih_daily_log"));
-  assert.equal(saved["2026-12-13"].maghrib.done, true);
+  assert.equal(saved["1448-07-04"].maghrib.done, true);
   assert.equal(sandbox.getDailyStationProgress(sandbox.getIslamicDayKey(postMidnight), "maghrib").done, true);
 
   // Safe fallback to pt.maghrib only when a mock omits pt.sunset
   sandbox.getBaseTimes = (now) => ({
     pt: { maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 19, 0) },
   });
-  assert.equal(sandbox.getIslamicDayKey(tPlus10), "2026-12-12");
-  assert.equal(sandbox.getIslamicDayKey(postMaghrib), "2026-12-13");
+  assert.equal(sandbox.getIslamicDayKey(tPlus10), "1448-07-03");
+  assert.equal(sandbox.getIslamicDayKey(postMaghrib), "1448-07-04");
+});
+
+test("loadDailyLog migrates legacy Gregorian keys to Hijri keys once idempotently and merges collisions without dropping prayers", () => {
+  const { sandbox, storage } = createHarness();
+  const now = new Date(2026, 11, 12, 10, 0, 0); // 1448-07-03
+  sandbox.loadHijriDate(now);
+  const todayHijriKey = sandbox.getHijriDateKey(sandbox.state.hijri);
+  assert.equal(todayHijriKey, "1448-07-03");
+
+  storage.set("mafatih_daily_log", JSON.stringify({
+    "2020-01-01": { subh: true }, // old legacy key -> migrated & pruned
+    "2026-12-11": { fajr: { done: true, steps: [0] } }, // yesterday -> 1448-07-02
+    "2026-12-12": { subh: { done: true, steps: [0, 1] } }, // today -> merges with 1448-07-03
+    "1448-07-03": { dhuhr: { done: true, steps: [0] } }
+  }));
+
+  sandbox.loadDailyLog(now);
+  const first = JSON.parse(storage.get("mafatih_daily_log"));
+  assert.equal(first["2020-01-01"], undefined);
+  assert.equal(first["2026-12-11"], undefined);
+  assert.equal(first["2026-12-12"], undefined);
+  assert.equal(first["1448-07-02"].fajr.done, true);
+  assert.equal(first["1448-07-03"].subh.done, true);
+  assert.equal(first["1448-07-03"].dhuhr.done, true);
+
+  // Second load is strictly idempotent
+  sandbox.loadDailyLog(now);
+  const second = JSON.parse(storage.get("mafatih_daily_log"));
+  assert.deepEqual(second, first);
 });
