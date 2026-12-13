@@ -39,6 +39,7 @@ jobs:
           npm run validate:timing-windows
           npm run validate:when-tags
           npm run validate:schedule
+          npm run validate:buckets
 
   merge:
     needs: test

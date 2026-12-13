@@ -1169,3 +1169,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .sbar input:focus-visible,.acc-toggle:focus-visible{outline:var(--focus-ring-width) solid Highlight;outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
   .cal-cell .occ-dot{background:CanvasText;forced-color-adjust:none}
 }
+.day-occ-section-title{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin:4px 0 2px;padding:6px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:700 12px/18px var(--f);color:var(--c-primary)}
+.day-occ-section-title[data-occ-section="eve"]{background:color-mix(in srgb,var(--c-secondary-container) 65%,var(--c-sc-low));color:var(--c-on-secondary-container)}
+.day-occ-section-title .day-occ-section-cnt{margin-inline-start:auto;font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+

@@ -24,7 +24,8 @@ const CORE_ASSETS = [
   './fonts/noto-kufi-arabic-arabic.woff2',
   './fonts/noto-kufi-arabic-latin.woff2',
   './data/mafatih_index.json',
-  './data/calendar_schedule.json'
+  './data/calendar_schedule.json',
+  './data/hijri_day_buckets.json'
 ];
 const HTML_PAGES = [
   './index.html',
