@@ -4205,13 +4205,36 @@ function buildAdhanParameters(coords, settings) {
   return params;
 }
 
+function computeAstronomicalNight(nightStart, nightEnd) {
+  const startMs = nightStart && typeof nightStart.getTime === "function" ? nightStart.getTime() : NaN;
+  const endMs = nightEnd && typeof nightEnd.getTime === "function" ? nightEnd.getTime() : NaN;
+  const spanMs = endMs - startMs;
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || spanMs <= 0) {
+    return {
+      middleOfTheNight: new Date(NaN),
+      lastThirdOfTheNight: new Date(NaN)
+    };
+  }
+  return {
+    middleOfTheNight: new Date(Math.round(startMs + spanMs / 2)),
+    lastThirdOfTheNight: new Date(Math.round(startMs + (spanMs * 2) / 3))
+  };
+}
+
 function getBaseTimes(now, settingsOverride) {
   const coords = new adhan.Coordinates(state.coords.lat, state.coords.lng);
   const activeSettings = settingsOverride || (typeof state !== "undefined" && state.calcSettings) || DEFAULT_CALC_SETTINGS;
   const params = buildAdhanParameters(coords, activeSettings);
   const pt = new adhan.PrayerTimes(coords, now, params);
-  const sunnah = new adhan.SunnahTimes(pt);
-  return { pt, sunnah };
+  const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
+  const prevDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0);
+  const nextPt = new adhan.PrayerTimes(coords, nextDay, params);
+  const prevPt = new adhan.PrayerTimes(coords, prevDay, params);
+  const nightStart = pt.sunset && !Number.isNaN(pt.sunset.getTime()) ? pt.sunset : pt.maghrib;
+  const prevNightStart = prevPt.sunset && !Number.isNaN(prevPt.sunset.getTime()) ? prevPt.sunset : prevPt.maghrib;
+  const sunnah = computeAstronomicalNight(nightStart, nextPt.fajr);
+  const prevSunnah = computeAstronomicalNight(prevNightStart, pt.fajr);
+  return { pt, sunnah, prevSunnah, prevSunset: prevNightStart, nextFajr: nextPt.fajr };
 }
 
 const worshipCache = {
@@ -4286,10 +4309,16 @@ function getCachedBaseTimes(now) {
 }
 
 function getPrayerPeriodBucket(now, baseTimes) {
-  const { pt, sunnah } = baseTimes;
+  const { pt, sunnah, prevSunnah } = baseTimes;
   const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
-  if (now < pt.fajr) return 0;
+  if (now < pt.fajr) {
+    const ongoingMidnight = prevSunnah && prevSunnah.middleOfTheNight;
+    if (ongoingMidnight && !Number.isNaN(ongoingMidnight.getTime()) && now < ongoingMidnight) {
+      return -1;
+    }
+    return 0;
+  }
   if (now < pt.sunrise) return 1;
   if (now < pt.dhuhr) return 2;
   if (now < asrStart) return 3;
@@ -4422,8 +4451,14 @@ function isOtherDeedsItem(it) {
 }
 
 function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
-  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
+  const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = !isAfterSunset && now < pt.fajr;
+  const resolvedPrevSunnah = prevSunnah || (
+    isPreFajr && ctx.prevSunset
+      ? computeAstronomicalNight(ctx.prevSunset, pt.fajr)
+      : (isPreFajr && typeof getBaseTimes === "function" ? getBaseTimes(now).prevSunnah : null)
+  );
+  const ongoingSunnah = (isPreFajr && resolvedPrevSunnah) ? resolvedPrevSunnah : sunnah;
   switch (anchor) {
     case "fajr": return pt.fajr;
     case "sunrise": return pt.sunrise;
@@ -4433,10 +4468,10 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
     case "maghrib": return pt.maghrib;
     case "isha": return ishaStart;
     case "midnight":
-      if (lateNightMode && isPreFajr) return addMins(pt.fajr, -180);
+      if (lateNightMode && isPreFajr) return ongoingSunnah.middleOfTheNight;
       return endOfNight;
     case "last_third":
-      if (isPreFajr) return addMins(pt.fajr, -60);
+      if (isPreFajr) return ongoingSunnah.lastThirdOfTheNight;
       return sunnah.lastThirdOfTheNight;
     case "next_fajr":
       return (isPreFajr && isEnd) ? pt.fajr : nextFajr;
@@ -4699,8 +4734,9 @@ function buildWorshipStations(now = new Date()) {
     ? dayPt.fajr
     : (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr);
   const prevSunset = isPreFajr
-    ? (prevBaseTimes ? prevBaseTimes.pt.sunset : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset)
+    ? (baseTimes.prevSunset || (prevBaseTimes ? prevBaseTimes.pt.sunset : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset))
     : null;
+  const prevSunnah = baseTimes.prevSunnah || (prevBaseTimes ? prevBaseTimes.sunnah : null);
   const asrStart = state.showAsrFadila ? dayPt.asr : dayPt.dhuhr;
   const ishaStart = state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib;
   const endOfNight = eveningSunnah.middleOfTheNight;
@@ -4708,6 +4744,8 @@ function buildWorshipStations(now = new Date()) {
     dayPt,
     eveningPt,
     eveningSunnah,
+    prevSunnah,
+    prevSunset,
     nextFajr,
     now,
     isAfterSunset,
@@ -4733,6 +4771,7 @@ function buildWorshipStations(now = new Date()) {
   const timingCtx = {
     pt: schedulePt,
     sunnah: eveningSunnah,
+    prevSunnah,
     asrStart,
     ishaStart,
     dhuhrEnd: state.showAsrFadila ? schedulePt.asr : schedulePt.sunset,
@@ -4890,7 +4929,7 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.key = cacheKey;
   worshipCache.stations = stations;
   worshipCache.coreStations = base;
-  worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
+  worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah, prevSunnah, isPreFajr);
   worshipCache.groupedMafatih = groupedMafatih;
   worshipCache.anytimeDeeds = mafatihUntimed;
   return stations;
@@ -5716,10 +5755,11 @@ function getAlertSpecialStations(now) {
     return worshipCache.alertSpecials;
   }
   if (typeof getCachedBaseTimes === "function") {
-    const { baseTimes, nextBaseTimes, isAfterSunset } = getCachedBaseTimes(now);
+    const { baseTimes, nextBaseTimes, prevBaseTimes, isAfterSunset, isPreFajr } = getCachedBaseTimes(now);
     const dayPt = isAfterSunset && nextBaseTimes ? nextBaseTimes.pt : baseTimes.pt;
     const eveningSunnah = baseTimes.sunnah;
-    return WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
+    const prevSunnah = baseTimes.prevSunnah || (prevBaseTimes ? prevBaseTimes.sunnah : null);
+    return WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah, prevSunnah, isPreFajr);
   }
   return {};
 }
