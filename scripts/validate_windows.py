@@ -26,6 +26,7 @@ VALID_ANCHORS = {
 }
 VALID_PRAYER_TRIGGERS = {"fajr", "dhuhr", "asr", "maghrib", "isha"}
 VALID_TRIGGER_POSITIONS = {"before", "after"}
+VALID_EVE_START_ANCHORS = {"sunset", "last_third"}
 
 PERSIAN_CHARS_RE = re.compile(r"[پچژگکی]")
 LATIN_CHARS_RE = re.compile(r"[A-Za-z]")
@@ -247,6 +248,18 @@ def validate_window_record(
         if pos not in VALID_TRIGGER_POSITIONS:
             add_error("invalid_trigger_position", item_id, f"Invalid trigger_position {pos!r}")
 
+    # 4b. Optional include_eve boolean check & nocturnal eve-anchor validation
+    if "is_eve" in ew and not isinstance(ew.get("is_eve"), bool):
+        add_error("invalid_is_eve", item_id, f"{field_prefix}is_eve must be a boolean")
+    if "include_eve" in ew and not isinstance(ew.get("include_eve"), bool):
+        add_error("invalid_include_eve", item_id, f"{field_prefix}include_eve must be a boolean")
+    if ew.get("is_eve") is True and start_anchor not in VALID_EVE_START_ANCHORS:
+        add_error(
+            "invalid_eve_anchor",
+            item_id,
+            f"Eve entry (is_eve=true) must start at one of {sorted(VALID_EVE_START_ANCHORS)}, got {start_anchor!r}",
+        )
+
     # 5. Recurrence-specific required fields
     if rec == "daily":
         if not has_prayer_triggers and not has_valid_windows and (start_anchor is None or end_anchor is None):
@@ -298,6 +311,14 @@ def validate_window_record(
     elif rec == "monthly":
         if not validate_date_spec(ew, item_id, date_prefix, add_error):
             add_error("missing_monthly_date", item_id, "Monthly entry must define hijri_day/hijri_days/hijri_last_day")
+        if not isinstance(ew.get("is_eve"), bool):
+            add_error("missing_is_eve", item_id, "Monthly entry must define boolean is_eve")
+        if not has_prayer_triggers and not has_valid_windows and (start_anchor is None or end_anchor is None):
+            add_error(
+                "unhandled_monthly_window",
+                item_id,
+                f"Monthly entry must define start_anchor/end_anchor, windows, or prayer_triggers{unhandled_suffix}",
+            )
 
     elif rec == "annual":
         if "dates" in ew:
@@ -321,6 +342,14 @@ def validate_window_record(
                     for dow in weekdays:
                         if not isinstance(dow, int) or isinstance(dow, bool) or not (0 <= dow <= 6):
                             add_error("invalid_weekdays", item_id, f"Invalid weekday {dow!r}")
+        if not isinstance(ew.get("is_eve"), bool):
+            add_error("missing_is_eve", item_id, "Annual entry must define boolean is_eve")
+        if not has_prayer_triggers and not has_valid_windows and (start_anchor is None or end_anchor is None):
+            add_error(
+                "unhandled_annual_window",
+                item_id,
+                f"Annual entry must define start_anchor/end_anchor, windows, or prayer_triggers{unhandled_suffix}",
+            )
 
     return rec, has_prayer_triggers
 

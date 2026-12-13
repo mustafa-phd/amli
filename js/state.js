@@ -388,6 +388,8 @@ const state = {
   globalSearch: "",
   globalSearchTemporal: "all",
   globalSearchLimit: 25,
+  bodyTextSearchEnabled: false,
+  recentSearches: [],
   otherSearch: "",
   otherSearchAllCatalog: true,
   otherTag: "الكل",

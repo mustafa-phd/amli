@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./assets/styles.474668d4.css">
+<link rel="stylesheet" href="./assets/styles.34d5ad50.css">
 </head>
 <body data-page="times">
 
@@ -112,6 +112,21 @@
     <a class="icon-btn sl" id="settingsBtn" href="settings.html" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
   </div>
 </header>
+
+<div class="sticky-clock-bar" id="stickyClockBar" role="region" aria-label="العد التنازلي للصلاة والعمل القادم" aria-hidden="true" inert>
+  <div class="sticky-clock-inner">
+    <button type="button" class="sticky-clock-card sl" id="stickyClockMainBtn" tabindex="-1">
+      <span class="sticky-clock-lead">
+        <span class="sticky-clock-ic" aria-hidden="true"><svg class="ms s16" id="stickyClockIcon" aria-hidden="true"><use href="#ic-auto_awesome"/></svg></span>
+        <span class="sticky-clock-info">
+          <span class="sticky-clock-label" id="stickyClockLabel"></span>
+          <span class="sticky-clock-name" id="stickyClockName"></span>
+        </span>
+      </span>
+      <span class="sticky-clock-cd" id="stickyClockCd"></span>
+    </button>
+  </div>
+</div>
 
 <main class="wrap">
   <aside class="shell-sidebar" id="shellSidebar">
@@ -289,6 +304,13 @@
         <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
         <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
+      <div class="recent-queries-tray" id="recentQueriesTray" role="region" aria-label="عمليات البحث الأخيرة" hidden>
+        <div class="recent-queries-head">
+          <span class="recent-queries-title"><svg class="ms s14" aria-hidden="true"><use href="#ic-history"/></svg>عمليات البحث الأخيرة</span>
+          <button type="button" class="recent-clear-all-btn sl" id="clearAllRecentQueriesBtn">مسح الكل</button>
+        </div>
+        <div class="recent-queries-list" id="recentQueriesList" role="list"></div>
+      </div>
       <div class="gs-chips" id="globalSearchChips" role="group" aria-label="تصفية النتائج حسب التوقيت">
         <button type="button" class="gs-chip sl" data-temporal="all" aria-pressed="true">الكل</button>
         <button type="button" class="gs-chip sl" data-temporal="daily" aria-pressed="false">يومي</button>
@@ -298,7 +320,12 @@
       </div>
       <div class="gs-meta-bar">
         <span class="mfb-count" id="globalSearchCount">0 عمل</span>
+        <button type="button" class="body-search-toggle sl" id="bodySearchToggle" role="switch" aria-checked="false">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-text_fields"/></svg>
+          <span>البحث في النصوص المحفوظة</span>
+        </button>
       </div>
+      <p class="gs-body-status" id="bodySearchStatus" role="status" aria-live="polite" hidden></p>
     </div>
     <div class="dlg-body gs-body" id="globalSearchBody">
       <div class="two-col-grid gs-grid" id="globalSearchGrid"></div>
@@ -383,6 +410,6 @@
 <script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/prayer-timing.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script type="module" src="./assets/main.220ce2a3.js"></script>
+<script type="module" src="./assets/main.d4d011d9.js"></script>
 </body>
 </html>

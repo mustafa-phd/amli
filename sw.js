@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v60';
+const CACHE_NAME = 'mafatih-m3-v62';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -17,15 +17,15 @@ const CORE_ASSETS = [
   './src/prayer-timing.js',
   './src/worship-schedule.js',
   // BEGIN_HASHED_ASSETS
-  './assets/styles.474668d4.css',
-  './assets/state.dcb8eb1e.js',
-  './assets/main.220ce2a3.js',
-  './assets/location-hub.6a6982ee.js',
-  './assets/reader.a7b9e3db.js',
-  './assets/qibla.647f3339.js',
-  './assets/tracker-tasbih.7e168af3.js',
-  './assets/other-deeds.1d504897.js',
-  './assets/backup.7c820442.js',
+  './assets/styles.34d5ad50.css',
+  './assets/state.1604a59d.js',
+  './assets/main.d4d011d9.js',
+  './assets/location-hub.686d418b.js',
+  './assets/reader.abd50e90.js',
+  './assets/qibla.a464dd2a.js',
+  './assets/tracker-tasbih.20ed60a4.js',
+  './assets/other-deeds.364cf488.js',
+  './assets/backup.97ad831b.js',
   // END_HASHED_ASSETS
   './manifest.json',
   './icons/icon-192.png',

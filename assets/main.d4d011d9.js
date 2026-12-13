@@ -74,7 +74,7 @@ import {
   loadTasbihState,
   buildTasbihLaunchButtonsHtml,
   renderQiblaLaunchButtonHtml
-} from "./state.dcb8eb1e.js";
+} from "./state.1604a59d.js";
 const GEOCODE_CACHE_KEY = "mafatih_geocode_cache_v1";
 // @stitch-module-header-end
 
@@ -2947,7 +2947,7 @@ function getWorshipCacheKey(now = new Date()) {
   } else if (state && state.hijri && state.hijri.year && state.hijri.month && state.hijri.day) {
     hijriTag = `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`;
   }
-  const hijriKey = state && state.hijri && state.hijri.year
+  const hijriKey = state && state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
     ? `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`
     : "";
   const hijriOffset = state && Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
@@ -3089,7 +3089,7 @@ function getTemporalBadgeLabel(it) {
   return "";
 }
 
-function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
+function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false, isEve = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = !isAfterSunset && now < pt.fajr;
   const resolveOngoingSunnah = () => {
@@ -3112,7 +3112,7 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
     case "sunrise": return pt.sunrise;
     case "dhuhr": return pt.dhuhr;
     case "asr": return asrStart;
-    case "sunset": return pt.sunset;
+    case "sunset": return (isEve && !isEnd && (ctx.eveSunset || ctx.eveningSunset)) ? (ctx.eveSunset || ctx.eveningSunset) : pt.sunset;
     case "maghrib": return pt.maghrib;
     case "isha": return ishaStart;
     case "midnight":
@@ -3172,6 +3172,7 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
   const { pt, nextFajr, hourStepMs, now } = ctx;
+  const eveStart = ctx.eveSunset || ctx.eveningSunset || pt.sunset;
   const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
   const solarPhase = ctx.solarPhase || ((ctx.isAfterSunset || isPreFajr) ? "night" : "day");
   const resolveNightBounds = () => {
@@ -3186,7 +3187,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
       );
       return { start: prevSunset, end: pt.fajr };
     }
-    return { start: ctx.eveSunset || pt.sunset, end: nextFajr };
+    return { start: eveStart, end: nextFajr };
   };
   const resolveWindowSpec = (spec) => {
     const sOff = Number.isInteger(spec.start_offset_mins) ? spec.start_offset_mins : 0;
@@ -3240,19 +3241,30 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
       return candidates[candidates.length - 1];
     }
   }
+  const isEveWindow = isMatchedAsEve || ew.is_eve === true;
   const isSaharWindow = ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr";
-  if (!isSaharWindow && (isMatchedAsEve || ew.is_eve === true || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"))) {
+  if (!isSaharWindow && (isEveWindow || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"))) {
     const applyOffsets = Boolean(ew.is_eve || ew.phase === "night" || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"));
     const startOff = applyOffsets && Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
     const endOff = applyOffsets && Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
     const nb = resolveNightBounds();
     return { start: addMins(nb.start, startOff), end: addMins(nb.end, endOff) };
   }
-  const lateNightMode = (ew.start_anchor === "midnight" || ew.start_anchor === "last_third") && ew.end_anchor === "next_fajr";
   const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
-  const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, lateNightMode), startOff);
-  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, lateNightMode), endOff);
+  if (!isMatchedAsEve && ew.include_eve === true && ew.start_anchor === "sunset" && ew.end_anchor === "sunset") {
+    const dayStart = addMins(pt.sunrise, startOff);
+    const dayEnd = addMins(pt.sunset, endOff);
+    return { start: dayStart, end: dayEnd >= dayStart ? dayEnd : addMins(dayStart, 30) };
+  }
+  if ((ew.start_anchor === "sunset" || ew.start_anchor === "maghrib") && ew.end_anchor === "next_fajr" && !ctx.isAfterSunset && now < pt.fajr) {
+    const prevStart = addMins(ew.start_anchor === "sunset" ? eveStart : pt.maghrib, -1440 + startOff);
+    const preFajrEnd = addMins(pt.fajr, endOff);
+    return { start: prevStart, end: preFajrEnd >= prevStart ? preFajrEnd : addMins(prevStart, 30) };
+  }
+  const lateNightMode = (ew.start_anchor === "midnight" || ew.start_anchor === "last_third") && ew.end_anchor === "next_fajr";
+  const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, lateNightMode, isEveWindow), startOff);
+  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, lateNightMode, isEveWindow), endOff);
   return { start, end: end >= start ? end : addMins(start, 30) };
 }
 
@@ -3461,6 +3473,7 @@ function buildWorshipStations(now = new Date()) {
   const hourStepMs = daySpanMs / 12;
   const timingCtx = {
     pt: schedulePt,
+    eveningSunset: eveningPt.sunset,
     sunnah: eveningSunnah,
     ongoingSunnah: ongoingNight,
     ongoingNight,
@@ -3517,9 +3530,14 @@ function buildWorshipStations(now = new Date()) {
       : classified.anchor;
 
     if (isOccasionMatch) {
+      const hasPrayerTriggers = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0);
+      const isGenericFullDay = Boolean(ew && ew.start_anchor === "sunrise" && ew.end_anchor === "sunset" && !hasPrayerTriggers);
       if (matchedAsEve) {
         effectiveMode = "timed";
         effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "layl";
+      } else if (hasPrayerTriggers) {
+        effectiveMode = "timed";
+        effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor]) || "dhuhr";
       } else if (!explicitMode && ew && ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor]) {
         const isGenericAllDaySpan = ew.start_anchor === "sunrise" && ew.end_anchor === "sunset" && it.type !== "صلوات ركعتية";
         if (!isGenericAllDaySpan) {
@@ -3854,6 +3872,7 @@ function mountHeroClock(heroWrap) {
   const heroMethodBtn = $("#heroMethodBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
+  const stickyMainBtn = $("#stickyClockMainBtn");
 
   const openHeroEntry = (entry, triggerEl) => {
     if (!entry || !entry.item) return;
@@ -3868,6 +3887,9 @@ function mountHeroClock(heroWrap) {
   heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
+  if (stickyMainBtn) {
+    stickyMainBtn.onclick = () => openHeroEntry(worshipRenderState.big, stickyMainBtn);
+  }
 
   worshipRenderState.heroRefs = {
     locPill,
@@ -3882,12 +3904,106 @@ function mountHeroClock(heroWrap) {
     bigCd: $("#bigClockCd", heroWrap),
     smallIcon: $("#miniClockIcon", heroWrap),
     smallText: $("#miniClockText", heroWrap),
-    smallCd: $("#miniClockCd", heroWrap)
+    smallCd: $("#miniClockCd", heroWrap),
+    stickyMainBtn,
+    stickyIcon: $("#stickyClockIcon"),
+    stickyLabel: $("#stickyClockLabel"),
+    stickyName: $("#stickyClockName"),
+    stickyCd: $("#stickyClockCd")
   };
   worshipRenderState.bigKey = null;
   worshipRenderState.smallKey = null;
   syncLocationUI();
   if (typeof syncCalcMethodSummary === "function") syncCalcMethodSummary();
+  if (typeof initStickyClockObserver === "function") initStickyClockObserver();
+}
+
+const stickyClockState = {
+  initialized: false,
+  heroOutOfView: false,
+  observer: null,
+  resizeObserver: null,
+  mq: null
+};
+
+function syncAppBarHeight() {
+  const appBar = $("#appBar");
+  if (!appBar || typeof document === "undefined" || !document.documentElement) return 56;
+  const h = Math.max(48, Math.round(appBar.getBoundingClientRect().height || appBar.offsetHeight || 56));
+  document.documentElement.style.setProperty("--app-bar-h", `${h}px`);
+  return h;
+}
+
+function syncStickyClockVisibility() {
+  const bar = $("#stickyClockBar");
+  if (!bar) return;
+  const isCompactViewport = stickyClockState.mq ? stickyClockState.mq.matches : (typeof window !== "undefined" ? window.innerWidth < 1024 : true);
+  const shouldShow = Boolean(isCompactViewport && stickyClockState.heroOutOfView);
+  bar.classList.toggle("is-visible", shouldShow);
+  bar.setAttribute("aria-hidden", shouldShow ? "false" : "true");
+  if ("inert" in bar) bar.inert = !shouldShow;
+  else if (shouldShow) bar.removeAttribute("inert");
+  else bar.setAttribute("inert", "");
+  const btn = $("#stickyClockMainBtn", bar);
+  if (btn) btn.tabIndex = shouldShow ? 0 : -1;
+}
+
+function initStickyClockObserver() {
+  const bar = $("#stickyClockBar");
+  const heroWrap = $("#heroClockWrap");
+  if (!bar || !heroWrap) return;
+
+  const appBarH = syncAppBarHeight();
+
+  if (stickyClockState.observer) {
+    stickyClockState.observer.disconnect();
+    stickyClockState.observer = null;
+  }
+
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function" && !stickyClockState.mq) {
+    stickyClockState.mq = window.matchMedia("(max-width: 1023px)");
+    const onMqChange = () => syncStickyClockVisibility();
+    if (typeof stickyClockState.mq.addEventListener === "function") {
+      stickyClockState.mq.addEventListener("change", onMqChange);
+    } else if (typeof stickyClockState.mq.addListener === "function") {
+      stickyClockState.mq.addListener(onMqChange);
+    }
+  }
+
+  if (!stickyClockState.initialized && typeof window !== "undefined") {
+    stickyClockState.initialized = true;
+    const onResize = () => {
+      syncAppBarHeight();
+      syncStickyClockVisibility();
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+    const appBar = $("#appBar");
+    if (appBar && typeof ResizeObserver === "function") {
+      stickyClockState.resizeObserver = new ResizeObserver(() => {
+        syncAppBarHeight();
+      });
+      stickyClockState.resizeObserver.observe(appBar);
+    }
+  }
+
+  if (typeof IntersectionObserver === "function") {
+    stickyClockState.observer = new IntersectionObserver(
+      entries => {
+        const entry = entries && entries[0];
+        if (!entry) return;
+        const barHeight = syncAppBarHeight();
+        stickyClockState.heroOutOfView = !entry.isIntersecting && entry.boundingClientRect.bottom <= barHeight + 4;
+        syncStickyClockVisibility();
+      },
+      {
+        root: null,
+        rootMargin: `-${appBarH}px 0px 0px 0px`,
+        threshold: 0
+      }
+    );
+    stickyClockState.observer.observe(heroWrap);
+  }
+  syncStickyClockVisibility();
 }
 
 function renderTimerFilterBar() {
@@ -4035,6 +4151,9 @@ function updateHeroClock(now, stations) {
     setSvgIcon(refs.bigIcon, big.icon);
     refs.bigLabel.textContent = big.label;
     refs.bigName.textContent = big.item.name;
+    if (refs.stickyIcon) setSvgIcon(refs.stickyIcon, big.icon);
+    if (refs.stickyLabel) refs.stickyLabel.textContent = big.label;
+    if (refs.stickyName) refs.stickyName.textContent = big.item.name;
     worshipRenderState.bigKey = bigKey;
   }
 
@@ -4050,6 +4169,13 @@ function updateHeroClock(now, stations) {
     if (refs.bigCd.firstChild.nodeValue !== bigCdText) refs.bigCd.firstChild.nodeValue = bigCdText;
   } else if (refs.bigCd.textContent !== bigCdText) {
     refs.bigCd.textContent = bigCdText;
+  }
+  if (refs.stickyCd) {
+    if (refs.stickyCd.firstChild && refs.stickyCd.firstChild.nodeType === 3) {
+      if (refs.stickyCd.firstChild.nodeValue !== bigCdText) refs.stickyCd.firstChild.nodeValue = bigCdText;
+    } else if (refs.stickyCd.textContent !== bigCdText) {
+      refs.stickyCd.textContent = bigCdText;
+    }
   }
   const smallCdText = fmtCountdown(small.diff);
   if (refs.smallCd.firstChild && refs.smallCd.firstChild.nodeType === 3) {
@@ -5795,41 +5921,146 @@ function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
   return false;
 }
 
-function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+function isNocturnalAnchor(anchor) {
+  return anchor === "sunset" || anchor === "maghrib" || anchor === "last_third" || anchor === "midnight";
+}
+
+function resolveCalendarRuleBuckets(rule, ew, m, d, mLen, dow, gMonth, gDay) {
+  if (!rule || typeof rule !== "object") return { matched: false, night: false, day: false };
+  if (rule.type === "weekday") {
+    if (!Array.isArray(rule.days_of_week)) return { matched: false, night: false, day: false };
+    const tonightDow = (dow + 1) % 7;
+    if (rule.is_eve === true) {
+      const mEve = rule.days_of_week.includes(tonightDow);
+      return { matched: mEve, night: mEve, day: false };
+    }
+    if (rule.include_eve === true) {
+      const mDay = rule.days_of_week.includes(dow);
+      const mEve = rule.days_of_week.includes(tonightDow);
+      return { matched: mDay || mEve, night: mEve, day: mDay };
+    }
+    const mDay = rule.days_of_week.includes(dow);
+    return { matched: mDay, night: false, day: mDay };
+  }
+
+  if (!matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay)) {
+    return { matched: false, night: false, day: false };
+  }
+
+  const ruleHasEveFlag = typeof rule.is_eve === "boolean" || typeof rule.include_eve === "boolean";
+  const ewHasEveFlag = Boolean(ew && (typeof ew.is_eve === "boolean" || typeof ew.include_eve === "boolean"));
+  let isEve = false;
+  let includeEve = false;
+  if (ruleHasEveFlag) {
+    isEve = rule.is_eve === true;
+    includeEve = rule.include_eve === true;
+  } else if (ewHasEveFlag) {
+    isEve = ew.is_eve === true;
+    includeEve = ew.include_eve === true;
+  } else if (ew && isNocturnalAnchor(ew.start_anchor)) {
+    isEve = true;
+  }
+
+  if (isEve) return { matched: true, night: true, day: false };
+  if (includeEve) return { matched: true, night: true, day: true };
+  return { matched: true, night: false, day: true };
+}
+
+function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay) {
+  if (!ew || typeof ew !== "object") return { matched: false, night: false, day: false };
+  if (ew.recurrence === "weekly") {
+    if (!Array.isArray(ew.weekdays)) return { matched: false, night: false, day: false };
+    const tonightDow = (dow + 1) % 7;
+    if (ew.is_eve === true) {
+      const mEve = ew.weekdays.includes(tonightDow);
+      return { matched: mEve, night: mEve, day: false };
+    }
+    if (ew.include_eve === true) {
+      const mDay = ew.weekdays.includes(dow);
+      const mEve = ew.weekdays.includes(tonightDow);
+      return { matched: mDay || mEve, night: mEve, day: mDay };
+    }
+    const mDay = ew.weekdays.includes(dow);
+    return { matched: mDay, night: false, day: mDay };
+  }
+
+  if (!matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay)) {
+    return { matched: false, night: false, day: false };
+  }
+
+  if (ew.is_eve === true) return { matched: true, night: true, day: false };
+  if (ew.include_eve === true) return { matched: true, night: true, day: true };
+  if (ew.is_eve !== false && isNocturnalAnchor(ew.start_anchor)) {
+    return { matched: true, night: true, day: false };
+  }
+  return { matched: true, night: false, day: true };
+}
+
+function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
   const schedule = scheduleMap !== undefined
     ? scheduleMap
     : (typeof state !== "undefined" && state ? state.calendarSchedule : null);
-  const out = [];
+  const nightItems = [];
+  const dayItems = [];
+  const nightSeen = new Set();
+  const daySeen = new Set();
+
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const schedRules = schedule && Object.prototype.hasOwnProperty.call(schedule, String(it.id))
       ? schedule[String(it.id)]
       : null;
+
+    let isNight = false;
+    let isDay = false;
     if (Array.isArray(schedRules) && schedRules.length > 0) {
       for (let j = 0; j < schedRules.length; j++) {
-        if (matchesCalendarRule(schedRules[j], m, d, mLen, dow, gMonth, gDay)) {
-          out.push(it);
-          break;
+        const res = resolveCalendarRuleBuckets(schedRules[j], it.execution_window, m, d, mLen, dow, gMonth, gDay);
+        if (res.matched) {
+          if (res.night) isNight = true;
+          if (res.day) isDay = true;
         }
       }
-      continue;
-    }
-    if (it.execution_window) {
-      if (matchesExecutionWindow(it.execution_window, m, d, mLen, dow, gMonth, gDay)) {
-        out.push(it);
+    } else if (it.execution_window) {
+      const res = resolveExecutionWindowBuckets(it.execution_window, m, d, mLen, dow, gMonth, gDay);
+      if (res.matched) {
+        if (res.night) isNight = true;
+        if (res.day) isDay = true;
       }
-      continue;
-    }
-    const rules = it.calendar_rules;
-    if (!Array.isArray(rules) || rules.length === 0) continue;
-    for (let j = 0; j < rules.length; j++) {
-      if (matchesCalendarRule(rules[j], m, d, mLen, dow, gMonth, gDay)) {
-        out.push(it);
-        break;
+    } else if (Array.isArray(it.calendar_rules) && it.calendar_rules.length > 0) {
+      for (let j = 0; j < it.calendar_rules.length; j++) {
+        const res = resolveCalendarRuleBuckets(it.calendar_rules[j], null, m, d, mLen, dow, gMonth, gDay);
+        if (res.matched) {
+          if (res.night) isNight = true;
+          if (res.day) isDay = true;
+        }
       }
+    }
+
+    if (isNight && !nightSeen.has(it.id)) {
+      nightSeen.add(it.id);
+      nightItems.push(it);
+    }
+    if (isDay && !daySeen.has(it.id)) {
+      daySeen.add(it.id);
+      dayItems.push(it);
     }
   }
-  return out;
+
+  const itemsUnion = [...nightItems];
+  const occIds = new Set(nightSeen);
+  for (let i = 0; i < dayItems.length; i++) {
+    const it = dayItems[i];
+    if (!occIds.has(it.id)) {
+      occIds.add(it.id);
+      itemsUnion.push(it);
+    }
+  }
+  return { nightItems, dayItems, items: itemsUnion, occIds };
+}
+
+function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+  return matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap).items;
 }
 
 function matchesDateSpecificCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
@@ -5956,6 +6187,12 @@ function getDayMatches(y, m, d) {
       }
     }
     items.sort(comparePendingOrder);
+  } else if (typeof matchOccasionsForDate === "function") {
+    const displayable = state.data.filter(isDisplayablePractice);
+    const matched = matchOccasionsForDate(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule);
+    eveItems = matched.nightItems.slice().sort(comparePendingOrder);
+    dayItems = matched.dayItems.slice().sort(comparePendingOrder);
+    items = matched.items.slice().sort(comparePendingOrder);
   } else {
     const displayable = state.data.filter(isDisplayablePractice);
     items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule)
@@ -5982,7 +6219,7 @@ function getDayMatches(y, m, d) {
     }
   }
 
-  const entry = { items, eveItems, dayItems, occIds: new Set(items.map(x => x.id)) };
+  const entry = { items, eveItems, nightItems: eveItems, dayItems, occIds: new Set(items.map(x => x.id)) };
   dayMatchCache.set(cacheKey, entry);
   return entry;
 }
@@ -6087,6 +6324,14 @@ function renderCalendar() {
   }
 }
 
+function createOccasionSubsectionHead(sectionKey, iconName, titleText, count) {
+  const head = document.createElement("div");
+  head.className = "occ-subsection-head";
+  head.dataset.occSection = sectionKey;
+  head.innerHTML = `<h3 class="occ-subsection-title">${ic(iconName, "s16")}<span>${titleText}</span></h3><span class="occ-subsection-count">${count}</span>`;
+  return head;
+}
+
 function renderDayOccasions() {
   const box = $("#dayOccList");
   if (!box) return;
@@ -6137,6 +6382,7 @@ function renderDayOccasions() {
       const head = document.createElement("div");
       head.className = `cal-occ-group-head cal-occ-group-${groupKey}`;
       head.dataset.occGroup = groupKey;
+      head.dataset.occSection = groupKey;
       head.setAttribute("role", "heading");
       head.setAttribute("aria-level", "4");
       head.innerHTML = `<span class="cal-occ-group-label"><svg class="ms s16" aria-hidden="true"><use href="#${iconId}"/></svg><span>${label}</span></span><span class="cal-occ-group-count">${items.length}</span>`;
@@ -7027,8 +7273,357 @@ if ($("#filterApplyBtn")) {
 
 /* Global Search Modal (#globalSearchModalRoot) */
 let globalSearchTriggerEl = null;
+const MAFATIH_RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
+const MAX_RECENT_SEARCHES = 8;
+const BODY_SEARCH_CHUNK_SIZE = 20;
+let bodySearchScanToken = 0;
+let activeBodyMatchesById = new Map();
+let activeBodyScanQueryNorm = "";
 
-function createGlobalSearchCard(it) {
+function loadRecentSearches() {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return [];
+    const raw = localStorage.getItem(MAFATIH_RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const q = typeof parsed[i] === "string" ? parsed[i].trim() : "";
+      const norm = normArSearch(q);
+      if (!q || !norm || seen.has(norm)) continue;
+      seen.add(norm);
+      out.push(q);
+      if (out.length >= MAX_RECENT_SEARCHES) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearches(list) {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return false;
+    localStorage.setItem(MAFATIH_RECENT_SEARCHES_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function addRecentSearch(query) {
+  const trimmed = typeof query === "string" ? query.trim() : "";
+  const norm = normArSearch(trimmed);
+  if (!trimmed || !norm) return state.recentSearches || [];
+  const prev = Array.isArray(state.recentSearches) ? state.recentSearches : [];
+  const next = [trimmed, ...prev.filter(item => normArSearch(item) !== norm)].slice(0, MAX_RECENT_SEARCHES);
+  state.recentSearches = next;
+  saveRecentSearches(next);
+  renderRecentQueriesTray();
+  return next;
+}
+
+function removeRecentSearch(query) {
+  const norm = normArSearch(query);
+  const prev = Array.isArray(state.recentSearches) ? state.recentSearches : [];
+  const next = prev.filter(item => normArSearch(item) !== norm);
+  state.recentSearches = next;
+  saveRecentSearches(next);
+  renderRecentQueriesTray();
+  if (!next.length) hideRecentQueriesTray();
+  if (typeof announceStatus === "function") {
+    announceStatus(`تمت إزالة «${String(query || "").trim()}» من عمليات البحث الأخيرة`);
+  }
+  return next;
+}
+
+function clearAllRecentSearches() {
+  state.recentSearches = [];
+  saveRecentSearches([]);
+  renderRecentQueriesTray();
+  hideRecentQueriesTray();
+  const inp = $("#globalSearchInput");
+  if (inp && typeof inp.focus === "function") inp.focus();
+  if (typeof announceStatus === "function") {
+    announceStatus("تم مسح جميع عمليات البحث الأخيرة");
+  }
+}
+
+function runRecentGlobalSearch(query) {
+  const value = String(query || "").trim();
+  if (!value) return;
+  debouncedRenderGlobalSearch.cancel();
+  state.globalSearch = value;
+  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  const inp = $("#globalSearchInput");
+  if (inp) inp.value = value;
+  if ($("#clearGlobalSearch")) $("#clearGlobalSearch").hidden = false;
+  addRecentSearch(value);
+  hideRecentQueriesTray();
+  renderGlobalSearchResults({ announce: true });
+}
+
+function renderRecentQueriesTray() {
+  const listEl = $("#recentQueriesList");
+  const tray = $("#recentQueriesTray");
+  if (!listEl || !tray) return;
+  const items = Array.isArray(state.recentSearches) ? state.recentSearches : [];
+  listEl.innerHTML = "";
+  if (!items.length) {
+    tray.hidden = true;
+    return;
+  }
+  items.forEach(q => {
+    const row = document.createElement("div");
+    row.className = "recent-query-item";
+    row.setAttribute("role", "listitem");
+
+    const chipBtn = document.createElement("button");
+    chipBtn.type = "button";
+    chipBtn.className = "recent-query-chip sl";
+    chipBtn.dataset.query = q;
+    chipBtn.innerHTML = `${ic("history", "s14")}<span class="recent-query-text">${escapeHtml(q)}</span>`;
+    chipBtn.onclick = () => runRecentGlobalSearch(q);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "recent-query-remove sl";
+    removeBtn.setAttribute("aria-label", `إزالة ${q} من البحث الأخير`);
+    removeBtn.innerHTML = ic("close", "s14");
+    removeBtn.onclick = e => {
+      e.stopPropagation();
+      removeRecentSearch(q);
+    };
+
+    row.appendChild(chipBtn);
+    row.appendChild(removeBtn);
+    listEl.appendChild(row);
+  });
+}
+
+function showRecentQueriesTray() {
+  const tray = $("#recentQueriesTray");
+  if (!tray) return;
+  const hasRecents = Array.isArray(state.recentSearches) && state.recentSearches.length > 0;
+  const hasQuery = Boolean(normArSearch(state.globalSearch));
+  if (hasRecents && !hasQuery) {
+    renderRecentQueriesTray();
+    tray.hidden = false;
+  } else {
+    tray.hidden = true;
+  }
+}
+
+function hideRecentQueriesTray() {
+  const tray = $("#recentQueriesTray");
+  if (tray) tray.hidden = true;
+}
+
+function extractDetailBodyText(detail) {
+  if (!detail || typeof detail !== "object") return "";
+  const parts = [];
+  if (typeof detail.arabic_text === "string" && detail.arabic_text.trim()) {
+    parts.push(detail.arabic_text.trim());
+  } else if (Array.isArray(detail.arabic_text)) {
+    detail.arabic_text.forEach(seg => {
+      if (typeof seg === "string" && seg.trim()) parts.push(seg.trim());
+    });
+  }
+  if (typeof detail.guide === "string" && detail.guide.trim()) {
+    parts.push(detail.guide.trim());
+  }
+  if (Array.isArray(detail.steps)) {
+    detail.steps.forEach(st => {
+      if (typeof st === "string" && st.trim()) parts.push(st.trim());
+      else if (st && typeof st === "object") {
+        if (typeof st.title === "string" && st.title.trim()) parts.push(st.title.trim());
+        if (typeof st.text === "string" && st.text.trim()) parts.push(st.text.trim());
+        if (typeof st.arabic_text === "string" && st.arabic_text.trim()) parts.push(st.arabic_text.trim());
+      }
+    });
+  }
+  return parts.join(" ");
+}
+
+function extractHighlightedSnippet(rawText, tokens, maxLen = 140) {
+  const src = String(rawText || "").replace(/\s+/g, " ").trim();
+  if (!src) return "";
+  const normChars = [];
+  const normToRaw = [];
+  let prevSpace = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (/[\u064B-\u065F\u0670\u0640]/.test(ch)) continue;
+    let mapped = ch;
+    if (/[أإآٱ]/.test(ch)) mapped = "ا";
+    else if (/[ىی]/.test(ch)) mapped = "ي";
+    else if (ch === "ک") mapped = "ك";
+    else if (ch === "ة") mapped = "ه";
+    else mapped = ch.toLowerCase();
+    if (/\s/.test(mapped)) {
+      if (prevSpace || normChars.length === 0) continue;
+      prevSpace = true;
+      normChars.push(" ");
+      normToRaw.push(i);
+    } else {
+      prevSpace = false;
+      normChars.push(mapped);
+      normToRaw.push(i);
+    }
+  }
+  const normStr = normChars.join("");
+  const fullPhrase = Array.isArray(tokens) ? tokens.join(" ").trim() : "";
+  let matchIdx = fullPhrase ? normStr.indexOf(fullPhrase) : -1;
+  let matchLen = fullPhrase.length;
+  if (matchIdx === -1 && Array.isArray(tokens)) {
+    for (let i = 0; i < tokens.length; i++) {
+      const idx = normStr.indexOf(tokens[i]);
+      if (idx !== -1) {
+        matchIdx = idx;
+        matchLen = tokens[i].length;
+        break;
+      }
+    }
+  }
+  if (matchIdx === -1) {
+    const fallback = src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src;
+    return escapeHtml(fallback);
+  }
+  const rawMatchStart = normToRaw[matchIdx];
+  const lastNormIdx = Math.min(normToRaw.length - 1, matchIdx + Math.max(1, matchLen) - 1);
+  let rawMatchEnd = normToRaw[lastNormIdx] + 1;
+  while (rawMatchEnd < src.length && /[\u064B-\u065F\u0670\u0640]/.test(src[rawMatchEnd])) {
+    rawMatchEnd++;
+  }
+  const contextPad = Math.max(24, Math.floor((maxLen - (rawMatchEnd - rawMatchStart)) / 2));
+  let winStart = Math.max(0, rawMatchStart - contextPad);
+  let winEnd = Math.min(src.length, rawMatchEnd + contextPad);
+  if (winStart > 0) {
+    const sp = src.indexOf(" ", winStart);
+    if (sp !== -1 && sp < rawMatchStart) winStart = sp + 1;
+  }
+  if (winEnd < src.length) {
+    const sp = src.lastIndexOf(" ", winEnd);
+    if (sp > rawMatchEnd) winEnd = sp;
+  }
+  const prefix = winStart > 0 ? "…" : "";
+  const suffix = winEnd < src.length ? "…" : "";
+  const before = escapeHtml(src.slice(winStart, rawMatchStart));
+  const hit = escapeHtml(src.slice(rawMatchStart, rawMatchEnd));
+  const after = escapeHtml(src.slice(rawMatchEnd, winEnd));
+  return `${prefix}${before}<mark class="search-hl">${hit}</mark>${after}${suffix}`;
+}
+
+function scheduleIdleSlice(cb) {
+  if (typeof requestIdleCallback === "function") {
+    return requestIdleCallback(() => cb(), { timeout: 60 });
+  }
+  return setTimeout(cb, 0);
+}
+
+async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken, onProgress) {
+  const byId = new Map();
+  if (Array.isArray(state.data)) {
+    for (let i = 0; i < state.data.length; i++) {
+      const it = state.data[i];
+      if (isPublishablePractice(it)) byId.set(String(it.id), it);
+    }
+  }
+  const candidateKeySet = new Set();
+  if (typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.keys === "function") {
+    for (const k of itemDetailCache.keys()) {
+      const sk = String(k);
+      if (byId.has(sk)) candidateKeySet.add(sk);
+    }
+  }
+  const idbKeys = typeof readCachedDetailKeysFromIdb === "function"
+    ? await readCachedDetailKeysFromIdb()
+    : [];
+  if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
+  for (let i = 0; i < idbKeys.length; i++) {
+    const sk = String(idbKeys[i]);
+    if (byId.has(sk)) candidateKeySet.add(sk);
+  }
+  const candidateKeys = Array.from(candidateKeySet);
+  const totalCached = candidateKeys.length;
+  const matches = new Map();
+  if (!totalCached) {
+    if (typeof onProgress === "function") onProgress({ done: true, scanned: 0, total: 0, matches });
+    return { cancelled: false, totalScanned: 0, matches };
+  }
+
+  let cursor = 0;
+  while (cursor < totalCached) {
+    if (scanToken !== bodySearchScanToken) {
+      return { cancelled: true, totalScanned: cursor, matches };
+    }
+    const batch = candidateKeys.slice(cursor, cursor + BODY_SEARCH_CHUNK_SIZE);
+    const details = await Promise.all(batch.map(async key => {
+      const it = byId.get(key);
+      if (!it) return null;
+      let detail = null;
+      if (typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function") {
+        detail = itemDetailCache.get(it.id) || itemDetailCache.get(Number(key)) || itemDetailCache.get(key) || null;
+      }
+      if (!detail && typeof readDetailFromIdb === "function") {
+        detail = await readDetailFromIdb(key);
+      }
+      return detail ? { it, detail } : null;
+    }));
+    if (scanToken !== bodySearchScanToken) {
+      return { cancelled: true, totalScanned: cursor, matches };
+    }
+    let foundNew = false;
+    for (let i = 0; i < details.length; i++) {
+      const entry = details[i];
+      if (!entry) continue;
+      const rawBody = extractDetailBodyText(entry.detail);
+      if (!rawBody) continue;
+      const normBody = normArSearch(rawBody);
+      if (!matchesAllTokens(normBody, tokens)) continue;
+      const snippetHtml = extractHighlightedSnippet(rawBody, tokens);
+      matches.set(entry.it.id, { item: entry.it, snippetHtml, bodyOnly: !metaMatchedIds.has(entry.it.id) });
+      foundNew = true;
+    }
+    cursor += batch.length;
+    if (typeof onProgress === "function" && (foundNew || cursor >= totalCached)) {
+      onProgress({ done: cursor >= totalCached, scanned: cursor, total: totalCached, matches });
+    }
+    if (cursor < totalCached) {
+      await new Promise(resolve => scheduleIdleSlice(resolve));
+    }
+  }
+  return { cancelled: false, totalScanned: totalCached, matches };
+}
+
+function updateBodySearchStatusUi(text) {
+  const statusEl = $("#bodySearchStatus");
+  if (!statusEl) return;
+  if (text) {
+    statusEl.textContent = text;
+    statusEl.hidden = false;
+  } else {
+    statusEl.textContent = "";
+    statusEl.hidden = true;
+  }
+}
+
+function toggleBodyTextSearch(forceState = null) {
+  const next = typeof forceState === "boolean" ? forceState : !state.bodyTextSearchEnabled;
+  state.bodyTextSearchEnabled = next;
+  const toggleBtn = $("#bodySearchToggle");
+  if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(next));
+  if (typeof announceStatus === "function") {
+    announceStatus(next ? "تم تفعيل البحث في النصوص المحفوظة" : "تم إيقاف البحث في النصوص المحفوظة");
+  }
+  activeBodyMatchesById = new Map();
+  activeBodyScanQueryNorm = "";
+  renderGlobalSearchResults({ announce: true });
+}
+
+function createGlobalSearchCard(it, snippetHtml = "") {
   const wrap = document.createElement("div");
   wrap.className = "lib-card-wrap gs-card-wrap";
 
@@ -7051,11 +7646,15 @@ function createGlobalSearchCard(it) {
       <div class="lib-title">${escapeHtml(it.title || "")}</div>
       <span class="gs-temporal-badge is-${cat}">${escapeHtml(temporalLabel)}</span>
     </div>
+    ${snippetHtml ? `<p class="gs-snippet">${snippetHtml}</p>` : ""}
     <div class="lib-card-foot">
       <div class="lib-meta">${escapeHtml(metaText)}</div>
     </div>
   `;
-  btn.onclick = () => openItemReader(it, { dateObj: state.hijri, triggerEl: btn });
+  btn.onclick = () => {
+    if (normArSearch(state.globalSearch)) addRecentSearch(state.globalSearch);
+    openItemReader(it, { dateObj: state.hijri, triggerEl: btn });
+  };
   wrap.appendChild(btn);
   return wrap;
 }
@@ -7069,29 +7668,50 @@ function syncGlobalSearchChipStates() {
   });
 }
 
-function renderGlobalSearchResults({ announce = false } = {}) {
+function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   const grid = $("#globalSearchGrid");
   const countEl = $("#globalSearchCount");
   const loadMoreBtn = $("#globalSearchLoadMoreBtn");
   if (!grid) return;
 
-  syncGlobalSearchChipStates();
-  if (!state.dataLoaded) {
-    if (countEl) countEl.textContent = "جارٍ التحميل...";
-    if (loadMoreBtn) loadMoreBtn.hidden = true;
-    renderDataPending(grid);
-    return;
+  const qNorm = normArSearch(state.globalSearch);
+  const tf = state.globalSearchTemporal || "all";
+  const useBodyMatches = Boolean(state.bodyTextSearchEnabled && qNorm && activeBodyMatchesById && activeBodyMatchesById.size > 0);
+  const metaIds = new Set(metaMatches.map(it => it.id));
+  const combined = metaMatches.map(it => {
+    const bodyHit = useBodyMatches ? activeBodyMatchesById.get(it.id) : null;
+    return { item: it, snippetHtml: bodyHit ? bodyHit.snippetHtml : "" };
+  });
+
+  if (useBodyMatches) {
+    activeBodyMatchesById.forEach((hit, id) => {
+      if (metaIds.has(id) || !hit || !hit.item || !isPublishablePractice(hit.item)) return;
+      if (tf !== "all" && getItemTemporalCategory(hit.item) !== tf) return;
+      combined.push({ item: hit.item, snippetHtml: hit.snippetHtml || "" });
+    });
   }
 
-  const matches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal);
   const limit = Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
     ? state.globalSearchLimit
     : GLOBAL_SEARCH_PAGE_SIZE;
-  const visible = matches.slice(0, limit);
+  const visible = combined.slice(0, limit);
 
   grid.innerHTML = "";
-  if (!matches.length) {
-    grid.innerHTML = `<p class="gs-empty">لا توجد نتائج مطابقة لبحثك.</p>`;
+  if (!combined.length) {
+    const emptyWrap = document.createElement("div");
+    emptyWrap.className = "gs-empty-wrap";
+    emptyWrap.innerHTML = `<p class="gs-empty">${state.bodyTextSearchEnabled && qNorm
+      ? "لا توجد نتائج مطابقة في العناوين أو النصوص المحفوظة محلياً."
+      : "لا توجد نتائج مطابقة لبحثك."}</p>`;
+    if (!state.bodyTextSearchEnabled && qNorm) {
+      const enableBtn = document.createElement("button");
+      enableBtn.type = "button";
+      enableBtn.className = "btn tonal sl";
+      enableBtn.textContent = "تفعيل البحث في النصوص المحفوظة";
+      enableBtn.onclick = () => toggleBodyTextSearch(true);
+      emptyWrap.appendChild(enableBtn);
+    }
+    grid.appendChild(emptyWrap);
     if (countEl) countEl.textContent = "0 عمل";
     if (loadMoreBtn) hideAndMoveFocus(loadMoreBtn, $("#globalSearchInput"));
     if (announce) announceStatus("لا توجد نتائج مطابقة في البحث الشامل");
@@ -7100,18 +7720,18 @@ function renderGlobalSearchResults({ announce = false } = {}) {
 
   const frag = document.createDocumentFragment();
   for (let i = 0; i < visible.length; i++) {
-    frag.appendChild(createGlobalSearchCard(visible[i]));
+    frag.appendChild(createGlobalSearchCard(visible[i].item, visible[i].snippetHtml));
   }
   grid.appendChild(frag);
 
   if (countEl) {
-    countEl.textContent = visible.length < matches.length
-      ? `عرض ${visible.length} من ${matches.length} عمل`
-      : `${matches.length} عمل`;
+    countEl.textContent = visible.length < combined.length
+      ? `عرض ${visible.length} من ${combined.length} عمل`
+      : `${combined.length} عمل`;
   }
 
   if (loadMoreBtn) {
-    const remaining = matches.length - visible.length;
+    const remaining = combined.length - visible.length;
     if (remaining > 0) {
       loadMoreBtn.textContent = `عرض المزيد (${remaining} متبقٍ)`;
       loadMoreBtn.hidden = false;
@@ -7121,8 +7741,70 @@ function renderGlobalSearchResults({ announce = false } = {}) {
   }
 
   if (announce) {
-    announceStatus(`تم العثور على ${matches.length} نتيجة في البحث الشامل، يُعرض منها ${visible.length}`);
+    announceStatus(`تم العثور على ${combined.length} نتيجة في البحث الشامل، يُعرض منها ${visible.length}`);
   }
+}
+
+function renderGlobalSearchResults({ announce = false } = {}) {
+  const grid = $("#globalSearchGrid");
+  const countEl = $("#globalSearchCount");
+  const loadMoreBtn = $("#globalSearchLoadMoreBtn");
+  if (!grid) return;
+
+  syncGlobalSearchChipStates();
+  const toggleBtn = $("#bodySearchToggle");
+  if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(Boolean(state.bodyTextSearchEnabled)));
+
+  if (!state.dataLoaded) {
+    if (countEl) countEl.textContent = "جارٍ التحميل...";
+    if (loadMoreBtn) loadMoreBtn.hidden = true;
+    renderDataPending(grid);
+    return;
+  }
+
+  const qNorm = normArSearch(state.globalSearch);
+  if (!qNorm) {
+    bodySearchScanToken++;
+    activeBodyMatchesById = new Map();
+    activeBodyScanQueryNorm = "";
+    updateBodySearchStatusUi("");
+    showRecentQueriesTray();
+  } else {
+    hideRecentQueriesTray();
+    if (qNorm !== activeBodyScanQueryNorm) {
+      activeBodyMatchesById = new Map();
+      activeBodyScanQueryNorm = qNorm;
+    }
+  }
+
+  const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal);
+  renderGlobalSearchResultsDom(metaMatches, { announce });
+
+  if (!state.bodyTextSearchEnabled || !qNorm) {
+    bodySearchScanToken++;
+    updateBodySearchStatusUi("");
+    return;
+  }
+
+  const tokens = qNorm.split(" ");
+  const metaIds = new Set(metaMatches.map(it => it.id));
+  const scanToken = ++bodySearchScanToken;
+  updateBodySearchStatusUi("جارٍ البحث في النصوص المحفوظة محلياً...");
+  scanCachedDetailsForBodyMatches(tokens, metaIds, scanToken, progress => {
+    if (scanToken !== bodySearchScanToken) return;
+    activeBodyMatchesById = progress.matches;
+    if (progress.total === 0) {
+      updateBodySearchStatusUi("لا توجد نصوص محفوظة محلياً بعد — افتح أي عمل أو حمّل مكتبة القراءة دون إنترنت.");
+      return;
+    }
+    const latestMeta = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal);
+    renderGlobalSearchResultsDom(latestMeta, { announce: progress.done });
+    if (progress.done) {
+      updateBodySearchStatusUi(`تم فحص ${progress.total} نصاً محفوظاً محلياً`);
+    } else {
+      updateBodySearchStatusUi(`جارٍ فحص النصوص المحفوظة (${progress.scanned}/${progress.total})...`);
+    }
+  });
 }
 
 const debouncedRenderGlobalSearch = debounce(() => renderGlobalSearchResults({ announce: true }), 100);
@@ -7135,6 +7817,7 @@ function openGlobalSearchModal(triggerEl = null) {
   if (root.hidden) {
     globalSearchTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#globalSearchBtn"));
   }
+  state.recentSearches = loadRecentSearches();
   setBackgroundInert(true);
   root.inert = false;
   root.hidden = false;
@@ -7155,6 +7838,8 @@ function closeGlobalSearchModal(restoreFocus = true) {
   const root = $("#globalSearchModalRoot");
   if (!root || root.hidden) return;
   debouncedRenderGlobalSearch.cancel();
+  bodySearchScanToken++;
+  hideRecentQueriesTray();
   root.hidden = true;
   root.inert = false;
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
@@ -7178,21 +7863,46 @@ if ($("#globalSearchInput")) {
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
     if (state.globalSearch) {
       if ($("#clearGlobalSearch")) $("#clearGlobalSearch").hidden = false;
-    } else if ($("#clearGlobalSearch")) {
-      hideAndMoveFocus($("#clearGlobalSearch"), $("#globalSearchInput"));
+      hideRecentQueriesTray();
+    } else {
+      if ($("#clearGlobalSearch")) hideAndMoveFocus($("#clearGlobalSearch"), $("#globalSearchInput"));
+      showRecentQueriesTray();
     }
     debouncedRenderGlobalSearch();
   };
+  $("#globalSearchInput").addEventListener("focus", e => {
+    if (!normArSearch(e.target.value)) showRecentQueriesTray();
+  });
+  $("#globalSearchInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      debouncedRenderGlobalSearch.cancel();
+      if (normArSearch(e.target.value)) {
+        addRecentSearch(e.target.value);
+        hideRecentQueriesTray();
+      }
+      renderGlobalSearchResults({ announce: true });
+    }
+  });
 }
 if ($("#clearGlobalSearch")) {
   $("#clearGlobalSearch").onclick = () => {
     debouncedRenderGlobalSearch.cancel();
+    bodySearchScanToken++;
+    activeBodyMatchesById = new Map();
+    activeBodyScanQueryNorm = "";
     if ($("#globalSearchInput")) $("#globalSearchInput").value = "";
     state.globalSearch = "";
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
     hideAndMoveFocus($("#clearGlobalSearch"), $("#globalSearchInput"), true);
     renderGlobalSearchResults({ announce: true });
   };
+}
+if ($("#clearAllRecentQueriesBtn")) {
+  $("#clearAllRecentQueriesBtn").onclick = () => clearAllRecentSearches();
+}
+if ($("#bodySearchToggle")) {
+  $("#bodySearchToggle").onclick = () => toggleBodyTextSearch();
 }
 if ($("#globalSearchChips")) {
   $("#globalSearchChips").onclick = e => {
@@ -10345,6 +11055,7 @@ function init() {
   if (typeof loadQadaLedger === "function") loadQadaLedger();
   loadTasbihState();
   state.firedToday = loadFiredAlerts(new Date().toDateString());
+  if (typeof loadRecentSearches === "function") state.recentSearches = loadRecentSearches();
   renderWorshipTimes();
   if (page === "calendar") {
     renderCalendar();
@@ -10398,12 +11109,12 @@ function _loadLazyModule(key, importer) {
   return _lazyModulePromises[key];
 }
 
-function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.6a6982ee.js")); }
-function loadOtherDeedsModule() { return _loadLazyModule("other-deeds", () => import("./other-deeds.1d504897.js")); }
-function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.647f3339.js")); }
-function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.a7b9e3db.js")); }
-function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.7e168af3.js")); }
-function loadBackupModule() { return _loadLazyModule("backup", () => import("./backup.7c820442.js")); }
+function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.686d418b.js")); }
+function loadOtherDeedsModule() { return _loadLazyModule("other-deeds", () => import("./other-deeds.364cf488.js")); }
+function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.a464dd2a.js")); }
+function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.abd50e90.js")); }
+function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.20ed60a4.js")); }
+function loadBackupModule() { return _loadLazyModule("backup", () => import("./backup.97ad831b.js")); }
 
 async function openLocationCalcHub(triggerEl, initialTab = "location") {
   const mod = await loadLocationHubModule();

@@ -11,6 +11,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
+DEFAULT_TIMING = ROOT / "data" / "timing_windows.json"
+DEFAULT_SCHEDULE = ROOT / "data" / "calendar_schedule.json"
+ANNUAL_AFTER_PRAYER_IDS = {131, 132, 133}
 
 HIJRI_MONTHS = [
     "محرم", "صفر", "ربيع الأول", "ربيع الثاني",
@@ -707,6 +710,7 @@ def convert_single_calendar_rule(rule: dict[str, Any], is_night: bool = False) -
 
 
 def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
+    item_id = int(item["id"])
     rules = item.get("calendar_rules") or []
     if not rules:
         raise ValueError(f"Annual item id={item['id']} missing calendar_rules")
@@ -798,9 +802,36 @@ def build_execution_window(item: dict[str, Any]) -> dict[str, Any]:
     return build_anytime_window(item)
 
 
+def build_schedule_rules_with_eve_flags(item: dict[str, Any], ew: dict[str, Any]) -> list[dict[str, Any]]:
+    rules = item.get("calendar_rules")
+    if not isinstance(rules, list) or not rules:
+        return []
+    is_eve = ew.get("is_eve") is True
+    include_eve = ew.get("include_eve") is True
+    out: list[dict[str, Any]] = []
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        r = dict(rule)
+        if r.get("type") != "weekday":
+            if is_eve:
+                r["is_eve"] = True
+                r.pop("include_eve", None)
+            elif include_eve:
+                r["is_eve"] = False
+                r["include_eve"] = True
+            else:
+                r.pop("is_eve", None)
+                r.pop("include_eve", None)
+        out.append(r)
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Populate execution_window on all entries in data/mafatih_full.json.")
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Path to mafatih_full.json")
+    parser.add_argument("--timing", type=Path, default=DEFAULT_TIMING, help="Path to timing_windows.json")
+    parser.add_argument("--schedule", type=Path, default=DEFAULT_SCHEDULE, help="Path to calendar_schedule.json")
     parser.add_argument("--check", action="store_true", help="Exit non-zero if changes would be made")
     args = parser.parse_args()
 
@@ -808,22 +839,37 @@ def main() -> int:
     items = json.loads(original)
 
     counts: dict[str, int] = {}
+    timing_map: dict[str, dict[str, Any]] = {}
+    schedule_map: dict[str, list[dict[str, Any]]] = {}
     for item in items:
         ew = build_execution_window(item)
         item["execution_window"] = ew
+        timing_map[str(item["id"])] = ew
+        if isinstance(item.get("calendar_rules"), list) and item["calendar_rules"]:
+            schedule_map[str(item["id"])] = build_schedule_rules_with_eve_flags(item, ew)
         rec = ew["recurrence"]
         counts[rec] = counts.get(rec, 0) + 1
 
     rendered = json.dumps(items, ensure_ascii=False, indent=2) + "\n"
+    rendered_timing = json.dumps(timing_map, ensure_ascii=False, indent=2) + "\n"
+    rendered_schedule = json.dumps(schedule_map, ensure_ascii=False, indent=2) + "\n"
     if args.check:
         if rendered != original:
             print("FAIL: data/mafatih_full.json execution_window is out of date.")
+            return 1
+        if args.timing.is_file() and args.timing.read_text(encoding="utf-8") != rendered_timing:
+            print("FAIL: data/timing_windows.json is out of date.")
+            return 1
+        if args.schedule.is_file() and args.schedule.read_text(encoding="utf-8") != rendered_schedule:
+            print("FAIL: data/calendar_schedule.json is out of date.")
             return 1
         print(f"OK: execution_window up to date across {len(items)} entries ({counts}).")
         return 0
 
     args.data.write_text(rendered, encoding="utf-8")
-    print(f"Updated {args.data} with execution_window across {len(items)} entries: {counts}")
+    args.timing.write_text(rendered_timing, encoding="utf-8")
+    args.schedule.write_text(rendered_schedule, encoding="utf-8")
+    print(f"Updated {args.data}, {args.timing}, and {args.schedule} across {len(items)} entries: {counts}")
     return 0
 
 
