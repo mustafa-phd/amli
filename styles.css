@@ -901,6 +901,49 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .tracker-haptic-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:22px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);font:600 11px/16px var(--f);color:var(--c-on-surface);cursor:pointer}
 .tracker-tasbih-workspace .tasbih-tap-btn{width:200px;height:200px}
 
+/* Qada Ledger & Daily Repayment Planner (#trackerQadaCard) */
+.qada-overview-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.qada-projected-date{font-size:13px;line-height:19px;direction:rtl}
+.qada-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.qada-log-day-btn{flex:1 1 180px;justify-content:center}
+.qada-list{display:flex;flex-direction:column;gap:8px}
+.qada-row{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
+.qada-row-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.qada-row-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.qada-row-name{font:700 12.5px/18px var(--f);color:var(--c-on-surface)}
+.qada-row-meta{font:500 10.5px/15px var(--f);color:var(--c-on-surface-variant)}
+.qada-stepper{display:inline-flex;align-items:center;gap:6px;flex:none}
+.qada-step-btn{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:38px;padding:0 8px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:700 14px/1 var(--f);direction:ltr;--sl:var(--c-primary)}
+.qada-step-btn:disabled{opacity:.42;cursor:not-allowed}
+.qada-step-btn.is-dec{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 40%,transparent)}
+.qada-count-val{min-width:44px;text-align:center;font:700 14px/20px var(--f);color:var(--c-primary);direction:ltr}
+.qada-progress-wrap{display:flex;align-items:center;gap:8px}
+.qada-progress-track{flex:1;height:7px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
+.qada-progress-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .2s var(--m-emph)}
+.qada-progress-pct{font:700 10.5px/14px var(--f);color:var(--c-on-surface-variant);min-width:34px;text-align:left;direction:ltr}
+.qada-planner-details{border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);overflow:hidden}
+.qada-planner-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.qada-planner-details summary::-webkit-details-marker{display:none}
+.qada-planner-summary-title{display:inline-flex;align-items:center;gap:6px}
+.qada-planner-summary-title .ms{color:var(--c-primary)}
+.qada-planner-chev{transition:transform .2s var(--m-emph)}
+.qada-planner-details[open] summary .qada-planner-chev{transform:rotate(180deg)}
+.qada-planner-body{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
+.qada-est-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qada-est-field{display:flex;flex-direction:column;gap:4px;font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+.qada-est-field input{width:100%;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:700 13px/18px var(--f);direction:ltr;text-align:center}
+.qada-pace-wrap{display:flex;flex-direction:column;gap:6px}
+.qada-pace-label{font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+.qada-pace-group{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.qada-pace-btn{min-height:40px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:700 13px/18px var(--f);--sl:var(--c-primary)}
+.qada-pace-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary)}
+.qada-est-preview{margin:0}
+.qada-planner-actions{display:flex;justify-content:flex-start}
+.qada-backup-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
+.qada-backup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.qada-backup-btn{min-height:36px;padding:0 12px;font-size:11px}
+.qada-error-box{padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--c-error,#b3261e) 12%,var(--c-sc-lowest));border:1px solid var(--c-error,#b3261e);color:var(--c-error,#b3261e);font:600 11.5px/17px var(--f)}
+
 /* Compact Qada Summary Strip & Modal (#trackerQadaSummaryCard, #qadaModalRoot) */
 .tracker-qada-strip{gap:8px;padding:12px 14px}
 .tracker-qada-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
@@ -922,13 +965,13 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qada-section{display:flex;flex-direction:column;gap:8px}
 .qada-section-title{margin:0;font:700 12.5px/18px var(--f);color:var(--c-on-surface)}
 .qada-category-list{display:flex;flex-direction:column;gap:6px}
-.qada-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-.qada-row-info{display:flex;flex-direction:column;gap:1px;min-width:0}
-.qada-row-name{font:700 12px/18px var(--f);color:var(--c-on-surface)}
+.qada-dialog .qada-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+.qada-dialog .qada-row-info{display:flex;flex-direction:column;gap:1px;min-width:0}
+.qada-dialog .qada-row-name{font:700 12px/18px var(--f);color:var(--c-on-surface)}
 .qada-row-unit{font:500 10.5px/14px var(--f);color:var(--c-on-surface-variant)}
-.qada-stepper{display:inline-flex;align-items:center;gap:6px;flex:none}
-.qada-step-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:700 18px/1 var(--f);cursor:pointer;--sl:var(--c-primary)}
-.qada-step-btn:disabled{opacity:.42;cursor:not-allowed}
+.qada-dialog .qada-stepper{display:inline-flex;align-items:center;gap:6px;flex:none}
+.qada-dialog .qada-step-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:700 18px/1 var(--f);cursor:pointer;--sl:var(--c-primary)}
+.qada-dialog .qada-step-btn:disabled{opacity:.42;cursor:not-allowed}
 .qada-step-val{min-width:36px;text-align:center;font:700 14px/20px var(--f);color:var(--c-primary);direction:ltr}
 .qada-calc-card{padding:12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
 .qada-calc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -952,10 +995,11 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .history-grid{gap:3px}
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
   .history-cell{min-height:54px;padding:4px 1px}
+  .qada-overview-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .qada-stat-projection{grid-column:1 / -1}
+  .qada-est-grid{grid-template-columns:1fr}
   .qada-calc-grid{gap:5px}
-  .qada-row{padding:7px 8px}
-  #trackerQadaCard .qada-row{padding:3px 7px;gap:6px}
-  #trackerQadaCard .qada-step-btn{min-width:32px;min-height:30px;padding:0 6px}
+  .qada-dialog .qada-row{padding:7px 8px}
   .qada-num-input{width:52px;min-height:30px}
 }
 
