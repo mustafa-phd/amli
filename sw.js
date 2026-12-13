@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v104';
+const CACHE_NAME = 'mafatih-m3-v105';
 const DETAIL_CACHE_NAME = 'mafatih-details-v4';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -12,17 +12,17 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=104',
+  './assets/js/theme-boot.js?v=105',
   './assets/js/theme-boot.js',
-  './assets/js/tz-date.js?v=104',
+  './assets/js/tz-date.js?v=105',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/prayer-timing.js',
   './assets/js/worship-schedule.js',
-  './assets/css/styles.css?v=104',
+  './assets/css/styles.css?v=105',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
-  './assets/js/main.js?v=104',
+  './assets/js/main.js?v=105',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
   './assets/js/qibla.js',
@@ -79,7 +79,7 @@ async function sanitizeResponse(res) {
 async function precacheAssets(cache, urls) {
   await Promise.all(
     urls.map(async url => {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'reload' });
       if (!res || !res.ok || res.status !== 200) {
         throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
       }
@@ -196,7 +196,41 @@ self.addEventListener('fetch', e => {
   };
   const matchedHtmlKey = resolveHtmlCacheKey(url.pathname);
   const isNavDoc = e.request.mode === 'navigate' || Boolean(matchedHtmlKey);
+  const isManifest = url.pathname === new URL('./manifest.json', self.location.href).pathname;
+  const isStaticAsset =
+    url.pathname.includes('/assets/css/') ||
+    url.pathname.includes('/assets/js/') ||
+    url.pathname.includes('/assets/fonts/') ||
+    url.pathname.includes('/assets/icons/');
   const cacheKey = matchedHtmlKey || (e.request.mode === 'navigate' ? './index.html' : e.request);
+
+  if (isStaticAsset || (!isNavDoc && !isManifest)) {
+    const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
+    if (forceRefresh) {
+      e.respondWith(networkFirstWithCache());
+      return;
+    }
+
+    e.respondWith(
+      caches.match(cacheKey).then(async cached => {
+        if (cached) {
+          return cached.redirected ? sanitizeResponse(cached) : cached;
+        }
+        return fetch(e.request).then(async res => {
+          if (res && res.ok && res.status === 200) {
+            const clean = await sanitizeResponse(res);
+            if (!clean.redirected) {
+              const copy = clean.clone();
+              await cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {});
+            }
+            return clean;
+          }
+          return res;
+        }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+      })
+    );
+    return;
+  }
 
   const networkPromise = fetch(e.request).then(async res => {
     if (res && res.ok && res.status === 200) {
