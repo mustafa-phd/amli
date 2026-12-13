@@ -689,8 +689,6 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   recordRecentRead(it.id);
 
   setBackgroundInert(true);
-  const gs = $("#globalSearchModalRoot");
-  if (gs && !gs.hidden) gs.inert = true;
   rv.inert = false;
   rv.hidden = false;
   readerWakeLockUnavailable = false;
@@ -804,8 +802,6 @@ function closeReader({ fromPopstate = false } = {}) {
     } catch {}
   }
 
-  const gs = $("#globalSearchModalRoot");
-  if (gs && !gs.hidden) gs.inert = false;
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = readerTriggerEl;
   readerTriggerEl = null;

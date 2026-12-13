@@ -1398,18 +1398,15 @@ function openBackupModal(triggerEl = null, options = {}) {
       const code = out ? out.value : "";
       if (!code) return;
       try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          await navigator.clipboard.writeText(code);
-        } else if (typeof copyTextFallback === "function") {
-          copyTextFallback(code);
-        }
-        toast("تم نسخ رمز النسخة الاحتياطية");
-        announceStatus("تم نسخ رمز النسخة الاحتياطية إلى الحافظة");
-      } catch {
-        if (typeof copyTextFallback === "function") {
-          copyTextFallback(code);
+        const copied = await copyTextFallback(code);
+        if (copied) {
           toast("تم نسخ رمز النسخة الاحتياطية");
+          announceStatus("تم نسخ رمز النسخة الاحتياطية إلى الحافظة");
+        } else {
+          toast("تعذر نسخ رمز النسخة الاحتياطية");
         }
+      } catch {
+        toast("تعذر نسخ رمز النسخة الاحتياطية");
       }
     };
   }

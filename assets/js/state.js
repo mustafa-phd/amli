@@ -392,8 +392,6 @@ const state = {
   globalSearchLimit: 25,
   bodyTextSearchEnabled: false,
   recentSearches: [],
-  otherSearch: "",
-  otherSearchAllCatalog: true,
   otherTag: "الكل",
   otherType: "الكل",
   readerFontSize: READER_FONT_DEFAULT,
@@ -421,7 +419,6 @@ const state = {
     lastReconciledDate: "",
     reconciledDates: []
   },
-  qadaUndoSnapshot: null,
   historyRangeDays: 7,
   trackerMafatihQuery: "",
   trackerMafatihLimit: 15,
@@ -657,20 +654,6 @@ async function copyTextFallback(text) {
   if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     await navigator.clipboard.writeText(text);
     return true;
-  }
-  if (typeof document !== "undefined" && document.body) {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.cssText = "position:fixed;top:-9999px;opacity:0";
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-      return true;
-    } finally {
-      ta.remove();
-    }
   }
   return false;
 }

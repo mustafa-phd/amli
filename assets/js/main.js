@@ -191,20 +191,12 @@ function toast(msg, variantOrOptions = "success") {
 function applyTheme(t) {
   const mode = t === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", mode);
-  if ($("#themeIcon")) setSvgIcon($("#themeIcon"), mode === "dark" ? "light_mode" : "dark_mode");
   if ($("#themeMeta")) $("#themeMeta").content = mode === "dark" ? "#0F1512" : "#F5FBF8";
   const settingsToggle = $("#settingsThemeToggle");
   if (settingsToggle) settingsToggle.checked = mode === "dark";
   try { localStorage.setItem("mafatih_theme", mode); } catch {}
 }
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyTheme(localStorage.getItem("mafatih_theme") || "light");
-if ($("#themeBtn")) {
-  $("#themeBtn").onclick = () => {
-    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    applyTheme(next);
-    announceStatus(next === "dark" ? "تم تفعيل المظهر الداكن" : "تم تفعيل المظهر الفاتح");
-  };
-}
 if ($("#settingsThemeToggle")) {
   $("#settingsThemeToggle").onchange = e => {
     const next = e.target.checked ? "dark" : "light";
@@ -222,8 +214,6 @@ function isHighContrastActive() {
 }
 function syncContrastBtn() {
   const active = isHighContrastActive();
-  const btn = $("#contrastBtn");
-  if (btn) btn.setAttribute("aria-pressed", String(active));
   const settingsToggle = $("#settingsContrastToggle");
   if (settingsToggle) settingsToggle.checked = active;
 }
@@ -242,13 +232,6 @@ if (contrastMQ && contrastMQ.addEventListener) {
   contrastMQ.addEventListener("change", () => {
     if (!localStorage.getItem("mafatih_contrast")) syncContrastBtn();
   });
-}
-if ($("#contrastBtn")) {
-  $("#contrastBtn").onclick = () => {
-    const next = isHighContrastActive() ? "normal" : "high";
-    applyContrast(next, true);
-    announceStatus(next === "high" ? "تم تفعيل وضع التباين العالي" : "تم إيقاف وضع التباين العالي");
-  };
 }
 if ($("#settingsContrastToggle")) {
   $("#settingsContrastToggle").onchange = e => {
@@ -2978,10 +2961,6 @@ function isOtherDeedsItem(it) {
   return it.temporal === "بدون تاريخ أو وقت محدد";
 }
 
-function isOtherCatalogSearchActive(searchText = state.otherSearch) {
-  return Boolean(state.otherSearchAllCatalog !== false && normArSearch(searchText));
-}
-
 function getTemporalBadgeLabel(it) {
   if (!it || isOtherDeedsItem(it)) return "";
   const rec = it.execution_window && it.execution_window.recurrence;
@@ -3870,8 +3849,6 @@ function initStickyClockObserver() {
     const onMqChange = () => syncStickyClockVisibility();
     if (typeof stickyClockState.mq.addEventListener === "function") {
       stickyClockState.mq.addEventListener("change", onMqChange);
-    } else if (typeof stickyClockState.mq.addListener === "function") {
-      stickyClockState.mq.addListener(onMqChange);
     }
   }
 
@@ -4709,7 +4686,7 @@ function renderWorshipSections(now, stations) {
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
     const blocks = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.groupSectionStations === "function")
-      ? WorshipSchedule.groupSectionStations(g.items)
+      ? WorshipSchedule.groupSectionStations(g.items, { mode: g.mode })
       : [{ type: "standalone", items: g.items }];
 
     const desiredGridChildren = [];
@@ -4780,7 +4757,8 @@ function renderWorshipSections(now, stations) {
           if (existing) existingWraps.delete(st.id);
           const attachedDeeds = groupedMafatih.get(st.id) || [];
           const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
-          wrap.classList.remove("is-obligatory-prayer");
+          const isObligatory = Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)));
+          wrap.classList.toggle("is-obligatory-prayer", isObligatory);
           desiredGridChildren.push(wrap);
         }
       }
@@ -4990,8 +4968,8 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
 
 function getOrCreateAlertAudioContext() {
   try {
-    const AudioCtx = (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext))
-      || (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
+    const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
+      || (typeof globalThis !== "undefined" && globalThis.AudioContext);
     if (!AudioCtx) return null;
     if (!alertAudioCtx || alertAudioCtx.state === "closed") {
       alertAudioCtx = new AudioCtx();
@@ -5669,8 +5647,6 @@ if (worshipOptionsDesktopMQ) {
   const onWorshipOptionsViewportChange = () => syncWorshipOptionsState();
   if (typeof worshipOptionsDesktopMQ.addEventListener === "function") {
     worshipOptionsDesktopMQ.addEventListener("change", onWorshipOptionsViewportChange);
-  } else if (typeof worshipOptionsDesktopMQ.addListener === "function") {
-    worshipOptionsDesktopMQ.addListener(onWorshipOptionsViewportChange);
   }
 }
 
@@ -6512,10 +6488,7 @@ function renderDayOccasions() {
       metaEl.textContent = "0 نتيجة";
       metaEl.hidden = false;
     }
-    if (loadMoreBtn) {
-      if (typeof hideAndMoveFocus === "function") hideAndMoveFocus(loadMoreBtn, $("#calSearchInput"));
-      else loadMoreBtn.hidden = true;
-    }
+    if (loadMoreBtn) loadMoreBtn.hidden = true;
     box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
     announceStatus("لا توجد نتائج مطابقة في التقويم");
     return;
@@ -6533,8 +6506,6 @@ function renderDayOccasions() {
     if (remaining > 0) {
       loadMoreBtn.textContent = `عرض المزيد (${remaining})`;
       loadMoreBtn.hidden = false;
-    } else if (typeof hideAndMoveFocus === "function") {
-      hideAndMoveFocus(loadMoreBtn, $("#calSearchInput"));
     } else {
       loadMoreBtn.hidden = true;
     }
@@ -6550,30 +6521,6 @@ if ($("#loadMoreCalBtn")) {
     const current = Number.isFinite(state.calSearchLimit) && state.calSearchLimit > 0 ? state.calSearchLimit : CAL_SEARCH_PAGE_SIZE;
     state.calSearchLimit = current + CAL_SEARCH_PAGE_SIZE;
     renderDayOccasions();
-  };
-}
-
-if ($("#calSearchInput")) {
-  $("#calSearchInput").oninput = e => {
-    state.calSearch = e.target.value;
-    state.calSearchLimit = 20;
-    if (state.calSearch) {
-      if ($("#clearCalSearch")) $("#clearCalSearch").hidden = false;
-    } else if ($("#clearCalSearch")) {
-      hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"));
-    }
-    debouncedRenderDayOccasions();
-  };
-}
-if ($("#clearCalSearch")) {
-  $("#clearCalSearch").onclick = () => {
-    debouncedRenderDayOccasions.cancel();
-    if ($("#calSearchInput")) $("#calSearchInput").value = "";
-    state.calSearch = "";
-    state.calSearchLimit = 20;
-    hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"), true);
-    renderDayOccasions();
-    announceStatus("تم مسح بحث التقويم");
   };
 }
 
@@ -7345,14 +7292,12 @@ function isAnyOverlayOpen() {
   const mr = $("#modalRoot");
   const cr = $("#catModalRoot");
   const tr = $("#tasbihModalRoot");
-  const gs = $("#globalSearchModalRoot");
   const qr = $("#qadaModalRoot");
   return Boolean(
     (rv && !rv.hidden) ||
     (mr && !mr.hidden) ||
     (cr && !cr.hidden) ||
     (tr && !tr.hidden) ||
-    (gs && !gs.hidden) ||
     (qr && !qr.hidden)
   );
 }
@@ -7414,8 +7359,6 @@ if ($("#filterApplyBtn")) {
   $("#filterApplyBtn").onclick = () => applyFilterSheet();
 }
 
-/* Global Search Modal (#globalSearchModalRoot) */
-let globalSearchTriggerEl = null;
 const MAFATIH_RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
 const MAX_RECENT_SEARCHES = 8;
 const BODY_SEARCH_CHUNK_SIZE = 20;
@@ -8058,26 +8001,6 @@ function openGlobalSearchModal(triggerEl = null) {
   }
 }
 
-function closeGlobalSearchModal(restoreFocus = true) {
-  const root = $("#globalSearchModalRoot");
-  if (!root || root.hidden) return;
-  debouncedRenderGlobalSearch.cancel();
-  bodySearchScanToken++;
-  hideRecentQueriesTray();
-  root.hidden = true;
-  root.inert = false;
-  if (!isAnyOverlayOpen()) setBackgroundInert(false);
-  const target = globalSearchTriggerEl;
-  globalSearchTriggerEl = null;
-  if (restoreFocus && target && target.isConnected) target.focus({ preventScroll: true });
-}
-
-if ($("#globalSearchCloseBtn")) {
-  $("#globalSearchCloseBtn").onclick = () => closeGlobalSearchModal(true);
-}
-if ($("#globalSearchScrim")) {
-  $("#globalSearchScrim").onclick = () => closeGlobalSearchModal(true);
-}
 if ($("#globalSearchInput")) {
   $("#globalSearchInput").oninput = e => {
     state.globalSearch = e.target.value;
@@ -8288,7 +8211,7 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
 function shouldWarmOfflineChunks() {
   if (typeof navigator !== "undefined") {
     if (navigator.onLine === false) return false;
-    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const conn = navigator.connection;
     if (conn && conn.saveData === true) return false;
   }
   return true;
@@ -9566,10 +9489,6 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
     });
     return;
   }
-  if ($("#globalSearchModalRoot") && !$("#globalSearchModalRoot").hidden) {
-    handleDialogKeydown(e, $("#globalSearchDialog"), () => closeGlobalSearchModal(true));
-    return;
-  }
   if (e.key === "Escape") {
     const trigger = closeHeaderPopovers();
     if (trigger) {
@@ -9853,9 +9772,6 @@ function hydrateCatalogState(bundle) {
   state.dirtyTabs.tracker = true;
   if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker") {
     ensureTabRendered(state.activeTab);
-  }
-  if ($("#globalSearchModalRoot") && !$("#globalSearchModalRoot").hidden) {
-    renderGlobalSearchResults({ announce: false });
   }
   return state.data;
 }
@@ -10350,7 +10266,6 @@ function loadCatalogInBackground() {
       state.dataPromise = null;
       toast("تعذر تحميل قائمة الأعمال");
       renderDayOccasions();
-      renderDataPending($("#otherGrid"));
       return [];
     });
   return state.dataPromise;
@@ -10359,7 +10274,6 @@ function loadCatalogInBackground() {
 function retryLoadCatalog() {
   state.dataError = null;
   renderDayOccasions();
-  renderDataPending($("#otherGrid"));
   return loadCatalogInBackground();
 }
 

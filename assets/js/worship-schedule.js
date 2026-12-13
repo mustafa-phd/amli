@@ -767,8 +767,12 @@ export function filterWorshipSchedule(coreStations = [], groupedMafatih = null, 
   };
 }
 
-export function groupSectionStations(items = []) {
+export function groupSectionStations(items = [], options = {}) {
   if (!Array.isArray(items) || !items.length) return [];
+  if (options && options.mode === "active") {
+    const filtered = items.filter(Boolean);
+    return filtered.length ? [{ type: "standalone", items: filtered }] : [];
+  }
   const obligatoryPresent = new Set();
   for (let i = 0; i < items.length; i++) {
     const st = items[i];
