@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v103';
+const CACHE_NAME = 'mafatih-m3-v104';
 const DETAIL_CACHE_NAME = 'mafatih-details-v4';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -12,17 +12,17 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=103',
+  './assets/js/theme-boot.js?v=104',
   './assets/js/theme-boot.js',
-  './assets/js/tz-date.js?v=103',
+  './assets/js/tz-date.js?v=104',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/prayer-timing.js',
   './assets/js/worship-schedule.js',
-  './assets/css/styles.css?v=103',
+  './assets/css/styles.css?v=104',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
-  './assets/js/main.js?v=103',
+  './assets/js/main.js?v=104',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
   './assets/js/qibla.js',
@@ -36,9 +36,7 @@ const CORE_ASSETS = [
   './assets/fonts/noto-kufi-arabic-latin.woff2',
   './data/mafatih_index.json',
   './data/calendar_schedule.json',
-  './data/hijri_day_buckets.json',
-  './data/sources_catalog.json',
-  './data/citations_by_id.json'
+  './data/hijri_day_buckets.json'
 ];
 const HTML_PAGES = [
   './index.html',
@@ -105,20 +103,6 @@ self.addEventListener('activate', e => {
       keys
         .filter(k => k !== CACHE_NAME && k !== DETAIL_CACHE_NAME && k !== ALERT_SCHEDULE_CACHE && k !== AUDIO_CACHE_NAME)
         .map(k => caches.delete(k))
-    );
-    const detailCache = await caches.open(DETAIL_CACHE_NAME);
-    await Promise.allSettled(
-      DETAIL_CHUNKS.map(async url => {
-        const cached = await detailCache.match(url);
-        if (cached && !cached.redirected) return;
-        const res = await fetch(url);
-        if (res && res.ok && res.status === 200) {
-          const clean = await sanitizeResponse(res);
-          if (!clean.redirected) {
-            await detailCache.put(url, clean);
-          }
-        }
-      })
     );
     await self.clients.claim();
   })());

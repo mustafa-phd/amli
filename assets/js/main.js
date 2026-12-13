@@ -8071,15 +8071,6 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
   return cached;
 }
 
-function shouldWarmOfflineChunks() {
-  if (typeof navigator !== "undefined") {
-    if (navigator.onLine === false) return false;
-    const conn = navigator.connection;
-    if (conn && conn.saveData === true) return false;
-  }
-  return true;
-}
-
 async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
   const buckets = getRequiredDetailBuckets();
   const total = buckets.length;
@@ -8108,6 +8099,9 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
   }
 
   if (!missing.length) {
+    if (typeof ensureCitationsLoaded === "function") {
+      await ensureCitationsLoaded().catch(() => null);
+    }
     return { total, completed: cachedSet.size, downloaded: 0, failed: [], aborted: false, complete: true };
   }
 
@@ -8122,10 +8116,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
       }
       const bucket = missing[nextIdx++];
       try {
-        const chunk = await loadDetailChunk(bucket);
-        if (typeof writeChunkToIdb === "function") {
-          await writeChunkToIdb(chunk);
-        }
+        await loadDetailChunk(bucket);
         cachedSet.add(bucket);
         downloaded++;
         if (state.offlinePack) {
@@ -8140,103 +8131,17 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
     }
   }
 
+  const citationsPromise = typeof ensureCitationsLoaded === "function"
+    ? ensureCitationsLoaded().catch(() => null)
+    : Promise.resolve(null);
   const workerCount = Math.min(CONCURRENCY, missing.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  await Promise.all([
+    ...Array.from({ length: workerCount }, () => worker()),
+    citationsPromise
+  ]);
 
   const complete = !aborted && failed.length === 0 && cachedSet.size === total;
   return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
-}
-
-let idleWarmingHandle = null;
-let pendingIdleRewarm = false;
-function scheduleIdleChunkWarming() {
-  if (!shouldWarmOfflineChunks()) {
-    pendingIdleRewarm = false;
-    return false;
-  }
-  if (state.offlinePack && (state.offlinePack.warming || state.offlinePack.downloading)) return false;
-  const buckets = getRequiredDetailBuckets();
-  if (!buckets.length) return false;
-
-  if (state.offlinePack) {
-    state.offlinePack.warming = true;
-    state.offlinePack.totalBuckets = buckets.length;
-  }
-
-  const finishWarming = (allowRewarm = true) => {
-    if (state.offlinePack) state.offlinePack.warming = false;
-    if (allowRewarm && pendingIdleRewarm) {
-      pendingIdleRewarm = false;
-      scheduleIdleChunkWarming();
-    } else if (!allowRewarm) {
-      pendingIdleRewarm = false;
-    }
-  };
-
-  const scheduleIdle = cb => {
-    if (typeof requestIdleCallback === "function") {
-      return requestIdleCallback(cb, { timeout: 4000 });
-    }
-    return setTimeout(() => cb({ didTimeout: true, timeRemaining: () => 16 }), 1500);
-  };
-
-  let remaining = [];
-
-  const warmNext = () => {
-    idleWarmingHandle = null;
-    if (!shouldWarmOfflineChunks() || (state.offlinePack && state.offlinePack.downloading)) {
-      finishWarming(false);
-      return;
-    }
-    while (remaining.length && state.offlinePack && state.offlinePack.cachedBuckets.has(remaining[0])) {
-      remaining.shift();
-    }
-    if (!remaining.length) {
-      if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
-      finishWarming(true);
-      return;
-    }
-    const bucket = remaining.shift();
-    loadDetailChunk(bucket)
-      .then(async chunk => {
-        if (typeof writeChunkToIdb === "function") {
-          await writeChunkToIdb(chunk);
-        }
-        if (state.offlinePack) {
-          state.offlinePack.cachedBuckets.add(bucket);
-        }
-        if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
-        if (remaining.length && shouldWarmOfflineChunks() && !(state.offlinePack && state.offlinePack.downloading)) {
-          idleWarmingHandle = scheduleIdle(warmNext);
-        } else {
-          finishWarming(true);
-        }
-      })
-      .catch(() => {
-        finishWarming(false);
-      });
-  };
-
-  getCachedDetailBuckets(buckets)
-    .then(cachedSet => {
-      if (state.offlinePack) {
-        state.offlinePack.cachedBuckets = new Set(cachedSet);
-        state.offlinePack.totalBuckets = buckets.length;
-        state.offlinePack.probed = true;
-      }
-      if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
-      remaining = buckets.filter(b => !cachedSet.has(b));
-      if (!remaining.length || !shouldWarmOfflineChunks() || (state.offlinePack && state.offlinePack.downloading)) {
-        finishWarming(Boolean(shouldWarmOfflineChunks() && !(state.offlinePack && state.offlinePack.downloading)));
-        return;
-      }
-      idleWarmingHandle = scheduleIdle(warmNext);
-    })
-    .catch(() => {
-      finishWarming(false);
-    });
-
-  return true;
 }
 
 function refreshActiveReaderWithDetail(itemId, detail) {
@@ -8287,7 +8192,6 @@ async function fetchItemDetail(itemId, signal) {
     fetchItemDetailFromNetwork(itemId, undefined, netOpts)
       .then(fresh => {
         if (!fresh) return;
-        writeDetailToIdb(itemId, fresh);
         itemDetailCache.set(itemId, fresh);
         if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
           refreshActiveReaderWithDetail(itemId, fresh);
@@ -8297,7 +8201,6 @@ async function fetchItemDetail(itemId, signal) {
     return cached;
   }
   const detail = await fetchItemDetailFromNetwork(itemId, signal, netOpts);
-  writeDetailToIdb(itemId, detail);
   return detail;
 }
 
@@ -9561,9 +9464,9 @@ function ensureTabRendered(name) {
     }
   } else if (name === "settings") {
     syncSettingsReturnLinks();
-    if (typeof syncOfflinePackUI === "function") syncOfflinePackUI();
-    if (typeof probeOfflinePackCache === "function" && !state.offlinePack.probed) {
-      probeOfflinePackCache();
+    if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
+    if (state.dataLoaded && !state.offlinePack.downloading && typeof refreshOfflinePackStatus === "function") {
+      refreshOfflinePackStatus();
     }
   }
 }
@@ -9822,7 +9725,7 @@ function hydrateCatalogState(bundle) {
   state.dirtyTabs.calendar = true;
   state.dirtyTabs.library = true;
   state.dirtyTabs.tracker = true;
-  if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker") {
+  if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker" || state.activeTab === "settings") {
     ensureTabRendered(state.activeTab);
   }
   return state.data;
@@ -10301,11 +10204,6 @@ function loadCatalogInBackground() {
             .catch(() => {});
         }
       }
-      if (state.offlinePack && state.offlinePack.warming) {
-        pendingIdleRewarm = true;
-      } else if (typeof scheduleIdleChunkWarming === "function") {
-        scheduleIdleChunkWarming();
-      }
     }
 
     const remoteIndexHash = hashOf(manifest, "mafatih_index.json");
@@ -10400,18 +10298,12 @@ function loadCatalogInBackground() {
             hydrateCatalogState(fresh);
           })
           .catch(() => {});
-        if (Array.isArray(state.data) && state.data.length > 0 && typeof scheduleIdleChunkWarming === "function") {
-          scheduleIdleChunkWarming();
-        }
         return state.data;
       }
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
         state.dataSource = "network";
         writeCatalogToIdb(fresh);
-        if (Array.isArray(state.data) && state.data.length > 0 && typeof scheduleIdleChunkWarming === "function") {
-          scheduleIdleChunkWarming();
-        }
         return state.data;
       });
     })
@@ -10586,6 +10478,14 @@ async function renderOfflineLibraryCard() {
   const mod = await loadTrackerTasbihModule();
   return mod.renderOfflineLibraryCard();
 }
+async function refreshOfflinePackStatus() {
+  if (!$("#offlineLibraryCard")) return;
+  const mod = await loadTrackerTasbihModule();
+  if (typeof mod.refreshOfflinePackStatus === "function") {
+    return mod.refreshOfflinePackStatus();
+  }
+  return mod.renderOfflineLibraryCard();
+}
 async function renderLibraryTab() {
   const mod = await loadTrackerTasbihModule();
   return mod.renderLibraryTab();
@@ -10697,7 +10597,6 @@ Object.assign(coreHooks, {
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
-  scheduleIdleChunkWarming,
   applyTheme,
   applyContrast,
   syncAlertPrefsUI,

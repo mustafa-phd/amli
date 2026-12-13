@@ -64,7 +64,6 @@ const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
 const getRequiredDetailBuckets = (...args) => coreHooks.getRequiredDetailBuckets(...args);
 const getCachedDetailBuckets = (...args) => coreHooks.getCachedDetailBuckets(...args);
 const downloadOfflineLibraryPack = (...args) => coreHooks.downloadOfflineLibraryPack(...args);
-const scheduleIdleChunkWarming = (...args) => coreHooks.scheduleIdleChunkWarming(...args);
 const closeModal = (...args) => coreHooks.closeModal(...args);
 const showModal = (...args) => coreHooks.showModal(...args);
 const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
@@ -2487,7 +2486,6 @@ if ($("#offlinePackDownloadBtn")) {
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("online", () => {
     if (state.dataLoaded && !state.offlinePack.downloading) {
-      scheduleIdleChunkWarming();
       renderOfflineLibraryCard();
     }
   });
@@ -2509,6 +2507,7 @@ export {
   openQadaModal,
   renderTrackerTab,
   renderOfflineLibraryCard,
+  refreshOfflinePackStatus,
   renderLibraryTab
 };
 // @stitch-module-footer-end
