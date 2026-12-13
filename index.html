@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./assets/styles.34d5ad50.css">
+<link rel="stylesheet" href="./assets/styles.d04757cd.css">
 </head>
 <body data-page="times">
 
@@ -95,15 +95,15 @@
         <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
       </button>
     </div>
-    <button type="button" class="header-loc-btn sl" id="headerBrandLocBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="الموقع الحالي: العمارة — اضغط لتغيير الموقع" title="الموقع الحالي: العمارة — اضغط لتغيير الموقع">
-      <svg class="ms s14" aria-hidden="true"><use href="#ic-location_on"/></svg>
-      <span class="header-loc-text" id="headerBrandLocText">العمارة</span>
-    </button>
+    <div class="header-progress-pill" id="dailySummaryBar" role="status" aria-live="polite" aria-label="إنجاز أعمال اليوم">
+      <svg class="ms s16" aria-hidden="true"><use href="#ic-task_alt"/></svg>
+      <span class="hp-label">إنجاز</span>
+      <span class="hp-count" id="dailyProgressCount">0/0</span>
+    </div>
   </div>
 
   <div class="bar-actions">
     <button type="button" class="icon-btn sl" id="globalSearchBtn" aria-label="البحث الشامل في مفاتيح الجنان" title="البحث الشامل" aria-haspopup="dialog" aria-controls="globalSearchModalRoot" aria-keyshortcuts="Control+K Meta+K"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg></button>
-    <button type="button" class="icon-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg></button>
     <button type="button" class="icon-btn sl" id="backupBtn" aria-label="النسخ الاحتياطي والاستعادة" title="النسخ الاحتياطي" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-backup"/></svg></button>
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
@@ -131,7 +131,6 @@
 <main class="wrap">
   <aside class="shell-sidebar" id="shellSidebar">
     <div id="heroClockWrap"></div>
-    <div id="timerFilterBar" class="timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
   </aside>
 
   <div class="shell-main" id="shellMain">
@@ -146,8 +145,26 @@
           <span>تحديد الموقع</span>
         </button>
       </div>
-      <div class="worship-options-disclosure" id="worshipOptionsDisclosure"><button type="button" class="worship-options-toggle sl" id="worshipOptionsToggle" aria-expanded="false" aria-controls="worshipOptionsPanel"><span class="wo-summary-main"><svg class="ms s16" aria-hidden="true"><use href="#ic-settings"/></svg><span class="wo-qibla-label">خيارات العرض</span></span><span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">خيارات (0)</span><svg class="ms s18 wo-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg></span></button><div class="worship-options-panel" id="worshipOptionsPanel" hidden><div class="worship-controls"><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label></div></div></div>
-      <div id="dailySummaryBar" class="daily-summary" aria-live="polite"></div>
+      <div class="worship-options-disclosure" id="worshipOptionsDisclosure">
+        <button type="button" class="worship-options-toggle sl" id="worshipOptionsToggle" aria-expanded="false" aria-controls="worshipOptionsPanel">
+          <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
+          <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (0)</span><svg class="ms s18 wo-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg></span>
+        </button>
+        <div class="worship-options-panel" id="worshipOptionsPanel" hidden>
+          <div class="wo-section">
+            <span class="wo-section-title">تصفية أعمال اليوم</span>
+            <div id="timerFilterBar" class="timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
+          </div>
+          <div class="wo-section">
+            <span class="wo-section-title">أوقات وفضيلة إضافية</span>
+            <div class="worship-controls">
+              <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label>
+              <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label>
+              <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label>
+            </div>
+          </div>
+        </div>
+      </div>
       <div id="worshipSections"></div>
     </section>
   </div>
@@ -178,7 +195,7 @@
       <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
       </button>
-      <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل">
+      <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden>
         <svg class="ms s20" aria-hidden="true"><use href="#ic-error"/></svg>
       </button>
     </div>
@@ -410,6 +427,6 @@
 <script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/prayer-timing.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script type="module" src="./assets/main.d4d011d9.js"></script>
+<script type="module" src="./assets/main.23d71d3e.js"></script>
 </body>
 </html>

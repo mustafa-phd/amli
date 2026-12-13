@@ -57,12 +57,13 @@ test("Phase 2 multi-page static HTML architecture maintains 100% Cloudflare Stat
   }
 });
 
-test("Every page renders shared header with clickable brand location button, Settings button, and responsive RTL bottom nav", () => {
+test("Every page renders shared header without duplicate location/Qibla chips, Settings button, and responsive RTL bottom nav", () => {
   const pages = readAllHtmlPages();
   for (const file of STATIC_HTML_PAGES) {
     const html = pages[file];
-    assert.match(html, /id="headerBrandLocBtn"/, `${file} missing #headerBrandLocBtn`);
-    assert.match(html, /id="headerBrandLocText"/, `${file} missing #headerBrandLocText`);
+    assert.doesNotMatch(html, /id="headerBrandLocBtn"/, `${file} must not duplicate #headerBrandLocBtn in top header`);
+    assert.doesNotMatch(html, /id="headerBrandLocText"/, `${file} must not duplicate #headerBrandLocText in top header`);
+    assert.doesNotMatch(html, /id="qiblaBtn"/, `${file} must not duplicate #qiblaBtn in top header`);
     assert.match(html, /id="settingsBtn"/, `${file} missing #settingsBtn`);
     assert.match(html, /<nav\s+class="bottom-nav"\s+id="bottomNav"/, `${file} missing #bottomNav`);
 
