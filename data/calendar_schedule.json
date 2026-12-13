@@ -625,7 +625,9 @@
   "130": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "131": [
@@ -662,7 +664,8 @@
   "136": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "137": [
@@ -682,7 +685,8 @@
   "139": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "140": [
@@ -702,7 +706,8 @@
   "142": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "143": [
@@ -816,7 +821,8 @@
       "type": "hijri_date",
       "month": 9,
       "start_day": 13,
-      "end_day": 15
+      "end_day": 15,
+      "is_eve": true
     }
   ],
   "157": [
@@ -1051,7 +1057,8 @@
       "type": "hijri_date",
       "month": 12,
       "start_day": 1,
-      "end_day": 10
+      "end_day": 10,
+      "is_eve": true
     }
   ],
   "182": [
@@ -1449,7 +1456,8 @@
   "372": [
     {
       "type": "hijri_last_day",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "373": [
