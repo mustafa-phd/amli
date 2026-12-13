@@ -43,6 +43,16 @@ TWO_RAKAH_BOILERPLATE = (
     "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. "
     "الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم."
 )
+LEGACY_BOILERPLATE_PERFORMANCES = {
+    "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.",
+    "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
+    TWO_RAKAH_BOILERPLATE,
+    "الطهارة والوضوء، ثم قراءة نص الحرز أو العوذة بيقين وتوكل على الله تعالى للحفظ والتحصين.",
+    "الجلوس في موضع هادئ أو بعد صلاة ركعتين، وقراءة فقرات المناجاة بتأمل وتضرع وانقطاع إلى الله تعالى.",
+    "تكبير الله ثلاثاً، ثم تسبيح السيدة الزهراء عليها السلام (٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)، ثم قراءة نص التعقيب المأثور.",
+    "استحضار عظمة الله تعالى وترديد التسبيحات والتهليلات بالعدد الوارد مع التدبر.",
+    "الوضوء واستقبال القبلة، ثم قراءة الدعاء الوارد والتوسل قبل الأخذ بالاستخارة وفق الكيفية المذكورة في النص.",
+}
 MULTI_RAKAH_OR_FUNERAL_IDS = {
     20, 22, 24, 25, 26, 30, 35, 36, 105, 138, 139, 176, 179,
     281, 342, 439, 440, 442, 443, 481, 484, 501, 505,
@@ -76,7 +86,16 @@ def validate_catalog(
 
     seen_ids: set[int] = set()
     seen_publishable_titles: dict[str, int] = {}
+    seen_guide_performances: dict[str, int] = {}
+    seen_guide_niyyahs: dict[str, int] = {}
+    seen_abouts: dict[str, int] = {}
     duplicate_publishable_titles = 0
+    boilerplate_guide_performance = 0
+    duplicate_guide_performance = 0
+    duplicate_guide_niyyah = 0
+    duplicate_about = 0
+    custom_guide_performance = 0
+    custom_guide_niyyah = 0
     placeholder_main_practices = 0
     entry_kind_counts = {k: 0 for k in sorted(VALID_ENTRY_KINDS)}
     content_status_counts = {s: 0 for s in sorted(VALID_CONTENT_STATUSES)}
@@ -225,10 +244,27 @@ def validate_catalog(
                 if PERSIAN_CHARS_RE.search(fadila):
                     add_error("persian_char_fadila", item_id, "Persian character found in fadila")
 
-        # Persian character validation in about and after_ziyarah
+        # Persian character validation in title, about, and after_ziyarah
+        title = it.get("title")
+        if isinstance(title, str) and PERSIAN_CHARS_RE.search(title):
+            add_error("persian_char_title", item_id, "Persian character found in title")
+
         about = it.get("about")
         if isinstance(about, str) and PERSIAN_CHARS_RE.search(about):
             add_error("persian_char_about", item_id, "Persian character found in about")
+        if entry_kind == "practice":
+            norm_about = about.strip() if isinstance(about, str) else ""
+            if not norm_about:
+                add_error("missing_about", item_id, "Practice entry must have a non-empty 'about' description")
+            elif norm_about in seen_abouts:
+                duplicate_about += 1
+                add_error(
+                    "duplicate_about",
+                    item_id,
+                    f"Duplicate 'about' description (also used by id={seen_abouts[norm_about]})",
+                )
+            else:
+                seen_abouts[norm_about] = item_id
 
         # after_ziyarah validation: forbidden on non-ziyarah types and no Persian characters
         if "after_ziyarah" in it:
@@ -242,8 +278,10 @@ def validate_catalog(
             if isinstance(after_ziyarah, str) and PERSIAN_CHARS_RE.search(after_ziyarah):
                 add_error("persian_char_after_ziyarah", item_id, "Persian character found in after_ziyarah")
 
-        # guide validation: Persian characters and 2-rak'ah boilerplate conflicts
+        # guide validation: Persian characters, anti-boilerplate, and uniqueness across all practices
         guide = it.get("guide")
+        if entry_kind == "practice" and not isinstance(guide, dict):
+            add_error("missing_guide", item_id, "Practice entry must carry a 'guide' object")
         if isinstance(guide, dict):
             for gk, gv in guide.items():
                 if isinstance(gv, str) and PERSIAN_CHARS_RE.search(gv):
@@ -263,6 +301,42 @@ def validate_catalog(
                         item_id,
                         "Multi-rak'ah or funeral prayer must not carry 2-rak'ah boilerplate in guide.performance",
                     )
+            if entry_kind == "practice":
+                if not perf:
+                    add_error("missing_guide_performance", item_id, "Practice entry must have non-empty guide.performance")
+                elif perf in LEGACY_BOILERPLATE_PERFORMANCES:
+                    boilerplate_guide_performance += 1
+                    add_error(
+                        "boilerplate_guide_performance",
+                        item_id,
+                        "Practice entry must not reuse any of the 8 legacy guide.performance boilerplate templates",
+                    )
+                else:
+                    custom_guide_performance += 1
+                    if perf in seen_guide_performances:
+                        duplicate_guide_performance += 1
+                        add_error(
+                            "duplicate_guide_performance",
+                            item_id,
+                            f"Duplicate guide.performance (also used by id={seen_guide_performances[perf]})",
+                        )
+                    else:
+                        seen_guide_performances[perf] = item_id
+
+                niyyah = str(guide.get("niyyah") or "").strip()
+                if not niyyah:
+                    add_error("missing_guide_niyyah", item_id, "Practice entry must have non-empty custom guide.niyyah")
+                else:
+                    custom_guide_niyyah += 1
+                    if niyyah in seen_guide_niyyahs:
+                        duplicate_guide_niyyah += 1
+                        add_error(
+                            "duplicate_guide_niyyah",
+                            item_id,
+                            f"Duplicate guide.niyyah (also used by id={seen_guide_niyyahs[niyyah]})",
+                        )
+                    else:
+                        seen_guide_niyyahs[niyyah] = item_id
 
     # Verify expected structural notes are classified properly
     by_id = {it["id"]: it for it in items if isinstance(it.get("id"), int)}
@@ -372,6 +446,13 @@ def validate_catalog(
         "content_status_counts": content_status_counts,
         "publishable_practices": publishable_count,
         "duplicate_publishable_titles": duplicate_publishable_titles,
+        "boilerplate_guide_performance": boilerplate_guide_performance,
+        "duplicate_guide_performance": duplicate_guide_performance,
+        "duplicate_guide_niyyah": duplicate_guide_niyyah,
+        "duplicate_about": duplicate_about,
+        "custom_guide_performance": custom_guide_performance,
+        "custom_guide_niyyah": custom_guide_niyyah,
+        "unique_about": len(seen_abouts),
         "placeholder_main_practices": placeholder_main_practices,
         "fadila_populated": fadila_populated_count,
         "wave1_daily_weekly_pending": wave1_daily_weekly_pending,
