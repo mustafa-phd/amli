@@ -1050,8 +1050,8 @@ function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
   return toggleProgressCompleteAll(dateKey, itemId, totalSteps, now);
 }
 
-function getDateCompletedCount(dateKey) {
-  const key = resolveCanonicalProgressDateKey(dateKey);
+function getDateCompletedCount(dateKey, isCanonical = false) {
+  const key = isCanonical ? dateKey : resolveCanonicalProgressDateKey(dateKey);
   const stations = key && state.worshipHistory?.[key]?.stations;
   if (!stations || typeof stations !== "object") return 0;
   let count = 0;
@@ -5680,6 +5680,36 @@ try {
   CAL_GREG_MONTH_YEAR_FMT = new Intl.DateTimeFormat("ar-IQ", { month: "long", year: "numeric" });
   CAL_GREG_MONTH_FMT = new Intl.DateTimeFormat("ar-IQ", { month: "long" });
 }
+const CAL_GREG_USES_LATN = (() => {
+  try {
+    return CAL_GREG_FMT.resolvedOptions().numberingSystem === "latn"
+      && CAL_GREG_MONTH_YEAR_FMT.resolvedOptions().numberingSystem === "latn";
+  } catch {
+    return false;
+  }
+})();
+const calGregMonthYearCache = new Map();
+const calGregMonthCache = new Map();
+function getCachedGregMonthYear(gDate) {
+  const key = gDate.getFullYear() * 12 + gDate.getMonth();
+  let label = calGregMonthYearCache.get(key);
+  if (label === undefined) {
+    label = CAL_GREG_MONTH_YEAR_FMT.format(gDate);
+    calGregMonthYearCache.set(key, label);
+  }
+  return label;
+}
+function getCachedGregMonth(gDate) {
+  const key = gDate.getMonth();
+  let label = calGregMonthCache.get(key);
+  if (label === undefined) {
+    label = CAL_GREG_MONTH_FMT.format(gDate);
+    calGregMonthCache.set(key, label);
+  }
+  return label;
+}
+const calGridPool = new WeakMap();
+const calGridListeners = new WeakSet();
 const dayMatchCache = new Map();
 
 function debounce(fn, ms) {
@@ -6236,46 +6266,107 @@ function renderCalendar() {
   const { year, month } = state.viewHijri;
   const monthTitle = $("#calMonthTitle");
   if (monthTitle) monthTitle.textContent = `${HIJRI_MONTHS[month - 1]} ${year}`;
-  grid.innerHTML = "";
-  DOW_NAMES.forEach(dn => {
-    const el = document.createElement("div");
-    el.className = "cal-dow";
-    el.textContent = dn;
-    grid.appendChild(el);
-  });
+
+  let pool = calGridPool.get(grid);
+  if (!pool || pool.headers[0]?.parentNode !== grid) {
+    grid.textContent = "";
+    const frag = document.createDocumentFragment();
+    const headers = [];
+    for (let i = 0; i < DOW_NAMES.length; i++) {
+      const el = document.createElement("div");
+      el.className = "cal-dow";
+      el.textContent = DOW_NAMES[i];
+      headers.push(el);
+      frag.appendChild(el);
+    }
+    const spacers = [];
+    for (let i = 0; i < 6; i++) {
+      const empty = document.createElement("div");
+      empty.className = "cal-cell empty";
+      empty.setAttribute("aria-hidden", "true");
+      empty.hidden = true;
+      spacers.push(empty);
+      frag.appendChild(empty);
+    }
+    const cells = [];
+    for (let d = 1; d <= 30; d++) {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "cal-cell sl";
+      cell.setAttribute("aria-pressed", "false");
+      cell.dataset.day = String(d);
+
+      const occDot = document.createElement("span");
+      occDot.className = "occ-dot";
+      occDot.setAttribute("aria-hidden", "true");
+      occDot.hidden = true;
+
+      const hNum = document.createElement("span");
+      hNum.className = "h-num";
+      hNum.textContent = String(d);
+
+      const gNum = document.createElement("span");
+      gNum.className = "g-num";
+
+      const prog = document.createElement("span");
+      prog.className = "cal-prog";
+      prog.hidden = true;
+      const progDot = document.createElement("span");
+      progDot.className = "cal-dot";
+      progDot.setAttribute("aria-hidden", "true");
+      const progCnt = document.createElement("span");
+      progCnt.className = "cal-cnt";
+      prog.append(progDot, progCnt);
+
+      cell.append(occDot, hNum, document.createTextNode(" "), gNum, document.createTextNode(" "), prog);
+      cells.push({ cell, occDot, hNum, gNum, prog, progCnt });
+      frag.appendChild(cell);
+    }
+    grid.appendChild(frag);
+    pool = { headers, spacers, cells };
+    calGridPool.set(grid, pool);
+
+    if (!calGridListeners.has(grid)) {
+      calGridListeners.add(grid);
+      grid.addEventListener("click", event => {
+        const target = event.target instanceof Element ? event.target.closest("button.cal-cell.sl") : null;
+        if (!target || !grid.contains(target) || target.hidden) return;
+        const day = Number(target.dataset.day);
+        if (!Number.isInteger(day) || day < 1 || day > 30) return;
+        const { year: viewYear, month: viewMonth } = state.viewHijri;
+        debouncedRenderDayOccasions.cancel();
+        state.selectedDay = { year: viewYear, month: viewMonth, day };
+        state.calSearchLimit = 20;
+        const prev = grid.querySelector(".cal-cell.selected");
+        if (prev && prev !== target) {
+          prev.classList.remove("selected");
+          prev.setAttribute("aria-pressed", "false");
+        }
+        target.classList.add("selected");
+        target.setAttribute("aria-pressed", "true");
+        renderDayOccasions();
+      });
+    }
+  }
 
   const firstGreg = hijriToGregorian(year, month, 1);
   const startDow = firstGreg.getDay();
 
-  for (let i = 0; i < startDow; i++) {
-    const empty = document.createElement("div");
-    empty.className = "cal-cell empty";
-    empty.setAttribute("aria-hidden", "true");
-    grid.appendChild(empty);
+  for (let i = 0; i < 6; i++) {
+    pool.spacers[i].hidden = i >= startDow;
   }
 
   const len = monthLen(year, month);
   const gregSpanEl = $("#calGregSpan");
   if (gregSpanEl) {
     const lastGreg = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (len - 1));
-    let myFmt = typeof CAL_GREG_MONTH_YEAR_FMT !== "undefined" ? CAL_GREG_MONTH_YEAR_FMT : null;
-    let mFmt = typeof CAL_GREG_MONTH_FMT !== "undefined" ? CAL_GREG_MONTH_FMT : null;
-    if (!myFmt || !mFmt) {
-      try {
-        myFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long", year: "numeric" });
-        mFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long" });
-      } catch {
-        myFmt = new Intl.DateTimeFormat("ar-IQ", { month: "long", year: "numeric" });
-        mFmt = new Intl.DateTimeFormat("ar-IQ", { month: "long" });
-      }
-    }
     const sameYear = firstGreg.getFullYear() === lastGreg.getFullYear();
     const sameMonth = sameYear && firstGreg.getMonth() === lastGreg.getMonth();
     gregSpanEl.textContent = sameMonth
-      ? myFmt.format(firstGreg)
+      ? getCachedGregMonthYear(firstGreg)
       : (sameYear
-        ? `${mFmt.format(firstGreg)} / ${myFmt.format(lastGreg)}`
-        : `${myFmt.format(firstGreg)} / ${myFmt.format(lastGreg)}`);
+        ? `${getCachedGregMonth(firstGreg)} / ${getCachedGregMonthYear(lastGreg)}`
+        : `${getCachedGregMonthYear(firstGreg)} / ${getCachedGregMonthYear(lastGreg)}`);
   }
   const useBucketsForDots = Boolean(
     state.hijriDayBuckets &&
@@ -6285,12 +6376,14 @@ function renderCalendar() {
   const displayable = (state.dataLoaded && !useBucketsForDots) ? state.data.filter(isDisplayablePractice) : [];
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
-    const gNum = `${gDate.getDate()}/${gDate.getMonth() + 1}`;
-    const gLabel = CAL_GREG_FMT.format(gDate);
+    const gNumText = `${gDate.getDate()}/${gDate.getMonth() + 1}`;
+    const gLabel = CAL_GREG_USES_LATN
+      ? `${gDate.getDate()} ${getCachedGregMonthYear(gDate)}`
+      : CAL_GREG_FMT.format(gDate);
     const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
     const isSel = Boolean(state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day);
     const dateKey = getHijriDateKey({ year, month, day: d });
-    const completedCount = getDateCompletedCount(dateKey);
+    const completedCount = getDateCompletedCount(dateKey, true);
     const hasOccasion = state.dataLoaded && (useBucketsForDots
       ? WorshipSchedule.hasDateSpecificOccasionFromBuckets(
         state.hijriDayBuckets, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), { mode: "calendar" }
@@ -6299,14 +6392,17 @@ function renderCalendar() {
         displayable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule, { mode: "calendar" }
       )));
 
-    const cell = document.createElement("button");
-    cell.type = "button";
+    const slot = pool.cells[d - 1];
+    const { cell, occDot, gNum, prog, progCnt } = slot;
+    cell.hidden = false;
     cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "") + (hasOccasion ? " has-occasion" : "") + (completedCount > 0 ? " has-progress" : "");
     cell.setAttribute("aria-pressed", String(isSel));
     if (isToday) cell.setAttribute("aria-current", "date");
+    else cell.removeAttribute("aria-current");
     cell.dataset.dateKey = dateKey;
+    cell.dataset.day = String(d);
 
-    const visibleParts = [String(d), gNum];
+    const visibleParts = [String(d), gNumText];
     if (completedCount > 0) visibleParts.push(String(completedCount));
     const labelParts = [`${DOW_NAMES[gDate.getDay()]} ${d} ${HIJRI_MONTHS[month - 1]} ${year}`, gLabel];
     if (isToday) labelParts.push("اليوم");
@@ -6314,21 +6410,30 @@ function renderCalendar() {
     if (completedCount > 0) labelParts.push(`${completedCount} عمل مكتمل`);
     cell.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, labelParts.join("، ")));
 
-    cell.innerHTML = `${hasOccasion ? `<span class="occ-dot" aria-hidden="true"></span>` : ""}<span class="h-num">${d}</span> <span class="g-num">${gNum}</span>${completedCount > 0 ? ` <span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
-    cell.onclick = () => {
-      debouncedRenderDayOccasions.cancel();
-      state.selectedDay = { year, month, day: d };
-      state.calSearchLimit = 20;
-      const prev = grid.querySelector(".cal-cell.selected");
-      if (prev && prev !== cell) {
-        prev.classList.remove("selected");
-        prev.setAttribute("aria-pressed", "false");
-      }
-      cell.classList.add("selected");
-      cell.setAttribute("aria-pressed", "true");
-      renderDayOccasions();
-    };
-    grid.appendChild(cell);
+    occDot.hidden = !hasOccasion;
+    gNum.textContent = gNumText;
+    if (completedCount > 0) {
+      prog.hidden = false;
+      prog.title = `أعمال مكتملة: ${completedCount}`;
+      progCnt.textContent = String(completedCount);
+    } else {
+      prog.hidden = true;
+      prog.removeAttribute("title");
+      progCnt.textContent = "";
+    }
+  }
+  for (let d = len + 1; d <= 30; d++) {
+    const { cell, occDot, prog, progCnt } = pool.cells[d - 1];
+    cell.hidden = true;
+    cell.className = "cal-cell sl";
+    cell.setAttribute("aria-pressed", "false");
+    cell.removeAttribute("aria-current");
+    cell.removeAttribute("aria-label");
+    delete cell.dataset.dateKey;
+    occDot.hidden = true;
+    prog.hidden = true;
+    prog.removeAttribute("title");
+    progCnt.textContent = "";
   }
 }
 
