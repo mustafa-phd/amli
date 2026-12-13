@@ -279,6 +279,144 @@ class CalcSettingsE2ETests(unittest.TestCase):
             self.assertEqual(errors, [])
             ctx.close()
 
+    def test_numerals_calendar_cells_and_settings_legibility_at_360_and_390(self):
+        for viewport in ({"width": 360, "height": 800}, {"width": 390, "height": 844}):
+            with self.subTest(viewport=viewport):
+                ctx, page, errors = self._new_page(viewport=viewport)
+                try:
+                    page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+                    page.wait_for_selector("#worshipSections .w-card")
+
+                    # 1. Today view: zero Eastern Arabic digits
+                    today_eastern = page.evaluate(
+                        """() => {
+                            const text = document.getElementById('tab-times').innerText || '';
+                            const matches = text.match(/[\\u0660-\\u0669\\u06f0-\\u06f9]/g) || [];
+                            return { count: matches.length, sample: matches.slice(0, 10) };
+                        }"""
+                    )
+                    self.assertEqual(
+                        today_eastern["count"], 0,
+                        f"Found Eastern digits in Today view at {viewport}: {today_eastern}"
+                    )
+
+                    # 2. Calendar view: zero .cal-cell .g-num overflow across all 12 months of Hijri 1448
+                    page.locator("#tab-btn-calendar").click()
+                    page.wait_for_selector("#calGrid .cal-cell .g-num")
+
+                    cal_audit = page.evaluate(
+                        """() => {
+                            const overflows = [];
+                            const easternMonths = [];
+                            let rajabSpan = '';
+                            for (let m = 1; m <= 12; m++) {
+                                state.viewHijri = { year: 1448, month: m, day: 1 };
+                                renderCalendar();
+                                const spanText = (document.getElementById('calGregSpan')?.textContent || '').trim();
+                                if (m === 7) rajabSpan = spanText;
+                                const cardText = document.querySelector('#tab-calendar .cal-card')?.innerText || '';
+                                if (/[\\u0660-\\u0669\\u06f0-\\u06f9]/.test(cardText)) {
+                                    easternMonths.push({ month: m, spanText });
+                                }
+                                const gNums = document.querySelectorAll('#calGrid .cal-cell .g-num');
+                                for (const el of gNums) {
+                                    if (el.scrollWidth > el.clientWidth + 0.5) {
+                                        overflows.push({
+                                            month: m,
+                                            text: el.textContent,
+                                            scrollWidth: el.scrollWidth,
+                                            clientWidth: el.clientWidth
+                                        });
+                                    }
+                                }
+                            }
+                            return { overflows, easternMonths, rajabSpan };
+                        }"""
+                    )
+                    self.assertEqual(
+                        cal_audit["overflows"], [],
+                        f"Calendar .g-num overflow at {viewport}: {cal_audit['overflows'][:5]}"
+                    )
+                    self.assertEqual(
+                        cal_audit["easternMonths"], [],
+                        f"Eastern digits in calendar at {viewport}: {cal_audit['easternMonths']}"
+                    )
+                    self.assertIn("2026", cal_audit["rajabSpan"], f"Expected 2026 in Rajab 1448 span: {cal_audit['rajabSpan']}")
+                    self.assertIn("2027", cal_audit["rajabSpan"], f"Expected 2027 in Rajab 1448 span: {cal_audit['rajabSpan']}")
+
+                    # 3. Calculation settings modal: concise options, no clipping, hint updates, >=40px steppers, zero Eastern digits
+                    page.locator("#calcSettingsBtn").click()
+                    page.wait_for_selector("#calcMethodSelect")
+                    page.wait_for_selector("#calcMethodAnglesHint")
+
+                    calc_audit = page.evaluate(
+                        """() => {
+                            const sel = document.getElementById('calcMethodSelect');
+                            const hint = document.getElementById('calcMethodAnglesHint');
+                            const style = getComputedStyle(sel);
+                            const canvas = document.createElement('canvas');
+                            const ctx2d = canvas.getContext('2d');
+                            ctx2d.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+                            const padLeft = parseFloat(style.paddingLeft) || 0;
+                            const padRight = parseFloat(style.paddingRight) || 0;
+                            const avail = sel.clientWidth - padLeft - padRight - 22;
+                            const clipped = [];
+                            const longOpts = [];
+                            for (const opt of sel.options) {
+                                const text = opt.textContent.trim();
+                                if (text.includes('—')) longOpts.push(text);
+                                const w = ctx2d.measureText(text).width;
+                                if (w > avail) clipped.push({ value: opt.value, text, width: Math.round(w), avail: Math.round(avail) });
+                            }
+                            const steppers = Array.from(document.querySelectorAll('.calc-step-btn')).map(b => {
+                                const r = b.getBoundingClientRect();
+                                return { width: Math.round(r.width), height: Math.round(r.height) };
+                            });
+                            const dlgText = document.getElementById('modalDialog')?.innerText || '';
+                            const eastern = dlgText.match(/[\\u0660-\\u0669\\u06f0-\\u06f9]/g) || [];
+                            return {
+                                describedBy: sel.getAttribute('aria-describedby'),
+                                initialHint: (hint?.textContent || '').trim(),
+                                clipped,
+                                longOpts,
+                                steppers,
+                                easternCount: eastern.length
+                            };
+                        }"""
+                    )
+                    self.assertEqual(calc_audit["describedBy"], "calcMethodAnglesHint")
+                    self.assertIn("16°", calc_audit["initialHint"])
+                    self.assertEqual(calc_audit["longOpts"], [], f"Options still contain anglesHint: {calc_audit['longOpts']}")
+                    self.assertEqual(calc_audit["clipped"], [], f"Clipped #calcMethodSelect options at {viewport}: {calc_audit['clipped']}")
+                    self.assertEqual(calc_audit["easternCount"], 0, f"Eastern digits in calc dialog at {viewport}")
+                    self.assertGreaterEqual(len(calc_audit["steppers"]), 12)
+                    for idx, st in enumerate(calc_audit["steppers"]):
+                        self.assertGreaterEqual(st["width"], 40, f"Stepper {idx} width < 40 at {viewport}: {st}")
+                        self.assertGreaterEqual(st["height"], 40, f"Stepper {idx} height < 40 at {viewport}: {st}")
+
+                    # Changing method updates #calcMethodAnglesHint
+                    page.locator("#calcMethodSelect").select_option("UmmAlQura")
+                    self.assertIn("18.5°", page.locator("#calcMethodAnglesHint").text_content())
+                    page.locator("#calcCancelBtn").click()
+
+                    # 4. Tracker / Tasbih view: zero Eastern Arabic digits
+                    page.locator("#tab-btn-tracker").click()
+                    page.wait_for_selector("#trackerHistoryRangeBtn")
+                    tracker_eastern = page.evaluate(
+                        """() => {
+                            const text = document.getElementById('tab-tracker').innerText || '';
+                            const matches = text.match(/[\\u0660-\\u0669\\u06f0-\\u06f9]/g) || [];
+                            return { count: matches.length, sample: matches.slice(0, 10) };
+                        }"""
+                    )
+                    self.assertEqual(
+                        tracker_eastern["count"], 0,
+                        f"Found Eastern digits in Tracker view at {viewport}: {tracker_eastern}"
+                    )
+                finally:
+                    self.assertEqual(errors, [])
+                    ctx.close()
+
 
 def main():
     parser = argparse.ArgumentParser()

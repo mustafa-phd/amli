@@ -308,6 +308,7 @@ input{font:inherit;color:inherit;margin:0}
 /* Hijri Calendar */
 .cal-card{max-width:560px;margin:0 auto}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cal-greg-span{font:500 11px/16px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
 .cal-head .btn{margin-top:4px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal-dow{text-align:center;font:600 10px/16px var(--f);color:var(--c-on-surface-variant);padding:2px 0}
@@ -316,7 +317,7 @@ input{font:inherit;color:inherit;margin:0}
 .cal-cell.today{border:2px solid var(--c-primary);background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .cal-cell.selected:not(.today){border:2px solid var(--c-secondary);background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .cal-cell .h-num{font:700 12px/16px var(--f)}
-.cal-cell .g-num{font:400 9px/12px var(--f);opacity:.78;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-cell .g-num{font:400 9px/12px var(--f);opacity:.78;direction:ltr;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cal-cell .occ-dot{position:absolute;top:5px;inset-inline-end:5px;width:6px;height:6px;border-radius:50%;background:var(--c-primary);pointer-events:none}
 .cal-cell.today .occ-dot{background:var(--c-on-primary-container)}
 .cal-cell.selected:not(.today) .occ-dot{background:var(--c-on-secondary-container)}
@@ -658,9 +659,13 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .calc-preview-time{font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;white-space:nowrap}
 .calc-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .calc-actions .btn{flex:1 1 120px;min-height:44px}
+@media (max-width:420px){
+  .calc-offsets-grid{grid-template-columns:1fr}
+  .calc-step-btn{min-width:44px;min-height:44px;width:44px;height:44px}
+  .calc-stepper .calc-input{min-height:44px}
+}
 @media (max-width:380px){
   .calc-angles-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-  .calc-step-btn{width:28px}
 }
 
 /* Multi-Facet Filter Bottom Sheet */
@@ -1068,7 +1073,8 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
         <div class="cal-head">
           <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_right"/></svg></button>
           <div style="text-align:center">
-            <h2 style="font:700 14px/20px var(--f);margin:0" id="calMonthTitle" aria-live="polite">رجب ١٤٤٨</h2>
+            <h2 style="font:700 14px/20px var(--f);margin:0" id="calMonthTitle" aria-live="polite">رجب 1448</h2>
+            <div class="cal-greg-span" id="calGregSpan"></div>
             <button type="button" class="btn tonal sl" id="calTodayBtn">اليوم</button>
           </div>
           <button type="button" class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_left"/></svg></button>
@@ -1182,7 +1188,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
         <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل الأيام">
           <div class="tracker-card-head">
             <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>السلسلة وسجل المتابعة</h2>
-            <button type="button" class="btn tonal sl" id="trackerHistoryRangeBtn" style="min-height:36px;padding:0 12px;font-size:11px" aria-expanded="false">عرض ٣٠ يوماً</button>
+            <button type="button" class="btn tonal sl" id="trackerHistoryRangeBtn" style="min-height:36px;padding:0 12px;font-size:11px" aria-expanded="false">عرض 30 يوماً</button>
           </div>
           <div class="tracker-stats-row">
             <div class="tracker-stat">
@@ -3139,7 +3145,12 @@ function openHijriAdjustModal(triggerEl = null) {
     </div>
   `;
 
-  const gregFmt = new Intl.DateTimeFormat("ar-IQ", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  let gregFmt;
+  try {
+    gregFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  } catch {
+    gregFmt = new Intl.DateTimeFormat("ar-IQ", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
 
   const renderPreview = () => {
     const now = new Date();
@@ -4743,14 +4754,14 @@ const locBannerGpsBtnEl = $("#locBannerGpsBtn");
 if (locBannerGpsBtnEl) locBannerGpsBtnEl.onclick = () => requestGPS(true);
 
 /* Prayer Time Formatting, Memoization & Builders */
-const TIME_FMT = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
+const TIME_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", hour12: true });
 const TIME_FMT_CACHE = new Map();
 function getTimeFormatter(timeZone) {
   const tz = typeof timeZone === "string" ? timeZone.trim() : "";
   if (!tz) return TIME_FMT;
   if (TIME_FMT_CACHE.has(tz)) return TIME_FMT_CACHE.get(tz);
   try {
-    const fmt = new Intl.DateTimeFormat("ar-IQ", {
+    const fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
@@ -5649,43 +5660,43 @@ function buildWorshipStations(now = new Date()) {
       id: "duha", desc: "صلاة مستحبة في وقت الضحى من ركعتين إلى ثماني ركعات لطلب الرزق والعافية وقضاء الحوائج.", name: "صلاة الضحى", kind: "مستحبة", category: "deed", isCore: true,
       time: addMins(dayPt.sunrise, 75), endTime: addMins(dayPt.dhuhr, -35),
       steps: [
-        { title: "الاستعداد والنية", text: "التفرغ للعبادة في الضحى مع طهارة الوضوء ونية صلاة الضحى ركعتين (أو حتى ٨ ركعات مثنى مثنى)." },
+        { title: "الاستعداد والنية", text: "التفرغ للعبادة في الضحى مع طهارة الوضوء ونية صلاة الضحى ركعتين (أو حتى 8 ركعات مثنى مثنى)." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
         { title: "الختام", text: "تسبيح الزهراء عليها السلام والدعاء بقضاء الحوائج." }
       ]
     },
     {
-      id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى قبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "٨ ركعات", category: "deed", isCore: true,
+      id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى قبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "8 ركعات", category: "deed", isCore: true,
       time: addMins(dayPt.dhuhr, -25), endTime: dayPt.dhuhr,
       steps: [
         { title: "النية", text: "تجديد الوضوء قبل الزوال ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
-        { title: "تكرار الصلوات", text: "تُكرر هذه الركعتان ٤ مرات لإتمام ٨ ركعات، ثم الاستغفار والتهيؤ لفريضة الظهر." }
+        { title: "تكرار الصلوات", text: "تُكرر هذه الركعتان 4 مرات لإتمام 8 ركعات، ثم الاستغفار والتهيؤ لفريضة الظهر." }
       ]
     },
     {
-      id: "dhuhr", desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.", name: "صلاة الظهر", kind: "فريضة • ٤ ركعات", category: "prayer", isCore: true,
+      id: "dhuhr", desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.", name: "صلاة الظهر", kind: "فريضة • 4 ركعات", category: "prayer", isCore: true,
       time: dayPt.dhuhr, endTime: asrStart,
       steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر ٤ ركعات قربةً إلى الله تعالى." },
+        { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
         { title: "التعقيب والختام", text: "تسبيح السيدة الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة الظهر." }
       ]
     },
     {
-      id: "nafila_asr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى قبل فريضة العصر للاستزادة من القرب والاستغفار.", name: "نافلة العصر", kind: "٨ ركعات قبل العصر", category: "deed", isCore: true,
+      id: "nafila_asr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى قبل فريضة العصر للاستزادة من القرب والاستغفار.", name: "نافلة العصر", kind: "8 ركعات قبل العصر", category: "deed", isCore: true,
       time: addMins(asrStart, -20), endTime: asrStart,
       steps: [
-        { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة في وقت الفضيلة قبل صلاة العصر بنية نافلة العصر (٤ صلوات × ركعتين)." },
+        { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة في وقت الفضيلة قبل صلاة العصر بنية نافلة العصر (4 صلوات × ركعتين)." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
-        { title: "الختام", text: "تُتم ٨ ركعات (ركعتين ركعتين)، ثم الاستغفار ٧٠ مرة والاستعداد لفريضة العصر." }
+        { title: "الختام", text: "تُتم 8 ركعات (ركعتين ركعتين)، ثم الاستغفار 70 مرة والاستعداد لفريضة العصر." }
       ]
     },
     {
-      id: "asr", desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.", name: state.showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر", kind: "فريضة • ٤ ركعات", category: "prayer", isCore: true,
+      id: "asr", desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.", name: state.showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر", kind: "فريضة • 4 ركعات", category: "prayer", isCore: true,
       time: asrStart, endTime: dayPt.sunset,
       steps: [
-        { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر ٤ ركعات قربةً إلى الله تعالى." },
+        { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
         { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العصر." }
       ]
@@ -5699,10 +5710,10 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "maghrib", desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.", name: "صلاة المغرب", kind: "فريضة • ٣ ركعات", category: "prayer", isCore: true,
+      id: "maghrib", desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.", name: "صلاة المغرب", kind: "فريضة • 3 ركعات", category: "prayer", isCore: true,
       time: eveningPt.maghrib, endTime: ishaStart,
       steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب ٣ ركعات قربةً إلى الله تعالى." },
+        { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
         { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
         { title: "الركعة الثانية والتشهد الأوسط", text: "قراءة الفاتحة وسورة كاملة جهراً، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأوسط (من دون تسليم)، ثم القيام للركعة الثالثة." },
         { title: "الركعة الثالثة والختام", text: "قراءة الفاتحة أو التسبيحات الأربع إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم." },
@@ -5710,7 +5721,7 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "nafila_maghrib", desc: "أربع ركعات نافلة (ركعتان ثم ركعتان) تُصلّى بعد فريضة المغرب وتُعدّ من آكد النوافل اليومية.", name: "نافلة المغرب", kind: "٤ ركعات", category: "deed", isCore: true,
+      id: "nafila_maghrib", desc: "أربع ركعات نافلة (ركعتان ثم ركعتان) تُصلّى بعد فريضة المغرب وتُعدّ من آكد النوافل اليومية.", name: "نافلة المغرب", kind: "4 ركعات", category: "deed", isCore: true,
       time: addMins(eveningPt.maghrib, 12), endTime: eveningPt.isha,
       steps: [
         { title: "النية", text: "القيام بعد تعقيب المغرب بنية نافلة المغرب (ركعتين + ركعتين) قربةً إلى الله تعالى." },
@@ -5728,10 +5739,10 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "isha", desc: "الفريضة الخامسة والأخيرة في اليوم (أربع ركعات)، يُختم بها يوم المسلم بالطاعة والاستقرار.", name: state.showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء", kind: "فريضة • ٤ ركعات", category: "prayer", isCore: true,
+      id: "isha", desc: "الفريضة الخامسة والأخيرة في اليوم (أربع ركعات)، يُختم بها يوم المسلم بالطاعة والاستقرار.", name: state.showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء", kind: "فريضة • 4 ركعات", category: "prayer", isCore: true,
       time: ishaStart, endTime: endOfNight,
       steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة العشاء ٤ ركعات قربةً إلى الله تعالى." },
+        { title: "الأذان والإقامة والنية", text: "الوضوء وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة العشاء 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(true),
         { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العشاء." }
       ]
@@ -5746,13 +5757,13 @@ function buildWorshipStations(now = new Date()) {
       ]
     },
     {
-      id: "layl", desc: "إحدى عشرة ركعة في جوف الليل (٨ نافلة الليل + ٢ الشفع + ١ الوتر)، من أعظم القربات ومناجاة الأسحار.", name: "صلاة الليل", kind: "١١ ركعة", category: "deed", isCore: true,
+      id: "layl", desc: "إحدى عشرة ركعة في جوف الليل (8 نافلة الليل + 2 الشفع + 1 الوتر)، من أعظم القربات ومناجاة الأسحار.", name: "صلاة الليل", kind: "11 ركعة", category: "deed", isCore: true,
       time: isPreFajr ? addMins(dayPt.fajr, -180) : eveningSunnah.middleOfTheNight, endTime: isPreFajr ? dayPt.fajr : nextFajr,
       steps: [
-        { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (٨ ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
-        { title: "نافلة الليل (٨ ركعات)", text: "تُصلى ٨ ركعات مثنى مثنى (٤ صلوات كل صلاة ركعتان: الفاتحة وسورة، ركوع، سجدتين، ثم في الثانية القنوت فالركوع فالسجدتين فالتشهد والتسليم)." },
+        { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (8 ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
+        { title: "نافلة الليل (8 ركعات)", text: "تُصلى 8 ركعات مثنى مثنى (4 صلوات كل صلاة ركعتان: الفاتحة وسورة، ركوع، سجدتين، ثم في الثانية القنوت فالركوع فالسجدتين فالتشهد والتسليم)." },
         { title: "ركعتا الشفع", text: "ركعتان بنية الشفع: في الأولى الفاتحة والناس، وفي الثانية الفاتحة والفلق، ثم الركوع والسجدتان والتشهد والتسليم (من دون قنوت)." },
-        { title: "ركعة الوتر والختام", text: "ركعة واحدة: الفاتحة والتوحيد ٣ مرات والمعوذتان، ثم القنوت بالاستغفار ٧٠ مرة والدعاء لـ ٤٠ مؤمناً وقول «العفو» ٣٠٠ مرة، ثم الركوع والاعتدال والسجدتان والتشهد والتسليم، ثم تسبيح الزهراء عليها السلام." }
+        { title: "ركعة الوتر والختام", text: "ركعة واحدة: الفاتحة والتوحيد 3 مرات والمعوذتان، ثم القنوت بالاستغفار 70 مرة والدعاء لـ 40 مؤمناً وقول «العفو» 300 مرة، ثم الركوع والاعتدال والسجدتان والتشهد والتسليم، ثم تسبيح الزهراء عليها السلام." }
       ]
     },
     {
@@ -6979,7 +6990,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   const locText = getLocationPillText(state.location);
 
   const methodOptionsHtml = CALC_METHODS.map(m =>
-    `<option value="${m.id}"${m.id === current.method ? " selected" : ""}>${escapeHtml(m.labelAr)} — ${escapeHtml(m.anglesHint)}</option>`
+    `<option value="${m.id}"${m.id === current.method ? " selected" : ""}>${escapeHtml(m.labelAr)}</option>`
   ).join("");
 
   const highLatOptionsHtml = HIGH_LATITUDE_RULES.map(r =>
@@ -7029,7 +7040,8 @@ function openCalcSettingsModal(triggerEl, options = {}) {
         </div>
         <div class="calc-field">
           <label for="calcMethodSelect">الهيئة أو المذهب الحسابي</label>
-          <select class="calc-select" id="calcMethodSelect">${methodOptionsHtml}</select>
+          <select class="calc-select" id="calcMethodSelect" aria-describedby="calcMethodAnglesHint">${methodOptionsHtml}</select>
+          <span class="calc-sec-sub" id="calcMethodAnglesHint" aria-live="polite">${escapeHtml(getCalcMethodMeta(current.method).anglesHint)}</span>
         </div>
 
         <div id="calcCustomAnglesSection"${current.method === "Other" ? "" : " hidden"}>
@@ -7087,6 +7099,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
 
   const formEl = $("#calcSettingsForm");
   const methodEl = $("#calcMethodSelect");
+  const methodHintEl = $("#calcMethodAnglesHint");
   const customSection = $("#calcCustomAnglesSection");
   const fajrAngleEl = $("#calcFajrAngle");
   const maghribAngleEl = $("#calcMaghribAngle");
@@ -7178,6 +7191,9 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   function renderPreview() {
     if (customSection && methodEl) {
       customSection.hidden = methodEl.value !== "Other";
+    }
+    if (methodHintEl && methodEl) {
+      methodHintEl.textContent = getCalcMethodMeta(methodEl.value).anglesHint;
     }
     const draft = readDraftFromForm(false).settings;
     const { pt } = getBaseTimes(new Date(), draft);
@@ -7316,7 +7332,21 @@ function titleMatchRank(titleNorm, tokens) {
   return 0;
 }
 
-const CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ", { day: "numeric", month: "short" });
+let CAL_GREG_FMT;
+try {
+  CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
+} catch {
+  CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ", { day: "numeric", month: "long", year: "numeric" });
+}
+let CAL_GREG_MONTH_YEAR_FMT;
+let CAL_GREG_MONTH_FMT;
+try {
+  CAL_GREG_MONTH_YEAR_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long", year: "numeric" });
+  CAL_GREG_MONTH_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long" });
+} catch {
+  CAL_GREG_MONTH_YEAR_FMT = new Intl.DateTimeFormat("ar-IQ", { month: "long", year: "numeric" });
+  CAL_GREG_MONTH_FMT = new Intl.DateTimeFormat("ar-IQ", { month: "long" });
+}
 const dayMatchCache = new Map();
 
 function debounce(fn, ms) {
@@ -7611,9 +7641,32 @@ function renderCalendar() {
   }
 
   const len = monthLen(year, month);
+  const gregSpanEl = $("#calGregSpan");
+  if (gregSpanEl) {
+    const lastGreg = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (len - 1));
+    let myFmt = typeof CAL_GREG_MONTH_YEAR_FMT !== "undefined" ? CAL_GREG_MONTH_YEAR_FMT : null;
+    let mFmt = typeof CAL_GREG_MONTH_FMT !== "undefined" ? CAL_GREG_MONTH_FMT : null;
+    if (!myFmt || !mFmt) {
+      try {
+        myFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long", year: "numeric" });
+        mFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long" });
+      } catch {
+        myFmt = new Intl.DateTimeFormat("ar-IQ", { month: "long", year: "numeric" });
+        mFmt = new Intl.DateTimeFormat("ar-IQ", { month: "long" });
+      }
+    }
+    const sameYear = firstGreg.getFullYear() === lastGreg.getFullYear();
+    const sameMonth = sameYear && firstGreg.getMonth() === lastGreg.getMonth();
+    gregSpanEl.textContent = sameMonth
+      ? myFmt.format(firstGreg)
+      : (sameYear
+        ? `${mFmt.format(firstGreg)} / ${myFmt.format(lastGreg)}`
+        : `${myFmt.format(firstGreg)} / ${myFmt.format(lastGreg)}`);
+  }
   const displayable = state.dataLoaded ? state.data.filter(isDisplayablePractice) : [];
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
+    const gNum = `${gDate.getDate()}/${gDate.getMonth() + 1}`;
     const gLabel = CAL_GREG_FMT.format(gDate);
     const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
     const isSel = Boolean(state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day);
@@ -7636,7 +7689,7 @@ function renderCalendar() {
     if (completedCount > 0) labelParts.push(`${completedCount} عمل مكتمل`);
     cell.setAttribute("aria-label", labelParts.join("، "));
 
-    cell.innerHTML = `${hasOccasion ? `<span class="occ-dot" aria-hidden="true"></span>` : ""}<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>${completedCount > 0 ? `<span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
+    cell.innerHTML = `${hasOccasion ? `<span class="occ-dot" aria-hidden="true"></span>` : ""}<span class="h-num">${d}</span><span class="g-num">${gNum}</span>${completedCount > 0 ? `<span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
     cell.onclick = () => {
       debouncedRenderDayOccasions.cancel();
       state.selectedDay = { year, month, day: d };
@@ -8464,23 +8517,23 @@ const TASBIH_PRESETS = {
   },
   istighfar70: {
     id: "istighfar70",
-    name: "الاستغفار ٧٠",
+    name: "الاستغفار 70",
     shortTag: "70",
-    launchLabel: "بدء الاستغفار ٧٠ مرة",
+    launchLabel: "بدء الاستغفار 70 مرة",
     stages: [
       { label: "أستغفر الله ربي وأتوب إليه", target: 70 }
     ],
-    completeMsg: "تقبل الله! أتممت الاستغفار ٧٠ مرة"
+    completeMsg: "تقبل الله! أتممت الاستغفار 70 مرة"
   },
   afw300: {
     id: "afw300",
-    name: "العفو ٣٠٠",
+    name: "العفو 300",
     shortTag: "300",
-    launchLabel: "بدء «العفو» ٣٠٠ مرة",
+    launchLabel: "بدء «العفو» 300 مرة",
     stages: [
       { label: "العفو", target: 300 }
     ],
-    completeMsg: "تقبل الله! أتممت قول «العفو» ٣٠٠ مرة"
+    completeMsg: "تقبل الله! أتممت قول «العفو» 300 مرة"
   },
   custom: {
     id: "custom",
@@ -11539,7 +11592,7 @@ function renderTrackerHistory(now = new Date()) {
   const days = state.historyRangeDays === 30 ? 30 : 7;
   grid.classList.toggle("is-30", days === 30);
   if (rangeBtn) {
-    rangeBtn.textContent = days === 30 ? "عرض ٧ أيام" : "عرض ٣٠ يوماً";
+    rangeBtn.textContent = days === 30 ? "عرض 7 أيام" : "عرض 30 يوماً";
     rangeBtn.setAttribute("aria-expanded", String(days === 30));
   }
 
@@ -11582,7 +11635,7 @@ if ($("#trackerHistoryRangeBtn")) {
   $("#trackerHistoryRangeBtn").onclick = () => {
     state.historyRangeDays = state.historyRangeDays === 30 ? 7 : 30;
     renderTrackerHistory();
-    announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى ٣٠ يوماً" : "تم تقليص السجل إلى ٧ أيام");
+    announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى 30 يوماً" : "تم تقليص السجل إلى 7 أيام");
   };
 }
 if ($("#trackerResetAskBtn")) {

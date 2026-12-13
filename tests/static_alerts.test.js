@@ -296,11 +296,11 @@ test("buildWorshipStations offsets, labels, ar-IQ Eastern Arabic formatting, and
   assert.equal(byId.get("isha").time.getTime(), pt.isha.getTime(), "optional isha must start at pt.isha");
   assert.equal(byId.get("isha").name, "صلاة العشاء (منفصلة)");
 
-  // Verify ar-IQ Eastern Arabic digits (no Latin 0-9 digits)
+  // Verify ar-IQ-u-nu-latn Western Arabic digits (no Eastern ٠-٩ digits)
   for (const id of ["subh", "shuruq", "dhuhr", "maghrib", "isha"]) {
     const formatted = h.fmtTime(byId.get(id).time, "Asia/Baghdad");
-    assert.match(formatted, /[٠-٩]/, `${id}: expected Eastern Arabic digits in '${formatted}'`);
-    assert.doesNotMatch(formatted, /[0-9]/, `${id}: must not contain Latin digits in '${formatted}'`);
+    assert.match(formatted, /[0-9]/, `${id}: expected Western Arabic digits in '${formatted}'`);
+    assert.doesNotMatch(formatted, /[٠-٩]/, `${id}: must not contain Eastern digits in '${formatted}'`);
   }
 
   // Fire checkStationNotifications at exact start of subh, shuruq, and isha

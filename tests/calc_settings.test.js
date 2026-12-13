@@ -216,3 +216,48 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v19 or newer", () => {
   assert.ok(match, "Could not find CACHE_NAME in sw.js");
   assert.ok(Number(match[1]) >= 19, `Expected CACHE_NAME >= v19, got v${match[1]}`);
 });
+
+test("TIME_FMT and getTimeFormatter use ar-IQ-u-nu-latn and emit Western numerals only", () => {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const start = html.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
+  const end = html.indexOf("function fmtCountdown(");
+  assert.ok(start !== -1 && end > start, "Could not locate TIME_FMT slice in index.html");
+
+  const slice = html.slice(start, end);
+  assert.ok(slice.includes('"ar-IQ-u-nu-latn"'), "Expected inline ar-IQ-u-nu-latn locale in TIME_FMT/getTimeFormatter");
+
+  const sandbox = { state: { location: { tz: "Asia/Baghdad" } }, moduleExports: null };
+  vm.runInNewContext(slice + "\nmoduleExports = { fmtTime };", sandbox);
+  const { fmtTime } = sandbox.moduleExports;
+
+  const probe = new Date("2026-12-12T12:00:00Z");
+  for (const tz of ["Asia/Baghdad", "Europe/London", "America/Detroit", ""]) {
+    const out = fmtTime(probe, tz);
+    assert.match(out, /[0-9]/, `Expected Western digits for tz='${tz}', got '${out}'`);
+    assert.doesNotMatch(out, /[\u0660-\u0669\u06f0-\u06f9]/, `Unexpected Eastern digits for tz='${tz}', got '${out}'`);
+  }
+});
+
+test("openCalcSettingsModal renders concise labelAr-only #calcMethodSelect options and links #calcMethodAnglesHint", () => {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const start = html.indexOf("function openCalcSettingsModal(");
+  const end = html.indexOf("function bindCalcSettingsHeaderTrigger(", start);
+  const fnSrc = end > start ? html.slice(start, end) : html.slice(start, start + 7000);
+
+  assert.ok(
+    fnSrc.includes('>${escapeHtml(m.labelAr)}</option>'),
+    "Expected #calcMethodSelect options to render only m.labelAr without anglesHint concatenation"
+  );
+  assert.ok(
+    !fnSrc.includes('${escapeHtml(m.labelAr)} — ${escapeHtml(m.anglesHint)}'),
+    "#calcMethodSelect must not concatenate anglesHint into option text"
+  );
+  assert.ok(
+    fnSrc.includes('id="calcMethodSelect" aria-describedby="calcMethodAnglesHint"'),
+    "Expected #calcMethodSelect to reference #calcMethodAnglesHint via aria-describedby"
+  );
+  assert.ok(
+    fnSrc.includes('id="calcMethodAnglesHint" aria-live="polite"'),
+    "Expected #calcMethodAnglesHint helper element with aria-live=\"polite\""
+  );
+});
