@@ -3,6 +3,7 @@
 import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
+import { ensureSharedShell } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -76,6 +77,8 @@ import {
 } from "./state.js";
 const GEOCODE_CACHE_KEY = "mafatih_geocode_cache_v1";
 // @stitch-module-header-end
+
+ensureSharedShell();
 
 // @stitch-chunk:01
 /* Auto-hiding Tasbih FAB on Downward Scroll & Input Focus */
