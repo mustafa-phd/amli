@@ -185,6 +185,72 @@
           </div>
         </section>
 
+        <section class="card tracker-card" id="trackerQadaCard" aria-label="سجل قضاء الصلوات والصيام">
+          <div class="tracker-card-head">
+            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-task_alt"/></svg>سجل القضاء (الصلوات والصيام)</h2>
+            <span class="tracker-pill" id="trackerQadaTotalBadge">0 قضاء</span>
+          </div>
+          <div class="qada-quick-actions">
+            <button type="button" class="btn tonal sl" id="trackerQadaLogDayBtn" aria-label="تسجيل قضاء يوم — إنقاص صلاة واحدة من الفرائض الخمس">
+              <svg class="ms s18" aria-hidden="true"><use href="#ic-check_circle"/></svg>
+              <span>تسجيل قضاء يوم</span>
+            </button>
+            <button type="button" class="btn outlined sl" id="trackerQadaUndoBtn" aria-label="تراجع عن آخر تعديل في سجل القضاء" disabled aria-disabled="true">
+              <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+              <span>تراجع</span>
+            </button>
+          </div>
+          <div class="qada-list" id="trackerQadaList" role="list" aria-label="عدادات قضاء الصلوات والصيام"></div>
+          <details class="tracker-nawafil-details qada-calc-details" id="trackerQadaCalcDetails">
+            <summary>
+              <span>حاسبة القضاء المجمّع (سنوات وأشهر)</span>
+              <svg class="ms s18 nawafil-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+            </summary>
+            <div class="qada-calc-body">
+              <div class="qada-calc-grid">
+                <label class="qada-calc-field" for="trackerQadaCalcYears">
+                  <span>السنوات (×365)</span>
+                  <input type="number" id="trackerQadaCalcYears" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد السنوات الفائتة">
+                </label>
+                <label class="qada-calc-field" for="trackerQadaCalcMonths">
+                  <span>الأشهر (×30)</span>
+                  <input type="number" id="trackerQadaCalcMonths" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد الأشهر الفائتة">
+                </label>
+                <label class="qada-calc-field" for="trackerQadaCalcDays">
+                  <span>أيام إضافية</span>
+                  <input type="number" id="trackerQadaCalcDays" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد الأيام الإضافية الفائتة">
+                </label>
+                <label class="qada-calc-field" for="trackerQadaCalcFasting">
+                  <span>أيام الصيام (اختياري)</span>
+                  <input type="number" id="trackerQadaCalcFasting" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد أيام الصيام الفائتة">
+                </label>
+              </div>
+              <p class="qada-calc-preview" id="trackerQadaCalcPreview" role="status" aria-live="polite">أدخل المدة الفائتة لمعاينة العدد المضاف إلى السجل.</p>
+              <div class="qada-calc-actions">
+                <button type="button" class="btn tonal sl" id="trackerQadaCalcApplyBtn">إضافة إلى السجل</button>
+              </div>
+              <div class="history-reset-confirm" id="trackerQadaCalcConfirmBox" role="region" aria-label="تأكيد إضافة القضاء المجمّع" hidden>
+                <span id="trackerQadaCalcConfirmText"></span>
+                <div class="history-reset-actions">
+                  <button type="button" class="btn sl" id="trackerQadaCalcConfirmBtn" style="padding:0 12px;font-size:11px">تأكيد الإضافة</button>
+                  <button type="button" class="btn outlined sl" id="trackerQadaCalcCancelBtn" style="padding:0 12px;font-size:11px">إلغاء</button>
+                </div>
+              </div>
+            </div>
+          </details>
+          <div class="history-footer">
+            <span class="pop-note" id="trackerQadaHint">يُحفظ سجل القضاء محلياً بشكل دائم ولا يتأثر بتصفير سجل الأيام.</span>
+            <button type="button" class="btn outlined sl" id="trackerQadaResetAskBtn" style="padding:0 12px;font-size:11px">تصفير سجل القضاء</button>
+          </div>
+          <div class="history-reset-confirm" id="trackerQadaResetConfirmBox" role="region" aria-label="تأكيد تصفير سجل القضاء" hidden>
+            <span>هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟</span>
+            <div class="history-reset-actions">
+              <button type="button" class="btn sl" id="trackerQadaResetConfirmBtn" style="padding:0 12px;font-size:11px">تأكيد التصفير</button>
+              <button type="button" class="btn outlined sl" id="trackerQadaResetCancelBtn" style="padding:0 12px;font-size:11px">إلغاء</button>
+            </div>
+          </div>
+        </section>
+
         <section class="card tracker-card tracker-tasbih-workspace" id="trackerTasbihCard" aria-label="مساحة التسبيح والذكر">
           <div class="tracker-card-head">
             <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-tasbih"/></svg>مسبحة الذكر والتسبيح</h2>
@@ -365,7 +431,7 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script defer src="./adhan.umd.min.js"></script>
+<script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
 <script defer src="./app.js?v=55"></script>
 </body>

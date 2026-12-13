@@ -509,27 +509,15 @@ class QiblaCompassE2ETests(unittest.TestCase):
         )
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#locBannerGpsBtn")
+            page.wait_for_selector("#worshipOptionsToggle")
 
             # 1. Non-manual requestGPS(false) failure must stay silent and not open modal
             page.evaluate("() => { requestGPS(false); }")
             page.wait_for_timeout(150)
             self.assertTrue(page.is_hidden("#modalRoot"))
+            self.assertEqual(page.locator("#qiblaInlineBar").count(), 0)
 
-            # 2. Manual GPS failure from #locBannerGpsBtn opens location modal with #locGpsError visible
-            page.click("#locBannerGpsBtn")
-            page.wait_for_selector("#locGpsError")
-            self.assertFalse(page.is_hidden("#modalRoot"))
-            self.assertFalse(page.is_hidden("#locGpsError"))
-            self.assertIn("رفض إذن الموقع", page.text_content("#locGpsError"))
-            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "locSearchInput")
-
-            # Closing location modal returns focus to #locBannerGpsBtn
-            page.click("#dlgCloseBtn")
-            self.assertTrue(page.is_hidden("#modalRoot"))
-            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "locBannerGpsBtn")
-
-            # 3. Manual GPS failure from #qiblaGpsBtn inside Qibla dialog cleans up orientation listeners
+            # 2. Manual GPS failure from #qiblaGpsBtn inside Qibla dialog cleans up orientation listeners
             #    before switching to the location dialog with #locGpsError visible
             page.click("#qiblaBtn")
             page.wait_for_selector("#qiblaGpsBtn")

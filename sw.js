@@ -14,7 +14,7 @@ const CORE_ASSETS = [
   './tracker.html',
   './settings.html',
   './styles.css?v=55',
-  './adhan.umd.min.js',
+  './src/astro-engine.js',
   './src/worship-schedule.js',
   './app.js?v=55',
   './manifest.json',

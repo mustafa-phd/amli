@@ -90,9 +90,10 @@ class CalcSettingsE2ETests(unittest.TestCase):
         ctx, page, errors = self._new_page(viewport={"width": 360, "height": 800})
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#calcSettingsBtn")
+            page.wait_for_selector("#gpsBtn")
             page.wait_for_selector("#heroMethodBtn")
             page.wait_for_selector("#worshipSections .w-card")
+            self.assertEqual(page.locator("#calcSettingsBtn").count(), 0)
             self.assertEqual(page.locator("#calcMethodSummaryBtn").count(), 0)
 
             # Verify zero horizontal overflow at 360px on main view
@@ -111,8 +112,10 @@ class CalcSettingsE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "calc_01_main_360_light.png"))
 
-            # Open from header button
-            page.locator("#calcSettingsBtn").click()
+            # Open unified hub from header #gpsBtn and switch to calculation tab
+            page.locator("#gpsBtn").click()
+            page.wait_for_selector("#hubTabCalc")
+            page.locator("#hubTabCalc").click()
             self.assertFalse(page.locator("#modalRoot").is_hidden())
             self.assertEqual(page.locator("#calcMethodSelect option").count(), 14)
             self.assertEqual(page.locator("#calcHighLatSelect option").count(), 4)
@@ -192,7 +195,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
             self.assertEqual(fajr_updated, fajr_reloaded)
 
             # Open dialog and click Reset
-            page.locator("#calcSettingsBtn").click()
+            page.locator("#heroMethodBtn").click()
             page.locator("#calcResetBtn").click()
             self.assertEqual(page.locator("#calcMethodSelect").input_value(), "Jafari")
             self.assertEqual(page.locator("#calcHighLatSelect").input_value(), "recommended")
@@ -232,11 +235,11 @@ class CalcSettingsE2ETests(unittest.TestCase):
                 """() => {
                     const june21 = new Date(2026, 5, 21, 12, 0, 0);
                     const { pt } = getBaseTimes(june21);
-                    const coords = new adhan.Coordinates(59.3293, 18.0686);
-                    const params = buildAdhanParameters(coords, state.calcSettings);
+                    const coords = { lat: 59.3293, lng: 18.0686 };
+                    const params = buildCalcParameters(coords, state.calcSettings);
                     return {
                         rule: params.highLatitudeRule,
-                        expectedRule: adhan.HighLatitudeRule.recommended(coords),
+                        expectedRule: AstroEngine.HighLatitudeRule.recommended(coords),
                         fajrValid: !isNaN(pt.fajr.getTime()),
                         ishaValid: !isNaN(pt.isha.getTime()),
                         maghribValid: !isNaN(pt.maghrib.getTime())
@@ -345,7 +348,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
                     self.assertIn("2027", cal_audit["rajabSpan"], f"Expected 2027 in Rajab 1448 span: {cal_audit['rajabSpan']}")
 
                     # 3. Calculation settings modal: concise options, no clipping, hint updates, >=40px steppers, zero Eastern digits
-                    page.locator("#calcSettingsBtn").click()
+                    page.locator("#heroMethodBtn").click()
                     page.wait_for_selector("#calcMethodSelect")
                     page.wait_for_selector("#calcMethodAnglesHint")
 
