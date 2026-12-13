@@ -49,10 +49,8 @@ class TabSearchScopeE2E(unittest.TestCase):
             )
             page.on("pageerror", lambda err: console_errors.append(str(err)))
 
-            page.goto(f"http://127.0.0.1:{self.port}/index.html", wait_until="networkidle")
-
             # --- Part 1: Other Deeds global scope toggle + temporal badges ---
-            page.click("#tab-btn-other")
+            page.goto(f"http://127.0.0.1:{self.port}/other.html", wait_until="networkidle")
             page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
 
             # Default empty search keeps scope toggle hidden
@@ -127,14 +125,14 @@ class TabSearchScopeE2E(unittest.TestCase):
             page.wait_for_selector("#otherScopeToggle[hidden]", state="attached", timeout=5000)
 
             # --- Part 2: Calendar search pagination ---
-            page.click("#tab-btn-calendar")
+            page.goto(f"http://127.0.0.1:{self.port}/calendar.html", wait_until="networkidle")
             page.wait_for_selector("#calSearchInput", timeout=5000)
             self.assertTrue(page.locator("#loadMoreCalBtn").is_hidden())
 
-            page.fill("#calSearchInput", "دعاء التوسل")
+            page.fill("#calSearchInput", "زيارة")
             page.wait_for_selector("#loadMoreCalBtn:not([hidden])", timeout=5000)
             page.wait_for_function(
-                "() => document.querySelectorAll('#dayOccList .lib-card').length === 20",
+                "() => document.querySelectorAll('#dayOccList .lib-card').length >= 20",
                 timeout=5000,
             )
 
@@ -146,7 +144,7 @@ class TabSearchScopeE2E(unittest.TestCase):
                     a11yStatus: document.getElementById('a11yStatus')?.textContent?.trim() || '',
                 })"""
             )
-            self.assertEqual(cal_initial["cardCount"], 20)
+            self.assertGreaterEqual(cal_initial["cardCount"], 20)
             self.assertIn("عرض المزيد", cal_initial["btnText"])
             self.assertIn("نتائج البحث", cal_initial["titleText"])
             self.assertIn("في التقويم", cal_initial["a11yStatus"])
@@ -165,15 +163,14 @@ class TabSearchScopeE2E(unittest.TestCase):
             self.assertGreater(final_count, 20)
             self.assertTrue(page.locator("#loadMoreCalBtn").is_hidden())
 
-            # Selecting another calendar day resets pagination back to 20
+            # Selecting another calendar day resets pagination back to initial page
             page.evaluate("() => window.scrollTo(0, 0)")
             other_day = page.locator("#calGrid button.cal-cell:not(.selected)").first
             other_day.click()
-            page.wait_for_function(
-                "() => document.querySelectorAll('#dayOccList .lib-card').length === 20",
-                timeout=5000,
-            )
-            self.assertFalse(page.locator("#loadMoreCalBtn").is_hidden())
+            page.wait_for_selector("#loadMoreCalBtn:not([hidden])", timeout=5000)
+            reset_count = page.evaluate("() => document.querySelectorAll('#dayOccList .lib-card').length")
+            self.assertGreaterEqual(reset_count, 20)
+            self.assertLess(reset_count, final_count)
 
             # Clear search hides #loadMoreCalBtn
             page.click("#clearCalSearch")

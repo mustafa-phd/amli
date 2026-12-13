@@ -60,7 +60,7 @@ function loadSearchRuntime(items) {
   const searchStart = INDEX_HTML.indexOf("function normAr(");
   const searchEnd = INDEX_HTML.indexOf("function renderDataPending(");
   const calStart = INDEX_HTML.indexOf("function renderDayOccasions(");
-  const calEnd = INDEX_HTML.indexOf('$("#calPrev").onclick =');
+  const calEnd = INDEX_HTML.indexOf('if ($("#calPrev"))');
   const otherStart = INDEX_HTML.indexOf("function getOtherTags(");
   const otherEnd = INDEX_HTML.indexOf("function buildNiyyahText(");
 
@@ -243,7 +243,7 @@ test("Calendar search paginates beyond 20 items via #loadMoreCalBtn, announces u
   const items = indexDataset.map((it) => ({ ...it }));
   const rt = loadSearchRuntime(items);
 
-  rt.domMap["#calSearchInput"].oninput({ target: { value: "دعاء التوسل" } });
+  rt.domMap["#calSearchInput"].oninput({ target: { value: "زيارة" } });
   const initialCards = rt.domMap["#dayOccList"].children.length;
   assert.equal(initialCards, 20, "Calendar search should render 20 non-day matches initially");
   assert.equal(rt.domMap["#loadMoreCalBtn"].hidden, false, "Expected #loadMoreCalBtn to be visible");
@@ -252,7 +252,7 @@ test("Calendar search paginates beyond 20 items via #loadMoreCalBtn, announces u
   const match = lastAnnouncement.match(/(\d+)/);
   assert.ok(match, `Expected numeric count in announcement: ${lastAnnouncement}`);
   const totalMatches = Number(match[1]);
-  assert.ok(totalMatches > 20, `Expected >20 matches for دعاء التوسل, got ${totalMatches}`);
+  assert.ok(totalMatches > 20, `Expected >20 matches for زيارة, got ${totalMatches}`);
   assert.equal(rt.domMap["#dayOccTitle"].textContent, `نتائج البحث (${totalMatches})`);
 
   // Click load more until all matches are shown
@@ -272,7 +272,7 @@ test("Calendar search paginates beyond 20 items via #loadMoreCalBtn, announces u
 
   // Typing a new query also resets calSearchLimit to 20
   rt.state.calSearchLimit = 60;
-  rt.domMap["#calSearchInput"].oninput({ target: { value: "دعاء التوسل" } });
+  rt.domMap["#calSearchInput"].oninput({ target: { value: "زيارة" } });
   assert.equal(rt.state.calSearchLimit, 20);
   assert.equal(rt.domMap["#dayOccList"].children.length, 20);
 });
