@@ -3422,7 +3422,7 @@ function buildWorshipStations(now = new Date()) {
       const isGenericFullDay = Boolean(ew && ew.start_anchor === "sunrise" && ew.end_anchor === "sunset" && !hasPrayerTriggers);
       if (matchedAsEve) {
         effectiveMode = "timed";
-        effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "layl";
+        effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "eve_deeds";
       } else if (hasPrayerTriggers) {
         effectiveMode = "timed";
         effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor]) || "dhuhr";
@@ -3435,7 +3435,7 @@ function buildWorshipStations(now = new Date()) {
       }
     } else if (matchedAsEve && explicitMode !== "anytime" && ew && ew.start_anchor && ew.end_anchor) {
       effectiveMode = "timed";
-      effectiveAnchor = ew.start_anchor === "last_third" ? "sahar" : "layl";
+      effectiveAnchor = ew.start_anchor === "last_third" ? "sahar" : "eve_deeds";
     }
 
     const blockedSahar = (classified.isTalisman || classified.isAntiSihr) && effectiveAnchor === "sahar";
@@ -4902,7 +4902,7 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   (stations || []).forEach(st => {
     if (!st || !st.id || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const prefKey = getStationAlertPrefKey(st.id);
-    if (prefKey && !prefs[prefKey]) return;
+    if (!prefKey || !prefs[prefKey]) return;
     if (!byId.has(st.id)) byId.set(st.id, st);
   });
 
