@@ -192,6 +192,29 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v30 or newer", () => {
   assert.ok(Number(match[1]) >= 30, `Expected CACHE_NAME >= v30, got v${match[1]}`);
 });
 
+test("simplified Location tab removes #locCalcMethodInfo, hides coords/tz/privacy in collapsed disclosure, and omits Nominatim jargon", () => {
+  const js = loadAppSources().js;
+  const openLocStart = js.indexOf("function openLocationModal(");
+  const openLocEnd = js.indexOf("bindHubTabHandlers(\"location\");", openLocStart);
+  const openLocSrc = openLocEnd > openLocStart ? js.slice(openLocStart, openLocEnd) : js.slice(openLocStart, openLocStart + 9000);
+
+  assert.ok(!openLocSrc.includes('id="locCalcMethodInfo"'), "openLocationModal must not render #locCalcMethodInfo");
+  assert.ok(!openLocSrc.includes('id="locSwitchToCalcBtn"'), "openLocationModal must not render #locSwitchToCalcBtn");
+  assert.ok(openLocSrc.includes('<details class="loc-manual loc-details" id="locDetailsDisclosure">'), "Expected collapsed #locDetailsDisclosure");
+  assert.ok(!openLocSrc.includes("Nominatim"), "openLocationModal UI copy must not contain Nominatim jargon");
+  assert.ok(!openLocSrc.includes("OpenStreetMap"), "openLocationModal UI copy must not contain OpenStreetMap jargon");
+
+  const searchIdx = openLocSrc.indexOf('id="locSearchInput"');
+  const gpsIdx = openLocSrc.indexOf('id="locGpsBtn"');
+  const detailsIdx = openLocSrc.indexOf('id="locDetailsDisclosure"');
+  const coordsIdx = openLocSrc.indexOf('id="locCurrentCoords"');
+  const tzIdx = openLocSrc.indexOf('id="locCurrentTz"');
+  const privacyIdx = openLocSrc.indexOf('id="locPrivacyNotice"');
+  const toggleIdx = openLocSrc.indexOf('id="locOnlineGeocodeToggle"');
+  assert.ok(searchIdx !== -1 && gpsIdx > searchIdx && detailsIdx > gpsIdx, "Expected #locSearchInput elevated above #locGpsBtn and #locDetailsDisclosure");
+  assert.ok(coordsIdx > detailsIdx && tzIdx > detailsIdx && privacyIdx > detailsIdx && toggleIdx > detailsIdx, "Expected coords, tz, privacy notice, and toggle inside #locDetailsDisclosure");
+});
+
 test("formatLocationCalcMethodText omits unisolated English Tehran token", () => {
   const js = loadAppSources().js;
   const start = js.indexOf("function formatLocationCalcMethodText(");
@@ -209,32 +232,6 @@ test("formatLocationCalcMethodText omits unisolated English Tehran token", () =>
   const text = sandbox.moduleExports.formatLocationCalcMethodText();
   assert.ok(text.includes("الجعفري (طهران)"), `Expected Arabic Jafari label, got: ${text}`);
   assert.ok(!text.includes("Tehran"), `Unexpected unisolated English 'Tehran' in: ${text}`);
-});
-
-test("openLocationModal removes redundant calc card, puts search first, and collapses technical details", () => {
-  const js = loadAppSources().js;
-  const start = js.indexOf("function openLocationModal(");
-  const end = js.indexOf("bindHubTabHandlers(\"location\")", start);
-  assert.ok(start !== -1 && end > start, "Could not locate openLocationModal markup");
-  const markup = js.slice(start, end);
-
-  assert.ok(!markup.includes('id="locCalcMethodInfo"'), "Redundant #locCalcMethodInfo must be removed");
-  assert.ok(!markup.includes('id="locSwitchToCalcBtn"'), "Redundant #locSwitchToCalcBtn must be removed");
-  assert.ok(!markup.includes("Nominatim"), "Location tab markup must not contain raw Nominatim jargon");
-  assert.ok(!markup.includes("OpenStreetMap"), "Location tab markup must use plain Arabic copy");
-
-  const searchIdx = markup.indexOf('id="locSearchInput"');
-  const gpsIdx = markup.indexOf('id="locGpsBtn"');
-  const advIdx = markup.indexOf('id="locAdvancedDetails"');
-  const coordsIdx = markup.indexOf('id="locCurrentCoords"');
-  const tzIdx = markup.indexOf('id="locCurrentTz"');
-  const privacyIdx = markup.indexOf('id="locPrivacyNotice"');
-  const toggleIdx = markup.indexOf('id="locOnlineGeocodeToggle"');
-
-  assert.ok(searchIdx !== -1 && gpsIdx > searchIdx, "#locSearchInput should appear before #locGpsBtn");
-  assert.ok(advIdx !== -1, "Expected collapsed #locAdvancedDetails disclosure");
-  assert.ok(coordsIdx > advIdx && tzIdx > advIdx, "Coordinates and timezone must live inside #locAdvancedDetails");
-  assert.ok(privacyIdx > advIdx && toggleIdx > advIdx, "Privacy notice and toggle must live inside #locAdvancedDetails");
 });
 
 test("hasUnsavedCalcDraft detects edited draft differences against state.calcSettings", () => {
@@ -278,4 +275,3 @@ test("hasUnsavedCalcDraft detects edited draft differences against state.calcSet
   assert.equal(state.calcSettingsDraft, null);
   assert.equal(hasUnsavedCalcDraft(), false);
 });
-

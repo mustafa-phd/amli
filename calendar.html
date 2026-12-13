@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=52">
+<link rel="stylesheet" href="./styles.css?v=54">
 </head>
 <body data-page="calendar">
 
@@ -130,6 +130,7 @@
       <div class="card" id="dayOccasionsCard">
         <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
         <div id="dayOccList" class="two-col-grid"></div>
+        <button type="button" class="btn outlined sl cal-load-more" id="loadMoreCalBtn" hidden>عرض المزيد</button>
       </div>
     </section>
   </div>
@@ -349,11 +350,12 @@
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
   <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
+  <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script defer src="./adhan.umd.min.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=52"></script>
+<script defer src="./app.js?v=54"></script>
 </body>
 </html>
