@@ -1133,8 +1133,9 @@ function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = nul
   return "";
 }
 
-function getCompletionAriaLabel(name, done) {
-  return done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
+function getCompletionAriaLabel(name, done, visibleLabel = "") {
+  const action = done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
+  return buildAccessibleButtonLabel(visibleLabel, action);
 }
 
 function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
@@ -1781,10 +1782,13 @@ function syncHijriDisplay() {
     }
   }
   if (btn) {
-    const offsetSuffix = state.hijriOffset !== 0
-      ? ` — إزاحة ${formatHijriOffsetTag(state.hijriOffset)} يوم`
-      : " — حساب تلقائي";
-    btn.setAttribute("aria-label", `التاريخ الهجري: ${dateText}${offsetSuffix}`);
+    const visibleParts = state.hijriOffset !== 0
+      ? [dateText, formatHijriOffsetTag(state.hijriOffset)]
+      : [dateText];
+    const contextSuffix = state.hijriOffset !== 0
+      ? `التاريخ الهجري وتعديل رؤية الهلال — إزاحة ${formatHijriOffsetTag(state.hijriOffset)} يوم`
+      : "التاريخ الهجري وتعديل رؤية الهلال — حساب تلقائي";
+    btn.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, contextSuffix));
   }
 }
 
@@ -4118,7 +4122,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   const timeStr = showTime ? fmtTime(st.time) : "";
   const footHtml = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}`;
   const chkIconName = prog.done ? "check_circle-fill" : "radio_button_unchecked";
-  const chkAriaLabel = getCompletionAriaLabel(st.name, prog.done);
+  const chkAriaLabel = getCompletionAriaLabel(st.name, prog.done, "اكتمل");
 
   let wrap = existingWrap;
   if (!wrap || !wrap._refs) {
@@ -4779,7 +4783,7 @@ function refreshWorshipProgressUI() {
     }
     if (chkBtn) {
       chkBtn.setAttribute("aria-pressed", String(prog.done));
-      chkBtn.setAttribute("aria-label", getCompletionAriaLabel(st ? st.name : "", prog.done));
+      chkBtn.setAttribute("aria-label", getCompletionAriaLabel(st ? st.name : "", prog.done, "اكتمل"));
       setSvgIcon($(".ms", chkBtn), prog.done ? "check_circle-fill" : "radio_button_unchecked");
     }
   });
@@ -5577,8 +5581,8 @@ function syncWorshipToggleSummary() {
   if (worshipOptionsToggleEl) {
     worshipOptionsToggleEl.classList.toggle("has-active-filters", activeCount > 0);
     const label = activeCount > 0
-      ? `تصفية الأعمال الاختيارية والفضيلة (${activeCount} مفعّل)`
-      : "تصفية الأعمال الاختيارية والفضيلة";
+      ? buildAccessibleButtonLabel([String(activeCount)], `تصفية الأعمال الاختيارية والفضيلة (${activeCount} مفعّل)`)
+      : buildAccessibleButtonLabel([], "تصفية الأعمال الاختيارية والفضيلة");
     worshipOptionsToggleEl.setAttribute("aria-label", label);
     worshipOptionsToggleEl.title = label;
   }
@@ -6362,13 +6366,15 @@ function renderCalendar() {
     if (isToday) cell.setAttribute("aria-current", "date");
     cell.dataset.dateKey = dateKey;
 
+    const visibleParts = [String(d), gNum];
+    if (completedCount > 0) visibleParts.push(String(completedCount));
     const labelParts = [`${DOW_NAMES[gDate.getDay()]} ${d} ${HIJRI_MONTHS[month - 1]} ${year}`, gLabel];
     if (isToday) labelParts.push("اليوم");
     if (hasOccasion) labelParts.push("مناسبة خاصة");
     if (completedCount > 0) labelParts.push(`${completedCount} عمل مكتمل`);
-    cell.setAttribute("aria-label", labelParts.join("، "));
+    cell.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, labelParts.join("، ")));
 
-    cell.innerHTML = `${hasOccasion ? `<span class="occ-dot" aria-hidden="true"></span>` : ""}<span class="h-num">${d}</span><span class="g-num">${gNum}</span>${completedCount > 0 ? `<span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
+    cell.innerHTML = `${hasOccasion ? `<span class="occ-dot" aria-hidden="true"></span>` : ""}<span class="h-num">${d}</span> <span class="g-num">${gNum}</span>${completedCount > 0 ? ` <span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
     cell.onclick = () => {
       debouncedRenderDayOccasions.cancel();
       state.selectedDay = { year, month, day: d };
@@ -6882,7 +6888,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   chkBtn.type = "button";
   chkBtn.className = "card-check-btn sl";
   chkBtn.setAttribute("aria-pressed", String(prog.done));
-  chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done));
+  chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done, "اكتمل"));
   chkBtn.innerHTML = `${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}<span class="card-check-label">اكتمل</span>`;
   chkBtn.onclick = () => {
     const activeDateKey = getHijriDateKey(resolveDateObj());
