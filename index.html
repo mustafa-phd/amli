@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=57">
+<link rel="stylesheet" href="./styles.css?v=58">
 </head>
 <body data-page="times">
 
@@ -74,6 +74,7 @@
 <symbol id="ic-delete" viewBox="0 -960 960 960"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></symbol>
 <symbol id="ic-download" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
 <symbol id="ic-cloud_done" viewBox="0 -960 960 960"><path d="m414-280 226-226-58-58-169 169-84-84-57 57 142 142ZM260-160q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H260Zm0-80h480q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-83-58.5-141.5T480-720q-83 0-141.5 58.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41Zm220-240Z"/></symbol>
+<symbol id="ic-lock" viewBox="0 -960 960 960"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z"/></symbol>
 <symbol id="ic-upload" viewBox="0 -960 960 960"><path d="M440-320v-326L336-542l-56-58 200-200 200 200-56 58-104-104v326h-80ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
 <symbol id="ic-backup" viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h480l160 160v480q0 33-23.5 56.5T760-120H200Zm0-80h560v-446L646-760H200v560Zm280-120q50 0 85-35t35-85q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 50 35 85t85 35ZM240-560h360v-160H240v160Zm-40-86v446-560 114Z"/></symbol>
 </svg>
@@ -112,6 +113,7 @@
 <main class="wrap">
   <aside class="shell-sidebar" id="shellSidebar">
     <div id="heroClockWrap"></div>
+    <div id="timerFilterBar" class="timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
   </aside>
 
   <div class="shell-main" id="shellMain">
@@ -155,37 +157,42 @@
       <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
       </button>
+      <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-error"/></svg>
+      </button>
     </div>
   </header>
 
-<div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
-<div class="typo-row">
-<div class="typo-row-head">
-<span>حجم الخط</span>
-<span class="typo-val" id="readerFontSizeVal">17px</span>
-</div>
-<div class="typo-size-controls">
-<button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
-<input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
-<button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
-</div>
-</div>
-<div class="typo-row">
-<div class="typo-row-head">
-<span>تباعد الأسطر</span>
-<span class="typo-val" id="readerLineHeightVal">2.15</span>
-</div>
-<div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
-<button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
-<button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
-<button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
-</div>
-</div>
-<label class="typo-sepia-row">
-<span>خلفية دافئة للقراءة (سيبيا)</span>
-<span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
-</label>
-</div>
+  <div class="source-popover reader-source-popover" id="readerSourcePopover" role="region" aria-label="مصدر العمل" hidden></div>
+
+  <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
+    <div class="typo-row">
+      <div class="typo-row-head">
+        <span>حجم الخط</span>
+        <span class="typo-val" id="readerFontSizeVal">17px</span>
+      </div>
+      <div class="typo-size-controls">
+        <button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
+        <input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
+        <button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <div class="typo-row-head">
+        <span>تباعد الأسطر</span>
+        <span class="typo-val" id="readerLineHeightVal">2.15</span>
+      </div>
+      <div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
+        <button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
+        <button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
+        <button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
+      </div>
+    </div>
+    <label class="typo-sepia-row">
+      <span>خلفية دافئة للقراءة (سيبيا)</span>
+      <span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
+    </label>
+  </div>
 
 <div class="reader-scroll" id="readerScroll">
 <div class="reader-canvas">
@@ -280,9 +287,11 @@
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
+        <button type="button" class="icon-btn sl source-info-btn" id="dlgSourceBtn" aria-expanded="false" aria-controls="dlgSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden><svg class="ms s20" aria-hidden="true"><use href="#ic-error"/></svg></button>
         <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
+    <div class="source-popover dlg-source-popover" id="dlgSourcePopover" role="region" aria-label="مصدر العمل" hidden></div>
     <div class="dlg-body" id="dlgBody"></div>
   </div>
 </div>
@@ -345,6 +354,6 @@
 <script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/prayer-timing.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=57"></script>
+<script defer src="./app.js?v=58"></script>
 </body>
 </html>

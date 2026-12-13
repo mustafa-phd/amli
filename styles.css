@@ -26,13 +26,16 @@ html[data-theme="dark"]{color-scheme:dark;
 --c-on-surface-muted:var(--md-sys-color-on-surface-variant);--c-on-surface-subtle:var(--md-sys-color-on-surface-subtle);--c-muted-accent:var(--md-sys-color-secondary);
 --c-outline:var(--md-sys-color-outline);--c-outline-variant:var(--md-sys-color-outline-variant);
 --c-inverse-surface:var(--md-sys-color-inverse-surface);--c-inverse-on-surface:var(--md-sys-color-inverse-on-surface);
---c-sc-lowest:var(--md-sys-color-surface-container-lowest);--c-sc-low:var(--md-sys-color-surface-container-low);--c-sc:var(--md-sys-color-surface-container);--c-sc-high:var(--md-sys-color-surface-container-high);
+--c-sc-lowest:var(--md-sys-color-surface-container-lowest);--c-sc-low:var(--md-sys-color-surface-container-low);--c-sc:var(--md-sys-color-surface-container);--c-sc-high:var(--md-sys-color-surface-container-high);--c-sc-highest:var(--md-sys-color-surface-container-highest);
 --c-control-border:var(--c-outline);--c-control-focus:var(--focus-ring-color);--c-switch-track:var(--c-surface-variant);--c-switch-thumb:var(--c-outline);
 --scrim:color-mix(in srgb,var(--md-sys-color-scrim) 36%,transparent);
 --f:"Noto Kufi Arabic",system-ui,-apple-system,sans-serif;
+--e1:0 1px 2px 0 rgb(0 0 0/.2),0 1px 3px 1px rgb(0 0 0/.1);
 --e2:0 1px 2px 0 rgb(0 0 0/.26),0 2px 6px 2px rgb(0 0 0/.14);
 --e3:0 1px 3px 0 rgb(0 0 0/.28),0 4px 8px 3px rgb(0 0 0/.15);
---m-emph:cubic-bezier(.2,0,0,1);--m-emph-dec:cubic-bezier(.05,.7,.1,1);
+--md-sys-elevation-level1:var(--e1);--md-sys-elevation-level2:var(--e2);--md-sys-elevation-level3:var(--e3);
+--md-sys-shape-corner-small:8px;--md-sys-shape-corner-medium:12px;--md-sys-shape-corner-large:16px;--md-sys-shape-corner-extra-large:28px;--md-sys-shape-corner-full:999px;
+--m-emph:cubic-bezier(.2,0,0,1);--m-emph-dec:cubic-bezier(.05,.7,.1,1);--m-spring:cubic-bezier(.2,.85,.28,1.25);
 --focus-ring-width:2px;--focus-ring-offset:2px;--target-min-size:24px;--reader-font-size:17px;--reader-line-height:2.15;--app-font-size:13px;--bottom-nav-h:64px;
 }
 html[data-contrast="high"]{
@@ -1214,6 +1217,58 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .backup-mode-opt input{margin-top:3px;flex:none}
 .backup-mode-sub{display:block;font:500 11px/16px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
 .backup-file-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Phase 4: Timer Filter Bar (M3 Expressive Filter Chips aligned with m3 amax.html) */
+.timer-filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;padding:10px 12px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
+.timer-filter-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 12px;border-radius:var(--md-sys-shape-corner-small);background:transparent;color:var(--c-on-surface-variant);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline));font:500 12px/18px var(--f);letter-spacing:.1px;cursor:pointer;max-width:100%;transition:background .2s var(--m-emph),color .2s,border-color .2s,border-radius .3s var(--m-spring),box-shadow .2s,transform .2s var(--m-spring);--sl:var(--c-primary)}
+.timer-filter-chip.is-active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--hc-border-c,transparent);padding-inline-start:8px;--sl:var(--c-on-secondary-container)}
+@media (hover:hover){.timer-filter-chip.is-active:not(.is-locked):hover{box-shadow:var(--md-sys-elevation-level1)}}
+.timer-filter-chip:active:not(.is-locked){transform:scale(.97);border-radius:var(--md-sys-shape-corner-medium)}
+.timer-filter-chip.is-locked{cursor:not-allowed;background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));padding-inline:12px 10px;--sl:var(--c-on-primary-container)}
+.timer-filter-check,.timer-filter-lock{display:inline-flex;align-items:center;color:currentColor;flex:none}
+.timer-filter-check[hidden],.timer-filter-lock[hidden]{display:none}
+.timer-filter-label{white-space:nowrap}
+@media (min-width:1024px){
+  .shell-sidebar .timer-filter-bar{margin-bottom:0;padding:12px}
+}
+
+/* Phase 4: Full-Width Obligatory Prayer Grouping & Dividers (M3 Expressive Cards & Dividers) */
+.prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:10px;min-width:0}
+.w-card-wrap.is-obligatory-prayer{width:100%;grid-column:1 / -1;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-lowest);box-shadow:var(--md-sys-elevation-level1);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));border-inline-start:4px solid var(--c-primary);transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph),background .2s var(--m-emph)}
+@media (hover:hover){.w-card-wrap.is-obligatory-prayer:hover{box-shadow:var(--md-sys-elevation-level2)}}
+.w-card-wrap.is-obligatory-prayer .w-name{font:700 14.5px/22px var(--f)}
+.prayer-group-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-inline-start:12px;border-inline-start:2px solid color-mix(in srgb,var(--c-primary) 28%,var(--c-outline-variant))}
+.prayer-group-acts .w-card-wrap{border-radius:var(--md-sys-shape-corner-medium)}
+@media (max-width:359px){.prayer-group-acts{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:520px){.prayer-group-acts{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}}
+@media (min-width:1024px){.prayer-group-acts{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+.worship-group-divider{grid-column:1 / -1;width:100%;height:1px;border:0;background:color-mix(in srgb,var(--c-outline-variant) 65%,transparent);margin:8px 0}
+
+/* Phase 4: Act Source Popover on ! Icon (M3 Expressive Rich Tooltip / Popover) */
+.source-info-btn{transition:background .2s var(--m-emph),color .2s,border-radius .3s var(--m-spring)}
+.source-info-btn:active{border-radius:var(--md-sys-shape-corner-small)}
+.source-info-btn[aria-expanded="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
+.source-popover{padding:16px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 45%,transparent));box-shadow:var(--md-sys-elevation-level2);display:flex;flex-direction:column;gap:10px;text-align:right;max-height:52vh;overflow-y:auto;overscroll-behavior:contain;animation:m3-pop-in .2s var(--m-emph)}
+.source-popover[hidden]{display:none}
+@keyframes m3-pop-in{from{opacity:.85;transform:translateY(-4px) scale(.98)}}
+.dlg-source-popover{margin:10px 14px 0;flex:none}
+.reader-source-popover{position:fixed;top:60px;left:10px;z-index:6;width:min(340px,calc(100vw - 20px))}
+.source-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid color-mix(in srgb,var(--c-outline-variant) 65%,transparent)}
+.source-pop-title{display:inline-flex;align-items:center;gap:6px;font:700 13.5px/20px var(--f);color:var(--c-primary)}
+.source-pop-body{display:flex;flex-direction:column;gap:8px;font:400 12.5px/20px var(--f);color:var(--c-on-surface)}
+.source-pop-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.source-pop-item{padding:10px 12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent);display:flex;flex-direction:column;gap:4px}
+.source-pop-book{font:700 12.5px/19px var(--f);color:var(--c-on-surface)}
+.source-pop-meta{font:500 11.5px/17px var(--f);color:var(--c-on-surface-variant)}
+.source-pop-note{margin:0;font:400 12px/19px var(--f);color:var(--c-on-surface-variant)}
+.source-pop-line{margin:0;font:600 12.5px/19px var(--f);color:var(--c-on-surface)}
+.source-pop-path{margin:0;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);font:500 11.5px/17px var(--f);color:var(--c-on-surface-variant)}
+.source-pop-body>.source-pop-path:first-child{padding-top:0;border-top:0}
+.source-pop-path span{font-weight:700;color:var(--c-on-surface)}
+.source-pop-empty{margin:0;font:500 12.5px/20px var(--f);color:var(--c-on-surface-variant);text-align:center;padding:8px 0}
+@media (prefers-reduced-motion:reduce){
+  .timer-filter-chip,.w-card-wrap.is-obligatory-prayer,.source-info-btn,.source-popover{animation:none!important;transition:none!important}
+}
 
 @supports selector(:has(*)){
   .hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within{outline:none;box-shadow:none}
