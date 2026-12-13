@@ -50,29 +50,55 @@ function loadModalHelpersFromIndexHtml() {
 
   const provStart = html.indexOf("function renderVerificationBadgeHtml(");
   const provEnd = html.indexOf("function openStationModal(");
-  assert.ok(provStart !== -1 && provEnd > provStart, "Could not locate renderItemModalContent");
+  assert.ok(provStart !== -1 && provEnd > provStart, "Could not locate provenance/timing helpers");
+
+  const readerStart = html.indexOf("function renderReaderItemContent(");
+  const readerEnd = html.indexOf("async function openItemReader(");
+  assert.ok(readerStart !== -1 && readerEnd > readerStart, "Could not locate renderReaderItemContent");
 
   let lastRenderedBody = "";
+  let lastRenderedGuideBody = "";
+  const readerBodyEl = {
+    set innerHTML(val) {
+      lastRenderedBody = val;
+    },
+    get innerHTML() {
+      return lastRenderedBody;
+    },
+    querySelector: () => null,
+  };
+  const readerGuideBodyEl = {
+    set innerHTML(val) {
+      lastRenderedGuideBody = val;
+    },
+    get innerHTML() {
+      return lastRenderedGuideBody;
+    },
+    querySelectorAll: () => [],
+  };
   const sandbox = {
     WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
     itemDetailCache: new Map(),
-    state: { activeModal: null },
+    state: { activeReader: null },
     ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
     getItemProgress: () => ({ done: false, steps: [] }),
+    getItemReadingTextLength: (it) => (typeof it?.arabic_text === "string" ? it.arabic_text.trim().length : 0),
     buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
     bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
     $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
+      if (sel === "#readerBody") return readerBodyEl;
+      if (sel === "#readerGuideBody") return readerGuideBodyEl;
+      if (sel === "#readerGuideBtn") return { hidden: false, setAttribute: () => {} };
+      if (sel === "#readerGuideTitle") return { innerHTML: "" };
+      if (sel === "#readerCopyBtn") return { hidden: false };
+      if (sel === "#readerScroll") return { scrollTop: 0 };
+      if (sel === "#readerScrollTopBtn") return { hidden: true };
+      return null;
     },
     getMergedItem: (it) => it,
     moduleExports: null,
@@ -82,6 +108,7 @@ function loadModalHelpersFromIndexHtml() {
     ${html.slice(predStart, predEnd)}
     ${html.slice(accStart, accEnd)}
     ${html.slice(provStart, provEnd)}
+    ${html.slice(readerStart, readerEnd)}
     moduleExports = {
       isPublishablePractice,
       isPendingTextPractice,
@@ -94,8 +121,9 @@ function loadModalHelpersFromIndexHtml() {
       getAccordionItems,
       getItemAccordionCount,
       buildAccordionHtml,
-      renderItemModalContent,
-      getLastBody: () => { return $("#dlgBody").innerHTML; },
+      renderReaderItemContent,
+      getLastBody: () => { return $("#readerBody").innerHTML; },
+      getLastGuideBody: () => { return $("#readerGuideBody").innerHTML; },
       getState: () => state
     };
   `;
@@ -368,9 +396,9 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
   assert.match(withWudu, /الوضوء الكامل خطوة بخطوة/);
   assert.doesNotMatch(withoutWudu, /الوضوء الكامل خطوة بخطوة/);
 
-  // 4. structural_note modal skips Wudu, niyyah, and worship accordions
+  // 4. structural_note reader skips Wudu, niyyah, and worship accordions
   const note = byId.get(2);
-  h.renderItemModalContent(note, null, "1448-01-01");
+  h.renderReaderItemContent(note, null, "1448-01-01");
   const noteHtml = h.getLastBody();
   assert.match(noteHtml, /dlg-desc/);
   assert.match(noteHtml, /arabic-box/);
@@ -378,10 +406,11 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
   assert.doesNotMatch(noteHtml, /الوضوء الكامل/);
   assert.doesNotMatch(noteHtml, /النية واستقبال القبلة/);
   assert.doesNotMatch(noteHtml, /acc-list/);
-  assert.equal(h.getState().activeModal.totalSteps, 0);
+  assert.equal(h.getLastGuideBody(), "");
+  assert.equal(h.getState().activeReader.totalSteps, 0);
 
   // 5. Empty-text practice suppresses contradictory "قراءة النص الوارد" and shows honest pending-text notice
-  h.renderItemModalContent(syntheticPendingEntry, null, "1448-01-01");
+  h.renderReaderItemContent(syntheticPendingEntry, null, "1448-01-01");
   const pendingHtml = h.getLastBody();
   assert.doesNotMatch(pendingHtml, /قراءة النص الوارد/);
   assert.match(pendingHtml, /pending-text-notice/);

@@ -157,7 +157,7 @@ test("index.html wires #qiblaBtn, #ic-explore, and closeModal cleanup hook", () 
   );
 });
 
-test("resetSharedModalState resets activeModal, dialog flags, pending requests, actions, and reader-sheet class", () => {
+test("resetSharedModalState resets activeModal, dialog flags, and pending requests", () => {
   const { html } = loadQiblaHelpersFromIndexHtml();
 
   const startMarker = "let modalRequestToken = 0;";
@@ -169,8 +169,6 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   let aborted = 0;
   let compassStopped = 0;
   let nominatimCancelled = 0;
-  const itemActionsCalls = [];
-  const modalRootClasses = new Set(["is-reader-sheet", "other-class"]);
 
   const runSandbox = (overrides = {}) => {
     const ctx = {
@@ -186,21 +184,6 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
       },
       cancelPendingNominatimSearch() {
         nominatimCancelled += 1;
-      },
-      setModalItemActionsVisible(visible) {
-        itemActionsCalls.push(visible);
-      },
-      $(selector) {
-        if (selector === "#modalRoot") {
-          return {
-            classList: {
-              remove(cls) {
-                modalRootClasses.delete(cls);
-              },
-            },
-          };
-        }
-        return null;
       },
       ...overrides,
     };
@@ -220,7 +203,6 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   aborted = 0;
   compassStopped = 0;
   nominatimCancelled = 0;
-  itemActionsCalls.length = 0;
 
   const ctx = runSandbox();
   ctx.__api.setAbortController({ abort() { aborted += 1; } });
@@ -236,9 +218,6 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   assert.equal(ctx.__api.getToken(), 1);
   assert.equal(compassStopped, 1);
   assert.equal(nominatimCancelled, 1);
-  assert.deepEqual(itemActionsCalls, [false]);
-  assert.equal(modalRootClasses.has("is-reader-sheet"), false);
-  assert.equal(modalRootClasses.has("other-class"), true);
 
   // Calling with no argument clears all four dialog flags
   ctx.state.activeModal = { itemId: 99 };
@@ -249,11 +228,9 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   assert.equal(ctx.state.qiblaDialogOpen, false);
   assert.equal(ctx.state.hijriDialogOpen, false);
 
-  // Isolated harness safety when optional helpers and #modalRoot are absent
+  // Isolated harness safety when optional helpers are absent
   const minimalCtx = runSandbox({
     cancelPendingNominatimSearch: undefined,
-    setModalItemActionsVisible: undefined,
-    $: () => null,
   });
   minimalCtx.__api.resetSharedModalState("hijriDialogOpen");
   assert.equal(minimalCtx.state.activeModal, null);

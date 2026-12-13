@@ -221,4 +221,214 @@ test("index.html wires #readerView, #tab-library, history.pushState/popstate, an
   const match = SW_JS.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not parse CACHE_NAME in sw.js");
   assert.ok(Number(match[1]) >= 23, `Expected sw.js CACHE_NAME >= v23, got v${match[1]}`);
+  assert.ok(INDEX_HTML.includes('id="readerCopyBtn"'), "Missing #readerCopyBtn in #readerView");
+  assert.ok(INDEX_HTML.includes('id="ic-content_copy"'), "Missing #ic-content_copy SVG symbol");
+  assert.ok(INDEX_HTML.includes('aria-labelledby="dlgTitle" tabindex="-1"'), "Missing ARIA dialog attributes on #modalDialog");
+  assert.ok(INDEX_HTML.includes('document.body.style.overflow = isInert ? "hidden" : ""'), "Missing body scroll lock in setBackgroundInert");
+});
+
+const MAFATIH_DATA = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "data", "mafatih_full.json"), "utf8")
+);
+
+function loadReaderContentHelpers() {
+  const predStart = INDEX_HTML.indexOf("function isPublishablePractice(");
+  const predEnd = INDEX_HTML.indexOf("function buildWorshipStations(");
+  const accStart = INDEX_HTML.indexOf("function getItemDesc(");
+  const accEnd = INDEX_HTML.indexOf("function buildModalProgressBarHtml(");
+  const provStart = INDEX_HTML.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = INDEX_HTML.indexOf("function openStationModal(");
+  const readerStart = INDEX_HTML.indexOf("function renderReaderItemContent(");
+  const readerEnd = INDEX_HTML.indexOf("async function openItemReader(");
+
+  assert.ok(predStart !== -1 && predEnd > predStart);
+  assert.ok(accStart !== -1 && accEnd > accStart);
+  assert.ok(provStart !== -1 && provEnd > provStart);
+  assert.ok(readerStart !== -1 && readerEnd > readerStart);
+
+  const elements = {
+    "#readerBody": { innerHTML: "", querySelector: () => null },
+    "#readerGuideBody": { innerHTML: "", querySelectorAll: () => [] },
+    "#readerGuideBtn": { hidden: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); } },
+    "#readerGuideTitle": { innerHTML: "" },
+    "#readerCopyBtn": { hidden: false },
+    "#readerScroll": { scrollTop: 0 },
+    "#readerScrollTopBtn": { hidden: true },
+  };
+
+  const sandbox = {
+    WUDU_STEPS: [
+      "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
+      "غسل الوجه",
+      "غسل اليد اليمنى",
+      "غسل اليد اليسرى",
+      "مسح الرأس",
+      "مسح القدم اليمنى",
+      "مسح القدم اليسرى",
+    ],
+    itemDetailCache: new Map(),
+    state: { activeReader: null, readerFontSize: 17, readerLineHeight: 2.15 },
+    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
+    getItemProgress: () => ({ done: false, steps: [] }),
+    getItemReadingTextLength: (it) => (typeof it?.arabic_text === "string" ? it.arabic_text.trim().length : 0),
+    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
+    bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
+    $: (sel) => elements[sel] || null,
+    elements,
+    getMergedItem: (it) => it,
+    moduleExports: null,
+  };
+
+  const code = `
+    ${INDEX_HTML.slice(predStart, predEnd)}
+    ${INDEX_HTML.slice(accStart, accEnd)}
+    ${INDEX_HTML.slice(provStart, provEnd)}
+    ${INDEX_HTML.slice(readerStart, readerEnd)}
+    moduleExports = {
+      PRAYER_STATION_IDS,
+      DEFAULT_GUIDE_WAKING,
+      DEFAULT_GUIDE_CLOSING,
+      getItemSteps,
+      shouldIncludeWuduForItem,
+      shouldIncludeWuduForStation,
+      renderOptionalWuduHtml,
+      getAccordionItems,
+      getItemAccordionCount,
+      buildAccordionHtml,
+      renderReaderItemContent,
+      elements,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
+}
+
+test("shouldIncludeWuduForItem follows explicit requires_wudu independently of type across all 696 dataset entries", () => {
+  const h = loadReaderContentHelpers();
+  let wuduTrueCount = 0;
+  let wuduFalseCount = 0;
+
+  for (const it of MAFATIH_DATA) {
+    const include = h.shouldIncludeWuduForItem(it);
+    assert.equal(
+      include,
+      it.requires_wudu,
+      `Expected shouldIncludeWuduForItem(${it.id}) to match requires_wudu=${it.requires_wudu} (type=${it.type})`
+    );
+    if (include) wuduTrueCount++;
+    else wuduFalseCount++;
+  }
+
+  const item247 = MAFATIH_DATA.find((it) => it.id === 247);
+  assert.equal(item247.type, "أدعية");
+  assert.equal(h.shouldIncludeWuduForItem(item247), true, "Mixed prayer+dua id=247 must include Wudu");
+
+  for (const id of [143, 415, 417, 422, 426, 552]) {
+    const it = MAFATIH_DATA.find((x) => x.id === id);
+    assert.equal(h.shouldIncludeWuduForItem(it), false, `Reclassified non-prayer id=${id} must omit Wudu`);
+  }
+
+  assert.equal(wuduTrueCount, 65, "Expected 65 entries requiring Wudu");
+  assert.equal(wuduFalseCount, MAFATIH_DATA.length - 65);
+  assert.equal(h.shouldIncludeWuduForItem({ type: "صلوات ركعتية (نماز)" }), true);
+});
+
+test("shouldIncludeWuduForStation enables Wudu only for prayer and optional-prayer stations", () => {
+  const h = loadReaderContentHelpers();
+  const prayerStations = [
+    { id: "subh", category: "prayer" },
+    { id: "dhuhr", category: "prayer" },
+    { id: "asr", category: "prayer" },
+    { id: "maghrib", category: "prayer" },
+    { id: "isha", category: "prayer" },
+    { id: "nafila_fajr", category: "deed" },
+    { id: "shuruq", category: "deed" },
+    { id: "nafila_dhuhr", category: "deed" },
+    { id: "nafila_asr", category: "deed" },
+    { id: "nafila_maghrib", category: "deed" },
+    { id: "ghufayla", category: "deed" },
+    { id: "watira", category: "deed" },
+    { id: "layl", category: "deed" },
+  ];
+  const nonPrayerStations = [
+    { id: "fajr", category: "deed" },
+    { id: "bayn", category: "deed" },
+    { id: "duha", category: "deed" },
+    { id: "ghuroob", category: "deed" },
+    { id: "sahar", category: "deed" },
+  ];
+
+  for (const st of prayerStations) {
+    assert.equal(h.shouldIncludeWuduForStation(st), true, `Expected Wudu for station ${st.id}`);
+  }
+  for (const st of nonPrayerStations) {
+    assert.equal(h.shouldIncludeWuduForStation(st), false, `Expected no Wudu for station ${st.id}`);
+  }
+});
+
+test("getItemSteps suppresses default boilerplate waking and closing on non-prayer items while keeping them on prayers", () => {
+  const h = loadReaderContentHelpers();
+
+  const mashlul = MAFATIH_DATA.find((it) => it.id === 54);
+  const nonPrayerSteps = h.getItemSteps(mashlul);
+  assert.equal(nonPrayerSteps.some((s) => s.title === "النهوض والاستعداد"), false, "Default waking must be suppressed on non-prayer items");
+  assert.equal(nonPrayerSteps.some((s) => s.title === "التعقيب والختام"), false, "Default closing must be suppressed on non-prayer items");
+  assert.equal(nonPrayerSteps.some((s) => s.title === "كيفية الأداء"), true, "Performance step must be preserved");
+
+  const customNonPrayer = {
+    ...mashlul,
+    guide: {
+      ...mashlul.guide,
+      waking: "استعداد خاص بهذه الزيارة.",
+      closing: "ختام خاص بهذه الزيارة.",
+    },
+  };
+  const customSteps = h.getItemSteps(customNonPrayer);
+  assert.equal(customSteps.some((s) => s.title === "النهوض والاستعداد"), true);
+  assert.equal(customSteps.some((s) => s.title === "التعقيب والختام"), true);
+
+  const prayerItem = MAFATIH_DATA.find((it) => it.type === "صلوات ركعتية");
+  assert.ok(prayerItem);
+  const prayerSteps = h.getItemSteps(prayerItem);
+  assert.equal(prayerSteps.some((s) => s.title === "النهوض والاستعداد"), true, "Prayer item must retain waking step");
+  assert.equal(prayerSteps.some((s) => s.title === "التعقيب والختام"), true, "Prayer item must retain closing step");
+});
+
+test("renderReaderItemContent renders reading-first layout, optional Wudu disclosure on non-prayers, forced Wudu on prayers, and open guidance for step-only items", () => {
+  const h = loadReaderContentHelpers();
+
+  const mashlul = MAFATIH_DATA.find((it) => it.id === 54);
+  assert.ok(mashlul, "Expected دعاء مَشلُول (id 54)");
+  h.renderReaderItemContent(mashlul, null, "1448-07-01");
+  const mashlulBody = h.elements["#readerBody"].innerHTML;
+  const mashlulGuide = h.elements["#readerGuideBody"].innerHTML;
+
+  assert.equal(h.elements["#readerCopyBtn"].hidden, false, "Copy button must be visible when arabic_text exists");
+  assert.ok(mashlulBody.indexOf('class="arabic-box"') !== -1, "Expected .arabic-box in #readerBody");
+  assert.ok(mashlulBody.indexOf('class="arabic-box"') < mashlulBody.indexOf('id="readerPrepDisclosure"'), "Expected .arabic-box before #readerPrepDisclosure");
+  assert.doesNotMatch(mashlulBody, /class="acc-list"/, "No accordion list allowed directly inside #readerBody");
+  assert.doesNotMatch(mashlulBody, /id="readerPrepDisclosure" open/, "Bottom prep disclosure must start collapsed when arabic_text exists");
+  assert.doesNotMatch(mashlulGuide, /الوضوء الكامل خطوة بخطوة/, "Non-prayer supplication must not include forced Wudu panel");
+  assert.ok(mashlulGuide.includes('class="wudu-opt-btn sl" aria-expanded="false"'), "Non-prayer guide sheet must include collapsed optional Wudu button");
+  assert.doesNotMatch(mashlulGuide, /class="acc-item open/, "Accordion panels must start collapsed when arabic_text is present");
+
+  const prayerItem = MAFATIH_DATA.find((it) => it.type === "صلوات ركعتية");
+  assert.ok(prayerItem, "Expected a ritual prayer item");
+  h.renderReaderItemContent(prayerItem, null, "1448-07-01");
+  const prayerGuide = h.elements["#readerGuideBody"].innerHTML;
+  assert.match(prayerGuide, /الوضوء الكامل خطوة بخطوة/, "Ritual prayer item must include 7-step Wudu panel");
+
+  const stepOnly = { ...mashlul, arabic_text: "" };
+  h.renderReaderItemContent(stepOnly, null, "1448-07-01");
+  const stepOnlyBody = h.elements["#readerBody"].innerHTML;
+  const stepOnlyGuide = h.elements["#readerGuideBody"].innerHTML;
+  assert.equal(h.elements["#readerCopyBtn"].hidden, true, "Copy button must be hidden when arabic_text is empty");
+  assert.match(stepOnlyBody, /id="readerPrepDisclosure" open/, "Prep disclosure must open automatically for step-only items");
+  assert.match(stepOnlyGuide, /class="acc-item open" data-step-index="0"/, "First accordion panel must open automatically for step-only items");
+  assert.doesNotMatch(stepOnlyGuide, /class="acc-item open" data-step-index="1"/);
 });
