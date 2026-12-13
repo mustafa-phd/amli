@@ -4092,6 +4092,7 @@ const worshipCache = {
   baseKey: null,
   baseTimes: null,
   nextBaseTimes: null,
+  prevBaseTimes: null,
   key: null,
   stations: null,
   coreStations: null,
@@ -4104,6 +4105,7 @@ function invalidateWorshipCache() {
   worshipCache.baseKey = null;
   worshipCache.baseTimes = null;
   worshipCache.nextBaseTimes = null;
+  worshipCache.prevBaseTimes = null;
   worshipCache.key = null;
   worshipCache.stations = null;
   worshipCache.coreStations = null;
@@ -4121,6 +4123,7 @@ function getCachedBaseTimes(now) {
     worshipCache.baseKey = baseKey;
     worshipCache.baseTimes = getBaseTimes(now);
     worshipCache.nextBaseTimes = null;
+    worshipCache.prevBaseTimes = null;
   }
   const baseTimes = worshipCache.baseTimes;
   const pt = baseTimes && baseTimes.pt;
@@ -4128,9 +4131,14 @@ function getCachedBaseTimes(now) {
     ? pt.sunset
     : (pt && pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime()) ? pt.maghrib : null);
   const isAfterSunset = Boolean(boundary && now >= boundary);
+  const isPreFajr = !isAfterSunset && Boolean(pt && pt.fajr && typeof pt.fajr.getTime === "function" && !Number.isNaN(pt.fajr.getTime()) && now < pt.fajr);
   if (isAfterSunset && !worshipCache.nextBaseTimes) {
     const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
     worshipCache.nextBaseTimes = getBaseTimes(nextDay);
+  }
+  if (isPreFajr && !worshipCache.prevBaseTimes) {
+    const prevDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0);
+    worshipCache.prevBaseTimes = getBaseTimes(prevDay);
   }
   const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0;
   const autoHijri = typeof computeAutoHijriDate === "function"
@@ -4145,7 +4153,9 @@ function getCachedBaseTimes(now) {
     hijriKey,
     baseTimes,
     nextBaseTimes: worshipCache.nextBaseTimes,
-    isAfterSunset
+    prevBaseTimes: worshipCache.prevBaseTimes,
+    isAfterSunset,
+    isPreFajr
   };
 }
 
@@ -4352,9 +4362,22 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 }
 
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
-  const { pt, ishaStart, endOfNight, hourStepMs, now } = ctx;
-  if (isMatchedAsEve && !ew.is_eve) {
-    return { start: addMins(ishaStart, 30), end: endOfNight };
+  const { pt, nextFajr, hourStepMs, now } = ctx;
+  const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
+  if (isMatchedAsEve || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr")) {
+    const applyOffsets = Boolean(ew.is_eve || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"));
+    const startOff = applyOffsets && Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+    const endOff = applyOffsets && Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
+    if (isPreFajr) {
+      const prevSunset = ctx.prevSunset || (
+        typeof getBaseTimes === "function"
+          ? getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset
+          : addMins(pt.sunset, -1440)
+      );
+      return { start: addMins(prevSunset, startOff), end: addMins(pt.fajr, endOff) };
+    }
+    const eveSunset = ctx.eveSunset || pt.sunset;
+    return { start: addMins(eveSunset, startOff), end: addMins(nextFajr, endOff) };
   }
   if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
     const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
@@ -4530,8 +4553,8 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   return WorshipSchedule.resolveClassifiedWindow(anchor, ctx, isMatchedAsEve);
 }
 
-function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq) {
-  return WorshipSchedule.resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq);
+function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false) {
+  return WorshipSchedule.resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve);
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -4539,7 +4562,7 @@ function buildWorshipStations(now = new Date()) {
   if (worshipCache.key === cacheKey && worshipCache.stations) {
     return worshipCache.stations;
   }
-  const { baseTimes, nextBaseTimes, isAfterSunset } = getCachedBaseTimes(now);
+  const { baseTimes, nextBaseTimes, prevBaseTimes, isAfterSunset, isPreFajr } = getCachedBaseTimes(now);
   const eveningPt = baseTimes.pt;
   const eveningSunnah = baseTimes.sunnah;
   const dayTimes = isAfterSunset && nextBaseTimes
@@ -4549,6 +4572,9 @@ function buildWorshipStations(now = new Date()) {
   const nextFajr = isAfterSunset
     ? dayPt.fajr
     : (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr);
+  const prevSunset = isPreFajr
+    ? (prevBaseTimes ? prevBaseTimes.pt.sunset : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset)
+    : null;
   const asrStart = state.showAsrFadila ? dayPt.asr : dayPt.dhuhr;
   const ishaStart = state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib;
   const endOfNight = eveningSunnah.middleOfTheNight;
@@ -4573,8 +4599,9 @@ function buildWorshipStations(now = new Date()) {
     maghrib: eveningPt.maghrib,
     isha: eveningPt.isha
   } : eveningPt;
-  const dow = isAfterSunset ? (now.getDay() + 1) % 7 : now.getDay();
-  const tonightDow = (now.getDay() + 1) % 7;
+  const isNocturnal = isAfterSunset || isPreFajr;
+  const dayDow = now.getDay();
+  const eveDow = isAfterSunset ? (dayDow + 1) % 7 : dayDow;
   const daySpanMs = Math.max(3600000, schedulePt.sunset - schedulePt.sunrise);
   const hourStepMs = daySpanMs / 12;
   const timingCtx = {
@@ -4586,6 +4613,8 @@ function buildWorshipStations(now = new Date()) {
     maghribEnd: state.showIshaOpt ? schedulePt.isha : endOfNight,
     endOfNight,
     nextFajr,
+    eveSunset: eveningPt.sunset,
+    prevSunset,
     now,
     hourStepMs,
     isAfterSunset
@@ -4607,11 +4636,13 @@ function buildWorshipStations(now = new Date()) {
       if (ew.recurrence === "daily") {
         include = true;
       } else if (ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
-        if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(tonightDow)) {
-          include = true;
-          matchedAsEve = true;
-          isWeeklyMatch = true;
-        } else if (!ew.is_eve && ew.weekdays.includes(dow)) {
+        if (isNocturnal) {
+          if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(eveDow)) {
+            include = true;
+            matchedAsEve = true;
+            isWeeklyMatch = true;
+          }
+        } else if (!ew.is_eve && ew.weekdays.includes(dayDow)) {
           include = true;
           isWeeklyMatch = true;
         }
@@ -4620,13 +4651,19 @@ function buildWorshipStations(now = new Date()) {
       include = true;
     } else if (it.temporal === "أسبوعي / أيام الأسبوع") {
       const titleMainNorm = `${normArSafe(it.title)} ${normArSafe(it.main)}`;
-      const todayName = normArSafe(DOW_NAMES[dow]);
-      const tonightName = normArSafe(DOW_NAMES[tonightDow]);
-      if (titleMainNorm.includes(`ليله ${tonightName}`)) {
-        include = true;
-        matchedAsEve = true;
-        isWeeklyMatch = true;
-      } else if (titleMainNorm.includes(todayName)) {
+      const dayName = normArSafe(DOW_NAMES[dayDow]);
+      const eveName = normArSafe(DOW_NAMES[eveDow]);
+      const isEveOnlyTitle = titleMainNorm.includes(`ليله ${dayName}`) && !titleMainNorm.includes(`يوم ${dayName}`);
+      if (isNocturnal) {
+        if (
+          titleMainNorm.includes(`ليله ${eveName}`) ||
+          (titleMainNorm.includes("ليله") && titleMainNorm.includes(eveName))
+        ) {
+          include = true;
+          matchedAsEve = true;
+          isWeeklyMatch = true;
+        }
+      } else if (titleMainNorm.includes(dayName) && !isEveOnlyTitle) {
         include = true;
         isWeeklyMatch = true;
       }
@@ -4689,7 +4726,7 @@ function buildWorshipStations(now = new Date()) {
       continue;
     }
 
-    let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq);
+    let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve);
     if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
       parentStationId = "anytime_daily";
     }
