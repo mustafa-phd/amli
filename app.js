@@ -4326,8 +4326,8 @@ function resolvePrayerTriggerWindow(ew, ctx) {
   const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : (pos === "before" ? -5 : 10);
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
 
-  const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
-  const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
+  const dhuhrEnd = ctx.dhuhrEnd || pt.sunset;
+  const maghribEnd = ctx.maghribEnd || endOfNight;
   const prayerWindows = {
     fajr: { start: pt.fajr, end: pt.sunrise },
     dhuhr: { start: pt.dhuhr, end: dhuhrEnd },
@@ -4609,8 +4609,8 @@ function buildWorshipStations(now = new Date()) {
     sunnah: eveningSunnah,
     asrStart,
     ishaStart,
-    dhuhrEnd: state.showAsrFadila ? schedulePt.asr : schedulePt.sunset,
-    maghribEnd: state.showIshaOpt ? schedulePt.isha : endOfNight,
+    dhuhrEnd: schedulePt.sunset,
+    maghribEnd: endOfNight,
     endOfNight,
     nextFajr,
     eveSunset: eveningPt.sunset,
@@ -5566,7 +5566,7 @@ function getEffectiveAlertPrefs(override) {
 }
 
 const EXTRA_ALERT_STATION_IDS = new Set([
-  "fajr", "nafila_fajr", "bayn", "nafila_dhuhr", "nafila_asr",
+  "fajr", "nafila_fajr", "bayn", "morning_deeds", "nafila_dhuhr", "nafila_asr",
   "ghuroob", "nafila_maghrib", "ghufayla", "watira", "layl", "sahar"
 ]);
 
