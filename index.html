@@ -996,8 +996,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
         </div>
         <p class="pop-note" id="notifStatusText"></p>
         <ol class="pop-steps" id="notifRecoverySteps" hidden></ol>
-        <button type="button" class="btn tonal sl pop-action" id="notifSubscribeBtn" hidden>تفعيل إشعارات الخلفية</button>
-        <button type="button" class="btn outlined sl pop-action" id="notifUnsubscribeBtn" hidden>إيقاف إشعارات الخلفية</button>
       </div>
     </div>
 
@@ -1706,7 +1704,7 @@ const state = {
   citationsById: null,
   citationsLoaded: false,
   citationsPromise: null,
-  dataMode: "api",
+  dataMode: "static",
   dataLoaded: false,
   dataError: null,
   dataPromise: null,
@@ -1741,9 +1739,6 @@ const state = {
     localStorage.getItem(storageKey) === "1"
   ])),
   firedToday: {},
-  pushSubscribed: false,
-  pushBusy: false,
-  pushUnavailable: false,
   otherLimit: 40,
   calSearch: "",
   otherSearch: "",
@@ -1921,235 +1916,14 @@ document.addEventListener("click", e => {
   if (!insideAny) closeHeaderPopovers();
 });
 
-/* Notifications Popover & Web Push */
-const PUSH_API_BASE = "/api/push";
-let cachedVapidPublicKey = null;
-
-function urlBase64ToUint8Array(base64String) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; i++) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
-function isWebPushSupported() {
-  return (
-    "Notification" in window &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window
-  );
-}
-
-function getPushTimezone() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
-
-function buildPushPayload(subscription) {
-  const subJson = subscription && typeof subscription.toJSON === "function"
-    ? subscription.toJSON()
-    : subscription;
-  return {
-    subscription: subJson,
-    coords: {
-      lat: state.coords.lat,
-      lng: state.coords.lng
-    },
-    timezone: getPushTimezone(),
-    prefs: {
-      showShuruq: Boolean(state.showShuruq),
-      showAsrFadila: Boolean(state.showAsrFadila),
-      showIshaOpt: Boolean(state.showIshaOpt)
-    },
-    calcSettings: typeof normalizeCalcSettings === "function"
-      ? normalizeCalcSettings(state.calcSettings)
-      : state.calcSettings
-  };
-}
-
-async function getPushServiceWorkerRegistration() {
-  if (!("serviceWorker" in navigator)) return null;
-  try {
-    if (typeof navigator.serviceWorker.getRegistration === "function") {
-      const existing = await navigator.serviceWorker.getRegistration();
-      if (existing && existing.pushManager) return existing;
-    }
-    if (navigator.serviceWorker.ready) {
-      const ready = await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise(resolve => setTimeout(() => resolve(null), 4000))
-      ]);
-      if (ready && ready.pushManager) return ready;
-    }
-  } catch {}
-  return null;
-}
-
-async function getActivePushSubscription() {
-  if (!isWebPushSupported()) return null;
-  const reg = await getPushServiceWorkerRegistration();
-  if (!reg || !reg.pushManager || typeof reg.pushManager.getSubscription !== "function") {
-    return null;
-  }
-  try {
-    return await reg.pushManager.getSubscription();
-  } catch {
-    return null;
-  }
-}
-
-async function fetchVapidPublicKey() {
-  if (cachedVapidPublicKey) return cachedVapidPublicKey;
-  try {
-    const res = await fetch(`${PUSH_API_BASE}/vapid-public-key`, {
-      cache: "no-store"
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data && typeof data.publicKey === "string" && data.publicKey.trim()) {
-      cachedVapidPublicKey = data.publicKey.trim();
-      return cachedVapidPublicKey;
-    }
-  } catch {}
-  return null;
-}
-
-async function postPushSubscription(subscription) {
-  const res = await fetch(`${PUSH_API_BASE}/subscribe`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildPushPayload(subscription))
-  });
-  return res.ok;
-}
-
-async function subscribeToWebPush() {
-  if (!isWebPushSupported() || Notification.permission !== "granted") {
-    return { ok: false, reason: "unsupported" };
-  }
-  state.pushBusy = true;
-  syncNotifBtn();
-  try {
-    const reg = await getPushServiceWorkerRegistration();
-    if (!reg || !reg.pushManager) {
-      state.pushUnavailable = true;
-      return { ok: false, reason: "no-sw" };
-    }
-    let sub = null;
-    try {
-      sub = await reg.pushManager.getSubscription();
-    } catch {}
-
-    if (!sub) {
-      const publicKey = await fetchVapidPublicKey();
-      if (!publicKey) {
-        state.pushUnavailable = true;
-        state.pushSubscribed = false;
-        return { ok: false, reason: "backend-unavailable" };
-      }
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey)
-      });
-    }
-
-    const saved = await postPushSubscription(sub);
-    if (!saved) {
-      state.pushUnavailable = true;
-      state.pushSubscribed = false;
-      return { ok: false, reason: "backend-unavailable" };
-    }
-
-    state.pushUnavailable = false;
-    state.pushSubscribed = true;
-    return { ok: true, subscription: sub };
-  } catch {
-    state.pushUnavailable = true;
-    state.pushSubscribed = false;
-    return { ok: false, reason: "error" };
-  } finally {
-    state.pushBusy = false;
-    syncNotifBtn();
-  }
-}
-
-async function syncPushPreferences() {
-  if (!isWebPushSupported() || Notification.permission !== "granted") return false;
-  try {
-    const sub = await getActivePushSubscription();
-    if (!sub) return false;
-    const ok = await postPushSubscription(sub);
-    state.pushSubscribed = ok;
-    state.pushUnavailable = !ok;
-    syncNotifBtn();
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-async function unsubscribeFromWebPush() {
-  if (!isWebPushSupported()) return false;
-  state.pushBusy = true;
-  syncNotifBtn();
-  try {
-    const sub = await getActivePushSubscription();
-    const endpoint = sub && sub.endpoint ? sub.endpoint : null;
-    if (sub && typeof sub.unsubscribe === "function") {
-      try { await sub.unsubscribe(); } catch {}
-    }
-    if (endpoint) {
-      try {
-        await fetch(`${PUSH_API_BASE}/unsubscribe`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint })
-        });
-      } catch {}
-    }
-    state.pushSubscribed = false;
-    toast("تم إيقاف إشعارات الخلفية. ستستمر التنبيهات أثناء بقاء التطبيق مفتوحاً.");
-    return true;
-  } finally {
-    state.pushBusy = false;
-    syncNotifBtn();
-  }
-}
-
-async function hydratePushSubscriptionState() {
-  if (!isWebPushSupported() || Notification.permission !== "granted") return;
-  const sub = await getActivePushSubscription();
-  if (sub) {
-    state.pushSubscribed = true;
-    syncNotifBtn();
-  }
-}
-
+/* Notifications Popover */
 function syncNotifBtn() {
   const btn = $("#notifBtn");
   const icon = $("#notifIcon");
   const badge = $("#notifStateBadge");
   const status = $("#notifStatusText");
   const steps = $("#notifRecoverySteps");
-  const subBtn = $("#notifSubscribeBtn");
-  const unsubBtn = $("#notifUnsubscribeBtn");
   btn.hidden = false;
-
-  if (subBtn) {
-    subBtn.hidden = true;
-    subBtn.disabled = Boolean(state.pushBusy);
-  }
-  if (unsubBtn) {
-    unsubBtn.hidden = true;
-    unsubBtn.disabled = Boolean(state.pushBusy);
-  }
 
   if (!("Notification" in window)) {
     setSvgIcon(icon, "notifications_off");
@@ -2166,23 +1940,11 @@ function syncNotifBtn() {
   const perm = Notification.permission;
   if (perm === "granted") {
     setSvgIcon(icon, "notifications_active");
-    if (state.pushSubscribed) {
-      btn.setAttribute("aria-label", "إشعارات الخلفية مفعّلة — عرض الحالة");
-      btn.title = "إشعارات الخلفية مفعّلة";
-      badge.textContent = "مفعّلة (خلفية)";
-      badge.className = "pop-badge ok";
-      status.textContent = "تنبيهات أوقات الصلاة مفعّلة في الخلفية وستصلك تلقائياً حتى عند إغلاق التطبيق أو المتصفح.";
-      if (unsubBtn) unsubBtn.hidden = false;
-    } else {
-      btn.setAttribute("aria-label", "الإشعارات مفعّلة — عرض الحالة");
-      btn.title = "الإشعارات مفعّلة";
-      badge.textContent = "مفعّلة";
-      badge.className = "pop-badge ok";
-      status.textContent = state.pushUnavailable
-        ? "تعذر الاتصال بخدمة إشعارات الخلفية حالياً. تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً."
-        : "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً.";
-      if (subBtn && isWebPushSupported()) subBtn.hidden = false;
-    }
+    btn.setAttribute("aria-label", "الإشعارات مفعّلة — عرض الحالة");
+    btn.title = "الإشعارات مفعّلة";
+    badge.textContent = "مفعّلة";
+    badge.className = "pop-badge ok";
+    status.textContent = "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً.";
     steps.innerHTML = "";
     steps.hidden = true;
   } else if (perm === "denied") {
@@ -2204,7 +1966,7 @@ function syncNotifBtn() {
     btn.title = "تفعيل الإشعارات";
     badge.textContent = "غير مفعّلة";
     badge.className = "pop-badge";
-    status.textContent = "فعّل الإشعارات لاستلام تنبيهات أوقات الصلاة حتى عند إغلاق التطبيق، أو أثناء بقاء التطبيق مفتوحاً.";
+    status.textContent = "فعّل الإشعارات لاستلام تنبيهات أوقات الصلاة أثناء بقاء التطبيق مفتوحاً.";
     steps.innerHTML = "";
     steps.hidden = true;
   }
@@ -2223,12 +1985,7 @@ $("#notifBtn").onclick = async e => {
     const p = await Notification.requestPermission();
     syncNotifBtn();
     if (p === "granted") {
-      const pushResult = await subscribeToWebPush();
-      if (pushResult.ok) {
-        toast("تم تفعيل إشعارات أوقات الصلاة (تعمل حتى عند إغلاق التطبيق)");
-      } else {
-        toast("تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)");
-      }
+      toast("تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)");
     } else if (p === "denied") {
       toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.");
       toggleHeaderPopover("notifPopover", "notifBtn");
@@ -2244,23 +2001,6 @@ $("#notifBtn").onclick = async e => {
   }
   toggleHeaderPopover("notifPopover", "notifBtn");
 };
-if ($("#notifSubscribeBtn")) {
-  $("#notifSubscribeBtn").onclick = async e => {
-    e.stopPropagation();
-    const res = await subscribeToWebPush();
-    if (res.ok) {
-      toast("تم تفعيل إشعارات الخلفية بنجاح");
-    } else {
-      toast("تعذر تفعيل إشعارات الخلفية حالياً. ستستمر التنبيهات أثناء بقاء التطبيق مفتوحاً.");
-    }
-  };
-}
-if ($("#notifUnsubscribeBtn")) {
-  $("#notifUnsubscribeBtn").onclick = async e => {
-    e.stopPropagation();
-    await unsubscribeFromWebPush();
-  };
-}
 
 /* Hijri Date Utilities */
 function applyHijriMonthsTable(payload) {
@@ -4198,7 +3938,6 @@ function applyLocationUpdate(nextLoc, options = {}) {
     toast(msg);
     announceStatus(msg);
   }
-  syncPushPreferences();
   return true;
 }
 
@@ -6836,7 +6575,6 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
     renderWorshipTimes();
-    syncPushPreferences();
   };
 });
 
@@ -6922,7 +6660,6 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
     toast(options.message);
     announceStatus(options.message);
   }
-  syncPushPreferences();
   return normalized;
 }
 
@@ -9847,16 +9584,10 @@ function loadDetailChunk(bucket) {
 }
 
 async function fetchItemDetailFromNetwork(itemId, signal) {
-  if (state.dataMode === "api") {
-    try {
-      const res = await fetch(`/api/mafatih/items/${itemId}`, { signal });
-      if (res.ok) {
-        const ct = res.headers.get("content-type") || "";
-        if (ct.includes("application/json")) return await res.json();
-      }
-    } catch (err) {
-      if (err && err.name === "AbortError") throw err;
-    }
+  if (signal && signal.aborted) {
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    throw abortErr;
   }
   const bucket = Math.floor(itemId / 50);
   const chunk = await loadDetailChunk(bucket);
@@ -12265,47 +11996,12 @@ function buildConditionalHeaders(validators) {
 
 async function loadCatalogIndex(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
-  const skipApi = Boolean(options && options.dataMode === "static");
   const forceRefresh = Boolean(options && options.forceRefresh);
   const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
   const fetchOpts = {};
   if (headers) fetchOpts.headers = headers;
   if (forceRefresh) fetchOpts.cache = "reload";
   const resolvedFetchOpts = Object.keys(fetchOpts).length ? fetchOpts : undefined;
-
-  if (!skipApi) {
-    try {
-      const res = await fetch("/api/mafatih/index", resolvedFetchOpts);
-      if (res.status === 304) {
-        state.dataMode = "api";
-        return withMeta
-          ? {
-            notModified: true,
-            data: null,
-            etag: (res.headers && res.headers.get("etag")) || options.etag || null,
-            lastModified: (res.headers && res.headers.get("last-modified")) || options.lastModified || null,
-            dataMode: "api"
-          }
-          : null;
-      }
-      if (res.ok) {
-        const ct = (res.headers && res.headers.get("content-type")) || "";
-        if (ct.includes("application/json")) {
-          state.dataMode = "api";
-          const data = await res.json();
-          return withMeta
-            ? {
-              notModified: false,
-              data,
-              etag: (res.headers && res.headers.get("etag")) || null,
-              lastModified: (res.headers && res.headers.get("last-modified")) || null,
-              dataMode: "api"
-            }
-            : data;
-        }
-      }
-    } catch {}
-  }
 
   const staticRes = await fetch("./data/mafatih_index.json", resolvedFetchOpts);
   if (staticRes.status === 304) {
@@ -12681,7 +12377,6 @@ function init() {
   loadWorshipHistory();
   loadTasbihState();
   state.firedToday = loadFiredAlerts(new Date().toDateString());
-  hydratePushSubscriptionState();
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
