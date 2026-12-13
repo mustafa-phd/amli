@@ -4,15 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8");
-const SW_JS = fs.readFileSync(path.join(REPO_ROOT, "sw.js"), "utf8");
+import { readAppJs, readSwJs } from "./helpers/app_sources.js";
 
-function extractInlineAppScript(html) {
-  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.ok(matches.length >= 1, "Expected app inline script in index.html");
-  return matches[matches.length - 1][1];
-}
+const APP_JS = readAppJs();
+const SW_JS = readSwJs();
 
 function createHarness() {
   const storage = new Map();
@@ -24,7 +19,7 @@ function createHarness() {
     clear() { storage.clear(); }
   };
 
-  const scriptSrc = extractInlineAppScript(INDEX_HTML);
+  const scriptSrc = APP_JS;
   const configStart = scriptSrc.indexOf("const HIJRI_CONFIG = {");
   const configEnd = scriptSrc.indexOf("const DOW_NAMES =");
   const utilStart = scriptSrc.indexOf("/* Hijri Date Utilities */");

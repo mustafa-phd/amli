@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,7 +10,6 @@ import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 const CALENDAR_TEMPORALS = new Set([
@@ -29,7 +29,7 @@ const VALID_RULE_TYPES = new Set([
 ]);
 
 function loadMatchersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const start = html.indexOf("function matchesCalendarRule(");
   const end = html.indexOf("function getDayMatches(");
   assert.ok(start !== -1 && end !== -1 && end > start, "Could not locate matchesCalendarRule/matchDayItems in index.html");

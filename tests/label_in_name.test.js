@@ -4,17 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8");
+import { readAppJs } from "./helpers/app_sources.js";
 
-function extractInlineAppScript(html) {
-  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.ok(matches.length >= 1, "Expected app inline script in index.html");
-  return matches[matches.length - 1][1];
-}
+const INDEX_HTML = readAppJs();
 
 function loadLabelHelpers() {
-  const scriptSrc = extractInlineAppScript(INDEX_HTML);
+  const scriptSrc = INDEX_HTML;
   const startIdx = scriptSrc.indexOf("function getCompletionAriaLabel(");
   const endIdx = scriptSrc.indexOf("/* Daily Worship Completion Log");
   assert.ok(startIdx !== -1 && endIdx !== -1 && endIdx > startIdx, "Could not locate ARIA label helper block");

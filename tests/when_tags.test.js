@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,7 +13,6 @@ import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_when_tags.py");
 const ILLNESS_CHAPTER = "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها";
 const ILLNESS_SHELF = "أدعية الآلام والأسقام";
@@ -38,7 +38,7 @@ function withMutatedDataset(mutateFn) {
 }
 
 function loadOtherDeedsHelpersFromIndexHtml(items) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const predStart = html.indexOf("function isPublishablePractice(");
   const predEnd = html.indexOf("function resolveAnchorTime(");
   const searchStart = html.indexOf("function normAr(");
