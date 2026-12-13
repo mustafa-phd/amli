@@ -7,15 +7,15 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import PrayerTiming from "../src/prayer-timing.js";
 
+import AstroEngine from "../src/astro-engine.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const CITIES_JSON_PATH = path.join(ROOT, "data", "cities.json");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadUnifiedHubHelpers() {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const normStart = html.indexOf("function normAr(");
   const normEnd = html.indexOf("function precomputeSearchFields(");
@@ -44,6 +44,7 @@ function loadUnifiedHubHelpers() {
   const sandbox = {
     window: {},
     self: {},
+    AstroEngine,
     PrayerTiming,
     Date,
     Math,
@@ -69,8 +70,6 @@ function loadUnifiedHubHelpers() {
   sandbox.globalThis = sandbox;
 
   const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(normStart, normEnd)}
     ${html.slice(defaultStart, defaultEnd)}
     ${html.slice(catalogStart, catalogEnd)}

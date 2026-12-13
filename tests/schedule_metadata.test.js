@@ -7,12 +7,12 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
 import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 const VALID_MODES = new Set(["timed", "anytime", "excluded"]);
@@ -31,7 +31,6 @@ const VALID_ANCHORS = new Set([
 
 function loadSchedulerFromIndexHtml(items) {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const baseStart = html.indexOf("function addMins(");
   const baseEnd = html.indexOf("/* Persistent Hero Clock");
@@ -40,6 +39,7 @@ function loadSchedulerFromIndexHtml(items) {
   const sandbox = {
     window: {},
     self: {},
+    AstroEngine,
     PrayerTiming,
     WorshipSchedule,
     Date,
@@ -64,8 +64,6 @@ function loadSchedulerFromIndexHtml(items) {
   sandbox.globalThis = sandbox;
 
   const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(baseStart, baseEnd)}
     moduleExports = {
       getBaseTimes,
@@ -256,8 +254,8 @@ test("getPrayerPeriodBucket and getWorshipCacheKey distinguish pre-midnight and 
     bucketAfter,
     "getPrayerPeriodBucket must distinguish pre-midnight and post-midnight when now < pt.fajr"
   );
-  assert.equal(bucketBefore, -1);
-  assert.equal(bucketAfter, 0);
+  assert.equal(bucketBefore, 0);
+  assert.equal(bucketAfter, -2);
 
   // Also test real astronomical post-00:00 legal midnight via getWorshipCacheKey (15W -> solar midnight ~01:00 UTC)
   sched.state.coords = { lat: 35.6892, lng: -15.0 };

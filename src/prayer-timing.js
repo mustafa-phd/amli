@@ -1,3 +1,5 @@
+import AstroEngine from "./astro-engine.js";
+
 const DEFAULT_TIMING_SETTINGS = Object.freeze({
   method: "Jafari",
   customAngles: Object.freeze({ fajr: 16, maghrib: 4.5, isha: 14 }),
@@ -6,10 +8,10 @@ const DEFAULT_TIMING_SETTINGS = Object.freeze({
   adjustments: Object.freeze({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 })
 });
 
-function resolveAdhan(adhanLib) {
-  const lib = adhanLib || (typeof globalThis !== "undefined" ? globalThis.adhan : null);
-  if (!lib || typeof lib.PrayerTimes !== "function" || typeof lib.CalculationMethod !== "object") {
-    throw new Error("PrayerTiming requires adhan library (adhan.umd.min.js) to be loaded.");
+function resolveEngine(engineLib) {
+  const lib = engineLib || AstroEngine || (typeof globalThis !== "undefined" ? globalThis.AstroEngine : null);
+  if (!lib || typeof lib.buildParameters !== "function" || typeof lib.computeDaySchedule !== "function") {
+    throw new Error("PrayerTiming requires AstroEngine (src/astro-engine.js) to be loaded.");
   }
   return lib;
 }
@@ -23,12 +25,12 @@ export function shiftCalendarDate(date, deltaDays) {
   return new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays, 12, 0, 0);
 }
 
-function resolveCoordinates(coordsOrLatLng, adhan) {
+function resolveCoordinates(coordsOrLatLng) {
   if (coordsOrLatLng && typeof coordsOrLatLng.latitude === "number" && typeof coordsOrLatLng.longitude === "number") {
-    return coordsOrLatLng;
+    return { lat: coordsOrLatLng.latitude, lng: coordsOrLatLng.longitude, latitude: coordsOrLatLng.latitude, longitude: coordsOrLatLng.longitude };
   }
   if (coordsOrLatLng && typeof coordsOrLatLng.lat === "number" && typeof coordsOrLatLng.lng === "number") {
-    return new adhan.Coordinates(coordsOrLatLng.lat, coordsOrLatLng.lng);
+    return { lat: coordsOrLatLng.lat, lng: coordsOrLatLng.lng, latitude: coordsOrLatLng.lat, longitude: coordsOrLatLng.lng };
   }
   throw new Error("PrayerTiming requires valid coordinates ({ latitude, longitude } or { lat, lng }).");
 }
@@ -57,51 +59,14 @@ function normalizeTimingSettings(settings) {
   };
 }
 
-export function buildAdhanParameters(coordsOrLatLng, settings, adhanLib) {
-  const adhan = resolveAdhan(adhanLib);
-  const coords = resolveCoordinates(coordsOrLatLng, adhan);
+export function buildCalcParameters(coordsOrLatLng, settings, engineLib) {
+  const engine = resolveEngine(engineLib);
+  const coords = resolveCoordinates(coordsOrLatLng);
   const s = normalizeTimingSettings(settings);
-  let params;
-
-  if (s.method === "Jafari") {
-    params = adhan.CalculationMethod.Tehran();
-    params.fajrAngle = 16;
-    params.maghribAngle = 4.5;
-    params.ishaAngle = 14;
-  } else if (s.method === "Other") {
-    params = adhan.CalculationMethod.Other();
-    params.fajrAngle = s.customAngles.fajr;
-    params.maghribAngle = s.customAngles.maghrib;
-    params.ishaAngle = s.customAngles.isha;
-  } else if (typeof adhan.CalculationMethod[s.method] === "function") {
-    params = adhan.CalculationMethod[s.method]();
-  } else {
-    params = adhan.CalculationMethod.Tehran();
-    params.fajrAngle = 16;
-    params.maghribAngle = 4.5;
-    params.ishaAngle = 14;
-  }
-
-  if (s.highLatitudeRule === "recommended") {
-    params.highLatitudeRule = adhan.HighLatitudeRule.recommended(coords);
-  } else if (adhan.HighLatitudeRule && adhan.HighLatitudeRule[s.highLatitudeRule]) {
-    params.highLatitudeRule = adhan.HighLatitudeRule[s.highLatitudeRule];
-  } else {
-    params.highLatitudeRule = adhan.HighLatitudeRule.recommended(coords);
-  }
-
-  params.madhab = s.madhab === "Hanafi" ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
-  params.rounding = adhan.Rounding.None;
-  params.adjustments = {
-    fajr: s.adjustments.fajr,
-    sunrise: s.adjustments.sunrise,
-    dhuhr: s.adjustments.dhuhr,
-    asr: s.adjustments.asr,
-    maghrib: s.adjustments.maghrib,
-    isha: s.adjustments.isha
-  };
-  return params;
+  return engine.buildParameters(coords, s);
 }
+
+export const buildAdhanParameters = buildCalcParameters;
 
 export function computeNightBoundaries(sunset, nextFajr) {
   if (!isValidDate(sunset) || !isValidDate(nextFajr)) {
@@ -118,39 +83,40 @@ export function computeNightBoundaries(sunset, nextFajr) {
       lastThirdOfTheNight: new Date(NaN)
     };
   }
-  return {
-    middleOfTheNight: new Date(sunsetMs + Math.round(nightDurationMs / 2)),
-    lastThirdOfTheNight: new Date(sunsetMs + Math.round((nightDurationMs * 2) / 3))
-  };
+  return AstroEngine.computeNightBoundaries(sunset, nextFajr);
 }
 
 export function computePrayerTimes(coordsOrLatLng, date, settings, options = {}) {
-  const adhan = resolveAdhan(options.adhan);
-  const coords = resolveCoordinates(coordsOrLatLng, adhan);
-  const params = options.params || buildAdhanParameters(coords, settings, adhan);
-  const pt = new adhan.PrayerTimes(coords, date, params);
-  const nextPt = options.nextPt || new adhan.PrayerTimes(coords, shiftCalendarDate(date, 1), params);
-  const prevPt = options.prevPt || new adhan.PrayerTimes(coords, shiftCalendarDate(date, -1), params);
-  const nightStart = isValidDate(pt.sunset) ? pt.sunset : pt.maghrib;
-  const prevNightStart = isValidDate(prevPt.sunset) ? prevPt.sunset : prevPt.maghrib;
-  const sunnah = computeNightBoundaries(nightStart, nextPt.fajr);
-  const prevSunnah = computeNightBoundaries(prevNightStart, pt.fajr);
-  return { pt, sunnah, prevSunnah, prevSunset: prevNightStart, nextFajr: nextPt.fajr };
+  const engine = resolveEngine(options.engine || options.astroEngine);
+  const coords = resolveCoordinates(coordsOrLatLng);
+  const params = options.params || buildCalcParameters(coords, settings, engine);
+  const schedule = engine.computeDaySchedule(coords, date, params);
+  return {
+    ...schedule,
+    prevSunnah: schedule.ongoingNight
+  };
 }
 
 export function computeOngoingNightTimes(coordsOrLatLng, date, settings, options = {}) {
-  const adhan = resolveAdhan(options.adhan);
-  const coords = resolveCoordinates(coordsOrLatLng, adhan);
-  const params = options.params || buildAdhanParameters(coords, settings, adhan);
-  const todayPt = options.todayPt || new adhan.PrayerTimes(coords, date, params);
-  const prevPt = options.prevPt || new adhan.PrayerTimes(coords, shiftCalendarDate(date, -1), params);
-  const prevNightStart = isValidDate(prevPt.sunset) ? prevPt.sunset : prevPt.maghrib;
-  const boundaries = computeNightBoundaries(prevNightStart, todayPt.fajr);
+  const engine = resolveEngine(options.engine || options.astroEngine);
+  const coords = resolveCoordinates(coordsOrLatLng);
+  const params = options.params || buildCalcParameters(coords, settings, engine);
+  if (options.todayPt && options.prevPt) {
+    const prevNightStart = isValidDate(options.prevPt.sunset) ? options.prevPt.sunset : options.prevPt.maghrib;
+    const boundaries = computeNightBoundaries(prevNightStart, options.todayPt.fajr);
+    return {
+      middleOfTheNight: boundaries.middleOfTheNight,
+      lastThirdOfTheNight: boundaries.lastThirdOfTheNight,
+      prevSunset: prevNightStart,
+      fajr: options.todayPt.fajr
+    };
+  }
+  const schedule = engine.computeDaySchedule(coords, date, params);
   return {
-    middleOfTheNight: boundaries.middleOfTheNight,
-    lastThirdOfTheNight: boundaries.lastThirdOfTheNight,
-    prevSunset: prevNightStart,
-    fajr: todayPt.fajr
+    middleOfTheNight: schedule.ongoingNight.middleOfTheNight,
+    lastThirdOfTheNight: schedule.ongoingNight.lastThirdOfTheNight,
+    prevSunset: schedule.prevSunset,
+    fajr: schedule.pt.fajr
   };
 }
 
@@ -158,13 +124,16 @@ export function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   const { pt, sunnah } = baseTimes;
   const showAsrFadila = Boolean(options.showAsrFadila);
   const showIshaOpt = Boolean(options.showIshaOpt);
-  const ongoingSunnah = options.ongoingSunnah || (baseTimes && (baseTimes.ongoingSunnah || baseTimes.prevSunnah)) || null;
+  const ongoingSunnah = options.ongoingSunnah || (baseTimes && (baseTimes.ongoingSunnah || baseTimes.ongoingNight || baseTimes.prevSunnah)) || null;
   const asrStart = showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = showIshaOpt ? pt.isha : pt.maghrib;
 
   if (now < pt.fajr) {
-    if (ongoingSunnah && isValidDate(ongoingSunnah.middleOfTheNight) && now < ongoingSunnah.middleOfTheNight) {
+    if (ongoingSunnah && isValidDate(ongoingSunnah.lastThirdOfTheNight) && now >= ongoingSunnah.lastThirdOfTheNight) {
       return -1;
+    }
+    if (ongoingSunnah && isValidDate(ongoingSunnah.middleOfTheNight) && now >= ongoingSunnah.middleOfTheNight) {
+      return -2;
     }
     return 0;
   }
@@ -175,12 +144,14 @@ export function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   if (now < pt.maghrib) return 5;
   if (now < ishaStart) return 6;
   if (now < sunnah.middleOfTheNight) return 7;
-  return 8;
+  if (sunnah.lastThirdOfTheNight && now < sunnah.lastThirdOfTheNight) return 8;
+  return 9;
 }
 
 const PrayerTiming = {
   DEFAULT_TIMING_SETTINGS,
   shiftCalendarDate,
+  buildCalcParameters,
   buildAdhanParameters,
   computeNightBoundaries,
   computePrayerTimes,

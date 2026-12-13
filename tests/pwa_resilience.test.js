@@ -97,7 +97,8 @@ test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and ma
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
   assert.ok(Number(m[1]) >= 25, `Expected CACHE_NAME >= v25, got v${m[1]}`);
 
-  assert.match(SW_JS, /['"]\.\/adhan\.umd\.min\.js['"]/);
+  assert.match(SW_JS, /['"]\.\/src\/astro-engine\.js['"]/);
+  assert.doesNotMatch(SW_JS, /adhan\.umd\.min\.js/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-192\.png['"]/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-512\.png['"]/);
   assert.match(SW_JS, /['"]\.\/icons\/icon-512-maskable\.png['"]/);
@@ -427,13 +428,14 @@ test("checkStationNotifications persists fired alerts in localStorage, triggers 
 });
 
 test("index.html extracts static CSS and JS assets with deferred ordered scripts and sw.js deduplicates precache", () => {
-  const adhanPath = path.join(ROOT, "adhan.umd.min.js");
-  assert.ok(fs.existsSync(adhanPath), "Missing standalone adhan.umd.min.js");
-  const adhanSrc = fs.readFileSync(adhanPath, "utf8");
+  const astroPath = path.join(ROOT, "src", "astro-engine.js");
+  assert.ok(fs.existsSync(astroPath), "Missing standalone src/astro-engine.js");
+  assert.equal(fs.existsSync(path.join(ROOT, "adhan.umd.min.js")), false, "Legacy adhan.umd.min.js must be removed");
+  const astroSrc = fs.readFileSync(astroPath, "utf8");
 
-  assert.doesNotMatch(adhanSrc, /sourceMappingURL/, "adhan.umd.min.js must not contain a dangling sourceMappingURL comment");
+  assert.doesNotMatch(astroSrc, /sourceMappingURL/, "src/astro-engine.js must not contain a dangling sourceMappingURL comment");
   assert.doesNotMatch(INDEX_HTML, /sourceMappingURL/, "index.html must not contain a dangling sourceMappingURL comment");
-  assert.doesNotMatch(INDEX_HTML, /globalThis\?globalThis:t\|\|self\)\.adhan=/, "index.html must not embed an inline copy of Adhan");
+  assert.doesNotMatch(INDEX_HTML, /adhan\.umd\.min\.js/, "index.html must not reference legacy adhan.umd.min.js");
   assert.doesNotMatch(INDEX_HTML, /<style\b/, "index.html must contain zero inline <style> blocks");
   assert.doesNotMatch(INDEX_HTML, /<script(?![^>]*\bsrc=)/, "index.html must contain zero inline <script> blocks");
   assert.ok(
@@ -444,8 +446,8 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
   const cssLinkMatch = INDEX_HTML.match(/<link\s+rel="stylesheet"\s+href="(\.\/styles\.css\?v=\d+)">/);
   assert.ok(cssLinkMatch, "index.html must link versioned ./styles.css?v=N in <head>");
 
-  const adhanTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
-  assert.ok(adhanTagMatch, 'index.html must load ./adhan.umd.min.js via <script defer src="./adhan.umd.min.js"></script>');
+  const astroTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/astro-engine\.js"><\/script>/);
+  assert.ok(astroTagMatch, 'index.html must load ./src/astro-engine.js via <script type="module" src="./src/astro-engine.js"></script>');
 
   const timingTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/prayer-timing\.js"><\/script>/);
   assert.ok(timingTagMatch, 'index.html must load ./src/prayer-timing.js via <script type="module" src="./src/prayer-timing.js"></script>');
@@ -455,7 +457,7 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
 
   const appTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="(\.\/app\.js\?v=\d+)"><\/script>/);
   assert.ok(appTagMatch, 'index.html must load versioned ./app.js via <script defer src="./app.js?v=N"></script>');
-  assert.ok(adhanTagMatch.index < timingTagMatch.index, "adhan.umd.min.js must precede src/prayer-timing.js");
+  assert.ok(astroTagMatch.index < timingTagMatch.index, "src/astro-engine.js must precede src/prayer-timing.js");
   assert.ok(timingTagMatch.index < scheduleTagMatch.index, "src/prayer-timing.js must precede src/worship-schedule.js");
   assert.ok(scheduleTagMatch.index < appTagMatch.index, "src/worship-schedule.js must precede app.js so globalThis.WorshipSchedule initializes first");
 
@@ -466,7 +468,7 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
   assert.doesNotMatch(coreBlock, /['"]\.\/['"]/, "sw.js CORE_ASSETS must not duplicate './' alongside './index.html'");
   assert.match(coreBlock, /['"]\.\/index\.html['"]/, "sw.js CORE_ASSETS must precache ./index.html once");
   assert.ok(coreBlock.includes(`'${cssLinkMatch[1]}'`), `sw.js CORE_ASSETS must precache ${cssLinkMatch[1]}`);
-  assert.match(coreBlock, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js CORE_ASSETS must precache ./adhan.umd.min.js");
+  assert.match(coreBlock, /['"]\.\/src\/astro-engine\.js['"]/, "sw.js CORE_ASSETS must precache ./src/astro-engine.js");
   assert.match(coreBlock, /['"]\.\/src\/prayer-timing\.js['"]/, "sw.js CORE_ASSETS must precache ./src/prayer-timing.js");
   assert.match(coreBlock, /['"]\.\/src\/worship-schedule\.js['"]/, "sw.js CORE_ASSETS must precache ./src/worship-schedule.js");
   assert.ok(coreBlock.includes(`'${appTagMatch[1]}'`), `sw.js CORE_ASSETS must precache ${appTagMatch[1]}`);

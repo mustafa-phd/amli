@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
 import PrayerTiming from "../src/prayer-timing.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
@@ -668,7 +669,6 @@ test("fallback tabular engine produces continuous dates across 1448-1458 with 0 
 
 test("shared sunset-anchored day context and sunset-to-sunset schedule align across winter, equinox, and summer dates (T-10m, T+10m, post-Maghrib, post-midnight)", () => {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(path.join(ROOT, "adhan.umd.min.js"), "utf8");
 
   const configStart = html.indexOf("const HIJRI_CONFIG = {");
   const configEnd = html.indexOf("const DOW_NAMES =");
@@ -695,6 +695,7 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
   const sandbox = {
     window: {},
     self: {},
+    AstroEngine,
     PrayerTiming,
     WorshipSchedule,
     Date,
@@ -725,8 +726,6 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
   sandbox.globalThis = sandbox;
 
   const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(configStart, configEnd)}
     ${html.slice(utilStart, utilEnd)}
     ${html.slice(offsetStart, offsetEnd)}
