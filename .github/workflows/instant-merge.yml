@@ -25,16 +25,21 @@ jobs:
         run: |
           node --input-type=module <<'EOF'
           import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-          import { createHash } from "node:crypto";
           import { execFileSync } from "node:child_process";
           import { resolve, dirname, join } from "node:path";
 
-          // 1. Syntax check on sw.js and all assets/js/*.js
+          // 1. Syntax check on sw.js, assets/js/*.js, and .github/validators/**/*.mjs
           const jsFiles = [
             "sw.js",
             ...readdirSync("assets/js")
               .filter(f => f.endsWith(".js"))
-              .map(f => "assets/js/" + f)
+              .map(f => "assets/js/" + f),
+            ...readdirSync(".github/validators")
+              .filter(f => f.endsWith(".mjs"))
+              .map(f => ".github/validators/" + f),
+            ...readdirSync(".github/validators/lib")
+              .filter(f => f.endsWith(".mjs"))
+              .map(f => ".github/validators/lib/" + f)
           ];
           for (const f of jsFiles) {
             execFileSync(process.execPath, ["--check", f], { stdio: "inherit" });
@@ -56,63 +61,6 @@ jobs:
             JSON.parse(readFileSync(f, "utf8"));
           }
           console.log("JSON OK:", jsonFiles.length, "files");
-
-          // 2b. Dataset integrity checks (arabic_text letters, full-vs-chunk parity, editorial tokens, manifest hashes)
-          const datasetErrs = [];
-          const arabicLetterRe = /[\u0600-\u06FF]/;
-          const fullItems = JSON.parse(readFileSync("data/mafatih_full.json", "utf8"));
-          const indexItems = JSON.parse(readFileSync("data/mafatih_index.json", "utf8"));
-          const indexById = new Map(indexItems.map(it => [it.id, it]));
-          const chunkMap = new Map();
-          for (const item of fullItems) {
-            const text = typeof item.arabic_text === "string" ? item.arabic_text : "";
-            if (
-              item.entry_kind === "practice" &&
-              item.content_status === "complete" &&
-              !arabicLetterRe.test(text.trim())
-            ) {
-              datasetErrs.push(`ID ${item.id}: complete practice has arabic_text without Arabic letters`);
-            }
-            if (text.includes("++[") || text.includes("((منه ))]")) {
-              datasetErrs.push(`ID ${item.id}: arabic_text contains raw editorial markup`);
-            }
-            const chunkNum = Math.floor(item.id / 50);
-            if (!chunkMap.has(chunkNum)) {
-              chunkMap.set(chunkNum, JSON.parse(readFileSync(`data/details/chunk_${chunkNum}.json`, "utf8")));
-            }
-            const detail = chunkMap.get(chunkNum)[String(item.id)];
-            if (!detail) {
-              datasetErrs.push(`ID ${item.id}: missing from data/details/chunk_${chunkNum}.json`);
-            } else if ((detail.arabic_text ?? "") !== text) {
-              datasetErrs.push(`ID ${item.id}: arabic_text diverges between mafatih_full.json and chunk_${chunkNum}.json`);
-            }
-            const idxItem = indexById.get(item.id);
-            if (!idxItem) {
-              datasetErrs.push(`ID ${item.id}: missing from data/mafatih_index.json`);
-            } else {
-              if (idxItem.content_status !== item.content_status) {
-                datasetErrs.push(`ID ${item.id}: content_status diverges between mafatih_full.json and mafatih_index.json`);
-              }
-              if (idxItem.verification_status !== item.verification_status) {
-                datasetErrs.push(`ID ${item.id}: verification_status diverges between mafatih_full.json and mafatih_index.json`);
-              }
-            }
-          }
-          const catalogManifest = JSON.parse(readFileSync("data/catalog_manifest.json", "utf8"));
-          for (const [fname, expectedHash] of Object.entries(catalogManifest.files || {})) {
-            const actualHash = createHash("sha256")
-              .update(readFileSync(`data/${fname}`))
-              .digest("hex")
-              .slice(0, 32);
-            if (actualHash !== expectedHash) {
-              datasetErrs.push(`data/catalog_manifest.json hash mismatch for ${fname}: expected ${expectedHash}, got ${actualHash}`);
-            }
-          }
-          if (datasetErrs.length) {
-            console.error("Dataset integrity checks failed:\n - " + datasetErrs.join("\n - "));
-            process.exit(1);
-          }
-          console.log("Dataset integrity OK:", fullItems.length, "records");
 
           // 3. Static asset integrity check
           const errs = [];
@@ -141,6 +89,9 @@ jobs:
           const ignoreLines = readFileSync(".assetsignore", "utf8")
             .split(/\r?\n/)
             .map(l => l.trim());
+          if (!ignoreLines.includes(".github")) {
+            errs.push(".assetsignore must exclude .github");
+          }
           if (!ignoreLines.includes("assets/m3 amax.html")) {
             errs.push(".assetsignore must exclude assets/m3 amax.html");
           }
@@ -194,6 +145,9 @@ jobs:
           }
           console.log("Static assets, wrangler, sw.js, manifest, HTML, CSS, and JS imports OK");
           EOF
+
+      - name: Run devotional data validators
+        run: node .github/validators/run-all.mjs
 
   merge:
     needs: test

@@ -1,0 +1,69 @@
+import { performance } from "node:perf_hooks";
+import { loadCoreDatasets } from "./lib/load-data.mjs";
+import { validateManifest } from "./check-manifest.mjs";
+import { validateParity } from "./check-parity.mjs";
+import { validateScheduleBuckets } from "./check-schedule-buckets.mjs";
+import { validateCitations } from "./check-citations.mjs";
+import { validateTimingWindows } from "./check-timing-windows.mjs";
+import { validateOrthography } from "./check-orthography.mjs";
+import { validateOrphans } from "./check-orphans.mjs";
+
+const VALIDATORS = [
+  { id: "manifest", fn: validateManifest },
+  { id: "parity", fn: validateParity },
+  { id: "schedule-buckets", fn: validateScheduleBuckets },
+  { id: "citations", fn: validateCitations },
+  { id: "timing-windows", fn: validateTimingWindows },
+  { id: "orthography", fn: validateOrthography },
+  { id: "orphans", fn: validateOrphans }
+];
+
+function parseOnlyArg(argv) {
+  const idx = argv.indexOf("--only");
+  if (idx === -1) return null;
+  const val = argv[idx + 1];
+  if (!val) {
+    console.error("Usage: node .github/validators/run-all.mjs [--only <validator-id>]");
+    process.exit(2);
+  }
+  return new Set(val.split(",").map(s => s.trim()).filter(Boolean));
+}
+
+const t0 = performance.now();
+const only = parseOnlyArg(process.argv.slice(2));
+const selected = only ? VALIDATORS.filter(v => only.has(v.id)) : VALIDATORS;
+
+if (selected.length === 0) {
+  console.error(`No matching validators for --only. Available: ${VALIDATORS.map(v => v.id).join(", ")}`);
+  process.exit(2);
+}
+
+let datasets;
+try {
+  datasets = loadCoreDatasets();
+} catch (err) {
+  console.error(`[FAIL] load-data: ${err.message}`);
+  process.exit(1);
+}
+
+let failed = 0;
+for (const v of selected) {
+  const start = performance.now();
+  const res = v.fn(datasets);
+  const ms = (performance.now() - start).toFixed(0);
+  if (res.ok) {
+    console.log(`[PASS] ${res.name} (${ms}ms): ${res.summary}`);
+  } else {
+    failed++;
+    const shown = res.errors.slice(0, 50);
+    const extra = res.errors.length > shown.length ? `\n - ... and ${res.errors.length - shown.length} more errors` : "";
+    console.error(`[FAIL] ${res.name} (${ms}ms) — ${res.errors.length} error(s):\n - ${shown.join("\n - ")}${extra}`);
+  }
+}
+
+const totalMs = (performance.now() - t0).toFixed(0);
+if (failed > 0) {
+  console.error(`\nDevotional validation FAILED: ${failed}/${selected.length} validator(s) failed (${totalMs}ms)`);
+  process.exit(1);
+}
+console.log(`\nDevotional validation PASSED: ${selected.length}/${selected.length} validators passed (${totalMs}ms)`);
