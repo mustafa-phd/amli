@@ -122,6 +122,33 @@
             </summary>
             <div class="tracker-nawafil-list" id="trackerNawafilList" role="group" aria-label="النوافل والمحطات اليومية"></div>
           </details>
+          <details class="tracker-nawafil-details" id="trackerMafatihDetails"></details>
+        </section>
+
+        <section class="card tracker-card tracker-qada-strip" id="trackerQadaSummaryCard" aria-label="ملخص قضاء الصلوات والصيام">
+          <div class="tracker-qada-row">
+            <div class="tracker-qada-info">
+              <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-hourglass_top"/></svg>قضاء الصلوات والصيام</h2>
+              <div class="tracker-qada-metrics">
+                <span class="tracker-pill" id="qadaSummaryPrayersVal">الصلوات: 0</span>
+                <span class="tracker-pill" id="qadaSummaryFastingVal">الصيام: 0 يوم</span>
+              </div>
+            </div>
+            <button type="button" class="btn tonal sl tracker-qada-open-btn" id="openQadaModalBtn" aria-haspopup="dialog" aria-controls="qadaModalRoot">
+              <svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg>
+              <span>إدارة القضاء</span>
+            </button>
+          </div>
+          <div class="qada-accrual-banner" id="qadaAccrualBanner" role="region" aria-label="مراجعة الصلوات الفائتة" hidden>
+            <div class="qada-accrual-copy">
+              <strong class="qada-accrual-title">صلوات واجبة غير مُعلَّمة من أيام سابقة</strong>
+              <p class="qada-accrual-summary" id="qadaAccrualSummary"></p>
+            </div>
+            <div class="qada-accrual-actions">
+              <button type="button" class="btn btn-primary sl" id="qadaAccrualConfirmBtn">تأكيد الإضافة</button>
+              <button type="button" class="btn outlined sl" id="qadaAccrualDismissBtn">تجاهل</button>
+            </div>
+          </div>
         </section>
 
         <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل الأيام">
@@ -151,6 +178,7 @@
           <div class="history-reset-confirm" id="trackerResetConfirmBox" role="region" aria-label="تأكيد تصفير السجل" hidden>
             <span>هل تريد مسح سجل المتابعة والأذكار المحفوظ محلياً؟</span>
             <div class="history-reset-actions">
+              <button type="button" class="btn outlined sl" id="trackerResetBackupBtn" style="padding:0 12px;font-size:11px" aria-haspopup="dialog" aria-controls="modalRoot">تصدير نسخة احتياطية</button>
               <button type="button" class="btn sl" id="trackerResetConfirmBtn" style="padding:0 12px;font-size:11px">تأكيد المسح</button>
               <button type="button" class="btn outlined sl" id="trackerResetCancelBtn" style="padding:0 12px;font-size:11px">إلغاء</button>
             </div>
@@ -229,6 +257,77 @@
       <button type="button" class="dlg-tab-btn sl" id="dlgTabGuide" role="tab" aria-selected="false" aria-controls="dlgPanelGuide" tabindex="-1">خطوات الأداء</button>
     </div>
     <div class="dlg-body" id="dlgBody"></div>
+  </div>
+</div>
+
+<!-- QADA LEDGER & CALCULATOR DIALOG -->
+<div class="modal-root qada-modal-root" id="qadaModalRoot" hidden>
+  <div class="m-scrim" id="qadaModalScrim"></div>
+  <div class="dialog qada-dialog" id="qadaModalDialog" role="dialog" aria-modal="true" aria-labelledby="qadaDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="qadaDlgTitle">دفتر وحاسبة القضاء</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="qadaDlgCloseBtn" aria-label="إغلاق دفتر القضاء" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="dlg-body qada-dlg-body" id="qadaDlgBody">
+      <div class="qada-modal-summary" aria-label="إجمالي القضاء المتبقي">
+        <div class="qada-modal-stat">
+          <span class="qada-modal-stat-val" id="qadaModalPrayersTotal">0</span>
+          <span class="qada-modal-stat-lbl">إجمالي صلوات القضاء</span>
+        </div>
+        <div class="qada-modal-stat">
+          <span class="qada-modal-stat-val" id="qadaModalFastingTotal">0</span>
+          <span class="qada-modal-stat-lbl">أيام قضاء الصيام</span>
+        </div>
+      </div>
+
+      <div class="qada-section">
+        <h4 class="qada-section-title">العدادات التفصيلية</h4>
+        <div class="qada-category-list" id="qadaCategoryList" role="list" aria-label="أقسام القضاء السبعة"></div>
+      </div>
+
+      <div class="qada-section qada-calc-card" id="qadaCalcSection">
+        <h4 class="qada-section-title">حاسبة القضاء بالمدة</h4>
+        <p class="pop-note">أدخل مدة الفائت (سنوات / أشهر / أيام) لإضافتها دفعة واحدة إلى الرصيد.</p>
+        <div class="qada-calc-grid">
+          <label class="qada-calc-field">
+            <span>السنوات</span>
+            <input type="number" id="qadaCalcYears" min="0" max="100" step="1" value="0" inputmode="numeric">
+          </label>
+          <label class="qada-calc-field">
+            <span>الأشهر</span>
+            <input type="number" id="qadaCalcMonths" min="0" max="11" step="1" value="0" inputmode="numeric">
+          </label>
+          <label class="qada-calc-field">
+            <span>الأيام</span>
+            <input type="number" id="qadaCalcDays" min="0" max="365" step="1" value="0" inputmode="numeric">
+          </label>
+        </div>
+        <div class="qada-calc-options">
+          <label class="qada-check-opt">
+            <input type="checkbox" id="qadaCalcIncludePrayers" checked>
+            <span>إضافة للصلوات الخمس اليومية</span>
+          </label>
+          <label class="qada-check-opt">
+            <input type="checkbox" id="qadaCalcIncludeFasting">
+            <span>إضافة لأيام قضاء الصيام</span>
+          </label>
+        </div>
+        <p class="qada-calc-preview" id="qadaCalcPreview" role="status" aria-live="polite">أدخل مدة لحساب العدد المضاف.</p>
+        <button type="button" class="btn btn-primary sl qada-calc-apply-btn" id="qadaCalcApplyBtn">إضافة إلى دفتر القضاء</button>
+      </div>
+
+      <div class="qada-section qada-accrual-card">
+        <label class="qada-accrual-toggle-row" for="qadaAutoAccrualToggle">
+          <span class="qada-accrual-toggle-copy">
+            <strong>الترحيل التلقائي الاختياري للفوائت</strong>
+            <span class="pop-note">عند التفعيل، يفحص التطبيق الأيام السابقة (حتى 7 أيام) ويعرض عليك الصلوات الواجبة غير المُعلَّمة لتأكيد إضافتها أو تجاهلها.</span>
+          </span>
+          <span class="sw"><input type="checkbox" id="qadaAutoAccrualToggle"><span class="thumb"></span></span>
+        </label>
+      </div>
+    </div>
   </div>
 </div>
 
