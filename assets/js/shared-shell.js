@@ -75,7 +75,7 @@ const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
-        <button type="button" class="icon-btn sl source-info-btn" id="dlgSourceBtn" aria-expanded="false" aria-controls="dlgSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden><svg class="ms s20" aria-hidden="true"><use href="#ic-error"/></svg></button>
+        <button type="button" class="icon-btn sl source-info-btn" id="dlgSourceBtn" aria-expanded="false" aria-controls="dlgSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden><svg class="ms s20" aria-hidden="true"><use href="#ic-info"/></svg></button>
         <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
@@ -109,7 +109,7 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
         <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
       </button>
       <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden>
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-error"/></svg>
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-info"/></svg>
       </button>
     </div>
   </header>

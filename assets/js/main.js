@@ -8670,6 +8670,12 @@ function toggleReaderSourcePopover() {
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   if (willOpen) {
+    const rv = $("#readerView");
+    const hdr = $("#readerHeader");
+    if (rv && hdr) {
+      const h = Math.ceil(hdr.getBoundingClientRect().height);
+      if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
+    }
     const entry = state.activeReader ? state.activeReader.item : null;
     pop.innerHTML = renderActSourcePopoverHtml(entry);
   }
