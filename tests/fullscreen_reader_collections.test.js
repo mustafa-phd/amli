@@ -294,7 +294,7 @@ test("index.html wires #readerView, #tab-library, history.pushState/popstate, wa
   assert.ok(INDEX_HTML.includes('id="readerAutoScrollBtn"'), "Missing #readerAutoScrollBtn");
   assert.ok(INDEX_HTML.includes('id="readerAutoScrollSpeedGroup"'), "Missing #readerAutoScrollSpeedGroup");
   assert.ok(INDEX_HTML.includes('id="readerKeepAwakeToggle"'), "Missing #readerKeepAwakeToggle");
-  assert.ok(INDEX_HTML.includes('id="tab-btn-library"'), "Missing #tab-btn-library");
+  assert.ok(INDEX_HTML.includes('href="library.html"'), "Missing library.html bottom navigation link");
   assert.ok(INDEX_HTML.includes('id="tab-library"'), "Missing #tab-library");
   assert.ok(INDEX_HTML.includes("history.pushState"), "Missing history.pushState integration");
   assert.ok(INDEX_HTML.includes('addEventListener("popstate"'), "Missing popstate listener");
