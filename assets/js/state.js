@@ -658,20 +658,6 @@ async function copyTextFallback(text) {
     await navigator.clipboard.writeText(text);
     return true;
   }
-  if (typeof document !== "undefined" && document.body) {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.cssText = "position:fixed;top:-9999px;opacity:0";
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-      return true;
-    } finally {
-      ta.remove();
-    }
-  }
   return false;
 }
 

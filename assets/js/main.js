@@ -3870,8 +3870,6 @@ function initStickyClockObserver() {
     const onMqChange = () => syncStickyClockVisibility();
     if (typeof stickyClockState.mq.addEventListener === "function") {
       stickyClockState.mq.addEventListener("change", onMqChange);
-    } else if (typeof stickyClockState.mq.addListener === "function") {
-      stickyClockState.mq.addListener(onMqChange);
     }
   }
 
@@ -4990,8 +4988,8 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
 
 function getOrCreateAlertAudioContext() {
   try {
-    const AudioCtx = (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext))
-      || (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
+    const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
+      || (typeof globalThis !== "undefined" && globalThis.AudioContext);
     if (!AudioCtx) return null;
     if (!alertAudioCtx || alertAudioCtx.state === "closed") {
       alertAudioCtx = new AudioCtx();
@@ -5669,8 +5667,6 @@ if (worshipOptionsDesktopMQ) {
   const onWorshipOptionsViewportChange = () => syncWorshipOptionsState();
   if (typeof worshipOptionsDesktopMQ.addEventListener === "function") {
     worshipOptionsDesktopMQ.addEventListener("change", onWorshipOptionsViewportChange);
-  } else if (typeof worshipOptionsDesktopMQ.addListener === "function") {
-    worshipOptionsDesktopMQ.addListener(onWorshipOptionsViewportChange);
   }
 }
 
@@ -8288,7 +8284,7 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
 function shouldWarmOfflineChunks() {
   if (typeof navigator !== "undefined") {
     if (navigator.onLine === false) return false;
-    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const conn = navigator.connection;
     if (conn && conn.saveData === true) return false;
   }
   return true;
