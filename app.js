@@ -36,6 +36,11 @@ const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
 const WORSHIP_HISTORY_MAX_DAYS = 90;
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 const QADA_LEDGER_KEY = "mafatih_qada_ledger";
+const QADA_CATEGORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha", "ayat", "fasting"];
+const QADA_RECENT_LOG_MAX = 20;
+const QADA_DAILY_PACE_MIN = 1;
+const QADA_DAILY_PACE_MAX = 5;
+const QADA_MAX_COUNT = 1000000;
 const QADA_AUTO_ACCRUAL_MAX_DAYS = 7;
 const TASBIH_STATE_KEY = "mafatih_tasbih_state";
 const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
@@ -315,10 +320,14 @@ const state = {
   worshipHistory: {},
   qadaLedger: {
     counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+    baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+    dailyPace: 1,
+    recentLog: [],
     autoAccrualEnabled: false,
     lastReconciledDate: "",
     reconciledDates: []
   },
+  qadaUndoSnapshot: null,
   historyRangeDays: 7,
   trackerMafatihQuery: "",
   trackerMafatihLimit: 15,
@@ -2984,16 +2993,6 @@ function syncUnconfirmedLocationBanner(loc = state.location) {
   const banner = $("#locUnconfirmedBanner");
   if (!banner) return;
   banner.hidden = !loc || loc.source !== "default";
-  const bannerGpsBtn = $("#locBannerGpsBtn");
-  const bannerGpsLabel = $("#locBannerGpsLabel");
-  if (bannerGpsBtn) {
-    bannerGpsBtn.disabled = state.gpsLoading;
-    bannerGpsBtn.classList.toggle("loading", state.gpsLoading);
-    bannerGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
-  }
-  if (bannerGpsLabel) {
-    bannerGpsLabel.textContent = state.gpsLoading ? "جارٍ..." : "GPS";
-  }
 }
 
 function syncLocationUI() {
@@ -3870,15 +3869,13 @@ function openLocationModal(triggerEl, options = {}) {
 }
 
 const headerBrandLocBtnEl = $("#headerBrandLocBtn");
-if (headerBrandLocBtnEl) headerBrandLocBtnEl.onclick = () => openLocationModal(headerBrandLocBtnEl);
+if (headerBrandLocBtnEl) headerBrandLocBtnEl.onclick = () => openLocationCalcHub(headerBrandLocBtnEl, "location");
 const locBannerBrandBtnEl = $("#locBannerBrandBtn");
-if (locBannerBrandBtnEl) locBannerBrandBtnEl.onclick = () => openLocationModal(locBannerBrandBtnEl);
+if (locBannerBrandBtnEl) locBannerBrandBtnEl.onclick = () => openLocationCalcHub(locBannerBrandBtnEl, "location");
 const locBannerPickBtnEl = $("#locBannerPickBtn");
-if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationModal(locBannerPickBtnEl);
-const locBannerGpsBtnEl = $("#locBannerGpsBtn");
-if (locBannerGpsBtnEl) locBannerGpsBtnEl.onclick = () => requestGPS(true, { triggerEl: locBannerGpsBtnEl });
+if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationCalcHub(locBannerPickBtnEl, "location");
 const settingsOpenLocationBtnEl = $("#settingsOpenLocationBtn");
-if (settingsOpenLocationBtnEl) settingsOpenLocationBtnEl.onclick = () => openLocationModal(settingsOpenLocationBtnEl);
+if (settingsOpenLocationBtnEl) settingsOpenLocationBtnEl.onclick = () => openLocationCalcHub(settingsOpenLocationBtnEl, "location");
 
 /* Prayer Time Formatting, Memoization & Builders */
 const TIME_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", hour12: true });
@@ -4134,47 +4131,9 @@ function isCalcDraftDirty(draft, saved) {
   return getCalcSettingsKey(normalizeCalcSettings(draft)) !== getCalcSettingsKey(normalizeCalcSettings(saved));
 }
 
-function buildAdhanParameters(coords, settings) {
+function buildCalcParameters(coords, settings) {
   const s = normalizeCalcSettings(settings);
-  let params;
-  if (s.method === "Jafari") {
-    params = adhan.CalculationMethod.Tehran();
-    params.fajrAngle = 16;
-    params.maghribAngle = 4.5;
-    params.ishaAngle = 14;
-  } else if (s.method === "Other") {
-    params = adhan.CalculationMethod.Other();
-    params.fajrAngle = s.customAngles.fajr;
-    params.maghribAngle = s.customAngles.maghrib;
-    params.ishaAngle = s.customAngles.isha;
-  } else if (typeof adhan.CalculationMethod[s.method] === "function") {
-    params = adhan.CalculationMethod[s.method]();
-  } else {
-    params = adhan.CalculationMethod.Tehran();
-    params.fajrAngle = 16;
-    params.maghribAngle = 4.5;
-    params.ishaAngle = 14;
-  }
-
-  if (s.highLatitudeRule === "recommended") {
-    params.highLatitudeRule = adhan.HighLatitudeRule.recommended(coords);
-  } else if (adhan.HighLatitudeRule[s.highLatitudeRule]) {
-    params.highLatitudeRule = adhan.HighLatitudeRule[s.highLatitudeRule];
-  } else {
-    params.highLatitudeRule = adhan.HighLatitudeRule.recommended(coords);
-  }
-
-  params.madhab = s.madhab === "Hanafi" ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
-  params.rounding = adhan.Rounding.None;
-  params.adjustments = {
-    fajr: s.adjustments.fajr,
-    sunrise: s.adjustments.sunrise,
-    dhuhr: s.adjustments.dhuhr,
-    asr: s.adjustments.asr,
-    maghrib: s.adjustments.maghrib,
-    isha: s.adjustments.isha
-  };
-  return params;
+  return AstroEngine.buildParameters(coords, s);
 }
 
 function computeAstronomicalNight(nightStart, nightEnd) {
@@ -4194,19 +4153,14 @@ function computeAstronomicalNight(nightStart, nightEnd) {
 }
 
 function getBaseTimes(now, settingsOverride) {
-  const coords = new adhan.Coordinates(state.coords.lat, state.coords.lng);
+  const coords = { lat: state.coords.lat, lng: state.coords.lng };
   const activeSettings = settingsOverride || (typeof state !== "undefined" && state.calcSettings) || DEFAULT_CALC_SETTINGS;
-  const params = buildAdhanParameters(coords, activeSettings);
-  const pt = new adhan.PrayerTimes(coords, now, params);
-  const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
-  const prevDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0);
-  const nextPt = new adhan.PrayerTimes(coords, nextDay, params);
-  const prevPt = new adhan.PrayerTimes(coords, prevDay, params);
-  const nightStart = pt.sunset && !Number.isNaN(pt.sunset.getTime()) ? pt.sunset : pt.maghrib;
-  const prevNightStart = prevPt.sunset && !Number.isNaN(prevPt.sunset.getTime()) ? prevPt.sunset : prevPt.maghrib;
-  const sunnah = computeAstronomicalNight(nightStart, nextPt.fajr);
-  const prevSunnah = computeAstronomicalNight(prevNightStart, pt.fajr);
-  return { pt, sunnah, prevSunnah, prevSunset: prevNightStart, nextFajr: nextPt.fajr };
+  const params = buildCalcParameters(coords, activeSettings);
+  const schedule = AstroEngine.computeDaySchedule(coords, now, params);
+  return {
+    ...schedule,
+    prevSunnah: schedule.ongoingNight
+  };
 }
 
 const worshipCache = {
@@ -4281,14 +4235,13 @@ function getCachedBaseTimes(now) {
 }
 
 function getPrayerPeriodBucket(now, baseTimes) {
-  const { pt, sunnah, prevSunnah } = baseTimes;
+  const { pt, sunnah, ongoingNight, prevSunnah } = baseTimes;
+  const effectiveOngoing = ongoingNight || prevSunnah;
   const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
   if (now < pt.fajr) {
-    const ongoingMidnight = prevSunnah && prevSunnah.middleOfTheNight;
-    if (ongoingMidnight && !Number.isNaN(ongoingMidnight.getTime()) && now < ongoingMidnight) {
-      return -1;
-    }
+    if (effectiveOngoing && effectiveOngoing.lastThirdOfTheNight && !Number.isNaN(effectiveOngoing.lastThirdOfTheNight.getTime()) && now >= effectiveOngoing.lastThirdOfTheNight) return -1;
+    if (effectiveOngoing && effectiveOngoing.middleOfTheNight && !Number.isNaN(effectiveOngoing.middleOfTheNight.getTime()) && now >= effectiveOngoing.middleOfTheNight) return -2;
     return 0;
   }
   if (now < pt.sunrise) return 1;
@@ -4298,7 +4251,8 @@ function getPrayerPeriodBucket(now, baseTimes) {
   if (now < pt.maghrib) return 5;
   if (now < ishaStart) return 6;
   if (now < sunnah.middleOfTheNight) return 7;
-  return 8;
+  if (sunnah.lastThirdOfTheNight && now < sunnah.lastThirdOfTheNight) return 8;
+  return 9;
 }
 
 function getWorshipCacheKey(now = new Date()) {
@@ -4448,10 +4402,10 @@ function getTemporalBadgeLabel(it) {
 function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = !isAfterSunset && now < pt.fajr;
-  const resolvedPrevSunnah = prevSunnah || (
+  const resolvedPrevSunnah = ctx.ongoingNight || prevSunnah || (
     isPreFajr && ctx.prevSunset
       ? computeAstronomicalNight(ctx.prevSunset, pt.fajr)
-      : (isPreFajr && typeof getBaseTimes === "function" ? getBaseTimes(now).prevSunnah : null)
+      : (isPreFajr && typeof getBaseTimes === "function" ? getBaseTimes(now).ongoingNight : null)
   );
   const ongoingSunnah = (isPreFajr && resolvedPrevSunnah) ? resolvedPrevSunnah : sunnah;
   switch (anchor) {
@@ -4735,11 +4689,12 @@ function buildWorshipStations(now = new Date()) {
   const dayPt = dayTimes.pt;
   const nextFajr = isAfterSunset
     ? dayPt.fajr
-    : (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr);
+    : (baseTimes.nextFajr || (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr));
   const prevSunset = isPreFajr
     ? (baseTimes.prevSunset || (prevBaseTimes ? prevBaseTimes.pt.sunset : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset))
     : null;
-  const prevSunnah = baseTimes.prevSunnah || (prevBaseTimes ? prevBaseTimes.sunnah : null);
+  const ongoingNight = baseTimes.ongoingNight || baseTimes.prevSunnah || (prevSunset ? AstroEngine.computeNightBoundaries(prevSunset, dayPt.fajr) : (prevBaseTimes ? prevBaseTimes.sunnah : null));
+  const prevSunnah = ongoingNight;
   const asrStart = state.showAsrFadila ? dayPt.asr : dayPt.dhuhr;
   const ishaStart = state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib;
   const endOfNight = eveningSunnah.middleOfTheNight;
@@ -4747,6 +4702,7 @@ function buildWorshipStations(now = new Date()) {
     dayPt,
     eveningPt,
     eveningSunnah,
+    ongoingNight,
     prevSunnah,
     prevSunset,
     nextFajr,
@@ -4774,6 +4730,7 @@ function buildWorshipStations(now = new Date()) {
   const timingCtx = {
     pt: schedulePt,
     sunnah: eveningSunnah,
+    ongoingNight,
     prevSunnah,
     asrStart,
     ishaStart,
@@ -5081,13 +5038,6 @@ function mountHeroClock(heroWrap) {
           <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
           <span class="hero-method-text" id="heroMethodText"></span>
         </button>
-        <button type="button" class="hero-qibla-pill sl" id="heroQiblaBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="القبلة — فتح بوصلة اتجاه القبلة">
-          <span class="hero-qibla-arrow" aria-hidden="true">
-            <svg class="qibla-arrow-svg" id="qiblaInlineArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
-          </span>
-          <span class="hero-qibla-label">القبلة</span>
-          <span class="hero-qibla-deg" id="qiblaInlineDeg">213.9°</span>
-        </button>
       </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
@@ -5104,7 +5054,6 @@ function mountHeroClock(heroWrap) {
   `;
   const locPill = $("#locationPillBtn", heroWrap);
   const heroMethodBtn = $("#heroMethodBtn", heroWrap);
-  const heroQiblaBtn = $("#heroQiblaBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
 
@@ -5119,7 +5068,6 @@ function mountHeroClock(heroWrap) {
 
   locPill.onclick = () => openLocationCalcHub(locPill, "location");
   heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
-  heroQiblaBtn.onclick = () => openQiblaDialog({ triggerEl: heroQiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
 
@@ -5128,9 +5076,6 @@ function mountHeroClock(heroWrap) {
     locPillText: $("#locationPillText", heroWrap),
     heroMethodBtn,
     heroMethodText: $("#heroMethodText", heroWrap),
-    heroQiblaBtn,
-    qiblaArrow: $("#qiblaInlineArrow", heroWrap),
-    qiblaDeg: $("#qiblaInlineDeg", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -6477,6 +6422,14 @@ function tickWorshipClock() {
   scheduleNextStationAlert(now, coreStations);
 }
 
+function syncWorshipToggleSummary() {
+  const badge = $("#worshipToggleCountBadge");
+  if (!badge) return;
+  const activeCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
+  badge.textContent = `خيارات (${activeCount})`;
+  badge.dataset.activeCount = String(activeCount);
+}
+
 WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
   const el = $(selector);
   if (!el) return;
@@ -6484,9 +6437,21 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
   el.onchange = e => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
+    syncWorshipToggleSummary();
     renderWorshipTimes();
   };
 });
+syncWorshipToggleSummary();
+
+const worshipOptionsToggleEl = $("#worshipOptionsToggle");
+const worshipOptionsPanelEl = $("#worshipOptionsPanel");
+if (worshipOptionsToggleEl && worshipOptionsPanelEl) {
+  worshipOptionsToggleEl.onclick = () => {
+    const nextOpen = worshipOptionsPanelEl.hidden;
+    worshipOptionsPanelEl.hidden = !nextOpen;
+    worshipOptionsToggleEl.setAttribute("aria-expanded", String(nextOpen));
+  };
+}
 
 /* Prayer Calculation Settings Summary & Material 3 Dialog */
 function countNonZeroAdjustments(adjustments) {
@@ -8901,7 +8866,7 @@ function computeQiblaBearing(lat, lng) {
   const latNum = Number(lat);
   const lngNum = Number(lng);
   if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
-  return normalizeAngle(adhan.Qibla(new adhan.Coordinates(latNum, lngNum)));
+  return normalizeAngle(AstroEngine.computeQibla(latNum, lngNum));
 }
 
 function getArabicCardinalDirection(deg) {
@@ -8980,6 +8945,9 @@ const qiblaRuntime = {
   bearing: 0,
   targetHeading: null,
   smoothedHeading: null,
+  manualHeading: 0,
+  manualInteracted: false,
+  wasAligned: false,
   hasAbsolute: false,
   rafId: null,
   sensorTimeoutId: null,
@@ -9019,18 +8987,22 @@ function stopQiblaCompass() {
   }
   qiblaRuntime.targetHeading = null;
   qiblaRuntime.smoothedHeading = null;
+  qiblaRuntime.manualHeading = 0;
+  qiblaRuntime.manualInteracted = false;
+  qiblaRuntime.wasAligned = false;
   qiblaRuntime.hasAbsolute = false;
 }
 
 function buildQiblaDialTicksSvg() {
   const ticks = [];
-  for (let deg = 0; deg < 360; deg += 15) {
+  for (let deg = 0; deg < 360; deg += 5) {
     const isMajor = deg % 90 === 0;
-    const isMedium = deg % 45 === 0;
-    const rOuter = 110;
-    const rInner = isMajor ? 96 : (isMedium ? 100 : 104);
+    const isMedium = deg % 30 === 0;
+    const rOuter = 103;
+    const rInner = isMajor ? 91 : (isMedium ? 95 : 99);
+    const cls = isMajor ? "qibla-tick qibla-tick-major" : (isMedium ? "qibla-tick qibla-tick-med" : "qibla-tick");
     ticks.push(
-      `<line class="qibla-tick${isMajor ? " qibla-tick-major" : ""}" x1="130" y1="${130 - rOuter}" x2="130" y2="${130 - rInner}" transform="rotate(${deg} 130 130)"/>`
+      `<line class="${cls}" x1="150" y1="${150 - rOuter}" x2="150" y2="${150 - rInner}" transform="rotate(${deg} 150 150)"/>`
     );
   }
   return ticks.join("");
@@ -9041,29 +9013,64 @@ function updateQiblaCompassVisuals() {
   const wrap = $("#qiblaCompassWrap");
   const dialGroup = $("#qiblaDialGroup");
   const pointerGroup = $("#qiblaPointerGroup");
+  const kaabaMarker = $("#qiblaKaabaMarker");
+  const kaabaDegLabel = $("#qiblaKaabaDegLabel");
+  const headingValEl = $("#qiblaHeadingVal");
+  const headingCardEl = $("#qiblaHeadingCardinal");
   const modePill = $("#qiblaModePill");
+  const manualCtrl = $("#qiblaManualCtrl");
+  const manualSlider = $("#qiblaManualSlider");
   const bearing = qiblaRuntime.bearing;
+  const isLive = qiblaRuntime.mode === "live" && qiblaRuntime.smoothedHeading !== null;
+  const activeHeading = isLive ? normalizeAngle(qiblaRuntime.smoothedHeading) : normalizeAngle(qiblaRuntime.manualHeading);
+  const dialAngle = -activeHeading;
 
   if (pointerGroup) {
-    pointerGroup.setAttribute("transform", `rotate(${bearing.toFixed(2)} 130 130)`);
+    pointerGroup.setAttribute("transform", `rotate(${bearing.toFixed(2)} 150 150)`);
+    pointerGroup.dataset.bearing = bearing.toFixed(1);
+  }
+  if (dialGroup) {
+    dialGroup.setAttribute("transform", `rotate(${dialAngle.toFixed(2)} 150 150)`);
+    dialGroup.dataset.heading = activeHeading.toFixed(1);
+  }
+  if (kaabaMarker) {
+    const counterAngle = -(bearing + dialAngle);
+    kaabaMarker.setAttribute("transform", `translate(150 36) rotate(${counterAngle.toFixed(2)})`);
+  }
+  if (kaabaDegLabel) {
+    kaabaDegLabel.textContent = formatQiblaDegreeText(bearing);
+  }
+  if (headingValEl) {
+    headingValEl.textContent = formatQiblaDegreeText(activeHeading);
+    headingValEl.dataset.headingExact = activeHeading.toFixed(2);
+  }
+  if (headingCardEl) {
+    headingCardEl.textContent = getArabicCardinalDirection(activeHeading);
+  }
+  if (manualCtrl) {
+    manualCtrl.hidden = isLive;
+  }
+  if (manualSlider && (typeof document === "undefined" || document.activeElement !== manualSlider)) {
+    manualSlider.value = String(Math.round(activeHeading) % 360);
   }
 
-  if (qiblaRuntime.mode === "live" && qiblaRuntime.smoothedHeading !== null) {
-    const dialAngle = -qiblaRuntime.smoothedHeading;
-    if (dialGroup) {
-      dialGroup.setAttribute("transform", `rotate(${dialAngle.toFixed(2)} 130 130)`);
-    }
-    const aligned = isQiblaAligned(qiblaRuntime.smoothedHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
-    if (wrap) wrap.classList.toggle("is-aligned", aligned);
-    if (modePill) {
-      modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "بوصلة حية — وجّه الجهاز نحو الرمز";
+  const canCheckAlignment = isLive || qiblaRuntime.manualInteracted;
+  const aligned = canCheckAlignment && isQiblaAligned(activeHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
+  if (wrap) wrap.classList.toggle("is-aligned", aligned);
+
+  if (aligned && !qiblaRuntime.wasAligned && typeof announceStatus === "function") {
+    announceStatus("أنت متجه نحو القبلة");
+  }
+  qiblaRuntime.wasAligned = aligned;
+
+  if (modePill) {
+    if (isLive) {
+      modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "بوصلة حية — وجّه السهم نحو الكعبة";
+      modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
+    } else if (qiblaRuntime.manualInteracted) {
+      modePill.textContent = aligned ? "أنت متجه نحو القبلة (معايرة يدوية)" : "معايرة يدوية — حرّك المؤشر لمطابقة الكعبة";
       modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
     }
-  } else {
-    if (dialGroup) {
-      dialGroup.setAttribute("transform", "rotate(0 130 130)");
-    }
-    if (wrap) wrap.classList.remove("is-aligned");
   }
 }
 
@@ -9249,6 +9256,7 @@ function refreshQiblaLocationUI() {
 
   const degEl = $("#qiblaDegreeVal");
   const cardEl = $("#qiblaCardinalVal");
+  const svgEl = $("#qiblaCompassSvg");
   const locNameEl = $("#qiblaLocName");
   const locBadgeEl = $("#qiblaLocSourceBadge");
   const locCoordsEl = $("#qiblaLocCoords");
@@ -9260,6 +9268,9 @@ function refreshQiblaLocationUI() {
     degEl.dataset.bearingExact = bearing.toFixed(2);
   }
   if (cardEl) cardEl.textContent = cardinal;
+  if (svgEl) {
+    svgEl.setAttribute("aria-label", `بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}`);
+  }
   if (locNameEl) locNameEl.textContent = fullLabel;
   if (locBadgeEl) {
     locBadgeEl.textContent = loc.source === "gps"
@@ -9283,54 +9294,23 @@ function refreshQiblaLocationUI() {
 }
 
 function syncQiblaInlineUI() {
+  const dlgBtn = $("#dlgQiblaBtn");
+  if (!dlgBtn || $("#modalRoot").hidden) return;
   const summary = formatQiblaBearingSummary(
     state.coords.lat,
     state.coords.lng,
     state.location && state.location.source ? state.location.source : "default"
   );
-  const refs = worshipRenderState.heroRefs;
-  const pill = (refs && refs.heroQiblaBtn) || $("#heroQiblaBtn");
-  const arrow = (refs && refs.qiblaArrow) || $("#qiblaInlineArrow");
-  const degEl = (refs && refs.qiblaDeg) || $("#qiblaInlineDeg");
-
-  if (arrow) {
-    arrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
-    arrow.dataset.bearing = summary.bearing.toFixed(1);
+  const dlgArrow = $("#dlgQiblaArrow");
+  const dlgCard = $("#dlgQiblaCardinal");
+  if (dlgArrow) {
+    dlgArrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
+    dlgArrow.dataset.bearing = summary.bearing.toFixed(1);
   }
-  if (degEl) {
-    degEl.textContent = summary.degreeText;
-    degEl.dataset.bearingExact = summary.bearing.toFixed(2);
+  if (dlgCard) {
+    dlgCard.textContent = summary.cardinal;
   }
-  const sourceText = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
-  if (pill) {
-    pill.dataset.cardinal = summary.cardinal;
-    pill.dataset.source = sourceText;
-    const aria = buildAccessibleButtonLabel(
-      ["القبلة", summary.degreeText],
-      `${summary.cardinal} — ${sourceText} — فتح بوصلة اتجاه القبلة`
-    );
-    pill.setAttribute("aria-label", aria);
-    pill.title = aria;
-  }
-
-  const dlgBtn = $("#dlgQiblaBtn");
-  if (dlgBtn && !$("#modalRoot").hidden) {
-    const dlgArrow = $("#dlgQiblaArrow");
-    const dlgDeg = $("#dlgQiblaDeg");
-    const dlgCard = $("#dlgQiblaCardinal");
-    if (dlgArrow) {
-      dlgArrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
-      dlgArrow.dataset.bearing = summary.bearing.toFixed(1);
-    }
-    if (dlgDeg) {
-      dlgDeg.textContent = summary.degreeText;
-      dlgDeg.dataset.bearingExact = summary.bearing.toFixed(2);
-    }
-    if (dlgCard) {
-      dlgCard.textContent = summary.cardinal;
-    }
-    dlgBtn.setAttribute("aria-label", `اتجاه القبلة ${summary.degreeText} ${summary.cardinal} — فتح بوصلة القبلة`);
-  }
+  dlgBtn.setAttribute("aria-label", `بوصلة اتجاه القبلة (${summary.cardinal}) — فتح البوصلة`);
 }
 
 function renderQiblaLaunchButtonHtml() {
@@ -9341,12 +9321,11 @@ function renderQiblaLaunchButtonHtml() {
   );
   return `
     <div class="qibla-inline-row">
-      <button type="button" class="qibla-launch-btn sl" id="dlgQiblaBtn" aria-label="اتجاه القبلة ${summary.degreeText} ${summary.cardinal} — فتح بوصلة القبلة">
+      <button type="button" class="qibla-launch-btn sl" id="dlgQiblaBtn" aria-label="بوصلة اتجاه القبلة (${summary.cardinal}) — فتح البوصلة">
         <span class="qibla-badge-arrow" aria-hidden="true">
           <svg class="qibla-arrow-svg" id="dlgQiblaArrow" viewBox="0 0 24 24" data-bearing="${summary.bearing.toFixed(1)}" style="transform:rotate(${summary.bearing.toFixed(1)}deg)" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
         </span>
-        <span>اتجاه القبلة</span>
-        <span class="qibla-launch-deg" id="dlgQiblaDeg" data-bearing-exact="${summary.bearing.toFixed(2)}">${summary.degreeText}</span>
+        <span>بوصلة القبلة</span>
         <span class="qibla-launch-cardinal" id="dlgQiblaCardinal">${summary.cardinal}</span>
       </button>
     </div>
@@ -9365,83 +9344,106 @@ function openQiblaDialog({ triggerEl = null } = {}) {
 
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);
+  const degText = formatQiblaDegreeText(bearing);
   qiblaRuntime.bearing = bearing;
+  qiblaRuntime.manualHeading = 0;
+  qiblaRuntime.manualInteracted = false;
+  qiblaRuntime.wasAligned = false;
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
-  $("#dlgBody").innerHTML = `
-    <div class="qibla-shell" id="qiblaDialogShell">
-      <div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static">
-        <div class="qibla-svg-stage">
-          <svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 260 260" role="img" aria-label="بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}">
-            <polygon class="qibla-top-marker" points="130,4 123,16 137,16"/>
-            <circle class="qibla-ring-outer" cx="130" cy="130" r="112"/>
-            <circle class="qibla-ring-inner" cx="130" cy="130" r="72"/>
-            <g class="qibla-dial-group" id="qiblaDialGroup" transform="rotate(0 130 130)">
-              ${buildQiblaDialTicksSvg()}
-              <text class="qibla-cardinal qibla-cardinal-n" x="130" y="48">ش</text>
-              <text class="qibla-cardinal" x="210" y="130">شر</text>
-              <text class="qibla-cardinal" x="130" y="212">ج</text>
-              <text class="qibla-cardinal" x="50" y="130">غ</text>
-              <g class="qibla-pointer-group" id="qiblaPointerGroup" transform="rotate(${bearing.toFixed(2)} 130 130)">
-                <line class="qibla-needle-tail" x1="130" y1="130" x2="130" y2="188"/>
-                <line class="qibla-needle-line" x1="130" y1="130" x2="130" y2="54"/>
-                <polygon class="qibla-needle-head" points="130,36 122,56 138,56"/>
-                <rect class="qibla-kaaba-badge" x="121" y="58" width="18" height="18" rx="3"/>
-                <rect class="qibla-kaaba-band" x="122" y="63" width="16" height="3"/>
-              </g>
-            </g>
-            <circle class="qibla-hub" cx="130" cy="130" r="7"/>
-          </svg>
-        </div>
-
-        <div class="qibla-readout">
-          <span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact="${bearing.toFixed(2)}">${formatQiblaDegreeText(bearing)}</span>
-          <span class="qibla-cardinal-val" id="qiblaCardinalVal">${cardinal}</span>
-        </div>
-
-        <div class="qibla-status-row">
-          <span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">اتجاه ثابت بالنسبة للشمال</span>
-        </div>
-      </div>
-
-      <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>
-        ${ic("info", "s18")}
-        <span id="qiblaNoticeText"></span>
-      </div>
-
-      <button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>
-        ${ic("explore", "s18")}
-        <span>تفعيل البوصلة الحية</span>
-      </button>
-
-      <div class="qibla-loc-card" id="qiblaLocCard">
-        <div class="qibla-loc-top">
-          <div class="qibla-loc-info">
-            <span class="qibla-loc-name" id="qiblaLocName"></span>
-            <div class="qibla-loc-meta">
-              <span class="pop-badge" id="qiblaLocSourceBadge"></span>
-              <span class="loc-coords-ltr" id="qiblaLocCoords" dir="ltr"></span>
-            </div>
-          </div>
-          ${ic("location_on", "s20")}
-        </div>
-        <button type="button" class="btn tonal sl qibla-gps-btn" id="qiblaGpsBtn">
-          ${ic("my_location", "s18")}
-          <span id="qiblaGpsLabel">تحديث الموقع عبر GPS</span>
-        </button>
-      </div>
-    </div>
-  `;
+  $("#dlgBody").innerHTML = `<div class="qibla-shell" id="qiblaDialogShell">
+<div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static">
+<div class="qibla-svg-stage">
+<svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="بوصلة اتجاه القبلة بزاوية ${degText} ${cardinal}">
+<circle class="qibla-ring-outer" cx="150" cy="150" r="104"/>
+<circle class="qibla-ring-inner" cx="150" cy="150" r="66"/>
+<g class="qibla-dial-group" id="qiblaDialGroup" data-heading="0.0" transform="rotate(0 150 150)">
+${buildQiblaDialTicksSvg()}
+<text class="qibla-cardinal qibla-cardinal-n" x="150" y="78">شمال</text>
+<text class="qibla-cardinal" x="222" y="150">شرق</text>
+<text class="qibla-cardinal" x="150" y="222">جنوب</text>
+<text class="qibla-cardinal" x="78" y="150">غرب</text>
+<g class="qibla-pointer-group" id="qiblaPointerGroup" data-bearing="${bearing.toFixed(1)}" transform="rotate(${bearing.toFixed(2)} 150 150)">
+<line class="qibla-bearing-ray" x1="150" y1="150" x2="150" y2="52"/>
+<g class="qibla-kaaba-marker" id="qiblaKaabaMarker" transform="translate(150 36) rotate(${(-bearing).toFixed(2)})">
+<rect class="qibla-kaaba-pill" x="-23" y="-28" width="46" height="15" rx="7.5"/>
+<text class="qibla-kaaba-deg" id="qiblaKaabaDegLabel" x="0" y="-20">${degText}</text>
+<circle class="qibla-kaaba-halo" cx="0" cy="0" r="14"/>
+<rect class="qibla-kaaba-badge" x="-8" y="-8" width="16" height="16" rx="2.5"/>
+<rect class="qibla-kaaba-band" x="-7.5" y="-4" width="15" height="2.6"/>
+<rect class="qibla-kaaba-door" x="1.5" y="1" width="3.5" height="5.5" rx="0.6"/>
+</g>
+</g>
+</g>
+<g class="qibla-heading-arrow" id="qiblaHeadingArrow">
+<polygon class="qibla-top-marker" points="150,42 145,51 155,51"/>
+<line class="qibla-heading-tail" x1="150" y1="150" x2="150" y2="178"/>
+<line class="qibla-heading-shaft" x1="150" y1="150" x2="150" y2="96"/>
+<polygon class="qibla-heading-head" points="150,82 142,100 150,95 158,100"/>
+<circle class="qibla-hub" cx="150" cy="150" r="7.5"/>
+<circle class="qibla-hub-core" cx="150" cy="150" r="3"/>
+</g>
+</svg>
+</div>
+<div class="qibla-metrics-grid">
+<div class="qibla-metric-card is-qibla">
+<span class="qibla-metric-label">اتجاه القبلة</span>
+<span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact="${bearing.toFixed(2)}">${degText}</span>
+<span class="qibla-cardinal-val" id="qiblaCardinalVal">${cardinal}</span>
+</div>
+<div class="qibla-metric-card is-heading">
+<span class="qibla-metric-label">اتجاهك الحالي</span>
+<span class="qibla-heading-val" id="qiblaHeadingVal" data-heading-exact="0.00">0.0°</span>
+<span class="qibla-heading-cardinal" id="qiblaHeadingCardinal">الشمال</span>
+</div>
+</div>
+<div class="qibla-status-row">
+<span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">اتجاه ثابت بالنسبة للشمال</span>
+</div>
+<div class="qibla-manual-ctrl" id="qiblaManualCtrl">
+<div class="qibla-manual-head">
+<label class="qibla-manual-label" for="qiblaManualSlider">تدوير يدوي للبوصلة</label>
+<button type="button" class="qibla-manual-reset sl" id="qiblaManualResetBtn">الشمال 0°</button>
+</div>
+<input type="range" class="qibla-manual-slider" id="qiblaManualSlider" min="0" max="359" step="1" value="0" aria-label="تدوير زاوية الاتجاه الحالي يدوياً">
+</div>
+</div>
+<div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
+<button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>${ic("explore", "s18")}<span>تفعيل البوصلة الحية</span></button>
+<div class="qibla-loc-card" id="qiblaLocCard">
+<div class="qibla-loc-top">
+<div class="qibla-loc-info">
+<span class="qibla-loc-name" id="qiblaLocName"></span>
+<div class="qibla-loc-meta"><span class="pop-badge" id="qiblaLocSourceBadge"></span><span class="loc-coords-ltr" id="qiblaLocCoords" dir="ltr"></span></div>
+</div>
+${ic("location_on", "s20")}
+</div>
+<button type="button" class="btn tonal sl qibla-gps-btn" id="qiblaGpsBtn">${ic("my_location", "s18")}<span id="qiblaGpsLabel">تحديث الموقع عبر GPS</span></button>
+</div>
+</div>`;
 
   refreshQiblaLocationUI();
 
   const enableBtn = $("#qiblaEnableSensorBtn");
-  if (enableBtn) {
-    enableBtn.onclick = () => requestIosQiblaPermission();
-  }
+  if (enableBtn) enableBtn.onclick = () => requestIosQiblaPermission();
   const gpsBtn = $("#qiblaGpsBtn");
-  if (gpsBtn) {
-    gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });
+  if (gpsBtn) gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });
+  const manualSlider = $("#qiblaManualSlider");
+  if (manualSlider) {
+    manualSlider.oninput = () => {
+      qiblaRuntime.manualHeading = normalizeAngle(Number(manualSlider.value));
+      qiblaRuntime.manualInteracted = true;
+      updateQiblaCompassVisuals();
+    };
+  }
+  const manualReset = $("#qiblaManualResetBtn");
+  if (manualReset) {
+    manualReset.onclick = () => {
+      qiblaRuntime.manualHeading = 0;
+      qiblaRuntime.manualInteracted = false;
+      if (manualSlider) manualSlider.value = "0";
+      setQiblaSensorMode(qiblaRuntime.mode, $("#qiblaNoticeText")?.textContent || "");
+    };
   }
 
   showModal(triggerEl);
@@ -11568,17 +11570,19 @@ document.addEventListener("keydown", e => {
 
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#qadaModalRoot) */
 const QADA_CATEGORIES = [
-  { id: "subh", name: "صلاة الصبح", unit: "صلاة", isPrayer: true },
-  { id: "dhuhr", name: "صلاة الظهر", unit: "صلاة", isPrayer: true },
-  { id: "asr", name: "صلاة العصر", unit: "صلاة", isPrayer: true },
-  { id: "maghrib", name: "صلاة المغرب", unit: "صلاة", isPrayer: true },
-  { id: "isha", name: "صلاة العشاء", unit: "صلاة", isPrayer: true },
-  { id: "ayat", name: "صلاة الآيات", unit: "صلاة", isPrayer: true },
-  { id: "fasting", name: "قضاء الصيام", unit: "يوم", isPrayer: false }
+  { id: "subh", label: "الصبح", name: "صلاة الصبح", unit: "صلاة", isPrayer: true, isObligatory: true },
+  { id: "dhuhr", label: "الظهر", name: "صلاة الظهر", unit: "صلاة", isPrayer: true, isObligatory: true },
+  { id: "asr", label: "العصر", name: "صلاة العصر", unit: "صلاة", isPrayer: true, isObligatory: true },
+  { id: "maghrib", label: "المغرب", name: "صلاة المغرب", unit: "صلاة", isPrayer: true, isObligatory: true },
+  { id: "isha", label: "العشاء", name: "صلاة العشاء", unit: "صلاة", isPrayer: true, isObligatory: true },
+  { id: "ayat", label: "صلاة الآيات", name: "صلاة الآيات", unit: "صلاة", isPrayer: true, isObligatory: false },
+  { id: "fasting", label: "الصيام", name: "قضاء الصيام", unit: "يوم", isPrayer: false, isObligatory: false }
 ];
-const QADA_CATEGORY_IDS = QADA_CATEGORIES.map(c => c.id);
-const QADA_MAX_COUNT = 999999;
 const QADA_MAX_RECONCILED_DATES = 120;
+
+function getQadaCategories() {
+  return QADA_CATEGORIES;
+}
 
 function getQadaLedgerKey() {
   return typeof QADA_LEDGER_KEY === "string" ? QADA_LEDGER_KEY : "mafatih_qada_ledger";
@@ -11590,21 +11594,68 @@ function getQadaAutoAccrualMaxDays() {
     : 7;
 }
 
+function getQadaCategoryIds() {
+  return typeof QADA_CATEGORY_IDS !== "undefined" && Array.isArray(QADA_CATEGORY_IDS)
+    ? QADA_CATEGORY_IDS
+    : QADA_CATEGORIES.map(c => c.id);
+}
+
+function getQadaMaxCount() {
+  return typeof QADA_MAX_COUNT === "number" && QADA_MAX_COUNT > 0 ? QADA_MAX_COUNT : 1000000;
+}
+
+function getQadaDailyPaceMin() {
+  return typeof QADA_DAILY_PACE_MIN === "number" ? QADA_DAILY_PACE_MIN : 1;
+}
+
+function getQadaDailyPaceMax() {
+  return typeof QADA_DAILY_PACE_MAX === "number" ? QADA_DAILY_PACE_MAX : 5;
+}
+
+function getQadaRecentLogMax() {
+  return typeof QADA_RECENT_LOG_MAX === "number" && QADA_RECENT_LOG_MAX > 0 ? QADA_RECENT_LOG_MAX : 20;
+}
+
 function createDefaultQadaLedger() {
   const counts = {};
-  QADA_CATEGORY_IDS.forEach(id => { counts[id] = 0; });
+  const baselines = {};
+  getQadaCategoryIds().forEach(id => {
+    counts[id] = 0;
+    baselines[id] = 0;
+  });
   return {
     counts,
+    baselines,
+    dailyPace: 1,
+    recentLog: [],
     autoAccrualEnabled: false,
     lastReconciledDate: "",
     reconciledDates: []
   };
 }
 
-function clampQadaInt(val, max = QADA_MAX_COUNT) {
+function clampQadaInt(val, max = getQadaMaxCount()) {
+  if (val === "" || val === null || val === undefined || typeof val === "boolean") return 0;
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return 0;
   return Math.min(max, Math.floor(num));
+}
+
+function normalizeQadaCount(val) {
+  return clampQadaInt(val);
+}
+
+function ensureQadaLedgerState() {
+  state.qadaLedger = normalizeQadaLedger(state.qadaLedger);
+  return state.qadaLedger;
+}
+
+function cloneQadaLedger(ledger) {
+  return normalizeQadaLedger(ledger);
+}
+
+function getQadaTotalCount(ledger = state.qadaLedger) {
+  return getQadaTotals(ledger).grandTotal;
 }
 
 function isQadaValidHijriKey(key) {
@@ -11616,9 +11667,19 @@ function normalizeQadaLedger(raw) {
   const base = createDefaultQadaLedger();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
   const srcCounts = raw.counts && typeof raw.counts === "object" && !Array.isArray(raw.counts) ? raw.counts : raw;
-  QADA_CATEGORY_IDS.forEach(id => {
+  const srcBaselines = raw.baselines && typeof raw.baselines === "object" && !Array.isArray(raw.baselines) ? raw.baselines : null;
+  getQadaCategoryIds().forEach(id => {
     base.counts[id] = clampQadaInt(srcCounts[id]);
+    base.baselines[id] = srcBaselines ? clampQadaInt(srcBaselines[id]) : 0;
   });
+  if (typeof raw.dailyPace === "number" && Number.isInteger(raw.dailyPace) && raw.dailyPace >= getQadaDailyPaceMin() && raw.dailyPace <= getQadaDailyPaceMax()) {
+    base.dailyPace = raw.dailyPace;
+  }
+  if (Array.isArray(raw.recentLog)) {
+    const sanitize = typeof sanitizeQadaLogEntry === "function" ? sanitizeQadaLogEntry : (e => e);
+    const cleaned = raw.recentLog.map(sanitize).filter(Boolean);
+    base.recentLog = cleaned.slice(-getQadaRecentLogMax());
+  }
   base.autoAccrualEnabled = raw.autoAccrualEnabled === true;
   base.lastReconciledDate = isQadaValidHijriKey(raw.lastReconciledDate) ? String(raw.lastReconciledDate) : "";
   const recSet = new Set();
@@ -11671,13 +11732,111 @@ function getQadaTotals(ledger = state.qadaLedger) {
 }
 
 function adjustQadaCount(categoryId, delta) {
-  if (!QADA_CATEGORY_IDS.includes(categoryId)) return 0;
+  if (!getQadaCategoryIds().includes(categoryId)) return 0;
   if (!state.qadaLedger) loadQadaLedger();
-  const prev = clampQadaInt(state.qadaLedger.counts[categoryId]);
+  const current = ensureQadaLedgerState();
+  const prev = clampQadaInt(current.counts[categoryId]);
   const next = clampQadaInt(prev + (Number(delta) || 0));
-  state.qadaLedger.counts[categoryId] = next;
-  saveQadaLedger();
+  if (next !== prev) {
+    state.qadaUndoSnapshot = cloneQadaLedger(current);
+    current.counts[categoryId] = next;
+    if (current.baselines && next > (current.baselines[categoryId] || 0)) {
+      current.baselines[categoryId] = next;
+    }
+    saveQadaLedger();
+  }
   return next;
+}
+
+function setQadaCount(categoryId, value) {
+  if (!getQadaCategoryIds().includes(categoryId)) return { changed: false, ledger: ensureQadaLedgerState() };
+  const current = ensureQadaLedgerState();
+  const prevVal = clampQadaInt(current.counts[categoryId]);
+  const nextVal = clampQadaInt(value);
+  if (nextVal === prevVal) return { changed: false, value: prevVal, ledger: current };
+  state.qadaUndoSnapshot = cloneQadaLedger(current);
+  current.counts[categoryId] = nextVal;
+  saveQadaLedger();
+  return { changed: true, value: nextVal, ledger: state.qadaLedger };
+}
+
+function logQadaDay() {
+  const current = ensureQadaLedgerState();
+  const dailyIds = getObligatoryPrayerIds();
+  const hasAny = dailyIds.some(id => clampQadaInt(current.counts[id]) > 0);
+  if (!hasAny) return { changed: false, decremented: 0, ledger: current };
+  state.qadaUndoSnapshot = cloneQadaLedger(current);
+  let decremented = 0;
+  dailyIds.forEach(id => {
+    if (current.counts[id] > 0) {
+      current.counts[id] = clampQadaInt(current.counts[id] - 1);
+      decremented++;
+    }
+  });
+  saveQadaLedger();
+  return { changed: true, decremented, ledger: state.qadaLedger };
+}
+
+function calculateBulkQada(years, months, days, fastingDays = 0) {
+  const y = clampQadaInt(years);
+  const m = clampQadaInt(months);
+  const d = clampQadaInt(days);
+  const f = clampQadaInt(fastingDays);
+  const prayerDays = clampQadaInt(y * 365 + m * 30 + d);
+  return {
+    years: y,
+    months: m,
+    days: d,
+    prayerDays,
+    totalPrayers: prayerDays * getObligatoryPrayerIds().length,
+    fastingDays: f
+  };
+}
+
+function applyBulkQada(years, months, days, fastingDays = 0) {
+  const calc = calculateBulkQada(years, months, days, fastingDays);
+  const current = ensureQadaLedgerState();
+  if (calc.prayerDays === 0 && calc.fastingDays === 0) {
+    return { changed: false, calc, ledger: current };
+  }
+  state.qadaUndoSnapshot = cloneQadaLedger(current);
+  if (calc.prayerDays > 0) {
+    getObligatoryPrayerIds().forEach(id => {
+      const nextVal = clampQadaInt((current.counts[id] || 0) + calc.prayerDays);
+      current.counts[id] = nextVal;
+      if (current.baselines && nextVal > (current.baselines[id] || 0)) {
+        current.baselines[id] = nextVal;
+      }
+    });
+  }
+  if (calc.fastingDays > 0) {
+    const nextFast = clampQadaInt((current.counts.fasting || 0) + calc.fastingDays);
+    current.counts.fasting = nextFast;
+    if (current.baselines && nextFast > (current.baselines.fasting || 0)) {
+      current.baselines.fasting = nextFast;
+    }
+  }
+  saveQadaLedger();
+  return { changed: true, calc, ledger: state.qadaLedger };
+}
+
+function undoQadaChange() {
+  if (!state.qadaUndoSnapshot) return { changed: false, ledger: ensureQadaLedgerState() };
+  state.qadaLedger = normalizeQadaLedger(state.qadaUndoSnapshot);
+  state.qadaUndoSnapshot = null;
+  saveQadaLedger();
+  return { changed: true, ledger: state.qadaLedger };
+}
+
+function resetQadaLedger() {
+  const current = ensureQadaLedgerState();
+  const total = getQadaTotalCount(current);
+  if (total > 0) {
+    state.qadaUndoSnapshot = cloneQadaLedger(current);
+  }
+  getQadaCategoryIds().forEach(id => { current.counts[id] = 0; });
+  saveQadaLedger();
+  return { changed: total > 0, ledger: state.qadaLedger };
 }
 
 function computeQadaBulkDelta({ years = 0, months = 0, days = 0, includePrayers = true, includeFasting = false } = {}) {
@@ -11705,13 +11864,22 @@ function applyQadaBulkCalculation(opts = {}) {
     return { applied: false, delta };
   }
   if (!state.qadaLedger) loadQadaLedger();
+  state.qadaUndoSnapshot = cloneQadaLedger(state.qadaLedger);
   if (delta.perDailyPrayer > 0) {
     getObligatoryPrayerIds().forEach(pid => {
-      state.qadaLedger.counts[pid] = clampQadaInt((state.qadaLedger.counts[pid] || 0) + delta.perDailyPrayer);
+      const nextVal = clampQadaInt((state.qadaLedger.counts[pid] || 0) + delta.perDailyPrayer);
+      state.qadaLedger.counts[pid] = nextVal;
+      if (state.qadaLedger.baselines && nextVal > (state.qadaLedger.baselines[pid] || 0)) {
+        state.qadaLedger.baselines[pid] = nextVal;
+      }
     });
   }
   if (delta.fastingDaysAdded > 0) {
-    state.qadaLedger.counts.fasting = clampQadaInt((state.qadaLedger.counts.fasting || 0) + delta.fastingDaysAdded);
+    const nextFast = clampQadaInt((state.qadaLedger.counts.fasting || 0) + delta.fastingDaysAdded);
+    state.qadaLedger.counts.fasting = nextFast;
+    if (state.qadaLedger.baselines && nextFast > (state.qadaLedger.baselines.fasting || 0)) {
+      state.qadaLedger.baselines.fasting = nextFast;
+    }
   }
   saveQadaLedger();
   return { applied: true, delta };
@@ -11782,8 +11950,12 @@ function reconcilePendingQadaAccrual(action, history = state.worshipHistory, now
   if (action === "confirm") {
     pending.items.forEach(item => {
       item.missed.forEach(pid => {
-        if (QADA_CATEGORY_IDS.includes(pid)) {
-          state.qadaLedger.counts[pid] = clampQadaInt((state.qadaLedger.counts[pid] || 0) + 1);
+        if (getQadaCategoryIds().includes(pid)) {
+          const nextVal = clampQadaInt((state.qadaLedger.counts[pid] || 0) + 1);
+          state.qadaLedger.counts[pid] = nextVal;
+          if (state.qadaLedger.baselines && nextVal > (state.qadaLedger.baselines[pid] || 0)) {
+            state.qadaLedger.baselines[pid] = nextVal;
+          }
           applied++;
         }
       });
@@ -11909,6 +12081,7 @@ function renderQadaModal() {
         const next = adjustQadaCount(cat.id, -1);
         renderQadaModal();
         renderTrackerQadaSummary();
+        if (typeof renderTrackerQada === "function") renderTrackerQada();
         announceStatus(`تم تحديث ${cat.name} إلى ${next}`);
         const sameBtn = $(`#qadaCategoryList [data-qada-category="${cat.id}"][data-qada-action="dec"]`);
         if (sameBtn && !sameBtn.disabled) sameBtn.focus();
@@ -11934,6 +12107,7 @@ function renderQadaModal() {
         const next = adjustQadaCount(cat.id, 1);
         renderQadaModal();
         renderTrackerQadaSummary();
+        if (typeof renderTrackerQada === "function") renderTrackerQada();
         announceStatus(`تم تحديث ${cat.name} إلى ${next}`);
         const sameBtn = $(`#qadaCategoryList [data-qada-category="${cat.id}"][data-qada-action="inc"]`);
         if (sameBtn) sameBtn.focus();
@@ -12005,6 +12179,7 @@ if ($("#qadaCalcApplyBtn")) {
     if ($("#qadaCalcDays")) $("#qadaCalcDays").value = "0";
     renderQadaModal();
     renderTrackerQadaSummary();
+    if (typeof renderTrackerQada === "function") renderTrackerQada();
     const msg = "تمت إضافة القضاء المحسوب إلى الدفتر";
     toast(msg);
     announceStatus(msg);
@@ -12024,6 +12199,7 @@ if ($("#qadaAccrualConfirmBtn")) {
     const res = reconcilePendingQadaAccrual("confirm", state.worshipHistory, new Date());
     hideAndMoveFocus($("#qadaAccrualBanner"), $("#openQadaModalBtn"));
     renderTrackerQadaSummary();
+    if (typeof renderTrackerQada === "function") renderTrackerQada();
     const msg = res.applied > 0 ? `تمت إضافة ${res.applied} صلاة فائتة إلى دفتر القضاء` : "تمت تسوية الأيام السابقة";
     toast(msg);
     announceStatus(msg);
@@ -12339,11 +12515,42 @@ function renderTrackerHistory(now) {
   grid.innerHTML = cells.join("");
 }
 
+function readTrackerQadaCalcInputs() {
+  return calculateBulkQada(
+    $("#trackerQadaCalcYears") ? $("#trackerQadaCalcYears").value : 0,
+    $("#trackerQadaCalcMonths") ? $("#trackerQadaCalcMonths").value : 0,
+    $("#trackerQadaCalcDays") ? $("#trackerQadaCalcDays").value : 0,
+    $("#trackerQadaCalcFasting") ? $("#trackerQadaCalcFasting").value : 0
+  );
+}
+
+function formatQadaCalcSummary(calc) {
+  const parts = [];
+  if (calc.prayerDays > 0) {
+    parts.push(`إضافة ${calc.prayerDays} لكل صلاة يومية (${calc.totalPrayers} صلاة إجمالاً)`);
+  }
+  if (calc.fastingDays > 0) {
+    parts.push(`إضافة ${calc.fastingDays} يوم صيام`);
+  }
+  return parts.join(" و");
+}
+
+function updateQadaCalcPreview() {
+  const preview = $("#trackerQadaCalcPreview");
+  if (!preview) return;
+  const calc = readTrackerQadaCalcInputs();
+  const summary = formatQadaCalcSummary(calc);
+  preview.textContent = summary
+    ? `المعاينة: ${summary}.`
+    : "أدخل المدة الفائتة لمعاينة العدد المضاف إلى السجل.";
+}
+
 function renderTrackerTab() {
   const now = new Date();
   renderTrackerChecklist(now);
   if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary(now);
   renderTrackerHistory(now);
+  if (typeof renderTrackerQada === "function") renderTrackerQada(now);
   renderTasbihUI();
 }
 
@@ -12385,6 +12592,746 @@ if ($("#trackerResetConfirmBtn")) {
   };
 }
 
+/* Qada Ledger & Daily Repayment Planner */
+const QADA_CATEGORY_META = Object.freeze({
+  subh: Object.freeze({ id: "subh", label: "صلاة الصبح", unit: "صلاة", obligatory: true }),
+  dhuhr: Object.freeze({ id: "dhuhr", label: "صلاة الظهر", unit: "صلاة", obligatory: true }),
+  asr: Object.freeze({ id: "asr", label: "صلاة العصر", unit: "صلاة", obligatory: true }),
+  maghrib: Object.freeze({ id: "maghrib", label: "صلاة المغرب", unit: "صلاة", obligatory: true }),
+  isha: Object.freeze({ id: "isha", label: "صلاة العشاء", unit: "صلاة", obligatory: true }),
+  ayat: Object.freeze({ id: "ayat", label: "صلاة الآيات", unit: "صلاة", obligatory: false }),
+  fasting: Object.freeze({ id: "fasting", label: "صيام شهر رمضان", unit: "يوم", obligatory: false })
+});
+
+const QADA_GREGORIAN_MONTHS_AR = Object.freeze([
+  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+]);
+
+const QADA_ALLOWED_BACKUP_KEYS = new Set(["version", "exportedAt", "counts", "baselines", "dailyPace", "recentLog"]);
+const QADA_CATEGORY_SET = new Set(QADA_CATEGORY_IDS);
+
+function isPlainQadaObject(val) {
+  return Boolean(val && typeof val === "object" && !Array.isArray(val));
+}
+
+function isSafeQadaInt(val) {
+  return typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= QADA_MAX_COUNT;
+}
+
+function createZeroQadaMap() {
+  const out = {};
+  for (const cat of QADA_CATEGORY_IDS) out[cat] = 0;
+  return out;
+}
+
+function cloneQadaMap(src) {
+  const out = {};
+  for (const cat of QADA_CATEGORY_IDS) {
+    const n = src && typeof src[cat] === "number" && Number.isInteger(src[cat]) && src[cat] >= 0 ? src[cat] : 0;
+    out[cat] = Math.min(QADA_MAX_COUNT, n);
+  }
+  return out;
+}
+
+function createEmptyQadaLedger() {
+  return createDefaultQadaLedger();
+}
+
+function sanitizeQadaLogEntry(entry) {
+  if (!isPlainQadaObject(entry)) return null;
+  const type = typeof entry.type === "string" ? entry.type : "step";
+  const out = {
+    type,
+    at: typeof entry.at === "string" ? entry.at : new Date().toISOString(),
+    prevCounts: cloneQadaMap(entry.prevCounts),
+    prevBaselines: cloneQadaMap(entry.prevBaselines),
+    prevDailyPace: (typeof entry.prevDailyPace === "number" && Number.isInteger(entry.prevDailyPace) && entry.prevDailyPace >= QADA_DAILY_PACE_MIN && entry.prevDailyPace <= QADA_DAILY_PACE_MAX)
+      ? entry.prevDailyPace
+      : 1
+  };
+  if (typeof entry.category === "string" && QADA_CATEGORY_SET.has(entry.category)) {
+    out.category = entry.category;
+  }
+  if (typeof entry.delta === "number" && Number.isInteger(entry.delta)) {
+    out.delta = entry.delta;
+  }
+  if (typeof entry.prayerDays === "number" && Number.isInteger(entry.prayerDays) && entry.prayerDays >= 0) {
+    out.prayerDays = entry.prayerDays;
+  }
+  if (typeof entry.fastingDays === "number" && Number.isInteger(entry.fastingDays) && entry.fastingDays >= 0) {
+    out.fastingDays = entry.fastingDays;
+  }
+  return out;
+}
+
+function ensureQadaLedger() {
+  if (!state.qadaLedger || !isPlainQadaObject(state.qadaLedger)) {
+    state.qadaLedger = createEmptyQadaLedger();
+  }
+  return state.qadaLedger;
+}
+
+function pushQadaRecentLog(ledger, entry) {
+  if (!Array.isArray(ledger.recentLog)) ledger.recentLog = [];
+  ledger.recentLog.push(entry);
+  if (ledger.recentLog.length > QADA_RECENT_LOG_MAX) {
+    ledger.recentLog = ledger.recentLog.slice(-QADA_RECENT_LOG_MAX);
+  }
+}
+
+function computeQadaCategoryProgress(remaining, baseline) {
+  const rem = Math.max(0, Number(remaining) || 0);
+  const base = Math.max(0, Number(baseline) || 0);
+  if (base <= 0) {
+    return { remaining: rem, baseline: 0, cleared: 0, percent: 0 };
+  }
+  const cleared = Math.max(0, base - rem);
+  const percent = Math.max(0, Math.min(100, Math.round((cleared / base) * 100)));
+  return { remaining: rem, baseline: base, cleared, percent };
+}
+
+function formatArabicGregorianDate(dateObj) {
+  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "—";
+  const monthName = QADA_GREGORIAN_MONTHS_AR[dateObj.getMonth()] || "";
+  return `${dateObj.getDate()} ${monthName} ${dateObj.getFullYear()}`;
+}
+
+function computeQadaProjection(ledgerInput, now = new Date()) {
+  const ledger = normalizeQadaLedger(ledgerInput || ensureQadaLedger());
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  let maxObligatoryRemaining = 0;
+  for (const id of OBLIGATORY_PRAYER_IDS) {
+    if (ledger.counts[id] > maxObligatoryRemaining) {
+      maxObligatoryRemaining = ledger.counts[id];
+    }
+  }
+  let totalRemaining = 0;
+  let totalBaseline = 0;
+  let totalCleared = 0;
+  for (const cat of QADA_CATEGORY_IDS) {
+    const rem = ledger.counts[cat] || 0;
+    const base = ledger.baselines[cat] || 0;
+    totalRemaining += rem;
+    totalBaseline += base;
+    if (base > 0) totalCleared += Math.max(0, base - rem);
+  }
+  const overallPercent = totalBaseline > 0
+    ? Math.max(0, Math.min(100, Math.round((totalCleared / totalBaseline) * 100)))
+    : 0;
+  const pace = Math.max(QADA_DAILY_PACE_MIN, Math.min(QADA_DAILY_PACE_MAX, ledger.dailyPace || 1));
+  const daysNeeded = maxObligatoryRemaining > 0 ? Math.ceil(maxObligatoryRemaining / pace) : 0;
+  const projectedDate = daysNeeded > 0
+    ? new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() + daysNeeded)
+    : null;
+  let projectedDateLabel = "—";
+  if (projectedDate) {
+    projectedDateLabel = formatArabicGregorianDate(projectedDate);
+  } else if (totalBaseline > 0 && totalRemaining === 0) {
+    projectedDateLabel = "مكتمل";
+  }
+  return {
+    maxObligatoryRemaining,
+    totalRemaining,
+    totalBaseline,
+    totalCleared,
+    overallPercent,
+    dailyPace: pace,
+    daysNeeded,
+    projectedDate,
+    projectedDateLabel
+  };
+}
+
+function adjustQadaCategory(category, delta, now = new Date()) {
+  if (!QADA_CATEGORY_SET.has(category)) return false;
+  if (typeof delta !== "number" || !Number.isInteger(delta) || delta === 0) return false;
+  const ledger = ensureQadaLedger();
+  const prevVal = ledger.counts[category] || 0;
+  const nextVal = Math.max(0, Math.min(QADA_MAX_COUNT, prevVal + delta));
+  if (nextVal === prevVal) return false;
+
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  pushQadaRecentLog(ledger, {
+    type: "step",
+    category,
+    delta: nextVal - prevVal,
+    at: refNow.toISOString(),
+    prevCounts: cloneQadaMap(ledger.counts),
+    prevBaselines: cloneQadaMap(ledger.baselines),
+    prevDailyPace: ledger.dailyPace
+  });
+
+  ledger.counts[category] = nextVal;
+  if (nextVal > (ledger.baselines[category] || 0)) {
+    ledger.baselines[category] = nextVal;
+  }
+  saveQadaLedger();
+  return true;
+}
+
+logQadaDay = function logQadaPlannerDay(now = new Date()) {
+  const ledger = ensureQadaLedger();
+  const anyRemaining = OBLIGATORY_PRAYER_IDS.some(id => (ledger.counts[id] || 0) > 0);
+  if (!anyRemaining) return false;
+
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  pushQadaRecentLog(ledger, {
+    type: "qada_day",
+    delta: -1,
+    at: refNow.toISOString(),
+    prevCounts: cloneQadaMap(ledger.counts),
+    prevBaselines: cloneQadaMap(ledger.baselines),
+    prevDailyPace: ledger.dailyPace
+  });
+
+  for (const id of OBLIGATORY_PRAYER_IDS) {
+    ledger.counts[id] = Math.max(0, (ledger.counts[id] || 0) - 1);
+  }
+  saveQadaLedger();
+  return true;
+}
+
+function setQadaDailyPace(pace) {
+  const num = Number(pace);
+  if (!Number.isInteger(num) || num < QADA_DAILY_PACE_MIN || num > QADA_DAILY_PACE_MAX) return false;
+  const ledger = ensureQadaLedger();
+  ledger.dailyPace = num;
+  saveQadaLedger();
+  return true;
+}
+
+function applyQadaEstimator(input, now = new Date()) {
+  const src = isPlainQadaObject(input) ? input : {};
+  const years = Number(src.years ?? 0);
+  const months = Number(src.months ?? 0);
+  const days = Number(src.days ?? 0);
+  const fastingMonths = Number(src.fastingMonths ?? 0);
+
+  if (![years, months, days, fastingMonths].every(v => Number.isInteger(v) && v >= 0 && v <= 100000)) {
+    return { ok: false, error: "يرجى إدخال أعداد صحيحة غير سالبة في حاسبة القضاء." };
+  }
+
+  const prayerDays = years * 365 + months * 30 + days;
+  const fastingDays = fastingMonths * 30;
+  if (prayerDays === 0 && fastingDays === 0) {
+    return { ok: false, error: "يرجى إدخال مدة واحدة على الأقل (سنوات أو أشهر أو أيام أو صيام) لحساب الرصيد." };
+  }
+  if (prayerDays > QADA_MAX_COUNT || fastingDays > QADA_MAX_COUNT) {
+    return { ok: false, error: "القيمة المدخلة تتجاوز الحد المسموح به." };
+  }
+
+  let nextPace = ensureQadaLedger().dailyPace;
+  if (src.dailyPace !== undefined && src.dailyPace !== null) {
+    const p = Number(src.dailyPace);
+    if (!Number.isInteger(p) || p < QADA_DAILY_PACE_MIN || p > QADA_DAILY_PACE_MAX) {
+      return { ok: false, error: "وتيرة السداد اليومية يجب أن تكون بين 1 و 5 أيام." };
+    }
+    nextPace = p;
+  }
+
+  const ledger = ensureQadaLedger();
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  pushQadaRecentLog(ledger, {
+    type: "estimator",
+    prayerDays,
+    fastingDays,
+    at: refNow.toISOString(),
+    prevCounts: cloneQadaMap(ledger.counts),
+    prevBaselines: cloneQadaMap(ledger.baselines),
+    prevDailyPace: ledger.dailyPace
+  });
+
+  if (prayerDays > 0) {
+    for (const id of OBLIGATORY_PRAYER_IDS) {
+      ledger.counts[id] = prayerDays;
+      ledger.baselines[id] = prayerDays;
+    }
+  }
+  if (fastingDays > 0) {
+    ledger.counts.fasting = fastingDays;
+    ledger.baselines.fasting = fastingDays;
+  }
+  ledger.dailyPace = nextPace;
+  saveQadaLedger();
+  return { ok: true, prayerDays, fastingDays, ledger };
+}
+
+function undoQadaAction() {
+  const ledger = ensureQadaLedger();
+  if (!Array.isArray(ledger.recentLog) || ledger.recentLog.length === 0) return null;
+  const last = ledger.recentLog.pop();
+  ledger.counts = cloneQadaMap(last.prevCounts);
+  ledger.baselines = cloneQadaMap(last.prevBaselines);
+  if (typeof last.prevDailyPace === "number" && Number.isInteger(last.prevDailyPace) && last.prevDailyPace >= QADA_DAILY_PACE_MIN && last.prevDailyPace <= QADA_DAILY_PACE_MAX) {
+    ledger.dailyPace = last.prevDailyPace;
+  }
+  saveQadaLedger();
+  return last;
+}
+
+function serializeQadaLedgerBackup(ledgerInput, now = new Date()) {
+  const ledger = normalizeQadaLedger(ledgerInput || ensureQadaLedger());
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  return JSON.stringify({
+    version: 1,
+    exportedAt: refNow.toISOString(),
+    counts: cloneQadaMap(ledger.counts),
+    baselines: cloneQadaMap(ledger.baselines),
+    dailyPace: ledger.dailyPace,
+    recentLog: ledger.recentLog.slice(-QADA_RECENT_LOG_MAX)
+  }, null, 2);
+}
+
+function validateQadaCategoryMapStrict(mapObj, fieldLabelAr) {
+  if (!isPlainQadaObject(mapObj)) {
+    return { ok: false, error: `تنسيق حقل ${fieldLabelAr} غير صالح في ملف النسخة الاحتياطية.` };
+  }
+  const keys = Object.keys(mapObj);
+  for (const k of keys) {
+    if (!QADA_CATEGORY_SET.has(k)) {
+      return { ok: false, error: `يحتوي ملف النسخة الاحتياطية على فئة غير معروفة (${k}) في ${fieldLabelAr}.` };
+    }
+  }
+  for (const cat of QADA_CATEGORY_IDS) {
+    if (!Object.prototype.hasOwnProperty.call(mapObj, cat)) {
+      return { ok: false, error: `ينقص ملف النسخة الاحتياطية فئة مطلوبة (${cat}) في ${fieldLabelAr}.` };
+    }
+    if (!isSafeQadaInt(mapObj[cat])) {
+      return { ok: false, error: `يجب أن تكون جميع القيم في ${fieldLabelAr} أعداداً صحيحة غير سالبة.` };
+    }
+  }
+  return { ok: true, map: cloneQadaMap(mapObj) };
+}
+
+function validateQadaLedgerImport(rawInput) {
+  let parsed = rawInput;
+  if (typeof rawInput === "string") {
+    try {
+      parsed = JSON.parse(rawInput);
+    } catch {
+      return { ok: false, error: "تعذر قراءة ملف JSON؛ تأكد من سلامة بنية الملف." };
+    }
+  }
+  if (!isPlainQadaObject(parsed)) {
+    return { ok: false, error: "بنية ملف النسخة الاحتياطية غير صالحة؛ يجب أن يكون كائن JSON." };
+  }
+  for (const key of Object.keys(parsed)) {
+    if (!QADA_ALLOWED_BACKUP_KEYS.has(key)) {
+      return { ok: false, error: `يحتوي الملف على حقل غير مدعوم (${key}).` };
+    }
+  }
+  if (parsed.version !== undefined && parsed.version !== 1) {
+    return { ok: false, error: "إصدار ملف النسخة الاحتياطية غير مدعوم." };
+  }
+  if (parsed.exportedAt !== undefined && typeof parsed.exportedAt !== "string") {
+    return { ok: false, error: "حقل تاريخ التصدير غير صالح في الملف." };
+  }
+
+  const countsCheck = validateQadaCategoryMapStrict(parsed.counts, "الأعداد المتبقية");
+  if (!countsCheck.ok) return countsCheck;
+
+  const baselinesCheck = validateQadaCategoryMapStrict(parsed.baselines, "الأرصدة الأساسية");
+  if (!baselinesCheck.ok) return baselinesCheck;
+
+  if (typeof parsed.dailyPace !== "number" || !Number.isInteger(parsed.dailyPace) || parsed.dailyPace < QADA_DAILY_PACE_MIN || parsed.dailyPace > QADA_DAILY_PACE_MAX) {
+    return { ok: false, error: "قيمة وتيرة السداد اليومية يجب أن تكون عدداً صحيحاً بين 1 و 5." };
+  }
+
+  let recentLog = [];
+  if (parsed.recentLog !== undefined) {
+    if (!Array.isArray(parsed.recentLog)) {
+      return { ok: false, error: "حقل السجل الأخير (recentLog) يجب أن يكون مصفوفة صالحة." };
+    }
+    for (const item of parsed.recentLog) {
+      if (!isPlainQadaObject(item)) {
+        return { ok: false, error: "يحتوي السجل الأخير على عناصر غير صالحة." };
+      }
+    }
+    recentLog = parsed.recentLog.map(sanitizeQadaLogEntry).filter(Boolean).slice(-QADA_RECENT_LOG_MAX);
+  }
+
+  return {
+    ok: true,
+    ledger: {
+      counts: countsCheck.map,
+      baselines: baselinesCheck.map,
+      dailyPace: parsed.dailyPace,
+      recentLog
+    }
+  };
+}
+
+function importQadaLedgerJson(rawInput) {
+  const result = validateQadaLedgerImport(rawInput);
+  if (!result.ok) return result;
+  state.qadaLedger = result.ledger;
+  saveQadaLedger();
+  return { ok: true, ledger: state.qadaLedger };
+}
+
+function exportQadaLedgerJson(now = new Date()) {
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  const json = serializeQadaLedgerBackup(ensureQadaLedger(), refNow);
+  const pad = n => String(n).padStart(2, "0");
+  const stamp = `${refNow.getFullYear()}-${pad(refNow.getMonth() + 1)}-${pad(refNow.getDate())}`;
+  const filename = `mafatih-qada-ledger-${stamp}.json`;
+  if (typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof document !== "undefined") {
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => {
+      try { URL.revokeObjectURL(url); } catch {}
+    }, 1000);
+  }
+  return { filename, json };
+}
+
+function updateQadaEstimatorPreview() {
+  const previewEl = $("#qadaEstimatorPreview");
+  if (!previewEl) return;
+  const years = Math.max(0, Number($("#qadaEstYears")?.value || 0) || 0);
+  const months = Math.max(0, Number($("#qadaEstMonths")?.value || 0) || 0);
+  const days = Math.max(0, Number($("#qadaEstDays")?.value || 0) || 0);
+  const fastingMonths = Math.max(0, Number($("#qadaEstFastingMonths")?.value || 0) || 0);
+  const prayerDays = Math.floor(years) * 365 + Math.floor(months) * 30 + Math.floor(days);
+  const fastingDays = Math.floor(fastingMonths) * 30;
+  const pace = ensureQadaLedger().dailyPace || 1;
+  if (prayerDays === 0 && fastingDays === 0) {
+    previewEl.textContent = "أدخل المدة التقديرية لتعيين الرصيد الأساسي وحساب تاريخ الإتمام.";
+    return;
+  }
+  const parts = [];
+  if (prayerDays > 0) {
+    const daysNeeded = Math.ceil(prayerDays / pace);
+    const finish = new Date();
+    finish.setDate(finish.getDate() + daysNeeded);
+    parts.push(`${prayerDays} يوماً لكل فريضة (الإتمام المتوقع: ${formatArabicGregorianDate(finish)} خلال ${daysNeeded} يوماً بوتيرة ${pace}/يوم)`);
+  }
+  if (fastingDays > 0) {
+    parts.push(`${fastingDays} يوم صيام`);
+  }
+  previewEl.textContent = `التقدير المحسوب: ${parts.join(" • ")}.`;
+}
+
+function renderTrackerQada(now = new Date()) {
+  const card = $("#trackerQadaCard");
+  if (!card) return;
+  const ledger = ensureQadaLedger();
+  const proj = computeQadaProjection(ledger, now);
+
+  const pill = $("#qadaSummaryPill");
+  if (pill) {
+    pill.textContent = proj.totalRemaining > 0 ? `${proj.totalRemaining} متبقٍ` : (proj.totalBaseline > 0 ? "مكتمل 100%" : "0 متبقٍ");
+    pill.classList.toggle("complete", proj.totalBaseline > 0 && proj.totalRemaining === 0);
+  }
+  const totalRemEl = $("#qadaTotalRemainingVal");
+  if (totalRemEl) totalRemEl.textContent = String(proj.totalRemaining);
+  const pctEl = $("#qadaOverallPercentVal");
+  if (pctEl) pctEl.textContent = `${proj.overallPercent}%`;
+  const projDateEl = $("#qadaProjectedDateVal");
+  if (projDateEl) projDateEl.textContent = proj.projectedDateLabel;
+  const projSubEl = $("#qadaProjectedDaysSub");
+  if (projSubEl) {
+    projSubEl.textContent = proj.daysNeeded > 0
+      ? `بعد ${proj.daysNeeded} يوماً (وتيرة ${proj.dailyPace}/يوم)`
+      : (proj.totalBaseline > 0 && proj.totalRemaining === 0 ? "أتممت جميع الفوائت المسجلة" : `وتيرة ${proj.dailyPace} يوم قضاء/يوم`);
+  }
+
+  const logDayBtn = $("#qadaLogDayBtn");
+  if (logDayBtn) {
+    logDayBtn.disabled = proj.maxObligatoryRemaining <= 0;
+  }
+  const undoBtn = $("#qadaUndoBtn");
+  if (undoBtn) {
+    undoBtn.disabled = !Array.isArray(ledger.recentLog) || ledger.recentLog.length === 0;
+  }
+
+  const paceGroup = $("#qadaPaceGroup");
+  if (paceGroup) {
+    paceGroup.querySelectorAll("[data-qada-pace]").forEach(btn => {
+      const p = Number(btn.getAttribute("data-qada-pace"));
+      btn.setAttribute("aria-pressed", String(p === ledger.dailyPace));
+    });
+  }
+
+  const list = $("#qadaLedgerCategoryList");
+  if (list) {
+    list.innerHTML = QADA_CATEGORY_IDS.map(cat => {
+      const meta = QADA_CATEGORY_META[cat];
+      const rem = ledger.counts[cat] || 0;
+      const base = ledger.baselines[cat] || 0;
+      const prog = computeQadaCategoryProgress(rem, base);
+      const metaText = base > 0
+        ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
+        : "لا يوجد رصيد مسجل بعد";
+      return `
+        <div class="qada-row" role="listitem" data-qada-cat="${cat}">
+          <div class="qada-row-top">
+            <div class="qada-row-info">
+              <span class="qada-row-name">${meta.label}</span>
+              <span class="qada-row-meta">${metaText}</span>
+            </div>
+            <div class="qada-stepper" role="group" aria-label="تعديل عدد ${meta.label}">
+              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat}" aria-label="إنقاص ${meta.label} بمقدار 1"${rem <= 0 ? " disabled" : ""}>−1</button>
+              <span class="qada-count-val" aria-live="polite">${rem}</span>
+              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat}" aria-label="زيادة ${meta.label} بمقدار 1">+1</button>
+            </div>
+          </div>
+          <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${meta.label}: ${prog.percent}%">
+            <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="تقدم ${meta.label}">
+              <div class="qada-progress-fill" style="width:${prog.percent}%"></div>
+            </div>
+            <span class="qada-progress-pct">${prog.percent}%</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  updateQadaEstimatorPreview();
+}
+
+if ($("#qadaLedgerCategoryList")) {
+  $("#qadaLedgerCategoryList").addEventListener("click", e => {
+    const btn = e.target.closest("[data-qada-action][data-qada-cat]");
+    if (!btn) return;
+    const cat = btn.getAttribute("data-qada-cat");
+    const action = btn.getAttribute("data-qada-action");
+    const delta = action === "dec" ? -1 : 1;
+    if (adjustQadaCategory(cat, delta)) {
+      renderTrackerQada();
+      if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary();
+      const label = QADA_CATEGORY_META[cat]?.label || "";
+      announceStatus(delta < 0 ? `تم تسجيل قضاء ${label}` : `تمت إضافة 1 إلى ${label}`);
+    }
+  });
+}
+
+if ($("#qadaLogDayBtn")) {
+  $("#qadaLogDayBtn").onclick = () => {
+    if (logQadaDay()) {
+      renderTrackerQada();
+      if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary();
+      toast("تم تسجيل قضاء يوم كامل للفرائض الخمس");
+      announceStatus("تم إنقاص الفرائض الخمس بمقدار 1 وتسجيل قضاء يوم كامل");
+    } else {
+      toast("لا توجد فرائض متبقية للتسجيل");
+    }
+  };
+}
+
+if ($("#qadaUndoBtn")) {
+  $("#qadaUndoBtn").onclick = () => {
+    const undone = undoQadaAction();
+    if (undone) {
+      renderTrackerQada();
+      if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary();
+      toast("تم التراجع عن آخر تعديل في سجل القضاء");
+      announceStatus("تم التراجع عن آخر تعديل في سجل القضاء");
+    }
+  };
+}
+
+if ($("#qadaPaceGroup")) {
+  $("#qadaPaceGroup").addEventListener("click", e => {
+    const btn = e.target.closest("[data-qada-pace]");
+    if (!btn) return;
+    const pace = Number(btn.getAttribute("data-qada-pace"));
+    if (setQadaDailyPace(pace)) {
+      renderTrackerQada();
+      announceStatus(`تم ضبط وتيرة السداد اليومية على ${pace} يوم قضاء في اليوم`);
+    }
+  });
+}
+
+for (const inputId of ["#qadaEstYears", "#qadaEstMonths", "#qadaEstDays", "#qadaEstFastingMonths"]) {
+  const inp = $(inputId);
+  if (inp) {
+    inp.addEventListener("input", () => {
+      const errBox = $("#qadaEstimatorError");
+      if (errBox) errBox.hidden = true;
+      updateQadaEstimatorPreview();
+    });
+  }
+}
+
+if ($("#qadaApplyEstimatorBtn")) {
+  $("#qadaApplyEstimatorBtn").onclick = () => {
+    const errBox = $("#qadaEstimatorError");
+    const years = Number($("#qadaEstYears")?.value || 0);
+    const months = Number($("#qadaEstMonths")?.value || 0);
+    const days = Number($("#qadaEstDays")?.value || 0);
+    const fastingMonths = Number($("#qadaEstFastingMonths")?.value || 0);
+    const res = applyQadaEstimator({
+      years,
+      months,
+      days,
+      fastingMonths,
+      dailyPace: ensureQadaLedger().dailyPace
+    });
+    if (!res.ok) {
+      if (errBox) {
+        errBox.textContent = res.error;
+        errBox.hidden = false;
+      }
+      announceStatus(res.error);
+      return;
+    }
+    if (errBox) errBox.hidden = true;
+    renderTrackerQada();
+    if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary();
+    toast("تم تحديث رصيد القضاء وخطة السداد");
+    announceStatus("تم اعتماد رصيد القضاء وحساب تاريخ الإتمام المتوقع");
+  };
+}
+
+if ($("#qadaExportBtn")) {
+  $("#qadaExportBtn").onclick = () => {
+    const errBox = $("#qadaImportError");
+    if (errBox) errBox.hidden = true;
+    exportQadaLedgerJson();
+    toast("تم تصدير نسخة احتياطية من سجل القضاء (JSON)");
+    announceStatus("تم تصدير ملف النسخة الاحتياطية لسجل القضاء");
+  };
+}
+
+if ($("#qadaImportBtn") && $("#qadaImportInput")) {
+  $("#qadaImportBtn").onclick = () => {
+    const errBox = $("#qadaImportError");
+    if (errBox) errBox.hidden = true;
+    $("#qadaImportInput").value = "";
+    $("#qadaImportInput").click();
+  };
+  $("#qadaImportInput").addEventListener("change", async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const errBox = $("#qadaImportError");
+    try {
+      const text = typeof file.text === "function"
+        ? await file.text()
+        : await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("read_error"));
+            reader.readAsText(file);
+          });
+      const res = importQadaLedgerJson(text);
+      if (!res.ok) {
+        if (errBox) {
+          errBox.textContent = res.error;
+          errBox.hidden = false;
+        }
+        announceStatus(res.error);
+        return;
+      }
+      if (errBox) errBox.hidden = true;
+      renderTrackerQada();
+      if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary();
+      toast("تم استيراد سجل القضاء بنجاح");
+      announceStatus("تم استعادة سجل القضاء من النسخة الاحتياطية بنجاح");
+    } catch {
+      const msg = "تعذر قراءة الملف المختار؛ يرجى اختيار ملف JSON صالح.";
+      if (errBox) {
+        errBox.textContent = msg;
+        errBox.hidden = false;
+      }
+      announceStatus(msg);
+    }
+  });
+}
+
+["#trackerQadaCalcYears", "#trackerQadaCalcMonths", "#trackerQadaCalcDays", "#trackerQadaCalcFasting"].forEach(sel => {
+  const el = $(sel);
+  if (el) {
+    el.addEventListener("input", () => {
+      updateQadaCalcPreview();
+      const box = $("#trackerQadaCalcConfirmBox");
+      if (box && !box.hidden) box.hidden = true;
+    });
+  }
+});
+
+if ($("#trackerQadaCalcApplyBtn")) {
+  $("#trackerQadaCalcApplyBtn").onclick = () => {
+    const calc = readTrackerQadaCalcInputs();
+    if (calc.prayerDays === 0 && calc.fastingDays === 0) {
+      const msg = "أدخل عدد السنوات أو الأشهر أو الأيام أولاً";
+      toast(msg);
+      announceStatus(msg);
+      return;
+    }
+    const box = $("#trackerQadaCalcConfirmBox");
+    const txt = $("#trackerQadaCalcConfirmText");
+    if (txt) txt.textContent = `هل تريد تأكيد ${formatQadaCalcSummary(calc)}؟`;
+    if (box) {
+      box.hidden = false;
+      const confirmBtn = $("#trackerQadaCalcConfirmBtn");
+      if (confirmBtn) confirmBtn.focus();
+    }
+  };
+}
+
+if ($("#trackerQadaCalcCancelBtn")) {
+  $("#trackerQadaCalcCancelBtn").onclick = () => {
+    hideAndMoveFocus($("#trackerQadaCalcConfirmBox"), $("#trackerQadaCalcApplyBtn"));
+  };
+}
+
+if ($("#trackerQadaCalcConfirmBtn")) {
+  $("#trackerQadaCalcConfirmBtn").onclick = () => {
+    const years = $("#trackerQadaCalcYears") ? $("#trackerQadaCalcYears").value : 0;
+    const months = $("#trackerQadaCalcMonths") ? $("#trackerQadaCalcMonths").value : 0;
+    const days = $("#trackerQadaCalcDays") ? $("#trackerQadaCalcDays").value : 0;
+    const fasting = $("#trackerQadaCalcFasting") ? $("#trackerQadaCalcFasting").value : 0;
+    const res = applyBulkQada(years, months, days, fasting);
+    ["#trackerQadaCalcYears", "#trackerQadaCalcMonths", "#trackerQadaCalcDays", "#trackerQadaCalcFasting"].forEach(sel => {
+      const el = $(sel);
+      if (el) el.value = "0";
+    });
+    hideAndMoveFocus($("#trackerQadaCalcConfirmBox"), $("#trackerQadaCalcApplyBtn"));
+    renderTrackerQada();
+    if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary();
+    if (res.changed) {
+      const msg = `تمت ${formatQadaCalcSummary(res.calc)}`;
+      toast(msg);
+      announceStatus(msg);
+    }
+  };
+}
+
+if ($("#trackerQadaResetAskBtn")) {
+  $("#trackerQadaResetAskBtn").onclick = () => {
+    const box = $("#trackerQadaResetConfirmBox");
+    if (box) {
+      box.hidden = false;
+      const cancelBtn = $("#trackerQadaResetCancelBtn");
+      if (cancelBtn) cancelBtn.focus();
+    }
+  };
+}
+
+if ($("#trackerQadaResetCancelBtn")) {
+  $("#trackerQadaResetCancelBtn").onclick = () => {
+    hideAndMoveFocus($("#trackerQadaResetConfirmBox"), $("#trackerQadaResetAskBtn"));
+  };
+}
+
+if ($("#trackerQadaResetConfirmBtn")) {
+  $("#trackerQadaResetConfirmBtn").onclick = () => {
+    resetQadaLedger();
+    hideAndMoveFocus($("#trackerQadaResetConfirmBox"), $("#trackerQadaResetAskBtn"));
+    renderTrackerQada();
+    if (typeof renderTrackerQadaSummary === "function") renderTrackerQadaSummary();
+    toast("تم تصفير سجل القضاء");
+    announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
+  };
+}
 /* My Library Tab (#tab-library) */
 function hideLibraryCollectionForms() {
   const f1 = $("#libNewColForm");

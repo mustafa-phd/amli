@@ -135,6 +135,7 @@ export function partitionNocturnalItems(items) {
 export function buildCoreWorshipStations({
   pt,
   sunnah,
+  ongoingNight = null,
   dayPt = pt,
   eveningPt = pt,
   eveningSunnah = sunnah,
@@ -159,7 +160,7 @@ export function buildCoreWorshipStations({
     ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
   const isPreFajr = !isAfterSunset && now < effectiveDayPt.fajr;
-  const effectivePrevSunnah = prevSunnah || (prevSunset ? computeAstronomicalNight(prevSunset, effectiveDayPt.fajr) : null);
+  const effectivePrevSunnah = ongoingNight || prevSunnah || (prevSunset ? computeAstronomicalNight(prevSunset, effectiveDayPt.fajr) : null);
   const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
     ? effectivePrevSunnah.middleOfTheNight
     : effectiveEveningSunnah.middleOfTheNight;
@@ -443,7 +444,7 @@ export function buildCoreWorshipStations({
 export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
   const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
-  const effectivePrevSunnah = prevSunnah || (ctx.prevSunset ? computeAstronomicalNight(ctx.prevSunset, pt.fajr) : null);
+  const effectivePrevSunnah = ctx.ongoingNight || prevSunnah || (ctx.prevSunset ? computeAstronomicalNight(ctx.prevSunset, pt.fajr) : null);
   const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
     ? effectivePrevSunnah.middleOfTheNight
     : sunnah.middleOfTheNight;

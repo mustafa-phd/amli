@@ -9,12 +9,12 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_execution_windows.py");
 
 function runWindowValidator(extraArgs = []) {
@@ -39,7 +39,6 @@ function withMutatedDataset(mutateFn) {
 
 function loadSchedulerFromIndexHtml(items) {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const baseStart = html.indexOf("function addMins(");
   const baseEnd = html.indexOf("/* Persistent Hero Clock");
@@ -52,6 +51,7 @@ function loadSchedulerFromIndexHtml(items) {
   const sandbox = {
     window: {},
     self: {},
+    AstroEngine,
     WorshipSchedule,
     Date,
     Math,
@@ -75,8 +75,6 @@ function loadSchedulerFromIndexHtml(items) {
   sandbox.globalThis = sandbox;
 
   const code = `
-    ${adhanSrc}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(baseStart, baseEnd)}
     ${html.slice(matchStart, matchEnd)}
     moduleExports = {
@@ -458,15 +456,16 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
     import vm from "node:vm";
     import { loadAppSources } from "./tests/helpers/app_sources.js";
     import fullDataset from "./data/mafatih_full.json" with { type: "json" };
+    import AstroEngine from "./src/astro-engine.js";
     import WorshipSchedule from "./src/worship-schedule.js";
 
     const html = loadAppSources().combined;
-    const adhanSrc = fs.readFileSync(path.resolve("adhan.umd.min.js"), "utf8");
     const baseStart = html.indexOf("function addMins(");
     const baseEnd = html.indexOf("/* Persistent Hero Clock");
     const sandbox = {
       window: {},
       self: {},
+      AstroEngine,
       WorshipSchedule,
       Date, Math, Array, Number, String, Boolean, Object, Set, Map,
       DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
@@ -481,8 +480,6 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
     };
     sandbox.globalThis = sandbox;
     vm.runInNewContext(\`
-      \${adhanSrc}
-      const adhan = globalThis.adhan || window.adhan || self.adhan;
       \${html.slice(baseStart, baseEnd)}
       moduleExports = { getBaseTimes, buildWorshipStations, invalidateWorshipCache, state };
     \`, sandbox);
@@ -617,14 +614,15 @@ test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomi
     import { loadAppSources } from "./tests/helpers/app_sources.js";
     import fullDataset from "./data/mafatih_full.json" with { type: "json" };
     import WorshipSchedule from "./src/worship-schedule.js";
+    import AstroEngine from "./src/astro-engine.js";
 
     const html = loadAppSources().combined;
-    const adhanSrc = fs.readFileSync(path.resolve("adhan.umd.min.js"), "utf8");
     const baseStart = html.indexOf("function addMins(");
     const baseEnd = html.indexOf("/* Persistent Hero Clock");
     const sandbox = {
       window: {},
       self: {},
+      AstroEngine,
       WorshipSchedule,
       Date, Math, Array, Number, String, Boolean, Object, Set, Map,
       state: {
@@ -638,8 +636,6 @@ test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomi
     };
     sandbox.globalThis = sandbox;
     vm.runInNewContext(\`
-      \${adhanSrc}
-      const adhan = globalThis.adhan || window.adhan || self.adhan;
       \${html.slice(baseStart, baseEnd)}
       moduleExports = { getBaseTimes, getPrayerPeriodBucket, resolveAnchorTime, resolveClassifiedWindow, buildWorshipStations, invalidateWorshipCache };
     \`, sandbox);
