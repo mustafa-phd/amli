@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=52">
+<link rel="stylesheet" href="./styles.css?v=57">
 </head>
 <body data-page="times">
 
@@ -98,6 +98,7 @@
   </div>
 
   <div class="bar-actions">
+    <button type="button" class="icon-btn sl" id="globalSearchBtn" aria-label="البحث الشامل في مفاتيح الجنان" title="البحث الشامل" aria-haspopup="dialog" aria-controls="globalSearchModalRoot" aria-keyshortcuts="Control+K Meta+K"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg></button>
     <button type="button" class="icon-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg></button>
     <button type="button" class="icon-btn sl" id="backupBtn" aria-label="النسخ الاحتياطي والاستعادة" title="النسخ الاحتياطي" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-backup"/></svg></button>
     <div class="menu-wrap" id="notifMenuWrap">
@@ -120,31 +121,12 @@
           <svg class="ms s16 loc-banner-ic" aria-hidden="true"><use href="#ic-location_on"/></svg>
           <span class="loc-banner-text">موقع تقريبي (العمارة)</span>
         </button>
-        <div class="loc-banner-actions">
-          <button type="button" class="btn sl loc-banner-btn" id="locBannerPickBtn">
-            <svg class="ms s14" aria-hidden="true"><use href="#ic-search"/></svg>
-            <span>المدينة</span>
-          </button>
-          <button type="button" class="btn outlined sl loc-banner-btn" id="locBannerGpsBtn" aria-busy="false">
-            <svg class="ms s14" aria-hidden="true"><use href="#ic-my_location"/></svg>
-            <span id="locBannerGpsLabel">GPS</span>
-          </button>
-        </div>
+        <button type="button" class="btn sl loc-banner-btn" id="locBannerPickBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+          <svg class="ms s14" aria-hidden="true"><use href="#ic-location_on"/></svg>
+          <span>تحديد الموقع</span>
+        </button>
       </div>
-      <div class="worship-controls">
-        <label class="sw-row">
-          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span>
-          <span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span>
-        </label>
-        <label class="sw-row">
-          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span>
-          <span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span>
-        </label>
-        <label class="sw-row">
-          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span>
-          <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
-        </label>
-      </div>
+      <div class="worship-options-disclosure" id="worshipOptionsDisclosure"><button type="button" class="worship-options-toggle sl" id="worshipOptionsToggle" aria-expanded="false" aria-controls="worshipOptionsPanel"><span class="wo-summary-main"><svg class="ms s16" aria-hidden="true"><use href="#ic-settings"/></svg><span class="wo-qibla-label">خيارات العرض</span></span><span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">خيارات (0)</span><svg class="ms s18 wo-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg></span></button><div class="worship-options-panel" id="worshipOptionsPanel" hidden><div class="worship-controls"><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label></div></div></div>
       <div id="dailySummaryBar" class="daily-summary" aria-live="polite"></div>
       <div id="worshipSections"></div>
     </section>
@@ -176,53 +158,53 @@
     </div>
   </header>
 
-  <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
-    <div class="typo-row">
-      <div class="typo-row-head">
-        <span>حجم الخط</span>
-        <span class="typo-val" id="readerFontSizeVal">17px</span>
-      </div>
-      <div class="typo-size-controls">
-        <button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
-        <input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
-        <button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
-      </div>
-    </div>
-    <div class="typo-row">
-      <div class="typo-row-head">
-        <span>تباعد الأسطر</span>
-        <span class="typo-val" id="readerLineHeightVal">2.15</span>
-      </div>
-      <div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
-        <button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
-        <button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
-        <button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
-      </div>
-    </div>
-    <label class="typo-sepia-row">
-      <span>خلفية دافئة للقراءة (سيبيا)</span>
-      <span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
-    </label>
-  </div>
+<div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
+<div class="typo-row">
+<div class="typo-row-head">
+<span>حجم الخط</span>
+<span class="typo-val" id="readerFontSizeVal">17px</span>
+</div>
+<div class="typo-size-controls">
+<button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
+<input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
+<button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
+</div>
+</div>
+<div class="typo-row">
+<div class="typo-row-head">
+<span>تباعد الأسطر</span>
+<span class="typo-val" id="readerLineHeightVal">2.15</span>
+</div>
+<div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
+<button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
+<button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
+<button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
+</div>
+</div>
+<label class="typo-sepia-row">
+<span>خلفية دافئة للقراءة (سيبيا)</span>
+<span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
+</label>
+</div>
 
-  <div class="reader-scroll" id="readerScroll">
-    <div class="reader-canvas">
-      <div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
-        <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
-          <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
-        </button>
-        <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
-        </button>
-      </div>
-      <div id="readerBody" style="display:flex;flex-direction:column;gap:12px"></div>
-    </div>
-  </div>
+<div class="reader-scroll" id="readerScroll">
+<div class="reader-canvas">
+<div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
+<button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
+<svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
+<span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
+</button>
+<button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
+<svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
+</button>
+</div>
+<div id="readerBody" style="display:flex;flex-direction:column;gap:12px"></div>
+</div>
+</div>
 
-  <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
-    <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
-  </button>
+<button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
+<svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
+</button>
 
   <div class="reader-sheet-root" id="readerGuideSheet" hidden>
     <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
@@ -255,6 +237,42 @@
   </div>
 </div>
 
+<!-- GLOBAL SEARCH DIALOG -->
+<div class="modal-root global-search-modal-root" id="globalSearchModalRoot" hidden>
+  <div class="m-scrim" id="globalSearchScrim"></div>
+  <div class="dialog global-search-dialog" id="globalSearchDialog" role="dialog" aria-modal="true" aria-labelledby="globalSearchDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="globalSearchDlgTitle">البحث الشامل</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="globalSearchCloseBtn" aria-label="إغلاق البحث الشامل" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="gs-controls">
+      <div class="sbar gs-sbar">
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+        <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
+        <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="gs-chips" id="globalSearchChips" role="group" aria-label="تصفية النتائج حسب التوقيت">
+        <button type="button" class="gs-chip sl" data-temporal="all" aria-pressed="true">الكل</button>
+        <button type="button" class="gs-chip sl" data-temporal="daily" aria-pressed="false">يومي</button>
+        <button type="button" class="gs-chip sl" data-temporal="weekly" aria-pressed="false">أسبوعي</button>
+        <button type="button" class="gs-chip sl" data-temporal="annual" aria-pressed="false">سنوي</button>
+        <button type="button" class="gs-chip sl" data-temporal="anytime" aria-pressed="false">مطلق</button>
+      </div>
+      <div class="gs-meta-bar">
+        <span class="mfb-count" id="globalSearchCount">0 عمل</span>
+      </div>
+    </div>
+    <div class="dlg-body gs-body" id="globalSearchBody">
+      <div class="two-col-grid gs-grid" id="globalSearchGrid"></div>
+      <div class="gs-more-wrap">
+        <button type="button" class="btn outlined sl" id="globalSearchLoadMoreBtn" hidden>عرض المزيد</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- DETAIL & CHECKLIST DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
@@ -262,79 +280,32 @@
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
-        <!-- @deprecated Phase 2 -->
-        <div class="dlg-item-actions" id="dlgItemActions" hidden>
-          <button type="button" class="icon-btn sl" id="dlgFontDecBtn" aria-label="تصغير الخط" title="تصغير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_decrease"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgFontIncBtn" aria-label="تكبير الخط" title="تكبير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_increase"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgBookmarkBtn" aria-pressed="false" aria-label="حفظ في المفضلة" title="حفظ في المفضلة"><svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ"><svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg></button>
-        </div>
         <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
-    </div>
-    <!-- @deprecated Phase 2 -->
-    <div class="dlg-tabs" id="dlgTabs" role="tablist" aria-label="عرض التفاصيل" hidden>
-      <button type="button" class="dlg-tab-btn sl" id="dlgTabText" role="tab" aria-selected="true" aria-controls="dlgPanelText" tabindex="0">النص</button>
-      <button type="button" class="dlg-tab-btn sl" id="dlgTabGuide" role="tab" aria-selected="false" aria-controls="dlgPanelGuide" tabindex="-1">خطوات الأداء</button>
     </div>
     <div class="dlg-body" id="dlgBody"></div>
   </div>
 </div>
-
 <!-- FLOATING TASBIH ACTION BUTTON -->
 <button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
-  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
-  <span class="tasbih-fab-label">مسبحة</span>
-  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+<svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+<span class="tasbih-fab-label">مسبحة</span>
+<span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
 </button>
 
 <div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
-  <div class="m-scrim" id="tasbihModalScrim"></div>
-  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body" id="tasbihDlgBody">
-      <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
-      <div class="tasbih-stages" id="tasbihStages" hidden></div>
-      <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>
-        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
-      </div>
-      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
-        <span class="tasbih-complete-text">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
-          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
-        </span>
-      </div>
-      <div class="tasbih-tap-wrap">
-        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
-        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح">
-          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
-            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
-            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
-          </svg>
-          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
-          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
-          <span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span>
-        </button>
-        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
-      </div>
-      <div class="tasbih-actions">
-        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-          <span>تراجع</span>
-        </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-          <span>تصفير</span>
-        </button>
-      </div>
-    </div>
-  </div>
+<div class="m-scrim" id="tasbihModalScrim"></div>
+<div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
+<div class="dlg-head"><h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3><div class="dlg-actions"><button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div></div>
+<div class="dlg-body" id="tasbihDlgBody">
+<div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
+<div class="tasbih-stages" id="tasbihStages" hidden></div>
+<div class="tasbih-custom-row" id="tasbihCustomRow" hidden><label for="tasbihCustomTargetInput">الهدف الاختياري:</label><input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر"></div>
+<div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden><span class="tasbih-complete-text"><svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg><span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span></span></div>
+<div class="tasbih-tap-wrap"><div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div><button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح"><svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true"><circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle><circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle></svg><span class="tasbih-count-main" id="tasbihCountMain">0</span><span class="tasbih-count-sub" id="tasbihCountSub">من 34</span><span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span></button><div class="tasbih-total-line" id="tasbihTotalLine" hidden></div></div>
+<div class="tasbih-actions"><button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة"><svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg><span>تراجع</span></button><button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد"><svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg><span>تصفير</span></button></div>
+</div>
+</div>
 </div>
 
 <!-- BOTTOM NAVIGATION BAR -->
@@ -371,8 +342,8 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script defer src="./adhan.umd.min.js"></script>
+<script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=52"></script>
+<script defer src="./app.js?v=57"></script>
 </body>
 </html>

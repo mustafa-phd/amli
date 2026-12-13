@@ -50,7 +50,7 @@ function loadOtherDeedsHelpersFromIndexHtml(items) {
   const cardStart = html.indexOf("function createLibCard(");
   const cardEnd = html.indexOf("function buildNiyyahText(");
   const timingStart = html.indexOf("const RECURRENCE_LABELS_AR =");
-  const timingEnd = html.indexOf("function renderItemModalContent(");
+  const timingEnd = html.indexOf("function openStationModal(");
 
   assert.ok(predStart !== -1 && predEnd > predStart, "Could not locate isPublishablePractice");
   assert.ok(searchStart !== -1 && searchEnd > searchStart, "Could not locate precomputeSearchFields");

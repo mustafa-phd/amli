@@ -17,6 +17,7 @@ const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_catalog.py");
 const EXPECTED_CATALOG_FILES = [
   "mafatih_index.json",
   "calendar_schedule.json",
+  "hijri_day_buckets.json",
   "sources_catalog.json",
   "citations_by_id.json",
   "cities.json",
@@ -42,7 +43,7 @@ function extractFunctionSource(source, name) {
   throw new Error(`Unbalanced braces for function ${name}`);
 }
 
-test("data/catalog_manifest.json is under 500 B and matches SHA-256 hashes of all 6 runtime JSON catalogs", () => {
+test("data/catalog_manifest.json is under 500 B and matches SHA-256 hashes of all 7 runtime JSON catalogs", () => {
   assert.ok(fs.existsSync(MANIFEST_PATH), "data/catalog_manifest.json must exist");
   const rawBytes = fs.readFileSync(MANIFEST_PATH);
   assert.ok(rawBytes.length < 500, `Expected catalog_manifest.json < 500 B, got ${rawBytes.length} B`);

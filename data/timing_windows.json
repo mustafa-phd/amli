@@ -92,6 +92,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -104,6 +105,7 @@
     "weekdays": [
       1
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -116,6 +118,7 @@
     "weekdays": [
       2
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -128,6 +131,7 @@
     "weekdays": [
       3
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -140,6 +144,7 @@
     "weekdays": [
       4
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -152,6 +157,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -164,6 +170,7 @@
     "weekdays": [
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -176,12 +183,29 @@
     "weekdays": [
       5
     ],
+    "phase": "both",
     "is_eve": false,
     "include_eve": true,
     "start_anchor": "fajr",
     "end_anchor": "sunset",
-    "start_offset_mins": 15,
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
     "label_ar": "أسبوعي • ليلة الجمعة ويومها"
   },
   "18": {
@@ -189,6 +213,7 @@
     "weekdays": [
       5
     ],
+    "phase": "night",
     "is_eve": true,
     "start_anchor": "sunset",
     "end_anchor": "next_fajr",
@@ -201,6 +226,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -213,6 +239,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -225,6 +252,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -237,6 +265,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -249,6 +278,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -261,6 +291,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -273,6 +304,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -285,6 +317,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -297,6 +330,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -309,6 +343,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -321,6 +356,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -333,6 +369,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -345,6 +382,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -357,6 +395,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -369,6 +408,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -381,6 +421,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -393,6 +434,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -405,6 +447,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "dhuhr",
     "end_anchor": "dhuhr",
@@ -417,6 +460,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "asr",
     "end_anchor": "sunset",
@@ -429,6 +473,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "asr",
     "end_anchor": "sunset",
@@ -447,6 +492,7 @@
       5,
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -459,6 +505,7 @@
     "weekdays": [
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -471,6 +518,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -483,6 +531,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -495,6 +544,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -507,6 +557,7 @@
     "weekdays": [
       1
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -519,6 +570,7 @@
     "weekdays": [
       1
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -531,6 +583,7 @@
     "weekdays": [
       2
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -543,6 +596,7 @@
     "weekdays": [
       3
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -555,6 +609,7 @@
     "weekdays": [
       4
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -567,6 +622,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -587,6 +643,7 @@
     "weekdays": [
       5
     ],
+    "phase": "night",
     "is_eve": true,
     "start_anchor": "sunset",
     "end_anchor": "next_fajr",
@@ -603,6 +660,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "asr",
     "end_anchor": "sunset",
@@ -778,66 +836,121 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "96": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "97": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "98": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "99": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "100": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "101": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "102": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "103": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "104": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "105": {
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "106": {
@@ -847,7 +960,8 @@
       5
     ],
     "weekday_occurrence": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -857,7 +971,8 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -867,13 +982,19 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ رجب"
   },
   "109": {
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 13,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -883,13 +1004,19 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 13,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٣ رجب"
   },
   "111": {
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 15,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -899,25 +1026,41 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 15,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٥ رجب"
   },
   "113": {
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 15,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٥ رجب"
   },
   "114": {
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 25,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٥ رجب"
   },
   "115": {
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 27,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -927,43 +1070,74 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 27,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٧ رجب"
   },
   "117": {
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_last_day": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • آخر يوم وليلة من شهر رجب"
   },
   "118": {
     "recurrence": "annual",
     "hijri_month": 8,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
   },
   "119": {
     "recurrence": "annual",
     "hijri_month": 8,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
   },
   "120": {
     "recurrence": "annual",
     "hijri_month": 8,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
   },
   "121": {
     "recurrence": "annual",
     "hijri_month": 8,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
   },
   "122": {
     "recurrence": "annual",
     "hijri_month": 8,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -973,19 +1147,30 @@
     "recurrence": "annual",
     "hijri_month": 8,
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ شعبان"
   },
   "124": {
     "recurrence": "annual",
     "hijri_month": 8,
     "hijri_day": 3,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٣ شعبان"
   },
   "125": {
     "recurrence": "annual",
     "hijri_month": 8,
     "hijri_day": 13,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -995,7 +1180,8 @@
     "recurrence": "annual",
     "hijri_month": 8,
     "hijri_day": 15,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1005,6 +1191,11 @@
     "recurrence": "annual",
     "hijri_month": 8,
     "hijri_day": 15,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٥ شعبان"
   },
   "128": {
@@ -1019,53 +1210,85 @@
         "hijri_day": 1
       }
     ],
-    "label_ar": "سنوي • آخر يوم وليلة من شهر شعبان و١ رمضان",
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
-    "end_offset_mins": 0
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • آخر يوم وليلة من شهر شعبان و١ رمضان"
   },
   "129": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "130": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "131": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "132": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "133": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "134": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "135": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1075,13 +1298,19 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "137": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1091,7 +1320,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1101,12 +1331,18 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "140": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": true,
     "start_anchor": "last_third",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
@@ -1117,6 +1353,7 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": true,
     "start_anchor": "last_third",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
@@ -1127,12 +1364,18 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "143": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": true,
     "start_anchor": "last_third",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
@@ -1143,6 +1386,7 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": true,
     "start_anchor": "last_third",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
@@ -1153,6 +1397,7 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": true,
     "start_anchor": "last_third",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
@@ -1163,25 +1408,41 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "147": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "148": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "149": {
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1191,7 +1452,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1201,7 +1463,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1211,7 +1474,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1221,18 +1485,33 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ رمضان"
   },
   "154": {
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ رمضان"
   },
   "155": {
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 6,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٦ رمضان"
   },
   "156": {
@@ -1242,13 +1521,19 @@
       "start": 13,
       "end": 15
     },
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • من ١٣ إلى ١٥ رمضان"
   },
   "157": {
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 15,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1258,7 +1543,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 17,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1272,7 +1558,8 @@
       21,
       23
     ],
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1282,7 +1569,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 19,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1292,7 +1580,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 21,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1302,7 +1591,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 21,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1312,7 +1602,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 22,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1322,7 +1613,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 23,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1332,7 +1624,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 24,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1342,7 +1635,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 25,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1352,7 +1646,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 26,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1362,7 +1657,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 27,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1372,7 +1668,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 28,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1382,7 +1679,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 29,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1392,7 +1690,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 30,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1402,7 +1701,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 21,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1412,7 +1712,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 23,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1422,7 +1723,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_last_day": true,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1432,13 +1734,19 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 30,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٣٠ رمضان"
   },
   "176": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1448,13 +1756,19 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "178": {
     "recurrence": "annual",
     "hijri_month": 10,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1466,12 +1780,22 @@
     "weekdays": [
       0
     ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • كل يوم الأحد من شهر ذو القعدة"
   },
   "180": {
     "recurrence": "annual",
     "hijri_month": 11,
     "hijri_day": 25,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٥ ذو القعدة"
   },
   "181": {
@@ -1481,6 +1805,11 @@
       "start": 1,
       "end": 10
     },
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
   },
   "182": {
@@ -1490,6 +1819,11 @@
       "start": 1,
       "end": 9
     },
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • من ١ إلى ٩ ذو الحجة"
   },
   "183": {
@@ -1499,6 +1833,11 @@
       "start": 1,
       "end": 10
     },
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
   },
   "184": {
@@ -1508,19 +1847,30 @@
       "start": 1,
       "end": 10
     },
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • من ١ إلى ١٠ ذو الحجة"
   },
   "185": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ ذو الحجة"
   },
   "186": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1530,85 +1880,155 @@
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٩ ذو الحجة"
   },
   "188": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٩ ذو الحجة"
   },
   "189": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٩ ذو الحجة"
   },
   "190": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٩ ذو الحجة"
   },
   "191": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 10,
+    "is_eve": false,
+    "include_eve": true,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٠ ذو الحجة"
   },
   "192": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 18,
+    "is_eve": false,
+    "include_eve": true,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٨ ذو الحجة"
   },
   "193": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 24,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٤ ذو الحجة"
   },
   "194": {
     "recurrence": "annual",
     "hijri_month": 1,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر محرم"
   },
   "195": {
     "recurrence": "annual",
     "hijri_month": 1,
     "hijri_day": 1,
+    "is_eve": false,
+    "include_eve": true,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ محرم"
   },
   "196": {
     "recurrence": "annual",
     "hijri_month": 1,
     "hijri_day": 10,
+    "is_eve": false,
+    "include_eve": true,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٠ محرم"
   },
   "197": {
     "recurrence": "annual",
     "hijri_month": 2,
     "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • طوال أيام وليالي شهر صفر"
   },
   "198": {
     "recurrence": "annual",
     "hijri_month": 2,
     "hijri_day": 20,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٠ صفر"
   },
   "199": {
     "recurrence": "annual",
     "hijri_month": 2,
     "hijri_day": 28,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٨ صفر"
   },
   "200": {
     "recurrence": "annual",
     "hijri_month": 3,
     "hijri_day": 1,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1618,30 +2038,51 @@
     "recurrence": "annual",
     "hijri_month": 3,
     "hijri_day": 17,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٧ ربيع الأول"
   },
   "204": {
     "recurrence": "annual",
     "hijri_month": 6,
     "hijri_day": 3,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٣ جمادى الآخرة"
   },
   "205": {
     "recurrence": "annual",
     "hijri_month": 6,
     "hijri_day": 20,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٠ جمادى الآخرة"
   },
   "207": {
     "recurrence": "monthly",
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "شهري • اليوم الأول من كل شهر هجري"
   },
   "208": {
     "recurrence": "monthly",
     "hijri_day": 1,
-    "start_anchor": "maghrib",
-    "end_anchor": "midnight",
+    "is_eve": true,
+    "start_anchor": "sunset",
+    "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
     "label_ar": "شهري • الليلة الأولى من كل شهر هجري"
@@ -1649,6 +2090,7 @@
   "209": {
     "recurrence": "monthly",
     "hijri_day": 1,
+    "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
@@ -1659,11 +2101,21 @@
     "recurrence": "annual",
     "solar_month": 3,
     "solar_day": 21,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢١ آذار (التقويم الشمسي)"
   },
   "211": {
     "recurrence": "annual",
     "solar_month": 4,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • شهر نيسان (التقويم الشمسي)"
   },
   "212": {
@@ -1762,12 +2214,22 @@
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 18,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٨ ذو الحجة"
   },
   "236": {
     "recurrence": "annual",
     "hijri_month": 3,
     "hijri_day": 17,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٧ ربيع الأول"
   },
   "237": {
@@ -1778,7 +2240,9 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 27,
-    "start_anchor": "maghrib",
+    "is_eve": false,
+    "include_eve": true,
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1860,18 +2324,33 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ رجب"
   },
   "258": {
     "recurrence": "annual",
     "hijri_month": 7,
     "hijri_day": 15,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٥ رجب"
   },
   "259": {
     "recurrence": "annual",
     "hijri_month": 8,
     "hijri_day": 15,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٥ شعبان"
   },
   "260": {
@@ -1882,7 +2361,8 @@
       21,
       23
     ],
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1900,48 +2380,88 @@
         "hijri_day": 10
       }
     ],
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ شوال و١٠ ذو الحجة"
   },
   "262": {
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٩ ذو الحجة"
   },
   "263": {
     "recurrence": "annual",
     "hijri_month": 1,
     "hijri_day": 10,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٠ محرم"
   },
   "264": {
     "recurrence": "annual",
     "hijri_month": 1,
     "hijri_day": 10,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٠ محرم"
   },
   "265": {
     "recurrence": "annual",
     "hijri_month": 1,
     "hijri_day": 10,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٠ محرم"
   },
   "266": {
     "recurrence": "annual",
     "hijri_month": 1,
     "hijri_day": 10,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٠ محرم"
   },
   "267": {
     "recurrence": "annual",
     "hijri_month": 1,
     "hijri_day": 10,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١٠ محرم"
   },
   "268": {
     "recurrence": "annual",
     "hijri_month": 2,
     "hijri_day": 20,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٢٠ صفر"
   },
   "269": {
@@ -2085,6 +2605,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "dhuhr",
@@ -2384,12 +2905,22 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_last_day": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • آخر يوم وليلة من شهر رمضان"
   },
   "373": {
     "recurrence": "annual",
     "hijri_month": 10,
     "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ١ شوال"
   },
   "374": {
@@ -2440,6 +2971,11 @@
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
     "label_ar": "سنوي • ٩ ذو الحجة"
   },
   "386": {
@@ -2450,7 +2986,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 23,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -2460,7 +2997,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 23,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -2470,7 +3008,8 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 23,
-    "start_anchor": "maghrib",
+    "is_eve": true,
+    "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -2537,12 +3076,29 @@
     "weekdays": [
       5
     ],
+    "phase": "both",
     "is_eve": false,
     "include_eve": true,
     "start_anchor": "fajr",
     "end_anchor": "sunset",
-    "start_offset_mins": 15,
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
     "label_ar": "أسبوعي • ليلة الجمعة ويومها"
   },
   "395": {
@@ -3502,6 +4058,7 @@
       5,
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -3586,6 +4143,7 @@
     "weekdays": [
       5
     ],
+    "phase": "night",
     "is_eve": true,
     "start_anchor": "sunset",
     "end_anchor": "next_fajr",
@@ -3624,6 +4182,7 @@
       5,
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",

@@ -172,6 +172,8 @@ class ScheduleMetadataE2ETests(unittest.TestCase):
             self.page.screenshot(path=os.path.join(self.screenshot_dir, "amli_prayer_times_untimed.png"))
 
     def test_toggles_and_gps_invalidate_cache_immediately(self):
+        if self.page.locator("#worshipOptionsPanel").is_hidden():
+            self.page.locator("#worshipOptionsToggle").click()
         for toggle_id in ("#toggleShuruq", "#toggleAsrFadila", "#toggleIshaOpt"):
             key_before = self.page.evaluate("() => worshipCache.key")
             self.page.locator(toggle_id).click()

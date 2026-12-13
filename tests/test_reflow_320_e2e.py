@@ -105,7 +105,7 @@ class Reflow320E2ETests(unittest.TestCase):
                     innerWidth: window.innerWidth,
                     tabs: collect('.tab-btn'),
                     tabLabels: collect('.tab-label'),
-                    qibla: collect('#heroQiblaBtn, .hero-qibla-label, #qiblaInlineDeg'),
+                    qibla: collect('#worshipOptionsToggle, .wo-qibla-label, #qiblaInlineDeg'),
                     swLabels: collect('.sw-label'),
                     appBarIcons: collect('.app-bar .icon-btn'),
                     hijriBar: collect('.hijri-bar, #hijriOffsetBtn, #hijriDateLabel'),
@@ -162,13 +162,13 @@ class Reflow320E2ETests(unittest.TestCase):
         )
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#heroQiblaBtn")
+            page.wait_for_selector("#worshipOptionsToggle")
             page.wait_for_selector(".w-card")
 
             # Initial times view
             initial_metrics = self._collect_reflow_metrics(page)
             self.assertEqual(len(initial_metrics["tabs"]), 5)
-            self.assertEqual(len(initial_metrics["appBarIcons"]), 6)
+            self.assertEqual(len(initial_metrics["appBarIcons"]), 4)
             self._assert_no_reflow_clipping(initial_metrics, "initial times")
 
             if self.screenshot_dir:
@@ -202,11 +202,11 @@ class Reflow320E2ETests(unittest.TestCase):
                 "localStorage.setItem('mafatih_hijri_offset', '1');"
             )
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#heroQiblaBtn")
+            page.wait_for_selector("#worshipOptionsToggle")
             page.wait_for_selector("#hijriBarResetBtn:not([hidden])")
 
             metrics_with_reset = self._collect_reflow_metrics(page)
-            self.assertEqual(len(metrics_with_reset["appBarIcons"]), 6)
+            self.assertEqual(len(metrics_with_reset["appBarIcons"]), 4)
             self._assert_no_reflow_clipping(metrics_with_reset, "hijri reset visible")
 
             if self.screenshot_dir:
@@ -461,6 +461,89 @@ class Reflow320E2ETests(unittest.TestCase):
                     self.assertEqual(console_errors, [], f"Unexpected console errors: {console_errors}")
                 finally:
                     ctx.close()
+
+    def test_mobile_above_the_fold_prayer_cards_and_disclosure(self):
+        # 1. 390x844 default unconfirmed: first .w-card <= 430px, single-row app-bar
+        ctx, page, page_errors, console_errors = self._new_page(viewport={"width": 390, "height": 844})
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#worshipSections .w-card")
+            unconfirmed = page.evaluate(
+                """() => {
+                    const card = document.querySelector('#worshipSections .w-card').getBoundingClientRect();
+                    const bar = document.getElementById('appBar').getBoundingClientRect();
+                    return {
+                        cardTop: Math.round(card.top),
+                        barHeight: Math.round(bar.height),
+                        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                        hasCalcSettingsBtn: Boolean(document.getElementById('calcSettingsBtn')),
+                        hasCalcSummaryBtn: Boolean(document.getElementById('calcMethodSummaryBtn')),
+                        hasBannerGpsBtn: Boolean(document.getElementById('locBannerGpsBtn'))
+                    };
+                }"""
+            )
+            self.assertLessEqual(unconfirmed["cardTop"], 430, f"Unconfirmed 390x844 first card too low: {unconfirmed}")
+            self.assertLessEqual(unconfirmed["barHeight"], 60, f"Mobile app-bar wrapped onto 2 rows: {unconfirmed}")
+            self.assertFalse(unconfirmed["overflow"])
+            self.assertFalse(unconfirmed["hasCalcSettingsBtn"])
+            self.assertFalse(unconfirmed["hasCalcSummaryBtn"])
+            self.assertFalse(unconfirmed["hasBannerGpsBtn"])
+
+            # Expand disclosure, toggle Shuruq, and verify immediate update + count badge
+            page.click("#worshipOptionsToggle")
+            self.assertFalse(page.is_hidden("#worshipOptionsPanel"))
+            self.assertFalse(page.is_hidden("#qiblaInlineBar"))
+            self.assertFalse(page.is_hidden("#toggleShuruq"))
+            self.assertFalse(page.is_hidden("#toggleAsrFadila"))
+            self.assertFalse(page.is_hidden("#toggleIshaOpt"))
+            shuruq_before = page.locator('#worshipSections .w-card[data-station-id="shuruq"]').count()
+            page.locator("#toggleShuruq").click(force=True)
+            self.assertNotEqual(page.locator('#worshipSections .w-card[data-station-id="shuruq"]').count(), shuruq_before)
+            self.assertIn("1", page.locator("#worshipToggleCountBadge").text_content())
+            self.assertEqual(page_errors, [])
+            self.assertEqual(console_errors, [])
+        finally:
+            ctx.close()
+
+        # 2. 390x844 confirmed: first .w-card <= 370px
+        ctx2, page2, page_errors2, console_errors2 = self._new_page(viewport={"width": 390, "height": 844})
+        try:
+            page2.add_init_script(
+                "localStorage.setItem('mafatih_location', JSON.stringify({cityAr:'النجف',countryAr:'العراق',lat:32.0,lng:44.33,source:'manual'}));"
+            )
+            page2.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page2.wait_for_selector("#worshipSections .w-card")
+            confirmed_top = page2.evaluate(
+                "() => Math.round(document.querySelector('#worshipSections .w-card').getBoundingClientRect().top)"
+            )
+            self.assertLessEqual(confirmed_top, 370, f"Confirmed 390x844 first card too low: {confirmed_top}px")
+            self.assertEqual(page_errors2, [])
+            self.assertEqual(console_errors2, [])
+        finally:
+            ctx2.close()
+
+        # 3. 320x568 unconfirmed: first .w-card visible above the fold with zero horizontal overflow
+        ctx3, page3, page_errors3, console_errors3 = self._new_page(viewport={"width": 320, "height": 568})
+        try:
+            page3.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page3.wait_for_selector("#worshipSections .w-card")
+            small = page3.evaluate(
+                """() => {
+                    const card = document.querySelector('#worshipSections .w-card').getBoundingClientRect();
+                    return {
+                        cardTop: Math.round(card.top),
+                        cardBottom: Math.round(card.bottom),
+                        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+                    };
+                }"""
+            )
+            self.assertLess(small["cardTop"], 568, f"320x568 first card below fold: {small}")
+            self.assertLessEqual(small["cardBottom"], 568, f"320x568 first card clipped by fold: {small}")
+            self.assertFalse(small["overflow"], f"320x568 horizontal overflow: {small}")
+            self.assertEqual(page_errors3, [])
+            self.assertEqual(console_errors3, [])
+        finally:
+            ctx3.close()
 
 
 if __name__ == "__main__":
