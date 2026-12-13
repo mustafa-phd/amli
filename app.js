@@ -289,6 +289,10 @@ const state = {
   otherLimit: 40,
   calSearch: "",
   otherSearch: "",
+  globalSearch: "",
+  bodyTextSearchEnabled: false,
+  recentSearches: [],
+  globalSearchLimits: { today: 10, daily: 10, weekly: 10, seasonal: 10, undated: 10 },
   otherTag: "الكل",
   otherType: "الكل",
   readerFontSize: READER_FONT_DEFAULT,
@@ -6656,9 +6660,11 @@ function debounce(fn, ms) {
 function precomputeSearchFields(items) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
+    const shelf = getCanonicalShelf(it);
     it._sTitle = normArSearch(it.title);
     it._sCal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""}`);
-    it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)}`);
+    it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${shelf}`);
+    it._sGlobal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${shelf} ${it.type || ""} ${it.temporal || ""}`);
   }
 }
 
@@ -7035,20 +7041,27 @@ function renderDayOccasions() {
 
 const debouncedRenderDayOccasions = debounce(renderDayOccasions, 150);
 
-$("#calSearchInput").oninput = e => {
-  state.calSearch = e.target.value;
-  if (state.calSearch) $("#clearCalSearch").hidden = false;
-  else hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"));
-  debouncedRenderDayOccasions();
-};
-$("#clearCalSearch").onclick = () => {
-  debouncedRenderDayOccasions.cancel();
-  $("#calSearchInput").value = "";
-  state.calSearch = "";
-  hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"), true);
-  renderDayOccasions();
-  announceStatus("تم مسح بحث التقويم");
-};
+if ($("#calSearchInput")) {
+  $("#calSearchInput").oninput = e => {
+    state.calSearch = e.target.value;
+    if (state.calSearch) {
+      if ($("#clearCalSearch")) $("#clearCalSearch").hidden = false;
+    } else if ($("#clearCalSearch")) {
+      hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"));
+    }
+    debouncedRenderDayOccasions();
+  };
+}
+if ($("#clearCalSearch")) {
+  $("#clearCalSearch").onclick = () => {
+    debouncedRenderDayOccasions.cancel();
+    if ($("#calSearchInput")) $("#calSearchInput").value = "";
+    state.calSearch = "";
+    hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"), true);
+    renderDayOccasions();
+    announceStatus("تم مسح بحث التقويم");
+  };
+}
 
 $("#calPrev").onclick = () => {
   let { year, month } = state.viewHijri;
@@ -7545,21 +7558,28 @@ $("#loadMoreOtherBtn").onclick = () => {
   state.otherLimit += 40;
   renderOtherDeeds();
 };
-$("#otherSearchInput").oninput = e => {
-  state.otherSearch = e.target.value;
-  state.otherLimit = 40;
-  if (state.otherSearch) $("#clearOtherSearch").hidden = false;
-  else hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"));
-  debouncedRenderOtherDeeds();
-};
-$("#clearOtherSearch").onclick = () => {
-  debouncedRenderOtherDeeds.cancel();
-  $("#otherSearchInput").value = "";
-  state.otherSearch = "";
-  hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"), true);
-  renderOtherDeeds();
-  announceStatus("تم مسح بحث الأعمال الأخرى");
-};
+if ($("#otherSearchInput")) {
+  $("#otherSearchInput").oninput = e => {
+    state.otherSearch = e.target.value;
+    state.otherLimit = 40;
+    if (state.otherSearch) {
+      if ($("#clearOtherSearch")) $("#clearOtherSearch").hidden = false;
+    } else if ($("#clearOtherSearch")) {
+      hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"));
+    }
+    debouncedRenderOtherDeeds();
+  };
+}
+if ($("#clearOtherSearch")) {
+  $("#clearOtherSearch").onclick = () => {
+    debouncedRenderOtherDeeds.cancel();
+    if ($("#otherSearchInput")) $("#otherSearchInput").value = "";
+    state.otherSearch = "";
+    hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"), true);
+    renderOtherDeeds();
+    announceStatus("تم مسح بحث الأعمال الأخرى");
+  };
+}
 
 function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null) {
   const itemId = "m-" + it.id;
@@ -11542,6 +11562,9 @@ function ensureTabRendered(name) {
 }
 
 function switchTab(name, opts = {}) {
+  if (typeof deactivateUnifiedSearchForTabSwitch === "function") {
+    deactivateUnifiedSearchForTabSwitch();
+  }
   state.activeTab = name;
   const tabs = $$(".tab-btn");
   let activeBtn = null;
@@ -11558,6 +11581,7 @@ function switchTab(name, opts = {}) {
   $("#tab-library").hidden = name !== "library";
   $("#tab-tracker").hidden = name !== "tracker";
   $("#desktopOtherCats").hidden = name !== "other";
+  if ($("#unifiedSearchPanel")) $("#unifiedSearchPanel").hidden = true;
   resetTasbihFabScrollState();
   syncTasbihFabVisibility();
   ensureTabRendered(name);
@@ -11807,6 +11831,9 @@ function hydrateCatalogState(bundle) {
   state.dirtyTabs.library = true;
   if (state.activeTab === "calendar" || state.activeTab === "other" || state.activeTab === "library") {
     ensureTabRendered(state.activeTab);
+  }
+  if (typeof renderUnifiedSearchPanel === "function" && typeof isUnifiedSearchActive === "function" && isUnifiedSearchActive()) {
+    renderUnifiedSearchPanel({ announce: false });
   }
   return state.data;
 }
@@ -12240,6 +12267,746 @@ function retryLoadCatalog() {
   return loadCatalogInBackground();
 }
 
+/* Persistent Shell Search, Recent Queries & Cached Body-Text Search */
+const MAFATIH_RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
+const MAX_RECENT_SEARCHES = 8;
+const UNIFIED_SEARCH_PAGE_SIZE = 10;
+const BODY_SEARCH_CHUNK_SIZE = 20;
+const UNIFIED_SEARCH_GROUPS = [
+  { key: "today", label: "أعمال اليوم" },
+  { key: "daily", label: "أعمال يومية" },
+  { key: "weekly", label: "أعمال أسبوعية" },
+  { key: "seasonal", label: "أعمال موسمية وشهرية" },
+  { key: "undated", label: "أعمال مطلقة" }
+];
+let bodySearchScanToken = 0;
+let activeBodyMatchesById = new Map();
+let activeBodyScanQueryNorm = "";
+
+function createDefaultSearchLimits() {
+  return {
+    today: UNIFIED_SEARCH_PAGE_SIZE,
+    daily: UNIFIED_SEARCH_PAGE_SIZE,
+    weekly: UNIFIED_SEARCH_PAGE_SIZE,
+    seasonal: UNIFIED_SEARCH_PAGE_SIZE,
+    undated: UNIFIED_SEARCH_PAGE_SIZE
+  };
+}
+
+function loadRecentSearches() {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return [];
+    const raw = localStorage.getItem(MAFATIH_RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const q = typeof parsed[i] === "string" ? parsed[i].trim() : "";
+      const norm = normArSearch(q);
+      if (!q || !norm || seen.has(norm)) continue;
+      seen.add(norm);
+      out.push(q);
+      if (out.length >= MAX_RECENT_SEARCHES) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearches(list) {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return false;
+    localStorage.setItem(MAFATIH_RECENT_SEARCHES_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function addRecentSearch(query) {
+  const trimmed = typeof query === "string" ? query.trim() : "";
+  const norm = normArSearch(trimmed);
+  if (!trimmed || !norm) return state.recentSearches || [];
+  const prev = Array.isArray(state.recentSearches) ? state.recentSearches : [];
+  const next = [trimmed, ...prev.filter(item => normArSearch(item) !== norm)].slice(0, MAX_RECENT_SEARCHES);
+  state.recentSearches = next;
+  saveRecentSearches(next);
+  renderRecentQueriesTray();
+  return next;
+}
+
+function removeRecentSearch(query) {
+  const norm = normArSearch(query);
+  const prev = Array.isArray(state.recentSearches) ? state.recentSearches : [];
+  const next = prev.filter(item => normArSearch(item) !== norm);
+  state.recentSearches = next;
+  saveRecentSearches(next);
+  renderRecentQueriesTray();
+  if (!next.length) hideRecentQueriesTray();
+  if (typeof announceStatus === "function") {
+    announceStatus(`تمت إزالة «${String(query || "").trim()}» من عمليات البحث الأخيرة`);
+  }
+  return next;
+}
+
+function clearAllRecentSearches() {
+  state.recentSearches = [];
+  saveRecentSearches([]);
+  renderRecentQueriesTray();
+  hideRecentQueriesTray();
+  const inp = $("#globalSearchInput");
+  if (inp && typeof inp.focus === "function") inp.focus();
+  if (typeof announceStatus === "function") {
+    announceStatus("تم مسح جميع عمليات البحث الأخيرة");
+  }
+}
+
+function renderRecentQueriesTray() {
+  const listEl = $("#recentQueriesList");
+  const tray = $("#recentQueriesTray");
+  if (!listEl || !tray) return;
+  const items = Array.isArray(state.recentSearches) ? state.recentSearches : [];
+  listEl.innerHTML = "";
+  if (!items.length) {
+    tray.hidden = true;
+    return;
+  }
+  items.forEach(q => {
+    const row = document.createElement("div");
+    row.className = "recent-query-item";
+    row.setAttribute("role", "listitem");
+
+    const chipBtn = document.createElement("button");
+    chipBtn.type = "button";
+    chipBtn.className = "recent-query-chip sl";
+    chipBtn.dataset.query = q;
+    chipBtn.innerHTML = `${ic("history", "s14")}<span class="recent-query-text">${escapeHtml(q)}</span>`;
+    chipBtn.onclick = () => {
+      runUnifiedSearchQuery(q, { recordRecent: true, immediate: true });
+    };
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "recent-query-remove sl";
+    removeBtn.setAttribute("aria-label", `إزالة ${q} من البحث الأخير`);
+    removeBtn.innerHTML = ic("close", "s14");
+    removeBtn.onclick = e => {
+      e.stopPropagation();
+      removeRecentSearch(q);
+    };
+
+    row.appendChild(chipBtn);
+    row.appendChild(removeBtn);
+    listEl.appendChild(row);
+  });
+}
+
+function showRecentQueriesTray() {
+  const tray = $("#recentQueriesTray");
+  if (!tray) return;
+  const hasRecents = Array.isArray(state.recentSearches) && state.recentSearches.length > 0;
+  const hasQuery = Boolean(normArSearch(state.globalSearch));
+  if (hasRecents && !hasQuery) {
+    renderRecentQueriesTray();
+    tray.hidden = false;
+  } else {
+    tray.hidden = true;
+  }
+}
+
+function hideRecentQueriesTray() {
+  const tray = $("#recentQueriesTray");
+  if (tray) tray.hidden = true;
+}
+
+function isUnifiedSearchActive() {
+  return Boolean(normArSearch(state.globalSearch));
+}
+
+function syncShellSearchVisibility() {
+  const panel = $("#unifiedSearchPanel");
+  if (!panel) return;
+  const active = isUnifiedSearchActive();
+  panel.hidden = !active;
+  const tabName = state.activeTab || "times";
+  const tabIds = ["times", "calendar", "other", "library", "tracker"];
+  for (let i = 0; i < tabIds.length; i++) {
+    const sec = $(`#tab-${tabIds[i]}`);
+    if (sec) sec.hidden = active ? true : (tabIds[i] !== tabName);
+  }
+  const desktopCats = $("#desktopOtherCats");
+  if (desktopCats) desktopCats.hidden = active ? true : (tabName !== "other");
+}
+
+function deactivateUnifiedSearchForTabSwitch() {
+  bodySearchScanToken++;
+  if (typeof debouncedRenderUnifiedSearch !== "undefined" && debouncedRenderUnifiedSearch && typeof debouncedRenderUnifiedSearch.cancel === "function") {
+    debouncedRenderUnifiedSearch.cancel();
+  }
+  state.globalSearch = "";
+  activeBodyMatchesById = new Map();
+  activeBodyScanQueryNorm = "";
+  const inp = $("#globalSearchInput");
+  if (inp) inp.value = "";
+  const clearBtn = $("#clearGlobalSearch");
+  if (clearBtn) clearBtn.hidden = true;
+  hideRecentQueriesTray();
+}
+
+function classifyPracticeGroup(it, todayOccIds) {
+  if (todayOccIds && typeof todayOccIds.has === "function" && todayOccIds.has(it.id)) {
+    return "today";
+  }
+  const temporal = typeof it.temporal === "string" ? it.temporal.trim() : "";
+  if (temporal === "يومي / أوقات اليوم") return "daily";
+  if (temporal === "أسبوعي / أيام الأسبوع") return "weekly";
+  if (temporal === "سنوي / أشهر محددة" || temporal === "شهري (كل شهر)") return "seasonal";
+  return "undated";
+}
+
+function extractDetailBodyText(detail) {
+  if (!detail || typeof detail !== "object") return "";
+  const parts = [];
+  if (typeof detail.arabic_text === "string" && detail.arabic_text.trim()) {
+    parts.push(detail.arabic_text.trim());
+  } else if (Array.isArray(detail.arabic_text)) {
+    detail.arabic_text.forEach(seg => {
+      if (typeof seg === "string" && seg.trim()) parts.push(seg.trim());
+    });
+  }
+  if (typeof detail.guide === "string" && detail.guide.trim()) {
+    parts.push(detail.guide.trim());
+  }
+  if (Array.isArray(detail.steps)) {
+    detail.steps.forEach(st => {
+      if (typeof st === "string" && st.trim()) parts.push(st.trim());
+      else if (st && typeof st === "object") {
+        if (typeof st.title === "string" && st.title.trim()) parts.push(st.title.trim());
+        if (typeof st.text === "string" && st.text.trim()) parts.push(st.text.trim());
+        if (typeof st.arabic_text === "string" && st.arabic_text.trim()) parts.push(st.arabic_text.trim());
+      }
+    });
+  }
+  return parts.join(" ");
+}
+
+function extractHighlightedSnippet(rawText, tokens, maxLen = 140) {
+  const src = String(rawText || "").replace(/\s+/g, " ").trim();
+  if (!src) return "";
+  const normChars = [];
+  const normToRaw = [];
+  let prevSpace = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (/[\u064B-\u065F\u0670\u0640]/.test(ch)) continue;
+    let mapped = ch;
+    if (/[أإآٱ]/.test(ch)) mapped = "ا";
+    else if (/[ىی]/.test(ch)) mapped = "ي";
+    else if (ch === "ک") mapped = "ك";
+    else if (ch === "ة") mapped = "ه";
+    else mapped = ch.toLowerCase();
+    if (/\s/.test(mapped)) {
+      if (prevSpace || normChars.length === 0) continue;
+      prevSpace = true;
+      normChars.push(" ");
+      normToRaw.push(i);
+    } else {
+      prevSpace = false;
+      normChars.push(mapped);
+      normToRaw.push(i);
+    }
+  }
+  const normStr = normChars.join("");
+  const fullPhrase = Array.isArray(tokens) ? tokens.join(" ").trim() : "";
+  let matchIdx = fullPhrase ? normStr.indexOf(fullPhrase) : -1;
+  let matchLen = fullPhrase.length;
+  if (matchIdx === -1 && Array.isArray(tokens)) {
+    for (let i = 0; i < tokens.length; i++) {
+      const idx = normStr.indexOf(tokens[i]);
+      if (idx !== -1) {
+        matchIdx = idx;
+        matchLen = tokens[i].length;
+        break;
+      }
+    }
+  }
+  if (matchIdx === -1) {
+    const fallback = src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src;
+    return escapeHtml(fallback);
+  }
+  const rawMatchStart = normToRaw[matchIdx];
+  const lastNormIdx = Math.min(normToRaw.length - 1, matchIdx + Math.max(1, matchLen) - 1);
+  let rawMatchEnd = normToRaw[lastNormIdx] + 1;
+  while (rawMatchEnd < src.length && /[\u064B-\u065F\u0670\u0640]/.test(src[rawMatchEnd])) {
+    rawMatchEnd++;
+  }
+  const contextPad = Math.max(24, Math.floor((maxLen - (rawMatchEnd - rawMatchStart)) / 2));
+  let winStart = Math.max(0, rawMatchStart - contextPad);
+  let winEnd = Math.min(src.length, rawMatchEnd + contextPad);
+  if (winStart > 0) {
+    const sp = src.indexOf(" ", winStart);
+    if (sp !== -1 && sp < rawMatchStart) winStart = sp + 1;
+  }
+  if (winEnd < src.length) {
+    const sp = src.lastIndexOf(" ", winEnd);
+    if (sp > rawMatchEnd) winEnd = sp;
+  }
+  const prefix = winStart > 0 ? "…" : "";
+  const suffix = winEnd < src.length ? "…" : "";
+  const before = escapeHtml(src.slice(winStart, rawMatchStart));
+  const hit = escapeHtml(src.slice(rawMatchStart, rawMatchEnd));
+  const after = escapeHtml(src.slice(rawMatchEnd, winEnd));
+  return `${prefix}${before}<mark class="search-hl">${hit}</mark>${after}${suffix}`;
+}
+
+function scheduleIdleSlice(cb) {
+  if (typeof requestIdleCallback === "function") {
+    return requestIdleCallback(() => cb(), { timeout: 60 });
+  }
+  return setTimeout(cb, 0);
+}
+
+async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken, onProgress) {
+  const byId = new Map();
+  if (Array.isArray(state.data)) {
+    for (let i = 0; i < state.data.length; i++) {
+      const it = state.data[i];
+      if (isPublishablePractice(it)) byId.set(String(it.id), it);
+    }
+  }
+  const candidateKeySet = new Set();
+  if (typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.keys === "function") {
+    for (const k of itemDetailCache.keys()) {
+      const sk = String(k);
+      if (byId.has(sk)) candidateKeySet.add(sk);
+    }
+  }
+  const idbKeys = typeof readCachedDetailKeysFromIdb === "function"
+    ? await readCachedDetailKeysFromIdb()
+    : [];
+  if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
+  for (let i = 0; i < idbKeys.length; i++) {
+    const sk = String(idbKeys[i]);
+    if (byId.has(sk)) candidateKeySet.add(sk);
+  }
+  const candidateKeys = Array.from(candidateKeySet);
+  const totalCached = candidateKeys.length;
+  const matches = new Map();
+  if (!totalCached) {
+    if (typeof onProgress === "function") onProgress({ done: true, scanned: 0, total: 0, matches });
+    return { cancelled: false, totalScanned: 0, matches };
+  }
+
+  let cursor = 0;
+  while (cursor < totalCached) {
+    if (scanToken !== bodySearchScanToken) {
+      return { cancelled: true, totalScanned: cursor, matches };
+    }
+    const batch = candidateKeys.slice(cursor, cursor + BODY_SEARCH_CHUNK_SIZE);
+    const details = await Promise.all(batch.map(async key => {
+      const it = byId.get(key);
+      if (!it) return null;
+      let detail = null;
+      if (typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function") {
+        detail = itemDetailCache.get(it.id) || itemDetailCache.get(Number(key)) || itemDetailCache.get(key) || null;
+      }
+      if (!detail && typeof readDetailFromIdb === "function") {
+        detail = await readDetailFromIdb(key);
+      }
+      return detail ? { it, detail } : null;
+    }));
+    if (scanToken !== bodySearchScanToken) {
+      return { cancelled: true, totalScanned: cursor, matches };
+    }
+    let foundNew = false;
+    for (let i = 0; i < details.length; i++) {
+      const entry = details[i];
+      if (!entry) continue;
+      const rawBody = extractDetailBodyText(entry.detail);
+      if (!rawBody) continue;
+      const normBody = normArSearch(rawBody);
+      if (!matchesAllTokens(normBody, tokens)) continue;
+      const snippetHtml = extractHighlightedSnippet(rawBody, tokens);
+      matches.set(entry.it.id, { item: entry.it, snippetHtml, bodyOnly: !metaMatchedIds.has(entry.it.id) });
+      foundNew = true;
+    }
+    cursor += batch.length;
+    if (typeof onProgress === "function" && (foundNew || cursor >= totalCached)) {
+      onProgress({ done: cursor >= totalCached, scanned: cursor, total: totalCached, matches });
+    }
+    if (cursor < totalCached) {
+      await new Promise(resolve => scheduleIdleSlice(resolve));
+    }
+  }
+  return { cancelled: false, totalScanned: totalCached, matches };
+}
+
+function buildUnifiedSearchGroups(query, bodyMatchesMap = null) {
+  const q = normArSearch(query);
+  const tokens = q ? q.split(" ") : [];
+  if (!tokens.length || !state.dataLoaded) {
+    return { total: 0, tokens, metaMatchedIds: new Set(), groups: UNIFIED_SEARCH_GROUPS.map(g => ({ ...g, items: [] })) };
+  }
+  const todayHijri = state.hijri || { year: 1448, month: 1, day: 1 };
+  const todayInfo = typeof getDayMatches === "function"
+    ? getDayMatches(todayHijri.year, todayHijri.month, todayHijri.day)
+    : { occIds: new Set() };
+  const todayOccIds = todayInfo && todayInfo.occIds ? todayInfo.occIds : new Set();
+
+  const metaMatchedIds = new Set();
+  const combined = [];
+  for (let i = 0; i < state.data.length; i++) {
+    const it = state.data[i];
+    if (!isPublishablePractice(it)) continue;
+    const hay = it._sGlobal || it._sOther || it._sCal || normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""}`);
+    if (matchesAllTokens(hay, tokens)) {
+      metaMatchedIds.add(it.id);
+      const bodyHit = bodyMatchesMap && typeof bodyMatchesMap.get === "function" ? bodyMatchesMap.get(it.id) : null;
+      combined.push({ item: it, snippetHtml: bodyHit ? bodyHit.snippetHtml : "", isBodyOnly: false });
+    }
+  }
+  if (bodyMatchesMap && typeof bodyMatchesMap.forEach === "function") {
+    bodyMatchesMap.forEach((hit, id) => {
+      if (metaMatchedIds.has(id)) return;
+      if (!hit || !hit.item || !isPublishablePractice(hit.item)) return;
+      combined.push({ item: hit.item, snippetHtml: hit.snippetHtml || "", isBodyOnly: true });
+    });
+  }
+
+  const buckets = { today: [], daily: [], weekly: [], seasonal: [], undated: [] };
+  for (let i = 0; i < combined.length; i++) {
+    const entry = combined[i];
+    const gKey = classifyPracticeGroup(entry.item, todayOccIds);
+    buckets[gKey].push(entry);
+  }
+  const groups = UNIFIED_SEARCH_GROUPS.map(g => {
+    const list = buckets[g.key];
+    list.sort((a, b) => {
+      if (a.isBodyOnly !== b.isBodyOnly) return a.isBodyOnly ? 1 : -1;
+      const rankDiff = titleMatchRank(b.item._sTitle || normArSearch(b.item.title), tokens) - titleMatchRank(a.item._sTitle || normArSearch(a.item.title), tokens);
+      if (rankDiff !== 0) return rankDiff;
+      return (a.item.id || 0) - (b.item.id || 0);
+    });
+    return { ...g, items: list };
+  });
+  return { total: combined.length, tokens, metaMatchedIds, groups };
+}
+
+function createUnifiedSearchCard(entry) {
+  const { item: it, snippetHtml } = entry;
+  const wrap = createLibCard(it, false, true, state.hijri);
+  const cardBtn = wrap.querySelector(".lib-card");
+  if (cardBtn) {
+    if (snippetHtml) {
+      const contentBox = cardBtn.firstElementChild;
+      if (contentBox) {
+        const snip = document.createElement("p");
+        snip.className = "unified-snippet";
+        snip.innerHTML = snippetHtml;
+        contentBox.appendChild(snip);
+      }
+    }
+    cardBtn.onclick = () => {
+      addRecentSearch(state.globalSearch);
+      openItemReader(it, { dateObj: state.hijri, triggerEl: cardBtn });
+    };
+  }
+  return wrap;
+}
+
+function renderUnifiedSearchResultsDom(result, { announce = false } = {}) {
+  const groupsBox = $("#unifiedSearchGroups");
+  const summaryEl = $("#unifiedSearchSummary");
+  if (!groupsBox || !summaryEl) return;
+
+  if (!state.dataLoaded) {
+    summaryEl.textContent = "جارٍ تحميل فهرس الأعمال...";
+    renderDataPending(groupsBox);
+    return;
+  }
+
+  const trimmedQuery = String(state.globalSearch || "").trim();
+  summaryEl.textContent = result.total > 0
+    ? `نتائج البحث عن «${trimmedQuery}» (${result.total} عمل)`
+    : `لا توجد نتائج لـ «${trimmedQuery}»`;
+
+  groupsBox.innerHTML = "";
+  if (result.total === 0) {
+    const emptyCard = document.createElement("div");
+    emptyCard.className = "other-empty";
+    emptyCard.setAttribute("role", "status");
+    emptyCard.innerHTML = `
+      <div aria-hidden="true">${ic("search", "s20")}</div>
+      <p class="other-empty-title">لا توجد أعمال مطابقة</p>
+      <p class="other-empty-msg">${state.bodyTextSearchEnabled
+        ? `لم نعثر على أعمال تطابق «${escapeHtml(trimmedQuery)}» في العناوين أو النصوص المحفوظة محلياً.`
+        : `لم نعثر على أعمال تطابق «${escapeHtml(trimmedQuery)}» في العناوين والوصف. يمكنك تفعيل البحث في النصوص المحفوظة للبحث داخل متن الأدعية.`}</p>
+    `;
+    const actions = document.createElement("div");
+    actions.className = "other-empty-actions";
+    if (!state.bodyTextSearchEnabled) {
+      const enableBodyBtn = document.createElement("button");
+      enableBodyBtn.type = "button";
+      enableBodyBtn.className = "btn tonal sl";
+      enableBodyBtn.textContent = "تفعيل البحث في النصوص المحفوظة";
+      enableBodyBtn.onclick = () => toggleBodyTextSearch(true);
+      actions.appendChild(enableBodyBtn);
+    }
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "btn outlined sl";
+    clearBtn.textContent = "مسح البحث";
+    clearBtn.onclick = () => clearGlobalSearch({ focusInput: true });
+    actions.appendChild(clearBtn);
+    emptyCard.appendChild(actions);
+    groupsBox.appendChild(emptyCard);
+    if (announce && typeof announceStatus === "function") {
+      announceStatus(`لا توجد نتائج مطابقة لـ ${trimmedQuery}`);
+    }
+    return;
+  }
+
+  const limits = state.globalSearchLimits || createDefaultSearchLimits();
+  result.groups.forEach(group => {
+    if (!group.items.length) return;
+    const section = document.createElement("section");
+    section.className = "unified-search-section";
+    section.dataset.group = group.key;
+    section.setAttribute("aria-label", `${group.label} (${group.items.length})`);
+
+    const head = document.createElement("div");
+    head.className = "unified-section-head";
+    head.innerHTML = `
+      <h3 class="unified-section-title">${group.label}</h3>
+      <span class="unified-section-count">${group.items.length} عمل</span>
+    `;
+    section.appendChild(head);
+
+    const grid = document.createElement("div");
+    grid.className = "two-col-grid";
+    const limit = limits[group.key] || UNIFIED_SEARCH_PAGE_SIZE;
+    const visibleItems = group.items.slice(0, limit);
+    visibleItems.forEach(entry => grid.appendChild(createUnifiedSearchCard(entry)));
+    section.appendChild(grid);
+
+    const remaining = group.items.length - visibleItems.length;
+    if (remaining > 0) {
+      const moreWrap = document.createElement("div");
+      moreWrap.className = "unified-load-more-wrap";
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "btn outlined sl unified-load-more-btn";
+      moreBtn.dataset.group = group.key;
+      moreBtn.textContent = `عرض المزيد من ${group.label} (${remaining} متبقٍ)`;
+      moreBtn.onclick = () => {
+        state.globalSearchLimits[group.key] = limit + UNIFIED_SEARCH_PAGE_SIZE;
+        const latest = buildUnifiedSearchGroups(state.globalSearch, state.bodyTextSearchEnabled ? activeBodyMatchesById : null);
+        renderUnifiedSearchResultsDom(latest, { announce: false });
+        if (typeof announceStatus === "function") {
+          announceStatus(`تم عرض المزيد من ${group.label}`);
+        }
+      };
+      moreWrap.appendChild(moreBtn);
+      section.appendChild(moreWrap);
+    }
+
+    groupsBox.appendChild(section);
+  });
+
+  if (announce && typeof announceStatus === "function") {
+    announceStatus(`تم العثور على ${result.total} عمل مطابق للبحث`);
+  }
+}
+
+function updateBodySearchStatusUi(text) {
+  const statusEl = $("#bodySearchStatus");
+  if (!statusEl) return;
+  if (text) {
+    statusEl.textContent = text;
+    statusEl.hidden = false;
+  } else {
+    statusEl.textContent = "";
+    statusEl.hidden = true;
+  }
+}
+
+function renderUnifiedSearchPanel({ announce = true } = {}) {
+  syncShellSearchVisibility();
+  const qNorm = normArSearch(state.globalSearch);
+  const toggleBtn = $("#bodySearchToggle");
+  if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(Boolean(state.bodyTextSearchEnabled)));
+
+  if (!qNorm) {
+    bodySearchScanToken++;
+    activeBodyMatchesById = new Map();
+    activeBodyScanQueryNorm = "";
+    updateBodySearchStatusUi("");
+    return;
+  }
+
+  hideRecentQueriesTray();
+  if (qNorm !== activeBodyScanQueryNorm) {
+    activeBodyMatchesById = new Map();
+    activeBodyScanQueryNorm = qNorm;
+  }
+
+  const initial = buildUnifiedSearchGroups(state.globalSearch, state.bodyTextSearchEnabled ? activeBodyMatchesById : null);
+  renderUnifiedSearchResultsDom(initial, { announce });
+
+  if (!state.bodyTextSearchEnabled || !state.dataLoaded) {
+    bodySearchScanToken++;
+    updateBodySearchStatusUi("");
+    return;
+  }
+
+  const scanToken = ++bodySearchScanToken;
+  updateBodySearchStatusUi("جارٍ البحث في النصوص المحفوظة محلياً...");
+  scanCachedDetailsForBodyMatches(initial.tokens, initial.metaMatchedIds, scanToken, progress => {
+    if (scanToken !== bodySearchScanToken) return;
+    activeBodyMatchesById = progress.matches;
+    if (progress.total === 0) {
+      updateBodySearchStatusUi("لا توجد نصوص محفوظة محلياً بعد — افتح أي عمل أو حمّل مكتبة القراءة دون إنترنت.");
+      return;
+    }
+    const merged = buildUnifiedSearchGroups(state.globalSearch, activeBodyMatchesById);
+    renderUnifiedSearchResultsDom(merged, { announce: progress.done });
+    if (progress.done) {
+      updateBodySearchStatusUi(`تم فحص ${progress.total} نصاً محفوظاً محلياً`);
+    } else {
+      updateBodySearchStatusUi(`جارٍ فحص النصوص المحفوظة (${progress.scanned}/${progress.total})...`);
+    }
+  });
+}
+
+const debouncedRenderUnifiedSearch = debounce(() => renderUnifiedSearchPanel({ announce: true }), 120);
+
+function runUnifiedSearchQuery(query, { recordRecent = false, immediate = false } = {}) {
+  const value = String(query || "");
+  state.globalSearch = value;
+  state.globalSearchLimits = createDefaultSearchLimits();
+  const inp = $("#globalSearchInput");
+  if (inp && inp.value !== value) inp.value = value;
+  const clearBtn = $("#clearGlobalSearch");
+  if (clearBtn) {
+    if (value) clearBtn.hidden = false;
+    else hideAndMoveFocus(clearBtn, inp);
+  }
+  if (recordRecent && normArSearch(value)) {
+    addRecentSearch(value);
+  }
+  if (!normArSearch(value)) {
+    debouncedRenderUnifiedSearch.cancel();
+    renderUnifiedSearchPanel({ announce: false });
+    if (document.activeElement === inp) showRecentQueriesTray();
+    return;
+  }
+  hideRecentQueriesTray();
+  if (immediate) {
+    debouncedRenderUnifiedSearch.cancel();
+    renderUnifiedSearchPanel({ announce: true });
+  } else {
+    debouncedRenderUnifiedSearch();
+  }
+}
+
+function clearGlobalSearch({ focusInput = true } = {}) {
+  debouncedRenderUnifiedSearch.cancel();
+  bodySearchScanToken++;
+  state.globalSearch = "";
+  state.globalSearchLimits = createDefaultSearchLimits();
+  activeBodyMatchesById = new Map();
+  activeBodyScanQueryNorm = "";
+  const inp = $("#globalSearchInput");
+  if (inp) inp.value = "";
+  const clearBtn = $("#clearGlobalSearch");
+  if (clearBtn) hideAndMoveFocus(clearBtn, inp, focusInput);
+  else if (focusInput && inp && typeof inp.focus === "function") inp.focus();
+  updateBodySearchStatusUi("");
+  syncShellSearchVisibility();
+  if (focusInput) showRecentQueriesTray();
+  if (typeof announceStatus === "function") {
+    announceStatus("تم مسح البحث الشامل");
+  }
+}
+
+function toggleBodyTextSearch(forceState = null) {
+  const next = typeof forceState === "boolean" ? forceState : !state.bodyTextSearchEnabled;
+  state.bodyTextSearchEnabled = next;
+  const toggleBtn = $("#bodySearchToggle");
+  if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(next));
+  if (typeof announceStatus === "function") {
+    announceStatus(next ? "تم تفعيل البحث في النصوص المحفوظة" : "تم إيقاف البحث في النصوص المحفوظة");
+  }
+  if (isUnifiedSearchActive()) {
+    activeBodyMatchesById = new Map();
+    activeBodyScanQueryNorm = "";
+    renderUnifiedSearchPanel({ announce: true });
+  }
+}
+
+function initUnifiedShellSearch() {
+  state.recentSearches = loadRecentSearches();
+  state.globalSearchLimits = createDefaultSearchLimits();
+  renderRecentQueriesTray();
+
+  const inp = $("#globalSearchInput");
+  const clearBtn = $("#clearGlobalSearch");
+  const clearAllRecentsBtn = $("#clearAllRecentQueriesBtn");
+  const bodyToggleBtn = $("#bodySearchToggle");
+  const closePanelBtn = $("#unifiedSearchCloseBtn");
+  const shell = $("#globalShellSearch");
+
+  if (inp) {
+    inp.addEventListener("focus", () => {
+      if (!normArSearch(inp.value)) showRecentQueriesTray();
+    });
+    inp.addEventListener("click", () => {
+      if (!normArSearch(inp.value)) showRecentQueriesTray();
+    });
+    inp.addEventListener("input", e => {
+      runUnifiedSearchQuery(e.target.value, { recordRecent: false, immediate: false });
+    });
+    inp.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runUnifiedSearchQuery(inp.value, { recordRecent: true, immediate: true });
+      } else if (e.key === "Escape") {
+        const tray = $("#recentQueriesTray");
+        if (tray && !tray.hidden) {
+          e.preventDefault();
+          hideRecentQueriesTray();
+        } else if (isUnifiedSearchActive()) {
+          e.preventDefault();
+          clearGlobalSearch({ focusInput: true });
+        }
+      }
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.onclick = () => clearGlobalSearch({ focusInput: true });
+  }
+  if (closePanelBtn) {
+    closePanelBtn.onclick = () => clearGlobalSearch({ focusInput: true });
+  }
+  if (clearAllRecentsBtn) {
+    clearAllRecentsBtn.onclick = () => clearAllRecentSearches();
+  }
+  if (bodyToggleBtn) {
+    bodyToggleBtn.onclick = () => toggleBodyTextSearch();
+  }
+  if (shell) {
+    document.addEventListener("click", e => {
+      if (!shell.contains(e.target)) {
+        hideRecentQueriesTray();
+      }
+    });
+  }
+}
+
 function init() {
   state.calcSettings = readCalcSettings();
   loadReaderPrefs();
@@ -12253,6 +13020,7 @@ function init() {
   renderCalendar();
   renderDayOccasions();
   renderDataPending($("#otherGrid"));
+  if (typeof initUnifiedShellSearch === "function") initUnifiedShellSearch();
   syncLocationUI();
   syncCalcMethodSummary();
   state.renderedTabs.times = true;

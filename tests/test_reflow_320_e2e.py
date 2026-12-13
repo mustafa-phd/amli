@@ -307,12 +307,12 @@ class Reflow320E2ETests(unittest.TestCase):
             self.assertEqual(cal_metrics["truncated"], [], f"Truncated .g-num at 320x640: {cal_metrics['truncated'][:5]}")
             self.assertTrue(len(cal_metrics["spanText"]) > 0, "Expected non-empty #calGregSpan at 320x640")
 
-            cal_input = page.locator("#calSearchInput")
+            cal_input = page.locator("#globalSearchInput")
             cal_input.scroll_into_view_if_needed()
             cal_input.focus()
-            self.assertTrue(page.locator("#tasbihFab").is_hidden(), "Expected #tasbihFab hidden while #calSearchInput is focused at 320x640")
+            self.assertTrue(page.locator("#tasbihFab").is_hidden(), "Expected #tasbihFab hidden while #globalSearchInput is focused at 320x640")
             input_unblocked = page.evaluate("""() => {
-                const inp = document.getElementById('calSearchInput');
+                const inp = document.getElementById('globalSearchInput');
                 const r = inp.getBoundingClientRect();
                 const cy = r.top + r.height / 2;
                 for (const frac of [0.1, 0.5, 0.9]) {
@@ -321,7 +321,7 @@ class Reflow320E2ETests(unittest.TestCase):
                 }
                 return true;
             }""")
-            self.assertTrue(input_unblocked, "Expected #calSearchInput to be unblocked across its width at 320x640")
+            self.assertTrue(input_unblocked, "Expected #globalSearchInput to be unblocked across its width at 320x640")
 
             self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
             self.assertEqual(console_errors, [], f"Unexpected console errors: {console_errors}")

@@ -105,10 +105,11 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                 page.screenshot(path=str(self.screenshot_dir / "other-deeds-360.png"))
 
             # 4. Open a long supplication (>1000 chars) into #readerView
-            # Search for دعاء مشلول (long well-known dua > 7000 chars in Other Deeds)
-            page.fill("#otherSearchInput", "مشلول")
-            page.wait_for_timeout(300)
-            page.locator("#otherGrid .lib-card").first.click()
+            # Search for دعاء مشلول via persistent shell search
+            page.fill("#globalSearchInput", "مشلول")
+            page.press("#globalSearchInput", "Enter")
+            page.wait_for_selector("#unifiedSearchGroups .lib-card", timeout=5000)
+            page.locator("#unifiedSearchGroups .lib-card").first.click()
             page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
             page.wait_for_selector("#readerBody .arabic-box", timeout=5000)
             self.assertTrue(page.locator("#modalRoot").is_hidden(), "Mafatih item should open #readerView, not #modalRoot")
@@ -206,14 +207,14 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.click("#readerCollectionCloseBtn")
             self.assertTrue(page.locator("#readerCollectionSheet").is_hidden())
 
-            # 8. Press browser Back button -> closes #readerView and returns to active tab
+            # 8. Press browser Back button -> closes #readerView and returns to preserved #unifiedSearchPanel
             page.go_back()
             page.wait_for_timeout(200)
             self.assertTrue(page.locator("#readerView").is_hidden(), "Browser Back should close #readerView")
-            self.assertFalse(page.locator("#tab-other").is_hidden(), "Should remain on active Other Deeds tab")
+            self.assertFalse(page.locator("#unifiedSearchPanel").is_hidden(), "Should return to preserved #unifiedSearchPanel")
 
             # 9. Reopen long supplication -> verify resume chip appears and restores scroll position
-            page.locator("#otherGrid .lib-card").first.click()
+            page.locator("#unifiedSearchGroups .lib-card").first.click()
             page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
             page.wait_for_selector("#readerResumeChip:not([hidden])", timeout=3000)
             page.click("#readerResumeBtn")
