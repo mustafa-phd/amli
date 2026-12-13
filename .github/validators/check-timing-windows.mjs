@@ -152,11 +152,26 @@ export function validateTimingWindows(datasets) {
     if (w.is_eve === true && w.start_anchor === "sunrise" && w.end_anchor === "sunset") {
       errors.push(`ID ${idStr}: is_eve=true contradicts daytime sunrise->sunset anchors`);
     }
-    if (w.phase === "both" && Array.isArray(w.windows)) {
-      const hasNight = w.windows.some(sw => sw && sw.phase === "night");
-      const hasDay = w.windows.some(sw => sw && sw.phase === "day");
-      if (!hasNight || !hasDay) {
-        errors.push(`ID ${idStr}: phase='both' windows[] must include both 'night' and 'day' entries`);
+    if (w.is_eve === true && w.start_anchor === "sunset" && w.end_anchor === "next_fajr" && item.schedule_anchor === "isha") {
+      errors.push(`ID ${idStr}: nocturnal sunset->next_fajr item has stale schedule_anchor='isha' (expected 'layl')`);
+    }
+    if (w.include_eve === true) {
+      if (w.phase !== "both") {
+        errors.push(`ID ${idStr}: include_eve=true requires phase='both' (got ${JSON.stringify(w.phase)})`);
+      }
+      if (!Array.isArray(w.windows) || w.windows.length < 2) {
+        errors.push(`ID ${idStr}: include_eve=true requires dual phase-tagged windows[] ('night' and 'day')`);
+      }
+    }
+    if (w.phase === "both") {
+      if (!Array.isArray(w.windows) || w.windows.length < 2) {
+        errors.push(`ID ${idStr}: phase='both' requires dual phase-tagged windows[] ('night' and 'day')`);
+      } else {
+        const hasNight = w.windows.some(sw => sw && sw.phase === "night");
+        const hasDay = w.windows.some(sw => sw && sw.phase === "day");
+        if (!hasNight || !hasDay) {
+          errors.push(`ID ${idStr}: phase='both' windows[] must include both 'night' and 'day' entries`);
+        }
       }
     }
 

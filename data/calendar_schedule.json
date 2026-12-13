@@ -408,7 +408,8 @@
   "105": [
     {
       "type": "hijri_month",
-      "month": 7
+      "month": 7,
+      "is_eve": true
     }
   ],
   "106": [
@@ -822,7 +823,8 @@
       "month": 9,
       "start_day": 13,
       "end_day": 15,
-      "is_eve": true
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "157": [
@@ -1265,7 +1267,9 @@
       "type": "hijri_monthly",
       "days": [
         1
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "208": [
@@ -1457,7 +1461,8 @@
     {
       "type": "hijri_last_day",
       "month": 9,
-      "is_eve": true
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "373": [
