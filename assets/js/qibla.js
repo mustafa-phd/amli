@@ -3,20 +3,15 @@
 import AstroEngine from "./astro-engine.js";
 import {
   $,
-  $$,
   coreHooks,
   lazyHooks,
-  sharedRefs,
   state,
   ic,
   announceStatus
 } from "./state.js";
 
-const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
-const getLocationSourceLabel = (...args) => coreHooks.getLocationSourceLabel(...args);
 const showModal = (...args) => coreHooks.showModal(...args);
 const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
-const requestGPS = (...args) => coreHooks.requestGPS(...args);
 // @stitch-module-header-end
 
 // @stitch-chunk:14
@@ -60,18 +55,6 @@ function getArabicCardinalDirection(deg) {
 
 function formatQiblaDegreeText(deg) {
   return `${normalizeAngle(deg).toFixed(1)}°`;
-}
-
-function formatQiblaBearingSummary(lat, lng, source = "default") {
-  const bearing = computeQiblaBearing(lat, lng);
-  const degreeText = formatQiblaDegreeText(bearing);
-  const cardinal = getArabicCardinalDirection(bearing);
-  const isGps = source === "gps";
-  const isDefault = source === "default";
-  const sourceLabel = isGps
-    ? "موقع GPS"
-    : (isDefault ? "موقع افتراضي" : (typeof getLocationSourceLabel === "function" ? getLocationSourceLabel(source) : "موقع محفوظ"));
-  return { bearing, degreeText, cardinal, isGps, isDefault, sourceLabel };
 }
 
 function getScreenOrientationAngle() {
@@ -517,56 +500,11 @@ if ($("#qiblaBtn")) {
 
 // @stitch-module-footer-start
 Object.assign(lazyHooks, {
-  normalizeAngle,
-  shortestAngleDelta,
-  computeQiblaBearing,
-  getArabicCardinalDirection,
-  formatQiblaDegreeText,
-  formatQiblaBearingSummary,
-  getScreenOrientationAngle,
-  extractCompassHeading,
-  smoothHeadingAngle,
-  isQiblaAligned,
-  needsIosOrientationPermission,
   stopQiblaCompass,
-  buildQiblaDialTicksSvg,
-  updateQiblaCompassVisuals,
-  scheduleQiblaFrame,
-  setQiblaSensorMode,
-  handleQiblaOrientationEvent,
-  attachQiblaOrientationListeners,
-  startQiblaSensor,
-  requestIosQiblaPermission,
   refreshQiblaLocationUI,
-  openQiblaDialog,
 });
 
 export {
-  QIBLA_ALIGNMENT_THRESHOLD_DEG,
-  QIBLA_SENSOR_TIMEOUT_MS,
-  ARABIC_CARDINAL_DIRECTIONS,
-  normalizeAngle,
-  shortestAngleDelta,
-  computeQiblaBearing,
-  getArabicCardinalDirection,
-  formatQiblaDegreeText,
-  formatQiblaBearingSummary,
-  getScreenOrientationAngle,
-  extractCompassHeading,
-  smoothHeadingAngle,
-  isQiblaAligned,
-  needsIosOrientationPermission,
-  qiblaRuntime,
-  stopQiblaCompass,
-  buildQiblaDialTicksSvg,
-  updateQiblaCompassVisuals,
-  scheduleQiblaFrame,
-  setQiblaSensorMode,
-  handleQiblaOrientationEvent,
-  attachQiblaOrientationListeners,
-  startQiblaSensor,
-  requestIosQiblaPermission,
-  refreshQiblaLocationUI,
   openQiblaDialog
 };
 // @stitch-module-footer-end

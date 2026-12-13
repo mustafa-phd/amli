@@ -16,13 +16,11 @@ import {
   WUDU_STEPS,
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
-  PROGRESS_MAX_DAYS,
   DAILY_LOG_KEY,
   DAILY_LOG_MAX_DAYS,
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
-  TASBIH_STATE_KEY,
   HIJRI_OFFSET_KEY,
   LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN,
@@ -34,13 +32,11 @@ import {
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
   FIRED_ALERTS_KEY,
-  ALERT_PREFS_KEY,
   ADHAN_AUDIO_CACHE,
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
   isAdhanClipMode,
   normalizeAlertPrefs,
-  loadAlertPrefs,
   saveAlertPrefs,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
@@ -59,10 +55,7 @@ import {
   DEFAULT_LOCATION,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
-  readOnlineGeocodingEnabled,
   isValidCoords,
-  parseSavedLocationRecord,
-  readSavedLocation,
   WORSHIP_TOGGLES,
   TIMER_FILTER_DEFS,
   saveTimerFilters,
@@ -71,7 +64,6 @@ import {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
-  normalizeTasbihState,
   loadTasbihState,
   buildTasbihLaunchButtonsHtml
 } from "./state.js";
@@ -893,10 +885,6 @@ function getSunsetRollover(now = new Date()) {
   return boundary && now >= boundary ? 1 : 0;
 }
 
-function getMaghribRollover(now = new Date()) {
-  return getSunsetRollover(now);
-}
-
 function getIslamicDayContext(now = new Date(), timesOverride = null) {
   const ref = now instanceof Date ? now : new Date(now);
   let pt = timesOverride && timesOverride.pt ? timesOverride.pt : null;
@@ -1351,10 +1339,6 @@ function toggleProgressCompleteAll(dateKey, itemId, totalSteps, now) {
   return { done: true, steps };
 }
 
-function getDailyStationProgress(dateKey, stationId) {
-  return getProgressRecord(dateKey, stationId);
-}
-
 function getWorshipHistoryKey() {
   return typeof WORSHIP_HISTORY_KEY === "string" ? WORSHIP_HISTORY_KEY : "mafatih_worship_history";
 }
@@ -1661,10 +1645,6 @@ function resetWorshipHistory() {
     localStorage.removeItem("mafatih_progress");
     localStorage.removeItem(getLegacyCompletionsKey());
   } catch {}
-}
-
-function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps, now) {
-  return toggleProgressCompleteAll(dateKey, stationId, totalSteps, now);
 }
 
 /* Hijri Offset Control & Relative Date Calculation */
@@ -3688,16 +3668,6 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.groupedMafatih = groupedMafatih;
   worshipCache.anytimeDeeds = mafatihUntimed;
   return stations;
-}
-
-function getGroupedWorshipSchedule(now = new Date()) {
-  buildWorshipStations(now);
-  return {
-    stations: worshipCache.stations || [],
-    coreStations: worshipCache.coreStations || [],
-    groupedMafatih: worshipCache.groupedMafatih || new Map(),
-    anytimeDeeds: worshipCache.anytimeDeeds || []
-  };
 }
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
@@ -9204,15 +9174,6 @@ function saveCollectionsStore() {
   } catch {}
 }
 
-function getDefaultCollection() {
-  let fav = state.collections.find(c => c.id === DEFAULT_COLLECTION_ID);
-  if (!fav) {
-    fav = { id: DEFAULT_COLLECTION_ID, name: FAVORITES_TAG, isDefault: true, items: [] };
-    state.collections.unshift(fav);
-  }
-  return fav;
-}
-
 function getItemCollectionIds(itemId) {
   const num = Number(itemId);
   if (!Number.isInteger(num)) return [];
@@ -9238,33 +9199,6 @@ function createCollection(rawName) {
   saveCollectionsStore();
   markCollectionsViewsDirty();
   return { ok: true, collection: col };
-}
-
-function renameCollection(colId, rawName) {
-  const col = state.collections.find(c => c.id === colId);
-  if (!col || col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "protected" };
-  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
-  if (!name) return { ok: false, reason: "empty" };
-  const duplicate = state.collections.some(c => c.id !== colId && c.name.trim() === name);
-  if (duplicate) return { ok: false, reason: "duplicate" };
-  col.name = name;
-  saveCollectionsStore();
-  markCollectionsViewsDirty();
-  return { ok: true, collection: col };
-}
-
-function deleteCollection(colId) {
-  const idx = state.collections.findIndex(c => c.id === colId);
-  if (idx === -1) return { ok: false, reason: "not_found" };
-  const col = state.collections[idx];
-  if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "protected" };
-  state.collections.splice(idx, 1);
-  if (state.activeLibraryCollectionId === colId) {
-    state.activeLibraryCollectionId = DEFAULT_COLLECTION_ID;
-  }
-  saveCollectionsStore();
-  markCollectionsViewsDirty();
-  return { ok: true, deleted: col };
 }
 
 function toggleItemInCollection(colId, itemId) {
@@ -10689,16 +10623,8 @@ Object.assign(coreHooks, {
   closeModal,
   isManifestFileStale,
   recordManifestFileHash,
-  isDisplayablePractice,
-  comparePendingOrder,
-  getCanonicalShelf,
-  isOtherDeedsItem,
   matchesAllTokens,
-  titleMatchRank,
-  debounce,
   renderDataPending,
-  buildCategoryButton,
-  renderFilterSheetOptions,
   createLibCard,
   closeHeaderPopovers,
   getHijriDateKey,
@@ -10743,7 +10669,6 @@ Object.assign(coreHooks, {
   getCompletionAriaLabel,
   buildAccessibleButtonLabel,
   getIslamicDayKey,
-  getObligatoryPrayerIds,
   recordWorshipDhikr,
   getWorshipDayObligatoryCount,
   computeWorshipStreaks,
@@ -10756,9 +10681,6 @@ Object.assign(coreHooks, {
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
   scheduleIdleChunkWarming,
-  getDefaultCollection,
-  renameCollection,
-  deleteCollection,
   applyTheme,
   applyContrast,
   syncAlertPrefsUI,
@@ -10790,21 +10712,10 @@ Object.assign(coreHooks, {
   dayMatchCache,
   debouncedRenderDayOccasions,
   itemDetailCache,
-  requestGPS,
   renderTasbihUI,
   renderTrackerTab,
   renderLibraryTab,
-  renderOfflineLibraryCard,
-  openLocationCalcHub,
-  openLocationModal,
-  openCalcSettingsModal,
-  openQiblaDialog,
-  openItemReader,
-  openTasbihModal,
-  openQadaModal,
   openBackupModal,
-  hasActSourceMetadata,
-  syncDlgSourceButton,
   syncReaderSourceButton,
   closeReaderSourcePopover,
   toggleReaderSourcePopover,
@@ -10845,23 +10756,4 @@ if (typeof document !== "undefined") {
     init();
   }
 }
-
-export {
-  loadLocationHubModule,
-  loadQiblaModule,
-  loadReaderModule,
-  loadTrackerTasbihModule,
-  loadBackupModule,
-  openLocationCalcHub,
-  openLocationModal,
-  openCalcSettingsModal,
-  openQiblaDialog,
-  openItemReader,
-  openTasbihModal,
-  openQadaModal,
-  openBackupModal,
-  renderTrackerTab,
-  renderLibraryTab,
-  init
-};
 // @stitch-module-footer-end

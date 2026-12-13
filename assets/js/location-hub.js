@@ -1008,24 +1008,6 @@ function triggerRemoteLocationSearch(rawQuery) {
   }, NOMINATIM_DEBOUNCE_MS);
 }
 
-function formatLocationCalcMethodText() {
-  const settings = typeof normalizeCalcSettings === "function"
-    ? normalizeCalcSettings(state.calcSettings)
-    : { method: "Jafari", customAngles: { fajr: 16, maghrib: 4.5, isha: 14 } };
-  const meta = typeof getCalcMethodMeta === "function" ? getCalcMethodMeta(settings.method) : null;
-  if (settings.method === "Jafari") {
-    return "الجعفري (طهران): الفجر 16° · المغرب 4.5° · العشاء 14°";
-  }
-  if (settings.method === "Other") {
-    const a = settings.customAngles || { fajr: 16, maghrib: 4.5, isha: 14 };
-    return `مخصص: الفجر ${a.fajr}° · المغرب ${a.maghrib}° · العشاء ${a.isha}°`;
-  }
-  if (meta) {
-    return `${meta.labelAr} (${meta.anglesHint})`;
-  }
-  return "الجعفري (طهران): الفجر 16° · المغرب 4.5° · العشاء 14°";
-}
-
 let readActiveCalcSettingsDraft = null;
 
 function hasUnsavedCalcDraft(candidate = state.calcSettingsDraft) {
@@ -1044,13 +1026,6 @@ function syncHubCalcUnsavedIndicator(draft = state.calcSettingsDraft) {
   calcTab.classList.toggle("has-unsaved", dirty);
   const dot = $("#hubTabCalcUnsavedDot");
   if (dot) dot.hidden = !dirty;
-}
-
-function captureCalcSettingsDraft() {
-  if (!state.calcDialogOpen || typeof readActiveCalcSettingsDraft !== "function") return null;
-  const draft = readActiveCalcSettingsDraft();
-  state.calcSettingsDraft = hasUnsavedCalcDraft(draft) ? draft : null;
-  return state.calcSettingsDraft;
 }
 
 function clearActiveCalcDraftReader() {
@@ -1774,92 +1749,14 @@ function openCalcSettingsModal(triggerEl, options = {}) {
 
 // @stitch-module-footer-start
 Object.assign(lazyHooks, {
-  readGeocodeCache,
-  writeGeocodeCache,
-  getCachedGeocode,
-  setCachedGeocode,
-  formatCoordFallbackLabel,
-  isValidIanaTimeZone,
-  resolveTimezoneForCoords,
-  extractNominatimPlace,
-  waitWithSignal,
-  scheduleNominatimFetch,
-  searchNominatim,
-  reverseGeocodeNominatim,
   cancelPendingNominatimSearch,
-  loadCitiesCatalog,
-  ensureCitiesLoaded,
-  applyLocationUpdate,
-  showLocationDialogGpsError,
-  requestGPS,
-  isCitySelected,
-  selectCatalogCity,
-  createLocationListItem,
-  renderLocationDialogLists,
-  selectNominatimPlace,
-  renderRemoteSearchResults,
-  triggerRemoteLocationSearch,
-  formatLocationCalcMethodText,
-  hasUnsavedCalcDraft,
-  syncHubCalcUnsavedIndicator,
-  captureCalcSettingsDraft,
   clearActiveCalcDraftReader,
   clearCalcSettingsDraft,
-  renderHubTabsHtml,
-  requestHubLocationSwitch,
-  bindHubTabHandlers,
-  openLocationCalcHub,
-  openLocationModal,
-  openCalcSettingsModal,
-  autoDetectLocationByIpIfUnset,
 });
 
 export {
-  OFFLINE_FALLBACK_CITIES,
-  NOMINATIM_SEARCH_URL,
-  NOMINATIM_REVERSE_URL,
-  NOMINATIM_DEBOUNCE_MS,
-  NOMINATIM_MIN_INTERVAL_MS,
-  NOMINATIM_TIMEOUT_MS,
-  GEOCODE_CACHE_KEY,
-  GEOCODE_CACHE_MAX_ENTRIES,
-  GEOCODE_CACHE_TTL_MS,
-  nominatimRuntime,
-  readGeocodeCache,
-  writeGeocodeCache,
-  getCachedGeocode,
-  setCachedGeocode,
-  formatCoordFallbackLabel,
-  isValidIanaTimeZone,
-  resolveTimezoneForCoords,
-  extractNominatimPlace,
-  waitWithSignal,
-  scheduleNominatimFetch,
-  searchNominatim,
-  reverseGeocodeNominatim,
-  cancelPendingNominatimSearch,
-  loadCitiesCatalog,
   ensureCitiesLoaded,
-  applyLocationUpdate,
-  showLocationDialogGpsError,
   requestGPS,
-  isCitySelected,
-  selectCatalogCity,
-  createLocationListItem,
-  renderLocationDialogLists,
-  selectNominatimPlace,
-  renderRemoteSearchResults,
-  triggerRemoteLocationSearch,
-  formatLocationCalcMethodText,
-  readActiveCalcSettingsDraft,
-  hasUnsavedCalcDraft,
-  syncHubCalcUnsavedIndicator,
-  captureCalcSettingsDraft,
-  clearActiveCalcDraftReader,
-  clearCalcSettingsDraft,
-  renderHubTabsHtml,
-  requestHubLocationSwitch,
-  bindHubTabHandlers,
   openLocationCalcHub,
   openLocationModal,
   openCalcSettingsModal,

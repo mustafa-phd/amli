@@ -11,7 +11,7 @@ const HORIZON_ALT = -50 / 60; // -0.833333... deg (34' refraction + 16' semi-dia
 const KAABA_LAT = 21.4225241;
 const KAABA_LNG = 39.8261818;
 
-export const HighLatitudeRule = Object.freeze({
+const HighLatitudeRule = Object.freeze({
   MiddleOfTheNight: "MiddleOfTheNight",
   SeventhOfTheNight: "SeventhOfTheNight",
   TwilightAngle: "TwilightAngle",
@@ -21,7 +21,7 @@ export const HighLatitudeRule = Object.freeze({
   }
 });
 
-export const Madhab = Object.freeze({ Shafi: "Shafi", Hanafi: "Hanafi" });
+const Madhab = Object.freeze({ Shafi: "Shafi", Hanafi: "Hanafi" });
 
 const mkPreset = (fajrAngle, maghribAngle, ishaAngle, ishaInterval = 0, ma = {}, extra = {}) =>
   Object.freeze({
@@ -40,7 +40,7 @@ const mkPreset = (fajrAngle, maghribAngle, ishaAngle, ishaInterval = 0, ma = {},
     })
   });
 
-export const METHOD_PRESETS = Object.freeze({
+const METHOD_PRESETS = Object.freeze({
   Jafari: mkPreset(16, 4.5, 14),
   Tehran: mkPreset(17.7, 4.5, 14),
   MuslimWorldLeague: mkPreset(18, 0, 17, 0, { dhuhr: 1 }),
@@ -57,11 +57,11 @@ export const METHOD_PRESETS = Object.freeze({
   Other: mkPreset(0, 0, 0)
 });
 
-export function unwindAngle(deg) {
+function unwindAngle(deg) {
   return ((deg % 360) + 360) % 360;
 }
 
-export function julianDay(year, month, day, utcHours = 0) {
+function julianDay(year, month, day, utcHours = 0) {
   let Y = year;
   let M = month;
   if (M <= 2) { Y -= 1; M += 12; }
@@ -74,7 +74,7 @@ export function julianDay(year, month, day, utcHours = 0) {
  * Solar declination (deg), right ascension (deg), and exact Meeus Ch. 28
  * equation of time (minutes) at Julian Day jd.
  */
-export function solarCoordinates(jd) {
+function solarCoordinates(jd) {
   const T = (jd - 2451545.0) / 36525.0;
   const T2 = T * T;
 
@@ -107,7 +107,7 @@ export function solarCoordinates(jd) {
   return { declination, rightAscension, eqTimeMin, obliquity: eps, apparentLongitude: lambda };
 }
 
-export function solveSolarTransitUtcHours(year, month, day, lng) {
+function solveSolarTransitUtcHours(year, month, day, lng) {
   let t = 12 - lng / 15;
   for (let i = 0; i < 3; i++) {
     const { eqTimeMin } = solarCoordinates(julianDay(year, month, day, t));
@@ -126,7 +126,7 @@ function hourAngleHours(lat, dec, altitudeDeg) {
   return (Math.acos(cosH) * R2D) / 15;
 }
 
-export function solveAltitudeUtcHours(year, month, day, lat, lng, altitudeDeg, isMorning, transitHours) {
+function solveAltitudeUtcHours(year, month, day, lat, lng, altitudeDeg, isMorning, transitHours) {
   const baseT = Number.isFinite(transitHours) ? transitHours : solveSolarTransitUtcHours(year, month, day, lng);
   const { declination } = solarCoordinates(julianDay(year, month, day, baseT));
   let H = hourAngleHours(lat, declination, altitudeDeg);
@@ -143,7 +143,7 @@ export function solveAltitudeUtcHours(year, month, day, lat, lng, altitudeDeg, i
   return t;
 }
 
-export function solveAsrUtcHours(year, month, day, lat, lng, shadowFactor, transitHours) {
+function solveAsrUtcHours(year, month, day, lat, lng, shadowFactor, transitHours) {
   const baseT = Number.isFinite(transitHours) ? transitHours : solveSolarTransitUtcHours(year, month, day, lng);
   const noonDec = solarCoordinates(julianDay(year, month, day, baseT)).declination;
   // Physical Asr altitude: shadow = shadowFactor * height + noonShadow
@@ -168,7 +168,7 @@ function moonsightingSeasonalMins(lat, year, month, day, isFajr) {
   return b + ((a - b) / 91) * (dyy - 275);
 }
 
-export function buildParameters(coords, options = {}) {
+function buildParameters(coords, options = {}) {
   const lat = typeof coords === "number" ? coords : (coords && (coords.latitude ?? coords.lat)) ?? 0;
   const methodId = options && typeof options.method === "string" && METHOD_PRESETS[options.method]
     ? options.method
@@ -313,7 +313,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   };
 }
 
-export function computeNightBoundaries(sunset, nextFajr) {
+function computeNightBoundaries(sunset, nextFajr) {
   const startMs = sunset.getTime();
   const endMs = nextFajr.getTime();
   const spanMs = Math.max(0, endMs - startMs);
@@ -325,15 +325,7 @@ export function computeNightBoundaries(sunset, nextFajr) {
   };
 }
 
-export function computePrayerTimes(coords, date, options = {}) {
-  const lat = Number(coords && (coords.latitude ?? coords.lat));
-  const lng = Number(coords && (coords.longitude ?? coords.lng));
-  const params = options && options.methodAdjustments ? options : buildParameters(coords, options);
-  const d = date instanceof Date ? date : new Date(date);
-  return computeSingleDay(lat, lng, d.getFullYear(), d.getMonth() + 1, d.getDate(), params);
-}
-
-export function computeDaySchedule(coords, date, options = {}) {
+function computeDaySchedule(coords, date, options = {}) {
   const lat = Number(coords && (coords.latitude ?? coords.lat));
   const lng = Number(coords && (coords.longitude ?? coords.lng));
   const params = options && options.methodAdjustments ? options : buildParameters(coords, options);
@@ -357,7 +349,7 @@ export function computeDaySchedule(coords, date, options = {}) {
   };
 }
 
-export function computeQibla(lat, lng) {
+function computeQibla(lat, lng) {
   const latNum = typeof lat === "object" && lat !== null ? Number(lat.latitude ?? lat.lat) : Number(lat);
   const lngNum = typeof lat === "object" && lat !== null ? Number(lat.longitude ?? lat.lng) : Number(lng);
   if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
@@ -379,7 +371,6 @@ const AstroEngine = {
   solveAsrUtcHours,
   buildParameters,
   computeNightBoundaries,
-  computePrayerTimes,
   computeDaySchedule,
   computeQibla
 };

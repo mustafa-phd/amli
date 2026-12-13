@@ -3,10 +3,7 @@
 
 import {
   $,
-  $$,
   coreHooks,
-  lazyHooks,
-  sharedRefs,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
   normalizeAlertPrefs,
@@ -1590,57 +1587,7 @@ function openBackupModal(triggerEl = null, options = {}) {
 // @stitch-chunk-end
 
 // @stitch-module-footer-start
-Object.assign(lazyHooks, {
-  getBackupFilename,
-  buildBackupEnvelope,
-  bytesToBase64Url,
-  base64UrlToBytes,
-  transformBytesWithStream,
-  gzipBytes,
-  gunzipBytes,
-  getBackupCrypto,
-  deriveBackupAesKey,
-  encryptBackupBytes,
-  decryptBackupBytes,
-  encodePortableBackupCode,
-  decodePortableBackupCode,
-  validateAndNormalizeBackupEnvelope,
-  applyBackupRestore,
-  rehydrateAppStateAfterImport,
-  exportBackupToFile,
-  openBackupModal,
-});
-
 export {
-  BACKUP_SCHEMA_VERSION,
-  BACKUP_CODE_MAX_BYTES,
-  BACKUP_PBKDF2_ITERATIONS,
-  BACKUP_PREFIX_GZ,
-  BACKUP_PREFIX_RAW,
-  BACKUP_PREFIX_ENC,
-  BACKUP_HANDLE_DB_NAME,
-  BACKUP_HANDLE_STORE_NAME,
-  BACKUP_HANDLE_KEY,
-  BACKUP_ALLOWED_KEYS,
-  BACKUP_ALLOWED_KEY_SET,
-  BACKUP_JSON_KEY_SET,
-  BACKUP_SETTINGS_KEY_SET,
-  getBackupFilename,
-  buildBackupEnvelope,
-  bytesToBase64Url,
-  base64UrlToBytes,
-  transformBytesWithStream,
-  gzipBytes,
-  gunzipBytes,
-  getBackupCrypto,
-  deriveBackupAesKey,
-  encryptBackupBytes,
-  decryptBackupBytes,
-  encodePortableBackupCode,
-  decodePortableBackupCode,
-  validateAndNormalizeBackupEnvelope,
-  applyBackupRestore,
-  rehydrateAppStateAfterImport,
   exportBackupToFile,
   openBackupModal
 };

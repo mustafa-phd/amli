@@ -956,20 +956,9 @@ if ($("#readerView")) {
 // @stitch-module-footer-start
 Object.assign(lazyHooks, {
   syncReaderSaveButton,
-  buildSharePayload,
-  shareActiveItem,
   closeReaderTypoPopover,
-  toggleReaderTypoPopover,
-  openReaderGuideSheet,
   closeReaderGuideSheet,
-  renderReaderCollectionSheetList,
-  openReaderCollectionSheet,
   closeReaderCollectionSheet,
-  flushPendingReadingProgress,
-  hideResumeChip,
-  showResumeChipIfEligible,
-  renderReaderItemContent,
-  openItemReader,
   closeReader,
   syncReciteDockUI,
   acquireReaderWakeLock,
@@ -978,29 +967,7 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  readerTriggerEl,
-  readerSheetTriggerEl,
-  readerScrollSaveTimer,
-  pendingReaderScrollState,
-  syncReaderSaveButton,
-  buildSharePayload,
-  shareActiveItem,
-  closeReaderTypoPopover,
-  toggleReaderTypoPopover,
-  openReaderGuideSheet,
-  closeReaderGuideSheet,
-  renderReaderCollectionSheetList,
-  openReaderCollectionSheet,
-  closeReaderCollectionSheet,
-  flushPendingReadingProgress,
-  hideResumeChip,
-  showResumeChipIfEligible,
   renderReaderItemContent,
-  openItemReader,
-  closeReader,
-  syncReciteDockUI,
-  acquireReaderWakeLock,
-  releaseReaderWakeLock,
-  pauseReaderAutoScroll
+  openItemReader
 };
 // @stitch-module-footer-end

@@ -1,7 +1,7 @@
 // Shared shell ES module: canonical 63-symbol SVG sprite and overlay injector.
 // Single source of truth for #notifPopover, #modalRoot, #readerView, and #tasbihModalRoot.
 
-export const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
 <symbol id="ic-accessibility_new" viewBox="0 -960 960 960"><path d="M423.5-743.5Q400-767 400-800t23.5-56.5Q447-880 480-880t56.5 23.5Q560-833 560-800t-23.5 56.5Q513-720 480-720t-56.5-23.5ZM360-80v-520q-60-5-122-15t-118-25l20-80q78 21 166 30.5t174 9.5q86 0 174-9.5T820-720l20 80q-56 15-118 25t-122 15v520h-80v-240h-80v240h-80Z"/></symbol>
 <symbol id="ic-auto_awesome" viewBox="0 -960 960 960"><path d="m760-600-50-110-110-50 110-50 50-110 50 110 110 50-110 50-50 110Zm0 560-50-110-110-50 110-50 50-110 50 110 110 50-110 50-50 110ZM360-160 260-380 40-480l220-100 100-220 100 220 220 100-220 100-100 220Zm0-194 40-86 86-40-86-40-40-86-40 86-86 40 86 40 40 86Zm0-126Z"/></symbol>
 <symbol id="ic-calendar_month" viewBox="0 -960 960 960"><path d="M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Zm280 240q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-188.5-11.5Q280-423 280-440t11.5-28.5Q303-480 320-480t28.5 11.5Q360-457 360-440t-11.5 28.5Q337-400 320-400t-28.5-11.5ZM640-400q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-188.5-11.5Q280-263 280-280t11.5-28.5Q303-320 320-320t28.5 11.5Q360-297 360-280t-11.5 28.5Q337-240 320-240t-28.5-11.5ZM640-240q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240Z"/></symbol>
@@ -67,9 +67,9 @@ export const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" aria-hidden="true" sty
 <symbol id="ic-remove" viewBox="0 -960 960 960"><path d="M200-440v-80h560v80H200Z"/></symbol>
 </svg>`;
 
-export const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><p class="pop-note" id="notifStatusText"></p><button type="button" class="btn btn-primary sl pop-action" id="notifEnableBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg><span>تفعيل الإشعارات</span></button><div class="pop-warn-box" id="notifDefaultLocWarn" role="status" hidden><p class="pop-warn-text" id="notifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p><button type="button" class="btn sl pop-action" id="notifPickCityBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg><span>اختيار مدينتك</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol><div class="notif-section" id="notifPrayersSection"><p class="notif-section-title">تنبيهات الصلوات والأوقات</p><div class="notif-grid" role="group" aria-label="تخصيص تنبيهات الصلوات"><label class="notif-toggle"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span>صلاة الصبح</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span>الشروق</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span>الظهر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span>العصر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span>المغرب</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span>العشاء</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span>الإمساك</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span>منتصف الليل</span></label></div><label class="notif-toggle notif-toggle-full"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span>تنبيهات النوافل والمحطات الإضافية</span></label></div><div class="notif-section" id="notifSoundSection"><label class="notif-section-title" for="alertSoundSelect">صوت التنبيه والأذان</label><div class="notif-sound-row"><select class="notif-sound-select" id="alertSoundSelect"><option value="off">صامت</option><option value="soft">نغمة هادئة</option><option value="tonal">نداء نغمي</option></select><button type="button" class="btn sl notif-preview-btn" id="alertSoundPreviewBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>معاينة</span></button></div><p class="notif-cache-status" id="alertCacheStatus" role="status" hidden></p><p class="notif-audio-note" id="notifAudioNote">النغمة المخصصة تعمل أثناء بقاء تبويب التطبيق مفتوحاً فقط؛ أما التنبيهات في الخلفية فتستخدم صوت النظام الافتراضي.</p></div></div>`;
+const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><p class="pop-note" id="notifStatusText"></p><button type="button" class="btn btn-primary sl pop-action" id="notifEnableBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg><span>تفعيل الإشعارات</span></button><div class="pop-warn-box" id="notifDefaultLocWarn" role="status" hidden><p class="pop-warn-text" id="notifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p><button type="button" class="btn sl pop-action" id="notifPickCityBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg><span>اختيار مدينتك</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol><div class="notif-section" id="notifPrayersSection"><p class="notif-section-title">تنبيهات الصلوات والأوقات</p><div class="notif-grid" role="group" aria-label="تخصيص تنبيهات الصلوات"><label class="notif-toggle"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span>صلاة الصبح</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span>الشروق</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span>الظهر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span>العصر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span>المغرب</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span>العشاء</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span>الإمساك</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span>منتصف الليل</span></label></div><label class="notif-toggle notif-toggle-full"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span>تنبيهات النوافل والمحطات الإضافية</span></label></div><div class="notif-section" id="notifSoundSection"><label class="notif-section-title" for="alertSoundSelect">صوت التنبيه والأذان</label><div class="notif-sound-row"><select class="notif-sound-select" id="alertSoundSelect"><option value="off">صامت</option><option value="soft">نغمة هادئة</option><option value="tonal">نداء نغمي</option></select><button type="button" class="btn sl notif-preview-btn" id="alertSoundPreviewBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>معاينة</span></button></div><p class="notif-cache-status" id="alertCacheStatus" role="status" hidden></p><p class="notif-audio-note" id="notifAudioNote">النغمة المخصصة تعمل أثناء بقاء تبويب التطبيق مفتوحاً فقط؛ أما التنبيهات في الخلفية فتستخدم صوت النظام الافتراضي.</p></div></div>`;
 
-export const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
+const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
   <div class="dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle" tabindex="-1">
     <div class="dlg-head">
@@ -84,7 +84,7 @@ export const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
   </div>
 </div>`;
 
-export const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog" aria-modal="true" aria-labelledby="readerTitle" tabindex="-1" hidden>
+const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog" aria-modal="true" aria-labelledby="readerTitle" tabindex="-1" hidden>
   <header class="reader-header" id="readerHeader">
     <div class="reader-head-main">
       <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
@@ -233,7 +233,7 @@ export const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="
   </div>
 </div>`;
 
-export const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
+const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
   <div class="m-scrim" id="tasbihModalScrim"></div>
   <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
     <div class="dlg-head">
@@ -294,7 +294,7 @@ function insertBeforeAnchorOrBody(html, anchorIds = []) {
   document.body.insertAdjacentHTML("beforeend", html);
 }
 
-export function ensureSvgSprite() {
+function ensureSvgSprite() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("sharedSvgSprite");
   if (existing) return existing;
@@ -303,7 +303,7 @@ export function ensureSvgSprite() {
   return document.getElementById("sharedSvgSprite");
 }
 
-export function ensureNotifPopover() {
+function ensureNotifPopover() {
   if (typeof document === "undefined") return null;
   const existing = document.getElementById("notifPopover");
   if (existing) return existing;
@@ -313,7 +313,7 @@ export function ensureNotifPopover() {
   return document.getElementById("notifPopover");
 }
 
-export function ensureModalRoot() {
+function ensureModalRoot() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("modalRoot");
   if (existing) return existing;
