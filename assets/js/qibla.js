@@ -432,36 +432,9 @@ function refreshQiblaLocationUI() {
   updateQiblaCompassVisuals();
 }
 
-function syncQiblaInlineUI() {
-  const dlgBtn = $("#dlgQiblaBtn");
-  if (!dlgBtn || $("#modalRoot").hidden) return;
-  const summary = formatQiblaBearingSummary(
-    state.coords.lat,
-    state.coords.lng,
-    state.location && state.location.source ? state.location.source : "default"
-  );
-  const dlgArrow = $("#dlgQiblaArrow");
-  const dlgCard = $("#dlgQiblaCardinal");
-  if (dlgArrow) {
-    dlgArrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
-    dlgArrow.dataset.bearing = summary.bearing.toFixed(1);
-  }
-  if (dlgCard) {
-    dlgCard.textContent = summary.cardinal;
-  }
-  dlgBtn.setAttribute("aria-label", `بوصلة اتجاه القبلة (${summary.cardinal}) — فتح البوصلة`);
-}
-
 // @stitch-chunk-end
 
 // @stitch-chunk:16
-function bindModalQiblaLauncher(container = $("#dlgBody")) {
-  const btn = (container && $(".qibla-launch-btn", container)) || $("#dlgQiblaBtn");
-  if (btn) {
-    btn.onclick = () => openQiblaDialog({ triggerEl: btn });
-  }
-}
-
 function openQiblaDialog({ triggerEl = null } = {}) {
   resetSharedModalState("qiblaDialogOpen");
 
@@ -565,8 +538,6 @@ Object.assign(lazyHooks, {
   startQiblaSensor,
   requestIosQiblaPermission,
   refreshQiblaLocationUI,
-  syncQiblaInlineUI,
-  bindModalQiblaLauncher,
   openQiblaDialog,
 });
 
@@ -596,8 +567,6 @@ export {
   startQiblaSensor,
   requestIosQiblaPermission,
   refreshQiblaLocationUI,
-  syncQiblaInlineUI,
-  bindModalQiblaLauncher,
   openQiblaDialog
 };
 // @stitch-module-footer-end

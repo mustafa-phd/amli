@@ -72,8 +72,7 @@ import {
   hideAndMoveFocus,
   normalizeTasbihState,
   loadTasbihState,
-  buildTasbihLaunchButtonsHtml,
-  renderQiblaLaunchButtonHtml
+  buildTasbihLaunchButtonsHtml
 } from "./state.js";
 const GEOCODE_CACHE_KEY = "mafatih_geocode_cache_v1";
 // @stitch-module-header-end
@@ -2377,9 +2376,6 @@ function syncLocationUI() {
   }
 
   syncUnconfirmedLocationBanner(loc);
-  if (typeof syncQiblaInlineUI === "function") {
-    syncQiblaInlineUI();
-  }
   if (typeof syncNotifBtn === "function") {
     syncNotifBtn();
   }
@@ -3761,10 +3757,6 @@ function mountHeroClock(heroWrap) {
             <span class="loc-pill-text" id="locationPillText"></span>
             <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
           </button>
-          <button type="button" class="hero-method-pill sl" id="heroMethodBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="طريقة حساب أوقات الصلاة">
-            <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
-            <span class="hero-method-text" id="heroMethodText"></span>
-          </button>
         </div>
         <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
           <svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg>
@@ -3784,7 +3776,6 @@ function mountHeroClock(heroWrap) {
     </div>
   `;
   const locPill = $("#locationPillBtn", heroWrap);
-  const heroMethodBtn = $("#heroMethodBtn", heroWrap);
   const qiblaBtn = $("#qiblaBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
@@ -3800,7 +3791,6 @@ function mountHeroClock(heroWrap) {
   };
 
   locPill.onclick = () => openLocationCalcHub(locPill, "location");
-  heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
   if (qiblaBtn) qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
@@ -3811,8 +3801,6 @@ function mountHeroClock(heroWrap) {
   worshipRenderState.heroRefs = {
     locPill,
     locPillText: $("#locationPillText", heroWrap),
-    heroMethodBtn,
-    heroMethodText: $("#heroMethodText", heroWrap),
     qiblaBtn,
     bigCard,
     miniBtn,
@@ -3832,7 +3820,6 @@ function mountHeroClock(heroWrap) {
   worshipRenderState.bigKey = null;
   worshipRenderState.smallKey = null;
   syncLocationUI();
-  if (typeof syncCalcMethodSummary === "function") syncCalcMethodSummary();
   if (typeof initStickyClockObserver === "function") initStickyClockObserver();
 }
 
@@ -5571,38 +5558,6 @@ if (worshipOptionsToggleEl && worshipOptionsPanelEl) {
 }
 
 /* Prayer Calculation Settings Summary & Material 3 Dialog */
-function countNonZeroAdjustments(adjustments) {
-  if (!adjustments) return 0;
-  return PRAYER_ADJUSTMENT_FIELDS.reduce((acc, f) => acc + (adjustments[f.key] ? 1 : 0), 0);
-}
-
-function syncCalcMethodSummary() {
-  const settings = normalizeCalcSettings(state.calcSettings);
-  const meta = getCalcMethodMeta(settings.method);
-  const adjCount = countNonZeroAdjustments(settings.adjustments);
-
-  const tags = [];
-  if (adjCount > 0) tags.push(`تعديل ${adjCount}`);
-  if (settings.madhab === "Hanafi") tags.push("حنفي");
-  if (settings.highLatitudeRule !== "recommended") tags.push("خطوط عرض عليا");
-
-  const refs = worshipRenderState.heroRefs;
-  if (refs && refs.heroMethodBtn && refs.heroMethodText) {
-    const shortSummary = settings.method === "Other"
-      ? `${meta.shortAr} (${settings.customAngles.fajr}°/${settings.customAngles.maghrib}°/${settings.customAngles.isha}°)`
-      : meta.shortAr;
-    const pillText = tags.length ? `${shortSummary} · ${tags[0]}` : shortSummary;
-    refs.heroMethodText.textContent = pillText;
-    const aria = buildAccessibleButtonLabel(
-      [pillText],
-      `طريقة الحساب: ${meta.labelAr}${tags.length ? ` — ${tags.join("، ")}` : ""} — اضغط للتعديل`
-    );
-    refs.heroMethodBtn.setAttribute("aria-label", aria);
-    refs.heroMethodBtn.title = aria;
-  }
-}
-
-
 function resetCalcHubGuard() {
   sharedRefs.activeCalcHubGuard = null;
 }
@@ -5646,7 +5601,6 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
   }
 
   loadProgressStore();
-  syncCalcMethodSummary();
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();
@@ -7197,8 +7151,6 @@ function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activ
       openTasbihInTracker(btn.dataset.tasbihPreset);
     };
   });
-
-  bindModalQiblaLauncher(container);
 }
 
 /* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */
@@ -9261,8 +9213,7 @@ function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
     updatedAt: nowMs
   };
   saveReadingProgressStore();
-  if (state.renderedTabs.library) renderLibraryRecent();
-  else state.dirtyTabs.library = true;
+  state.dirtyTabs.library = true;
   return true;
 }
 
@@ -9283,8 +9234,7 @@ function recordRecentRead(itemId, nowMs = Date.now()) {
   try {
     localStorage.setItem(RECENT_READS_KEY, JSON.stringify(state.recentReads));
   } catch {}
-  if (state.renderedTabs.library) renderLibraryRecent();
-  else state.dirtyTabs.library = true;
+  state.dirtyTabs.library = true;
 }
 
 function loadReaderPrefs() {
@@ -10863,9 +10813,6 @@ function rehydrateStateFromStorage(now = new Date()) {
   if (typeof syncLocationUI === "function") {
     syncLocationUI();
   }
-  if (typeof syncCalcMethodSummary === "function") {
-    syncCalcMethodSummary();
-  }
   if (typeof renderWorshipTimes === "function") {
     renderWorshipTimes();
   }
@@ -11216,10 +11163,6 @@ function openBackupDialog({ triggerEl = null } = {}) {
   showModal(triggerEl);
 }
 
-if ($("#backupBtn")) {
-  $("#backupBtn").onclick = () => openBackupDialog({ triggerEl: $("#backupBtn") });
-}
-
 function init() {
   const page = typeof getCurrentPageId === "function" ? getCurrentPageId() : "times";
   state.activeTab = page;
@@ -11248,7 +11191,6 @@ function init() {
     state.renderedTabs.times = true;
   }
   syncLocationUI();
-  syncCalcMethodSummary();
   if (typeof syncTasbihFabVisibility === "function") syncTasbihFabVisibility();
   if (!HIJRI_INTL.supported) loadHijriMonthsTable();
   if (state.locationNeedsMigration) ensureCitiesLoaded();
@@ -11325,12 +11267,6 @@ async function openQiblaDialog(opts = {}) {
 }
 function stopQiblaCompass() { return lazyHooks.stopQiblaCompass?.(); }
 function refreshQiblaLocationUI() { return lazyHooks.refreshQiblaLocationUI?.(); }
-function syncQiblaInlineUI() { return lazyHooks.syncQiblaInlineUI?.(); }
-function bindModalQiblaLauncher(container = $("#dlgBody")) {
-  const btn = (container && $(".qibla-launch-btn", container)) || $("#dlgQiblaBtn");
-  if (!btn) return;
-  btn.onclick = () => openQiblaDialog({ triggerEl: btn });
-}
 
 async function openItemReader(it, opts = {}) {
   const mod = await loadReaderModule();
@@ -11368,7 +11304,6 @@ async function renderTrackerTab() {
   if (typeof mod.loadQadaLedger === "function") mod.loadQadaLedger();
   return mod.renderTrackerTab();
 }
-function renderLibraryRecent() { return lazyHooks.renderLibraryRecent?.(); }
 async function renderOfflineLibraryCard() {
   if (!$("#offlineLibraryCard")) return;
   const mod = await loadTrackerTasbihModule();
@@ -11502,7 +11437,6 @@ Object.assign(coreHooks, {
   pruneWorshipHistory,
   loadWorshipHistory,
   readCalcSettings,
-  syncCalcMethodSummary,
   clampReaderFontSize,
   normalizeReaderLineHeight,
   normalizeBookmarksList,
@@ -11535,7 +11469,6 @@ Object.assign(coreHooks, {
   openTasbihModal,
   openQadaModal,
   openBackupModal,
-  bindModalQiblaLauncher,
   hasActSourceMetadata,
   syncDlgSourceButton,
   syncReaderSourceButton,

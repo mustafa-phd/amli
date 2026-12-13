@@ -652,28 +652,6 @@ function buildTasbihLaunchButtonsHtml(stationId) {
 
 // @stitch-chunk-end
 
-// @stitch-chunk:15
-function renderQiblaLaunchButtonHtml() {
-  const summary = formatQiblaBearingSummary(
-    state.coords.lat,
-    state.coords.lng,
-    state.location && state.location.source ? state.location.source : "default"
-  );
-  return `
-    <div class="qibla-inline-row">
-      <button type="button" class="qibla-launch-btn sl" id="dlgQiblaBtn" aria-label="بوصلة اتجاه القبلة (${summary.cardinal}) — فتح البوصلة">
-        <span class="qibla-badge-arrow" aria-hidden="true">
-          <svg class="qibla-arrow-svg" id="dlgQiblaArrow" viewBox="0 0 24 24" data-bearing="${summary.bearing.toFixed(1)}" style="transform:rotate(${summary.bearing.toFixed(1)}deg)" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
-        </span>
-        <span>بوصلة القبلة</span>
-        <span class="qibla-launch-cardinal" id="dlgQiblaCardinal">${summary.cardinal}</span>
-      </button>
-    </div>
-  `;
-}
-
-// @stitch-chunk-end
-
 // @stitch-chunk:25
 async function copyTextFallback(text) {
   if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -793,7 +771,6 @@ export {
   setTasbihHaptic,
   syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
-  renderQiblaLaunchButtonHtml,
   copyTextFallback
 };
 // @stitch-module-footer-end

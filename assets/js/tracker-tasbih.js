@@ -2144,66 +2144,10 @@ if ($("#trackerQadaResetConfirmBtn")) {
   };
 }
 /* My Library Tab (#tab-library) */
-function hideLibraryCollectionForms() {
-  const f1 = $("#libNewColForm");
-  const f2 = $("#libRenameColForm");
-  const f3 = $("#libDeleteColConfirm");
-  if (f1) f1.hidden = true;
-  if (f2) f2.hidden = true;
-  if (f3) f3.hidden = true;
-}
-
 function getCatalogItemById(id) {
   const num = Number(id);
   if (!Number.isInteger(num) || !Array.isArray(state.data)) return null;
   return state.data.find(it => it && Number(it.id) === num) || null;
-}
-
-function renderLibraryRecent() {
-  const grid = $("#libraryRecentGrid");
-  if (!grid) return;
-  if (!state.dataLoaded) {
-    renderDataPending(grid);
-    return;
-  }
-  const mergedMap = new Map();
-  (state.recentReads || []).forEach(r => {
-    if (r && Number.isInteger(Number(r.id))) {
-      mergedMap.set(Number(r.id), Number(r.updatedAt) || 0);
-    }
-  });
-  Object.entries(state.readingProgress || {}).forEach(([k, v]) => {
-    const id = Number(k);
-    const ts = v && Number.isFinite(Number(v.updatedAt)) ? Number(v.updatedAt) : 0;
-    if (Number.isInteger(id) && (!mergedMap.has(id) || ts > mergedMap.get(id))) {
-      mergedMap.set(id, ts);
-    }
-  });
-  const sortedIds = Array.from(mergedMap.entries())
-    .sort((a, b) => b[1] - a[1])
-    .map(([id]) => id);
-  const items = sortedIds.map(id => getCatalogItemById(id)).filter(Boolean).slice(0, 12);
-
-  grid.innerHTML = "";
-  if (!items.length) {
-    grid.innerHTML = `<div class="fav-empty" role="status">${ic("history", "s20")}<p>لم تقرأ أي عمل بعد. ستظهر هنا آخر الأدعية والزيارات التي فتحتها للعودة إليها بسرعة.</p></div>`;
-    return;
-  }
-  items.forEach(it => {
-    const card = createLibCard(it, false, true, null);
-    const savedProg = getSavedReadingProgress(it.id);
-    if (savedProg) {
-      const pct = Math.max(1, Math.min(99, Math.round(savedProg.ratio * 100)));
-      const foot = $(".card-prog-foot", card);
-      if (foot) {
-        const pill = document.createElement("span");
-        pill.className = "lib-progress-pill";
-        pill.textContent = `قراءة ${pct}%`;
-        foot.appendChild(pill);
-      }
-    }
-    grid.appendChild(card);
-  });
 }
 
 function renderOfflineLibraryCard() {
@@ -2394,108 +2338,6 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     }
   });
 }
-
-if ($("#libNewColToggleBtn")) {
-  $("#libNewColToggleBtn").onclick = () => {
-    const form = $("#libNewColForm");
-    if (!form) return;
-    const willShow = form.hidden;
-    hideLibraryCollectionForms();
-    form.hidden = !willShow;
-    if (willShow) {
-      const inp = $("#libNewColInput");
-      if (inp) { inp.value = ""; inp.focus(); }
-    }
-  };
-}
-if ($("#libNewColCancelBtn")) {
-  $("#libNewColCancelBtn").onclick = () => {
-    hideAndMoveFocus($("#libNewColForm"), $("#libNewColToggleBtn"));
-  };
-}
-if ($("#libNewColForm")) {
-  $("#libNewColForm").onsubmit = e => {
-    e.preventDefault();
-    const inp = $("#libNewColInput");
-    const res = createCollection(inp ? inp.value : "");
-    if (!res.ok) {
-      toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة");
-      return;
-    }
-    state.activeLibraryCollectionId = res.collection.id;
-    hideLibraryCollectionForms();
-    renderLibraryTab();
-    toast(`تم إنشاء مجموعة «${res.collection.name}»`);
-    announceStatus(`تم إنشاء مجموعة ${res.collection.name}`);
-  };
-}
-if ($("#libRenameColBtn")) {
-  $("#libRenameColBtn").onclick = () => {
-    const activeCol = state.collections.find(c => c.id === state.activeLibraryCollectionId);
-    if (!activeCol || activeCol.isDefault) return;
-    hideLibraryCollectionForms();
-    const form = $("#libRenameColForm");
-    const inp = $("#libRenameColInput");
-    if (form && inp) {
-      inp.value = activeCol.name;
-      form.hidden = false;
-      inp.focus();
-      inp.select();
-    }
-  };
-}
-if ($("#libRenameColCancelBtn")) {
-  $("#libRenameColCancelBtn").onclick = () => {
-    hideAndMoveFocus($("#libRenameColForm"), $("#libRenameColBtn"));
-  };
-}
-if ($("#libRenameColForm")) {
-  $("#libRenameColForm").onsubmit = e => {
-    e.preventDefault();
-    const inp = $("#libRenameColInput");
-    const res = renameCollection(state.activeLibraryCollectionId, inp ? inp.value : "");
-    if (!res.ok) {
-      toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً صالحاً للمجموعة");
-      return;
-    }
-    hideLibraryCollectionForms();
-    renderLibraryTab();
-    toast(`تم تغيير الاسم إلى «${res.collection.name}»`);
-    announceStatus(`تمت إعادة تسمية المجموعة إلى ${res.collection.name}`);
-  };
-}
-if ($("#libDeleteColBtn")) {
-  $("#libDeleteColBtn").onclick = () => {
-    const activeCol = state.collections.find(c => c.id === state.activeLibraryCollectionId);
-    if (!activeCol || activeCol.isDefault) return;
-    hideLibraryCollectionForms();
-    const box = $("#libDeleteColConfirm");
-    const msg = $("#libDeleteColConfirmMsg");
-    if (msg) msg.textContent = `هل تريد حذف مجموعة «${activeCol.name}»؟`;
-    if (box) {
-      box.hidden = false;
-      const cancelBtn = $("#libDeleteColCancelBtn");
-      if (cancelBtn) cancelBtn.focus();
-    }
-  };
-}
-if ($("#libDeleteColCancelBtn")) {
-  $("#libDeleteColCancelBtn").onclick = () => {
-    hideAndMoveFocus($("#libDeleteColConfirm"), $("#libDeleteColBtn"));
-  };
-}
-if ($("#libDeleteColConfirmBtn")) {
-  $("#libDeleteColConfirmBtn").onclick = () => {
-    const res = deleteCollection(state.activeLibraryCollectionId);
-    hideLibraryCollectionForms();
-    if (res.ok) {
-      renderLibraryTab();
-      toast(`تم حذف مجموعة «${res.deleted.name}»`);
-      announceStatus(`تم حذف مجموعة ${res.deleted.name}`);
-    }
-  };
-}
-
 // @stitch-chunk-end
 
 // @stitch-module-footer-start
@@ -2578,9 +2420,7 @@ Object.assign(lazyHooks, {
   exportQadaLedgerJson,
   updateQadaEstimatorPreview,
   renderTrackerQada,
-  hideLibraryCollectionForms,
   getCatalogItemById,
-  renderLibraryRecent,
   renderOfflineLibraryCard,
   refreshOfflinePackStatus,
   renderLibraryTab,
@@ -2676,9 +2516,7 @@ export {
   exportQadaLedgerJson,
   updateQadaEstimatorPreview,
   renderTrackerQada,
-  hideLibraryCollectionForms,
   getCatalogItemById,
-  renderLibraryRecent,
   renderOfflineLibraryCard,
   refreshOfflinePackStatus,
   renderLibraryTab

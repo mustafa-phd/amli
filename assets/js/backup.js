@@ -42,7 +42,6 @@ const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
 const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
 const readCalcSettings = (...args) => coreHooks.readCalcSettings(...args);
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
-const syncCalcMethodSummary = (...args) => coreHooks.syncCalcMethodSummary(...args);
 const renderCalendar = (...args) => coreHooks.renderCalendar(...args);
 const renderDayOccasions = (...args) => coreHooks.renderDayOccasions(...args);
 const showModal = (...args) => coreHooks.showModal(...args);
@@ -946,7 +945,6 @@ function rehydrateAppStateAfterImport() {
 
   if (typeof renderWorshipTimes === "function") renderWorshipTimes();
   if (typeof syncLocationUI === "function") syncLocationUI();
-  if (typeof syncCalcMethodSummary === "function") syncCalcMethodSummary();
   if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI();
   if (typeof renderTasbihUI === "function") renderTasbihUI();
   if (state.activeTab === "tracker" && typeof renderTrackerTab === "function") renderTrackerTab();
