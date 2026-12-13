@@ -109,7 +109,7 @@ test("renderItemModalContent enables Text and Guide tabs with reading toolbar wh
   assert.ok(html.includes('id="dlgToolbarFontDec"'));
   assert.ok(html.includes('id="dlgToolbarFontInc"'));
   assert.ok(html.includes('id="dlgToolbarLineHeight"'));
-  assert.ok(html.includes('id="dlgToolbarCopy"'));
+  assert.ok(!html.includes('id="dlgToolbarCopy"'), "#dlgToolbarCopy should be removed");
 
   // Zero accordion panels inside #dlgPanelText
   const textPanelHtml = html.slice(0, html.indexOf('id="dlgPanelGuide"'));
