@@ -1,0 +1,228 @@
+/* Hero Clock (Sibling Native Buttons) */
+.hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:14px;padding:26px 18px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:20px;text-align:right;box-shadow:var(--md-sys-elevation-level1)}
+.hero-meta-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0}
+.hero-meta-pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;flex:1 1 auto}
+.hero-qibla-btn{flex:none;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--c-surface) 84%,transparent);color:var(--c-primary);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);margin-inline-start:auto;--sl:var(--c-primary)}
+.loc-pill{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;max-width:100%;min-height:44px;padding:4px 9px 4px 7px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 82%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 0.6875rem/1.455 var(--f);--sl:var(--c-on-surface)}
+.loc-pill.is-default{border-style:dashed;border-color:var(--c-primary)}
+.loc-pill .ms{color:var(--c-primary);flex:none}
+.loc-pill-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.loc-pill-chev{color:var(--c-on-surface-variant)!important}
+.hc-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;text-align:right;border-radius:12px;--sl:var(--c-on-primary-container)}
+.hc-label{font:500 0.6875rem/1.364 var(--f);opacity:.88;display:flex;align-items:center;gap:4px}
+.hc-name{font:700 1rem/1.375 var(--f);margin-top:1px}
+.hc-cd{font:700 1.25rem/1.2 var(--f);direction:ltr;white-space:nowrap}
+.mini-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:6px 10px;border-radius:12px;background:color-mix(in srgb,var(--c-surface) 78%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:500 0.6875rem/1.455 var(--f);--sl:var(--c-on-surface)}
+.mini-clock .mc-l{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-clock .mc-cd{font:700 0.75rem/1.333 var(--f);direction:ltr;flex:none}
+
+
+/* Optional Acts & Fadila Filter (Collapsed by Default on All Devices) */
+.worship-options-disclosure{margin:0 0 16px;min-width:0;max-width:100%;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,var(--c-outline-variant)));overflow:hidden;box-shadow:var(--md-sys-elevation-level1);transition:box-shadow .22s var(--m-emph),border-color .22s var(--m-emph)}
+.worship-options-disclosure:not(.is-open){display:none}
+.worship-options-disclosure.is-open{animation:wo-panel-in .2s var(--m-emph-dec)}
+@keyframes wo-panel-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.worship-options-header{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 14px;background:var(--c-sc-low);color:var(--c-on-surface);text-align:right;white-space:nowrap}
+.wo-summary-main{display:inline-flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;overflow:hidden;white-space:nowrap}
+.wo-summary-main .ms{color:var(--c-primary);flex:none}
+.wo-qibla-label{font:700 0.8125rem/1.538 var(--f);color:var(--c-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wo-summary-meta{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap}
+.wo-toggle-badge{display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:0 9px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.6875rem/1.455 var(--f);white-space:nowrap}
+.worship-options-panel{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%;padding:10px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 65%,transparent);background:var(--c-sc-lowest)}
+.worship-options-panel[hidden]{display:none}
+.worship-options-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+.worship-timings-row{padding-top:8px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
+
+/* Filter Icon Button (opposite side of Active Now header in RTL, all devices) */
+.worship-filter-icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px;overflow:visible;border-radius:var(--md-sys-shape-corner-full);background:var(--c-sc-high);color:var(--c-on-surface-variant);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 85%,transparent));--sl:var(--c-primary);transition:background .2s var(--m-emph),color .2s,border-color .2s,border-radius .3s var(--m-spring),transform .18s var(--m-spring),box-shadow .2s var(--m-emph)}
+.worship-filter-icon-btn:active{transform:scale(.94)}
+.worship-filter-icon-btn.has-active-filters{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,transparent));--sl:var(--c-on-secondary-container)}
+.worship-filter-icon-btn.is-open,.worship-filter-icon-btn[aria-expanded="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--hc-border-c,var(--c-primary));border-radius:var(--md-sys-shape-corner-medium);box-shadow:var(--md-sys-elevation-level1);--sl:var(--c-on-primary-container)}
+.wo-filter-btn-badge{position:absolute;top:-4px;inset-inline-start:-4px;min-width:18px;min-height:18px;padding:1px 4px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary);color:var(--c-on-primary);font:700 0.625rem/1.8 var(--f);text-align:center;box-shadow:0 0 0 2px var(--c-surface);pointer-events:none;font-variant-numeric:tabular-nums}
+.wo-filter-btn-badge[hidden]{display:none}
+@media (min-width:840px){
+  .worship-options-disclosure{margin:0 0 20px}
+  .worship-options-panel{padding:12px 14px;gap:10px}
+  .worship-timings-row{padding-top:10px}
+  #worshipSections > .sec-title:first-child{margin-top:4px}
+}
+
+
+/* Worship Cards with Top-Left Inline Check Toggle */
+.w-card-wrap,.lib-card-wrap{position:relative;display:flex;align-items:flex-start;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));min-width:0;overflow:hidden;transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph),background .2s var(--m-emph)}
+@media (hover:hover){.w-card-wrap:hover,.lib-card-wrap:hover{box-shadow:var(--md-sys-elevation-level1)}}
+.w-card-wrap{flex-direction:column;align-items:stretch}
+.w-card-wrap.drawer-open{grid-column:1 / -1}
+.w-card-main{position:relative;display:flex;align-items:flex-start;flex:1;min-width:0}
+.w-card-wrap.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary)}
+.w-card-wrap.ended-fixed{background:var(--c-sc-lowest);border-style:dashed;border-inline-start:3px solid var(--c-outline);color:var(--c-on-surface-muted)}
+.w-card-wrap.is-done:not(.active-now),.lib-card-wrap.is-done{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-low));border-color:color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant))}
+
+.w-drawer-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:6px 10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);background:color-mix(in srgb,var(--c-sc-lowest) 65%,transparent);color:var(--c-primary);font:600 0.6875rem/1.455 var(--f);text-align:right;--sl:var(--c-primary)}
+.w-card-wrap.active-now .w-drawer-toggle{border-top-color:color-mix(in srgb,var(--c-on-primary-container) 22%,transparent);background:color-mix(in srgb,var(--c-surface) 22%,transparent);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
+.w-card-wrap.ended-fixed .w-drawer-toggle{color:var(--c-on-surface-variant)}
+.w-drawer-toggle-main{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.w-drawer-toggle-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-drawer-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;min-height:18px;padding:2px 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.625rem/1.4 var(--f);flex:none}
+.w-card-wrap.active-now .w-drawer-count{background:var(--c-surface);color:var(--c-on-surface)}
+.w-drawer-chev{flex:none;transition:transform .2s var(--m-emph)}
+.w-drawer-toggle[aria-expanded="true"] .w-drawer-chev{transform:rotate(180deg)}
+
+.w-drawer-panel{border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);background:var(--c-sc-lowest);color:var(--c-on-surface);padding:8px}
+.w-drawer-panel[hidden]{display:none}
+.w-drawer-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;list-style:none;margin:0;padding:0}
+@media (min-width:520px){.w-drawer-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.w-drawer-item-row{min-width:0;display:flex}
+.w-drawer-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
+.w-drawer-item-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.w-drawer-item-title{font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.w-drawer-item-meta{font:400 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
+.w-drawer-item-chev{color:var(--c-on-surface-subtle);flex:none}
+
+.anytime-shelf{margin-top:24px;border-radius:16px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
+.daily-untimed-wrap{margin-bottom:20px}
+.daily-untimed-wrap[hidden]{display:none}
+.daily-untimed-shelf{margin-top:0;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));box-shadow:var(--md-sys-elevation-level1)}
+.daily-untimed-shelf.is-open{border-color:color-mix(in srgb,var(--c-primary) 35%,var(--c-outline-variant))}
+.daily-untimed-shelf .anytime-shelf-toggle{background:var(--c-sc-low)}
+.daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:minmax(0,1fr);gap:8px;max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+.anytime-shelf-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 14px;color:var(--c-on-surface);text-align:right;--sl:var(--c-primary)}
+.anytime-shelf-toggle-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.anytime-shelf-toggle-main .ms{color:var(--c-primary);flex:none}
+.anytime-shelf-title{font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.anytime-shelf-sub{font:400 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}
+.anytime-shelf-right{display:inline-flex;align-items:center;gap:6px;flex:none}
+.anytime-shelf-badge{display:inline-flex;align-items:center;justify-content:center;min-height:22px;padding:0 8px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.6563rem/1.429 var(--f);white-space:nowrap}
+.anytime-shelf-chev{color:var(--c-primary);transition:transform .2s var(--m-emph)}
+.anytime-shelf-toggle[aria-expanded="true"] .anytime-shelf-chev{transform:rotate(180deg)}
+.anytime-shelf-panel{padding:0 10px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent)}
+.anytime-shelf-panel[hidden]{display:none}
+.anytime-shelf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:10px}
+@media (min-width:520px){.anytime-shelf-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}}
+@media (min-width:960px){.anytime-shelf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+.shelf-deed-btn{width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-height:56px;padding:9px 10px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);color:var(--c-on-surface);text-align:right;min-width:0;--sl:var(--c-on-surface)}
+.shelf-deed-title{font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.shelf-deed-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font:400 0.625rem/1.4 var(--f);color:var(--c-on-surface-variant)}
+.shelf-deed-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.5938rem/1.368 var(--f)}
+
+.w-card{flex:1;min-width:0;width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:14px;border-radius:0;text-align:right;color:inherit;--sl:var(--c-on-surface)}
+.w-card.active-now{--sl:var(--c-on-primary-container)}
+.w-card-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:4px 8px;padding-inline-end:92px}
+.w-card-wrap:not(.is-obligatory-prayer) .w-card-top{flex-direction:column;gap:4px}
+@media (max-width:639px){
+  .w-card-main .w-card{padding:12px}
+  .w-card-top{flex-direction:column;gap:4px;padding-inline-end:52px}
+}
+.w-name{font:700 0.7813rem/1.52 var(--f);color:inherit;min-width:0;overflow-wrap:break-word}
+.w-card-wrap.is-done .w-name,.lib-card-wrap.is-done .lib-title{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
+.w-kind{font:400 0.6563rem/1.524 var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
+.w-card-wrap.active-now .w-kind{color:var(--c-on-primary-container)}
+.w-card-wrap.ended-fixed .w-kind{color:var(--c-on-surface-subtle)}
+.w-time-badge{display:inline-flex;align-items:center;gap:3px;font:600 0.6875rem/1.455 var(--f);direction:ltr;color:var(--c-primary);white-space:nowrap;flex:none}
+.w-card-wrap.active-now .w-time-badge{color:var(--c-on-primary-container)}
+.w-card-wrap.ended-fixed .w-time-badge{color:var(--c-muted-accent)}
+.card-prog-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.card-prog-foot:empty{display:none}
+.prog-badge{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px 10px;border-radius:999px;font:600 0.6563rem/1.429 var(--f);white-space:nowrap}
+.prog-badge.done{background:var(--c-primary);color:var(--c-on-primary)}
+.prog-badge.done.taqabbal-badge{min-height:26px;padding:3px 12px;font:700 0.7188rem/1.391 var(--f);box-shadow:var(--md-sys-elevation-level1)}
+.prog-badge.partial{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
+.w-card-wrap.active-now .prog-badge.partial{background:var(--c-surface);color:var(--c-on-surface)}
+
+.card-check-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;width:auto;min-width:44px;min-height:44px;padding:4px 10px;margin:10px 4px 0 10px;align-self:flex-start;border-radius:999px;background:var(--c-sc);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);border-inline-start:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:600 0.6875rem/1.455 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:background .2s var(--m-emph),color .2s,border-color .2s,transform .18s var(--m-spring)}
+.card-check-btn:active{transform:scale(.94)}
+.w-card-main>.card-check-btn{position:absolute;top:10px;inset-inline-end:10px;margin:0;z-index:2}
+.card-check-btn .card-check-label{font:600 0.6875rem/1.455 var(--f);white-space:nowrap}
+.card-check-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 45%,transparent)}
+.w-card-wrap.active-now .card-check-btn{background:color-mix(in srgb,var(--c-surface) 80%,transparent);color:var(--c-on-surface);border-color:color-mix(in srgb,var(--c-primary) 35%,transparent);--sl:var(--c-primary)}
+.lib-card-actions{display:flex;align-items:center;gap:4px;flex:none;padding:10px 4px 10px 10px;align-self:flex-start}
+.lib-card-actions .card-check-btn{margin:0}
+.card-remove-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;background:var(--c-sc);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);--sl:var(--c-error);transition:background .2s var(--m-emph),color .2s,border-color .2s,transform .18s var(--m-spring)}
+.card-remove-btn:active{transform:scale(.94)}
+@media (hover:hover){.card-remove-btn:hover{background:var(--c-error-container);color:var(--c-on-error-container);border-color:color-mix(in srgb,var(--c-error) 45%,transparent)}}
+@media (max-width:639px){
+  .card-check-btn .card-check-label{display:none}
+  .card-check-btn{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;gap:0;border-radius:50%;margin:8px 0 0 8px}
+  .lib-card-actions{padding:8px 0 8px 8px;gap:4px}
+  .lib-card-actions .card-check-btn{margin:0}
+  .w-card-main>.card-check-btn{top:8px;inset-inline-end:8px;margin:0}
+}
+
+
+/* Merged Full-Width Obligatory Prayer Grouping (Pre-Prayer + Prayer + Post-Prayer) */
+.prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:0;min-width:0;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 68%,transparent));overflow:hidden;box-shadow:var(--md-sys-elevation-level1);transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph)}
+@media (hover:hover){.prayer-group:hover{box-shadow:var(--md-sys-elevation-level2)}}
+.prayer-group>.w-card-wrap.is-obligatory-prayer{width:100%;grid-column:1 / -1;border-radius:0;border:0;border-inline-start:4px solid var(--c-primary);background:var(--c-sc-lowest);box-shadow:none;transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
+.prayer-group>.w-card-wrap.is-obligatory-prayer.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border-inline-start:4px solid var(--c-primary)}
+.prayer-group>.w-card-wrap.is-obligatory-prayer.ended-fixed{background:var(--c-sc-lowest);border-inline-start:4px solid var(--c-outline)}
+@media (hover:hover){.prayer-group>.w-card-wrap.is-obligatory-prayer:hover{box-shadow:none}}
+.w-card-wrap.is-obligatory-prayer .w-name{font:700 0.9063rem/1.517 var(--f)}
+.prayer-group-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;background:color-mix(in srgb,var(--c-sc) 58%,var(--c-sc-low))}
+.prayer-group-acts:has(>.w-card-wrap:only-child){grid-template-columns:minmax(0,1fr)}
+.prayer-group-acts.prayer-group-pre{border-bottom:1px solid color-mix(in srgb,var(--c-outline-variant) 58%,transparent)}
+.prayer-group-acts.prayer-group-post{border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 58%,transparent)}
+.prayer-group-acts .w-card-wrap{border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-lowest)}
+.prayer-group-acts .w-card-wrap.active-now{background:var(--c-primary-container)}
+.prayer-group-acts .w-card-wrap.is-done:not(.active-now){background:color-mix(in srgb,var(--c-secondary-container) 48%,var(--c-sc-lowest))}
+@media (max-width:359px){.prayer-group-acts{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:520px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}}
+@media (min-width:1024px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;padding:14px}}
+.worship-group-divider{grid-column:1 / -1;width:100%;height:1px;border:0;background:color-mix(in srgb,var(--c-outline-variant) 65%,transparent);margin:16px 0}
+
+
+/* Sticky Compact Clock Strip on Scroll (M3 Expressive Surface aligned with m3 amax.html) */
+.sticky-clock-bar{position:fixed;top:var(--app-bar-h,56px);inset-inline:0;z-index:35;pointer-events:none;opacity:0;transform:translateY(-100%);transition:transform .24s var(--m-emph-dec),opacity .2s var(--m-emph)}
+.sticky-clock-bar.is-visible{opacity:1;transform:translateY(0);pointer-events:auto}
+.sticky-clock-inner{max-width:min(100%,960px);margin:0 auto;padding:6px 10px 0}
+.sticky-clock-card{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0;min-height:44px;padding:6px 12px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));box-shadow:var(--md-sys-elevation-level2);text-align:right;--sl:var(--c-primary)}
+.sticky-clock-lead{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.sticky-clock-ic{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
+.sticky-clock-info{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.sticky-clock-label{font:500 0.625rem/1.3 var(--f);color:var(--c-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sticky-clock-name{font:700 0.7813rem/1.36 var(--f);color:var(--c-on-surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sticky-clock-cd{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:4px 10px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 0.8125rem/1.385 var(--f);font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
+@media (max-width:400px){
+  .sticky-clock-inner{padding:4px 6px 0}
+  .sticky-clock-card{padding:5px 8px;gap:6px;border-radius:var(--md-sys-shape-corner-medium)}
+  .sticky-clock-ic{width:24px;height:24px}
+  .sticky-clock-name{font-size:0.7188rem;line-height:1.304}
+  .sticky-clock-cd{padding:3px 8px;font-size:0.75rem;line-height:1.333}
+}
+@media (min-width:840px){
+  .sticky-clock-bar{inset-inline-start:var(--nav-rail-w);inset-inline-end:0}
+  .snack{bottom:calc(24px + env(safe-area-inset-bottom, 0px))}
+  .adhan-banner{bottom:calc(24px + env(safe-area-inset-bottom, 0px))}
+}
+@media (min-width:1024px){
+  .sticky-clock-bar{display:none!important}
+}
+
+@supports selector(:has(*)){
+  .hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within{outline:none;box-shadow:none}
+  .hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
+}
+@media (forced-colors:active){
+  :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
+  :focus-visible,.hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within,.hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
+  .sbar input:focus-visible,.acc-toggle:focus-visible{outline:var(--focus-ring-width) solid Highlight;outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
+  .cal-cell .occ-dot{background:CanvasText;forced-color-adjust:none}
+}
+
+
+
+/* Responsive Times Page Overrides */
+@media (max-width:639px){
+  .hero-clock{padding:26px 18px;gap:12px;border-radius:18px;margin-bottom:18px}
+  .hero-meta-row{gap:6px}
+  .worship-options-disclosure{margin-bottom:14px}
+  .sec-title{margin:20px 0 12px}
+}
+@media (max-width:400px){
+  .worship-options-header{padding:8px 12px;gap:6px;white-space:nowrap}
+  .wo-toggle-badge{padding:0 7px;font-size:0.6563rem}
+}
+@media (min-width:1024px){
+  .shell-sidebar .daily-untimed-wrap{margin-bottom:0;flex:none}
+  .shell-sidebar .daily-untimed-shelf .anytime-shelf-grid{max-height:280px}
+  .shell-sidebar .hero-clock{padding:28px 20px;gap:14px;border-radius:22px;margin-bottom:0}
+}

@@ -1,6 +1,8 @@
 // Lazy ES module: location-hub
 // @stitch-module-header-start
 
+import AstroEngine from "./astro-engine.js";
+import PrayerTiming from "./prayer-timing.js";
 import {
   $,
   $$,
@@ -44,7 +46,20 @@ const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...ar
 const getCalcMethodMeta = (...args) => coreHooks.getCalcMethodMeta(...args);
 const getCalcSettingsKey = (...args) => coreHooks.getCalcSettingsKey(...args);
 const isCalcDraftDirty = (...args) => coreHooks.isCalcDraftDirty(...args);
-const getBaseTimes = (...args) => coreHooks.getBaseTimes(...args);
+const getBaseTimes = (now, settingsOverride, tzOverride) => {
+  if (typeof coreHooks.getBaseTimes === "function") {
+    return coreHooks.getBaseTimes(now, settingsOverride, tzOverride);
+  }
+  const coords = { lat: state.coords.lat, lng: state.coords.lng };
+  const activeSettings = settingsOverride || state.calcSettings || DEFAULT_CALC_SETTINGS;
+  const timeZone = tzOverride !== undefined
+    ? tzOverride
+    : (state.location && typeof state.location.tz === "string" ? state.location.tz.trim() : "");
+  return PrayerTiming.computePrayerTimes(coords, now, activeSettings, {
+    engine: AstroEngine,
+    timeZone
+  });
+};
 const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache(...args);
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
 const handleCalcDirtyNavigationAttempt = (...args) => coreHooks.handleCalcDirtyNavigationAttempt(...args);
