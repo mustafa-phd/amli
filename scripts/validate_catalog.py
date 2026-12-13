@@ -31,6 +31,10 @@ REMOVED_STUB_IDS = {202, 203, 206, 298}
 EXPECTED_STRUCTURAL_NOTE_IDS = {2, 197, 216, 331}
 WAVE1_CORE_IDS = {10, 11, 14, 38, 44, 51, 306, 365, 413}
 WAVE1_TEMPORALS = {"يومي / أوقات اليوم", "أسبوعي / أيام الأسبوع"}
+WAVE2_CORE_IDS = {106, 113, 142, 159, 207, 208, 209, 235, 260, 262, 268, 372}
+WAVE2_TEMPORALS = {"سنوي / أشهر محددة", "شهري (كل شهر)"}
+WAVE3_CORE_IDS = {57, 63, 77, 93, 309}
+WAVE3_TEMPORALS = {"بدون تاريخ أو وقت محدد"}
 
 PERSIAN_CHARS_RE = re.compile(r"[پچژگکی]")
 
@@ -56,6 +60,8 @@ def validate_catalog(
     publishable_count = 0
     fadila_populated_count = 0
     wave1_daily_weekly_pending = 0
+    wave2_scheduled_pending = 0
+    wave3_other_deeds_pending = 0
     requires_wudu_true = 0
     requires_wudu_false = 0
 
@@ -145,6 +151,26 @@ def validate_catalog(
                     f"Wave 1 daily/weekly practice id={item_id} must have content_status='complete' and non-empty arabic_text",
                 )
 
+        # Wave 2 gate: all annual and monthly scheduled practices must be complete with non-empty text
+        if entry_kind == "practice" and it.get("temporal") in WAVE2_TEMPORALS:
+            if content_status != "complete" or not has_text:
+                wave2_scheduled_pending += 1
+                add_error(
+                    "wave2_scheduled_incomplete",
+                    item_id,
+                    f"Wave 2 scheduled practice id={item_id} must have content_status='complete' and non-empty arabic_text",
+                )
+
+        # Wave 3 gate: all undated (أعمال أخرى) practices must be complete with non-empty text
+        if entry_kind == "practice" and it.get("temporal") in WAVE3_TEMPORALS:
+            if content_status != "complete" or not has_text:
+                wave3_other_deeds_pending += 1
+                add_error(
+                    "wave3_other_deeds_incomplete",
+                    item_id,
+                    f"Wave 3 other-deeds practice id={item_id} must have content_status='complete' and non-empty arabic_text",
+                )
+
         # fadila validation: zero empty strings allowed
         if "fadila" in it:
             fadila = it.get("fadila")
@@ -164,17 +190,22 @@ def validate_catalog(
         elif sn.get("entry_kind") != "structural_note":
             add_error("structural_note_misclassified", sn_id, f"Expected id={sn_id} to have entry_kind='structural_note'")
 
-    # Verify Wave 1 core practices are complete with non-empty text
-    for w1_id in sorted(WAVE1_CORE_IDS):
-        w1 = by_id.get(w1_id)
-        if w1 is None:
-            add_error("missing_wave1_entry", w1_id, f"Expected Wave 1 entry id={w1_id} not found")
-        elif w1.get("entry_kind") != "practice" or w1.get("content_status") != "complete":
-            add_error(
-                "wave1_incomplete",
-                w1_id,
-                f"Expected Wave 1 entry id={w1_id} to be a complete practice",
-            )
+    # Verify Wave 1, Wave 2, and Wave 3 core practices are complete with non-empty text
+    for wave_label, core_ids, missing_cat, incomplete_cat in (
+        ("Wave 1", WAVE1_CORE_IDS, "missing_wave1_entry", "wave1_incomplete"),
+        ("Wave 2", WAVE2_CORE_IDS, "missing_wave2_entry", "wave2_incomplete"),
+        ("Wave 3", WAVE3_CORE_IDS, "missing_wave3_entry", "wave3_incomplete"),
+    ):
+        for core_id in sorted(core_ids):
+            entry = by_id.get(core_id)
+            if entry is None:
+                add_error(missing_cat, core_id, f"Expected {wave_label} entry id={core_id} not found")
+            elif entry.get("entry_kind") != "practice" or entry.get("content_status") != "complete":
+                add_error(
+                    incomplete_cat,
+                    core_id,
+                    f"Expected {wave_label} entry id={core_id} to be a complete practice",
+                )
 
     # Optional split-dataset sync checks
     if index_items is not None:
@@ -259,6 +290,8 @@ def validate_catalog(
         "publishable_practices": publishable_count,
         "fadila_populated": fadila_populated_count,
         "wave1_daily_weekly_pending": wave1_daily_weekly_pending,
+        "wave2_scheduled_pending": wave2_scheduled_pending,
+        "wave3_other_deeds_pending": wave3_other_deeds_pending,
         "requires_wudu_true": requires_wudu_true,
         "requires_wudu_false": requires_wudu_false,
     }
