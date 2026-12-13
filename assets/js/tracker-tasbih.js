@@ -307,6 +307,8 @@ function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
   const detailRoot = $("#modalRoot");
   if (detailRoot && !detailRoot.hidden) detailRoot.inert = true;
   root.hidden = false;
+  const fab = $("#tasbihFab");
+  if (fab) fab.setAttribute("aria-expanded", "true");
   const focusTarget = $("#tasbihTapBtn") || $("#tasbihDlgCloseBtn") || $("#tasbihModalDialog");
   if (focusTarget) focusTarget.focus();
 }
@@ -315,6 +317,8 @@ function closeTasbihModal() {
   const root = $("#tasbihModalRoot");
   if (!root || root.hidden) return;
   root.hidden = true;
+  const fab = $("#tasbihFab");
+  if (fab) fab.setAttribute("aria-expanded", "false");
   const detailRoot = $("#modalRoot");
   if (detailRoot) detailRoot.inert = false;
   if (!isAnyOverlayOpen()) {

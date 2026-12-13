@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=97"></script>
-<link rel="stylesheet" href="./assets/css/styles.css?v=97">
+<script src="./assets/js/theme-boot.js?v=98"></script>
+<link rel="stylesheet" href="./assets/css/styles.css?v=98">
 </head>
 <body data-page="calendar">
 
@@ -155,16 +155,9 @@
   </div>
 </div>
 
-<!-- FLOATING TASBIH ACTION BUTTON -->
-<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog">
-  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
-  <span class="tasbih-fab-label">مسبحة</span>
-  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
-</button>
-
 <!-- BOTTOM NAVIGATION BAR -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
-  <div class="bottom-nav-inner">
+  <div class="bottom-nav-inner has-tasbih-fab">
     <a class="bottom-nav-link sl" id="nav-times" href="index.html">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg></span>
       <span class="bottom-nav-label">أوقات</span>
@@ -182,6 +175,11 @@
       <span class="bottom-nav-label">عملي</span>
       <span class="tab-badge" id="trackerTabBadge" hidden>0</span>
     </a>
+    <button type="button" class="bottom-nav-action tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot" aria-expanded="false">
+      <span class="nav-indicator tasbih-fab-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg></span>
+      <span class="bottom-nav-label tasbih-fab-label">مسبحة</span>
+      <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+    </button>
   </div>
 </nav>
 
@@ -192,10 +190,10 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/tz-date.js?v=97"></script>
+<script type="module" src="./assets/js/tz-date.js?v=98"></script>
 <script type="module" src="./assets/js/astro-engine.js"></script>
 <script type="module" src="./assets/js/prayer-timing.js"></script>
 <script type="module" src="./assets/js/worship-schedule.js"></script>
-<script type="module" src="./assets/js/main.js?v=97"></script>
+<script type="module" src="./assets/js/main.js?v=98"></script>
 </body>
 </html>
