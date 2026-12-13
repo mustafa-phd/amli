@@ -19,7 +19,7 @@ function createStorage(initial = {}) {
   };
 }
 
-function loadReaderRuntime(initialStorage = {}) {
+function loadReaderRuntime(initialStorage = {}, options = {}) {
   const constStart = INDEX_HTML.indexOf('const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";');
   const constEnd = INDEX_HTML.indexOf("const DEFAULT_LOCATION = {");
   assert.ok(constStart !== -1 && constEnd > constStart, "Could not locate reader constants");
@@ -31,10 +31,27 @@ function loadReaderRuntime(initialStorage = {}) {
   const storage = createStorage(initialStorage);
   const cssVars = {};
   const attrs = {};
+  const announcements = [];
+  const toasts = [];
+  const iconCalls = [];
   const fakeRv = {
+    hidden: Boolean(options.readerHidden),
     setAttribute: (k, v) => { attrs[k] = v; },
     removeAttribute: (k) => { delete attrs[k]; },
   };
+  const fakeScroller = options.scroller || {
+    scrollTop: 0,
+    scrollHeight: 2000,
+    clientHeight: 600,
+  };
+  const autoScrollBtnAttrs = {};
+  const fakeAutoScrollBtn = {
+    title: "",
+    setAttribute: (k, v) => { autoScrollBtnAttrs[k] = v; },
+    getAttribute: (k) => autoScrollBtnAttrs[k],
+  };
+  const fakeKeepAwakeRow = { hidden: false };
+  const fakeKeepAwakeToggle = { disabled: false, checked: true };
   const state = {
     readerFontSize: 17,
     readerLineHeight: 2.15,
@@ -51,21 +68,43 @@ function loadReaderRuntime(initialStorage = {}) {
     dirtyTabs: { calendar: false, other: false, library: false, tracker: false },
   };
 
+  const rafQueue = [];
+  let nextRafId = 1;
+  const cancelledRafIds = new Set();
+
   const sandbox = {
     localStorage: storage,
     state,
+    navigator: options.navigator,
+    window: options.window || {},
     document: {
+      hidden: Boolean(options.documentHidden),
       documentElement: {
         style: {
           setProperty: (k, v) => { cssVars[k] = v; },
         },
       },
     },
-    $: (sel) => (sel === "#readerView" ? fakeRv : null),
+    requestAnimationFrame: options.requestAnimationFrame || ((cb) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    }),
+    cancelAnimationFrame: options.cancelAnimationFrame || ((id) => {
+      cancelledRafIds.add(id);
+    }),
+    $: (sel) => {
+      if (sel === "#readerView") return fakeRv;
+      if (sel === "#readerScroll") return fakeScroller;
+      if (sel === "#readerAutoScrollBtn") return fakeAutoScrollBtn;
+      if (sel === "#readerKeepAwakeRow") return fakeKeepAwakeRow;
+      if (sel === "#readerKeepAwakeToggle") return fakeKeepAwakeToggle;
+      return null;
+    },
     $$: () => [],
-    setSvgIcon: () => {},
-    announceStatus: () => {},
-    toast: () => {},
+    setSvgIcon: (el, icon) => { iconCalls.push({ el, icon }); },
+    announceStatus: (msg) => { announcements.push(msg); },
+    toast: (msg) => { toasts.push(msg); },
     getItemDesc: () => "",
     renderOtherCategories: () => {},
     renderOtherDeeds: () => {},
@@ -80,6 +119,9 @@ function loadReaderRuntime(initialStorage = {}) {
     ${INDEX_HTML.slice(fnStart, fnEnd)}
     moduleExports = {
       READER_PREFS_KEY,
+      READER_KEEP_AWAKE_DEFAULT,
+      READER_AUTO_SCROLL_SPEEDS,
+      READER_AUTO_SCROLL_SPEED_DEFAULT,
       COLLECTIONS_KEY,
       READING_PROGRESS_KEY,
       READING_PROGRESS_MIN_CHARS,
@@ -88,10 +130,8 @@ function loadReaderRuntime(initialStorage = {}) {
       clampReaderFontSize,
       normalizeReaderLineHeight,
       normalizeReaderAutoScrollSpeed,
+      getReaderAutoScrollSpeedLabel,
       getReaderAutoScrollSpeedIndex,
-      READER_KEEP_AWAKE_DEFAULT,
-      READER_AUTO_SCROLL_SPEEDS,
-      READER_AUTO_SCROLL_SPEED_DEFAULT,
       applyReaderPrefs,
       applyReaderFontSize,
       applyReaderLineHeight,
@@ -99,6 +139,14 @@ function loadReaderRuntime(initialStorage = {}) {
       applyReaderKeepAwake,
       applyReaderAutoScrollSpeed,
       stepReaderAutoScrollSpeed,
+      isWakeLockSupported,
+      acquireReaderWakeLock,
+      releaseReaderWakeLock,
+      prefersReducedMotion,
+      startReaderAutoScroll,
+      stopReaderAutoScroll,
+      pauseReaderAutoScroll,
+      toggleReaderAutoScroll,
       loadReaderPrefs,
       createCollection,
       renameCollection,
@@ -114,7 +162,30 @@ function loadReaderRuntime(initialStorage = {}) {
     };
   `;
   vm.runInNewContext(code, sandbox);
-  return { rt: sandbox.moduleExports, storage, cssVars, attrs };
+  const stepFrame = (ts) => {
+    const next = rafQueue.shift();
+    if (!next || cancelledRafIds.has(next.id)) return false;
+    next.cb(ts);
+    return true;
+  };
+  return {
+    rt: sandbox.moduleExports,
+    storage,
+    cssVars,
+    attrs,
+    fakeRv,
+    fakeScroller,
+    fakeAutoScrollBtn,
+    autoScrollBtnAttrs,
+    fakeKeepAwakeRow,
+    fakeKeepAwakeToggle,
+    announcements,
+    toasts,
+    iconCalls,
+    stepFrame,
+    cancelledRafIds,
+    sandbox,
+  };
 }
 
 test("typography preferences clamp font size 14-30px, normalize line-height, toggle sepia, and persist under mafatih_reader_prefs", () => {
@@ -227,15 +298,20 @@ test("reading progress records only for >1000 char items, caps at 50 entries, an
   assert.equal(persisted["101"], undefined);
 });
 
-test("index.html wires #readerView, #tab-library, history.pushState/popstate, and sw.js bumps cache to v23+", () => {
+test("index.html wires #readerView, #tab-library, history.pushState/popstate, wake lock, auto-scroll, and sw.js bumps cache to v23+", () => {
   assert.ok(INDEX_HTML.includes('id="readerView"'), "Missing #readerView");
   assert.ok(INDEX_HTML.includes('id="readerGuideSheet"'), "Missing #readerGuideSheet");
   assert.ok(INDEX_HTML.includes('id="readerCollectionSheet"'), "Missing #readerCollectionSheet");
   assert.ok(INDEX_HTML.includes('id="readerTypoPopover"'), "Missing #readerTypoPopover");
+  assert.ok(INDEX_HTML.includes('id="readerAutoScrollBtn"'), "Missing #readerAutoScrollBtn");
+  assert.ok(INDEX_HTML.includes('id="readerAutoScrollSpeedGroup"'), "Missing #readerAutoScrollSpeedGroup");
+  assert.ok(INDEX_HTML.includes('id="readerKeepAwakeToggle"'), "Missing #readerKeepAwakeToggle");
   assert.ok(INDEX_HTML.includes('href="library.html"'), "Missing library.html bottom navigation link");
   assert.ok(INDEX_HTML.includes('id="tab-library"'), "Missing #tab-library");
   assert.ok(INDEX_HTML.includes("history.pushState"), "Missing history.pushState integration");
   assert.ok(INDEX_HTML.includes('addEventListener("popstate"'), "Missing popstate listener");
+  assert.ok(INDEX_HTML.includes("acquireReaderWakeLock"), "Missing acquireReaderWakeLock wiring");
+  assert.ok(INDEX_HTML.includes("releaseReaderWakeLock"), "Missing releaseReaderWakeLock wiring");
 
   const match = SW_JS.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not parse CACHE_NAME in sw.js");
@@ -690,4 +766,136 @@ test("renderReaderItemContent renders reading-first layout, optional Wudu disclo
   assert.match(stepOnlyBody, /id="readerPrepDisclosure" open/, "Prep disclosure must open automatically for step-only items");
   assert.match(stepOnlyGuide, /class="acc-item open" data-step-index="0"/, "First accordion panel must open automatically for step-only items");
   assert.doesNotMatch(stepOnlyGuide, /class="acc-item open" data-step-index="1"/);
+});
+
+test("readerKeepAwake and readerAutoScrollSpeed normalize presets and persist under mafatih_reader_prefs", () => {
+  const { rt, storage } = loadReaderRuntime();
+  rt.loadReaderPrefs();
+  assert.equal(rt.state.readerKeepAwake, true);
+  assert.equal(rt.state.readerAutoScrollSpeed, 28);
+
+  assert.equal(rt.normalizeReaderAutoScrollSpeed(10), 16);
+  assert.equal(rt.normalizeReaderAutoScrollSpeed(31), 28);
+  assert.equal(rt.normalizeReaderAutoScrollSpeed(99), 90);
+  assert.equal(rt.normalizeReaderAutoScrollSpeed("bad"), 28);
+
+  assert.equal(rt.applyReaderKeepAwake(false, true), false);
+  assert.equal(rt.applyReaderAutoScrollSpeed(44, true), 44);
+
+  const saved = JSON.parse(storage.getItem("mafatih_reader_prefs"));
+  assert.equal(saved.keepAwake, false);
+  assert.equal(saved.autoScrollSpeed, 44);
+
+  const reloaded = loadReaderRuntime(storage.dump());
+  reloaded.rt.loadReaderPrefs();
+  assert.equal(reloaded.rt.state.readerKeepAwake, false);
+  assert.equal(reloaded.rt.state.readerAutoScrollSpeed, 44);
+});
+
+test("wake lock acquires when reader is open, handles NotAllowedError rejections safely, releases cleanly, and hides toggle when unsupported", async () => {
+  // Unsupported environment hides and disables toggle
+  const unsupported = loadReaderRuntime({}, { navigator: {} });
+  unsupported.rt.loadReaderPrefs();
+  assert.equal(unsupported.rt.isWakeLockSupported(), false);
+  assert.equal(unsupported.fakeKeepAwakeRow.hidden, true);
+  assert.equal(unsupported.fakeKeepAwakeToggle.disabled, true);
+  assert.equal(await unsupported.rt.acquireReaderWakeLock(), false);
+
+  // Supported environment acquires and releases sentinel
+  let requestCount = 0;
+  let releaseCount = 0;
+  const mockNav = {
+    wakeLock: {
+      request: async (type) => {
+        assert.equal(type, "screen");
+        requestCount++;
+        const sentinel = {
+          released: false,
+          addEventListener: () => {},
+          release: async () => {
+            sentinel.released = true;
+            releaseCount++;
+          },
+        };
+        return sentinel;
+      },
+    },
+  };
+  const supported = loadReaderRuntime({}, { navigator: mockNav });
+  supported.rt.loadReaderPrefs();
+  assert.equal(supported.fakeKeepAwakeRow.hidden, false);
+  assert.equal(supported.fakeKeepAwakeToggle.disabled, false);
+
+  assert.equal(await supported.rt.acquireReaderWakeLock(), true);
+  assert.equal(requestCount, 1);
+  // Second call while active does not double-acquire
+  assert.equal(await supported.rt.acquireReaderWakeLock(), true);
+  assert.equal(requestCount, 1);
+
+  await supported.rt.releaseReaderWakeLock();
+  assert.equal(releaseCount, 1);
+
+  // Re-acquire after release (simulating visibilitychange return)
+  assert.equal(await supported.rt.acquireReaderWakeLock(), true);
+  assert.equal(requestCount, 2);
+
+  // Rejecting wakeLock.request (e.g., NotAllowedError in low-battery mode) fails safely
+  const failingNav = {
+    wakeLock: {
+      request: async () => {
+        const err = new Error("Battery too low");
+        err.name = "NotAllowedError";
+        throw err;
+      },
+    },
+  };
+  const failing = loadReaderRuntime({}, { navigator: failingNav });
+  failing.rt.loadReaderPrefs();
+  assert.equal(await failing.rt.acquireReaderWakeLock(), false);
+});
+
+test("auto-scroll accumulates fractional pixels, stops at bottom, and blocks when prefers-reduced-motion is enabled", () => {
+  // Normal motion: fractional pixel accumulation and bottom stop
+  const scroller = { scrollTop: 0, scrollHeight: 620, clientHeight: 600 };
+  const rtCtx = loadReaderRuntime({}, {
+    scroller,
+    window: { matchMedia: () => ({ matches: false }) },
+  });
+  rtCtx.rt.loadReaderPrefs();
+  rtCtx.rt.applyReaderAutoScrollSpeed(16, false); // 16 px/s -> 0.48px per 30ms frame
+
+  assert.equal(rtCtx.rt.startReaderAutoScroll(), true);
+  assert.equal(rtCtx.autoScrollBtnAttrs["aria-pressed"], "true");
+  assert.equal(rtCtx.iconCalls.at(-1).icon, "pause_circle");
+
+  // First frame seeds timestamp
+  rtCtx.stepFrame(1000);
+  assert.equal(scroller.scrollTop, 0);
+  // +30ms -> 0.48px carried (still < 1px)
+  rtCtx.stepFrame(1030);
+  assert.equal(scroller.scrollTop, 0);
+  // +40ms -> 1.12px carried -> advances by 1px
+  rtCtx.stepFrame(1070);
+  assert.equal(scroller.scrollTop, 1);
+
+  // Switch to fast (44px/s) and step until bottom (maxScroll = 20)
+  rtCtx.rt.applyReaderAutoScrollSpeed(44, false);
+  let ts = 1070;
+  for (let i = 0; i < 10 && rtCtx.autoScrollBtnAttrs["aria-pressed"] === "true"; i++) {
+    ts += 100; // 4.8px per step
+    rtCtx.stepFrame(ts);
+  }
+  assert.equal(scroller.scrollTop, 20);
+  assert.equal(rtCtx.autoScrollBtnAttrs["aria-pressed"], "false");
+  assert.equal(rtCtx.iconCalls.at(-1).icon, "play_circle");
+
+  // Reduced motion blocks auto-scroll start
+  const reducedCtx = loadReaderRuntime({}, {
+    scroller: { scrollTop: 0, scrollHeight: 2000, clientHeight: 600 },
+    window: { matchMedia: (q) => ({ matches: q.includes("prefers-reduced-motion") }) },
+  });
+  reducedCtx.rt.loadReaderPrefs();
+  assert.equal(reducedCtx.rt.startReaderAutoScroll(), false);
+  assert.equal(reducedCtx.autoScrollBtnAttrs["aria-pressed"], "false");
+  assert.ok(reducedCtx.announcements.some((m) => m.includes("تقليل الحركة")));
 });

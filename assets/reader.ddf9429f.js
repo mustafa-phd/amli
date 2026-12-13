@@ -57,7 +57,10 @@ const closeReaderSourcePopover = (...args) => coreHooks.closeReaderSourcePopover
 const toggleReaderSourcePopover = (...args) => coreHooks.toggleReaderSourcePopover(...args);
 const normalizeReaderAutoScrollSpeed = (...args) => coreHooks.normalizeReaderAutoScrollSpeed(...args);
 const getReaderAutoScrollSpeedIndex = (...args) => coreHooks.getReaderAutoScrollSpeedIndex(...args);
+const getReaderAutoScrollSpeedLabel = (...args) => coreHooks.getReaderAutoScrollSpeedLabel(...args);
+const isWakeLockSupported = (...args) => coreHooks.isWakeLockSupported(...args);
 const applyReaderKeepAwake = (...args) => coreHooks.applyReaderKeepAwake(...args);
+const applyReaderAutoScrollSpeed = (...args) => coreHooks.applyReaderAutoScrollSpeed(...args);
 const stepReaderAutoScrollSpeed = (...args) => coreHooks.stepReaderAutoScrollSpeed(...args);
 // @stitch-module-header-end
 
@@ -120,29 +123,200 @@ async function shareActiveItem() {
   }
 }
 
-/* Full-Screen Reader UI Lifecycle */
 let readerWakeLockSentinel = null;
+let readerWakeLockRequestId = 0;
 let readerWakeLockUnavailable = false;
 let readerAutoScrollRunning = false;
 let readerAutoScrollRafId = null;
 let readerAutoScrollLastTs = 0;
 let readerAutoScrollCarry = 0;
 
-function isReaderWakeLockSupported() {
-  return typeof navigator !== "undefined" &&
-    Boolean(navigator && navigator.wakeLock && typeof navigator.wakeLock.request === "function");
-}
+const isReaderWakeLockSupported = isWakeLockSupported;
 
-function isReducedMotionPreferred() {
+async function acquireReaderWakeLock() {
+  if (!state.readerKeepAwake) {
+    await releaseReaderWakeLock();
+    return false;
+  }
+  const rv = $("#readerView");
+  if (rv && rv.hidden) return false;
+  if (typeof document !== "undefined" && document.hidden) return false;
+  if (!isWakeLockSupported()) {
+    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+    return false;
+  }
+  if (readerWakeLockSentinel && !readerWakeLockSentinel.released) {
+    readerWakeLockUnavailable = false;
+    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+    return true;
+  }
+  const reqId = ++readerWakeLockRequestId;
   try {
-    return typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sentinel = await navigator.wakeLock.request("screen");
+    if (!sentinel) return false;
+    const rvNow = $("#readerView");
+    const stillOpen = !(rvNow && rvNow.hidden) && !(typeof document !== "undefined" && document.hidden);
+    if (reqId !== readerWakeLockRequestId || !state.readerKeepAwake || !stillOpen) {
+      if (typeof sentinel.release === "function") {
+        try { await sentinel.release(); } catch {}
+      }
+      if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+      return false;
+    }
+    readerWakeLockSentinel = sentinel;
+    readerWakeLockUnavailable = false;
+    if (typeof sentinel.addEventListener === "function") {
+      sentinel.addEventListener("release", () => {
+        if (readerWakeLockSentinel === sentinel) {
+          readerWakeLockSentinel = null;
+        }
+        if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+      }, { once: true });
+    }
+    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+    return true;
   } catch {
+    readerWakeLockSentinel = null;
+    readerWakeLockUnavailable = true;
+    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
     return false;
   }
 }
 
+async function releaseReaderWakeLock() {
+  readerWakeLockRequestId++;
+  const sentinel = readerWakeLockSentinel;
+  readerWakeLockSentinel = null;
+  if (sentinel && typeof sentinel.release === "function") {
+    try {
+      await sentinel.release();
+    } catch {}
+  }
+  if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+}
+
+function prefersReducedMotion() {
+  try {
+    return Boolean(
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  } catch {
+    return false;
+  }
+}
+const isReducedMotionPreferred = prefersReducedMotion;
+
+function syncReaderAutoScrollUI() {
+  const btn = $("#readerAutoScrollBtn");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(readerAutoScrollRunning));
+    const label = readerAutoScrollRunning ? "إيقاف التمرير التلقائي" : "بدء التمرير التلقائي";
+    btn.setAttribute("aria-label", label);
+    btn.title = readerAutoScrollRunning ? "إيقاف التمرير التلقائي" : "التمرير التلقائي";
+    setSvgIcon(btn, readerAutoScrollRunning ? "pause_circle" : "play_circle");
+  }
+  if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+}
+
+function stopReaderAutoScroll({ silent = false, reachedEnd = false, reason = "" } = {}) {
+  if (readerAutoScrollRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(readerAutoScrollRafId);
+  }
+  readerAutoScrollRafId = null;
+  const wasRunning = readerAutoScrollRunning;
+  readerAutoScrollRunning = false;
+  readerAutoScrollLastTs = 0;
+  readerAutoScrollCarry = 0;
+  syncReaderAutoScrollUI();
+  if (wasRunning && !silent) {
+    if (reachedEnd || reason === "bottom") {
+      announceStatus("وصل التمرير التلقائي إلى نهاية النص");
+    } else {
+      announceStatus("تم إيقاف التمرير التلقائي");
+    }
+  }
+}
+
+function pauseReaderAutoScroll(reason = "") {
+  if (!readerAutoScrollRunning) return false;
+  stopReaderAutoScroll({ silent: true, reachedEnd: false });
+  if (reason === "user") {
+    announceStatus("تم إيقاف التمرير التلقائي مؤقتاً");
+  }
+  return true;
+}
+
+function stepReaderAutoScroll(ts) {
+  if (!readerAutoScrollRunning) return;
+  const rv = $("#readerView");
+  if (prefersReducedMotion() || (rv && rv.hidden)) {
+    stopReaderAutoScroll({ silent: true, reachedEnd: false });
+    return;
+  }
+  const scroller = $("#readerScroll");
+  if (!scroller) {
+    stopReaderAutoScroll({ silent: true, reachedEnd: false });
+    return;
+  }
+  const dt = readerAutoScrollLastTs
+    ? Math.min(0.1, Math.max(0, (ts - readerAutoScrollLastTs) / 1000))
+    : 0;
+  readerAutoScrollLastTs = ts;
+  const pxPerSec = normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed);
+  readerAutoScrollCarry += pxPerSec * dt;
+  const wholePx = Math.floor(readerAutoScrollCarry);
+  if (wholePx >= 1) {
+    readerAutoScrollCarry -= wholePx;
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const nextTop = Math.min(maxScroll, scroller.scrollTop + wholePx);
+    scroller.scrollTop = nextTop;
+    if (nextTop >= maxScroll - 1) {
+      scroller.scrollTop = maxScroll;
+      stopReaderAutoScroll({ reachedEnd: true, reason: "bottom" });
+      return;
+    }
+  }
+  readerAutoScrollRafId = requestAnimationFrame(stepReaderAutoScroll);
+}
+
+function startReaderAutoScroll() {
+  if (prefersReducedMotion()) {
+    stopReaderAutoScroll({ silent: true, reachedEnd: false });
+    toast("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
+    announceStatus("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
+    return false;
+  }
+  const rv = $("#readerView");
+  const scroller = $("#readerScroll");
+  if ((rv && rv.hidden) || !scroller) return false;
+  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  if (maxScroll <= 1 || scroller.scrollTop >= maxScroll - 1) {
+    stopReaderAutoScroll({ silent: true, reachedEnd: false });
+    toast("وصلت إلى نهاية النص");
+    return false;
+  }
+  if (typeof requestAnimationFrame !== "function") return false;
+  if (readerAutoScrollRunning) return true;
+  readerAutoScrollRunning = true;
+  readerAutoScrollLastTs = 0;
+  readerAutoScrollCarry = 0;
+  readerAutoScrollRafId = requestAnimationFrame(stepReaderAutoScroll);
+  syncReaderAutoScrollUI();
+  announceStatus("تم تشغيل التمرير التلقائي");
+  return true;
+}
+
+function toggleReaderAutoScroll() {
+  if (readerAutoScrollRunning) {
+    pauseReaderAutoScroll("user");
+    return false;
+  }
+  return startReaderAutoScroll();
+}
+
+/* Full-Screen Reader UI Lifecycle */
 function syncReciteDockUI() {
   const dock = $("#readerReciteDock");
   const dockBtn = $("#readerReciteDockBtn");
@@ -204,153 +378,6 @@ function syncReciteDockUI() {
       awakeBtn.setAttribute("title", msg);
     }
   }
-}
-
-async function acquireReaderWakeLock() {
-  if (!state.readerKeepAwake) {
-    await releaseReaderWakeLock();
-    return false;
-  }
-  const rv = $("#readerView");
-  if (rv && rv.hidden) return false;
-  if (typeof document !== "undefined" && document.hidden) return false;
-  if (!isReaderWakeLockSupported()) {
-    syncReciteDockUI();
-    return false;
-  }
-  if (readerWakeLockSentinel && !readerWakeLockSentinel.released) {
-    readerWakeLockUnavailable = false;
-    syncReciteDockUI();
-    return true;
-  }
-  try {
-    const sentinel = await navigator.wakeLock.request("screen");
-    const rvNow = $("#readerView");
-    if (!state.readerKeepAwake || (rvNow && rvNow.hidden)) {
-      try {
-        if (sentinel && typeof sentinel.release === "function") await sentinel.release();
-      } catch {}
-      syncReciteDockUI();
-      return false;
-    }
-    readerWakeLockSentinel = sentinel;
-    readerWakeLockUnavailable = false;
-    if (sentinel && typeof sentinel.addEventListener === "function") {
-      sentinel.addEventListener("release", () => {
-        if (readerWakeLockSentinel === sentinel) {
-          readerWakeLockSentinel = null;
-        }
-        syncReciteDockUI();
-      });
-    }
-    syncReciteDockUI();
-    return true;
-  } catch {
-    readerWakeLockSentinel = null;
-    readerWakeLockUnavailable = true;
-    syncReciteDockUI();
-    return false;
-  }
-}
-
-async function releaseReaderWakeLock() {
-  const sentinel = readerWakeLockSentinel;
-  readerWakeLockSentinel = null;
-  if (sentinel && typeof sentinel.release === "function") {
-    try {
-      await sentinel.release();
-    } catch {}
-  }
-  syncReciteDockUI();
-}
-
-function stopReaderAutoScroll({ reachedEnd = false } = {}) {
-  if (readerAutoScrollRafId != null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(readerAutoScrollRafId);
-  }
-  const wasRunning = readerAutoScrollRunning;
-  readerAutoScrollRafId = null;
-  readerAutoScrollRunning = false;
-  readerAutoScrollLastTs = 0;
-  readerAutoScrollCarry = 0;
-  syncReciteDockUI();
-  if (wasRunning && reachedEnd) {
-    announceStatus("وصل التمرير التلقائي إلى نهاية النص");
-  }
-}
-
-function pauseReaderAutoScroll(reason = "") {
-  if (!readerAutoScrollRunning) return false;
-  stopReaderAutoScroll({ reachedEnd: false });
-  if (reason === "user") {
-    announceStatus("تم إيقاف التمرير التلقائي مؤقتاً");
-  }
-  return true;
-}
-
-function stepReaderAutoScroll(ts) {
-  if (!readerAutoScrollRunning) return;
-  const rv = $("#readerView");
-  if (isReducedMotionPreferred() || (rv && rv.hidden)) {
-    stopReaderAutoScroll({ reachedEnd: false });
-    return;
-  }
-  const scroller = $("#readerScroll");
-  if (!scroller) {
-    stopReaderAutoScroll({ reachedEnd: false });
-    return;
-  }
-  const dt = readerAutoScrollLastTs
-    ? Math.min(0.1, Math.max(0, (ts - readerAutoScrollLastTs) / 1000))
-    : 0;
-  readerAutoScrollLastTs = ts;
-  const pxPerSec = normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed);
-  readerAutoScrollCarry += pxPerSec * dt;
-  const wholePx = Math.floor(readerAutoScrollCarry);
-  if (wholePx >= 1) {
-    readerAutoScrollCarry -= wholePx;
-    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-    const nextTop = Math.min(maxScroll, scroller.scrollTop + wholePx);
-    scroller.scrollTop = nextTop;
-    if (nextTop >= maxScroll - 1) {
-      scroller.scrollTop = maxScroll;
-      stopReaderAutoScroll({ reachedEnd: true });
-      return;
-    }
-  }
-  readerAutoScrollRafId = requestAnimationFrame(stepReaderAutoScroll);
-}
-
-function startReaderAutoScroll() {
-  if (isReducedMotionPreferred()) {
-    stopReaderAutoScroll({ reachedEnd: false });
-    toast("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
-    announceStatus("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
-    return false;
-  }
-  const scroller = $("#readerScroll");
-  if (!scroller) return false;
-  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-  if (maxScroll <= 1 || scroller.scrollTop >= maxScroll - 1) {
-    toast("وصلت إلى نهاية النص");
-    return false;
-  }
-  if (readerAutoScrollRunning) return true;
-  readerAutoScrollRunning = true;
-  readerAutoScrollLastTs = 0;
-  readerAutoScrollCarry = 0;
-  readerAutoScrollRafId = requestAnimationFrame(stepReaderAutoScroll);
-  syncReciteDockUI();
-  announceStatus("تم تشغيل التمرير التلقائي");
-  return true;
-}
-
-function toggleReaderAutoScroll() {
-  if (readerAutoScrollRunning) {
-    pauseReaderAutoScroll("user");
-    return false;
-  }
-  return startReaderAutoScroll();
 }
 
 function openReaderReciteDock() {
@@ -650,7 +677,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
-  stopReaderAutoScroll({ reachedEnd: false });
+  stopReaderAutoScroll({ silent: true, reachedEnd: false });
   flushPendingReadingProgress();
 
   const rv = $("#readerView");
@@ -676,7 +703,9 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   rv.hidden = false;
   readerWakeLockUnavailable = false;
   syncReciteDockUI();
-  acquireReaderWakeLock();
+  if (state.readerKeepAwake) {
+    acquireReaderWakeLock();
+  }
 
   if (wasHidden) {
     state.readerHistoryPushed = false;
@@ -756,7 +785,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
 function closeReader({ fromPopstate = false } = {}) {
   flushPendingReadingProgress();
   cancelModalRequest();
-  stopReaderAutoScroll({ reachedEnd: false });
+  stopReaderAutoScroll({ silent: true, reachedEnd: false });
   closeReaderReciteDock(false);
   releaseReaderWakeLock();
   closeReaderTypoPopover(false);
@@ -841,6 +870,7 @@ if ($("#readerBackBtn")) $("#readerBackBtn").onclick = () => closeReader({ fromP
 if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectionSheet();
 if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
 if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
+if ($("#readerAutoScrollBtn")) $("#readerAutoScrollBtn").onclick = () => toggleReaderAutoScroll();
 if ($("#readerReciteDockBtn")) $("#readerReciteDockBtn").onclick = () => toggleReaderReciteDock();
 if ($("#readerReciteDockCloseBtn")) $("#readerReciteDockCloseBtn").onclick = () => closeReaderReciteDock(true);
 if ($("#readerAutoScrollToggleBtn")) $("#readerAutoScrollToggleBtn").onclick = () => toggleReaderAutoScroll();
@@ -873,6 +903,18 @@ if ($("#readerSepiaToggle")) {
   $("#readerSepiaToggle").onchange = e => {
     const on = applyReaderSepia(e.target.checked, true);
     announceStatus(on ? "تم تفعيل خلفية القراءة الدافئة" : "تم إيقاف خلفية القراءة الدافئة");
+  };
+}
+$$("#readerAutoScrollSpeedGroup .typo-seg-btn").forEach(btn => {
+  btn.onclick = () => {
+    const spd = applyReaderAutoScrollSpeed(Number(btn.dataset.speed), true);
+    announceStatus(`سرعة التمرير التلقائي ${getReaderAutoScrollSpeedLabel(spd)}`);
+  };
+});
+if ($("#readerKeepAwakeToggle")) {
+  $("#readerKeepAwakeToggle").onchange = e => {
+    const on = applyReaderKeepAwake(e.target.checked, true);
+    announceStatus(on ? "تم تفعيل إبقاء الشاشة مضاءة أثناء القراءة" : "تم إيقاف إبقاء الشاشة مضاءة أثناء القراءة");
   };
 }
 

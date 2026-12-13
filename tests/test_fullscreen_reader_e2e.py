@@ -355,6 +355,15 @@ class FullscreenReaderE2ETest(unittest.TestCase):
         finally:
             ctx.close()
 
+    def _open_long_supplication(self, page):
+        page.click("#nav-other")
+        page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
+        page.fill("#otherSearchInput", "مشلول")
+        page.wait_for_timeout(300)
+        page.locator("#otherGrid .lib-card").first.click()
+        page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+        page.wait_for_selector("#readerBody .arabic-box", timeout=5000)
+
     def test_recite_dock_wakelock_autoscroll_reduced_motion_and_sheet_non_overlap(self):
         ctx = self.browser.new_context(
             viewport={"width": 360, "height": 780},
@@ -544,6 +553,214 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             self.assertEqual(rm_errors, [], f"Unexpected errors in reduced-motion/no-wakeLock context: {rm_errors}")
         finally:
             rm_ctx.close()
+
+    def test_reader_wake_lock_lifecycle_and_unsupported_fallback(self):
+        ctx = self.browser.new_context(
+            viewport={"width": 360, "height": 780},
+            locale="ar-IQ",
+            is_mobile=True,
+            has_touch=True,
+        )
+        page = ctx.new_page()
+        page_errors = []
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+        page.add_init_script(
+            """(() => {
+                window.__wlLog = { requests: 0, releases: 0 };
+                Object.defineProperty(navigator, 'wakeLock', {
+                    configurable: true,
+                    value: {
+                        request: async (type) => {
+                            window.__wlLog.requests += 1;
+                            const sentinel = {
+                                type,
+                                released: false,
+                                addEventListener: () => {},
+                                release: async () => {
+                                    if (!sentinel.released) {
+                                        sentinel.released = true;
+                                        window.__wlLog.releases += 1;
+                                    }
+                                }
+                            };
+                            return sentinel;
+                        }
+                    }
+                });
+            })();"""
+        )
+        try:
+            page.goto(self.base_url, wait_until="domcontentloaded")
+            page.wait_for_function("() => document.querySelectorAll('.w-card').length > 0", timeout=10000)
+            self._open_long_supplication(page)
+            page.wait_for_timeout(150)
+
+            wl = page.evaluate("() => window.__wlLog")
+            self.assertEqual(wl["requests"], 1, f"Expected wakeLock.request on open, got {wl}")
+
+            # Simulate visibilitychange hidden -> visible
+            page.evaluate(
+                """() => {
+                    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                    document.dispatchEvent(new Event('visibilitychange'));
+                }"""
+            )
+            page.wait_for_timeout(100)
+            page.evaluate(
+                """() => {
+                    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+                    document.dispatchEvent(new Event('visibilitychange'));
+                }"""
+            )
+            page.wait_for_timeout(150)
+            wl_vis = page.evaluate("() => window.__wlLog")
+            self.assertEqual(wl_vis["releases"], 1)
+            self.assertEqual(wl_vis["requests"], 2, f"Expected re-acquire on visibilitychange, got {wl_vis}")
+
+            # Toggle keep-awake off in popover -> releases wake lock & persists
+            page.click("#readerTypoBtn")
+            page.wait_for_selector("#readerTypoPopover:not([hidden])", timeout=3000)
+            self.assertFalse(page.locator("#readerKeepAwakeRow").is_hidden())
+            page.locator("#readerKeepAwakeRow").click()
+            page.wait_for_timeout(100)
+            wl_off = page.evaluate(
+                """() => ({
+                    wl: window.__wlLog,
+                    prefs: JSON.parse(localStorage.getItem('mafatih_reader_prefs') || '{}')
+                })"""
+            )
+            self.assertEqual(wl_off["wl"]["releases"], 2)
+            self.assertFalse(wl_off["prefs"].get("keepAwake"))
+
+            # Toggle keep-awake back on -> acquires wake lock
+            page.locator("#readerKeepAwakeRow").click()
+            page.wait_for_timeout(100)
+            wl_on = page.evaluate("() => window.__wlLog")
+            self.assertEqual(wl_on["requests"], 3)
+
+            # Close reader -> releases wake lock
+            page.click("#readerBackBtn")
+            page.wait_for_timeout(150)
+            wl_closed = page.evaluate("() => window.__wlLog")
+            self.assertEqual(wl_closed["releases"], 3)
+            self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
+        finally:
+            ctx.close()
+
+        # Verify unsupported wakeLock hides & disables toggle gracefully
+        ctx2 = self.browser.new_context(
+            viewport={"width": 360, "height": 780},
+            locale="ar-IQ",
+            is_mobile=True,
+            has_touch=True,
+        )
+        page2 = ctx2.new_page()
+        page2_errors = []
+        page2.on("pageerror", lambda err: page2_errors.append(str(err)))
+        page2.add_init_script(
+            """(() => {
+                Object.defineProperty(navigator, 'wakeLock', {
+                    configurable: true,
+                    value: undefined
+                });
+            })();"""
+        )
+        try:
+            page2.goto(self.base_url, wait_until="domcontentloaded")
+            page2.wait_for_function("() => document.querySelectorAll('.w-card').length > 0", timeout=10000)
+            self._open_long_supplication(page2)
+            page2.click("#readerTypoBtn")
+            page2.wait_for_selector("#readerTypoPopover:not([hidden])", timeout=3000)
+            self.assertTrue(page2.locator("#readerKeepAwakeRow").is_hidden())
+            self.assertTrue(page2.locator("#readerKeepAwakeToggle").is_disabled())
+            self.assertEqual(page2_errors, [], f"Unexpected page errors: {page2_errors}")
+        finally:
+            ctx2.close()
+
+    def test_reader_auto_scroll_controls_user_pause_and_reduced_motion(self):
+        ctx, page, page_errors = self._new_mobile_context()
+        try:
+            self._open_long_supplication(page)
+
+            # Select fast speed preset in popover and verify layout/persistence
+            page.click("#readerTypoBtn")
+            page.wait_for_selector("#readerTypoPopover:not([hidden])", timeout=3000)
+            page.locator("#readerAutoScrollSpeedGroup .typo-seg-btn[data-speed='44']").click()
+            speed_state = page.evaluate(
+                """() => ({
+                    valText: document.getElementById('readerAutoScrollSpeedVal').textContent.trim(),
+                    prefs: JSON.parse(localStorage.getItem('mafatih_reader_prefs') || '{}')
+                })"""
+            )
+            self.assertEqual(speed_state["valText"], "سريع")
+            self.assertEqual(speed_state["prefs"].get("autoScrollSpeed"), 44)
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "reader-popover-wakelock-autoscroll-360.png"))
+
+            # Close popover and start auto-scroll from toolbar
+            page.click("#readerTypoBtn")
+            page.click("#readerAutoScrollBtn")
+            self.assertEqual(page.locator("#readerAutoScrollBtn").get_attribute("aria-pressed"), "true")
+            page.wait_for_timeout(450)
+            scrolled = page.evaluate("() => document.getElementById('readerScroll').scrollTop")
+            self.assertGreater(scrolled, 5, f"Expected auto-scroll to advance scrollTop, got {scrolled}")
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "reader-autoscroll-active-360.png"))
+
+            # User wheel interaction pauses auto-scroll immediately
+            page.evaluate("() => document.getElementById('readerScroll').dispatchEvent(new Event('wheel'))")
+            page.wait_for_timeout(100)
+            self.assertEqual(page.locator("#readerAutoScrollBtn").get_attribute("aria-pressed"), "false")
+
+            # Restart and verify pointerdown also pauses
+            page.click("#readerAutoScrollBtn")
+            self.assertEqual(page.locator("#readerAutoScrollBtn").get_attribute("aria-pressed"), "true")
+            page.evaluate("() => document.getElementById('readerScroll').dispatchEvent(new Event('pointerdown'))")
+            page.wait_for_timeout(100)
+            self.assertEqual(page.locator("#readerAutoScrollBtn").get_attribute("aria-pressed"), "false")
+
+            # Restart and verify closeReader cancels auto-scroll
+            page.click("#readerAutoScrollBtn")
+            self.assertEqual(page.locator("#readerAutoScrollBtn").get_attribute("aria-pressed"), "true")
+            page.click("#readerBackBtn")
+            page.wait_for_timeout(150)
+            self.assertEqual(page.locator("#readerAutoScrollBtn").get_attribute("aria-pressed"), "false")
+            self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
+        finally:
+            ctx.close()
+
+        # Verify prefers-reduced-motion blocks auto-scroll
+        ctx_rm = self.browser.new_context(
+            viewport={"width": 360, "height": 780},
+            locale="ar-IQ",
+            is_mobile=True,
+            has_touch=True,
+            reduced_motion="reduce",
+        )
+        page_rm = ctx_rm.new_page()
+        page_rm_errors = []
+        page_rm.on("pageerror", lambda err: page_rm_errors.append(str(err)))
+        try:
+            page_rm.goto(self.base_url, wait_until="domcontentloaded")
+            page_rm.wait_for_function("() => document.querySelectorAll('.w-card').length > 0", timeout=10000)
+            self._open_long_supplication(page_rm)
+            page_rm.click("#readerAutoScrollBtn")
+            page_rm.wait_for_timeout(200)
+            rm_state = page_rm.evaluate(
+                """() => ({
+                    pressed: document.getElementById('readerAutoScrollBtn').getAttribute('aria-pressed'),
+                    scrollTop: document.getElementById('readerScroll').scrollTop,
+                    status: document.getElementById('a11yStatus').textContent.trim()
+                })"""
+            )
+            self.assertEqual(rm_state["pressed"], "false")
+            self.assertEqual(rm_state["scrollTop"], 0)
+            self.assertIn("تقليل الحركة", rm_state["status"])
+            self.assertEqual(page_rm_errors, [], f"Unexpected page errors: {page_rm_errors}")
+        finally:
+            ctx_rm.close()
 
 
 if __name__ == "__main__":

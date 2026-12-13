@@ -8631,13 +8631,25 @@ function getReaderAutoScrollSpeedIndex(val) {
   return idx >= 0 ? idx : READER_AUTO_SCROLL_SPEEDS.indexOf(READER_AUTO_SCROLL_SPEED_DEFAULT);
 }
 
+function getReaderAutoScrollSpeedLabel(speed) {
+  const spd = normalizeReaderAutoScrollSpeed(speed);
+  if (spd <= READER_AUTO_SCROLL_SPEEDS[0]) return "بطيء";
+  if (spd <= READER_AUTO_SCROLL_SPEED_DEFAULT) return "متوسط";
+  return "سريع";
+}
+
+function isWakeLockSupported() {
+  return typeof navigator !== "undefined" &&
+    Boolean(navigator && navigator.wakeLock && typeof navigator.wakeLock.request === "function");
+}
+
 function saveReaderPrefsToStorage() {
   try {
     localStorage.setItem(READER_PREFS_KEY, JSON.stringify({
       fontSize: state.readerFontSize,
       lineHeight: state.readerLineHeight,
       sepia: Boolean(state.readerSepia),
-      keepAwake: Boolean(state.readerKeepAwake),
+      keepAwake: typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT,
       autoScrollSpeed: normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed)
     }));
     localStorage.setItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
@@ -8648,6 +8660,8 @@ function syncTypographyControlsUI() {
   const size = state.readerFontSize || READER_FONT_DEFAULT;
   const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
   const sepia = Boolean(state.readerSepia);
+  const keepAwake = typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT;
+  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed);
 
   const rDec = $("#readerFontDecBtn");
   const rInc = $("#readerFontIncBtn");
@@ -8671,6 +8685,22 @@ function syncTypographyControlsUI() {
   if (rv) {
     if (sepia) rv.setAttribute("data-reader-surface", "sepia");
     else rv.removeAttribute("data-reader-surface");
+  }
+
+  const speedVal = $("#readerAutoScrollSpeedVal");
+  if (speedVal) speedVal.textContent = getReaderAutoScrollSpeedLabel(autoScrollSpeed);
+  $$("#readerAutoScrollSpeedGroup .typo-seg-btn").forEach(btn => {
+    const isMatch = Number(btn.dataset.speed) === autoScrollSpeed;
+    btn.setAttribute("aria-pressed", String(isMatch));
+  });
+
+  const wakeSupported = isWakeLockSupported();
+  const keepAwakeRow = $("#readerKeepAwakeRow");
+  const keepAwakeToggle = $("#readerKeepAwakeToggle");
+  if (keepAwakeRow) keepAwakeRow.hidden = !wakeSupported;
+  if (keepAwakeToggle) {
+    keepAwakeToggle.disabled = !wakeSupported;
+    keepAwakeToggle.checked = keepAwake;
   }
 
   const sDec = $("#settingsFontDecBtn");
@@ -8733,6 +8763,7 @@ function applyReaderSepia(enabled, persist = false) {
 function applyReaderKeepAwake(enabled, persist = false) {
   state.readerKeepAwake = Boolean(enabled);
   if (persist) saveReaderPrefsToStorage();
+  syncTypographyControlsUI();
   if (state.readerKeepAwake) {
     const rv = $("#readerView");
     if (rv && !rv.hidden && typeof acquireReaderWakeLock === "function") {
@@ -8749,6 +8780,7 @@ function applyReaderAutoScrollSpeed(speed, persist = false) {
   const normalized = normalizeReaderAutoScrollSpeed(speed);
   state.readerAutoScrollSpeed = normalized;
   if (persist) saveReaderPrefsToStorage();
+  syncTypographyControlsUI();
   if (typeof syncReciteDockUI === "function") syncReciteDockUI();
   return normalized;
 }
@@ -11037,6 +11069,7 @@ function init() {
       }
     } else {
       pauseReaderAutoScroll("hidden");
+      releaseReaderWakeLock();
     }
   });
 }
@@ -11328,7 +11361,10 @@ Object.assign(coreHooks, {
   toggleReaderSourcePopover,
   normalizeReaderAutoScrollSpeed,
   getReaderAutoScrollSpeedIndex,
+  getReaderAutoScrollSpeedLabel,
+  isWakeLockSupported,
   applyReaderKeepAwake,
+  applyReaderAutoScrollSpeed,
   stepReaderAutoScrollSpeed,
   exportBackupToFile
 });
