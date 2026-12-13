@@ -6,10 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
+import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import localizationMap from "../data/localization_map.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
+const INDEX_PATH = path.join(ROOT, "data", "mafatih_index.json");
 const LINT_SCRIPT = path.join(ROOT, "scripts", "lint_localization.py");
 const NORMALIZE_SCRIPT = path.join(ROOT, "scripts", "normalize_localization.py");
 
@@ -206,6 +209,69 @@ test("lint_localization.py exits non-zero on synthetic localization and routing 
         items.find((x) => x.id === 196).title = "أعمال ليلة ويوم مبارك";
       },
     },
+    {
+      name: "Unambiguous dotless-ya (U+0649) in title",
+      expectedCategory: "dotless_ya_title",
+      mutate: (items) => {
+        items.find((x) => x.id === 75).title = "دعاء الهِى بحق من ناجاك";
+      },
+    },
+    {
+      name: "Unambiguous dotless-ya (U+0649) in about",
+      expectedCategory: "dotless_ya_about",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).about = "دعاء مأثور فى طلب الحاجة";
+      },
+    },
+    {
+      name: "Unambiguous dotless-ya (U+0649) in arabic_text",
+      expectedCategory: "dotless_ya_arabic_text",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " اَللّهُمَّ اِنّى اَسْئَلُكَ بِنَفْسى";
+      },
+    },
+    {
+      name: "Misspelled Quranic surah title (سورة يسَّ)",
+      expectedCategory: "surah_title_typo",
+      mutate: (items) => {
+        items.find((x) => x.id === 391).title = "فضيلة سورة يسَّ";
+      },
+    },
+    {
+      name: "Misspelled Quranic surah title (سورة النَّبَاء)",
+      expectedCategory: "surah_title_typo",
+      mutate: (items) => {
+        items.find((x) => x.id === 396).title = "فضيلة سورة النَّبَاء";
+      },
+    },
+    {
+      name: "Misspelled Quranic surah title (سورة والشّمس)",
+      expectedCategory: "surah_title_typo",
+      mutate: (items) => {
+        items.find((x) => x.id === 398).title = "فضيلة سورة والشّمس";
+      },
+    },
+    {
+      name: "OCR double-colon spacing defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " تقول:: سبحان الله";
+      },
+    },
+    {
+      name: "OCR split شَي ء spacing defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " عَلى كُلِّ شَي ءٍ قَديرٌ";
+      },
+    },
+    {
+      name: "OCR glued كُلِّشَيء spacing defect in arabic_text",
+      expectedCategory: "ocr_spacing",
+      mutate: (items) => {
+        items.find((x) => x.id === 3).arabic_text += " عَلى كُلِّشَيءٍ قَديرٌ";
+      },
+    },
   ];
 
   for (const tc of cases) {
@@ -218,5 +284,77 @@ test("lint_localization.py exits non-zero on synthetic localization and routing 
       categories.has(tc.expectedCategory),
       `Expected category '${tc.expectedCategory}' for ${tc.name}, got: ${[...categories].join(", ")}`
     );
+  }
+});
+
+test("entries 75, 391, 396, and 398 display corrected titles and about summaries in full and index datasets", () => {
+  const expected = {
+    75: {
+      title: "دعاء إلهي بحق من ناجاك",
+    },
+    391: {
+      title: "فضيلة سورة يس",
+      about: "بيان فضيلة قراءة سورة يس وما ورد عن أهل البيت عليهم السلام في ثواب تلاوتها وآثارها الروحية.",
+    },
+    396: {
+      title: "فضيلة سورة النبأ",
+      about: "بيان فضيلة قراءة سورة النبأ وما ورد عن أهل البيت عليهم السلام في ثواب تلاوتها وآثارها الروحية.",
+    },
+    398: {
+      title: "فضيلة سورة الشمس",
+      about: "بيان فضيلة قراءة سورة الشمس وما ورد عن أهل البيت عليهم السلام في ثواب تلاوتها وآثارها الروحية.",
+    },
+  };
+
+  const fullById = new Map(fullDataset.map((it) => [it.id, it]));
+  const indexById = new Map(indexDataset.map((it) => [it.id, it]));
+
+  for (const [idStr, exp] of Object.entries(expected)) {
+    const id = Number(idStr);
+    const fullItem = fullById.get(id);
+    const idxItem = indexById.get(id);
+    assert.ok(fullItem, `Missing id=${id} in mafatih_full.json`);
+    assert.ok(idxItem, `Missing id=${id} in mafatih_index.json`);
+    assert.equal(fullItem.title, exp.title);
+    assert.equal(idxItem.title, exp.title);
+    if (exp.about) {
+      assert.equal(fullItem.about, exp.about);
+      assert.equal(idxItem.about, exp.about);
+    }
+  }
+
+  // Residual dotless-ya fixed in localization_map.json for id 488
+  const repl488 = localizationMap.arabic_text_replacements["488"][0].to;
+  assert.ok(repl488.includes("وَافْعَلْ بي"), `Expected بي in id=488 map replacement, got: ${repl488}`);
+  assert.ok(!repl488.includes("بى"), `Residual dotless-ya بى remains in id=488 map replacement: ${repl488}`);
+});
+
+test("lint_localization.py preserves genuine Arabic alif maqsura words without false positives", () => {
+  const res = withMutatedDataset((items) => {
+    items.find((x) => x.id === 3).arabic_text +=
+      " على إلى تعالى حتى صلى موسى عيسى تُصَلَّى يُؤْتَى هُدىً مَوْلىً مُنى مَرْضَى كَفى يَحْيَى العشى";
+  });
+  assert.equal(res.status, 0, `False positive on genuine alif maqsura: ${res.stdout}\n${res.stderr}`);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.ok, true);
+});
+
+test("lint_localization.py --check-index detects about field sync drift between full and index datasets", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-idx-drift-"));
+  const tmpIdx = path.join(tmpDir, "mafatih_index.json");
+  try {
+    const idxItems = JSON.parse(fs.readFileSync(INDEX_PATH, "utf8"));
+    idxItems.find((x) => x.id === 391).about = "ملخص غير متطابق";
+    fs.writeFileSync(tmpIdx, JSON.stringify(idxItems), "utf8");
+    const res = runLint(["--check-index", "--index", tmpIdx]);
+    assert.notEqual(res.status, 0, "Expected non-zero exit when mafatih_index.json about field drifts");
+    const report = JSON.parse(res.stdout);
+    assert.equal(report.ok, false);
+    assert.ok(
+      report.errors.some((e) => e.category === "index_sync" && e.id === 391 && e.message.includes("'about'")),
+      `Expected index_sync error on about for id=391, got: ${JSON.stringify(report.errors)}`
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

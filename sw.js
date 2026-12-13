@@ -1,13 +1,15 @@
-const CACHE_NAME = 'mafatih-m3-v46';
+const CACHE_NAME = 'mafatih-m3-v48';
+const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
-  './',
   './index.html',
+  './styles.css?v=48',
   './adhan.umd.min.js',
+  './app.js?v=48',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -17,6 +19,23 @@ const CORE_ASSETS = [
   './data/mafatih_index.json',
   './data/calendar_schedule.json'
 ];
+const DETAIL_CHUNKS = [
+  './data/details/chunk_0.json',
+  './data/details/chunk_1.json',
+  './data/details/chunk_2.json',
+  './data/details/chunk_3.json',
+  './data/details/chunk_4.json',
+  './data/details/chunk_5.json',
+  './data/details/chunk_6.json',
+  './data/details/chunk_7.json',
+  './data/details/chunk_8.json',
+  './data/details/chunk_9.json',
+  './data/details/chunk_10.json',
+  './data/details/chunk_11.json',
+  './data/details/chunk_12.json',
+  './data/details/chunk_13.json',
+  './data/details/chunk_14.json'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE_ASSETS)));
@@ -24,12 +43,26 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME && k !== ALERT_SCHEDULE_CACHE).map(k => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter(k => k !== CACHE_NAME && k !== DETAIL_CACHE_NAME && k !== ALERT_SCHEDULE_CACHE)
+        .map(k => caches.delete(k))
+    );
+    const detailCache = await caches.open(DETAIL_CACHE_NAME);
+    await Promise.allSettled(
+      DETAIL_CHUNKS.map(async url => {
+        const cached = await detailCache.match(url);
+        if (cached) return;
+        const res = await fetch(url);
+        if (res && res.ok && res.status === 200) {
+          await detailCache.put(url, res);
+        }
+      })
+    );
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', e => {
@@ -41,7 +74,9 @@ self.addEventListener('fetch', e => {
 
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
   const isDataRequest = url.pathname.includes('/data/');
-  const cachePromise = caches.open(CACHE_NAME);
+  const isDetailRequest = url.pathname.includes('/data/details/');
+  const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
+  const cachePromise = caches.open(targetCacheName);
 
   if (isConditional) {
     e.respondWith(
@@ -52,9 +87,7 @@ self.addEventListener('fetch', e => {
         }
         return res;
       }).catch(() =>
-        cachePromise.then(c =>
-          c.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-        )
+        caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
       )
     );
     return;
@@ -71,51 +104,50 @@ self.addEventListener('fetch', e => {
           }
           return res;
         }).catch(() =>
-          cachePromise.then(c =>
-            c.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-          )
+          caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
         )
       );
       return;
     }
 
     e.respondWith(
-      cachePromise.then(c =>
-        c.match(e.request).then(cached => {
-          if (cached) return cached;
-          return fetch(e.request).then(res => {
-            if (res && res.ok && res.status === 200) {
-              const copy = res.clone();
-              return c.put(e.request, copy).catch(() => {}).then(() => res);
-            }
-            return res;
-          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
-        })
-      )
+      caches.match(e.request).then(cached => {
+        if (cached) return cached;
+        return fetch(e.request).then(res => {
+          if (res && res.ok && res.status === 200) {
+            const copy = res.clone();
+            return cachePromise.then(c => c.put(e.request, copy)).catch(() => {}).then(() => res);
+          }
+          return res;
+        }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+      })
     );
     return;
   }
 
+  const rootPath = new URL('./', self.location.href).pathname;
+  const indexPath = new URL('./index.html', self.location.href).pathname;
+  const isRootDoc = e.request.mode === 'navigate' || url.pathname === rootPath || url.pathname === indexPath;
+  const cacheKey = isRootDoc ? './index.html' : e.request;
+
   const networkPromise = fetch(e.request).then(res => {
     if (res && res.ok && res.status === 200) {
       const copy = res.clone();
-      return cachePromise.then(c => c.put(e.request, copy)).catch(() => {}).then(() => res);
+      return cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {}).then(() => res);
     }
     return res;
   });
 
   e.respondWith(
-    cachePromise.then(c =>
-      c.match(e.request).then(cached => {
-        if (cached) return cached;
-        return networkPromise.catch(() => {
-          if (e.request.mode === 'navigate') {
-            return c.match('./index.html').then(fallback => fallback || new Response('', { status: 503, statusText: 'Offline' }));
-          }
-          return new Response('', { status: 503, statusText: 'Offline' });
-        });
-      })
-    )
+    caches.match(cacheKey).then(cached => {
+      if (cached) return cached;
+      return networkPromise.catch(() => {
+        if (e.request.mode === 'navigate' || isRootDoc) {
+          return caches.match('./index.html').then(fallback => fallback || new Response('', { status: 503, statusText: 'Offline' }));
+        }
+        return new Response('', { status: 503, statusText: 'Offline' });
+      });
+    })
   );
 
   e.waitUntil(networkPromise.catch(() => {}));

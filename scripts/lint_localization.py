@@ -10,7 +10,17 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from orthography import (
+    find_dotless_ya_tokens,
+    find_ocr_spacing_defects,
+    find_surah_title_typos,
+)
+
+ROOT = SCRIPT_DIR.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
 DEFAULT_INDEX = ROOT / "data" / "mafatih_index.json"
 DEFAULT_BASELINE = ROOT / "data" / "routing_baseline.json"
@@ -345,6 +355,7 @@ def lint_dataset(
     for it in items:
         item_id = it.get("id")
         title = it.get("title") or ""
+        about = it.get("about") or ""
         item_type = it.get("type") or ""
         arabic_text = it.get("arabic_text") or ""
         guide = it.get("guide") if isinstance(it.get("guide"), dict) else {}
@@ -384,6 +395,39 @@ def lint_dataset(
         for pat_name, pat in ARABIC_TEXT_PERSIAN_PATTERNS:
             if pat.search(stripped_text):
                 add_error("persian_arabic_text", item_id, f"Persian prose ({pat_name}) in arabic_text")
+
+        # 7b. Unambiguous Persian dotless-ya (U+0649) orthography checks across title, about, arabic_text
+        title_ya = find_dotless_ya_tokens(title)
+        if title_ya:
+            add_error(
+                "dotless_ya_title",
+                item_id,
+                f"Unambiguous dotless-ya (U+0649) in title: {title_ya[:5]}",
+            )
+        about_ya = find_dotless_ya_tokens(about)
+        if about_ya:
+            add_error(
+                "dotless_ya_about",
+                item_id,
+                f"Unambiguous dotless-ya (U+0649) in about: {about_ya[:5]}",
+            )
+        text_ya = find_dotless_ya_tokens(arabic_text)
+        if text_ya:
+            add_error(
+                "dotless_ya_arabic_text",
+                item_id,
+                f"Unambiguous dotless-ya (U+0649) in arabic_text ({len(text_ya)} token(s)): {text_ya[:5]}",
+            )
+
+        # 7c. Known Quranic surah title typos in title and about
+        for typo_name in find_surah_title_typos(title):
+            add_error("surah_title_typo", item_id, f"Quranic surah title typo ({typo_name}) in title: {title!r}")
+        for typo_name in find_surah_title_typos(about):
+            add_error("surah_title_typo", item_id, f"Quranic surah title typo ({typo_name}) in about: {about!r}")
+
+        # 7d. Deterministic OCR spacing defects in arabic_text
+        for defect in find_ocr_spacing_defects(arabic_text):
+            add_error("ocr_spacing", item_id, f"OCR spacing defect ({defect}) in arabic_text")
 
         # 8. guide.niyyah check (standard templates must be omitted; custom values are linted)
         if "niyyah" in guide:
@@ -456,7 +500,7 @@ def lint_dataset(
             add_error("index_sync", None, f"Index length {len(index_items)} != full length {len(items)}")
         else:
             for full_it, idx_it in zip(items, index_items):
-                for field in ("id", "title", "type"):
+                for field in ("id", "title", "type", "about"):
                     if full_it.get(field) != idx_it.get(field):
                         add_error(
                             "index_sync",

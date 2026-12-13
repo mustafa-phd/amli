@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,12 +8,11 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const CITIES_JSON_PATH = path.join(ROOT, "data", "cities.json");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadLocationHelpersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
 
   const normStart = html.indexOf("function normAr(");
   const normEnd = html.indexOf("function precomputeSearchFields(");
@@ -318,7 +318,7 @@ test("readSavedLocation migrates legacy mafatih_coords into mafatih_location and
 });
 
 test("fmtTime formats prayer times using state.location.tz and falls back safely on invalid timezone", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const start = html.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
   const end = html.indexOf("function fmtCountdown(");
   assert.ok(start !== -1 && end > start, "Could not locate fmtTime in index.html");
@@ -347,7 +347,7 @@ test("fmtTime formats prayer times using state.location.tz and falls back safely
 });
 
 test("init() does not trigger eager requestGPS(false) on startup", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const initIdx = html.indexOf("function init()");
   assert.ok(initIdx !== -1, "Could not locate init() in index.html");
   const initBody = html.slice(initIdx, initIdx + 1200);

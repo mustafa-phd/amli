@@ -4,9 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+import { ROOT, readIndexHtml, readStylesCss, readAppJs, readSwJs } from "./helpers/app_sources.js";
+
+const INDEX_HTML = readIndexHtml();
+const STYLES_CSS = readStylesCss();
+const APP_JS = readAppJs();
+const SW_JS = readSwJs();
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
 
 function readPngDimensions(filePath) {
@@ -82,9 +85,11 @@ test("self-hosted Noto Kufi Arabic WOFF2 fonts exist on disk with valid headers 
 
   assert.doesNotMatch(INDEX_HTML, /fonts\.googleapis\.com/, "index.html must not reference fonts.googleapis.com");
   assert.doesNotMatch(INDEX_HTML, /fonts\.gstatic\.com/, "index.html must not reference fonts.gstatic.com");
-  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-arabic\.woff2/);
-  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-latin\.woff2/);
-  assert.match(INDEX_HTML, /font-display:swap/);
+  assert.doesNotMatch(STYLES_CSS, /fonts\.googleapis\.com/, "styles.css must not reference fonts.googleapis.com");
+  assert.doesNotMatch(STYLES_CSS, /fonts\.gstatic\.com/, "styles.css must not reference fonts.gstatic.com");
+  assert.match(STYLES_CSS, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-arabic\.woff2/);
+  assert.match(STYLES_CSS, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-latin\.woff2/);
+  assert.match(STYLES_CSS, /font-display:swap/);
 });
 
 test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and mafatih_index.json, and has offline fallbacks", () => {
@@ -108,9 +113,9 @@ test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and ma
 
 test("index.html renders worship times and calendar immediately in init(), registers sw.js unconditionally, and provides Arabic notification feedback", () => {
   assert.match(INDEX_HTML, /<link rel="icon" type="image\/png" sizes="192x192" href="icons\/icon-192\.png">/);
-  assert.match(INDEX_HTML, /navigator\.serviceWorker\.register\("sw\.js"\)/);
+  assert.match(APP_JS, /navigator\.serviceWorker\.register\("sw\.js"\)/);
 
-  const initSrc = extractFunctionSource(INDEX_HTML, "init");
+  const initSrc = extractFunctionSource(APP_JS, "init");
   const idxWorship = initSrc.indexOf("renderWorshipTimes()");
   const idxCal = initSrc.indexOf("renderCalendar()");
   const idxBg = initSrc.indexOf("loadCatalogInBackground()");
@@ -119,15 +124,15 @@ test("index.html renders worship times and calendar immediately in init(), regis
   assert.ok(idxCal < idxBg, "renderCalendar() must run before loadCatalogInBackground()");
   assert.match(initSrc, /visibilitychange/);
 
-  assert.match(INDEX_HTML, /أثناء بقاء التطبيق مفتوحاً/);
-  assert.match(INDEX_HTML, /Notification\.permission === "denied"/);
+  assert.match(APP_JS, /أثناء بقاء التطبيق مفتوحاً/);
+  assert.match(APP_JS, /Notification\.permission === "denied"/);
 });
 
 test("IndexedDB helpers degrade cleanly when storage is unavailable and support stale-while-revalidate hydration", async () => {
-  const idbStart = INDEX_HTML.indexOf("const MAFATIH_IDB_NAME =");
-  const idbEnd = INDEX_HTML.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
-  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in index.html");
-  const idbSrc = INDEX_HTML.slice(idbStart, idbEnd);
+  const idbStart = APP_JS.indexOf("const MAFATIH_IDB_NAME =");
+  const idbEnd = APP_JS.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
+  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in app.js");
+  const idbSrc = APP_JS.slice(idbStart, idbEnd);
 
   // 1. Graceful degradation when indexedDB is unavailable or throws (e.g. strict private browsing)
   const degradedCtx = {
@@ -257,7 +262,7 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
     Map
   };
 
-  const loadBgSrc = extractFunctionSource(INDEX_HTML, "loadCatalogInBackground");
+  const loadBgSrc = extractFunctionSource(APP_JS, "loadCatalogInBackground");
   vm.runInNewContext(`${idbSrc}\n${loadBgSrc}`, swrCtx);
 
   // Seed IndexedDB with v1 catalog + manifest hashes
@@ -337,10 +342,10 @@ test("checkStationNotifications persists fired alerts in localStorage, triggers 
   const helpersSrc = [
     'const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";',
     'const ALERT_CATCHUP_MS = 5 * 60 * 1000;',
-    extractFunctionSource(INDEX_HTML, "loadFiredAlerts"),
-    extractFunctionSource(INDEX_HTML, "saveFiredAlerts"),
-    extractFunctionSource(INDEX_HTML, "showPrayerNotification"),
-    extractFunctionSource(INDEX_HTML, "checkStationNotifications")
+    extractFunctionSource(APP_JS, "loadFiredAlerts"),
+    extractFunctionSource(APP_JS, "saveFiredAlerts"),
+    extractFunctionSource(APP_JS, "showPrayerNotification"),
+    extractFunctionSource(APP_JS, "checkStationNotifications")
   ].join("\n\n");
 
   const store = new Map();
@@ -421,7 +426,7 @@ test("checkStationNotifications persists fired alerts in localStorage, triggers 
   assert.match(fallbackNotifs[0].title, /العصر/);
 });
 
-test("index.html loads adhan.umd.min.js externally without inline duplication or dangling sourceMappingURL and sw.js precaches it", () => {
+test("index.html extracts static CSS and JS assets with deferred ordered scripts and sw.js deduplicates precache", () => {
   const adhanPath = path.join(ROOT, "adhan.umd.min.js");
   assert.ok(fs.existsSync(adhanPath), "Missing standalone adhan.umd.min.js");
   const adhanSrc = fs.readFileSync(adhanPath, "utf8");
@@ -429,24 +434,39 @@ test("index.html loads adhan.umd.min.js externally without inline duplication or
   assert.doesNotMatch(adhanSrc, /sourceMappingURL/, "adhan.umd.min.js must not contain a dangling sourceMappingURL comment");
   assert.doesNotMatch(INDEX_HTML, /sourceMappingURL/, "index.html must not contain a dangling sourceMappingURL comment");
   assert.doesNotMatch(INDEX_HTML, /globalThis\?globalThis:t\|\|self\)\.adhan=/, "index.html must not embed an inline copy of Adhan");
+  assert.doesNotMatch(INDEX_HTML, /<style\b/, "index.html must contain zero inline <style> blocks");
+  assert.doesNotMatch(INDEX_HTML, /<script(?![^>]*\bsrc=)/, "index.html must contain zero inline <script> blocks");
+  assert.ok(
+    Buffer.byteLength(INDEX_HTML, "utf8") < 65000,
+    `index.html must stay under 65,000 bytes raw, got ${Buffer.byteLength(INDEX_HTML, "utf8")}`
+  );
 
-  const extTagMatch = INDEX_HTML.match(/<script\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
-  assert.ok(extTagMatch, "index.html must include a synchronous <script src=\"./adhan.umd.min.js\"></script> tag");
+  const cssLinkMatch = INDEX_HTML.match(/<link\s+rel="stylesheet"\s+href="(\.\/styles\.css\?v=\d+)">/);
+  assert.ok(cssLinkMatch, "index.html must link versioned ./styles.css?v=N in <head>");
 
-  const appScriptIdx = INDEX_HTML.indexOf("<script>\nconst HIJRI_CONFIG");
-  assert.ok(appScriptIdx !== -1, "Could not locate main application inline script in index.html");
-  assert.ok(extTagMatch.index < appScriptIdx, "External adhan.umd.min.js script must precede the main application script");
+  const adhanTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
+  assert.ok(adhanTagMatch, 'index.html must load ./adhan.umd.min.js via <script defer src="./adhan.umd.min.js"></script>');
+
+  const appTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="(\.\/app\.js\?v=\d+)"><\/script>/);
+  assert.ok(appTagMatch, 'index.html must load versioned ./app.js via <script defer src="./app.js?v=N"></script>');
+  assert.ok(adhanTagMatch.index < appTagMatch.index, "adhan.umd.min.js must precede app.js so globalThis.adhan initializes first");
 
   const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 35, "sw.js must bump CACHE_NAME to v35+");
-  assert.match(SW_JS, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js must precache ./adhan.umd.min.js");
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 45, "sw.js must bump CACHE_NAME to v45+");
+
+  const coreBlock = SW_JS.slice(SW_JS.indexOf("const CORE_ASSETS"), SW_JS.indexOf("];") + 2);
+  assert.doesNotMatch(coreBlock, /['"]\.\/['"]/, "sw.js CORE_ASSETS must not duplicate './' alongside './index.html'");
+  assert.match(coreBlock, /['"]\.\/index\.html['"]/, "sw.js CORE_ASSETS must precache ./index.html once");
+  assert.ok(coreBlock.includes(`'${cssLinkMatch[1]}'`), `sw.js CORE_ASSETS must precache ${cssLinkMatch[1]}`);
+  assert.match(coreBlock, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js CORE_ASSETS must precache ./adhan.umd.min.js");
+  assert.ok(coreBlock.includes(`'${appTagMatch[1]}'`), `sw.js CORE_ASSETS must precache ${appTagMatch[1]}`);
 });
 
 test("writeChunkToIdb stores all items in one transaction and degrades cleanly when IndexedDB is unavailable", async () => {
-  const idbStart = INDEX_HTML.indexOf("const MAFATIH_IDB_NAME =");
-  const idbEnd = INDEX_HTML.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
-  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in index.html");
-  const idbSrc = INDEX_HTML.slice(idbStart, idbEnd);
+  const idbStart = APP_JS.indexOf("const MAFATIH_IDB_NAME =");
+  const idbEnd = APP_JS.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
+  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in app.js");
+  const idbSrc = APP_JS.slice(idbStart, idbEnd);
 
   // Degraded mode (e.g. private browsing where IndexedDB throws)
   const degradedCtx = {
@@ -544,13 +564,13 @@ test("getRequiredDetailBuckets, saveData idle warming skip, and downloadOfflineL
   const fnSrc = [
     "const detailChunkCache = new Map();",
     "const detailChunkInflight = new Map();",
-    extractFunctionSource(INDEX_HTML, "getRequiredDetailBuckets"),
-    extractFunctionSource(INDEX_HTML, "loadDetailChunk"),
-    extractFunctionSource(INDEX_HTML, "getCachedDetailBuckets"),
-    extractFunctionSource(INDEX_HTML, "shouldWarmOfflineChunks"),
-    extractFunctionSource(INDEX_HTML, "downloadOfflineLibraryPack"),
+    extractFunctionSource(APP_JS, "getRequiredDetailBuckets"),
+    extractFunctionSource(APP_JS, "loadDetailChunk"),
+    extractFunctionSource(APP_JS, "getCachedDetailBuckets"),
+    extractFunctionSource(APP_JS, "shouldWarmOfflineChunks"),
+    extractFunctionSource(APP_JS, "downloadOfflineLibraryPack"),
     "let idleWarmingHandle = null;",
-    extractFunctionSource(INDEX_HTML, "scheduleIdleChunkWarming")
+    extractFunctionSource(APP_JS, "scheduleIdleChunkWarming")
   ].join("\n\n");
 
   // 1. Verify getRequiredDetailBuckets on synthetic items and real mafatih_index.json
@@ -674,11 +694,190 @@ test("getRequiredDetailBuckets, saveData idle warming skip, and downloadOfflineL
   assert.deepEqual(fetchedBuckets, [3], "Resume must only fetch missing bucket 3");
   assert.equal(resumeAttempt.completed, 6);
 
-  // Verify UI markup & reader offline hint exist in index.html
+  // Verify UI markup & reader offline hint exist in index.html and app.js
   assert.match(INDEX_HTML, /id="offlineLibraryCard"/);
   assert.match(INDEX_HTML, /id="offlinePackDownloadBtn"/);
   assert.match(INDEX_HTML, /id="offlinePackReadyBadge"/);
   assert.match(INDEX_HTML, /id="offlinePackProgressBar"/);
-  assert.match(INDEX_HTML, /حزمة القراءة دون إنترنت/);
+  assert.match(APP_JS, /حزمة القراءة دون إنترنت/);
 });
+
+test("sw.js DETAIL_CHUNKS matches every chunk_*.json on disk, warms missing chunks on activate, and routes /data/details/ to DETAIL_CACHE_NAME", async () => {
+  const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 45, `Expected CACHE_NAME >= v45, got ${cacheMatch && cacheMatch[0]}`);
+  assert.match(SW_JS, /const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v1['"]/);
+
+  // 1. Verify DETAIL_CHUNKS in sw.js matches every chunk_*.json file on disk
+  const detailsDir = path.join(ROOT, "data", "details");
+  const diskChunks = fs
+    .readdirSync(detailsDir)
+    .filter(f => /^chunk_\d+\.json$/.test(f))
+    .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]))
+    .map(f => `./data/details/${f}`);
+
+  const detailChunksMatch = SW_JS.match(/const\s+DETAIL_CHUNKS\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(detailChunksMatch, "Could not find DETAIL_CHUNKS array in sw.js");
+  const swChunks = [...detailChunksMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map(m => m[1]);
+  assert.deepEqual(swChunks, diskChunks, "DETAIL_CHUNKS in sw.js must match every data/details/chunk_*.json file on disk");
+
+  // 2. Execute sw.js in a VM to verify install, activate warming, cache retention, and fetch routing
+  const listeners = new Map();
+  const cacheStores = new Map();
+  // Seed an obsolete cache, alert cache, and one pre-existing detail chunk
+  cacheStores.set("mafatih-m3-v43", new Map([["https://amli.example/index.html", { ok: true, status: 200, body: "old" }]]));
+  cacheStores.set("mafatih-alert-schedule-v1", new Map([["https://amli.example/__prayer_schedule__.json", { ok: true, status: 200, body: "{}" }]]));
+  cacheStores.set("mafatih-details-v1", new Map([["https://amli.example/data/details/chunk_0.json", { ok: true, status: 200, body: '{"1":{}}' }]]));
+
+  const normalizeKey = req => {
+    const raw = typeof req === "string" ? req : req.url;
+    return new URL(raw, "https://amli.example/sw.js").href;
+  };
+
+  const mockCaches = {
+    open: async name => {
+      if (!cacheStores.has(name)) cacheStores.set(name, new Map());
+      const store = cacheStores.get(name);
+      return {
+        addAll: async urls => {
+          for (const u of urls) {
+            store.set(normalizeKey(u), { ok: true, status: 200, body: `precached:${u}`, clone() { return { ...this }; } });
+          }
+        },
+        put: async (req, res) => {
+          store.set(normalizeKey(req), res);
+        },
+        match: async req => store.get(normalizeKey(req)) || undefined
+      };
+    },
+    match: async req => {
+      const key = normalizeKey(req);
+      for (const store of cacheStores.values()) {
+        if (store.has(key)) return store.get(key);
+      }
+      return undefined;
+    },
+    keys: async () => [...cacheStores.keys()],
+    delete: async name => cacheStores.delete(name)
+  };
+
+  const fetchedUrls = [];
+  let failChunk7 = true;
+  const mockFetch = async req => {
+    const key = normalizeKey(req);
+    fetchedUrls.push(key);
+    if (failChunk7 && key.endsWith("/data/details/chunk_7.json")) {
+      throw new Error("Simulated transient network error");
+    }
+    const res = {
+      ok: true,
+      status: 200,
+      body: `network:${key}`,
+      clone() {
+        return { ...this };
+      }
+    };
+    return res;
+  };
+
+  class MockResponse {
+    constructor(body, init = {}) {
+      this.body = String(body);
+      this.status = init.status || 200;
+      this.statusText = init.statusText || "OK";
+      this.ok = this.status >= 200 && this.status < 300;
+    }
+  }
+
+  let claimed = false;
+  const swSandbox = {
+    URL,
+    Date,
+    Number,
+    Array,
+    Object,
+    JSON,
+    Promise,
+    Response: MockResponse,
+    caches: mockCaches,
+    fetch: mockFetch,
+    self: null
+  };
+  swSandbox.self = {
+    location: { href: "https://amli.example/sw.js", origin: "https://amli.example" },
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    skipWaiting: () => {},
+    clients: {
+      claim: async () => { claimed = true; },
+      matchAll: async () => []
+    },
+    registration: { showNotification: async () => {} }
+  };
+
+  vm.runInNewContext(SW_JS, swSandbox);
+
+  // Install must precache only CORE_ASSETS (no detail chunks)
+  let installWait = null;
+  listeners.get("install")({ waitUntil: p => { installWait = p; } });
+  await installWait;
+  assert.equal(fetchedUrls.length, 0, "install must not fetch detail chunks");
+  assert.equal(cacheStores.get(cacheMatch[0].match(/['"]([^'"]+)['"]/)[1]).has("https://amli.example/data/details/chunk_1.json"), false);
+
+  // Activate must delete obsolete caches, preserve DETAIL_CACHE_NAME and ALERT_SCHEDULE_CACHE, skip cached chunk_0, and tolerate chunk_7 failure
+  let activateWait = null;
+  listeners.get("activate")({ waitUntil: p => { activateWait = p; } });
+  await activateWait;
+  assert.equal(claimed, true, "activate must call self.clients.claim()");
+  assert.equal(cacheStores.has("mafatih-m3-v43"), false, "obsolete shell cache must be deleted");
+  assert.equal(cacheStores.has("mafatih-alert-schedule-v1"), true, "ALERT_SCHEDULE_CACHE must be preserved");
+  assert.equal(cacheStores.has("mafatih-details-v1"), true, "DETAIL_CACHE_NAME must be preserved");
+  assert.equal(
+    fetchedUrls.includes("https://amli.example/data/details/chunk_0.json"),
+    false,
+    "activate must not re-fetch detail chunks already present in DETAIL_CACHE_NAME"
+  );
+  assert.equal(fetchedUrls.length, diskChunks.length - 1, "activate should attempt to warm only the missing detail chunks");
+  assert.equal(cacheStores.get("mafatih-details-v1").size, diskChunks.length - 1, "all non-failing detail chunks should be cached");
+
+  // Fetch for cached detail chunk_1 returns from DETAIL_CACHE_NAME without network
+  const fetchCountBeforeHit = fetchedUrls.length;
+  let hitPromise = null;
+  listeners.get("fetch")({
+    request: {
+      method: "GET",
+      url: "https://amli.example/data/details/chunk_1.json",
+      headers: { has: () => false },
+      cache: "default",
+      mode: "cors"
+    },
+    respondWith: p => { hitPromise = p; },
+    waitUntil: () => {}
+  });
+  const hitRes = await hitPromise;
+  assert.equal(hitRes.ok, true);
+  assert.equal(fetchedUrls.length, fetchCountBeforeHit, "cached detail chunk must be served from DETAIL_CACHE_NAME without network fetch");
+
+  // Fetch for previously failed chunk_7 fetches from network and writes back to DETAIL_CACHE_NAME (not shell cache)
+  failChunk7 = false;
+  let missPromise = null;
+  listeners.get("fetch")({
+    request: {
+      method: "GET",
+      url: "https://amli.example/data/details/chunk_7.json",
+      headers: { has: () => false },
+      cache: "default",
+      mode: "cors"
+    },
+    respondWith: p => { missPromise = p; },
+    waitUntil: () => {}
+  });
+  const missRes = await missPromise;
+  assert.equal(missRes.ok, true);
+  assert.equal(cacheStores.get("mafatih-details-v1").has("https://amli.example/data/details/chunk_7.json"), true, "detail chunk update must be written to DETAIL_CACHE_NAME");
+  assert.equal(
+    cacheStores.get(cacheMatch[0].match(/['"]([^'"]+)['"]/)[1]).has("https://amli.example/data/details/chunk_7.json"),
+    false,
+    "detail chunk update must not be written to shell CACHE_NAME"
+  );
+});
+
 

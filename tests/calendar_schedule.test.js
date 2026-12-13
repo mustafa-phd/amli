@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,7 +12,6 @@ import calendarSchedule from "../data/calendar_schedule.json" with { type: "json
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const SW_PATH = path.join(ROOT, "sw.js");
 const VALIDATOR_PATH = path.join(ROOT, "scripts", "validate_calendar_schedule.py");
 
@@ -22,7 +22,7 @@ const CALENDAR_TEMPORALS = new Set([
 ]);
 
 function loadMatchersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const start = html.indexOf("function matchesCalendarRule(");
   const end = html.indexOf("function getDayMatches(");
   assert.ok(start !== -1 && end !== -1 && end > start, "Could not locate matchesCalendarRule/matchDayItems in index.html");
@@ -174,7 +174,7 @@ test("matchDayItems falls back gracefully when scheduleMap is null (inline #mafa
 });
 
 test("index.html fetches data/calendar_schedule.json in parallel and stores it in state.calendarSchedule", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.match(html, /calendarSchedule:\s*null/);
   assert.match(html, /fetch\(["']\.\/data\/calendar_schedule\.json["']\)/);
   assert.match(html, /Promise\.all\(\[\s*loadCatalogIndex\([\s\S]*?\),\s*loadCalendarSchedule\([\s\S]*?\)\s*\]\)/);
