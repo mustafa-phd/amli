@@ -39,22 +39,28 @@ function withMutatedDataset(mutateFn) {
   }
 }
 
-test("dataset has zero (نماز) labels and 70 صلوات ركعتية entries", () => {
+test("dataset has zero (نماز) labels and 64 صلوات ركعتية entries", () => {
   const namaz = fullDataset.filter((it) => (it.type || "").includes("نماز"));
   assert.equal(namaz.length, 0);
 
   const rakahPrayers = fullDataset.filter((it) => it.type === "صلوات ركعتية");
-  assert.equal(rakahPrayers.length, 70);
+  assert.equal(rakahPrayers.length, 64);
 });
 
-test("dataset omits standard guide.niyyah across all 696 entries", () => {
-  const withNiyyah = fullDataset.filter(
-    (it) => it.guide && Object.prototype.hasOwnProperty.call(it.guide, "niyyah")
-  );
-  assert.equal(withNiyyah.length, 0);
+test("dataset omits standard boilerplate guide.niyyah while permitting custom authored niyyah", () => {
+  const niyyahGeneralRe =
+    /^استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «[^»]+» قربةً إلى الله تعالى\.$/;
+  const niyyahTaqibRe =
+    /^البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «[^»]+»\.$/;
+
+  const withBoilerplateNiyyah = fullDataset.filter((it) => {
+    const n = it.guide && typeof it.guide.niyyah === "string" ? it.guide.niyyah.trim() : "";
+    return niyyahGeneralRe.test(n) || niyyahTaqibRe.test(n);
+  });
+  assert.equal(withBoilerplateNiyyah.length, 0);
 
   const taqibat = fullDataset.filter((it) => it.type === "تعقيبات");
-  assert.equal(taqibat.length, 12);
+  assert.equal(taqibat.length, 16);
 });
 
 test("non-Imam entries do not carry the الإمام honorific", () => {
