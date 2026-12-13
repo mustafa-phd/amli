@@ -6,6 +6,15 @@ const VALID_VERIFICATION_STATUSES = new Set([
   "pending_review"
 ]);
 
+const VALID_NARRATOR_SPECIFICITIES = new Set([
+  "specific",
+  "generic_umbrella",
+  "compiler"
+]);
+
+const PHASE_A_CORE_DAILY_IDS = new Set([3, 4, 5, 6, 7, 8, 9, 50, 305, 306, 364, 365]);
+const EDITORIAL_INTRO_IDS = new Set([2, 197, 216, 331]);
+
 export function validateCitations(datasets) {
   const errors = [];
   const { full, sources, citations } = datasets ?? loadCoreDatasets();
@@ -39,6 +48,7 @@ export function validateCitations(datasets) {
 
   const fullById = new Map(full.map(item => [String(item.id), item]));
   let totalCitations = 0;
+  let numericVpCount = 0;
 
   for (const item of full) {
     const idStr = String(item.id);
@@ -69,6 +79,24 @@ export function validateCitations(datasets) {
       continue;
     }
 
+    if (item.temporal === "يومي / أوقات اليوم" && byIdCits.length === 0) {
+      errors.push(`ID ${idStr}: daily practice must not have an empty citations array`);
+    }
+    if (EDITORIAL_INTRO_IDS.has(item.id) && byIdCits.length === 0) {
+      errors.push(`ID ${idStr}: editorial introduction must include explicit provenance citation`);
+    }
+    if (PHASE_A_CORE_DAILY_IDS.has(item.id)) {
+      if (item.verification_status !== "verified") {
+        errors.push(`ID ${idStr}: core daily practice must have verification_status 'verified'`);
+      }
+      const hasVerifiedNumericAndSpecific = byIdCits.some(
+        c => c.narrator_specificity === "specific" && Number.isInteger(c.page) && c.page >= 1
+      );
+      if (!hasVerifiedNumericAndSpecific) {
+        errors.push(`ID ${idStr}: core daily practice must have at least one specific-narrator citation with numeric page`);
+      }
+    }
+
     for (let i = 0; i < byIdCits.length; i++) {
       totalCitations++;
       const cc = byIdCits[i];
@@ -84,9 +112,32 @@ export function validateCitations(datasets) {
       if (src.author !== fc.author) {
         errors.push(`ID ${idStr} citation[${i}]: author mismatch (${src.author} vs ${fc.author})`);
       }
-      for (const field of ["narrator", "volume_page", "note"]) {
+
+      // Structured citation schema validation
+      if (typeof cc.section !== "string" || !cc.section.trim()) {
+        errors.push(`ID ${idStr} citation[${i}]: missing or empty 'section'`);
+      }
+      if (!VALID_NARRATOR_SPECIFICITIES.has(cc.narrator_specificity)) {
+        errors.push(`ID ${idStr} citation[${i}]: invalid 'narrator_specificity' ${JSON.stringify(cc.narrator_specificity)}`);
+      }
+      if (cc.volume !== undefined && (!Number.isInteger(cc.volume) || cc.volume < 1)) {
+        errors.push(`ID ${idStr} citation[${i}]: 'volume' must be a positive integer when present`);
+      }
+      if (cc.page !== undefined && (!Number.isInteger(cc.page) || cc.page < 1)) {
+        errors.push(`ID ${idStr} citation[${i}]: 'page' must be a positive integer when present`);
+      }
+      if (Number.isInteger(cc.volume) || Number.isInteger(cc.page)) {
+        numericVpCount++;
+      }
+
+      for (const field of ["narrator", "narrator_specificity", "section", "volume_page", "note"]) {
         if ((cc[field] ?? "") !== (fc[field] ?? "")) {
           errors.push(`ID ${idStr} citation[${i}]: '${field}' diverges between citations_by_id.json and mafatih_full.json`);
+        }
+      }
+      for (const numField of ["volume", "page"]) {
+        if (cc[numField] !== fc[numField]) {
+          errors.push(`ID ${idStr} citation[${i}]: '${numField}' diverges between citations_by_id.json and mafatih_full.json`);
         }
       }
     }
@@ -102,7 +153,7 @@ export function validateCitations(datasets) {
     name: "citations",
     ok: errors.length === 0,
     errors,
-    summary: `${sources.length} sources and ${totalCitations} citations across ${full.length} records verified`
+    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericVpCount} with numeric vol/page) across ${full.length} records verified`
   };
 }
 

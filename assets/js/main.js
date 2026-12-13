@@ -8591,6 +8591,18 @@ function indexSourcesCatalog(catalog) {
   return map;
 }
 
+function formatCitationVolumePage(citation) {
+  if (!citation || typeof citation !== "object") return "";
+  const parts = [];
+  if (Number.isInteger(citation.volume) && citation.volume >= 1) {
+    parts.push(`ج ${citation.volume}`);
+  }
+  if (Number.isInteger(citation.page) && citation.page >= 1) {
+    parts.push(`ص ${citation.page}`);
+  }
+  return parts.join("، ");
+}
+
 function resolveItemCitations(itemOrId, options = {}) {
   const item = itemOrId && typeof itemOrId === "object" ? itemOrId : null;
   const id = item ? item.id : itemOrId;
@@ -8626,6 +8638,10 @@ function resolveItemCitations(itemOrId, options = {}) {
         author: src.author || "",
         edition: src.edition || "",
         narrator: ref.narrator || "",
+        narrator_specificity: ref.narrator_specificity || "",
+        section: typeof ref.section === "string" ? ref.section : "",
+        volume: Number.isInteger(ref.volume) ? ref.volume : null,
+        page: Number.isInteger(ref.page) ? ref.page : null,
         volume_page: ref.volume_page || "",
         note: ref.note || ""
       });
@@ -8641,6 +8657,10 @@ function resolveItemCitations(itemOrId, options = {}) {
       author: c.author || "",
       edition: c.edition || "",
       narrator: c.narrator || "",
+      narrator_specificity: c.narrator_specificity || "",
+      section: typeof c.section === "string" ? c.section : "",
+      volume: Number.isInteger(c.volume) ? c.volume : null,
+      page: Number.isInteger(c.page) ? c.page : null,
       volume_page: c.volume_page || "",
       note: c.note || ""
     }))
@@ -8653,6 +8673,7 @@ function renderProvenanceHtml(item, options = {}) {
   const resolved = resolveItemCitations(item, options);
   const status = resolved.verification_status || "pending_review";
   const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  const isStructuralIntro = item && item.entry_kind === "structural_note";
   const primarySourceNote = typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
   const pathParts = [];
   for (const seg of [item.book, item.part, item.main]) {
@@ -8664,7 +8685,10 @@ function renderProvenanceHtml(item, options = {}) {
 
   let statusLabel = "قيد المراجعة والتوثيق";
   let statusClass = "is-pending";
-  if (status === "verified") {
+  if (isStructuralIntro) {
+    statusLabel = "مقدمة تحريرية";
+    statusClass = "is-mafatih";
+  } else if (status === "verified") {
     statusLabel = "موثّق من المصادر الأولية";
     statusClass = "is-verified";
   } else if (status === "mafatih_only") {
@@ -8678,18 +8702,28 @@ function renderProvenanceHtml(item, options = {}) {
 
   let bodyHtml = "";
   if (citations.length > 0) {
-    bodyHtml = `<ul class="prov-list">${citations.map(c => `
+    bodyHtml = `<ul class="prov-list">${citations.map(c => {
+      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
+      const vpNum = formatCitationVolumePage(c);
+      const hasStructuredLoc = Boolean(sectionText || vpNum);
+      const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
+      return `
       <li class="prov-item">
         <div class="prov-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>
         <dl class="prov-meta">
           <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(c.author || "")}</dd></div>
           ${c.edition ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(c.edition)}</dd></div>` : ""}
-          <div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(c.narrator || "")}</dd></div>
-          <div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(c.volume_page || "")}</dd></div>
+          ${c.narrator ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(c.narrator)}</dd></div>` : ""}
+          ${sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${escapeHtml(sectionText)}</dd></div>` : ""}
+          ${vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${escapeHtml(vpNum)}</dd></div>` : ""}
+          ${!hasStructuredLoc && c.volume_page ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(c.volume_page)}</dd></div>` : ""}
         </dl>
         ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
       </li>
-    `).join("")}</ul>${primaryNoteHtml}`;
+    `;
+    }).join("")}</ul>${primaryNoteHtml}`;
+  } else if (isStructuralIntro) {
+    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`;
   } else if (status === "mafatih_only") {
     bodyHtml = `${primaryNoteHtml}<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`;
   } else if (primaryNoteHtml) {
@@ -8706,7 +8740,7 @@ function renderProvenanceHtml(item, options = {}) {
     <section class="prov-box" aria-label="المصدر والتخريج">
       <div class="prov-head">
         <h3 class="prov-title">${ic("menu_book-fill", "s16")}المصدر والتخريج</h3>
-        <span class="verify-badge ${statusClass}">${status === "verified" ? ic("task_alt", "s14") : ""}${statusLabel}</span>
+        <span class="verify-badge ${statusClass}">${!isStructuralIntro && status === "verified" ? ic("task_alt", "s14") : ""}${statusLabel}</span>
       </div>
       ${bodyHtml}
       ${pathHtml}
@@ -8768,11 +8802,16 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   const parts = [];
   if (citations.length > 0) {
     parts.push(`<ul class="source-pop-list">${citations.map(c => {
+      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
+      const vpNum = formatCitationVolumePage(c);
+      const hasStructuredLoc = Boolean(sectionText || vpNum);
       const details = [
         c.author ? `المؤلف: ${escapeHtml(c.author)}` : "",
         c.edition ? `الطبعة: ${escapeHtml(c.edition)}` : "",
         c.narrator ? `الراوي: ${escapeHtml(c.narrator)}` : "",
-        c.volume_page ? `الموضع: ${escapeHtml(c.volume_page)}` : ""
+        sectionText ? `الباب: ${escapeHtml(sectionText)}` : "",
+        vpNum ? `الموضع: ${escapeHtml(vpNum)}` : "",
+        !hasStructuredLoc && c.volume_page ? `الموضع: ${escapeHtml(c.volume_page)}` : ""
       ].filter(Boolean).join(" • ");
       return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${c.note ? `<div class="source-pop-note">${escapeHtml(c.note)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
