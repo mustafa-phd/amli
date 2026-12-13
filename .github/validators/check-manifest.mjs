@@ -1,5 +1,10 @@
 import { existsSync } from "node:fs";
-import { isDirectExecution, readJson, repoPath, sha256Prefix32 } from "./lib/load-data.mjs";
+import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
+
+export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
+  { length: 15 },
+  (_, i) => `details/chunk_${i}.json`
+);
 
 export const REQUIRED_MANIFEST_FILES = [
   "mafatih_index.json",
@@ -8,7 +13,8 @@ export const REQUIRED_MANIFEST_FILES = [
   "sources_catalog.json",
   "citations_by_id.json",
   "cities.json",
-  "hijri_months.json"
+  "hijri_months.json",
+  ...REQUIRED_DETAIL_CHUNK_FILES
 ];
 
 const HEX32_RE = /^[0-9a-f]{32}$/;
@@ -32,7 +38,12 @@ export function validateManifest(datasets) {
     return { name: "manifest", ok: false, errors, summary: "missing files object" };
   }
 
-  for (const required of REQUIRED_MANIFEST_FILES) {
+  const discoveredChunks = walkFiles("data/details")
+    .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
+    .map(rel => rel.slice("data/".length));
+  const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredChunks]));
+
+  for (const required of requiredFiles) {
     if (!(required in files)) {
       errors.push(`data/catalog_manifest.json missing required tracked file: ${required}`);
     }

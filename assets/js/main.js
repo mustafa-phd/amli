@@ -8229,31 +8229,49 @@ function getRequiredDetailBuckets(items = state.data) {
   return Array.from(buckets).sort((a, b) => a - b);
 }
 
-function loadDetailChunk(bucket) {
-  if (detailChunkCache.has(bucket)) {
+function getDetailChunkManifestKey(bucket) {
+  return `details/chunk_${bucket}.json`;
+}
+
+function loadDetailChunk(bucket, options = {}) {
+  const chunkFile = getDetailChunkManifestKey(bucket);
+  const stale = typeof isManifestFileStale === "function" && isManifestFileStale(chunkFile);
+  const forceRefresh = Boolean((options && options.forceRefresh) || stale);
+  if (!forceRefresh && detailChunkCache.has(bucket)) {
     return Promise.resolve(detailChunkCache.get(bucket));
   }
-  if (detailChunkInflight.has(bucket)) {
-    return detailChunkInflight.get(bucket);
+  const existing = detailChunkInflight.get(bucket);
+  if (existing && (!forceRefresh || existing.forceRefresh)) {
+    return existing.promise;
   }
-  const req = fetch(`./data/details/chunk_${bucket}.json`)
+  const fetchOpts = forceRefresh ? { cache: "reload" } : undefined;
+  const req = (fetchOpts
+    ? fetch(`./data/details/chunk_${bucket}.json`, fetchOpts)
+    : fetch(`./data/details/chunk_${bucket}.json`))
     .then(res => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     })
-    .then(chunk => {
+    .then(async chunk => {
       detailChunkCache.set(bucket, chunk);
-      detailChunkInflight.delete(bucket);
       if (typeof writeChunkToIdb === "function") {
-        writeChunkToIdb(chunk).catch(() => {});
+        const written = await writeChunkToIdb(chunk).catch(() => false);
+        if (written && typeof recordManifestFileHash === "function") {
+          recordManifestFileHash(chunkFile);
+        }
+      }
+      if (detailChunkInflight.get(bucket)?.promise === req) {
+        detailChunkInflight.delete(bucket);
       }
       return chunk;
     })
     .catch(err => {
-      detailChunkInflight.delete(bucket);
+      if (detailChunkInflight.get(bucket)?.promise === req) {
+        detailChunkInflight.delete(bucket);
+      }
       throw err;
     });
-  detailChunkInflight.set(bucket, req);
+  detailChunkInflight.set(bucket, { promise: req, forceRefresh });
   return req;
 }
 
@@ -8286,6 +8304,9 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
   const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.match === "function";
 
   await Promise.all(buckets.map(async bucket => {
+    if (typeof isManifestFileStale === "function" && isManifestFileStale(getDetailChunkManifestKey(bucket))) {
+      return;
+    }
     if (detailChunkCache.has(bucket)) {
       cached.add(bucket);
       return;
@@ -8388,8 +8409,12 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
 }
 
 let idleWarmingHandle = null;
+let pendingIdleRewarm = false;
 function scheduleIdleChunkWarming() {
-  if (!shouldWarmOfflineChunks()) return false;
+  if (!shouldWarmOfflineChunks()) {
+    pendingIdleRewarm = false;
+    return false;
+  }
   if (state.offlinePack && (state.offlinePack.warming || state.offlinePack.downloading)) return false;
   const buckets = getRequiredDetailBuckets();
   if (!buckets.length) return false;
@@ -8398,6 +8423,16 @@ function scheduleIdleChunkWarming() {
     state.offlinePack.warming = true;
     state.offlinePack.totalBuckets = buckets.length;
   }
+
+  const finishWarming = (allowRewarm = true) => {
+    if (state.offlinePack) state.offlinePack.warming = false;
+    if (allowRewarm && pendingIdleRewarm) {
+      pendingIdleRewarm = false;
+      scheduleIdleChunkWarming();
+    } else if (!allowRewarm) {
+      pendingIdleRewarm = false;
+    }
+  };
 
   const scheduleIdle = cb => {
     if (typeof requestIdleCallback === "function") {
@@ -8411,15 +8446,15 @@ function scheduleIdleChunkWarming() {
   const warmNext = () => {
     idleWarmingHandle = null;
     if (!shouldWarmOfflineChunks() || (state.offlinePack && state.offlinePack.downloading)) {
-      if (state.offlinePack) state.offlinePack.warming = false;
+      finishWarming(false);
       return;
     }
     while (remaining.length && state.offlinePack && state.offlinePack.cachedBuckets.has(remaining[0])) {
       remaining.shift();
     }
     if (!remaining.length) {
-      if (state.offlinePack) state.offlinePack.warming = false;
       if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
+      finishWarming(true);
       return;
     }
     const bucket = remaining.shift();
@@ -8434,12 +8469,12 @@ function scheduleIdleChunkWarming() {
         if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
         if (remaining.length && shouldWarmOfflineChunks() && !(state.offlinePack && state.offlinePack.downloading)) {
           idleWarmingHandle = scheduleIdle(warmNext);
-        } else if (state.offlinePack) {
-          state.offlinePack.warming = false;
+        } else {
+          finishWarming(true);
         }
       })
       .catch(() => {
-        if (state.offlinePack) state.offlinePack.warming = false;
+        finishWarming(false);
       });
   };
 
@@ -8453,26 +8488,47 @@ function scheduleIdleChunkWarming() {
       if (typeof renderOfflineLibraryCard === "function") renderOfflineLibraryCard();
       remaining = buckets.filter(b => !cachedSet.has(b));
       if (!remaining.length || !shouldWarmOfflineChunks() || (state.offlinePack && state.offlinePack.downloading)) {
-        if (state.offlinePack) state.offlinePack.warming = false;
+        finishWarming(Boolean(shouldWarmOfflineChunks() && !(state.offlinePack && state.offlinePack.downloading)));
         return;
       }
       idleWarmingHandle = scheduleIdle(warmNext);
     })
     .catch(() => {
-      if (state.offlinePack) state.offlinePack.warming = false;
+      finishWarming(false);
     });
 
   return true;
 }
 
-async function fetchItemDetailFromNetwork(itemId, signal) {
+function refreshActiveReaderWithDetail(itemId, detail) {
+  if (!detail || !state.activeReader || !state.activeReader.item) return;
+  const numId = Number(itemId);
+  if (Number(state.activeReader.item.id) !== numId) return;
+  const rv = typeof $ === "function" ? $("#readerView") : null;
+  if (!rv || rv.hidden) return;
+  const baseItem = (state.dataById && state.dataById.get(numId)) || state.activeReader.item;
+  const dateKey = state.activeReader.dateKey || getHijriDateKey(state.hijri);
+  if (typeof loadReaderModule === "function") {
+    loadReaderModule()
+      .then(mod => {
+        if (!mod || typeof mod.renderReaderItemContent !== "function") return;
+        if (!state.activeReader || !state.activeReader.item || Number(state.activeReader.item.id) !== numId) return;
+        const currentRv = typeof $ === "function" ? $("#readerView") : null;
+        if (!currentRv || currentRv.hidden) return;
+        mod.renderReaderItemContent(baseItem, detail, dateKey);
+      })
+      .catch(() => {});
+  }
+}
+
+async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
   if (signal && signal.aborted) {
     const abortErr = new Error("Aborted");
     abortErr.name = "AbortError";
     throw abortErr;
   }
   const bucket = Math.floor(itemId / 50);
-  const chunk = await loadDetailChunk(bucket);
+  const chunk = await loadDetailChunk(bucket, options);
   const detail = chunk && chunk[String(itemId)];
   if (!detail) throw new Error("Detail not found");
   return detail;
@@ -8484,16 +8540,24 @@ async function fetchItemDetail(itemId, signal) {
     abortErr.name = "AbortError";
     throw abortErr;
   }
+  const bucket = Math.floor(itemId / 50);
+  const chunkStale = typeof isManifestFileStale === "function" && isManifestFileStale(getDetailChunkManifestKey(bucket));
+  const netOpts = chunkStale ? { forceRefresh: true } : undefined;
   const cached = await readDetailFromIdb(itemId);
   if (cached) {
-    fetchItemDetailFromNetwork(itemId)
+    fetchItemDetailFromNetwork(itemId, undefined, netOpts)
       .then(fresh => {
-        if (fresh) writeDetailToIdb(itemId, fresh);
+        if (!fresh) return;
+        writeDetailToIdb(itemId, fresh);
+        itemDetailCache.set(itemId, fresh);
+        if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
+          refreshActiveReaderWithDetail(itemId, fresh);
+        }
       })
       .catch(() => {});
     return cached;
   }
-  const detail = await fetchItemDetailFromNetwork(itemId, signal);
+  const detail = await fetchItemDetailFromNetwork(itemId, signal, netOpts);
   writeDetailToIdb(itemId, detail);
   return detail;
 }
@@ -9811,6 +9875,28 @@ async function writeChunkToIdb(chunkObj) {
   });
 }
 
+async function deleteDetailKeysFromIdb(itemIds) {
+  if (!itemIds) return false;
+  const keys = Array.from(itemIds, id => String(id)).filter(Boolean);
+  if (!keys.length) return true;
+  const db = await openLibraryDb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readwrite");
+      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
+      for (const key of keys) {
+        store.delete(key);
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 async function readCachedDetailKeysFromIdb() {
   const db = await openLibraryDb();
   if (!db) return [];
@@ -10266,6 +10352,99 @@ function loadCatalogInBackground() {
     const storedHashes = cached.manifestHashes && typeof cached.manifestHashes === "object" && !Array.isArray(cached.manifestHashes)
       ? cached.manifestHashes
       : {};
+    const storedLsHashes = typeof readStoredManifestHashes === "function"
+      ? readStoredManifestHashes()
+      : {};
+
+    const staleBuckets = [];
+    const seededChunkHashes = {};
+    const preservedChunkHashes = {};
+    const chunkKeyRe = /^details\/chunk_(\d+)\.json$/;
+    for (const [fname, remoteHash] of Object.entries(manifest.files || {})) {
+      const m = chunkKeyRe.exec(fname);
+      if (!m || typeof remoteHash !== "string" || !remoteHash) continue;
+      const bucket = Number(m[1]);
+      const localHash = storedLsHashes[fname] || storedHashes[fname] || null;
+      if (!localHash) {
+        seededChunkHashes[fname] = remoteHash;
+      } else if (localHash !== remoteHash) {
+        staleBuckets.push(bucket);
+        preservedChunkHashes[fname] = localHash;
+      } else {
+        preservedChunkHashes[fname] = localHash;
+      }
+    }
+
+    if (Object.keys(seededChunkHashes).length > 0) {
+      if (!state.manifestHashes || typeof state.manifestHashes !== "object") state.manifestHashes = {};
+      Object.assign(state.manifestHashes, seededChunkHashes);
+      const nextLs = { ...storedLsHashes, ...seededChunkHashes };
+      if (typeof saveStoredManifestHashes === "function") {
+        saveStoredManifestHashes(nextLs);
+      }
+    }
+
+    if (staleBuckets.length > 0) {
+      const staleBucketSet = new Set(staleBuckets);
+      const idsToDelete = new Set();
+      const catalogItems = Array.isArray(state.data) && state.data.length
+        ? state.data
+        : (Array.isArray(cached.data) ? cached.data : []);
+      for (const it of catalogItems) {
+        if (!it || typeof it !== "object") continue;
+        const id = Number(it.id);
+        if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
+          idsToDelete.add(String(id));
+        }
+      }
+      if (typeof readCachedDetailKeysFromIdb === "function") {
+        try {
+          const existingKeys = await readCachedDetailKeysFromIdb();
+          for (const k of existingKeys) {
+            const id = Number(k);
+            if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
+              idsToDelete.add(String(k));
+            }
+          }
+        } catch {}
+      }
+
+      for (const bucket of staleBuckets) {
+        detailChunkCache.delete(bucket);
+        detailChunkInflight.delete(bucket);
+        if (state.offlinePack && state.offlinePack.cachedBuckets) {
+          state.offlinePack.cachedBuckets.delete(bucket);
+        }
+      }
+      for (const idStr of idsToDelete) {
+        itemDetailCache.delete(Number(idStr));
+        itemDetailCache.delete(idStr);
+      }
+      if (typeof deleteDetailKeysFromIdb === "function" && idsToDelete.size > 0) {
+        await deleteDetailKeysFromIdb(idsToDelete);
+      }
+      if (typeof renderOfflineLibraryCard === "function") {
+        renderOfflineLibraryCard();
+      }
+      if (state.activeReader && state.activeReader.item) {
+        const activeId = Number(state.activeReader.item.id);
+        if (Number.isFinite(activeId) && staleBucketSet.has(Math.floor(activeId / 50))) {
+          fetchItemDetailFromNetwork(activeId, undefined, { forceRefresh: true })
+            .then(fresh => {
+              if (!fresh) return;
+              itemDetailCache.set(activeId, fresh);
+              refreshActiveReaderWithDetail(activeId, fresh);
+            })
+            .catch(() => {});
+        }
+      }
+      if (state.offlinePack && state.offlinePack.warming) {
+        pendingIdleRewarm = true;
+      } else if (typeof scheduleIdleChunkWarming === "function") {
+        scheduleIdleChunkWarming();
+      }
+    }
+
     const remoteIndexHash = hashOf(manifest, "mafatih_index.json");
     const remoteScheduleHash = hashOf(manifest, "calendar_schedule.json");
     const remoteBucketsHash = hashOf(manifest, "hijri_day_buckets.json");
@@ -10302,7 +10481,13 @@ function loadCatalogInBackground() {
     const data = hasFreshIndex ? indexMeta.data : cached.data;
     const calendarSchedule = hasFreshSchedule ? scheduleMeta.data : cached.calendarSchedule;
     const hijriDayBuckets = hasFreshBuckets ? bucketsMeta.data : cached.hijriDayBuckets;
-    const nextHashes = { ...storedHashes };
+    const latestLsHashes = typeof readStoredManifestHashes === "function" ? readStoredManifestHashes() : {};
+    const nextHashes = {
+      ...storedHashes,
+      ...preservedChunkHashes,
+      ...seededChunkHashes,
+      ...latestLsHashes
+    };
     if (remoteIndexHash && (!needIndex || hasFreshIndex)) {
       nextHashes["mafatih_index.json"] = remoteIndexHash;
     }
@@ -10312,7 +10497,7 @@ function loadCatalogInBackground() {
     if (remoteBucketsHash && (!needBuckets || hasFreshBuckets)) {
       nextHashes["hijri_day_buckets.json"] = remoteBucketsHash;
     }
-    state.manifestHashes = { ...nextHashes };
+    state.manifestHashes = { ...(state.manifestHashes || {}), ...nextHashes };
 
     return {
       notModified: false,
@@ -10338,9 +10523,13 @@ function loadCatalogInBackground() {
       if (cached) {
         hydrateCatalogState(cached);
         state.dataSource = "idb";
-        state.manifestHashes = cached.manifestHashes && typeof cached.manifestHashes === "object" && !Array.isArray(cached.manifestHashes)
-          ? { ...cached.manifestHashes }
-          : {};
+        const storedLsOnHydrate = typeof readStoredManifestHashes === "function" ? readStoredManifestHashes() : {};
+        state.manifestHashes = {
+          ...(cached.manifestHashes && typeof cached.manifestHashes === "object" && !Array.isArray(cached.manifestHashes)
+            ? cached.manifestHashes
+            : {}),
+          ...storedLsOnHydrate
+        };
         revalidateCachedBundle(cached)
           .then(fresh => {
             if (!fresh || fresh.notModified || !Array.isArray(fresh.data) || !fresh.data.length) return;
