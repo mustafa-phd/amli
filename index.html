@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=51">
+<link rel="stylesheet" href="./styles.css?v=52">
 </head>
 <body>
 
@@ -184,10 +184,10 @@
       <div class="card" id="dayOccasionsCard">
         <h2 style="font:700 13px/20px var(--f);margin-bottom:10px" id="dayOccTitle">مناسبات اليوم</h2>
         <div id="dayOccList" class="two-col-grid"></div>
+        <button type="button" class="btn outlined sl cal-load-more" id="loadMoreCalBtn" hidden>عرض المزيد</button>
       </div>
     </section>
 
-    <!-- TAB 3: أعمال أخرى -->
     <section id="tab-other" role="tabpanel" aria-labelledby="tab-btn-other" hidden>
       <div class="sbar" style="margin-top:0;margin-bottom:8px">
         <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
@@ -201,6 +201,7 @@
           <span class="ofb-badge" id="otherFilterCountBadge" hidden>0</span>
         </button>
         <div class="ofb-pills" id="otherActivePills" role="group" aria-label="الفلاتر النشطة"></div>
+        <button type="button" class="ofb-scope-chip sl" id="otherScopeToggle" aria-pressed="true" hidden>كل مفاتيح الجنان</button>
         <span class="mfb-count" id="otherResultCount">0 عمل</span>
       </div>
       <div class="two-col-grid" id="otherGrid"></div>
@@ -209,7 +210,6 @@
       </div>
     </section>
 
-    <!-- TAB 4: مكتبتي -->
     <section id="tab-library" role="tabpanel" aria-labelledby="tab-btn-library" hidden>
       <div class="lib-stack">
         <section class="card offline-pack-card" id="offlineLibraryCard" aria-label="القراءة دون إنترنت">
@@ -297,7 +297,6 @@
           </details>
         </section>
 
-        <!-- Streak & 7/30-Day History -->
         <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل الأيام">
           <div class="tracker-card-head">
             <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>السلسلة وسجل المتابعة</h2>
@@ -518,7 +517,6 @@
   </div>
 </div>
 
-<!-- MULTI-FACET FILTER BOTTOM SHEET -->
 <div class="modal-root cat-modal-root" id="catModalRoot" hidden>
   <div class="m-scrim" id="catModalScrim"></div>
   <div class="dialog cat-dialog" id="catModalDialog" role="dialog" aria-modal="true" aria-labelledby="catDlgTitle" tabindex="-1">
@@ -545,14 +543,12 @@
   </div>
 </div>
 
-<!-- FLOATING TASBIH ACTION BUTTON -->
 <button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
   <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
   <span class="tasbih-fab-label">مسبحة</span>
   <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
 </button>
 
-<!-- TASBIH COUNTER DIALOG -->
 <div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
   <div class="m-scrim" id="tasbihModalScrim"></div>
   <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
@@ -610,6 +606,6 @@
 
 <script defer src="./adhan.umd.min.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=51"></script>
+<script defer src="./app.js?v=52"></script>
 </body>
 </html>

@@ -334,6 +334,12 @@ input{font:inherit;color:inherit;margin:0}
 .ofb-empty-label{font:500 11px/16px var(--f);color:var(--c-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:2px}
 .ofb-pill{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;height:30px;padding:0 9px 0 6px;border-radius:15px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 11px/15px var(--f);white-space:nowrap;--sl:var(--c-on-secondary-container)}
 .ofb-pill .ms{color:var(--c-on-secondary-container);opacity:.85}
+.ofb-scope-chip{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:30px;padding:0 9px;border-radius:15px;background:transparent;color:var(--c-on-surface-variant);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 11px/15px var(--f);white-space:nowrap;--sl:var(--c-on-surface)}
+.ofb-scope-chip[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 45%,transparent);--sl:var(--c-on-primary-container)}
+.ofb-scope-chip[hidden]{display:none}
+.temporal-pill{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
+.cal-load-more{display:flex;margin:12px auto 0}
+.cal-load-more[hidden]{display:none}
 .mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;height:22px;padding:0 8px;border-radius:11px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 10.5px/14px var(--f);white-space:nowrap}
 
 /* Single-Row Horizontal Scrollable Chips */
