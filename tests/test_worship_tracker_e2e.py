@@ -103,7 +103,7 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#tab-btn-tracker")
 
-            # Verify all 4 tabs fit in a single row at 360px with zero clipping or horizontal overflow
+            # Verify all 5 tabs fit in a single row at 360px with zero clipping or horizontal overflow
             tab_metrics = page.evaluate(
                 """() => {
                     const btns = Array.from(document.querySelectorAll('.tabs .tab-btn'));
@@ -125,10 +125,10 @@ class WorshipTrackerE2ETests(unittest.TestCase):
                     };
                 }"""
             )
-            self.assertEqual(tab_metrics["count"], 4)
+            self.assertEqual(tab_metrics["count"], 5)
             self.assertFalse(tab_metrics["overflow"], "Unexpected horizontal overflow at 360px")
             tops = {r["top"] for r in tab_metrics["rects"]}
-            self.assertEqual(len(tops), 1, f"Expected all 4 tabs on a single row at 360px: {tab_metrics['rects']}")
+            self.assertEqual(len(tops), 1, f"Expected all 5 tabs on a single row at 360px: {tab_metrics['rects']}")
             for r in tab_metrics["rects"]:
                 self.assertFalse(r["clipped"], f"Tab label clipped at 360px: {r}")
 
@@ -136,7 +136,9 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.locator("#tab-btn-tracker").click()
             self.assertFalse(page.locator("#tab-tracker").is_hidden())
             self.assertTrue(page.locator("#tab-times").is_hidden())
-            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            self.assertEqual(page.locator("#tasbihFab").count(), 0)
+            self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+            self.assertTrue(page.locator("#trackerTabBadge").is_hidden())
 
             # Before checking today's prayers, streak from yesterday+dayBefore is 2
             self.assertEqual(page.locator("#trackerCurrentStreakVal").text_content(), "2")
@@ -234,9 +236,11 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "الحمد لله")
             self.assertEqual(page.locator("#trackerTasbihCountMain").text_content(), "0")
 
-            # Reload mid-way and confirm in-progress Tasbih state is preserved
+            # Reload mid-way and confirm in-progress Tasbih state and tracker tab badge are preserved
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#tab-btn-tracker")
+            self.assertTrue(page.locator("#trackerTabBadge").is_visible())
+            self.assertEqual(page.locator("#trackerTabBadge").text_content(), "34")
             page.locator("#tab-btn-tracker").click()
             self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "الحمد لله")
             self.assertEqual(page.locator("#trackerTasbihCountMain").text_content(), "0")
@@ -250,6 +254,7 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             )
             self.assertFalse(page.locator("#trackerTasbihCompleteBanner").is_hidden())
             self.assertIn("100/100", page.locator("#trackerTasbihCompleteMsg").text_content() or "")
+            self.assertEqual(page.locator("#trackerTabBadge").text_content(), "100")
             self.assertEqual(page.locator("#trackerTodayDhikrVal").text_content(), "100")
             self.assertIn("100", page.locator("#trackerTasbihDailyTotal").text_content() or "")
 
