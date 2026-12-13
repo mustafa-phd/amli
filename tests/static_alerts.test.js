@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule, { buildCoreWorshipStations } from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -12,7 +13,6 @@ const ROOT = path.resolve(__dirname, "..");
 const INDEX_HTML = loadAppSources().combined;
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 const WRANGLER_JSONC = fs.readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8");
-const ADHAN_SRC = fs.readFileSync(path.join(ROOT, "adhan.umd.min.js"), "utf8");
 
 function extractFunctionSource(source, name) {
   const start = source.indexOf(`function ${name}(`);
@@ -154,24 +154,23 @@ function loadPrayerAndAlertHarness(initialState = {}) {
     tickWorshipClock: () => {
       sandbox.tickWorshipClockCalls++;
     },
+    AstroEngine,
     moduleExports: null,
   };
   sandbox.globalThis = sandbox;
   sandbox.window = sandbox;
 
   const code = `
-    ${ADHAN_SRC}
-    const adhan = globalThis.adhan || window.adhan || self.adhan;
     function getPrayerPeriodBucket() { return 0; }
     ${INDEX_HTML.slice(prefsStart, prefsEnd)}
     ${INDEX_HTML.slice(fmtStart, fmtEnd)}
     ${stationsSrc}
     ${INDEX_HTML.slice(alertStart, alertEnd)}
     moduleExports = {
-      adhan,
+      AstroEngine,
       state,
       fmtTime,
-      buildAdhanParameters,
+      buildCalcParameters,
       getBaseTimes,
       getCachedBaseTimes,
       invalidateWorshipCache,
@@ -243,7 +242,7 @@ test("no Worker push backend files, /api/push/ routes, or cron/KV bindings remai
   assert.doesNotMatch(WRANGLER_JSONC, /triggers|crons|kv_namespaces|VAPID/, "wrangler.jsonc must not define cron triggers or KV/VAPID push bindings");
 });
 
-test("buildAdhanParameters sets adhan.Rounding.None with zero rounding error across Najaf, Baghdad, Qom, and London", () => {
+test("buildCalcParameters preserves sub-second precision with zero minute rounding across Najaf, Baghdad, Qom, and London", () => {
   const cities = [
     { name: "Najaf", lat: 32.0259, lng: 44.3462, tz: "Asia/Baghdad" },
     { name: "Baghdad", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad" },
@@ -263,36 +262,33 @@ test("buildAdhanParameters sets adhan.Rounding.None with zero rounding error acr
       coords: { lat: city.lat, lng: city.lng },
       location: { tz: city.tz },
     });
-    const coords = new h.adhan.Coordinates(city.lat, city.lng);
-    const params = h.buildAdhanParameters(coords, null);
-    assert.equal(params.rounding, h.adhan.Rounding.None, `${city.name}: params.rounding must be adhan.Rounding.None`);
+    const coords = { lat: city.lat, lng: city.lng };
+    const params = h.buildCalcParameters(coords, null);
+    assert.equal(params.method, "Jafari");
 
     for (const probe of probeDates) {
-      const refParams = h.adhan.CalculationMethod.Tehran();
-      refParams.fajrAngle = 16;
-      refParams.maghribAngle = 4.5;
-      refParams.ishaAngle = 14;
-      refParams.highLatitudeRule = h.adhan.HighLatitudeRule.recommended(coords);
-      refParams.madhab = h.adhan.Madhab.Shafi;
-      refParams.rounding = h.adhan.Rounding.None;
+      const ref = AstroEngine.computeDaySchedule(coords, probe, {
+        method: "Jafari",
+        highLatitudeRule: "recommended",
+        madhab: "Shafi",
+      });
+      const { pt, sunnah } = h.getBaseTimes(probe);
 
-      const refPt = new h.adhan.PrayerTimes(coords, probe, refParams);
-      const { pt } = h.getBaseTimes(probe);
-
-      for (const key of ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]) {
+      for (const key of ["fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha"]) {
         assert.equal(
           pt[key].getTime(),
-          refPt[key].getTime(),
-          `${city.name} ${probe.toISOString()} ${key}: expected 0ms rounding diff`
+          ref.pt[key].getTime(),
+          `${city.name} ${probe.toISOString()} ${key}: expected 0ms diff`
         );
         if (pt[key].getSeconds() !== 0) nonZeroSecondsObserved++;
       }
+      assert.equal(sunnah.middleOfTheNight.getTime(), ref.sunnah.middleOfTheNight.getTime());
     }
   }
 
   assert.ok(
     nonZeroSecondsObserved > 0,
-    "Expected unrounded adhan outputs to preserve non-zero seconds across the 4-city probe matrix"
+    "Expected unrounded AstroEngine outputs to preserve non-zero seconds across the 4-city probe matrix"
   );
 });
 
@@ -775,7 +771,7 @@ test("alertPrefs persist in dedicated localStorage key, decouple from display to
   assert.ok(swById.has("imsak"), "Enabled imsak must be present in SW schedule");
   assert.ok(swById.has("midnight"), "Enabled midnight must be present in SW schedule");
   assert.equal(swById.get("imsak").timeMs, expectedImsakMs, "Imsak must be exactly 10 minutes before Fajr");
-  assert.equal(swById.get("midnight").timeMs, expectedMidnightMs, "Midnight must match adhan.SunnahTimes(pt).middleOfTheNight");
+  assert.equal(swById.get("midnight").timeMs, expectedMidnightMs, "Midnight must match AstroEngine Jafari sunset-to-next-Fajr middleOfTheNight");
 
   // Foreground checkStationNotifications must NOT fire muted dhuhr, and MUST fire imsak & midnight at exact timestamps
   h.checkStationNotifications(new Date(pt.dhuhr.getTime()), coreStations);
