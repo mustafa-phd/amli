@@ -288,8 +288,8 @@ test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and r
     "Manual non-dialog GPS failures must open the location modal and display #locGpsError"
   );
   assert.ok(
-    html.includes("locBannerGpsBtnEl.onclick = () => requestGPS(true, { triggerEl: locBannerGpsBtnEl });"),
-    "#locBannerGpsBtn must pass triggerEl to requestGPS(true)"
+    html.includes("qiblaInlineBarEl.onclick = () => requestGPS(true, { triggerEl: qiblaInlineBarEl });"),
+    "#qiblaInlineBar must pass triggerEl to requestGPS(true)"
   );
 });
 

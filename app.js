@@ -2960,16 +2960,6 @@ function syncUnconfirmedLocationBanner(loc = state.location) {
   const banner = $("#locUnconfirmedBanner");
   if (!banner) return;
   banner.hidden = !loc || loc.source !== "default";
-  const bannerGpsBtn = $("#locBannerGpsBtn");
-  const bannerGpsLabel = $("#locBannerGpsLabel");
-  if (bannerGpsBtn) {
-    bannerGpsBtn.disabled = state.gpsLoading;
-    bannerGpsBtn.classList.toggle("loading", state.gpsLoading);
-    bannerGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
-  }
-  if (bannerGpsLabel) {
-    bannerGpsLabel.textContent = state.gpsLoading ? "جارٍ..." : "GPS";
-  }
 }
 
 function syncLocationUI() {
@@ -2981,7 +2971,7 @@ function syncLocationUI() {
   if (gpsBtn) {
     gpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
     gpsBtn.classList.toggle("loading", state.gpsLoading);
-    const titleText = `الموقع الحالي: ${fullLabel} — تغيير الموقع`;
+    const titleText = `الموقع الحالي: ${fullLabel} — مركز الموقع وإعدادات الحساب`;
     gpsBtn.title = titleText;
     gpsBtn.setAttribute("aria-label", titleText);
   }
@@ -3780,11 +3770,9 @@ function openLocationModal(triggerEl, options = {}) {
   ensureCitiesLoaded();
 }
 
-$("#gpsBtn").onclick = () => openLocationModal($("#gpsBtn"));
+$("#gpsBtn").onclick = () => openLocationCalcHub($("#gpsBtn"), "location");
 const locBannerPickBtnEl = $("#locBannerPickBtn");
-if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationModal(locBannerPickBtnEl);
-const locBannerGpsBtnEl = $("#locBannerGpsBtn");
-if (locBannerGpsBtnEl) locBannerGpsBtnEl.onclick = () => requestGPS(true, { triggerEl: locBannerGpsBtnEl });
+if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationCalcHub(locBannerPickBtnEl, "location");
 
 /* Prayer Time Formatting, Memoization & Builders */
 const TIME_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", hour12: true });
@@ -4805,13 +4793,6 @@ function mountHeroClock(heroWrap) {
           <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
           <span class="hero-method-text" id="heroMethodText"></span>
         </button>
-        <button type="button" class="hero-qibla-pill sl" id="heroQiblaBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="القبلة — فتح بوصلة اتجاه القبلة">
-          <span class="hero-qibla-arrow" aria-hidden="true">
-            <svg class="qibla-arrow-svg" id="qiblaInlineArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
-          </span>
-          <span class="hero-qibla-label">القبلة</span>
-          <span class="hero-qibla-deg" id="qiblaInlineDeg">213.9°</span>
-        </button>
       </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
@@ -4828,7 +4809,6 @@ function mountHeroClock(heroWrap) {
   `;
   const locPill = $("#locationPillBtn", heroWrap);
   const heroMethodBtn = $("#heroMethodBtn", heroWrap);
-  const heroQiblaBtn = $("#heroQiblaBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
 
@@ -4843,7 +4823,6 @@ function mountHeroClock(heroWrap) {
 
   locPill.onclick = () => openLocationCalcHub(locPill, "location");
   heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
-  heroQiblaBtn.onclick = () => openQiblaDialog({ triggerEl: heroQiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
 
@@ -4852,9 +4831,6 @@ function mountHeroClock(heroWrap) {
     locPillText: $("#locationPillText", heroWrap),
     heroMethodBtn,
     heroMethodText: $("#heroMethodText", heroWrap),
-    heroQiblaBtn,
-    qiblaArrow: $("#qiblaInlineArrow", heroWrap),
-    qiblaDeg: $("#qiblaInlineDeg", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -6198,6 +6174,14 @@ function tickWorshipClock() {
   scheduleNextStationAlert(now, coreStations);
 }
 
+function syncWorshipToggleSummary() {
+  const badge = $("#worshipToggleCountBadge");
+  if (!badge) return;
+  const activeCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
+  badge.textContent = `خيارات (${activeCount})`;
+  badge.dataset.activeCount = String(activeCount);
+}
+
 WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
   const el = $(selector);
   if (!el) return;
@@ -6205,9 +6189,21 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
   el.onchange = e => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
+    syncWorshipToggleSummary();
     renderWorshipTimes();
   };
 });
+syncWorshipToggleSummary();
+
+const worshipOptionsToggleEl = $("#worshipOptionsToggle");
+const worshipOptionsPanelEl = $("#worshipOptionsPanel");
+if (worshipOptionsToggleEl && worshipOptionsPanelEl) {
+  worshipOptionsToggleEl.onclick = () => {
+    const nextOpen = worshipOptionsPanelEl.hidden;
+    worshipOptionsPanelEl.hidden = !nextOpen;
+    worshipOptionsToggleEl.setAttribute("aria-expanded", String(nextOpen));
+  };
+}
 
 /* Prayer Calculation Settings Summary & Material 3 Dialog */
 function countNonZeroAdjustments(adjustments) {
@@ -6580,11 +6576,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     const calcTab = $("#hubTabCalc");
     if (calcTab) calcTab.focus();
   }
-}
-
-const calcSettingsHeaderBtn = $("#calcSettingsBtn");
-if (calcSettingsHeaderBtn) {
-  calcSettingsHeaderBtn.onclick = () => openCalcSettingsModal(calcSettingsHeaderBtn);
 }
 
 /* Search Indexing & Calendar Caching */
@@ -8710,10 +8701,12 @@ function syncQiblaInlineUI() {
     state.coords.lng,
     state.location && state.location.source ? state.location.source : "default"
   );
-  const refs = worshipRenderState.heroRefs;
-  const pill = (refs && refs.heroQiblaBtn) || $("#heroQiblaBtn");
-  const arrow = (refs && refs.qiblaArrow) || $("#qiblaInlineArrow");
-  const degEl = (refs && refs.qiblaDeg) || $("#qiblaInlineDeg");
+  const arrow = $("#qiblaInlineArrow");
+  const degEl = $("#qiblaInlineDeg");
+  const cardEl = $("#qiblaInlineCardinal");
+  const inlineBar = $("#qiblaInlineBar");
+  const actionLabel = $("#qiblaInlineActionLabel");
+  const sourceEl = $("#qiblaInlineSource");
 
   if (arrow) {
     arrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
@@ -8723,16 +8716,22 @@ function syncQiblaInlineUI() {
     degEl.textContent = summary.degreeText;
     degEl.dataset.bearingExact = summary.bearing.toFixed(2);
   }
+  if (cardEl) {
+    cardEl.textContent = summary.cardinal;
+  }
   const sourceText = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
-  if (pill) {
-    pill.dataset.cardinal = summary.cardinal;
-    pill.dataset.source = sourceText;
-    const aria = buildAccessibleButtonLabel(
-      ["القبلة", summary.degreeText],
-      `${summary.cardinal} — ${sourceText} — فتح بوصلة اتجاه القبلة`
-    );
-    pill.setAttribute("aria-label", aria);
-    pill.title = aria;
+  if (inlineBar) {
+    inlineBar.dataset.cardinal = summary.cardinal;
+    inlineBar.dataset.source = sourceText;
+    inlineBar.disabled = state.gpsLoading;
+    inlineBar.classList.toggle("loading", state.gpsLoading);
+    inlineBar.setAttribute("aria-busy", String(state.gpsLoading));
+  }
+  if (actionLabel) {
+    actionLabel.textContent = state.gpsLoading ? "جارٍ تحديث القبلة عبر GPS..." : "تحديث القبلة عبر GPS";
+  }
+  if (sourceEl) {
+    sourceEl.textContent = sourceText;
   }
 
   const dlgBtn = $("#dlgQiblaBtn");
@@ -8753,6 +8752,11 @@ function syncQiblaInlineUI() {
     }
     dlgBtn.setAttribute("aria-label", `اتجاه القبلة ${summary.degreeText} ${summary.cardinal} — فتح بوصلة القبلة`);
   }
+}
+
+const qiblaInlineBarEl = $("#qiblaInlineBar");
+if (qiblaInlineBarEl) {
+  qiblaInlineBarEl.onclick = () => requestGPS(true, { triggerEl: qiblaInlineBarEl });
 }
 
 function renderQiblaLaunchButtonHtml() {

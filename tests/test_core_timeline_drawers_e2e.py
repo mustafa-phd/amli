@@ -86,7 +86,8 @@ class CoreTimelineDrawersE2ETests(unittest.TestCase):
             self.assertEqual(cards_count, expected_count, f"Expected {expected_count} core .w-card items, got {cards_count}")
             self.assertEqual(page.locator('#worshipSections .w-card[data-station-id="duha"]').count(), 0, "duha must be omitted")
 
-            # Toggle showShuruq and verify count updates by 1
+            # Expand disclosure and toggle showShuruq and verify count updates by 1
+            page.locator("#worshipOptionsToggle").click()
             page.locator("#toggleShuruq").click(force=True)
             toggled_count = page.locator("#worshipSections .w-card").count()
             self.assertEqual(toggled_count, 16 if shuruq_on else 17)

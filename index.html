@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=51">
+<link rel="stylesheet" href="./styles.css?v=52">
 </head>
 <body>
 
@@ -92,7 +92,6 @@
   <div class="bar-actions">
 <button type="button" class="icon-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg></button>
 <button type="button" class="icon-btn sl" id="gpsBtn" aria-label="مركز الموقع وإعدادات الحساب" title="مركز الموقع وإعدادات الحساب" aria-haspopup="dialog" aria-controls="modalRoot" aria-busy="false"><svg class="ms s20" id="gpsIcon" aria-hidden="true"><use href="#ic-my_location"/></svg></button>
-<button type="button" class="icon-btn sl" id="calcSettingsBtn" aria-label="إعدادات حساب أوقات الصلاة" title="إعدادات حساب الأوقات" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-tune"/></svg></button>
 <div class="menu-wrap" id="notifMenuWrap">
 <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
 <div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><p class="pop-note" id="notifStatusText"></p><button type="button" class="btn btn-primary sl pop-action" id="notifEnableBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg><span>تفعيل الإشعارات</span></button><div class="pop-warn-box" id="notifDefaultLocWarn" role="status" hidden><p class="pop-warn-text" id="notifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p><button type="button" class="btn sl pop-action" id="notifPickCityBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg><span>اختيار مدينتك</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol><div class="notif-section" id="notifPrayersSection"><p class="notif-section-title">تنبيهات الصلوات والأوقات</p><div class="notif-grid" role="group" aria-label="تخصيص تنبيهات الصلوات"><label class="notif-toggle"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span>صلاة الصبح</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span>الشروق</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span>الظهر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span>العصر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span>المغرب</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span>العشاء</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span>الإمساك</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span>منتصف الليل</span></label></div><label class="notif-toggle notif-toggle-full"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span>تنبيهات النوافل والمحطات الإضافية</span></label></div><div class="notif-section" id="notifSoundSection"><label class="notif-section-title" for="alertSoundSelect">صوت التنبيه والأذان</label><div class="notif-sound-row"><select class="notif-sound-select" id="alertSoundSelect"><option value="off">صامت</option><option value="soft">نغمة هادئة</option><option value="tonal">نداء نغمي</option></select><button type="button" class="btn sl notif-preview-btn" id="alertSoundPreviewBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>معاينة</span></button></div><p class="notif-cache-status" id="alertCacheStatus" role="status" hidden></p><p class="notif-audio-note" id="notifAudioNote">النغمة المخصصة تعمل أثناء بقاء تبويب التطبيق مفتوحاً فقط؛ أما التنبيهات في الخلفية فتستخدم صوت النظام الافتراضي.</p></div></div>
@@ -126,36 +125,8 @@
   <div class="shell-main" id="shellMain">
     <!-- TAB 1: أوقات -->
     <section id="tab-times" role="tabpanel" aria-labelledby="tab-btn-times">
-      <div class="loc-unconfirmed-banner" id="locUnconfirmedBanner" role="region" aria-label="تنبيه الموقع الجغرافي" hidden>
-        <div class="loc-banner-head">
-          <svg class="ms s16 loc-banner-ic" aria-hidden="true"><use href="#ic-location_on"/></svg>
-          <p class="loc-banner-text">موقع تقريبي (العمارة)</p>
-        </div>
-        <div class="loc-banner-actions">
-          <button type="button" class="btn sl loc-banner-btn" id="locBannerPickBtn">
-            <svg class="ms s14" aria-hidden="true"><use href="#ic-search"/></svg>
-            <span>المدينة</span>
-          </button>
-          <button type="button" class="btn outlined sl loc-banner-btn" id="locBannerGpsBtn" aria-busy="false">
-            <svg class="ms s14" aria-hidden="true"><use href="#ic-my_location"/></svg>
-            <span id="locBannerGpsLabel">GPS</span>
-          </button>
-        </div>
-      </div>
-      <div class="worship-controls">
-        <label class="sw-row">
-          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span>
-          <span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span>
-        </label>
-        <label class="sw-row">
-          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span>
-          <span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span>
-        </label>
-        <label class="sw-row">
-          <span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span>
-          <span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span>
-        </label>
-      </div>
+      <div class="loc-unconfirmed-banner" id="locUnconfirmedBanner" role="region" aria-label="تنبيه الموقع الجغرافي" hidden><div class="loc-banner-head"><svg class="ms s16 loc-banner-ic" aria-hidden="true"><use href="#ic-location_on"/></svg><p class="loc-banner-text">موقع تقريبي (العمارة)</p></div><button type="button" class="btn sl loc-banner-btn" id="locBannerPickBtn" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s14" aria-hidden="true"><use href="#ic-location_on"/></svg><span>تحديد الموقع</span></button></div>
+      <div class="worship-options-disclosure" id="worshipOptionsDisclosure"><button type="button" class="worship-options-toggle sl" id="worshipOptionsToggle" aria-expanded="false" aria-controls="worshipOptionsPanel"><span class="wo-summary-main"><span class="wo-qibla-arrow" aria-hidden="true"><svg class="qibla-arrow-svg" id="qiblaInlineArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg></span><span class="wo-qibla-label">القبلة</span><span class="wo-qibla-deg" id="qiblaInlineDeg">213.9°</span><span class="wo-qibla-cardinal" id="qiblaInlineCardinal">الجنوب الغربي</span></span><span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">خيارات (0)</span><svg class="ms s18 wo-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg></span></button><div class="worship-options-panel" id="worshipOptionsPanel" hidden><div class="worship-controls"><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label><label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label></div><button type="button" class="qibla-inline-bar sl" id="qiblaInlineBar" aria-busy="false"><span class="qibla-inline-main"><svg class="ms s16 qibla-inline-gps-ic" aria-hidden="true"><use href="#ic-my_location"/></svg><span id="qiblaInlineActionLabel">تحديث القبلة عبر GPS</span></span><span class="qibla-inline-source" id="qiblaInlineSource">موقع افتراضي</span></button></div></div>
       <div id="dailySummaryBar" class="daily-summary" aria-live="polite"></div>
       <div id="worshipSections"></div>
     </section>
@@ -528,20 +499,11 @@
         <button type="button" class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
-    <div class="dlg-body">
-      <section class="filter-sheet-sec" aria-labelledby="filterTypeHeading">
-        <h4 class="filter-sheet-sec-title" id="filterTypeHeading">نوع العمل</h4>
-        <div class="filter-opt-grid" id="filterTypeList" role="group" aria-label="تصفية حسب نوع العمل"></div>
-      </section>
-      <section class="filter-sheet-sec" aria-labelledby="filterOccasionHeading">
-        <h4 class="filter-sheet-sec-title" id="filterOccasionHeading">المناسبة والتصنيف</h4>
-        <div class="filter-opt-grid" id="mobileCatList" role="group" aria-label="تصفية حسب المناسبة والتصنيف"></div>
-      </section>
-    </div>
-    <div class="filter-sheet-foot">
-      <button type="button" class="btn outlined sl" id="filterResetBtn">إعادة ضبط</button>
-      <button type="button" class="btn sl" id="filterApplyBtn">عرض النتائج</button>
-    </div>
+<div class="dlg-body">
+<section class="filter-sheet-sec" aria-labelledby="filterTypeHeading"><h4 class="filter-sheet-sec-title" id="filterTypeHeading">نوع العمل</h4><div class="filter-opt-grid" id="filterTypeList" role="group" aria-label="تصفية حسب نوع العمل"></div></section>
+<section class="filter-sheet-sec" aria-labelledby="filterOccasionHeading"><h4 class="filter-sheet-sec-title" id="filterOccasionHeading">المناسبة والتصنيف</h4><div class="filter-opt-grid" id="mobileCatList" role="group" aria-label="تصفية حسب المناسبة والتصنيف"></div></section>
+</div>
+<div class="filter-sheet-foot"><button type="button" class="btn outlined sl" id="filterResetBtn">إعادة ضبط</button><button type="button" class="btn sl" id="filterApplyBtn">عرض النتائج</button></div>
   </div>
 </div>
 
@@ -554,52 +516,18 @@
 
 <!-- TASBIH COUNTER DIALOG -->
 <div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
-  <div class="m-scrim" id="tasbihModalScrim"></div>
-  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body" id="tasbihDlgBody">
-      <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
-      <div class="tasbih-stages" id="tasbihStages" hidden></div>
-      <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>
-        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
-      </div>
-      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
-        <span class="tasbih-complete-text">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
-          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
-        </span>
-      </div>
-      <div class="tasbih-tap-wrap">
-        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
-        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح">
-          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
-            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
-            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
-          </svg>
-          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
-          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
-          <span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span>
-        </button>
-        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
-      </div>
-      <div class="tasbih-actions">
-        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-          <span>تراجع</span>
-        </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-          <span>تصفير</span>
-        </button>
-      </div>
-    </div>
-  </div>
+<div class="m-scrim" id="tasbihModalScrim"></div>
+<div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
+<div class="dlg-head"><h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3><div class="dlg-actions"><button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div></div>
+<div class="dlg-body" id="tasbihDlgBody">
+<div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
+<div class="tasbih-stages" id="tasbihStages" hidden></div>
+<div class="tasbih-custom-row" id="tasbihCustomRow" hidden><label for="tasbihCustomTargetInput">الهدف الاختياري:</label><input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر"></div>
+<div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden><span class="tasbih-complete-text"><svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg><span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span></span></div>
+<div class="tasbih-tap-wrap"><div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div><button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح"><svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true"><circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle><circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle></svg><span class="tasbih-count-main" id="tasbihCountMain">0</span><span class="tasbih-count-sub" id="tasbihCountSub">من 34</span><span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span></button><div class="tasbih-total-line" id="tasbihTotalLine" hidden></div></div>
+<div class="tasbih-actions"><button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة"><svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg><span>تراجع</span></button><button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد"><svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg><span>تصفير</span></button></div>
+</div>
+</div>
 </div>
 
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
@@ -610,6 +538,6 @@
 
 <script defer src="./adhan.umd.min.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=51"></script>
+<script defer src="./app.js?v=52"></script>
 </body>
 </html>
