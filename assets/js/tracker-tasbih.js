@@ -1436,9 +1436,15 @@ if ($("#trackerResetCancelBtn")) {
   };
 }
 if ($("#trackerResetExportBtn")) {
-  $("#trackerResetExportBtn").onclick = () => {
+  $("#trackerResetExportBtn").onclick = async () => {
     if (typeof exportBackupToFile === "function") {
-      exportBackupToFile();
+      try {
+        await exportBackupToFile();
+      } catch {
+        if (typeof toast === "function") {
+          toast("تعذر تصدير النسخة الاحتياطية");
+        }
+      }
     }
   };
 }
