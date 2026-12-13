@@ -2,18 +2,59 @@ name: Instant Merge AI PRs
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
-  merge:
+  test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - name: Merge PR immediately
-        run: gh pr merge "$PR_URL" --merge --delete-branch
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run localization and dataset validators
+        run: |
+          npm run lint:localization
+          npm run validate:citations
+          npm run validate:citations-catalog
+          npm run validate:catalog
+          npm run validate:windows
+          npm run validate:timing-windows
+          npm run validate:when-tags
+          npm run validate:schedule
+
+  merge:
+    needs: test
+    runs-on: ubuntu-latest
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(fromJSON('["mustafa-phd", "google-labs-stitch[bot]"]'), github.actor) &&
+      contains(fromJSON('["mustafa-phd", "google-labs-stitch[bot]"]'), github.event.pull_request.user.login) &&
+      contains(github.event.pull_request.labels.*.name, 'auto-merge')
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable PR auto-merge
+        run: gh pr merge "$PR_URL" --auto --merge --delete-branch
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
