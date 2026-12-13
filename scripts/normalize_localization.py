@@ -10,7 +10,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from orthography import normalize_dotless_ya, normalize_ocr_spacing
+
+ROOT = SCRIPT_DIR.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
 DEFAULT_MAP = ROOT / "data" / "localization_map.json"
 
@@ -36,12 +42,16 @@ def normalize_dataset(
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     type_map: dict[str, str] = mapping.get("type_replacements", {})
     title_map: dict[str, dict[str, str]] = mapping.get("title_replacements", {})
+    about_map: dict[str, dict[str, str]] = mapping.get("about_replacements", {})
     arabic_text_map: dict[str, list[dict[str, str]]] = mapping.get("arabic_text_replacements", {})
 
     stats = {
         "types_updated": 0,
         "titles_updated": 0,
+        "about_updated": 0,
         "arabic_text_updated": 0,
+        "ocr_spacing_fixed": 0,
+        "dotless_ya_fixed": 0,
         "niyyah_removed": 0,
     }
 
@@ -56,7 +66,7 @@ def normalize_dataset(
                 item["type"] = new_type
                 stats["types_updated"] += 1
 
-        # 2. Curated title normalization (Persian words, open-taa, calques, honorifics)
+        # 2. Curated title normalization (Persian words, open-taa, calques, honorifics, typos)
         if item_id_str in title_map:
             entry = title_map[item_id_str]
             expected_from = entry["from"]
@@ -71,7 +81,22 @@ def normalize_dataset(
                     f"expected {expected_from!r} or already-normalized {target_to!r}"
                 )
 
-        # 3. Curated arabic_text normalization (replaces embedded Persian prose instructions)
+        # 3. Curated about normalization (keeps summaries aligned with corrected titles)
+        if item_id_str in about_map:
+            entry = about_map[item_id_str]
+            expected_from = entry["from"]
+            target_to = entry["to"]
+            current_about = item.get("about", "")
+            if current_about == expected_from:
+                item["about"] = target_to
+                stats["about_updated"] += 1
+            elif current_about != target_to:
+                raise ValueError(
+                    f"Unexpected about for id={item_id_str}: got {current_about!r}, "
+                    f"expected {expected_from!r} or already-normalized {target_to!r}"
+                )
+
+        # 4. Curated arabic_text normalization (replaces embedded Persian prose instructions)
         if item_id_str in arabic_text_map:
             text = item.get("arabic_text", "")
             changed = False
@@ -81,7 +106,7 @@ def normalize_dataset(
                 if src in text:
                     text = text.replace(src, dst)
                     changed = True
-                elif dst not in text:
+                elif dst not in text and dst not in normalize_dotless_ya(text)[0]:
                     raise ValueError(
                         f"Expected substring {src!r} (or replacement {dst!r}) not found in arabic_text for id={item_id_str}"
                     )
@@ -89,7 +114,24 @@ def normalize_dataset(
                 item["arabic_text"] = text
                 stats["arabic_text_updated"] += 1
 
-        # 4. Omit standard-template guide.niyyah (rendered dynamically at runtime in index.html);
+        # 5. Deterministic OCR spacing normalization in arabic_text
+        if isinstance(item.get("arabic_text"), str) and item["arabic_text"]:
+            spaced_text, spacing_counts = normalize_ocr_spacing(item["arabic_text"])
+            spacing_total = sum(spacing_counts.values())
+            if spacing_total > 0:
+                item["arabic_text"] = spaced_text
+                stats["ocr_spacing_fixed"] += spacing_total
+
+        # 6. Deterministic dotless-ya (U+0649 -> U+064A) orthography normalization
+        for field in ("title", "about", "arabic_text"):
+            val = item.get(field)
+            if isinstance(val, str) and "\u0649" in val:
+                fixed_val, ya_count = normalize_dotless_ya(val)
+                if ya_count > 0:
+                    item[field] = fixed_val
+                    stats["dotless_ya_fixed"] += ya_count
+
+        # 7. Omit standard-template guide.niyyah (rendered dynamically at runtime in index.html);
         #    preserve custom guide.niyyah strings if present.
         guide = item.get("guide")
         if isinstance(guide, dict) and "niyyah" in guide:
@@ -121,7 +163,9 @@ def main() -> int:
     print(
         f"Localization normalization summary: "
         f"types={stats['types_updated']}, titles={stats['titles_updated']}, "
-        f"arabic_text={stats['arabic_text_updated']}, niyyah_removed={stats['niyyah_removed']}"
+        f"about={stats['about_updated']}, arabic_text={stats['arabic_text_updated']}, "
+        f"ocr_spacing={stats['ocr_spacing_fixed']}, dotless_ya={stats['dotless_ya_fixed']}, "
+        f"niyyah_removed={stats['niyyah_removed']}"
     )
 
     if args.check:
