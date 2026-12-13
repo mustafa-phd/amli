@@ -10,7 +10,7 @@ import {
   state,
   ic,
   announceStatus
-} from "./state.1604a59d.js";
+} from "./state.7423916f.js";
 
 const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
 const getLocationSourceLabel = (...args) => coreHooks.getLocationSourceLabel(...args);

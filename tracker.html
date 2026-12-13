@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مفاتيح الجنان — متابعة وتسبيح</title>
+<title>مفاتيح الجنان — عملي</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./assets/styles.fda68054.css">
+<link rel="stylesheet" href="./assets/styles.b28dcb37.css">
 </head>
 <body data-page="tracker">
 
@@ -95,7 +95,6 @@
   </div>
 
   <div class="bar-actions">
-    <button type="button" class="icon-btn sl" id="globalSearchBtn" aria-label="البحث الشامل في مفاتيح الجنان" title="البحث الشامل" aria-haspopup="dialog" aria-controls="globalSearchModalRoot" aria-keyshortcuts="Control+K Meta+K"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg></button>
     <button type="button" class="icon-btn sl" id="backupBtn" aria-label="النسخ الاحتياطي والاستعادة" title="النسخ الاحتياطي" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-backup"/></svg></button>
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
@@ -107,8 +106,94 @@
 
 <main class="wrap wrap-single">
   <div class="shell-main" id="shellMain">
-    <section id="tab-tracker" aria-label="متابعة الصلوات والتسبيح">
+    <section id="tab-tracker" aria-label="عملي">
+      <div class="tracker-page-head">
+        <h2 class="tracker-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>عملي</h2>
+      </div>
       <div class="tracker-stack">
+        <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل العمل">
+          <div class="tracker-card-head">
+            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>السلسلة وسجل العمل</h2>
+            <button type="button" class="btn tonal btn-sm sl" id="trackerHistoryRangeBtn" aria-expanded="false">عرض 30 يوماً</button>
+          </div>
+          <div class="tracker-stats-row">
+            <div class="tracker-stat">
+              <span class="tracker-stat-val" id="trackerCurrentStreakVal">0</span>
+              <span class="tracker-stat-lbl">السلسلة الحالية</span>
+            </div>
+            <div class="tracker-stat">
+              <span class="tracker-stat-val" id="trackerLongestStreakVal">0</span>
+              <span class="tracker-stat-lbl">أطول سلسلة</span>
+            </div>
+            <div class="tracker-stat">
+              <span class="tracker-stat-val" id="trackerTodayDhikrVal">0</span>
+              <span class="tracker-stat-lbl">أذكار اليوم</span>
+            </div>
+          </div>
+          <div class="history-grid" id="trackerHistoryGrid" aria-label="سجل إتمام الفرائض"></div>
+          <div class="history-footer">
+            <span class="pop-note" id="trackerHistoryHint">السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس.</span>
+            <button type="button" class="btn outlined btn-sm sl" id="trackerResetAskBtn">تصفير السجل</button>
+          </div>
+          <div class="history-reset-confirm" id="trackerResetConfirmBox" role="region" aria-label="تأكيد تصفير السجل" hidden>
+            <span>هل تريد مسح سجل المتابعة والأذكار المحفوظ محلياً؟</span>
+            <div class="history-reset-actions">
+              <button type="button" class="btn tonal btn-sm sl" id="trackerResetExportBtn"><svg class="ms s14" aria-hidden="true"><use href="#ic-download"/></svg><span>تصدير نسخة احتياطية</span></button>
+              <button type="button" class="btn outlined btn-sm sl" id="trackerResetBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">خيارات النسخ</button>
+              <button type="button" class="btn btn-sm sl" id="trackerResetConfirmBtn">تأكيد المسح</button>
+              <button type="button" class="btn outlined btn-sm sl" id="trackerResetCancelBtn">إلغاء</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card tracker-card tracker-tasbih-workspace" id="trackerTasbihCard" aria-label="مساحة التسبيح والذكر">
+          <div class="tracker-card-head">
+            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-tasbih"/></svg>مسبحة الذكر والتسبيح</h2>
+            <div class="tracker-tasbih-head-tools">
+              <span class="tracker-pill" id="trackerTasbihDailyTotal">تسبيح اليوم: 0</span>
+              <label class="tracker-haptic-chip">
+                <span>اهتزاز</span>
+                <span class="sw"><input type="checkbox" id="trackerTasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
+              </label>
+            </div>
+          </div>
+          <div class="tasbih-presets" id="trackerTasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح في المتابعة"></div>
+          <div class="tasbih-stages" id="trackerTasbihStages" hidden></div>
+          <div class="tasbih-custom-row" id="trackerTasbihCustomRow" hidden>
+            <label for="trackerTasbihCustomTargetInput">الهدف الاختياري:</label>
+            <input type="number" id="trackerTasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر في مساحة التسبيح">
+          </div>
+          <div class="tasbih-complete-banner" id="trackerTasbihCompleteBanner" role="status" aria-live="polite" hidden>
+            <span class="tasbih-complete-text">
+              <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
+              <span id="trackerTasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
+            </span>
+          </div>
+          <div class="tasbih-tap-wrap">
+            <div class="tasbih-dhikr-label" id="trackerTasbihDhikrLabel">الله أكبر</div>
+            <button type="button" class="tasbih-tap-btn sl" id="trackerTasbihTapBtn" aria-label="اضغط للتسبيح">
+              <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
+                <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
+                <circle class="tasbih-ring-fill" id="trackerTasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
+              </svg>
+              <span class="tasbih-count-main" id="trackerTasbihCountMain">0</span>
+              <span class="tasbih-count-sub" id="trackerTasbihCountSub">من 34</span>
+              <span class="tasbih-tap-hint" id="trackerTasbihTapHint">اضغط للتسبيح</span>
+            </button>
+            <div class="tasbih-total-line" id="trackerTasbihTotalLine" hidden></div>
+          </div>
+          <div class="tasbih-actions">
+            <button type="button" class="btn tonal sl" id="trackerTasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
+              <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+              <span>تراجع</span>
+            </button>
+            <button type="button" class="btn outlined sl" id="trackerTasbihResetBtn" aria-label="إعادة تصفير عداد التسبيح">
+              <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
+              <span>تصفير</span>
+            </button>
+          </div>
+        </section>
+
         <section class="card tracker-card" id="trackerChecklistCard" aria-label="متابعة الصلوات اليومية">
           <div class="tracker-card-head">
             <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-task_alt"/></svg>متابعة صلوات اليوم</h2>
@@ -147,41 +232,6 @@
             <div class="qada-accrual-actions">
               <button type="button" class="btn btn-primary sl" id="qadaAccrualConfirmBtn">تأكيد الإضافة</button>
               <button type="button" class="btn outlined sl" id="qadaAccrualDismissBtn">تجاهل</button>
-            </div>
-          </div>
-        </section>
-
-        <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل الأيام">
-          <div class="tracker-card-head">
-            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>السلسلة وسجل المتابعة</h2>
-            <button type="button" class="btn tonal btn-sm sl" id="trackerHistoryRangeBtn" aria-expanded="false">عرض 30 يوماً</button>
-          </div>
-          <div class="tracker-stats-row">
-            <div class="tracker-stat">
-              <span class="tracker-stat-val" id="trackerCurrentStreakVal">0</span>
-              <span class="tracker-stat-lbl">السلسلة الحالية</span>
-            </div>
-            <div class="tracker-stat">
-              <span class="tracker-stat-val" id="trackerLongestStreakVal">0</span>
-              <span class="tracker-stat-lbl">أطول سلسلة</span>
-            </div>
-            <div class="tracker-stat">
-              <span class="tracker-stat-val" id="trackerTodayDhikrVal">0</span>
-              <span class="tracker-stat-lbl">أذكار اليوم</span>
-            </div>
-          </div>
-          <div class="history-grid" id="trackerHistoryGrid" aria-label="سجل إتمام الفرائض"></div>
-          <div class="history-footer">
-            <span class="pop-note" id="trackerHistoryHint">السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس.</span>
-            <button type="button" class="btn outlined btn-sm sl" id="trackerResetAskBtn">تصفير السجل</button>
-          </div>
-          <div class="history-reset-confirm" id="trackerResetConfirmBox" role="region" aria-label="تأكيد تصفير السجل" hidden>
-            <span>هل تريد مسح سجل المتابعة والأذكار المحفوظ محلياً؟</span>
-            <div class="history-reset-actions">
-              <button type="button" class="btn tonal btn-sm sl" id="trackerResetExportBtn"><svg class="ms s14" aria-hidden="true"><use href="#ic-download"/></svg><span>تصدير نسخة احتياطية</span></button>
-              <button type="button" class="btn outlined btn-sm sl" id="trackerResetBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">خيارات النسخ</button>
-              <button type="button" class="btn btn-sm sl" id="trackerResetConfirmBtn">تأكيد المسح</button>
-              <button type="button" class="btn outlined btn-sm sl" id="trackerResetCancelBtn">إلغاء</button>
             </div>
           </div>
         </section>
@@ -333,54 +383,6 @@
           </div>
           <div class="qada-error-box" id="qadaImportError" role="alert" aria-live="assertive" hidden></div>
         </section>
-
-        <section class="card tracker-card tracker-tasbih-workspace" id="trackerTasbihCard" aria-label="مساحة التسبيح والذكر">
-          <div class="tracker-card-head">
-            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-tasbih"/></svg>مسبحة الذكر والتسبيح</h2>
-            <div class="tracker-tasbih-head-tools">
-              <span class="tracker-pill" id="trackerTasbihDailyTotal">تسبيح اليوم: 0</span>
-              <label class="tracker-haptic-chip">
-                <span>اهتزاز</span>
-                <span class="sw"><input type="checkbox" id="trackerTasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
-              </label>
-            </div>
-          </div>
-          <div class="tasbih-presets" id="trackerTasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح في المتابعة"></div>
-          <div class="tasbih-stages" id="trackerTasbihStages" hidden></div>
-          <div class="tasbih-custom-row" id="trackerTasbihCustomRow" hidden>
-            <label for="trackerTasbihCustomTargetInput">الهدف الاختياري:</label>
-            <input type="number" id="trackerTasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر في مساحة التسبيح">
-          </div>
-          <div class="tasbih-complete-banner" id="trackerTasbihCompleteBanner" role="status" aria-live="polite" hidden>
-            <span class="tasbih-complete-text">
-              <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
-              <span id="trackerTasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
-            </span>
-          </div>
-          <div class="tasbih-tap-wrap">
-            <div class="tasbih-dhikr-label" id="trackerTasbihDhikrLabel">الله أكبر</div>
-            <button type="button" class="tasbih-tap-btn sl" id="trackerTasbihTapBtn" aria-label="اضغط للتسبيح">
-              <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
-                <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
-                <circle class="tasbih-ring-fill" id="trackerTasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
-              </svg>
-              <span class="tasbih-count-main" id="trackerTasbihCountMain">0</span>
-              <span class="tasbih-count-sub" id="trackerTasbihCountSub">من 34</span>
-              <span class="tasbih-tap-hint" id="trackerTasbihTapHint">اضغط للتسبيح</span>
-            </button>
-            <div class="tasbih-total-line" id="trackerTasbihTotalLine" hidden></div>
-          </div>
-          <div class="tasbih-actions">
-            <button type="button" class="btn tonal sl" id="trackerTasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
-              <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-              <span>تراجع</span>
-            </button>
-            <button type="button" class="btn outlined sl" id="trackerTasbihResetBtn" aria-label="إعادة تصفير عداد التسبيح">
-              <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-              <span>تصفير</span>
-            </button>
-          </div>
-        </section>
       </div>
     </section>
   </div>
@@ -516,54 +518,6 @@
   </div>
 </div>
 
-<!-- GLOBAL SEARCH DIALOG -->
-<div class="modal-root global-search-modal-root" id="globalSearchModalRoot" hidden>
-  <div class="m-scrim" id="globalSearchScrim"></div>
-  <div class="dialog global-search-dialog" id="globalSearchDialog" role="dialog" aria-modal="true" aria-labelledby="globalSearchDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="globalSearchDlgTitle">البحث الشامل</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="globalSearchCloseBtn" aria-label="إغلاق البحث الشامل" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="gs-controls">
-      <div class="sbar gs-sbar">
-        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
-        <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
-        <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-      <div class="recent-queries-tray" id="recentQueriesTray" role="region" aria-label="عمليات البحث الأخيرة" hidden>
-        <div class="recent-queries-head">
-          <span class="recent-queries-title"><svg class="ms s14" aria-hidden="true"><use href="#ic-history"/></svg>عمليات البحث الأخيرة</span>
-          <button type="button" class="recent-clear-all-btn sl" id="clearAllRecentQueriesBtn">مسح الكل</button>
-        </div>
-        <div class="recent-queries-list" id="recentQueriesList" role="list"></div>
-      </div>
-      <div class="gs-chips" id="globalSearchChips" role="group" aria-label="تصفية النتائج حسب التوقيت">
-        <button type="button" class="gs-chip sl" data-temporal="all" aria-pressed="true">الكل</button>
-        <button type="button" class="gs-chip sl" data-temporal="daily" aria-pressed="false">يومي</button>
-        <button type="button" class="gs-chip sl" data-temporal="weekly" aria-pressed="false">أسبوعي</button>
-        <button type="button" class="gs-chip sl" data-temporal="annual" aria-pressed="false">سنوي</button>
-        <button type="button" class="gs-chip sl" data-temporal="anytime" aria-pressed="false">مطلق</button>
-      </div>
-      <div class="gs-meta-bar">
-        <span class="mfb-count" id="globalSearchCount">0 عمل</span>
-        <button type="button" class="body-search-toggle sl" id="bodySearchToggle" role="switch" aria-checked="false">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-text_fields"/></svg>
-          <span>البحث في النصوص المحفوظة</span>
-        </button>
-      </div>
-      <p class="gs-body-status" id="bodySearchStatus" role="status" aria-live="polite" hidden></p>
-    </div>
-    <div class="dlg-body gs-body" id="globalSearchBody">
-      <div class="two-col-grid gs-grid" id="globalSearchGrid"></div>
-      <div class="gs-more-wrap">
-        <button type="button" class="btn outlined sl" id="globalSearchLoadMoreBtn" hidden>عرض المزيد</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- DETAIL & CHECKLIST DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
@@ -659,8 +613,8 @@
       <span class="bottom-nav-label">أوقات</span>
     </a>
     <a class="bottom-nav-link sl" id="nav-calendar" href="calendar.html">
-      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-calendar_month"/><use class="ic-fill" href="#ic-calendar_month-fill"/></svg></span>
-      <span class="bottom-nav-label">تقويم</span>
+      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-search"/><use class="ic-fill" href="#ic-search"/></svg></span>
+      <span class="bottom-nav-label">بحث</span>
     </a>
     <a class="bottom-nav-link sl" id="nav-other" href="other.html">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-menu_book"/><use class="ic-fill" href="#ic-menu_book-fill"/></svg></span>
@@ -668,11 +622,11 @@
     </a>
     <a class="bottom-nav-link sl" id="nav-library" href="library.html">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-collections_bookmark"/><use class="ic-fill" href="#ic-collections_bookmark-fill"/></svg></span>
-      <span class="bottom-nav-label">مكتبتي</span>
+      <span class="bottom-nav-label">محفوظاتي</span>
     </a>
     <a class="bottom-nav-link sl active" id="nav-tracker" aria-current="page" href="tracker.html">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-tasbih"/><use class="ic-fill" href="#ic-tasbih"/></svg></span>
-      <span class="bottom-nav-label">متابعة وتسبيح</span>
+      <span class="bottom-nav-label">عملي</span>
       <span class="tab-badge" id="trackerTabBadge" hidden>0</span>
     </a>
   </div>
@@ -688,6 +642,6 @@
 <script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/prayer-timing.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script type="module" src="./assets/main.663abdd2.js"></script>
+<script type="module" src="./assets/main.da5213a6.js"></script>
 </body>
 </html>

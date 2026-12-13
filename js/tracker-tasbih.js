@@ -2280,55 +2280,71 @@ function renderLibraryTab() {
   if (state.dataLoaded && !state.offlinePack.downloading) {
     refreshOfflinePackStatus();
   }
-  const chipsEl = $("#libraryCollectionChips");
   const grid = $("#libraryCollectionGrid");
-  const manageBar = $("#libraryCollectionManageBar");
-  const activeNameEl = $("#libraryActiveColName");
-  const activeCountEl = $("#libraryActiveColCount");
-  if (!chipsEl || !grid) return;
+  const totalCountEl = $("#libraryTotalCount");
+  const favCountEl = $("#libraryFavCount");
+  if (!grid) return;
 
-  if (!state.collections.some(c => c.id === state.activeLibraryCollectionId)) {
-    state.activeLibraryCollectionId = DEFAULT_COLLECTION_ID;
+  const seenIds = new Set();
+  const savedIds = [];
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  for (let i = 0; i < cols.length; i++) {
+    const colItems = Array.isArray(cols[i]?.items) ? cols[i].items : [];
+    for (let j = 0; j < colItems.length; j++) {
+      const id = colItems[j];
+      const key = String(id);
+      if (!seenIds.has(key)) {
+        seenIds.add(key);
+        savedIds.push(id);
+      }
+    }
   }
-  const activeCol = state.collections.find(c => c.id === state.activeLibraryCollectionId) || getDefaultCollection();
 
-  chipsEl.innerHTML = "";
-  state.collections.forEach(col => {
-    const b = document.createElement("button");
-    b.type = "button";
-    const isActive = col.id === activeCol.id;
-    b.className = "chip sl" + (isActive ? " active" : "");
-    b.dataset.colId = col.id;
-    b.setAttribute("aria-pressed", String(isActive));
-    const iconHtml = col.isDefault ? ic(isActive ? "bookmark-fill" : "bookmark", "s16") : "";
-    b.innerHTML = `${iconHtml}<span>${escapeHtml(col.name)}</span><span class="chip-count">${col.items.length}</span>`;
-    b.onclick = () => {
-      state.activeLibraryCollectionId = col.id;
-      hideLibraryCollectionForms();
-      renderLibraryTab();
-    };
-    chipsEl.appendChild(b);
-  });
-
-  if (manageBar) {
-    const isCustom = !activeCol.isDefault && activeCol.id !== DEFAULT_COLLECTION_ID;
-    manageBar.hidden = !isCustom;
-    if (activeNameEl) activeNameEl.textContent = activeCol.name;
-    if (activeCountEl) activeCountEl.textContent = `${activeCol.items.length} عمل`;
-  }
+  if (totalCountEl) totalCountEl.textContent = String(savedIds.length);
+  if (favCountEl) favCountEl.textContent = String(savedIds.length);
 
   if (!state.dataLoaded) {
     renderDataPending(grid);
-  } else {
-    const items = activeCol.items.map(id => getCatalogItemById(id)).filter(Boolean);
-    grid.innerHTML = "";
-    if (!items.length) {
-      grid.innerHTML = `<div class="fav-empty" role="status">${ic("collections_bookmark", "s20")}<p>لا توجد أعمال محفوظة في «${escapeHtml(activeCol.name)}» بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته هنا.</p></div>`;
-    } else {
-      items.forEach(it => grid.appendChild(createLibCard(it, false, true, null)));
-    }
+    return;
   }
-  renderLibraryRecent();
+
+  const items = savedIds.map(id => getCatalogItemById(id)).filter(Boolean);
+  if (totalCountEl) totalCountEl.textContent = String(items.length);
+  if (favCountEl) favCountEl.textContent = String(items.length);
+
+  grid.innerHTML = "";
+  if (!items.length) {
+    grid.innerHTML = `<div class="fav-empty" role="status">${ic("collections_bookmark", "s20")}<p>لا توجد أعمال محفوظة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته إلى محفوظاتي.</p></div>`;
+    return;
+  }
+
+  const groups = new Map();
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "أعمال أخرى";
+    if (!groups.has(typeName)) groups.set(typeName, []);
+    groups.get(typeName).push(it);
+  }
+
+  const sortedGroups = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "ar"));
+  const frag = document.createDocumentFragment();
+  sortedGroups.forEach(([typeName, groupItems]) => {
+    const groupEl = document.createElement("div");
+    groupEl.className = "lib-type-group";
+
+    const headEl = document.createElement("div");
+    headEl.className = "lib-type-group-head";
+    headEl.innerHTML = `<h3 class="lib-type-group-title">${escapeHtml(typeName)}</h3><span class="lib-type-group-count">${groupItems.length}</span>`;
+    groupEl.appendChild(headEl);
+
+    const groupGrid = document.createElement("div");
+    groupGrid.className = "two-col-grid";
+    groupItems.forEach(it => groupGrid.appendChild(createLibCard(it, false, true, null)));
+    groupEl.appendChild(groupGrid);
+
+    frag.appendChild(groupEl);
+  });
+  grid.appendChild(frag);
 }
 
 if ($("#offlinePackDownloadBtn")) {
