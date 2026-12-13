@@ -290,8 +290,10 @@ const state = {
   firedToday: {},
   alertPrefs: loadAlertPrefs(),
   otherLimit: 40,
+  calSearchLimit: 20,
   calSearch: "",
   otherSearch: "",
+  otherSearchAllCatalog: true,
   otherTag: "الكل",
   otherType: "الكل",
   readerFontSize: READER_FONT_DEFAULT,
@@ -4497,6 +4499,25 @@ function isOtherDeedsItem(it) {
   return it.temporal === "بدون تاريخ أو وقت محدد";
 }
 
+function isOtherCatalogSearchActive(searchText = state.otherSearch) {
+  return Boolean(state.otherSearchAllCatalog !== false && normArSearch(searchText));
+}
+
+function getTemporalBadgeLabel(it) {
+  if (!it || isOtherDeedsItem(it)) return "";
+  const rec = it.execution_window && it.execution_window.recurrence;
+  if (rec === "daily") return "يومي";
+  if (rec === "weekly") return "أسبوعي";
+  if (rec === "monthly") return "شهري";
+  if (rec === "annual") return "سنوي";
+  const t = typeof it.temporal === "string" ? it.temporal.trim() : "";
+  if (t.startsWith("يومي")) return "يومي";
+  if (t.startsWith("أسبوعي")) return "أسبوعي";
+  if (t.startsWith("شهري")) return "شهري";
+  if (t.startsWith("سنوي")) return "سنوي";
+  return "";
+}
+
 function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = !isAfterSunset && now < pt.fajr;
@@ -7352,6 +7373,7 @@ function renderCalendar() {
     cell.onclick = () => {
       debouncedRenderDayOccasions.cancel();
       state.selectedDay = { year, month, day: d };
+      state.calSearchLimit = 20;
       const prev = grid.querySelector(".cal-cell.selected");
       if (prev && prev !== cell) {
         prev.classList.remove("selected");
@@ -7370,10 +7392,13 @@ function renderDayOccasions() {
   if (!box) return;
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
-  const occTitle = $("#dayOccTitle");
-  if (occTitle) occTitle.textContent = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
+  const titleEl = $("#dayOccTitle");
+  const baseTitle = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
+  if (titleEl) titleEl.textContent = baseTitle;
+  const loadMoreBtn = $("#loadMoreCalBtn");
   if (!state.dataLoaded) {
     renderDataPending(box);
+    if (loadMoreBtn) loadMoreBtn.hidden = true;
     return;
   }
   const { items: occs, occIds } = getDayMatches(year, month, day);
@@ -7381,6 +7406,7 @@ function renderDayOccasions() {
   box.innerHTML = "";
 
   if (!q) {
+    if (loadMoreBtn) loadMoreBtn.hidden = true;
     if (!occs.length) {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
@@ -7394,23 +7420,45 @@ function renderDayOccasions() {
     .filter(it => isDisplayablePractice(it) && matchesAllTokens(it._sCal, tokens))
     .sort((a, b) => comparePendingOrder(a, b) || (titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens)));
   const inDay = matches.filter(it => occIds.has(it.id));
-  const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
+  const allNotInDay = matches.filter(it => !occIds.has(it.id));
+  const calLimit = Number.isFinite(state.calSearchLimit) && state.calSearchLimit > 0 ? state.calSearchLimit : 20;
+  const notInDay = allNotInDay.slice(0, calLimit);
+  const totalCount = inDay.length + allNotInDay.length;
+  if (titleEl) titleEl.textContent = `نتائج البحث (${totalCount})`;
 
-  if (!inDay.length && !notInDay.length) {
+  if (!totalCount) {
+    if (loadMoreBtn) loadMoreBtn.hidden = true;
     box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
     announceStatus("لا توجد نتائج مطابقة في التقويم");
     return;
   }
   inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
   notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, state.selectedDay)));
-  announceStatus(`تم العثور على ${inDay.length + notInDay.length} نتيجة في التقويم`);
+  if (loadMoreBtn) {
+    const remaining = allNotInDay.length - notInDay.length;
+    loadMoreBtn.hidden = remaining <= 0;
+    if (remaining > 0) {
+      loadMoreBtn.textContent = `عرض المزيد (${remaining})`;
+    }
+  }
+  announceStatus(`تم العثور على ${totalCount} نتيجة في التقويم`);
 }
 
 const debouncedRenderDayOccasions = debounce(renderDayOccasions, 150);
 
+if ($("#loadMoreCalBtn")) {
+  $("#loadMoreCalBtn").onclick = () => {
+    debouncedRenderDayOccasions.cancel();
+    const current = Number.isFinite(state.calSearchLimit) && state.calSearchLimit > 0 ? state.calSearchLimit : 20;
+    state.calSearchLimit = current + 20;
+    renderDayOccasions();
+  };
+}
+
 if ($("#calSearchInput")) {
   $("#calSearchInput").oninput = e => {
     state.calSearch = e.target.value;
+    state.calSearchLimit = 20;
     if (state.calSearch) {
       if ($("#clearCalSearch")) $("#clearCalSearch").hidden = false;
     } else if ($("#clearCalSearch")) {
@@ -7424,6 +7472,7 @@ if ($("#clearCalSearch")) {
     debouncedRenderDayOccasions.cancel();
     if ($("#calSearchInput")) $("#calSearchInput").value = "";
     state.calSearch = "";
+    state.calSearchLimit = 20;
     hideAndMoveFocus($("#clearCalSearch"), $("#calSearchInput"), true);
     renderDayOccasions();
     announceStatus("تم مسح بحث التقويم");
@@ -7452,6 +7501,7 @@ if ($("#calTodayBtn")) {
     syncHijriRollover();
     state.viewHijri = { ...state.hijri };
     state.selectedDay = { ...state.hijri };
+    state.calSearchLimit = 20;
     renderCalendar();
     renderDayOccasions();
   };
@@ -7517,6 +7567,7 @@ function filterOtherDeedItems({ search = state.otherSearch, type = state.otherTy
   const tokens = getOtherSearchTokens(search);
   const favTag = typeof FAVORITES_TAG === "string" ? FAVORITES_TAG : "المفضلة";
   const isFavMode = tag === favTag;
+  const isCatalogSearch = Boolean(!isFavMode && tokens.length && state.otherSearchAllCatalog !== false);
   const bmSet = isFavMode
     ? new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : [])
     : null;
@@ -7527,7 +7578,11 @@ function filterOtherDeedItems({ search = state.otherSearch, type = state.otherTy
       if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
       return true;
     }
-    if (!isOtherDeedsItem(it)) return false;
+    if (isCatalogSearch) {
+      if (!isDisplayablePractice(it)) return false;
+    } else if (!isOtherDeedsItem(it)) {
+      return false;
+    }
     if (type !== "الكل" && getOtherDeedTypeValue(it) !== type) return false;
     if (tag !== "الكل" && getCanonicalShelf(it) !== tag) return false;
     if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
@@ -7691,6 +7746,19 @@ function applyFilterSheet() {
   announceStatus("تم تطبيق فلاتر الأعمال الأخرى");
 }
 
+function syncOtherScopeToggle() {
+  const scopeBtn = $("#otherScopeToggle");
+  if (!scopeBtn) return;
+  const hasQuery = Boolean(normArSearch(state.otherSearch));
+  const isFavMode = (state.otherTag || "الكل") === "المفضلة";
+  scopeBtn.hidden = !hasQuery || isFavMode;
+  const allCatalog = state.otherSearchAllCatalog !== false;
+  const label = allCatalog ? "كل مفاتيح الجنان" : "الأعمال المطلقة فقط";
+  scopeBtn.textContent = label;
+  scopeBtn.setAttribute("aria-pressed", String(allCatalog));
+  scopeBtn.setAttribute("aria-label", `نطاق البحث: ${label}`);
+}
+
 function renderOtherFilterToolbar() {
   const activeType = state.otherType || "الكل";
   const activeTag = state.otherTag || "الكل";
@@ -7736,6 +7804,7 @@ function renderOtherFilterToolbar() {
       });
     }
   }
+  if (typeof syncOtherScopeToggle === "function") syncOtherScopeToggle();
 }
 
 function renderOtherCategories() {
@@ -7770,6 +7839,8 @@ function renderOtherDeeds() {
   const activeTag = state.otherTag || "الكل";
   const activeType = state.otherType || "الكل";
   const isFavMode = activeTag === "المفضلة";
+  const isCatalogSearch = Boolean(!isFavMode && tokens.length && state.otherSearchAllCatalog !== false);
+  if (typeof syncOtherScopeToggle === "function") syncOtherScopeToggle();
   const bmSet = isFavMode
     ? new Set(Array.isArray(state.bookmarks) ? state.bookmarks.map(Number) : [])
     : null;
@@ -7781,7 +7852,11 @@ function renderOtherDeeds() {
       if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
       return true;
     }
-    if (!isOtherDeedsItem(it)) return false;
+    if (isCatalogSearch) {
+      if (!isDisplayablePractice(it)) return false;
+    } else if (!isOtherDeedsItem(it)) {
+      return false;
+    }
     if (activeType !== "الكل" && itemType !== activeType) return false;
     const shelf = getCanonicalShelf(it);
     if (activeTag !== "الكل" && shelf !== activeTag) return false;
@@ -7873,7 +7948,7 @@ function renderOtherDeeds() {
 
     grid.appendChild(emptyCard);
   } else {
-    undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true, null)));
+    undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true, null, true)));
   }
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
@@ -7897,6 +7972,7 @@ function clearOtherSearchOnly() {
     debouncedRenderOtherDeeds.cancel();
   }
   state.otherSearch = "";
+  state.otherSearchAllCatalog = true;
   state.otherLimit = 40;
   const searchInput = $("#otherSearchInput");
   if (searchInput) searchInput.value = "";
@@ -7913,6 +7989,7 @@ function resetOtherDeedsFilters() {
     debouncedRenderOtherDeeds.cancel();
   }
   state.otherSearch = "";
+  state.otherSearchAllCatalog = true;
   state.otherTag = "الكل";
   state.otherType = "الكل";
   state.otherLimit = 40;
@@ -7938,6 +8015,9 @@ if ($("#otherSearchInput")) {
   $("#otherSearchInput").oninput = e => {
     state.otherSearch = e.target.value;
     state.otherLimit = 40;
+    if (!normArSearch(state.otherSearch)) {
+      state.otherSearchAllCatalog = true;
+    }
     if (state.otherSearch) {
       if ($("#clearOtherSearch")) $("#clearOtherSearch").hidden = false;
     } else if ($("#clearOtherSearch")) {
@@ -7951,13 +8031,31 @@ if ($("#clearOtherSearch")) {
     debouncedRenderOtherDeeds.cancel();
     if ($("#otherSearchInput")) $("#otherSearchInput").value = "";
     state.otherSearch = "";
+    state.otherSearchAllCatalog = true;
     hideAndMoveFocus($("#clearOtherSearch"), $("#otherSearchInput"), true);
     renderOtherDeeds();
     announceStatus("تم مسح بحث الأعمال الأخرى");
   };
 }
+if ($("#otherScopeToggle")) {
+  $("#otherScopeToggle").onclick = () => {
+    debouncedRenderOtherDeeds.cancel();
+    state.otherSearchAllCatalog = !(state.otherSearchAllCatalog !== false);
+    state.otherLimit = 40;
+    renderOtherDeeds();
+    const catRoot = $("#catModalRoot");
+    if (catRoot && !catRoot.hidden) {
+      renderFilterSheetOptions();
+    }
+    announceStatus(
+      state.otherSearchAllCatalog
+        ? "نطاق البحث: كل مفاتيح الجنان"
+        : "نطاق البحث: الأعمال المطلقة فقط"
+    );
+  };
+}
 
-function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null) {
+function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null, showTemporalBadge = false) {
   const itemId = "m-" + it.id;
   const resolveDateObj = () => dateObj || state.hijri;
   const dateKey = getHijriDateKey(resolveDateObj());
@@ -7971,6 +8069,12 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null)
   el.type = "button";
   el.className = "lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
   const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
+  const temporalLabel = showTemporalBadge && typeof getTemporalBadgeLabel === "function"
+    ? getTemporalBadgeLabel(it)
+    : "";
+  const temporalPill = temporalLabel
+    ? `<span class="state-pill temporal-pill">${temporalLabel}</span>`
+    : "";
   const pendingPill = isPendingTextPractice(it)
     ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
     : "";
@@ -7996,7 +8100,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null)
         ${bmIconHtml}
       </div>
     </div>
-    <div class="card-prog-foot">${pendingPill}${verifyPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
+    <div class="card-prog-foot">${pendingPill}${verifyPill}${temporalPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
   `;
   el.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: el });
 
