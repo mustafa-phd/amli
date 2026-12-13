@@ -1,5 +1,6 @@
 // Core startup ES module: Worship Times, Hijri Header, Calendar, Modal Detail Loader, IndexedDB & Lazy Loaders.
 // @stitch-module-header-start
+import TzDate from "./tz-date.js";
 import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
@@ -877,6 +878,12 @@ function getSunsetBoundaryTime(baseTimes) {
   return null;
 }
 
+function getActiveTimeZone() {
+  return (typeof state !== "undefined" && state && state.location && typeof state.location.tz === "string")
+    ? state.location.tz.trim()
+    : "";
+}
+
 function getSunsetRollover(now = new Date()) {
   const baseTimes = typeof getCachedBaseTimes === "function"
     ? getCachedBaseTimes(now).baseTimes
@@ -903,9 +910,10 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
     }
   }
 
+  const activeTz = getActiveTimeZone();
   let phaseCtx;
   if (typeof WorshipSchedule !== "undefined" && WorshipSchedule && typeof WorshipSchedule.resolveIslamicDayContext === "function") {
-    phaseCtx = WorshipSchedule.resolveIslamicDayContext({ now: ref, pt, prevPt, nextPt });
+    phaseCtx = WorshipSchedule.resolveIslamicDayContext({ now: ref, pt, prevPt, nextPt, timeZone: activeTz });
   } else {
     const boundary = getSunsetBoundaryTime(pt);
     const sunsetRolled = Boolean(boundary && ref >= boundary);
@@ -913,8 +921,10 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
     const hasFajr = Boolean(pt && pt.fajr && typeof pt.fajr.getTime === "function" && !Number.isNaN(pt.fajr.getTime()));
     const isPreFajr = !sunsetRolled && hasFajr && ref < pt.fajr;
     const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
-    const shiftedGreg = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + rollover);
-    const islamicDow = shiftedGreg.getDay();
+    const civilDate = TzDate.getCivilDate(ref, activeTz);
+    const shiftedCivilDate = TzDate.shiftCivilDate(civilDate, rollover);
+    const shiftedGreg = TzDate.civilDateToUtcNoon(shiftedCivilDate);
+    const islamicDow = shiftedCivilDate.dow;
     let nightStart = null;
     let nightEnd = null;
     if (isPreFajr) {
@@ -935,7 +945,9 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
       isAfterSunset: sunsetRolled,
       isPreFajr,
       rollover,
-      shiftedGreg
+      shiftedGreg,
+      civilDate,
+      shiftedCivilDate
     };
   }
 
@@ -948,23 +960,23 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
     isAfterSunset,
     isPreFajr,
     rollover,
-    shiftedGreg
+    shiftedGreg,
+    shiftedCivilDate
   } = phaseCtx;
 
   const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset))
     ? state.hijriOffset
     : 0;
   const autoHijri = typeof computeAutoHijriDate === "function"
-    ? computeAutoHijriDate(ref, rollover)
+    ? computeAutoHijriDate(ref, rollover, activeTz)
     : null;
   const hijriDate = autoHijri
     ? addHijriDays(autoHijri, offset)
     : ((typeof state !== "undefined" && state && state.hijri) ? state.hijri : null);
   const hijriKey = hijriDate ? getHijriDateKey(hijriDate) : "";
-  const y = shiftedGreg.getFullYear();
-  const m = String(shiftedGreg.getMonth() + 1).padStart(2, "0");
-  const d = String(shiftedGreg.getDate()).padStart(2, "0");
-  const gregKey = `${y}-${m}-${d}`;
+  const gregKey = shiftedCivilDate && shiftedCivilDate.key
+    ? shiftedCivilDate.key
+    : TzDate.formatCivilDateKey(shiftedGreg.getUTCFullYear(), shiftedGreg.getUTCMonth() + 1, shiftedGreg.getUTCDate());
   const islamicDayKey = hijriKey || gregKey;
   return {
     islamicDow,
@@ -993,7 +1005,8 @@ function hijriToGregorian(y, m, d, now = new Date()) {
   }
   const dayOffset = diffHijriDays(state.hijri, { year: y, month: m, day: d });
   const afterSunset = getSunsetRollover(now);
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterSunset + dayOffset);
+  const shifted = TzDate.shiftCivilDate(TzDate.getCivilDate(now, getActiveTimeZone()), afterSunset + dayOffset);
+  return new Date(shifted.year, shifted.month - 1, shifted.day);
 }
 
 function getHijriDateKey(h = state.hijri) {
@@ -1166,7 +1179,7 @@ function getIslamicDayKey(now) {
   if (typeof getSunsetRollover === "function") {
     rollover = getSunsetRollover(ref);
   }
-  return getLocalDateKey(new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + rollover));
+  return TzDate.shiftCivilDate(TzDate.getCivilDate(ref, getActiveTimeZone()), rollover).key;
 }
 
 function mergeStationRecord(existing, incoming) {
@@ -1677,17 +1690,20 @@ function readHijriOffset() {
   }
 }
 
-function computeAutoHijriDate(now = new Date(), rolloverOverride = null) {
+function computeAutoHijriDate(now = new Date(), rolloverOverride = null, timeZoneOverride) {
   const afterSunset = rolloverOverride === 0 || rolloverOverride === 1
     ? rolloverOverride
     : getSunsetRollover(now);
-  const adjGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterSunset);
+  const tz = timeZoneOverride !== undefined ? timeZoneOverride : getActiveTimeZone();
+  const civil = TzDate.shiftCivilDate(TzDate.getCivilDate(now, tz), afterSunset);
   if (HIJRI_INTL.supported) {
-    const resolved = HIJRI_INTL.fromGregorian(adjGreg.getFullYear(), adjGreg.getMonth() + 1, adjGreg.getDate());
+    const resolved = HIJRI_INTL.fromGregorian(civil.year, civil.month, civil.day);
     if (resolved) return resolved;
   }
-  const anchor = new Date(HIJRI_CONFIG.anchorGregorian + "T00:00:00");
-  const diff = Math.round((adjGreg - anchor) / 86400000);
+  const anchorParts = String(HIJRI_CONFIG.anchorGregorian || "").split("-").map(Number);
+  const anchorUtcMs = Date.UTC(anchorParts[0], (anchorParts[1] || 1) - 1, anchorParts[2] || 1);
+  const targetUtcMs = Date.UTC(civil.year, civil.month - 1, civil.day);
+  const diff = Math.round((targetUtcMs - anchorUtcMs) / 86400000);
   return addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
 }
 
@@ -1854,9 +1870,9 @@ function openHijriAdjustModal(triggerEl = null) {
 
   let gregFmt;
   try {
-    gregFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    gregFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   } catch {
-    gregFmt = new Intl.DateTimeFormat("ar-IQ", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    gregFmt = new Intl.DateTimeFormat("ar-IQ", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   }
 
   const renderPreview = () => {
@@ -2668,12 +2684,12 @@ function isCalcDraftDirty(draft, saved) {
   return getCalcSettingsKey(normalizeCalcSettings(draft)) !== getCalcSettingsKey(normalizeCalcSettings(saved));
 }
 
-function shiftCalendarDateLocal(date, deltaDays) {
+function shiftCalendarDateLocal(date, deltaDays, tzOverride) {
+  const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
   if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.shiftCalendarDate === "function") {
-    return PrayerTiming.shiftCalendarDate(date, deltaDays);
+    return PrayerTiming.shiftCalendarDate(date, deltaDays, tz);
   }
-  const base = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
-  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays, 12, 0, 0);
+  return TzDate.shiftCalendarDate(date, deltaDays, tz);
 }
 
 function buildCalcParameters(coords, settings) {
@@ -2691,17 +2707,19 @@ function computeAstronomicalNight(nightStart, nightEnd) {
   return AstroEngine.computeNightBoundaries(nightStart, nightEnd);
 }
 
-function getBaseTimes(now, settingsOverride) {
+function getBaseTimes(now, settingsOverride, tzOverride) {
   const coords = { lat: state.coords.lat, lng: state.coords.lng };
   const activeSettings = settingsOverride || (typeof state !== "undefined" && state.calcSettings) || DEFAULT_CALC_SETTINGS;
+  const timeZone = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
   const params = buildCalcParameters(coords, activeSettings);
   if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.computePrayerTimes === "function") {
     return PrayerTiming.computePrayerTimes(coords, now, activeSettings, {
       engine: typeof AstroEngine !== "undefined" ? AstroEngine : undefined,
-      params
+      params,
+      timeZone
     });
   }
-  const schedule = AstroEngine.computeDaySchedule(coords, now, params);
+  const schedule = AstroEngine.computeDaySchedule(coords, now, params, timeZone ? { timeZone } : undefined);
   return {
     ...schedule,
     prevSunnah: schedule.ongoingNight
@@ -2735,10 +2753,11 @@ function invalidateWorshipCache() {
 }
 
 function getCachedBaseTimes(now) {
-  const dateStr = now.toDateString();
+  const tz = getActiveTimeZone();
+  const dateStr = TzDate.getCivilDateKey(now, tz);
   const coordsKey = `${state.coords.lat},${state.coords.lng}`;
   const calcKey = getCalcSettingsKey(typeof state !== "undefined" ? state.calcSettings : null);
-  const baseKey = `${dateStr}|${coordsKey}|${calcKey}`;
+  const baseKey = `${dateStr}|${tz}|${coordsKey}|${calcKey}`;
   if (worshipCache.baseKey !== baseKey || !worshipCache.baseTimes) {
     worshipCache.baseKey = baseKey;
     worshipCache.baseTimes = getBaseTimes(now);
@@ -3058,7 +3077,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     if (isPreFajr) {
       const prevSunset = ctx.prevSunset || (
         typeof getBaseTimes === "function"
-          ? getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset
+          ? getBaseTimes(shiftCalendarDateLocal(now, -1)).pt.sunset
           : addMins(pt.sunset, -1440)
       );
       return { start: prevSunset, end: pt.fajr };
@@ -3339,9 +3358,11 @@ function buildWorshipStations(now = new Date()) {
     prevPt: prevBaseTimes ? prevBaseTimes.pt : (prevSunset ? { sunset: prevSunset } : null),
     nextPt: nextBaseTimes ? nextBaseTimes.pt : { fajr: nextFajr }
   };
+  const activeTz = getActiveTimeZone();
+  const cityCivil = TzDate.getCivilDate(now, activeTz);
   const dayCtx = typeof getIslamicDayContext === "function"
     ? getIslamicDayContext(now, dayCtxTimes)
-    : WorshipSchedule.resolveIslamicDayContext({ now, ...dayCtxTimes });
+    : WorshipSchedule.resolveIslamicDayContext({ now, ...dayCtxTimes, timeZone: activeTz });
   const islamicDow = dayCtx.islamicDow;
   const solarPhase = dayCtx.solarPhase;
   const isNocturnal = solarPhase === "night";
@@ -3558,8 +3579,8 @@ function buildWorshipStations(now = new Date()) {
       activeOccHijri ? activeOccHijri.day : null,
       activeMLen,
       islamicDow,
-      now.getMonth() + 1,
-      now.getDate(),
+      cityCivil.month,
+      cityCivil.day,
       { mode: "prayer_times", eveDow: islamicDow }
     );
     const activeIds = isNocturnal ? eveIds : dayIds;
@@ -3633,8 +3654,8 @@ function buildWorshipStations(now = new Date()) {
         activeOccHijri.day,
         activeMLen,
         islamicDow,
-        now.getMonth() + 1,
-        now.getDate(),
+        cityCivil.month,
+        cityCivil.day,
         schedMap,
         { mode: "prayer_times", eveDow: islamicDow }
       );
@@ -5242,8 +5263,8 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
 }
 
 function buildSwSchedulePayload(now, stations) {
-  const dayKey = now.toDateString();
-  const timezone = (typeof state !== "undefined" && state.location && state.location.tz) ? state.location.tz : "";
+  const timezone = getActiveTimeZone();
+  const dayKey = TzDate.getCivilDateKey(now, timezone);
   const prefs = getEffectiveAlertPrefs();
   const alertStations = buildAlertStations(now, stations);
   const items = [];
@@ -5389,7 +5410,7 @@ function scheduleNextStationAlert(now, stations) {
 
 function checkStationNotifications(now, stations) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const keyPrefix = now.toDateString();
+  const keyPrefix = TzDate.getCivilDateKey(now, getActiveTimeZone());
   const alertStations = typeof buildAlertStations === "function" ? buildAlertStations(now, stations) : (stations || []);
   let changed = false;
   let firedMainStation = null;
@@ -10435,7 +10456,7 @@ function init() {
   loadWorshipHistory();
   if (typeof loadQadaLedger === "function") loadQadaLedger();
   loadTasbihState();
-  state.firedToday = loadFiredAlerts(new Date().toDateString());
+  state.firedToday = loadFiredAlerts(TzDate.getCivilDateKey(new Date(), getActiveTimeZone()));
   if (typeof loadRecentSearches === "function") state.recentSearches = loadRecentSearches();
   renderWorshipTimes();
   if (page === "calendar") {

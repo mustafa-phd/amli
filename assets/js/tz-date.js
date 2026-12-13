@@ -1,0 +1,247 @@
+/**
+ * Zero-dependency client-side civil-date timezone utility module.
+ * Uses native Intl.DateTimeFormat (formatToParts) with per-IANA-timezone
+ * formatter caching and pure UTC civil-date arithmetic.
+ */
+
+const DATE_PARTS_CACHE = new Map();
+const DATETIME_PARTS_CACHE = new Map();
+const VALID_TZ_CACHE = new Map();
+let localDatePartsFmt = null;
+let localDateTimePartsFmt = null;
+
+function isValidDateObj(d) {
+  return d instanceof Date && !Number.isNaN(d.getTime());
+}
+
+function toSafeDate(date) {
+  if (isValidDateObj(date)) return date;
+  if (date !== undefined && date !== null) {
+    const parsed = new Date(date);
+    if (isValidDateObj(parsed)) return parsed;
+  }
+  return new Date();
+}
+
+export function normalizeTimeZone(timeZone) {
+  return typeof timeZone === "string" ? timeZone.trim() : "";
+}
+
+function getLocalDatePartsFormatter() {
+  if (!localDatePartsFmt) {
+    localDatePartsFmt = new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    });
+  }
+  return localDatePartsFmt;
+}
+
+function getLocalDateTimePartsFormatter() {
+  if (!localDateTimePartsFmt) {
+    localDateTimePartsFmt = new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    });
+  }
+  return localDateTimePartsFmt;
+}
+
+function getDatePartsFormatter(timeZone) {
+  const tz = normalizeTimeZone(timeZone);
+  if (!tz) return getLocalDatePartsFormatter();
+  if (DATE_PARTS_CACHE.has(tz)) return DATE_PARTS_CACHE.get(tz);
+  try {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      timeZone: tz
+    });
+    DATE_PARTS_CACHE.set(tz, fmt);
+    VALID_TZ_CACHE.set(tz, true);
+    return fmt;
+  } catch {
+    const fallback = getLocalDatePartsFormatter();
+    DATE_PARTS_CACHE.set(tz, fallback);
+    VALID_TZ_CACHE.set(tz, false);
+    return fallback;
+  }
+}
+
+function getDateTimePartsFormatter(timeZone) {
+  const tz = normalizeTimeZone(timeZone);
+  if (!tz) return getLocalDateTimePartsFormatter();
+  if (DATETIME_PARTS_CACHE.has(tz)) return DATETIME_PARTS_CACHE.get(tz);
+  try {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone: tz
+    });
+    DATETIME_PARTS_CACHE.set(tz, fmt);
+    VALID_TZ_CACHE.set(tz, true);
+    return fmt;
+  } catch {
+    const fallback = getLocalDateTimePartsFormatter();
+    DATETIME_PARTS_CACHE.set(tz, fallback);
+    VALID_TZ_CACHE.set(tz, false);
+    return fallback;
+  }
+}
+
+export function isValidTimeZone(timeZone) {
+  const tz = normalizeTimeZone(timeZone);
+  if (!tz) return false;
+  if (VALID_TZ_CACHE.has(tz)) return VALID_TZ_CACHE.get(tz);
+  getDatePartsFormatter(tz);
+  return Boolean(VALID_TZ_CACHE.get(tz));
+}
+
+export function formatCivilDateKey(year, month, day) {
+  const y = String(Math.trunc(Number(year) || 0)).padStart(4, "0");
+  const m = String(Math.trunc(Number(month) || 0)).padStart(2, "0");
+  const d = String(Math.trunc(Number(day) || 0)).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function buildCivilDate(year, month, day) {
+  const utc = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  const y = utc.getUTCFullYear();
+  const m = utc.getUTCMonth() + 1;
+  const d = utc.getUTCDate();
+  return {
+    year: y,
+    month: m,
+    day: d,
+    dow: utc.getUTCDay(),
+    key: formatCivilDateKey(y, m, d)
+  };
+}
+
+function isCivilDateTuple(value) {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    !(value instanceof Date) &&
+    Number.isInteger(value.year) &&
+    Number.isInteger(value.month) &&
+    Number.isInteger(value.day)
+  );
+}
+
+export function getCivilDate(date = new Date(), timeZone = "") {
+  if (isCivilDateTuple(date)) {
+    return buildCivilDate(date.year, date.month, date.day);
+  }
+  const d = toSafeDate(date);
+  try {
+    const fmt = getDatePartsFormatter(timeZone);
+    const parts = fmt.formatToParts(d);
+    let year = NaN;
+    let month = NaN;
+    let day = NaN;
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (p.type === "year") year = Number(p.value);
+      else if (p.type === "month") month = Number(p.value);
+      else if (p.type === "day") day = Number(p.value);
+    }
+    if (Number.isInteger(year) && Number.isInteger(month) && Number.isInteger(day)) {
+      return buildCivilDate(year, month, day);
+    }
+  } catch {
+    // Fall through to browser-local Date accessors.
+  }
+  return buildCivilDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+
+export function getCivilDateKey(date = new Date(), timeZone = "") {
+  return getCivilDate(date, timeZone).key;
+}
+
+export function shiftCivilDate(civilOrDate, deltaDays = 0, timeZone = "") {
+  const base = isCivilDateTuple(civilOrDate)
+    ? civilOrDate
+    : getCivilDate(civilOrDate, timeZone);
+  const delta = Math.trunc(Number(deltaDays) || 0);
+  return buildCivilDate(base.year, base.month, base.day + delta);
+}
+
+export function civilDateToUtcNoon(civilOrYear, month, day) {
+  if (isCivilDateTuple(civilOrYear)) {
+    return new Date(Date.UTC(civilOrYear.year, civilOrYear.month - 1, civilOrYear.day, 12, 0, 0));
+  }
+  return new Date(Date.UTC(Number(civilOrYear), Number(month) - 1, Number(day), 12, 0, 0));
+}
+
+export function civilDateToZonedNoon(civilOrDate, timeZone = "") {
+  const civil = isCivilDateTuple(civilOrDate)
+    ? buildCivilDate(civilOrDate.year, civilOrDate.month, civilOrDate.day)
+    : getCivilDate(civilOrDate, timeZone);
+  const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, 12, 0, 0);
+  try {
+    const fmt = getDateTimePartsFormatter(timeZone);
+    const parts = fmt.formatToParts(new Date(guessMs));
+    let y = NaN;
+    let m = NaN;
+    let d = NaN;
+    let h = NaN;
+    let min = NaN;
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (p.type === "year") y = Number(p.value);
+      else if (p.type === "month") m = Number(p.value);
+      else if (p.type === "day") d = Number(p.value);
+      else if (p.type === "hour") h = Number(p.value);
+      else if (p.type === "minute") min = Number(p.value);
+    }
+    if (
+      Number.isInteger(y) &&
+      Number.isInteger(m) &&
+      Number.isInteger(d) &&
+      Number.isInteger(h) &&
+      Number.isInteger(min)
+    ) {
+      const hour24 = h === 24 ? 0 : h;
+      const zonedAsUtcMs = Date.UTC(y, m - 1, d, hour24, min, 0);
+      const offsetMs = zonedAsUtcMs - guessMs;
+      return new Date(guessMs - offsetMs);
+    }
+  } catch {
+    // Fall through to UTC noon.
+  }
+  return new Date(guessMs);
+}
+
+export function shiftCalendarDate(date = new Date(), deltaDays = 0, timeZone = "") {
+  const shifted = shiftCivilDate(date, deltaDays, timeZone);
+  return civilDateToZonedNoon(shifted, timeZone);
+}
+
+const TzDate = {
+  normalizeTimeZone,
+  isValidTimeZone,
+  formatCivilDateKey,
+  getCivilDate,
+  getCivilDateKey,
+  shiftCivilDate,
+  civilDateToUtcNoon,
+  civilDateToZonedNoon,
+  shiftCalendarDate
+};
+
+if (typeof globalThis !== "undefined") {
+  globalThis.TzDate = TzDate;
+}
+
+export default TzDate;
