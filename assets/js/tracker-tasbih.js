@@ -1206,7 +1206,7 @@ function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
       btn.className = "tracker-nafila-btn sl";
       btn.dataset.stationId = st.id;
       btn.setAttribute("aria-pressed", String(prog.done));
-      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
+      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done, st.name));
       btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
       btn.onclick = () => {
         const res = toggleItemCompleteAll(hijriKey, st.id, totalSteps);
@@ -1303,7 +1303,7 @@ function renderTrackerChecklist(now = new Date()) {
       btn.className = "tracker-nafila-btn sl";
       btn.dataset.stationId = st.id;
       btn.setAttribute("aria-pressed", String(prog.done));
-      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done));
+      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done, st.name));
       btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
       btn.onclick = () => {
         const res = toggleItemCompleteAll(hijriKey, st.id, totalSteps);
@@ -1821,6 +1821,8 @@ function renderTrackerQada(now = new Date()) {
       const metaText = base > 0
         ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
         : "لا يوجد رصيد مسجل بعد";
+      const decAria = escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`));
+      const incAria = escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`));
       return `
         <div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
           <div class="qada-row-top">
@@ -1829,9 +1831,9 @@ function renderTrackerQada(now = new Date()) {
               <span class="qada-row-meta">${metaText}</span>
             </div>
             <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
-              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="إنقاص ${cat.plannerLabel} بمقدار 1"${rem <= 0 ? " disabled" : ""}>−1</button>
+              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${decAria}"${rem <= 0 ? " disabled" : ""}>−1</button>
               <span class="qada-count-val" aria-live="polite">${rem}</span>
-              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="زيادة ${cat.plannerLabel} بمقدار 1">+1</button>
+              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${incAria}">+1</button>
             </div>
           </div>
           <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%">
