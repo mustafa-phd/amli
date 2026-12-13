@@ -82,7 +82,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             self.assertTrue(page.locator("#modalRoot").is_hidden())
 
             # 3. Verify Other Deeds #otherFilterBar is single row <= 48px tall
-            page.click('#bottomNav a[href="other.html"]')
+            page.click("#nav-other")
             page.wait_for_selector("#otherFilterBar", timeout=5000)
             page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
             chips_metrics = page.evaluate(
@@ -113,7 +113,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.wait_for_selector("#readerBody .arabic-box", timeout=5000)
             self.assertTrue(page.locator("#modalRoot").is_hidden(), "Mafatih item should open #readerView, not #modalRoot")
 
-            # Verify zero accordion panels above .arabic-box and Arabic text visible near top
+            # Verify zero accordion panels above .arabic-box, body scroll lock, and Arabic text visible near top
             reader_layout = page.evaluate(
                 """() => {
                     const rv = document.getElementById('readerView');
@@ -123,13 +123,15 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                         rvHeight: rv.getBoundingClientRect().height,
                         boxTop: box.getBoundingClientRect().top,
                         textLen: box.textContent.trim().length,
-                        accsInBody
+                        accsInBody,
+                        bodyOverflow: document.body.style.overflow
                     };
                 }"""
             )
             self.assertEqual(reader_layout["accsInBody"], 0, "Zero accordion panels should exist in #readerBody")
             self.assertGreater(reader_layout["textLen"], 1000, "Expected long supplication > 1000 chars")
             self.assertLess(reader_layout["boxTop"], 220, f"Arabic box top should be near top of viewport, got {reader_layout['boxTop']}")
+            self.assertEqual(reader_layout["bodyOverflow"], "hidden", "Body scroll must be locked while #readerView is open")
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-fullscreen-360.png"))
@@ -153,7 +155,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             self.assertEqual(typo_state["fontVar"], "21px")
             self.assertEqual(typo_state["lhVar"], "2.5")
             self.assertEqual(typo_state["surface"], "sepia")
-            self.assertEqual(typo_state["prefs"], {"fontSize": 21, "lineHeight": 2.5, "sepia": True, "keepAwake": True, "autoScrollSpeed": 30})
+            self.assertEqual(typo_state["prefs"], {"fontSize": 21, "lineHeight": 2.5, "sepia": True, "keepAwake": True, "autoScrollSpeed": 28})
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-sepia-typo-360.png"))
@@ -162,7 +164,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.click("#readerTypoBtn")
             self.assertTrue(page.locator("#readerTypoPopover").is_hidden())
 
-            # 6. Scroll long supplication, open Guide bottom sheet, verify scroll position preserved
+            # 6. Scroll long supplication, open Guide bottom sheet, verify scroll position preserved & optional Wudu disclosure
             scrolled_top = page.evaluate(
                 """() => {
                     const s = document.getElementById('readerScroll');
@@ -181,12 +183,32 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                 """() => ({
                     hasWudu: document.getElementById('readerGuideBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
                     openPanels: document.querySelectorAll('#readerGuideBody .acc-item.open').length,
-                    totalPanels: document.querySelectorAll('#readerGuideBody .acc-item').length
+                    totalPanels: document.querySelectorAll('#readerGuideBody .acc-item').length,
+                    titles: Array.from(document.querySelectorAll('#readerGuideBody .acc-step-title')).map(el => el.textContent.trim()),
+                    optWuduExpanded: document.querySelector('#readerGuideBody .wudu-opt-btn')?.getAttribute('aria-expanded'),
+                    optWuduPanelHidden: document.getElementById('readerOptWuduPanel')?.hidden
                 })"""
             )
             self.assertFalse(guide_state["hasWudu"], "Non-prayer supplication guide sheet must omit WUDU_STEPS")
             self.assertEqual(guide_state["openPanels"], 0, "Accordion panels should start collapsed when arabic_text is present")
             self.assertGreater(guide_state["totalPanels"], 0)
+            self.assertFalse(any("النهوض والاستعداد" in t for t in guide_state["titles"]))
+            self.assertFalse(any("التعقيب والختام" in t for t in guide_state["titles"]))
+            self.assertEqual(guide_state["optWuduExpanded"], "false")
+            self.assertTrue(guide_state["optWuduPanelHidden"])
+
+            # Expand optional Wudu disclosure on demand
+            page.click("#readerGuideBody .wudu-opt-btn")
+            opt_wudu_after = page.evaluate(
+                """() => ({
+                    expanded: document.querySelector('#readerGuideBody .wudu-opt-btn').getAttribute('aria-expanded'),
+                    panelHidden: document.getElementById('readerOptWuduPanel').hidden,
+                    stepCount: document.querySelectorAll('#readerOptWuduPanel ol li').length
+                })"""
+            )
+            self.assertEqual(opt_wudu_after["expanded"], "true")
+            self.assertFalse(opt_wudu_after["panelHidden"])
+            self.assertEqual(opt_wudu_after["stepCount"], 7)
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-guide-sheet-360.png"))
@@ -206,11 +228,12 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.click("#readerCollectionCloseBtn")
             self.assertTrue(page.locator("#readerCollectionSheet").is_hidden())
 
-            # 8. Press browser Back button -> closes #readerView and returns to active tab
+            # 8. Press browser Back button -> closes #readerView, unlocks body scroll, and returns to active page
             page.go_back()
             page.wait_for_timeout(200)
             self.assertTrue(page.locator("#readerView").is_hidden(), "Browser Back should close #readerView")
-            self.assertFalse(page.locator("#tab-other").is_hidden(), "Should remain on active Other Deeds tab")
+            self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
+            self.assertFalse(page.locator("#otherGrid").is_hidden(), "Should remain on active Other Deeds page")
 
             # 9. Reopen long supplication -> verify resume chip appears and restores scroll position
             page.locator("#otherGrid .lib-card").first.click()
@@ -226,10 +249,71 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.wait_for_timeout(200)
             self.assertTrue(page.locator("#readerView").is_hidden())
 
-            # 10. Reload page and verify prefs, collections, and Library page (مكتبتي) persist
-            page.reload(wait_until="domcontentloaded")
-            page.wait_for_selector('#bottomNav a[href="library.html"]', timeout=5000)
-            page.click('#bottomNav a[href="library.html"]')
+            # 9b. Ritual prayer item (صلوات ركعتية) via openItemModal includes 7-step Wudu in #readerGuideSheet
+            page.evaluate(
+                """async () => {
+                    const prayer = state.data.find(x => x.type === 'صلوات ركعتية');
+                    await openItemModal(prayer, { dateObj: state.hijri });
+                }"""
+            )
+            page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+            page.wait_for_timeout(350)
+            page.click("#readerGuideBtn")
+            page.wait_for_selector("#readerGuideSheet:not([hidden])", timeout=3000)
+            prayer_guide = page.evaluate(
+                """() => ({
+                    hasWudu: document.getElementById('readerGuideBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
+                    wuduSteps: document.querySelectorAll('#readerGuideBody ol li').length
+                })"""
+            )
+            self.assertTrue(prayer_guide["hasWudu"], "Ritual prayer must include Wudu panel")
+            self.assertEqual(prayer_guide["wuduSteps"], 7, "Wudu panel must have all 7 WUDU_STEPS")
+            page.click("#readerGuideCloseBtn")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(150)
+            self.assertTrue(page.locator("#readerView").is_hidden())
+            self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
+
+            # 9c. Worship station modals on #modalRoot: mandatory prayer has 7-step Wudu + focus trap; non-prayer omits Wudu
+            page.click("#nav-times")
+            page.wait_for_selector(".w-card", timeout=5000)
+            page.locator(".w-card", has_text="صلاة الظهر").first.click()
+            page.wait_for_selector("#modalRoot:not([hidden])", timeout=5000)
+            dhuhr_state = page.evaluate(
+                """() => ({
+                    hasWudu: document.getElementById('dlgBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
+                    wuduSteps: document.querySelectorAll('#dlgBody ol li').length,
+                    firstOpen: document.querySelector('#dlgBody .acc-item[data-step-index="0"]').classList.contains('open'),
+                    ariaLabelledBy: document.getElementById('modalDialog').getAttribute('aria-labelledby'),
+                    tabIndex: document.getElementById('modalDialog').getAttribute('tabindex')
+                })"""
+            )
+            self.assertTrue(dhuhr_state["hasWudu"], "Mandatory prayer station must include Wudu")
+            self.assertEqual(dhuhr_state["wuduSteps"], 7)
+            self.assertTrue(dhuhr_state["firstOpen"], "Step-only prayer station should open first accordion panel")
+            self.assertEqual(dhuhr_state["ariaLabelledBy"], "dlgTitle")
+            self.assertEqual(dhuhr_state["tabIndex"], "-1")
+            for _ in range(6):
+                page.keyboard.press("Tab")
+                in_dlg = page.evaluate("() => document.getElementById('modalDialog').contains(document.activeElement)")
+                self.assertTrue(in_dlg, "Tab focus escaped #modalDialog")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(100)
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
+
+            page.locator(".w-card", has_text="أذكار الفجر").first.click()
+            page.wait_for_selector("#modalRoot:not([hidden])", timeout=5000)
+            fajr_has_wudu = page.evaluate(
+                "() => document.getElementById('dlgBody').textContent.includes('الوضوء الكامل خطوة بخطوة')"
+            )
+            self.assertFalse(fajr_has_wudu, "Non-prayer station (الفجر) must omit Wudu")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(100)
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+
+            # 10. Navigate to Library page (مكتبتي) and verify prefs, collections persist
+            page.click("#nav-library")
             page.wait_for_selector("#libraryCollectionChips .chip", timeout=5000)
             page.wait_for_selector("#libraryCollectionGrid .lib-card", timeout=5000)
 
@@ -241,7 +325,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                     fontVar: getComputedStyle(document.documentElement).getPropertyValue('--reader-font-size').trim()
                 })"""
             )
-            self.assertEqual(lib_state["prefs"], {"fontSize": 21, "lineHeight": 2.5, "sepia": True, "keepAwake": True, "autoScrollSpeed": 30})
+            self.assertEqual(lib_state["prefs"], {"fontSize": 21, "lineHeight": 2.5, "sepia": True, "keepAwake": True, "autoScrollSpeed": 28})
             self.assertEqual(lib_state["fontVar"], "21px")
             self.assertEqual(len(lib_state["cols"]), 2)
             self.assertEqual(lib_state["cols"][0]["name"], "المفضلة")
@@ -272,13 +356,203 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             ctx.close()
 
     def _open_long_supplication(self, page):
-        page.click('#bottomNav a[href="other.html"]')
+        page.click("#nav-other")
         page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
         page.fill("#otherSearchInput", "مشلول")
         page.wait_for_timeout(300)
         page.locator("#otherGrid .lib-card").first.click()
         page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
         page.wait_for_selector("#readerBody .arabic-box", timeout=5000)
+
+    def test_recite_dock_wakelock_autoscroll_reduced_motion_and_sheet_non_overlap(self):
+        ctx = self.browser.new_context(
+            viewport={"width": 360, "height": 780},
+            locale="ar-IQ",
+            is_mobile=True,
+            has_touch=True,
+        )
+        page = ctx.new_page()
+        page_errors = []
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+        page.add_init_script(
+            """
+            window.__wlLog = { requests: 0, releases: 0, active: null };
+            Object.defineProperty(navigator, 'wakeLock', {
+                configurable: true,
+                value: {
+                    request: async (type) => {
+                        window.__wlLog.requests += 1;
+                        const listeners = [];
+                        const sentinel = {
+                            type,
+                            released: false,
+                            addEventListener: (ev, fn) => { if (ev === 'release') listeners.push(fn); },
+                            release: async () => {
+                                if (!sentinel.released) {
+                                    sentinel.released = true;
+                                    window.__wlLog.releases += 1;
+                                    if (window.__wlLog.active === sentinel) window.__wlLog.active = null;
+                                    listeners.forEach(fn => fn());
+                                }
+                            }
+                        };
+                        window.__wlLog.active = sentinel;
+                        return sentinel;
+                    }
+                }
+            });
+            """
+        )
+        try:
+            page.goto(f"http://127.0.0.1:{self.port}/other.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#otherGrid .lib-card", timeout=10000)
+            page.wait_for_timeout(300)
+
+            # Open long supplication (دعاء مشلول)
+            page.fill("#otherSearchInput", "مشلول")
+            page.wait_for_timeout(300)
+            page.locator("#otherGrid .lib-card").first.click()
+            page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+            page.wait_for_selector("#readerBody .arabic-box", timeout=5000)
+            page.wait_for_timeout(150)
+
+            # Wake lock acquired on open
+            wl = page.evaluate("() => ({ requests: window.__wlLog.requests, releases: window.__wlLog.releases, active: Boolean(window.__wlLog.active) })")
+            self.assertEqual(wl["requests"], 1, f"Expected 1 wake lock request on open, got {wl}")
+            self.assertTrue(wl["active"])
+
+            # Open floating recitation dock
+            page.click("#readerReciteDockBtn")
+            page.wait_for_selector("#readerReciteDock:not([hidden])", timeout=3000)
+
+            dock_metrics = page.evaluate(
+                """() => {
+                    const dock = document.getElementById('readerReciteDock');
+                    const rect = dock.getBoundingClientRect();
+                    const canvasPadBottom = parseFloat(getComputedStyle(document.querySelector('.reader-canvas')).paddingBottom);
+                    return {
+                        left: rect.left,
+                        right: rect.right,
+                        width: rect.width,
+                        viewportWidth: window.innerWidth,
+                        canvasPadBottom,
+                        docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
+                    };
+                }"""
+            )
+            self.assertGreaterEqual(dock_metrics["left"], 0, f"Dock clipped on left: {dock_metrics}")
+            self.assertLessEqual(dock_metrics["right"], dock_metrics["viewportWidth"] + 1, f"Dock clipped on right: {dock_metrics}")
+            self.assertGreaterEqual(dock_metrics["canvasPadBottom"], 96, f"Expected extra bottom padding when dock open: {dock_metrics}")
+            self.assertFalse(dock_metrics["docOverflow"])
+
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "reader-dock-light-360.png"))
+
+            # Speed stepping
+            self.assertEqual(page.locator("#readerSpeedVal").text_content().strip(), "2×")
+            page.click("#readerSpeedIncBtn")
+            page.click("#readerSpeedIncBtn")
+            self.assertEqual(page.locator("#readerSpeedVal").text_content().strip(), "4×")
+
+            # Start auto-scroll and confirm scrollTop advances
+            page.click("#readerAutoScrollToggleBtn")
+            self.assertEqual(page.locator("#readerAutoScrollToggleBtn").get_attribute("aria-pressed"), "true")
+            page.wait_for_timeout(500)
+            scrolled_pos = page.evaluate("() => document.getElementById('readerScroll').scrollTop")
+            self.assertGreater(scrolled_pos, 10, f"Expected auto-scroll to advance scrollTop, got {scrolled_pos}")
+
+            # Pause on wheel event
+            page.evaluate("() => document.getElementById('readerScroll').dispatchEvent(new WheelEvent('wheel', { deltaY: 20 }))")
+            page.wait_for_timeout(80)
+            self.assertEqual(page.locator("#readerAutoScrollToggleBtn").get_attribute("aria-pressed"), "false")
+
+            # Restart and pause on touchstart event
+            page.click("#readerAutoScrollToggleBtn")
+            self.assertEqual(page.locator("#readerAutoScrollToggleBtn").get_attribute("aria-pressed"), "true")
+            page.evaluate("() => document.getElementById('readerScroll').dispatchEvent(new Event('touchstart'))")
+            page.wait_for_timeout(80)
+            self.assertEqual(page.locator("#readerAutoScrollToggleBtn").get_attribute("aria-pressed"), "false")
+
+            # Sepia and dark mode screenshots with dock open
+            if self.screenshot_dir:
+                page.click("#readerTypoBtn")
+                page.locator("label.typo-sepia-row").click()
+                page.click("#readerTypoBtn")
+                page.screenshot(path=str(self.screenshot_dir / "reader-dock-sepia-360.png"))
+                page.click("#readerTypoBtn")
+                page.locator("label.typo-sepia-row").click()
+                page.click("#readerTypoBtn")
+                page.evaluate("() => document.documentElement.setAttribute('data-theme', 'dark')")
+                page.wait_for_timeout(100)
+                page.screenshot(path=str(self.screenshot_dir / "reader-dock-dark-360.png"))
+                page.evaluate("() => document.documentElement.setAttribute('data-theme', 'light')")
+
+            # Non-overlap: opening Guide sheet hides dock
+            page.click("#readerGuideBtn")
+            page.wait_for_selector("#readerGuideSheet:not([hidden])", timeout=3000)
+            self.assertTrue(page.locator("#readerReciteDock").is_hidden(), "Dock must hide when Guide sheet opens")
+            page.click("#readerGuideCloseBtn")
+
+            # Non-overlap: opening Collection sheet hides dock
+            page.click("#readerReciteDockBtn")
+            page.wait_for_selector("#readerReciteDock:not([hidden])", timeout=3000)
+            page.click("#readerSaveBtn")
+            page.wait_for_selector("#readerCollectionSheet:not([hidden])", timeout=3000)
+            self.assertTrue(page.locator("#readerReciteDock").is_hidden(), "Dock must hide when Collection sheet opens")
+            page.click("#readerCollectionCloseBtn")
+
+            # Visibilitychange re-acquires wake lock after OS release
+            page.evaluate(
+                """async () => {
+                    if (window.__wlLog.active) await window.__wlLog.active.release();
+                    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+                    document.dispatchEvent(new Event('visibilitychange'));
+                }"""
+            )
+            page.wait_for_timeout(150)
+            wl_after_vis = page.evaluate("() => ({ requests: window.__wlLog.requests, active: Boolean(window.__wlLog.active) })")
+            self.assertEqual(wl_after_vis["requests"], 2, f"Expected wake lock re-acquisition on visibilitychange: {wl_after_vis}")
+            self.assertTrue(wl_after_vis["active"])
+
+            # Close reader releases wake lock
+            page.click("#readerBackBtn")
+            page.wait_for_timeout(200)
+            self.assertTrue(page.locator("#readerView").is_hidden())
+            wl_closed = page.evaluate("() => ({ releases: window.__wlLog.releases, active: Boolean(window.__wlLog.active) })")
+            self.assertFalse(wl_closed["active"])
+            self.assertGreaterEqual(wl_closed["releases"], 2)
+
+            self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
+        finally:
+            ctx.close()
+
+        # Verify prefers-reduced-motion disables auto-scroll & missing wakeLock degrades gracefully
+        rm_ctx = self.browser.new_context(
+            viewport={"width": 360, "height": 780},
+            locale="ar-IQ",
+            is_mobile=True,
+            has_touch=True,
+            reduced_motion="reduce",
+        )
+        rm_page = rm_ctx.new_page()
+        rm_errors = []
+        rm_page.on("pageerror", lambda err: rm_errors.append(str(err)))
+        rm_page.add_init_script("Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: undefined });")
+        try:
+            rm_page.goto(f"http://127.0.0.1:{self.port}/other.html", wait_until="domcontentloaded")
+            rm_page.wait_for_selector("#otherGrid .lib-card", timeout=10000)
+            rm_page.fill("#otherSearchInput", "مشلول")
+            rm_page.wait_for_timeout(300)
+            rm_page.locator("#otherGrid .lib-card").first.click()
+            rm_page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+            rm_page.click("#readerReciteDockBtn")
+            rm_page.wait_for_selector("#readerReciteDock:not([hidden])", timeout=3000)
+
+            self.assertTrue(rm_page.locator("#readerAutoScrollToggleBtn").is_disabled())
+            self.assertTrue(rm_page.locator("#readerKeepAwakeBtn").is_disabled())
+            self.assertEqual(rm_errors, [], f"Unexpected errors in reduced-motion/no-wakeLock context: {rm_errors}")
+        finally:
+            rm_ctx.close()
 
     def test_reader_wake_lock_lifecycle_and_unsupported_fallback(self):
         ctx = self.browser.new_context(
@@ -411,7 +685,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             # Select fast speed preset in popover and verify layout/persistence
             page.click("#readerTypoBtn")
             page.wait_for_selector("#readerTypoPopover:not([hidden])", timeout=3000)
-            page.locator("#readerAutoScrollSpeedGroup .typo-seg-btn[data-speed='48']").click()
+            page.locator("#readerAutoScrollSpeedGroup .typo-seg-btn[data-speed='44']").click()
             speed_state = page.evaluate(
                 """() => ({
                     valText: document.getElementById('readerAutoScrollSpeedVal').textContent.trim(),
@@ -419,7 +693,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                 })"""
             )
             self.assertEqual(speed_state["valText"], "سريع")
-            self.assertEqual(speed_state["prefs"].get("autoScrollSpeed"), 48)
+            self.assertEqual(speed_state["prefs"].get("autoScrollSpeed"), 44)
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-popover-wakelock-autoscroll-360.png"))
