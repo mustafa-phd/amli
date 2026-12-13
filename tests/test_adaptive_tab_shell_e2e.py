@@ -1,307 +1,255 @@
-#!/usr/bin/env python3
-"""End-to-end Playwright verification for Adaptive Tab Shell with Sticky Compact Clock on Scroll."""
-
-import argparse
-import functools
 import http.server
 import os
 import socketserver
 import threading
 import unittest
 from pathlib import Path
-
 from playwright.sync_api import sync_playwright
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
+SCREENSHOT_DIR = Path(os.environ.get("ADAPTIVE_SCREENSHOT_DIR", "/tmp/adaptive_v61_screenshots"))
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def do_GET(self):
-        if self.path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
-            return
-        super().do_GET()
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def log_message(self, format, *args):
         pass
 
 
-class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-
-
-def start_static_server(directory: Path):
-    handler = functools.partial(QuietHandler, directory=str(directory))
-    server = ThreadedHTTPServer(("127.0.0.1", 0), handler)
-    port = server.server_address[1]
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return server, f"http://127.0.0.1:{port}"
-
-
-class AdaptiveTabShellE2ETests(unittest.TestCase):
-    screenshot_dir = None
-
+class AdaptiveStickyClockShellE2ETest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server, cls.base_url = start_static_server(REPO_ROOT)
-        cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch(
-            headless=True, args=["--no-sandbox", "--disable-setuid-sandbox"]
+        cls.httpd = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.port}"
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(
+            headless=True,
+            args=["--no-sandbox", "--disable-setuid-sandbox"],
         )
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
 
     @classmethod
     def tearDownClass(cls):
         cls.browser.close()
-        cls.playwright.stop()
-        cls.server.shutdown()
-        cls.server.server_close()
+        cls.pw.stop()
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
 
-    def _new_page(self, viewport, reduced_motion=None, init_script=None):
-        opts = {
-            "viewport": viewport,
-            "locale": "ar-IQ",
-            "service_workers": "block",
-        }
-        if reduced_motion:
-            opts["reduced_motion"] = reduced_motion
-        context = self.browser.new_context(**opts)
-        page = context.new_page()
-        page.route("https://fonts.googleapis.com/**", lambda route: route.abort())
-        page.route("https://fonts.gstatic.com/**", lambda route: route.abort())
-        page.route("https://nominatim.openstreetmap.org/**", lambda route: route.abort())
-        page.add_init_script(
-            """(() => {
-                window.__geoCalls = 0;
-                window.__geoBehavior = { mode: 'grant', lat: 51.5074, lng: -0.1278 };
-                Object.defineProperty(navigator, 'geolocation', {
-                    configurable: true,
-                    value: {
-                        getCurrentPosition(success, error) {
-                            window.__geoCalls += 1;
-                            if (window.__geoBehavior.mode === 'grant') {
-                                success({ coords: { latitude: window.__geoBehavior.lat, longitude: window.__geoBehavior.lng } });
-                            } else if (typeof error === 'function') {
-                                error({ code: 1, message: 'denied' });
-                            }
-                        }
-                    }
-                });
-            })();"""
+    def _new_page(self, width, height, reduced_motion=False):
+        ctx = self.browser.new_context(
+            viewport={"width": width, "height": height},
+            reduced_motion="reduce" if reduced_motion else "no-preference",
+            service_workers="block",
         )
-        if init_script:
-            page.add_init_script(init_script)
-        errors = []
-        page.on("pageerror", lambda err: errors.append(str(err)))
-        return context, page, errors
+        page = ctx.new_page()
+        page.set_default_timeout(15000)
+        return ctx, page
 
-    def test_mobile_390_above_fold_thresholds_compact_tabs_and_sticky_clock(self):
-        ctx, page, errors = self._new_page({"width": 390, "height": 844})
+    def _wait_ready(self, page):
+        page.wait_for_function(
+            "() => typeof state !== 'undefined' && state.dataLoaded === true && !!document.querySelector('#bigClockCard') && !!document.querySelector('#worshipSections .w-card')",
+            timeout=15000,
+        )
+
+    def test_mobile_390_sticky_clock_scroll_live_tick_dark_mode_and_bottom_nav(self):
+        ctx, page = self._new_page(390, 844)
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#worshipSections .w-card")
+            self._wait_ready(page)
 
-            # 1. Default state: single-row app-bar, slim banner, first .w-card <= 390px
-            default_metrics = page.evaluate(
-                """() => {
-                    const bar = document.getElementById('appBar').getBoundingClientRect();
-                    const banner = document.getElementById('locUnconfirmedBanner').getBoundingClientRect();
-                    const firstCard = document.querySelector('#worshipSections .w-card').getBoundingClientRect();
-                    return {
-                        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-                        hasCalcSettingsBtn: Boolean(document.getElementById('calcSettingsBtn')),
-                        appBarHeight: Math.round(bar.height),
-                        bannerHeight: Math.round(banner.height),
-                        firstCardTop: Math.round(firstCard.top),
-                    };
-                }"""
-            )
-            self.assertFalse(default_metrics["overflow"])
-            self.assertFalse(default_metrics["hasCalcSettingsBtn"])
-            self.assertLessEqual(default_metrics["appBarHeight"], 60)
-            self.assertLessEqual(default_metrics["bannerHeight"], 58)
-            self.assertLessEqual(
-                default_metrics["firstCardTop"],
-                390,
-                f"Default first .w-card top exceeded 390px: {default_metrics}",
-            )
+            # Initially hidden above hero clock
+            self.assertFalse(page.locator("#stickyClockBar").evaluate("el => el.classList.contains('is-visible')"))
+            self.assertEqual(page.locator("#stickyClockBar").get_attribute("aria-hidden"), "true")
+            self.assertEqual(page.locator("#stickyClockMainBtn").get_attribute("tabindex"), "-1")
 
-            if self.screenshot_dir:
-                page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_01_mobile_390_times_default.png"))
+            # Verify no duplicate location, Qibla, or settings controls inside #stickyClockBar
+            dup_count = page.locator(
+                "#stickyClockBar #stickyClockLocBtn, #stickyClockBar [href='#ic-location_on'], #stickyClockBar [href='#ic-explore'], #stickyClockBar [href='#ic-settings']"
+            ).count()
+            self.assertEqual(dup_count, 0, "#stickyClockBar must not contain duplicate location/Qibla/settings controls")
 
-            # 2. Scroll past .hero-clock -> sticky compact countdown bar docks below .app-bar with live ticking
-            page.evaluate("window.scrollTo(0, 420)")
+            # Zero horizontal overflow at 390px
+            overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            self.assertLessEqual(overflow, 1, f"Unexpected horizontal overflow at 390px: {overflow}px")
+
+            # Scroll past hero clock -> sticky compact clock appears docked beneath #appBar
+            page.evaluate("() => window.scrollTo(0, 520)")
             page.wait_for_function(
-                "() => document.getElementById('stickyClockBar')?.classList.contains('is-visible')",
-                timeout=3000,
+                "() => document.querySelector('#stickyClockBar')?.classList.contains('is-visible')",
+                timeout=5000,
             )
-            sticky_before = page.evaluate(
-                """() => {
-                    const bar = document.getElementById('stickyClockBar');
-                    const rect = bar.getBoundingClientRect();
-                    const appBar = document.getElementById('appBar').getBoundingClientRect();
-                    return {
-                        top: Math.round(rect.top),
-                        appBarBottom: Math.round(appBar.bottom),
-                        height: Math.round(rect.height),
-                        name: document.getElementById('stickyClockName').textContent.trim(),
-                        cd: document.getElementById('stickyClockCd').textContent.trim(),
-                        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-                    };
-                }"""
-            )
-            self.assertLessEqual(abs(sticky_before["top"] - sticky_before["appBarBottom"]), 2)
-            self.assertLessEqual(sticky_before["height"], 48)
-            self.assertTrue(sticky_before["name"])
-            self.assertTrue(sticky_before["cd"])
-            self.assertFalse(sticky_before["overflow"])
+            self.assertEqual(page.locator("#stickyClockBar").get_attribute("aria-hidden"), "false")
+            self.assertEqual(page.locator("#stickyClockMainBtn").get_attribute("tabindex"), "0")
 
-            if self.screenshot_dir:
-                page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_02_mobile_390_sticky_scroll.png"))
+            sticky_metrics = page.evaluate("""() => {
+                const appBar = document.querySelector('#appBar').getBoundingClientRect();
+                const sticky = document.querySelector('#stickyClockBar').getBoundingClientRect();
+                const card = document.querySelector('#stickyClockMainBtn').getBoundingClientRect();
+                return {
+                    appBarBottom: Math.round(appBar.bottom),
+                    stickyTop: Math.round(sticky.top),
+                    cardHeight: Math.round(card.height),
+                    cardLeft: Math.round(card.left),
+                    cardRight: Math.round(card.right),
+                    innerWidth: window.innerWidth,
+                    name: document.querySelector('#stickyClockName')?.textContent?.trim() || '',
+                    cd: document.querySelector('#stickyClockCd')?.textContent?.trim() || '',
+                    bigName: document.querySelector('#bigClockName')?.textContent?.trim() || ''
+                };
+            }""")
+            self.assertGreaterEqual(sticky_metrics["stickyTop"], sticky_metrics["appBarBottom"] - 2)
+            self.assertGreaterEqual(sticky_metrics["cardHeight"], 44)
+            self.assertGreaterEqual(sticky_metrics["cardLeft"], 0)
+            self.assertLessEqual(sticky_metrics["cardRight"], sticky_metrics["innerWidth"])
+            self.assertEqual(sticky_metrics["name"], sticky_metrics["bigName"])
+            self.assertTrue(len(sticky_metrics["cd"]) >= 4, f"Expected live countdown text, got: {sticky_metrics['cd']!r}")
 
-            page.wait_for_timeout(1200)
-            sticky_cd_after = page.locator("#stickyClockCd").text_content().strip()
-            self.assertNotEqual(sticky_before["cd"], sticky_cd_after, "Sticky countdown must tick live")
+            # Verify live countdown ticks in-place while scrolled
+            cd_before = sticky_metrics["cd"]
+            page.wait_for_timeout(1300)
+            cd_after = page.locator("#stickyClockCd").inner_text().strip()
+            self.assertNotEqual(cd_before, cd_after, f"Sticky countdown did not tick: {cd_before} -> {cd_after}")
 
-            # Scroll back to top -> sticky bar hides cleanly
-            page.evaluate("window.scrollTo(0, 0)")
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page.screenshot(path=str(SCREENSHOT_DIR / "01_mobile_390_sticky_light.png"))
+
+            # Verify dark mode styling on scrolled sticky clock
+            page.evaluate("() => document.documentElement.setAttribute('data-theme', 'dark')")
+            page.wait_for_timeout(150)
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page.screenshot(path=str(SCREENSHOT_DIR / "02_mobile_390_sticky_dark.png"))
+            page.evaluate("() => document.documentElement.setAttribute('data-theme', 'light')")
+
+            # Clicking sticky clock opens the active prayer/deed entry modal
+            page.locator("#stickyClockMainBtn").click()
+            page.wait_for_function("() => !document.querySelector('#modalRoot')?.hidden", timeout=5000)
+            page.locator("#dlgCloseBtn").click()
+            page.wait_for_function("() => document.querySelector('#modalRoot')?.hidden === true", timeout=5000)
+
+            # Scrolling back to top hides sticky clock
+            page.evaluate("() => window.scrollTo(0, 0)")
             page.wait_for_function(
-                "() => !document.getElementById('stickyClockBar')?.classList.contains('is-visible')",
-                timeout=3000,
+                "() => !document.querySelector('#stickyClockBar')?.classList.contains('is-visible')",
+                timeout=5000,
             )
 
-            # 3. Dismiss slim notice strip -> confirmed-equivalent layout with first .w-card <= 330px
-            page.click("#locBannerDismissBtn")
-            self.assertTrue(page.locator("#locUnconfirmedBanner").is_hidden())
-            confirmed_top = page.evaluate(
-                "() => Math.round(document.querySelector('#worshipSections .w-card').getBoundingClientRect().top)"
-            )
-            self.assertLessEqual(
-                confirmed_top,
-                330,
-                f"Confirmed/dismissed first .w-card top exceeded 330px: {confirmed_top}",
-            )
-
-            # 4. Secondary pages (calendar, other, library, tracker) start panel <= 180px with zero overflow
-            for tab in ("calendar", "other", "library", "tracker"):
-                page.click(f'#bottomNav a[href="{tab}.html"]')
-                page.wait_for_selector(f"#tab-{tab}:not([hidden])")
-                tab_metrics = page.evaluate(
-                    f"""() => {{
-                        const panel = document.getElementById('tab-{tab}').getBoundingClientRect();
-                        return {{
-                            panelTop: Math.round(panel.top),
-                            overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-                        }};
-                    }}"""
-                )
-                self.assertLessEqual(tab_metrics["panelTop"], 180, f"Tab panel {tab} top > 180px: {tab_metrics}")
-                self.assertFalse(tab_metrics["overflow"])
-                if self.screenshot_dir and tab == "calendar":
-                    page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_03_mobile_390_calendar_compact.png"))
-
-            # Return to times page -> full hero restored
-            page.click('#bottomNav a[href="index.html"]')
-            page.wait_for_selector("#worshipSections .w-card")
-            self.assertFalse(
-                page.evaluate("() => document.getElementById('shellSidebar').classList.contains('is-compact-hero')")
-            )
-            self.assertEqual(errors, [])
+            # Verify bottom nav links navigate cleanly to calendar.html
+            page.locator("#nav-calendar").click()
+            page.wait_for_load_state("domcontentloaded")
+            self.assertEqual(page.locator("body").get_attribute("data-page"), "calendar")
         finally:
             ctx.close()
 
-    def test_options_sheet_toggles_qibla_gps_focus_return_and_320_fold(self):
-        ctx, page, errors = self._new_page({"width": 320, "height": 568})
+    def test_mobile_320_zero_overflow_and_bottom_nav_clearance(self):
+        ctx, page = self._new_page(320, 568)
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#worshipSections .w-card")
+            self._wait_ready(page)
 
-            # On 320x568 at least one prayer card is visible above the fold
-            card_320 = page.evaluate(
-                """() => {
-                    const r = document.querySelector('#worshipSections .w-card').getBoundingClientRect();
-                    return {
-                        top: Math.round(r.top),
-                        bottom: Math.round(r.bottom),
-                        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-                    };
-                }"""
-            )
-            self.assertFalse(card_320["overflow"])
-            self.assertLess(card_320["top"], 568, f"First card below 568px fold at 320x568: {card_320}")
-            self.assertLessEqual(card_320["bottom"], 568, f"First card clipped by 568px fold at 320x568: {card_320}")
+            overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            self.assertLessEqual(overflow, 1, f"Horizontal overflow at 320px: {overflow}px")
 
-            if self.screenshot_dir:
-                page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_04_mobile_320x568.png"))
-
-            # Open Prayer Times options sheet
-            page.click("#timesOptionsBtn")
-            page.wait_for_selector("#timesOptionsSheet")
-            self.assertEqual(page.locator("#timesOptionsCountBadge").text_content().strip(), "0/3")
-
-            if self.screenshot_dir:
-                page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_05_options_sheet_320.png"))
-
-            # Toggle Shuruq, Asr Fadila, and separate Isha
-            for tid in ("#toggleShuruq", "#toggleAsrFadila", "#toggleIshaOpt"):
-                page.locator(tid).click()
-            self.assertEqual(page.locator("#timesOptionsCountBadge").text_content().strip(), "3/3")
-            self.assertEqual(page.locator('#worshipSections .w-card[data-station-id="shuruq"]').count(), 1)
-
-            # Refresh Qibla via GPS inside options sheet
-            page.click("#timesOptionsQiblaGpsBtn")
+            # Scroll down and confirm sticky clock fits cleanly within 320px with zero overflow
+            page.evaluate("() => window.scrollTo(0, 520)")
             page.wait_for_function(
-                "() => document.getElementById('timesOptionsQiblaDeg')?.textContent === '119.0°'",
-                timeout=3000,
+                "() => document.querySelector('#stickyClockBar')?.classList.contains('is-visible')",
+                timeout=5000,
             )
-            self.assertEqual(page.locator("#timesOptionsQiblaSheetDeg").text_content().strip(), "119.0°")
+            metrics = page.evaluate("""() => {
+                const appBar = document.querySelector('#appBar').getBoundingClientRect();
+                const sticky = document.querySelector('#stickyClockBar').getBoundingClientRect();
+                const card = document.querySelector('#stickyClockMainBtn').getBoundingClientRect();
+                const nav = document.querySelector('#bottomNav').getBoundingClientRect();
+                const wrapStyle = getComputedStyle(document.querySelector('.wrap'));
+                return {
+                    overflow: document.documentElement.scrollWidth - window.innerWidth,
+                    appBarBottom: Math.round(appBar.bottom),
+                    stickyTop: Math.round(sticky.top),
+                    cardLeft: Math.round(card.left),
+                    cardRight: Math.round(card.right),
+                    navHeight: Math.round(nav.height),
+                    wrapPadBottom: Math.round(parseFloat(wrapStyle.paddingBottom) || 0)
+                };
+            }""")
+            self.assertLessEqual(metrics["overflow"], 1)
+            self.assertGreaterEqual(metrics["stickyTop"], metrics["appBarBottom"] - 2)
+            self.assertGreaterEqual(metrics["cardLeft"], 0)
+            self.assertLessEqual(metrics["cardRight"], 320)
+            self.assertGreaterEqual(metrics["wrapPadBottom"], metrics["navHeight"] + 36)
 
-            # Close sheet -> focus returns cleanly to #timesOptionsBtn
-            page.click("#dlgCloseBtn")
-            self.assertTrue(page.locator("#modalRoot").is_hidden())
-            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "timesOptionsBtn")
-            self.assertEqual(errors, [])
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page.screenshot(path=str(SCREENSHOT_DIR / "03_mobile_320_sticky.png"))
         finally:
             ctx.close()
 
-    def test_desktop_1280_preserves_sticky_sidebar_and_reduced_motion(self):
-        ctx, page, errors = self._new_page({"width": 1280, "height": 800}, reduced_motion="reduce")
+    def test_tablet_900_nav_rail_compatibility_and_desktop_1280_sticky_hidden(self):
+        # Tablet 900x800: RTL Navigation Rail is active (>=840px) AND sticky clock is active (<1024px)
+        ctx_t, page_t = self._new_page(900, 800)
         try:
-            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#worshipSections .w-card")
-
-            # Desktop preserves sticky full-height hero sidebar and hides mobile sticky bar
-            desktop_metrics = page.evaluate(
-                """() => {
-                    const sidebar = document.getElementById('shellSidebar');
-                    const hero = document.querySelector('.hero-clock').getBoundingClientRect();
-                    const stickyStyle = getComputedStyle(document.getElementById('stickyClockBar'));
-                    return {
-                        sidebarPos: getComputedStyle(sidebar).position,
-                        heroHeight: Math.round(hero.height),
-                        stickyDisplay: stickyStyle.display,
-                        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-                    };
-                }"""
+            page_t.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            self._wait_ready(page_t)
+            page_t.evaluate("() => window.scrollTo(0, 520)")
+            page_t.wait_for_function(
+                "() => document.querySelector('#stickyClockBar')?.classList.contains('is-visible')",
+                timeout=5000,
             )
-            self.assertEqual(desktop_metrics["sidebarPos"], "sticky")
-            self.assertGreater(desktop_metrics["heroHeight"], 150, "Desktop hero clock must remain full-height")
-            self.assertEqual(desktop_metrics["stickyDisplay"], "none")
-            self.assertFalse(desktop_metrics["overflow"])
+            rail_metrics = page_t.evaluate("""() => {
+                const rail = document.querySelector('#bottomNav').getBoundingClientRect();
+                const sticky = document.querySelector('#stickyClockBar').getBoundingClientRect();
+                const card = document.querySelector('#stickyClockMainBtn').getBoundingClientRect();
+                return {
+                    railLeft: Math.round(rail.left),
+                    railRight: Math.round(rail.right),
+                    railWidth: Math.round(rail.width),
+                    stickyRight: Math.round(sticky.right),
+                    cardRight: Math.round(card.right),
+                    overflow: document.documentElement.scrollWidth - window.innerWidth
+                };
+            }""")
+            self.assertLessEqual(rail_metrics["overflow"], 1)
+            # In RTL, the Navigation Rail is docked on the right (railLeft ~ 816, railRight == 900).
+            # Sticky bar must stop before railLeft so it never overlaps the rail!
+            self.assertLessEqual(rail_metrics["stickyRight"], rail_metrics["railLeft"] + 1)
+            self.assertLessEqual(rail_metrics["cardRight"], rail_metrics["railLeft"] + 1)
 
-            if self.screenshot_dir:
-                page.screenshot(path=os.path.join(self.screenshot_dir, "adaptive_06_desktop_1280.png"))
-            self.assertEqual(errors, [])
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page_t.screenshot(path=str(SCREENSHOT_DIR / "04_tablet_900_rail_sticky.png"))
         finally:
-            ctx.close()
+            ctx_t.close()
+
+        # Desktop 1280x800 with reduced motion: sticky sidebar is active, #stickyClockBar stays hidden
+        ctx_d, page_d = self._new_page(1280, 800, reduced_motion=True)
+        try:
+            page_d.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            self._wait_ready(page_d)
+            page_d.evaluate("() => window.scrollTo(0, 520)")
+            page_d.wait_for_timeout(250)
+
+            desktop = page_d.evaluate("""() => {
+                const sidebarStyle = getComputedStyle(document.querySelector('#shellSidebar'));
+                const stickyStyle = getComputedStyle(document.querySelector('#stickyClockBar'));
+                return {
+                    sidebarPosition: sidebarStyle.position,
+                    stickyDisplay: stickyStyle.display,
+                    stickyVisible: document.querySelector('#stickyClockBar').classList.contains('is-visible'),
+                    stickyTransition: stickyStyle.transitionDuration
+                };
+            }""")
+            self.assertEqual(desktop["sidebarPosition"], "sticky")
+            self.assertEqual(desktop["stickyDisplay"], "none")
+            self.assertFalse(desktop["stickyVisible"])
+
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page_d.screenshot(path=str(SCREENSHOT_DIR / "05_desktop_1280_sidebar.png"))
+        finally:
+            ctx_d.close()
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--screenshot-dir", default=None)
-    args, remaining = parser.parse_known_args()
-    if args.screenshot_dir:
-        os.makedirs(args.screenshot_dir, exist_ok=True)
-        AdaptiveTabShellE2ETests.screenshot_dir = args.screenshot_dir
-    unittest.main(argv=[__file__, *remaining], verbosity=2)
+    unittest.main()

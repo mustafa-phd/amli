@@ -68,6 +68,7 @@ class QiblaCompassE2ETests(unittest.TestCase):
         page.route("https://fonts.googleapis.com/**", lambda route: route.abort())
         page.route("https://fonts.gstatic.com/**", lambda route: route.abort())
         page.route("https://nominatim.openstreetmap.org/**", lambda route: route.abort())
+        page.route("https://get.geojs.io/**", lambda route: route.abort())
         page_errors = []
         console_errors = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
@@ -137,7 +138,7 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 }"""
             )
             self.assertFalse(bar_metrics["docOverflow"], f"360px overflow: {bar_metrics}")
-            self.assertEqual(bar_metrics["buttonCount"], 3)
+            self.assertEqual(bar_metrics["buttonCount"], 5)
             self.assertLessEqual(bar_metrics["maxTopDiff"], 4, f"Buttons wrapped: {bar_metrics}")
             self.assertTrue(bar_metrics["allInBounds"], f"Button clipped: {bar_metrics}")
 
@@ -222,54 +223,33 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 timeout=4000,
             )
             self.assertFalse(page.is_hidden("#qiblaNoticeBox"))
-            self.assertFalse(page.is_hidden("#qiblaManualCtrl"))
-            self.assertIn("موقع افتراضي", page.text_content("#qiblaLocSourceBadge"))
 
-            # Verify interactive manual slider rotates dial, updates heading number, and highlights alignment
-            page.evaluate(
-                """() => {
-                    const slider = document.getElementById('qiblaManualSlider');
-                    slider.value = '90';
-                    slider.dispatchEvent(new Event('input', { bubbles: true }));
-                }"""
-            )
-            self.assertEqual(page.text_content("#qiblaHeadingVal"), "90.0°")
-            self.assertEqual(page.text_content("#qiblaHeadingCardinal"), "الشرق")
-            self.assertEqual(page.get_attribute("#qiblaDialGroup", "data-heading"), "90.0")
-            self.assertIn("rotate(-90.00 150 150)", page.get_attribute("#qiblaDialGroup", "transform"))
-            self.assertFalse(
-                page.evaluate("() => document.getElementById('qiblaCompassWrap').classList.contains('is-aligned')")
-            )
-
-            page.evaluate(
-                """() => {
-                    const slider = document.getElementById('qiblaManualSlider');
-                    slider.value = '214';
-                    slider.dispatchEvent(new Event('input', { bubbles: true }));
-                }"""
-            )
-            self.assertEqual(page.text_content("#qiblaHeadingVal"), "214.0°")
-            self.assertEqual(page.get_attribute("#qiblaDialGroup", "data-heading"), "214.0")
-            self.assertTrue(
-                page.evaluate("() => document.getElementById('qiblaCompassWrap').classList.contains('is-aligned')")
-            )
-            page.click("#qiblaManualResetBtn")
-            self.assertEqual(page.text_content("#qiblaHeadingVal"), "0.0°")
-            self.assertEqual(page.get_attribute("#qiblaDialGroup", "data-heading"), "0.0")
+            # Phase 5: manual rotation and coordinates/location section must be completely absent
+            self.assertEqual(page.locator("#qiblaManualCtrl").count(), 0)
+            self.assertEqual(page.locator("#qiblaManualSlider").count(), 0)
+            self.assertEqual(page.locator("#qiblaManualResetBtn").count(), 0)
+            self.assertEqual(page.locator("#qiblaLocCard").count(), 0)
+            self.assertEqual(page.locator("#qiblaGpsBtn").count(), 0)
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "qibla-mobile-light-360.png"))
 
-            # Grant GPS (London: 51.5074, -0.1278 -> ~119.0°, الجنوب الشرقي) and tap refresh
+            # Update location via header location modal (London: 51.5074, -0.1278 -> ~119.0°, الجنوب الشرقي)
+            page.click("#dlgCloseBtn")
             page.evaluate("() => { window.__geoBehavior = { mode: 'grant', lat: 51.5074, lng: -0.1278 }; }")
-            page.click("#qiblaGpsBtn")
+            page.click("#headerBrandLocBtn")
+            page.wait_for_selector("#locGpsBtn")
+            page.click("#locGpsBtn")
+            page.wait_for_function("() => document.getElementById('modalRoot')?.hidden === true", timeout=3000)
+
+            # Re-open Qibla modal and verify bearing updated to London
+            page.click("#qiblaBtn")
             page.wait_for_function(
                 "() => document.getElementById('qiblaDegreeVal')?.textContent === '119.0°'",
                 timeout=3000,
             )
             self.assertEqual(page.text_content("#qiblaKaabaDegLabel"), "119.0°")
             self.assertEqual(page.text_content("#qiblaCardinalVal"), "الجنوب الشرقي")
-            self.assertIn("موقع GPS", page.text_content("#qiblaLocSourceBadge"))
 
             # Switch to dark mode and capture mobile + desktop screenshots
             page.click("#dlgCloseBtn")
@@ -353,7 +333,7 @@ class QiblaCompassE2ETests(unittest.TestCase):
             self.assertEqual(page.text_content("#qiblaHeadingCardinal"), "الشرق")
             self.assertEqual(page.get_attribute("#qiblaDialGroup", "data-heading"), "90.0")
             self.assertIn("rotate(-90.00 150 150)", page.get_attribute("#qiblaDialGroup", "transform"))
-            self.assertTrue(page.is_hidden("#qiblaManualCtrl"))
+            self.assertEqual(page.locator("#qiblaManualCtrl").count(), 0)
             self.assertFalse(
                 page.evaluate("() => document.getElementById('qiblaCompassWrap').classList.contains('is-aligned')")
             )
@@ -509,7 +489,7 @@ class QiblaCompassE2ETests(unittest.TestCase):
         )
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#timesOptionsBtn")
+            page.wait_for_selector("#worshipOptionsToggle")
 
             # 1. Non-manual requestGPS(false) failure must stay silent and not open modal
             page.evaluate("() => { requestGPS(false); }")
@@ -517,13 +497,13 @@ class QiblaCompassE2ETests(unittest.TestCase):
             self.assertTrue(page.is_hidden("#modalRoot"))
             self.assertEqual(page.locator("#qiblaInlineBar").count(), 0)
 
-            # 2. Manual GPS failure from #qiblaGpsBtn inside Qibla dialog cleans up orientation listeners
-            #    before switching to the location dialog with #locGpsError visible
+            # 2. Manual GPS failure while Qibla dialog is open cleans up orientation listeners
+            #    before switching to the location dialog with #locGpsError visible (when IP geo is offline)
             page.click("#qiblaBtn")
-            page.wait_for_selector("#qiblaGpsBtn")
+            page.wait_for_selector("#qiblaDialogShell")
             self.assertEqual(page.evaluate("() => window.__orientationListeners.active"), 2)
 
-            page.click("#qiblaGpsBtn")
+            page.evaluate("() => { requestGPS(true, { triggerEl: document.getElementById('qiblaBtn') }); }")
             page.wait_for_selector("#locGpsError")
             self.assertFalse(page.is_hidden("#locGpsError"))
             self.assertIn("رفض إذن الموقع", page.text_content("#locGpsError"))

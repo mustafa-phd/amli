@@ -90,6 +90,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
         ctx, page, errors = self._new_page(viewport={"width": 360, "height": 800})
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#gpsBtn")
             page.wait_for_selector("#heroMethodBtn")
             page.wait_for_selector("#worshipSections .w-card")
             self.assertEqual(page.locator("#calcSettingsBtn").count(), 0)
@@ -111,8 +112,8 @@ class CalcSettingsE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "calc_01_main_360_light.png"))
 
-            # Open unified hub from header #headerBrandLocBtn and switch to calculation tab
-            page.locator("#headerBrandLocBtn").click()
+            # Open unified hub from header #gpsBtn and switch to calculation tab
+            page.locator("#gpsBtn").click()
             page.wait_for_selector("#hubTabCalc")
             page.locator("#hubTabCalc").click()
             self.assertFalse(page.locator("#modalRoot").is_hidden())
@@ -193,7 +194,7 @@ class CalcSettingsE2ETests(unittest.TestCase):
             fajr_reloaded = page.locator('#worshipSections .w-card[data-station-id="subh"] .w-time-badge').text_content().strip()
             self.assertEqual(fajr_updated, fajr_reloaded)
 
-            # Open dialog from hero method pill and click Reset
+            # Open dialog and click Reset
             page.locator("#heroMethodBtn").click()
             page.locator("#calcResetBtn").click()
             self.assertEqual(page.locator("#calcMethodSelect").input_value(), "Jafari")

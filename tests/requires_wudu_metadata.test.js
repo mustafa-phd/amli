@@ -113,8 +113,8 @@ test("shouldIncludeWuduForItem prefers explicit requires_wudu boolean and falls 
   assert.equal(shouldIncludeWuduForItem(null), false);
 });
 
-test("index.html wires responsive reader sheet, scroll-to-top button, collapsible bottom guidance, and sw.js cache v34+", () => {
-  assert.ok(INDEX_HTML.includes(".modal-root.is-reader-sheet .dialog{max-width:640px}"), "Missing 640px desktop reader sheet width");
+test("index.html wires full-screen reader view, scroll-to-top button, collapsible bottom guidance, and sw.js cache v34+", () => {
+  assert.ok(INDEX_HTML.includes('id="readerView"'), "Missing #readerView");
   assert.ok(INDEX_HTML.includes('id="readerScrollTopBtn"'), "Missing #readerScrollTopBtn");
   assert.ok(INDEX_HTML.includes('id="readerPrepDisclosure"'), "Missing collapsible #readerPrepDisclosure");
   assert.ok(INDEX_HTML.includes("آداب وكيفية الأداء"), "Missing collapsible bottom guidance title");

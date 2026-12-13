@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import PrayerTiming from "../src/prayer-timing.js";
 
 import AstroEngine from "../src/astro-engine.js";
 
@@ -44,6 +45,7 @@ function loadUnifiedHubHelpers() {
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     Date,
     Math,
     Array,
