@@ -973,14 +973,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .history-reset-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline);font:600 0.6875rem/1.545 var(--f)}
 .history-reset-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #trackerResetExportBtn{background:var(--c-sc-lowest);color:var(--c-primary);border:1px solid var(--c-outline)}
-#trackerQadaCard .qada-calc-details summary{min-height:44px;padding:6px 10px}
-.qada-calc-body{display:flex;flex-direction:column;gap:10px;padding:10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
-#trackerQadaCard .qada-calc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#trackerQadaCard .qada-calc-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
-#trackerQadaCard .qada-calc-field input{width:100%;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
-#trackerQadaCard .qada-calc-preview{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface)}
-.qada-calc-actions{display:flex;justify-content:flex-start}
-.qada-calc-actions .btn{min-height:44px;padding:0 14px;font-size:0.75rem}
 .tracker-tasbih-head-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .tracker-haptic-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:22px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface);cursor:pointer}
 .tracker-tasbih-workspace .tasbih-tap-btn{width:200px;height:200px}
@@ -1013,59 +1005,34 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qada-planner-chev{transition:transform .2s var(--m-emph)}
 .qada-planner-details[open] summary .qada-planner-chev{transform:rotate(180deg)}
 .qada-planner-body{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
+.qada-mode-wrap{display:flex;flex-direction:column;gap:6px}
+.qada-mode-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
+.qada-mode-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.qada-mode-btn{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:600 0.7188rem/1.45 var(--f);text-align:center;--sl:var(--c-primary)}
+.qada-mode-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary)}
 .qada-est-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.qada-est-field{display:flex;flex-direction:column;gap:4px;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
-.qada-est-field input{width:100%;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);direction:ltr;text-align:center}
+.qada-est-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
+.qada-est-field input{width:100%;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
 .qada-pace-wrap{display:flex;flex-direction:column;gap:6px}
 .qada-pace-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 .qada-pace-group{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .qada-pace-btn{min-height:44px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);--sl:var(--c-primary)}
 .qada-pace-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary)}
-.qada-est-preview{margin:0}
+.qada-calc-preview{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface)}
 .qada-planner-actions{display:flex;justify-content:flex-start}
+.qada-planner-actions .btn{min-height:44px}
 .qada-backup-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
 .qada-backup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .qada-backup-btn{min-height:44px;padding:0 12px;font-size:0.6875rem}
 .qada-error-box{padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--c-error,#b3261e) 12%,var(--c-sc-lowest));border:1px solid var(--c-error,#b3261e);color:var(--c-error,#b3261e);font:600 0.7188rem/1.478 var(--f)}
 
-/* Compact Qada Summary Strip & Modal (#trackerQadaSummaryCard, #qadaModalRoot) */
-.tracker-qada-strip{gap:8px;padding:12px 14px}
-.tracker-qada-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-.tracker-qada-info{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 170px}
-.tracker-qada-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.tracker-qada-open-btn{min-height:44px;padding:0 12px;font-size:0.75rem;flex:none}
+/* Inline Qada Auto-Accrual Banner & Toggle (#trackerQadaCard) */
 .qada-accrual-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent)}
 .qada-accrual-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 190px}
 .qada-accrual-title{font:700 0.7188rem/1.478 var(--f);color:var(--c-on-secondary-container)}
 .qada-accrual-summary{margin:0;font:500 0.6875rem/1.545 var(--f);color:var(--c-on-secondary-container);overflow-wrap:anywhere}
 .qada-accrual-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .qada-accrual-actions .btn{min-height:44px;padding:0 12px;font-size:0.7188rem}
-.qada-dialog{max-width:460px}
-.qada-dlg-body{display:flex;flex-direction:column;gap:14px}
-.qada-modal-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.qada-modal-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 8px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);text-align:center}
-.qada-modal-stat-val{font:700 1.25rem/1.3 var(--f);color:var(--c-primary);direction:ltr}
-.qada-modal-stat-lbl{font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
-.qada-section{display:flex;flex-direction:column;gap:8px}
-.qada-section-title{margin:0;font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface)}
-.qada-category-list{display:flex;flex-direction:column;gap:6px}
-.qada-dialog .qada-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-.qada-dialog .qada-row-info{display:flex;flex-direction:column;gap:1px;min-width:0}
-.qada-dialog .qada-row-name{font:700 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
-.qada-row-unit{font:500 0.6563rem/1.333 var(--f);color:var(--c-on-surface-variant)}
-.qada-dialog .qada-stepper{display:inline-flex;align-items:center;gap:6px;flex:none}
-.qada-dialog .qada-step-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:700 1.125rem/1 var(--f);cursor:pointer;--sl:var(--c-primary)}
-.qada-dialog .qada-step-btn:disabled{opacity:.42;cursor:not-allowed}
-.qada-step-val{min-width:36px;text-align:center;font:700 0.875rem/1.429 var(--f);color:var(--c-primary);direction:ltr}
-.qada-calc-card{padding:12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-.qada-calc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.qada-calc-field{display:flex;flex-direction:column;gap:4px;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant);min-width:0}
-.qada-calc-field input{width:100%;min-height:44px;padding:6px 8px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-lowest);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);text-align:center;direction:ltr;box-sizing:border-box}
-.qada-calc-options{display:flex;flex-direction:column;gap:6px}
-.qada-check-opt{display:flex;align-items:center;gap:8px;min-height:44px;font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface);cursor:pointer}
-.qada-check-opt input{width:18px;height:18px;accent-color:var(--c-primary);flex:none}
-.qada-calc-preview{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-sc-lowest);border:1px dashed var(--c-outline-variant);font:600 0.6875rem/1.545 var(--f);color:var(--c-on-surface-variant)}
-.qada-calc-apply-btn{width:100%;min-height:44px}
 .qada-accrual-card{padding:10px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
 .qada-accrual-toggle-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;cursor:pointer}
 .qada-accrual-toggle-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
@@ -1081,9 +1048,8 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .history-cell{min-height:54px;padding:4px 1px}
   .qada-overview-row{grid-template-columns:repeat(2,minmax(0,1fr))}
   .qada-stat-projection{grid-column:1 / -1}
+  .qada-mode-group{grid-template-columns:1fr}
   .qada-est-grid{grid-template-columns:1fr}
-  .qada-calc-grid{gap:5px}
-  .qada-dialog .qada-row{padding:7px 8px}
 }
 
 /* Interactive Qibla Compass Dialog */
