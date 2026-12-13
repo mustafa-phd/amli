@@ -1,6 +1,7 @@
 // Lazy ES module: reader
 // @stitch-module-header-start
 
+import { ensureReaderOverlay } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -17,6 +18,9 @@ import {
   announceStatus,
   copyTextFallback
 } from "./state.js";
+
+ensureReaderOverlay();
+
 const { itemDetailCache } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
 const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);

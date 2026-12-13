@@ -1,6 +1,7 @@
 // Lazy ES module: tracker-tasbih
 // @stitch-module-header-start
 
+import { ensureTasbihOverlay } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -28,6 +29,8 @@ import {
   setTasbihHaptic,
   syncTasbihFabBadge
 } from "./state.js";
+
+ensureTasbihOverlay();
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
