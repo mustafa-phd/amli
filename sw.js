@@ -92,35 +92,26 @@ self.addEventListener('fetch', e => {
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
   const cachePromise = caches.open(targetCacheName);
 
-  if (isConditional) {
-    e.respondWith(
-      fetch(e.request).then(res => {
-        if (res && res.ok && res.status === 200) {
-          const copy = res.clone();
-          return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
-        }
-        return res;
-      }).catch(() =>
-        caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-      )
+  const networkFirstWithCache = () =>
+    fetch(e.request).then(res => {
+      if (res && res.ok && res.status === 200) {
+        const copy = res.clone();
+        return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
+      }
+      return res;
+    }).catch(() =>
+      caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
     );
+
+  if (isConditional) {
+    e.respondWith(networkFirstWithCache());
     return;
   }
 
   if (isDataRequest) {
     const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
     if (forceRefresh) {
-      e.respondWith(
-        fetch(e.request).then(res => {
-          if (res && res.ok && res.status === 200) {
-            const copy = res.clone();
-            return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
-          }
-          return res;
-        }).catch(() =>
-          caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-        )
-      );
+      e.respondWith(networkFirstWithCache());
       return;
     }
 

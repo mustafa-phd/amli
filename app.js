@@ -1627,12 +1627,6 @@ function parseLocalDateKey(dateKey) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
-function addLocalDateDays(dateOrKey, delta) {
-  const base = typeof dateOrKey === "string" ? parseLocalDateKey(dateOrKey) : dateOrKey;
-  if (!base) return "";
-  return getLocalDateKey(new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta));
-}
-
 function normalizeWorshipDayEntry(rawDay) {
   if (!rawDay || typeof rawDay !== "object") return null;
   const stations = {};
@@ -1949,14 +1943,6 @@ function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps) {
 }
 
 /* Hijri Offset Control & Relative Date Calculation */
-const HIJRI_OFFSET_OPTIONS = [
-  { value: -2, label: "تأخير يومين", tag: "-2" },
-  { value: -1, label: "تأخير يوم", tag: "-1" },
-  { value: 0, label: "تلقائي", tag: "0" },
-  { value: 1, label: "تقديم يوم", tag: "+1" },
-  { value: 2, label: "تقديم يومين", tag: "+2" }
-];
-
 function formatHijriOffsetTag(offset) {
   return offset > 0 ? `+${offset}` : String(offset);
 }
@@ -2087,15 +2073,7 @@ function formatHijriDateAr(h) {
 }
 
 function openHijriAdjustModal(triggerEl = null) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = true;
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  resetModalDialogState("hijriDialogOpen");
 
   let draftOffset = state.hijriOffset;
   const presets = [
@@ -3084,13 +3062,6 @@ function migrateLegacyLocationIfNeeded() {
 }
 
 async function loadCitiesCatalog(options = {}) {
-  const emb = document.getElementById("cities-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const res = forceRefresh
@@ -3586,14 +3557,7 @@ function openLocationCalcHub(triggerEl, initialTab = "location") {
 }
 
 function openLocationModal(triggerEl, options = {}) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  state.activeModal = null;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  state.locationDialogOpen = true;
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  resetModalDialogState("locationDialogOpen");
 
   const loc = state.location;
   const pillText = getLocationPillText(loc);
@@ -4439,21 +4403,11 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
 }
 
 function normArSafe(s) {
-  if (typeof normAr === "function") return normAr(s);
-  return (s || "")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/[ىی]/g, "ي")
-    .replace(/ک/g, "ك")
-    .replace(/ة/g, "ه")
-    .replace(/ذو القعده/g, "ذي القعده")
-    .replace(/ذو الحجه/g, "ذي الحجه");
+  return WorshipSchedule.normArSafe(s);
 }
 
 function hasArWord(text, stem) {
-  if (!text) return false;
-  const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])(?:و|ف|ب|ل|ك)?(?:ال)?${stem}(?=$|[\\s،.:؛()«»\\-/])`);
-  return re.test(text);
+  return WorshipSchedule.hasArWord(text, stem);
 }
 
 function matchWorshipSlot(normText, allowSahar) {
@@ -4773,11 +4727,7 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.key = cacheKey;
   worshipCache.stations = stations;
   worshipCache.coreStations = base;
-  worshipCache.alertSpecials = {
-    imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
-    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: eveningSunnah.middleOfTheNight },
-    shuruq: { id: "shuruq", name: "صلاة الشروق", time: addMins(dayPt.sunrise, 15) }
-  };
+  worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
   worshipCache.groupedMafatih = groupedMafatih;
   worshipCache.anytimeDeeds = mafatihUntimed;
   return stations;
@@ -5604,11 +5554,7 @@ function getAlertSpecialStations(now) {
     const { baseTimes, nextBaseTimes, isAfterSunset } = getCachedBaseTimes(now);
     const dayPt = isAfterSunset && nextBaseTimes ? nextBaseTimes.pt : baseTimes.pt;
     const eveningSunnah = baseTimes.sunnah;
-    return {
-      imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
-      midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: eveningSunnah.middleOfTheNight },
-      shuruq: { id: "shuruq", name: "صلاة الشروق", time: addMins(dayPt.sunrise, 15) }
-    };
+    return WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
   }
   return {};
 }
@@ -6290,13 +6236,7 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 }
 
 function openCalcSettingsModal(triggerEl, options = {}) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  state.calcDialogOpen = true;
+  resetModalDialogState("calcDialogOpen");
 
   const current = normalizeCalcSettings(state.calcSettings);
   const locText = getLocationPillText(state.location);
@@ -6331,7 +6271,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   }).join("");
 
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
   $("#dlgBody").innerHTML = `
     ${renderHubTabsHtml("calc")}
     <form class="calc-form" id="calcSettingsForm" novalidate>
@@ -7127,14 +7066,6 @@ function selectOtherTag(tag, fromMobileModal = false) {
   renderOtherCategories();
   renderOtherDeeds();
   if (fromMobileModal) closeCatModal(true);
-}
-
-function selectOtherType(type) {
-  debouncedRenderOtherDeeds.cancel();
-  state.otherType = type || "الكل";
-  state.otherLimit = 40;
-  renderOtherCategories();
-  renderOtherDeeds();
 }
 
 function getOtherDeedTypeValue(it) {
@@ -8383,9 +8314,6 @@ function getScreenOrientationAngle() {
   if (typeof screen !== "undefined" && screen.orientation && typeof screen.orientation.angle === "number") {
     return screen.orientation.angle;
   }
-  if (typeof window !== "undefined" && typeof window.orientation === "number") {
-    return window.orientation;
-  }
   return 0;
 }
 
@@ -8799,15 +8727,7 @@ function bindModalQiblaLauncher(container = $("#dlgBody")) {
 }
 
 function openQiblaDialog({ triggerEl = null } = {}) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.hijriDialogOpen = false;
-  state.qiblaDialogOpen = true;
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  resetModalDialogState("qiblaDialogOpen");
 
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);
@@ -9765,16 +9685,23 @@ function renderItemModalContent(it, detail, dateKey) {
   if (typeof bindModalQiblaLauncher === "function") bindModalQiblaLauncher();
 }
 
-function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
+function resetModalDialogState(activeDialogKey = null) {
   cancelModalRequest();
+  cancelPendingNominatimSearch();
+  stopQiblaCompass();
+  state.activeModal = null;
+  state.locationDialogOpen = activeDialogKey === "locationDialogOpen";
+  state.calcDialogOpen = activeDialogKey === "calcDialogOpen";
+  state.qiblaDialogOpen = activeDialogKey === "qiblaDialogOpen";
+  state.hijriDialogOpen = activeDialogKey === "hijriDialogOpen";
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  setModalTabsVisible(false);
   const modalRoot = $("#modalRoot");
   if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  setModalItemActionsVisible(false);
-  setModalTabsVisible(false);
+}
+
+function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
+  resetModalDialogState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
@@ -9801,18 +9728,9 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 }
 
 function closeModal() {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
   stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  setModalItemActionsVisible(false);
-  setModalTabsVisible(false);
+  resetModalDialogState();
   const root = $("#modalRoot");
-  if (root && root.classList) root.classList.remove("is-reader-sheet");
   if (root.hidden) return;
   root.hidden = true;
   const rv = $("#readerView");
@@ -10295,12 +10213,6 @@ function loadReaderPrefs() {
   } catch {
     state.recentReads = [];
   }
-}
-
-function saveBookmarks() {
-  const fav = getDefaultCollection();
-  fav.items = normalizeBookmarksList(state.bookmarks);
-  saveCollectionsStore();
 }
 
 function isBookmarked(id) {
@@ -11807,20 +11719,6 @@ async function readCachedDetailKeysFromIdb() {
   });
 }
 
-function computeCatalogSignature(bundle) {
-  if (!bundle || !Array.isArray(bundle.data)) return "";
-  const items = bundle.data;
-  const firstId = items.length ? items[0].id : "";
-  const lastId = items.length ? items[items.length - 1].id : "";
-  const firstTitle = items.length ? items[0].title || "" : "";
-  const lastTitle = items.length ? items[items.length - 1].title || "" : "";
-  const twLen = bundle.timingWindows && typeof bundle.timingWindows === "object" ? Object.keys(bundle.timingWindows).length : 0;
-  const calLen = bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" ? Object.keys(bundle.calendarSchedule).length : 0;
-  const srcLen = Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog.length : 0;
-  const citLen = bundle.citationsById && typeof bundle.citationsById === "object" ? Object.keys(bundle.citationsById).length : 0;
-  return `${items.length}|${firstId}:${firstTitle}|${lastId}:${lastTitle}|${twLen}|${calLen}|${srcLen}|${citLen}`;
-}
-
 function hydrateCatalogState(bundle) {
   const validTiming = bundle.timingWindows && typeof bundle.timingWindows === "object" && !Array.isArray(bundle.timingWindows)
     ? bundle.timingWindows
@@ -11970,15 +11868,6 @@ async function loadCatalogIndex(options = {}) {
 
 async function loadCalendarSchedule(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
-  const emb = document.getElementById("calendar-schedule-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return withMeta ? { notModified: false, data: parsed, etag: null, lastModified: null } : parsed;
-      }
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
@@ -12016,13 +11905,6 @@ async function loadCalendarSchedule(options = {}) {
 }
 
 async function loadSourcesCatalog(options = {}) {
-  const emb = document.getElementById("sources-catalog-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const res = forceRefresh
@@ -12037,13 +11919,6 @@ async function loadSourcesCatalog(options = {}) {
 }
 
 async function loadCitationsById(options = {}) {
-  const emb = document.getElementById("citations-by-id-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const res = forceRefresh
