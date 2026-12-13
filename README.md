@@ -10,11 +10,11 @@ The site is served exclusively from Cloudflare's edge static asset network (`wra
 - **`data/details/chunk_*.json`**: 50-item static detail chunks loaded on demand when a user opens an entry modal or full-screen reader.
 - **`data/catalog_manifest.json`**: Tiny SHA-256 hash manifest used by the client for targeted IndexedDB cache invalidation without re-downloading unchanged JSON files.
 - **`data/calendar_schedule.json`**, **`data/cities.json`**, **`data/hijri_months.json`**, **`data/sources_catalog.json`**, **`data/citations_by_id.json`**: Static JSON datasets loaded directly from edge storage on demand.
-- **`.assetsignore`**: Excludes development and repository files (`node_modules/`, `.git/`, `.github/`, `wrangler.jsonc`, `package.json`, `README.md`, `assets/m3 amax.html`, `data/mafatih_full.json`) from deployment.
+- **`.assetsignore`**: Excludes development and repository files (`node_modules/`, `.git/`, `.github/`, `wrangler.jsonc`, `README.md`, `assets/m3 amax.html`, `data/mafatih_full.json`) from deployment.
 
 ### Prayer Time Notifications
 
-Prayer times are calculated 100% client-side using our zero-dependency astronomical engine (`js/astro-engine.js`). Browser notifications (`Notification` API + Service Worker `showNotification`) run locally in the foreground while the app is open, with zero backend push server or Cron triggers.
+Prayer times are calculated 100% client-side using our zero-dependency astronomical engine (`assets/js/astro-engine.js`). Browser notifications (`Notification` API + Service Worker `showNotification`) run locally in the foreground while the app is open, with zero backend push server or Cron triggers.
 
 ### Dataset Schema Note (`guide.niyyah`)
 
@@ -26,7 +26,7 @@ To prevent intention prompts from drifting out of sync with devotional titles, s
 
 ### Runtime Sunset Grouping & Occasion Adapter
 
-At runtime, `js/worship-schedule.js` (`classifyNocturnalPractice`, `partitionNocturnalItems`) and `js/main.js` separate nocturnal/eve-eligible deeds from daytime deeds inside the Hijri Calendar (`#dayOccList`) and surface matched annual and monthly occasions on the Prayer Times timeline (`buildWorshipStations`) without modifying static JSON schemas. Eve-matched nocturnal deeds anchor at local `pt.sunset` via `js/astro-engine.js`.
+At runtime, `assets/js/worship-schedule.js` (`classifyNocturnalPractice`, `partitionNocturnalItems`) and `assets/js/main.js` separate nocturnal/eve-eligible deeds from daytime deeds inside the Hijri Calendar (`#dayOccList`) and surface matched annual and monthly occasions on the Prayer Times timeline (`buildWorshipStations`) without modifying static JSON schemas. Eve-matched nocturnal deeds anchor at local `pt.sunset` via `assets/js/astro-engine.js`.
 
 > **Known limitation:** 46 annual entries remain anchorless in the underlying static datasets (`data/mafatih_full.json`, `data/timing_windows.json`, `data/calendar_schedule.json`) and fall back to runtime title/window heuristics or the anytime shelf on the Prayer Times timeline.
 
@@ -39,11 +39,7 @@ At runtime, `js/worship-schedule.js` (`classifyNocturnalPractice`, `partitionNoc
 
 ## Development & Validation
 
-Run the static asset, JavaScript syntax, and JSON dataset checks (Node.js v22+):
-
-```bash
-npm test
-```
+This repository has zero `package.json` or npm dependencies. Continuous integration (`.github/workflows/instant-merge.yml`) runs self-contained Node.js v22+ syntax, JSON, and static asset integrity checks directly.
 
 Preview locally or deploy pure static assets with Cloudflare Wrangler:
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v68';
+const CACHE_NAME = 'mafatih-m3-v69';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -12,17 +12,17 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './js/astro-engine.js',
-  './js/prayer-timing.js',
-  './js/worship-schedule.js',
-  './styles.css?v=68',
-  './js/state.js',
-  './js/main.js?v=68',
-  './js/location-hub.js',
-  './js/reader.js',
-  './js/qibla.js',
-  './js/tracker-tasbih.js',
-  './js/backup.js',
+  './assets/js/astro-engine.js',
+  './assets/js/prayer-timing.js',
+  './assets/js/worship-schedule.js',
+  './assets/css/styles.css?v=69',
+  './assets/js/state.js',
+  './assets/js/main.js?v=69',
+  './assets/js/location-hub.js',
+  './assets/js/reader.js',
+  './assets/js/qibla.js',
+  './assets/js/tracker-tasbih.js',
+  './assets/js/backup.js',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
