@@ -30,10 +30,16 @@ test("Phase 2 multi-page static HTML architecture maintains 100% Cloudflare Stat
   const sw = readSwJs();
   const cacheVerMatch = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(cacheVerMatch, "sw.js must declare CACHE_NAME = 'mafatih-m3-vN'");
-  const v = cacheVerMatch[1];
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "manifest.json"), "utf8"));
+  const hashedCss = manifest["styles.css"];
+  const hashedMain = manifest["js/main.js"];
+  assert.match(hashedCss, /^\.\/assets\/styles\.[0-9a-f]{8}\.css$/, "manifest must map styles.css to content-hashed asset");
+  assert.match(hashedMain, /^\.\/assets\/main\.[0-9a-f]{8}\.js$/, "manifest must map js/main.js to content-hashed asset");
+
   const coreBlock = sw.slice(sw.indexOf("const CORE_ASSETS"), sw.indexOf("];") + 2);
-  assert.ok(coreBlock.includes(`'./styles.css?v=${v}'`), `sw.js CORE_ASSETS must precache ./styles.css?v=${v}`);
-  assert.ok(coreBlock.includes(`'./app.js?v=${v}'`), `sw.js CORE_ASSETS must precache ./app.js?v=${v}`);
+  for (const [logical, hashed] of Object.entries(manifest)) {
+    assert.ok(coreBlock.includes(`'${hashed}'`), `sw.js CORE_ASSETS must precache ${hashed} (${logical})`);
+  }
   const pages = readAllHtmlPages();
 
   for (const file of STATIC_HTML_PAGES) {
@@ -44,8 +50,8 @@ test("Phase 2 multi-page static HTML architecture maintains 100% Cloudflare Stat
     assert.doesNotMatch(html, /\/api\//, `${file} must not reference /api/ endpoints`);
     assert.doesNotMatch(html, /<style\b/, `${file} must not contain inline <style> blocks`);
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/, `${file} must not contain inline <script> blocks`);
-    assert.match(html, new RegExp(`<link\\s+rel="stylesheet"\\s+href="\\.\\/styles\\.css\\?v=${v}">`), `${file} must link ./styles.css?v=${v}`);
-    assert.match(html, new RegExp(`<script\\s+defer\\s+src="\\.\\/app\\.js\\?v=${v}"><\\/script>`), `${file} must load ./app.js?v=${v}`);
+    assert.ok(html.includes(`<link rel="stylesheet" href="${hashedCss}">`), `${file} must link ${hashedCss}`);
+    assert.ok(html.includes(`<script type="module" src="${hashedMain}"></script>`), `${file} must load ${hashedMain}`);
     assert.ok(coreBlock.includes(`'./${file}'`), `sw.js CORE_ASSETS must precache ./${file}`);
     assert.ok(headers.includes(`/${file}`), `_headers must configure cache revalidation for /${file}`);
   }

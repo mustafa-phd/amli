@@ -72,19 +72,22 @@ test("styles.css aligns .sticky-clock-bar with M3 Expressive tokens, RTL Navigat
   assert.ok(css.includes("@media (min-width:1024px)"), "Desktop sticky sidebar media query must remain intact");
 });
 
-test("sw.js CACHE_NAME and ?v= query strings are synchronized across sw.js and all 6 static HTML pages (>= v61)", () => {
+test("sw.js CACHE_NAME and content-hashed asset references are synchronized across sw.js and all 6 static HTML pages (>= v61)", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const pages = readAllHtmlPages();
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "manifest.json"), "utf8"));
+  const hashedCss = manifest["styles.css"];
+  const hashedMain = manifest["js/main.js"];
   const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
   const ver = Number(m[1]);
   assert.ok(ver >= 61, `Expected CACHE_NAME >= v61, got v${ver}`);
-  assert.ok(sw.includes(`./styles.css?v=${ver}`), `sw.js must precache ./styles.css?v=${ver}`);
-  assert.ok(sw.includes(`./app.js?v=${ver}`), `sw.js must precache ./app.js?v=${ver}`);
+  assert.ok(sw.includes(`'${hashedCss}'`), `sw.js must precache ${hashedCss}`);
+  assert.ok(sw.includes(`'${hashedMain}'`), `sw.js must precache ${hashedMain}`);
 
   for (const file of STATIC_HTML_PAGES) {
     const html = pages[file];
-    assert.ok(html.includes(`./styles.css?v=${ver}`), `${file} must reference ./styles.css?v=${ver}`);
-    assert.ok(html.includes(`./app.js?v=${ver}`), `${file} must reference ./app.js?v=${ver}`);
+    assert.ok(html.includes(`href="${hashedCss}"`), `${file} must reference ${hashedCss}`);
+    assert.ok(html.includes(`src="${hashedMain}"`), `${file} must reference ${hashedMain}`);
   }
 });

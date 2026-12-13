@@ -22,10 +22,10 @@
 /sw.js
   Cache-Control: public, max-age=0, must-revalidate
 
-/styles.css
-  Cache-Control: public, max-age=31536000, immutable
+/manifest.json
+  Cache-Control: public, max-age=0, must-revalidate
 
-/app.js
+/assets/*
   Cache-Control: public, max-age=31536000, immutable
 
 /src/astro-engine.js

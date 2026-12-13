@@ -213,8 +213,8 @@ test("post-00:00 worship station scheduling uses exact ongoingNight (yesterday-s
   }
   assert.notEqual(mod.getPrayerPeriodBucket(afterMid, base), mod.getPrayerPeriodBucket(afterLastThird, base));
 
-  // Source-level guard: zero -180 or -60 nocturnal fallbacks in app.js or src/worship-schedule.js
-  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  // Source-level guard: zero -180 or -60 nocturnal fallbacks in app sources or src/worship-schedule.js
+  const appJs = loadAppSources().js;
   const wsJs = fs.readFileSync(path.join(ROOT, "src", "worship-schedule.js"), "utf8");
   assert.doesNotMatch(appJs, /addMins\([^)]*fajr,\s*-180\)/);
   assert.doesNotMatch(appJs, /addMins\([^)]*fajr,\s*-60\)/);

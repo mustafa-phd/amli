@@ -197,6 +197,9 @@ test("all 6 static HTML pages wire recent queries tray and cached body-text sear
   assert.ok(swMatch, "sw.js must define CACHE_NAME as mafatih-m3-vN");
   const ver = swMatch[1];
   assert.ok(Number(ver) >= 60, `Expected mafatih-m3-v60 or newer, got v${ver}`);
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "manifest.json"), "utf8"));
+  const hashedCss = manifest["styles.css"];
+  const hashedMain = manifest["js/main.js"];
 
   for (const page of HTML_PAGES) {
     const html = fs.readFileSync(path.join(ROOT, page), "utf8");
@@ -210,8 +213,8 @@ test("all 6 static HTML pages wire recent queries tray and cached body-text sear
     assert.match(html, /id="bodySearchStatus"/, `${page} must include #bodySearchStatus`);
     assert.match(html, /id="headerBrandLocBtn"/, `${page} must preserve #headerBrandLocBtn`);
     assert.match(html, /id="bottomNav"/, `${page} must preserve #bottomNav`);
-    assert.ok(html.includes(`./styles.css?v=${ver}`), `${page} styles.css query string must match sw.js v${ver}`);
-    assert.ok(html.includes(`./app.js?v=${ver}`), `${page} app.js query string must match sw.js v${ver}`);
+    assert.ok(html.includes(`href="${hashedCss}"`), `${page} must reference ${hashedCss}`);
+    assert.ok(html.includes(`src="${hashedMain}"`), `${page} must reference ${hashedMain}`);
   }
 });
 
