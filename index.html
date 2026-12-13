@@ -5072,7 +5072,11 @@ function getCanonicalShelf(it) {
 
 function isOtherDeedsItem(it) {
   if (!isDisplayablePractice(it)) return false;
-  return it.temporal === "بدون تاريخ أو وقت محدد" || it.schedule_mode === "excluded";
+  if (it.schedule_mode === "excluded") return true;
+  if (it.execution_window && it.execution_window.recurrence && it.execution_window.recurrence !== "anytime") {
+    return false;
+  }
+  return it.temporal === "بدون تاريخ أو وقت محدد";
 }
 
 function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
@@ -5139,7 +5143,7 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 }
 
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
-  const { pt, ishaStart, endOfNight, hourStepMs } = ctx;
+  const { pt, ishaStart, endOfNight, hourStepMs, now } = ctx;
   if (isMatchedAsEve && !ew.is_eve) {
     return { start: addMins(ishaStart, 30), end: endOfNight };
   }
@@ -5154,6 +5158,32 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
   if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
     const resolved = resolvePrayerTriggerWindow(ew, ctx);
     if (resolved) return resolved;
+  }
+  if (Array.isArray(ew.windows) && ew.windows.length > 0) {
+    const candidates = [];
+    for (let i = 0; i < ew.windows.length; i++) {
+      const w = ew.windows[i];
+      if (!w || !w.start_anchor || !w.end_anchor) continue;
+      const wLateNight = (w.start_anchor === "midnight" || w.start_anchor === "last_third" || w.start_anchor === "maghrib") && w.end_anchor === "next_fajr";
+      const wStartOff = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
+      const wEndOff = Number.isInteger(w.end_offset_mins) ? w.end_offset_mins : 0;
+      let s = addMins(resolveAnchorTime(w.start_anchor, ctx, false, wLateNight), wStartOff);
+      let e = addMins(resolveAnchorTime(w.end_anchor, ctx, true, wLateNight), wEndOff);
+      if (w.start_anchor === "maghrib" && w.end_anchor === "next_fajr" && now < pt.fajr) {
+        s = addMins(pt.maghrib, -1440 + wStartOff);
+        e = addMins(pt.fajr, wEndOff);
+      }
+      candidates.push({ start: s, end: e >= s ? e : addMins(s, 30) });
+    }
+    if (candidates.length > 0) {
+      for (let i = 0; i < candidates.length; i++) {
+        if (now >= candidates[i].start && now <= candidates[i].end) return candidates[i];
+      }
+      for (let i = 0; i < candidates.length; i++) {
+        if (now < candidates[i].start) return candidates[i];
+      }
+      return candidates[candidates.length - 1];
+    }
   }
   const lateNightMode = (ew.start_anchor === "midnight" || ew.start_anchor === "last_third") && ew.end_anchor === "next_fajr";
   const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
@@ -7184,8 +7214,15 @@ function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
       if (Array.isArray(rule.days) && rule.days.includes(d)) return true;
       if (rule.last_day === true && d === mLen) return true;
       return false;
-    case "weekday":
-      return Array.isArray(rule.days_of_week) && rule.days_of_week.includes(dow);
+    case "weekday": {
+      if (!Array.isArray(rule.days_of_week)) return false;
+      const tonightDow = (dow + 1) % 7;
+      if (rule.is_eve === true) return rule.days_of_week.includes(tonightDow);
+      if (rule.include_eve === true) {
+        return rule.days_of_week.includes(dow) || rule.days_of_week.includes(tonightDow);
+      }
+      return rule.days_of_week.includes(dow);
+    }
     case "hijri_month_weekday":
       if (m !== rule.month || dow !== rule.day_of_week) return false;
       if (rule.occurrence != null) {
@@ -7228,7 +7265,13 @@ function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
 function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
   if (!ew || typeof ew !== "object") return false;
   if (ew.recurrence === "weekly") {
-    return Array.isArray(ew.weekdays) && ew.weekdays.includes(dow);
+    if (!Array.isArray(ew.weekdays)) return false;
+    const tonightDow = (dow + 1) % 7;
+    if (ew.is_eve === true) return ew.weekdays.includes(tonightDow);
+    if (ew.include_eve === true) {
+      return ew.weekdays.includes(dow) || ew.weekdays.includes(tonightDow);
+    }
+    return ew.weekdays.includes(dow);
   }
   if (ew.recurrence === "monthly" || ew.recurrence === "annual") {
     if (Array.isArray(ew.dates) && ew.dates.length > 0) {

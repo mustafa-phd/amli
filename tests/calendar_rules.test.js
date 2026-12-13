@@ -89,6 +89,12 @@ function validateRule(rule, itemId) {
       for (const dow of rule.days_of_week) {
         assert.ok(Number.isInteger(dow) && dow >= 0 && dow <= 6, `id=${itemId}: invalid day_of_week ${dow}`);
       }
+      if (rule.is_eve !== undefined) {
+        assert.equal(typeof rule.is_eve, "boolean", `id=${itemId}: weekday.is_eve must be boolean`);
+      }
+      if (rule.include_eve !== undefined) {
+        assert.equal(typeof rule.include_eve, "boolean", `id=${itemId}: weekday.include_eve must be boolean`);
+      }
       break;
     case "hijri_month_weekday":
       assert.ok(Number.isInteger(rule.month) && rule.month >= 1 && rule.month <= 12, `id=${itemId}: invalid hijri_month_weekday.month`);
@@ -106,9 +112,9 @@ function validateRule(rule, itemId) {
   }
 }
 
-test("all 177 calendar-scoped entries have valid non-empty calendar_rules and 519 non-calendar entries omit them", () => {
+test("all 182 calendar-scoped entries have valid non-empty calendar_rules and 514 non-calendar entries omit them", () => {
   const calendarItems = fullDataset.filter((it) => CALENDAR_TEMPORALS.has(it.temporal));
-  assert.equal(calendarItems.length, 177);
+  assert.equal(calendarItems.length, 182);
 
   for (const it of fullDataset) {
     if (CALENDAR_TEMPORALS.has(it.temporal)) {
@@ -265,8 +271,12 @@ test("exact date verification for previously misdated and orphaned entries (0 fa
   assert.deepEqual(daysMatchedInMonth(204, 6), [3]);
   assert.deepEqual(daysMatchedInMonth(205, 6), [20]);
 
-  // Weekly entries without weekday keywords (Dua Kumayl 51, Dua al-Simat 53, Dua al-Nudbah 304)
-  for (const id of [51, 53, 304]) {
+  // Weekly entries without weekday keywords:
+  // Dua Kumayl (51) is Laylat al-Jumu'ah (Thursday eve, dow=4); Dua al-Simat (53) and Dua al-Nudbah (304) are Friday (dow=5)
+  assert.equal(matchDayItems(fullDataset, 1448, 4, 10, 29, 4, 1, 1).some((x) => x.id === 51), true);
+  assert.equal(matchDayItems(fullDataset, 1448, 4, 10, 29, 5, 1, 1).some((x) => x.id === 51), false);
+  assert.equal(matchDayItems(fullDataset, 1448, 4, 10, 29, 2, 1, 1).some((x) => x.id === 51), false);
+  for (const id of [53, 304]) {
     assert.equal(matchDayItems(fullDataset, 1448, 4, 10, 29, 5, 1, 1).some((x) => x.id === id), true);
     assert.equal(matchDayItems(fullDataset, 1448, 4, 10, 29, 2, 1, 1).some((x) => x.id === id), false);
   }

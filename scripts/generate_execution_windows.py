@@ -81,6 +81,10 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "end_anchor": "sunrise",
         "start_offset_mins": 15,
         "end_offset_mins": 0,
+        "windows": [
+            {"start_anchor": "fajr", "end_anchor": "sunrise", "start_offset_mins": 15, "end_offset_mins": 0},
+            {"start_anchor": "sunset", "end_anchor": "maghrib", "start_offset_mins": -12, "end_offset_mins": 0},
+        ],
         "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)",
     },
     392: {
@@ -89,6 +93,10 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "end_anchor": "sunrise",
         "start_offset_mins": 15,
         "end_offset_mins": 0,
+        "windows": [
+            {"start_anchor": "fajr", "end_anchor": "sunrise", "start_offset_mins": 15, "end_offset_mins": 0},
+            {"start_anchor": "sunset", "end_anchor": "maghrib", "start_offset_mins": -12, "end_offset_mins": 0},
+        ],
         "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)",
     },
     393: {
@@ -124,6 +132,10 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "end_anchor": "sunrise",
         "start_offset_mins": 15,
         "end_offset_mins": 0,
+        "windows": [
+            {"start_anchor": "fajr", "end_anchor": "sunrise", "start_offset_mins": 15, "end_offset_mins": 0},
+            {"start_anchor": "sunset", "end_anchor": "maghrib", "start_offset_mins": -12, "end_offset_mins": 0},
+        ],
         "label_ar": "يومي • في الصباح والمساء (ما بين الطلوعين وعند الغروب)",
     },
     397: {
@@ -171,7 +183,8 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
 # Explicit daily entry classification
 SHARED_AFTER_PRAYER_IDS = {3, 412, *range(413, 425), 574, 575}
 SHARED_BEFORE_PRAYER_IDS = {408, 409, 410, 411, 571, 572}
-FAJR_TAQIB_IDS = {8, 305, *range(425, 439)}
+FAJR_TAQIB_IDS = {8, 305, *range(425, 439)} - {427}
+DAY_AND_NIGHT_IDS = {427}
 DHUHR_TAQIB_IDS = {4, 439, 573}
 ASR_TAQIB_IDS = {5, 440}
 MAGHRIB_TAQIB_IDS = {6, 442}
@@ -332,13 +345,44 @@ def build_daily_window(item: dict[str, Any]) -> dict[str, Any]:
             "label_ar": label,
         }
 
+    if item_id in DAY_AND_NIGHT_IDS:
+        return {
+            "recurrence": "daily",
+            "start_anchor": "fajr",
+            "end_anchor": "sunset",
+            "start_offset_mins": 0,
+            "end_offset_mins": 0,
+            "windows": [
+                {"start_anchor": "fajr", "end_anchor": "sunset", "start_offset_mins": 0, "end_offset_mins": 0},
+                {"start_anchor": "maghrib", "end_anchor": "next_fajr", "start_offset_mins": 0, "end_offset_mins": 0},
+            ],
+            "label_ar": "يومي • يُوزّع في الليل والنهار (من الفجر حتى الغروب ومن المغرب حتى الفجر)",
+        }
+
     if item_id in MORNING_EVENING_IDS:
+        if item_id == 552:
+            return {
+                "recurrence": "daily",
+                "start_anchor": "fajr",
+                "end_anchor": "sunrise",
+                "start_offset_mins": 14,
+                "end_offset_mins": 0,
+                "windows": [
+                    {"start_anchor": "fajr", "end_anchor": "sunrise", "start_offset_mins": 14, "end_offset_mins": 0},
+                    {"start_anchor": "maghrib", "end_anchor": "isha", "start_offset_mins": 0, "end_offset_mins": 0},
+                ],
+                "label_ar": "يومي • في الصباح (ما بين الطلوعين) وعند صلاة المغرب",
+            }
         return {
             "recurrence": "daily",
             "start_anchor": "fajr",
             "end_anchor": "sunrise",
             "start_offset_mins": 14,
             "end_offset_mins": 0,
+            "windows": [
+                {"start_anchor": "fajr", "end_anchor": "sunrise", "start_offset_mins": 14, "end_offset_mins": 0},
+                {"start_anchor": "sunset", "end_anchor": "maghrib", "start_offset_mins": -12, "end_offset_mins": 0},
+            ],
             "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)",
         }
 
@@ -388,18 +432,26 @@ def build_daily_window(item: dict[str, Any]) -> dict[str, Any]:
         }
 
     if item_id in GENERAL_DAILY_IDS:
-        label = (
-            "يومي • في ثلاث ساعات من الليل وثلاث ساعات من النهار"
-            if item_id == 461
-            else "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
-        )
+        if item_id == 461:
+            return {
+                "recurrence": "daily",
+                "start_anchor": "sunrise",
+                "end_anchor": "sunset",
+                "start_offset_mins": 0,
+                "end_offset_mins": 0,
+                "windows": [
+                    {"start_anchor": "sunrise", "end_anchor": "sunset", "start_offset_mins": 0, "end_offset_mins": 0},
+                    {"start_anchor": "maghrib", "end_anchor": "next_fajr", "start_offset_mins": 0, "end_offset_mins": 0},
+                ],
+                "label_ar": "يومي • في ثلاث ساعات من الليل وثلاث ساعات من النهار",
+            }
         return {
             "recurrence": "daily",
-            "start_anchor": "fajr" if item_id != 461 else "sunrise",
+            "start_anchor": "fajr",
             "end_anchor": "sunset",
-            "start_offset_mins": 20 if item_id != 461 else 0,
+            "start_offset_mins": 20,
             "end_offset_mins": 0,
-            "label_ar": label,
+            "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)",
         }
 
     raise ValueError(f"Unhandled daily entry id={item_id}: {item.get('title')!r}")
@@ -545,7 +597,7 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def convert_single_calendar_rule(rule: dict[str, Any]) -> tuple[dict[str, Any], str]:
+def convert_single_calendar_rule(rule: dict[str, Any], is_night: bool = False) -> tuple[dict[str, Any], str]:
     rtype = rule["type"]
     if rtype == "hijri_date":
         m = int(rule["month"])
@@ -556,7 +608,8 @@ def convert_single_calendar_rule(rule: dict[str, Any]) -> tuple[dict[str, Any], 
                 d = days[0]
                 return {"hijri_month": m, "hijri_day": d}, f"{to_arabic_digits(d)} {m_name}"
             days_str = "، ".join(to_arabic_digits(d) for d in days)
-            return {"hijri_month": m, "hijri_days": days}, f"أيام {days_str} من شهر {m_name}"
+            prefix = "ليالي" if is_night else "أيام"
+            return {"hijri_month": m, "hijri_days": days}, f"{prefix} {days_str} من شهر {m_name}"
         start_d = int(rule["start_day"])
         end_d = int(rule["end_day"])
         return (
@@ -567,7 +620,8 @@ def convert_single_calendar_rule(rule: dict[str, Any]) -> tuple[dict[str, Any], 
     if rtype == "hijri_month":
         m = int(rule["month"])
         m_name = HIJRI_MONTHS[m - 1]
-        return {"hijri_month": m, "all_month": True}, f"طوال أيام وليالي شهر {m_name}"
+        desc = f"طوال ليالي شهر {m_name}" if is_night else f"طوال أيام وليالي شهر {m_name}"
+        return {"hijri_month": m, "all_month": True}, desc
 
     if rtype == "hijri_last_day":
         m = int(rule["month"])
@@ -605,11 +659,11 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Annual item id={item['id']} missing calendar_rules")
 
     title = item.get("title") or ""
-    is_night = "ليلة" in title and "يوم" not in title
+    is_night = ("ليلة" in title or "ليالي" in title or "لليالي" in title) and "يوم" not in title
     is_sahar = "سحر" in title or "أسحار" in title
 
     if len(rules) == 1:
-        fields, desc = convert_single_calendar_rule(rules[0])
+        fields, desc = convert_single_calendar_rule(rules[0], is_night=is_night)
         ew: dict[str, Any] = {"recurrence": "annual", **fields}
         if is_sahar:
             ew["start_anchor"] = "last_third"
@@ -628,7 +682,7 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
     dates: list[dict[str, Any]] = []
     descs: list[str] = []
     for r in rules:
-        fields, desc = convert_single_calendar_rule(r)
+        fields, desc = convert_single_calendar_rule(r, is_night=is_night)
         dates.append(fields)
         descs.append(desc)
     ew = {

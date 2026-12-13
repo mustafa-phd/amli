@@ -168,12 +168,33 @@ function loadOtherDeedsRuntime(items) {
       clearOtherActiveFilters,
       clearOtherSearchOnly,
       resetOtherDeedsFilters,
+      isOtherDeedsItem,
     };
   `;
   vm.runInNewContext(code, sandbox);
   sandbox.moduleExports.precomputeSearchFields(items);
   return sandbox.moduleExports;
 }
+
+test("isOtherDeedsItem excludes id 387 and any entry whose execution_window.recurrence is not anytime", () => {
+  const items = indexDataset.map((it) => ({ ...it }));
+  const rt = loadOtherDeedsRuntime(items);
+  const it387 = items.find((x) => x.id === 387);
+  assert.ok(it387, "Expected id=387 in index");
+  assert.equal(rt.isOtherDeedsItem(it387), false, "id=387 (23 Ramadan) must be excluded from Other Deeds");
+
+  // Even if an entry had legacy undated temporal text, non-anytime execution_window.recurrence excludes it
+  const legacyTimed = {
+    id: 9998,
+    title: "عمل مؤقت",
+    type: "دعاء",
+    temporal: "بدون تاريخ أو وقت محدد",
+    entry_kind: "practice",
+    content_status: "complete",
+    execution_window: { recurrence: "annual", hijri_month: 9, hijri_day: 23, label_ar: "سنوي • ٢٣ رمضان" },
+  };
+  assert.equal(rt.isOtherDeedsItem(legacyTimed), false);
+});
 
 test("filter sheet computes live cross-faceted counts against search query and disables 0-match options", () => {
   const items = indexDataset.map((it) => ({ ...it }));
