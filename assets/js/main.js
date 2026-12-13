@@ -4613,7 +4613,6 @@ function renderWorshipSections(now, stations) {
   const activeGroupEntries = [];
   const firstHeadMode = groups.find(g => g.items.length)?.mode || null;
   const targetFilterHeadMode = activeNow.length ? "active" : firstHeadMode;
-  const isDesktop = isWorshipOptionsDesktop();
   const toggleBtn = worshipOptionsDisclosureEl ? ensureWorshipOptionsToggleBtn() : null;
 
   for (let i = 0; i < groups.length; i++) {
@@ -4646,7 +4645,7 @@ function renderWorshipSections(now, stations) {
     }
 
     desiredTopLevel.push(head);
-    if (isFilterHead && !isDesktop && worshipOptionsDisclosureEl) {
+    if (isFilterHead && worshipOptionsDisclosureEl) {
       desiredTopLevel.push(worshipOptionsDisclosureEl);
     }
     desiredTopLevel.push(grid);
@@ -5508,19 +5507,12 @@ function tickWorshipClock() {
   scheduleNextStationAlert(now, coreStations);
 }
 
-const worshipOptionsDesktopMQ = typeof window !== "undefined" && typeof window.matchMedia === "function"
-  ? window.matchMedia("(min-width: 840px)")
-  : null;
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
 const worshipOptionsPanelEl = $("#worshipOptionsPanel");
 let worshipOptionsToggleEl = $("#worshipOptionsToggle");
-let mobileWorshipOptionsOpen = false;
+let worshipOptionsOpen = false;
 
-function isWorshipOptionsDesktop() {
-  return worshipOptionsDesktopMQ ? worshipOptionsDesktopMQ.matches : window.innerWidth >= 840;
-}
-
-function getMobileFilterAnchorHead(container) {
+function getFilterAnchorHead(container) {
   if (!container) return null;
   return container.querySelector(':scope > .sec-title[data-section-head="active"]')
     || container.querySelector(':scope > .sec-title[data-section-head]');
@@ -5538,8 +5530,7 @@ function ensureWorshipOptionsToggleBtn() {
   btn.setAttribute("aria-controls", "worshipOptionsDisclosure");
   btn.innerHTML = `${ic("tune", "s20")}<span class="wo-filter-btn-badge" id="worshipFilterBtnBadge" aria-hidden="true" hidden>0</span>`;
   btn.onclick = () => {
-    if (isWorshipOptionsDesktop()) return;
-    mobileWorshipOptionsOpen = !mobileWorshipOptionsOpen;
+    worshipOptionsOpen = !worshipOptionsOpen;
     syncWorshipOptionsState();
   };
   worshipOptionsToggleEl = btn;
@@ -5548,39 +5539,27 @@ function ensureWorshipOptionsToggleBtn() {
 }
 
 function syncWorshipOptionsState() {
-  const isDesktop = isWorshipOptionsDesktop();
-  const tabTimes = $("#tab-times");
   const container = $("#worshipSections");
   const toggleBtn = worshipOptionsToggleEl;
 
   if (worshipOptionsDisclosureEl) {
-    if (isDesktop) {
-      if (tabTimes && container && worshipOptionsDisclosureEl.parentNode !== tabTimes) {
-        tabTimes.insertBefore(worshipOptionsDisclosureEl, container);
+    const anchorHead = getFilterAnchorHead(container);
+    if (anchorHead && anchorHead.parentNode === container) {
+      if (
+        worshipOptionsDisclosureEl.parentNode !== container ||
+        worshipOptionsDisclosureEl.previousElementSibling !== anchorHead
+      ) {
+        anchorHead.insertAdjacentElement("afterend", worshipOptionsDisclosureEl);
       }
-      worshipOptionsDisclosureEl.hidden = false;
-      worshipOptionsDisclosureEl.classList.add("is-open");
-      if (worshipOptionsPanelEl) worshipOptionsPanelEl.hidden = false;
-    } else {
-      const anchorHead = getMobileFilterAnchorHead(container);
-      if (anchorHead && anchorHead.parentNode === container) {
-        if (
-          worshipOptionsDisclosureEl.parentNode !== container ||
-          worshipOptionsDisclosureEl.previousElementSibling !== anchorHead
-        ) {
-          anchorHead.insertAdjacentElement("afterend", worshipOptionsDisclosureEl);
-        }
-      }
-      worshipOptionsDisclosureEl.hidden = !mobileWorshipOptionsOpen;
-      worshipOptionsDisclosureEl.classList.toggle("is-open", mobileWorshipOptionsOpen);
-      if (worshipOptionsPanelEl) worshipOptionsPanelEl.hidden = !mobileWorshipOptionsOpen;
     }
+    worshipOptionsDisclosureEl.hidden = !worshipOptionsOpen;
+    worshipOptionsDisclosureEl.classList.toggle("is-open", worshipOptionsOpen);
+    if (worshipOptionsPanelEl) worshipOptionsPanelEl.hidden = !worshipOptionsOpen;
   }
 
   if (toggleBtn) {
-    const expanded = !isDesktop && mobileWorshipOptionsOpen;
-    toggleBtn.setAttribute("aria-expanded", String(expanded));
-    toggleBtn.classList.toggle("is-open", expanded);
+    toggleBtn.setAttribute("aria-expanded", String(worshipOptionsOpen));
+    toggleBtn.classList.toggle("is-open", worshipOptionsOpen);
   }
 }
 
@@ -5626,22 +5605,15 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
 syncWorshipToggleSummary();
 syncWorshipOptionsState();
 
-if (worshipOptionsDesktopMQ) {
-  const onWorshipOptionsViewportChange = () => syncWorshipOptionsState();
-  if (typeof worshipOptionsDesktopMQ.addEventListener === "function") {
-    worshipOptionsDesktopMQ.addEventListener("change", onWorshipOptionsViewportChange);
-  }
-}
-
 if (worshipOptionsDisclosureEl) {
   document.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || isWorshipOptionsDesktop() || !mobileWorshipOptionsOpen) return;
+    if (e.key !== "Escape" || !worshipOptionsOpen) return;
     const active = document.activeElement;
     if (
       (active && worshipOptionsDisclosureEl.contains(active)) ||
       (worshipOptionsToggleEl && active === worshipOptionsToggleEl)
     ) {
-      mobileWorshipOptionsOpen = false;
+      worshipOptionsOpen = false;
       syncWorshipOptionsState();
       if (worshipOptionsToggleEl) worshipOptionsToggleEl.focus();
     }
@@ -7848,71 +7820,6 @@ function createGlobalSearchCard(it, snippetHtml = "") {
   return wrap;
 }
 
-function renderGlobalSearchTypeChips() {
-  const typeWrap = $("#globalSearchTypeChips");
-  if (!typeWrap) return;
-  if (!state.dataLoaded || !Array.isArray(state.data) || !state.data.length) {
-    typeWrap.innerHTML = "";
-    typeWrap.hidden = true;
-    return;
-  }
-  const counts = new Map();
-  for (let i = 0; i < state.data.length; i++) {
-    const it = state.data[i];
-    if (!isPublishablePractice(it)) continue;
-    const t = typeof it.type === "string" ? it.type.trim() : "";
-    if (!t) continue;
-    counts.set(t, (counts.get(t) || 0) + 1);
-  }
-  const types = Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
-    .map(([name]) => name);
-  if (!types.length) {
-    typeWrap.innerHTML = "";
-    typeWrap.hidden = true;
-    return;
-  }
-  typeWrap.hidden = false;
-  const activeType = state.globalSearchType || "all";
-  const frag = document.createDocumentFragment();
-  const allBtn = document.createElement("button");
-  allBtn.type = "button";
-  allBtn.className = "gs-chip gs-type-chip sl";
-  allBtn.dataset.type = "all";
-  allBtn.setAttribute("aria-pressed", String(activeType === "all"));
-  allBtn.textContent = "كل الأنواع";
-  frag.appendChild(allBtn);
-
-  types.forEach(typeName => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "gs-chip gs-type-chip sl";
-    btn.dataset.type = typeName;
-    btn.setAttribute("aria-pressed", String(activeType === typeName));
-    btn.textContent = typeName;
-    frag.appendChild(btn);
-  });
-  typeWrap.innerHTML = "";
-  typeWrap.appendChild(frag);
-}
-
-function syncGlobalSearchChipStates() {
-  const chipsWrap = $("#globalSearchChips");
-  if (chipsWrap) {
-    const active = state.globalSearchTemporal || "all";
-    $$(".gs-chip", chipsWrap).forEach(chip => {
-      chip.setAttribute("aria-pressed", String(chip.dataset.temporal === active));
-    });
-  }
-  const typeWrap = $("#globalSearchTypeChips");
-  if (typeWrap) {
-    const activeType = state.globalSearchType || "all";
-    $$(".gs-type-chip", typeWrap).forEach(chip => {
-      chip.setAttribute("aria-pressed", String(chip.dataset.type === activeType));
-    });
-  }
-}
-
 function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   const grid = $("#globalSearchGrid");
   const countEl = $("#globalSearchCount");
@@ -8026,10 +7933,6 @@ function renderGlobalSearchResults({ announce = false } = {}) {
   const loadMoreBtn = $("#globalSearchLoadMoreBtn");
   if (!grid) return;
 
-  if (state.dataLoaded && $("#globalSearchTypeChips") && !$("#globalSearchTypeChips").children.length) {
-    renderGlobalSearchTypeChips();
-  }
-  syncGlobalSearchChipStates();
   const toggleBtn = $("#bodySearchToggle");
   if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(Boolean(state.bodyTextSearchEnabled)));
 
@@ -8150,31 +8053,6 @@ if ($("#clearAllRecentQueriesBtn")) {
 }
 if ($("#bodySearchToggle")) {
   $("#bodySearchToggle").onclick = () => toggleBodyTextSearch();
-}
-if ($("#globalSearchChips")) {
-  $("#globalSearchChips").onclick = e => {
-    const chip = e.target.closest(".gs-chip");
-    if (!chip || !chip.dataset.temporal) return;
-    debouncedRenderGlobalSearch.cancel();
-    state.globalSearchTemporal = chip.dataset.temporal;
-    if (state.globalSearchTemporal === "saved") {
-      state.globalSearchCategory = "all";
-    }
-    state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
-    renderSearchCategories();
-    renderGlobalSearchResults({ announce: true });
-  };
-}
-if ($("#globalSearchTypeChips")) {
-  $("#globalSearchTypeChips").onclick = e => {
-    const chip = e.target.closest(".gs-type-chip");
-    if (!chip || !chip.dataset.type) return;
-    debouncedRenderGlobalSearch.cancel();
-    state.globalSearchType = chip.dataset.type;
-    state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
-    renderSearchFilterToolbar();
-    renderGlobalSearchResults({ announce: true });
-  };
 }
 if ($("#globalSearchLoadMoreBtn")) {
   $("#globalSearchLoadMoreBtn").onclick = () => {
@@ -9718,7 +9596,6 @@ function ensureTabRendered(name) {
       state.recentSearches = loadRecentSearches();
       renderCalendar();
       renderDayOccasions();
-      renderGlobalSearchTypeChips();
       renderSearchCategories();
       renderGlobalSearchResults({ announce: false });
       state.renderedTabs.calendar = true;
