@@ -206,6 +206,15 @@ test("validate_when_tags.py rejects leftover when_tag, when_tags, and illness bo
         items.find((x) => x.id === 51).about = "دعاء يُقرأ عند المرض والحمى والألم.";
       },
     },
+    {
+      name: "supplication under آيات الاسم الأعظم chapter",
+      expectedCategory: "misrouted_supplication_chapter",
+      mutate(items) {
+        const it = items.find((x) => x.id === 63);
+        it.type = "أدعية";
+        it.main = "آيات الاسم الأعظم";
+      },
+    },
   ];
 
   for (const c of cases) {
@@ -288,4 +297,35 @@ test("index.html canonical shelf derivation covers 100% of undated entries acros
     helpers.getItemDesc({ type: "أدعية", about: "", main: "عام", book: "الخاتمة ٢: آداب الموت والعوذات" }),
     "أدعية • الأدعية المأثورة."
   );
+
+  // IDs 61-62 stay under 'آيات الاسم الأعظم' -> 'خواص السور والآيات',
+  // while the 12 supplications (IDs 63-67, 69, 71-76) route to 'الأدعية المأثورة'
+  const byId = new Map(items.map((it) => [it.id, it]));
+  for (const id of [61, 62]) {
+    assert.equal(byId.get(id).main, "آيات الاسم الأعظم", `Expected id=${id} to keep main='آيات الاسم الأعظم'`);
+    assert.equal(helpers.getCanonicalShelf(byId.get(id)), "خواص السور والآيات", `Expected id=${id} on خواص السور والآيات`);
+  }
+  for (const id of [63, 64, 65, 66, 67, 69, 71, 72, 73, 74, 75, 76]) {
+    assert.notEqual(byId.get(id).main, "آيات الاسم الأعظم", `Supplication id=${id} must not have main='آيات الاسم الأعظم'`);
+    assert.equal(helpers.getCanonicalShelf(byId.get(id)), "الأدعية المأثورة", `Expected supplication id=${id} on الأدعية المأثورة`);
+  }
+});
+
+test("validate_when_tags.py --check-split rejects title parity drift between mafatih_full.json and mafatih_index.json", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-title-parity-"));
+  const tmpIdx = path.join(tmpDir, "mafatih_index.json");
+  try {
+    const idxItems = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "mafatih_index.json"), "utf8"));
+    idxItems.find((x) => x.id === 63).title = "عنوان مختلف للاختبار";
+    fs.writeFileSync(tmpIdx, JSON.stringify(idxItems), "utf8");
+    const res = runValidator(["--check-split", "--index", tmpIdx]);
+    assert.notEqual(res.status, 0, "Expected non-zero exit when mafatih_index.json title drifts");
+    const report = JSON.parse(res.stdout);
+    assert.ok(
+      report.errors.some((e) => e.category === "split_field_mismatch" && e.id === 63 && e.message.includes("'title'")),
+      `Expected split_field_mismatch on title for id=63, got ${JSON.stringify(report.errors)}`
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

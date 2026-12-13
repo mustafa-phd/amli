@@ -122,6 +122,14 @@ def validate_canonical_facets(
             add_error("forbidden_when_tags", item_id, "Deprecated heuristic field 'when_tags' must be removed")
 
         main = str(it.get("main") or "").strip()
+        typ = str(it.get("type") or "").strip()
+        if main == "آيات الاسم الأعظم" and typ == "أدعية":
+            add_error(
+                "misrouted_supplication_chapter",
+                item_id,
+                "Supplication (type='أدعية') must not carry chapter heading main='آيات الاسم الأعظم'",
+            )
+
         about = str(it.get("about") or "")
         if main != ILLNESS_CHAPTER and main != "الفصل الثامن: أدعية للعلل والأمراض":
             for pat in ILLNESS_BOILERPLATE_PATTERNS:
@@ -170,7 +178,7 @@ def validate_canonical_facets(
                 continue
             if "when_tag" in idx_it or "when_tags" in idx_it:
                 add_error("split_forbidden_when_tag", item_id, "mafatih_index.json retains when_tag/when_tags")
-            for field in ("book", "main", "type", "about"):
+            for field in ("title", "book", "main", "type", "about"):
                 if idx_it.get(field) != full_it.get(field):
                     add_error(
                         "split_field_mismatch",
