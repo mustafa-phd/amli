@@ -9,6 +9,7 @@ scripts
 src/*
 !src/astro-engine.js
 !src/worship-schedule.js
+!src/prayer-timing.js
 tests
 wrangler.jsonc
 data/mafatih_full.json

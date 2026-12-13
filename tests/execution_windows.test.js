@@ -12,6 +12,7 @@ import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 import hijriDayBuckets from "../data/hijri_day_buckets.json" with { type: "json" };
 import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -53,6 +54,7 @@ function loadSchedulerFromIndexHtml(items) {
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,
@@ -82,6 +84,8 @@ function loadSchedulerFromIndexHtml(items) {
       getBaseTimes,
       buildWorshipStations,
       invalidateWorshipCache,
+      resolveAnchorTime,
+      resolveClassifiedWindow,
       resolveExecutionWindow,
       matchesExecutionWindow,
       matchDayItems,
@@ -100,32 +104,47 @@ function loadModalRenderersFromIndexHtml() {
   const accEnd = html.indexOf("function buildModalProgressBarHtml(");
   const provStart = html.indexOf("function renderVerificationBadgeHtml(");
   const provEnd = html.indexOf("function openStationModal(");
+  const readerStart = html.indexOf("function renderReaderItemContent(");
+  const readerEnd = html.indexOf("async function openItemReader(");
 
   assert.ok(predStart !== -1 && predEnd > predStart);
   assert.ok(accStart !== -1 && accEnd > accStart);
   assert.ok(provStart !== -1 && provEnd > provStart);
+  assert.ok(readerStart !== -1 && readerEnd > readerStart);
 
   let lastRenderedBody = "";
+  const readerBodyEl = {
+    set innerHTML(val) {
+      lastRenderedBody = val;
+    },
+    get innerHTML() {
+      return lastRenderedBody;
+    },
+    querySelector: () => null,
+  };
   const sandbox = {
     WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
     itemDetailCache: new Map(),
-    state: { activeModal: null },
+    state: { activeReader: null },
     ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
     getItemProgress: () => ({ done: false, steps: [] }),
+    getItemReadingTextLength: (it) => (typeof it?.arabic_text === "string" ? it.arabic_text.trim().length : 0),
     buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
     bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
     $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
+      if (sel === "#readerBody") return readerBodyEl;
+      if (sel === "#readerGuideBody") return { innerHTML: "", querySelectorAll: () => [] };
+      if (sel === "#readerGuideBtn") return { hidden: false, setAttribute: () => {} };
+      if (sel === "#readerGuideTitle") return { innerHTML: "" };
+      if (sel === "#readerCopyBtn") return { hidden: false };
+      if (sel === "#readerScroll") return { scrollTop: 0 };
+      if (sel === "#readerScrollTopBtn") return { hidden: true };
+      return null;
     },
     getMergedItem: (it) => it,
     moduleExports: null,
@@ -135,10 +154,11 @@ function loadModalRenderersFromIndexHtml() {
     ${html.slice(predStart, predEnd)}
     ${html.slice(accStart, accEnd)}
     ${html.slice(provStart, provEnd)}
+    ${html.slice(readerStart, readerEnd)}
     moduleExports = {
       renderTimingSummaryHtml,
-      renderItemModalContent,
-      getLastBody: () => $("#dlgBody").innerHTML,
+      renderReaderItemContent,
+      getLastBody: () => $("#readerBody").innerHTML,
     };
   `;
   vm.runInNewContext(code, sandbox);
@@ -512,7 +532,7 @@ test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits un
   assert.ok(!summaryHtml.includes("بدون تاريخ أو وقت محدد"), "renderTimingSummaryHtml must not show undated temporal text for id 387");
 });
 
-test("renderItemModalContent displays Arabic timing guidance, recurrence, and when_tag even when about is non-empty", () => {
+test("renderReaderItemContent displays Arabic timing guidance, recurrence, and when_tag even when about is non-empty", () => {
   const modal = loadModalRenderersFromIndexHtml();
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
 
@@ -520,7 +540,7 @@ test("renderItemModalContent displays Arabic timing guidance, recurrence, and wh
   for (const id of [306, 238, 387, 37, 2]) {
     const it = byId.get(id);
     assert.ok(it, `Missing id=${id}`);
-    modal.renderItemModalContent(it, null, "1448-07-27");
+    modal.renderReaderItemContent(it, null, "1448-07-27");
     const html = modal.getLastBody();
     assert.match(html, /timing-box/, `id=${id} modal missing .timing-box`);
     assert.match(html, /وقت العمل وتكراره/, `id=${id} modal missing Arabic timing heading`);
@@ -553,6 +573,7 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
     import fullDataset from "./data/mafatih_full.json" with { type: "json" };
     import AstroEngine from "./src/astro-engine.js";
     import WorshipSchedule from "./src/worship-schedule.js";
+    import PrayerTiming from "./src/prayer-timing.js";
 
     const html = loadAppSources().combined;
     const baseStart = html.indexOf("function addMins(");
@@ -561,6 +582,7 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
       window: {},
       self: {},
       AstroEngine,
+      PrayerTiming,
       WorshipSchedule,
       Date, Math, Array, Number, String, Boolean, Object, Set, Map,
       DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
@@ -684,10 +706,77 @@ test("weekly Friday eve metadata (ids 18, 51, 499) anchors to sunset..next_fajr 
     assert.match(it.execution_window.label_ar, /غروب.*الفجر/, `id=${id} label_ar must describe sunset to Fajr`);
     assert.doesNotMatch(it.execution_window.label_ar, /بعد صلاة العشاء/, `id=${id} label_ar must not anchor to post-Isha`);
 
-    modal.renderItemModalContent(it, null, "1448-07-01");
+    modal.renderReaderItemContent(it, null, "1448-07-01");
     const body = modal.getLastBody();
-    assert.ok(body.includes(it.execution_window.label_ar), `id=${id} modal must display sunset-to-Fajr label_ar`);
+    assert.ok(body.includes(it.execution_window.label_ar), `id=${id} reader must display sunset-to-Fajr label_ar`);
   }
+});
+
+test("post-00:00 pre-Fajr continuity uses yesterday's sunset to today's Fajr with zero hardcoded -180/-60 fallbacks", () => {
+  const appJs = loadAppSources().js;
+  const worshipScheduleJs = fs.readFileSync(path.join(ROOT, "src", "worship-schedule.js"), "utf8");
+  assert.doesNotMatch(appJs, /new\s+adhan\.SunnahTimes\s*\(/, "app.js must not call adhan.SunnahTimes directly");
+  assert.doesNotMatch(appJs, /addMins\([^,]+,\s*-180\)/, "app.js must not contain hardcoded -180 midnight fallback");
+  assert.doesNotMatch(appJs, /addMins\([^,]+,\s*-60\)/, "app.js must not contain hardcoded -60 last_third fallback");
+  assert.doesNotMatch(worshipScheduleJs, /addMins\([^,]+,\s*-180\)/, "src/worship-schedule.js must not contain hardcoded -180 layl fallback");
+
+  const sched = loadSchedulerFromIndexHtml(fullDataset);
+  // London summer solstice 2026-06-21 at 00:30 local (after 00:00 and before Fajr)
+  sched.state.coords = { lat: 51.5074, lng: -0.1278 };
+  sched.invalidateWorshipCache();
+
+  const preFajrNow = new Date(2026, 5, 21, 0, 30, 0);
+  const todayBase = sched.getBaseTimes(preFajrNow);
+  const prevBase = sched.getBaseTimes(PrayerTiming.shiftCalendarDate(preFajrNow, -1));
+  assert.ok(preFajrNow < todayBase.pt.fajr, "Expected probe to be before today's Fajr");
+
+  const expectedOngoing = PrayerTiming.computeNightBoundaries(prevBase.pt.sunset, todayBase.pt.fajr);
+  assert.notEqual(
+    expectedOngoing.middleOfTheNight.getTime(),
+    todayBase.pt.fajr.getTime() - 180 * 60000,
+    "Astronomical ongoing midnight must differ from hardcoded -180m offset"
+  );
+  assert.notEqual(
+    expectedOngoing.lastThirdOfTheNight.getTime(),
+    todayBase.pt.fajr.getTime() - 60 * 60000,
+    "Astronomical ongoing last third must differ from hardcoded -60m offset"
+  );
+
+  // 1. buildWorshipStations layl station
+  const stations = sched.buildWorshipStations(preFajrNow);
+  const laylStation = stations.find((s) => s.id === "layl");
+  assert.ok(laylStation, "Expected layl core station");
+  assert.equal(laylStation.time.getTime(), expectedOngoing.middleOfTheNight.getTime(), "Pre-Fajr layl station must start at ongoing astronomical midnight");
+  assert.equal(laylStation.endTime.getTime(), todayBase.pt.fajr.getTime(), "Pre-Fajr layl station must end at today's Fajr");
+
+  // 2. resolveAnchorTime for midnight (lateNightMode=true) and last_third
+  const ctx = {
+    pt: todayBase.pt,
+    sunnah: todayBase.sunnah,
+    ongoingSunnah: expectedOngoing,
+    prevSunset: prevBase.pt.sunset,
+    asrStart: todayBase.pt.asr,
+    ishaStart: todayBase.pt.isha,
+    endOfNight: todayBase.sunnah.middleOfTheNight,
+    nextFajr: todayBase.nextFajr,
+    now: preFajrNow,
+    isAfterSunset: false,
+  };
+  assert.equal(
+    sched.resolveAnchorTime("midnight", ctx, false, true).getTime(),
+    expectedOngoing.middleOfTheNight.getTime(),
+    "resolveAnchorTime('midnight', ..., lateNightMode=true) must use ongoing astronomical midnight"
+  );
+  assert.equal(
+    sched.resolveAnchorTime("last_third", ctx, false, true).getTime(),
+    expectedOngoing.lastThirdOfTheNight.getTime(),
+    "resolveAnchorTime('last_third') must use ongoing astronomical last third"
+  );
+
+  // 3. resolveClassifiedWindow for layl
+  const laylWin = sched.resolveClassifiedWindow("layl", ctx, false);
+  assert.equal(laylWin.start.getTime(), expectedOngoing.middleOfTheNight.getTime(), "resolveClassifiedWindow('layl') must start at ongoing astronomical midnight");
+  assert.equal(laylWin.end.getTime(), todayBase.pt.fajr.getTime(), "resolveClassifiedWindow('layl') must end at today's Fajr");
 });
 
 test("shared Islamic day context drives identical weekday/phase across getIslamicDayContext, computeAutoHijriDate, and buildWorshipStations, and resolves ID 17/394 dual windows", () => {
@@ -941,6 +1030,7 @@ test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomi
     import fullDataset from "./data/mafatih_full.json" with { type: "json" };
     import WorshipSchedule from "./src/worship-schedule.js";
     import AstroEngine from "./src/astro-engine.js";
+    import PrayerTiming from "./src/prayer-timing.js";
 
     const html = loadAppSources().combined;
     const baseStart = html.indexOf("function addMins(");
@@ -950,6 +1040,7 @@ test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomi
       self: {},
       AstroEngine,
       WorshipSchedule,
+      PrayerTiming,
       Date, Math, Array, Number, String, Boolean, Object, Set, Map,
       state: {
         coords: { lat: 51.5074, lng: -0.1278 },

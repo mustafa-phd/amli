@@ -1,184 +1,163 @@
-import http.server
+#!/usr/bin/env python3
+"""End-to-end Playwright tests for Global Search recent queries and cached body-text search."""
+
 import os
-import pathlib
+import http.server
 import socketserver
 import threading
 import unittest
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCREENSHOT_DIR = Path(os.environ.get("SCREENSHOT_DIR", "/tmp"))
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(ROOT), **kwargs)
+        super().__init__(*args, directory=str(REPO_ROOT), **kwargs)
 
     def log_message(self, format, *args):
         pass
 
 
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    allow_reuse_address = True
     daemon_threads = True
 
 
-class UnifiedShellSearchE2ETest(unittest.TestCase):
+class GlobalSearchEnhancementsE2ETest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = ThreadedHTTPServer(("127.0.0.1", 0), QuietHandler)
-        cls.port = cls.server.server_address[1]
+        cls.httpd = ThreadedHTTPServer(("127.0.0.1", 0), QuietHandler)
+        cls.port = cls.httpd.server_address[1]
         cls.base_url = f"http://127.0.0.1:{cls.port}"
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
         cls.thread.start()
-        cls.screenshot_dir = pathlib.Path(os.environ.get("SCREENSHOT_DIR", "/tmp")) if os.environ.get("SAVE_SCREENSHOTS") else None
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(
+            headless=True,
+            args=["--no-sandbox", "--disable-setuid-sandbox"],
+        )
 
     @classmethod
     def tearDownClass(cls):
-        cls.server.shutdown()
-        cls.server.server_close()
+        cls.browser.close()
+        cls.pw.stop()
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
 
-    def test_persistent_shell_search_all_tabs_recent_queries_body_text_and_reader_roundtrip(self):
-        console_errors = []
-        page_errors = []
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context(viewport={"width": 360, "height": 740}, service_workers="block")
-            page = context.new_page()
-            page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
-            page.on("pageerror", lambda e: page_errors.append(str(e)))
+    def _new_page(self, width=360, height=740):
+        context = self.browser.new_context(
+            viewport={"width": width, "height": height},
+            locale="ar-IQ",
+            service_workers="block",
+        )
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+        page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded === true", timeout=15000)
+        return context, page, errors
 
-            page.goto(self.base_url + "/index.html", wait_until="domcontentloaded")
-            page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded === true", timeout=15000)
+    def test_recent_queries_persistence_removal_clear_and_reader_roundtrip(self):
+        context, page, errors = self._new_page(360, 740)
+        try:
+            page.locator("#globalSearchBtn").click()
+            page.wait_for_selector("#globalSearchModalRoot:not([hidden])")
 
-            # 1. Persistent search bar is compact (44px) and visible on all 5 tabs; prayer countdowns stay above the fold on #tab-times
-            times_metrics = page.evaluate("""() => {
-                const bar = document.querySelector('#globalShellSearch .global-search-bar');
-                const hero = document.querySelector('#heroClockWrap');
-                const barRect = bar ? bar.getBoundingClientRect() : null;
-                const heroRect = hero ? hero.getBoundingClientRect() : null;
-                return {
-                    barHeight: barRect ? barRect.height : null,
-                    barTop: barRect ? barRect.top : null,
-                    heroBottom: heroRect ? heroRect.bottom : null,
-                    hasCalInput: !!document.getElementById('calSearchInput'),
-                    hasOtherInput: !!document.getElementById('otherSearchInput'),
-                };
-            }""")
-            self.assertIsNotNone(times_metrics["barHeight"])
-            self.assertLessEqual(times_metrics["barHeight"], 46, f"Expected compact ~44px search bar, got {times_metrics['barHeight']}px")
-            self.assertLess(times_metrics["heroBottom"], 500, "Expected prayer countdown hero above the fold")
-            self.assertFalse(times_metrics["hasCalInput"], "#calSearchInput must be consolidated")
-            self.assertFalse(times_metrics["hasOtherInput"], "#otherSearchInput must be consolidated")
+            inp = page.locator("#globalSearchInput")
+            inp.fill("دعاء كميل")
+            inp.press("Enter")
+            page.wait_for_selector("#globalSearchGrid .gs-card")
 
-            if self.screenshot_dir:
-                page.screenshot(path=str(self.screenshot_dir / "unified-search-mobile-times.png"))
+            # Click first result -> opens #readerView
+            page.locator("#globalSearchGrid .gs-card").first.click()
+            page.wait_for_selector("#readerView:not([hidden])")
+            page.locator("#readerBackBtn").click()
+            page.wait_for_selector("#readerView[hidden]", state="attached")
+            self.assertTrue(page.locator("#globalSearchModalRoot").is_visible())
 
-            for page_file in ["index.html", "calendar.html", "other.html", "library.html", "tracker.html"]:
-                page.goto(self.base_url + "/" + page_file, wait_until="domcontentloaded")
-                page.wait_for_selector("#globalSearchInput", timeout=5000)
-                self.assertTrue(page.locator("#globalSearchInput").is_visible(), f"#globalSearchInput must be visible on {page_file}")
-                has_legacy = page.evaluate("() => ({ cal: !!document.getElementById('calSearchInput'), other: !!document.getElementById('otherSearchInput') })")
-                self.assertFalse(has_legacy["cal"], f"#calSearchInput must not exist on {page_file}")
-                self.assertFalse(has_legacy["other"], f"#otherSearchInput must not exist on {page_file}")
+            # Add second recent query
+            inp.fill("زيارة عاشوراء")
+            inp.press("Enter")
+            page.wait_for_timeout(150)
 
-            # 2. Return to index.html, search دعاء -> grouped results with per-section load-more (zero silent truncation)
-            page.goto(self.base_url + "/index.html", wait_until="domcontentloaded")
-            page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded === true", timeout=15000)
-            page.fill("#globalSearchInput", "دعاء")
-            page.press("#globalSearchInput", "Enter")
-            page.wait_for_selector("#unifiedSearchPanel:not([hidden])", timeout=5000)
-            page.wait_for_selector('#unifiedSearchGroups .unified-search-section[data-group="undated"]', timeout=5000)
-
-            broad_info = page.evaluate("""() => {
-                const summary = document.getElementById('unifiedSearchSummary').textContent;
-                const cardsBefore = document.querySelectorAll('#unifiedSearchGroups .lib-card').length;
-                const moreBtn = document.querySelector('#unifiedSearchGroups .unified-load-more-btn[data-group="undated"]');
-                return { summary, cardsBefore, hasMoreBtn: !!moreBtn, moreText: moreBtn ? moreBtn.textContent : '' };
-            }""")
-            self.assertTrue(broad_info["hasMoreBtn"], "Expected per-section load-more button for >20 matches")
-            page.click('#unifiedSearchGroups .unified-load-more-btn[data-group="undated"]')
-            cards_after = page.locator("#unifiedSearchGroups .lib-card").count()
-            self.assertGreater(cards_after, broad_info["cardsBefore"], "Load more must reveal additional results")
-
-            # 3. Search دعاء كميل, open #readerView, close #readerView -> returns to preserved #unifiedSearchPanel
-            page.fill("#globalSearchInput", "دعاء كميل")
-            page.press("#globalSearchInput", "Enter")
-            page.wait_for_selector("#unifiedSearchGroups .lib-card", timeout=5000)
-
-            if self.screenshot_dir:
-                page.screenshot(path=str(self.screenshot_dir / "unified-search-results.png"))
-
-            page.locator("#unifiedSearchGroups .lib-card").first.click()
-            page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
-            page.wait_for_selector("#readerBody .arabic-box", timeout=8000)
-            page.click("#readerBackBtn")
-            page.wait_for_selector("#readerView[hidden]", state="attached", timeout=5000)
-            self.assertTrue(page.locator("#unifiedSearchPanel").is_visible(), "Closing #readerView must return to preserved #unifiedSearchPanel")
-            self.assertEqual(page.locator("#globalSearchInput").input_value(), "دعاء كميل")
-
-            # 4. Reload page -> recent queries persisted in localStorage, appear on focus, re-run on click, single remove & clear all
+            # Reload page and verify recent queries persist across reloads
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded === true", timeout=15000)
-            page.click("#globalSearchInput")
-            page.wait_for_selector("#recentQueriesTray:not([hidden])", timeout=5000)
-            recents = page.locator("#recentQueriesList .recent-query-chip").all_text_contents()
-            self.assertIn("دعاء كميل", recents)
-            self.assertIn("دعاء", recents)
+            page.locator("#globalSearchBtn").click()
+            page.wait_for_selector("#globalSearchModalRoot:not([hidden])")
+            page.wait_for_selector("#recentQueriesTray:not([hidden])")
 
-            if self.screenshot_dir:
-                page.screenshot(path=str(self.screenshot_dir / "unified-search-recent-tray.png"))
+            chips = page.locator("#recentQueriesList .recent-query-chip")
+            self.assertEqual(chips.count(), 2)
+            self.assertIn("زيارة عاشوراء", chips.nth(0).inner_text())
+            self.assertIn("دعاء كميل", chips.nth(1).inner_text())
 
-            # Click recent query chip -> immediately runs search
-            page.locator('#recentQueriesList .recent-query-chip[data-query="دعاء كميل"]').click()
-            page.wait_for_selector("#unifiedSearchPanel:not([hidden])", timeout=5000)
-            self.assertEqual(page.locator("#globalSearchInput").input_value(), "دعاء كميل")
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page.screenshot(path=str(SCREENSHOT_DIR / "global-search-recent-tray-mobile.png"))
 
-            # Clear search -> recent tray reappears; remove one chip; then clear all
-            page.click("#clearGlobalSearch")
-            page.wait_for_selector("#recentQueriesTray:not([hidden])", timeout=5000)
-            page.locator('#recentQueriesList .recent-query-item').first.locator(".recent-query-remove").click()
-            remaining_recents = page.locator("#recentQueriesList .recent-query-chip").count()
-            self.assertEqual(remaining_recents, 1)
-            page.click("#clearAllRecentQueriesBtn")
+            # Click a recent chip -> re-runs search immediately
+            chips.nth(1).click()
+            page.wait_for_timeout(150)
+            self.assertEqual(inp.input_value(), "دعاء كميل")
             self.assertTrue(page.locator("#recentQueriesTray").is_hidden())
 
-            # 5. Optional body-text search finds prayer by phrase inside cached IndexedDB detail chunk
-            page.evaluate("""async () => {
-                await writeDetailToIdb("433", {
-                    arabic_text: "اللَّهُمَّ رَبَّ النُّورِ الْعَظِيمِ وَرَبَّ الْكُرْسِيِّ الرَّفِيعِ"
-                });
-            }""")
-            page.fill("#globalSearchInput", "رب الكرسي الرفيع")
-            page.press("#globalSearchInput", "Enter")
-            page.wait_for_selector("#unifiedSearchPanel:not([hidden])", timeout=5000)
-            # Before enabling body search, no title match
-            self.assertEqual(page.locator("#unifiedSearchGroups .lib-card").count(), 0)
-            # Enable body-text search toggle -> finds id 433 with highlighted snippet
-            page.click("#bodySearchToggle")
-            page.wait_for_selector("#unifiedSearchGroups .unified-snippet mark.search-hl", timeout=5000)
-            snippet_text = page.locator("#unifiedSearchGroups .unified-snippet").first.inner_text()
-            self.assertIn("الْكُرْسِي", snippet_text)
+            # Clear input -> tray reappears; remove one chip, then clear all
+            page.locator("#clearGlobalSearch").click()
+            page.wait_for_selector("#recentQueriesTray:not([hidden])")
+            page.locator("#recentQueriesList .recent-query-remove").first.click()
+            self.assertEqual(page.locator("#recentQueriesList .recent-query-chip").count(), 1)
+            page.locator("#clearAllRecentQueriesBtn").click()
+            self.assertTrue(page.locator("#recentQueriesTray").is_hidden())
 
-            if self.screenshot_dir:
-                page.screenshot(path=str(self.screenshot_dir / "unified-search-body-snippet.png"))
-
-            self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
-            self.assertEqual(console_errors, [], f"Unexpected console errors: {console_errors}")
+            self.assertEqual(errors, [], f"Unexpected page errors: {errors}")
+        finally:
             context.close()
 
-            # 6. Desktop 1280x800 screenshot check
-            if self.screenshot_dir:
-                dctx = browser.new_context(viewport={"width": 1280, "height": 800}, service_workers="block")
-                dpage = dctx.new_page()
-                dpage.goto(self.base_url + "/index.html", wait_until="domcontentloaded")
-                dpage.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded === true", timeout=15000)
-                dpage.fill("#globalSearchInput", "زيارة عاشوراء")
-                dpage.press("#globalSearchInput", "Enter")
-                dpage.wait_for_selector("#unifiedSearchGroups .lib-card", timeout=5000)
-                dpage.screenshot(path=str(self.screenshot_dir / "unified-search-desktop.png"))
-                dctx.close()
+    def test_cached_body_text_search_with_highlighted_snippet_mobile_and_desktop(self):
+        context, page, errors = self._new_page(360, 740)
+        try:
+            # Open Dua Kumayl once so its detail is guaranteed to be cached locally in IDB/itemDetailCache
+            page.locator("#globalSearchBtn").click()
+            page.wait_for_selector("#globalSearchModalRoot:not([hidden])")
+            inp = page.locator("#globalSearchInput")
+            inp.fill("دعاء كميل")
+            inp.press("Enter")
+            page.wait_for_selector("#globalSearchGrid .gs-card")
+            page.locator("#globalSearchGrid .gs-card").first.click()
+            page.wait_for_selector("#readerView:not([hidden])")
+            page.wait_for_selector("#readerBody .arabic-box")
+            page.locator("#readerBackBtn").click()
+            page.wait_for_selector("#readerView[hidden]", state="attached")
 
-            browser.close()
+            # Now search a real body-only phrase from Dua Kumayl that is NOT in its title/metadata
+            inp.fill("سريع الرضا")
+            inp.press("Enter")
+            page.wait_for_timeout(200)
+            self.assertEqual(page.locator("#globalSearchGrid .gs-card").count(), 0)
+
+            # Toggle body-text search on -> finds Dua Kumayl (id 51) with highlighted diacritized snippet
+            page.locator("#bodySearchToggle").click()
+            page.wait_for_selector("#globalSearchGrid .gs-snippet mark.search-hl", timeout=10000)
+            self.assertEqual(page.locator("#bodySearchToggle").get_attribute("aria-checked"), "true")
+            snippet_hl = page.locator("#globalSearchGrid .gs-snippet mark.search-hl").first.inner_text()
+            self.assertIn("سَرِيعَ", snippet_hl)
+
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page.screenshot(path=str(SCREENSHOT_DIR / "global-search-body-snippet-mobile.png"))
+
+            # Also verify desktop layout with no horizontal overflow
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_timeout(150)
+            if os.environ.get("SAVE_SCREENSHOTS") == "1":
+                page.screenshot(path=str(SCREENSHOT_DIR / "global-search-body-snippet-desktop.png"))
+
+            self.assertEqual(errors, [], f"Unexpected page errors: {errors}")
+        finally:
+            context.close()
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

@@ -399,7 +399,7 @@ class FocusRetentionTests(unittest.TestCase):
                     [],
                     f"Clipped Arabic labels at {vp_label} on tab '{tab}': {metrics['clippedLabels']}",
                 )
-                self.assertEqual(metrics["barBtnCount"], 5)
+                self.assertEqual(metrics["barBtnCount"], 4)
                 self.assertLessEqual(
                     metrics["barMaxTopDiff"],
                     4,

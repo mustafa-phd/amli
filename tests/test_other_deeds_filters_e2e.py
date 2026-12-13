@@ -133,42 +133,57 @@ class OtherDeedsFiltersE2E(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "other-deeds-filtered.png"))
 
-            # 3. Clear filters via active pill -> restores default deed list
-            page.locator("#otherActivePills .ofb-pill").first.click()
-            page.locator("#otherActivePills .ofb-pill").first.click()
-            page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
-            restored = page.evaluate(
-                """() => ({
-                    badgeHidden: document.getElementById('otherFilterCountBadge').hidden,
-                    cardCount: document.querySelectorAll('#otherGrid .lib-card').length,
-                })"""
-            )
-            self.assertTrue(restored["badgeHidden"])
-            self.assertGreater(restored["cardCount"], 0)
-
-            # 4. Enter a non-matching query in persistent #globalSearchInput -> contextual empty state
-            page.fill("#globalSearchInput", "عبارةغيرموجودة123")
-            page.press("#globalSearchInput", "Enter")
-            page.wait_for_selector("#unifiedSearchGroups .other-empty", timeout=5000)
+            # 3. Enter a non-matching query -> contextual empty state with separate clear-filters / clear-search / reset-all
+            page.fill("#otherSearchInput", "عبارةغيرموجودة123")
+            page.wait_for_selector("#otherEmptyResetBtn", timeout=5000)
             empty_info = page.evaluate(
                 """() => {
-                    const card = document.querySelector('#unifiedSearchGroups .other-empty');
+                    const card = document.querySelector('#otherGrid .other-empty');
                     return {
                         hasCard: !!card,
                         role: card ? card.getAttribute('role') : null,
                         text: card ? card.textContent.trim() : '',
+                        hasClearFilters: !!document.getElementById('otherEmptyClearFiltersBtn'),
+                        hasClearSearch: !!document.getElementById('otherEmptyClearSearchBtn'),
+                        hasResetAll: !!document.getElementById('otherEmptyResetBtn'),
                     };
                 }"""
             )
             self.assertTrue(empty_info["hasCard"])
             self.assertEqual(empty_info["role"], "status")
             self.assertIn("عبارةغيرموجودة123", empty_info["text"])
+            self.assertIn("أحراز وعوذات", empty_info["text"])
+            self.assertTrue(empty_info["hasClearFilters"])
+            self.assertTrue(empty_info["hasClearSearch"])
+            self.assertTrue(empty_info["hasResetAll"])
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "other-deeds-empty-state.png"))
 
-            page.click("#clearGlobalSearch")
-            page.wait_for_selector("#tab-other:not([hidden])", timeout=5000)
+            # Click clear filters -> keeps search query, removes active filters
+            page.click("#otherEmptyClearFiltersBtn")
+            after_clear_filters = page.evaluate(
+                """() => ({
+                    searchVal: document.getElementById('otherSearchInput').value,
+                    badgeHidden: document.getElementById('otherFilterCountBadge').hidden,
+                })"""
+            )
+            self.assertEqual(after_clear_filters["searchVal"], "عبارةغيرموجودة123")
+            self.assertTrue(after_clear_filters["badgeHidden"])
+
+            # Click reset button -> restores default deed list
+            page.click("#otherEmptyResetBtn")
+            page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
+            restored = page.evaluate(
+                """() => ({
+                    searchVal: document.getElementById('otherSearchInput').value,
+                    badgeHidden: document.getElementById('otherFilterCountBadge').hidden,
+                    cardCount: document.querySelectorAll('#otherGrid .lib-card').length,
+                })"""
+            )
+            self.assertEqual(restored["searchVal"], "")
+            self.assertTrue(restored["badgeHidden"])
+            self.assertGreater(restored["cardCount"], 0)
             self.assertEqual(console_errors, [], f"Console errors: {console_errors}")
 
             browser.close()
