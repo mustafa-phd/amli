@@ -496,3 +496,104 @@ test("sw.js bumps CACHE_NAME to v41+, caches synced schedule, and dispatches due
     swSandbox.Date.now = RealDateNow;
   }
 });
+
+test("buildSwSchedulePayload carries city timezone and syncScheduleToServiceWorker resyncs when timezone changes", async () => {
+  const probe = new Date(2026, 4, 15, 3, 0, 0);
+  const h = loadPrayerAndAlertHarness({
+    coords: { lat: 31.8356, lng: 47.1449 },
+    location: { tz: "Asia/Baghdad", source: "default" },
+    showShuruq: true,
+    showIshaOpt: true,
+  });
+
+  h.buildWorshipStations(probe);
+  const coreStations = h.worshipCache.coreStations;
+
+  const p1 = h.syncScheduleToServiceWorker(probe, coreStations, false);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(p1.timezone, "Asia/Baghdad");
+  const subh1 = p1.stations.find((s) => s.id === "subh");
+  assert.equal(subh1.formattedTime, h.fmtTime(coreStations.find((s) => s.id === "subh").time, "Asia/Baghdad"));
+  const countAfterFirst = h.swMessages.filter((m) => m.type === "SYNC_PRAYER_SCHEDULE").length;
+  assert.equal(countAfterFirst, 1);
+
+  // Calling again with identical timezone and stations does not re-post
+  h.syncScheduleToServiceWorker(probe, coreStations, false);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(h.swMessages.filter((m) => m.type === "SYNC_PRAYER_SCHEDULE").length, 1);
+
+  // Changing timezone (e.g., to Asia/Tehran) must trigger a resync even with force=false
+  h.state.location.tz = "Asia/Tehran";
+  const p2 = h.syncScheduleToServiceWorker(probe, coreStations, false);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(p2.timezone, "Asia/Tehran");
+  const subh2 = p2.stations.find((s) => s.id === "subh");
+  assert.equal(subh2.formattedTime, h.fmtTime(coreStations.find((s) => s.id === "subh").time, "Asia/Tehran"));
+  assert.notEqual(subh2.formattedTime, subh1.formattedTime);
+  assert.equal(h.swMessages.filter((m) => m.type === "SYNC_PRAYER_SCHEDULE").length, 2);
+});
+
+test("syncNotifBtn shows default-location warning only when granted under default source and hides it after city confirmation", () => {
+  const syncNotifBtnSrc = extractFunctionSource(INDEX_HTML, "syncNotifBtn");
+  const elements = {
+    "#notifBtn": { hidden: false, title: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
+    "#notifIcon": {},
+    "#notifStateBadge": { textContent: "", className: "" },
+    "#notifStatusText": { textContent: "" },
+    "#notifRecoverySteps": { innerHTML: "", hidden: true },
+    "#notifDefaultLocWarn": { hidden: true },
+  };
+  const sandbox = {
+    $: (sel) => elements[sel] || null,
+    setSvgIcon: () => {},
+    Notification: { permission: "granted" },
+    state: { location: { source: "default", tz: "Asia/Baghdad" } },
+    window: {},
+    moduleExports: null,
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(`${syncNotifBtnSrc}\nmoduleExports = { syncNotifBtn };`, sandbox);
+
+  // Granted + default location -> inline warning visible
+  sandbox.moduleExports.syncNotifBtn();
+  assert.equal(elements["#notifDefaultLocWarn"].hidden, false);
+
+  // Confirmed city -> inline warning hidden
+  sandbox.state.location.source = "city";
+  sandbox.moduleExports.syncNotifBtn();
+  assert.equal(elements["#notifDefaultLocWarn"].hidden, true);
+
+  // Default permission + default location -> inline warning hidden
+  sandbox.state.location.source = "default";
+  sandbox.Notification.permission = "default";
+  sandbox.moduleExports.syncNotifBtn();
+  assert.equal(elements["#notifDefaultLocWarn"].hidden, true);
+});
+
+test("migrateLegacyLocationIfNeeded re-renders worship times and resyncs alerts when filling timezone", () => {
+  const migrateSrc = extractFunctionSource(INDEX_HTML, "migrateLegacyLocationIfNeeded");
+  let invalidated = 0;
+  let rendered = 0;
+  let syncedUI = 0;
+  const sandbox = {
+    state: {
+      locationNeedsMigration: true,
+      cities: [{ cityAr: "مكة المكرمة", countryAr: "السعودية", tz: "Asia/Riyadh", lat: 21.4225, lng: 39.8262 }],
+      location: { lat: 21.4225, lng: 39.8262, cityAr: "", countryAr: "", tz: "", source: "gps" },
+    },
+    findNearestCity: () => ({ city: { cityAr: "مكة المكرمة", countryAr: "السعودية", tz: "Asia/Riyadh" } }),
+    persistLocation: () => {},
+    syncLocationUI: () => { syncedUI++; },
+    invalidateWorshipCache: () => { invalidated++; },
+    renderWorshipTimes: () => { rendered++; },
+    moduleExports: null,
+  };
+  vm.runInNewContext(`${migrateSrc}\nmoduleExports = { migrateLegacyLocationIfNeeded };`, sandbox);
+
+  const migrated = sandbox.moduleExports.migrateLegacyLocationIfNeeded();
+  assert.equal(migrated, true);
+  assert.equal(sandbox.state.location.tz, "Asia/Riyadh");
+  assert.equal(syncedUI, 1);
+  assert.equal(invalidated, 1);
+  assert.equal(rendered, 1);
+});

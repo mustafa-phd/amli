@@ -132,6 +132,116 @@ class StaticAlertsE2ETests(unittest.TestCase):
 
         context.close()
 
+    def test_city_timezone_schedule_and_default_location_warning_under_new_york_tz(self):
+        context = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            locale="ar",
+            timezone_id="America/New_York",
+        )
+        page = context.new_page()
+
+        requests_seen = []
+        failed_requests = []
+        page_errors = []
+
+        page.on("request", lambda req: requests_seen.append(req.url))
+        page.on("requestfailed", lambda req: failed_requests.append(req.url))
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+        page.add_init_script("""
+            window.__permState = 'default';
+            window.Notification = function() {};
+            Object.defineProperty(window.Notification, 'permission', {
+                get: () => window.__permState
+            });
+            window.Notification.requestPermission = async () => {
+                window.__permState = 'granted';
+                return 'granted';
+            };
+        """)
+
+        page.goto(f"{self.base_url}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#notifBtn", timeout=5000)
+
+        # Grant notifications while still on unconfirmed default location (Al-Amarah / Asia/Baghdad)
+        page.click("#notifBtn")
+        page.wait_for_function("() => document.getElementById('notifStateBadge').textContent.trim() === 'مفعّلة'", timeout=5000)
+
+        toast_text = page.locator("#snackMsg").inner_text()
+        self.assertIn("الموقع الافتراضي", toast_text)
+
+        # Verify SW schedule payload uses selected city timezone (Asia/Baghdad), not browser America/New_York
+        default_payload = page.evaluate("""() => {
+            const now = new Date();
+            const core = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+            const payload = buildSwSchedulePayload(now, core);
+            const subhStation = core.find(s => s.id === 'subh');
+            const subhItem = payload.stations.find(s => s.id === 'subh');
+            return {
+                tz: payload.timezone,
+                subhFormatted: subhItem ? subhItem.formattedTime : '',
+                expectedBaghdad: subhStation ? fmtTime(subhStation.time, 'Asia/Baghdad') : '',
+                browserNewYork: subhStation ? fmtTime(subhStation.time, 'America/New_York') : '',
+            };
+        }""")
+        self.assertEqual(default_payload["tz"], "Asia/Baghdad")
+        self.assertEqual(default_payload["subhFormatted"], default_payload["expectedBaghdad"])
+        self.assertNotEqual(default_payload["subhFormatted"], default_payload["browserNewYork"])
+
+        # Open #notifPopover and confirm inline default-location warning + city picker button are visible
+        page.click("#notifBtn")
+        page.wait_for_selector("#notifPopover:not([hidden])", timeout=5000)
+        page.wait_for_selector("#notifDefaultLocWarn:not([hidden])", timeout=5000)
+        self.assertTrue(page.locator("#notifPickCityBtn").is_visible())
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "notif-popover-default-loc-warn.png"), full_page=False)
+
+        # Click the inline city picker button to open the location modal and choose Mecca (Asia/Riyadh)
+        page.evaluate("() => { state.onlineGeocodingEnabled = false; }")
+        page.click("#notifPickCityBtn")
+        page.wait_for_selector("#locSearchInput", timeout=5000)
+        page.wait_for_function("() => state.citiesLoaded === true", timeout=5000)
+        page.fill("#locSearchInput", "مكة")
+        mecca_btn = page.locator("#locCityList button:has-text('مكة المكرمة')").first
+        mecca_btn.wait_for(state="visible", timeout=5000)
+        mecca_btn.click()
+        page.wait_for_function("() => state.location && state.location.tz === 'Asia/Riyadh' && state.location.source === 'catalog'", timeout=5000)
+
+        # Warning inside #notifPopover must be hidden automatically after confirming a city
+        self.assertTrue(page.locator("#notifDefaultLocWarn").is_hidden())
+        page.click("#notifBtn")
+        page.wait_for_selector("#notifPopover:not([hidden])", timeout=5000)
+        self.assertTrue(page.locator("#notifDefaultLocWarn").is_hidden())
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "notif-popover-city-confirmed.png"), full_page=False)
+
+        # Verify SW schedule payload now uses Asia/Riyadh
+        mecca_payload = page.evaluate("""() => {
+            const now = new Date();
+            const core = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+            const payload = buildSwSchedulePayload(now, core);
+            const subhStation = core.find(s => s.id === 'subh');
+            const subhItem = payload.stations.find(s => s.id === 'subh');
+            return {
+                tz: payload.timezone,
+                subhFormatted: subhItem ? subhItem.formattedTime : '',
+                expectedRiyadh: subhStation ? fmtTime(subhStation.time, 'Asia/Riyadh') : '',
+            };
+        }""")
+        self.assertEqual(mecca_payload["tz"], "Asia/Riyadh")
+        self.assertEqual(mecca_payload["subhFormatted"], mecca_payload["expectedRiyadh"])
+
+        push_reqs = [u for u in requests_seen if "/api/push" in u]
+        external_reqs = [u for u in requests_seen if not u.startswith(self.base_url) and not u.startswith("data:")]
+        self.assertEqual(push_reqs, [], f"Expected zero /api/push requests, got {push_reqs}")
+        self.assertEqual(external_reqs, [], f"Expected zero external network requests, got {external_reqs}")
+        self.assertEqual(failed_requests, [], f"Expected zero failed requests, got {failed_requests}")
+        self.assertEqual(page_errors, [], f"Expected zero page errors, got {page_errors}")
+
+        context.close()
+
 
 if __name__ == "__main__":
     unittest.main()
