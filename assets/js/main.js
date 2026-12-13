@@ -3923,29 +3923,45 @@ function renderTimerFilterBar() {
     bar.innerHTML = "";
     const refs = {};
     TIMER_FILTER_DEFS.forEach(def => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "timer-filter-chip sl";
-      btn.dataset.filterKey = def.key;
-      const checkSpan = document.createElement("span");
-      checkSpan.className = "timer-filter-check";
-      checkSpan.setAttribute("aria-hidden", "true");
-      checkSpan.innerHTML = ic("check", "s14");
-      checkSpan.hidden = true;
+      const row = document.createElement("label");
+      row.className = "sw-row";
+      row.dataset.filterKey = def.key;
+
       const labelSpan = document.createElement("span");
-      labelSpan.className = "timer-filter-label";
+      labelSpan.className = "sw-label";
       labelSpan.textContent = def.label;
-      const lockSpan = document.createElement("span");
-      lockSpan.className = "timer-filter-lock";
-      lockSpan.setAttribute("aria-hidden", "true");
-      lockSpan.innerHTML = ic("lock", "s14");
-      lockSpan.hidden = true;
-      btn.appendChild(checkSpan);
-      btn.appendChild(labelSpan);
-      btn.appendChild(lockSpan);
-      btn.onclick = () => handleTimerFilterToggle(def.key);
-      bar.appendChild(btn);
-      refs[def.key] = { btn, checkSpan, lockSpan, def };
+
+      const swSpan = document.createElement("span");
+      swSpan.className = "sw";
+
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = `timerFilter_${def.key}`;
+      input.dataset.filterKey = def.key;
+      input.setAttribute("aria-label", def.label);
+
+      const thumb = document.createElement("span");
+      thumb.className = "thumb";
+
+      input.onchange = () => {
+        const cur = state.timerFilters;
+        const locked = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.isTimerFilterLocked === "function"
+          ? WorshipSchedule.isTimerFilterLocked(cur, def.key)
+          : (def.key === "obligatory" || (def.key === "nightPrayer" && cur && cur.nawafil));
+        if (locked) {
+          input.checked = true;
+          handleTimerFilterToggle(def.key);
+          return;
+        }
+        handleTimerFilterToggle(def.key);
+      };
+
+      swSpan.appendChild(input);
+      swSpan.appendChild(thumb);
+      row.appendChild(labelSpan);
+      row.appendChild(swSpan);
+      bar.appendChild(row);
+      refs[def.key] = { row, input, def };
     });
     bar._chipRefs = refs;
   }
@@ -3957,22 +3973,13 @@ function renderTimerFilterBar() {
     const isLocked = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.isTimerFilterLocked === "function"
       ? WorshipSchedule.isTimerFilterLocked(f, def.key)
       : (def.key === "obligatory" || (def.key === "nightPrayer" && f.nawafil));
-    entry.btn.setAttribute("aria-pressed", String(isEnabled));
-    entry.btn.classList.toggle("is-active", isEnabled);
-    entry.btn.classList.toggle("is-locked", isLocked);
-    if (entry.checkSpan) entry.checkSpan.hidden = !(isEnabled && !isLocked);
-    entry.lockSpan.hidden = !isLocked;
+    entry.input.checked = isEnabled;
+    entry.row.classList.toggle("is-active", isEnabled);
+    entry.row.classList.toggle("is-locked", isLocked);
     if (isLocked) {
-      entry.btn.setAttribute("aria-disabled", "true");
-      const lockMsg = def.key === "obligatory"
-        ? `${def.label} — مفعّلة دائماً ولا يمكن تعطيلها`
-        : `${def.label} — مقفلة بالتفعيل تلقائياً أثناء تفعيل النوافل`;
-      entry.btn.setAttribute("aria-label", lockMsg);
-      entry.btn.title = lockMsg;
+      entry.input.setAttribute("aria-disabled", "true");
     } else {
-      entry.btn.removeAttribute("aria-disabled");
-      entry.btn.setAttribute("aria-label", def.label);
-      entry.btn.title = def.label;
+      entry.input.removeAttribute("aria-disabled");
     }
   });
   if (typeof syncWorshipToggleSummary === "function") syncWorshipToggleSummary();
