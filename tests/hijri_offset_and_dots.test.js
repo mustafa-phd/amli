@@ -7,6 +7,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import calendarSchedule from "../data/calendar_schedule.json" with { type: "json" };
 
@@ -695,6 +696,7 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,

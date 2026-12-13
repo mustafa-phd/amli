@@ -56,11 +56,11 @@ class FullscreenReaderE2ETest(unittest.TestCase):
     def test_fullscreen_reader_typography_guide_collections_resume_and_back(self):
         ctx, page, page_errors = self._new_mobile_context()
         try:
-            # 1. Verify 5 tabs fit on 360px without horizontal overflow
+            # 1. Verify 5 bottom nav links fit on 360px without horizontal overflow
             tabs_check = page.evaluate(
                 """() => {
-                    const nav = document.querySelector('.tabs');
-                    const btns = Array.from(document.querySelectorAll('.tab-btn'));
+                    const nav = document.querySelector('#bottomNav');
+                    const btns = Array.from(document.querySelectorAll('#bottomNav .bottom-nav-link'));
                     return {
                         count: btns.length,
                         navOverflow: nav.scrollWidth > nav.clientWidth + 1,
@@ -70,7 +70,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                 }"""
             )
             self.assertEqual(tabs_check["count"], 5)
-            self.assertFalse(tabs_check["navOverflow"], f"Tabs overflowed on 360px: {tabs_check}")
+            self.assertFalse(tabs_check["navOverflow"], f"Bottom nav overflowed on 360px: {tabs_check}")
             self.assertFalse(tabs_check["docOverflow"], "Document overflowed horizontally on 360px")
             self.assertIn("مكتبتي", tabs_check["labels"])
 
@@ -82,7 +82,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             self.assertTrue(page.locator("#modalRoot").is_hidden())
 
             # 3. Verify Other Deeds #otherFilterBar is single row <= 48px tall
-            page.click("#tab-btn-other")
+            page.click("#nav-other")
             page.wait_for_selector("#otherFilterBar", timeout=5000)
             page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
             chips_metrics = page.evaluate(
@@ -113,7 +113,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.wait_for_selector("#readerBody .arabic-box", timeout=5000)
             self.assertTrue(page.locator("#modalRoot").is_hidden(), "Mafatih item should open #readerView, not #modalRoot")
 
-            # Verify zero accordion panels above .arabic-box and Arabic text visible near top
+            # Verify zero accordion panels above .arabic-box, body scroll lock, and Arabic text visible near top
             reader_layout = page.evaluate(
                 """() => {
                     const rv = document.getElementById('readerView');
@@ -123,13 +123,15 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                         rvHeight: rv.getBoundingClientRect().height,
                         boxTop: box.getBoundingClientRect().top,
                         textLen: box.textContent.trim().length,
-                        accsInBody
+                        accsInBody,
+                        bodyOverflow: document.body.style.overflow
                     };
                 }"""
             )
             self.assertEqual(reader_layout["accsInBody"], 0, "Zero accordion panels should exist in #readerBody")
             self.assertGreater(reader_layout["textLen"], 1000, "Expected long supplication > 1000 chars")
             self.assertLess(reader_layout["boxTop"], 220, f"Arabic box top should be near top of viewport, got {reader_layout['boxTop']}")
+            self.assertEqual(reader_layout["bodyOverflow"], "hidden", "Body scroll must be locked while #readerView is open")
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-fullscreen-360.png"))
@@ -162,7 +164,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.click("#readerTypoBtn")
             self.assertTrue(page.locator("#readerTypoPopover").is_hidden())
 
-            # 6. Scroll long supplication, open Guide bottom sheet, verify scroll position preserved
+            # 6. Scroll long supplication, open Guide bottom sheet, verify scroll position preserved & optional Wudu disclosure
             scrolled_top = page.evaluate(
                 """() => {
                     const s = document.getElementById('readerScroll');
@@ -181,12 +183,32 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                 """() => ({
                     hasWudu: document.getElementById('readerGuideBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
                     openPanels: document.querySelectorAll('#readerGuideBody .acc-item.open').length,
-                    totalPanels: document.querySelectorAll('#readerGuideBody .acc-item').length
+                    totalPanels: document.querySelectorAll('#readerGuideBody .acc-item').length,
+                    titles: Array.from(document.querySelectorAll('#readerGuideBody .acc-step-title')).map(el => el.textContent.trim()),
+                    optWuduExpanded: document.querySelector('#readerGuideBody .wudu-opt-btn')?.getAttribute('aria-expanded'),
+                    optWuduPanelHidden: document.getElementById('readerOptWuduPanel')?.hidden
                 })"""
             )
             self.assertFalse(guide_state["hasWudu"], "Non-prayer supplication guide sheet must omit WUDU_STEPS")
             self.assertEqual(guide_state["openPanels"], 0, "Accordion panels should start collapsed when arabic_text is present")
             self.assertGreater(guide_state["totalPanels"], 0)
+            self.assertFalse(any("النهوض والاستعداد" in t for t in guide_state["titles"]))
+            self.assertFalse(any("التعقيب والختام" in t for t in guide_state["titles"]))
+            self.assertEqual(guide_state["optWuduExpanded"], "false")
+            self.assertTrue(guide_state["optWuduPanelHidden"])
+
+            # Expand optional Wudu disclosure on demand
+            page.click("#readerGuideBody .wudu-opt-btn")
+            opt_wudu_after = page.evaluate(
+                """() => ({
+                    expanded: document.querySelector('#readerGuideBody .wudu-opt-btn').getAttribute('aria-expanded'),
+                    panelHidden: document.getElementById('readerOptWuduPanel').hidden,
+                    stepCount: document.querySelectorAll('#readerOptWuduPanel ol li').length
+                })"""
+            )
+            self.assertEqual(opt_wudu_after["expanded"], "true")
+            self.assertFalse(opt_wudu_after["panelHidden"])
+            self.assertEqual(opt_wudu_after["stepCount"], 7)
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "reader-guide-sheet-360.png"))
@@ -206,11 +228,12 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.click("#readerCollectionCloseBtn")
             self.assertTrue(page.locator("#readerCollectionSheet").is_hidden())
 
-            # 8. Press browser Back button -> closes #readerView and returns to active tab
+            # 8. Press browser Back button -> closes #readerView, unlocks body scroll, and returns to active page
             page.go_back()
             page.wait_for_timeout(200)
             self.assertTrue(page.locator("#readerView").is_hidden(), "Browser Back should close #readerView")
-            self.assertFalse(page.locator("#tab-other").is_hidden(), "Should remain on active Other Deeds tab")
+            self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
+            self.assertFalse(page.locator("#otherGrid").is_hidden(), "Should remain on active Other Deeds page")
 
             # 9. Reopen long supplication -> verify resume chip appears and restores scroll position
             page.locator("#otherGrid .lib-card").first.click()
@@ -226,10 +249,71 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.wait_for_timeout(200)
             self.assertTrue(page.locator("#readerView").is_hidden())
 
-            # 10. Reload page and verify prefs, collections, and Library tab (مكتبتي) persist
-            page.reload(wait_until="domcontentloaded")
-            page.wait_for_selector("#tab-btn-library", timeout=5000)
-            page.click("#tab-btn-library")
+            # 9b. Ritual prayer item (صلوات ركعتية) via openItemModal includes 7-step Wudu in #readerGuideSheet
+            page.evaluate(
+                """async () => {
+                    const prayer = state.data.find(x => x.type === 'صلوات ركعتية');
+                    await openItemModal(prayer, { dateObj: state.hijri });
+                }"""
+            )
+            page.wait_for_selector("#readerView:not([hidden])", timeout=5000)
+            page.wait_for_timeout(350)
+            page.click("#readerGuideBtn")
+            page.wait_for_selector("#readerGuideSheet:not([hidden])", timeout=3000)
+            prayer_guide = page.evaluate(
+                """() => ({
+                    hasWudu: document.getElementById('readerGuideBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
+                    wuduSteps: document.querySelectorAll('#readerGuideBody ol li').length
+                })"""
+            )
+            self.assertTrue(prayer_guide["hasWudu"], "Ritual prayer must include Wudu panel")
+            self.assertEqual(prayer_guide["wuduSteps"], 7, "Wudu panel must have all 7 WUDU_STEPS")
+            page.click("#readerGuideCloseBtn")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(150)
+            self.assertTrue(page.locator("#readerView").is_hidden())
+            self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
+
+            # 9c. Worship station modals on #modalRoot: mandatory prayer has 7-step Wudu + focus trap; non-prayer omits Wudu
+            page.click("#nav-times")
+            page.wait_for_selector(".w-card", timeout=5000)
+            page.locator(".w-card", has_text="صلاة الظهر").first.click()
+            page.wait_for_selector("#modalRoot:not([hidden])", timeout=5000)
+            dhuhr_state = page.evaluate(
+                """() => ({
+                    hasWudu: document.getElementById('dlgBody').textContent.includes('الوضوء الكامل خطوة بخطوة'),
+                    wuduSteps: document.querySelectorAll('#dlgBody ol li').length,
+                    firstOpen: document.querySelector('#dlgBody .acc-item[data-step-index="0"]').classList.contains('open'),
+                    ariaLabelledBy: document.getElementById('modalDialog').getAttribute('aria-labelledby'),
+                    tabIndex: document.getElementById('modalDialog').getAttribute('tabindex')
+                })"""
+            )
+            self.assertTrue(dhuhr_state["hasWudu"], "Mandatory prayer station must include Wudu")
+            self.assertEqual(dhuhr_state["wuduSteps"], 7)
+            self.assertTrue(dhuhr_state["firstOpen"], "Step-only prayer station should open first accordion panel")
+            self.assertEqual(dhuhr_state["ariaLabelledBy"], "dlgTitle")
+            self.assertEqual(dhuhr_state["tabIndex"], "-1")
+            for _ in range(6):
+                page.keyboard.press("Tab")
+                in_dlg = page.evaluate("() => document.getElementById('modalDialog').contains(document.activeElement)")
+                self.assertTrue(in_dlg, "Tab focus escaped #modalDialog")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(100)
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
+
+            page.locator(".w-card", has_text="أذكار الفجر").first.click()
+            page.wait_for_selector("#modalRoot:not([hidden])", timeout=5000)
+            fajr_has_wudu = page.evaluate(
+                "() => document.getElementById('dlgBody').textContent.includes('الوضوء الكامل خطوة بخطوة')"
+            )
+            self.assertFalse(fajr_has_wudu, "Non-prayer station (الفجر) must omit Wudu")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(100)
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+
+            # 10. Navigate to Library page (مكتبتي) and verify prefs, collections persist
+            page.click("#nav-library")
             page.wait_for_selector("#libraryCollectionChips .chip", timeout=5000)
             page.wait_for_selector("#libraryCollectionGrid .lib-card", timeout=5000)
 

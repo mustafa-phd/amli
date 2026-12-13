@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=57">
+<link rel="stylesheet" href="./styles.css?v=59">
 </head>
 <body data-page="other">
 
@@ -74,6 +74,8 @@
 <symbol id="ic-delete" viewBox="0 -960 960 960"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></symbol>
 <symbol id="ic-download" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
 <symbol id="ic-cloud_done" viewBox="0 -960 960 960"><path d="m414-280 226-226-58-58-169 169-84-84-57 57 142 142ZM260-160q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H260Zm0-80h480q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-83-58.5-141.5T480-720q-83 0-141.5 58.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41Zm220-240Z"/></symbol>
+<symbol id="ic-upload" viewBox="0 -960 960 960"><path d="M440-320v-326L336-542l-56-58 200-200 200 200-56 58-104-104v326h-80ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
+<symbol id="ic-backup" viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h480l160 160v480q0 33-23.5 56.5T760-120H200Zm0-80h560v-446L646-760H200v560Zm280-120q50 0 85-35t35-85q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 50 35 85t85 35ZM240-560h360v-160H240v160Zm-40-86v446-560 114Z"/></symbol>
 <symbol id="ic-play_arrow" viewBox="0 -960 960 960"><path d="M320-200v-560l440 280-440 280Z"/></symbol>
 <symbol id="ic-pause" viewBox="0 -960 960 960"><path d="M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Zm400-80h80v-400h-80v400Zm-320 0h80v-400h-80v400Zm0-400v400-400Zm320 0v400-400Z"/></symbol>
 <symbol id="ic-remove" viewBox="0 -960 960 960"><path d="M200-440v-80h560v80H200Z"/></symbol>
@@ -99,7 +101,9 @@
   </div>
 
   <div class="bar-actions">
+    <button type="button" class="icon-btn sl" id="globalSearchBtn" aria-label="البحث الشامل في مفاتيح الجنان" title="البحث الشامل" aria-haspopup="dialog" aria-controls="globalSearchModalRoot" aria-keyshortcuts="Control+K Meta+K"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg></button>
     <button type="button" class="icon-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg></button>
+    <button type="button" class="icon-btn sl" id="backupBtn" aria-label="النسخ الاحتياطي والاستعادة" title="النسخ الاحتياطي" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-backup"/></svg></button>
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
       <div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><p class="pop-note" id="notifStatusText"></p><button type="button" class="btn btn-primary sl pop-action" id="notifEnableBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg><span>تفعيل الإشعارات</span></button><div class="pop-warn-box" id="notifDefaultLocWarn" role="status" hidden><p class="pop-warn-text" id="notifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p><button type="button" class="btn sl pop-action" id="notifPickCityBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg><span>اختيار مدينتك</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol><div class="notif-section" id="notifPrayersSection"><p class="notif-section-title">تنبيهات الصلوات والأوقات</p><div class="notif-grid" role="group" aria-label="تخصيص تنبيهات الصلوات"><label class="notif-toggle"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span>صلاة الصبح</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span>الشروق</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span>الظهر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span>العصر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span>المغرب</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span>العشاء</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span>الإمساك</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span>منتصف الليل</span></label></div><label class="notif-toggle notif-toggle-full"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span>تنبيهات النوافل والمحطات الإضافية</span></label></div><div class="notif-section" id="notifSoundSection"><label class="notif-section-title" for="alertSoundSelect">صوت التنبيه والأذان</label><div class="notif-sound-row"><select class="notif-sound-select" id="alertSoundSelect"><option value="off">صامت</option><option value="soft">نغمة هادئة</option><option value="tonal">نداء نغمي</option></select><button type="button" class="btn sl notif-preview-btn" id="alertSoundPreviewBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>معاينة</span></button></div><p class="notif-cache-status" id="alertCacheStatus" role="status" hidden></p><p class="notif-audio-note" id="notifAudioNote">النغمة المخصصة تعمل أثناء بقاء تبويب التطبيق مفتوحاً فقط؛ أما التنبيهات في الخلفية فتستخدم صوت النظام الافتراضي.</p></div></div>
@@ -168,8 +172,13 @@
       <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
       </button>
+      <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-error"/></svg>
+      </button>
     </div>
   </header>
+
+  <div class="source-popover reader-source-popover" id="readerSourcePopover" role="region" aria-label="مصدر العمل" hidden></div>
 
   <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
     <div class="typo-row">
@@ -274,6 +283,42 @@
   </div>
 </div>
 
+<!-- GLOBAL SEARCH DIALOG -->
+<div class="modal-root global-search-modal-root" id="globalSearchModalRoot" hidden>
+  <div class="m-scrim" id="globalSearchScrim"></div>
+  <div class="dialog global-search-dialog" id="globalSearchDialog" role="dialog" aria-modal="true" aria-labelledby="globalSearchDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="globalSearchDlgTitle">البحث الشامل</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="globalSearchCloseBtn" aria-label="إغلاق البحث الشامل" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="gs-controls">
+      <div class="sbar gs-sbar">
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+        <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
+        <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="gs-chips" id="globalSearchChips" role="group" aria-label="تصفية النتائج حسب التوقيت">
+        <button type="button" class="gs-chip sl" data-temporal="all" aria-pressed="true">الكل</button>
+        <button type="button" class="gs-chip sl" data-temporal="daily" aria-pressed="false">يومي</button>
+        <button type="button" class="gs-chip sl" data-temporal="weekly" aria-pressed="false">أسبوعي</button>
+        <button type="button" class="gs-chip sl" data-temporal="annual" aria-pressed="false">سنوي</button>
+        <button type="button" class="gs-chip sl" data-temporal="anytime" aria-pressed="false">مطلق</button>
+      </div>
+      <div class="gs-meta-bar">
+        <span class="mfb-count" id="globalSearchCount">0 عمل</span>
+      </div>
+    </div>
+    <div class="dlg-body gs-body" id="globalSearchBody">
+      <div class="two-col-grid gs-grid" id="globalSearchGrid"></div>
+      <div class="gs-more-wrap">
+        <button type="button" class="btn outlined sl" id="globalSearchLoadMoreBtn" hidden>عرض المزيد</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- DETAIL & CHECKLIST DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
@@ -281,19 +326,11 @@
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
-        <div class="dlg-item-actions" id="dlgItemActions" hidden>
-          <button type="button" class="icon-btn sl" id="dlgFontDecBtn" aria-label="تصغير الخط" title="تصغير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_decrease"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgFontIncBtn" aria-label="تكبير الخط" title="تكبير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_increase"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgBookmarkBtn" aria-pressed="false" aria-label="حفظ في المفضلة" title="حفظ في المفضلة"><svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ"><svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg></button>
-        </div>
+        <button type="button" class="icon-btn sl source-info-btn" id="dlgSourceBtn" aria-expanded="false" aria-controls="dlgSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden><svg class="ms s20" aria-hidden="true"><use href="#ic-error"/></svg></button>
         <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
-    <div class="dlg-tabs" id="dlgTabs" role="tablist" aria-label="عرض التفاصيل" hidden>
-      <button type="button" class="dlg-tab-btn sl" id="dlgTabText" role="tab" aria-selected="true" aria-controls="dlgPanelText" tabindex="0">النص</button>
-      <button type="button" class="dlg-tab-btn sl" id="dlgTabGuide" role="tab" aria-selected="false" aria-controls="dlgPanelGuide" tabindex="-1">خطوات الأداء</button>
-    </div>
+    <div class="source-popover dlg-source-popover" id="dlgSourcePopover" role="region" aria-label="مصدر العمل" hidden></div>
     <div class="dlg-body" id="dlgBody"></div>
   </div>
 </div>
@@ -417,7 +454,8 @@
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script type="module" src="./src/astro-engine.js"></script>
+<script type="module" src="./src/prayer-timing.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=57"></script>
+<script defer src="./app.js?v=59"></script>
 </body>
 </html>

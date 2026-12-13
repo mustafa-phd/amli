@@ -449,12 +449,16 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
   const astroTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/astro-engine\.js"><\/script>/);
   assert.ok(astroTagMatch, 'index.html must load ./src/astro-engine.js via <script type="module" src="./src/astro-engine.js"></script>');
 
+  const timingTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/prayer-timing\.js"><\/script>/);
+  assert.ok(timingTagMatch, 'index.html must load ./src/prayer-timing.js via <script type="module" src="./src/prayer-timing.js"></script>');
+
   const scheduleTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/worship-schedule\.js"><\/script>/);
   assert.ok(scheduleTagMatch, 'index.html must load ./src/worship-schedule.js via <script type="module" src="./src/worship-schedule.js"></script>');
 
   const appTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="(\.\/app\.js\?v=\d+)"><\/script>/);
   assert.ok(appTagMatch, 'index.html must load versioned ./app.js via <script defer src="./app.js?v=N"></script>');
-  assert.ok(astroTagMatch.index < scheduleTagMatch.index, "src/astro-engine.js must precede src/worship-schedule.js");
+  assert.ok(astroTagMatch.index < timingTagMatch.index, "src/astro-engine.js must precede src/prayer-timing.js");
+  assert.ok(timingTagMatch.index < scheduleTagMatch.index, "src/prayer-timing.js must precede src/worship-schedule.js");
   assert.ok(scheduleTagMatch.index < appTagMatch.index, "src/worship-schedule.js must precede app.js so globalThis.WorshipSchedule initializes first");
 
   const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
@@ -465,6 +469,7 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
   assert.match(coreBlock, /['"]\.\/index\.html['"]/, "sw.js CORE_ASSETS must precache ./index.html once");
   assert.ok(coreBlock.includes(`'${cssLinkMatch[1]}'`), `sw.js CORE_ASSETS must precache ${cssLinkMatch[1]}`);
   assert.match(coreBlock, /['"]\.\/src\/astro-engine\.js['"]/, "sw.js CORE_ASSETS must precache ./src/astro-engine.js");
+  assert.match(coreBlock, /['"]\.\/src\/prayer-timing\.js['"]/, "sw.js CORE_ASSETS must precache ./src/prayer-timing.js");
   assert.match(coreBlock, /['"]\.\/src\/worship-schedule\.js['"]/, "sw.js CORE_ASSETS must precache ./src/worship-schedule.js");
   assert.ok(coreBlock.includes(`'${appTagMatch[1]}'`), `sw.js CORE_ASSETS must precache ${appTagMatch[1]}`);
 });

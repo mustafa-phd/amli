@@ -11,6 +11,7 @@ import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import timingWindows from "../data/timing_windows.json" with { type: "json" };
 import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -62,17 +63,30 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
   const accEnd = html.indexOf("function buildModalProgressBarHtml(");
   const provStart = html.indexOf("function renderVerificationBadgeHtml(");
   const provEnd = html.indexOf("function openStationModal(");
+  const readerStart = html.indexOf("function renderReaderItemContent(");
+  const readerEnd = html.indexOf("async function openItemReader(");
   const mergeStart = html.indexOf("function mergeTimingWindows(");
   const mergeEnd = html.indexOf("function loadCatalogInBackground(");
   assert.ok(accStart !== -1 && accEnd > accStart);
   assert.ok(provStart !== -1 && provEnd > provStart);
+  assert.ok(readerStart !== -1 && readerEnd > readerStart);
   assert.ok(mergeStart !== -1 && mergeEnd > mergeStart, "Could not locate mergeTimingWindows in index.html");
 
   let lastRenderedBody = "";
+  const readerBodyEl = {
+    set innerHTML(val) {
+      lastRenderedBody = val;
+    },
+    get innerHTML() {
+      return lastRenderedBody;
+    },
+    querySelector: () => null,
+  };
   const sandbox = {
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,
@@ -88,21 +102,24 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
     itemDetailCache: new Map(),
     ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
     getItemProgress: () => ({ done: false, steps: [] }),
+    getItemReadingTextLength: (it) => (typeof it?.arabic_text === "string" ? it.arabic_text.trim().length : 0),
     buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
     bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
     getMergedItem: (it) => it,
     $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
+      if (sel === "#readerBody") return readerBodyEl;
+      if (sel === "#readerGuideBody") return { innerHTML: "", querySelectorAll: () => [] };
+      if (sel === "#readerGuideBtn") return { hidden: false, setAttribute: () => {} };
+      if (sel === "#readerGuideTitle") return { innerHTML: "" };
+      if (sel === "#readerCopyBtn") return { hidden: false };
+      if (sel === "#readerScroll") return { scrollTop: 0 };
+      if (sel === "#readerScrollTopBtn") return { hidden: true };
+      return null;
     },
     state: {
       coords: { lat: 31.8359, lng: 47.1448 },
@@ -113,7 +130,7 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
       timingWindows: timingMap,
       timingWindowsLoaded: Boolean(timingMap),
       calendarSchedule: null,
-      activeModal: null,
+      activeReader: null,
     },
     moduleExports: null,
   };
@@ -124,6 +141,7 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
     ${html.slice(matchStart, matchEnd)}
     ${html.slice(accStart, accEnd)}
     ${html.slice(provStart, provEnd)}
+    ${html.slice(readerStart, readerEnd)}
     ${html.slice(mergeStart, mergeEnd)}
     moduleExports = {
       getBaseTimes,
@@ -134,8 +152,8 @@ function loadRuntimeFromIndexHtml(items, timingMap = null) {
       matchDayItems,
       mergeTimingWindows,
       renderTimingSummaryHtml,
-      renderItemModalContent,
-      getLastBody: () => $("#dlgBody").innerHTML,
+      renderReaderItemContent,
+      getLastBody: () => $("#readerBody").innerHTML,
       state,
     };
   `;
@@ -304,18 +322,18 @@ test("matchDayItems matches id 238 on 27 Rajab and ids 387-389 on 23 Ramadan fro
   }
 });
 
-test("renderItemModalContent displays merged Arabic timing guidance for all entries", () => {
+test("renderReaderItemContent displays merged Arabic timing guidance for all entries", () => {
   const stripped = stripExecutionWindow(fullDataset);
   const rt = loadRuntimeFromIndexHtml([], timingWindows);
   const merged = rt.mergeTimingWindows(stripped, timingWindows);
 
   for (const it of merged) {
-    rt.renderItemModalContent(it, null, "1448-07-27");
+    rt.renderReaderItemContent(it, null, "1448-07-27");
     const body = rt.getLastBody();
     assert.match(body, /timing-box/, `id=${it.id} missing .timing-box`);
     assert.ok(
       body.includes(timingWindows[String(it.id)].label_ar),
-      `id=${it.id} missing sidecar label_ar in modal`
+      `id=${it.id} missing sidecar label_ar in reader`
     );
   }
 });
