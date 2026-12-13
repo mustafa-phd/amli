@@ -1,6 +1,6 @@
 // Lazy ES module: qibla
 // @stitch-module-header-start
-import AstroEngine from "../src/astro-engine.js";
+import AstroEngine from "./astro-engine.js";
 import {
   $,
   $$,

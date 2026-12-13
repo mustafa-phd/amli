@@ -11,7 +11,7 @@ const DEFAULT_TIMING_SETTINGS = Object.freeze({
 function resolveEngine(engineLib) {
   const lib = engineLib || AstroEngine || (typeof globalThis !== "undefined" ? globalThis.AstroEngine : null);
   if (!lib || typeof lib.buildParameters !== "function" || typeof lib.computeDaySchedule !== "function") {
-    throw new Error("PrayerTiming requires AstroEngine (src/astro-engine.js) to be loaded.");
+    throw new Error("PrayerTiming requires AstroEngine (js/astro-engine.js) to be loaded.");
   }
   return lib;
 }

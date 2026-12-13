@@ -1,8 +1,8 @@
 // Core startup ES module: Worship Times, Hijri Header, Calendar, Modal Detail Loader, IndexedDB & Lazy Loaders.
 // @stitch-module-header-start
-import AstroEngine from "../src/astro-engine.js";
-import PrayerTiming from "../src/prayer-timing.js";
-import WorshipSchedule from "../src/worship-schedule.js";
+import AstroEngine from "./astro-engine.js";
+import PrayerTiming from "./prayer-timing.js";
+import WorshipSchedule from "./worship-schedule.js";
 import {
   $,
   $$,
@@ -5416,7 +5416,7 @@ function checkStationNotifications(now, stations) {
         const targetFmt = fmtTime(st.targetTime || st.time);
         showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
           body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
-          icon: "./icons/icon-192.png",
+          icon: "./assets/icons/icon-192.png",
           tag: fk,
           dir: "rtl",
           lang: "ar",
@@ -5426,7 +5426,7 @@ function checkStationNotifications(now, stations) {
         firedMainStation = st;
         showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
           body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
-          icon: "./icons/icon-192.png",
+          icon: "./assets/icons/icon-192.png",
           tag: fk,
           dir: "rtl",
           lang: "ar",
