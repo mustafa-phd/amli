@@ -230,6 +230,104 @@ class Reflow320E2ETests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_reflow_320x640_calendar_labels_and_fab_non_overlap(self):
+        ctx, page, page_errors, console_errors = self._new_page(
+            viewport={"width": 320, "height": 640}
+        )
+        try:
+            # Seed 3-digit Tasbih count (100) to verify compact FAB badge readability at 320px
+            page.add_init_script(
+                """localStorage.setItem('mafatih_tasbih_state', JSON.stringify({
+                    presetId: 'zahra', stage: 2, count: 33, completed: true, customTarget: null, haptic: true
+                }));"""
+            )
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#worshipSections .card-check-btn")
+
+            # Verify 3-digit #tasbihFabBadge stays readable and inside 320px viewport
+            badge_metrics = page.evaluate("""() => {
+                const badge = document.getElementById('tasbihFabBadge');
+                const r = badge.getBoundingClientRect();
+                return {
+                    text: (badge.textContent || '').trim(),
+                    hidden: badge.hidden,
+                    sw: badge.scrollWidth,
+                    cw: badge.clientWidth,
+                    left: r.left,
+                    right: r.right,
+                    docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                };
+            }""")
+            self.assertFalse(badge_metrics["hidden"])
+            self.assertEqual(badge_metrics["text"], "100")
+            self.assertLessEqual(badge_metrics["sw"], badge_metrics["cw"], f"3-digit FAB badge clipped: {badge_metrics}")
+            self.assertGreaterEqual(badge_metrics["left"], 0, f"FAB badge clipped past left edge: {badge_metrics}")
+            self.assertLessEqual(badge_metrics["right"], 320, f"FAB badge clipped past right edge: {badge_metrics}")
+            self.assertFalse(badge_metrics["docOverflow"], f"3-digit FAB badge caused overflow: {badge_metrics}")
+
+            # Verify scrolled .card-check-btn targets on #tab-times have zero overlap with resting #tasbihFab
+            max_y = page.evaluate("() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)")
+            page.evaluate("(y) => window.scrollTo({ top: y, behavior: 'instant' })", max_y)
+            page.wait_for_timeout(120)
+            check_overlaps = page.evaluate("""() => {
+                const fab = document.getElementById('tasbihFab');
+                fab.classList.remove('is-scroll-hidden');
+                const fabRect = fab.getBoundingClientRect();
+                const hits = [];
+                for (const btn of document.querySelectorAll('#tab-times .card-check-btn')) {
+                    if (btn.closest('[hidden]')) continue;
+                    const r = btn.getBoundingClientRect();
+                    if (r.width === 0 || r.height === 0) continue;
+                    const overlaps = !(
+                        fabRect.right <= r.left ||
+                        fabRect.left >= r.right ||
+                        fabRect.bottom <= r.top ||
+                        fabRect.top >= r.bottom
+                    );
+                    if (overlaps) hits.push({ label: btn.getAttribute('aria-label'), bottom: Math.round(r.bottom), fabTop: Math.round(fabRect.top) });
+                }
+                return hits;
+            }""")
+            self.assertEqual(check_overlaps, [], f"#tasbihFab overlapped scrolled .card-check-btn at 320x640: {check_overlaps}")
+
+            # Switch to #tab-calendar and verify zero .g-num truncation, non-empty #calGregSpan, and unblocked #calSearchInput
+            page.click("#tab-btn-calendar")
+            page.wait_for_selector("#calGrid .cal-cell .g-num")
+
+            cal_metrics = page.evaluate("""() => {
+                const truncated = [];
+                for (const el of document.querySelectorAll('#calGrid .cal-cell .g-num')) {
+                    if (el.scrollWidth > el.clientWidth) {
+                        truncated.push({ text: el.textContent, sw: el.scrollWidth, cw: el.clientWidth });
+                    }
+                }
+                const spanText = (document.getElementById('calGregSpan')?.textContent || '').trim();
+                return { truncated, spanText };
+            }""")
+            self.assertEqual(cal_metrics["truncated"], [], f"Truncated .g-num at 320x640: {cal_metrics['truncated'][:5]}")
+            self.assertTrue(len(cal_metrics["spanText"]) > 0, "Expected non-empty #calGregSpan at 320x640")
+
+            cal_input = page.locator("#calSearchInput")
+            cal_input.scroll_into_view_if_needed()
+            cal_input.focus()
+            self.assertTrue(page.locator("#tasbihFab").is_hidden(), "Expected #tasbihFab hidden while #calSearchInput is focused at 320x640")
+            input_unblocked = page.evaluate("""() => {
+                const inp = document.getElementById('calSearchInput');
+                const r = inp.getBoundingClientRect();
+                const cy = r.top + r.height / 2;
+                for (const frac of [0.1, 0.5, 0.9]) {
+                    const hit = document.elementFromPoint(r.left + r.width * frac, cy);
+                    if (!hit || (hit !== inp && !inp.contains(hit))) return false;
+                }
+                return true;
+            }""")
+            self.assertTrue(input_unblocked, "Expected #calSearchInput to be unblocked across its width at 320x640")
+
+            self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
+            self.assertEqual(console_errors, [], f"Unexpected console errors: {console_errors}")
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
