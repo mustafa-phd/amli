@@ -444,6 +444,12 @@ input{font:inherit;color:inherit;margin:0}
 .ofb-empty-label{font:500 11px/16px var(--f);color:var(--c-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:2px}
 .ofb-pill{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;height:30px;padding:0 9px 0 6px;border-radius:15px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 11px/15px var(--f);white-space:nowrap;--sl:var(--c-on-secondary-container)}
 .ofb-pill .ms{color:var(--c-on-secondary-container);opacity:.85}
+@media (max-width:360px){
+  .other-filter-bar{flex-wrap:wrap;max-height:none;overflow:visible;padding-block:6px}
+  .ofb-pills{flex:1 1 140px;flex-wrap:wrap;white-space:normal;overflow:visible}
+  .ofb-empty-label{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  .ofb-pill{max-width:100%;height:auto;min-height:30px;padding-block:5px;white-space:normal}
+}
 .temporal-pill{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .cal-load-more{display:flex;margin:12px auto 0}
 .cal-load-more[hidden]{display:none}
