@@ -172,10 +172,10 @@ test("renderItemModalContent puts .arabic-box directly below .dlg-desc, omits Wu
   assert.doesNotMatch(stepOnlyHtml, /class="acc-item open" data-step-index="1"/);
 });
 
-test("index.html wires copy button, conditional text controls, ARIA dialog attributes, and body scroll lock", () => {
-  assert.ok(INDEX_HTML.includes('id="dlgCopyBtn"'), "Missing #dlgCopyBtn in .dlg-actions");
-  assert.ok(INDEX_HTML.includes('id="readerCopyBtn"'), "Missing #readerCopyBtn in #readerView");
-  assert.ok(INDEX_HTML.includes('id="ic-content_copy"'), "Missing #ic-content_copy SVG symbol");
+test("app removes copy buttons while keeping conditional text controls, ARIA dialog attributes, and body scroll lock", () => {
+  assert.ok(!INDEX_HTML.includes('id="dlgCopyBtn"'), "#dlgCopyBtn should be removed");
+  assert.ok(!INDEX_HTML.includes('id="readerCopyBtn"'), "#readerCopyBtn should be removed");
+  assert.ok(!INDEX_HTML.includes('id="ic-content_copy"'), "#ic-content_copy SVG symbol should be removed");
   assert.ok(INDEX_HTML.includes('aria-labelledby="dlgTitle" tabindex="-1"'), "Missing ARIA dialog attributes on #modalDialog");
   assert.ok(INDEX_HTML.includes("document.body.style.overflow = isInert ? \"hidden\" : \"\""), "Missing body scroll lock in setBackgroundInert");
 });

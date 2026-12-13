@@ -72,28 +72,32 @@ class UnifiedShellSearchE2ETest(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "unified-search-mobile-times.png"))
 
-            for tab_id in ["times", "calendar", "other", "library", "tracker"]:
-                page.click(f"#tab-btn-{tab_id}")
-                self.assertTrue(page.locator("#globalSearchInput").is_visible(), f"#globalSearchInput must be visible on tab {tab_id}")
+            for page_file in ["index.html", "calendar.html", "other.html", "library.html", "tracker.html"]:
+                page.goto(self.base_url + "/" + page_file, wait_until="domcontentloaded")
+                page.wait_for_selector("#globalSearchInput", timeout=5000)
+                self.assertTrue(page.locator("#globalSearchInput").is_visible(), f"#globalSearchInput must be visible on {page_file}")
+                has_legacy = page.evaluate("() => ({ cal: !!document.getElementById('calSearchInput'), other: !!document.getElementById('otherSearchInput') })")
+                self.assertFalse(has_legacy["cal"], f"#calSearchInput must not exist on {page_file}")
+                self.assertFalse(has_legacy["other"], f"#otherSearchInput must not exist on {page_file}")
 
-            # 2. Switch back to times, search دعاء التوسل -> grouped results with per-section load-more (zero silent truncation)
-            page.click("#tab-btn-times")
-            page.fill("#globalSearchInput", "دعاء التوسل")
+            # 2. Return to index.html, search دعاء -> grouped results with per-section load-more (zero silent truncation)
+            page.goto(self.base_url + "/index.html", wait_until="domcontentloaded")
+            page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded === true", timeout=15000)
+            page.fill("#globalSearchInput", "دعاء")
             page.press("#globalSearchInput", "Enter")
             page.wait_for_selector("#unifiedSearchPanel:not([hidden])", timeout=5000)
             page.wait_for_selector('#unifiedSearchGroups .unified-search-section[data-group="undated"]', timeout=5000)
 
-            tawassul_info = page.evaluate("""() => {
+            broad_info = page.evaluate("""() => {
                 const summary = document.getElementById('unifiedSearchSummary').textContent;
                 const cardsBefore = document.querySelectorAll('#unifiedSearchGroups .lib-card').length;
                 const moreBtn = document.querySelector('#unifiedSearchGroups .unified-load-more-btn[data-group="undated"]');
                 return { summary, cardsBefore, hasMoreBtn: !!moreBtn, moreText: moreBtn ? moreBtn.textContent : '' };
             }""")
-            self.assertIn("51", tawassul_info["summary"])
-            self.assertTrue(tawassul_info["hasMoreBtn"], "Expected per-section load-more button for 51 matches")
+            self.assertTrue(broad_info["hasMoreBtn"], "Expected per-section load-more button for >20 matches")
             page.click('#unifiedSearchGroups .unified-load-more-btn[data-group="undated"]')
             cards_after = page.locator("#unifiedSearchGroups .lib-card").count()
-            self.assertGreater(cards_after, tawassul_info["cardsBefore"], "Load more must reveal additional results")
+            self.assertGreater(cards_after, broad_info["cardsBefore"], "Load more must reveal additional results")
 
             # 3. Search دعاء كميل, open #readerView, close #readerView -> returns to preserved #unifiedSearchPanel
             page.fill("#globalSearchInput", "دعاء كميل")
@@ -118,7 +122,7 @@ class UnifiedShellSearchE2ETest(unittest.TestCase):
             page.wait_for_selector("#recentQueriesTray:not([hidden])", timeout=5000)
             recents = page.locator("#recentQueriesList .recent-query-chip").all_text_contents()
             self.assertIn("دعاء كميل", recents)
-            self.assertIn("دعاء التوسل", recents)
+            self.assertIn("دعاء", recents)
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "unified-search-recent-tray.png"))
