@@ -110,12 +110,29 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
     394: {
         "recurrence": "weekly",
         "weekdays": [5],
+        "phase": "both",
         "is_eve": False,
         "include_eve": True,
         "start_anchor": "fajr",
         "end_anchor": "sunset",
-        "start_offset_mins": 15,
+        "start_offset_mins": 0,
         "end_offset_mins": 0,
+        "windows": [
+            {
+                "phase": "night",
+                "start_anchor": "sunset",
+                "end_anchor": "next_fajr",
+                "start_offset_mins": 0,
+                "end_offset_mins": 0,
+            },
+            {
+                "phase": "day",
+                "start_anchor": "fajr",
+                "end_anchor": "sunset",
+                "start_offset_mins": 0,
+                "end_offset_mins": 0,
+            },
+        ],
         "label_ar": "أسبوعي • ليلة الجمعة ويومها",
     },
     395: {
@@ -473,6 +490,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "night",
             "is_eve": True,
             "start_anchor": "sunset",
             "end_anchor": "next_fajr",
@@ -485,12 +503,29 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "both",
             "is_eve": False,
             "include_eve": True,
             "start_anchor": "fajr",
             "end_anchor": "sunset",
-            "start_offset_mins": 15,
+            "start_offset_mins": 0,
             "end_offset_mins": 0,
+            "windows": [
+                {
+                    "phase": "night",
+                    "start_anchor": "sunset",
+                    "end_anchor": "next_fajr",
+                    "start_offset_mins": 0,
+                    "end_offset_mins": 0,
+                },
+                {
+                    "phase": "day",
+                    "start_anchor": "fajr",
+                    "end_anchor": "sunset",
+                    "start_offset_mins": 0,
+                    "end_offset_mins": 0,
+                },
+            ],
             "label_ar": "أسبوعي • ليلة الجمعة ويومها",
         }
 
@@ -498,6 +533,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "dhuhr",
             "end_anchor": "dhuhr",
@@ -510,6 +546,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "asr",
             "end_anchor": "sunset",
@@ -522,6 +559,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "dhuhr",
@@ -534,6 +572,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
@@ -547,6 +586,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
@@ -559,6 +599,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "recurrence": "weekly",
         "weekdays": weekdays,
+        "phase": "day",
         "is_eve": False,
         "start_anchor": "sunrise",
         "end_anchor": "sunset",
