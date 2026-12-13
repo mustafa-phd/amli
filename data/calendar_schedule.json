@@ -416,7 +416,8 @@
       "type": "hijri_month_weekday",
       "month": 7,
       "day_of_week": 5,
-      "occurrence": 1
+      "occurrence": 1,
+      "is_eve": true
     }
   ],
   "107": [
@@ -425,7 +426,8 @@
       "month": 7,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "108": [
@@ -443,7 +445,8 @@
       "month": 7,
       "days": [
         13
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "110": [
@@ -461,7 +464,8 @@
       "month": 7,
       "days": [
         15
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "112": [
@@ -497,7 +501,8 @@
       "month": 7,
       "days": [
         27
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "116": [
@@ -545,7 +550,8 @@
       "month": 8,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "123": [
@@ -572,7 +578,8 @@
       "month": 8,
       "days": [
         13
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "126": [
@@ -581,7 +588,8 @@
       "month": 8,
       "days": [
         15
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "127": [
@@ -596,14 +604,16 @@
   "128": [
     {
       "type": "hijri_last_day",
-      "month": 8
+      "month": 8,
+      "is_eve": true
     },
     {
       "type": "hijri_date",
       "month": 9,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "129": [
@@ -645,7 +655,8 @@
   "135": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "136": [
@@ -657,13 +668,15 @@
   "137": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "138": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "139": [
@@ -675,13 +688,15 @@
   "140": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "141": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "142": [
@@ -693,19 +708,22 @@
   "143": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "144": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "145": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "146": [
@@ -732,7 +750,8 @@
       "month": 9,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "150": [
@@ -741,7 +760,8 @@
       "month": 9,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "151": [
@@ -750,7 +770,8 @@
       "month": 9,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "152": [
@@ -759,7 +780,8 @@
       "month": 9,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "153": [
@@ -803,7 +825,8 @@
       "month": 9,
       "days": [
         15
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "158": [
@@ -812,7 +835,8 @@
       "month": 9,
       "days": [
         17
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "159": [
@@ -823,7 +847,8 @@
         19,
         21,
         23
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "160": [
@@ -832,7 +857,8 @@
       "month": 9,
       "days": [
         19
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "161": [
@@ -841,7 +867,8 @@
       "month": 9,
       "days": [
         21
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "162": [
@@ -850,7 +877,8 @@
       "month": 9,
       "days": [
         21
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "163": [
@@ -859,7 +887,8 @@
       "month": 9,
       "days": [
         22
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "164": [
@@ -868,7 +897,8 @@
       "month": 9,
       "days": [
         23
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "165": [
@@ -877,7 +907,8 @@
       "month": 9,
       "days": [
         24
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "166": [
@@ -886,7 +917,8 @@
       "month": 9,
       "days": [
         25
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "167": [
@@ -895,7 +927,8 @@
       "month": 9,
       "days": [
         26
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "168": [
@@ -904,7 +937,8 @@
       "month": 9,
       "days": [
         27
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "169": [
@@ -913,7 +947,8 @@
       "month": 9,
       "days": [
         28
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "170": [
@@ -922,7 +957,8 @@
       "month": 9,
       "days": [
         29
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "171": [
@@ -931,7 +967,8 @@
       "month": 9,
       "days": [
         30
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "172": [
@@ -940,7 +977,8 @@
       "month": 9,
       "days": [
         21
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "173": [
@@ -949,13 +987,15 @@
       "month": 9,
       "days": [
         23
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "174": [
     {
       "type": "hijri_last_day",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "175": [
@@ -970,7 +1010,8 @@
   "176": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": true
     }
   ],
   "177": [
@@ -985,7 +1026,8 @@
       "month": 10,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "179": [
@@ -1051,7 +1093,8 @@
       "month": 12,
       "days": [
         9
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "187": [
@@ -1096,7 +1139,9 @@
       "month": 12,
       "days": [
         10
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "192": [
@@ -1105,7 +1150,9 @@
       "month": 12,
       "days": [
         18
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "193": [
@@ -1129,7 +1176,9 @@
       "month": 1,
       "days": [
         1
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "196": [
@@ -1138,7 +1187,9 @@
       "month": 1,
       "days": [
         10
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "197": [
@@ -1171,7 +1222,8 @@
       "month": 3,
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "201": [
@@ -1206,7 +1258,9 @@
       "type": "hijri_monthly",
       "days": [
         1
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "208": [
@@ -1214,7 +1268,8 @@
       "type": "hijri_monthly",
       "days": [
         1
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "209": [
@@ -1262,7 +1317,9 @@
       "month": 7,
       "days": [
         27
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "257": [
@@ -1300,7 +1357,8 @@
         19,
         21,
         23
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "261": [
@@ -1420,7 +1478,8 @@
       "month": 9,
       "days": [
         23
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "388": [
@@ -1429,7 +1488,8 @@
       "month": 9,
       "days": [
         23
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "389": [
@@ -1438,7 +1498,8 @@
       "month": 9,
       "days": [
         23
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "394": [

@@ -11,6 +11,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
+DEFAULT_TIMING = ROOT / "data" / "timing_windows.json"
+DEFAULT_SCHEDULE = ROOT / "data" / "calendar_schedule.json"
+ANNUAL_AFTER_PRAYER_IDS = {131, 132, 133}
 
 HIJRI_MONTHS = [
     "محرم", "صفر", "ربيع الأول", "ربيع الثاني",
@@ -39,7 +42,9 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 7,
         "hijri_day": 27,
-        "start_anchor": "maghrib",
+        "is_eve": False,
+        "include_eve": True,
+        "start_anchor": "sunset",
         "end_anchor": "sunset",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -49,7 +54,8 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 9,
         "hijri_day": 23,
-        "start_anchor": "maghrib",
+        "is_eve": True,
+        "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -59,7 +65,8 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 9,
         "hijri_day": 23,
-        "start_anchor": "maghrib",
+        "is_eve": True,
+        "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -69,7 +76,8 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 9,
         "hijri_day": 23,
-        "start_anchor": "maghrib",
+        "is_eve": True,
+        "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -474,11 +482,11 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
             "recurrence": "weekly",
             "weekdays": weekdays,
             "is_eve": True,
-            "start_anchor": "isha",
+            "start_anchor": "sunset",
             "end_anchor": "midnight",
-            "start_offset_mins": 30,
+            "start_offset_mins": 0,
             "end_offset_mins": 0,
-            "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)",
+            "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد غروب الشمس)",
         }
 
     if item_id in FRIDAY_EVE_AND_DAY_IDS:
@@ -574,7 +582,8 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "monthly",
             "hijri_day": 1,
-            "start_anchor": "maghrib",
+            "is_eve": True,
+            "start_anchor": "sunset",
             "end_anchor": "midnight",
             "start_offset_mins": 0,
             "end_offset_mins": 0,
@@ -584,6 +593,7 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "monthly",
             "hijri_day": 1,
+            "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
             "start_offset_mins": 0,
@@ -593,6 +603,12 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "recurrence": "monthly",
         "hijri_day": 1,
+        "is_eve": False,
+        "include_eve": True,
+        "start_anchor": "sunrise",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0,
         "label_ar": "شهري • اليوم الأول من كل شهر هجري",
     }
 
@@ -654,27 +670,57 @@ def convert_single_calendar_rule(rule: dict[str, Any], is_night: bool = False) -
 
 
 def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
+    item_id = int(item["id"])
     rules = item.get("calendar_rules") or []
     if not rules:
         raise ValueError(f"Annual item id={item['id']} missing calendar_rules")
 
     title = item.get("title") or ""
-    is_night = ("ليلة" in title or "ليالي" in title or "لليالي" in title) and "يوم" not in title
+    has_night_word = "ليلة" in title or "ليالي" in title or "لليالي" in title
+    is_night = has_night_word and "يوم" not in title
+    is_night_and_day = has_night_word and "يوم" in title
     is_sahar = "سحر" in title or "أسحار" in title
 
-    if len(rules) == 1:
-        fields, desc = convert_single_calendar_rule(rules[0], is_night=is_night)
-        ew: dict[str, Any] = {"recurrence": "annual", **fields}
-        if is_sahar:
+    def apply_annual_timing(ew: dict[str, Any]) -> dict[str, Any]:
+        if item_id in ANNUAL_AFTER_PRAYER_IDS:
+            ew["is_eve"] = False
+            ew["prayer_triggers"] = ALL_PRAYERS
+            ew["trigger_position"] = "after"
+            ew["start_anchor"] = "fajr"
+            ew["end_anchor"] = "sunrise"
+            ew["start_offset_mins"] = 10
+            ew["end_offset_mins"] = 0
+        elif is_sahar:
+            ew["is_eve"] = True
             ew["start_anchor"] = "last_third"
             ew["end_anchor"] = "next_fajr"
             ew["start_offset_mins"] = 0
             ew["end_offset_mins"] = 0
         elif is_night:
-            ew["start_anchor"] = "maghrib"
+            ew["is_eve"] = True
+            ew["start_anchor"] = "sunset"
             ew["end_anchor"] = "next_fajr"
             ew["start_offset_mins"] = 0
             ew["end_offset_mins"] = 0
+        elif is_night_and_day:
+            ew["is_eve"] = False
+            ew["include_eve"] = True
+            ew["start_anchor"] = "sunset"
+            ew["end_anchor"] = "sunset"
+            ew["start_offset_mins"] = 0
+            ew["end_offset_mins"] = 0
+        else:
+            ew["is_eve"] = False
+            ew["start_anchor"] = "sunrise"
+            ew["end_anchor"] = "sunset"
+            ew["start_offset_mins"] = 0
+            ew["end_offset_mins"] = 0
+        return ew
+
+    if len(rules) == 1:
+        fields, desc = convert_single_calendar_rule(rules[0], is_night=is_night)
+        ew: dict[str, Any] = {"recurrence": "annual", **fields}
+        apply_annual_timing(ew)
         ew["label_ar"] = f"سنوي • {desc}"
         return ew
 
@@ -688,13 +734,9 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
     ew = {
         "recurrence": "annual",
         "dates": dates,
-        "label_ar": f"سنوي • {' و'.join(descs)}",
     }
-    if is_night:
-        ew["start_anchor"] = "maghrib"
-        ew["end_anchor"] = "next_fajr"
-        ew["start_offset_mins"] = 0
-        ew["end_offset_mins"] = 0
+    apply_annual_timing(ew)
+    ew["label_ar"] = f"سنوي • {' و'.join(descs)}"
     return ew
 
 
@@ -731,9 +773,33 @@ def build_execution_window(item: dict[str, Any]) -> dict[str, Any]:
     return build_anytime_window(item)
 
 
+def propagate_eve_flags_to_calendar_rules(item: dict[str, Any], ew: dict[str, Any]) -> None:
+    rules = item.get("calendar_rules")
+    if not isinstance(rules, list) or not rules:
+        return
+    is_eve = ew.get("is_eve") is True
+    include_eve = ew.get("include_eve") is True
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        if rule.get("type") == "weekday":
+            continue
+        if is_eve:
+            rule["is_eve"] = True
+            rule.pop("include_eve", None)
+        elif include_eve:
+            rule["is_eve"] = False
+            rule["include_eve"] = True
+        else:
+            rule.pop("is_eve", None)
+            rule.pop("include_eve", None)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Populate execution_window on all entries in data/mafatih_full.json.")
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Path to mafatih_full.json")
+    parser.add_argument("--timing", type=Path, default=DEFAULT_TIMING, help="Path to timing_windows.json")
+    parser.add_argument("--schedule", type=Path, default=DEFAULT_SCHEDULE, help="Path to calendar_schedule.json")
     parser.add_argument("--check", action="store_true", help="Exit non-zero if changes would be made")
     args = parser.parse_args()
 
@@ -741,22 +807,38 @@ def main() -> int:
     items = json.loads(original)
 
     counts: dict[str, int] = {}
+    timing_map: dict[str, dict[str, Any]] = {}
+    schedule_map: dict[str, list[dict[str, Any]]] = {}
     for item in items:
         ew = build_execution_window(item)
         item["execution_window"] = ew
+        propagate_eve_flags_to_calendar_rules(item, ew)
+        timing_map[str(item["id"])] = ew
+        if isinstance(item.get("calendar_rules"), list) and item["calendar_rules"]:
+            schedule_map[str(item["id"])] = item["calendar_rules"]
         rec = ew["recurrence"]
         counts[rec] = counts.get(rec, 0) + 1
 
     rendered = json.dumps(items, ensure_ascii=False, indent=2) + "\n"
+    rendered_timing = json.dumps(timing_map, ensure_ascii=False, indent=2) + "\n"
+    rendered_schedule = json.dumps(schedule_map, ensure_ascii=False, indent=2) + "\n"
     if args.check:
         if rendered != original:
             print("FAIL: data/mafatih_full.json execution_window is out of date.")
+            return 1
+        if args.timing.is_file() and args.timing.read_text(encoding="utf-8") != rendered_timing:
+            print("FAIL: data/timing_windows.json is out of date.")
+            return 1
+        if args.schedule.is_file() and args.schedule.read_text(encoding="utf-8") != rendered_schedule:
+            print("FAIL: data/calendar_schedule.json is out of date.")
             return 1
         print(f"OK: execution_window up to date across {len(items)} entries ({counts}).")
         return 0
 
     args.data.write_text(rendered, encoding="utf-8")
-    print(f"Updated {args.data} with execution_window across {len(items)} entries: {counts}")
+    args.timing.write_text(rendered_timing, encoding="utf-8")
+    args.schedule.write_text(rendered_schedule, encoding="utf-8")
+    print(f"Updated {args.data}, {args.timing}, and {args.schedule} across {len(items)} entries: {counts}")
     return 0
 
 

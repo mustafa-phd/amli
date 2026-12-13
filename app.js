@@ -4004,7 +4004,12 @@ function getPrayerPeriodBucket(now, baseTimes) {
 function getWorshipCacheKey(now = new Date()) {
   const { baseKey, baseTimes } = getCachedBaseTimes(now);
   const periodBucket = getPrayerPeriodBucket(now, baseTimes);
-  return `${baseKey}|${periodBucket}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
+  const hijri = state && state.hijri;
+  const hijriPart = hijri && hijri.year && hijri.month && hijri.day
+    ? `${hijri.year}-${hijri.month}-${hijri.day}`
+    : "none";
+  const offsetPart = state && Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  return `${baseKey}|${periodBucket}|${hijriPart}|${offsetPart}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
 }
 
 function isPublishablePractice(it) {
@@ -4122,7 +4127,7 @@ function isOtherDeedsItem(it) {
   return it.temporal === "بدون تاريخ أو وقت محدد";
 }
 
-function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
+function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false, isEve = false) {
   const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = !isAfterSunset && now < pt.fajr;
   switch (anchor) {
@@ -4130,7 +4135,7 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
     case "sunrise": return pt.sunrise;
     case "dhuhr": return pt.dhuhr;
     case "asr": return asrStart;
-    case "sunset": return pt.sunset;
+    case "sunset": return (isEve && !isEnd && ctx.eveningSunset) ? ctx.eveningSunset : pt.sunset;
     case "maghrib": return pt.maghrib;
     case "isha": return ishaStart;
     case "midnight":
@@ -4189,9 +4194,10 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 }
 
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
-  const { pt, ishaStart, endOfNight, hourStepMs, now } = ctx;
+  const { pt, endOfNight, hourStepMs, now } = ctx;
+  const eveStart = ctx.eveningSunset || pt.sunset;
   if (isMatchedAsEve && !ew.is_eve) {
-    return { start: addMins(ishaStart, 30), end: endOfNight };
+    return { start: eveStart, end: endOfNight };
   }
   if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
     const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
@@ -4210,13 +4216,13 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     for (let i = 0; i < ew.windows.length; i++) {
       const w = ew.windows[i];
       if (!w || !w.start_anchor || !w.end_anchor) continue;
-      const wLateNight = (w.start_anchor === "midnight" || w.start_anchor === "last_third" || w.start_anchor === "maghrib") && w.end_anchor === "next_fajr";
+      const wLateNight = (w.start_anchor === "midnight" || w.start_anchor === "last_third" || w.start_anchor === "maghrib" || w.start_anchor === "sunset") && w.end_anchor === "next_fajr";
       const wStartOff = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
       const wEndOff = Number.isInteger(w.end_offset_mins) ? w.end_offset_mins : 0;
-      let s = addMins(resolveAnchorTime(w.start_anchor, ctx, false, wLateNight), wStartOff);
-      let e = addMins(resolveAnchorTime(w.end_anchor, ctx, true, wLateNight), wEndOff);
-      if (w.start_anchor === "maghrib" && w.end_anchor === "next_fajr" && !ctx.isAfterSunset && now < pt.fajr) {
-        s = addMins(pt.maghrib, -1440 + wStartOff);
+      let s = addMins(resolveAnchorTime(w.start_anchor, ctx, false, wLateNight, isMatchedAsEve), wStartOff);
+      let e = addMins(resolveAnchorTime(w.end_anchor, ctx, true, wLateNight, isMatchedAsEve), wEndOff);
+      if ((w.start_anchor === "maghrib" || w.start_anchor === "sunset") && w.end_anchor === "next_fajr" && !ctx.isAfterSunset && now < pt.fajr) {
+        s = addMins(w.start_anchor === "sunset" ? eveStart : pt.maghrib, -1440 + wStartOff);
         e = addMins(pt.fajr, wEndOff);
       }
       candidates.push({ start: s, end: e >= s ? e : addMins(s, 30) });
@@ -4231,11 +4237,22 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
       return candidates[candidates.length - 1];
     }
   }
-  const lateNightMode = (ew.start_anchor === "midnight" || ew.start_anchor === "last_third") && ew.end_anchor === "next_fajr";
+  const isEveWindow = isMatchedAsEve || ew.is_eve === true;
   const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
-  const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, lateNightMode), startOff);
-  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, lateNightMode), endOff);
+  if (!isMatchedAsEve && ew.include_eve === true && ew.start_anchor === "sunset" && ew.end_anchor === "sunset") {
+    const dayStart = addMins(pt.sunrise, startOff);
+    const dayEnd = addMins(pt.sunset, endOff);
+    return { start: dayStart, end: dayEnd >= dayStart ? dayEnd : addMins(dayStart, 30) };
+  }
+  if ((ew.start_anchor === "sunset" || ew.start_anchor === "maghrib") && ew.end_anchor === "next_fajr" && !ctx.isAfterSunset && now < pt.fajr) {
+    const prevStart = addMins(ew.start_anchor === "sunset" ? eveStart : pt.maghrib, -1440 + startOff);
+    const preFajrEnd = addMins(pt.fajr, endOff);
+    return { start: prevStart, end: preFajrEnd >= prevStart ? preFajrEnd : addMins(prevStart, 30) };
+  }
+  const lateNightMode = (ew.start_anchor === "midnight" || ew.start_anchor === "last_third") && ew.end_anchor === "next_fajr";
+  const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, lateNightMode, isEveWindow), startOff);
+  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, lateNightMode, isEveWindow), endOff);
   return { start, end: end >= start ? end : addMins(start, 30) };
 }
 
@@ -4416,6 +4433,7 @@ function buildWorshipStations(now = new Date()) {
   const hourStepMs = daySpanMs / 12;
   const timingCtx = {
     pt: schedulePt,
+    eveningSunset: eveningPt.sunset,
     sunnah: eveningSunnah,
     asrStart,
     ishaStart,
@@ -4553,6 +4571,186 @@ function buildWorshipStations(now = new Date()) {
     } else {
       if (!groupedMafatih.has(parentStationId)) groupedMafatih.set(parentStationId, []);
       groupedMafatih.get(parentStationId).push(timedEntry);
+    }
+  }
+
+  // Evaluate annual and monthly occasions using the shared eve-aware matcher
+  const activeHijri = state && state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
+    ? state.hijri
+    : null;
+  if (activeHijri && typeof matchOccasionsForDate === "function") {
+    const occasionCandidates = [];
+    for (let i = 0; i < state.data.length; i++) {
+      const it = state.data[i];
+      if (!isPublishablePractice(it)) continue;
+      const ew = it.execution_window;
+      const isOccRecurrence = ew
+        ? (ew.recurrence === "annual" || ew.recurrence === "monthly")
+        : (it.temporal === "سنوي / أشهر محددة" || it.temporal === "شهري (كل شهر)");
+      if (isOccRecurrence) occasionCandidates.push(it);
+    }
+
+    if (occasionCandidates.length > 0) {
+      const isPreFajr = !isAfterSunset && now < dayPt.fajr;
+      const dayHijri = activeHijri;
+      const eveHijri = (isAfterSunset || isPreFajr)
+        ? activeHijri
+        : (typeof addHijriDays === "function" ? addHijriDays(activeHijri, 1) : activeHijri);
+
+      const dayGreg = isAfterSunset
+        ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+        : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const eveGreg = (isAfterSunset || isPreFajr)
+        ? dayGreg
+        : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
+      const dayMLen = typeof monthLen === "function" ? monthLen(dayHijri.year, dayHijri.month) : 30;
+      const eveMLen = typeof monthLen === "function" ? monthLen(eveHijri.year, eveHijri.month) : 30;
+      const scheduleMap = state.calendarSchedule || null;
+
+      const dayRes = matchOccasionsForDate(
+        occasionCandidates,
+        dayHijri.year,
+        dayHijri.month,
+        dayHijri.day,
+        dayMLen,
+        dow,
+        dayGreg.getMonth() + 1,
+        dayGreg.getDate(),
+        scheduleMap
+      );
+      const eveRes = matchOccasionsForDate(
+        occasionCandidates,
+        eveHijri.year,
+        eveHijri.month,
+        eveHijri.day,
+        eveMLen,
+        tonightDow,
+        eveGreg.getMonth() + 1,
+        eveGreg.getDate(),
+        scheduleMap
+      );
+
+      const matchedOccasions = [];
+      const seenOccIds = new Set();
+      const primaryBuckets = (isAfterSunset || isPreFajr)
+        ? [{ list: eveRes.nightItems, eve: true }, { list: dayRes.dayItems, eve: false }]
+        : [{ list: dayRes.dayItems, eve: false }, { list: eveRes.nightItems, eve: true }];
+
+      for (let b = 0; b < primaryBuckets.length; b++) {
+        const { list, eve } = primaryBuckets[b];
+        for (let j = 0; j < list.length; j++) {
+          const it = list[j];
+          if (seenOccIds.has(it.id)) continue;
+          seenOccIds.add(it.id);
+          matchedOccasions.push({ it, matchedAsEve: eve });
+        }
+      }
+
+      for (let k = 0; k < matchedOccasions.length; k++) {
+        const { it, matchedAsEve } = matchedOccasions[k];
+        const ew = it.execution_window;
+        const classified = classifyWorshipItem(it);
+        if (it.schedule_mode === "excluded" || classified.mode === "excluded") continue;
+
+        const hasPrayerTriggers = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0);
+        let effectiveMode = "anytime";
+        let effectiveAnchor = classified.anchor || null;
+
+        if (matchedAsEve) {
+          effectiveMode = "timed";
+          if (!effectiveAnchor) {
+            if (ew && ew.start_anchor === "last_third") effectiveAnchor = "sahar";
+            else if (ew && ew.start_anchor === "sunset") effectiveAnchor = "maghrib";
+            else effectiveAnchor = "layl";
+          }
+        } else if (hasPrayerTriggers) {
+          effectiveMode = "timed";
+          effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor) || "dhuhr";
+        } else if (classified.mode === "timed") {
+          effectiveMode = "timed";
+        }
+
+        const blockedSahar = (classified.isTalisman || classified.isAntiSihr) && effectiveAnchor === "sahar";
+        if (effectiveMode !== "timed" || blockedSahar) {
+          mafatihUntimed.push({
+            id: "m-" + it.id,
+            name: it.title,
+            kind: it.type,
+            category: "deed",
+            isCore: false,
+            parentStationId: "anytime_daily",
+            isWeekly: false,
+            isOccasion: true,
+            isEve: matchedAsEve,
+            scheduleMode: "anytime",
+            scheduleAnchor: null,
+            heroEligible: false,
+            untimed: true,
+            time: null,
+            endTime: null,
+            rawItem: it
+          });
+          continue;
+        }
+
+        const resolvedWindow = ew
+          ? resolveExecutionWindow(ew, timingCtx, matchedAsEve)
+          : resolveClassifiedWindow(effectiveAnchor, timingCtx, matchedAsEve);
+
+        if (!resolvedWindow) {
+          mafatihUntimed.push({
+            id: "m-" + it.id,
+            name: it.title,
+            kind: it.type,
+            category: "deed",
+            isCore: false,
+            parentStationId: "anytime_daily",
+            isWeekly: false,
+            isOccasion: true,
+            isEve: matchedAsEve,
+            scheduleMode: "anytime",
+            scheduleAnchor: null,
+            heroEligible: false,
+            untimed: true,
+            time: null,
+            endTime: null,
+            rawItem: it
+          });
+          continue;
+        }
+
+        let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq);
+        if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
+          parentStationId = "anytime_daily";
+        }
+
+        const timedEntry = {
+          id: "m-" + it.id,
+          name: it.title,
+          kind: it.type,
+          category: "deed",
+          isCore: false,
+          parentStationId,
+          isWeekly: false,
+          isOccasion: true,
+          isEve: matchedAsEve,
+          scheduleMode: "timed",
+          scheduleAnchor: effectiveAnchor,
+          heroEligible: !classified.isTalisman && !classified.isAntiSihr && it.hero_eligible !== false && classified.heroEligible !== false,
+          untimed: false,
+          time: resolvedWindow.start,
+          endTime: resolvedWindow.end,
+          rawItem: it
+        };
+        mafatihTimed.push(timedEntry);
+        if (parentStationId === "anytime_daily") {
+          mafatihUntimed.push(timedEntry);
+        } else {
+          if (!groupedMafatih.has(parentStationId)) groupedMafatih.set(parentStationId, []);
+          groupedMafatih.get(parentStationId).push(timedEntry);
+        }
+      }
     }
   }
 
@@ -6265,41 +6463,146 @@ function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay) {
   return false;
 }
 
-function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+function isNocturnalAnchor(anchor) {
+  return anchor === "sunset" || anchor === "maghrib" || anchor === "last_third" || anchor === "midnight";
+}
+
+function resolveCalendarRuleBuckets(rule, ew, m, d, mLen, dow, gMonth, gDay) {
+  if (!rule || typeof rule !== "object") return { matched: false, night: false, day: false };
+  if (rule.type === "weekday") {
+    if (!Array.isArray(rule.days_of_week)) return { matched: false, night: false, day: false };
+    const tonightDow = (dow + 1) % 7;
+    if (rule.is_eve === true) {
+      const mEve = rule.days_of_week.includes(tonightDow);
+      return { matched: mEve, night: mEve, day: false };
+    }
+    if (rule.include_eve === true) {
+      const mDay = rule.days_of_week.includes(dow);
+      const mEve = rule.days_of_week.includes(tonightDow);
+      return { matched: mDay || mEve, night: mEve, day: mDay };
+    }
+    const mDay = rule.days_of_week.includes(dow);
+    return { matched: mDay, night: false, day: mDay };
+  }
+
+  if (!matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay)) {
+    return { matched: false, night: false, day: false };
+  }
+
+  const ruleHasEveFlag = typeof rule.is_eve === "boolean" || typeof rule.include_eve === "boolean";
+  const ewHasEveFlag = Boolean(ew && (typeof ew.is_eve === "boolean" || typeof ew.include_eve === "boolean"));
+  let isEve = false;
+  let includeEve = false;
+  if (ruleHasEveFlag) {
+    isEve = rule.is_eve === true;
+    includeEve = rule.include_eve === true;
+  } else if (ewHasEveFlag) {
+    isEve = ew.is_eve === true;
+    includeEve = ew.include_eve === true;
+  } else if (ew && isNocturnalAnchor(ew.start_anchor)) {
+    isEve = true;
+  }
+
+  if (isEve) return { matched: true, night: true, day: false };
+  if (includeEve) return { matched: true, night: true, day: true };
+  return { matched: true, night: false, day: true };
+}
+
+function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay) {
+  if (!ew || typeof ew !== "object") return { matched: false, night: false, day: false };
+  if (ew.recurrence === "weekly") {
+    if (!Array.isArray(ew.weekdays)) return { matched: false, night: false, day: false };
+    const tonightDow = (dow + 1) % 7;
+    if (ew.is_eve === true) {
+      const mEve = ew.weekdays.includes(tonightDow);
+      return { matched: mEve, night: mEve, day: false };
+    }
+    if (ew.include_eve === true) {
+      const mDay = ew.weekdays.includes(dow);
+      const mEve = ew.weekdays.includes(tonightDow);
+      return { matched: mDay || mEve, night: mEve, day: mDay };
+    }
+    const mDay = ew.weekdays.includes(dow);
+    return { matched: mDay, night: false, day: mDay };
+  }
+
+  if (!matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay)) {
+    return { matched: false, night: false, day: false };
+  }
+
+  if (ew.is_eve === true) return { matched: true, night: true, day: false };
+  if (ew.include_eve === true) return { matched: true, night: true, day: true };
+  if (ew.is_eve !== false && isNocturnalAnchor(ew.start_anchor)) {
+    return { matched: true, night: true, day: false };
+  }
+  return { matched: true, night: false, day: true };
+}
+
+function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
   const schedule = scheduleMap !== undefined
     ? scheduleMap
     : (typeof state !== "undefined" && state ? state.calendarSchedule : null);
-  const out = [];
+  const nightItems = [];
+  const dayItems = [];
+  const nightSeen = new Set();
+  const daySeen = new Set();
+
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const schedRules = schedule && Object.prototype.hasOwnProperty.call(schedule, String(it.id))
       ? schedule[String(it.id)]
       : null;
+
+    let isNight = false;
+    let isDay = false;
     if (Array.isArray(schedRules) && schedRules.length > 0) {
       for (let j = 0; j < schedRules.length; j++) {
-        if (matchesCalendarRule(schedRules[j], m, d, mLen, dow, gMonth, gDay)) {
-          out.push(it);
-          break;
+        const res = resolveCalendarRuleBuckets(schedRules[j], it.execution_window, m, d, mLen, dow, gMonth, gDay);
+        if (res.matched) {
+          if (res.night) isNight = true;
+          if (res.day) isDay = true;
         }
       }
-      continue;
-    }
-    if (it.execution_window) {
-      if (matchesExecutionWindow(it.execution_window, m, d, mLen, dow, gMonth, gDay)) {
-        out.push(it);
+    } else if (it.execution_window) {
+      const res = resolveExecutionWindowBuckets(it.execution_window, m, d, mLen, dow, gMonth, gDay);
+      if (res.matched) {
+        if (res.night) isNight = true;
+        if (res.day) isDay = true;
       }
-      continue;
-    }
-    const rules = it.calendar_rules;
-    if (!Array.isArray(rules) || rules.length === 0) continue;
-    for (let j = 0; j < rules.length; j++) {
-      if (matchesCalendarRule(rules[j], m, d, mLen, dow, gMonth, gDay)) {
-        out.push(it);
-        break;
+    } else if (Array.isArray(it.calendar_rules) && it.calendar_rules.length > 0) {
+      for (let j = 0; j < it.calendar_rules.length; j++) {
+        const res = resolveCalendarRuleBuckets(it.calendar_rules[j], null, m, d, mLen, dow, gMonth, gDay);
+        if (res.matched) {
+          if (res.night) isNight = true;
+          if (res.day) isDay = true;
+        }
       }
+    }
+
+    if (isNight && !nightSeen.has(it.id)) {
+      nightSeen.add(it.id);
+      nightItems.push(it);
+    }
+    if (isDay && !daySeen.has(it.id)) {
+      daySeen.add(it.id);
+      dayItems.push(it);
     }
   }
-  return out;
+
+  const itemsUnion = [...nightItems];
+  const occIds = new Set(nightSeen);
+  for (let i = 0; i < dayItems.length; i++) {
+    const it = dayItems[i];
+    if (!occIds.has(it.id)) {
+      occIds.add(it.id);
+      itemsUnion.push(it);
+    }
+  }
+  return { nightItems, dayItems, items: itemsUnion, occIds };
+}
+
+function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap) {
+  return matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap).items;
 }
 
 function matchesDateSpecificCalendarRule(rule, m, d, mLen, dow, gMonth, gDay) {
@@ -6390,9 +6693,11 @@ function getDayMatches(y, m, d) {
   if (cached) return cached;
 
   const displayable = state.data.filter(isDisplayablePractice);
-  const items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule)
-    .sort(comparePendingOrder);
-  const entry = { items, occIds: new Set(items.map(x => x.id)) };
+  const matched = matchOccasionsForDate(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule);
+  const nightItems = matched.nightItems.slice().sort(comparePendingOrder);
+  const dayItems = matched.dayItems.slice().sort(comparePendingOrder);
+  const items = matched.items.slice().sort(comparePendingOrder);
+  const entry = { items, nightItems, dayItems, occIds: new Set(items.map(x => x.id)) };
   dayMatchCache.set(cacheKey, entry);
   return entry;
 }
@@ -6485,6 +6790,14 @@ function renderCalendar() {
   }
 }
 
+function createOccasionSubsectionHead(sectionKey, iconName, titleText, count) {
+  const head = document.createElement("div");
+  head.className = "occ-subsection-head";
+  head.dataset.occSection = sectionKey;
+  head.innerHTML = `<h3 class="occ-subsection-title">${ic(iconName, "s16")}<span>${titleText}</span></h3><span class="occ-subsection-count">${count}</span>`;
+  return head;
+}
+
 function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
@@ -6494,13 +6807,24 @@ function renderDayOccasions() {
     renderDataPending(box);
     return;
   }
-  const { items: occs, occIds } = getDayMatches(year, month, day);
+  const { items: occs, nightItems = [], dayItems = [], occIds } = getDayMatches(year, month, day);
   const q = normArSearch(state.calSearch);
   box.innerHTML = "";
 
   if (!q) {
     if (!occs.length) {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
+      return;
+    }
+    if (nightItems.length > 0) {
+      const nightIdSet = new Set(nightItems.map(it => it.id));
+      const dayOnlyItems = dayItems.filter(it => !nightIdSet.has(it.id));
+      box.appendChild(createOccasionSubsectionHead("night", "nights_stay", "أعمال الليلة (بعد الغروب)", nightItems.length));
+      nightItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
+      if (dayOnlyItems.length > 0) {
+        box.appendChild(createOccasionSubsectionHead("day", "wb_sunny", "أعمال النهار", dayOnlyItems.length));
+        dayOnlyItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
+      }
       return;
     }
     occs.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));

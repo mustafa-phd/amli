@@ -383,28 +383,32 @@ test("resolveExecutionWindow resolves multi-window morning/evening and day/night
   }
 });
 
-test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose maghrib..next_fajr anchors and night-accurate Arabic labels", () => {
+test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose sunset..next_fajr anchors, is_eve=true, and night-accurate Arabic labels", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   for (const id of [135, 137, 138, 176]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
+    assert.equal(ew.is_eve, true);
     assert.equal(ew.label_ar, "سنوي • طوال ليالي شهر رمضان");
   }
   for (const id of [159, 260]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
+    assert.equal(ew.is_eve, true);
     assert.equal(ew.label_ar, "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان");
   }
 });
 
-test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits undated temporal text", () => {
+test("id 387 has reconciled annual metadata with is_eve=true and renderTimingSummaryHtml omits undated temporal text", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   const it387 = byId.get(387);
   assert.equal(it387.temporal, "سنوي / أشهر محددة");
   assert.equal(it387.subtemporal, "رمضان");
-  assert.deepEqual(it387.calendar_rules, [{ type: "hijri_date", month: 9, days: [23] }]);
+  assert.deepEqual(it387.calendar_rules, [{ type: "hijri_date", month: 9, days: [23], is_eve: true }]);
+  assert.equal(it387.execution_window.is_eve, true);
+  assert.equal(it387.execution_window.start_anchor, "sunset");
 
   const modal = loadModalRenderersFromIndexHtml();
   const summaryHtml = modal.renderTimingSummaryHtml(it387);
@@ -440,4 +444,52 @@ test("getBaseTimes produces identical deterministic prayer timestamps (astronomi
   assert.ok(pt.fajr instanceof Date && !isNaN(pt.fajr.getTime()));
   assert.ok(pt.fajr < pt.sunrise && pt.sunrise < pt.dhuhr && pt.dhuhr < pt.asr && pt.asr < pt.sunset);
   assert.ok(pt.sunset < pt.maghrib && pt.maghrib < pt.isha && pt.isha < sunnah.middleOfTheNight);
+});
+
+test("all publishable timed practices have non-null anchors and all eve practices anchor at sunset or last_third", () => {
+  const pubTimed = fullDataset.filter(
+    (it) =>
+      it.entry_kind === "practice" &&
+      it.content_status === "complete" &&
+      it.execution_window &&
+      it.execution_window.recurrence !== "anytime"
+  );
+  assert.ok(pubTimed.length >= 206);
+  for (const it of pubTimed) {
+    const ew = it.execution_window;
+    assert.ok(ew.start_anchor, `id=${it.id} missing start_anchor`);
+    assert.ok(ew.end_anchor, `id=${it.id} missing end_anchor`);
+    if (ew.is_eve === true) {
+      assert.ok(
+        ew.start_anchor === "sunset" || ew.start_anchor === "last_third",
+        `Eve practice id=${it.id} must start at sunset or last_third, got ${ew.start_anchor}`
+      );
+    }
+  }
+});
+
+test("Thursday evening Laylat al-Jumu'ah deeds (18, 51, 499) start at pt.sunset and do not mix into Friday daytime", () => {
+  const sched = loadSchedulerFromIndexHtml(fullDataset);
+  // Thursday 2026-06-11 after sunset (21:00 local)
+  const thursdayAfterSunset = new Date(2026, 5, 11, 21, 0, 0);
+  const { pt: thuPt, sunnah: thuSunnah } = sched.getBaseTimes(thursdayAfterSunset);
+  assert.ok(thursdayAfterSunset >= thuPt.sunset, "Test timestamp must be after Thursday sunset");
+
+  const thuStations = sched.buildWorshipStations(thursdayAfterSunset);
+  const thuById = new Map(thuStations.map((s) => [s.id, s]));
+  for (const id of [18, 51, 499]) {
+    const st = thuById.get(`m-${id}`);
+    assert.ok(st, `Expected Laylat al-Jumu'ah id=${id} on Thursday evening`);
+    assert.equal(st.time.getTime(), thuPt.sunset.getTime(), `id=${id} must start at Thursday pt.sunset`);
+    assert.equal(st.endTime.getTime(), thuSunnah.middleOfTheNight.getTime(), `id=${id} must end at midnight`);
+  }
+
+  // Friday 2026-06-12 midday (12:30 local)
+  const fridayNoon = new Date(2026, 5, 12, 12, 30, 0);
+  sched.invalidateWorshipCache();
+  const friStations = sched.buildWorshipStations(fridayNoon);
+  const friById = new Map(friStations.map((s) => [s.id, s]));
+  for (const id of [18, 51, 499]) {
+    assert.equal(friById.has(`m-${id}`), false, `Laylat al-Jumu'ah eve-only id=${id} must not mix into Friday daytime`);
+  }
 });

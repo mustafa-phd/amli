@@ -26,6 +26,10 @@ function loadCoreTimelineRuntime(items) {
   const baseEnd = html.indexOf("/* Persistent Hero Clock");
   assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
 
+  const matchStart = html.indexOf("function matchesCalendarRule(");
+  const matchEnd = html.indexOf("function getDayMatches(");
+  assert.ok(matchStart !== -1 && matchEnd > matchStart, "Could not locate occasion matchers in index.html");
+
   const sandbox = {
     window: {},
     self: {},
@@ -40,11 +44,22 @@ function loadCoreTimelineRuntime(items) {
     Set,
     Map,
     DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+    monthLen: () => 30,
+    addHijriDays: (h, delta) => {
+      let { year, month, day } = h;
+      day += delta;
+      while (day > 30) { day -= 30; month++; if (month > 12) { month = 1; year++; } }
+      while (day < 1) { month--; if (month < 1) { month = 12; year--; } day += 30; }
+      return { year, month, day };
+    },
     state: {
       coords: { lat: 31.8359, lng: 47.1448 },
       showShuruq: true,
       showAsrFadila: true,
       showIshaOpt: true,
+      hijri: null,
+      hijriOffset: 0,
+      calendarSchedule: null,
       data: items,
     },
     moduleExports: null,
@@ -55,8 +70,10 @@ function loadCoreTimelineRuntime(items) {
     ${adhanSrc}
     const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(baseStart, baseEnd)}
+    ${html.slice(matchStart, matchEnd)}
     moduleExports = {
       getBaseTimes,
+      getWorshipCacheKey,
       buildWorshipStations,
       getGroupedWorshipSchedule,
       resolveParentStationId,
@@ -509,4 +526,66 @@ test("resolveParentStationId routes sunrise and day_hour 1-4 deeds to bayn/shuru
   assert.ok(expectedDailyWeekly.length >= 146, `Expected at least 146 publishable daily/weekly items, got ${expectedDailyWeekly.length}`);
   const missing = expectedDailyWeekly.filter((x) => !seenIds.has(x.id)).map((x) => x.id);
   assert.deepEqual(missing, [], `Missing items under default toggles: ${missing.join(", ")}`);
+});
+
+test("resolveClassifiedWindow anchors eve matches at pt.sunset and getWorshipCacheKey tracks state.hijri and state.hijriOffset", () => {
+  const rt = loadCoreTimelineRuntime(fullDataset);
+  const probe = new Date(2026, 5, 11, 21, 0, 0);
+  const { pt, sunnah } = rt.getBaseTimes(probe);
+
+  const eveWin = resolveClassifiedWindow("isha", {
+    pt,
+    eveningSunset: pt.sunset,
+    sunnah,
+    asrStart: pt.asr,
+    ishaStart: pt.isha,
+    endOfNight: sunnah.middleOfTheNight,
+    nextFajr: new Date(pt.fajr.getTime() + 86400000),
+    now: probe,
+    isAfterSunset: true,
+  }, true);
+  assert.equal(eveWin.start.getTime(), pt.sunset.getTime(), "resolveClassifiedWindow eve match must start at pt.sunset");
+  assert.equal(eveWin.end.getTime(), sunnah.middleOfTheNight.getTime());
+
+  rt.state.hijri = { year: 1448, month: 9, day: 20 };
+  rt.state.hijriOffset = 0;
+  const k1 = rt.getWorshipCacheKey(probe);
+  rt.state.hijriOffset = 1;
+  const k2 = rt.getWorshipCacheKey(probe);
+  rt.state.hijri = { year: 1448, month: 9, day: 21 };
+  const k3 = rt.getWorshipCacheKey(probe);
+  assert.notEqual(k1, k2, "getWorshipCacheKey must change when hijriOffset changes");
+  assert.notEqual(k2, k3, "getWorshipCacheKey must change when state.hijri changes");
+});
+
+test("buildWorshipStations surfaces annual and monthly occasions for 1 Ramadan, 21 Ramadan, and 27 Rajab in stations and anytime shelf", () => {
+  const rt = loadCoreTimelineRuntime(fullDataset);
+  const midday = new Date(2026, 5, 12, 12, 30, 0);
+  const afterSunset = new Date(2026, 5, 12, 21, 0, 0);
+  const { pt: evePt } = rt.getBaseTimes(afterSunset);
+
+  // 1 Ramadan (also 1st of Hijri month -> monthly IDs 207, 208, 209 + annual 1 Ramadan IDs 149, 153)
+  rt.state.hijri = { year: 1448, month: 9, day: 1 };
+  const ram1 = rt.getGroupedWorshipSchedule(afterSunset);
+  const ram1Ids = new Set(ram1.stations.filter((s) => s.rawItem).map((s) => s.rawItem.id));
+  assert.equal(ram1Ids.has(149), true, "1 Ramadan after sunset must include Laylat 1 Ramadan (id 149)");
+  assert.equal(ram1Ids.has(153), true, "1 Ramadan must include Day 1 Ramadan (id 153)");
+  assert.equal(ram1Ids.has(208), true, "1 Ramadan after sunset must include monthly first-night prayer (id 208)");
+  const s149 = ram1.stations.find((s) => s.id === "m-149");
+  assert.equal(s149.time.getTime(), evePt.sunset.getTime(), "id 149 must start at evening sunset");
+
+  // 21 Ramadan after sunset (Laylat al-Qadr id 161, 159)
+  rt.state.hijri = { year: 1448, month: 9, day: 21 };
+  const ram21 = rt.getGroupedWorshipSchedule(afterSunset);
+  const ram21Ids = new Set(ram21.stations.filter((s) => s.rawItem).map((s) => s.rawItem.id));
+  assert.equal(ram21Ids.has(161), true, "21 Ramadan after sunset must include id 161");
+  assert.equal(ram21Ids.has(159), true, "21 Ramadan after sunset must include Layali al-Qadr id 159");
+
+  // 27 Rajab midday (daytime Mab'ath id 116 in anytime shelf, 238 present)
+  rt.state.hijri = { year: 1448, month: 7, day: 27 };
+  const rajab27 = rt.getGroupedWorshipSchedule(midday);
+  const rajab27Ids = new Set(rajab27.stations.filter((s) => s.rawItem).map((s) => s.rawItem.id));
+  assert.equal(rajab27Ids.has(116), true, "27 Rajab must surface daytime Mab'ath (id 116)");
+  assert.equal(rajab27Ids.has(238), true, "27 Rajab must surface Mab'ath Ziyarah (id 238)");
+  assert.ok(rajab27.anytimeDeeds.some((d) => d.rawItem.id === 116), "Untimed annual deed id 116 must land in anytime shelf");
 });

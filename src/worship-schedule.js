@@ -346,7 +346,7 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
   const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
   if (isMatchedAsEve) {
-    return { start: addMins(ishaStart, 30), end: endOfNight };
+    return { start: ctx.eveningSunset || pt.sunset, end: endOfNight };
   }
   switch (anchor) {
     case "fajr":

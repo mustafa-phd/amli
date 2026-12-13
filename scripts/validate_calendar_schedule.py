@@ -99,9 +99,9 @@ def validate_rule(rule: object, item_id: int) -> list[dict]:
                 if not is_int(dow) or not (0 <= dow <= 6):
                     errors.append({"category": "invalid_weekday", "id": item_id, "message": f"Invalid day_of_week: {dow!r}"})
         if "is_eve" in rule and not isinstance(rule["is_eve"], bool):
-            errors.append({"category": "invalid_weekday", "id": item_id, "message": f"Invalid weekday.is_eve: {rule['is_eve']!r}"})
+            errors.append({"category": "invalid_eve_flag", "id": item_id, "message": f"Invalid {rtype}.is_eve: {rule['is_eve']!r}"})
         if "include_eve" in rule and not isinstance(rule["include_eve"], bool):
-            errors.append({"category": "invalid_weekday", "id": item_id, "message": f"Invalid weekday.include_eve: {rule['include_eve']!r}"})
+            errors.append({"category": "invalid_eve_flag", "id": item_id, "message": f"Invalid {rtype}.include_eve: {rule['include_eve']!r}"})
 
     elif rtype == "hijri_month_weekday":
         month = rule.get("month")
@@ -121,6 +121,12 @@ def validate_rule(rule: object, item_id: int) -> list[dict]:
             errors.append({"category": "invalid_solar_date", "id": item_id, "message": f"Invalid solar_date.month: {month!r}"})
         if day is not None and (not is_int(day) or not (1 <= day <= 31)):
             errors.append({"category": "invalid_solar_date", "id": item_id, "message": f"Invalid solar_date.day: {day!r}"})
+
+    if rtype != "weekday":
+        if "is_eve" in rule and not isinstance(rule["is_eve"], bool):
+            errors.append({"category": "invalid_eve_flag", "id": item_id, "message": f"Invalid {rtype}.is_eve: {rule['is_eve']!r}"})
+        if "include_eve" in rule and not isinstance(rule["include_eve"], bool):
+            errors.append({"category": "invalid_eve_flag", "id": item_id, "message": f"Invalid {rtype}.include_eve: {rule['include_eve']!r}"})
 
     return errors
 
@@ -284,7 +290,7 @@ def validate(dataset_path: Path, schedule_path: Path) -> dict:
             "message": f"Calendar entry ID {item_id} never matched any date in full-year simulation",
         })
 
-    # Verify parity with embedded calendar_rules when present in dataset
+    # Verify parity with embedded calendar_rules and execution_window eve flags when present in dataset
     misdated_ids: list[int] = []
     by_id = {item["id"]: item for item in dataset}
     for item_id, rules in parsed_schedule.items():
@@ -296,6 +302,25 @@ def validate(dataset_path: Path, schedule_path: Path) -> dict:
                 "id": item_id,
                 "message": f"Schedule rules for ID {item_id} differ from dataset calendar_rules",
             })
+        ew = by_id[item_id].get("execution_window")
+        if isinstance(ew, dict) and ew.get("recurrence") in ("annual", "monthly"):
+            ew_is_eve = ew.get("is_eve") is True
+            ew_include_eve = ew.get("include_eve") is True
+            for rule in rules:
+                if ew_is_eve and rule.get("is_eve") is not True:
+                    errors.append({
+                        "category": "eve_flag_mismatch",
+                        "id": item_id,
+                        "message": f"Schedule rule for ID {item_id} must propagate is_eve=true from execution_window",
+                    })
+                    break
+                if ew_include_eve and rule.get("include_eve") is not True:
+                    errors.append({
+                        "category": "eve_flag_mismatch",
+                        "id": item_id,
+                        "message": f"Schedule rule for ID {item_id} must propagate include_eve=true from execution_window",
+                    })
+                    break
 
     return {
         "ok": len(errors) == 0,

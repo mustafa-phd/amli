@@ -325,3 +325,41 @@ test("sw.js bumps CACHE_NAME and drops timing_windows.json precache while index.
   assert.doesNotMatch(html, /fetch\(["']\.\/data\/timing_windows\.json["']\)/);
   assert.match(html, /function mergeTimingWindows\(/);
 });
+
+test("validate_timing_windows.py enforces anchor completeness and sunset/last_third eve anchors on annual and monthly entries", () => {
+  const cases = [
+    {
+      name: "annual entry missing anchors",
+      expectedCategory: "unhandled_annual_window",
+      mutate: (reg) => {
+        delete reg["116"].start_anchor;
+        delete reg["116"].end_anchor;
+      },
+    },
+    {
+      name: "monthly entry missing anchors",
+      expectedCategory: "unhandled_monthly_window",
+      mutate: (reg) => {
+        delete reg["207"].start_anchor;
+        delete reg["207"].end_anchor;
+      },
+    },
+    {
+      name: "eve entry anchored at isha instead of sunset/last_third",
+      expectedCategory: "invalid_eve_anchor",
+      mutate: (reg) => {
+        reg["51"].start_anchor = "isha";
+      },
+    },
+  ];
+  for (const tc of cases) {
+    const res = withMutatedRegistry(tc.mutate);
+    assert.notEqual(res.status, 0, `Expected non-zero exit for: ${tc.name}`);
+    const report = JSON.parse(res.stdout);
+    const categories = new Set(report.errors.map((e) => e.category));
+    assert.ok(
+      categories.has(tc.expectedCategory),
+      `Expected '${tc.expectedCategory}' for ${tc.name}, got: ${[...categories].join(", ")}`
+    );
+  }
+});

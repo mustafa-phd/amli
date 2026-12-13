@@ -26,13 +26,13 @@ function loadMatchersFromIndexHtml() {
   const start = html.indexOf("function matchesCalendarRule(");
   const end = html.indexOf("function getDayMatches(");
   assert.ok(start !== -1 && end !== -1 && end > start, "Could not locate matchesCalendarRule/matchDayItems in index.html");
-  const code = html.slice(start, end) + "\nmoduleExports = { matchesCalendarRule, matchDayItems };";
+  const code = html.slice(start, end) + "\nmoduleExports = { matchesCalendarRule, matchOccasionsForDate, matchDayItems };";
   const sandbox = { moduleExports: null };
   vm.runInNewContext(code, sandbox);
   return sandbox.moduleExports;
 }
 
-const { matchDayItems } = loadMatchersFromIndexHtml();
+const { matchOccasionsForDate, matchDayItems } = loadMatchersFromIndexHtml();
 
 function runValidator(extraArgs = []) {
   return spawnSync("python3", [VALIDATOR_PATH, "--json", ...extraArgs], {
@@ -184,4 +184,36 @@ test("sw.js caches ./data/calendar_schedule.json under bumped CACHE_NAME mafatih
   const sw = fs.readFileSync(SW_PATH, "utf8");
   assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(1\d|[2-9]\d)['"];/);
   assert.match(sw, /['"]\.\/data\/calendar_schedule\.json['"]/);
+});
+
+test("matchOccasionsForDate separates nocturnal and daytime deeds using decoupled calendar_schedule.json even when inline rules are stripped", () => {
+  const strippedDataset = fullDataset.map(({ calendar_rules, execution_window, ...rest }) => rest);
+
+  // 27 Rajab (115 night, 116 day, 238 night+day)
+  const rajab27 = matchOccasionsForDate(strippedDataset, 1448, 7, 27, 30, 2, 1, 1, calendarSchedule);
+  const rajab27Night = new Set(rajab27.nightItems.map((x) => x.id));
+  const rajab27Day = new Set(rajab27.dayItems.map((x) => x.id));
+  assert.equal(rajab27Night.has(115), true, "115 (Laylat al-Mab'ath) must be in nightItems");
+  assert.equal(rajab27Day.has(115), false, "115 must not be in dayItems");
+  assert.equal(rajab27Day.has(116), true, "116 (Yawm al-Mab'ath) must be in dayItems");
+  assert.equal(rajab27Night.has(116), false, "116 must not be in nightItems");
+  assert.equal(rajab27Night.has(238), true, "238 (include_eve) must be in nightItems");
+  assert.equal(rajab27Day.has(238), true, "238 (include_eve) must be in dayItems");
+
+  // 21 Ramadan (161 night, 159 Layali al-Qadr night, 146 daytime Ramadan dua)
+  const ram21 = matchOccasionsForDate(strippedDataset, 1448, 9, 21, 30, 2, 1, 1, calendarSchedule);
+  const ram21Night = new Set(ram21.nightItems.map((x) => x.id));
+  const ram21Day = new Set(ram21.dayItems.map((x) => x.id));
+  assert.equal(ram21Night.has(161), true, "161 (Night 21 Ramadan) must be in nightItems");
+  assert.equal(ram21Night.has(159), true, "159 (Layali al-Qadr) must be in nightItems");
+  assert.equal(ram21Day.has(161), false, "161 must not be in dayItems");
+  assert.equal(ram21Day.has(146), true, "146 (Daily Ramadan dua) must be in dayItems");
+
+  // Validator catches eve_flag_mismatch when is_eve is dropped from calendar_schedule.json
+  const res = withMutatedSchedule((sched) => {
+    delete sched["115"][0].is_eve;
+  });
+  assert.notEqual(res.status, 0);
+  const report = JSON.parse(res.stdout);
+  assert.ok(report.errors.some((e) => e.category === "eve_flag_mismatch"));
 });
