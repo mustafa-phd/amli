@@ -2702,6 +2702,22 @@ function getCompletionAriaLabel(name, done) {
   return done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
 }
 
+function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
+  const list = Array.isArray(visibleParts)
+    ? visibleParts
+    : (visibleParts == null ? [] : [visibleParts]);
+  const visible = list
+    .filter(p => p !== null && p !== undefined)
+    .map(p => String(p).replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ");
+  const suffix = contextSuffix == null
+    ? ""
+    : String(contextSuffix).replace(/\s+/g, " ").trim();
+  if (visible && suffix) return `${visible} — ${suffix}`;
+  return visible || suffix;
+}
+
 /* Daily Worship Completion Log (local YYYY-MM-DD, 7-day pruning) */
 function getLocalDateKey(now = new Date()) {
   const y = now.getFullYear();
@@ -4044,7 +4060,7 @@ function syncLocationUI() {
   if (refs && refs.locPill && refs.locPillText) {
     refs.locPillText.textContent = pillText;
     refs.locPill.classList.toggle("is-default", loc.source === "default");
-    const aria = `الموقع الحالي: ${fullLabel} (${getLocationSourceLabel(loc.source)}) — اضغط لتغيير الموقع`;
+    const aria = buildAccessibleButtonLabel([pillText], `الموقع الحالي: ${fullLabel} — اضغط لتغيير الموقع`);
     refs.locPill.setAttribute("aria-label", aria);
     refs.locPill.title = aria;
   }
@@ -6310,7 +6326,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
       chkIcon: $(".ms", chkBtn),
       drawerToggleBtn: null,
       drawerCountEl: null,
-      drawerSrContextEl: null,
       drawerPanelEl: null,
       drawerListEl: null,
       drawerSig: null
@@ -6378,7 +6393,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
           <span class="w-drawer-toggle-label">أعمال مفاتيح</span>
           <span class="w-drawer-count"></span>
         </span>
-        <span class="sr-only w-drawer-sr-context"></span>
         ${ic("keyboard_arrow_down", "s18 w-drawer-chev")}
       `;
       toggleBtn.onclick = e => {
@@ -6405,7 +6419,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
       wrap.appendChild(panel);
       refs.drawerToggleBtn = toggleBtn;
       refs.drawerCountEl = $(".w-drawer-count", toggleBtn);
-      refs.drawerSrContextEl = $(".w-drawer-sr-context", toggleBtn);
       refs.drawerPanelEl = panel;
       refs.drawerListEl = list;
     }
@@ -6423,9 +6436,12 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
     if (refs.drawerCountEl.textContent !== countStr) {
       refs.drawerCountEl.textContent = countStr;
     }
-    const srContext = st && st.name ? `لوقت ${st.name}` : "";
-    if (refs.drawerSrContextEl && refs.drawerSrContextEl.textContent !== srContext) {
-      refs.drawerSrContextEl.textContent = srContext;
+    const toggleAriaLabel = buildAccessibleButtonLabel(
+      ["أعمال مفاتيح", countStr],
+      st && st.name ? `لوقت ${st.name}` : ""
+    );
+    if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
+      refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
     }
 
     const drawerSig = attachedDeeds.map(d => d.id).join(",");
@@ -6462,7 +6478,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
     if (refs.drawerPanelEl) refs.drawerPanelEl.remove();
     refs.drawerToggleBtn = null;
     refs.drawerCountEl = null;
-    refs.drawerSrContextEl = null;
     refs.drawerPanelEl = null;
     refs.drawerListEl = null;
     refs.drawerSig = null;
@@ -6839,10 +6854,11 @@ function syncCalcMethodSummary() {
   const meta = getCalcMethodMeta(settings.method);
   const adjCount = countNonZeroAdjustments(settings.adjustments);
 
+  const methodLabelText = settings.method === "Other"
+    ? `${meta.shortAr} (${settings.customAngles.fajr}° / ${settings.customAngles.maghrib}° / ${settings.customAngles.isha}°)`
+    : meta.labelAr;
   if (labelEl) {
-    labelEl.textContent = settings.method === "Other"
-      ? `${meta.shortAr} (${settings.customAngles.fajr}° / ${settings.customAngles.maghrib}° / ${settings.customAngles.isha}°)`
-      : meta.labelAr;
+    labelEl.textContent = methodLabelText;
   }
 
   const tags = [];
@@ -6850,9 +6866,10 @@ function syncCalcMethodSummary() {
   if (settings.madhab === "Hanafi") tags.push("حنفي");
   if (settings.highLatitudeRule !== "recommended") tags.push("خطوط عرض عليا");
 
+  const badgeText = tags.length ? tags.join(" · ") : "";
   if (badgeEl) {
     if (tags.length) {
-      badgeEl.textContent = tags.join(" · ");
+      badgeEl.textContent = badgeText;
       badgeEl.hidden = false;
     } else {
       badgeEl.textContent = "";
@@ -6860,8 +6877,10 @@ function syncCalcMethodSummary() {
     }
   }
   if (btnEl) {
-    const extra = tags.length ? ` — ${tags.join("، ")}` : "";
-    btnEl.setAttribute("aria-label", `إعدادات حساب أوقات الصلاة: ${meta.labelAr}${extra}`);
+    btnEl.setAttribute(
+      "aria-label",
+      buildAccessibleButtonLabel(["طريقة الحساب:", methodLabelText, badgeText, "تعديل"], "إعدادات حساب أوقات الصلاة")
+    );
   }
   const refs = worshipRenderState.heroRefs;
   if (refs && refs.heroMethodBtn && refs.heroMethodText) {
@@ -8811,7 +8830,8 @@ function renderTasbihSurface(prefix) {
   presetList.innerHTML = TASBIH_PRESET_ORDER.map(pid => {
     const p = TASBIH_PRESETS[pid];
     const active = p.id === preset.id;
-    return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}"><span>${p.name}</span> <span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
+    const presetAria = buildAccessibleButtonLabel([p.name, p.shortTag], "اختيار صيغة التسبيح");
+    return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}" aria-label="${presetAria}"><span>${p.name}</span> <span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
   }).join("");
   $$(".tasbih-preset-btn", presetList).forEach(btn => {
     btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihPreset, { forceReset: true });
@@ -8838,14 +8858,18 @@ function renderTasbihSurface(prefix) {
   completeBanner.hidden = !state.tasbih.completed;
   if (completeMsg) completeMsg.textContent = preset.completeMsg;
 
+  const countStr = String(state.tasbih.count);
+  const subStr = target ? `من ${target}` : "عدّ حر";
+  const hintStr = state.tasbih.completed ? "اكتمل الذكر" : "اضغط للتسبيح";
   dhikrLabel.textContent = stage.label;
-  countMain.textContent = String(state.tasbih.count);
-  countSub.textContent = target ? `من ${target}` : "عدّ حر";
-  tapHint.textContent = state.tasbih.completed ? "اكتمل الذكر" : "اضغط للتسبيح";
+  countMain.textContent = countStr;
+  countSub.textContent = subStr;
+  tapHint.textContent = hintStr;
   tapBtn.classList.toggle("is-complete", state.tasbih.completed);
-  tapBtn.setAttribute("aria-label", state.tasbih.completed
-    ? `اكتمل ${stage.label}`
-    : `تسبيح ${stage.label}، العدد الحالي ${state.tasbih.count}${target ? ` من ${target}` : ""}`);
+  tapBtn.setAttribute("aria-label", buildAccessibleButtonLabel(
+    [countStr, subStr, hintStr],
+    state.tasbih.completed ? `اكتمل ${stage.label}` : `تسبيح ${stage.label}`
+  ));
 
   if (preset.stages.length > 1 && totalTarget) {
     totalLine.hidden = false;
@@ -9450,15 +9474,19 @@ function syncQiblaInlineUI() {
   if (cardEl) {
     cardEl.textContent = summary.cardinal;
   }
+  const sourceText = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
   if (srcEl) {
-    srcEl.textContent = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
+    srcEl.textContent = sourceText;
     srcEl.className = "qibla-source-badge" + (summary.isGps ? " is-gps" : "");
   }
   if (bar) {
     bar.disabled = state.gpsLoading;
     bar.classList.toggle("loading", state.gpsLoading);
     bar.setAttribute("aria-busy", String(state.gpsLoading));
-    const aria = `اتجاه القبلة ${summary.degreeText} ${summary.cardinal} (${summary.sourceLabel}) — اضغط لتحديث الموقع عبر GPS`;
+    const aria = buildAccessibleButtonLabel(
+      ["القبلة:", summary.degreeText, summary.cardinal, sourceText],
+      "اضغط لتحديث الموقع عبر GPS"
+    );
     bar.setAttribute("aria-label", aria);
     bar.title = aria;
   }
@@ -11529,16 +11557,21 @@ function renderTrackerChecklist(now = new Date()) {
     const totalSteps = st ? getStationTotalSteps(st) : 0;
     const prog = getDailyStationProgress(localDateKey, pid);
     if (prog.done) obDone++;
+    const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
+    const timeStr = st ? fmtTime(st.time) : "";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tracker-prayer-btn sl";
     btn.dataset.stationId = pid;
     btn.setAttribute("aria-pressed", String(prog.done));
+    btn.setAttribute(
+      "aria-label",
+      buildAccessibleButtonLabel([shortLabel, timeStr], prog.done ? "إلغاء الإكمال" : "تحديد كمكتمل")
+    );
     btn.innerHTML = `
       <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
-      <span class="tracker-prayer-name">${OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid)}</span>
-      <span class="tracker-prayer-time">${st ? fmtTime(st.time) : ""}</span>
-      <span class="sr-only">تبديل إتمام الصلاة</span>
+      <span class="tracker-prayer-name">${shortLabel}</span>
+      <span class="tracker-prayer-time">${timeStr}</span>
     `;
     btn.onclick = () => {
       const res = toggleDailyStationCompleteAll(localDateKey, pid, totalSteps);
