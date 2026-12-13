@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 SOURCE_FILE = DATA_DIR / "mafatih_full.json"
 INDEX_FILE = DATA_DIR / "mafatih_index.json"
-META_FILE = DATA_DIR / "mafatih_meta.json"
 MANIFEST_FILE = DATA_DIR / "catalog_manifest.json"
 DETAILS_DIR = DATA_DIR / "details"
 
@@ -97,14 +96,6 @@ def main() -> None:
     index_bytes = dump_compact(slim_index)
     INDEX_FILE.write_bytes(index_bytes)
 
-    index_etag = f'"{hashlib.sha256(index_bytes).hexdigest()[:32]}"'
-    meta = {
-        "index_etag": index_etag,
-        "chunk_size": CHUNK_SIZE,
-        "item_count": len(slim_index),
-    }
-    META_FILE.write_bytes(dump_compact(meta))
-
     DETAILS_DIR.mkdir(parents=True, exist_ok=True)
     for stale in DETAILS_DIR.glob("chunk_*.json"):
         stale.unlink()
@@ -122,7 +113,6 @@ def main() -> None:
         f"Generated {INDEX_FILE.relative_to(ROOT)}: "
         f"{len(slim_index)} items, {len(index_bytes):,} bytes raw, {index_gz:,} bytes gzip"
     )
-    print(f"Generated {META_FILE.relative_to(ROOT)}: etag={index_etag}, chunk_size={CHUNK_SIZE}")
     print(
         f"Generated {MANIFEST_FILE.relative_to(ROOT)}: "
         f"{len(manifest['files'])} files, {len(manifest_bytes):,} bytes raw"

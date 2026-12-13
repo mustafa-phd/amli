@@ -48,7 +48,13 @@ const READING_PROGRESS_KEY = "mafatih_reading_progress";
 const RECENT_READS_KEY = "mafatih_recent_reads";
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
+const ADHAN_AUDIO_CACHE = "mafatih-audio-v1";
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
+const ADHAN_CLIPS = Object.freeze({
+  adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./audio/adhan-najaf.mp3" }),
+  adhan_hijaz: Object.freeze({ id: "adhan_hijaz", label: "أذان الحجاز (مقام الحجاز)", url: "./audio/adhan-hijaz.mp3" }),
+  adhan_mashhad: Object.freeze({ id: "adhan_mashhad", label: "أذان مشهد (مقام الصبا)", url: "./audio/adhan-mashhad.mp3" })
+});
 const DEFAULT_ALERT_PREFS = Object.freeze({
   fajr: true,
   shuruq: true,
@@ -59,13 +65,21 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   imsak: false,
   midnight: false,
   extraStations: false,
+  preAlertMinutes: 0,
   soundMode: "soft"
 });
-const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal"]);
+const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
+const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
+
+function isAdhanClipMode(mode) {
+  return Boolean(mode && Object.prototype.hasOwnProperty.call(ADHAN_CLIPS, mode));
+}
 
 function normalizeAlertPrefs(raw) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
+  const rawPreMins = Number(src.preAlertMinutes);
+  const preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
   return {
     fajr: typeof src.fajr === "boolean" ? src.fajr : DEFAULT_ALERT_PREFS.fajr,
     shuruq: typeof src.shuruq === "boolean" ? src.shuruq : DEFAULT_ALERT_PREFS.shuruq,
@@ -76,6 +90,7 @@ function normalizeAlertPrefs(raw) {
     imsak: typeof src.imsak === "boolean" ? src.imsak : DEFAULT_ALERT_PREFS.imsak,
     midnight: typeof src.midnight === "boolean" ? src.midnight : DEFAULT_ALERT_PREFS.midnight,
     extraStations: typeof src.extraStations === "boolean" ? src.extraStations : DEFAULT_ALERT_PREFS.extraStations,
+    preAlertMinutes,
     soundMode
   };
 }
@@ -529,6 +544,34 @@ document.addEventListener("click", e => {
 });
 
 /* Notifications Popover */
+function updateAlertCacheStatusUI(text, visible = true) {
+  const el = $("#alertCacheStatus");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !visible || !text;
+}
+
+function ensureNotifOffsetSection() {
+  if (typeof document === "undefined" || typeof $ !== "function") return null;
+  let el = $("#alertPreOffsetSelect");
+  if (el) return el;
+  const soundSec = $("#notifSoundSection");
+  if (!soundSec || !soundSec.parentNode) return null;
+  const sec = document.createElement("div");
+  sec.className = "notif-section";
+  sec.id = "notifOffsetSection";
+  sec.innerHTML =
+    '<label class="notif-section-title" for="alertPreOffsetSelect">التذكير قبل دخول الوقت</label>' +
+    '<select class="notif-sound-select" id="alertPreOffsetSelect">' +
+      '<option value="0">عند دخول الوقت فقط</option>' +
+      '<option value="5">قبل 5 دقائق</option>' +
+      '<option value="10">قبل 10 دقائق</option>' +
+      '<option value="15">قبل 15 دقيقة</option>' +
+    '</select>';
+  soundSec.parentNode.insertBefore(sec, soundSec);
+  return $("#alertPreOffsetSelect");
+}
+
 function syncAlertPrefsUI() {
   const prefs = normalizeAlertPrefs(typeof state !== "undefined" ? state.alertPrefs : null);
   const pop = $("#notifPopover");
@@ -538,8 +581,32 @@ function syncAlertPrefsUI() {
       if (key && key in prefs) input.checked = Boolean(prefs[key]);
     });
   }
+  const offsetSelect = ensureNotifOffsetSection();
+  if (offsetSelect) offsetSelect.value = String(prefs.preAlertMinutes);
   const soundSelect = $("#alertSoundSelect");
-  if (soundSelect) soundSelect.value = prefs.soundMode;
+  if (soundSelect) {
+    if (typeof document !== "undefined" && !soundSelect.querySelector('optgroup[data-adhan-group="1"]')) {
+      const grp = document.createElement("optgroup");
+      grp.label = "مقاطع الأذان (محفوظة دون إنترنت)";
+      grp.setAttribute("data-adhan-group", "1");
+      Object.values(ADHAN_CLIPS).forEach(clip => {
+        const opt = document.createElement("option");
+        opt.value = clip.id;
+        opt.textContent = clip.label;
+        grp.appendChild(opt);
+      });
+      soundSelect.appendChild(grp);
+    }
+    soundSelect.value = prefs.soundMode;
+  }
+  if (isAdhanClipMode(prefs.soundMode) && typeof isAdhanClipCached === "function") {
+    isAdhanClipCached(prefs.soundMode).then(cached => {
+      if (normalizeAlertPrefs(state.alertPrefs).soundMode !== prefs.soundMode) return;
+      updateAlertCacheStatusUI(cached ? "مقطع الأذان محفوظ للتشغيل دون إنترنت." : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.", true);
+    }).catch(() => {});
+  } else {
+    updateAlertCacheStatusUI("", false);
+  }
 }
 
 function syncNotifBtn() {
@@ -671,20 +738,68 @@ if (notifPopoverEl) {
     };
   });
 }
+const alertPreOffsetSelectEl = $("#alertPreOffsetSelect");
+if (alertPreOffsetSelectEl) {
+  alertPreOffsetSelectEl.onchange = () => {
+    const mins = Number(alertPreOffsetSelectEl.value);
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), preAlertMinutes: mins });
+    const now = new Date();
+    const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
+    if (coreStations.length && ("Notification" in window) && Notification.permission === "granted") {
+      scheduleNextStationAlert(now, coreStations);
+      syncScheduleToServiceWorker(now, coreStations, true);
+    }
+  };
+}
 const alertSoundSelectEl = $("#alertSoundSelect");
 if (alertSoundSelectEl) {
   alertSoundSelectEl.onchange = () => {
     if (typeof unlockAlertAudio === "function") unlockAlertAudio();
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: alertSoundSelectEl.value });
+    if (typeof stopAdhanPlayback === "function") stopAdhanPlayback();
+    const nextMode = alertSoundSelectEl.value;
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: nextMode });
+    if (isAdhanClipMode(nextMode)) {
+      updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
+      if (typeof cacheAdhanClip === "function") {
+        cacheAdhanClip(nextMode).then(ok => {
+          if (normalizeAlertPrefs(state.alertPrefs).soundMode !== nextMode) return;
+          updateAlertCacheStatusUI(
+            ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
+            true
+          );
+        }).catch(() => {
+          updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
+        });
+      }
+    } else {
+      updateAlertCacheStatusUI("", false);
+      if (typeof pruneUnusedAdhanCache === "function") {
+        pruneUnusedAdhanCache(null).catch(() => {});
+      }
+    }
   };
 }
 const alertSoundPreviewBtnEl = $("#alertSoundPreviewBtn");
 if (alertSoundPreviewBtnEl) {
-  alertSoundPreviewBtnEl.onclick = e => {
+  alertSoundPreviewBtnEl.onclick = async e => {
     e.stopPropagation();
     const prefs = normalizeAlertPrefs(state.alertPrefs);
     if (prefs.soundMode === "off") {
-      toast("صوت التنبيه مضبوط على «صامت». اختر نغمة لمعاينتها.", "info");
+      toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
+      return;
+    }
+    if (isAdhanClipMode(prefs.soundMode)) {
+      const clip = ADHAN_CLIPS[prefs.soundMode];
+      updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
+      const res = typeof playAdhanClip === "function"
+        ? await playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationName: clip.label })
+        : { played: false };
+      if (res && res.cached) {
+        updateAlertCacheStatusUI("تم حفظ مقطع الأذان للتشغيل دون إنترنت.", true);
+      } else if (res && res.reason === "unavailable") {
+        updateAlertCacheStatusUI("المقطع غير محفوظ حالياً دون إنترنت.", true);
+        toast("تعذر تحميل مقطع الأذان. تأكد من الاتصال لحفظه أولاً.", "error");
+      }
       return;
     }
     if (typeof unlockAlertAudio === "function") unlockAlertAudio();
@@ -694,6 +809,54 @@ if (alertSoundPreviewBtnEl) {
     }
   };
 }
+const adhanStopBtnEl = $("#adhanStopBtn");
+if (adhanStopBtnEl) {
+  adhanStopBtnEl.onclick = () => {
+    if (typeof stopAdhanPlayback === "function") stopAdhanPlayback();
+  };
+}
+const adhanBannerCloseBtnEl = $("#adhanBannerCloseBtn");
+if (adhanBannerCloseBtnEl) {
+  adhanBannerCloseBtnEl.onclick = () => {
+    if (typeof stopAdhanPlayback === "function") stopAdhanPlayback();
+  };
+}
+const adhanBannerPlayBtnEl = $("#adhanBannerPlayBtn");
+if (adhanBannerPlayBtnEl) {
+  adhanBannerPlayBtnEl.onclick = () => {
+    const clipId = adhanBannerPlayBtnEl.dataset.clipId || normalizeAlertPrefs(state.alertPrefs).soundMode;
+    const label = adhanBannerPlayBtnEl.dataset.stationName || "";
+    if (typeof playAdhanClip === "function") {
+      playAdhanClip(clipId, { fromUserGesture: true, stationName: label });
+    }
+  };
+}
+if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListener === "function") {
+  navigator.serviceWorker.addEventListener("message", e => {
+    const data = e && e.data;
+    if (data && data.type === "PLAY_ADHAN" && typeof handlePlayAdhanTrigger === "function") {
+      handlePlayAdhanTrigger(data.prayerId || "", data.stationName || "");
+    }
+  });
+}
+(() => {
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    const prayerId = params.get("playAdhan");
+    if (!prayerId) return;
+    params.delete("playAdhan");
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash || ""}`;
+    if (window.history && typeof window.history.replaceState === "function") {
+      window.history.replaceState(null, "", cleanUrl);
+    }
+    setTimeout(() => {
+      if (typeof handlePlayAdhanTrigger === "function") {
+        handlePlayAdhanTrigger(prayerId, "");
+      }
+    }, 0);
+  } catch {}
+})();
 $("#notifBtn").onclick = e => {
   e.stopPropagation();
   syncNotifBtn();
@@ -1464,12 +1627,6 @@ function parseLocalDateKey(dateKey) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
-function addLocalDateDays(dateOrKey, delta) {
-  const base = typeof dateOrKey === "string" ? parseLocalDateKey(dateOrKey) : dateOrKey;
-  if (!base) return "";
-  return getLocalDateKey(new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta));
-}
-
 function normalizeWorshipDayEntry(rawDay) {
   if (!rawDay || typeof rawDay !== "object") return null;
   const stations = {};
@@ -1786,14 +1943,6 @@ function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps) {
 }
 
 /* Hijri Offset Control & Relative Date Calculation */
-const HIJRI_OFFSET_OPTIONS = [
-  { value: -2, label: "تأخير يومين", tag: "-2" },
-  { value: -1, label: "تأخير يوم", tag: "-1" },
-  { value: 0, label: "تلقائي", tag: "0" },
-  { value: 1, label: "تقديم يوم", tag: "+1" },
-  { value: 2, label: "تقديم يومين", tag: "+2" }
-];
-
 function formatHijriOffsetTag(offset) {
   return offset > 0 ? `+${offset}` : String(offset);
 }
@@ -1924,15 +2073,7 @@ function formatHijriDateAr(h) {
 }
 
 function openHijriAdjustModal(triggerEl = null) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = true;
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  resetSharedModalState("hijriDialogOpen");
 
   let draftOffset = state.hijriOffset;
   const presets = [
@@ -2921,13 +3062,6 @@ function migrateLegacyLocationIfNeeded() {
 }
 
 async function loadCitiesCatalog(options = {}) {
-  const emb = document.getElementById("cities-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const res = forceRefresh
@@ -3423,14 +3557,7 @@ function openLocationCalcHub(triggerEl, initialTab = "location") {
 }
 
 function openLocationModal(triggerEl, options = {}) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  state.activeModal = null;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  state.locationDialogOpen = true;
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  resetSharedModalState("locationDialogOpen");
 
   const loc = state.location;
   const pillText = getLocationPillText(loc);
@@ -4276,21 +4403,11 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
 }
 
 function normArSafe(s) {
-  if (typeof normAr === "function") return normAr(s);
-  return (s || "")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/[ىی]/g, "ي")
-    .replace(/ک/g, "ك")
-    .replace(/ة/g, "ه")
-    .replace(/ذو القعده/g, "ذي القعده")
-    .replace(/ذو الحجه/g, "ذي الحجه");
+  return WorshipSchedule.normArSafe(s);
 }
 
 function hasArWord(text, stem) {
-  if (!text) return false;
-  const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])(?:و|ف|ب|ل|ك)?(?:ال)?${stem}(?=$|[\\s،.:؛()«»\\-/])`);
-  return re.test(text);
+  return WorshipSchedule.hasArWord(text, stem);
 }
 
 function matchWorshipSlot(normText, allowSahar) {
@@ -4610,11 +4727,7 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.key = cacheKey;
   worshipCache.stations = stations;
   worshipCache.coreStations = base;
-  worshipCache.alertSpecials = {
-    imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
-    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: eveningSunnah.middleOfTheNight },
-    shuruq: { id: "shuruq", name: "صلاة الشروق", time: addMins(dayPt.sunrise, 15) }
-  };
+  worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
   worshipCache.groupedMafatih = groupedMafatih;
   worshipCache.anytimeDeeds = mafatihUntimed;
   return stations;
@@ -5396,7 +5509,10 @@ function getEffectiveAlertPrefs(override) {
   const src = override || (typeof state !== "undefined" && state ? state.alertPrefs : null);
   if (typeof normalizeAlertPrefs === "function") return normalizeAlertPrefs(src);
   const raw = src && typeof src === "object" && !Array.isArray(src) ? src : {};
-  const soundMode = raw.soundMode === "off" || raw.soundMode === "soft" || raw.soundMode === "tonal" ? raw.soundMode : "soft";
+  const validModes = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
+  const soundMode = validModes.has(raw.soundMode) ? raw.soundMode : "soft";
+  const rawPreMins = Number(raw.preAlertMinutes);
+  const preAlertMinutes = [0, 5, 10, 15].includes(rawPreMins) ? rawPreMins : 0;
   return {
     fajr: typeof raw.fajr === "boolean" ? raw.fajr : true,
     shuruq: typeof raw.shuruq === "boolean" ? raw.shuruq : true,
@@ -5407,6 +5523,7 @@ function getEffectiveAlertPrefs(override) {
     imsak: typeof raw.imsak === "boolean" ? raw.imsak : false,
     midnight: typeof raw.midnight === "boolean" ? raw.midnight : false,
     extraStations: typeof raw.extraStations === "boolean" ? raw.extraStations : false,
+    preAlertMinutes,
     soundMode
   };
 }
@@ -5437,11 +5554,7 @@ function getAlertSpecialStations(now) {
     const { baseTimes, nextBaseTimes, isAfterSunset } = getCachedBaseTimes(now);
     const dayPt = isAfterSunset && nextBaseTimes ? nextBaseTimes.pt : baseTimes.pt;
     const eveningSunnah = baseTimes.sunnah;
-    return {
-      imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
-      midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: eveningSunnah.middleOfTheNight },
-      shuruq: { id: "shuruq", name: "صلاة الشروق", time: addMins(dayPt.sunrise, 15) }
-    };
+    return WorshipSchedule.buildAlertSpecialStations(dayPt, eveningSunnah);
   }
   return {};
 }
@@ -5467,7 +5580,26 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     byId.set("midnight", specials.midnight);
   }
 
-  return [...byId.values()].sort((a, b) => a.time.getTime() - b.time.getTime());
+  const baseStations = [...byId.values()];
+  const result = [...baseStations];
+  const preMins = Number(prefs.preAlertMinutes) || 0;
+  if (preMins > 0) {
+    baseStations.forEach(st => {
+      if (!st || !st.id || EXTRA_ALERT_STATION_IDS.has(st.id)) return;
+      if (!st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+      result.push({
+        id: `${st.id}-pre-${preMins}`,
+        baseStationId: st.id,
+        isPreAlert: true,
+        preAlertMinutes: preMins,
+        name: st.name,
+        time: new Date(st.time.getTime() - preMins * 60 * 1000),
+        targetTime: st.time
+      });
+    });
+  }
+
+  return result.sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
 function getOrCreateAlertAudioContext() {
@@ -5552,24 +5684,280 @@ function playAlertChime(modeOverride, opts = {}) {
   }
 }
 
+let activeAdhanAudio = null;
+let activeAdhanBlobUrl = null;
+let activeAdhanClipId = null;
+
+function resolveAdhanClipUrl(clipId) {
+  const clip = typeof ADHAN_CLIPS !== "undefined" && ADHAN_CLIPS ? ADHAN_CLIPS[clipId] : null;
+  if (!clip || !clip.url) return null;
+  try {
+    const base = (typeof window !== "undefined" && window.location && window.location.href)
+      ? window.location.href
+      : "https://amli.local/";
+    return new URL(clip.url, base).href;
+  } catch {
+    return clip.url;
+  }
+}
+
+async function isAdhanClipCached(clipId) {
+  const resolved = resolveAdhanClipUrl(clipId);
+  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
+  try {
+    const cache = await caches.open(ADHAN_AUDIO_CACHE);
+    const match = await cache.match(resolved);
+    return Boolean(match);
+  } catch {
+    return false;
+  }
+}
+
+async function pruneUnusedAdhanCache(keepClipId) {
+  if (typeof caches === "undefined" || typeof caches.open !== "function") return 0;
+  try {
+    const cache = await caches.open(ADHAN_AUDIO_CACHE);
+    if (!cache || typeof cache.keys !== "function" || typeof cache.delete !== "function") return 0;
+    const keepUrl = keepClipId ? resolveAdhanClipUrl(keepClipId) : null;
+    const keys = await cache.keys();
+    let deleted = 0;
+    for (const req of keys) {
+      const reqUrl = typeof req === "string" ? req : (req && req.url ? req.url : "");
+      if (!keepUrl || reqUrl !== keepUrl) {
+        const ok = await cache.delete(req);
+        if (ok) deleted++;
+      }
+    }
+    return deleted;
+  } catch {
+    return 0;
+  }
+}
+
+async function cacheAdhanClip(clipId) {
+  const resolved = resolveAdhanClipUrl(clipId);
+  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
+  try {
+    const cache = await caches.open(ADHAN_AUDIO_CACHE);
+    const existing = await cache.match(resolved);
+    if (existing) {
+      await pruneUnusedAdhanCache(clipId);
+      return true;
+    }
+    if (typeof fetch !== "function") return false;
+    const res = await fetch(resolved);
+    if (!res || !res.ok || res.status !== 200) return false;
+    await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
+    await pruneUnusedAdhanCache(clipId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function getCachedAdhanBlobUrl(clipId, opts = {}) {
+  const allowNetwork = opts.allowNetwork !== false;
+  const resolved = resolveAdhanClipUrl(clipId);
+  if (!resolved) return { url: null, cached: false };
+  if (typeof caches !== "undefined" && typeof caches.open === "function") {
+    try {
+      const cache = await caches.open(ADHAN_AUDIO_CACHE);
+      let res = await cache.match(resolved);
+      if (!res && allowNetwork) {
+        const ok = await cacheAdhanClip(clipId);
+        if (ok) res = await cache.match(resolved);
+      }
+      if (res && typeof res.blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const blob = await res.blob();
+        return { url: URL.createObjectURL(blob), cached: true, isBlob: true };
+      }
+      if (res) {
+        return { url: resolved, cached: true, isBlob: false };
+      }
+    } catch {}
+  }
+  return { url: null, cached: false };
+}
+
+function ensureAdhanBanner() {
+  if (typeof $ !== "function") return null;
+  let banner = $("#adhanBanner");
+  if (banner || typeof document === "undefined" || !document.body) return banner;
+  banner = document.createElement("div");
+  banner.className = "adhan-banner";
+  banner.id = "adhanBanner";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("aria-live", "polite");
+  banner.hidden = true;
+  banner.innerHTML =
+    '<div class="adhan-banner-info">' +
+      '<svg class="ms s18" aria-hidden="true"><use href="#ic-mosque"/></svg>' +
+      '<span class="adhan-banner-text" id="adhanBannerText">الأذان</span>' +
+    '</div>' +
+    '<div class="adhan-banner-actions">' +
+      '<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>تشغيل</span></button>' +
+      '<button type="button" class="btn tonal sl adhan-banner-btn" id="adhanStopBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_off"/></svg><span>إيقاف</span></button>' +
+      '<button type="button" class="icon-btn sl adhan-banner-close" id="adhanBannerCloseBtn" aria-label="إغلاق شريط الأذان"><svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg></button>' +
+    '</div>';
+  document.body.appendChild(banner);
+  const stopBtn = $("#adhanStopBtn");
+  if (stopBtn) stopBtn.onclick = () => stopAdhanPlayback();
+  const closeBtn = $("#adhanBannerCloseBtn");
+  if (closeBtn) closeBtn.onclick = () => stopAdhanPlayback();
+  const playBtn = $("#adhanBannerPlayBtn");
+  if (playBtn) {
+    playBtn.onclick = () => {
+      const clipId = playBtn.dataset.clipId || getEffectiveAlertPrefs().soundMode;
+      const label = playBtn.dataset.stationName || "";
+      playAdhanClip(clipId, { fromUserGesture: true, stationName: label });
+    };
+  }
+  return banner;
+}
+
+function showAdhanBanner(text, opts = {}) {
+  const banner = ensureAdhanBanner();
+  if (!banner || typeof $ !== "function") return;
+  const textEl = $("#adhanBannerText");
+  const playBtn = $("#adhanBannerPlayBtn");
+  const stopBtn = $("#adhanStopBtn");
+  if (textEl) textEl.textContent = text || "الأذان";
+  if (playBtn) {
+    playBtn.hidden = !opts.needsGesture;
+    if (opts.clipId) playBtn.dataset.clipId = opts.clipId;
+    if (opts.stationName) playBtn.dataset.stationName = opts.stationName;
+  }
+  if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
+  banner.hidden = false;
+}
+
+function hideAdhanBanner() {
+  if (typeof $ !== "function") return;
+  const banner = $("#adhanBanner");
+  if (banner) banner.hidden = true;
+}
+
+function stopAdhanPlayback() {
+  try {
+    if (activeAdhanAudio) {
+      if (typeof activeAdhanAudio.pause === "function") activeAdhanAudio.pause();
+      try { activeAdhanAudio.currentTime = 0; } catch {}
+      activeAdhanAudio.onended = null;
+      activeAdhanAudio.onerror = null;
+      activeAdhanAudio = null;
+    }
+    if (activeAdhanBlobUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(activeAdhanBlobUrl);
+    }
+  } catch {}
+  activeAdhanBlobUrl = null;
+  activeAdhanClipId = null;
+  hideAdhanBanner();
+}
+
+async function playAdhanClip(clipIdOverride, opts = {}) {
+  const prefs = getEffectiveAlertPrefs();
+  const clipId = clipIdOverride || prefs.soundMode;
+  if (!isAdhanClipMode(clipId)) return { played: false, cached: false, reason: "invalid" };
+  const clip = ADHAN_CLIPS[clipId];
+  const label = opts.stationName ? `الأذان — ${opts.stationName}` : clip.label;
+
+  stopAdhanPlayback();
+
+  const allowNetwork = opts.allowNetwork !== false;
+  const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId, { allowNetwork });
+  if (!url) {
+    hideAdhanBanner();
+    return { played: false, cached: false, reason: "unavailable" };
+  }
+
+  const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
+  if (typeof AudioCtor !== "function") {
+    if (isBlob && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(url);
+    }
+    return { played: false, cached, reason: "no-audio-api" };
+  }
+
+  try {
+    const audio = new AudioCtor(url);
+    activeAdhanAudio = audio;
+    activeAdhanBlobUrl = isBlob ? url : null;
+    activeAdhanClipId = clipId;
+    audio.onended = () => {
+      if (activeAdhanAudio === audio) stopAdhanPlayback();
+    };
+    audio.onerror = () => {
+      if (activeAdhanAudio === audio) stopAdhanPlayback();
+    };
+    showAdhanBanner(label, { needsGesture: false, clipId, stationName: opts.stationName || clip.label });
+    const playResult = typeof audio.play === "function" ? audio.play() : null;
+    await Promise.resolve(playResult);
+    return { played: true, cached };
+  } catch {
+    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName: opts.stationName || clip.label });
+    return { played: false, cached, reason: "autoplay-blocked" };
+  }
+}
+
+const ADHAN_STATION_LABELS = Object.freeze({
+  subh: "صلاة الصبح",
+  shuruq: "صلاة الشروق",
+  dhuhr: "صلاة الظهر",
+  asr: "صلاة العصر",
+  maghrib: "صلاة المغرب",
+  isha: "صلاة العشاء",
+  imsak: "الإمساك",
+  midnight: "منتصف الليل الشرعي"
+});
+
+async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
+  const prefs = getEffectiveAlertPrefs();
+  if (prefs.soundMode === "off") return { played: false, reason: "muted" };
+  const stationName = stationNameOverride || ADHAN_STATION_LABELS[prayerId] || "";
+  if (isAdhanClipMode(prefs.soundMode)) {
+    return playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationId: prayerId, stationName });
+  }
+  const played = playAlertChime(prefs.soundMode, { fromUserGesture: true });
+  return { played, reason: played ? "chime" : "blocked" };
+}
+
 function buildSwSchedulePayload(now, stations) {
   const dayKey = now.toDateString();
   const timezone = (typeof state !== "undefined" && state.location && state.location.tz) ? state.location.tz : "";
+  const prefs = getEffectiveAlertPrefs();
   const alertStations = buildAlertStations(now, stations);
   const items = [];
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
-    items.push({
-      id: st.id,
-      name: st.name,
-      timeMs: st.time.getTime(),
-      formattedTime: fmtTime(st.time),
-      tag: `${dayKey}-${st.id}`
-    });
+    if (st.isPreAlert) {
+      const targetFmt = fmtTime(st.targetTime || st.time);
+      items.push({
+        id: st.id,
+        baseStationId: st.baseStationId || st.id,
+        isPreAlert: true,
+        preAlertMinutes: st.preAlertMinutes,
+        name: st.name,
+        title: `مفاتيح الجنان — تذكير قبل ${st.name}`,
+        body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
+        timeMs: st.time.getTime(),
+        formattedTime: targetFmt,
+        tag: `${dayKey}-${st.id}`
+      });
+    } else {
+      items.push({
+        id: st.id,
+        name: st.name,
+        timeMs: st.time.getTime(),
+        formattedTime: fmtTime(st.time),
+        tag: `${dayKey}-${st.id}`
+      });
+    }
   });
   return {
     dayKey,
     timezone,
+    preAlertMinutes: prefs.preAlertMinutes,
     catchupMs: ALERT_CATCHUP_MS,
     updatedAt: now.getTime(),
     stations: items
@@ -5598,7 +5986,7 @@ function syncScheduleToServiceWorker(now, stations, force = false) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
   if (!("Notification" in window) || Notification.permission !== "granted") return null;
   const payload = buildSwSchedulePayload(now, stations);
-  const sig = `${payload.dayKey}|${payload.timezone}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.formattedTime}:${s.name}`).join(",")}`;
+  const sig = `${payload.dayKey}|${payload.timezone}|${payload.preAlertMinutes || 0}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.formattedTime}:${s.name}:${s.isPreAlert ? 1 : 0}`).join(",")}`;
   if (!force && sig === lastSwScheduleSig) return payload;
   lastSwScheduleSig = sig;
 
@@ -5685,6 +6073,8 @@ function checkStationNotifications(now, stations) {
   const keyPrefix = now.toDateString();
   const alertStations = typeof buildAlertStations === "function" ? buildAlertStations(now, stations) : (stations || []);
   let changed = false;
+  let firedMainStation = null;
+  let firedPreAlert = false;
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const elapsed = now.getTime() - st.time.getTime();
@@ -5692,21 +6082,49 @@ function checkStationNotifications(now, stations) {
     if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
       state.firedToday[fk] = true;
       changed = true;
-      showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
-        body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
-        icon: "./icons/icon-192.png",
-        tag: fk,
-        dir: "rtl",
-        lang: "ar",
-        data: { url: "./index.html", stationId: st.id }
-      });
+      if (st.isPreAlert) {
+        firedPreAlert = true;
+        const targetFmt = fmtTime(st.targetTime || st.time);
+        showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
+          body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
+          icon: "./icons/icon-192.png",
+          tag: fk,
+          dir: "rtl",
+          lang: "ar",
+          data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
+        });
+      } else {
+        firedMainStation = st;
+        showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
+          body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
+          icon: "./icons/icon-192.png",
+          tag: fk,
+          dir: "rtl",
+          lang: "ar",
+          data: { url: `./index.html?playAdhan=${encodeURIComponent(st.id)}`, stationId: st.id, stationName: st.name, isPreAlert: false }
+        });
+      }
       if (typeof notifyServiceWorkerAlertFired === "function") {
         notifyServiceWorkerAlertFired(fk, keyPrefix);
       }
     }
   });
   if (changed) {
-    if (typeof playAlertChime === "function") playAlertChime();
+    const prefs = typeof getEffectiveAlertPrefs === "function" ? getEffectiveAlertPrefs() : null;
+    const isAdhan = Boolean(prefs && typeof isAdhanClipMode === "function" && isAdhanClipMode(prefs.soundMode));
+    if (firedMainStation && isAdhan && typeof playAdhanClip === "function") {
+      Promise.resolve(
+        playAdhanClip(prefs.soundMode, {
+          fromUserGesture: false,
+          stationId: firedMainStation.id,
+          stationName: firedMainStation.name
+        })
+      ).catch(() => {});
+    } else if (firedPreAlert && isAdhan && typeof playAlertChime === "function") {
+      playAlertChime("soft");
+    } else if (typeof playAlertChime === "function") {
+      playAlertChime();
+    }
     saveFiredAlerts(state.firedToday, keyPrefix);
   }
 }
@@ -5818,13 +6236,7 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 }
 
 function openCalcSettingsModal(triggerEl, options = {}) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  state.calcDialogOpen = true;
+  resetSharedModalState("calcDialogOpen");
 
   const current = normalizeCalcSettings(state.calcSettings);
   const locText = getLocationPillText(state.location);
@@ -5859,7 +6271,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   }).join("");
 
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
   $("#dlgBody").innerHTML = `
     ${renderHubTabsHtml("calc")}
     <form class="calc-form" id="calcSettingsForm" novalidate>
@@ -6655,14 +7066,6 @@ function selectOtherTag(tag, fromMobileModal = false) {
   renderOtherCategories();
   renderOtherDeeds();
   if (fromMobileModal) closeCatModal(true);
-}
-
-function selectOtherType(type) {
-  debouncedRenderOtherDeeds.cancel();
-  state.otherType = type || "الكل";
-  state.otherLimit = 40;
-  renderOtherCategories();
-  renderOtherDeeds();
 }
 
 function getOtherDeedTypeValue(it) {
@@ -7930,9 +8333,6 @@ function getScreenOrientationAngle() {
   if (typeof screen !== "undefined" && screen.orientation && typeof screen.orientation.angle === "number") {
     return screen.orientation.angle;
   }
-  if (typeof window !== "undefined" && typeof window.orientation === "number") {
-    return window.orientation;
-  }
   return 0;
 }
 
@@ -8346,15 +8746,7 @@ function bindModalQiblaLauncher(container = $("#dlgBody")) {
 }
 
 function openQiblaDialog({ triggerEl = null } = {}) {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.hijriDialogOpen = false;
-  state.qiblaDialogOpen = true;
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  resetSharedModalState("qiblaDialogOpen");
 
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);
@@ -8642,6 +9034,19 @@ function cancelModalRequest() {
   }
   stopQiblaCompass();
   return modalRequestToken;
+}
+
+function resetSharedModalState(activeDialogFlag = null) {
+  cancelModalRequest();
+  if (typeof cancelPendingNominatimSearch === "function") cancelPendingNominatimSearch();
+  state.activeModal = null;
+  state.locationDialogOpen = activeDialogFlag === "locationDialogOpen";
+  state.calcDialogOpen = activeDialogFlag === "calcDialogOpen";
+  state.qiblaDialogOpen = activeDialogFlag === "qiblaDialogOpen";
+  state.hijriDialogOpen = activeDialogFlag === "hijriDialogOpen";
+  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+  const modalRoot = $("#modalRoot");
+  if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
 }
 
 function getRequiredDetailBuckets(items = state.data) {
@@ -9313,15 +9718,7 @@ function renderItemModalContent(it, detail, dateKey) {
 }
 
 function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
-  cancelModalRequest();
-  const modalRoot = $("#modalRoot");
-  if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  setModalItemActionsVisible(false);
-  setModalTabsVisible(false);
+  resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
@@ -9348,18 +9745,8 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 }
 
 function closeModal() {
-  cancelModalRequest();
-  cancelPendingNominatimSearch();
-  stopQiblaCompass();
-  state.activeModal = null;
-  state.locationDialogOpen = false;
-  state.calcDialogOpen = false;
-  state.qiblaDialogOpen = false;
-  state.hijriDialogOpen = false;
-  setModalItemActionsVisible(false);
-  setModalTabsVisible(false);
+  resetSharedModalState();
   const root = $("#modalRoot");
-  if (root && root.classList) root.classList.remove("is-reader-sheet");
   if (root.hidden) return;
   root.hidden = true;
   const rv = $("#readerView");
@@ -9842,12 +10229,6 @@ function loadReaderPrefs() {
   } catch {
     state.recentReads = [];
   }
-}
-
-function saveBookmarks() {
-  const fav = getDefaultCollection();
-  fav.items = normalizeBookmarksList(state.bookmarks);
-  saveCollectionsStore();
 }
 
 function isBookmarked(id) {
@@ -11354,20 +11735,6 @@ async function readCachedDetailKeysFromIdb() {
   });
 }
 
-function computeCatalogSignature(bundle) {
-  if (!bundle || !Array.isArray(bundle.data)) return "";
-  const items = bundle.data;
-  const firstId = items.length ? items[0].id : "";
-  const lastId = items.length ? items[items.length - 1].id : "";
-  const firstTitle = items.length ? items[0].title || "" : "";
-  const lastTitle = items.length ? items[items.length - 1].title || "" : "";
-  const twLen = bundle.timingWindows && typeof bundle.timingWindows === "object" ? Object.keys(bundle.timingWindows).length : 0;
-  const calLen = bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" ? Object.keys(bundle.calendarSchedule).length : 0;
-  const srcLen = Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog.length : 0;
-  const citLen = bundle.citationsById && typeof bundle.citationsById === "object" ? Object.keys(bundle.citationsById).length : 0;
-  return `${items.length}|${firstId}:${firstTitle}|${lastId}:${lastTitle}|${twLen}|${calLen}|${srcLen}|${citLen}`;
-}
-
 function hydrateCatalogState(bundle) {
   const validTiming = bundle.timingWindows && typeof bundle.timingWindows === "object" && !Array.isArray(bundle.timingWindows)
     ? bundle.timingWindows
@@ -11517,15 +11884,6 @@ async function loadCatalogIndex(options = {}) {
 
 async function loadCalendarSchedule(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
-  const emb = document.getElementById("calendar-schedule-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return withMeta ? { notModified: false, data: parsed, etag: null, lastModified: null } : parsed;
-      }
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
@@ -11563,13 +11921,6 @@ async function loadCalendarSchedule(options = {}) {
 }
 
 async function loadSourcesCatalog(options = {}) {
-  const emb = document.getElementById("sources-catalog-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const res = forceRefresh
@@ -11584,13 +11935,6 @@ async function loadSourcesCatalog(options = {}) {
 }
 
 async function loadCitationsById(options = {}) {
-  const emb = document.getElementById("citations-by-id-data");
-  if (emb && emb.textContent.trim().length > 2) {
-    try {
-      const parsed = JSON.parse(emb.textContent);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
-    } catch {}
-  }
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
     const res = forceRefresh
