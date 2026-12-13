@@ -474,11 +474,11 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
             "recurrence": "weekly",
             "weekdays": weekdays,
             "is_eve": True,
-            "start_anchor": "isha",
-            "end_anchor": "midnight",
-            "start_offset_mins": 30,
+            "start_anchor": "sunset",
+            "end_anchor": "next_fajr",
+            "start_offset_mins": 0,
             "end_offset_mins": 0,
-            "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)",
+            "label_ar": "أسبوعي • ليلة الجمعة (من غروب شمس الخميس حتى الفجر)",
         }
 
     if item_id in FRIDAY_EVE_AND_DAY_IDS:

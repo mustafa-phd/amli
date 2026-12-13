@@ -75,24 +75,33 @@ function loadReadingFirstHelpers() {
   return sandbox.moduleExports;
 }
 
-test("shouldIncludeWuduForItem gates Wudu strictly to ritual prayers across all 696 dataset entries", () => {
+test("shouldIncludeWuduForItem follows explicit requires_wudu independently of type across all 696 dataset entries", () => {
   const h = loadReadingFirstHelpers();
-  let prayerCount = 0;
-  let nonPrayerCount = 0;
+  let wuduTrueCount = 0;
+  let wuduFalseCount = 0;
 
   for (const it of MAFATIH_DATA) {
     const include = h.shouldIncludeWuduForItem(it);
-    if (it.type === "صلوات ركعتية" || it.type === "صلوات ركعتية (نماز)") {
-      assert.equal(include, true, `Expected includeWudu=true for prayer item ${it.id}`);
-      prayerCount++;
-    } else {
-      assert.equal(include, false, `Expected includeWudu=false for non-prayer item ${it.id} (${it.type})`);
-      nonPrayerCount++;
-    }
+    assert.equal(
+      include,
+      it.requires_wudu,
+      `Expected shouldIncludeWuduForItem(${it.id}) to match requires_wudu=${it.requires_wudu} (type=${it.type})`
+    );
+    if (include) wuduTrueCount++;
+    else wuduFalseCount++;
   }
 
-  assert.equal(prayerCount, 70, "Expected exactly 70 ritual prayer entries");
-  assert.equal(nonPrayerCount, MAFATIH_DATA.length - 70);
+  const item247 = MAFATIH_DATA.find((it) => it.id === 247);
+  assert.equal(item247.type, "أدعية");
+  assert.equal(h.shouldIncludeWuduForItem(item247), true, "Mixed prayer+dua id=247 must include Wudu");
+
+  for (const id of [143, 415, 417, 422, 426, 552]) {
+    const it = MAFATIH_DATA.find((x) => x.id === id);
+    assert.equal(h.shouldIncludeWuduForItem(it), false, `Reclassified non-prayer id=${id} must omit Wudu`);
+  }
+
+  assert.equal(wuduTrueCount, 65, "Expected 65 entries requiring Wudu");
+  assert.equal(wuduFalseCount, MAFATIH_DATA.length - 65);
   assert.equal(h.shouldIncludeWuduForItem({ type: "صلوات ركعتية (نماز)" }), true);
 });
 

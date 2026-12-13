@@ -120,6 +120,7 @@ test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_s
   assert.equal(report.summary.wave1_daily_weekly_pending, 0);
   assert.equal(report.summary.wave2_scheduled_pending, 0);
   assert.equal(report.summary.wave3_other_deeds_pending, 0);
+  assert.ok(report.summary.fadila_populated > 0, "Expected fadila_populated > 0");
 });
 
 test("removed chapter divider stubs (202, 203, 206, 298) are absent and structural notes (2, 197, 216, 331) have no guide", () => {
@@ -278,6 +279,42 @@ test("validate_catalog.py rejects empty fadila, missing entry_kind, complete wit
         items.find((x) => x.id === 204).main = "عام";
       },
     },
+    {
+      name: "2-rak'ah boilerplate on multi-rak'ah prayer",
+      expectedCategory: "boilerplate_prayer_conflict",
+      mutate: (items) => {
+        items.find((x) => x.id === 35).guide.performance =
+          "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم.";
+      },
+    },
+    {
+      name: "after_ziyarah on non-ziyarah type",
+      expectedCategory: "after_ziyarah_on_non_ziyarah",
+      mutate: (items) => {
+        items.find((x) => x.id === 249).after_ziyarah = "دعاء تجريبي";
+      },
+    },
+    {
+      name: "Persian char in guide.performance",
+      expectedCategory: "persian_char_guide",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).guide.performance = "قراءة پاک";
+      },
+    },
+    {
+      name: "Persian char in about",
+      expectedCategory: "persian_char_about",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).about = "وصف پاک";
+      },
+    },
+    {
+      name: "Persian char in after_ziyarah",
+      expectedCategory: "persian_char_after_ziyarah",
+      mutate: (items) => {
+        items.find((x) => x.type === "زيارات وإذن دخول ووداع").after_ziyarah = "زيارة پاک";
+      },
+    },
   ];
 
   for (const tc of cases) {
@@ -355,6 +392,29 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
   const duaWithFadila = { ...byId.get(10), fadila: "روي في فضل هذا الدعاء ثواب عظيم." };
   const duaSteps = h.getItemSteps(duaWithFadila);
   assert.equal(duaSteps[0].title, "فضيلة هذا الدعاء");
+
+  // 7. getItemSteps suppresses generic boilerplate guide.performance while preserving authored custom performance
+  const unauthoredBoilerplate = {
+    ...byId.get(54),
+    guide: {
+      performance: "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم.",
+    },
+  };
+  const suppressedPerf = h.getItemSteps(unauthoredBoilerplate).find((s) => s.title === "كيفية الأداء");
+  assert.ok(suppressedPerf, "Expected كيفية الأداء step");
+  assert.doesNotMatch(suppressedPerf.text, /الركعة الأولى/, "Boilerplate 2-rak'ah text must be suppressed");
+  assert.match(suppressedPerf.text, /قيد التحقيق والمراجعة/, "Expected neutral pending-guidance notice");
+
+  // Custom authored multi-rak'ah and funeral prayers render their exact entry-specific steps
+  const jafarSteps = h.getItemSteps(byId.get(35)).find((s) => s.title === "كيفية الأداء");
+  assert.match(jafarSteps.text, /أربع ركعات/, "Salat Ja'far al-Tayyar must show 4-rak'ah steps");
+  const funeralSteps = h.getItemSteps(byId.get(342)).find((s) => s.title === "كيفية الأداء");
+  assert.match(funeralSteps.text, /خمس تكبيرات/, "Funeral prayer id=342 must show 5-takbir steps");
+
+  // 8. Zero non-ziyarah entries carry after_ziyarah
+  for (const id of [213, 228, 230, 249, 250, 264, 266, 270, 285, 287, 300, 305, 375, 380, 381]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(byId.get(id), "after_ziyarah"), false, `id=${id} must omit after_ziyarah`);
+  }
 });
 
 test("calendar views surface pending_text scheduled practices sorted after complete ones, mark dots, exclude structural_note, and render reader fallback", () => {

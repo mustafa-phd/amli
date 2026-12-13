@@ -297,6 +297,155 @@ class FocusRetentionTests(unittest.TestCase):
         if self.screenshot_dir:
             self.page.screenshot(path=os.path.join(self.screenshot_dir, "amli_mobile_390.png"))
 
+    def test_mobile_touch_targets_44px_across_all_tabs(self):
+        audit_js = """() => {
+            const sel = [
+                'button',
+                'a[href]',
+                'input:not([type="hidden"])',
+                'select',
+                'textarea',
+                'summary',
+                '[role="button"]',
+                '[role="tab"]',
+                '[role="switch"]',
+                '[role="checkbox"]',
+                'label.sw-row',
+                'label.tracker-haptic-chip'
+            ].join(', ');
+            const undersized = [];
+            for (const el of document.querySelectorAll(sel)) {
+                if (el.closest('[hidden]')) continue;
+                const det = el.closest('details');
+                if (det && !det.open && !el.closest('summary')) continue;
+                const cs = getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0) continue;
+                if (r.width < 43.5 || r.height < 43.5) {
+                    undersized.push({
+                        tag: el.tagName.toLowerCase(),
+                        id: el.id || '',
+                        cls: typeof el.className === 'string' ? el.className.trim() : '',
+                        width: Math.round(r.width * 10) / 10,
+                        height: Math.round(r.height * 10) / 10,
+                        text: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 32),
+                    });
+                }
+            }
+
+            const clippedLabels = [];
+            const labelSelectors = ['#hijriDateLabel', '#hijriOffsetBtn', '.sw-label', '.tab-label'];
+            for (const el of document.querySelectorAll(labelSelectors.join(', '))) {
+                if (el.closest('[hidden]')) continue;
+                const cs = getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+                if (el.scrollWidth > el.clientWidth + 1) {
+                    clippedLabels.push({
+                        id: el.id || el.className,
+                        text: (el.textContent || '').trim(),
+                        scrollWidth: el.scrollWidth,
+                        clientWidth: el.clientWidth,
+                    });
+                }
+            }
+
+            const barBtns = Array.from(document.querySelectorAll('#appBar .bar-actions .icon-btn'));
+            const barTops = barBtns.map(b => Math.round(b.getBoundingClientRect().top));
+
+            return {
+                docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                undersized,
+                clippedLabels,
+                barBtnCount: barBtns.length,
+                barMaxTopDiff: barTops.length ? Math.max(...barTops) - Math.min(...barTops) : 0,
+            };
+        }"""
+
+        for viewport in ({"width": 390, "height": 844}, {"width": 360, "height": 800}):
+            self.page.set_viewport_size(viewport)
+            self.page.wait_for_timeout(200)
+            vp_label = f"{viewport['width']}x{viewport['height']}"
+
+            for tab in ("times", "calendar", "other", "library", "tracker"):
+                self.page.click(f"#tab-btn-{tab}")
+                self.page.wait_for_timeout(150)
+
+                if tab == "tracker":
+                    if not self.page.locator("#trackerNawafilDetails").evaluate("el => el.open"):
+                        self.page.click("#trackerNawafilDetails summary")
+                    if self.page.locator("#trackerResetConfirmBox").is_hidden():
+                        self.page.click("#trackerResetAskBtn")
+                    self.page.wait_for_timeout(100)
+
+                metrics = self.page.evaluate(audit_js)
+                self.assertFalse(
+                    metrics["docOverflow"],
+                    f"Horizontal overflow at {vp_label} on tab '{tab}'",
+                )
+                self.assertEqual(
+                    metrics["undersized"],
+                    [],
+                    f"Undersized controls (<44x44px) at {vp_label} on tab '{tab}': {metrics['undersized']}",
+                )
+                self.assertEqual(
+                    metrics["clippedLabels"],
+                    [],
+                    f"Clipped Arabic labels at {vp_label} on tab '{tab}': {metrics['clippedLabels']}",
+                )
+                self.assertEqual(metrics["barBtnCount"], 6)
+                self.assertLessEqual(
+                    metrics["barMaxTopDiff"],
+                    4,
+                    f"Header action buttons wrapped onto multiple rows at {vp_label} on tab '{tab}'",
+                )
+
+            # Verify high-contrast mode keeps #otherFilterBar <= 48px with 44px #openCatsBtn
+            # and active Hijri reset button stays >= 44x44px without clipping #hijriDateLabel
+            self.page.click("#tab-btn-other")
+            self.page.evaluate(
+                """() => {
+                    document.documentElement.setAttribute('data-contrast', 'high');
+                    document.getElementById('hijriBarResetBtn').hidden = false;
+                    const badge = document.getElementById('hijriOffsetBadge');
+                    badge.hidden = false;
+                    badge.textContent = '+1';
+                }"""
+            )
+            self.page.wait_for_timeout(100)
+            hc = self.page.evaluate(
+                """() => {
+                    const bar = document.getElementById('otherFilterBar').getBoundingClientRect();
+                    const trigger = document.getElementById('openCatsBtn').getBoundingClientRect();
+                    const reset = document.getElementById('hijriBarResetBtn').getBoundingClientRect();
+                    const hijriLabel = document.getElementById('hijriDateLabel');
+                    return {
+                        barHeight: bar.height,
+                        triggerHeight: trigger.height,
+                        triggerWidth: trigger.width,
+                        resetWidth: reset.width,
+                        resetHeight: reset.height,
+                        hijriLabelClipped: hijriLabel.scrollWidth > hijriLabel.clientWidth + 1,
+                        docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                    };
+                }"""
+            )
+            self.assertLessEqual(hc["barHeight"], 48, f"#otherFilterBar exceeded 48px in high contrast at {vp_label}: {hc}")
+            self.assertGreaterEqual(hc["triggerHeight"], 44, f"#openCatsBtn height < 44px at {vp_label}: {hc}")
+            self.assertGreaterEqual(hc["triggerWidth"], 44, f"#openCatsBtn width < 44px at {vp_label}: {hc}")
+            self.assertGreaterEqual(hc["resetWidth"], 44, f"#hijriBarResetBtn width < 44px at {vp_label}: {hc}")
+            self.assertGreaterEqual(hc["resetHeight"], 44, f"#hijriBarResetBtn height < 44px at {vp_label}: {hc}")
+            self.assertFalse(hc["hijriLabelClipped"], f"#hijriDateLabel clipped with reset button at {vp_label}: {hc}")
+            self.assertFalse(hc["docOverflow"], f"Document overflow in high contrast at {vp_label}: {hc}")
+
+            self.page.evaluate(
+                """() => {
+                    document.documentElement.removeAttribute('data-contrast');
+                    document.getElementById('hijriBarResetBtn').hidden = true;
+                    document.getElementById('hijriOffsetBadge').hidden = true;
+                }"""
+            )
+
     def test_fajr_phase_transition_rebuilds_layl_and_sahar(self):
         result = self.page.evaluate(
             """() => {
