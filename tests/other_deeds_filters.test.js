@@ -284,6 +284,58 @@ test("renderOtherDeeds renders contextual Arabic empty-state with separate clear
   assert.ok(rt.domMap["#otherGrid"].children.length > 0);
 });
 
+test("other deeds surfaces pending_text practices sorted after complete entries with Arabic status badge and excludes structural_note entries", () => {
+  const completeItem = {
+    ...indexDataset.find((it) => it.entry_kind === "practice" && it.temporal === "بدون تاريخ أو وقت محدد"),
+    id: 9101,
+    title: "دعاء التوسل المكتمل للاختبار",
+    content_status: "complete",
+  };
+  const pendingItem = {
+    ...completeItem,
+    id: 9102,
+    title: "دعاء التوسل قيد التحقيق للاختبار",
+    content_status: "pending_text",
+  };
+  const structuralItems = indexDataset
+    .filter((it) => it.entry_kind === "structural_note")
+    .map((it) => ({ ...it, temporal: "بدون تاريخ أو وقت محدد" }));
+
+  // Put pending before complete and mix in all 4 structural_note entries
+  const items = [pendingItem, ...structuralItems, completeItem];
+  const rt = loadOtherDeedsRuntime(items);
+
+  // Default listing: structural_note excluded, complete sorted before pending
+  rt.renderOtherDeeds();
+  assert.equal(rt.domMap["#otherResultCount"].textContent, "2 عمل");
+  const cards = rt.domMap["#otherGrid"].children;
+  assert.equal(cards.length, 2);
+  assert.match(cards[0].children[0].innerHTML, /دعاء التوسل المكتمل للاختبار/);
+  assert.doesNotMatch(cards[0].children[0].innerHTML, /النص قيد التحقيق/);
+  assert.match(cards[1].children[0].innerHTML, /دعاء التوسل قيد التحقيق للاختبار/);
+  assert.match(cards[1].children[0].innerHTML, /النص قيد التحقيق/);
+
+  // Searching for a pending-only term returns it with badge instead of false empty state
+  rt.state.otherSearch = "قيد التحقيق للاختبار";
+  rt.renderOtherDeeds();
+  assert.equal(rt.domMap["#otherResultCount"].textContent, "1 عمل");
+  const searchCards = rt.domMap["#otherGrid"].children;
+  assert.equal(searchCards.length, 1);
+  assert.match(searchCards[0].children[0].innerHTML, /دعاء التوسل قيد التحقيق للاختبار/);
+  assert.match(searchCards[0].children[0].innerHTML, /النص قيد التحقيق/);
+
+  // Searching across both keeps complete ahead of pending
+  rt.state.otherSearch = "دعاء التوسل";
+  rt.renderOtherDeeds();
+  assert.equal(rt.domMap["#otherResultCount"].textContent, "2 عمل");
+  assert.match(rt.domMap["#otherGrid"].children[0].children[0].innerHTML, /المكتمل/);
+  assert.match(rt.domMap["#otherGrid"].children[1].children[0].innerHTML, /النص قيد التحقيق/);
+
+  // Tag and type counts reflect both displayable practices and exclude structural_note entries
+  assert.equal(rt.getOtherTags()[0].count, 2);
+  assert.equal(rt.getOtherTypes("", "الكل")[0].count, 2);
+});
+
 test("sw.js bumps CACHE_NAME to mafatih-m3-v33 or newer", () => {
   const m = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");

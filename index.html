@@ -4960,6 +4960,22 @@ function isPublishablePractice(it) {
   return Boolean(it && it.entry_kind === "practice" && it.content_status === "complete");
 }
 
+function isPendingTextPractice(it) {
+  return Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
+}
+
+function isDisplayablePractice(it) {
+  return Boolean(
+    it &&
+    it.entry_kind === "practice" &&
+    (it.content_status === "complete" || it.content_status === "pending_text")
+  );
+}
+
+function comparePendingOrder(a, b) {
+  return (isPendingTextPractice(a) ? 1 : 0) - (isPendingTextPractice(b) ? 1 : 0);
+}
+
 function isStructuralNote(it) {
   return Boolean(it && it.entry_kind === "structural_note");
 }
@@ -5047,7 +5063,7 @@ function getCanonicalShelf(it) {
 }
 
 function isOtherDeedsItem(it) {
-  if (!isPublishablePractice(it)) return false;
+  if (!isDisplayablePractice(it)) return false;
   return it.temporal === "بدون تاريخ أو وقت محدد" || it.schedule_mode === "excluded";
 }
 
@@ -7204,8 +7220,9 @@ function getDayMatches(y, m, d) {
   const cached = dayMatchCache.get(cacheKey);
   if (cached) return cached;
 
-  const publishable = state.data.filter(isPublishablePractice);
-  const items = matchDayItems(publishable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule);
+  const displayable = state.data.filter(isDisplayablePractice);
+  const items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule)
+    .sort(comparePendingOrder);
   const entry = { items, occIds: new Set(items.map(x => x.id)) };
   dayMatchCache.set(cacheKey, entry);
   return entry;
@@ -7234,7 +7251,7 @@ function renderCalendar() {
   }
 
   const len = monthLen(year, month);
-  const publishable = state.dataLoaded ? state.data.filter(isPublishablePractice) : [];
+  const displayable = state.dataLoaded ? state.data.filter(isDisplayablePractice) : [];
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
     const gLabel = CAL_GREG_FMT.format(gDate);
@@ -7242,8 +7259,8 @@ function renderCalendar() {
     const isSel = Boolean(state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day);
     const dateKey = getHijriDateKey({ year, month, day: d });
     const completedCount = getDateCompletedCount(dateKey);
-    const hasOccasion = publishable.length > 0 && hasDateSpecificOccasion(
-      publishable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule
+    const hasOccasion = displayable.length > 0 && hasDateSpecificOccasion(
+      displayable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule
     );
 
     const cell = document.createElement("button");
@@ -7300,8 +7317,8 @@ function renderDayOccasions() {
 
   const tokens = q.split(" ");
   const matches = state.data
-    .filter(it => isPublishablePractice(it) && matchesAllTokens(it._sCal, tokens))
-    .sort((a, b) => titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens));
+    .filter(it => isDisplayablePractice(it) && matchesAllTokens(it._sCal, tokens))
+    .sort((a, b) => comparePendingOrder(a, b) || (titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens)));
   const inDay = matches.filter(it => occIds.has(it.id));
   const notInDay = matches.filter(it => !occIds.has(it.id)).slice(0, 20);
 
@@ -7691,9 +7708,14 @@ function renderOtherDeeds() {
     if (tokens.length && !matchesAllTokens(it._sOther, tokens)) return false;
     return true;
   });
-  if (tokens.length) {
-    undated.sort((a, b) => titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens));
-  }
+  undated.sort((a, b) => {
+    const pendingDiff = comparePendingOrder(a, b);
+    if (pendingDiff !== 0) return pendingDiff;
+    if (tokens.length) {
+      return titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens);
+    }
+    return 0;
+  });
   const countEl = $("#otherResultCount");
   if (countEl) countEl.textContent = `${undated.length} عمل`;
   grid.innerHTML = "";
@@ -7859,6 +7881,9 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state
   el.type = "button";
   el.className = "lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
   const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
+  const pendingPill = isPendingTextPractice(it)
+    ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
+    : "";
   const resolvedStatus = typeof resolveItemCitations === "function"
     ? resolveItemCitations(it).verification_status
     : it.verification_status;
@@ -7881,7 +7906,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state
         ${bmIconHtml}
       </div>
     </div>
-    <div class="card-prog-foot">${verifyPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
+    <div class="card-prog-foot">${pendingPill}${verifyPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
   `;
   el.onclick = () => openItemModal(it, { dateObj: dateObj || state.hijri, triggerEl: el });
 
@@ -7989,7 +8014,7 @@ function getItemSteps(it) {
     steps.push({ title: getFadilaHeading(merged.type), text: merged.fadila.trim() });
   }
   const hasDetailPayload = Object.prototype.hasOwnProperty.call(merged, "arabic_text");
-  const missingText = hasDetailPayload && !hasArabicText(merged);
+  const missingText = (hasDetailPayload || isPendingTextPractice(merged)) && !hasArabicText(merged);
   let perfText = g.performance || "تُقرأ الفقرات بتدبر وخشوع.";
   if (missingText && perfText.includes("قراءة النص الوارد")) {
     perfText = "النص العربي الكامل لهذا العمل قيد التحقيق والإضافة، ويمكن مراجعته في كتاب مفاتيح الجنان إلى حين اكتماله.";
