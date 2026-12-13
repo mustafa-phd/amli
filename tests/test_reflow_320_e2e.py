@@ -168,7 +168,7 @@ class Reflow320E2ETests(unittest.TestCase):
             # Initial times view
             initial_metrics = self._collect_reflow_metrics(page)
             self.assertEqual(len(initial_metrics["tabs"]), 5)
-            self.assertEqual(len(initial_metrics["appBarIcons"]), 6)
+            self.assertEqual(len(initial_metrics["appBarIcons"]), 7)
             self._assert_no_reflow_clipping(initial_metrics, "initial times")
 
             if self.screenshot_dir:
@@ -206,7 +206,7 @@ class Reflow320E2ETests(unittest.TestCase):
             page.wait_for_selector("#hijriBarResetBtn:not([hidden])")
 
             metrics_with_reset = self._collect_reflow_metrics(page)
-            self.assertEqual(len(metrics_with_reset["appBarIcons"]), 6)
+            self.assertEqual(len(metrics_with_reset["appBarIcons"]), 7)
             self._assert_no_reflow_clipping(metrics_with_reset, "hijri reset visible")
 
             if self.screenshot_dir:
