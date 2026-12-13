@@ -7206,13 +7206,11 @@ function isAnyOverlayOpen() {
   const mr = $("#modalRoot");
   const cr = $("#catModalRoot");
   const tr = $("#tasbihModalRoot");
-  const qr = $("#qadaModalRoot");
   return Boolean(
     (rv && !rv.hidden) ||
     (mr && !mr.hidden) ||
     (cr && !cr.hidden) ||
-    (tr && !tr.hidden) ||
-    (qr && !qr.hidden)
+    (tr && !tr.hidden)
   );
 }
 
@@ -9346,10 +9344,6 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
       return;
     }
   }
-  if ($("#qadaModalRoot") && !$("#qadaModalRoot").hidden) {
-    handleDialogKeydown(e, $("#qadaModalDialog"), closeQadaModal);
-    return;
-  }
   if ($("#tasbihModalRoot") && !$("#tasbihModalRoot").hidden) {
     handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
     return;
@@ -10524,7 +10518,6 @@ async function openQadaModal(opts = {}) {
   const mod = await loadTrackerTasbihModule();
   return mod.openQadaModal(opts);
 }
-function closeQadaModal() { return lazyHooks.closeQadaModal?.(); }
 function loadQadaLedger() { return lazyHooks.loadQadaLedger?.(); }
 function renderTasbihUI() { return lazyHooks.renderTasbihUI?.(); }
 function renderTrackerChecklist(now) { return lazyHooks.renderTrackerChecklist?.(now); }

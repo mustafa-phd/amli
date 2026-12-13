@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=100"></script>
-<link rel="stylesheet" href="./assets/css/styles.css?v=100">
+<script src="./assets/js/theme-boot.js?v=101"></script>
+<link rel="stylesheet" href="./assets/css/styles.css?v=101">
 </head>
 <body data-page="tracker">
 
@@ -143,32 +143,6 @@
           <details class="tracker-nawafil-details" id="trackerMafatihDetails"></details>
         </section>
 
-        <section class="card tracker-card tracker-qada-strip" id="trackerQadaSummaryCard" aria-label="ملخص قضاء الصلوات والصيام">
-          <div class="tracker-qada-row">
-            <div class="tracker-qada-info">
-              <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-hourglass_top"/></svg>قضاء الصلوات والصيام</h2>
-              <div class="tracker-qada-metrics">
-                <span class="tracker-pill" id="qadaSummaryPrayersVal">الصلوات: 0</span>
-                <span class="tracker-pill" id="qadaSummaryFastingVal">الصيام: 0 يوم</span>
-              </div>
-            </div>
-            <button type="button" class="btn tonal sl tracker-qada-open-btn" id="openQadaModalBtn" aria-haspopup="dialog" aria-controls="qadaModalRoot">
-              <svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg>
-              <span>إدارة القضاء</span>
-            </button>
-          </div>
-          <div class="qada-accrual-banner" id="qadaAccrualBanner" role="region" aria-label="مراجعة الصلوات الفائتة" hidden>
-            <div class="qada-accrual-copy">
-              <strong class="qada-accrual-title">صلوات واجبة غير مُعلَّمة من أيام سابقة</strong>
-              <p class="qada-accrual-summary" id="qadaAccrualSummary"></p>
-            </div>
-            <div class="qada-accrual-actions">
-              <button type="button" class="btn btn-primary sl" id="qadaAccrualConfirmBtn">تأكيد الإضافة</button>
-              <button type="button" class="btn outlined sl" id="qadaAccrualDismissBtn">تجاهل</button>
-            </div>
-          </div>
-        </section>
-
         <section class="card tracker-card" id="trackerQadaCard" aria-label="سجل القضاء وخطة السداد">
           <div class="tracker-card-head">
             <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-hourglass_top"/></svg>سجل القضاء وخطة السداد</h2>
@@ -190,6 +164,17 @@
             </div>
           </div>
 
+          <div class="qada-accrual-banner" id="qadaAccrualBanner" role="region" aria-label="مراجعة الصلوات الفائتة" hidden>
+            <div class="qada-accrual-copy">
+              <strong class="qada-accrual-title">صلوات واجبة غير مُعلَّمة من أيام سابقة</strong>
+              <p class="qada-accrual-summary" id="qadaAccrualSummary"></p>
+            </div>
+            <div class="qada-accrual-actions">
+              <button type="button" class="btn btn-primary sl" id="qadaAccrualConfirmBtn">تأكيد الإضافة</button>
+              <button type="button" class="btn outlined sl" id="qadaAccrualDismissBtn">تجاهل</button>
+            </div>
+          </div>
+
           <div class="qada-actions-row">
             <button type="button" class="btn btn-primary sl qada-log-day-btn" id="qadaLogDayBtn">
               <svg class="ms s18" aria-hidden="true"><use href="#ic-check_circle"/></svg>
@@ -203,94 +188,82 @@
 
           <div class="qada-list" id="qadaLedgerCategoryList" role="list" aria-label="فئات القضاء"></div>
 
-          <details class="qada-planner-details" id="qadaPlannerDetails">
+          <div class="qada-pace-wrap">
+            <span class="qada-pace-label" id="qadaPaceLabel">وتيرة السداد اليومية (أيام قضاء في اليوم):</span>
+            <div class="qada-pace-group" id="qadaPaceGroup" role="group" aria-labelledby="qadaPaceLabel">
+              <button type="button" class="qada-pace-btn sl" data-qada-pace="1" aria-pressed="true">1</button>
+              <button type="button" class="qada-pace-btn sl" data-qada-pace="2" aria-pressed="false">2</button>
+              <button type="button" class="qada-pace-btn sl" data-qada-pace="3" aria-pressed="false">3</button>
+              <button type="button" class="qada-pace-btn sl" data-qada-pace="4" aria-pressed="false">4</button>
+              <button type="button" class="qada-pace-btn sl" data-qada-pace="5" aria-pressed="false">5</button>
+            </div>
+          </div>
+
+          <details class="qada-planner-details" id="qadaCalculatorDetails">
             <summary>
               <span class="qada-planner-summary-title">
                 <svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg>
-                <span>حاسبة القضاء وخطة السداد اليومية</span>
+                <span>حاسبة القضاء بالمدة</span>
               </span>
               <svg class="ms s18 qada-planner-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
             </summary>
             <div class="qada-planner-body">
-              <div class="qada-est-grid">
-                <label class="qada-est-field" for="qadaEstYears">
-                  <span>السنوات (365 يوماً)</span>
-                  <input type="number" id="qadaEstYears" min="0" max="100" step="1" value="0" inputmode="numeric">
-                </label>
-                <label class="qada-est-field" for="qadaEstMonths">
-                  <span>الأشهر (30 يوماً)</span>
-                  <input type="number" id="qadaEstMonths" min="0" max="1200" step="1" value="0" inputmode="numeric">
-                </label>
-                <label class="qada-est-field" for="qadaEstDays">
-                  <span>الأيام</span>
-                  <input type="number" id="qadaEstDays" min="0" max="36500" step="1" value="0" inputmode="numeric">
-                </label>
-                <label class="qada-est-field" for="qadaEstFastingMonths">
-                  <span>أشهر صيام رمضان (30 يوماً)</span>
-                  <input type="number" id="qadaEstFastingMonths" min="0" max="100" step="1" value="0" inputmode="numeric">
-                </label>
-              </div>
-
-              <div class="qada-pace-wrap">
-                <span class="qada-pace-label" id="qadaPaceLabel">وتيرة السداد اليومية (أيام قضاء في اليوم):</span>
-                <div class="qada-pace-group" id="qadaPaceGroup" role="group" aria-labelledby="qadaPaceLabel">
-                  <button type="button" class="qada-pace-btn sl" data-qada-pace="1" aria-pressed="true">1</button>
-                  <button type="button" class="qada-pace-btn sl" data-qada-pace="2" aria-pressed="false">2</button>
-                  <button type="button" class="qada-pace-btn sl" data-qada-pace="3" aria-pressed="false">3</button>
-                  <button type="button" class="qada-pace-btn sl" data-qada-pace="4" aria-pressed="false">4</button>
-                  <button type="button" class="qada-pace-btn sl" data-qada-pace="5" aria-pressed="false">5</button>
+              <div class="qada-mode-wrap">
+                <span class="qada-mode-label" id="qadaCalcModeLabel">طريقة التطبيق:</span>
+                <div class="qada-mode-group" id="qadaCalcModeGroup" role="group" aria-labelledby="qadaCalcModeLabel">
+                  <button type="button" class="qada-mode-btn sl" data-qada-calc-mode="add" aria-pressed="true">إضافة إلى الرصيد الحالي</button>
+                  <button type="button" class="qada-mode-btn sl" data-qada-calc-mode="set" aria-pressed="false">استبدال الرصيد الحالي</button>
                 </div>
               </div>
 
-              <p class="pop-note qada-est-preview" id="qadaEstimatorPreview" aria-live="polite">أدخل المدة التقديرية لتعيين الرصيد الأساسي وحساب تاريخ الإتمام.</p>
-              <div class="qada-error-box" id="qadaEstimatorError" role="alert" aria-live="assertive" hidden></div>
+              <div class="qada-est-grid">
+                <label class="qada-est-field" for="qadaCalcYears">
+                  <span>السنوات (×365)</span>
+                  <input type="number" id="qadaCalcYears" min="0" max="100" step="1" value="0" inputmode="numeric" aria-label="عدد السنوات الفائتة">
+                </label>
+                <label class="qada-est-field" for="qadaCalcMonths">
+                  <span>الأشهر (×30)</span>
+                  <input type="number" id="qadaCalcMonths" min="0" max="1200" step="1" value="0" inputmode="numeric" aria-label="عدد الأشهر الفائتة">
+                </label>
+                <label class="qada-est-field" for="qadaCalcDays">
+                  <span>الأيام</span>
+                  <input type="number" id="qadaCalcDays" min="0" max="36500" step="1" value="0" inputmode="numeric" aria-label="عدد الأيام الفائتة">
+                </label>
+                <label class="qada-est-field" for="qadaCalcFastingDays">
+                  <span>أيام الصيام (اختياري)</span>
+                  <input type="number" id="qadaCalcFastingDays" min="0" max="100000" step="1" value="0" inputmode="numeric" aria-label="عدد أيام الصيام الفائتة">
+                </label>
+              </div>
+
+              <p class="qada-calc-preview" id="qadaCalcPreview" role="status" aria-live="polite">أدخل المدة الفائتة لمعاينة التعديل على سجل القضاء.</p>
+              <div class="qada-error-box" id="qadaCalcError" role="alert" aria-live="assertive" hidden></div>
 
               <div class="qada-planner-actions">
-                <button type="button" class="btn btn-primary sl" id="qadaApplyEstimatorBtn">
+                <button type="button" class="btn btn-primary sl" id="qadaCalcSubmitBtn">
                   <svg class="ms s16" aria-hidden="true"><use href="#ic-check"/></svg>
-                  <span>اعتماد الرصيد والخطة</span>
+                  <span id="qadaCalcSubmitLabel">إضافة إلى الرصيد</span>
                 </button>
               </div>
-            </div>
-          </details>
 
-          <details class="tracker-nawafil-details qada-calc-details" id="trackerQadaCalcDetails">
-            <summary>
-              <span>إضافة قضاء مجمّع إلى الرصيد الحالي</span>
-              <svg class="ms s18 nawafil-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-            </summary>
-            <div class="qada-calc-body">
-              <div class="qada-calc-grid">
-                <label class="qada-calc-field" for="trackerQadaCalcYears">
-                  <span>السنوات (×365)</span>
-                  <input type="number" id="trackerQadaCalcYears" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد السنوات الفائتة">
-                </label>
-                <label class="qada-calc-field" for="trackerQadaCalcMonths">
-                  <span>الأشهر (×30)</span>
-                  <input type="number" id="trackerQadaCalcMonths" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد الأشهر الفائتة">
-                </label>
-                <label class="qada-calc-field" for="trackerQadaCalcDays">
-                  <span>أيام إضافية</span>
-                  <input type="number" id="trackerQadaCalcDays" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد الأيام الإضافية الفائتة">
-                </label>
-                <label class="qada-calc-field" for="trackerQadaCalcFasting">
-                  <span>أيام الصيام (اختياري)</span>
-                  <input type="number" id="trackerQadaCalcFasting" min="0" step="1" value="0" inputmode="numeric" aria-label="عدد أيام الصيام الفائتة">
-                </label>
-              </div>
-              <p class="qada-calc-preview" id="trackerQadaCalcPreview" role="status" aria-live="polite">أدخل المدة الفائتة لمعاينة العدد المضاف إلى السجل.</p>
-              <div class="qada-calc-actions">
-                <button type="button" class="btn tonal sl" id="trackerQadaCalcApplyBtn">إضافة إلى السجل</button>
-              </div>
-              <div class="history-reset-confirm" id="trackerQadaCalcConfirmBox" role="region" aria-label="تأكيد إضافة القضاء المجمّع" hidden>
-                <span id="trackerQadaCalcConfirmText"></span>
+              <div class="history-reset-confirm qada-overwrite-confirm" id="qadaCalcConfirmBox" role="region" aria-label="تأكيد استبدال رصيد القضاء" hidden>
+                <span id="qadaCalcConfirmText"></span>
                 <div class="history-reset-actions">
-                  <button type="button" class="btn btn-sm sl" id="trackerQadaCalcConfirmBtn">تأكيد الإضافة</button>
-                  <button type="button" class="btn outlined btn-sm sl" id="trackerQadaCalcCancelBtn">إلغاء</button>
+                  <button type="button" class="btn btn-sm sl" id="qadaCalcConfirmBtn">تأكيد الاستبدال</button>
+                  <button type="button" class="btn outlined btn-sm sl" id="qadaCalcCancelBtn">إلغاء</button>
                 </div>
               </div>
             </div>
           </details>
+
+          <div class="qada-accrual-card">
+            <label class="qada-accrual-toggle-row" for="qadaAutoAccrualToggle">
+              <span class="qada-accrual-toggle-copy">
+                <strong>الترحيل التلقائي الاختياري للفوائت</strong>
+                <span class="pop-note">عند التفعيل، يفحص التطبيق الأيام السابقة (حتى 7 أيام) ويعرض عليك الصلوات الواجبة غير المُعلَّمة لتأكيد إضافتها أو تجاهلها.</span>
+              </span>
+              <span class="sw"><input type="checkbox" id="qadaAutoAccrualToggle"><span class="thumb"></span></span>
+            </label>
+          </div>
 
           <div class="qada-backup-row">
             <span class="pop-note">نسخة احتياطية محلية محفوظة دون حذف تلقائي</span>
@@ -320,77 +293,6 @@
     </section>
   </div>
 </main>
-
-<!-- QADA LEDGER & CALCULATOR DIALOG -->
-<div class="modal-root qada-modal-root" id="qadaModalRoot" hidden>
-  <div class="m-scrim" id="qadaModalScrim"></div>
-  <div class="dialog qada-dialog" id="qadaModalDialog" role="dialog" aria-modal="true" aria-labelledby="qadaDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="qadaDlgTitle">دفتر وحاسبة القضاء</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="qadaDlgCloseBtn" aria-label="إغلاق دفتر القضاء" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body qada-dlg-body" id="qadaDlgBody">
-      <div class="qada-modal-summary" aria-label="إجمالي القضاء المتبقي">
-        <div class="qada-modal-stat">
-          <span class="qada-modal-stat-val" id="qadaModalPrayersTotal">0</span>
-          <span class="qada-modal-stat-lbl">إجمالي صلوات القضاء</span>
-        </div>
-        <div class="qada-modal-stat">
-          <span class="qada-modal-stat-val" id="qadaModalFastingTotal">0</span>
-          <span class="qada-modal-stat-lbl">أيام قضاء الصيام</span>
-        </div>
-      </div>
-
-      <div class="qada-section">
-        <h4 class="qada-section-title">العدادات التفصيلية</h4>
-        <div class="qada-category-list" id="qadaCategoryList" role="list" aria-label="أقسام القضاء السبعة"></div>
-      </div>
-
-      <div class="qada-section qada-calc-card" id="qadaCalcSection">
-        <h4 class="qada-section-title">حاسبة القضاء بالمدة</h4>
-        <p class="pop-note">أدخل مدة الفائت (سنوات / أشهر / أيام) لإضافتها دفعة واحدة إلى الرصيد.</p>
-        <div class="qada-calc-grid">
-          <label class="qada-calc-field">
-            <span>السنوات</span>
-            <input type="number" id="qadaCalcYears" min="0" max="100" step="1" value="0" inputmode="numeric">
-          </label>
-          <label class="qada-calc-field">
-            <span>الأشهر</span>
-            <input type="number" id="qadaCalcMonths" min="0" max="11" step="1" value="0" inputmode="numeric">
-          </label>
-          <label class="qada-calc-field">
-            <span>الأيام</span>
-            <input type="number" id="qadaCalcDays" min="0" max="365" step="1" value="0" inputmode="numeric">
-          </label>
-        </div>
-        <div class="qada-calc-options">
-          <label class="qada-check-opt">
-            <input type="checkbox" id="qadaCalcIncludePrayers" checked>
-            <span>إضافة للصلوات الخمس اليومية</span>
-          </label>
-          <label class="qada-check-opt">
-            <input type="checkbox" id="qadaCalcIncludeFasting">
-            <span>إضافة لأيام قضاء الصيام</span>
-          </label>
-        </div>
-        <p class="qada-calc-preview" id="qadaCalcPreview" role="status" aria-live="polite">أدخل مدة لحساب العدد المضاف.</p>
-        <button type="button" class="btn btn-primary sl qada-calc-apply-btn" id="qadaCalcApplyBtn">إضافة إلى دفتر القضاء</button>
-      </div>
-
-      <div class="qada-section qada-accrual-card">
-        <label class="qada-accrual-toggle-row" for="qadaAutoAccrualToggle">
-          <span class="qada-accrual-toggle-copy">
-            <strong>الترحيل التلقائي الاختياري للفوائت</strong>
-            <span class="pop-note">عند التفعيل، يفحص التطبيق الأيام السابقة (حتى 7 أيام) ويعرض عليك الصلوات الواجبة غير المُعلَّمة لتأكيد إضافتها أو تجاهلها.</span>
-          </span>
-          <span class="sw"><input type="checkbox" id="qadaAutoAccrualToggle"><span class="thumb"></span></span>
-        </label>
-      </div>
-    </div>
-  </div>
-</div>
 
 <!-- BOTTOM NAVIGATION BAR -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
@@ -422,10 +324,10 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/tz-date.js?v=100"></script>
+<script type="module" src="./assets/js/tz-date.js?v=101"></script>
 <script type="module" src="./assets/js/astro-engine.js"></script>
 <script type="module" src="./assets/js/prayer-timing.js"></script>
 <script type="module" src="./assets/js/worship-schedule.js"></script>
-<script type="module" src="./assets/js/main.js?v=100"></script>
+<script type="module" src="./assets/js/main.js?v=101"></script>
 </body>
 </html>
