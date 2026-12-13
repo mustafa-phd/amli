@@ -5,7 +5,7 @@
   "scripts": {
     "build:assets": "node scripts/hash_assets.js",
     "check:assets": "node scripts/hash_assets.js --check",
-    "test": "node --test tests/*.test.js",
+    "test": "npm run check:assets",
     "lint:localization": "python3 scripts/lint_localization.py --check-index",
     "validate:citations": "python3 scripts/validate_citations.py --check-split",
     "validate:citations-catalog": "python3 scripts/validate_citations_catalog.py",

@@ -193,7 +193,7 @@ function applyTheme(t) {
   const mode = t === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", mode);
   if ($("#themeIcon")) setSvgIcon($("#themeIcon"), mode === "dark" ? "light_mode" : "dark_mode");
-  if ($("#themeMeta")) $("#themeMeta").content = mode === "dark" ? "#0F1511" : "#F5FBF6";
+  if ($("#themeMeta")) $("#themeMeta").content = mode === "dark" ? "#0F1512" : "#F5FBF8";
   const settingsToggle = $("#settingsThemeToggle");
   if (settingsToggle) settingsToggle.checked = mode === "dark";
   try { localStorage.setItem("mafatih_theme", mode); } catch {}
@@ -4679,14 +4679,20 @@ function renderWorshipSections(now, stations) {
         const prayerWrap = syncWorshipCardWrap(existingPrayerWrap, prayerSt, g.mode, dateKey, prayerAttached);
         prayerWrap.classList.add("is-obligatory-prayer");
 
-        const desiredGroupChildren = [prayerWrap];
-        if (block.associated && block.associated.length > 0) {
-          let actsGrid = groupEl.querySelector(":scope > .prayer-group-acts");
+        const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
+        const postList = Array.isArray(block.postAssociated)
+          ? block.postAssociated
+          : (Array.isArray(block.associated) && !Array.isArray(block.preAssociated) ? block.associated : []);
+
+        const desiredGroupChildren = [];
+        const buildAssocSlot = (slotName, list) => {
+          let actsGrid = groupEl.querySelector(`:scope > .prayer-group-acts[data-slot="${slotName}"]`);
           if (!actsGrid) {
             actsGrid = document.createElement("div");
-            actsGrid.className = "prayer-group-acts";
+            actsGrid.className = `prayer-group-acts prayer-group-${slotName}`;
+            actsGrid.dataset.slot = slotName;
           }
-          const assocWraps = block.associated.map(assocSt => {
+          const assocWraps = list.map(assocSt => {
             const existingAssoc = existingWraps.get(assocSt.id) || null;
             if (existingAssoc) existingWraps.delete(assocSt.id);
             const assocAttached = groupedMafatih.get(assocSt.id) || [];
@@ -4695,8 +4701,19 @@ function renderWorshipSections(now, stations) {
             return assocWrap;
           });
           reconcileChildOrder(actsGrid, assocWraps);
-          desiredGroupChildren.push(actsGrid);
+          return actsGrid;
+        };
+
+        if (preList.length > 0) {
+          desiredGroupChildren.push(buildAssocSlot("pre", preList));
         }
+        desiredGroupChildren.push(prayerWrap);
+        if (postList.length > 0) {
+          desiredGroupChildren.push(buildAssocSlot("post", postList));
+        }
+
+        groupEl.classList.toggle("has-pre", preList.length > 0);
+        groupEl.classList.toggle("has-post", postList.length > 0);
         reconcileChildOrder(groupEl, desiredGroupChildren);
         desiredGridChildren.push(groupEl);
       } else {

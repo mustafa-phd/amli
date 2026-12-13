@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>مفاتيح الجنان — أوقات</title>
-<meta name="theme-color" content="#F5FBF6" id="themeMeta">
+<meta name="theme-color" content="#F5FBF8" id="themeMeta">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./assets/styles.93f8b098.css">
+<link rel="stylesheet" href="./assets/styles.fda68054.css">
 </head>
 <body data-page="times">
 
@@ -129,6 +129,26 @@
 <main class="wrap">
   <aside class="shell-sidebar" id="shellSidebar">
     <div id="heroClockWrap"></div>
+    <div class="worship-options-disclosure is-open" id="worshipOptionsDisclosure">
+      <button type="button" class="worship-options-toggle sl" id="worshipOptionsToggle" aria-expanded="true" aria-controls="worshipOptionsPanel">
+        <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
+        <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (0)</span><svg class="ms s18 wo-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg></span>
+      </button>
+      <div class="worship-options-panel" id="worshipOptionsPanel">
+        <div class="wo-section">
+          <span class="wo-section-title">تصفية أعمال اليوم</span>
+          <div id="timerFilterBar" class="timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
+        </div>
+        <div class="wo-section">
+          <span class="wo-section-title">أوقات وفضيلة إضافية</span>
+          <div class="worship-controls">
+            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label>
+            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label>
+            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label>
+          </div>
+        </div>
+      </div>
+    </div>
   </aside>
 
   <div class="shell-main" id="shellMain">
@@ -142,26 +162,6 @@
           <svg class="ms s14" aria-hidden="true"><use href="#ic-location_on"/></svg>
           <span>تحديد الموقع</span>
         </button>
-      </div>
-      <div class="worship-options-disclosure" id="worshipOptionsDisclosure">
-        <button type="button" class="worship-options-toggle sl" id="worshipOptionsToggle" aria-expanded="false" aria-controls="worshipOptionsPanel">
-          <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
-          <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (0)</span><svg class="ms s18 wo-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg></span>
-        </button>
-        <div class="worship-options-panel" id="worshipOptionsPanel" hidden>
-          <div class="wo-section">
-            <span class="wo-section-title">تصفية أعمال اليوم</span>
-            <div id="timerFilterBar" class="timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
-          </div>
-          <div class="wo-section">
-            <span class="wo-section-title">أوقات وفضيلة إضافية</span>
-            <div class="worship-controls">
-              <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label>
-              <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label>
-              <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label>
-            </div>
-          </div>
-        </div>
       </div>
       <div id="worshipSections"></div>
     </section>
@@ -443,6 +443,6 @@
 <script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/prayer-timing.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script type="module" src="./assets/main.b65dcfbd.js"></script>
+<script type="module" src="./assets/main.663abdd2.js"></script>
 </body>
 </html>
