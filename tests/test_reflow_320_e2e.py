@@ -328,6 +328,140 @@ class Reflow320E2ETests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def _audit_worship_card_wrapping(self, page):
+        return page.evaluate(
+            r"""() => {
+                const brokenWords = [];
+                const names = Array.from(document.querySelectorAll('#worshipSections .w-name'))
+                    .filter(el => el.offsetParent !== null);
+                for (const el of names) {
+                    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                    let node;
+                    while ((node = walker.nextNode())) {
+                        const text = node.nodeValue || '';
+                        const re = /\S+/g;
+                        let m;
+                        while ((m = re.exec(text)) !== null) {
+                            const range = document.createRange();
+                            range.setStart(node, m.index);
+                            range.setEnd(node, m.index + m[0].length);
+                            const rects = Array.from(range.getClientRects())
+                                .filter(r => r.width > 0.5 && r.height > 0.5);
+                            const lines = [];
+                            for (const r of rects) {
+                                if (!lines.some(y => Math.abs(y - r.top) < 2)) lines.push(r.top);
+                            }
+                            if (lines.length > 1) {
+                                brokenWords.push({
+                                    title: (el.textContent || '').trim(),
+                                    word: m[0],
+                                    lines: lines.length,
+                                });
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                const smallCheckBtns = [];
+                for (const btn of document.querySelectorAll('#worshipSections .card-check-btn')) {
+                    if (btn.offsetParent === null) continue;
+                    const rect = btn.getBoundingClientRect();
+                    if (rect.width < 43.5 || rect.height < 43.5) {
+                        smallCheckBtns.push({
+                            label: btn.getAttribute('aria-label'),
+                            width: Math.round(rect.width),
+                            height: Math.round(rect.height),
+                        });
+                    }
+                }
+
+                const firstGrid = document.querySelector('#worshipSections .two-col-grid');
+                const gridCols = firstGrid
+                    ? getComputedStyle(firstGrid).gridTemplateColumns.trim().split(/\s+/).length
+                    : 0;
+
+                return {
+                    docScrollWidth: document.documentElement.scrollWidth,
+                    docClientWidth: document.documentElement.clientWidth,
+                    cardCount: names.length,
+                    brokenWords,
+                    smallCheckBtns,
+                    gridCols,
+                };
+            }"""
+        )
+
+    def test_worship_card_mobile_word_wrapping_and_check_targets(self):
+        for width, height, expected_cols in ((390, 844, 2), (360, 800, 2), (320, 640, 1)):
+            with self.subTest(viewport=f"{width}x{height}"):
+                ctx, page, page_errors, console_errors = self._new_page(
+                    viewport={"width": width, "height": height}
+                )
+                try:
+                    page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+                    page.wait_for_selector("#worshipSections .w-card")
+
+                    audit = self._audit_worship_card_wrapping(page)
+                    self.assertGreater(audit["cardCount"], 0, f"Expected worship cards at {width}x{height}")
+                    self.assertEqual(
+                        audit["brokenWords"],
+                        [],
+                        f"Mid-word Arabic splits detected at {width}x{height}: {audit['brokenWords']}",
+                    )
+                    self.assertLessEqual(
+                        audit["docScrollWidth"],
+                        audit["docClientWidth"],
+                        f"Horizontal overflow at {width}x{height}: {audit}",
+                    )
+                    self.assertEqual(
+                        audit["smallCheckBtns"],
+                        [],
+                        f"Check button below 44px minimum at {width}x{height}: {audit['smallCheckBtns']}",
+                    )
+                    self.assertEqual(
+                        audit["gridCols"],
+                        expected_cols,
+                        f"Unexpected .two-col-grid column count at {width}x{height}: {audit['gridCols']}",
+                    )
+
+                    if self.screenshot_dir:
+                        page.screenshot(
+                            path=str(self.screenshot_dir / f"worship-cards-{width}x{height}.png")
+                        )
+
+                    if width == 320:
+                        page.add_style_tag(
+                            content="""
+                            * {
+                                line-height: 1.5 !important;
+                                letter-spacing: 0.12em !important;
+                                word-spacing: 0.16em !important;
+                            }
+                            """
+                        )
+                        spacing_audit = self._audit_worship_card_wrapping(page)
+                        self.assertEqual(
+                            spacing_audit["brokenWords"],
+                            [],
+                            f"Mid-word Arabic splits under WCAG 1.4.12 text spacing at 320x640: {spacing_audit['brokenWords']}",
+                        )
+                        self.assertLessEqual(
+                            spacing_audit["docScrollWidth"],
+                            spacing_audit["docClientWidth"],
+                            f"Horizontal overflow under WCAG 1.4.12 text spacing at 320x640: {spacing_audit}",
+                        )
+                        self.assertEqual(
+                            spacing_audit["smallCheckBtns"],
+                            [],
+                            f"Check button below 44px under WCAG 1.4.12 text spacing at 320x640: {spacing_audit['smallCheckBtns']}",
+                        )
+
+                    self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
+                    self.assertEqual(console_errors, [], f"Unexpected console errors: {console_errors}")
+                finally:
+                    ctx.close()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

@@ -135,7 +135,132 @@ test("index.html wires #qiblaBtn, #ic-explore, and closeModal cleanup hook", () 
   const closeModalIdx = html.indexOf("function closeModal()");
   assert.ok(closeModalIdx !== -1, "Could not locate closeModal()");
   const closeModalSlice = html.slice(closeModalIdx, closeModalIdx + 300);
-  assert.ok(closeModalSlice.includes("stopQiblaCompass()"), "closeModal() must call stopQiblaCompass()");
+  assert.ok(
+    closeModalSlice.includes("resetSharedModalState()"),
+    "closeModal() must call resetSharedModalState()"
+  );
+
+  const resetStateIdx = html.indexOf("function resetSharedModalState(");
+  assert.ok(resetStateIdx !== -1, "Could not locate resetSharedModalState()");
+  const resetStateSlice = html.slice(resetStateIdx, resetStateIdx + 600);
+  assert.ok(
+    resetStateSlice.includes("cancelModalRequest()"),
+    "resetSharedModalState() must call cancelModalRequest()"
+  );
+
+  const cancelReqIdx = html.indexOf("function cancelModalRequest()");
+  assert.ok(cancelReqIdx !== -1, "Could not locate cancelModalRequest()");
+  const cancelReqSlice = html.slice(cancelReqIdx, cancelReqIdx + 300);
+  assert.ok(
+    cancelReqSlice.includes("stopQiblaCompass()"),
+    "cancelModalRequest() must call stopQiblaCompass()"
+  );
+});
+
+test("resetSharedModalState resets activeModal, dialog flags, pending requests, actions, and reader-sheet class", () => {
+  const { html } = loadQiblaHelpersFromIndexHtml();
+
+  const startMarker = "let modalRequestToken = 0;";
+  const endMarker = "function getRequiredDetailBuckets(";
+  const startIdx = html.indexOf(startMarker);
+  const endIdx = html.indexOf(endMarker);
+  assert.ok(startIdx !== -1 && endIdx > startIdx, "Could not locate resetSharedModalState block");
+
+  let aborted = 0;
+  let compassStopped = 0;
+  let nominatimCancelled = 0;
+  const itemActionsCalls = [];
+  const modalRootClasses = new Set(["is-reader-sheet", "other-class"]);
+
+  const runSandbox = (overrides = {}) => {
+    const ctx = {
+      state: {
+        activeModal: { itemId: 42 },
+        locationDialogOpen: true,
+        calcDialogOpen: true,
+        qiblaDialogOpen: true,
+        hijriDialogOpen: true,
+      },
+      stopQiblaCompass() {
+        compassStopped += 1;
+      },
+      cancelPendingNominatimSearch() {
+        nominatimCancelled += 1;
+      },
+      setModalItemActionsVisible(visible) {
+        itemActionsCalls.push(visible);
+      },
+      $(selector) {
+        if (selector === "#modalRoot") {
+          return {
+            classList: {
+              remove(cls) {
+                modalRootClasses.delete(cls);
+              },
+            },
+          };
+        }
+        return null;
+      },
+      ...overrides,
+    };
+    vm.runInNewContext(
+      `${html.slice(startIdx, endIdx)}
+      this.__api = {
+        resetSharedModalState,
+        setAbortController(ctrl) { modalAbortController = ctrl; },
+        getAbortController() { return modalAbortController; },
+        getToken() { return modalRequestToken; },
+      };`,
+      ctx
+    );
+    return ctx;
+  };
+
+  aborted = 0;
+  compassStopped = 0;
+  nominatimCancelled = 0;
+  itemActionsCalls.length = 0;
+
+  const ctx = runSandbox();
+  ctx.__api.setAbortController({ abort() { aborted += 1; } });
+
+  ctx.__api.resetSharedModalState("qiblaDialogOpen");
+  assert.equal(ctx.state.activeModal, null);
+  assert.equal(ctx.state.locationDialogOpen, false);
+  assert.equal(ctx.state.calcDialogOpen, false);
+  assert.equal(ctx.state.qiblaDialogOpen, true);
+  assert.equal(ctx.state.hijriDialogOpen, false);
+  assert.equal(aborted, 1);
+  assert.equal(ctx.__api.getAbortController(), null);
+  assert.equal(ctx.__api.getToken(), 1);
+  assert.equal(compassStopped, 1);
+  assert.equal(nominatimCancelled, 1);
+  assert.deepEqual(itemActionsCalls, [false]);
+  assert.equal(modalRootClasses.has("is-reader-sheet"), false);
+  assert.equal(modalRootClasses.has("other-class"), true);
+
+  // Calling with no argument clears all four dialog flags
+  ctx.state.activeModal = { itemId: 99 };
+  ctx.__api.resetSharedModalState();
+  assert.equal(ctx.state.activeModal, null);
+  assert.equal(ctx.state.locationDialogOpen, false);
+  assert.equal(ctx.state.calcDialogOpen, false);
+  assert.equal(ctx.state.qiblaDialogOpen, false);
+  assert.equal(ctx.state.hijriDialogOpen, false);
+
+  // Isolated harness safety when optional helpers and #modalRoot are absent
+  const minimalCtx = runSandbox({
+    cancelPendingNominatimSearch: undefined,
+    setModalItemActionsVisible: undefined,
+    $: () => null,
+  });
+  minimalCtx.__api.resetSharedModalState("hijriDialogOpen");
+  assert.equal(minimalCtx.state.activeModal, null);
+  assert.equal(minimalCtx.state.hijriDialogOpen, true);
+  assert.equal(minimalCtx.state.locationDialogOpen, false);
+  assert.equal(minimalCtx.state.calcDialogOpen, false);
+  assert.equal(minimalCtx.state.qiblaDialogOpen, false);
 });
 
 test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and routes manual GPS failures to location modal", () => {

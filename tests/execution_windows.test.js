@@ -275,16 +275,23 @@ test("buildWorshipStations removes genIdx fallback and schedules ids 306, 364, 3
     assert.ok(st.time >= pt.dhuhr && st.time <= pt.asr, `id=${id} should anchor to next obligatory prayer (Asr) at 12:30`);
   }
 
-  // All 47 weekly entries (46 original + id 394) appear in buildWorshipStations across the 7 days of the week
+  // All 47 weekly entries (46 original + id 394) appear in buildWorshipStations across the 7 days (daytime + nocturnal phases)
   const weeklyIds = new Set(fullDataset.filter((it) => it.execution_window.recurrence === "weekly").map((it) => it.id));
   assert.equal(weeklyIds.size, 47);
   const scheduledWeekly = new Set();
   for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
     const d = new Date(2026, 5, 7 + dayOffset, 12, 0, 0); // Sun Jun 7 .. Sat Jun 13
-    sched.invalidateWorshipCache();
-    for (const st of sched.buildWorshipStations(d)) {
-      if (st.rawItem && weeklyIds.has(st.rawItem.id)) {
-        scheduledWeekly.add(st.rawItem.id);
+    const { pt: dayPt } = sched.getBaseTimes(d);
+    const probes = [
+      new Date(Math.floor((dayPt.fajr.getTime() + dayPt.sunset.getTime()) / 2)),
+      new Date(dayPt.sunset.getTime() + 10 * 60000),
+    ];
+    for (const probe of probes) {
+      sched.invalidateWorshipCache();
+      for (const st of sched.buildWorshipStations(probe)) {
+        if (st.rawItem && weeklyIds.has(st.rawItem.id)) {
+          scheduledWeekly.add(st.rawItem.id);
+        }
       }
     }
   }
@@ -468,28 +475,151 @@ test("all publishable timed practices have non-null anchors and all eve practice
   }
 });
 
-test("Thursday evening Laylat al-Jumu'ah deeds (18, 51, 499) start at pt.sunset and do not mix into Friday daytime", () => {
-  const sched = loadSchedulerFromIndexHtml(fullDataset);
-  // Thursday 2026-06-11 after sunset (21:00 local)
-  const thursdayAfterSunset = new Date(2026, 5, 11, 21, 0, 0);
-  const { pt: thuPt, sunnah: thuSunnah } = sched.getBaseTimes(thursdayAfterSunset);
-  assert.ok(thursdayAfterSunset >= thuPt.sunset, "Test timestamp must be after Thursday sunset");
+test("weekly scheduler partitions daytime and nocturnal phases at sunset and Fajr for Amarah (Jafari)", () => {
+  // Run in Asia/Baghdad TZ so wall-clock times (Thu 14:00, Thu 16:50, Fri 01:00, Fri 06:00) match Amarah local time
+  const script = `
+    import assert from "node:assert/strict";
+    import fs from "node:fs";
+    import path from "node:path";
+    import vm from "node:vm";
+    import { loadAppSources } from "./tests/helpers/app_sources.js";
+    import fullDataset from "./data/mafatih_full.json" with { type: "json" };
+    import WorshipSchedule from "./src/worship-schedule.js";
 
-  const thuStations = sched.buildWorshipStations(thursdayAfterSunset);
-  const thuById = new Map(thuStations.map((s) => [s.id, s]));
-  for (const id of [18, 51, 499]) {
-    const st = thuById.get(`m-${id}`);
-    assert.ok(st, `Expected Laylat al-Jumu'ah id=${id} on Thursday evening`);
-    assert.equal(st.time.getTime(), thuPt.sunset.getTime(), `id=${id} must start at Thursday pt.sunset`);
-    assert.equal(st.endTime.getTime(), thuSunnah.middleOfTheNight.getTime(), `id=${id} must end at midnight`);
-  }
+    const html = loadAppSources().combined;
+    const adhanSrc = fs.readFileSync(path.resolve("adhan.umd.min.js"), "utf8");
+    const baseStart = html.indexOf("function addMins(");
+    const baseEnd = html.indexOf("/* Persistent Hero Clock");
+    const sandbox = {
+      window: {},
+      self: {},
+      WorshipSchedule,
+      Date, Math, Array, Number, String, Boolean, Object, Set, Map,
+      DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+      state: {
+        coords: { lat: 31.8359, lng: 47.1448 },
+        showShuruq: true,
+        showAsrFadila: true,
+        showIshaOpt: false,
+        data: fullDataset,
+      },
+      moduleExports: null,
+    };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(\`
+      \${adhanSrc}
+      const adhan = globalThis.adhan || window.adhan || self.adhan;
+      \${html.slice(baseStart, baseEnd)}
+      moduleExports = { getBaseTimes, buildWorshipStations, invalidateWorshipCache, state };
+    \`, sandbox);
+    const sched = sandbox.moduleExports;
 
-  // Friday 2026-06-12 midday (12:30 local)
-  const fridayNoon = new Date(2026, 5, 12, 12, 30, 0);
-  sched.invalidateWorshipCache();
-  const friStations = sched.buildWorshipStations(fridayNoon);
-  const friById = new Map(friStations.map((s) => [s.id, s]));
+    // 2026-12-10 is Thursday, 2026-12-11 is Friday (Amarah Jafari: Thu sunset 16:48, Fri Fajr 05:24)
+    const thu1400 = new Date(2026, 11, 10, 14, 0, 0);
+    const thu1650 = new Date(2026, 11, 10, 16, 50, 0);
+    const fri0100 = new Date(2026, 11, 11, 1, 0, 0);
+    const fri0600 = new Date(2026, 11, 11, 6, 0, 0);
+
+    const thuPt = sched.getBaseTimes(thu1400).pt;
+    const friPt = sched.getBaseTimes(fri0600).pt;
+    assert.ok(thu1400 < thuPt.sunset && thu1650 >= thuPt.sunset, "Expected Thu 16:50 after sunset");
+    assert.ok(fri0100 < friPt.fajr && fri0600 >= friPt.fajr, "Expected Fri 01:00 before Fajr and Fri 06:00 after Fajr");
+
+    // 1. Thursday 14:00 (before sunset): Thu daytime 14, 48 included; Fri eve 17, 18, 51, 499 excluded
+    const sThu14 = new Map(sched.buildWorshipStations(thu1400).map((s) => [s.id, s]));
+    for (const id of [14, 48]) assert.ok(sThu14.has("m-" + id), "Thu 14:00 must include id=" + id);
+    for (const id of [17, 18, 51, 499]) assert.equal(sThu14.has("m-" + id), false, "Thu 14:00 must exclude id=" + id);
+
+    // 2. Thursday 16:50 (after sunset) under both combined and separate Isha settings
+    for (const showIshaOpt of [false, true]) {
+      sched.state.showIshaOpt = showIshaOpt;
+      sched.invalidateWorshipCache();
+      const sThu1650 = new Map(sched.buildWorshipStations(thu1650).map((s) => [s.id, s]));
+      for (const id of [14, 48]) assert.equal(sThu1650.has("m-" + id), false, "Thu 16:50 must exclude Thu daytime id=" + id);
+      assert.ok(sThu1650.has("m-17"), "Thu 16:50 must include include_eve id=17");
+      for (const id of [18, 51, 499]) {
+        const st = sThu1650.get("m-" + id);
+        assert.ok(st, "Thu 16:50 must include eve id=" + id);
+        assert.equal(st.time.getTime(), thuPt.sunset.getTime(), "Thu 16:50 id=" + id + " must start at Thu sunset");
+        assert.equal(st.endTime.getTime(), friPt.fajr.getTime(), "Thu 16:50 id=" + id + " must end at Fri Fajr");
+        assert.ok(thu1650 >= st.time && thu1650 <= st.endTime, "Thu 16:50 id=" + id + " must be active");
+        assert.equal(st.parentStationId, "layl", "Thu 16:50 id=" + id + " must attach to nocturnal layl station");
+      }
+    }
+
+    // 3. Friday 01:00 (after midnight, before Fajr)
+    sched.invalidateWorshipCache();
+    const sFri01 = new Map(sched.buildWorshipStations(fri0100).map((s) => [s.id, s]));
+    assert.ok(sFri01.has("m-17"), "Fri 01:00 must keep include_eve id=17");
+    for (const id of [18, 51, 499]) {
+      const st = sFri01.get("m-" + id);
+      assert.ok(st, "Fri 01:00 must keep eve id=" + id);
+      assert.equal(st.time.getTime(), thuPt.sunset.getTime(), "Fri 01:00 id=" + id + " must start at Thu sunset");
+      assert.equal(st.endTime.getTime(), friPt.fajr.getTime(), "Fri 01:00 id=" + id + " must end at Fri Fajr");
+      assert.ok(fri0100 >= st.time && fri0100 <= st.endTime, "Fri 01:00 id=" + id + " must remain active");
+      assert.equal(st.parentStationId, "layl", "Fri 01:00 id=" + id + " must attach to nocturnal layl station");
+    }
+    for (const id of [15, 37, 304]) assert.equal(sFri01.has("m-" + id), false, "Fri 01:00 must exclude Fri daytime id=" + id);
+
+    // 4. Friday 06:00 (after Fajr, before sunset)
+    sched.invalidateWorshipCache();
+    const sFri06 = new Map(sched.buildWorshipStations(fri0600).map((s) => [s.id, s]));
+    for (const id of [18, 51, 499]) assert.equal(sFri06.has("m-" + id), false, "Fri 06:00 must drop eve-only id=" + id);
+    for (const id of [15, 17, 37, 304]) assert.ok(sFri06.has("m-" + id), "Fri 06:00 must include id=" + id);
+
+    // 5. Fallback branch (when execution_window is absent) obeys the same solar-phase rules
+    sched.state.data = fullDataset.map((it) => {
+      const copy = { ...it };
+      delete copy.execution_window;
+      return copy;
+    });
+    sched.invalidateWorshipCache();
+    const fbThu14 = new Map(sched.buildWorshipStations(thu1400).map((s) => [s.id, s]));
+    assert.ok(fbThu14.has("m-14"), "Fallback Thu 14:00 must include id=14");
+    assert.equal(fbThu14.has("m-18"), false, "Fallback Thu 14:00 must exclude id=18");
+    assert.equal(fbThu14.has("m-51"), false, "Fallback Thu 14:00 must exclude id=51");
+    assert.equal(fbThu14.has("m-499"), false, "Fallback Thu 14:00 must exclude id=499");
+
+    sched.invalidateWorshipCache();
+    const fbThu1650 = new Map(sched.buildWorshipStations(thu1650).map((s) => [s.id, s]));
+    assert.equal(fbThu1650.has("m-14"), false, "Fallback Thu 16:50 must exclude id=14");
+    for (const id of [17, 18, 499]) assert.ok(fbThu1650.has("m-" + id), "Fallback Thu 16:50 must include id=" + id);
+
+    sched.invalidateWorshipCache();
+    const fbFri01 = new Map(sched.buildWorshipStations(fri0100).map((s) => [s.id, s]));
+    for (const id of [17, 18, 499]) assert.ok(fbFri01.has("m-" + id), "Fallback Fri 01:00 must keep id=" + id);
+    assert.equal(fbFri01.has("m-15"), false, "Fallback Fri 01:00 must exclude id=15");
+
+    sched.invalidateWorshipCache();
+    const fbFri06 = new Map(sched.buildWorshipStations(fri0600).map((s) => [s.id, s]));
+    for (const id of [18, 51, 499]) assert.equal(fbFri06.has("m-" + id), false, "Fallback Fri 06:00 must drop eve-only id=" + id);
+    for (const id of [15, 17]) assert.ok(fbFri06.has("m-" + id), "Fallback Fri 06:00 must include id=" + id);
+  `;
+  const res = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: ROOT,
+    env: { ...process.env, TZ: "Asia/Baghdad" },
+    encoding: "utf8",
+  });
+  assert.equal(res.status, 0, `Baghdad TZ weekly boundary check failed:\n${res.stdout}\n${res.stderr}`);
+});
+
+test("weekly Friday eve metadata (ids 18, 51, 499) anchors to sunset..next_fajr and renders sunset-to-Fajr Arabic guidance", () => {
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+  const modal = loadModalRenderersFromIndexHtml();
+
   for (const id of [18, 51, 499]) {
-    assert.equal(friById.has(`m-${id}`), false, `Laylat al-Jumu'ah eve-only id=${id} must not mix into Friday daytime`);
+    const it = byId.get(id);
+    assert.ok(it, `Missing id=${id}`);
+    assert.equal(it.execution_window.is_eve, true);
+    assert.equal(it.execution_window.start_anchor, "sunset");
+    assert.equal(it.execution_window.end_anchor, "next_fajr");
+    assert.equal(it.execution_window.start_offset_mins, 0);
+    assert.equal(it.execution_window.end_offset_mins, 0);
+    assert.match(it.execution_window.label_ar, /غروب.*الفجر/, `id=${id} label_ar must describe sunset to Fajr`);
+    assert.doesNotMatch(it.execution_window.label_ar, /بعد صلاة العشاء/, `id=${id} label_ar must not anchor to post-Isha`);
+
+    modal.renderItemModalContent(it, null, "1448-07-01");
+    const body = modal.getLastBody();
+    assert.ok(body.includes(it.execution_window.label_ar), `id=${id} modal must display sunset-to-Fajr label_ar`);
   }
 });
