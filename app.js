@@ -141,7 +141,10 @@ const DEFAULT_LOCATION = {
 };
 const LOCATION_STORAGE_KEY = "mafatih_location";
 const LOCATION_SETTINGS_KEY = "mafatih_location_settings";
-const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "manual"]);
+const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "ip", "manual"]);
+const IP_GEOLOCATION_ENDPOINT = "https://get.geojs.io/v1/ip/geo.json";
+const IP_GEOLOCATION_TIMEOUT_MS = 4000;
+const IP_GEOLOCATION_NEAREST_KM = 120;
 
 function readUnifiedLocationSettingsRaw() {
   if (typeof localStorage === "undefined") return null;
@@ -2720,6 +2723,7 @@ function getLocationPillText(loc = state.location) {
 
 function getLocationSourceLabel(source) {
   if (source === "gps") return "GPS";
+  if (source === "ip") return "موقع تقريبي (IP)";
   if (source === "nominatim") return "بحث عبر الإنترنت";
   if (source === "catalog") return "من القائمة";
   if (source === "manual") return "إحداثيات يدوية";
@@ -3282,6 +3286,8 @@ function applyLocationUpdate(nextLoc, options = {}) {
 }
 
 function showLocationDialogGpsError(msg) {
+  const ipEl = $("#locIpStatus");
+  if (ipEl) ipEl.hidden = true;
   const errEl = $("#locGpsError");
   const searchInput = $("#locSearchInput");
   if (errEl) {
@@ -3294,23 +3300,204 @@ function showLocationDialogGpsError(msg) {
   announceStatus(msg);
 }
 
-function requestGPS(manual = false, options = {}) {
-  const fromDialog = Boolean(options.fromDialog);
-  if (!navigator.geolocation) {
-    const msg = "المتصفح لا يدعم تحديد الموقع تلقائياً. ابحث عن مدينتك أدناه أو أدخل الإحداثيات يدوياً.";
+function showLocationDialogIpStatus(msg) {
+  const errEl = $("#locGpsError");
+  if (errEl) errEl.hidden = true;
+  const ipEl = $("#locIpStatus");
+  if (ipEl) {
+    ipEl.textContent = msg;
+    ipEl.hidden = false;
+  }
+  announceStatus(msg);
+}
+
+const ipGeoRuntime = {
+  inFlight: null
+};
+
+function hasSavedLocationPreference() {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const unified = readUnifiedLocationSettingsRaw();
+    if (unified) {
+      const rec = parseSavedLocationRecord(unified, "gps");
+      if (rec && rec.source !== "default") return true;
+    }
+    const rawNew = localStorage.getItem(LOCATION_STORAGE_KEY);
+    if (rawNew) {
+      const rec = parseSavedLocationRecord(JSON.parse(rawNew), "gps");
+      if (rec && rec.source !== "default") return true;
+    }
+    const rawLegacy = localStorage.getItem("mafatih_coords");
+    if (rawLegacy) {
+      const legacySource = localStorage.getItem("mafatih_coords_source") || "gps";
+      const rec = parseSavedLocationRecord(JSON.parse(rawLegacy), legacySource);
+      if (rec && rec.source !== "default") return true;
+    }
+  } catch {}
+  return false;
+}
+
+function parseIpGeolocationPayload(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const lat = Number(payload.latitude ?? payload.lat);
+  const lng = Number(payload.longitude ?? payload.lon ?? payload.lng);
+  if (!isValidCoords(lat, lng)) return null;
+  const city = typeof payload.city === "string" ? payload.city.trim() : "";
+  const country = typeof payload.country === "string"
+    ? payload.country.trim()
+    : (typeof payload.country_name === "string" ? payload.country_name.trim() : "");
+  const tz = typeof payload.timezone === "string" ? payload.timezone.trim() : "";
+  return { lat, lng, city, country, tz };
+}
+
+function resolveIpLocationToRecord(payload, catalog = null) {
+  const parsed = parseIpGeolocationPayload(payload);
+  if (!parsed) return null;
+  const list = Array.isArray(catalog) && catalog.length
+    ? catalog
+    : (Array.isArray(state.cities) && state.cities.length ? state.cities : OFFLINE_FALLBACK_CITIES);
+  const nearest = typeof findNearestCity === "function"
+    ? findNearestCity(parsed.lat, parsed.lng, list)
+    : null;
+  if (nearest && nearest.city && nearest.distanceKm <= IP_GEOLOCATION_NEAREST_KM) {
+    return {
+      lat: nearest.city.lat,
+      lng: nearest.city.lng,
+      cityAr: nearest.city.cityAr,
+      countryAr: nearest.city.countryAr || "",
+      tz: nearest.city.tz || parsed.tz || resolveTimezoneForCoords(nearest.city.lat, nearest.city.lng, nearest.city.countryAr || ""),
+      source: "ip"
+    };
+  }
+  const fallbackCity = parsed.city || formatCoordFallbackLabel(parsed.lat, parsed.lng);
+  return {
+    lat: parsed.lat,
+    lng: parsed.lng,
+    cityAr: fallbackCity,
+    countryAr: parsed.country || "",
+    tz: parsed.tz || resolveTimezoneForCoords(parsed.lat, parsed.lng, parsed.country || ""),
+    source: "ip"
+  };
+}
+
+async function detectLocationByIp(options = {}) {
+  const fetchImpl = typeof options.fetchImpl === "function"
+    ? options.fetchImpl
+    : (typeof fetch === "function" ? fetch : null);
+  if (!fetchImpl) return null;
+  if (options.respectOnlinePref !== false && state.onlineGeocodingEnabled === false) return null;
+  if (options.ignoreNavigatorOffline !== true && typeof navigator !== "undefined" && navigator && navigator.onLine === false) {
+    return null;
+  }
+  const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : IP_GEOLOCATION_TIMEOUT_MS;
+  const endpoint = typeof options.endpoint === "string" && options.endpoint
+    ? options.endpoint
+    : IP_GEOLOCATION_ENDPOINT;
+
+  let controller = null;
+  let timerId = null;
+  if (typeof AbortController === "function") {
+    controller = new AbortController();
+    timerId = setTimeout(() => {
+      try { controller.abort(); } catch {}
+    }, timeoutMs);
+  }
+  try {
+    const res = await fetchImpl(endpoint, {
+      headers: { Accept: "application/json" },
+      signal: controller ? controller.signal : undefined
+    });
+    if (!res || !res.ok) return null;
+    const data = await res.json();
+    return resolveIpLocationToRecord(data, options.catalog || null);
+  } catch {
+    return null;
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
+  }
+}
+
+function autoDetectLocationByIpIfUnset(options = {}) {
+  if (ipGeoRuntime.inFlight) return ipGeoRuntime.inFlight;
+  if (!state.location || state.location.source !== "default") return Promise.resolve(null);
+  if (hasSavedLocationPreference()) return Promise.resolve(null);
+  if (state.onlineGeocodingEnabled === false) return Promise.resolve(null);
+
+  const task = detectLocationByIp(options).then(ipLoc => {
+    ipGeoRuntime.inFlight = null;
+    if (!ipLoc) return null;
+    if (!state.location || state.location.source !== "default") return null;
+    if (hasSavedLocationPreference()) return null;
+    applyLocationUpdate(ipLoc, { announce: false });
+    return state.location;
+  }).catch(() => {
+    ipGeoRuntime.inFlight = null;
+    return null;
+  });
+  ipGeoRuntime.inFlight = task;
+  return task;
+}
+
+function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErrorMsg) {
+  if (!manual && !fromDialog) {
+    state.gpsLoading = false;
+    syncLocationUI();
+    return Promise.resolve(null);
+  }
+  state.gpsLoading = true;
+  syncLocationUI();
+  return detectLocationByIp().then(ipLoc => {
+    state.gpsLoading = false;
+    if (ipLoc) {
+      applyLocationUpdate(ipLoc, { announce: false });
+      const cityLabel = getLocationPillText(state.location);
+      const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
+      if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+        if (typeof renderLocationDialogLists === "function") renderLocationDialogLists();
+        showLocationDialogIpStatus(statusMsg);
+      }
+      if (typeof toast === "function") toast(`تم تحديد الموقع التقريبي عبر IP: ${cityLabel}`);
+      announceStatus(statusMsg);
+      return state.location;
+    }
+    syncLocationUI();
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(msg);
+      showLocationDialogGpsError(gpsErrorMsg);
     } else if (manual && !fromDialog) {
       openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(msg);
+      showLocationDialogGpsError(gpsErrorMsg);
     }
+    return null;
+  }).catch(() => {
+    state.gpsLoading = false;
+    syncLocationUI();
+    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+      showLocationDialogGpsError(gpsErrorMsg);
+    } else if (manual && !fromDialog) {
+      openLocationModal(options.triggerEl || null);
+      showLocationDialogGpsError(gpsErrorMsg);
+    }
+    return null;
+  });
+}
+
+function requestGPS(manual = false, options = {}) {
+  const fromDialog = Boolean(options.fromDialog);
+  if (state.gpsLoading) return;
+  if (!navigator.geolocation) {
+    const msg = "المتصفح لا يدعم تحديد الموقع تلقائياً. ابحث عن مدينتك أدناه أو أدخل الإحداثيات يدوياً.";
+    handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
     return;
   }
-  if (state.gpsLoading) return;
   state.gpsLoading = true;
   if (fromDialog) {
     const errEl = $("#locGpsError");
     if (errEl) errEl.hidden = true;
+    const ipEl = $("#locIpStatus");
+    if (ipEl) ipEl.hidden = true;
   }
   syncLocationUI();
 
@@ -3354,18 +3541,11 @@ function requestGPS(manual = false, options = {}) {
       }
     });
   }, err => {
-    state.gpsLoading = false;
-    syncLocationUI();
     const denied = err && err.code === 1;
     const msg = denied
       ? "تم رفض إذن الموقع الجغرافي. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً."
       : "تعذر تحديد موقعك عبر GPS حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
-    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(msg);
-    } else if (manual && !fromDialog) {
-      openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(msg);
-    }
+    handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
   }, { enableHighAccuracy: true, timeout: 8000 });
 }
 
@@ -3784,6 +3964,7 @@ function openLocationModal(triggerEl, options = {}) {
     </button>
 
     <div class="loc-alert" id="locGpsError" role="alert" hidden></div>
+    <div class="loc-ip-status" id="locIpStatus" role="status" aria-live="polite" hidden></div>
 
     <div class="loc-offline-notice" id="locOfflineNotice" role="status" hidden>
       ${ic("cloud_off", "s18")}
@@ -9545,8 +9726,6 @@ const qiblaRuntime = {
   bearing: 0,
   targetHeading: null,
   smoothedHeading: null,
-  manualHeading: 0,
-  manualInteracted: false,
   wasAligned: false,
   hasAbsolute: false,
   rafId: null,
@@ -9587,8 +9766,6 @@ function stopQiblaCompass() {
   }
   qiblaRuntime.targetHeading = null;
   qiblaRuntime.smoothedHeading = null;
-  qiblaRuntime.manualHeading = 0;
-  qiblaRuntime.manualInteracted = false;
   qiblaRuntime.wasAligned = false;
   qiblaRuntime.hasAbsolute = false;
 }
@@ -9618,11 +9795,9 @@ function updateQiblaCompassVisuals() {
   const headingValEl = $("#qiblaHeadingVal");
   const headingCardEl = $("#qiblaHeadingCardinal");
   const modePill = $("#qiblaModePill");
-  const manualCtrl = $("#qiblaManualCtrl");
-  const manualSlider = $("#qiblaManualSlider");
   const bearing = qiblaRuntime.bearing;
   const isLive = qiblaRuntime.mode === "live" && qiblaRuntime.smoothedHeading !== null;
-  const activeHeading = isLive ? normalizeAngle(qiblaRuntime.smoothedHeading) : normalizeAngle(qiblaRuntime.manualHeading);
+  const activeHeading = isLive ? normalizeAngle(qiblaRuntime.smoothedHeading) : 0;
   const dialAngle = -activeHeading;
 
   if (pointerGroup) {
@@ -9647,15 +9822,8 @@ function updateQiblaCompassVisuals() {
   if (headingCardEl) {
     headingCardEl.textContent = getArabicCardinalDirection(activeHeading);
   }
-  if (manualCtrl) {
-    manualCtrl.hidden = isLive;
-  }
-  if (manualSlider && (typeof document === "undefined" || document.activeElement !== manualSlider)) {
-    manualSlider.value = String(Math.round(activeHeading) % 360);
-  }
 
-  const canCheckAlignment = isLive || qiblaRuntime.manualInteracted;
-  const aligned = canCheckAlignment && isQiblaAligned(activeHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
+  const aligned = isLive && isQiblaAligned(activeHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
   if (wrap) wrap.classList.toggle("is-aligned", aligned);
 
   if (aligned && !qiblaRuntime.wasAligned && typeof announceStatus === "function") {
@@ -9663,14 +9831,9 @@ function updateQiblaCompassVisuals() {
   }
   qiblaRuntime.wasAligned = aligned;
 
-  if (modePill) {
-    if (isLive) {
-      modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "بوصلة حية — وجّه السهم نحو الكعبة";
-      modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
-    } else if (qiblaRuntime.manualInteracted) {
-      modePill.textContent = aligned ? "أنت متجه نحو القبلة (معايرة يدوية)" : "معايرة يدوية — حرّك المؤشر لمطابقة الكعبة";
-      modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
-    }
+  if (modePill && isLive) {
+    modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "بوصلة حية — وجّه السهم نحو الكعبة";
+    modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
   }
 }
 
@@ -9847,21 +10010,13 @@ function requestIosQiblaPermission() {
 }
 
 function refreshQiblaLocationUI() {
-  const loc = state.location;
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);
-  const pillText = getLocationPillText(loc);
-  const fullLabel = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
   qiblaRuntime.bearing = bearing;
 
   const degEl = $("#qiblaDegreeVal");
   const cardEl = $("#qiblaCardinalVal");
   const svgEl = $("#qiblaCompassSvg");
-  const locNameEl = $("#qiblaLocName");
-  const locBadgeEl = $("#qiblaLocSourceBadge");
-  const locCoordsEl = $("#qiblaLocCoords");
-  const gpsBtn = $("#qiblaGpsBtn");
-  const gpsLabel = $("#qiblaGpsLabel");
 
   if (degEl) {
     degEl.textContent = formatQiblaDegreeText(bearing);
@@ -9870,24 +10025,6 @@ function refreshQiblaLocationUI() {
   if (cardEl) cardEl.textContent = cardinal;
   if (svgEl) {
     svgEl.setAttribute("aria-label", `بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}`);
-  }
-  if (locNameEl) locNameEl.textContent = fullLabel;
-  if (locBadgeEl) {
-    locBadgeEl.textContent = loc.source === "gps"
-      ? "موقع GPS"
-      : (loc.source === "default" ? "موقع افتراضي" : getLocationSourceLabel(loc.source));
-    locBadgeEl.className = "pop-badge" + (loc.source === "default" ? " warn" : " ok");
-  }
-  if (locCoordsEl) {
-    locCoordsEl.textContent = `${Number(state.coords.lat).toFixed(4)}, ${Number(state.coords.lng).toFixed(4)}`;
-  }
-  if (gpsBtn) {
-    gpsBtn.disabled = state.gpsLoading;
-    gpsBtn.classList.toggle("loading", state.gpsLoading);
-    gpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
-  }
-  if (gpsLabel) {
-    gpsLabel.textContent = state.gpsLoading ? "جارٍ تحديث الموقع عبر GPS..." : "تحديث الموقع عبر GPS";
   }
 
   updateQiblaCompassVisuals();
@@ -9946,8 +10083,6 @@ function openQiblaDialog({ triggerEl = null } = {}) {
   const cardinal = getArabicCardinalDirection(bearing);
   const degText = formatQiblaDegreeText(bearing);
   qiblaRuntime.bearing = bearing;
-  qiblaRuntime.manualHeading = 0;
-  qiblaRuntime.manualInteracted = false;
   qiblaRuntime.wasAligned = false;
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
@@ -10000,51 +10135,15 @@ ${buildQiblaDialTicksSvg()}
 <div class="qibla-status-row">
 <span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">اتجاه ثابت بالنسبة للشمال</span>
 </div>
-<div class="qibla-manual-ctrl" id="qiblaManualCtrl">
-<div class="qibla-manual-head">
-<label class="qibla-manual-label" for="qiblaManualSlider">تدوير يدوي للبوصلة</label>
-<button type="button" class="qibla-manual-reset sl" id="qiblaManualResetBtn">الشمال 0°</button>
-</div>
-<input type="range" class="qibla-manual-slider" id="qiblaManualSlider" min="0" max="359" step="1" value="0" aria-label="تدوير زاوية الاتجاه الحالي يدوياً">
-</div>
 </div>
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
 <button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>${ic("explore", "s18")}<span>تفعيل البوصلة الحية</span></button>
-<div class="qibla-loc-card" id="qiblaLocCard">
-<div class="qibla-loc-top">
-<div class="qibla-loc-info">
-<span class="qibla-loc-name" id="qiblaLocName"></span>
-<div class="qibla-loc-meta"><span class="pop-badge" id="qiblaLocSourceBadge"></span><span class="loc-coords-ltr" id="qiblaLocCoords" dir="ltr"></span></div>
-</div>
-${ic("location_on", "s20")}
-</div>
-<button type="button" class="btn tonal sl qibla-gps-btn" id="qiblaGpsBtn">${ic("my_location", "s18")}<span id="qiblaGpsLabel">تحديث الموقع عبر GPS</span></button>
-</div>
 </div>`;
 
   refreshQiblaLocationUI();
 
   const enableBtn = $("#qiblaEnableSensorBtn");
   if (enableBtn) enableBtn.onclick = () => requestIosQiblaPermission();
-  const gpsBtn = $("#qiblaGpsBtn");
-  if (gpsBtn) gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });
-  const manualSlider = $("#qiblaManualSlider");
-  if (manualSlider) {
-    manualSlider.oninput = () => {
-      qiblaRuntime.manualHeading = normalizeAngle(Number(manualSlider.value));
-      qiblaRuntime.manualInteracted = true;
-      updateQiblaCompassVisuals();
-    };
-  }
-  const manualReset = $("#qiblaManualResetBtn");
-  if (manualReset) {
-    manualReset.onclick = () => {
-      qiblaRuntime.manualHeading = 0;
-      qiblaRuntime.manualInteracted = false;
-      if (manualSlider) manualSlider.value = "0";
-      setQiblaSensorMode(qiblaRuntime.mode, $("#qiblaNoticeText")?.textContent || "");
-    };
-  }
 
   showModal(triggerEl);
   startQiblaSensor();
@@ -17708,6 +17807,7 @@ function init() {
   if (typeof syncTasbihFabVisibility === "function") syncTasbihFabVisibility();
   if (!HIJRI_INTL.supported) loadHijriMonthsTable();
   if (state.locationNeedsMigration) ensureCitiesLoaded();
+  if (typeof autoDetectLocationByIpIfUnset === "function") autoDetectLocationByIpIfUnset();
   loadCatalogInBackground();
   setInterval(tickWorshipClock, 1000);
   document.addEventListener("visibilitychange", () => {
