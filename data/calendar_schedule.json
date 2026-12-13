@@ -60,7 +60,9 @@
       "type": "weekday",
       "days_of_week": [
         5
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "18": [
@@ -68,7 +70,8 @@
       "type": "weekday",
       "days_of_week": [
         5
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "19": [
@@ -330,7 +333,8 @@
       "type": "weekday",
       "days_of_week": [
         5
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "53": [
@@ -1252,6 +1256,15 @@
       ]
     }
   ],
+  "238": [
+    {
+      "type": "hijri_date",
+      "month": 7,
+      "days": [
+        27
+      ]
+    }
+  ],
   "257": [
     {
       "type": "hijri_date",
@@ -1401,6 +1414,43 @@
       ]
     }
   ],
+  "387": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        23
+      ]
+    }
+  ],
+  "388": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        23
+      ]
+    }
+  ],
+  "389": [
+    {
+      "type": "hijri_date",
+      "month": 9,
+      "days": [
+        23
+      ]
+    }
+  ],
+  "394": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ],
+      "is_eve": false,
+      "include_eve": true
+    }
+  ],
   "480": [
     {
       "type": "weekday",
@@ -1420,7 +1470,8 @@
       "type": "weekday",
       "days_of_week": [
         5
-      ]
+      ],
+      "is_eve": true
     }
   ],
   "505": [

@@ -63,9 +63,9 @@ test("validate_citations.py --check-split exits 0 with 100% schema coverage acro
   assert.equal(report.ok, true);
   assert.equal(report.error_count, 0);
   assert.equal(report.summary.total, 696);
-  assert.equal(report.summary.other_deeds_count, 418);
-  assert.equal(report.summary.calendar_occasions_count, 177);
-  assert.equal(report.summary.daily_count, 101);
+  assert.equal(report.summary.other_deeds_count, 404);
+  assert.equal(report.summary.calendar_occasions_count, 182);
+  assert.equal(report.summary.daily_count, 110);
 });
 
 test("migrated prose entries (129, 142, 143, 179, 213, 652) are verified with structured citations and ID 2 is mafatih_only", () => {

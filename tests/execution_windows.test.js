@@ -303,15 +303,111 @@ test("matchDayItems matches reclassified id 238 (27 Rajab), ids 387-389 (23 Rama
     assert.ok(ramadan23.includes(id), `matchDayItems(y, 9, 23) must include id ${id}`);
   }
 
-  // All 47 weekly entries (including id 394) match their target weekdays
+  // All 47 weekly entries (including id 394) match their target weekdays (respecting is_eve / include_eve)
   const weeklyItems = fullDataset.filter((it) => it.execution_window.recurrence === "weekly");
   assert.equal(weeklyItems.length, 47);
   for (const it of weeklyItems) {
-    for (const dow of it.execution_window.weekdays) {
-      const matched = sched.matchDayItems(fullDataset, 1448, 4, 10, 29, dow, 1, 1).some((x) => x.id === it.id);
-      assert.equal(matched, true, `Weekly id=${it.id} must match dow=${dow}`);
+    const ew = it.execution_window;
+    for (const dow of ew.weekdays) {
+      const eveDow = (dow + 6) % 7;
+      if (ew.is_eve === true) {
+        const matchedEve = sched.matchDayItems(fullDataset, 1448, 4, 10, 29, eveDow, 1, 1).some((x) => x.id === it.id);
+        const matchedDay = sched.matchDayItems(fullDataset, 1448, 4, 10, 29, dow, 1, 1).some((x) => x.id === it.id);
+        assert.equal(matchedEve, true, `Weekly eve-only id=${it.id} must match eve dow=${eveDow}`);
+        assert.equal(matchedDay, false, `Weekly eve-only id=${it.id} must not match day dow=${dow}`);
+      } else {
+        const matchedDay = sched.matchDayItems(fullDataset, 1448, 4, 10, 29, dow, 1, 1).some((x) => x.id === it.id);
+        assert.equal(matchedDay, true, `Weekly id=${it.id} must match dow=${dow}`);
+        if (ew.include_eve === true) {
+          const matchedEve = sched.matchDayItems(fullDataset, 1448, 4, 10, 29, eveDow, 1, 1).some((x) => x.id === it.id);
+          assert.equal(matchedEve, true, `Weekly include_eve id=${it.id} must also match eve dow=${eveDow}`);
+        }
+      }
     }
   }
+
+  // Explicit Laylat al-Jumu'ah check: Thursday (dow=4) returns ids 17, 18, 51, 394, 499; Friday (dow=5) returns only 17, 394 among those five
+  const thuIds = new Set(sched.matchDayItems(fullDataset, 1448, 4, 10, 29, 4, 1, 1).map((x) => x.id));
+  const friIds = new Set(sched.matchDayItems(fullDataset, 1448, 4, 10, 29, 5, 1, 1).map((x) => x.id));
+  for (const id of [17, 18, 51, 394, 499]) {
+    assert.equal(thuIds.has(id), true, `Thursday (dow=4) must include Laylat al-Jumu'ah id=${id}`);
+  }
+  for (const id of [17, 394]) {
+    assert.equal(friIds.has(id), true, `Friday (dow=5) must include eve+day id=${id}`);
+  }
+  for (const id of [18, 51, 499]) {
+    assert.equal(friIds.has(id), false, `Friday (dow=5) must exclude eve-only id=${id}`);
+  }
+});
+
+test("resolveExecutionWindow resolves multi-window morning/evening and day/night daily entries accurately", () => {
+  const sched = loadSchedulerFromIndexHtml(fullDataset);
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+  const baseDay = new Date(2026, 5, 12, 12, 0, 0);
+  const { pt, sunnah } = sched.getBaseTimes(baseDay);
+  const nextFajr = sched.getBaseTimes(new Date(baseDay.getTime() + 86400000)).pt.fajr;
+  const makeCtx = (now) => ({
+    pt,
+    sunnah,
+    asrStart: pt.asr,
+    ishaStart: pt.isha,
+    endOfNight: sunnah.middleOfTheNight,
+    nextFajr,
+    now,
+    hourStepMs: (pt.sunset - pt.sunrise) / 12,
+  });
+
+  const beforeSunrise = new Date(pt.fajr.getTime() + 20 * 60000);
+  const nearSunset = new Date(pt.sunset.getTime() - 5 * 60000);
+  const midday = new Date(pt.dhuhr.getTime() + 30 * 60000);
+  const lateEvening = new Date(pt.maghrib.getTime() + 30 * 60000);
+
+  for (const id of [391, 392, 396, 447, 448, 552, 554, 556, 557]) {
+    const ew = byId.get(id).execution_window;
+    assert.ok(Array.isArray(ew.windows) && ew.windows.length === 2, `id=${id} must define 2 windows`);
+    const morningWin = sched.resolveExecutionWindow(ew, makeCtx(beforeSunrise));
+    assert.ok(morningWin.start >= pt.fajr && morningWin.end.getTime() === pt.sunrise.getTime(), `id=${id} morning window expected fajr..sunrise`);
+    const eveningWin = sched.resolveExecutionWindow(ew, makeCtx(nearSunset));
+    assert.ok(eveningWin.start >= new Date(pt.sunset.getTime() - 15 * 60000), `id=${id} evening window expected near sunset/maghrib`);
+  }
+
+  for (const id of [427, 461]) {
+    const ew = byId.get(id).execution_window;
+    assert.ok(Array.isArray(ew.windows) && ew.windows.length === 2, `id=${id} must define day+night windows`);
+    const dayWin = sched.resolveExecutionWindow(ew, makeCtx(midday));
+    assert.ok(dayWin.start <= midday && dayWin.end.getTime() === pt.sunset.getTime(), `id=${id} must cover daytime window`);
+    const nightWin = sched.resolveExecutionWindow(ew, makeCtx(lateEvening));
+    assert.ok(nightWin.start.getTime() === pt.maghrib.getTime() && nightWin.end.getTime() === nextFajr.getTime(), `id=${id} must cover nighttime window`);
+  }
+});
+
+test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose maghrib..next_fajr anchors and night-accurate Arabic labels", () => {
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+  for (const id of [135, 137, 138, 176]) {
+    const ew = byId.get(id).execution_window;
+    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.end_anchor, "next_fajr");
+    assert.equal(ew.label_ar, "سنوي • طوال ليالي شهر رمضان");
+  }
+  for (const id of [159, 260]) {
+    const ew = byId.get(id).execution_window;
+    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.end_anchor, "next_fajr");
+    assert.equal(ew.label_ar, "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان");
+  }
+});
+
+test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits undated temporal text", () => {
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+  const it387 = byId.get(387);
+  assert.equal(it387.temporal, "سنوي / أشهر محددة");
+  assert.equal(it387.subtemporal, "رمضان");
+  assert.deepEqual(it387.calendar_rules, [{ type: "hijri_date", month: 9, days: [23] }]);
+
+  const modal = loadModalRenderersFromIndexHtml();
+  const summaryHtml = modal.renderTimingSummaryHtml(it387);
+  assert.ok(summaryHtml.includes("٢٣ من شهر رمضان"), "Expected 23 Ramadan label in renderTimingSummaryHtml");
+  assert.ok(!summaryHtml.includes("بدون تاريخ أو وقت محدد"), "renderTimingSummaryHtml must not show undated temporal text for id 387");
 });
 
 test("renderItemModalContent displays Arabic timing guidance, recurrence, and when_tag even when about is non-empty", () => {

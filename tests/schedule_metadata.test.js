@@ -81,11 +81,11 @@ function loadSchedulerFromIndexHtml(items) {
   return sandbox.moduleExports;
 }
 
-test("all 101 daily and 46 weekly items in mafatih_full.json and mafatih_index.json have explicit schedule metadata", () => {
+test("all 110 daily and 47 weekly items in mafatih_full.json and mafatih_index.json have explicit schedule metadata", () => {
   const daily = fullDataset.filter((x) => x.temporal === "يومي / أوقات اليوم");
   const weekly = fullDataset.filter((x) => x.temporal === "أسبوعي / أيام الأسبوع");
-  assert.equal(daily.length, 101, "Expected 101 daily items");
-  assert.equal(weekly.length, 46, "Expected 46 weekly items");
+  assert.equal(daily.length, 110, "Expected 110 daily items");
+  assert.equal(weekly.length, 47, "Expected 47 weekly items");
 
   const indexById = new Map(indexDataset.map((x) => [x.id, x]));
 

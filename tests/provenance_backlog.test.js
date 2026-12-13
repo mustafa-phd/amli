@@ -103,9 +103,9 @@ test("audit_provenance_backlog.py reports accurate module coverage and exports p
       encoding: "utf8",
     });
     assert.equal(res.status, 0, `Expected exit 0, got ${res.status}: ${res.stdout}\n${res.stderr}`);
-    assert.match(res.stdout, /مناسبات اليوم: 177 total/);
-    assert.match(res.stdout, /أعمال أخرى: 418 total/);
-    assert.match(res.stdout, /الأعمال اليومية \(يومي\): 101 total/);
+    assert.match(res.stdout, /مناسبات اليوم: 182 total/);
+    assert.match(res.stdout, /أعمال أخرى: 404 total/);
+    assert.match(res.stdout, /الأعمال اليومية \(يومي\): 110 total/);
 
     const report = JSON.parse(fs.readFileSync(outPath, "utf8"));
     assert.equal(report.ok, true);
@@ -113,9 +113,9 @@ test("audit_provenance_backlog.py reports accurate module coverage and exports p
     assert.equal(report.summary.total, 696);
     assert.equal(report.summary.with_mafatih_path, 696);
     assert.equal(report.summary.with_primary_source_note, 7);
-    assert.equal(report.summary.modules.calendar_occasions.total, 177);
-    assert.equal(report.summary.modules.other_deeds.total, 418);
-    assert.equal(report.summary.modules.daily.total, 101);
+    assert.equal(report.summary.modules.calendar_occasions.total, 182);
+    assert.equal(report.summary.modules.other_deeds.total, 404);
+    assert.equal(report.summary.modules.daily.total, 110);
     assert.equal(report.verification_queue_count, 689);
 
     // Queue must order مناسبات اليوم (priority 1) before أعمال أخرى (priority 2) before daily (priority 3)

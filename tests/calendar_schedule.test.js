@@ -60,9 +60,9 @@ test("validate_calendar_schedule.py exits 0 with 100% ID parity, 0 orphaned, and
   const report = JSON.parse(res.stdout);
   assert.equal(report.ok, true);
   assert.equal(report.error_count, 0);
-  assert.equal(report.summary.calendar_scoped_entries, 177);
-  assert.equal(report.summary.schedule_entries, 177);
-  assert.equal(report.summary.matched_entries, 177);
+  assert.equal(report.summary.calendar_scoped_entries, 182);
+  assert.equal(report.summary.schedule_entries, 182);
+  assert.equal(report.summary.matched_entries, 182);
   assert.equal(report.summary.orphaned_entries, 0);
   assert.equal(report.summary.misdated_entries, 0);
   assert.equal(report.summary.missing_ids, 0);
@@ -150,8 +150,19 @@ test("decoupled calendar_schedule.json drives 100% accurate full-year matching e
   assert.equal(hasId(8, 3, 30, 2, 1, 1, 125), false);
   assert.equal(hasId(12, 9, 30, 2, 1, 1, 182), true);
   assert.equal(hasId(12, 10, 30, 2, 1, 1, 182), false);
-  assert.equal(hasId(4, 10, 29, 5, 1, 1, 51), true);
+  assert.equal(hasId(4, 10, 29, 4, 1, 1, 51), true);
+  assert.equal(hasId(4, 10, 29, 5, 1, 1, 51), false);
   assert.equal(hasId(4, 10, 29, 2, 1, 1, 51), false);
+  // Laylat al-Jumu'ah eve-only (18, 51, 499) match Thursday (dow=4) only; eve-and-day (17, 394) match both Thursday (4) and Friday (5)
+  for (const id of [17, 18, 51, 394, 499]) {
+    assert.equal(hasId(4, 10, 29, 4, 1, 1, id), true, `Expected id=${id} on Thursday (dow=4)`);
+  }
+  for (const id of [17, 394]) {
+    assert.equal(hasId(4, 10, 29, 5, 1, 1, id), true, `Expected eve+day id=${id} on Friday (dow=5)`);
+  }
+  for (const id of [18, 51, 499]) {
+    assert.equal(hasId(4, 10, 29, 5, 1, 1, id), false, `Expected eve-only id=${id} excluded on Friday (dow=5)`);
+  }
   assert.equal(hasId(4, 10, 29, 2, 3, 21, 210), true);
   assert.equal(hasId(4, 10, 29, 2, 4, 15, 211), true);
 });

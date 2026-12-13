@@ -195,6 +195,45 @@ def validate_timing_windows(
                 if not isinstance(off, int) or isinstance(off, bool) or not (-720 <= off <= 720):
                     add_error("invalid_offset", item_id, f"{off_field} must be integer -720..720, got {off!r}")
 
+        # Optional multi-window `windows` array
+        has_valid_windows = False
+        if "windows" in ew:
+            wins = ew["windows"]
+            if not isinstance(wins, list) or len(wins) == 0:
+                add_error("invalid_windows", item_id, "windows must be a non-empty array")
+            else:
+                all_wins_ok = True
+                for w_idx, w in enumerate(wins):
+                    if not isinstance(w, dict):
+                        add_error("invalid_windows", item_id, f"windows[{w_idx}] must be an object")
+                        all_wins_ok = False
+                        continue
+                    ws = w.get("start_anchor")
+                    we = w.get("end_anchor")
+                    if ws is None or we is None:
+                        add_error("incomplete_anchors", item_id, f"windows[{w_idx}] must specify both start_anchor and end_anchor")
+                        all_wins_ok = False
+                    else:
+                        if ws not in VALID_ANCHORS:
+                            add_error("invalid_anchor", item_id, f"Invalid windows[{w_idx}].start_anchor {ws!r}")
+                            all_wins_ok = False
+                        if we not in VALID_ANCHORS:
+                            add_error("invalid_anchor", item_id, f"Invalid windows[{w_idx}].end_anchor {we!r}")
+                            all_wins_ok = False
+                        if ws == "day_hour" or we == "day_hour":
+                            dh = w.get("day_hour")
+                            if not isinstance(dh, int) or isinstance(dh, bool) or not (1 <= dh <= 12):
+                                add_error("invalid_day_hour", item_id, f"windows[{w_idx}].day_hour must be integer 1..12, got {dh!r}")
+                                all_wins_ok = False
+                    for off_field in ("start_offset_mins", "end_offset_mins"):
+                        if off_field in w:
+                            off = w[off_field]
+                            if not isinstance(off, int) or isinstance(off, bool) or not (-720 <= off <= 720):
+                                add_error("invalid_offset", item_id, f"windows[{w_idx}].{off_field} must be integer -720..720, got {off!r}")
+                                all_wins_ok = False
+                if all_wins_ok:
+                    has_valid_windows = True
+
         # prayer_triggers
         has_prayer_triggers = False
         if "prayer_triggers" in ew:
@@ -214,11 +253,11 @@ def validate_timing_windows(
 
         # Recurrence-specific required fields
         if rec == "daily":
-            if not has_prayer_triggers and (start_anchor is None or end_anchor is None):
+            if not has_prayer_triggers and not has_valid_windows and (start_anchor is None or end_anchor is None):
                 add_error(
                     "unhandled_daily_window",
                     item_id,
-                    "Daily entry must define start_anchor/end_anchor or prayer_triggers",
+                    "Daily entry must define start_anchor/end_anchor, windows, or prayer_triggers",
                 )
 
         elif rec == "weekly":
@@ -231,11 +270,11 @@ def validate_timing_windows(
                         add_error("invalid_weekdays", item_id, f"Invalid weekday {dow!r}; expected 0..6")
             if not isinstance(ew.get("is_eve"), bool):
                 add_error("missing_is_eve", item_id, "Weekly entry must define boolean is_eve")
-            if not has_prayer_triggers and (start_anchor is None or end_anchor is None):
+            if not has_prayer_triggers and not has_valid_windows and (start_anchor is None or end_anchor is None):
                 add_error(
                     "unhandled_weekly_window",
                     item_id,
-                    "Weekly entry must define start_anchor/end_anchor or prayer_triggers",
+                    "Weekly entry must define start_anchor/end_anchor, windows, or prayer_triggers",
                 )
 
         elif rec == "monthly":

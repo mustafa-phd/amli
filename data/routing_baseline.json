@@ -62,6 +62,42 @@
         "slot": "night_late"
       },
       {
+        "id": 391,
+        "slot": "general"
+      },
+      {
+        "id": 392,
+        "slot": "general"
+      },
+      {
+        "id": 393,
+        "slot": "general"
+      },
+      {
+        "id": 395,
+        "slot": "general"
+      },
+      {
+        "id": 396,
+        "slot": "general"
+      },
+      {
+        "id": 397,
+        "slot": "general"
+      },
+      {
+        "id": 398,
+        "slot": "general"
+      },
+      {
+        "id": 399,
+        "slot": "general"
+      },
+      {
+        "id": 400,
+        "slot": "general"
+      },
+      {
         "id": 403,
         "slot": "morning"
       },
@@ -480,6 +516,42 @@
         "slot": "night_late"
       },
       {
+        "id": 391,
+        "slot": "general"
+      },
+      {
+        "id": 392,
+        "slot": "general"
+      },
+      {
+        "id": 393,
+        "slot": "general"
+      },
+      {
+        "id": 395,
+        "slot": "general"
+      },
+      {
+        "id": 396,
+        "slot": "general"
+      },
+      {
+        "id": 397,
+        "slot": "general"
+      },
+      {
+        "id": 398,
+        "slot": "general"
+      },
+      {
+        "id": 399,
+        "slot": "general"
+      },
+      {
+        "id": 400,
+        "slot": "general"
+      },
+      {
         "id": 403,
         "slot": "morning"
       },
@@ -894,6 +966,42 @@
         "slot": "night_late"
       },
       {
+        "id": 391,
+        "slot": "general"
+      },
+      {
+        "id": 392,
+        "slot": "general"
+      },
+      {
+        "id": 393,
+        "slot": "general"
+      },
+      {
+        "id": 395,
+        "slot": "general"
+      },
+      {
+        "id": 396,
+        "slot": "general"
+      },
+      {
+        "id": 397,
+        "slot": "general"
+      },
+      {
+        "id": 398,
+        "slot": "general"
+      },
+      {
+        "id": 399,
+        "slot": "general"
+      },
+      {
+        "id": 400,
+        "slot": "general"
+      },
+      {
         "id": 403,
         "slot": "morning"
       },
@@ -1306,6 +1414,42 @@
       {
         "id": 365,
         "slot": "night_late"
+      },
+      {
+        "id": 391,
+        "slot": "general"
+      },
+      {
+        "id": 392,
+        "slot": "general"
+      },
+      {
+        "id": 393,
+        "slot": "general"
+      },
+      {
+        "id": 395,
+        "slot": "general"
+      },
+      {
+        "id": 396,
+        "slot": "general"
+      },
+      {
+        "id": 397,
+        "slot": "general"
+      },
+      {
+        "id": 398,
+        "slot": "general"
+      },
+      {
+        "id": 399,
+        "slot": "general"
+      },
+      {
+        "id": 400,
+        "slot": "general"
       },
       {
         "id": 403,
@@ -1724,6 +1868,42 @@
       {
         "id": 365,
         "slot": "night_late"
+      },
+      {
+        "id": 391,
+        "slot": "general"
+      },
+      {
+        "id": 392,
+        "slot": "general"
+      },
+      {
+        "id": 393,
+        "slot": "general"
+      },
+      {
+        "id": 395,
+        "slot": "general"
+      },
+      {
+        "id": 396,
+        "slot": "general"
+      },
+      {
+        "id": 397,
+        "slot": "general"
+      },
+      {
+        "id": 398,
+        "slot": "general"
+      },
+      {
+        "id": 399,
+        "slot": "general"
+      },
+      {
+        "id": 400,
+        "slot": "general"
       },
       {
         "id": 403,
@@ -2156,6 +2336,46 @@
         "slot": "night_late"
       },
       {
+        "id": 391,
+        "slot": "general"
+      },
+      {
+        "id": 392,
+        "slot": "general"
+      },
+      {
+        "id": 393,
+        "slot": "general"
+      },
+      {
+        "id": 394,
+        "slot": "general"
+      },
+      {
+        "id": 395,
+        "slot": "general"
+      },
+      {
+        "id": 396,
+        "slot": "general"
+      },
+      {
+        "id": 397,
+        "slot": "general"
+      },
+      {
+        "id": 398,
+        "slot": "general"
+      },
+      {
+        "id": 399,
+        "slot": "general"
+      },
+      {
+        "id": 400,
+        "slot": "general"
+      },
+      {
         "id": 403,
         "slot": "morning"
       },
@@ -2568,6 +2788,42 @@
       {
         "id": 365,
         "slot": "night_late"
+      },
+      {
+        "id": 391,
+        "slot": "general"
+      },
+      {
+        "id": 392,
+        "slot": "general"
+      },
+      {
+        "id": 393,
+        "slot": "general"
+      },
+      {
+        "id": 395,
+        "slot": "general"
+      },
+      {
+        "id": 396,
+        "slot": "general"
+      },
+      {
+        "id": 397,
+        "slot": "general"
+      },
+      {
+        "id": 398,
+        "slot": "general"
+      },
+      {
+        "id": 399,
+        "slot": "general"
+      },
+      {
+        "id": 400,
+        "slot": "general"
       },
       {
         "id": 403,
@@ -3494,7 +3750,8 @@
       104,
       105,
       115,
-      116
+      116,
+      238
     ],
     "7-28": [
       96,
@@ -4033,7 +4290,10 @@
       173,
       176,
       177,
-      260
+      260,
+      387,
+      388,
+      389
     ],
     "9-24": [
       130,

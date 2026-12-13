@@ -18,6 +18,14 @@ CALENDAR_TEMPORALS = {
     "أسبوعي / أيام الأسبوع",
 }
 
+TEMPORAL_TO_RECURRENCE = {
+    "سنوي / أشهر محددة": "annual",
+    "شهري (كل شهر)": "monthly",
+    "أسبوعي / أيام الأسبوع": "weekly",
+    "يومي / أوقات اليوم": "daily",
+    "بدون تاريخ أو وقت محدد": "anytime",
+}
+
 VALID_RULE_TYPES = {
     "hijri_date",
     "hijri_month",
@@ -90,6 +98,10 @@ def validate_rule(rule: object, item_id: int) -> list[dict]:
             for dow in dows:
                 if not is_int(dow) or not (0 <= dow <= 6):
                     errors.append({"category": "invalid_weekday", "id": item_id, "message": f"Invalid day_of_week: {dow!r}"})
+        if "is_eve" in rule and not isinstance(rule["is_eve"], bool):
+            errors.append({"category": "invalid_weekday", "id": item_id, "message": f"Invalid weekday.is_eve: {rule['is_eve']!r}"})
+        if "include_eve" in rule and not isinstance(rule["include_eve"], bool):
+            errors.append({"category": "invalid_weekday", "id": item_id, "message": f"Invalid weekday.include_eve: {rule['include_eve']!r}"})
 
     elif rtype == "hijri_month_weekday":
         month = rule.get("month")
@@ -134,7 +146,15 @@ def matches_rule(rule: dict, m: int, d: int, m_len: int, dow: int, g_month: int,
             return True
         return False
     if rtype == "weekday":
-        return isinstance(rule.get("days_of_week"), list) and dow in rule["days_of_week"]
+        dows = rule.get("days_of_week")
+        if not isinstance(dows, list):
+            return False
+        tonight_dow = (dow + 1) % 7
+        if rule.get("is_eve") is True:
+            return tonight_dow in dows
+        if rule.get("include_eve") is True:
+            return dow in dows or tonight_dow in dows
+        return dow in dows
     if rtype == "hijri_month_weekday":
         if m != rule.get("month") or dow != rule.get("day_of_week"):
             return False
@@ -165,6 +185,37 @@ def validate(dataset_path: Path, schedule_path: Path) -> dict:
 
     all_ids = {item["id"] for item in dataset}
     calendar_ids = {item["id"] for item in dataset if item.get("temporal") in CALENDAR_TEMPORALS}
+
+    # Verify parity between temporal, execution_window.recurrence, and embedded calendar_rules
+    for item in dataset:
+        item_id = item["id"]
+        temporal = item.get("temporal")
+        ew = item.get("execution_window")
+        ew_rec = ew.get("recurrence") if isinstance(ew, dict) else None
+        expected_rec = TEMPORAL_TO_RECURRENCE.get(temporal)
+        if expected_rec is not None and ew_rec is not None and ew_rec != expected_rec:
+            errors.append({
+                "category": "temporal_recurrence_mismatch",
+                "id": item_id,
+                "message": (
+                    f"Entry ID {item_id} has temporal={temporal!r} (expected recurrence={expected_rec!r}) "
+                    f"but execution_window.recurrence={ew_rec!r}"
+                ),
+            })
+        embedded = item.get("calendar_rules")
+        if item_id in calendar_ids:
+            if not isinstance(embedded, list) or len(embedded) == 0:
+                errors.append({
+                    "category": "missing_embedded_calendar_rules",
+                    "id": item_id,
+                    "message": f"Calendar-scoped entry ID {item_id} is missing non-empty embedded calendar_rules",
+                })
+        elif embedded is not None:
+            errors.append({
+                "category": "unexpected_embedded_calendar_rules",
+                "id": item_id,
+                "message": f"Non-calendar entry ID {item_id} should not define embedded calendar_rules",
+            })
 
     parsed_schedule: dict[int, list[dict]] = {}
     for raw_key, rules in schedule.items():
