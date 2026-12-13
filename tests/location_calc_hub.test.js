@@ -189,3 +189,29 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v30 or newer", () => {
   assert.ok(match, "Could not find CACHE_NAME in sw.js");
   assert.ok(Number(match[1]) >= 30, `Expected CACHE_NAME >= v30, got v${match[1]}`);
 });
+
+test("simplified Location tab removes #locCalcMethodInfo, hides coords/tz/privacy in collapsed disclosure, and omits Nominatim jargon", () => {
+  const js = loadAppSources().js;
+  const openLocStart = js.indexOf("function openLocationModal(");
+  const openLocEnd = js.indexOf("bindHubTabHandlers(\"location\");", openLocStart);
+  const openLocSrc = openLocEnd > openLocStart ? js.slice(openLocStart, openLocEnd) : js.slice(openLocStart, openLocStart + 9000);
+
+  assert.ok(!openLocSrc.includes('id="locCalcMethodInfo"'), "openLocationModal must not render #locCalcMethodInfo");
+  assert.ok(openLocSrc.includes('<details class="loc-manual loc-details" id="locDetailsDisclosure">'), "Expected collapsed #locDetailsDisclosure");
+  assert.ok(!openLocSrc.includes("Nominatim"), "openLocationModal UI copy must not contain Nominatim jargon");
+  assert.ok(!openLocSrc.includes("OpenStreetMap"), "openLocationModal UI copy must not contain OpenStreetMap jargon");
+
+  const searchIdx = openLocSrc.indexOf('id="locSearchInput"');
+  const gpsIdx = openLocSrc.indexOf('id="locGpsBtn"');
+  const detailsIdx = openLocSrc.indexOf('id="locDetailsDisclosure"');
+  const coordsIdx = openLocSrc.indexOf('id="locCurrentCoords"');
+  const tzIdx = openLocSrc.indexOf('id="locCurrentTz"');
+  const privacyIdx = openLocSrc.indexOf('id="locPrivacyNotice"');
+  assert.ok(searchIdx !== -1 && gpsIdx > searchIdx && detailsIdx > gpsIdx, "Expected #locSearchInput elevated above #locGpsBtn and #locDetailsDisclosure");
+  assert.ok(coordsIdx > detailsIdx && tzIdx > detailsIdx && privacyIdx > detailsIdx, "Expected coords, tz, and privacy notice inside #locDetailsDisclosure");
+
+  const fmtStart = js.indexOf("function formatLocationCalcMethodText(");
+  const fmtEnd = js.indexOf("function renderHubTabsHtml(", fmtStart);
+  const fmtSrc = js.slice(fmtStart, fmtEnd);
+  assert.ok(!fmtSrc.includes("Tehran"), "formatLocationCalcMethodText must not include unisolated English Tehran");
+});
