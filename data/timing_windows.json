@@ -92,6 +92,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -104,6 +105,7 @@
     "weekdays": [
       1
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -116,6 +118,7 @@
     "weekdays": [
       2
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -128,6 +131,7 @@
     "weekdays": [
       3
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -140,6 +144,7 @@
     "weekdays": [
       4
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -152,6 +157,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -164,6 +170,7 @@
     "weekdays": [
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -176,12 +183,29 @@
     "weekdays": [
       5
     ],
+    "phase": "both",
     "is_eve": false,
     "include_eve": true,
     "start_anchor": "fajr",
     "end_anchor": "sunset",
-    "start_offset_mins": 15,
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
     "label_ar": "أسبوعي • ليلة الجمعة ويومها"
   },
   "18": {
@@ -189,6 +213,7 @@
     "weekdays": [
       5
     ],
+    "phase": "night",
     "is_eve": true,
     "start_anchor": "sunset",
     "end_anchor": "next_fajr",
@@ -201,6 +226,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -213,6 +239,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -225,6 +252,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -237,6 +265,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -249,6 +278,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -261,6 +291,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -273,6 +304,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -285,6 +317,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -297,6 +330,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -309,6 +343,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -321,6 +356,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -333,6 +369,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -345,6 +382,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -357,6 +395,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -369,6 +408,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -381,6 +421,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -393,6 +434,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -405,6 +447,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "dhuhr",
     "end_anchor": "dhuhr",
@@ -417,6 +460,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "asr",
     "end_anchor": "sunset",
@@ -429,6 +473,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "asr",
     "end_anchor": "sunset",
@@ -447,6 +492,7 @@
       5,
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -459,6 +505,7 @@
     "weekdays": [
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -471,6 +518,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -483,6 +531,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -495,6 +544,7 @@
     "weekdays": [
       0
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -507,6 +557,7 @@
     "weekdays": [
       1
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -519,6 +570,7 @@
     "weekdays": [
       1
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -531,6 +583,7 @@
     "weekdays": [
       2
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -543,6 +596,7 @@
     "weekdays": [
       3
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -555,6 +609,7 @@
     "weekdays": [
       4
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -567,6 +622,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -587,6 +643,7 @@
     "weekdays": [
       5
     ],
+    "phase": "night",
     "is_eve": true,
     "start_anchor": "sunset",
     "end_anchor": "next_fajr",
@@ -603,6 +660,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "asr",
     "end_anchor": "sunset",
@@ -2085,6 +2143,7 @@
     "weekdays": [
       5
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "dhuhr",
@@ -2537,12 +2596,29 @@
     "weekdays": [
       5
     ],
+    "phase": "both",
     "is_eve": false,
     "include_eve": true,
     "start_anchor": "fajr",
     "end_anchor": "sunset",
-    "start_offset_mins": 15,
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
     "label_ar": "أسبوعي • ليلة الجمعة ويومها"
   },
   "395": {
@@ -3502,6 +3578,7 @@
       5,
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
@@ -3586,6 +3663,7 @@
     "weekdays": [
       5
     ],
+    "phase": "night",
     "is_eve": true,
     "start_anchor": "sunset",
     "end_anchor": "next_fajr",
@@ -3624,6 +3702,7 @@
       5,
       6
     ],
+    "phase": "day",
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",

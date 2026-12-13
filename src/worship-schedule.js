@@ -2,6 +2,53 @@ export function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
 }
 
+function isValidDate(d) {
+  return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
+}
+
+function getSunsetBoundary(pt) {
+  if (!pt || typeof pt !== "object") return null;
+  if (isValidDate(pt.sunset)) return pt.sunset;
+  if (isValidDate(pt.maghrib)) return pt.maghrib;
+  return null;
+}
+
+export function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt = null, nextPt = null } = {}) {
+  const ref = now instanceof Date ? now : new Date(now);
+  const boundary = getSunsetBoundary(pt);
+  const sunsetRolled = Boolean(boundary && ref >= boundary);
+  const rollover = sunsetRolled ? 1 : 0;
+  const isPreFajr = !sunsetRolled && Boolean(pt && isValidDate(pt.fajr) && ref < pt.fajr);
+  const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
+  const shiftedGreg = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + rollover);
+  const islamicDow = shiftedGreg.getDay();
+
+  let nightStart = null;
+  let nightEnd = null;
+  if (isPreFajr) {
+    const prevBoundary = getSunsetBoundary(prevPt);
+    nightStart = prevBoundary || (boundary ? addMins(boundary, -1440) : null);
+    nightEnd = pt && isValidDate(pt.fajr) ? pt.fajr : null;
+  } else {
+    nightStart = boundary;
+    nightEnd = (nextPt && isValidDate(nextPt.fajr))
+      ? nextPt.fajr
+      : (pt && isValidDate(pt.fajr) ? addMins(pt.fajr, 1440) : null);
+  }
+
+  return {
+    islamicDow,
+    solarPhase,
+    nightStart,
+    nightEnd,
+    sunsetRolled,
+    isAfterSunset: sunsetRolled,
+    isPreFajr,
+    rollover,
+    shiftedGreg
+  };
+}
+
 export function computeAstronomicalNight(nightStart, nightEnd) {
   const startMs = nightStart && typeof nightStart.getTime === "function" ? nightStart.getTime() : NaN;
   const endMs = nightEnd && typeof nightEnd.getTime === "function" ? nightEnd.getTime() : NaN;
@@ -449,6 +496,9 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
     ? effectivePrevSunnah.middleOfTheNight
     : sunnah.middleOfTheNight;
   if (isMatchedAsEve) {
+    if (ctx.nightStart && ctx.nightEnd) {
+      return { start: ctx.nightStart, end: ctx.nightEnd };
+    }
     if (isPreFajr) {
       const start = ctx.prevSunset || addMins(pt.sunset, -1440);
       return { start, end: pt.fajr };
@@ -574,6 +624,7 @@ export function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = 
 
 const WorshipSchedule = {
   addMins,
+  resolveIslamicDayContext,
   computeAstronomicalNight,
   buildPrayerSteps2Rak,
   buildPrayerSteps4Rak,
