@@ -2233,9 +2233,51 @@ function addHijriDays(h, delta) {
   return { year, month, day };
 }
 
+function getSunsetBoundaryTime(baseTimes) {
+  const pt = baseTimes && baseTimes.pt ? baseTimes.pt : baseTimes;
+  if (!pt || typeof pt !== "object") return null;
+  if (pt.sunset && typeof pt.sunset.getTime === "function" && !Number.isNaN(pt.sunset.getTime())) return pt.sunset;
+  if (pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime())) return pt.maghrib;
+  return null;
+}
+
+function getSunsetRollover(now = new Date()) {
+  const baseTimes = typeof getCachedBaseTimes === "function"
+    ? getCachedBaseTimes(now).baseTimes
+    : (typeof getBaseTimes === "function" ? getBaseTimes(now) : null);
+  const boundary = getSunsetBoundaryTime(baseTimes);
+  return boundary && now >= boundary ? 1 : 0;
+}
+
 function getMaghribRollover(now = new Date()) {
-  const { pt } = typeof getCachedBaseTimes === "function" ? getCachedBaseTimes(now).baseTimes : getBaseTimes(now);
-  return now >= pt.maghrib ? 1 : 0;
+  return getSunsetRollover(now);
+}
+
+function getIslamicDayContext(now = new Date()) {
+  const rollover = getSunsetRollover(now);
+  const isAfterSunset = rollover === 1;
+  const shiftedGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + rollover);
+  const y = shiftedGreg.getFullYear();
+  const m = String(shiftedGreg.getMonth() + 1).padStart(2, "0");
+  const d = String(shiftedGreg.getDate()).padStart(2, "0");
+  const islamicDayKey = `${y}-${m}-${d}`;
+  const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset))
+    ? state.hijriOffset
+    : 0;
+  const autoHijri = typeof computeAutoHijriDate === "function"
+    ? computeAutoHijriDate(now, rollover)
+    : null;
+  const hijriDate = autoHijri
+    ? addHijriDays(autoHijri, offset)
+    : ((typeof state !== "undefined" && state && state.hijri) ? state.hijri : null);
+  return {
+    isAfterSunset,
+    rollover,
+    shiftedGreg,
+    islamicDayKey,
+    autoHijri,
+    hijriDate
+  };
 }
 
 function hijriToGregorian(y, m, d, now = new Date()) {
@@ -2247,8 +2289,8 @@ function hijriToGregorian(y, m, d, now = new Date()) {
     }
   }
   const dayOffset = diffHijriDays(state.hijri, { year: y, month: m, day: d });
-  const afterMaghrib = getMaghribRollover(now);
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib + dayOffset);
+  const afterSunset = getSunsetRollover(now);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterSunset + dayOffset);
 }
 
 function getHijriDateKey(h = state.hijri) {
@@ -2420,7 +2462,7 @@ function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
   return visible || suffix;
 }
 
-/* Daily Worship Completion Log (local YYYY-MM-DD, 7-day pruning) */
+/* Daily Worship Completion Log (sunset-anchored YYYY-MM-DD, 7-day pruning) */
 function getLocalDateKey(now = new Date()) {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
@@ -2428,10 +2470,30 @@ function getLocalDateKey(now = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+function getIslamicDayKey(now = new Date()) {
+  if (typeof getIslamicDayContext === "function") {
+    return getIslamicDayContext(now).islamicDayKey;
+  }
+  let rollover = 0;
+  if (typeof getSunsetRollover === "function") {
+    rollover = getSunsetRollover(now);
+  } else {
+    const baseTimes = typeof getCachedBaseTimes === "function"
+      ? getCachedBaseTimes(now).baseTimes
+      : (typeof getBaseTimes === "function" ? getBaseTimes(now) : null);
+    const pt = baseTimes && baseTimes.pt ? baseTimes.pt : baseTimes;
+    const boundary = pt && pt.sunset && typeof pt.sunset.getTime === "function" && !Number.isNaN(pt.sunset.getTime())
+      ? pt.sunset
+      : (pt && pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime()) ? pt.maghrib : null);
+    if (boundary && now >= boundary) rollover = 1;
+  }
+  return getLocalDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + rollover));
+}
+
 function pruneDailyLog(log, now = new Date()) {
   if (!log || typeof log !== "object") return {};
-  const cutoffDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - DAILY_LOG_MAX_DAYS);
-  const cutoffKey = getLocalDateKey(cutoffDate);
+  const todayKey = getIslamicDayKey(now);
+  const cutoffKey = addLocalDateDays(todayKey, -DAILY_LOG_MAX_DAYS);
   const cleaned = {};
   Object.keys(log)
     .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= cutoffKey)
@@ -2549,8 +2611,8 @@ function normalizeWorshipDayEntry(rawDay) {
 function pruneWorshipHistory(history, now = new Date()) {
   if (!history || typeof history !== "object") return {};
   const maxDays = getWorshipHistoryMaxDays();
-  const cutoffDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (maxDays - 1));
-  const cutoffKey = getLocalDateKey(cutoffDate);
+  const todayKey = getIslamicDayKey(now);
+  const cutoffKey = addLocalDateDays(todayKey, -(maxDays - 1));
   const cleaned = {};
   Object.keys(history)
     .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= cutoffKey)
@@ -2600,7 +2662,7 @@ function loadWorshipHistory(now = new Date()) {
   }
   state.worshipHistory = pruneWorshipHistory(merged, now);
   // Also hydrate today's dailyLog from worshipHistory if missing
-  const todayKey = getLocalDateKey(now);
+  const todayKey = getIslamicDayKey(now);
   if (state.worshipHistory[todayKey]?.stations && state.dailyLog) {
     if (!state.dailyLog[todayKey]) state.dailyLog[todayKey] = {};
     Object.keys(state.worshipHistory[todayKey].stations).forEach(stId => {
@@ -2637,7 +2699,7 @@ function syncStationToWorshipHistory(localDateKey, stationId, recordOrNull, now 
 }
 
 function recordWorshipDhikr(delta = 1, completedSession = false, now = new Date()) {
-  const localDateKey = getLocalDateKey(now);
+  const localDateKey = getIslamicDayKey(now);
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
   if (!state.worshipHistory[localDateKey]) {
     state.worshipHistory[localDateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
@@ -2662,7 +2724,7 @@ function getWorshipDayObligatoryCount(history, dateKey) {
 
 function computeWorshipStreaks(history = state.worshipHistory, now = new Date()) {
   const safeHist = history && typeof history === "object" ? history : {};
-  const todayKey = getLocalDateKey(now);
+  const todayKey = getIslamicDayKey(now);
   const reqCount = getObligatoryPrayerIds().length;
   const todayCompletedPrayers = getWorshipDayObligatoryCount(safeHist, todayKey);
   const todayAllObligatory = todayCompletedPrayers >= reqCount;
@@ -2671,7 +2733,7 @@ function computeWorshipStreaks(history = state.worshipHistory, now = new Date())
   let currentStreak = 0;
   let offset = todayAllObligatory ? 0 : 1;
   while (offset <= getWorshipHistoryMaxDays()) {
-    const key = addLocalDateDays(now, -offset);
+    const key = addLocalDateDays(todayKey, -offset);
     if (getWorshipDayObligatoryCount(safeHist, key) >= reqCount) {
       currentStreak++;
       offset++;
@@ -2814,9 +2876,11 @@ function readHijriOffset() {
   }
 }
 
-function computeAutoHijriDate(now = new Date()) {
-  const afterMaghrib = getMaghribRollover(now);
-  const adjGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
+function computeAutoHijriDate(now = new Date(), rolloverOverride = null) {
+  const afterSunset = rolloverOverride === 0 || rolloverOverride === 1
+    ? rolloverOverride
+    : getSunsetRollover(now);
+  const adjGreg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterSunset);
   if (HIJRI_INTL.supported) {
     const resolved = HIJRI_INTL.fromGregorian(adjGreg.getFullYear(), adjGreg.getMonth() + 1, adjGreg.getDate());
     if (resolved) return resolved;
@@ -2979,7 +3043,7 @@ function openHijriAdjustModal(triggerEl = null) {
 
       <p class="hijri-dlg-note">
         ${ic("info", "s16")}
-        <span>يُحفظ التعديل كإزاحة نسبية فقط، ويتقدم التاريخ الهجري تلقائياً كل يوم بعد أذان المغرب دون تجميد.</span>
+        <span>يُحفظ التعديل كإزاحة نسبية فقط، ويتقدم التاريخ الهجري تلقائياً كل يوم بعد غروب الشمس دون تجميد.</span>
       </p>
 
       <div class="hijri-dlg-actions">
@@ -2999,10 +3063,10 @@ function openHijriAdjustModal(triggerEl = null) {
 
   const renderPreview = () => {
     const now = new Date();
-    const autoDate = computeAutoHijriDate(now);
+    const dayCtx = getIslamicDayContext(now);
+    const autoDate = dayCtx.autoHijri || computeAutoHijriDate(now);
     const previewDate = addHijriDays(autoDate, draftOffset);
-    const afterMaghrib = getMaghribRollover(now);
-    const gregDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + afterMaghrib);
+    const gregDate = dayCtx.shiftedGreg;
 
     const autoEl = $("#hijriDlgAutoDate");
     const curEl = $("#hijriDlgCurrentOffset");
@@ -3022,8 +3086,8 @@ function openHijriAdjustModal(triggerEl = null) {
     }
     if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
     if (prevGregEl) {
-      const maghribNote = afterMaghrib ? " (بعد المغرب)" : "";
-      prevGregEl.textContent = `${gregFmt.format(gregDate)}${maghribNote}`;
+      const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
+      prevGregEl.textContent = `${gregFmt.format(gregDate)}${sunsetNote}`;
     }
     if (prevBadgeEl) {
       prevBadgeEl.textContent = draftOffset === 0 ? "تلقائي (0)" : `${formatHijriOffsetTag(draftOffset)} يوم`;
@@ -3191,7 +3255,8 @@ function setHijriOffset(offset) {
 
 function syncHijriRollover(now = new Date()) {
   if (!state.hijri) return false;
-  const nextHijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+  const dayCtx = getIslamicDayContext(now);
+  const nextHijri = dayCtx.hijriDate || addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
   if (
     nextHijri.year === state.hijri.year &&
     nextHijri.month === state.hijri.month &&
@@ -3214,14 +3279,49 @@ function syncHijriRollover(now = new Date()) {
   state.hijri = nextHijri;
   if (wasViewingTodayMonth) state.viewHijri = { ...nextHijri };
   if (wasSelectingToday) state.selectedDay = { ...nextHijri };
+  if (typeof invalidateWorshipCache === "function") invalidateWorshipCache();
   dayMatchCache.clear();
   debouncedRenderDayOccasions.cancel();
   syncHijriDisplay();
   loadProgressStore();
-  renderCalendar();
-  renderDayOccasions();
-  state.renderedTabs.calendar = true;
-  state.dirtyTabs.calendar = false;
+
+  const activeTab = state.activeTab;
+  if (!state.dirtyTabs || typeof state.dirtyTabs !== "object") state.dirtyTabs = {};
+  if (!state.renderedTabs || typeof state.renderedTabs !== "object") state.renderedTabs = {};
+
+  if (activeTab === "calendar" || activeTab === undefined) {
+    if (typeof renderCalendar === "function") renderCalendar();
+    if (typeof renderDayOccasions === "function") renderDayOccasions();
+    state.renderedTabs.calendar = true;
+    state.dirtyTabs.calendar = false;
+  } else {
+    state.dirtyTabs.calendar = true;
+  }
+
+  if (activeTab === "other" && typeof renderOtherDeeds === "function") {
+    renderOtherDeeds();
+    state.renderedTabs.other = true;
+    state.dirtyTabs.other = false;
+  } else {
+    state.dirtyTabs.other = true;
+  }
+
+  if (activeTab === "tracker" && typeof renderTrackerTab === "function") {
+    renderTrackerTab();
+    state.renderedTabs.tracker = true;
+    state.dirtyTabs.tracker = false;
+  } else {
+    state.dirtyTabs.tracker = true;
+  }
+
+  if (activeTab === "library" && typeof renderLibraryTab === "function") {
+    renderLibraryTab();
+    state.renderedTabs.library = true;
+    state.dirtyTabs.library = false;
+  } else {
+    state.dirtyTabs.library = true;
+  }
+
   return true;
 }
 
@@ -4883,6 +4983,7 @@ function getBaseTimes(now, settingsOverride) {
 const worshipCache = {
   baseKey: null,
   baseTimes: null,
+  nextBaseTimes: null,
   key: null,
   stations: null,
   coreStations: null,
@@ -4893,6 +4994,7 @@ const worshipCache = {
 function invalidateWorshipCache() {
   worshipCache.baseKey = null;
   worshipCache.baseTimes = null;
+  worshipCache.nextBaseTimes = null;
   worshipCache.key = null;
   worshipCache.stations = null;
   worshipCache.coreStations = null;
@@ -4908,8 +5010,25 @@ function getCachedBaseTimes(now) {
   if (worshipCache.baseKey !== baseKey || !worshipCache.baseTimes) {
     worshipCache.baseKey = baseKey;
     worshipCache.baseTimes = getBaseTimes(now);
+    worshipCache.nextBaseTimes = null;
   }
-  return { baseKey, baseTimes: worshipCache.baseTimes };
+  const baseTimes = worshipCache.baseTimes;
+  const pt = baseTimes && baseTimes.pt;
+  const boundary = pt && pt.sunset && typeof pt.sunset.getTime === "function" && !Number.isNaN(pt.sunset.getTime())
+    ? pt.sunset
+    : (pt && pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime()) ? pt.maghrib : null);
+  const isAfterSunset = Boolean(boundary && now >= boundary);
+  if (isAfterSunset && !worshipCache.nextBaseTimes) {
+    const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
+    worshipCache.nextBaseTimes = getBaseTimes(nextDay);
+  }
+  const scheduleKey = `${baseKey}|${isAfterSunset ? "post-sunset" : "pre-sunset"}`;
+  return {
+    baseKey: scheduleKey,
+    baseTimes,
+    nextBaseTimes: worshipCache.nextBaseTimes,
+    isAfterSunset
+  };
 }
 
 function getPrayerPeriodBucket(now, baseTimes) {
@@ -5049,7 +5168,8 @@ function isOtherDeedsItem(it) {
 }
 
 function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
-  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
+  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
+  const isPreFajr = !isAfterSunset && now < pt.fajr;
   switch (anchor) {
     case "fajr": return pt.fajr;
     case "sunrise": return pt.sunrise;
@@ -5059,13 +5179,13 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
     case "maghrib": return pt.maghrib;
     case "isha": return ishaStart;
     case "midnight":
-      if (lateNightMode && now < pt.fajr) return addMins(pt.fajr, -180);
+      if (lateNightMode && isPreFajr) return addMins(pt.fajr, -180);
       return endOfNight;
     case "last_third":
-      if (now < pt.fajr) return addMins(pt.fajr, -60);
+      if (isPreFajr) return addMins(pt.fajr, -60);
       return sunnah.lastThirdOfTheNight;
     case "next_fajr":
-      return (now < pt.fajr && isEnd) ? pt.fajr : nextFajr;
+      return (isPreFajr && isEnd) ? pt.fajr : nextFajr;
     default:
       return pt.fajr;
   }
@@ -5138,7 +5258,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
       const wEndOff = Number.isInteger(w.end_offset_mins) ? w.end_offset_mins : 0;
       let s = addMins(resolveAnchorTime(w.start_anchor, ctx, false, wLateNight), wStartOff);
       let e = addMins(resolveAnchorTime(w.end_anchor, ctx, true, wLateNight), wEndOff);
-      if (w.start_anchor === "maghrib" && w.end_anchor === "next_fajr" && now < pt.fajr) {
+      if (w.start_anchor === "maghrib" && w.end_anchor === "next_fajr" && !ctx.isAfterSunset && now < pt.fajr) {
         s = addMins(pt.maghrib, -1440 + wStartOff);
         e = addMins(pt.fajr, wEndOff);
       }
@@ -5318,13 +5438,13 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
       return { start: addMins(ishaStart, 12), end: endOfNight };
     case "layl":
       return {
-        start: now < pt.fajr ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight,
-        end: now < pt.fajr ? pt.fajr : nextFajr
+        start: (!ctx.isAfterSunset && now < pt.fajr) ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight,
+        end: (!ctx.isAfterSunset && now < pt.fajr) ? pt.fajr : nextFajr
       };
     case "sahar":
       return {
-        start: now < pt.fajr ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),
-        end: now < pt.fajr ? pt.fajr : nextFajr
+        start: (!ctx.isAfterSunset && now < pt.fajr) ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),
+        end: (!ctx.isAfterSunset && now < pt.fajr) ? pt.fajr : nextFajr
       };
     default:
       return null;
@@ -5386,16 +5506,25 @@ function buildWorshipStations(now = new Date()) {
   if (worshipCache.key === cacheKey && worshipCache.stations) {
     return worshipCache.stations;
   }
-  const { pt, sunnah } = worshipCache.baseTimes;
-  const nextFajr = getBaseTimes(new Date(now.getTime() + 86400000)).pt.fajr;
-  const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
-  const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
-  const endOfNight = sunnah.middleOfTheNight;
+  const { baseTimes, nextBaseTimes, isAfterSunset } = getCachedBaseTimes(now);
+  const eveningPt = baseTimes.pt;
+  const eveningSunnah = baseTimes.sunnah;
+  const dayTimes = isAfterSunset && nextBaseTimes
+    ? nextBaseTimes
+    : baseTimes;
+  const dayPt = dayTimes.pt;
+  const nextFajr = isAfterSunset
+    ? dayPt.fajr
+    : (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr);
+  const asrStart = state.showAsrFadila ? dayPt.asr : dayPt.dhuhr;
+  const ishaStart = state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib;
+  const endOfNight = eveningSunnah.middleOfTheNight;
+  const isPreFajr = !isAfterSunset && now < dayPt.fajr;
 
   const base = [
     {
       id: "fajr", desc: "أذكار الاستيقاظ والاستعداد الروحي قبل طلوع الفجر، تبدأ بالحمد والشكر على تجدد الحياة وطلب البركة في اليوم.", name: "الفجر", kind: "أذكار الفجر", category: "deed", isCore: true,
-      time: pt.fajr, endTime: addMins(pt.fajr, 15),
+      time: dayPt.fajr, endTime: addMins(dayPt.fajr, 15),
       steps: [
         { title: "النهوض والاستعداد", text: "الاستيقاظ قبل أذان الفجر بنشاط، وقول: «الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور»، والسواك والمضمضة." },
         { title: "النية والذكر", text: "التوجه للقبلة وذكر الله بالاستغفار والتسبيح عند دخول وقت الفجر." }
@@ -5403,7 +5532,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "nafila_fajr", desc: "ركعتان مستحبتان تُصلّيان بين أذان الفجر وصلاة الصبح تقرباً إلى الله وتمهيداً لفريضة الفجر.", name: "نافلة الفجر", kind: "ركعتان", category: "deed", isCore: true,
-      time: addMins(pt.fajr, 2), endTime: pt.sunrise,
+      time: addMins(dayPt.fajr, 2), endTime: dayPt.sunrise,
       steps: [
         { title: "النهوض والنية", text: "الوضوء الكامل واستقبال القبلة بنية أداء نافلة الفجر ركعتين قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
@@ -5412,7 +5541,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "subh", desc: "أولى الصلوات الخمس المفروضة؛ ركعتان جهريتان تُستفتح بهما الصحيفة اليومية بالخشوع والتعقيب.", name: "صلاة الصبح", kind: "فريضة • ركعتان", category: "prayer", isCore: true,
-      time: addMins(pt.fajr, 8), endTime: pt.sunrise,
+      time: addMins(dayPt.fajr, 8), endTime: dayPt.sunrise,
       steps: [
         { title: "النهوض والأذان والإقامة", text: "الوقوف بخشوع وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة الصبح ركعتين قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة كاملة جهراً (كالقدر)", "سورة كاملة جهراً (كالتوحيد)", true),
@@ -5421,7 +5550,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "bayn", desc: "أشرف أوقات الصباح للذكر وتلاوة القرآن ودعاء العهد ودعاء الصباح قبل بزوغ الشمس.", name: "ما بين الطلوعين", kind: "أذكار الصباح", category: "deed", isCore: true,
-      time: addMins(pt.fajr, 22), endTime: pt.sunrise,
+      time: addMins(dayPt.fajr, 22), endTime: dayPt.sunrise,
       steps: [
         { title: "الجلوس في المصلى", text: "البقاء في المصلى متجهاً للقبلة على طهارة الوضوء." },
         { title: "الأداء", text: "قراءة دعاء العهد، ودعاء الصباح، وسورة يس، والاستغفار والتسبيح حتى طلوع الشمس." }
@@ -5429,7 +5558,7 @@ function buildWorshipStations(now = new Date()) {
     },
     ...(state.showShuruq ? [{
       id: "shuruq", desc: "ركعتان مستحبتان بعد ارتفاع الشمس تُؤدّيان شكراً لله وطلباً للبركة والتوفيق في السعي.", name: "صلاة الشروق", kind: "ركعتان", category: "deed", isCore: true,
-      time: addMins(pt.sunrise, 15), endTime: addMins(pt.sunrise, 60),
+      time: addMins(dayPt.sunrise, 15), endTime: addMins(dayPt.sunrise, 60),
       steps: [
         { title: "النية", text: "تجديد الوضوء واستقبال القبلة بنية صلاة الشروق ركعتين قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة الشمس أو الأعلى", "سورة الضحى أو التوحيد", true),
@@ -5438,7 +5567,7 @@ function buildWorshipStations(now = new Date()) {
     }] : []),
     {
       id: "duha", desc: "صلاة مستحبة في وقت الضحى من ركعتين إلى ثماني ركعات لطلب الرزق والعافية وقضاء الحوائج.", name: "صلاة الضحى", kind: "مستحبة", category: "deed", isCore: true,
-      time: addMins(pt.sunrise, 75), endTime: addMins(pt.dhuhr, -35),
+      time: addMins(dayPt.sunrise, 75), endTime: addMins(dayPt.dhuhr, -35),
       steps: [
         { title: "الاستعداد والنية", text: "التفرغ للعبادة في الضحى مع طهارة الوضوء ونية صلاة الضحى ركعتين (أو حتى ٨ ركعات مثنى مثنى)." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
@@ -5447,7 +5576,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "nafila_dhuhr", desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى قبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.", name: "نافلة الظهر", kind: "٨ ركعات", category: "deed", isCore: true,
-      time: addMins(pt.dhuhr, -25), endTime: pt.dhuhr,
+      time: addMins(dayPt.dhuhr, -25), endTime: dayPt.dhuhr,
       steps: [
         { title: "النية", text: "تجديد الوضوء قبل الزوال ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
@@ -5456,7 +5585,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "dhuhr", desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.", name: "صلاة الظهر", kind: "فريضة • ٤ ركعات", category: "prayer", isCore: true,
-      time: pt.dhuhr, endTime: asrStart,
+      time: dayPt.dhuhr, endTime: asrStart,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر ٤ ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
@@ -5474,7 +5603,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "asr", desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.", name: state.showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر", kind: "فريضة • ٤ ركعات", category: "prayer", isCore: true,
-      time: asrStart, endTime: pt.sunset,
+      time: asrStart, endTime: dayPt.sunset,
       steps: [
         { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر ٤ ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
@@ -5483,7 +5612,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "ghuroob", desc: "أذكار وأدعية مسائية مأثورة عند اصفرار الشمس وقبيل الغروب للتحصين وختام النهار بالذكر.", name: "أذكار الغروب", kind: "أذكار مسائية", category: "deed", isCore: true,
-      time: addMins(pt.sunset, -15), endTime: pt.maghrib,
+      time: addMins(dayPt.sunset, -15), endTime: dayPt.maghrib,
       steps: [
         { title: "الجلوس باستقبال القبلة", text: "الجلوس عند اصفرار الشمس وقرب الغروب على طهارة." },
         { title: "الأداء", text: "قراءة دعاء الغروب المأثور والاستغفار والصلاة على محمد وآل محمد." }
@@ -5491,7 +5620,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "maghrib", desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.", name: "صلاة المغرب", kind: "فريضة • ٣ ركعات", category: "prayer", isCore: true,
-      time: pt.maghrib, endTime: ishaStart,
+      time: eveningPt.maghrib, endTime: ishaStart,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب ٣ ركعات قربةً إلى الله تعالى." },
         { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
@@ -5502,7 +5631,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "nafila_maghrib", desc: "أربع ركعات نافلة (ركعتان ثم ركعتان) تُصلّى بعد فريضة المغرب وتُعدّ من آكد النوافل اليومية.", name: "نافلة المغرب", kind: "٤ ركعات", category: "deed", isCore: true,
-      time: addMins(pt.maghrib, 12), endTime: pt.isha,
+      time: addMins(eveningPt.maghrib, 12), endTime: eveningPt.isha,
       steps: [
         { title: "النية", text: "القيام بعد تعقيب المغرب بنية نافلة المغرب (ركعتين + ركعتين) قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
@@ -5511,7 +5640,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "ghufayla", desc: "ركعتان مستحبتان بين المغرب والعشاء بآيات وأدعية مخصوصة لطلب الحاجات ومغفرة الذنوب.", name: "صلاة الغفيلة", kind: "ركعتان", category: "deed", isCore: true,
-      time: addMins(pt.maghrib, 20), endTime: pt.isha,
+      time: addMins(eveningPt.maghrib, 20), endTime: eveningPt.isha,
       steps: [
         { title: "النية", text: "الوقوف بين المغرب والعشاء بنية صلاة الغفيلة ركعتين قربةً إلى الله تعالى." },
         { title: "الركعة الأولى", text: "تكبيرة الإحرام، الفاتحة، ثم آية «وذا النون إذ ذهب مغاضباً...»، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
@@ -5538,7 +5667,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "layl", desc: "إحدى عشرة ركعة في جوف الليل (٨ نافلة الليل + ٢ الشفع + ١ الوتر)، من أعظم القربات ومناجاة الأسحار.", name: "صلاة الليل", kind: "١١ ركعة", category: "deed", isCore: true,
-      time: now < pt.fajr ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight, endTime: now < pt.fajr ? pt.fajr : nextFajr,
+      time: isPreFajr ? addMins(dayPt.fajr, -180) : eveningSunnah.middleOfTheNight, endTime: isPreFajr ? dayPt.fajr : nextFajr,
       steps: [
         { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (٨ ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
         { title: "نافلة الليل (٨ ركعات)", text: "تُصلى ٨ ركعات مثنى مثنى (٤ صلوات كل صلاة ركعتان: الفاتحة وسورة، ركوع، سجدتين، ثم في الثانية القنوت فالركوع فالسجدتين فالتشهد والتسليم)." },
@@ -5548,7 +5677,7 @@ function buildWorshipStations(now = new Date()) {
     },
     {
       id: "sahar", desc: "أوقات الاستغفار والمناجاة الخالصة في السحر قبيل الفجر، وهي من أرجى ساعات استجابة الدعاء.", name: "أعمال السحر", kind: "أسحار وأدعية", category: "deed", isCore: true,
-      time: now < pt.fajr ? addMins(pt.fajr, -45) : addMins(nextFajr, -45), endTime: now < pt.fajr ? pt.fajr : nextFajr,
+      time: isPreFajr ? addMins(dayPt.fajr, -45) : addMins(nextFajr, -45), endTime: isPreFajr ? dayPt.fajr : nextFajr,
       steps: [
         { title: "الاستعداد", text: "البقاء على طهارة بعد صلاة الليل أو الاستيقاظ قبل الفجر." },
         { title: "الأداء", text: "الاستغفار في الأسحار، وقراءة دعاء السحر أو المناجاة حتى أذان الفجر." }
@@ -5556,11 +5685,20 @@ function buildWorshipStations(now = new Date()) {
     }
   ];
 
-  const dow = now.getDay();
-  const tonightDow = (dow + 1) % 7;
-  const daySpanMs = Math.max(3600000, pt.sunset - pt.sunrise);
+  const schedulePt = isAfterSunset ? {
+    fajr: dayPt.fajr,
+    sunrise: dayPt.sunrise,
+    dhuhr: dayPt.dhuhr,
+    asr: dayPt.asr,
+    sunset: dayPt.sunset,
+    maghrib: eveningPt.maghrib,
+    isha: eveningPt.isha
+  } : eveningPt;
+  const dow = isAfterSunset ? (now.getDay() + 1) % 7 : now.getDay();
+  const tonightDow = (now.getDay() + 1) % 7;
+  const daySpanMs = Math.max(3600000, schedulePt.sunset - schedulePt.sunrise);
   const hourStepMs = daySpanMs / 12;
-  const timingCtx = { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, hourStepMs };
+  const timingCtx = { pt: schedulePt, sunnah: eveningSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, hourStepMs, isAfterSunset };
 
   const coreIdSet = new Set(base.map(s => s.id));
   const groupedMafatih = new Map();
@@ -5881,7 +6019,7 @@ function getStationTotalSteps(st) {
 function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
-  const localDateKey = getLocalDateKey(now);
+  const localDateKey = getIslamicDayKey(now);
   const total = stations.length;
   let completed = 0;
   let prayersDone = 0;
@@ -6303,7 +6441,7 @@ function renderWorshipSections(now, stations) {
 
   const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
   const dateKey = getHijriDateKey(state.hijri);
-  const localDateKey = getLocalDateKey(now);
+  const localDateKey = getIslamicDayKey(now);
   const container = $("#worshipSections");
   const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${(groupedMafatih.get(st.id) || []).length}`).join(",");
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
@@ -6412,7 +6550,7 @@ function renderWorshipSections(now, stations) {
 
 function refreshWorshipProgressUI() {
   const dateKey = getHijriDateKey(state.hijri);
-  const localDateKey = getLocalDateKey();
+  const localDateKey = getIslamicDayKey();
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   if (coreStations.length) {
     renderDailySummary(coreStations);
@@ -6644,7 +6782,7 @@ function checkStationNotifications(now, stations) {
 
 function renderWorshipTimes() {
   const now = new Date();
-  state.stationsDayKey = now.toDateString();
+  state.stationsDayKey = getIslamicDayKey(now);
   state.stations = buildWorshipStations(now);
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   updateHeroClock(now, coreStations);
@@ -6662,7 +6800,7 @@ function renderWorshipTimes() {
 function tickWorshipClock() {
   const now = new Date();
   const hijriRolled = syncHijriRollover(now);
-  const dayKey = now.toDateString();
+  const dayKey = getIslamicDayKey(now);
   if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || worshipCache.key !== getWorshipCacheKey(now)) {
     renderWorshipTimes();
     return;
@@ -7935,7 +8073,7 @@ function renderOtherDeeds() {
 
     grid.appendChild(emptyCard);
   } else {
-    undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true, state.hijri)));
+    undated.slice(0, state.otherLimit).forEach(it => grid.appendChild(createLibCard(it, false, true, null)));
   }
   $("#loadMoreOtherBtn").hidden = undated.length <= state.otherLimit;
 }
@@ -8010,9 +8148,10 @@ $("#clearOtherSearch").onclick = () => {
   announceStatus("تم مسح بحث الأعمال الأخرى");
 };
 
-function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state.hijri) {
+function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null) {
   const itemId = "m-" + it.id;
-  const dateKey = getHijriDateKey(dateObj || state.hijri);
+  const resolveDateObj = () => dateObj || state.hijri;
+  const dateKey = getHijriDateKey(resolveDateObj());
   const totalSteps = getItemAccordionCount(it);
   const prog = getItemProgress(dateKey, itemId);
 
@@ -8050,7 +8189,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state
     </div>
     <div class="card-prog-foot">${pendingPill}${verifyPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
   `;
-  el.onclick = () => openItemModal(it, { dateObj: dateObj || state.hijri, triggerEl: el });
+  el.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: el });
 
   const chkBtn = document.createElement("button");
   chkBtn.type = "button";
@@ -8059,8 +8198,9 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = state
   chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done));
   chkBtn.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
   chkBtn.onclick = () => {
-    const res = toggleItemCompleteAll(dateKey, itemId, totalSteps);
-    syncProgressViews(dateKey);
+    const activeDateKey = getHijriDateKey(resolveDateObj());
+    const res = toggleItemCompleteAll(activeDateKey, itemId, totalSteps);
+    syncProgressViews(activeDateKey);
     const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
     toast(msg);
     announceStatus(msg);
@@ -9939,7 +10079,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   setModalItemActionsVisible(false);
   setModalTabsVisible(false);
   const dateKey = getHijriDateKey(dateObj || state.hijri);
-  const localDateKey = getLocalDateKey();
+  const localDateKey = getIslamicDayKey();
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
   const progress = getDailyStationProgress(localDateKey, st.id);
@@ -11202,7 +11342,7 @@ function renderTrackerChecklist(now = new Date()) {
   const nafSummary = $("#trackerNawafilSummaryLabel");
   if (!obGrid) return;
 
-  const localDateKey = getLocalDateKey(now);
+  const localDateKey = getIslamicDayKey(now);
   const hijriKey = getHijriDateKey(state.hijri);
   const stations = state.stations.length ? state.stations : buildWorshipStations(now);
   const stationMap = new Map(stations.map(s => [s.id, s]));
@@ -11297,10 +11437,11 @@ function renderTrackerHistory(now = new Date()) {
     rangeBtn.setAttribute("aria-expanded", String(days === 30));
   }
 
-  const todayKey = getLocalDateKey(now);
+  const todayKey = getIslamicDayKey(now);
+  const todayDate = parseLocalDateKey(todayKey) || new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const cells = [];
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const d = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() - i);
     const key = getLocalDateKey(d);
     const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
     const isComplete = count >= 5;
@@ -11411,7 +11552,7 @@ function renderLibraryRecent() {
     return;
   }
   items.forEach(it => {
-    const card = createLibCard(it, false, true, state.hijri);
+    const card = createLibCard(it, false, true, null);
     const savedProg = getSavedReadingProgress(it.id);
     if (savedProg) {
       const pct = Math.max(1, Math.min(99, Math.round(savedProg.ratio * 100)));
@@ -11473,7 +11614,7 @@ function renderLibraryTab() {
     if (!items.length) {
       grid.innerHTML = `<div class="fav-empty" role="status">${ic("collections_bookmark", "s20")}<p>لا توجد أعمال محفوظة في «${escapeHtml(activeCol.name)}» بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته هنا.</p></div>`;
     } else {
-      items.forEach(it => grid.appendChild(createLibCard(it, false, true, state.hijri)));
+      items.forEach(it => grid.appendChild(createLibCard(it, false, true, null)));
     }
   }
   renderLibraryRecent();

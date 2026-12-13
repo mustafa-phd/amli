@@ -181,3 +181,37 @@ test("70x Istighfar, 300x Al-Afw, and custom free-count presets work with option
   assert.equal(sandbox.state.tasbih.count, 7);
   assert.equal(sandbox.state.tasbih.completed, true);
 });
+
+test("daily log keys shift at pt.sunset across T-10m, T+10m, post-Maghrib, and post-midnight without resetting at 00:00", () => {
+  const { sandbox, storage } = createHarness();
+  sandbox.getBaseTimes = (now) => ({
+    pt: {
+      sunset: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 0, 0),
+      maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 19, 0),
+    },
+  });
+
+  const tMinus10 = new Date(2026, 11, 12, 16, 50, 0);
+  const tPlus10 = new Date(2026, 11, 12, 17, 10, 0);
+  const postMaghrib = new Date(2026, 11, 12, 17, 30, 0);
+  const postMidnight = new Date(2026, 11, 13, 0, 30, 0);
+
+  assert.equal(sandbox.getIslamicDayKey(tMinus10), "2026-12-12");
+  assert.equal(sandbox.getIslamicDayKey(tPlus10), "2026-12-13");
+  assert.equal(sandbox.getIslamicDayKey(postMaghrib), "2026-12-13");
+  assert.equal(sandbox.getIslamicDayKey(postMidnight), "2026-12-13");
+
+  // Completing Maghrib after sunset persists under the same sunset-anchored key after midnight
+  const eveningKey = sandbox.getIslamicDayKey(postMaghrib);
+  sandbox.toggleDailyStationCompleteAll(eveningKey, "maghrib", 5);
+  const saved = JSON.parse(storage.get("mafatih_daily_log"));
+  assert.equal(saved["2026-12-13"].maghrib.done, true);
+  assert.equal(sandbox.getDailyStationProgress(sandbox.getIslamicDayKey(postMidnight), "maghrib").done, true);
+
+  // Safe fallback to pt.maghrib only when a mock omits pt.sunset
+  sandbox.getBaseTimes = (now) => ({
+    pt: { maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 19, 0) },
+  });
+  assert.equal(sandbox.getIslamicDayKey(tPlus10), "2026-12-12");
+  assert.equal(sandbox.getIslamicDayKey(postMaghrib), "2026-12-13");
+});
