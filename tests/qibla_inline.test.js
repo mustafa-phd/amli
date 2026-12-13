@@ -69,23 +69,30 @@ test("formatQiblaBearingSummary formats degrees, Arabic cardinal direction, and 
   assert.equal(nyc.isDefault, false);
 });
 
-test("compact Qibla pill is placed in .hero-meta-row and full-width #qiblaInlineBar is removed from #tab-times", () => {
+test("Qibla summary and #qiblaInlineBar are placed inside collapsible disclosure above #dailySummaryBar and outside #worshipSections", () => {
   const { html } = loadQiblaSummaryHelpers();
 
-  const metaRowIdx = html.indexOf('class="hero-meta-row"');
-  const heroQiblaIdx = html.indexOf('id="heroQiblaBtn"');
-  const bigCardIdx = html.indexOf('id="bigClockCard"');
+  const disclosureIdx = html.indexOf('id="worshipOptionsDisclosure"');
+  const toggleIdx = html.indexOf('id="worshipOptionsToggle"');
+  const panelIdx = html.indexOf('id="worshipOptionsPanel"');
+  const qiblaBarIdx = html.indexOf('id="qiblaInlineBar"');
+  const dailySummaryIdx = html.indexOf('id="dailySummaryBar"');
+  const sectionsIdx = html.indexOf('id="worshipSections"');
 
-  assert.ok(metaRowIdx !== -1, "Missing .hero-meta-row");
-  assert.ok(heroQiblaIdx > metaRowIdx, "#heroQiblaBtn must be inside .hero-meta-row");
-  assert.ok(heroQiblaIdx < bigCardIdx, "#heroQiblaBtn must appear before #bigClockCard");
-  assert.equal(html.indexOf('id="qiblaInlineBar"'), -1, "Duplicate full-width #qiblaInlineBar should be removed");
+  assert.ok(disclosureIdx !== -1, "Missing #worshipOptionsDisclosure");
+  assert.ok(toggleIdx > disclosureIdx, "Missing #worshipOptionsToggle inside disclosure");
+  assert.ok(panelIdx > toggleIdx, "Missing #worshipOptionsPanel after toggle");
+  assert.ok(qiblaBarIdx > panelIdx, "#qiblaInlineBar must be inside #worshipOptionsPanel");
+  assert.ok(qiblaBarIdx < dailySummaryIdx, "#qiblaInlineBar must appear above #dailySummaryBar");
+  assert.ok(dailySummaryIdx < sectionsIdx, "#dailySummaryBar must appear before #worshipSections");
+  assert.equal(html.indexOf('id="heroQiblaBtn"'), -1, "Duplicate #heroQiblaBtn should be removed from .hero-meta-row");
 
   assert.ok(html.includes('id="qiblaInlineArrow"'), "Missing rotated arrow element");
   assert.ok(html.includes('id="qiblaInlineDeg"'), "Missing degree display element");
+  assert.ok(html.includes('id="qiblaInlineCardinal"'), "Missing cardinal direction element");
 });
 
-test("index.html wires syncQiblaInlineUI in syncLocationUI, #heroQiblaBtn click to openQiblaDialog, and modal badge", () => {
+test("index.html wires syncQiblaInlineUI in syncLocationUI, #qiblaInlineBar click to requestGPS(true), and modal badge", () => {
   const { html } = loadQiblaSummaryHelpers();
 
   const syncLocIdx = html.indexOf("function syncLocationUI()");
@@ -94,8 +101,8 @@ test("index.html wires syncQiblaInlineUI in syncLocationUI, #heroQiblaBtn click 
   assert.ok(syncLocSlice.includes("syncQiblaInlineUI()"), "syncLocationUI() must call syncQiblaInlineUI()");
 
   assert.ok(
-    html.includes("heroQiblaBtn.onclick = () => openQiblaDialog({ triggerEl: heroQiblaBtn });"),
-    "Tapping #heroQiblaBtn must call openQiblaDialog"
+    html.includes("qiblaInlineBarEl.onclick = () => requestGPS(true, { triggerEl: qiblaInlineBarEl });"),
+    "Tapping #qiblaInlineBar must call requestGPS(true)"
   );
   assert.ok(html.includes('id="dlgQiblaArrow"'), "Modal Qibla badge must include rotated arrow");
   assert.ok(html.includes('id="dlgQiblaCardinal"'), "Modal Qibla badge must include Arabic cardinal direction");

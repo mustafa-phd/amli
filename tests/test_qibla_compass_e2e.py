@@ -133,7 +133,7 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 }"""
             )
             self.assertFalse(bar_metrics["docOverflow"], f"360px overflow: {bar_metrics}")
-            self.assertEqual(bar_metrics["buttonCount"], 6)
+            self.assertEqual(bar_metrics["buttonCount"], 5)
             self.assertLessEqual(bar_metrics["maxTopDiff"], 4, f"Buttons wrapped: {bar_metrics}")
             self.assertTrue(bar_metrics["allInBounds"], f"Button clipped: {bar_metrics}")
 
@@ -445,25 +445,27 @@ class QiblaCompassE2ETests(unittest.TestCase):
         )
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#locBannerGpsBtn")
+            page.wait_for_selector("#worshipOptionsToggle")
 
             # 1. Non-manual requestGPS(false) failure must stay silent and not open modal
             page.evaluate("() => { requestGPS(false); }")
             page.wait_for_timeout(150)
             self.assertTrue(page.is_hidden("#modalRoot"))
 
-            # 2. Manual GPS failure from #locBannerGpsBtn opens location modal with #locGpsError visible
-            page.click("#locBannerGpsBtn")
+            # 2. Manual GPS failure from #qiblaInlineBar opens location modal with #locGpsError visible
+            page.click("#worshipOptionsToggle")
+            page.wait_for_selector("#qiblaInlineBar")
+            page.click("#qiblaInlineBar")
             page.wait_for_selector("#locGpsError")
             self.assertFalse(page.is_hidden("#modalRoot"))
             self.assertFalse(page.is_hidden("#locGpsError"))
             self.assertIn("رفض إذن الموقع", page.text_content("#locGpsError"))
             self.assertEqual(page.evaluate("() => document.activeElement?.id"), "locSearchInput")
 
-            # Closing location modal returns focus to #locBannerGpsBtn
+            # Closing location modal returns focus to #qiblaInlineBar
             page.click("#dlgCloseBtn")
             self.assertTrue(page.is_hidden("#modalRoot"))
-            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "locBannerGpsBtn")
+            self.assertEqual(page.evaluate("() => document.activeElement?.id"), "qiblaInlineBar")
 
             # 3. Manual GPS failure from #qiblaGpsBtn inside Qibla dialog cleans up orientation listeners
             #    before switching to the location dialog with #locGpsError visible
