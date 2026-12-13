@@ -175,7 +175,10 @@ function loadPrayerAndAlertHarness(initialState = {}) {
       invalidateWorshipCache,
       buildWorshipStations,
       ALERT_PREFS_KEY,
+      ADHAN_AUDIO_CACHE,
+      ADHAN_CLIPS,
       DEFAULT_ALERT_PREFS,
+      isAdhanClipMode,
       normalizeAlertPrefs,
       loadAlertPrefs,
       saveAlertPrefs,
@@ -183,6 +186,12 @@ function loadPrayerAndAlertHarness(initialState = {}) {
       buildAlertStations,
       unlockAlertAudio,
       playAlertChime,
+      isAdhanClipCached,
+      pruneUnusedAdhanCache,
+      cacheAdhanClip,
+      playAdhanClip,
+      stopAdhanPlayback,
+      handlePlayAdhanTrigger,
       buildSwSchedulePayload,
       syncScheduleToServiceWorker,
       scheduleNextStationAlert,
@@ -805,4 +814,299 @@ test("syncNotifBtn shows #notifEnableBtn only when Notification.permission is de
   sandbox.Notification.permission = "denied";
   sandbox.moduleExports.syncNotifBtn();
   assert.equal(elements["#notifEnableBtn"].hidden, true, "Enable button must be hidden when denied");
+});
+
+test("preAlertMinutes normalizes safely, schedules distinct pre-prayer alerts, and deduplicates separately from main prayers", async () => {
+  const probe = new Date(2026, 4, 15, 3, 0, 0);
+  const h = loadPrayerAndAlertHarness({
+    coords: { lat: 33.3152, lng: 44.3661 },
+    location: { tz: "Asia/Baghdad" },
+    showShuruq: true,
+    showAsrFadila: false,
+    showIshaOpt: true,
+  });
+
+  // Legacy record lacking preAlertMinutes defaults to 0; invalid values default to 0
+  assert.equal(h.normalizeAlertPrefs({ fajr: true, soundMode: "soft" }).preAlertMinutes, 0);
+  assert.equal(h.normalizeAlertPrefs({ preAlertMinutes: 7 }).preAlertMinutes, 0);
+  assert.equal(h.normalizeAlertPrefs({ preAlertMinutes: 10 }).preAlertMinutes, 10);
+  assert.equal(h.normalizeAlertPrefs({ preAlertMinutes: 15 }).preAlertMinutes, 15);
+
+  const prefs10 = h.saveAlertPrefs({
+    ...h.DEFAULT_ALERT_PREFS,
+    imsak: true,
+    midnight: true,
+    extraStations: true,
+    preAlertMinutes: 10,
+  });
+  h.state.alertPrefs = prefs10;
+
+  h.buildWorshipStations(probe);
+  const coreStations = h.worshipCache.coreStations;
+  const alertStations = h.buildAlertStations(probe, coreStations);
+  const byId = new Map(alertStations.map((s) => [s.id, s]));
+
+  // Main subh + pre-10 subh both exist, 10 minutes apart; extra stations do not spawn pre-alerts
+  assert.ok(byId.has("subh"));
+  assert.ok(byId.has("subh-pre-10"));
+  assert.ok(byId.has("imsak-pre-10"));
+  assert.ok(byId.has("midnight-pre-10"));
+  assert.equal(byId.has("nafila_fajr-pre-10"), false, "Extra stations must not generate pre-prayer offset alerts");
+  assert.equal(
+    byId.get("subh").time.getTime() - byId.get("subh-pre-10").time.getTime(),
+    10 * 60 * 1000,
+    "Pre-prayer alert must fire exactly 10 minutes before main prayer"
+  );
+
+  // Fire pre-prayer alert first, then main prayer alert: separate dedup keys must not suppress each other
+  const subhPre = byId.get("subh-pre-10");
+  const subhMain = byId.get("subh");
+  h.checkStationNotifications(new Date(subhPre.time.getTime()), coreStations);
+  h.checkStationNotifications(new Date(subhPre.time.getTime() + 5000), coreStations); // duplicate check
+  h.checkStationNotifications(new Date(subhMain.time.getTime()), coreStations);
+  h.checkStationNotifications(new Date(subhMain.time.getTime() + 5000), coreStations); // duplicate check
+  await new Promise((r) => setTimeout(r, 15));
+
+  const firedTags = h.swNotifs.map((n) => n.opts.tag);
+  const dayKey = subhPre.time.toDateString();
+  assert.equal(firedTags.filter((t) => t === `${dayKey}-subh-pre-10`).length, 1, "Pre-prayer alert must fire once");
+  assert.equal(firedTags.filter((t) => t === `${dayKey}-subh`).length, 1, "Main prayer alert must still fire once");
+
+  const preNotif = h.swNotifs.find((n) => n.opts.tag === `${dayKey}-subh-pre-10`);
+  const mainNotif = h.swNotifs.find((n) => n.opts.tag === `${dayKey}-subh`);
+  assert.match(preNotif.title, /تذكير قبل/);
+  assert.match(preNotif.opts.body, /بعد 10 دقائق/);
+  assert.equal(preNotif.opts.data.isPreAlert, true);
+  assert.equal(mainNotif.opts.data.url, "./index.html?playAdhan=subh");
+  assert.equal(mainNotif.opts.data.isPreAlert, false);
+
+  // SW schedule payload carries preAlertMinutes and resyncs when offset changes
+  const p1 = h.syncScheduleToServiceWorker(probe, coreStations, false);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(p1.preAlertMinutes, 10);
+  assert.ok(p1.stations.some((s) => s.id === "subh-pre-10" && s.isPreAlert === true));
+  const msgCount1 = h.swMessages.filter((m) => m.type === "SYNC_PRAYER_SCHEDULE").length;
+
+  h.state.alertPrefs = h.saveAlertPrefs({ ...prefs10, preAlertMinutes: 5 });
+  const p2 = h.syncScheduleToServiceWorker(probe, coreStations, false);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(p2.preAlertMinutes, 5);
+  assert.equal(h.swMessages.filter((m) => m.type === "SYNC_PRAYER_SCHEDULE").length, msgCount1 + 1);
+});
+
+test("bundled Adhan MP3 clips exist under 300 KB, stay out of CORE_ASSETS, and cache/prune cleanly in mafatih-audio-v1", async () => {
+  for (const rel of [
+    "audio/adhan-najaf.mp3",
+    "audio/adhan-hijaz.mp3",
+    "audio/adhan-mashhad.mp3",
+  ]) {
+    const fullPath = path.join(ROOT, rel);
+    assert.ok(fs.existsSync(fullPath), `${rel} must exist`);
+    const size = fs.statSync(fullPath).size;
+    assert.ok(size > 1024 && size < 300 * 1024, `${rel} must be between 1 KB and 300 KB (got ${size} bytes)`);
+  }
+
+  // CORE_ASSETS must NOT include audio files
+  const coreAssetsMatch = SW_JS.match(/const\s+CORE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(coreAssetsMatch, "Expected CORE_ASSETS array in sw.js");
+  assert.doesNotMatch(coreAssetsMatch[1], /audio/i, "CORE_ASSETS must not precache audio clips");
+  assert.match(SW_JS, /const\s+AUDIO_CACHE_NAME\s*=\s*['"]mafatih-audio-v1['"]/);
+
+  const h = loadPrayerAndAlertHarness();
+  const audioStore = new Map();
+  let fetchCount = 0;
+  let networkOnline = true;
+  let blockAutoplay = false;
+  let pausedCount = 0;
+  let revokedUrls = [];
+
+  const bannerEls = {
+    "#adhanBanner": { hidden: true },
+    "#adhanBannerText": { textContent: "" },
+    "#adhanBannerPlayBtn": { hidden: true, dataset: {} },
+    "#adhanStopBtn": { hidden: false },
+  };
+  h.sandbox.$ = (sel) => bannerEls[sel] || null;
+  h.sandbox.window.location = { href: "https://amli.example/index.html" };
+  h.sandbox.URL = class FakeURL extends URL {
+    static createObjectURL() { return "blob:https://amli.example/fake-adhan"; }
+    static revokeObjectURL(u) { revokedUrls.push(u); }
+  };
+  h.sandbox.caches = {
+    open: async (name) => {
+      assert.equal(name, "mafatih-audio-v1");
+      return {
+        match: async (url) => audioStore.get(String(url)) || undefined,
+        put: async (url, res) => audioStore.set(String(url), res),
+        keys: async () => [...audioStore.keys()].map((url) => ({ url })),
+        delete: async (req) => audioStore.delete(typeof req === "string" ? req : req.url),
+      };
+    },
+  };
+  h.sandbox.fetch = async (url) => {
+    fetchCount++;
+    if (!networkOnline) throw new Error("offline");
+    return {
+      ok: true,
+      status: 200,
+      clone() { return this; },
+      blob: async () => ({ size: 1234, type: "audio/mpeg", url }),
+    };
+  };
+  h.sandbox.window.Audio = class FakeAudio {
+    constructor(src) {
+      this.src = src;
+      this.currentTime = 0;
+    }
+    play() {
+      if (blockAutoplay) return Promise.reject(new Error("NotAllowedError"));
+      return Promise.resolve();
+    }
+    pause() {
+      pausedCount++;
+    }
+  };
+
+  // 1. Caching adhan_najaf fetches once and stores in mafatih-audio-v1
+  assert.equal(await h.cacheAdhanClip("adhan_najaf"), true);
+  assert.equal(fetchCount, 1);
+  assert.equal(audioStore.size, 1);
+  assert.equal(await h.isAdhanClipCached("adhan_najaf"), true);
+
+  // 2. Switching to adhan_hijaz caches adhan_hijaz and deletes unused adhan_najaf
+  assert.equal(await h.cacheAdhanClip("adhan_hijaz"), true);
+  assert.equal(fetchCount, 2);
+  assert.equal(audioStore.size, 1, "Unused clip must be deleted when switching voices");
+  assert.equal(await h.isAdhanClipCached("adhan_hijaz"), true);
+  assert.equal(await h.isAdhanClipCached("adhan_najaf"), false);
+
+  // 3. Offline playback succeeds for cached adhan_hijaz with zero network requests and shows banner
+  networkOnline = false;
+  const playOk = await h.playAdhanClip("adhan_hijaz", { stationName: "صلاة الصبح" });
+  assert.equal(playOk.played, true);
+  assert.equal(playOk.cached, true);
+  assert.equal(fetchCount, 2, "Offline cached playback must not hit network");
+  assert.equal(bannerEls["#adhanBanner"].hidden, false);
+  assert.equal(bannerEls["#adhanStopBtn"].hidden, false);
+
+  // Stop button pauses audio, revokes blob URL, and hides banner
+  h.stopAdhanPlayback();
+  assert.equal(pausedCount, 1);
+  assert.equal(bannerEls["#adhanBanner"].hidden, true);
+  assert.equal(revokedUrls.length, 1);
+
+  // 4. Offline playback for uncached adhan_mashhad fails gracefully without throwing
+  const playMiss = await h.playAdhanClip("adhan_mashhad", { stationName: "صلاة المغرب" });
+  assert.equal(playMiss.played, false);
+  assert.equal(playMiss.cached, false);
+  assert.equal(playMiss.reason, "unavailable");
+  assert.equal(bannerEls["#adhanBanner"].hidden, true);
+
+  // 5. Autoplay rejection falls back cleanly and reveals tap-to-play button
+  blockAutoplay = true;
+  const playBlocked = await h.playAdhanClip("adhan_hijaz", { stationName: "صلاة الظهر" });
+  assert.equal(playBlocked.played, false);
+  assert.equal(playBlocked.cached, true);
+  assert.equal(playBlocked.reason, "autoplay-blocked");
+  assert.equal(bannerEls["#adhanBanner"].hidden, false);
+  assert.equal(bannerEls["#adhanBannerPlayBtn"].hidden, false);
+});
+
+test("sw.js preserves mafatih-audio-v1 on activate and routes notificationclick with ?playAdhan and PLAY_ADHAN message", async () => {
+  const listeners = new Map();
+  const cacheStores = new Map([
+    ["mafatih-m3-v40", new Map()],
+    ["mafatih-audio-v1", new Map([["https://amli.example/audio/adhan-najaf.mp3", { ok: true }]])],
+  ]);
+  const openedUrls = [];
+  const postedMessages = [];
+  let focusedCount = 0;
+  let mockClients = [];
+
+  const swSandbox = {
+    URL,
+    Date,
+    Number,
+    Array,
+    Object,
+    JSON,
+    Promise,
+    Response: class { constructor(b) { this._b = b; } },
+    caches: {
+      open: async (name) => {
+        if (!cacheStores.has(name)) cacheStores.set(name, new Map());
+        const store = cacheStores.get(name);
+        return {
+          addAll: async () => {},
+          match: async (k) => store.get(String(k)),
+          put: async (k, v) => store.set(String(k), v),
+        };
+      },
+      keys: async () => [...cacheStores.keys()],
+      delete: async (name) => cacheStores.delete(name),
+    },
+    fetch: async () => ({ ok: true, status: 200, clone() { return this; } }),
+    self: null,
+  };
+  swSandbox.self = {
+    location: { href: "https://amli.example/sw.js", origin: "https://amli.example" },
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    skipWaiting: () => {},
+    clients: {
+      claim: async () => {},
+      matchAll: async () => mockClients,
+      openWindow: async (url) => { openedUrls.push(url); },
+    },
+    registration: { showNotification: async () => {} },
+  };
+  vm.runInNewContext(SW_JS, swSandbox);
+
+  // 1. activate deletes obsolete shell cache but preserves mafatih-audio-v1
+  let actPromise = null;
+  listeners.get("activate")({ waitUntil: (p) => { actPromise = p; } });
+  await actPromise;
+  assert.equal(cacheStores.has("mafatih-m3-v40"), false, "Obsolete cache must be deleted");
+  assert.equal(cacheStores.has("mafatih-audio-v1"), true, "mafatih-audio-v1 must be preserved across SW upgrades");
+
+  // 2. notificationclick with no open clients opens ?playAdhan=subh
+  let clickP1 = null;
+  listeners.get("notificationclick")({
+    notification: {
+      close() {},
+      data: { stationId: "subh", stationName: "صلاة الصبح", isPreAlert: false },
+    },
+    waitUntil: (p) => { clickP1 = p; },
+  });
+  await clickP1;
+  assert.equal(openedUrls[0], "https://amli.example/index.html?playAdhan=subh");
+
+  // 3. notificationclick with an open window client focuses it and posts PLAY_ADHAN
+  mockClients = [{
+    url: "https://amli.example/index.html",
+    focus: async () => { focusedCount++; return mockClients[0]; },
+    postMessage: (msg) => postedMessages.push(msg),
+  }];
+  let clickP2 = null;
+  listeners.get("notificationclick")({
+    notification: {
+      close() {},
+      data: { stationId: "maghrib", stationName: "صلاة المغرب", isPreAlert: false },
+    },
+    waitUntil: (p) => { clickP2 = p; },
+  });
+  await clickP2;
+  assert.equal(focusedCount, 1);
+  assert.deepEqual({ ...postedMessages[0] }, { type: "PLAY_ADHAN", prayerId: "maghrib", stationName: "صلاة المغرب" });
+
+  // 4. Pre-prayer notificationclick does NOT post PLAY_ADHAN
+  let clickP3 = null;
+  listeners.get("notificationclick")({
+    notification: {
+      close() {},
+      data: { stationId: "maghrib-pre-10", stationName: "صلاة المغرب", isPreAlert: true },
+    },
+    waitUntil: (p) => { clickP3 = p; },
+  });
+  await clickP3;
+  assert.equal(postedMessages.length, 1, "Pre-prayer notification click must not trigger Adhan playback");
 });
