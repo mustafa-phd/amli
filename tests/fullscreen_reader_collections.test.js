@@ -39,6 +39,8 @@ function loadReaderRuntime(initialStorage = {}) {
     readerFontSize: 17,
     readerLineHeight: 2.15,
     readerSepia: false,
+    readerKeepAwake: true,
+    readerAutoScrollSpeed: 28,
     bookmarks: [],
     collections: [],
     activeLibraryCollectionId: "favorites",
@@ -85,10 +87,18 @@ function loadReaderRuntime(initialStorage = {}) {
       READING_PROGRESS_DEBOUNCE_MS,
       clampReaderFontSize,
       normalizeReaderLineHeight,
+      normalizeReaderAutoScrollSpeed,
+      getReaderAutoScrollSpeedIndex,
+      READER_KEEP_AWAKE_DEFAULT,
+      READER_AUTO_SCROLL_SPEEDS,
+      READER_AUTO_SCROLL_SPEED_DEFAULT,
       applyReaderPrefs,
       applyReaderFontSize,
       applyReaderLineHeight,
       applyReaderSepia,
+      applyReaderKeepAwake,
+      applyReaderAutoScrollSpeed,
+      stepReaderAutoScrollSpeed,
       loadReaderPrefs,
       createCollection,
       renameCollection,
@@ -125,7 +135,14 @@ test("typography preferences clamp font size 14-30px, normalize line-height, tog
   assert.equal(attrs["data-reader-surface"], "sepia");
 
   const saved = JSON.parse(storage.getItem("mafatih_reader_prefs"));
-  assert.deepEqual(saved, { fontSize: 22, lineHeight: 2.5, sepia: true });
+  assert.deepEqual(saved, { fontSize: 22, lineHeight: 2.5, sepia: true, keepAwake: true, autoScrollSpeed: 28 });
+
+  assert.equal(rt.applyReaderKeepAwake(false, true), false);
+  assert.equal(rt.stepReaderAutoScrollSpeed(1), 44);
+  assert.equal(rt.stepReaderAutoScrollSpeed(10), 90);
+  assert.equal(rt.stepReaderAutoScrollSpeed(-10), 16);
+  const savedAfter = JSON.parse(storage.getItem("mafatih_reader_prefs"));
+  assert.deepEqual(savedAfter, { fontSize: 22, lineHeight: 2.5, sepia: true, keepAwake: false, autoScrollSpeed: 16 });
 
   // Reload from storage into fresh runtime
   const reloaded = loadReaderRuntime(storage.dump());
@@ -133,6 +150,8 @@ test("typography preferences clamp font size 14-30px, normalize line-height, tog
   assert.equal(reloaded.rt.state.readerFontSize, 22);
   assert.equal(reloaded.rt.state.readerLineHeight, 2.5);
   assert.equal(reloaded.rt.state.readerSepia, true);
+  assert.equal(reloaded.rt.state.readerKeepAwake, false);
+  assert.equal(reloaded.rt.state.readerAutoScrollSpeed, 16);
 });
 
 test("collections store initializes default المفضلة, migrates legacy bookmarks, and supports create/rename/delete", () => {
@@ -221,4 +240,454 @@ test("index.html wires #readerView, #tab-library, history.pushState/popstate, an
   const match = SW_JS.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not parse CACHE_NAME in sw.js");
   assert.ok(Number(match[1]) >= 23, `Expected sw.js CACHE_NAME >= v23, got v${match[1]}`);
+  assert.ok(!INDEX_HTML.includes('id="readerCopyBtn"'), "#readerCopyBtn should be removed");
+  assert.ok(!INDEX_HTML.includes('id="ic-content_copy"'), "#ic-content_copy SVG symbol should be removed");
+  assert.ok(INDEX_HTML.includes('aria-labelledby="dlgTitle" tabindex="-1"'), "Missing ARIA dialog attributes on #modalDialog");
+  assert.ok(INDEX_HTML.includes('document.body.style.overflow = isInert ? "hidden" : ""'), "Missing body scroll lock in setBackgroundInert");
+  assert.ok(INDEX_HTML.includes('id="readerReciteDock"'), "Missing #readerReciteDock");
+  assert.ok(INDEX_HTML.includes('id="readerReciteDockBtn"'), "Missing #readerReciteDockBtn");
+  assert.ok(INDEX_HTML.includes("navigator.wakeLock"), "Missing navigator.wakeLock lifecycle");
+  assert.ok(INDEX_HTML.includes("prefers-reduced-motion: reduce"), "Missing reduced-motion guard");
+
+  for (const page of ["index.html", "calendar.html", "other.html", "library.html", "tracker.html", "settings.html"]) {
+    const html = fs.readFileSync(path.join(ROOT, page), "utf8");
+    assert.ok(html.includes('id="readerReciteDockBtn"'), `Missing #readerReciteDockBtn in ${page}`);
+    assert.ok(html.includes('id="readerReciteDock"'), `Missing #readerReciteDock in ${page}`);
+    assert.ok(html.includes('id="ic-play_arrow"'), `Missing #ic-play_arrow in ${page}`);
+    assert.ok(html.includes('id="ic-pause"'), `Missing #ic-pause in ${page}`);
+    assert.ok(html.includes('id="ic-remove"'), `Missing #ic-remove in ${page}`);
+  }
+});
+
+function loadReciteDockRuntime({ wakeLock = undefined, reducedMotion = false, scrollHeight = 2000, clientHeight = 600 } = {}) {
+  const constStart = INDEX_HTML.indexOf('const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";');
+  const constEnd = INDEX_HTML.indexOf("const DEFAULT_LOCATION = {");
+  const fnStart = INDEX_HTML.indexOf("function clampReaderFontSize(");
+  const lifecycleEnd = INDEX_HTML.indexOf("function closeReaderCollectionSheet(");
+  assert.ok(constStart !== -1 && constEnd > constStart);
+  assert.ok(fnStart !== -1 && lifecycleEnd > fnStart);
+
+  const storage = createStorage();
+  const makeEl = (id, extra = {}) => {
+    const elAttrs = {};
+    return {
+      id,
+      hidden: true,
+      disabled: false,
+      textContent: "",
+      dataset: {},
+      isConnected: true,
+      focus: () => {},
+      setAttribute: (k, v) => { elAttrs[k] = String(v); },
+      getAttribute: (k) => (k in elAttrs ? elAttrs[k] : null),
+      removeAttribute: (k) => { delete elAttrs[k]; },
+      querySelector: () => null,
+      _attrs: elAttrs,
+      ...extra,
+    };
+  };
+
+  const els = {
+    "#readerView": makeEl("readerView", { hidden: false }),
+    "#readerReciteDock": makeEl("readerReciteDock", { hidden: true }),
+    "#readerReciteDockBtn": makeEl("readerReciteDockBtn", { hidden: false }),
+    "#readerAutoScrollToggleBtn": makeEl("readerAutoScrollToggleBtn", { hidden: false }),
+    "#readerAutoScrollLabel": makeEl("readerAutoScrollLabel", { hidden: false }),
+    "#readerSpeedDecBtn": makeEl("readerSpeedDecBtn", { hidden: false }),
+    "#readerSpeedIncBtn": makeEl("readerSpeedIncBtn", { hidden: false }),
+    "#readerSpeedVal": makeEl("readerSpeedVal", { hidden: false }),
+    "#readerKeepAwakeBtn": makeEl("readerKeepAwakeBtn", { hidden: false }),
+    "#readerGuideSheet": makeEl("readerGuideSheet", { hidden: true }),
+    "#readerGuideBtn": makeEl("readerGuideBtn", { hidden: false }),
+    "#readerGuideCloseBtn": makeEl("readerGuideCloseBtn", { hidden: false }),
+    "#readerCollectionSheet": makeEl("readerCollectionSheet", { hidden: true }),
+    "#readerCollectionList": makeEl("readerCollectionList", { hidden: false, innerHTML: "", appendChild: () => {} }),
+    "#readerCollectionCloseBtn": makeEl("readerCollectionCloseBtn", { hidden: false }),
+    "#readerSaveBtn": makeEl("readerSaveBtn", { hidden: false }),
+    "#readerTypoPopover": makeEl("readerTypoPopover", { hidden: true }),
+    "#readerTypoBtn": makeEl("readerTypoBtn", { hidden: false }),
+    "#readerSourcePopover": makeEl("readerSourcePopover", { hidden: true }),
+    "#readerScroll": makeEl("readerScroll", { hidden: false, scrollTop: 0, scrollHeight, clientHeight }),
+  };
+
+  let nextRafId = 1;
+  const rafQueue = new Map();
+  const state = {
+    readerFontSize: 17,
+    readerLineHeight: 2.15,
+    readerSepia: false,
+    readerKeepAwake: true,
+    readerAutoScrollSpeed: 28,
+    bookmarks: [],
+    collections: [{ id: "favorites", name: "المفضلة", items: [] }],
+    activeLibraryCollectionId: "favorites",
+    readingProgress: {},
+    recentReads: [],
+    activeReader: { item: { id: 42 } },
+    renderedTabs: { times: true, calendar: false, other: false, library: false, tracker: false },
+    dirtyTabs: { calendar: false, other: false, library: false, tracker: false },
+  };
+
+  const sandbox = {
+    localStorage: storage,
+    state,
+    readerSheetTriggerEl: null,
+    navigator: wakeLock === undefined ? {} : { wakeLock },
+    document: {
+      hidden: false,
+      documentElement: { style: { setProperty: () => {} } },
+      createElement: () => makeEl("btn"),
+    },
+    window: {
+      matchMedia: (q) => ({ matches: q.includes("prefers-reduced-motion") ? reducedMotion : false }),
+    },
+    requestAnimationFrame: (cb) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    },
+    cancelAnimationFrame: (id) => {
+      rafQueue.delete(id);
+    },
+    $: (sel) => els[sel] || null,
+    $$: () => [],
+    ic: () => "",
+    escapeHtml: (s) => String(s),
+    setSvgIcon: () => {},
+    announceStatus: () => {},
+    toast: () => {},
+    getItemDesc: () => "",
+    renderOtherCategories: () => {},
+    renderOtherDeeds: () => {},
+    renderDayOccasions: () => {},
+    renderLibraryTab: () => {},
+    renderLibraryRecent: () => {},
+    closeReaderSourcePopover: () => { els["#readerSourcePopover"].hidden = true; },
+    closeReaderCollectionSheet: () => { els["#readerCollectionSheet"].hidden = true; },
+    moduleExports: null,
+  };
+
+  const code = `
+    ${INDEX_HTML.slice(constStart, constEnd)}
+    ${INDEX_HTML.slice(fnStart, lifecycleEnd)}
+    moduleExports = {
+      state,
+      acquireReaderWakeLock,
+      releaseReaderWakeLock,
+      startReaderAutoScroll,
+      pauseReaderAutoScroll,
+      stopReaderAutoScroll,
+      toggleReaderAutoScroll,
+      stepReaderAutoScrollSpeed,
+      openReaderReciteDock,
+      closeReaderReciteDock,
+      toggleReaderReciteDock,
+      openReaderGuideSheet,
+      openReaderCollectionSheet,
+      syncReciteDockUI,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+
+  const flushFrame = (ts) => {
+    const entries = Array.from(rafQueue.entries());
+    rafQueue.clear();
+    for (const [, cb] of entries) cb(ts);
+  };
+
+  return { rt: sandbox.moduleExports, els, rafQueue, flushFrame, sandbox };
+}
+
+test("wake lock acquires, releases, and gracefully degrades when unsupported or rejected", async () => {
+  let requests = 0;
+  let releases = 0;
+  const mockWakeLock = {
+    request: async (type) => {
+      assert.equal(type, "screen");
+      requests += 1;
+      const sentinel = {
+        released: false,
+        addEventListener: () => {},
+        release: async () => {
+          sentinel.released = true;
+          releases += 1;
+        },
+      };
+      return sentinel;
+    },
+  };
+
+  const { rt, els } = loadReciteDockRuntime({ wakeLock: mockWakeLock });
+  assert.equal(await rt.acquireReaderWakeLock(), true);
+  assert.equal(requests, 1);
+  assert.equal(els["#readerKeepAwakeBtn"].disabled, false);
+  assert.equal(els["#readerKeepAwakeBtn"].getAttribute("aria-pressed"), "true");
+
+  await rt.releaseReaderWakeLock();
+  assert.equal(releases, 1);
+
+  // Unsupported navigator.wakeLock degrades cleanly
+  const unsupported = loadReciteDockRuntime({ wakeLock: undefined });
+  assert.equal(await unsupported.rt.acquireReaderWakeLock(), false);
+  assert.equal(unsupported.els["#readerKeepAwakeBtn"].disabled, true);
+  assert.equal(unsupported.els["#readerKeepAwakeBtn"].getAttribute("aria-pressed"), "false");
+
+  // Rejected wakeLock.request degrades cleanly
+  const rejected = loadReciteDockRuntime({
+    wakeLock: { request: async () => { throw new Error("NotAllowedError"); } },
+  });
+  assert.equal(await rejected.rt.acquireReaderWakeLock(), false);
+  assert.equal(rejected.els["#readerKeepAwakeBtn"].disabled, true);
+});
+
+test("rAF auto-scroll advances smoothly, stops at bottom, respects reduced motion, and hides dock on bottom sheets", () => {
+  const { rt, els, rafQueue, flushFrame } = loadReciteDockRuntime({ scrollHeight: 700, clientHeight: 600 });
+
+  rt.openReaderReciteDock();
+  assert.equal(els["#readerReciteDock"].hidden, false);
+  assert.equal(els["#readerView"].getAttribute("data-recite-dock"), "open");
+
+  // Step speed to 90 px/s (index 4)
+  rt.stepReaderAutoScrollSpeed(3);
+  assert.equal(rt.state.readerAutoScrollSpeed, 90);
+  assert.equal(els["#readerSpeedVal"].textContent, "5×");
+
+  // Start auto-scroll and step frames (maxScroll = 100px)
+  assert.equal(rt.startReaderAutoScroll(), true);
+  assert.equal(els["#readerAutoScrollToggleBtn"].getAttribute("aria-pressed"), "true");
+  flushFrame(1000); // initialize lastTs
+  flushFrame(1100); // dt = 0.1s -> +9px
+  assert.equal(els["#readerScroll"].scrollTop, 9);
+
+  // Advance until bottom (100px) -> stops cleanly
+  for (let i = 2; i <= 15 && rafQueue.size > 0; i++) {
+    flushFrame(1000 + i * 100);
+  }
+  assert.equal(els["#readerScroll"].scrollTop, 100);
+  assert.equal(rafQueue.size, 0);
+  assert.equal(els["#readerAutoScrollToggleBtn"].getAttribute("aria-pressed"), "false");
+
+  // Reset scrollTop, restart, and verify opening Guide Sheet hides dock and pauses auto-scroll
+  els["#readerScroll"].scrollTop = 0;
+  assert.equal(rt.startReaderAutoScroll(), true);
+  rt.openReaderGuideSheet();
+  assert.equal(els["#readerReciteDock"].hidden, true);
+  assert.equal(els["#readerView"].getAttribute("data-recite-dock"), null);
+  assert.equal(rafQueue.size, 0);
+
+  // Reopen dock and verify Collection Sheet also hides dock
+  rt.openReaderReciteDock();
+  assert.equal(els["#readerReciteDock"].hidden, false);
+  rt.openReaderCollectionSheet();
+  assert.equal(els["#readerReciteDock"].hidden, true);
+
+  // Reduced motion disables auto-scroll
+  const rm = loadReciteDockRuntime({ reducedMotion: true });
+  rm.rt.openReaderReciteDock();
+  assert.equal(rm.els["#readerAutoScrollToggleBtn"].disabled, true);
+  assert.equal(rm.rt.startReaderAutoScroll(), false);
+  assert.equal(rm.rafQueue.size, 0);
+});
+
+const MAFATIH_DATA = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "data", "mafatih_full.json"), "utf8")
+);
+
+function loadReaderContentHelpers() {
+  const predStart = INDEX_HTML.indexOf("function isPublishablePractice(");
+  const predEnd = INDEX_HTML.indexOf("function buildWorshipStations(");
+  const accStart = INDEX_HTML.indexOf("function getItemDesc(");
+  const accEnd = INDEX_HTML.indexOf("function buildModalProgressBarHtml(");
+  const provStart = INDEX_HTML.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = INDEX_HTML.indexOf("function openStationModal(");
+  const readerStart = INDEX_HTML.indexOf("function renderReaderItemContent(");
+  const readerEnd = INDEX_HTML.indexOf("async function openItemReader(");
+
+  assert.ok(predStart !== -1 && predEnd > predStart);
+  assert.ok(accStart !== -1 && accEnd > accStart);
+  assert.ok(provStart !== -1 && provEnd > provStart);
+  assert.ok(readerStart !== -1 && readerEnd > readerStart);
+
+  const elements = {
+    "#readerBody": { innerHTML: "", querySelector: () => null },
+    "#readerGuideBody": { innerHTML: "", querySelectorAll: () => [] },
+    "#readerGuideBtn": { hidden: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); } },
+    "#readerGuideTitle": { innerHTML: "" },
+    "#readerScroll": { scrollTop: 0 },
+    "#readerScrollTopBtn": { hidden: true },
+  };
+
+  const sandbox = {
+    WUDU_STEPS: [
+      "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
+      "غسل الوجه",
+      "غسل اليد اليمنى",
+      "غسل اليد اليسرى",
+      "مسح الرأس",
+      "مسح القدم اليمنى",
+      "مسح القدم اليسرى",
+    ],
+    itemDetailCache: new Map(),
+    state: { activeReader: null, readerFontSize: 17, readerLineHeight: 2.15 },
+    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
+    getItemProgress: () => ({ done: false, steps: [] }),
+    getItemReadingTextLength: (it) => (typeof it?.arabic_text === "string" ? it.arabic_text.trim().length : 0),
+    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
+    bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
+    $: (sel) => elements[sel] || null,
+    elements,
+    getMergedItem: (it) => it,
+    moduleExports: null,
+  };
+
+  const code = `
+    ${INDEX_HTML.slice(predStart, predEnd)}
+    ${INDEX_HTML.slice(accStart, accEnd)}
+    ${INDEX_HTML.slice(provStart, provEnd)}
+    ${INDEX_HTML.slice(readerStart, readerEnd)}
+    moduleExports = {
+      PRAYER_STATION_IDS,
+      DEFAULT_GUIDE_WAKING,
+      DEFAULT_GUIDE_CLOSING,
+      getItemSteps,
+      shouldIncludeWuduForItem,
+      shouldIncludeWuduForStation,
+      renderOptionalWuduHtml,
+      getAccordionItems,
+      getItemAccordionCount,
+      buildAccordionHtml,
+      renderReaderItemContent,
+      elements,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
+}
+
+test("shouldIncludeWuduForItem follows explicit requires_wudu independently of type across all 696 dataset entries", () => {
+  const h = loadReaderContentHelpers();
+  let wuduTrueCount = 0;
+  let wuduFalseCount = 0;
+
+  for (const it of MAFATIH_DATA) {
+    const include = h.shouldIncludeWuduForItem(it);
+    assert.equal(
+      include,
+      it.requires_wudu,
+      `Expected shouldIncludeWuduForItem(${it.id}) to match requires_wudu=${it.requires_wudu} (type=${it.type})`
+    );
+    if (include) wuduTrueCount++;
+    else wuduFalseCount++;
+  }
+
+  const item247 = MAFATIH_DATA.find((it) => it.id === 247);
+  assert.equal(item247.type, "أدعية");
+  assert.equal(h.shouldIncludeWuduForItem(item247), true, "Mixed prayer+dua id=247 must include Wudu");
+
+  for (const id of [143, 415, 417, 422, 426, 552]) {
+    const it = MAFATIH_DATA.find((x) => x.id === id);
+    assert.equal(h.shouldIncludeWuduForItem(it), false, `Reclassified non-prayer id=${id} must omit Wudu`);
+  }
+
+  assert.equal(wuduTrueCount, 65, "Expected 65 entries requiring Wudu");
+  assert.equal(wuduFalseCount, MAFATIH_DATA.length - 65);
+  assert.equal(h.shouldIncludeWuduForItem({ type: "صلوات ركعتية (نماز)" }), true);
+});
+
+test("shouldIncludeWuduForStation enables Wudu only for prayer and optional-prayer stations", () => {
+  const h = loadReaderContentHelpers();
+  const prayerStations = [
+    { id: "subh", category: "prayer" },
+    { id: "dhuhr", category: "prayer" },
+    { id: "asr", category: "prayer" },
+    { id: "maghrib", category: "prayer" },
+    { id: "isha", category: "prayer" },
+    { id: "nafila_fajr", category: "deed" },
+    { id: "shuruq", category: "deed" },
+    { id: "nafila_dhuhr", category: "deed" },
+    { id: "nafila_asr", category: "deed" },
+    { id: "nafila_maghrib", category: "deed" },
+    { id: "ghufayla", category: "deed" },
+    { id: "watira", category: "deed" },
+    { id: "layl", category: "deed" },
+  ];
+  const nonPrayerStations = [
+    { id: "fajr", category: "deed" },
+    { id: "bayn", category: "deed" },
+    { id: "morning_deeds", category: "deed" },
+    { id: "ghuroob", category: "deed" },
+    { id: "sahar", category: "deed" },
+  ];
+
+  for (const st of prayerStations) {
+    assert.equal(h.shouldIncludeWuduForStation(st), true, `Expected Wudu for station ${st.id}`);
+  }
+  for (const st of nonPrayerStations) {
+    assert.equal(h.shouldIncludeWuduForStation(st), false, `Expected no Wudu for station ${st.id}`);
+  }
+});
+
+test("getItemSteps suppresses default boilerplate waking and closing on non-prayer items while keeping them on prayers", () => {
+  const h = loadReaderContentHelpers();
+
+  const mashlul = MAFATIH_DATA.find((it) => it.id === 54);
+  const nonPrayerSteps = h.getItemSteps(mashlul);
+  assert.equal(nonPrayerSteps.some((s) => s.title === "النهوض والاستعداد"), false, "Default waking must be suppressed on non-prayer items");
+  assert.equal(nonPrayerSteps.some((s) => s.title === "التعقيب والختام"), false, "Default closing must be suppressed on non-prayer items");
+  assert.equal(nonPrayerSteps.some((s) => s.title === "كيفية الأداء"), true, "Performance step must be preserved");
+
+  const customNonPrayer = {
+    ...mashlul,
+    guide: {
+      ...mashlul.guide,
+      waking: "استعداد خاص بهذه الزيارة.",
+      closing: "ختام خاص بهذه الزيارة.",
+    },
+  };
+  const customSteps = h.getItemSteps(customNonPrayer);
+  assert.equal(customSteps.some((s) => s.title === "النهوض والاستعداد"), true);
+  assert.equal(customSteps.some((s) => s.title === "التعقيب والختام"), true);
+
+  const prayerItem = MAFATIH_DATA.find((it) => it.type === "صلوات ركعتية");
+  assert.ok(prayerItem);
+  const prayerSteps = h.getItemSteps(prayerItem);
+  assert.equal(prayerSteps.some((s) => s.title === "النهوض والاستعداد"), true, "Prayer item must retain waking step");
+  assert.equal(prayerSteps.some((s) => s.title === "التعقيب والختام"), true, "Prayer item must retain closing step");
+});
+
+test("renderReaderItemContent renders reading-first layout, optional Wudu disclosure on non-prayers, forced Wudu on prayers, and open guidance for step-only items", () => {
+  const h = loadReaderContentHelpers();
+
+  const mashlul = MAFATIH_DATA.find((it) => it.id === 54);
+  assert.ok(mashlul, "Expected دعاء مَشلُول (id 54)");
+  h.renderReaderItemContent(mashlul, null, "1448-07-01");
+  const mashlulBody = h.elements["#readerBody"].innerHTML;
+  const mashlulGuide = h.elements["#readerGuideBody"].innerHTML;
+
+  assert.ok(mashlulBody.indexOf('class="arabic-box"') !== -1, "Expected .arabic-box in #readerBody");
+  assert.ok(mashlulBody.indexOf('class="arabic-box"') < mashlulBody.indexOf('id="readerPrepDisclosure"'), "Expected .arabic-box before #readerPrepDisclosure");
+  assert.doesNotMatch(mashlulBody, /class="acc-list"/, "No accordion list allowed directly inside #readerBody");
+  assert.doesNotMatch(mashlulBody, /id="readerPrepDisclosure" open/, "Bottom prep disclosure must start collapsed when arabic_text exists");
+  assert.doesNotMatch(mashlulGuide, /الوضوء الكامل خطوة بخطوة/, "Non-prayer supplication must not include forced Wudu panel");
+  assert.ok(mashlulGuide.includes('class="wudu-opt-btn sl" aria-expanded="false"'), "Non-prayer guide sheet must include collapsed optional Wudu button");
+  assert.doesNotMatch(mashlulGuide, /class="acc-item open/, "Accordion panels must start collapsed when arabic_text is present");
+
+  const prayerItem = MAFATIH_DATA.find((it) => it.type === "صلوات ركعتية");
+  assert.ok(prayerItem, "Expected a ritual prayer item");
+  h.renderReaderItemContent(prayerItem, null, "1448-07-01");
+  const prayerGuide = h.elements["#readerGuideBody"].innerHTML;
+  assert.match(prayerGuide, /الوضوء الكامل خطوة بخطوة/, "Ritual prayer item must include 7-step Wudu panel");
+
+  const stepOnly = { ...mashlul, arabic_text: "" };
+  h.renderReaderItemContent(stepOnly, null, "1448-07-01");
+  const stepOnlyBody = h.elements["#readerBody"].innerHTML;
+  const stepOnlyGuide = h.elements["#readerGuideBody"].innerHTML;
+  assert.match(stepOnlyBody, /id="readerPrepDisclosure" open/, "Prep disclosure must open automatically for step-only items");
+  assert.match(stepOnlyGuide, /class="acc-item open" data-step-index="0"/, "First accordion panel must open automatically for step-only items");
+  assert.doesNotMatch(stepOnlyGuide, /class="acc-item open" data-step-index="1"/);
 });

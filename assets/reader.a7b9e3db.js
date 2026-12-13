@@ -8,6 +8,7 @@ import {
   lazyHooks,
   sharedRefs,
   READER_FONT_STEP,
+  READER_AUTO_SCROLL_SPEEDS,
   READING_PROGRESS_MIN_CHARS,
   READING_PROGRESS_DEBOUNCE_MS,
   state,
@@ -16,7 +17,7 @@ import {
   announceStatus,
   renderQiblaLaunchButtonHtml,
   copyTextFallback
-} from "./state.d4ce9df8.js";
+} from "./state.dcb8eb1e.js";
 const { itemDetailCache } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
 const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
@@ -53,6 +54,12 @@ const getSavedReadingProgress = (...args) => coreHooks.getSavedReadingProgress(.
 const recordRecentRead = (...args) => coreHooks.recordRecentRead(...args);
 const ensureCitationsLoaded = (...args) => coreHooks.ensureCitationsLoaded(...args);
 const bindModalQiblaLauncher = (...args) => coreHooks.bindModalQiblaLauncher(...args);
+const closeReaderSourcePopover = (...args) => coreHooks.closeReaderSourcePopover(...args);
+const toggleReaderSourcePopover = (...args) => coreHooks.toggleReaderSourcePopover(...args);
+const normalizeReaderAutoScrollSpeed = (...args) => coreHooks.normalizeReaderAutoScrollSpeed(...args);
+const getReaderAutoScrollSpeedIndex = (...args) => coreHooks.getReaderAutoScrollSpeedIndex(...args);
+const applyReaderKeepAwake = (...args) => coreHooks.applyReaderKeepAwake(...args);
+const stepReaderAutoScrollSpeed = (...args) => coreHooks.stepReaderAutoScrollSpeed(...args);
 // @stitch-module-header-end
 
 // @stitch-chunk:22
@@ -115,6 +122,268 @@ async function shareActiveItem() {
 }
 
 /* Full-Screen Reader UI Lifecycle */
+let readerWakeLockSentinel = null;
+let readerWakeLockUnavailable = false;
+let readerAutoScrollRunning = false;
+let readerAutoScrollRafId = null;
+let readerAutoScrollLastTs = 0;
+let readerAutoScrollCarry = 0;
+
+function isReaderWakeLockSupported() {
+  return typeof navigator !== "undefined" &&
+    Boolean(navigator && navigator.wakeLock && typeof navigator.wakeLock.request === "function");
+}
+
+function isReducedMotionPreferred() {
+  try {
+    return typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
+function syncReciteDockUI() {
+  const dock = $("#readerReciteDock");
+  const dockBtn = $("#readerReciteDockBtn");
+  const rv = $("#readerView");
+  const isOpen = Boolean(dock && !dock.hidden);
+  if (dockBtn) dockBtn.setAttribute("aria-expanded", String(isOpen));
+  if (rv) {
+    if (isOpen) rv.setAttribute("data-recite-dock", "open");
+    else rv.removeAttribute("data-recite-dock");
+  }
+
+  const reducedMotion = isReducedMotionPreferred();
+  const playBtn = $("#readerAutoScrollToggleBtn");
+  const playLabel = $("#readerAutoScrollLabel");
+  if (playBtn) {
+    if (reducedMotion) {
+      playBtn.disabled = true;
+      playBtn.setAttribute("aria-pressed", "false");
+      playBtn.setAttribute("aria-label", "التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
+      playBtn.setAttribute("title", "التمرير التلقائي معطّل (تقليل الحركة)");
+      setSvgIcon($(".ms", playBtn), "play_arrow");
+      if (playLabel) playLabel.textContent = "معطّل";
+    } else {
+      playBtn.disabled = false;
+      playBtn.setAttribute("aria-pressed", String(readerAutoScrollRunning));
+      const label = readerAutoScrollRunning ? "إيقاف التمرير التلقائي مؤقتاً" : "تشغيل التمرير التلقائي";
+      playBtn.setAttribute("aria-label", label);
+      playBtn.setAttribute("title", label);
+      setSvgIcon($(".ms", playBtn), readerAutoScrollRunning ? "pause" : "play_arrow");
+      if (playLabel) playLabel.textContent = readerAutoScrollRunning ? "إيقاف" : "تمرير";
+    }
+  }
+
+  const idx = getReaderAutoScrollSpeedIndex(state.readerAutoScrollSpeed);
+  const speedVal = $("#readerSpeedVal");
+  const decBtn = $("#readerSpeedDecBtn");
+  const incBtn = $("#readerSpeedIncBtn");
+  if (speedVal) speedVal.textContent = `${idx + 1}×`;
+  if (decBtn) decBtn.disabled = reducedMotion || idx <= 0;
+  if (incBtn) incBtn.disabled = reducedMotion || idx >= READER_AUTO_SCROLL_SPEEDS.length - 1;
+
+  const awakeBtn = $("#readerKeepAwakeBtn");
+  if (awakeBtn) {
+    const supported = isReaderWakeLockSupported();
+    if (!supported || readerWakeLockUnavailable) {
+      awakeBtn.disabled = true;
+      awakeBtn.setAttribute("aria-pressed", "false");
+      const msg = !supported
+        ? "إبقاء الشاشة مضاءة غير مدعوم في هذا المتصفح"
+        : "تعذر تفعيل إبقاء الشاشة مضاءة حالياً";
+      awakeBtn.setAttribute("aria-label", msg);
+      awakeBtn.setAttribute("title", msg);
+    } else {
+      const on = Boolean(state.readerKeepAwake);
+      awakeBtn.disabled = false;
+      awakeBtn.setAttribute("aria-pressed", String(on));
+      const msg = on ? "إيقاف إبقاء الشاشة مضاءة" : "تفعيل إبقاء الشاشة مضاءة";
+      awakeBtn.setAttribute("aria-label", msg);
+      awakeBtn.setAttribute("title", msg);
+    }
+  }
+}
+
+async function acquireReaderWakeLock() {
+  if (!state.readerKeepAwake) {
+    await releaseReaderWakeLock();
+    return false;
+  }
+  const rv = $("#readerView");
+  if (rv && rv.hidden) return false;
+  if (typeof document !== "undefined" && document.hidden) return false;
+  if (!isReaderWakeLockSupported()) {
+    syncReciteDockUI();
+    return false;
+  }
+  if (readerWakeLockSentinel && !readerWakeLockSentinel.released) {
+    readerWakeLockUnavailable = false;
+    syncReciteDockUI();
+    return true;
+  }
+  try {
+    const sentinel = await navigator.wakeLock.request("screen");
+    const rvNow = $("#readerView");
+    if (!state.readerKeepAwake || (rvNow && rvNow.hidden)) {
+      try {
+        if (sentinel && typeof sentinel.release === "function") await sentinel.release();
+      } catch {}
+      syncReciteDockUI();
+      return false;
+    }
+    readerWakeLockSentinel = sentinel;
+    readerWakeLockUnavailable = false;
+    if (sentinel && typeof sentinel.addEventListener === "function") {
+      sentinel.addEventListener("release", () => {
+        if (readerWakeLockSentinel === sentinel) {
+          readerWakeLockSentinel = null;
+        }
+        syncReciteDockUI();
+      });
+    }
+    syncReciteDockUI();
+    return true;
+  } catch {
+    readerWakeLockSentinel = null;
+    readerWakeLockUnavailable = true;
+    syncReciteDockUI();
+    return false;
+  }
+}
+
+async function releaseReaderWakeLock() {
+  const sentinel = readerWakeLockSentinel;
+  readerWakeLockSentinel = null;
+  if (sentinel && typeof sentinel.release === "function") {
+    try {
+      await sentinel.release();
+    } catch {}
+  }
+  syncReciteDockUI();
+}
+
+function stopReaderAutoScroll({ reachedEnd = false } = {}) {
+  if (readerAutoScrollRafId != null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(readerAutoScrollRafId);
+  }
+  const wasRunning = readerAutoScrollRunning;
+  readerAutoScrollRafId = null;
+  readerAutoScrollRunning = false;
+  readerAutoScrollLastTs = 0;
+  readerAutoScrollCarry = 0;
+  syncReciteDockUI();
+  if (wasRunning && reachedEnd) {
+    announceStatus("وصل التمرير التلقائي إلى نهاية النص");
+  }
+}
+
+function pauseReaderAutoScroll(reason = "") {
+  if (!readerAutoScrollRunning) return false;
+  stopReaderAutoScroll({ reachedEnd: false });
+  if (reason === "user") {
+    announceStatus("تم إيقاف التمرير التلقائي مؤقتاً");
+  }
+  return true;
+}
+
+function stepReaderAutoScroll(ts) {
+  if (!readerAutoScrollRunning) return;
+  const rv = $("#readerView");
+  if (isReducedMotionPreferred() || (rv && rv.hidden)) {
+    stopReaderAutoScroll({ reachedEnd: false });
+    return;
+  }
+  const scroller = $("#readerScroll");
+  if (!scroller) {
+    stopReaderAutoScroll({ reachedEnd: false });
+    return;
+  }
+  const dt = readerAutoScrollLastTs
+    ? Math.min(0.1, Math.max(0, (ts - readerAutoScrollLastTs) / 1000))
+    : 0;
+  readerAutoScrollLastTs = ts;
+  const pxPerSec = normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed);
+  readerAutoScrollCarry += pxPerSec * dt;
+  const wholePx = Math.floor(readerAutoScrollCarry);
+  if (wholePx >= 1) {
+    readerAutoScrollCarry -= wholePx;
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const nextTop = Math.min(maxScroll, scroller.scrollTop + wholePx);
+    scroller.scrollTop = nextTop;
+    if (nextTop >= maxScroll - 1) {
+      scroller.scrollTop = maxScroll;
+      stopReaderAutoScroll({ reachedEnd: true });
+      return;
+    }
+  }
+  readerAutoScrollRafId = requestAnimationFrame(stepReaderAutoScroll);
+}
+
+function startReaderAutoScroll() {
+  if (isReducedMotionPreferred()) {
+    stopReaderAutoScroll({ reachedEnd: false });
+    toast("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
+    announceStatus("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
+    return false;
+  }
+  const scroller = $("#readerScroll");
+  if (!scroller) return false;
+  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  if (maxScroll <= 1 || scroller.scrollTop >= maxScroll - 1) {
+    toast("وصلت إلى نهاية النص");
+    return false;
+  }
+  if (readerAutoScrollRunning) return true;
+  readerAutoScrollRunning = true;
+  readerAutoScrollLastTs = 0;
+  readerAutoScrollCarry = 0;
+  readerAutoScrollRafId = requestAnimationFrame(stepReaderAutoScroll);
+  syncReciteDockUI();
+  announceStatus("تم تشغيل التمرير التلقائي");
+  return true;
+}
+
+function toggleReaderAutoScroll() {
+  if (readerAutoScrollRunning) {
+    pauseReaderAutoScroll("user");
+    return false;
+  }
+  return startReaderAutoScroll();
+}
+
+function openReaderReciteDock() {
+  const dock = $("#readerReciteDock");
+  if (!dock) return;
+  closeReaderTypoPopover(false);
+  if (typeof closeReaderSourcePopover === "function") closeReaderSourcePopover(false);
+  closeReaderGuideSheet(false);
+  closeReaderCollectionSheet(false);
+  dock.hidden = false;
+  syncReciteDockUI();
+}
+
+function closeReaderReciteDock(restoreFocus = false) {
+  const dock = $("#readerReciteDock");
+  const btn = $("#readerReciteDockBtn");
+  if (!dock || dock.hidden) {
+    syncReciteDockUI();
+    return;
+  }
+  dock.hidden = true;
+  syncReciteDockUI();
+  if (restoreFocus && btn && btn.isConnected) btn.focus();
+}
+
+function toggleReaderReciteDock() {
+  const dock = $("#readerReciteDock");
+  if (!dock) return;
+  if (dock.hidden) openReaderReciteDock();
+  else closeReaderReciteDock(false);
+}
+
 function closeReaderTypoPopover(restoreFocus = false) {
   const pop = $("#readerTypoPopover");
   const btn = $("#readerTypoBtn");
@@ -131,6 +400,7 @@ function toggleReaderTypoPopover() {
   const btn = $("#readerTypoBtn");
   if (!pop || !btn) return;
   const willOpen = pop.hidden;
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   pop.hidden = !willOpen;
@@ -146,7 +416,10 @@ function openReaderGuideSheet() {
   const sheet = $("#readerGuideSheet");
   if (!sheet) return;
   closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
   closeReaderCollectionSheet(false);
+  closeReaderReciteDock(false);
+  pauseReaderAutoScroll();
   readerSheetTriggerEl = $("#readerGuideBtn");
   sheet.hidden = false;
   const closeBtn = $("#readerGuideCloseBtn") || $("#readerGuideDialog");
@@ -202,6 +475,8 @@ function openReaderCollectionSheet() {
   if (!sheet || !state.activeReader || !state.activeReader.item) return;
   closeReaderTypoPopover(false);
   closeReaderGuideSheet(false);
+  closeReaderReciteDock(false);
+  pauseReaderAutoScroll();
   readerSheetTriggerEl = $("#readerSaveBtn");
   renderReaderCollectionSheetList();
   sheet.hidden = false;
@@ -376,8 +651,10 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   const token = cancelModalRequest();
   closeHeaderPopovers();
   closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
+  stopReaderAutoScroll({ reachedEnd: false });
   flushPendingReadingProgress();
 
   const rv = $("#readerView");
@@ -396,8 +673,13 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   recordRecentRead(it.id);
 
   setBackgroundInert(true);
+  const gs = $("#globalSearchModalRoot");
+  if (gs && !gs.hidden) gs.inert = true;
   rv.inert = false;
   rv.hidden = false;
+  readerWakeLockUnavailable = false;
+  syncReciteDockUI();
+  acquireReaderWakeLock();
 
   if (wasHidden) {
     state.readerHistoryPushed = false;
@@ -473,7 +755,11 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
 function closeReader({ fromPopstate = false } = {}) {
   flushPendingReadingProgress();
   cancelModalRequest();
+  stopReaderAutoScroll({ reachedEnd: false });
+  closeReaderReciteDock(false);
+  releaseReaderWakeLock();
   closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   hideResumeChip();
@@ -496,6 +782,8 @@ function closeReader({ fromPopstate = false } = {}) {
     } catch {}
   }
 
+  const gs = $("#globalSearchModalRoot");
+  if (gs && !gs.hidden) gs.inert = false;
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = readerTriggerEl;
   readerTriggerEl = null;
@@ -529,9 +817,19 @@ if ($("#readerScroll")) {
       flushPendingReadingProgress();
     }, READING_PROGRESS_DEBOUNCE_MS);
   }, { passive: true });
+  $("#readerScroll").addEventListener("touchstart", () => {
+    if (readerAutoScrollRunning) pauseReaderAutoScroll("user");
+  }, { passive: true });
+  $("#readerScroll").addEventListener("wheel", () => {
+    if (readerAutoScrollRunning) pauseReaderAutoScroll("user");
+  }, { passive: true });
+  $("#readerScroll").addEventListener("pointerdown", () => {
+    if (readerAutoScrollRunning) pauseReaderAutoScroll("user");
+  }, { passive: true });
 }
 if ($("#readerScrollTopBtn")) {
   $("#readerScrollTopBtn").onclick = () => {
+    pauseReaderAutoScroll("user");
     const scroller = $("#readerScroll");
     if (scroller) scroller.scrollTo({ top: 0, behavior: "smooth" });
     announceStatus("العودة إلى أعلى النص");
@@ -542,7 +840,19 @@ if ($("#readerBackBtn")) $("#readerBackBtn").onclick = () => closeReader({ fromP
 if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectionSheet();
 if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
 if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
+if ($("#readerReciteDockBtn")) $("#readerReciteDockBtn").onclick = () => toggleReaderReciteDock();
+if ($("#readerReciteDockCloseBtn")) $("#readerReciteDockCloseBtn").onclick = () => closeReaderReciteDock(true);
+if ($("#readerAutoScrollToggleBtn")) $("#readerAutoScrollToggleBtn").onclick = () => toggleReaderAutoScroll();
+if ($("#readerSpeedDecBtn")) $("#readerSpeedDecBtn").onclick = () => stepReaderAutoScrollSpeed(-1);
+if ($("#readerSpeedIncBtn")) $("#readerSpeedIncBtn").onclick = () => stepReaderAutoScrollSpeed(1);
+if ($("#readerKeepAwakeBtn")) {
+  $("#readerKeepAwakeBtn").onclick = () => {
+    const on = applyReaderKeepAwake(!state.readerKeepAwake, true);
+    announceStatus(on ? "تم تفعيل إبقاء الشاشة مضاءة" : "تم إيقاف إبقاء الشاشة مضاءة");
+  };
+}
 if ($("#readerTypoBtn")) $("#readerTypoBtn").onclick = () => toggleReaderTypoPopover();
+if ($("#readerSourceBtn")) $("#readerSourceBtn").onclick = () => toggleReaderSourcePopover();
 if ($("#readerResumeDismissBtn")) $("#readerResumeDismissBtn").onclick = () => hideResumeChip();
 
 if ($("#readerFontDecBtn")) $("#readerFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
@@ -598,6 +908,11 @@ if ($("#readerView")) {
     if (pop && !pop.hidden && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
       closeReaderTypoPopover(false);
     }
+    const srcPop = $("#readerSourcePopover");
+    const srcBtn = $("#readerSourceBtn");
+    if (srcPop && !srcPop.hidden && !srcPop.contains(e.target) && (!srcBtn || !srcBtn.contains(e.target))) {
+      closeReaderSourcePopover(false);
+    }
   });
 }
 
@@ -621,6 +936,10 @@ Object.assign(lazyHooks, {
   renderReaderItemContent,
   openItemReader,
   closeReader,
+  syncReciteDockUI,
+  acquireReaderWakeLock,
+  releaseReaderWakeLock,
+  pauseReaderAutoScroll,
 });
 
 export {
@@ -643,6 +962,10 @@ export {
   showResumeChipIfEligible,
   renderReaderItemContent,
   openItemReader,
-  closeReader
+  closeReader,
+  syncReciteDockUI,
+  acquireReaderWakeLock,
+  releaseReaderWakeLock,
+  pauseReaderAutoScroll
 };
 // @stitch-module-footer-end

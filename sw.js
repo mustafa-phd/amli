@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v57';
+const CACHE_NAME = 'mafatih-m3-v60';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -14,17 +14,18 @@ const CORE_ASSETS = [
   './tracker.html',
   './settings.html',
   './src/astro-engine.js',
+  './src/prayer-timing.js',
   './src/worship-schedule.js',
   // BEGIN_HASHED_ASSETS
-  './assets/styles.12898b87.css',
-  './assets/state.d4ce9df8.js',
-  './assets/main.8ec091af.js',
-  './assets/location-hub.708e27b3.js',
-  './assets/reader.442ab96f.js',
-  './assets/qibla.e8bcb828.js',
-  './assets/tracker-tasbih.48ef8eb7.js',
-  './assets/other-deeds.64932979.js',
-  './assets/backup.2907feaf.js',
+  './assets/styles.474668d4.css',
+  './assets/state.dcb8eb1e.js',
+  './assets/main.220ce2a3.js',
+  './assets/location-hub.6a6982ee.js',
+  './assets/reader.a7b9e3db.js',
+  './assets/qibla.647f3339.js',
+  './assets/tracker-tasbih.7e168af3.js',
+  './assets/other-deeds.1d504897.js',
+  './assets/backup.7c820442.js',
   // END_HASHED_ASSETS
   './manifest.json',
   './icons/icon-192.png',
@@ -33,7 +34,8 @@ const CORE_ASSETS = [
   './fonts/noto-kufi-arabic-arabic.woff2',
   './fonts/noto-kufi-arabic-latin.woff2',
   './data/mafatih_index.json',
-  './data/calendar_schedule.json'
+  './data/calendar_schedule.json',
+  './data/hijri_day_buckets.json'
 ];
 const HTML_PAGES = [
   './index.html',

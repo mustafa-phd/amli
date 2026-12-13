@@ -7,6 +7,27 @@ export const sharedRefs = {
   modalRequestToken: 0,
   modalAbortController: null,
 };
+const renderTasbihUI = (...args) => lazyHooks.renderTasbihUI?.(...args);
+const _QIBLA_CARDINALS = ["الشمال","الشمال الشرقي","الشرق","الجنوب الشرقي","الجنوب","الجنوب الغربي","الغرب","الشمال الغربي"];
+function formatQiblaBearingSummary(lat, lng, source = "default") {
+  if (typeof lazyHooks.formatQiblaBearingSummary === "function") {
+    return lazyHooks.formatQiblaBearingSummary(lat, lng, source);
+  }
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  const raw = Number.isFinite(latNum) && Number.isFinite(lngNum) && globalThis.AstroEngine?.computeQibla
+    ? Number(globalThis.AstroEngine.computeQibla(latNum, lngNum))
+    : 0;
+  const bearing = Number.isFinite(raw) ? ((raw % 360) + 360) % 360 : 0;
+  const degreeText = `${bearing.toFixed(1)}°`;
+  const cardinal = _QIBLA_CARDINALS[Math.floor(((bearing + 22.5) % 360) / 45)] || _QIBLA_CARDINALS[0];
+  const isGps = source === "gps";
+  const isDefault = source === "default";
+  const sourceLabel = isGps
+    ? "موقع GPS"
+    : (isDefault ? "موقع افتراضي" : (typeof coreHooks.getLocationSourceLabel === "function" ? coreHooks.getLocationSourceLabel(source) : "موقع محفوظ"));
+  return { bearing, degreeText, cardinal, isGps, isDefault, sourceLabel };
+}
 // @stitch-module-header-end
 
 // @stitch-chunk:00
@@ -137,6 +158,9 @@ const READER_FONT_DEFAULT = 17;
 const READER_FONT_STEP = 2;
 const READER_LINE_HEIGHTS = [1.8, 2.15, 2.5];
 const READER_LINE_HEIGHT_DEFAULT = 2.15;
+const READER_KEEP_AWAKE_DEFAULT = true;
+const READER_AUTO_SCROLL_SPEEDS = [16, 28, 44, 64, 90];
+const READER_AUTO_SCROLL_SPEED_DEFAULT = 28;
 const READING_PROGRESS_MIN_CHARS = 1000;
 const READING_PROGRESS_MAX_ITEMS = 50;
 const READING_PROGRESS_DEBOUNCE_MS = 450;
@@ -153,7 +177,10 @@ const DEFAULT_LOCATION = {
 };
 const LOCATION_STORAGE_KEY = "mafatih_location";
 const LOCATION_SETTINGS_KEY = "mafatih_location_settings";
-const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "manual"]);
+const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "ip", "manual"]);
+const IP_GEOLOCATION_ENDPOINT = "https://get.geojs.io/v1/ip/geo.json";
+const IP_GEOLOCATION_TIMEOUT_MS = 4000;
+const IP_GEOLOCATION_NEAREST_KM = 120;
 
 function readUnifiedLocationSettingsRaw() {
   if (typeof localStorage === "undefined") return null;
@@ -242,6 +269,48 @@ function readSavedLocation() {
 }
 
 const INITIAL_LOCATION = readSavedLocation();
+const TIMER_FILTERS_STORAGE_KEY = "mafatih_timer_filters_v1";
+const TIMER_FILTER_DEFS = [
+  { key: "obligatory", label: "أعمال فريضة", lockedAlways: true },
+  { key: "nightPrayer", label: "صلاة الليل", lockedAlways: false },
+  { key: "nawafil", label: "نوافل", lockedAlways: false },
+  { key: "taqibat", label: "تعقيبات", lockedAlways: false },
+  { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false }
+];
+
+function loadTimerFilters() {
+  let raw = null;
+  try {
+    raw = JSON.parse(localStorage.getItem(TIMER_FILTERS_STORAGE_KEY) || "null");
+  } catch {}
+  if (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function") {
+    return WorshipSchedule.normalizeTimerFilters(raw);
+  }
+  const src = raw && typeof raw === "object" ? raw : {};
+  const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : true;
+  const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : true;
+  return {
+    obligatory: true,
+    nightPrayer: nawafil ? true : nightPrayerRaw,
+    nawafil,
+    taqibat: typeof src.taqibat === "boolean" ? src.taqibat : true,
+    adhkar: typeof src.adhkar === "boolean" ? src.adhkar : true,
+    nightPrayerBeforeNawafil: typeof src.nightPrayerBeforeNawafil === "boolean" ? src.nightPrayerBeforeNawafil : (nawafil ? true : nightPrayerRaw)
+  };
+}
+
+function saveTimerFilters(filters) {
+  try {
+    localStorage.setItem(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({
+      nightPrayer: Boolean(filters.nightPrayer),
+      nawafil: Boolean(filters.nawafil),
+      taqibat: Boolean(filters.taqibat),
+      adhkar: Boolean(filters.adhkar),
+      nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
+    }));
+  } catch {}
+}
+
 const WORSHIP_TOGGLES = [
   { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: "mafatih_shuruq" },
   { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: "mafatih_asr_fadila" },
@@ -249,10 +318,13 @@ const WORSHIP_TOGGLES = [
 ];
 const state = {
   data: [],
+  dataById: new Map(),
+  dailyItems: [],
   cities: [],
   citiesLoaded: false,
   citiesPromise: null,
   calendarSchedule: null,
+  hijriDayBuckets: null,
   timingWindows: null,
   timingWindowsLoaded: false,
   sourcesCatalog: [],
@@ -307,11 +379,15 @@ const state = {
     stateKey,
     (typeof localStorage !== "undefined" ? localStorage.getItem(storageKey) : null) === "1"
   ])),
+  timerFilters: loadTimerFilters(),
   firedToday: {},
   alertPrefs: loadAlertPrefs(),
   otherLimit: 40,
   calSearchLimit: 20,
   calSearch: "",
+  globalSearch: "",
+  globalSearchTemporal: "all",
+  globalSearchLimit: 25,
   otherSearch: "",
   otherSearchAllCatalog: true,
   otherTag: "الكل",
@@ -319,6 +395,8 @@ const state = {
   readerFontSize: READER_FONT_DEFAULT,
   readerLineHeight: READER_LINE_HEIGHT_DEFAULT,
   readerSepia: false,
+  readerKeepAwake: READER_KEEP_AWAKE_DEFAULT,
+  readerAutoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT,
   bookmarks: [],
   collections: [],
   activeLibraryCollectionId: DEFAULT_COLLECTION_ID,
@@ -668,6 +746,9 @@ export {
   READER_FONT_STEP,
   READER_LINE_HEIGHTS,
   READER_LINE_HEIGHT_DEFAULT,
+  READER_KEEP_AWAKE_DEFAULT,
+  READER_AUTO_SCROLL_SPEEDS,
+  READER_AUTO_SCROLL_SPEED_DEFAULT,
   READING_PROGRESS_MIN_CHARS,
   READING_PROGRESS_MAX_ITEMS,
   READING_PROGRESS_DEBOUNCE_MS,
@@ -676,6 +757,9 @@ export {
   DEFAULT_LOCATION,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
+  IP_GEOLOCATION_ENDPOINT,
+  IP_GEOLOCATION_TIMEOUT_MS,
+  IP_GEOLOCATION_NEAREST_KM,
   VALID_LOCATION_SOURCES,
   readUnifiedLocationSettingsRaw,
   readOnlineGeocodingEnabled,
@@ -684,6 +768,8 @@ export {
   readSavedLocation,
   INITIAL_LOCATION,
   WORSHIP_TOGGLES,
+  TIMER_FILTER_DEFS,
+  saveTimerFilters,
   state,
   $,
   $$,

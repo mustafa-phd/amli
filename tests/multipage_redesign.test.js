@@ -112,6 +112,8 @@ test("settings.html houses Dark Mode, High Contrast, Font Size, Line Height, Sep
   assert.match(settingsHtml, /id="offlineLibraryCard"/, "settings.html missing Offline Library Pack card");
   assert.match(settingsHtml, /id="settingsOpenLocationBtn"/, "settings.html missing Location settings button");
   assert.match(css, /\.bottom-nav\b/, "styles.css must style .bottom-nav");
+  assert.match(css, /@media\s*\(min-width:\s*840px\)/, "styles.css must define responsive Navigation Rail breakpoint at >=840px");
+  assert.match(css, /padding-inline-start:\s*var\(--nav-rail-w\)/, "styles.css must offset body content for RTL Navigation Rail");
   assert.match(css, /env\(safe-area-inset-bottom/, "styles.css must handle env(safe-area-inset-bottom)");
   assert.match(css, /body\{[^}]*var\(--app-font-size/, "styles.css must apply --app-font-size to body");
 });

@@ -8,13 +8,19 @@ import {
   lazyHooks,
   sharedRefs,
   DEFAULT_LOCATION,
+  LOCATION_STORAGE_KEY,
+  IP_GEOLOCATION_ENDPOINT,
+  IP_GEOLOCATION_TIMEOUT_MS,
+  IP_GEOLOCATION_NEAREST_KM,
   VALID_LOCATION_SOURCES,
+  readUnifiedLocationSettingsRaw,
   isValidCoords,
+  parseSavedLocationRecord,
   state,
   ic,
   announceStatus,
   hideAndMoveFocus
-} from "./state.d4ce9df8.js";
+} from "./state.dcb8eb1e.js";
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_OFFSET_MIN, CALC_OFFSET_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache, debouncedRenderDayOccasions } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
 const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
@@ -457,6 +463,8 @@ function applyLocationUpdate(nextLoc, options = {}) {
 }
 
 function showLocationDialogGpsError(msg) {
+  const ipEl = $("#locIpStatus");
+  if (ipEl) ipEl.hidden = true;
   const errEl = $("#locGpsError");
   const searchInput = $("#locSearchInput");
   if (errEl) {
@@ -469,23 +477,204 @@ function showLocationDialogGpsError(msg) {
   announceStatus(msg);
 }
 
-function requestGPS(manual = false, options = {}) {
-  const fromDialog = Boolean(options.fromDialog);
-  if (!navigator.geolocation) {
-    const msg = "المتصفح لا يدعم تحديد الموقع تلقائياً. ابحث عن مدينتك أدناه أو أدخل الإحداثيات يدوياً.";
+function showLocationDialogIpStatus(msg) {
+  const errEl = $("#locGpsError");
+  if (errEl) errEl.hidden = true;
+  const ipEl = $("#locIpStatus");
+  if (ipEl) {
+    ipEl.textContent = msg;
+    ipEl.hidden = false;
+  }
+  announceStatus(msg);
+}
+
+const ipGeoRuntime = {
+  inFlight: null
+};
+
+function hasSavedLocationPreference() {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const unified = readUnifiedLocationSettingsRaw();
+    if (unified) {
+      const rec = parseSavedLocationRecord(unified, "gps");
+      if (rec && rec.source !== "default") return true;
+    }
+    const rawNew = localStorage.getItem(LOCATION_STORAGE_KEY);
+    if (rawNew) {
+      const rec = parseSavedLocationRecord(JSON.parse(rawNew), "gps");
+      if (rec && rec.source !== "default") return true;
+    }
+    const rawLegacy = localStorage.getItem("mafatih_coords");
+    if (rawLegacy) {
+      const legacySource = localStorage.getItem("mafatih_coords_source") || "gps";
+      const rec = parseSavedLocationRecord(JSON.parse(rawLegacy), legacySource);
+      if (rec && rec.source !== "default") return true;
+    }
+  } catch {}
+  return false;
+}
+
+function parseIpGeolocationPayload(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const lat = Number(payload.latitude ?? payload.lat);
+  const lng = Number(payload.longitude ?? payload.lon ?? payload.lng);
+  if (!isValidCoords(lat, lng)) return null;
+  const city = typeof payload.city === "string" ? payload.city.trim() : "";
+  const country = typeof payload.country === "string"
+    ? payload.country.trim()
+    : (typeof payload.country_name === "string" ? payload.country_name.trim() : "");
+  const tz = typeof payload.timezone === "string" ? payload.timezone.trim() : "";
+  return { lat, lng, city, country, tz };
+}
+
+function resolveIpLocationToRecord(payload, catalog = null) {
+  const parsed = parseIpGeolocationPayload(payload);
+  if (!parsed) return null;
+  const list = Array.isArray(catalog) && catalog.length
+    ? catalog
+    : (Array.isArray(state.cities) && state.cities.length ? state.cities : OFFLINE_FALLBACK_CITIES);
+  const nearest = typeof findNearestCity === "function"
+    ? findNearestCity(parsed.lat, parsed.lng, list)
+    : null;
+  if (nearest && nearest.city && nearest.distanceKm <= IP_GEOLOCATION_NEAREST_KM) {
+    return {
+      lat: nearest.city.lat,
+      lng: nearest.city.lng,
+      cityAr: nearest.city.cityAr,
+      countryAr: nearest.city.countryAr || "",
+      tz: nearest.city.tz || parsed.tz || resolveTimezoneForCoords(nearest.city.lat, nearest.city.lng, nearest.city.countryAr || ""),
+      source: "ip"
+    };
+  }
+  const fallbackCity = parsed.city || formatCoordFallbackLabel(parsed.lat, parsed.lng);
+  return {
+    lat: parsed.lat,
+    lng: parsed.lng,
+    cityAr: fallbackCity,
+    countryAr: parsed.country || "",
+    tz: parsed.tz || resolveTimezoneForCoords(parsed.lat, parsed.lng, parsed.country || ""),
+    source: "ip"
+  };
+}
+
+async function detectLocationByIp(options = {}) {
+  const fetchImpl = typeof options.fetchImpl === "function"
+    ? options.fetchImpl
+    : (typeof fetch === "function" ? fetch : null);
+  if (!fetchImpl) return null;
+  if (options.respectOnlinePref !== false && state.onlineGeocodingEnabled === false) return null;
+  if (options.ignoreNavigatorOffline !== true && typeof navigator !== "undefined" && navigator && navigator.onLine === false) {
+    return null;
+  }
+  const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : IP_GEOLOCATION_TIMEOUT_MS;
+  const endpoint = typeof options.endpoint === "string" && options.endpoint
+    ? options.endpoint
+    : IP_GEOLOCATION_ENDPOINT;
+
+  let controller = null;
+  let timerId = null;
+  if (typeof AbortController === "function") {
+    controller = new AbortController();
+    timerId = setTimeout(() => {
+      try { controller.abort(); } catch {}
+    }, timeoutMs);
+  }
+  try {
+    const res = await fetchImpl(endpoint, {
+      headers: { Accept: "application/json" },
+      signal: controller ? controller.signal : undefined
+    });
+    if (!res || !res.ok) return null;
+    const data = await res.json();
+    return resolveIpLocationToRecord(data, options.catalog || null);
+  } catch {
+    return null;
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
+  }
+}
+
+function autoDetectLocationByIpIfUnset(options = {}) {
+  if (ipGeoRuntime.inFlight) return ipGeoRuntime.inFlight;
+  if (!state.location || state.location.source !== "default") return Promise.resolve(null);
+  if (hasSavedLocationPreference()) return Promise.resolve(null);
+  if (state.onlineGeocodingEnabled === false) return Promise.resolve(null);
+
+  const task = detectLocationByIp(options).then(ipLoc => {
+    ipGeoRuntime.inFlight = null;
+    if (!ipLoc) return null;
+    if (!state.location || state.location.source !== "default") return null;
+    if (hasSavedLocationPreference()) return null;
+    applyLocationUpdate(ipLoc, { announce: false });
+    return state.location;
+  }).catch(() => {
+    ipGeoRuntime.inFlight = null;
+    return null;
+  });
+  ipGeoRuntime.inFlight = task;
+  return task;
+}
+
+function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErrorMsg) {
+  if (!manual && !fromDialog) {
+    state.gpsLoading = false;
+    syncLocationUI();
+    return Promise.resolve(null);
+  }
+  state.gpsLoading = true;
+  syncLocationUI();
+  return detectLocationByIp().then(ipLoc => {
+    state.gpsLoading = false;
+    if (ipLoc) {
+      applyLocationUpdate(ipLoc, { announce: false });
+      const cityLabel = getLocationPillText(state.location);
+      const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
+      if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+        if (typeof renderLocationDialogLists === "function") renderLocationDialogLists();
+        showLocationDialogIpStatus(statusMsg);
+      }
+      if (typeof toast === "function") toast(`تم تحديد الموقع التقريبي عبر IP: ${cityLabel}`);
+      announceStatus(statusMsg);
+      return state.location;
+    }
+    syncLocationUI();
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(msg);
+      showLocationDialogGpsError(gpsErrorMsg);
     } else if (manual && !fromDialog) {
       openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(msg);
+      showLocationDialogGpsError(gpsErrorMsg);
     }
+    return null;
+  }).catch(() => {
+    state.gpsLoading = false;
+    syncLocationUI();
+    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+      showLocationDialogGpsError(gpsErrorMsg);
+    } else if (manual && !fromDialog) {
+      openLocationModal(options.triggerEl || null);
+      showLocationDialogGpsError(gpsErrorMsg);
+    }
+    return null;
+  });
+}
+
+function requestGPS(manual = false, options = {}) {
+  const fromDialog = Boolean(options.fromDialog);
+  if (state.gpsLoading) return;
+  if (!navigator.geolocation) {
+    const msg = "المتصفح لا يدعم تحديد الموقع تلقائياً. ابحث عن مدينتك أدناه أو أدخل الإحداثيات يدوياً.";
+    handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
     return;
   }
-  if (state.gpsLoading) return;
   state.gpsLoading = true;
   if (fromDialog) {
     const errEl = $("#locGpsError");
     if (errEl) errEl.hidden = true;
+    const ipEl = $("#locIpStatus");
+    if (ipEl) ipEl.hidden = true;
   }
   syncLocationUI();
 
@@ -529,18 +718,11 @@ function requestGPS(manual = false, options = {}) {
       }
     });
   }, err => {
-    state.gpsLoading = false;
-    syncLocationUI();
     const denied = err && err.code === 1;
     const msg = denied
       ? "تم رفض إذن الموقع الجغرافي. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً."
       : "تعذر تحديد موقعك عبر GPS حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
-    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(msg);
-    } else if (manual && !fromDialog) {
-      openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(msg);
-    }
+    handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
   }, { enableHighAccuracy: true, timeout: 8000 });
 }
 
@@ -959,6 +1141,7 @@ function openLocationModal(triggerEl, options = {}) {
     </button>
 
     <div class="loc-alert" id="locGpsError" role="alert" hidden></div>
+    <div class="loc-ip-status" id="locIpStatus" role="status" aria-live="polite" hidden></div>
 
     <div class="loc-offline-notice" id="locOfflineNotice" role="status" hidden>
       ${ic("cloud_off", "s18")}
@@ -1630,6 +1813,7 @@ Object.assign(lazyHooks, {
   openLocationCalcHub,
   openLocationModal,
   openCalcSettingsModal,
+  autoDetectLocationByIpIfUnset,
 });
 
 export {
@@ -1680,6 +1864,7 @@ export {
   bindHubTabHandlers,
   openLocationCalcHub,
   openLocationModal,
-  openCalcSettingsModal
+  openCalcSettingsModal,
+  autoDetectLocationByIpIfUnset
 };
 // @stitch-module-footer-end

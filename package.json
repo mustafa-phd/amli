@@ -15,6 +15,7 @@
     "validate:timing-windows": "python3 scripts/validate_timing_windows.py",
     "validate:when-tags": "python3 scripts/validate_when_tags.py --check-split",
     "validate:schedule": "python3 scripts/validate_calendar_schedule.py",
+    "validate:buckets": "python3 scripts/validate_hijri_day_buckets.py",
     "normalize:localization": "python3 scripts/normalize_localization.py && python3 scripts/split_dataset.py"
   }
 }

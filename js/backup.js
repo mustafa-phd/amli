@@ -61,7 +61,7 @@ const renderLibraryTab = (...args) => coreHooks.renderLibraryTab(...args);
 
 // @stitch-chunk:30
 /* Portable Backup & Restore Engine */
-const BACKUP_SCHEMA_VERSION = 1;
+var BACKUP_SCHEMA_VERSION = 1;
 const BACKUP_CODE_MAX_BYTES = 32 * 1024;
 const BACKUP_PBKDF2_ITERATIONS = 100000;
 const BACKUP_PREFIX_GZ = "AMLI1:GZ:";

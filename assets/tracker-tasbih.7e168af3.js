@@ -27,7 +27,7 @@ import {
   vibrateTasbih,
   setTasbihHaptic,
   syncTasbihFabBadge
-} from "./state.d4ce9df8.js";
+} from "./state.dcb8eb1e.js";
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
@@ -70,6 +70,8 @@ const createCollection = (...args) => coreHooks.createCollection(...args);
 const renameCollection = (...args) => coreHooks.renameCollection(...args);
 const deleteCollection = (...args) => coreHooks.deleteCollection(...args);
 const getSavedReadingProgress = (...args) => coreHooks.getSavedReadingProgress(...args);
+const exportBackupToFile = (...args) => coreHooks.exportBackupToFile(...args);
+const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 
 // @stitch-module-header-end
 
@@ -1376,6 +1378,13 @@ if ($("#trackerResetAskBtn")) {
 if ($("#trackerResetCancelBtn")) {
   $("#trackerResetCancelBtn").onclick = () => {
     hideAndMoveFocus($("#trackerResetConfirmBox"), $("#trackerResetAskBtn"));
+  };
+}
+if ($("#trackerResetExportBtn")) {
+  $("#trackerResetExportBtn").onclick = () => {
+    if (typeof exportBackupToFile === "function") {
+      exportBackupToFile();
+    }
   };
 }
 if ($("#trackerResetBackupBtn")) {

@@ -1,21 +1,58 @@
+import { computeNightBoundaries } from "./prayer-timing.js";
+
 export function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
 }
 
-export function computeAstronomicalNight(nightStart, nightEnd) {
-  const startMs = nightStart && typeof nightStart.getTime === "function" ? nightStart.getTime() : NaN;
-  const endMs = nightEnd && typeof nightEnd.getTime === "function" ? nightEnd.getTime() : NaN;
-  const spanMs = endMs - startMs;
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || spanMs <= 0) {
-    return {
-      middleOfTheNight: new Date(NaN),
-      lastThirdOfTheNight: new Date(NaN)
-    };
+function isValidDate(d) {
+  return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
+}
+
+function getSunsetBoundary(pt) {
+  if (!pt || typeof pt !== "object") return null;
+  if (isValidDate(pt.sunset)) return pt.sunset;
+  if (isValidDate(pt.maghrib)) return pt.maghrib;
+  return null;
+}
+
+export function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt = null, nextPt = null } = {}) {
+  const ref = now instanceof Date ? now : new Date(now);
+  const boundary = getSunsetBoundary(pt);
+  const sunsetRolled = Boolean(boundary && ref >= boundary);
+  const rollover = sunsetRolled ? 1 : 0;
+  const isPreFajr = !sunsetRolled && Boolean(pt && isValidDate(pt.fajr) && ref < pt.fajr);
+  const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
+  const shiftedGreg = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + rollover);
+  const islamicDow = shiftedGreg.getDay();
+
+  let nightStart = null;
+  let nightEnd = null;
+  if (isPreFajr) {
+    const prevBoundary = getSunsetBoundary(prevPt);
+    nightStart = prevBoundary || (boundary ? addMins(boundary, -1440) : null);
+    nightEnd = pt && isValidDate(pt.fajr) ? pt.fajr : null;
+  } else {
+    nightStart = boundary;
+    nightEnd = (nextPt && isValidDate(nextPt.fajr))
+      ? nextPt.fajr
+      : (pt && isValidDate(pt.fajr) ? addMins(pt.fajr, 1440) : null);
   }
+
   return {
-    middleOfTheNight: new Date(Math.round(startMs + spanMs / 2)),
-    lastThirdOfTheNight: new Date(Math.round(startMs + (spanMs * 2) / 3))
+    islamicDow,
+    solarPhase,
+    nightStart,
+    nightEnd,
+    sunsetRolled,
+    isAfterSunset: sunsetRolled,
+    isPreFajr,
+    rollover,
+    shiftedGreg
   };
+}
+
+export function computeAstronomicalNight(nightStart, nightEnd) {
+  return computeNightBoundaries(nightStart, nightEnd);
 }
 
 export function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true) {
@@ -139,6 +176,7 @@ export function buildCoreWorshipStations({
   dayPt = pt,
   eveningPt = pt,
   eveningSunnah = sunnah,
+  ongoingSunnah = null,
   prevSunnah = null,
   prevSunset = null,
   nextFajr,
@@ -152,6 +190,11 @@ export function buildCoreWorshipStations({
   const effectiveEveningPt = eveningPt || dayPt;
   const effectiveEveningSunnah = eveningSunnah || sunnah;
   const effectiveNextFajr = nextFajr || addMins(effectiveDayPt.fajr, 24 * 60);
+  const effectiveOngoingSunnah = ongoingSunnah
+    || ongoingNight
+    || prevSunnah
+    || (prevSunset ? computeNightBoundaries(prevSunset, effectiveDayPt.fajr) : null)
+    || effectiveEveningSunnah;
 
   const asrStart = showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.dhuhr;
   const ishaStart = showIshaOpt ? effectiveEveningPt.isha : effectiveEveningPt.maghrib;
@@ -160,9 +203,8 @@ export function buildCoreWorshipStations({
     ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
   const isPreFajr = !isAfterSunset && now < effectiveDayPt.fajr;
-  const effectivePrevSunnah = ongoingNight || prevSunnah || (prevSunset ? computeAstronomicalNight(prevSunset, effectiveDayPt.fajr) : null);
-  const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
-    ? effectivePrevSunnah.middleOfTheNight
+  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+    ? effectiveOngoingSunnah.middleOfTheNight
     : effectiveEveningSunnah.middleOfTheNight;
 
   return [
@@ -444,11 +486,17 @@ export function buildCoreWorshipStations({
 export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
   const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
-  const effectivePrevSunnah = ctx.ongoingNight || prevSunnah || (ctx.prevSunset ? computeAstronomicalNight(ctx.prevSunset, pt.fajr) : null);
-  const ongoingMidnight = (isPreFajr && effectivePrevSunnah && effectivePrevSunnah.middleOfTheNight && !Number.isNaN(effectivePrevSunnah.middleOfTheNight.getTime()))
-    ? effectivePrevSunnah.middleOfTheNight
+  const effectiveOngoingSunnah = ctx.ongoingSunnah
+    || ctx.ongoingNight
+    || prevSunnah
+    || (ctx.prevSunset ? computeNightBoundaries(ctx.prevSunset, pt.fajr) : null);
+  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+    ? effectiveOngoingSunnah.middleOfTheNight
     : sunnah.middleOfTheNight;
   if (isMatchedAsEve) {
+    if (ctx.nightStart && ctx.nightEnd) {
+      return { start: ctx.nightStart, end: ctx.nightEnd };
+    }
     if (isPreFajr) {
       const start = ctx.prevSunset || addMins(pt.sunset, -1440);
       return { start, end: pt.fajr };
@@ -572,8 +620,280 @@ export function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = 
   };
 }
 
+export const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+
+export const PRAYER_ASSOCIATED_STATION_MAP = {
+  nafila_fajr: "subh",
+  nafila_dhuhr: "dhuhr",
+  nafila_asr: "asr",
+  nafila_maghrib: "maghrib",
+  ghufayla: "maghrib",
+  watira: "isha"
+};
+
+export const NAWAFIL_STATION_IDS = new Set([
+  "nafila_fajr",
+  "nafila_dhuhr",
+  "nafila_asr",
+  "nafila_maghrib",
+  "watira",
+  "ghufayla",
+  "shuruq"
+]);
+
+export const DEFAULT_TIMER_FILTERS = Object.freeze({
+  obligatory: true,
+  nightPrayer: true,
+  nawafil: true,
+  taqibat: true,
+  adhkar: true,
+  nightPrayerBeforeNawafil: true
+});
+
+export function normalizeTimerFilters(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : DEFAULT_TIMER_FILTERS.nawafil;
+  const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : DEFAULT_TIMER_FILTERS.nightPrayer;
+  const nightPrayerBeforeNawafil = typeof src.nightPrayerBeforeNawafil === "boolean"
+    ? src.nightPrayerBeforeNawafil
+    : (nawafil ? true : nightPrayerRaw);
+  return {
+    obligatory: true,
+    nightPrayer: nawafil ? true : nightPrayerRaw,
+    nawafil,
+    taqibat: typeof src.taqibat === "boolean" ? src.taqibat : DEFAULT_TIMER_FILTERS.taqibat,
+    adhkar: typeof src.adhkar === "boolean" ? src.adhkar : DEFAULT_TIMER_FILTERS.adhkar,
+    nightPrayerBeforeNawafil
+  };
+}
+
+export function isTimerFilterLocked(filters, key) {
+  const f = normalizeTimerFilters(filters);
+  if (key === "obligatory") return true;
+  if (key === "nightPrayer" && f.nawafil) return true;
+  return false;
+}
+
+export function toggleTimerFilterState(current, key) {
+  const f = normalizeTimerFilters(current);
+  if (key === "obligatory") {
+    return f;
+  }
+  if (key === "nightPrayer") {
+    if (f.nawafil) return f;
+    return { ...f, nightPrayer: !f.nightPrayer };
+  }
+  if (key === "nawafil") {
+    if (!f.nawafil) {
+      return {
+        ...f,
+        nightPrayerBeforeNawafil: Boolean(f.nightPrayer),
+        nawafil: true,
+        nightPrayer: true
+      };
+    }
+    return {
+      ...f,
+      nawafil: false,
+      nightPrayer: Boolean(f.nightPrayerBeforeNawafil)
+    };
+  }
+  if (key === "taqibat") {
+    return { ...f, taqibat: !f.taqibat };
+  }
+  if (key === "adhkar") {
+    return { ...f, adhkar: !f.adhkar };
+  }
+  return f;
+}
+
+export function getStationFilterCategory(st) {
+  if (!st || typeof st !== "object") return "adhkar";
+  if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) return "obligatory";
+  if (st.id === "layl") return "nightPrayer";
+  if (NAWAFIL_STATION_IDS.has(st.id)) return "nawafil";
+  return "adhkar";
+}
+
+export function isTaqibatDeed(deed) {
+  if (!deed || typeof deed !== "object") return false;
+  const raw = deed.rawItem || deed;
+  const typeNorm = normArSafe(raw.type || deed.kind || "");
+  if (typeNorm.includes("تعقيب")) return true;
+  const titleNorm = normArSafe(raw.title || deed.name || "");
+  if (titleNorm.includes("تعقيب")) return true;
+  const mainNorm = normArSafe(raw.main || "");
+  if (mainNorm.includes("تعقيب")) return true;
+  return false;
+}
+
+export function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytimeDeeds = [], filters = DEFAULT_TIMER_FILTERS) {
+  const f = normalizeTimerFilters(filters);
+  const visibleCoreStations = Array.isArray(coreStations)
+    ? coreStations.filter(st => {
+      const cat = getStationFilterCategory(st);
+      if (cat === "obligatory") return true;
+      return Boolean(f[cat]);
+    })
+    : [];
+
+  const filteredGroupedMafatih = new Map();
+  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
+    groupedMafatih.forEach((deeds, stationId) => {
+      if (!Array.isArray(deeds) || !deeds.length) return;
+      const kept = deeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar));
+      if (kept.length > 0) filteredGroupedMafatih.set(stationId, kept);
+    });
+  }
+
+  const filteredAnytimeDeeds = Array.isArray(anytimeDeeds)
+    ? anytimeDeeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar))
+    : [];
+
+  return {
+    coreStations: visibleCoreStations,
+    groupedMafatih: filteredGroupedMafatih,
+    anytimeDeeds: filteredAnytimeDeeds
+  };
+}
+
+export function groupSectionStations(items = []) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const obligatoryPresent = new Set();
+  for (let i = 0; i < items.length; i++) {
+    const st = items[i];
+    if (st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id))) {
+      obligatoryPresent.add(st.id);
+    }
+  }
+
+  const associatedByPrayer = new Map();
+  const claimedIds = new Set();
+  for (let i = 0; i < items.length; i++) {
+    const st = items[i];
+    if (!st) continue;
+    const parentPrayerId = PRAYER_ASSOCIATED_STATION_MAP[st.id];
+    if (parentPrayerId && obligatoryPresent.has(parentPrayerId)) {
+      if (!associatedByPrayer.has(parentPrayerId)) associatedByPrayer.set(parentPrayerId, []);
+      associatedByPrayer.get(parentPrayerId).push(st);
+      claimedIds.add(st.id);
+    }
+  }
+
+  const blocks = [];
+  let standaloneBuf = [];
+  const flushStandalone = () => {
+    if (standaloneBuf.length > 0) {
+      blocks.push({ type: "standalone", items: standaloneBuf });
+      standaloneBuf = [];
+    }
+  };
+
+  for (let i = 0; i < items.length; i++) {
+    const st = items[i];
+    if (!st || claimedIds.has(st.id)) continue;
+    if (obligatoryPresent.has(st.id)) {
+      flushStandalone();
+      blocks.push({
+        type: "prayer-group",
+        prayer: st,
+        associated: associatedByPrayer.get(st.id) || []
+      });
+    } else {
+      standaloneBuf.push(st);
+    }
+  }
+  flushStandalone();
+  return blocks;
+}
+
+function appendUniqueIds(target, seen, ids) {
+  if (!Array.isArray(ids)) return;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (!seen.has(id)) {
+      seen.add(id);
+      target.push(id);
+    }
+  }
+}
+
+export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, options = {}) {
+  const eveIds = [];
+  const dayIds = [];
+  if (!buckets || typeof buckets !== "object") {
+    return { eveIds, dayIds };
+  }
+  const eveSeen = new Set();
+  const daySeen = new Set();
+  const mode = options && options.mode === "prayer_times" ? "prayer_times" : "calendar";
+  const effectiveEveDow = Number.isInteger(options && options.eveDow)
+    ? options.eveDow
+    : (mode === "calendar" && Number.isInteger(dow) ? (dow + 1) % 7 : dow);
+  const hasHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
+  const isLastDay = hasHijri && Number.isInteger(mLen) && d === mLen;
+  const occ = hasHijri ? Math.floor((d - 1) / 7) + 1 : null;
+
+  const collect = (bucketObj, intoEve, intoDay) => {
+    if (!bucketObj || typeof bucketObj !== "object") return;
+    if (intoEve) appendUniqueIds(eveIds, eveSeen, bucketObj.eve_after_sunset);
+    if (intoDay) appendUniqueIds(dayIds, daySeen, bucketObj.daytime);
+  };
+
+  if (hasHijri) {
+    if (buckets.hijri) collect(buckets.hijri[`${m}-${d}`], true, true);
+    if (buckets.hijri_month) collect(buckets.hijri_month[String(m)], true, true);
+    if (isLastDay && buckets.hijri_last_day) collect(buckets.hijri_last_day[String(m)], true, true);
+    if (buckets.monthly_day) collect(buckets.monthly_day[String(d)], true, true);
+    if (isLastDay && buckets.monthly_last_day) collect(buckets.monthly_last_day, true, true);
+  }
+
+  if (buckets.weekday) {
+    if (Number.isInteger(effectiveEveDow)) collect(buckets.weekday[String(effectiveEveDow)], true, false);
+    if (Number.isInteger(dow)) collect(buckets.weekday[String(dow)], false, true);
+  }
+
+  if (hasHijri) {
+    const hmwEveDow = mode === "prayer_times" ? effectiveEveDow : dow;
+    if (buckets.hijri_month_weekday) {
+      if (Number.isInteger(hmwEveDow)) collect(buckets.hijri_month_weekday[`${m}-${hmwEveDow}`], true, false);
+      if (Number.isInteger(dow)) collect(buckets.hijri_month_weekday[`${m}-${dow}`], false, true);
+    }
+    if (buckets.hijri_month_weekday_occ && occ != null) {
+      if (Number.isInteger(hmwEveDow)) collect(buckets.hijri_month_weekday_occ[`${m}-${hmwEveDow}-${occ}`], true, false);
+      if (Number.isInteger(dow)) collect(buckets.hijri_month_weekday_occ[`${m}-${dow}-${occ}`], false, true);
+    }
+  }
+
+  if (Number.isInteger(gMonth) && Number.isInteger(gDay)) {
+    if (buckets.solar_date) collect(buckets.solar_date[`${gMonth}-${gDay}`], true, true);
+    if (buckets.solar_month) collect(buckets.solar_month[String(gMonth)], true, true);
+  }
+
+  return { eveIds, dayIds };
+}
+
+export function hasDateSpecificOccasionFromBuckets(buckets, m, d, mLen, dow, gMonth, gDay) {
+  if (!buckets || typeof buckets !== "object") return false;
+  const hasAny = bucket => Boolean(
+    bucket &&
+    ((Array.isArray(bucket.eve_after_sunset) && bucket.eve_after_sunset.length > 0) ||
+      (Array.isArray(bucket.daytime) && bucket.daytime.length > 0))
+  );
+  if (buckets.hijri && hasAny(buckets.hijri[`${m}-${d}`])) return true;
+  if (d === mLen && buckets.hijri_last_day && hasAny(buckets.hijri_last_day[String(m)])) return true;
+  if (d === 1 && buckets.monthly_day && hasAny(buckets.monthly_day["1"])) return true;
+  if (buckets.hijri_month_weekday_occ) {
+    const occ = Math.floor((d - 1) / 7) + 1;
+    if (hasAny(buckets.hijri_month_weekday_occ[`${m}-${dow}-${occ}`])) return true;
+  }
+  if (buckets.solar_date && hasAny(buckets.solar_date[`${gMonth}-${gDay}`])) return true;
+  return false;
+}
+
 const WorshipSchedule = {
   addMins,
+  resolveIslamicDayContext,
   computeAstronomicalNight,
   buildPrayerSteps2Rak,
   buildPrayerSteps4Rak,
@@ -585,7 +905,20 @@ const WorshipSchedule = {
   buildAlertSpecialStations,
   resolveClassifiedWindow,
   resolveParentStationId,
-  partitionStations
+  partitionStations,
+  OBLIGATORY_PRAYER_IDS,
+  PRAYER_ASSOCIATED_STATION_MAP,
+  NAWAFIL_STATION_IDS,
+  DEFAULT_TIMER_FILTERS,
+  normalizeTimerFilters,
+  isTimerFilterLocked,
+  toggleTimerFilterState,
+  getStationFilterCategory,
+  isTaqibatDeed,
+  filterWorshipSchedule,
+  groupSectionStations,
+  lookupDayBucketIds,
+  hasDateSpecificOccasionFromBuckets
 };
 
 if (typeof globalThis !== "undefined") {

@@ -9,8 +9,10 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import hijriDayBuckets from "../data/hijri_day_buckets.json" with { type: "json" };
 import AstroEngine from "../src/astro-engine.js";
 import WorshipSchedule from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -52,6 +54,7 @@ function loadSchedulerFromIndexHtml(items) {
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,
@@ -81,6 +84,8 @@ function loadSchedulerFromIndexHtml(items) {
       getBaseTimes,
       buildWorshipStations,
       invalidateWorshipCache,
+      resolveAnchorTime,
+      resolveClassifiedWindow,
       resolveExecutionWindow,
       matchesExecutionWindow,
       matchDayItems,
@@ -99,32 +104,47 @@ function loadModalRenderersFromIndexHtml() {
   const accEnd = html.indexOf("function buildModalProgressBarHtml(");
   const provStart = html.indexOf("function renderVerificationBadgeHtml(");
   const provEnd = html.indexOf("function openStationModal(");
+  const readerStart = html.indexOf("function renderReaderItemContent(");
+  const readerEnd = html.indexOf("async function openItemReader(");
 
   assert.ok(predStart !== -1 && predEnd > predStart);
   assert.ok(accStart !== -1 && accEnd > accStart);
   assert.ok(provStart !== -1 && provEnd > provStart);
+  assert.ok(readerStart !== -1 && readerEnd > readerStart);
 
   let lastRenderedBody = "";
+  const readerBodyEl = {
+    set innerHTML(val) {
+      lastRenderedBody = val;
+    },
+    get innerHTML() {
+      return lastRenderedBody;
+    },
+    querySelector: () => null,
+  };
   const sandbox = {
     WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
     itemDetailCache: new Map(),
-    state: { activeModal: null },
+    state: { activeReader: null },
     ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
     getItemProgress: () => ({ done: false, steps: [] }),
+    getItemReadingTextLength: (it) => (typeof it?.arabic_text === "string" ? it.arabic_text.trim().length : 0),
     buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
     bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
     $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
+      if (sel === "#readerBody") return readerBodyEl;
+      if (sel === "#readerGuideBody") return { innerHTML: "", querySelectorAll: () => [] };
+      if (sel === "#readerGuideBtn") return { hidden: false, setAttribute: () => {} };
+      if (sel === "#readerGuideTitle") return { innerHTML: "" };
+      if (sel === "#readerCopyBtn") return { hidden: false };
+      if (sel === "#readerScroll") return { scrollTop: 0 };
+      if (sel === "#readerScrollTopBtn") return { hidden: true };
+      return null;
     },
     getMergedItem: (it) => it,
     moduleExports: null,
@@ -134,10 +154,11 @@ function loadModalRenderersFromIndexHtml() {
     ${html.slice(predStart, predEnd)}
     ${html.slice(accStart, accEnd)}
     ${html.slice(provStart, provEnd)}
+    ${html.slice(readerStart, readerEnd)}
     moduleExports = {
       renderTimingSummaryHtml,
-      renderItemModalContent,
-      getLastBody: () => $("#dlgBody").innerHTML,
+      renderReaderItemContent,
+      getLastBody: () => $("#readerBody").innerHTML,
     };
   `;
   vm.runInNewContext(code, sandbox);
@@ -202,6 +223,43 @@ test("validate_execution_windows.py rejects invalid anchors, Hijri dates, Persia
         const ew = items.find((x) => x.id === 306).execution_window;
         delete ew.start_anchor;
         delete ew.end_anchor;
+      },
+    },
+    {
+      name: "invalid phase value",
+      expectedCategory: "invalid_phase",
+      mutate: (items) => {
+        items.find((x) => x.id === 37).execution_window.phase = "dawn";
+      },
+    },
+    {
+      name: "weekly entry missing phase",
+      expectedCategory: "missing_phase",
+      mutate: (items) => {
+        delete items.find((x) => x.id === 37).execution_window.phase;
+      },
+    },
+    {
+      name: "weekly phase conflicts with is_eve",
+      expectedCategory: "phase_mismatch",
+      mutate: (items) => {
+        items.find((x) => x.id === 51).execution_window.phase = "day";
+      },
+    },
+    {
+      name: "include_eve entry missing dual night/day windows",
+      expectedCategory: "missing_dual_phase_windows",
+      mutate: (items) => {
+        items.find((x) => x.id === 17).execution_window.windows = [
+          { phase: "day", start_anchor: "fajr", end_anchor: "sunset", start_offset_mins: 0, end_offset_mins: 0 },
+        ];
+      },
+    },
+    {
+      name: "invalid windows[].phase value",
+      expectedCategory: "invalid_window_phase",
+      mutate: (items) => {
+        items.find((x) => x.id === 17).execution_window.windows[0].phase = "twilight";
       },
     },
   ];
@@ -388,20 +446,77 @@ test("resolveExecutionWindow resolves multi-window morning/evening and day/night
   }
 });
 
-test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose maghrib..next_fajr anchors and night-accurate Arabic labels", () => {
+test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose sunset..next_fajr anchors, is_eve=true, and night-accurate Arabic labels", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   for (const id of [135, 137, 138, 176]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.is_eve, true);
+    assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
     assert.equal(ew.label_ar, "سنوي • طوال ليالي شهر رمضان");
   }
   for (const id of [159, 260]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.is_eve, true);
+    assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
     assert.equal(ew.label_ar, "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان");
   }
+
+  // Zero publishable timed practices may lack start_anchor/end_anchor
+  const missingAnchors = fullDataset.filter(
+    (it) =>
+      it.entry_kind === "practice" &&
+      it.content_status === "complete" &&
+      it.execution_window.recurrence !== "anytime" &&
+      (!it.execution_window.start_anchor || !it.execution_window.end_anchor)
+  );
+  assert.deepEqual(missingAnchors.map((x) => x.id), [], "All publishable timed practices must define explicit anchors");
+});
+
+test("buildWorshipStations consumes hijri_day_buckets.json to schedule annual Laylat al-Qadr and monthly occasions anchored at sunset", () => {
+  const sched = loadSchedulerFromIndexHtml(fullDataset);
+  sched.state.hijriDayBuckets = hijriDayBuckets;
+  sched.state.dataById = new Map(fullDataset.map((it) => [it.id, it]));
+  sched.state.hijri = { year: 1448, month: 9, day: 23 };
+
+  // After sunset on eve of 23 Ramadan
+  const probeDay = new Date(2026, 5, 11, 12, 0, 0);
+  const { pt } = sched.getBaseTimes(probeDay);
+  const nextFajr = sched.getBaseTimes(new Date(2026, 5, 12, 12, 0, 0)).pt.fajr;
+  const afterSunset = new Date(pt.sunset.getTime() + 10 * 60000);
+  sched.invalidateWorshipCache();
+  const nightStations = new Map(sched.buildWorshipStations(afterSunset).map((s) => [s.id, s]));
+
+  for (const id of [159, 260, 387, 388, 389]) {
+    const st = nightStations.get(`m-${id}`);
+    assert.ok(st, `Expected Laylat al-Qadr id=${id} in buildWorshipStations after sunset`);
+    assert.equal(st.time.getTime(), pt.sunset.getTime(), `id=${id} must anchor at pt.sunset`);
+    assert.equal(st.endTime.getTime(), nextFajr.getTime(), `id=${id} must end at nextFajr`);
+    assert.equal(st.parentStationId, "layl", `id=${id} must attach to nocturnal layl station`);
+  }
+
+  // Daytime on 23 Ramadan must exclude eve-only Laylat al-Qadr entries
+  const midday = new Date(pt.dhuhr.getTime() + 15 * 60000);
+  sched.invalidateWorshipCache();
+  const dayStations = new Map(sched.buildWorshipStations(midday).map((s) => [s.id, s]));
+  for (const id of [159, 260, 387, 388, 389]) {
+    assert.equal(dayStations.has(`m-${id}`), false, `Daytime 23 Ramadan must exclude eve-only id=${id}`);
+  }
+
+  // Monthly 1st night (id 208) appears after sunset anchored at pt.sunset, and is excluded during daytime
+  sched.state.hijri = { year: 1448, month: 5, day: 1 };
+  sched.invalidateWorshipCache();
+  const month1Night = new Map(sched.buildWorshipStations(afterSunset).map((s) => [s.id, s]));
+  const st208 = month1Night.get("m-208");
+  assert.ok(st208, "Expected monthly first-night id=208 after sunset");
+  assert.equal(st208.time.getTime(), pt.sunset.getTime(), "id=208 must anchor at pt.sunset");
+  assert.equal(st208.parentStationId, "layl");
+
+  sched.invalidateWorshipCache();
+  const month1Day = new Map(sched.buildWorshipStations(midday).map((s) => [s.id, s]));
+  assert.equal(month1Day.has("m-208"), false, "Daytime 1st of month must exclude nocturnal id=208");
+  assert.ok(month1Day.has("m-207") && month1Day.has("m-209"), "Daytime 1st of month must include id=207 and id=209");
 });
 
 test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits undated temporal text", () => {
@@ -417,7 +532,7 @@ test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits un
   assert.ok(!summaryHtml.includes("بدون تاريخ أو وقت محدد"), "renderTimingSummaryHtml must not show undated temporal text for id 387");
 });
 
-test("renderItemModalContent displays Arabic timing guidance, recurrence, and when_tag even when about is non-empty", () => {
+test("renderReaderItemContent displays Arabic timing guidance, recurrence, and when_tag even when about is non-empty", () => {
   const modal = loadModalRenderersFromIndexHtml();
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
 
@@ -425,7 +540,7 @@ test("renderItemModalContent displays Arabic timing guidance, recurrence, and wh
   for (const id of [306, 238, 387, 37, 2]) {
     const it = byId.get(id);
     assert.ok(it, `Missing id=${id}`);
-    modal.renderItemModalContent(it, null, "1448-07-27");
+    modal.renderReaderItemContent(it, null, "1448-07-27");
     const html = modal.getLastBody();
     assert.match(html, /timing-box/, `id=${id} modal missing .timing-box`);
     assert.match(html, /وقت العمل وتكراره/, `id=${id} modal missing Arabic timing heading`);
@@ -458,6 +573,7 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
     import fullDataset from "./data/mafatih_full.json" with { type: "json" };
     import AstroEngine from "./src/astro-engine.js";
     import WorshipSchedule from "./src/worship-schedule.js";
+    import PrayerTiming from "./src/prayer-timing.js";
 
     const html = loadAppSources().combined;
     const baseStart = html.indexOf("function addMins(");
@@ -466,6 +582,7 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
       window: {},
       self: {},
       AstroEngine,
+      PrayerTiming,
       WorshipSchedule,
       Date, Math, Array, Number, String, Boolean, Object, Set, Map,
       DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
@@ -589,10 +706,308 @@ test("weekly Friday eve metadata (ids 18, 51, 499) anchors to sunset..next_fajr 
     assert.match(it.execution_window.label_ar, /غروب.*الفجر/, `id=${id} label_ar must describe sunset to Fajr`);
     assert.doesNotMatch(it.execution_window.label_ar, /بعد صلاة العشاء/, `id=${id} label_ar must not anchor to post-Isha`);
 
-    modal.renderItemModalContent(it, null, "1448-07-01");
+    modal.renderReaderItemContent(it, null, "1448-07-01");
     const body = modal.getLastBody();
-    assert.ok(body.includes(it.execution_window.label_ar), `id=${id} modal must display sunset-to-Fajr label_ar`);
+    assert.ok(body.includes(it.execution_window.label_ar), `id=${id} reader must display sunset-to-Fajr label_ar`);
   }
+});
+
+test("post-00:00 pre-Fajr continuity uses yesterday's sunset to today's Fajr with zero hardcoded -180/-60 fallbacks", () => {
+  const appJs = loadAppSources().js;
+  const worshipScheduleJs = fs.readFileSync(path.join(ROOT, "src", "worship-schedule.js"), "utf8");
+  assert.doesNotMatch(appJs, /new\s+adhan\.SunnahTimes\s*\(/, "app.js must not call adhan.SunnahTimes directly");
+  assert.doesNotMatch(appJs, /addMins\([^,]+,\s*-180\)/, "app.js must not contain hardcoded -180 midnight fallback");
+  assert.doesNotMatch(appJs, /addMins\([^,]+,\s*-60\)/, "app.js must not contain hardcoded -60 last_third fallback");
+  assert.doesNotMatch(worshipScheduleJs, /addMins\([^,]+,\s*-180\)/, "src/worship-schedule.js must not contain hardcoded -180 layl fallback");
+
+  const sched = loadSchedulerFromIndexHtml(fullDataset);
+  // London summer solstice 2026-06-21 at 00:30 local (after 00:00 and before Fajr)
+  sched.state.coords = { lat: 51.5074, lng: -0.1278 };
+  sched.invalidateWorshipCache();
+
+  const preFajrNow = new Date(2026, 5, 21, 0, 30, 0);
+  const todayBase = sched.getBaseTimes(preFajrNow);
+  const prevBase = sched.getBaseTimes(PrayerTiming.shiftCalendarDate(preFajrNow, -1));
+  assert.ok(preFajrNow < todayBase.pt.fajr, "Expected probe to be before today's Fajr");
+
+  const expectedOngoing = PrayerTiming.computeNightBoundaries(prevBase.pt.sunset, todayBase.pt.fajr);
+  assert.notEqual(
+    expectedOngoing.middleOfTheNight.getTime(),
+    todayBase.pt.fajr.getTime() - 180 * 60000,
+    "Astronomical ongoing midnight must differ from hardcoded -180m offset"
+  );
+  assert.notEqual(
+    expectedOngoing.lastThirdOfTheNight.getTime(),
+    todayBase.pt.fajr.getTime() - 60 * 60000,
+    "Astronomical ongoing last third must differ from hardcoded -60m offset"
+  );
+
+  // 1. buildWorshipStations layl station
+  const stations = sched.buildWorshipStations(preFajrNow);
+  const laylStation = stations.find((s) => s.id === "layl");
+  assert.ok(laylStation, "Expected layl core station");
+  assert.equal(laylStation.time.getTime(), expectedOngoing.middleOfTheNight.getTime(), "Pre-Fajr layl station must start at ongoing astronomical midnight");
+  assert.equal(laylStation.endTime.getTime(), todayBase.pt.fajr.getTime(), "Pre-Fajr layl station must end at today's Fajr");
+
+  // 2. resolveAnchorTime for midnight (lateNightMode=true) and last_third
+  const ctx = {
+    pt: todayBase.pt,
+    sunnah: todayBase.sunnah,
+    ongoingSunnah: expectedOngoing,
+    prevSunset: prevBase.pt.sunset,
+    asrStart: todayBase.pt.asr,
+    ishaStart: todayBase.pt.isha,
+    endOfNight: todayBase.sunnah.middleOfTheNight,
+    nextFajr: todayBase.nextFajr,
+    now: preFajrNow,
+    isAfterSunset: false,
+  };
+  assert.equal(
+    sched.resolveAnchorTime("midnight", ctx, false, true).getTime(),
+    expectedOngoing.middleOfTheNight.getTime(),
+    "resolveAnchorTime('midnight', ..., lateNightMode=true) must use ongoing astronomical midnight"
+  );
+  assert.equal(
+    sched.resolveAnchorTime("last_third", ctx, false, true).getTime(),
+    expectedOngoing.lastThirdOfTheNight.getTime(),
+    "resolveAnchorTime('last_third') must use ongoing astronomical last third"
+  );
+
+  // 3. resolveClassifiedWindow for layl
+  const laylWin = sched.resolveClassifiedWindow("layl", ctx, false);
+  assert.equal(laylWin.start.getTime(), expectedOngoing.middleOfTheNight.getTime(), "resolveClassifiedWindow('layl') must start at ongoing astronomical midnight");
+  assert.equal(laylWin.end.getTime(), todayBase.pt.fajr.getTime(), "resolveClassifiedWindow('layl') must end at today's Fajr");
+});
+
+test("shared Islamic day context drives identical weekday/phase across getIslamicDayContext, computeAutoHijriDate, and buildWorshipStations, and resolves ID 17/394 dual windows", () => {
+  const script = `
+    import assert from "node:assert/strict";
+    import fs from "node:fs";
+    import path from "node:path";
+    import vm from "node:vm";
+    import { loadAppSources } from "./tests/helpers/app_sources.js";
+    import fullDataset from "./data/mafatih_full.json" with { type: "json" };
+    import WorshipSchedule from "./src/worship-schedule.js";
+    import AstroEngine from "./src/astro-engine.js";
+
+    const html = loadAppSources().combined;
+    const configStart = html.indexOf("const HIJRI_CONFIG = {");
+    const configEnd = html.indexOf("const DOW_NAMES =");
+    const utilStart = html.indexOf("/* Hijri Date Utilities */");
+    const utilEnd = html.indexOf("/* Unified Progress & Completion Store */");
+    const offsetStart = html.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+    const offsetEnd = html.indexOf("function openHijriAdjustModal(");
+    const baseStart = html.indexOf("function addMins(");
+    const baseEnd = html.indexOf("/* Persistent Hero Clock");
+    const matchStart = html.indexOf("function matchesCalendarRule(");
+    const matchEnd = html.indexOf("function getDayMatches(");
+
+    const sandbox = {
+      window: {},
+      self: {},
+      Intl,
+      AstroEngine,
+      WorshipSchedule,
+      Date, Math, Array, Number, String, Boolean, Object, Set, Map,
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      $: () => null,
+      DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+      state: {
+        coords: { lat: 31.8359, lng: 47.1448 },
+        showShuruq: true,
+        showAsrFadila: true,
+        showIshaOpt: true,
+        hijriOffset: 0,
+        hijri: null,
+        viewHijri: null,
+        selectedDay: null,
+        data: fullDataset,
+      },
+      moduleExports: null,
+    };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(\`
+      const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
+      const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
+      const HIJRI_OFFSET_MIN = -2;
+      const HIJRI_OFFSET_MAX = 2;
+      \${html.slice(configStart, configEnd)}
+      \${html.slice(utilStart, utilEnd)}
+      \${html.slice(offsetStart, offsetEnd)}
+      \${html.slice(baseStart, baseEnd)}
+      \${html.slice(matchStart, matchEnd)}
+      moduleExports = {
+        getBaseTimes,
+        getIslamicDayContext,
+        getMaghribRollover,
+        computeAutoHijriDate,
+        buildWorshipStations,
+        resolveExecutionWindow,
+        matchesExecutionWindow,
+        invalidateWorshipCache,
+        state,
+      };
+    \`, sandbox);
+    const rt = sandbox.moduleExports;
+
+    // 2026-12-10 is Thursday, 2026-12-11 is Friday (Amarah Jafari: Thu sunset 16:48, Fri Fajr 05:24)
+    const thu1400 = new Date(2026, 11, 10, 14, 0, 0);
+    const thu1650 = new Date(2026, 11, 10, 16, 50, 0);
+    const fri0100 = new Date(2026, 11, 11, 1, 0, 0);
+    const fri0600 = new Date(2026, 11, 11, 6, 0, 0);
+
+    const thuPt = rt.getBaseTimes(thu1400).pt;
+    const friPt = rt.getBaseTimes(fri0600).pt;
+    const satPt = rt.getBaseTimes(new Date(2026, 11, 12, 12, 0, 0)).pt;
+
+    const checks = [
+      {
+        label: "Thu 14:00",
+        now: thu1400,
+        expectedDow: 4,
+        expectedPhase: "day",
+        expectedRolled: false,
+        expectedNightStart: thuPt.sunset,
+        expectedHijri: { year: 1448, month: 7, day: 1 },
+      },
+      {
+        label: "Thu 16:50",
+        now: thu1650,
+        expectedDow: 5,
+        expectedPhase: "night",
+        expectedRolled: true,
+        expectedNightStart: thuPt.sunset,
+        expectedNightEnd: friPt.fajr,
+        expectedHijri: { year: 1448, month: 7, day: 2 },
+      },
+      {
+        label: "Fri 01:00",
+        now: fri0100,
+        expectedDow: 5,
+        expectedPhase: "night",
+        expectedRolled: false,
+        expectedNightStart: thuPt.sunset,
+        expectedNightEnd: friPt.fajr,
+        expectedHijri: { year: 1448, month: 7, day: 2 },
+      },
+      {
+        label: "Fri 06:00",
+        now: fri0600,
+        expectedDow: 5,
+        expectedPhase: "day",
+        expectedRolled: false,
+        expectedNightStart: friPt.sunset,
+        expectedHijri: { year: 1448, month: 7, day: 2 },
+      },
+    ];
+
+    for (const c of checks) {
+      rt.invalidateWorshipCache();
+      const dayCtx = rt.getIslamicDayContext(c.now);
+      assert.equal(dayCtx.islamicDow, c.expectedDow, c.label + " islamicDow");
+      assert.equal(dayCtx.solarPhase, c.expectedPhase, c.label + " solarPhase");
+      assert.equal(dayCtx.sunsetRolled, c.expectedRolled, c.label + " sunsetRolled");
+      assert.equal(rt.getMaghribRollover(c.now), c.expectedRolled ? 1 : 0, c.label + " getMaghribRollover");
+      assert.equal(dayCtx.nightStart.getTime(), c.expectedNightStart.getTime(), c.label + " nightStart");
+      if (c.expectedNightEnd) {
+        assert.equal(dayCtx.nightEnd.getTime(), c.expectedNightEnd.getTime(), c.label + " nightEnd");
+      }
+      assert.deepEqual({ ...rt.computeAutoHijriDate(c.now) }, c.expectedHijri, c.label + " computeAutoHijriDate");
+      assert.deepEqual({ ...dayCtx.autoHijri }, c.expectedHijri, c.label + " dayCtx.autoHijri");
+    }
+
+    // Verify ID 17 and ID 394 schema and dual-phase window resolution
+    const byId = new Map(fullDataset.map((it) => [it.id, it]));
+    for (const id of [17, 394]) {
+      const ew = byId.get(id).execution_window;
+      assert.equal(ew.phase, "both", "id=" + id + " must declare phase='both'");
+      assert.equal(ew.include_eve, true, "id=" + id + " must declare include_eve=true");
+      assert.equal(ew.windows.length, 2, "id=" + id + " must declare 2 phase windows");
+
+      // Thu 16:50 (post-sunset): nocturnal window Thu sunset -> Fri Fajr
+      const ctxThu1650 = {
+        pt: { ...friPt, maghrib: thuPt.maghrib, isha: thuPt.isha },
+        sunnah: rt.getBaseTimes(thu1650).sunnah,
+        asrStart: friPt.asr,
+        ishaStart: thuPt.isha,
+        endOfNight: rt.getBaseTimes(thu1650).sunnah.middleOfTheNight,
+        nextFajr: friPt.fajr,
+        eveSunset: thuPt.sunset,
+        nightStart: thuPt.sunset,
+        nightEnd: friPt.fajr,
+        solarPhase: "night",
+        isAfterSunset: true,
+        now: thu1650,
+        hourStepMs: (friPt.sunset - friPt.sunrise) / 12,
+      };
+      const wNight1 = rt.resolveExecutionWindow(ew, ctxThu1650, true);
+      assert.equal(wNight1.start.getTime(), thuPt.sunset.getTime(), "id=" + id + " Thu 16:50 start = Thu sunset");
+      assert.equal(wNight1.end.getTime(), friPt.fajr.getTime(), "id=" + id + " Thu 16:50 end = Fri Fajr");
+
+      // Fri 01:00 (pre-Fajr): nocturnal window Thu sunset -> Fri Fajr
+      const ctxFri0100 = {
+        pt: friPt,
+        sunnah: rt.getBaseTimes(fri0100).sunnah,
+        asrStart: friPt.asr,
+        ishaStart: friPt.isha,
+        endOfNight: rt.getBaseTimes(fri0100).sunnah.middleOfTheNight,
+        nextFajr: satPt.fajr,
+        prevSunset: thuPt.sunset,
+        nightStart: thuPt.sunset,
+        nightEnd: friPt.fajr,
+        solarPhase: "night",
+        isAfterSunset: false,
+        now: fri0100,
+        hourStepMs: (friPt.sunset - friPt.sunrise) / 12,
+      };
+      const wNight2 = rt.resolveExecutionWindow(ew, ctxFri0100, true);
+      assert.equal(wNight2.start.getTime(), thuPt.sunset.getTime(), "id=" + id + " Fri 01:00 start = Thu sunset");
+      assert.equal(wNight2.end.getTime(), friPt.fajr.getTime(), "id=" + id + " Fri 01:00 end = Fri Fajr");
+
+      // Fri 06:00 (post-Fajr daytime): daytime window Fri Fajr -> Fri sunset
+      const ctxFri0600 = {
+        pt: friPt,
+        sunnah: rt.getBaseTimes(fri0600).sunnah,
+        asrStart: friPt.asr,
+        ishaStart: friPt.isha,
+        endOfNight: rt.getBaseTimes(fri0600).sunnah.middleOfTheNight,
+        nextFajr: satPt.fajr,
+        nightStart: friPt.sunset,
+        nightEnd: satPt.fajr,
+        solarPhase: "day",
+        isAfterSunset: false,
+        now: fri0600,
+        hourStepMs: (friPt.sunset - friPt.sunrise) / 12,
+      };
+      const wDay = rt.resolveExecutionWindow(ew, ctxFri0600, false);
+      assert.equal(wDay.start.getTime(), friPt.fajr.getTime(), "id=" + id + " Fri 06:00 start = Fri Fajr");
+      assert.equal(wDay.end.getTime(), friPt.sunset.getTime(), "id=" + id + " Fri 06:00 end = Fri sunset");
+    }
+
+    // Backward compatibility: legacy cached weekly records lacking phase/windows still schedule and match accurately
+    const legacyData = fullDataset.map((it) => {
+      if (!it.execution_window || it.execution_window.recurrence !== "weekly") return it;
+      const ewCopy = { ...it.execution_window };
+      delete ewCopy.phase;
+      delete ewCopy.windows;
+      return { ...it, execution_window: ewCopy };
+    });
+    rt.state.data = legacyData;
+    rt.invalidateWorshipCache();
+    const legacyThu1650 = new Map(rt.buildWorshipStations(thu1650).map((s) => [s.id, s]));
+    assert.ok(legacyThu1650.has("m-17"), "Legacy cache without phase must still include id=17 at Thu 16:50");
+    assert.ok(legacyThu1650.has("m-51"), "Legacy cache without phase must still include id=51 at Thu 16:50");
+    assert.equal(legacyThu1650.get("m-51").time.getTime(), thuPt.sunset.getTime());
+    assert.equal(legacyThu1650.get("m-51").endTime.getTime(), friPt.fajr.getTime());
+    assert.equal(rt.matchesExecutionWindow(legacyData.find((x) => x.id === 51).execution_window, 7, 1, 30, 4, 12, 10), true);
+    assert.equal(rt.matchesExecutionWindow(legacyData.find((x) => x.id === 51).execution_window, 7, 2, 30, 5, 12, 11), false);
+  `;
+  const res = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: ROOT,
+    env: { ...process.env, TZ: "Asia/Baghdad" },
+    encoding: "utf8",
+  });
+  assert.equal(res.status, 0, `Unified Islamic day context test failed:\n${res.stdout}\n${res.stderr}`);
 });
 
 test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomical night with zero -180/-60 fallbacks", () => {
@@ -615,6 +1030,7 @@ test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomi
     import fullDataset from "./data/mafatih_full.json" with { type: "json" };
     import WorshipSchedule from "./src/worship-schedule.js";
     import AstroEngine from "./src/astro-engine.js";
+    import PrayerTiming from "./src/prayer-timing.js";
 
     const html = loadAppSources().combined;
     const baseStart = html.indexOf("function addMins(");
@@ -624,6 +1040,7 @@ test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomi
       self: {},
       AstroEngine,
       WorshipSchedule,
+      PrayerTiming,
       Date, Math, Array, Number, String, Boolean, Object, Set, Map,
       state: {
         coords: { lat: 51.5074, lng: -0.1278 },
@@ -701,4 +1118,3 @@ test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomi
   });
   assert.equal(res.status, 0, `London TZ pre-Fajr continuity check failed:\n${res.stdout}\n${res.stderr}`);
 });
-
