@@ -450,16 +450,16 @@ test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose sunset..nex
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   for (const id of [135, 137, 138, 176]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.is_eve, true);
     assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
+    assert.equal(ew.is_eve, true);
     assert.equal(ew.label_ar, "سنوي • طوال ليالي شهر رمضان");
   }
   for (const id of [159, 260]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.is_eve, true);
     assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
+    assert.equal(ew.is_eve, true);
     assert.equal(ew.label_ar, "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان");
   }
 
@@ -519,12 +519,14 @@ test("buildWorshipStations consumes hijri_day_buckets.json to schedule annual La
   assert.ok(month1Day.has("m-207") && month1Day.has("m-209"), "Daytime 1st of month must include id=207 and id=209");
 });
 
-test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits undated temporal text", () => {
+test("id 387 has reconciled annual metadata with is_eve=true and renderTimingSummaryHtml omits undated temporal text", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   const it387 = byId.get(387);
   assert.equal(it387.temporal, "سنوي / أشهر محددة");
   assert.equal(it387.subtemporal, "رمضان");
   assert.deepEqual(it387.calendar_rules, [{ type: "hijri_date", month: 9, days: [23] }]);
+  assert.equal(it387.execution_window.is_eve, true);
+  assert.equal(it387.execution_window.start_anchor, "sunset");
 
   const modal = loadModalRenderersFromIndexHtml();
   const summaryHtml = modal.renderTimingSummaryHtml(it387);
@@ -560,6 +562,28 @@ test("getBaseTimes produces identical deterministic prayer timestamps (astronomi
   assert.ok(pt.fajr instanceof Date && !isNaN(pt.fajr.getTime()));
   assert.ok(pt.fajr < pt.sunrise && pt.sunrise < pt.dhuhr && pt.dhuhr < pt.asr && pt.asr < pt.sunset);
   assert.ok(pt.sunset < pt.maghrib && pt.maghrib < pt.isha && pt.isha < sunnah.middleOfTheNight);
+});
+
+test("all publishable timed practices have non-null anchors and all eve practices anchor at sunset or last_third", () => {
+  const pubTimed = fullDataset.filter(
+    (it) =>
+      it.entry_kind === "practice" &&
+      it.content_status === "complete" &&
+      it.execution_window &&
+      it.execution_window.recurrence !== "anytime"
+  );
+  assert.ok(pubTimed.length >= 206);
+  for (const it of pubTimed) {
+    const ew = it.execution_window;
+    assert.ok(ew.start_anchor, `id=${it.id} missing start_anchor`);
+    assert.ok(ew.end_anchor, `id=${it.id} missing end_anchor`);
+    if (ew.is_eve === true) {
+      assert.ok(
+        ew.start_anchor === "sunset" || ew.start_anchor === "last_third",
+        `Eve practice id=${it.id} must start at sunset or last_third, got ${ew.start_anchor}`
+      );
+    }
+  }
 });
 
 test("weekly scheduler partitions daytime and nocturnal phases at sunset and Fajr for Amarah (Jafari)", () => {

@@ -501,7 +501,7 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
       const start = ctx.prevSunset || addMins(pt.sunset, -1440);
       return { start, end: pt.fajr };
     }
-    const start = ctx.eveSunset || pt.sunset;
+    const start = ctx.eveSunset || ctx.eveningSunset || pt.sunset;
     return { start, end: nextFajr };
   }
   switch (anchor) {
