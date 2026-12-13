@@ -58,7 +58,14 @@ def deduplicate_path(book: Any, part: Any, main: Any) -> list[str]:
     return parts
 
 
-def audit_dataset(items: list[dict[str, Any]]) -> dict[str, Any]:
+PRIORITY_MODULES = ("calendar_occasions", "other_deeds")
+
+
+def audit_dataset(
+    items: list[dict[str, Any]],
+    *,
+    enforce_priority_completion: bool = True,
+) -> dict[str, Any]:
     errors: list[dict[str, Any]] = []
     modules: dict[str, dict[str, Any]] = {
         key: {
@@ -158,6 +165,17 @@ def audit_dataset(items: list[dict[str, Any]]) -> dict[str, Any]:
         else:
             mod["pending_review"] += 1
             total_pending += 1
+            if enforce_priority_completion and mod_key in PRIORITY_MODULES:
+                errors.append(
+                    {
+                        "category": "priority_module_pending_review",
+                        "id": item_id,
+                        "message": (
+                            f"Priority-module entry in {MODULE_LABEL[mod_key]} ({mod_key}) "
+                            f"must be 'verified' or 'mafatih_only', got {status!r}"
+                        ),
+                    }
+                )
             has_arabic = isinstance(item.get("arabic_text"), str) and bool(item["arabic_text"].strip())
             entry: dict[str, Any] = {
                 "module_key": mod_key,

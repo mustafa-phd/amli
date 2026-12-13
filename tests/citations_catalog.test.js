@@ -73,11 +73,17 @@ test("validate_citations_catalog.py passes with 100% referential integrity acros
   assert.equal(report.error_count, 0);
   assert.equal(report.summary.total_practices, fullDataset.length);
   assert.equal(report.summary.mapped_practices, fullDataset.length);
-  assert.ok(report.summary.total_sources >= 10);
-  assert.ok(report.summary.referenced_sources >= 10, `Expected >= 10 active canonical sources, got ${report.summary.referenced_sources}`);
+  assert.ok(report.summary.total_sources >= 20, `Expected >= 20 canonical sources, got ${report.summary.total_sources}`);
+  assert.equal(
+    report.summary.referenced_sources,
+    report.summary.total_sources,
+    `Expected all ${report.summary.total_sources} canonical sources to be actively referenced, got ${report.summary.referenced_sources}`
+  );
   const sc = report.summary.status_counts;
-  assert.ok(sc.verified >= 40, `Expected >= 40 verified entries, got ${sc.verified}`);
-  assert.equal(sc.mafatih_only, 4);
+  assert.ok(sc.verified >= 500, `Expected >= 500 verified entries, got ${sc.verified}`);
+  assert.ok(sc.mafatih_only >= 4, `Expected >= 4 mafatih_only entries, got ${sc.mafatih_only}`);
+  assert.equal(sc.verified + sc.mafatih_only, 586, "All 586 priority-module entries must be resolved");
+  assert.equal(sc.pending_review, 110, "Only the 110 daily entries may remain pending_review");
   assert.equal(sc.verified + sc.mafatih_only + sc.pending_review, fullDataset.length);
 
   // Canonical sync check must also pass with zero drift
@@ -147,14 +153,14 @@ test("validate_citations_catalog.py catches missing IDs, orphan IDs, dangling so
       name: "verified entry with empty citations",
       expectedCategory: "verified_without_citations",
       mutateCitations: (c) => {
-        c["10"] = { verification_status: "verified", citations: [] };
+        c["3"] = { verification_status: "verified", citations: [] };
       },
     },
     {
       name: "pending_review entry with citations",
       expectedCategory: "pending_with_citations",
       mutateCitations: (c) => {
-        c["10"] = {
+        c["3"] = {
           verification_status: "pending_review",
           citations: [{ source_id: "al_kafi", narrator: "عن الصادق", volume_page: "ج١" }],
         };
@@ -164,7 +170,7 @@ test("validate_citations_catalog.py catches missing IDs, orphan IDs, dangling so
       name: "verification_status parity mismatch with mafatih_full.json",
       expectedCategory: "status_parity_mismatch",
       mutateCitations: (c) => {
-        c["10"] = { verification_status: "mafatih_only", citations: [] };
+        c["3"] = { verification_status: "mafatih_only", citations: [] };
       },
     },
     {
@@ -246,7 +252,7 @@ test("index.html resolves normalized citations from state catalog and degrades g
 
 test("sw.js caches modal citation catalogs on demand with bumped CACHE_NAME and cleanup while index.html lazy-loads them", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
-  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(3[7-9]|[4-9]\d+)['"];/);
+  assert.match(sw, /const CACHE_NAME = ['"]mafatih-m3-v(4[4-9]|[5-9]\d+)['"];/);
   assert.doesNotMatch(sw, /['"]\.\/data\/sources_catalog\.json['"]/);
   assert.doesNotMatch(sw, /['"]\.\/data\/citations_by_id\.json['"]/);
   assert.match(sw, /\/data\/catalog_manifest\.json/);

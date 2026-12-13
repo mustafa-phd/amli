@@ -87,14 +87,14 @@ test("renderProvenanceHtml renders primary_source_note, deduplicated Mafatih pat
   assert.match(html2, /المقدمة › عام/);
   assert.doesNotMatch(html2, /المقدمة › المقدمة/);
 
-  // Pending entry WITHOUT primary_source_note (ID 10)
-  const html10 = renderProvenanceHtml(byId.get(10));
-  assert.doesNotMatch(html10, /ملاحظة المصدر الأولي:/);
-  assert.match(html10, /جاري العمل على توثيق التخريج الأولي/);
-  assert.match(html10, /موضعه في مفاتيح الجنان:/);
+  // Pending entry WITHOUT primary_source_note (daily ID 3)
+  const html3 = renderProvenanceHtml(byId.get(3));
+  assert.doesNotMatch(html3, /ملاحظة المصدر الأولي:/);
+  assert.match(html3, /جاري العمل على توثيق التخريج الأولي/);
+  assert.match(html3, /موضعه في مفاتيح الجنان:/);
 });
 
-test("audit_provenance_backlog.py reports accurate module coverage and exports prioritized verification queue", () => {
+test("audit_provenance_backlog.py reports 100% priority-module coverage and exports only daily entries in pending queue", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-backlog-"));
   const outPath = path.join(tmpDir, "backlog.json");
   try {
@@ -113,32 +113,57 @@ test("audit_provenance_backlog.py reports accurate module coverage and exports p
     assert.equal(report.summary.total, 696);
     assert.equal(report.summary.with_mafatih_path, 696);
     assert.ok(report.summary.with_primary_source_note >= 7);
-    assert.ok(report.summary.verified >= 40, `Expected >= 40 verified entries, got ${report.summary.verified}`);
-    assert.equal(report.summary.mafatih_only, 4);
+    assert.ok(report.summary.verified >= 500, `Expected >= 500 verified entries, got ${report.summary.verified}`);
+    assert.ok(report.summary.mafatih_only >= 4, `Expected >= 4 mafatih_only entries, got ${report.summary.mafatih_only}`);
     assert.equal(report.summary.modules.calendar_occasions.total, 182);
+    assert.equal(report.summary.modules.calendar_occasions.pending_review, 0);
+    assert.equal(report.summary.modules.calendar_occasions.coverage_pct, 100);
     assert.equal(report.summary.modules.other_deeds.total, 404);
+    assert.equal(report.summary.modules.other_deeds.pending_review, 0);
+    assert.equal(report.summary.modules.other_deeds.coverage_pct, 100);
     assert.equal(report.summary.modules.daily.total, 110);
+    assert.equal(report.summary.modules.daily.pending_review, 110);
     assert.equal(
       report.verification_queue_count,
       report.summary.total - report.summary.verified - report.summary.mafatih_only
     );
+    assert.equal(report.verification_queue_count, 110);
     assert.equal(report.verification_queue_count, report.summary.pending_review);
 
-    // Queue must order مناسبات اليوم (priority 1) before أعمال أخرى (priority 2) before daily (priority 3)
+    // Every remaining queue entry must be in the excluded daily module
     const queue = report.verification_queue;
-    for (let i = 1; i < queue.length; i++) {
-      assert.ok(
-        queue[i].module_priority >= queue[i - 1].module_priority,
-        `Queue out of module priority order at rank ${queue[i].priority_rank}`
-      );
+    for (const entry of queue) {
+      assert.equal(entry.module_key, "daily", `Unexpected priority-module entry id=${entry.id} in pending queue`);
     }
+    assert.equal(queue[0].module_key, "daily");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
 
-    // Verified warm leads (265, 333) and structural notes (197, 216, 331) must no longer appear in pending queue
-    const queuedIds = new Set(queue.map((e) => e.id));
-    for (const resolvedId of [51, 197, 216, 254, 265, 304, 331, 333]) {
-      assert.equal(queuedIds.has(resolvedId), false, `Resolved entry id=${resolvedId} should not be in pending queue`);
-    }
-    assert.equal(queue[0].module_key, "calendar_occasions");
+test("audit_provenance_backlog.py fails strict completion gate if any priority-module entry reverts to pending_review", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-backlog-gate-"));
+  const tmpData = path.join(tmpDir, "mafatih_full.json");
+  try {
+    const mutated = JSON.parse(JSON.stringify(fullDataset));
+    const occItem = mutated.find((x) => x.id === 10);
+    occItem.verification_status = "pending_review";
+    occItem.citations = [];
+    const otherItem = mutated.find((x) => x.id === 57);
+    otherItem.verification_status = "pending_review";
+    otherItem.citations = [];
+    fs.writeFileSync(tmpData, JSON.stringify(mutated), "utf8");
+
+    const res = spawnSync("python3", [AUDIT_SCRIPT, "--data", tmpData, "--json"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    });
+    assert.notEqual(res.status, 0, "Expected non-zero exit when priority-module entries are pending_review");
+    const report = JSON.parse(res.stdout);
+    assert.equal(report.ok, false);
+    const gateErrors = report.errors.filter((e) => e.category === "priority_module_pending_review");
+    assert.equal(gateErrors.length, 2);
+    assert.deepEqual(gateErrors.map((e) => e.id).sort((a, b) => a - b), [10, 57]);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
