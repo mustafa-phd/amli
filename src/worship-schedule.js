@@ -459,6 +459,14 @@ export function partitionStations(now, stations) {
   return { activeNow, upcoming, endedFixed, anytime };
 }
 
+export function buildAlertSpecialStations(dayPt, eveningSunnah) {
+  return {
+    imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
+    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: eveningSunnah.middleOfTheNight },
+    shuruq: { id: "shuruq", name: "صلاة الشروق", time: addMins(dayPt.sunrise, 15) }
+  };
+}
+
 const WorshipSchedule = {
   addMins,
   buildPrayerSteps2Rak,
@@ -466,6 +474,7 @@ const WorshipSchedule = {
   normArSafe,
   hasArWord,
   buildCoreWorshipStations,
+  buildAlertSpecialStations,
   resolveClassifiedWindow,
   resolveParentStationId,
   partitionStations
