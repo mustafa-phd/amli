@@ -387,6 +387,7 @@ const state = {
   calSearch: "",
   globalSearch: "",
   globalSearchTemporal: "all",
+  globalSearchType: "all",
   globalSearchLimit: 25,
   bodyTextSearchEnabled: false,
   recentSearches: [],

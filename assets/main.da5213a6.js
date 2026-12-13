@@ -74,7 +74,7 @@ import {
   loadTasbihState,
   buildTasbihLaunchButtonsHtml,
   renderQiblaLaunchButtonHtml
-} from "./state.1604a59d.js";
+} from "./state.7423916f.js";
 const GEOCODE_CACHE_KEY = "mafatih_geocode_cache_v1";
 // @stitch-module-header-end
 
@@ -5742,15 +5742,24 @@ function precomputeSearchFields(items) {
   }
 }
 
-function getGlobalSearchMatches(query = state.globalSearch, temporalFilter = state.globalSearchTemporal) {
+function getGlobalSearchMatches(query = state.globalSearch, temporalFilter = state.globalSearchTemporal, typeFilter = state.globalSearchType) {
   const q = normArSearch(query);
   const tokens = q ? q.split(" ") : [];
   const tf = temporalFilter || "all";
+  const typeF = typeFilter || "all";
   const matches = [];
   for (let i = 0; i < state.data.length; i++) {
     const it = state.data[i];
     if (!isPublishablePractice(it)) continue;
-    if (tf !== "all" && getItemTemporalCategory(it) !== tf) continue;
+    if (tf === "saved") {
+      if (!isItemInAnyCollection(it.id)) continue;
+    } else if (tf !== "all" && getItemTemporalCategory(it) !== tf) {
+      continue;
+    }
+    if (typeF !== "all") {
+      const itemType = typeof it.type === "string" ? it.type.trim() : "";
+      if (itemType !== typeF) continue;
+    }
     if (tokens.length) {
       const hay = typeof it._sGlobal === "string"
         ? it._sGlobal
@@ -7612,13 +7621,69 @@ function createGlobalSearchCard(it, snippetHtml = "") {
   return wrap;
 }
 
+function renderGlobalSearchTypeChips() {
+  const typeWrap = $("#globalSearchTypeChips");
+  if (!typeWrap) return;
+  if (!state.dataLoaded || !Array.isArray(state.data) || !state.data.length) {
+    typeWrap.innerHTML = "";
+    typeWrap.hidden = true;
+    return;
+  }
+  const counts = new Map();
+  for (let i = 0; i < state.data.length; i++) {
+    const it = state.data[i];
+    if (!isPublishablePractice(it)) continue;
+    const t = typeof it.type === "string" ? it.type.trim() : "";
+    if (!t) continue;
+    counts.set(t, (counts.get(t) || 0) + 1);
+  }
+  const types = Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
+    .map(([name]) => name);
+  if (!types.length) {
+    typeWrap.innerHTML = "";
+    typeWrap.hidden = true;
+    return;
+  }
+  typeWrap.hidden = false;
+  const activeType = state.globalSearchType || "all";
+  const frag = document.createDocumentFragment();
+  const allBtn = document.createElement("button");
+  allBtn.type = "button";
+  allBtn.className = "gs-chip gs-type-chip sl";
+  allBtn.dataset.type = "all";
+  allBtn.setAttribute("aria-pressed", String(activeType === "all"));
+  allBtn.textContent = "كل الأنواع";
+  frag.appendChild(allBtn);
+
+  types.forEach(typeName => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "gs-chip gs-type-chip sl";
+    btn.dataset.type = typeName;
+    btn.setAttribute("aria-pressed", String(activeType === typeName));
+    btn.textContent = typeName;
+    frag.appendChild(btn);
+  });
+  typeWrap.innerHTML = "";
+  typeWrap.appendChild(frag);
+}
+
 function syncGlobalSearchChipStates() {
   const chipsWrap = $("#globalSearchChips");
-  if (!chipsWrap) return;
-  const active = state.globalSearchTemporal || "all";
-  $$(".gs-chip", chipsWrap).forEach(chip => {
-    chip.setAttribute("aria-pressed", String(chip.dataset.temporal === active));
-  });
+  if (chipsWrap) {
+    const active = state.globalSearchTemporal || "all";
+    $$(".gs-chip", chipsWrap).forEach(chip => {
+      chip.setAttribute("aria-pressed", String(chip.dataset.temporal === active));
+    });
+  }
+  const typeWrap = $("#globalSearchTypeChips");
+  if (typeWrap) {
+    const activeType = state.globalSearchType || "all";
+    $$(".gs-type-chip", typeWrap).forEach(chip => {
+      chip.setAttribute("aria-pressed", String(chip.dataset.type === activeType));
+    });
+  }
 }
 
 function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
@@ -7629,6 +7694,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
 
   const qNorm = normArSearch(state.globalSearch);
   const tf = state.globalSearchTemporal || "all";
+  const typeF = state.globalSearchType || "all";
   const useBodyMatches = Boolean(state.bodyTextSearchEnabled && qNorm && activeBodyMatchesById && activeBodyMatchesById.size > 0);
   const metaIds = new Set(metaMatches.map(it => it.id));
   const combined = metaMatches.map(it => {
@@ -7639,7 +7705,15 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   if (useBodyMatches) {
     activeBodyMatchesById.forEach((hit, id) => {
       if (metaIds.has(id) || !hit || !hit.item || !isPublishablePractice(hit.item)) return;
-      if (tf !== "all" && getItemTemporalCategory(hit.item) !== tf) return;
+      if (tf === "saved") {
+        if (!isItemInAnyCollection(hit.item.id)) return;
+      } else if (tf !== "all" && getItemTemporalCategory(hit.item) !== tf) {
+        return;
+      }
+      if (typeF !== "all") {
+        const itemType = typeof hit.item.type === "string" ? hit.item.type.trim() : "";
+        if (itemType !== typeF) return;
+      }
       combined.push({ item: hit.item, snippetHtml: hit.snippetHtml || "" });
     });
   }
@@ -7653,9 +7727,12 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   if (!combined.length) {
     const emptyWrap = document.createElement("div");
     emptyWrap.className = "gs-empty-wrap";
-    emptyWrap.innerHTML = `<p class="gs-empty">${state.bodyTextSearchEnabled && qNorm
-      ? "لا توجد نتائج مطابقة في العناوين أو النصوص المحفوظة محلياً."
-      : "لا توجد نتائج مطابقة لبحثك."}</p>`;
+    const emptyMsg = tf === "saved" && !qNorm
+      ? "لا توجد أعمال محفوظة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته إلى محفوظاتي."
+      : (state.bodyTextSearchEnabled && qNorm
+        ? "لا توجد نتائج مطابقة في العناوين أو النصوص المحفوظة محلياً."
+        : "لا توجد نتائج مطابقة لبحثك.");
+    emptyWrap.innerHTML = `<p class="gs-empty">${emptyMsg}</p>`;
     if (!state.bodyTextSearchEnabled && qNorm) {
       const enableBtn = document.createElement("button");
       enableBtn.type = "button";
@@ -7704,6 +7781,9 @@ function renderGlobalSearchResults({ announce = false } = {}) {
   const loadMoreBtn = $("#globalSearchLoadMoreBtn");
   if (!grid) return;
 
+  if (state.dataLoaded && $("#globalSearchTypeChips") && !$("#globalSearchTypeChips").children.length) {
+    renderGlobalSearchTypeChips();
+  }
   syncGlobalSearchChipStates();
   const toggleBtn = $("#bodySearchToggle");
   if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(Boolean(state.bodyTextSearchEnabled)));
@@ -7730,7 +7810,7 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     }
   }
 
-  const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal);
+  const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType);
   renderGlobalSearchResultsDom(metaMatches, { announce });
 
   if (!state.bodyTextSearchEnabled || !qNorm) {
@@ -7750,7 +7830,7 @@ function renderGlobalSearchResults({ announce = false } = {}) {
       updateBodySearchStatusUi("لا توجد نصوص محفوظة محلياً بعد — افتح أي عمل أو حمّل مكتبة القراءة دون إنترنت.");
       return;
     }
-    const latestMeta = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal);
+    const latestMeta = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType);
     renderGlobalSearchResultsDom(latestMeta, { announce: progress.done });
     if (progress.done) {
       updateBodySearchStatusUi(`تم فحص ${progress.total} نصاً محفوظاً محلياً`);
@@ -7765,25 +7845,17 @@ const debouncedRenderGlobalSearch = debounce(() => renderGlobalSearchResults({ a
 function openGlobalSearchModal(triggerEl = null) {
   closeHeaderPopovers();
   dismissToast();
-  const root = $("#globalSearchModalRoot");
-  if (!root) return;
-  if (root.hidden) {
-    globalSearchTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#globalSearchBtn"));
-  }
-  state.recentSearches = loadRecentSearches();
-  setBackgroundInert(true);
-  root.inert = false;
-  root.hidden = false;
   const input = $("#globalSearchInput");
   if (input) {
+    state.recentSearches = loadRecentSearches();
     input.value = state.globalSearch || "";
     if ($("#clearGlobalSearch")) $("#clearGlobalSearch").hidden = !state.globalSearch;
-  }
-  renderGlobalSearchResults({ announce: false });
-  if (input) {
+    renderGlobalSearchResults({ announce: false });
     input.focus();
-  } else if ($("#globalSearchDialog")) {
-    $("#globalSearchDialog").focus();
+    return;
+  }
+  if (typeof window !== "undefined" && window.location) {
+    window.location.href = "calendar.html";
   }
 }
 
@@ -7796,14 +7868,11 @@ function closeGlobalSearchModal(restoreFocus = true) {
   root.hidden = true;
   root.inert = false;
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
-  const target = globalSearchTriggerEl || $("#globalSearchBtn");
+  const target = globalSearchTriggerEl;
   globalSearchTriggerEl = null;
   if (restoreFocus && target && target.isConnected) target.focus({ preventScroll: true });
 }
 
-if ($("#globalSearchBtn")) {
-  $("#globalSearchBtn").onclick = () => openGlobalSearchModal($("#globalSearchBtn"));
-}
 if ($("#globalSearchCloseBtn")) {
   $("#globalSearchCloseBtn").onclick = () => closeGlobalSearchModal(true);
 }
@@ -7863,6 +7932,16 @@ if ($("#globalSearchChips")) {
     if (!chip || !chip.dataset.temporal) return;
     debouncedRenderGlobalSearch.cancel();
     state.globalSearchTemporal = chip.dataset.temporal;
+    state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+    renderGlobalSearchResults({ announce: true });
+  };
+}
+if ($("#globalSearchTypeChips")) {
+  $("#globalSearchTypeChips").onclick = e => {
+    const chip = e.target.closest(".gs-type-chip");
+    if (!chip || !chip.dataset.type) return;
+    debouncedRenderGlobalSearch.cancel();
+    state.globalSearchType = chip.dataset.type;
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
     renderGlobalSearchResults({ announce: true });
   };
@@ -9004,6 +9083,7 @@ function markCollectionsViewsDirty() {
   }
   if (state.renderedTabs.calendar) {
     renderDayOccasions();
+    if ($("#globalSearchGrid")) renderGlobalSearchResults({ announce: false });
   } else {
     state.dirtyTabs.calendar = true;
   }
@@ -9241,15 +9321,9 @@ function handleDialogKeydown(e, dlg, onClose) {
 
 if (typeof document !== "undefined") document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || "").toLowerCase() === "k") {
-    const gs = $("#globalSearchModalRoot");
-    if (gs && !gs.hidden && !gs.inert) {
-      e.preventDefault();
-      if ($("#globalSearchInput")) $("#globalSearchInput").focus();
-      return;
-    }
     if (!isAnyOverlayOpen()) {
       e.preventDefault();
-      openGlobalSearchModal(document.activeElement instanceof HTMLElement ? document.activeElement : $("#globalSearchBtn"));
+      openGlobalSearchModal(document.activeElement instanceof HTMLElement ? document.activeElement : null);
       return;
     }
   }
@@ -9319,8 +9393,11 @@ function getCurrentPageId() {
 function ensureTabRendered(name) {
   if (name === "calendar") {
     if (!state.renderedTabs.calendar || state.dirtyTabs.calendar) {
+      state.recentSearches = loadRecentSearches();
       renderCalendar();
       renderDayOccasions();
+      renderGlobalSearchTypeChips();
+      renderGlobalSearchResults({ announce: false });
       state.renderedTabs.calendar = true;
       state.dirtyTabs.calendar = false;
     }
@@ -11056,6 +11133,7 @@ function init() {
   if (page === "calendar") {
     renderCalendar();
     renderDayOccasions();
+    renderGlobalSearchResults({ announce: false });
     state.renderedTabs.calendar = true;
   } else if (page === "other") {
     renderDataPending($("#otherGrid"));
@@ -11106,12 +11184,12 @@ function _loadLazyModule(key, importer) {
   return _lazyModulePromises[key];
 }
 
-function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.343c5228.js")); }
-function loadOtherDeedsModule() { return _loadLazyModule("other-deeds", () => import("./other-deeds.364cf488.js")); }
-function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.a464dd2a.js")); }
-function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.ddf9429f.js")); }
-function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.20ed60a4.js")); }
-function loadBackupModule() { return _loadLazyModule("backup", () => import("./backup.97ad831b.js")); }
+function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.4f4cfbf6.js")); }
+function loadOtherDeedsModule() { return _loadLazyModule("other-deeds", () => import("./other-deeds.94fecbdf.js")); }
+function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.682016c1.js")); }
+function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.76e00764.js")); }
+function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.9ade343d.js")); }
+function loadBackupModule() { return _loadLazyModule("backup", () => import("./backup.db85c3d7.js")); }
 
 async function openLocationCalcHub(triggerEl, initialTab = "location") {
   const mod = await loadLocationHubModule();
