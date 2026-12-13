@@ -9458,6 +9458,88 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
 
 // @stitch-chunk:29
 /* Multi-Page Initialization & Lazy Rendering */
+const SETTINGS_RETURN_SECTIONS = Object.freeze({
+  times: Object.freeze({ key: "times", href: "index.html", label: "أوقات" }),
+  calendar: Object.freeze({ key: "calendar", href: "calendar.html", label: "بحث" }),
+  library: Object.freeze({ key: "library", href: "library.html", label: "محفوظاتي" }),
+  tracker: Object.freeze({ key: "tracker", href: "tracker.html", label: "عملي" })
+});
+const SETTINGS_RETURN_STORAGE_KEY = "mafatih_settings_return_from";
+
+function normalizeSettingsReturnKey(raw) {
+  if (typeof raw !== "string") return null;
+  const key = raw.trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(SETTINGS_RETURN_SECTIONS, key) ? key : null;
+}
+
+function resolveSectionKeyFromPathname(pathname) {
+  if (typeof pathname !== "string") return null;
+  const trimmed = pathname.replace(/\/+$/, "");
+  if (trimmed === "" || trimmed === "/index" || trimmed === "/index.html") return "times";
+  const lastSegment = trimmed.slice(trimmed.lastIndexOf("/") + 1).replace(/\.html$/i, "").toLowerCase();
+  if (lastSegment === "index") return "times";
+  return normalizeSettingsReturnKey(lastSegment);
+}
+
+function recordSettingsReturnOrigin(pageId) {
+  const key = normalizeSettingsReturnKey(pageId);
+  if (!key) return;
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(SETTINGS_RETURN_STORAGE_KEY, key);
+    }
+  } catch {}
+}
+
+function resolveSettingsReturnTarget() {
+  if (typeof window !== "undefined" && window.location) {
+    try {
+      const fromParam = new URLSearchParams(window.location.search || "").get("from");
+      const fromKey = normalizeSettingsReturnKey(fromParam);
+      if (fromKey) return SETTINGS_RETURN_SECTIONS[fromKey];
+    } catch {}
+
+    try {
+      if (typeof document !== "undefined" && document.referrer) {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.origin === window.location.origin) {
+          const refKey = resolveSectionKeyFromPathname(refUrl.pathname);
+          if (refKey) return SETTINGS_RETURN_SECTIONS[refKey];
+        }
+      }
+    } catch {}
+  }
+
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const storedKey = normalizeSettingsReturnKey(sessionStorage.getItem(SETTINGS_RETURN_STORAGE_KEY));
+      if (storedKey) return SETTINGS_RETURN_SECTIONS[storedKey];
+    }
+  } catch {}
+
+  return SETTINGS_RETURN_SECTIONS.times;
+}
+
+function syncSettingsReturnLinks() {
+  if (typeof document === "undefined") return null;
+  const target = resolveSettingsReturnTarget();
+  const returnLabel = `العودة إلى ${target.label}`;
+  const headerBtn = $("#settingsBtn");
+  if (headerBtn) {
+    headerBtn.setAttribute("href", target.href);
+    headerBtn.setAttribute("title", returnLabel);
+    headerBtn.setAttribute("aria-label", returnLabel);
+  }
+  const pageReturnBtn = $("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]");
+  if (pageReturnBtn) {
+    pageReturnBtn.setAttribute("href", target.href);
+    pageReturnBtn.textContent = returnLabel;
+    pageReturnBtn.setAttribute("title", returnLabel);
+    pageReturnBtn.setAttribute("aria-label", returnLabel);
+  }
+  return target;
+}
+
 function getCurrentPageId() {
   return (typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.page) || "times";
 }
@@ -9486,6 +9568,7 @@ function ensureTabRendered(name) {
       state.dirtyTabs.tracker = false;
     }
   } else if (name === "settings") {
+    syncSettingsReturnLinks();
     if (typeof syncOfflinePackUI === "function") syncOfflinePackUI();
     if (typeof probeOfflinePackCache === "function" && !state.offlinePack.probed) {
       probeOfflinePackCache();
@@ -10364,6 +10447,11 @@ function retryLoadCatalog() {
 function init() {
   const page = typeof getCurrentPageId === "function" ? getCurrentPageId() : "times";
   state.activeTab = page;
+  if (page === "settings") {
+    syncSettingsReturnLinks();
+  } else {
+    recordSettingsReturnOrigin(page);
+  }
   state.calcSettings = readCalcSettings();
   loadReaderPrefs();
   loadHijriDate();
