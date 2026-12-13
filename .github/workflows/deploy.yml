@@ -124,7 +124,7 @@ jobs:
           failures=()
 
           # 1. Verify HTTP 200 on all required production routes and static assets
-          for path in "/" "/calendar" "/library" "/tracker" "/settings" "/assets/js/main.js" "/assets/css/styles.css" "/sw.js"; do
+          for path in "/" "/calendar" "/library" "/tracker" "/settings" "/assets/js/core-app.js" "/assets/js/pages/times.js" "/assets/css/base.css" "/assets/css/times.css" "/sw.js"; do
             status="000"
             for attempt in 1 2 3 4 5; do
               status="$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}${path}" || true)"
@@ -220,7 +220,7 @@ jobs:
             echo "### Live Production Parity Check PASSED"
             echo ""
             echo "- **Target**: \`${BASE_URL}\`"
-            echo "- **Routes verified (HTTP 200)**: \`/\`, \`/calendar\`, \`/library\`, \`/tracker\`, \`/settings\`, \`/assets/js/main.js\`, \`/assets/css/styles.css\`, \`/sw.js\`"
+            echo "- **Routes verified (HTTP 200)**: \`/\`, \`/calendar\`, \`/library\`, \`/tracker\`, \`/settings\`, \`/assets/js/core-app.js\`, \`/assets/js/pages/times.js\`, \`/assets/css/base.css\`, \`/assets/css/times.css\`, \`/sw.js\`"
             echo "- **Excluded asset verified (HTTP 404)**: \`/data/mafatih_full.json\`"
             echo "- **\`/sw.js\` \`CACHE_NAME\`**: \`${LIVE_CACHE}\`"
             echo "- **\`/sw.js\` SHA-256**: \`${LIVE_SW_SHA}\`"
