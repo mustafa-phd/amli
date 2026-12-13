@@ -4276,7 +4276,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       panel.className = "w-drawer-panel";
       panel.id = panelId;
       panel.hidden = true;
-      const list = document.createElement("div");
+      const list = document.createElement("ul");
       list.className = "w-drawer-list";
       list.setAttribute("role", "list");
       panel.appendChild(list);
@@ -4314,10 +4314,11 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     if (refs.drawerSig !== drawerSig) {
       refs.drawerListEl.innerHTML = "";
       attachedDeeds.forEach(deed => {
+        const row = document.createElement("li");
+        row.className = "w-drawer-item-row";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "w-drawer-item sl";
-        btn.setAttribute("role", "listitem");
         btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
         const body = document.createElement("span");
         body.className = "w-drawer-item-body";
@@ -4335,7 +4336,8 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
           if (e) e.stopPropagation();
           if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
         };
-        refs.drawerListEl.appendChild(btn);
+        row.appendChild(btn);
+        refs.drawerListEl.appendChild(row);
       });
       refs.drawerSig = drawerSig;
     }

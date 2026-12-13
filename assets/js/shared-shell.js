@@ -338,8 +338,16 @@ export function ensureReaderOverlay() {
 export function ensureTasbihOverlay() {
   if (typeof document === "undefined" || !document.body) return null;
   if (document.body.dataset && document.body.dataset.page === "tracker") return null;
-  const existing = document.getElementById("tasbihModalRoot");
-  if (existing) return existing;
-  insertBeforeAnchorOrBody(TASBIH_MODAL_HTML, ["bottomNav"]);
-  return document.getElementById("tasbihModalRoot");
+  let root = document.getElementById("tasbihModalRoot");
+  if (!root) {
+    insertBeforeAnchorOrBody(TASBIH_MODAL_HTML, ["bottomNav"]);
+    root = document.getElementById("tasbihModalRoot");
+  }
+  if (root) {
+    const fab = document.getElementById("tasbihFab");
+    if (fab && fab.getAttribute("aria-controls") !== "tasbihModalRoot") {
+      fab.setAttribute("aria-controls", "tasbihModalRoot");
+    }
+  }
+  return root;
 }
