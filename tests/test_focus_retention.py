@@ -172,6 +172,10 @@ class FocusRetentionTests(unittest.TestCase):
         self.page.locator("#dlgCloseBtn").click()
 
     def test_toggles_update_cards_and_preserve_focus(self):
+        # Open Prayer Times options sheet to access display toggles
+        self.page.locator("#timesOptionsBtn").click()
+        self.page.wait_for_selector("#toggleShuruq")
+
         # 1. #toggleShuruq adds/removes shuruq card and preserves focus on checkbox
         shuruq_before = self.page.locator('#worshipSections .w-card[data-station-id="shuruq"]').count()
         self.page.locator("#toggleShuruq").focus()
@@ -199,6 +203,10 @@ class FocusRetentionTests(unittest.TestCase):
         self.page.wait_for_timeout(1200)
         self.assertEqual(self.page.evaluate("() => document.activeElement?.id"), "toggleIshaOpt")
 
+        # Closing options sheet returns focus to #timesOptionsBtn
+        self.page.locator("#dlgCloseBtn").click()
+        self.assertEqual(self.page.evaluate("() => document.activeElement?.id"), "timesOptionsBtn")
+
     def test_request_gps_updates_times_and_preserves_focus(self):
         # Focus a specific station card and trigger requestGPS with distant coordinates
         target_id = "dhuhr"
@@ -225,9 +233,12 @@ class FocusRetentionTests(unittest.TestCase):
         self.assertEqual(active_station, target_id, "Expected focus to remain on the same station card after GPS rebuild")
 
     def test_station_transition_and_removal_focus_restoration(self):
-        # Enable shuruq so we can focus it and then remove it programmatically
+        # Enable shuruq via options sheet so we can focus it and then remove it programmatically
+        self.page.locator("#timesOptionsBtn").click()
+        self.page.wait_for_selector("#toggleShuruq")
         if not self.page.locator("#toggleShuruq").is_checked():
             self.page.locator("#toggleShuruq").click()
+        self.page.locator("#dlgCloseBtn").click()
         self.assertEqual(self.page.locator('#worshipSections .w-card[data-station-id="shuruq"]').count(), 1)
 
         # Focus shuruq card, then disable showShuruq and re-render -> focus should fall back to first .w-card
@@ -283,13 +294,24 @@ class FocusRetentionTests(unittest.TestCase):
         self.assertRegex(layout_and_sw["hijriText"], r"\b\d{4}\b")
         self.assertFalse(layout_and_sw["hijriLabelClipped"], "Expected #hijriDateLabel not to clip at 390px")
         self.assertFalse(layout_and_sw["hijriBtnClipped"], "Expected #hijriOffsetBtn not to clip at 390px")
-        self.assertEqual(len(layout_and_sw["swLabels"]), 3)
-        for lbl in layout_and_sw["swLabels"]:
+        # Open Prayer Times options sheet to verify its 3 switch labels do not clip at 390px
+        self.page.locator("#timesOptionsBtn").click()
+        self.page.wait_for_selector("#timesOptionsSheet")
+        sw_labels = self.page.evaluate(
+            """() => Array.from(document.querySelectorAll("#timesOptionsSheet .sw-label")).map(el => ({
+                text: el.textContent.trim(),
+                scrollWidth: el.scrollWidth,
+                clientWidth: el.clientWidth,
+            }))"""
+        )
+        self.assertEqual(len(sw_labels), 3)
+        for lbl in sw_labels:
             self.assertLessEqual(
                 lbl["scrollWidth"],
                 lbl["clientWidth"],
                 f"Expected switch label '{lbl['text']}' not to clip at 390px ({lbl})",
             )
+        self.page.locator("#dlgCloseBtn").click()
         self.assertEqual(len(layout_and_sw["regs"]), 1, f"Expected 1 SW registration on default load: {layout_and_sw['regs']}")
         self.assertTrue(layout_and_sw["regs"][0]["active"], "Expected active service worker on default load")
         self.assertFalse(layout_and_sw["notifHasDuplicateSwRegister"], "Expected #notifBtn onclick not to duplicate sw.js registration")
@@ -393,7 +415,7 @@ class FocusRetentionTests(unittest.TestCase):
                     [],
                     f"Clipped Arabic labels at {vp_label} on tab '{tab}': {metrics['clippedLabels']}",
                 )
-                self.assertEqual(metrics["barBtnCount"], 6)
+                self.assertEqual(metrics["barBtnCount"], 5)
                 self.assertLessEqual(
                     metrics["barMaxTopDiff"],
                     4,

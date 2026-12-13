@@ -75,8 +75,25 @@ input{font:inherit;color:inherit;margin:0}
 @keyframes rp-in{to{transform:scale(1)}}
 
 /* Top App Bar */
-.app-bar{position:sticky;top:0;z-index:40;min-height:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:min(100%,960px);margin:0 auto}
+.app-bar{position:sticky;top:0;z-index:40;min-height:54px;display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:4px;padding:5px 8px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:min(100%,960px);margin:0 auto}
 .app-bar.scrolled{background:var(--c-sc)}
+
+/* Sticky Compact Countdown Bar on Scroll (Mobile <1024px) */
+.sticky-clock-bar{position:fixed;top:var(--app-bar-h,56px);left:0;right:0;z-index:35;background:var(--c-primary-container);color:var(--c-on-primary-container);border-bottom:1px solid color-mix(in srgb,var(--c-primary) 28%,transparent);box-shadow:var(--e2);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-100%);transition:transform .2s var(--m-emph),opacity .18s var(--m-emph),visibility 0s linear .2s}
+.sticky-clock-bar.is-visible{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);transition:transform .2s var(--m-emph-dec),opacity .18s var(--m-emph-dec),visibility 0s}
+.sticky-clock-inner{max-width:min(100%,960px);margin:0 auto;height:44px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.sticky-clock-main{display:flex;align-items:center;gap:6px;min-height:44px;min-width:0;flex:1 1 auto;padding:0 6px;border-radius:10px;text-align:right;--sl:var(--c-on-primary-container)}
+.sticky-clock-name{font:700 12px/16px var(--f);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.sticky-clock-cd{font:700 13px/18px var(--f);direction:ltr;white-space:nowrap;flex:none;margin-inline-start:auto;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 76%,transparent);color:var(--c-on-surface)}
+.sticky-clock-loc{display:inline-flex;align-items:center;gap:4px;min-height:44px;max-width:42%;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 80%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);flex:none;--sl:var(--c-on-surface)}
+.sticky-clock-loc .ms{color:var(--c-primary);flex:none}
+.sticky-clock-loc-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media (prefers-reduced-motion:reduce){
+  .sticky-clock-bar,.sticky-clock-bar.is-visible{transition:none;transform:none}
+}
+@media (min-width:1024px){
+  .sticky-clock-bar{display:none!important}
+}
 .hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:22px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));min-height:44px;padding:0 2px;white-space:nowrap;min-width:0;max-width:100%}
 .hijri-bar:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .hijri-trigger{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 10px 0 6px;border-radius:22px;font:600 12px/18px var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface);min-width:0}
@@ -152,6 +169,7 @@ input{font:inherit;color:inherit;margin:0}
 /* Hero Clock (Sibling Native Buttons) */
 .hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:18px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:8px;text-align:right}
 .hero-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;min-width:0}
+.hero-clocks-row{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0}
 .loc-pill{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;max-width:100%;min-height:44px;padding:4px 9px 4px 7px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 82%,transparent);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:600 11px/16px var(--f);--sl:var(--c-on-surface)}
 .loc-pill.is-default{border-style:dashed;border-color:var(--c-primary)}
 .loc-pill .ms{color:var(--c-primary);flex:none}
@@ -199,6 +217,34 @@ input{font:inherit;color:inherit;margin:0}
 .card.half-focus .lib-title,.lib-card-wrap.half-focus .lib-title{color:var(--c-on-surface-muted)}
 .card.half-focus .lib-meta,.lib-card-wrap.half-focus .lib-meta{color:var(--c-on-surface-subtle)}
 .state-pill{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;height:20px;padding:0 8px;border-radius:999px;background:var(--c-surface-variant);color:var(--c-on-surface-variant);font:600 10px/14px var(--f);white-space:nowrap}
+
+/* Prayer Times Options Toolbar & Sheet */
+.times-toolbar{margin-bottom:4px}
+.times-options-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:4px 10px;border-radius:12px;background:var(--c-sc);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 11.5px/16px var(--f);text-align:right;--sl:var(--c-primary)}
+.times-options-main{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.times-options-main .ms{color:var(--c-primary);flex:none}
+.times-options-title{white-space:nowrap}
+.times-options-badge{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:18px;padding:0 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 10px/14px var(--f);direction:ltr;flex:none}
+.times-options-badge.has-active{background:var(--c-primary);color:var(--c-on-primary)}
+.times-options-meta{display:inline-flex;align-items:center;gap:6px;flex:none}
+.times-options-qibla{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
+.times-options-qibla .ms{flex:none}
+.times-options-chev{color:var(--c-on-surface-variant);flex:none}
+.times-options-sheet{display:flex;flex-direction:column;gap:12px}
+.times-options-sheet .worship-controls{grid-template-columns:1fr;gap:8px;margin-bottom:0}
+.times-options-sheet .sw-row{padding:8px 12px;background:var(--c-sc-lowest)}
+.times-options-sheet .sw-label{font:600 12px/18px var(--f)}
+.times-options-sheet .sw-label .ms{display:inline-block;color:var(--c-primary)}
+.times-options-qibla-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.times-options-qibla-readout{display:flex;align-items:center;gap:8px;min-width:0}
+.times-options-qibla-arrow{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
+.times-options-qibla-val{font:700 15px/20px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
+.times-options-qibla-card{font:600 12px/18px var(--f);color:var(--c-on-surface)}
+.times-options-qibla-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.times-options-qibla-actions .btn{min-height:44px;width:100%}
+.times-options-hub-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.times-options-hub-summary{font:500 11.5px/18px var(--f);color:var(--c-on-surface-variant);min-width:0}
+.times-options-hub-btn{width:100%;min-height:44px}
 
 /* Switches — Compact Single-Row Three-Column Strip */
 .worship-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:6px}
@@ -640,9 +686,12 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .loc-banner-btn{min-height:44px;padding:0 9px;font:600 10.5px/14px var(--f);border-radius:10px;white-space:nowrap;gap:4px}
 .loc-banner-btn.outlined{background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);--sl:var(--c-on-surface)}
 .loc-banner-btn.loading .ms{animation:spin .9s linear infinite}
-@media (max-width:340px){
-  .loc-unconfirmed-banner{flex-wrap:wrap;row-gap:4px}
-  .loc-banner-text{white-space:normal;overflow:visible;text-overflow:clip}
+.loc-banner-dismiss{width:44px;height:44px;min-width:44px;min-height:44px;color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
+@media (max-width:359px){
+  .loc-unconfirmed-banner{padding:2px 6px;gap:4px}
+  .loc-banner-actions{gap:2px}
+  .loc-banner-btn{padding:0 6px;font-size:10px}
+  .loc-banner-dismiss{width:36px;min-width:36px}
 }
 
 /* Prayer Calculation Settings Dialog */
@@ -865,22 +914,64 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .status-popover{left:12px;right:12px;width:auto;max-width:320px;margin-inline:auto;transform-origin:top center}
 }
 
-/* Narrow Mobile App Bar Row & RTL Clipping Prevention (<=420px / <=400px) */
+/* Mobile Adaptive Shell & Compact Hero (<1024px) */
+@media (max-width:1023px){
+  .wrap{padding-top:4px}
+  .hero-clock{padding:6px 8px;gap:4px;margin-bottom:5px;border-radius:16px}
+  .hero-meta-row{flex-wrap:nowrap;gap:4px;overflow:hidden}
+  .loc-pill{flex:1 1 auto;min-width:0;padding:2px 7px 2px 5px;gap:3px;font-size:10.5px}
+  .hero-method-pill{flex:0 1 auto;min-width:0;padding:2px 7px;gap:3px;font-size:10.5px}
+  .hero-qibla-pill{flex:none;padding:2px 7px;gap:4px;font-size:10.5px}
+  .hero-clocks-row{flex-direction:row;align-items:stretch;gap:6px}
+  .hc-top{flex:1.35 1 0;min-width:0;min-height:44px;padding:3px 6px;gap:6px;background:color-mix(in srgb,var(--c-surface) 22%,transparent);border-radius:12px}
+  .hc-top>div{min-width:0;flex:1}
+  .hc-label{font:500 10px/13px var(--f);gap:3px}
+  .hc-label .ms{font-size:13px}
+  .hc-name{font:700 13px/17px var(--f);margin-top:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hc-cd{font:700 15px/18px var(--f)}
+  .mini-clock{flex:1 1 0;min-width:0;min-height:44px;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:3px 8px;border-radius:12px}
+  .mini-clock .mc-l{width:100%;font:500 10px/14px var(--f);gap:3px}
+  .mini-clock .mc-l .ms{font-size:13px}
+  .mini-clock .mc-cd{font:700 12px/15px var(--f)}
+  .shell-sidebar.is-compact-hero .hero-clock{flex-direction:row;align-items:center;padding:0 10px;min-height:44px;max-height:44px;gap:6px;border-radius:14px;margin-bottom:5px}
+  .shell-sidebar.is-compact-hero .hero-meta-row,
+  .shell-sidebar.is-compact-hero .mini-clock{display:none}
+  .shell-sidebar.is-compact-hero .hero-clocks-row{flex:1;min-width:0;gap:0}
+  .shell-sidebar.is-compact-hero .hc-top{flex:1;min-height:44px;padding:0;background:none;gap:8px}
+  .shell-sidebar.is-compact-hero .hc-top>div{display:flex;align-items:center;gap:6px;min-width:0}
+  .shell-sidebar.is-compact-hero .hc-label{flex:none;font:600 11px/16px var(--f)}
+  .shell-sidebar.is-compact-hero .hc-name{font:700 12px/16px var(--f);margin-top:0}
+  .shell-sidebar.is-compact-hero .hc-cd{font:700 14px/18px var(--f)}
+  .tabs{margin-bottom:5px;padding-bottom:4px}
+  .daily-summary{min-height:26px;padding:3px 8px;margin-bottom:4px}
+  .sec-title{margin:4px 0 4px}
+}
+
+/* Narrow Mobile App Bar Row & RTL Clipping Prevention (<=420px / <=400px / <=359px) */
 @media (max-width:420px){
-  .app-bar{row-gap:4px}
-  .bar-actions{flex:1 0 100%;flex-wrap:nowrap;justify-content:space-between;gap:0}
+  .app-bar{flex-wrap:nowrap;padding:5px 6px;gap:4px}
+  .hijri-bar{min-width:0;flex:0 1 auto}
+  .bar-actions{flex:none;flex-wrap:nowrap;gap:0}
 }
 @media (max-width:400px){
-  .app-bar{padding:6px 6px;gap:4px}
+  .app-bar{padding:5px 6px;gap:4px}
   .hijri-bar{max-width:100%;white-space:normal}
-  .hijri-trigger{padding:0 8px 0 5px;gap:4px;font-size:11px;min-width:0;flex-wrap:wrap}
-  #hijriDateLabel{white-space:normal;overflow:visible;text-overflow:clip}
+  .hijri-trigger{padding:0 7px 0 5px;gap:3px;font-size:11px;min-width:0;flex-wrap:nowrap}
+  #hijriDateLabel{white-space:nowrap;overflow:visible;text-overflow:clip}
   .dlg-head{padding:10px 10px;gap:6px}
   .dlg-actions,.dlg-item-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
-  .wrap{padding:8px 6px calc(96px + env(safe-area-inset-bottom, 0px))}
+  .wrap{padding:4px 6px calc(96px + env(safe-area-inset-bottom, 0px))}
   #tab-calendar .card{padding:12px 6px}
   .cal-grid{gap:2px}
+}
+@media (max-width:359px){
+  .app-bar{padding:4px 4px;gap:2px}
+  .app-bar:has(#hijriBarResetBtn:not([hidden])){flex-wrap:wrap;row-gap:4px}
+  .app-bar:has(#hijriBarResetBtn:not([hidden])) .bar-actions{flex:1 0 100%;justify-content:space-between}
+  .app-bar .icon-btn{width:38px;height:44px}
+  .hijri-trigger{padding:2px 6px 2px 4px;gap:3px;font-size:10.5px;line-height:14px}
+  .loc-pill,.hero-method-pill,.hero-qibla-pill{padding:2px 5px;font-size:10px}
 }
 
 /* Desktop Two-Pane RTL Shell (>=1024px) */

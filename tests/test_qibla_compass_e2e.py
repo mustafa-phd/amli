@@ -133,7 +133,7 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 }"""
             )
             self.assertFalse(bar_metrics["docOverflow"], f"360px overflow: {bar_metrics}")
-            self.assertEqual(bar_metrics["buttonCount"], 6)
+            self.assertEqual(bar_metrics["buttonCount"], 5)
             self.assertLessEqual(bar_metrics["maxTopDiff"], 4, f"Buttons wrapped: {bar_metrics}")
             self.assertTrue(bar_metrics["allInBounds"], f"Button clipped: {bar_metrics}")
 

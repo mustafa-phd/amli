@@ -80,18 +80,22 @@ class CoreTimelineDrawersE2ETests(unittest.TestCase):
         context, page, page_errors = self._open_page(390, 844)
         try:
             # 1. Verify timeline renders only curated core stations (16 when showShuruq is off, 17 when on)
+            page.locator("#timesOptionsBtn").click()
+            page.wait_for_selector("#toggleShuruq")
             shuruq_on = page.locator("#toggleShuruq").is_checked()
             expected_count = 17 if shuruq_on else 16
             cards_count = page.locator("#worshipSections .w-card").count()
             self.assertEqual(cards_count, expected_count, f"Expected {expected_count} core .w-card items, got {cards_count}")
             self.assertEqual(page.locator('#worshipSections .w-card[data-station-id="duha"]').count(), 0, "duha must be omitted")
 
-            # Toggle showShuruq and verify count updates by 1
+            # Toggle showShuruq inside options sheet and verify count updates by 1
             page.locator("#toggleShuruq").click(force=True)
             toggled_count = page.locator("#worshipSections .w-card").count()
             self.assertEqual(toggled_count, 16 if shuruq_on else 17)
             page.locator("#toggleShuruq").click(force=True)
             self.assertEqual(page.locator("#worshipSections .w-card").count(), expected_count)
+            page.locator("#dlgCloseBtn").click()
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
 
             # 2. Verify Hero Countdown Card tracks ONLY core stations and never shows id=543
             hero_audit = page.evaluate(

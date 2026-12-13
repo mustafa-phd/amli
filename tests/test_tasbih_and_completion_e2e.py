@@ -302,8 +302,8 @@ class TasbihAndCompletionE2ETests(unittest.TestCase):
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_selector("#worshipSections .w-card-wrap[data-station-id='dhuhr']")
 
-            # Opening #calcSettingsBtn hides #tasbihFab, closing restores it on #tab-times
-            page.locator("#calcSettingsBtn").click()
+            # Opening #timesOptionsBtn hides #tasbihFab, closing restores it on #tab-times
+            page.locator("#timesOptionsBtn").click()
             page.wait_for_selector("#modalRoot:not([hidden])")
             self.assertTrue(page.locator("#tasbihFab").is_hidden())
             page.locator("#dlgCloseBtn").click()
