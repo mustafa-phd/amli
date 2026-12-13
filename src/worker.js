@@ -275,6 +275,20 @@ export default {
       return handleApiRequest(request, env);
     }
     if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
+      if (url.pathname === "/data/catalog_manifest.json") {
+        const res = await env.ASSETS.fetch(request);
+        if (!res.ok) return res;
+        const headers = new Headers(res.headers);
+        headers.set("Cache-Control", "no-cache");
+        if (!headers.has("Content-Type")) {
+          headers.set("Content-Type", JSON_CONTENT_TYPE);
+        }
+        return new Response(res.body, {
+          status: res.status,
+          statusText: res.statusText,
+          headers,
+        });
+      }
       return env.ASSETS.fetch(request);
     }
     return new Response("Not found", { status: 404 });

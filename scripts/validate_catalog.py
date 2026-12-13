@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -14,6 +15,15 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "mafatih_full.json"
 DEFAULT_INDEX = ROOT / "data" / "mafatih_index.json"
 DEFAULT_DETAILS_DIR = ROOT / "data" / "details"
+DEFAULT_MANIFEST = ROOT / "data" / "catalog_manifest.json"
+MANIFEST_CATALOG_FILES = (
+    "mafatih_index.json",
+    "calendar_schedule.json",
+    "sources_catalog.json",
+    "citations_by_id.json",
+    "cities.json",
+    "hijri_months.json",
+)
 
 VALID_ENTRY_KINDS = {"practice", "structural_note"}
 VALID_CONTENT_STATUSES = {"complete", "pending_text"}
@@ -29,6 +39,7 @@ def validate_catalog(
     items: list[dict[str, Any]],
     index_items: list[dict[str, Any]] | None = None,
     details_dir: Path | None = None,
+    manifest_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     errors: list[dict[str, Any]] = []
 
@@ -203,6 +214,44 @@ def validate_catalog(
                         f"Detail chunk_{bucket}.json out of sync on field {field!r}",
                     )
 
+    if manifest_path is not None:
+        if not manifest_path.is_file():
+            add_error("manifest_sync", None, f"Missing catalog manifest: {manifest_path}")
+        else:
+            raw_manifest = manifest_path.read_bytes()
+            if len(raw_manifest) >= 500:
+                add_error(
+                    "manifest_sync",
+                    None,
+                    f"Catalog manifest exceeds 500 bytes ({len(raw_manifest)} bytes)",
+                )
+            try:
+                manifest = json.loads(raw_manifest.decode("utf-8"))
+            except Exception as exc:
+                add_error("manifest_sync", None, f"Invalid catalog_manifest.json: {exc}")
+                manifest = None
+            if isinstance(manifest, dict):
+                files_map = manifest.get("files")
+                if not isinstance(files_map, dict):
+                    add_error("manifest_sync", None, "catalog_manifest.json missing 'files' object")
+                else:
+                    data_dir = manifest_path.parent
+                    for filename in MANIFEST_CATALOG_FILES:
+                        target_file = data_dir / filename
+                        if not target_file.is_file():
+                            add_error("manifest_sync", None, f"Missing catalog file on disk: {filename}")
+                            continue
+                        expected_hash = hashlib.sha256(target_file.read_bytes()).hexdigest()[:32]
+                        actual_hash = files_map.get(filename)
+                        if actual_hash != expected_hash:
+                            add_error(
+                                "manifest_sync",
+                                None,
+                                f"Manifest hash mismatch for {filename}: {actual_hash!r} != {expected_hash!r}",
+                            )
+            elif manifest is not None:
+                add_error("manifest_sync", None, "catalog_manifest.json root must be a JSON object")
+
     summary = {
         "total": len(items),
         "entry_kind_counts": entry_kind_counts,
@@ -222,14 +271,21 @@ def main() -> int:
     parser.add_argument("--check-split", action="store_true", help="Verify mafatih_index.json and details/chunk_*.json sync")
     parser.add_argument("--index", type=Path, default=DEFAULT_INDEX, help="Path to mafatih_index.json")
     parser.add_argument("--details-dir", type=Path, default=DEFAULT_DETAILS_DIR, help="Path to data/details directory")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST, help="Path to catalog_manifest.json")
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
     args = parser.parse_args()
 
     items = json.loads(args.data.read_text(encoding="utf-8"))
     index_items = json.loads(args.index.read_text(encoding="utf-8")) if args.check_split else None
     details_dir = args.details_dir if args.check_split else None
+    manifest_path = args.manifest if args.check_split else None
 
-    errors, summary = validate_catalog(items, index_items=index_items, details_dir=details_dir)
+    errors, summary = validate_catalog(
+        items,
+        index_items=index_items,
+        details_dir=details_dir,
+        manifest_path=manifest_path,
+    )
 
     if args.json:
         print(

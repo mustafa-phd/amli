@@ -188,16 +188,27 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
   }
 
   let rehydrateCalls = 0;
-  let networkCalls = 0;
+  let indexNetworkCalls = 0;
+  let scheduleNetworkCalls = 0;
+  let manifestCalls = 0;
   let lastIndexOpts = null;
-  let nextIndexResponse = { notModified: true, data: null, etag: '"v1"', lastModified: "Wed, 01 Jan 2025 00:00:00 GMT", dataMode: "static" };
-  let nextScheduleResponse = { notModified: true, data: null, etag: '"s1"', lastModified: null };
+  let nextManifest = {
+    version: 1,
+    files: {
+      "mafatih_index.json": "hash-idx-v1",
+      "calendar_schedule.json": "hash-cal-v1"
+    }
+  };
+  let nextIndexResponse = { notModified: false, data: [{ id: 1, title: "قديم" }], etag: '"v1"', lastModified: null, dataMode: "static" };
+  let nextScheduleResponse = { notModified: false, data: { "1-1": [1] }, etag: '"s1"', lastModified: null };
   const mockState = {
     data: [],
     dataLoaded: false,
     dataPromise: null,
     dataError: null,
     dataMode: "api",
+    catalogManifest: null,
+    manifestHashes: {},
     activeTab: "times",
     dirtyTabs: { calendar: false, other: false, library: false }
   };
@@ -216,12 +227,19 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
     renderDayOccasions: () => {},
     renderDataPending: () => {},
     toast: () => {},
+    loadCatalogManifest: async () => {
+      manifestCalls++;
+      return nextManifest;
+    },
     loadCatalogIndex: async opts => {
-      networkCalls++;
+      indexNetworkCalls++;
       lastIndexOpts = opts;
       return nextIndexResponse;
     },
-    loadCalendarSchedule: async () => nextScheduleResponse,
+    loadCalendarSchedule: async () => {
+      scheduleNetworkCalls++;
+      return nextScheduleResponse;
+    },
     Date,
     Promise,
     Object,
@@ -232,7 +250,7 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
   const loadBgSrc = extractFunctionSource(INDEX_HTML, "loadCatalogInBackground");
   vm.runInNewContext(`${idbSrc}\n${loadBgSrc}`, swrCtx);
 
-  // Seed IndexedDB with v1 catalog + validator metadata
+  // Seed IndexedDB with v1 catalog + manifest hashes
   const wrote = await swrCtx.writeCatalogToIdb({
     data: [{ id: 1, title: "قديم" }],
     calendarSchedule: { "1-1": [1] },
@@ -242,45 +260,62 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
     dataMode: "static",
     etag: '"v1"',
     lastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
-    scheduleEtag: '"s1"'
+    scheduleEtag: '"s1"',
+    manifestHashes: {
+      "mafatih_index.json": "hash-idx-v1",
+      "calendar_schedule.json": "hash-cal-v1"
+    }
   });
   assert.equal(wrote, true);
   assert.equal(catalogPutCount, 1);
 
-  // 2a. Repeat visit receiving 304 Not Modified hydrates from IDB and performs 0 IDB puts
-  const hydrated304 = await swrCtx.loadCatalogInBackground();
+  // 2a. Repeat visit when manifest hashes match: hydrates from IDB, 0 full JSON fetches, 0 IDB puts
+  const hydratedMatch = await swrCtx.loadCatalogInBackground();
   assert.equal(mockState.dataSource, "idb", "Should hydrate immediately from IndexedDB");
   assert.equal(mockState.dataMode, "static", "Should restore cached dataMode");
-  assert.equal(hydrated304.length, 1);
+  assert.equal(hydratedMatch.length, 1);
   await new Promise(r => setTimeout(r, 20));
-  assert.equal(networkCalls, 1, "Background revalidation should check server with validators");
-  assert.equal(lastIndexOpts.etag, '"v1"');
-  assert.equal(lastIndexOpts.dataMode, "static");
-  assert.equal(catalogPutCount, 1, "304 Not Modified must perform 0 additional IDBObjectStore.put calls");
-  assert.equal(rehydrateCalls, 1, "304 Not Modified must not re-hydrate state");
+  assert.equal(manifestCalls, 1, "Repeat visit should check catalog_manifest.json");
+  assert.equal(indexNetworkCalls, 0, "Matching manifest hash must issue 0 mafatih_index.json fetches");
+  assert.equal(scheduleNetworkCalls, 0, "Matching manifest hash must issue 0 calendar_schedule.json fetches");
+  assert.equal(catalogPutCount, 1, "Matching manifest hash must perform 0 additional IDBObjectStore.put calls");
+  assert.equal(rehydrateCalls, 1, "Matching manifest hash must not re-hydrate state");
 
-  // 2b. Repeat visit receiving 200 with unchanged signature also performs 0 IDB puts
+  // 2b. Repeat visit offline (manifest fetch returns null): continues cleanly from IDB with 0 writes
   mockState.dataLoaded = false;
   mockState.dataPromise = null;
-  nextIndexResponse = { notModified: false, data: [{ id: 1, title: "قديم" }], etag: '"v1"', lastModified: null, dataMode: "static" };
-  nextScheduleResponse = { notModified: false, data: { "1-1": [1] }, etag: '"s1"', lastModified: null };
+  nextManifest = null;
   await swrCtx.loadCatalogInBackground();
   await new Promise(r => setTimeout(r, 20));
-  assert.equal(catalogPutCount, 1, "Unchanged signature must perform 0 additional IDBObjectStore.put calls");
+  assert.equal(manifestCalls, 2);
+  assert.equal(indexNetworkCalls, 0, "Offline fallback must not fetch mafatih_index.json");
+  assert.equal(scheduleNetworkCalls, 0, "Offline fallback must not fetch calendar_schedule.json");
+  assert.equal(catalogPutCount, 1, "Offline fallback must perform 0 additional IDBObjectStore.put calls");
 
-  // 2c. Repeat visit receiving changed catalog updates state and writes to IDB
+  // 2c. Repeat visit when ONLY mafatih_index.json hash changes: fetches only index with forceRefresh and updates IDB
   mockState.dataLoaded = false;
   mockState.dataPromise = null;
+  nextManifest = {
+    version: 1,
+    files: {
+      "mafatih_index.json": "hash-idx-v2",
+      "calendar_schedule.json": "hash-cal-v1"
+    }
+  };
   nextIndexResponse = { notModified: false, data: [{ id: 1, title: "محدّث" }, { id: 2, title: "جديد" }], etag: '"v2"', lastModified: null, dataMode: "static" };
-  nextScheduleResponse = { notModified: false, data: { "1-1": [1] }, etag: '"s1"', lastModified: null };
   await swrCtx.loadCatalogInBackground();
   await new Promise(r => setTimeout(r, 20));
-  assert.equal(mockState.data.length, 2, "Fresh catalog should update state when signature changes");
+  assert.equal(indexNetworkCalls, 1, "Changed index hash must fetch mafatih_index.json");
+  assert.equal(lastIndexOpts.forceRefresh, true, "Targeted refresh must pass forceRefresh: true to bypass SW cache");
+  assert.equal(lastIndexOpts.dataMode, "static");
+  assert.equal(scheduleNetworkCalls, 0, "Unchanged calendar_schedule.json hash must not re-fetch schedule");
+  assert.equal(mockState.data.length, 2, "Fresh catalog should update state when manifest hash changes");
   assert.equal(catalogPutCount, 2, "Changed catalog should persist back to IndexedDB");
 
   const refreshedInIdb = await swrCtx.readCatalogFromIdb();
   assert.equal(refreshedInIdb.data.length, 2, "Refreshed catalog should be persisted back to IndexedDB");
-  assert.equal(refreshedInIdb.etag, '"v2"', "Refreshed catalog should persist updated ETag");
+  assert.equal(refreshedInIdb.manifestHashes["mafatih_index.json"], "hash-idx-v2", "Refreshed catalog should persist updated manifest hash");
+  assert.equal(refreshedInIdb.manifestHashes["calendar_schedule.json"], "hash-cal-v1", "Unchanged schedule hash should be preserved");
 
   // Detail read/write round-trip
   assert.equal(await swrCtx.writeDetailToIdb(42, { arabic: "اللهم صل على محمد" }), true);

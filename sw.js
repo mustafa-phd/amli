@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v36';
+const CACHE_NAME = 'mafatih-m3-v37';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -31,6 +31,7 @@ self.addEventListener('fetch', e => {
 
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/push/')) return;
+  if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
 
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
   const isDataRequest = url.pathname.includes('/data/') || url.pathname.startsWith('/api/mafatih/');
@@ -54,6 +55,24 @@ self.addEventListener('fetch', e => {
   }
 
   if (isDataRequest) {
+    const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
+    if (forceRefresh) {
+      e.respondWith(
+        fetch(e.request).then(res => {
+          if (res && res.ok && res.status === 200) {
+            const copy = res.clone();
+            return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
+          }
+          return res;
+        }).catch(() =>
+          cachePromise.then(c =>
+            c.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
+          )
+        )
+      );
+      return;
+    }
+
     e.respondWith(
       cachePromise.then(c =>
         c.match(e.request).then(cached => {
