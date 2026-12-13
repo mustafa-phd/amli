@@ -1258,9 +1258,7 @@
       "type": "hijri_monthly",
       "days": [
         1
-      ],
-      "is_eve": false,
-      "include_eve": true
+      ]
     }
   ],
   "208": [

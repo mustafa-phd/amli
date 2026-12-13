@@ -13,6 +13,7 @@ import WorshipSchedule, {
   resolveClassifiedWindow,
   partitionStations,
 } from "../src/worship-schedule.js";
+import PrayerTiming from "../src/prayer-timing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -33,6 +34,7 @@ function loadCoreTimelineRuntime(items) {
     window: {},
     self: {},
     AstroEngine,
+    PrayerTiming,
     WorshipSchedule,
     Date,
     Math,

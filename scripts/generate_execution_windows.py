@@ -44,7 +44,7 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "hijri_day": 27,
         "is_eve": False,
         "include_eve": True,
-        "start_anchor": "sunset",
+        "start_anchor": "fajr",
         "end_anchor": "sunset",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -118,12 +118,29 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
     394: {
         "recurrence": "weekly",
         "weekdays": [5],
+        "phase": "both",
         "is_eve": False,
         "include_eve": True,
         "start_anchor": "fajr",
         "end_anchor": "sunset",
-        "start_offset_mins": 15,
+        "start_offset_mins": 0,
         "end_offset_mins": 0,
+        "windows": [
+            {
+                "phase": "night",
+                "start_anchor": "sunset",
+                "end_anchor": "next_fajr",
+                "start_offset_mins": 0,
+                "end_offset_mins": 0,
+            },
+            {
+                "phase": "day",
+                "start_anchor": "fajr",
+                "end_anchor": "sunset",
+                "start_offset_mins": 0,
+                "end_offset_mins": 0,
+            },
+        ],
         "label_ar": "أسبوعي • ليلة الجمعة ويومها",
     },
     395: {
@@ -481,6 +498,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "night",
             "is_eve": True,
             "start_anchor": "sunset",
             "end_anchor": "next_fajr",
@@ -493,12 +511,29 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "both",
             "is_eve": False,
             "include_eve": True,
             "start_anchor": "fajr",
             "end_anchor": "sunset",
-            "start_offset_mins": 15,
+            "start_offset_mins": 0,
             "end_offset_mins": 0,
+            "windows": [
+                {
+                    "phase": "night",
+                    "start_anchor": "sunset",
+                    "end_anchor": "next_fajr",
+                    "start_offset_mins": 0,
+                    "end_offset_mins": 0,
+                },
+                {
+                    "phase": "day",
+                    "start_anchor": "fajr",
+                    "end_anchor": "sunset",
+                    "start_offset_mins": 0,
+                    "end_offset_mins": 0,
+                },
+            ],
             "label_ar": "أسبوعي • ليلة الجمعة ويومها",
         }
 
@@ -506,6 +541,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "dhuhr",
             "end_anchor": "dhuhr",
@@ -518,6 +554,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "asr",
             "end_anchor": "sunset",
@@ -530,6 +567,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "dhuhr",
@@ -542,6 +580,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
@@ -555,6 +594,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
@@ -567,6 +607,7 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "recurrence": "weekly",
         "weekdays": weekdays,
+        "phase": "day",
         "is_eve": False,
         "start_anchor": "sunrise",
         "end_anchor": "sunset",
@@ -584,7 +625,7 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
             "hijri_day": 1,
             "is_eve": True,
             "start_anchor": "sunset",
-            "end_anchor": "midnight",
+            "end_anchor": "next_fajr",
             "start_offset_mins": 0,
             "end_offset_mins": 0,
             "label_ar": "شهري • الليلة الأولى من كل شهر هجري",
@@ -604,7 +645,6 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
         "recurrence": "monthly",
         "hijri_day": 1,
         "is_eve": False,
-        "include_eve": True,
         "start_anchor": "sunrise",
         "end_anchor": "sunset",
         "start_offset_mins": 0,
@@ -676,67 +716,56 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Annual item id={item['id']} missing calendar_rules")
 
     title = item.get("title") or ""
-    has_night_word = "ليلة" in title or "ليالي" in title or "لليالي" in title
-    is_night = has_night_word and "يوم" not in title
-    is_night_and_day = has_night_word and "يوم" in title
+    has_night_kw = "ليلة" in title or "ليالي" in title or "لليالي" in title
+    has_day_kw = "يوم" in title or "نهار" in title or "أيام" in title
+    is_night = has_night_kw and not has_day_kw
+    is_night_and_day = has_night_kw and has_day_kw
     is_sahar = "سحر" in title or "أسحار" in title
-
-    def apply_annual_timing(ew: dict[str, Any]) -> dict[str, Any]:
-        if item_id in ANNUAL_AFTER_PRAYER_IDS:
-            ew["is_eve"] = False
-            ew["prayer_triggers"] = ALL_PRAYERS
-            ew["trigger_position"] = "after"
-            ew["start_anchor"] = "fajr"
-            ew["end_anchor"] = "sunrise"
-            ew["start_offset_mins"] = 10
-            ew["end_offset_mins"] = 0
-        elif is_sahar:
-            ew["is_eve"] = True
-            ew["start_anchor"] = "last_third"
-            ew["end_anchor"] = "next_fajr"
-            ew["start_offset_mins"] = 0
-            ew["end_offset_mins"] = 0
-        elif is_night:
-            ew["is_eve"] = True
-            ew["start_anchor"] = "sunset"
-            ew["end_anchor"] = "next_fajr"
-            ew["start_offset_mins"] = 0
-            ew["end_offset_mins"] = 0
-        elif is_night_and_day:
-            ew["is_eve"] = False
-            ew["include_eve"] = True
-            ew["start_anchor"] = "sunset"
-            ew["end_anchor"] = "sunset"
-            ew["start_offset_mins"] = 0
-            ew["end_offset_mins"] = 0
-        else:
-            ew["is_eve"] = False
-            ew["start_anchor"] = "sunrise"
-            ew["end_anchor"] = "sunset"
-            ew["start_offset_mins"] = 0
-            ew["end_offset_mins"] = 0
-        return ew
 
     if len(rules) == 1:
         fields, desc = convert_single_calendar_rule(rules[0], is_night=is_night)
         ew: dict[str, Any] = {"recurrence": "annual", **fields}
-        apply_annual_timing(ew)
-        ew["label_ar"] = f"سنوي • {desc}"
-        return ew
+    else:
+        # Multiple calendar rules (e.g., id 128, id 261)
+        dates: list[dict[str, Any]] = []
+        descs: list[str] = []
+        for r in rules:
+            fields, desc = convert_single_calendar_rule(r, is_night=is_night)
+            dates.append(fields)
+            descs.append(desc)
+        ew = {
+            "recurrence": "annual",
+            "dates": dates,
+        }
+        desc = " و".join(descs)
 
-    # Multiple calendar rules (e.g., id 128, id 261)
-    dates: list[dict[str, Any]] = []
-    descs: list[str] = []
-    for r in rules:
-        fields, desc = convert_single_calendar_rule(r, is_night=is_night)
-        dates.append(fields)
-        descs.append(desc)
-    ew = {
-        "recurrence": "annual",
-        "dates": dates,
-    }
-    apply_annual_timing(ew)
-    ew["label_ar"] = f"سنوي • {' و'.join(descs)}"
+    if is_sahar:
+        ew["is_eve"] = True
+        ew["start_anchor"] = "last_third"
+        ew["end_anchor"] = "next_fajr"
+        ew["start_offset_mins"] = 0
+        ew["end_offset_mins"] = 0
+    elif is_night:
+        ew["is_eve"] = True
+        ew["start_anchor"] = "sunset"
+        ew["end_anchor"] = "next_fajr"
+        ew["start_offset_mins"] = 0
+        ew["end_offset_mins"] = 0
+    elif is_night_and_day:
+        ew["is_eve"] = False
+        ew["include_eve"] = True
+        ew["start_anchor"] = "fajr"
+        ew["end_anchor"] = "sunset"
+        ew["start_offset_mins"] = 0
+        ew["end_offset_mins"] = 0
+    else:
+        ew["is_eve"] = False
+        ew["start_anchor"] = "sunrise"
+        ew["end_anchor"] = "sunset"
+        ew["start_offset_mins"] = 0
+        ew["end_offset_mins"] = 0
+
+    ew["label_ar"] = f"سنوي • {desc}"
     return ew
 
 
@@ -773,26 +802,29 @@ def build_execution_window(item: dict[str, Any]) -> dict[str, Any]:
     return build_anytime_window(item)
 
 
-def propagate_eve_flags_to_calendar_rules(item: dict[str, Any], ew: dict[str, Any]) -> None:
+def build_schedule_rules_with_eve_flags(item: dict[str, Any], ew: dict[str, Any]) -> list[dict[str, Any]]:
     rules = item.get("calendar_rules")
     if not isinstance(rules, list) or not rules:
-        return
+        return []
     is_eve = ew.get("is_eve") is True
     include_eve = ew.get("include_eve") is True
+    out: list[dict[str, Any]] = []
     for rule in rules:
         if not isinstance(rule, dict):
             continue
-        if rule.get("type") == "weekday":
-            continue
-        if is_eve:
-            rule["is_eve"] = True
-            rule.pop("include_eve", None)
-        elif include_eve:
-            rule["is_eve"] = False
-            rule["include_eve"] = True
-        else:
-            rule.pop("is_eve", None)
-            rule.pop("include_eve", None)
+        r = dict(rule)
+        if r.get("type") != "weekday":
+            if is_eve:
+                r["is_eve"] = True
+                r.pop("include_eve", None)
+            elif include_eve:
+                r["is_eve"] = False
+                r["include_eve"] = True
+            else:
+                r.pop("is_eve", None)
+                r.pop("include_eve", None)
+        out.append(r)
+    return out
 
 
 def main() -> int:
@@ -812,10 +844,9 @@ def main() -> int:
     for item in items:
         ew = build_execution_window(item)
         item["execution_window"] = ew
-        propagate_eve_flags_to_calendar_rules(item, ew)
         timing_map[str(item["id"])] = ew
         if isinstance(item.get("calendar_rules"), list) and item["calendar_rules"]:
-            schedule_map[str(item["id"])] = item["calendar_rules"]
+            schedule_map[str(item["id"])] = build_schedule_rules_with_eve_flags(item, ew)
         rec = ew["recurrence"]
         counts[rec] = counts.get(rec, 0) + 1
 

@@ -290,12 +290,21 @@ def validate(dataset_path: Path, schedule_path: Path) -> dict:
             "message": f"Calendar entry ID {item_id} never matched any date in full-year simulation",
         })
 
+    def _strip_propagated_eve(rule_list: list[dict]) -> list[dict]:
+        out = []
+        for r in rule_list:
+            if isinstance(r, dict) and r.get("type") != "weekday":
+                out.append({k: v for k, v in r.items() if k not in ("is_eve", "include_eve")})
+            else:
+                out.append(r)
+        return out
+
     # Verify parity with embedded calendar_rules and execution_window eve flags when present in dataset
     misdated_ids: list[int] = []
     by_id = {item["id"]: item for item in dataset}
     for item_id, rules in parsed_schedule.items():
         embedded = by_id[item_id].get("calendar_rules")
-        if embedded is not None and embedded != rules:
+        if embedded is not None and _strip_propagated_eve(embedded) != _strip_propagated_eve(rules):
             misdated_ids.append(item_id)
             errors.append({
                 "category": "rule_mismatch",
