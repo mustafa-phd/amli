@@ -636,6 +636,73 @@ test("migrateLegacyLocationIfNeeded re-renders worship times and resyncs alerts 
   assert.equal(rendered, 1);
 });
 
+test("toast switches #snackIcon by variant and dismissToast clears timeout and hides #snack", () => {
+  assert.match(INDEX_HTML, /<symbol id="ic-error" viewBox="0 -960 960 960">/, "inline SVG sprite must define #ic-error");
+  assert.match(INDEX_HTML, /<svg class="ms s18" id="snackIcon" aria-hidden="true">/, "#snack must include #snackIcon");
+
+  const setSvgIconSrc = extractFunctionSource(INDEX_HTML, "setSvgIcon");
+  const dismissToastSrc = extractFunctionSource(INDEX_HTML, "dismissToast");
+  const toastSrc = extractFunctionSource(INDEX_HTML, "toast");
+
+  const useEl = {
+    href: "#ic-check_circle",
+    setAttribute(k, v) {
+      if (k === "href") this.href = v;
+    },
+  };
+  const snackEl = { hidden: true };
+  const snackMsgEl = { textContent: "" };
+  const snackIconEl = { querySelector: (sel) => (sel === "use" ? useEl : null) };
+  const cleared = [];
+  let nextId = 10;
+
+  const sandbox = {
+    $: (sel) => ({ "#snack": snackEl, "#snackMsg": snackMsgEl, "#snackIcon": snackIconEl }[sel] || null),
+    setTimeout: (fn) => {
+      const id = nextId++;
+      sandbox._lastFn = fn;
+      return id;
+    },
+    clearTimeout: (id) => {
+      if (id != null) cleared.push(id);
+    },
+    moduleExports: null,
+  };
+
+  vm.runInNewContext(
+    `${setSvgIconSrc}\n${dismissToastSrc}\n${toastSrc}\nmoduleExports = { toast, dismissToast };`,
+    sandbox
+  );
+
+  // Default variant -> check_circle
+  sandbox.moduleExports.toast("تم الحفظ");
+  assert.equal(snackEl.hidden, false);
+  assert.equal(snackMsgEl.textContent, "تم الحفظ");
+  assert.equal(useEl.href, "#ic-check_circle");
+
+  // Error variant -> #ic-error
+  sandbox.moduleExports.toast("تم حظر الإشعارات", "error");
+  assert.equal(useEl.href, "#ic-error");
+
+  // Warn variant -> #ic-error
+  sandbox.moduleExports.toast("تنبيه الموقع الافتراضي", "warn");
+  assert.equal(useEl.href, "#ic-error");
+
+  // Info variant -> #ic-info
+  sandbox.moduleExports.toast("معلومة", "info");
+  assert.equal(useEl.href, "#ic-info");
+
+  // Explicit success variant -> #ic-check_circle
+  sandbox.moduleExports.toast("تم بنجاح", "success");
+  assert.equal(useEl.href, "#ic-check_circle");
+
+  // dismissToast clears timeout and hides #snack
+  const clearedBefore = cleared.length;
+  sandbox.moduleExports.dismissToast();
+  assert.equal(snackEl.hidden, true);
+  assert.ok(cleared.length > clearedBefore, "dismissToast must clear active toast timer");
+});
+
 test("alertPrefs persist in dedicated localStorage key, decouple from display toggles, and handle Imsak, Midnight, extraStations, and legacy records", async () => {
   const probe = new Date(2026, 4, 15, 3, 0, 0);
   const h = loadPrayerAndAlertHarness({

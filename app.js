@@ -417,7 +417,20 @@ document.addEventListener("focusout", e => {
   }
 });
 
-function toast(msg) {
+function dismissToast() {
+  clearTimeout(toast._t);
+  toast._t = null;
+  const el = $("#snack");
+  if (el) el.hidden = true;
+}
+
+function toast(msg, variant = "success") {
+  const iconName = variant === "error" || variant === "warn"
+    ? "error"
+    : variant === "info"
+      ? "info"
+      : "check_circle";
+  setSvgIcon($("#snackIcon"), iconName);
   $("#snackMsg").textContent = msg;
   $("#snack").hidden = false;
   clearTimeout(toast._t);
@@ -610,7 +623,11 @@ if (notifEnableBtnEl) {
     e.stopPropagation();
     if (typeof unlockAlertAudio === "function") unlockAlertAudio();
     if (!("Notification" in window)) {
-      toast("هذا المتصفح لا يدعم إشعارات الويب.");
+      toast("هذا المتصفح لا يدعم إشعارات الويب.", "error");
+      syncNotifBtn();
+      return;
+    }
+    if (Notification.permission === "denied") {
       syncNotifBtn();
       return;
     }
@@ -621,7 +638,8 @@ if (notifEnableBtnEl) {
       toast(
         isDefaultLoc
           ? "تم تفعيل الإشعارات، لكنها تستخدم الموقع الافتراضي (العمارة). اختر مدينتك لضبط الأوقات."
-          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)"
+          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)",
+        isDefaultLoc ? "warn" : "success"
       );
       const now = new Date();
       const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
@@ -631,9 +649,9 @@ if (notifEnableBtnEl) {
         syncScheduleToServiceWorker(now, coreStations, true);
       }
     } else if (p === "denied") {
-      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.");
+      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
     } else {
-      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.");
+      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
     }
   };
 }
@@ -666,24 +684,19 @@ if (alertSoundPreviewBtnEl) {
     e.stopPropagation();
     const prefs = normalizeAlertPrefs(state.alertPrefs);
     if (prefs.soundMode === "off") {
-      toast("صوت التنبيه مضبوط على «صامت». اختر نغمة لمعاينتها.");
+      toast("صوت التنبيه مضبوط على «صامت». اختر نغمة لمعاينتها.", "info");
       return;
     }
     if (typeof unlockAlertAudio === "function") unlockAlertAudio();
     const played = typeof playAlertChime === "function" ? playAlertChime(prefs.soundMode, { fromUserGesture: true }) : false;
     if (!played) {
-      toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.");
+      toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
     }
   };
 }
 $("#notifBtn").onclick = e => {
   e.stopPropagation();
   syncNotifBtn();
-  if (!("Notification" in window)) {
-    toast("هذا المتصفح لا يدعم إشعارات الويب.");
-  } else if (Notification.permission === "denied") {
-    toast("الإشعارات محظورة في المتصفح. افتح إعدادات الموقع بجانب شريط العنوان وغيّر الإشعارات إلى «سماح».");
-  }
   toggleHeaderPopover("notifPopover", "notifBtn");
 };
 
@@ -8448,6 +8461,7 @@ function setBackgroundInert(isInert) {
 
 function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
   closeHeaderPopovers();
+  dismissToast();
   if (presetId && TASBIH_PRESETS[presetId]) {
     const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
     selectTasbihPreset(presetId, { forceReset: shouldReset });
@@ -8543,6 +8557,7 @@ function isAnyOverlayOpen() {
 
 function showModal(triggerEl) {
   closeHeaderPopovers();
+  dismissToast();
   const root = $("#modalRoot");
   if (root.hidden) {
     modalTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -8557,6 +8572,7 @@ function showModal(triggerEl) {
 
 function openCatModal() {
   closeHeaderPopovers();
+  dismissToast();
   filterSheetDraft = {
     type: state.otherType || "الكل",
     tag: state.otherTag || "الكل"
