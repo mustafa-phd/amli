@@ -1149,7 +1149,7 @@ function getDateCompletedCount(dateKey) {
 function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = null) {
   const prog = progOverride || getItemProgress(dateKey, itemId);
   if (prog.done) {
-    return `<span class="prog-badge done">${ic("check_circle-fill", "s16")}مكتمل</span>`;
+    return `<span class="prog-badge done taqabbal-badge">${ic("check_circle-fill", "s16")}<span>تقبل الله</span></span>`;
   }
   if (prog.steps.length > 0) {
     return `<span class="prog-badge partial">${prog.steps.length}/${totalSteps}</span>`;
@@ -3845,14 +3845,19 @@ function mountHeroClock(heroWrap) {
   heroWrap.innerHTML = `
     <div class="hero-clock">
       <div class="hero-meta-row">
-        <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
-          <span class="loc-pill-text" id="locationPillText"></span>
-          <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-        </button>
-        <button type="button" class="hero-method-pill sl" id="heroMethodBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="طريقة حساب أوقات الصلاة">
-          <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
-          <span class="hero-method-text" id="heroMethodText"></span>
+        <div class="hero-meta-pills">
+          <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+            <span class="loc-pill-text" id="locationPillText"></span>
+            <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+          </button>
+          <button type="button" class="hero-method-pill sl" id="heroMethodBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="طريقة حساب أوقات الصلاة">
+            <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
+            <span class="hero-method-text" id="heroMethodText"></span>
+          </button>
+        </div>
+        <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
+          <svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg>
         </button>
       </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
@@ -3870,6 +3875,7 @@ function mountHeroClock(heroWrap) {
   `;
   const locPill = $("#locationPillBtn", heroWrap);
   const heroMethodBtn = $("#heroMethodBtn", heroWrap);
+  const qiblaBtn = $("#qiblaBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
   const stickyMainBtn = $("#stickyClockMainBtn");
@@ -3885,6 +3891,7 @@ function mountHeroClock(heroWrap) {
 
   locPill.onclick = () => openLocationCalcHub(locPill, "location");
   heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
+  if (qiblaBtn) qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
   if (stickyMainBtn) {
@@ -3896,6 +3903,7 @@ function mountHeroClock(heroWrap) {
     locPillText: $("#locationPillText", heroWrap),
     heroMethodBtn,
     heroMethodText: $("#heroMethodText", heroWrap),
+    qiblaBtn,
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -4070,6 +4078,7 @@ function renderTimerFilterBar() {
       entry.btn.title = def.label;
     }
   });
+  if (typeof syncWorshipToggleSummary === "function") syncWorshipToggleSummary();
 }
 
 function handleTimerFilterToggle(key) {
@@ -4190,30 +4199,33 @@ function getStationTotalSteps(st) {
   return getAccordionItems(st.steps || [], { includeWudu: shouldIncludeWuduForStation(st) }).length;
 }
 
+function getActiveFilteredCoreStations() {
+  const rawCoreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
+  const rawAnytimeDeeds = worshipCache.anytimeDeeds || state.stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+  const filters = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function")
+    ? WorshipSchedule.normalizeTimerFilters(state.timerFilters)
+    : state.timerFilters;
+  const filtered = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.filterWorshipSchedule === "function")
+    ? WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters)
+    : { coreStations: rawCoreStations };
+  return filtered.coreStations || rawCoreStations;
+}
+
 function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
-  const total = stations.length;
+  const list = Array.isArray(stations) ? stations : [];
+  const total = list.length;
   let completed = 0;
-  let prayersDone = 0;
-  let prayersTotal = 0;
-  stations.forEach(st => {
-    const isDone = getItemProgress(dateKey, st.id).done;
-    if (isDone) completed++;
-    if (st.category === "prayer") {
-      prayersTotal++;
-      if (isDone) prayersDone++;
-    }
+  list.forEach(st => {
+    if (getItemProgress(dateKey, st.id).done) completed++;
   });
   const pct = total ? Math.round((completed / total) * 100) : 0;
-  bar.innerHTML = `
-    <span class="ds-title">${ic("task_alt", "s16")}<span>${prayersDone}/${prayersTotal} فرائض</span></span>
-    <div class="ds-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${completed}" aria-label="نسبة إنجاز أعمال اليوم">
-      <div class="ds-fill" style="width:${pct}%"></div>
-    </div>
-    <span class="ds-count">${completed}/${total} (${pct}%)</span>
-  `;
+  bar.innerHTML = `${ic("task_alt", "s16")}<span class="hp-label">إنجاز</span><span class="hp-count" id="dailyProgressCount">${completed}/${total}</span>`;
+  bar.setAttribute("aria-label", `إنجاز أعمال اليوم: ${completed} من ${total} (${pct}%)`);
+  bar.title = `إنجاز اليوم: ${completed}/${total} (${pct}%)`;
 }
 
 function partitionStations(now, stations) {
@@ -4303,7 +4315,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     chkBtn.type = "button";
     chkBtn.className = "card-check-btn sl";
     chkBtn.dataset.itemId = st.id;
-    chkBtn.innerHTML = ic(chkIconName, "s20");
+    chkBtn.innerHTML = `${ic(chkIconName, "s18")}<span class="card-check-label">اكتمل</span>`;
     chkBtn.onclick = e => {
       if (e) e.stopPropagation();
       const meta = wrap._meta;
@@ -4795,9 +4807,9 @@ function renderWorshipSections(now, stations) {
 
 function refreshWorshipProgressUI() {
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
-  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
-  if (coreStations.length) {
-    renderDailySummary(coreStations);
+  const activeCoreStations = getActiveFilteredCoreStations();
+  if (activeCoreStations.length) {
+    renderDailySummary(activeCoreStations);
   }
   const stationMap = new Map(state.stations.map(s => [s.id, s]));
   $$("#worshipSections .w-card-wrap[data-item-id]").forEach(wrap => {
@@ -5537,8 +5549,11 @@ function tickWorshipClock() {
 function syncWorshipToggleSummary() {
   const badge = $("#worshipToggleCountBadge");
   if (!badge) return;
-  const activeCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
-  badge.textContent = `خيارات (${activeCount})`;
+  const f = state.timerFilters || {};
+  const filterCount = ["nightPrayer", "nawafil", "taqibat", "adhkar"].reduce((acc, k) => acc + (f[k] ? 1 : 0), 0);
+  const toggleCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
+  const activeCount = filterCount + toggleCount;
+  badge.textContent = `مفعّل (${activeCount})`;
   badge.dataset.activeCount = String(activeCount);
 }
 
@@ -5555,6 +5570,7 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
 });
 syncWorshipToggleSummary();
 
+const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
 const worshipOptionsToggleEl = $("#worshipOptionsToggle");
 const worshipOptionsPanelEl = $("#worshipOptionsPanel");
 if (worshipOptionsToggleEl && worshipOptionsPanelEl) {
@@ -5562,6 +5578,7 @@ if (worshipOptionsToggleEl && worshipOptionsPanelEl) {
     const nextOpen = worshipOptionsPanelEl.hidden;
     worshipOptionsPanelEl.hidden = !nextOpen;
     worshipOptionsToggleEl.setAttribute("aria-expanded", String(nextOpen));
+    if (worshipOptionsDisclosureEl) worshipOptionsDisclosureEl.classList.toggle("is-open", nextOpen);
   };
 }
 
@@ -6813,7 +6830,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   chkBtn.className = "card-check-btn sl";
   chkBtn.setAttribute("aria-pressed", String(prog.done));
   chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done));
-  chkBtn.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
+  chkBtn.innerHTML = `${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}<span class="card-check-label">اكتمل</span>`;
   chkBtn.onclick = () => {
     const activeDateKey = getHijriDateKey(resolveDateObj());
     const res = toggleItemCompleteAll(activeDateKey, itemId, totalSteps);
@@ -8388,6 +8405,39 @@ function renderProvenanceHtml(item, options = {}) {
   `;
 }
 
+function hasActSourceMetadata(entry, options = {}) {
+  const item = entry && typeof entry === "object" ? entry : null;
+  if (!item) return false;
+  const resolved = typeof resolveItemCitations === "function"
+    ? resolveItemCitations(item, options)
+    : { verification_status: "pending_review", citations: [] };
+  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  if (citations.length > 0) return true;
+  if (typeof item.source === "string" && item.source.trim()) return true;
+  if (typeof item.reference === "string" && item.reference.trim()) return true;
+  if (typeof item.primary_source_note === "string" && item.primary_source_note.trim()) return true;
+  for (const seg of [item.book, item.part, item.main]) {
+    if (typeof seg === "string" && seg.trim()) return true;
+  }
+  return false;
+}
+
+function syncDlgSourceButton(entry, options = {}) {
+  const btn = $("#dlgSourceBtn");
+  const hasSource = hasActSourceMetadata(entry, options);
+  if (btn) btn.hidden = !hasSource;
+  if (!hasSource) closeDlgSourcePopover(false);
+  return hasSource;
+}
+
+function syncReaderSourceButton(entry, options = {}) {
+  const btn = $("#readerSourceBtn");
+  const hasSource = hasActSourceMetadata(entry, options);
+  if (btn) btn.hidden = !hasSource;
+  if (!hasSource) closeReaderSourcePopover(false);
+  return hasSource;
+}
+
 function renderActSourcePopoverHtml(entry, options = {}) {
   const item = entry && typeof entry === "object" ? entry : null;
   const resolved = item && typeof resolveItemCitations === "function"
@@ -8480,7 +8530,7 @@ function closeReaderSourcePopover(restoreFocus = false) {
 function toggleReaderSourcePopover() {
   const pop = $("#readerSourcePopover");
   const btn = $("#readerSourceBtn");
-  if (!pop || !btn) return;
+  if (!pop || !btn || btn.hidden) return;
   const willOpen = pop.hidden;
   closeReaderTypoPopover(false);
   closeReaderGuideSheet(false);
@@ -8575,8 +8625,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
   const progress = getItemProgress(dateKey, st.id);
   state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
-  const dlgSourceBtn = $("#dlgSourceBtn");
-  if (dlgSourceBtn) dlgSourceBtn.hidden = false;
+  syncDlgSourceButton(st);
   closeDlgSourcePopover(false);
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
@@ -8584,7 +8633,6 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) 
   const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("dlgStationOptWuduPanel");
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
-    ${renderQiblaLaunchButtonHtml()}
     ${buildModalProgressBarHtml(progress, totalSteps)}
     ${buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })}
     ${optionalWuduHtml}
@@ -11109,10 +11157,10 @@ function _loadLazyModule(key, importer) {
   return _lazyModulePromises[key];
 }
 
-function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.686d418b.js")); }
+function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.343c5228.js")); }
 function loadOtherDeedsModule() { return _loadLazyModule("other-deeds", () => import("./other-deeds.364cf488.js")); }
 function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.a464dd2a.js")); }
-function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.abd50e90.js")); }
+function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.74820e7a.js")); }
 function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.20ed60a4.js")); }
 function loadBackupModule() { return _loadLazyModule("backup", () => import("./backup.97ad831b.js")); }
 
@@ -11374,6 +11422,9 @@ Object.assign(coreHooks, {
   openQadaModal,
   openBackupModal,
   bindModalQiblaLauncher,
+  hasActSourceMetadata,
+  syncDlgSourceButton,
+  syncReaderSourceButton,
   closeReaderSourcePopover,
   toggleReaderSourcePopover,
   normalizeReaderAutoScrollSpeed,

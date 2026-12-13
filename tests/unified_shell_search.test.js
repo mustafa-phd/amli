@@ -211,7 +211,7 @@ test("all 6 static HTML pages wire recent queries tray and cached body-text sear
     assert.match(html, /id="clearAllRecentQueriesBtn"/, `${page} must include #clearAllRecentQueriesBtn`);
     assert.match(html, /id="bodySearchToggle"[^>]*role="switch"/, `${page} must include #bodySearchToggle switch`);
     assert.match(html, /id="bodySearchStatus"/, `${page} must include #bodySearchStatus`);
-    assert.match(html, /id="headerBrandLocBtn"/, `${page} must preserve #headerBrandLocBtn`);
+    assert.doesNotMatch(html, /id="headerBrandLocBtn"/, `${page} must not duplicate #headerBrandLocBtn in top header`);
     assert.match(html, /id="bottomNav"/, `${page} must preserve #bottomNav`);
     assert.ok(html.includes(`href="${hashedCss}"`), `${page} must reference ${hashedCss}`);
     assert.ok(html.includes(`src="${hashedMain}"`), `${page} must reference ${hashedMain}`);

@@ -15,7 +15,6 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
-  renderQiblaLaunchButtonHtml,
   copyTextFallback
 } from "./state.1604a59d.js";
 const { itemDetailCache } = coreHooks;
@@ -53,7 +52,7 @@ const recordReadingProgress = (...args) => coreHooks.recordReadingProgress(...ar
 const getSavedReadingProgress = (...args) => coreHooks.getSavedReadingProgress(...args);
 const recordRecentRead = (...args) => coreHooks.recordRecentRead(...args);
 const ensureCitationsLoaded = (...args) => coreHooks.ensureCitationsLoaded(...args);
-const bindModalQiblaLauncher = (...args) => coreHooks.bindModalQiblaLauncher(...args);
+const syncReaderSourceButton = (...args) => coreHooks.syncReaderSourceButton(...args);
 const closeReaderSourcePopover = (...args) => coreHooks.closeReaderSourcePopover(...args);
 const toggleReaderSourcePopover = (...args) => coreHooks.toggleReaderSourcePopover(...args);
 const normalizeReaderAutoScrollSpeed = (...args) => coreHooks.normalizeReaderAutoScrollSpeed(...args);
@@ -551,7 +550,6 @@ function renderReaderItemContent(it, detail, dateKey) {
   const afterZiyarahHtml = afterZiyarahText
     ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h4 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h4><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
     : "";
-  const qiblaBtnHtml = typeof renderQiblaLaunchButtonHtml === "function" ? renderQiblaLaunchButtonHtml() : "";
   const structural = isStructuralNote(merged);
 
   const textBlock = arabicText
@@ -589,7 +587,6 @@ function renderReaderItemContent(it, detail, dateKey) {
         ${textBlock}
         ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
         ${afterZiyarahHtml}
-        ${qiblaBtnHtml}
         ${timingHtml}
         ${renderProvenanceHtml(merged)}
         ${prepDisclosureHtml}
@@ -598,15 +595,14 @@ function renderReaderItemContent(it, detail, dateKey) {
         ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
         ${textBlock}
         ${afterZiyarahHtml}
-        ${qiblaBtnHtml}
         ${timingHtml}
         ${renderProvenanceHtml(merged)}
         ${prepDisclosureHtml}
       `;
-    bindModalQiblaLauncher(bodyEl);
     const openChecklistBtn = bodyEl.querySelector("#readerOpenChecklistBtn");
     if (openChecklistBtn) openChecklistBtn.onclick = () => openReaderGuideSheet();
   }
+  if (typeof syncReaderSourceButton === "function") syncReaderSourceButton(merged);
 
   const guideBtn = $("#readerGuideBtn");
   const guideTitle = $("#readerGuideTitle");
@@ -667,6 +663,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   $("#readerTitle").textContent = it.title;
   state.activeReader = { dateKey, itemId: "m-" + it.id, title: it.title, item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
+  if (typeof syncReaderSourceButton === "function") syncReaderSourceButton(it);
   syncReaderSaveButton(it);
   syncTypographyControlsUI();
   hideResumeChip();
@@ -699,7 +696,11 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   if (backBtn) backBtn.focus();
 
   if (typeof ensureCitationsLoaded === "function") {
-    ensureCitationsLoaded();
+    Promise.resolve(ensureCitationsLoaded()).then(() => {
+      if (state.activeReader && state.activeReader.item && typeof syncReaderSourceButton === "function") {
+        syncReaderSourceButton(state.activeReader.item);
+      }
+    }).catch(() => {});
   }
 
   if ("guide" in it || "arabic_text" in it) {

@@ -771,81 +771,93 @@ function createLocationListItem({ active, dataset, innerHTML, onClick }) {
   return li;
 }
 
+function getOfflineCitiesCatalog() {
+  return Array.isArray(state.cities) && state.cities.length
+    ? state.cities
+    : OFFLINE_FALLBACK_CITIES;
+}
+
+function isOfflineLocationMode() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
 function renderLocationDialogLists() {
-  const chipsWrap = $("#locQuickPicks");
-  const chipsSection = $("#locQuickPicksSection");
+  const resultsSection = $("#locSearchResultsSection");
+  const resultsLabel = $("#locSearchResultsLabel");
   const listWrap = $("#locCityList");
   const cityStatus = $("#locCityStatus");
+  const remoteList = $("#locRemoteList");
+  const remoteLoading = $("#locRemoteLoading");
   const searchInput = $("#locSearchInput");
-  if (!chipsWrap || !listWrap) return;
-
-  if (!state.citiesLoaded) {
-    if (chipsSection) chipsSection.hidden = true;
-    listWrap.innerHTML = "";
-    listWrap.hidden = true;
-    if (cityStatus) {
-      cityStatus.textContent = "جارٍ تحميل قائمة المدن...";
-      cityStatus.hidden = false;
-    }
-    return;
-  }
+  if (!listWrap) return;
 
   const query = searchInput ? searchInput.value : "";
   const qNorm = normArSearch(query);
 
-  if (chipsSection) {
-    chipsSection.hidden = Boolean(qNorm);
-  }
   if (!qNorm) {
-    const featured = state.cities.filter(c => c.featured);
-    chipsWrap.innerHTML = "";
-    featured.forEach(city => {
-      const active = isCitySelected(city);
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "loc-chip sl" + (active ? " active" : "");
-      chip.dataset.cityId = city.id;
-      chip.setAttribute("aria-pressed", String(active));
-      chip.textContent = city.cityAr;
-      chip.onclick = () => selectCatalogCity(city);
-      chipsWrap.appendChild(chip);
-    });
-  }
-
-  const matches = filterCities(state.cities, query);
-  const shown = qNorm ? matches.slice(0, 60) : matches.slice(0, 25);
-  listWrap.innerHTML = "";
-
-  if (!shown.length) {
+    if (resultsSection) resultsSection.hidden = true;
+    listWrap.innerHTML = "";
     listWrap.hidden = true;
-    if (cityStatus) {
-      cityStatus.textContent = "لم يتم العثور على مدينة مطابقة. يمكنك فتح قسم «إحداثيات يدوية» أدناه لإدخال خط العرض وخط الطول مباشرة.";
-      cityStatus.hidden = false;
-    }
+    if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
+    if (remoteLoading) remoteLoading.hidden = true;
+    if (cityStatus) { cityStatus.textContent = ""; cityStatus.hidden = true; }
     return;
   }
 
-  if (cityStatus) cityStatus.hidden = true;
-  listWrap.hidden = false;
+  if (resultsSection) resultsSection.hidden = false;
 
-  shown.forEach(city => {
-    const active = isCitySelected(city);
-    const li = createLocationListItem({
-      active,
-      dataset: { cityId: city.id },
-      innerHTML: `
-      <span class="loc-item-main">
-        <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
-        <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
-      </span>
-      <span style="display:inline-flex;align-items:center;gap:6px;flex:none">
-        ${active ? ic("check", "s16") : ""}
-      </span>
-    `,
-      onClick: () => selectCatalogCity(city)
+  const offline = isOfflineLocationMode();
+  const onlineDisabled = state.onlineGeocodingEnabled === false;
+  if (resultsLabel) {
+    resultsLabel.textContent = offline
+      ? "نتائج البحث المحلي (بدون إنترنت)"
+      : (onlineDisabled ? "نتائج البحث المحلي" : "نتائج البحث");
+  }
+
+  const catalog = getOfflineCitiesCatalog();
+  const matches = filterCities(catalog, query);
+  const shown = matches.slice(0, 60);
+  listWrap.innerHTML = "";
+
+  if (shown.length) {
+    if (cityStatus) cityStatus.hidden = true;
+    listWrap.hidden = false;
+    shown.forEach(city => {
+      const active = isCitySelected(city);
+      const li = createLocationListItem({
+        active,
+        dataset: { cityId: city.id },
+        innerHTML: `
+        <span class="loc-item-main">
+          <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
+          <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
+        </span>
+        <span style="display:inline-flex;align-items:center;gap:6px;flex:none">
+          ${active ? ic("check", "s16") : ""}
+        </span>
+      `,
+        onClick: () => selectCatalogCity(city)
+      });
+      listWrap.appendChild(li);
     });
-    listWrap.appendChild(li);
-  });
+    return;
+  }
+
+  listWrap.hidden = true;
+  if (cityStatus) {
+    if (offline) {
+      cityStatus.textContent = "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)";
+      cityStatus.hidden = false;
+    } else if (onlineDisabled) {
+      cityStatus.textContent = "لم يتم العثور على المدينة في القائمة المحلية (البحث عبر الإنترنت متوقف)";
+      cityStatus.hidden = false;
+    } else if (query.trim().length < 2) {
+      cityStatus.textContent = "لم يتم العثور على مدينة مطابقة. أضف المزيد من الأحرف للبحث أو افتح قسم «إدخال الإحداثيات يدوياً» أدناه.";
+      cityStatus.hidden = false;
+    } else {
+      cityStatus.hidden = true;
+    }
+  }
 }
 
 function selectNominatimPlace(place) {
@@ -870,23 +882,25 @@ function selectNominatimPlace(place) {
 }
 
 function renderRemoteSearchResults(results) {
-  const remoteSection = $("#locRemoteSection");
+  const resultsSection = $("#locSearchResultsSection");
   const remoteList = $("#locRemoteList");
   const remoteLoading = $("#locRemoteLoading");
-  const remoteEmpty = $("#locRemoteEmpty");
-  if (!remoteSection || !remoteList) return;
+  const cityList = $("#locCityList");
+  const cityStatus = $("#locCityStatus");
+  if (!remoteList) return;
   if (remoteLoading) remoteLoading.hidden = true;
   remoteList.innerHTML = "";
+  const hasOfflineMatches = Boolean(cityList && !cityList.hidden && cityList.children.length > 0);
   if (!Array.isArray(results) || !results.length) {
     remoteList.hidden = true;
-    if (remoteEmpty) {
-      remoteEmpty.textContent = "لا توجد نتائج مطابقة عبر البحث بالإنترنت. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
-      remoteEmpty.hidden = false;
+    if (!hasOfflineMatches && cityStatus) {
+      cityStatus.textContent = "لم يتم العثور على مدينة مطابقة. يمكنك فتح قسم «إدخال الإحداثيات يدوياً» أدناه لإدخال خط العرض وخط الطول مباشرة.";
+      cityStatus.hidden = false;
     }
-    remoteSection.hidden = false;
+    if (resultsSection) resultsSection.hidden = false;
     return;
   }
-  if (remoteEmpty) remoteEmpty.hidden = true;
+  if (cityStatus) cityStatus.hidden = true;
   remoteList.hidden = false;
 
   results.forEach(place => {
@@ -914,37 +928,34 @@ function renderRemoteSearchResults(results) {
     });
     remoteList.appendChild(li);
   });
-  remoteSection.hidden = false;
+  if (resultsSection) resultsSection.hidden = false;
 }
 
 function triggerRemoteLocationSearch(rawQuery) {
   cancelPendingNominatimSearch();
-  const remoteSection = $("#locRemoteSection");
+  const resultsSection = $("#locSearchResultsSection");
   const remoteList = $("#locRemoteList");
   const remoteLoading = $("#locRemoteLoading");
-  const remoteEmpty = $("#locRemoteEmpty");
+  const cityList = $("#locCityList");
+  const cityStatus = $("#locCityStatus");
   const offlineNotice = $("#locOfflineNotice");
   const trimmed = String(rawQuery || "").trim();
   const qNorm = normArSearch(trimmed);
 
   if (trimmed.length < 2 || !qNorm) {
-    if (remoteSection) remoteSection.hidden = true;
     if (remoteLoading) remoteLoading.hidden = true;
-    if (remoteEmpty) remoteEmpty.hidden = true;
     if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
     if (offlineNotice) offlineNotice.hidden = true;
     return;
   }
 
   if (state.onlineGeocodingEnabled === false) {
-    if (remoteSection) remoteSection.hidden = true;
     if (remoteLoading) remoteLoading.hidden = true;
-    if (remoteEmpty) remoteEmpty.hidden = true;
     if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
     if (offlineNotice) {
       offlineNotice.hidden = false;
       const msgEl = $("#locOfflineNoticeText");
-      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيل البحث عبر الإنترنت من قسم «تفاصيل الموقع والخصوصية» أدناه.";
+      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يتم البحث في القائمة المحلية مباشرة.";
     }
     return;
   }
@@ -956,23 +967,16 @@ function triggerRemoteLocationSearch(rawQuery) {
     return;
   }
 
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    if (remoteSection) remoteSection.hidden = true;
+  if (isOfflineLocationMode()) {
     if (remoteLoading) remoteLoading.hidden = true;
-    if (remoteEmpty) remoteEmpty.hidden = true;
     if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
-    if (offlineNotice) {
-      offlineNotice.hidden = false;
-      const msgEl = $("#locOfflineNoticeText");
-      if (msgEl) msgEl.textContent = "أنت غير متصل بالإنترنت حالياً. يمكنك الاختيار من قائمة المدن المحلية أدناه أو إدخال الإحداثيات يدوياً.";
-    }
+    if (offlineNotice) offlineNotice.hidden = true;
     return;
   }
 
   if (offlineNotice) offlineNotice.hidden = true;
-  if (remoteSection) remoteSection.hidden = false;
+  if (resultsSection) resultsSection.hidden = false;
   if (remoteLoading) remoteLoading.hidden = false;
-  if (remoteEmpty) remoteEmpty.hidden = true;
   if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
 
   nominatimRuntime.debounceTimer = setTimeout(async () => {
@@ -986,12 +990,16 @@ function triggerRemoteLocationSearch(rawQuery) {
     }
     if (res.aborted || !state.locationDialogOpen || $("#modalRoot").hidden) return;
     if (!res.ok) {
-      if (remoteSection) remoteSection.hidden = true;
       if (remoteLoading) remoteLoading.hidden = true;
-      if (offlineNotice) {
+      if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
+      const hasOfflineMatches = Boolean(cityList && !cityList.hidden && cityList.children.length > 0);
+      if (!hasOfflineMatches && cityStatus) {
+        cityStatus.textContent = "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)";
+        cityStatus.hidden = false;
+      } else if (offlineNotice) {
         offlineNotice.hidden = false;
         const msgEl = $("#locOfflineNoticeText");
-        if (msgEl) msgEl.textContent = "تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
+        if (msgEl) msgEl.textContent = "تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً؛ تُعرض النتائج المطابقة من القائمة المحلية.";
       }
       return;
     }
@@ -1145,28 +1153,18 @@ function openLocationModal(triggerEl, options = {}) {
 
     <div class="loc-offline-notice" id="locOfflineNotice" role="status" hidden>
       ${ic("cloud_off", "s18")}
-      <span id="locOfflineNoticeText">تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.</span>
+      <span id="locOfflineNoticeText">تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً؛ تُعرض النتائج المطابقة من القائمة المحلية.</span>
     </div>
 
-    <div id="locRemoteSection" hidden>
-      <div class="loc-sec-label">نتائج البحث عبر الإنترنت</div>
+    <div id="locSearchResultsSection" class="loc-search-results" hidden>
+      <div class="loc-sec-label" id="locSearchResultsLabel">نتائج البحث</div>
       <div class="loc-remote-loading" id="locRemoteLoading" role="status" aria-live="polite" hidden>
         ${ic("refresh", "s16")}
-        <span>جارٍ البحث عن المدن عبر الإنترنت...</span>
+        <span>جارٍ البحث عن المدن...</span>
       </div>
-      <div class="loc-empty" id="locRemoteEmpty" role="status" aria-live="polite" hidden></div>
-      <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
-    </div>
-
-    <div id="locQuickPicksSection">
-      <div class="loc-sec-label">مدن شائعة</div>
-      <div class="loc-chips" id="locQuickPicks" role="group" aria-label="مدن شائعة"></div>
-    </div>
-
-    <div>
-      <div class="loc-sec-label">قائمة المدن (تعمل بدون إنترنت)</div>
       <div class="loc-empty" id="locCityStatus" role="status" aria-live="polite" hidden></div>
-      <ul class="loc-list" id="locCityList" aria-label="نتائج البحث عن المدن"></ul>
+      <ul class="loc-list" id="locCityList" aria-label="نتائج البحث عن المدن" hidden></ul>
+      <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
     </div>
 
     <details class="loc-manual loc-details" id="locDetailsDisclosure">
