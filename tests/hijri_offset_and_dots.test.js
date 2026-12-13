@@ -1,60 +1,52 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { installMockLocalStorage } from "./helpers/test_env.js";
-import { state, coreHooks, lazyHooks, HIJRI_CONFIG, dayMatchCache } from "../js/state.js";
-import {
-  HIJRI_INTL,
-  parseIntlDigits,
-  createIntlUmmAlQuraEngine,
-  applyHijriMonthsTable,
-  isHijriLeapYear,
-  tabularMonthLen,
-  monthLen,
-  compareHijriDates,
-  diffHijriDays,
-  addHijriDays,
-  getSunsetBoundaryTime,
-  getSunsetRollover,
-  getMaghribRollover,
-  getIslamicDayContext,
-  hijriToGregorian,
-  normalizeHijriOffset,
-  readHijriOffset,
-  migrateLegacyHijriOverride,
-  computeAutoHijriDate,
-  loadHijriDate,
-  syncHijriDisplay,
-  syncHijriRollover,
-  matchDayItems,
-  hasDateSpecificOccasion,
-  matchesDateSpecificCalendarRule,
-  getBaseTimes,
-  buildWorshipStations,
-  partitionStations,
-  invalidateWorshipCache,
-  worshipCache,
-} from "../js/main.js";
+import AstroEngine from "../src/astro-engine.js";
+import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import calendarSchedule from "../data/calendar_schedule.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
-const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
-const LOCATION_HUB_JS_PATH = path.join(ROOT, "js", "location-hub.js");
-const REAL_INTL = globalThis.Intl;
 
 function loadOccasionHelpersFromIndexHtml() {
-  return { matchDayItems, hasDateSpecificOccasion, matchesDateSpecificCalendarRule };
+  const html = loadAppSources().combined;
+  const start = html.indexOf("function matchesCalendarRule(");
+  const end = html.indexOf("function getDayMatches(");
+  assert.ok(start !== -1 && end !== -1 && end > start, "Could not locate calendar matchers in index.html");
+  const code = html.slice(start, end) + "\nmoduleExports = { matchDayItems, hasDateSpecificOccasion, matchesDateSpecificCalendarRule };";
+  const sandbox = { moduleExports: null };
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
 function loadHijriHelpersFromIndexHtml(options = {}) {
   const { disableIntlUmmAlQura = false, customIntl = null } = options;
-  const localStorage = installMockLocalStorage();
+  const html = loadAppSources().combined;
+  const configStart = html.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = html.indexOf("const DOW_NAMES =");
+  const utilStart = html.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = html.indexOf("/* Unified Progress & Completion Store */");
+  const offsetStart = html.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = html.indexOf("function openHijriAdjustModal(");
 
+  assert.ok(configStart !== -1 && configEnd > configStart, "Could not locate HIJRI_CONFIG");
+  assert.ok(utilStart !== -1 && utilEnd > utilStart, "Could not locate Hijri Date Utilities");
+  assert.ok(offsetStart !== -1 && offsetEnd > offsetStart, "Could not locate Hijri Offset Control");
+
+  const storageMap = new Map();
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+    clear: () => storageMap.clear(),
+  };
+
+  const state = { hijriOffset: 0, hijri: null, viewHijri: null, selectedDay: null };
   const elements = {
     "#hijriDateLabel": { textContent: "" },
     "#hijriOffsetBadge": { textContent: "", hidden: true },
@@ -64,19 +56,31 @@ function loadHijriHelpersFromIndexHtml(options = {}) {
       setAttribute(k, v) { this.attrs[k] = v; },
     },
   };
-  globalThis.document = {
-    querySelector: (sel) => elements[sel] || null,
-    querySelectorAll: () => [],
-  };
 
-  coreHooks.getBaseTimesOverride = (now) => ({
-    pt: { maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 15, 0) },
-  });
+  const preamble = `
+    const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
+    const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
+    const HIJRI_OFFSET_MIN = -2;
+    const HIJRI_OFFSET_MAX = 2;
+    const $ = (sel) => elements[sel] || null;
+    function getBaseTimes(now) {
+      return { pt: { maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 15, 0) } };
+    }
+  `;
 
+  const code = [
+    preamble,
+    html.slice(configStart, configEnd),
+    html.slice(utilStart, utilEnd),
+    html.slice(offsetStart, offsetEnd),
+    "moduleExports = { HIJRI_CONFIG, HIJRI_INTL, parseIntlDigits, createIntlUmmAlQuraEngine, applyHijriMonthsTable, isHijriLeapYear, tabularMonthLen, monthLen, compareHijriDates, diffHijriDays, addHijriDays, getSunsetBoundaryTime, getSunsetRollover, getMaghribRollover, getIslamicDayContext, hijriToGregorian, normalizeHijriOffset, readHijriOffset, migrateLegacyHijriOverride, computeAutoHijriDate, loadHijriDate, syncHijriDisplay };",
+  ].join("\n");
+
+  const sandbox = { localStorage, state, elements, moduleExports: null };
   if (customIntl) {
-    globalThis.Intl = customIntl;
+    sandbox.Intl = customIntl;
   } else if (disableIntlUmmAlQura) {
-    globalThis.Intl = {
+    sandbox.Intl = {
       DateTimeFormat: function MockDateTimeFormat() {
         return {
           resolvedOptions: () => ({ calendar: "gregory", numberingSystem: "latn", timeZone: "UTC" }),
@@ -84,46 +88,9 @@ function loadHijriHelpersFromIndexHtml(options = {}) {
         };
       },
     };
-  } else {
-    globalThis.Intl = REAL_INTL;
   }
-
-  const eng = createIntlUmmAlQuraEngine();
-  Object.assign(HIJRI_INTL, eng);
-  HIJRI_CONFIG.calendarEngine = HIJRI_INTL.supported ? "islamic-umalqura" : "tabular";
-  HIJRI_CONFIG.monthLengths = {};
-  HIJRI_CONFIG.monthsTable = null;
-  HIJRI_CONFIG.monthsTableMeta = null;
-
-  Object.assign(state, { hijriOffset: 0, hijri: null, viewHijri: null, selectedDay: null });
-
-  return {
-    HIJRI_CONFIG,
-    HIJRI_INTL,
-    parseIntlDigits,
-    createIntlUmmAlQuraEngine,
-    applyHijriMonthsTable,
-    isHijriLeapYear,
-    tabularMonthLen,
-    monthLen,
-    compareHijriDates,
-    diffHijriDays,
-    addHijriDays,
-    getSunsetBoundaryTime,
-    getSunsetRollover,
-    getMaghribRollover,
-    getIslamicDayContext,
-    hijriToGregorian,
-    normalizeHijriOffset,
-    readHijriOffset,
-    migrateLegacyHijriOverride,
-    computeAutoHijriDate,
-    loadHijriDate,
-    syncHijriDisplay,
-    localStorage,
-    state,
-    elements,
-  };
+  vm.runInNewContext(code, sandbox);
+  return { ...sandbox.moduleExports, localStorage, state, elements };
 }
 
 test("normalizeHijriOffset and readHijriOffset clamp corrupt and out-of-range values to 0", () => {
@@ -274,7 +241,7 @@ test("tabular fallback monthLen implements 30-year leap-year cycle (11 leap, 19 
 
 test("diffHijriDays eliminates skipped/duplicated Gregorian dates and weekday mismatches across all 12 months of 1448 from 1 Sha'ban", () => {
   const { monthLen, diffHijriDays, addHijriDays, hijriToGregorian, loadHijriDate } = loadHijriHelpersFromIndexHtml();
-  const html = fs.readFileSync(MAIN_JS_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.equal(html.includes("curDayOfYear"), false, "Approximate curDayOfYear formula must be removed");
   assert.equal(html.includes("approxOffset"), false, "Approximate approxOffset calculation must be removed");
 
@@ -328,12 +295,68 @@ test("diffHijriDays eliminates skipped/duplicated Gregorian dates and weekday mi
 });
 
 test("syncHijriRollover advances Hijri date, header, calendar, and occasions automatically across Maghrib", () => {
-  const { localStorage, elements } = loadHijriHelpersFromIndexHtml();
-  Object.assign(state, {
-    activeTab: "calendar",
-    renderedTabs: { times: true, calendar: false, other: false, tracker: false, library: false },
-    dirtyTabs: { calendar: true, other: false, tracker: false, library: false },
-  });
+  const html = loadAppSources().combined;
+  const configStart = html.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = html.indexOf("const DOW_NAMES =");
+  const utilStart = html.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = html.indexOf("/* Unified Progress & Completion Store */");
+  const offsetStart = html.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = html.indexOf("function openHijriAdjustModal(");
+  const rolloverStart = html.indexOf("function syncHijriRollover(");
+  const rolloverEnd = html.indexOf("/* Offline City Catalog");
+
+  assert.ok(rolloverStart !== -1 && rolloverEnd > rolloverStart, "Could not locate syncHijriRollover in index.html");
+
+  const storageMap = new Map();
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+  };
+  const state = {
+    hijriOffset: 0,
+    hijri: null,
+    viewHijri: null,
+    selectedDay: null,
+    renderedTabs: { calendar: false },
+    dirtyTabs: { calendar: true },
+  };
+  const elements = {
+    "#hijriDateLabel": { textContent: "" },
+    "#hijriOffsetBadge": { textContent: "", hidden: true },
+    "#hijriBarResetBtn": { hidden: true },
+    "#hijriOffsetBtn": { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
+  };
+  const calls = { clearCache: 0, cancelDebounce: 0, loadProgress: 0, renderCalendar: 0, renderDayOccasions: 0 };
+
+  const preamble = `
+    const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
+    const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
+    const HIJRI_OFFSET_MIN = -2;
+    const HIJRI_OFFSET_MAX = 2;
+    const $ = (sel) => elements[sel] || null;
+    const dayMatchCache = { clear() { calls.clearCache++; } };
+    const debouncedRenderDayOccasions = { cancel() { calls.cancelDebounce++; } };
+    function getBaseTimes(now) {
+      return { pt: { maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 15, 0) } };
+    }
+    function loadProgressStore() { calls.loadProgress++; }
+    function renderCalendar() { calls.renderCalendar++; }
+    function renderDayOccasions() { calls.renderDayOccasions++; }
+  `;
+
+  const code = [
+    preamble,
+    html.slice(configStart, configEnd),
+    html.slice(utilStart, utilEnd),
+    html.slice(offsetStart, offsetEnd),
+    html.slice(rolloverStart, rolloverEnd),
+    "moduleExports = { loadHijriDate, syncHijriRollover };",
+  ].join("\n");
+
+  const sandbox = { localStorage, state, elements, calls, moduleExports: null };
+  vm.runInNewContext(code, sandbox);
+  const { loadHijriDate, syncHijriRollover } = sandbox.moduleExports;
 
   // Before Maghrib on 2026-12-10 (1 Rajab 1448 in Umm al-Qura) with +1 offset => 2 Rajab 1448
   localStorage.setItem("mafatih_hijri_offset", "1");
@@ -343,15 +366,18 @@ test("syncHijriRollover advances Hijri date, header, calendar, and occasions aut
 
   // Still before Maghrib => no rollover
   assert.equal(syncHijriRollover(new Date(2026, 11, 10, 17, 14, 59)), false);
+  assert.equal(calls.renderCalendar, 0);
 
   // Cross Maghrib (17:15:00) => automatic rollover to 3 Rajab 1448 while keeping +1 offset
-  dayMatchCache.set("stale-key", { items: [], occIds: new Set() });
   assert.equal(syncHijriRollover(new Date(2026, 11, 10, 17, 15, 0)), true);
   assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 3 });
   assert.deepEqual({ ...state.viewHijri }, { year: 1448, month: 7, day: 3 });
   assert.deepEqual({ ...state.selectedDay }, { year: 1448, month: 7, day: 3 });
   assert.equal(elements["#hijriDateLabel"].textContent, "3 رجب 1448");
-  assert.equal(dayMatchCache.size, 0);
+  assert.equal(calls.clearCache, 1);
+  assert.equal(calls.loadProgress, 1);
+  assert.equal(calls.renderCalendar, 1);
+  assert.equal(calls.renderDayOccasions, 1);
 
   // Inline reset button hides when offset returns to 0
   localStorage.setItem("mafatih_hijri_offset", "0");
@@ -408,14 +434,13 @@ test("getMaghribRollover and hijriToGregorian share rollover and Gregorian offse
   }
 
   // Ensure rollover check is centralized in getSunsetRollover (zero raw now >= pt.maghrib checks)
-  const mainJs = fs.readFileSync(MAIN_JS_PATH, "utf8");
-  const locHubJs = fs.readFileSync(LOCATION_HUB_JS_PATH, "utf8");
-  const maghribMatches = mainJs.match(/now\s*>=\s*pt\.maghrib/g) || [];
+  const html = loadAppSources().combined;
+  const maghribMatches = html.match(/now\s*>=\s*pt\.maghrib/g) || [];
   assert.equal(maghribMatches.length, 0, "Expected zero direct now >= pt.maghrib rollover checks");
-  assert.match(mainJs, /function getSunsetRollover\(/, "Expected centralized getSunsetRollover helper");
-  assert.match(mainJs, /function getIslamicDayContext\(/, "Expected shared getIslamicDayContext resolver");
-  assert.match(locHubJs, /بعد غروب الشمس/, "Expected Hijri adjustment dialog note to refer to sunset");
-  assert.match(locHubJs, /\(بعد الغروب\)/, "Expected Hijri adjustment dialog preview suffix to refer to sunset");
+  assert.match(html, /function getSunsetRollover\(/, "Expected centralized getSunsetRollover helper");
+  assert.match(html, /function getIslamicDayContext\(/, "Expected shared getIslamicDayContext resolver");
+  assert.match(html, /بعد غروب الشمس/, "Expected Hijri adjustment dialog note to refer to sunset");
+  assert.match(html, /\(بعد الغروب\)/, "Expected Hijri adjustment dialog preview suffix to refer to sunset");
 });
 
 test("sw.js bumps CACHE_NAME to mafatih-m3-v29 or newer", () => {
@@ -511,7 +536,7 @@ test("migrateLegacyHijriOverride converts in-range legacy {year, month, day} to 
 });
 
 test("header Hijri button opens Material 3 dialog in #modalRoot and calendar continuity holds from both odd and even active months", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.match(html, /id="hijriOffsetBtn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="modalRoot"/);
   assert.equal(html.includes('id="hijriOffsetMenu"'), false, "Legacy dropdown menu #hijriOffsetMenu should be replaced by #modalRoot dialog");
 
@@ -642,11 +667,20 @@ test("fallback tabular engine produces continuous dates across 1448-1458 with 0 
 });
 
 test("shared sunset-anchored day context and sunset-to-sunset schedule align across winter, equinox, and summer dates (T-10m, T+10m, post-Maghrib, post-midnight)", () => {
-  loadHijriHelpersFromIndexHtml();
-  coreHooks.getBaseTimesOverride = null;
-  Object.assign(state, {
+  const html = loadAppSources().combined;
+
+  const configStart = html.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = html.indexOf("const DOW_NAMES =");
+  const utilStart = html.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = html.indexOf("/* Unified Progress & Completion Store */");
+  const offsetStart = html.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = html.indexOf("function openHijriAdjustModal(");
+  const schedStart = html.indexOf("function addMins(");
+  const schedEnd = html.indexOf("/* Persistent Hero Clock");
+
+  const storageMap = new Map();
+  const state = {
     coords: { lat: 31.8359, lng: 47.1448 },
-    calcSettings: null,
     hijriOffset: 0,
     hijri: null,
     viewHijri: null,
@@ -655,15 +689,58 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
     showAsrFadila: true,
     showIshaOpt: true,
     data: [],
-  });
+  };
+
+  const sandbox = {
+    window: {},
+    self: {},
+    AstroEngine,
+    WorshipSchedule,
+    Date,
+    Math,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Set,
+    Map,
+    JSON,
+    Intl,
+    HIJRI_OFFSET_KEY: "mafatih_hijri_offset",
+    LEGACY_HIJRI_OVERRIDE_KEY: "mafatih_hijri_override",
+    HIJRI_OFFSET_MIN: -2,
+    HIJRI_OFFSET_MAX: 2,
+    DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
+    },
+    state,
+    $: () => null,
+    moduleExports: null,
+  };
+  sandbox.globalThis = sandbox;
+
+  const code = `
+    ${html.slice(configStart, configEnd)}
+    ${html.slice(utilStart, utilEnd)}
+    ${html.slice(offsetStart, offsetEnd)}
+    ${html.slice(schedStart, schedEnd)}
+    moduleExports = {
+      getBaseTimes,
+      getIslamicDayContext,
+      buildWorshipStations,
+      invalidateWorshipCache,
+      worshipCache,
+      loadHijriDate,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
   const rt = {
-    getBaseTimes,
-    getIslamicDayContext,
-    buildWorshipStations,
+    ...sandbox.moduleExports,
     partitionStations,
-    invalidateWorshipCache,
-    worshipCache,
-    loadHijriDate,
   };
 
   const seasonalDates = [
@@ -723,14 +800,18 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
 });
 
 test("syncHijriRollover invalidates worshipCache, refreshes active tab, and marks inactive tabs dirty across sunset", () => {
-  loadHijriHelpersFromIndexHtml();
-  coreHooks.getBaseTimesOverride = (now) => ({
-    pt: {
-      sunset: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 0, 0),
-      maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 19, 0),
-    },
-  });
-  Object.assign(state, {
+  const html = loadAppSources().combined;
+  const configStart = html.indexOf("const HIJRI_CONFIG = {");
+  const configEnd = html.indexOf("const DOW_NAMES =");
+  const utilStart = html.indexOf("/* Hijri Date Utilities */");
+  const utilEnd = html.indexOf("/* Unified Progress & Completion Store */");
+  const offsetStart = html.indexOf("/* Hijri Offset Control & Relative Date Calculation */");
+  const offsetEnd = html.indexOf("function openHijriAdjustModal(");
+  const rolloverStart = html.indexOf("function syncHijriRollover(");
+  const rolloverEnd = html.indexOf("/* Offline City Catalog");
+
+  const storageMap = new Map();
+  const state = {
     activeTab: "other",
     hijriOffset: 0,
     hijri: null,
@@ -738,44 +819,79 @@ test("syncHijriRollover invalidates worshipCache, refreshes active tab, and mark
     selectedDay: null,
     renderedTabs: { times: true, calendar: true, other: true, tracker: true, library: true },
     dirtyTabs: { calendar: false, other: false, tracker: false, library: false },
-  });
-  const calls = { renderOther: 0, renderTracker: 0, renderLibrary: 0 };
-  const prevOther = lazyHooks.renderOtherDeeds;
-  const prevTracker = lazyHooks.renderTrackerTab;
-  const prevLibrary = lazyHooks.renderLibraryTab;
-  lazyHooks.renderOtherDeeds = () => { calls.renderOther++; };
-  lazyHooks.renderTrackerTab = () => { calls.renderTracker++; };
-  lazyHooks.renderLibraryTab = () => { calls.renderLibrary++; };
-  try {
-    // Initialize before sunset (16:50)
-    loadHijriDate(new Date(2026, 11, 10, 16, 50, 0));
-    assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 1 });
+  };
+  const calls = { invalidate: 0, renderCalendar: 0, renderOther: 0, renderTracker: 0, renderLibrary: 0 };
 
-    // Cross sunset at 17:10 (still before maghrib at 17:19) while Other Deeds is active
-    worshipCache.key = "stale-cache-key";
-    assert.equal(syncHijriRollover(new Date(2026, 11, 10, 17, 10, 0)), true);
-    assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
-    assert.equal(worshipCache.key, null);
-    assert.equal(calls.renderOther, 1);
-    assert.equal(calls.renderTracker, 0);
-    assert.equal(calls.renderLibrary, 0);
-    assert.equal(state.dirtyTabs.other, false);
-    assert.equal(state.dirtyTabs.calendar, true);
-    assert.equal(state.dirtyTabs.tracker, true);
-    assert.equal(state.dirtyTabs.library, true);
+  const preamble = `
+    const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
+    const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
+    const HIJRI_OFFSET_MIN = -2;
+    const HIJRI_OFFSET_MAX = 2;
+    const $ = () => null;
+    const dayMatchCache = { clear() {} };
+    const debouncedRenderDayOccasions = { cancel() {} };
+    function getBaseTimes(now) {
+      return {
+        pt: {
+          sunset: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 0, 0),
+          maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 19, 0),
+        }
+      };
+    }
+    function invalidateWorshipCache() { calls.invalidate++; }
+    function loadProgressStore() {}
+    function renderCalendar() { calls.renderCalendar++; }
+    function renderDayOccasions() {}
+    function renderOtherDeeds() { calls.renderOther++; }
+    function renderTrackerTab() { calls.renderTracker++; }
+    function renderLibraryTab() { calls.renderLibrary++; }
+  `;
 
-    // When Prayer Times is active across the next sunset, Other Deeds must be marked dirty
-    state.activeTab = "times";
-    state.dirtyTabs = { calendar: false, other: false, tracker: false, library: false };
-    assert.equal(syncHijriRollover(new Date(2026, 11, 11, 17, 10, 0)), true);
-    assert.equal(state.dirtyTabs.other, true);
-    assert.equal(state.dirtyTabs.calendar, true);
-    assert.equal(state.dirtyTabs.tracker, true);
-    assert.equal(state.dirtyTabs.library, true);
-  } finally {
-    lazyHooks.renderOtherDeeds = prevOther;
-    lazyHooks.renderTrackerTab = prevTracker;
-    lazyHooks.renderLibraryTab = prevLibrary;
-    coreHooks.getBaseTimesOverride = null;
-  }
+  const code = [
+    preamble,
+    html.slice(configStart, configEnd),
+    html.slice(utilStart, utilEnd),
+    html.slice(offsetStart, offsetEnd),
+    html.slice(rolloverStart, rolloverEnd),
+    "moduleExports = { loadHijriDate, syncHijriRollover };",
+  ].join("\n");
+
+  const sandbox = {
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
+    },
+    state,
+    calls,
+    moduleExports: null,
+  };
+  vm.runInNewContext(code, sandbox);
+  const { loadHijriDate, syncHijriRollover } = sandbox.moduleExports;
+
+  // Initialize before sunset (16:50)
+  loadHijriDate(new Date(2026, 11, 10, 16, 50, 0));
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 1 });
+
+  // Cross sunset at 17:10 (still before maghrib at 17:19) while Other Deeds is active
+  assert.equal(syncHijriRollover(new Date(2026, 11, 10, 17, 10, 0)), true);
+  assert.deepEqual({ ...state.hijri }, { year: 1448, month: 7, day: 2 });
+  assert.equal(calls.invalidate, 1);
+  assert.equal(calls.renderOther, 1);
+  assert.equal(calls.renderCalendar, 0);
+  assert.equal(calls.renderTracker, 0);
+  assert.equal(calls.renderLibrary, 0);
+  assert.equal(state.dirtyTabs.other, false);
+  assert.equal(state.dirtyTabs.calendar, true);
+  assert.equal(state.dirtyTabs.tracker, true);
+  assert.equal(state.dirtyTabs.library, true);
+
+  // When Prayer Times is active across the next sunset, Other Deeds must be marked dirty
+  state.activeTab = "times";
+  state.dirtyTabs = { calendar: false, other: false, tracker: false, library: false };
+  assert.equal(syncHijriRollover(new Date(2026, 11, 11, 17, 10, 0)), true);
+  assert.equal(state.dirtyTabs.other, true);
+  assert.equal(state.dirtyTabs.calendar, true);
+  assert.equal(state.dirtyTabs.tracker, true);
+  assert.equal(state.dirtyTabs.library, true);
 });

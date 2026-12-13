@@ -1,10 +1,10 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import "./helpers/test_env.js";
-import { matchesCalendarRule, matchDayItems } from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
@@ -27,6 +27,19 @@ const VALID_RULE_TYPES = new Set([
   "hijri_month_weekday",
   "solar_date",
 ]);
+
+function loadMatchersFromIndexHtml() {
+  const html = loadAppSources().combined;
+  const start = html.indexOf("function matchesCalendarRule(");
+  const end = html.indexOf("function getDayMatches(");
+  assert.ok(start !== -1 && end !== -1 && end > start, "Could not locate matchesCalendarRule/matchDayItems in index.html");
+  const code = html.slice(start, end) + "\nmoduleExports = { matchesCalendarRule, matchDayItems };";
+  const sandbox = { moduleExports: null };
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
+}
+
+const { matchesCalendarRule, matchDayItems } = loadMatchersFromIndexHtml();
 
 function validateRule(rule, itemId) {
   assert.equal(typeof rule, "object", `id=${itemId}: rule must be an object`);

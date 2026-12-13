@@ -1,19 +1,14 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import "./helpers/test_env.js";
-import { state } from "../js/state.js";
-import {
-  getBaseTimes,
-  buildWorshipStations,
-  invalidateWorshipCache,
-  getWorshipCacheKey,
-  partitionStations,
-} from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import AstroEngine from "../src/astro-engine.js";
+import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -34,22 +29,52 @@ const VALID_ANCHORS = new Set([
 ]);
 
 function loadSchedulerFromIndexHtml(items) {
-  Object.assign(state, {
-    coords: { lat: 31.8359, lng: 47.1448 },
-    calcSettings: null,
-    showShuruq: true,
-    showAsrFadila: true,
-    showIshaOpt: true,
-    data: items,
-  });
-  invalidateWorshipCache();
+  const html = loadAppSources().combined;
+
+  const baseStart = html.indexOf("function addMins(");
+  const baseEnd = html.indexOf("/* Persistent Hero Clock");
+  assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
+
+  const sandbox = {
+    window: {},
+    self: {},
+    AstroEngine,
+    WorshipSchedule,
+    Date,
+    Math,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Set,
+    Map,
+    DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+    state: {
+      coords: { lat: 31.8359, lng: 47.1448 },
+      showShuruq: true,
+      showAsrFadila: true,
+      showIshaOpt: true,
+      data: items,
+    },
+    moduleExports: null,
+  };
+  sandbox.globalThis = sandbox;
+
+  const code = `
+    ${html.slice(baseStart, baseEnd)}
+    moduleExports = {
+      getBaseTimes,
+      buildWorshipStations,
+      invalidateWorshipCache,
+      getWorshipCacheKey,
+      state,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
   return {
-    getBaseTimes,
-    buildWorshipStations,
-    invalidateWorshipCache,
-    getWorshipCacheKey,
+    ...sandbox.moduleExports,
     partitionStations,
-    state,
   };
 }
 

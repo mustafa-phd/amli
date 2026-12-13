@@ -1,12 +1,15 @@
-// Shared application state, constants, DOM helpers, and cross-module hook registries.
+// Shared state, constants, core DOM/a11y helpers, and hook registries (leaf ES module).
+// @stitch-module-header-start
+export const coreHooks = Object.create(null);
+export const lazyHooks = Object.create(null);
+export const sharedRefs = {
+  activeCalcHubGuard: null,
+  modalRequestToken: 0,
+  modalAbortController: null,
+};
+// @stitch-module-header-end
 
-export const coreHooks = {};
-export const lazyHooks = {};
-
-export const dayMatchCache = new Map();
-export const itemDetailCache = new Map();
-export const modalRequestState = { token: 0, abortController: null };
-
+// @stitch-chunk:00
 const HIJRI_CONFIG = {
   calendarEngine: "tabular",
   tableVersion: 0,
@@ -44,6 +47,13 @@ const DAILY_LOG_MAX_DAYS = 7;
 const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
 const WORSHIP_HISTORY_MAX_DAYS = 90;
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+const QADA_LEDGER_KEY = "mafatih_qada_ledger";
+const QADA_CATEGORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha", "ayat", "fasting"];
+const QADA_RECENT_LOG_MAX = 20;
+const QADA_DAILY_PACE_MIN = 1;
+const QADA_DAILY_PACE_MAX = 5;
+const QADA_MAX_COUNT = 1000000;
+const QADA_AUTO_ACCRUAL_MAX_DAYS = 7;
 const TASBIH_STATE_KEY = "mafatih_tasbih_state";
 const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
 const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
@@ -106,7 +116,7 @@ function normalizeAlertPrefs(raw) {
 
 function loadAlertPrefs() {
   try {
-    const raw = typeof localStorage !== "undefined" ? JSON.parse(localStorage.getItem(ALERT_PREFS_KEY) || "null") : null;
+    const raw = JSON.parse((typeof localStorage !== "undefined" ? localStorage.getItem(ALERT_PREFS_KEY) : null) || "null");
     return normalizeAlertPrefs(raw);
   } catch {
     return normalizeAlertPrefs(null);
@@ -116,9 +126,7 @@ function loadAlertPrefs() {
 function saveAlertPrefs(prefs) {
   const normalized = normalizeAlertPrefs(prefs);
   try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
-    }
+    localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
   } catch {}
   return normalized;
 }
@@ -150,7 +158,7 @@ const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps"
 function readUnifiedLocationSettingsRaw() {
   if (typeof localStorage === "undefined") return null;
   try {
-    const raw = localStorage.getItem(LOCATION_SETTINGS_KEY);
+    const raw = (typeof localStorage !== "undefined" ? localStorage.getItem(LOCATION_SETTINGS_KEY) : null);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
@@ -204,16 +212,16 @@ function readSavedLocation() {
       const recUnified = parseSavedLocationRecord(unified, "gps");
       if (recUnified) return recUnified;
     }
-    const rawNew = localStorage.getItem(LOCATION_STORAGE_KEY);
+    const rawNew = (typeof localStorage !== "undefined" ? localStorage.getItem(LOCATION_STORAGE_KEY) : null);
     if (rawNew) {
       const parsedNew = JSON.parse(rawNew);
       const recNew = parseSavedLocationRecord(parsedNew, "gps");
       if (recNew) return recNew;
     }
-    const rawLegacy = localStorage.getItem("mafatih_coords");
+    const rawLegacy = (typeof localStorage !== "undefined" ? localStorage.getItem("mafatih_coords") : null);
     if (rawLegacy) {
       const parsedLegacy = JSON.parse(rawLegacy);
-      const legacySource = localStorage.getItem("mafatih_coords_source") || "gps";
+      const legacySource = (typeof localStorage !== "undefined" ? localStorage.getItem("mafatih_coords_source") : null) || "gps";
       const recLegacy = parseSavedLocationRecord(parsedLegacy, legacySource);
       if (recLegacy) {
         try {
@@ -283,6 +291,9 @@ const state = {
   calcDialogOpen: false,
   qiblaDialogOpen: false,
   hijriDialogOpen: false,
+  backupDialogOpen: false,
+  linkedBackupHandle: null,
+  linkedBackupUpdatedAt: null,
   calcSettings: null,
   calcSettingsDraft: null,
   coords: { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng },
@@ -294,13 +305,15 @@ const state = {
   selectedDay: null,
   ...Object.fromEntries(WORSHIP_TOGGLES.map(({ stateKey, storageKey }) => [
     stateKey,
-    typeof localStorage !== "undefined" && localStorage.getItem(storageKey) === "1"
+    (typeof localStorage !== "undefined" ? localStorage.getItem(storageKey) : null) === "1"
   ])),
   firedToday: {},
   alertPrefs: loadAlertPrefs(),
   otherLimit: 40,
+  calSearchLimit: 20,
   calSearch: "",
   otherSearch: "",
+  otherSearchAllCatalog: true,
   otherTag: "الكل",
   otherType: "الكل",
   readerFontSize: READER_FONT_DEFAULT,
@@ -317,7 +330,19 @@ const state = {
   progress: {},
   dailyLog: {},
   worshipHistory: {},
+  qadaLedger: {
+    counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+    baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+    dailyPace: 1,
+    recentLog: [],
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: []
+  },
+  qadaUndoSnapshot: null,
   historyRangeDays: 7,
+  trackerMafatihQuery: "",
+  trackerMafatihLimit: 15,
   tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true },
   stations: [],
   stationsDayKey: "",
@@ -343,541 +368,43 @@ function announceStatus(text) {
 
 function hideAndMoveFocus(control, target, force = false) {
   if (!control) return;
-  const hasFocus = document.activeElement === control || (typeof control.contains === "function" && control.contains(document.activeElement));
+  const hasFocus = document.activeElement === control || control.contains(document.activeElement);
   if ((hasFocus || force) && target && typeof target.focus === "function") {
     target.focus();
   }
   control.hidden = true;
 }
 
-function dismissToast() {
-  clearTimeout(toast._t);
-  toast._t = null;
-  const el = $("#snack");
-  if (el) el.hidden = true;
-}
-
-function toast(msg, variant = "success") {
-  const iconName = variant === "error" || variant === "warn"
-    ? "error"
-    : variant === "info"
-      ? "info"
-      : "check_circle";
-  setSvgIcon($("#snackIcon"), iconName);
-  const snackMsg = $("#snackMsg");
-  const snack = $("#snack");
-  if (!snackMsg || !snack) return;
-  snackMsg.textContent = msg;
-  snack.hidden = false;
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => { const el = $("#snack"); if (el) el.hidden = true; }, 2600);
-}
-
-function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
-  const list = Array.isArray(visibleParts)
-    ? visibleParts
-    : (visibleParts == null ? [] : [visibleParts]);
-  const visible = list
-    .filter(p => p !== null && p !== undefined)
-    .map(p => String(p).replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join(" ");
-  const suffix = contextSuffix == null
-    ? ""
-    : String(contextSuffix).replace(/\s+/g, " ").trim();
-  if (visible && suffix) return `${visible} — ${suffix}`;
-  return visible || suffix;
-}
-
-
-const worshipRenderState = {
-  big: null,
-  small: null,
-  bigKey: null,
-  smallKey: null,
-  sectionsSignature: null,
-  heroRefs: null,
-  openDrawers: new Set(),
-  anytimeShelfOpen: false
-};
-
-const CALC_SETTINGS_KEY = "mafatih_calc_settings";
-const CALC_SETTINGS_VERSION = 1;
-const CALC_ANGLE_MIN = 0;
-const CALC_ANGLE_MAX = 30;
-const CALC_OFFSET_MIN = -60;
-const CALC_OFFSET_MAX = 60;
-
-const CALC_METHODS = [
-  { id: "Jafari", labelAr: "الجعفري (الافتراضي)", shortAr: "الجعفري", anglesHint: "الفجر 16° · المغرب 4.5° · العشاء 14°" },
-  { id: "Tehran", labelAr: "معهد الجيوفيزياء بطهران", shortAr: "طهران", anglesHint: "الفجر 17.7° · المغرب 4.5° · العشاء 14°" },
-  { id: "MuslimWorldLeague", labelAr: "رابطة العالم الإسلامي", shortAr: "رابطة العالم الإسلامي", anglesHint: "الفجر 18° · العشاء 17°" },
-  { id: "Egyptian", labelAr: "الهيئة المصرية العامة للمساحة", shortAr: "الهيئة المصرية", anglesHint: "الفجر 19.5° · العشاء 17.5°" },
-  { id: "Karachi", labelAr: "جامعة العلوم الإسلامية بكراتشي", shortAr: "كراتشي", anglesHint: "الفجر 18° · العشاء 18°" },
-  { id: "UmmAlQura", labelAr: "أم القرى (مكة المكرمة)", shortAr: "أم القرى", anglesHint: "الفجر 18.5° · العشاء 90 د" },
-  { id: "Dubai", labelAr: "دبي", shortAr: "دبي", anglesHint: "الفجر 18.2° · العشاء 18.2°" },
-  { id: "MoonsightingCommittee", labelAr: "لجنة رؤية الهلال", shortAr: "لجنة رؤية الهلال", anglesHint: "الفجر 18° · العشاء 18°" },
-  { id: "NorthAmerica", labelAr: "أمريكا الشمالية (ISNA)", shortAr: "أمريكا الشمالية (ISNA)", anglesHint: "الفجر 15° · العشاء 15°" },
-  { id: "Kuwait", labelAr: "الكويت", shortAr: "الكويت", anglesHint: "الفجر 18° · العشاء 17.5°" },
-  { id: "Qatar", labelAr: "قطر", shortAr: "قطر", anglesHint: "الفجر 18° · العشاء 90 د" },
-  { id: "Singapore", labelAr: "سنغافورة", shortAr: "سنغافورة", anglesHint: "الفجر 20° · العشاء 18°" },
-  { id: "Turkey", labelAr: "رئاسة الشؤون الدينية التركية", shortAr: "تركيا", anglesHint: "الفجر 18° · العشاء 17°" },
-  { id: "Other", labelAr: "مخصص (زوايا مخصصة)", shortAr: "مخصص", anglesHint: "تحديد زوايا الفجر والمغرب والعشاء يدوياً" }
-];
-const VALID_CALC_METHOD_IDS = new Set(CALC_METHODS.map(m => m.id));
-
-const HIGH_LATITUDE_RULES = [
-  { id: "recommended", labelAr: "تلقائي حسب خط العرض (موصى به)" },
-  { id: "MiddleOfTheNight", labelAr: "منتصف الليل" },
-  { id: "SeventhOfTheNight", labelAr: "سُبع الليل" },
-  { id: "TwilightAngle", labelAr: "زاوية الشفق" }
-];
-const VALID_HIGH_LAT_RULES = new Set(HIGH_LATITUDE_RULES.map(r => r.id));
-
-const ASR_MADHABS = [
-  { id: "Shafi", labelAr: "الجمهور / الشافعي (ظل المثل)" },
-  { id: "Hanafi", labelAr: "الحنفي (ظل المثلين)" }
-];
-const VALID_ASR_MADHABS = new Set(ASR_MADHABS.map(m => m.id));
-
-const PRAYER_ADJUSTMENT_FIELDS = [
-  { key: "fajr", labelAr: "الفجر" },
-  { key: "sunrise", labelAr: "الشروق" },
-  { key: "dhuhr", labelAr: "الظهر" },
-  { key: "asr", labelAr: "العصر" },
-  { key: "maghrib", labelAr: "المغرب" },
-  { key: "isha", labelAr: "العشاء" }
-];
-
-const DEFAULT_CALC_SETTINGS = {
-  version: CALC_SETTINGS_VERSION,
-  method: "Jafari",
-  customAngles: { fajr: 16, maghrib: 4.5, isha: 14 },
-  highLatitudeRule: "recommended",
-  madhab: "Shafi",
-  adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }
-};
-
-function cloneDefaultCalcSettings() {
-  return {
-    version: CALC_SETTINGS_VERSION,
-    method: DEFAULT_CALC_SETTINGS.method,
-    customAngles: { ...DEFAULT_CALC_SETTINGS.customAngles },
-    highLatitudeRule: DEFAULT_CALC_SETTINGS.highLatitudeRule,
-    madhab: DEFAULT_CALC_SETTINGS.madhab,
-    adjustments: { ...DEFAULT_CALC_SETTINGS.adjustments }
+/* Ripple feedback */
+if (typeof addEventListener === "function") addEventListener("pointerdown", e => {
+  if (e.button > 0 || !e.target.closest) return;
+  const h = e.target.closest(".sl");
+  if (!h || h.disabled) return;
+  const r = h.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const d = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+  const host = document.createElement("span");
+  host.className = "rp-host";
+  host.setAttribute("aria-hidden", "true");
+  const w = document.createElement("span");
+  w.className = "rp";
+  w.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px`;
+  host.appendChild(w);
+  h.appendChild(host);
+  const t0 = performance.now();
+  const end = () => {
+    removeEventListener("pointerup", end);
+    removeEventListener("pointercancel", end);
+    setTimeout(() => { w.classList.add("out"); setTimeout(() => host.remove(), 320); }, Math.max(0, 225 - (performance.now() - t0)));
   };
-}
+  addEventListener("pointerup", end);
+  addEventListener("pointercancel", end);
+}, { passive: true });
 
-function parseCalcNumber(raw) {
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
-  if (typeof raw !== "string") return NaN;
-  const cleaned = raw
-    .trim()
-    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[−–—]/g, "-")
-    .replace(/[٫،,]/g, ".");
-  if (!cleaned) return NaN;
-  const num = Number(cleaned);
-  return Number.isFinite(num) ? num : NaN;
-}
+if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar").classList.toggle("scrolled", scrollY > 4), { passive: true });
 
-function clampAngle(raw, fallback) {
-  const num = parseCalcNumber(raw);
-  if (!Number.isFinite(num)) return fallback;
-  const clamped = Math.min(CALC_ANGLE_MAX, Math.max(CALC_ANGLE_MIN, num));
-  return Math.round(clamped * 100) / 100;
-}
+// @stitch-chunk-end
 
-function clampOffset(raw) {
-  const num = parseCalcNumber(raw);
-  if (!Number.isFinite(num)) return 0;
-  const rounded = Math.round(num);
-  return Math.min(CALC_OFFSET_MAX, Math.max(CALC_OFFSET_MIN, rounded));
-}
-
-function normalizeCalcSettings(raw) {
-  const def = cloneDefaultCalcSettings();
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return def;
-
-  const method = typeof raw.method === "string" && VALID_CALC_METHOD_IDS.has(raw.method)
-    ? raw.method
-    : def.method;
-  const highLatitudeRule = typeof raw.highLatitudeRule === "string" && VALID_HIGH_LAT_RULES.has(raw.highLatitudeRule)
-    ? raw.highLatitudeRule
-    : def.highLatitudeRule;
-  const madhab = typeof raw.madhab === "string" && VALID_ASR_MADHABS.has(raw.madhab)
-    ? raw.madhab
-    : def.madhab;
-
-  const rawAngles = raw.customAngles && typeof raw.customAngles === "object" ? raw.customAngles : {};
-  const customAngles = {
-    fajr: clampAngle(rawAngles.fajr, def.customAngles.fajr),
-    maghrib: clampAngle(rawAngles.maghrib, def.customAngles.maghrib),
-    isha: clampAngle(rawAngles.isha, def.customAngles.isha)
-  };
-
-  const rawAdj = raw.adjustments && typeof raw.adjustments === "object" ? raw.adjustments : {};
-  const adjustments = {
-    fajr: clampOffset(rawAdj.fajr),
-    sunrise: clampOffset(rawAdj.sunrise),
-    dhuhr: clampOffset(rawAdj.dhuhr),
-    asr: clampOffset(rawAdj.asr),
-    maghrib: clampOffset(rawAdj.maghrib),
-    isha: clampOffset(rawAdj.isha)
-  };
-
-  return {
-    version: CALC_SETTINGS_VERSION,
-    method,
-    customAngles,
-    highLatitudeRule,
-    madhab,
-    adjustments
-  };
-}
-
-function readCalcSettings() {
-  if (typeof localStorage === "undefined") return cloneDefaultCalcSettings();
-  try {
-    const unifiedKey = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
-    const unifiedStr = localStorage.getItem(unifiedKey);
-    if (unifiedStr) {
-      const parsedUnified = JSON.parse(unifiedStr);
-      if (parsedUnified && typeof parsedUnified === "object" && !Array.isArray(parsedUnified) && typeof parsedUnified.method === "string") {
-        return normalizeCalcSettings(parsedUnified);
-      }
-    }
-  } catch {}
-  try {
-    const rawStr = localStorage.getItem(CALC_SETTINGS_KEY);
-    if (!rawStr) return cloneDefaultCalcSettings();
-    const parsed = JSON.parse(rawStr);
-    return normalizeCalcSettings(parsed);
-  } catch {
-    return cloneDefaultCalcSettings();
-  }
-}
-
-function persistCalcSettings(settings) {
-  const normalized = normalizeCalcSettings(settings);
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(CALC_SETTINGS_KEY, JSON.stringify(normalized));
-    } catch {}
-    try {
-      const unifiedKey = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
-      let existing = {};
-      const prevRaw = localStorage.getItem(unifiedKey);
-      if (prevRaw) {
-        const parsedPrev = JSON.parse(prevRaw);
-        if (parsedPrev && typeof parsedPrev === "object" && !Array.isArray(parsedPrev)) existing = parsedPrev;
-      }
-      const locPatch = typeof state !== "undefined" && state && state.location && typeof state.location === "object"
-        ? {
-            lat: Number(state.location.lat),
-            lng: Number(state.location.lng),
-            cityAr: state.location.cityAr || "",
-            countryAr: state.location.countryAr || "",
-            tz: typeof state.location.tz === "string" ? state.location.tz.trim() : "",
-            source: state.location.source || "default"
-          }
-        : {};
-      const merged = {
-        version: 1,
-        ...existing,
-        ...locPatch,
-        method: normalized.method,
-        customAngles: normalized.customAngles,
-        highLatitudeRule: normalized.highLatitudeRule,
-        madhab: normalized.madhab,
-        adjustments: normalized.adjustments
-      };
-      if (typeof state !== "undefined" && state && typeof state.onlineGeocodingEnabled === "boolean") {
-        merged.onlineGeocodingEnabled = state.onlineGeocodingEnabled;
-      }
-      localStorage.setItem(unifiedKey, JSON.stringify(merged));
-    } catch {}
-  }
-  return normalized;
-}
-
-function getCalcMethodMeta(methodId) {
-  return CALC_METHODS.find(m => m.id === methodId) || CALC_METHODS[0];
-}
-
-function getCalcSettingsKey(settings) {
-  const s = normalizeCalcSettings(settings);
-  const a = s.adjustments;
-  const c = s.customAngles;
-  return `${s.method}|${c.fajr},${c.maghrib},${c.isha}|${s.highLatitudeRule}|${s.madhab}|${a.fajr},${a.sunrise},${a.dhuhr},${a.asr},${a.maghrib},${a.isha}`;
-}
-
-function countNonZeroAdjustments(adjustments) {
-  if (!adjustments) return 0;
-  return PRAYER_ADJUSTMENT_FIELDS.reduce((acc, f) => acc + (adjustments[f.key] ? 1 : 0), 0);
-}
-
-function syncCalcMethodSummary() {
-  const settings = normalizeCalcSettings(state.calcSettings);
-  const meta = getCalcMethodMeta(settings.method);
-  const adjCount = countNonZeroAdjustments(settings.adjustments);
-
-  const tags = [];
-  if (adjCount > 0) tags.push(`تعديل ${adjCount}`);
-  if (settings.madhab === "Hanafi") tags.push("حنفي");
-  if (settings.highLatitudeRule !== "recommended") tags.push("خطوط عرض عليا");
-
-  const refs = worshipRenderState.heroRefs;
-  if (refs && refs.heroMethodBtn && refs.heroMethodText) {
-    const shortSummary = settings.method === "Other"
-      ? `${meta.shortAr} (${settings.customAngles.fajr}°/${settings.customAngles.maghrib}°/${settings.customAngles.isha}°)`
-      : meta.shortAr;
-    const pillText = tags.length ? `${shortSummary} · ${tags[0]}` : shortSummary;
-    refs.heroMethodText.textContent = pillText;
-    const aria = buildAccessibleButtonLabel(
-      [pillText],
-      `طريقة الحساب: ${meta.labelAr}${tags.length ? ` — ${tags.join("، ")}` : ""} — اضغط للتعديل`
-    );
-    refs.heroMethodBtn.setAttribute("aria-label", aria);
-    refs.heroMethodBtn.title = aria;
-  }
-}
-
-function getLocationPillText(loc = state.location) {
-  if (!loc || loc.source === "default") {
-    return `${(loc && loc.cityAr) || DEFAULT_LOCATION.cityAr} (افتراضي)`;
-  }
-  if (loc.cityAr) return loc.cityAr;
-  return "موقع محفوظ";
-}
-
-function getLocationSourceLabel(source) {
-  if (source === "gps") return "GPS";
-  if (source === "nominatim") return "بحث عبر الإنترنت";
-  if (source === "catalog") return "من القائمة";
-  if (source === "manual") return "إحداثيات يدوية";
-  return "افتراضي";
-}
-
-
-function syncUnconfirmedLocationBanner(loc = state.location) {
-  const banner = $("#locUnconfirmedBanner");
-  if (!banner) return;
-  banner.hidden = !loc || loc.source !== "default";
-  const bannerGpsBtn = $("#locBannerGpsBtn");
-  const bannerGpsLabel = $("#locBannerGpsLabel");
-  if (bannerGpsBtn) {
-    bannerGpsBtn.disabled = state.gpsLoading;
-    bannerGpsBtn.classList.toggle("loading", state.gpsLoading);
-    bannerGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
-  }
-  if (bannerGpsLabel) {
-    bannerGpsLabel.textContent = state.gpsLoading ? "جارٍ..." : "GPS";
-  }
-}
-
-function syncLocationUI() {
-  const gpsBtn = $("#gpsBtn");
-  const loc = state.location;
-  const pillText = getLocationPillText(loc);
-  const fullLabel = loc.countryAr ? `${loc.cityAr}، ${loc.countryAr}` : pillText;
-
-  if (gpsBtn) {
-    gpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
-    gpsBtn.classList.toggle("loading", state.gpsLoading);
-    const titleText = `الموقع الحالي: ${fullLabel} — تغيير الموقع`;
-    gpsBtn.title = titleText;
-    gpsBtn.setAttribute("aria-label", titleText);
-  }
-
-  const refs = worshipRenderState.heroRefs;
-  if (refs && refs.locPill && refs.locPillText) {
-    refs.locPillText.textContent = pillText;
-    refs.locPill.classList.toggle("is-default", loc.source === "default");
-    const aria = buildAccessibleButtonLabel([pillText], `الموقع الحالي: ${fullLabel} — اضغط لتغيير الموقع`);
-    refs.locPill.setAttribute("aria-label", aria);
-    refs.locPill.title = aria;
-  }
-
-  syncUnconfirmedLocationBanner(loc);
-  if (typeof coreHooks.syncNotifBtn === "function") {
-    coreHooks.syncNotifBtn();
-  }
-
-  if (state.locationDialogOpen && !$("#modalRoot").hidden) {
-    const dlgGpsBtn = $("#locGpsBtn");
-    const dlgGpsLabel = $("#locGpsLabel");
-    if (dlgGpsBtn) {
-      dlgGpsBtn.disabled = state.gpsLoading;
-      dlgGpsBtn.classList.toggle("loading", state.gpsLoading);
-      dlgGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
-    }
-    if (dlgGpsLabel) {
-      dlgGpsLabel.textContent = state.gpsLoading ? "جارٍ تحديد الموقع..." : "تحديد موقعي عبر GPS";
-    }
-    const curCity = $("#locCurrentCity");
-    const curBadge = $("#locCurrentBadge");
-    const curCoords = $("#locCurrentCoords");
-    const curTz = $("#locCurrentTz");
-    if (curCity) curCity.textContent = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
-    if (curBadge) {
-      curBadge.textContent = getLocationSourceLabel(loc.source);
-      curBadge.className = "pop-badge" + (loc.source === "default" ? "" : " ok");
-    }
-    if (curCoords) {
-      curCoords.textContent = `${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}`;
-    }
-    if (curTz) {
-      curTz.textContent = loc.tz || "";
-      curTz.hidden = !loc.tz;
-    }
-  }
-
-  if (state.qiblaDialogOpen && !$("#modalRoot").hidden) {
-    refreshQiblaLocationUI();
-  }
-  if (typeof syncQiblaInlineUI === "function") {
-    syncQiblaInlineUI();
-  }
-}
-
-
-const QIBLA_ALIGNMENT_THRESHOLD_DEG = 5;
-const QIBLA_SENSOR_TIMEOUT_MS = 1500;
-const ARABIC_CARDINAL_DIRECTIONS = [
-  "الشمال",
-  "الشمال الشرقي",
-  "الشرق",
-  "الجنوب الشرقي",
-  "الجنوب",
-  "الجنوب الغربي",
-  "الغرب",
-  "الشمال الغربي"
-];
-
-function normalizeAngle(deg) {
-  const num = Number(deg);
-  if (!Number.isFinite(num)) return 0;
-  return ((num % 360) + 360) % 360;
-}
-
-function shortestAngleDelta(fromDeg, toDeg) {
-  const from = normalizeAngle(fromDeg);
-  const to = normalizeAngle(toDeg);
-  return ((to - from + 540) % 360) - 180;
-}
-
-function computeQiblaBearing(lat, lng) {
-  const latNum = Number(lat);
-  const lngNum = Number(lng);
-  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
-  return normalizeAngle(adhan.Qibla(new adhan.Coordinates(latNum, lngNum)));
-}
-
-function getArabicCardinalDirection(deg) {
-  const norm = normalizeAngle(deg);
-  const idx = Math.floor(((norm + 22.5) % 360) / 45);
-  return ARABIC_CARDINAL_DIRECTIONS[idx] || ARABIC_CARDINAL_DIRECTIONS[0];
-}
-
-function formatQiblaDegreeText(deg) {
-  return `${normalizeAngle(deg).toFixed(1)}°`;
-}
-
-function formatQiblaBearingSummary(lat, lng, source = "default") {
-  const bearing = computeQiblaBearing(lat, lng);
-  const degreeText = formatQiblaDegreeText(bearing);
-  const cardinal = getArabicCardinalDirection(bearing);
-  const isGps = source === "gps";
-  const isDefault = source === "default";
-  const sourceLabel = isGps
-    ? "موقع GPS"
-    : (isDefault ? "موقع افتراضي" : (typeof getLocationSourceLabel === "function" ? getLocationSourceLabel(source) : "موقع محفوظ"));
-  return { bearing, degreeText, cardinal, isGps, isDefault, sourceLabel };
-}
-
-function syncQiblaInlineUI() {
-  const summary = formatQiblaBearingSummary(
-    state.coords.lat,
-    state.coords.lng,
-    state.location && state.location.source ? state.location.source : "default"
-  );
-  const refs = worshipRenderState.heroRefs;
-  const pill = (refs && refs.heroQiblaBtn) || $("#heroQiblaBtn");
-  const arrow = (refs && refs.qiblaArrow) || $("#qiblaInlineArrow");
-  const degEl = (refs && refs.qiblaDeg) || $("#qiblaInlineDeg");
-
-  if (arrow) {
-    arrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
-    arrow.dataset.bearing = summary.bearing.toFixed(1);
-  }
-  if (degEl) {
-    degEl.textContent = summary.degreeText;
-    degEl.dataset.bearingExact = summary.bearing.toFixed(2);
-  }
-  const sourceText = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
-  if (pill) {
-    pill.dataset.cardinal = summary.cardinal;
-    pill.dataset.source = sourceText;
-    const aria = buildAccessibleButtonLabel(
-      ["القبلة", summary.degreeText],
-      `${summary.cardinal} — ${sourceText} — فتح بوصلة اتجاه القبلة`
-    );
-    pill.setAttribute("aria-label", aria);
-    pill.title = aria;
-  }
-
-  const dlgBtn = $("#dlgQiblaBtn");
-  if (dlgBtn && !$("#modalRoot").hidden) {
-    const dlgArrow = $("#dlgQiblaArrow");
-    const dlgDeg = $("#dlgQiblaDeg");
-    const dlgCard = $("#dlgQiblaCardinal");
-    if (dlgArrow) {
-      dlgArrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
-      dlgArrow.dataset.bearing = summary.bearing.toFixed(1);
-    }
-    if (dlgDeg) {
-      dlgDeg.textContent = summary.degreeText;
-      dlgDeg.dataset.bearingExact = summary.bearing.toFixed(2);
-    }
-    if (dlgCard) {
-      dlgCard.textContent = summary.cardinal;
-    }
-    dlgBtn.setAttribute("aria-label", `اتجاه القبلة ${summary.degreeText} ${summary.cardinal} — فتح بوصلة القبلة`);
-  }
-}
-
-function renderQiblaLaunchButtonHtml() {
-  const summary = formatQiblaBearingSummary(
-    state.coords.lat,
-    state.coords.lng,
-    state.location && state.location.source ? state.location.source : "default"
-  );
-  return `
-    <div class="qibla-inline-row">
-      <button type="button" class="qibla-launch-btn sl" id="dlgQiblaBtn" aria-label="اتجاه القبلة ${summary.degreeText} ${summary.cardinal} — فتح بوصلة القبلة">
-        <span class="qibla-badge-arrow" aria-hidden="true">
-          <svg class="qibla-arrow-svg" id="dlgQiblaArrow" viewBox="0 0 24 24" data-bearing="${summary.bearing.toFixed(1)}" style="transform:rotate(${summary.bearing.toFixed(1)}deg)" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
-        </span>
-        <span>اتجاه القبلة</span>
-        <span class="qibla-launch-deg" id="dlgQiblaDeg" data-bearing-exact="${summary.bearing.toFixed(2)}">${summary.degreeText}</span>
-        <span class="qibla-launch-cardinal" id="dlgQiblaCardinal">${summary.cardinal}</span>
-      </button>
-    </div>
-  `;
-}
-
+// @stitch-chunk:10
 const TASBIH_PRESETS = {
   zahra: {
     id: "zahra",
@@ -923,6 +450,17 @@ const TASBIH_PRESETS = {
   }
 };
 
+const TASBIH_PRESET_ORDER = ["zahra", "istighfar70", "afw300", "custom"];
+const STATION_TASBIH_PRESETS = {
+  subh: ["zahra"],
+  dhuhr: ["zahra"],
+  asr: ["zahra"],
+  maghrib: ["zahra"],
+  isha: ["zahra"],
+  nafila_asr: ["istighfar70"],
+  layl: ["istighfar70", "afw300", "zahra"]
+};
+
 function getTasbihPreset(presetId = state.tasbih.presetId) {
   return TASBIH_PRESETS[presetId] || TASBIH_PRESETS.zahra;
 }
@@ -944,18 +482,6 @@ function getTasbihStageInfo(tasbih = state.tasbih) {
   const totalCount = priorCount + (Number(tasbih.count) || 0);
   return { preset, stageIndex, stage, target, totalTarget, totalCount };
 }
-
-const TASBIH_PRESET_ORDER = ["zahra", "istighfar70", "afw300", "custom"];
-const STATION_TASBIH_PRESETS = {
-  subh: ["zahra"],
-  dhuhr: ["zahra"],
-  asr: ["zahra"],
-  maghrib: ["zahra"],
-  isha: ["zahra"],
-  nafila_asr: ["istighfar70"],
-  layl: ["istighfar70", "afw300", "zahra"]
-};
-
 
 function normalizeTasbihState(raw) {
   const fallback = { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true };
@@ -982,7 +508,7 @@ function saveTasbihState() {
 
 function loadTasbihState() {
   try {
-    const raw = localStorage.getItem(TASBIH_STATE_KEY);
+    const raw = (typeof localStorage !== "undefined" ? localStorage.getItem(TASBIH_STATE_KEY) : null);
     state.tasbih = normalizeTasbihState(raw ? JSON.parse(raw) : null);
   } catch {
     state.tasbih = normalizeTasbihState(null);
@@ -990,9 +516,23 @@ function loadTasbihState() {
   syncTasbihFabBadge();
 }
 
+function vibrateTasbih(kind) {
+  try {
+    if (state.tasbih && state.tasbih.haptic === false) return;
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    if (kind === "complete") navigator.vibrate([40, 60, 40, 60, 80]);
+    else if (kind === "stage") navigator.vibrate([25, 40, 25]);
+    else navigator.vibrate(15);
+  } catch {}
+}
+
+function setTasbihHaptic(enabled) {
+  state.tasbih.haptic = Boolean(enabled);
+  saveTasbihState();
+  renderTasbihUI();
+}
 
 function syncTasbihFabBadge() {
-  if (typeof document === "undefined") return;
   const { totalCount } = getTasbihStageInfo(state.tasbih);
   const badges = [$("#tasbihFabBadge"), $("#trackerTabBadge")].filter(Boolean);
   badges.forEach(badge => {
@@ -1015,7 +555,9 @@ function syncTasbihFabBadge() {
   }
 }
 
+// @stitch-chunk-end
 
+// @stitch-chunk:12
 function buildTasbihLaunchButtonsHtml(stationId) {
   const presetIds = STATION_TASBIH_PRESETS[stationId];
   if (!presetIds || !presetIds.length) return "";
@@ -1026,302 +568,56 @@ function buildTasbihLaunchButtonsHtml(stationId) {
   }).join("") + `</div>`;
 }
 
+// @stitch-chunk-end
 
-function clampReaderFontSize(val) {
-  const num = Number(val);
-  if (!Number.isFinite(num)) return READER_FONT_DEFAULT;
-  return Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(num)));
+// @stitch-chunk:15
+function renderQiblaLaunchButtonHtml() {
+  const summary = formatQiblaBearingSummary(
+    state.coords.lat,
+    state.coords.lng,
+    state.location && state.location.source ? state.location.source : "default"
+  );
+  return `
+    <div class="qibla-inline-row">
+      <button type="button" class="qibla-launch-btn sl" id="dlgQiblaBtn" aria-label="بوصلة اتجاه القبلة (${summary.cardinal}) — فتح البوصلة">
+        <span class="qibla-badge-arrow" aria-hidden="true">
+          <svg class="qibla-arrow-svg" id="dlgQiblaArrow" viewBox="0 0 24 24" data-bearing="${summary.bearing.toFixed(1)}" style="transform:rotate(${summary.bearing.toFixed(1)}deg)" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
+        </span>
+        <span>بوصلة القبلة</span>
+        <span class="qibla-launch-cardinal" id="dlgQiblaCardinal">${summary.cardinal}</span>
+      </button>
+    </div>
+  `;
 }
 
-function normalizeReaderLineHeight(val) {
-  const num = Number(val);
-  if (!Number.isFinite(num)) return READER_LINE_HEIGHT_DEFAULT;
-  let best = READER_LINE_HEIGHT_DEFAULT;
-  let bestDiff = Infinity;
-  for (const lh of READER_LINE_HEIGHTS) {
-    const diff = Math.abs(lh - num);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = lh;
+// @stitch-chunk-end
+
+// @stitch-chunk:25
+async function copyTextFallback(text) {
+  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  if (typeof document !== "undefined" && document.body) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:-9999px;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      return true;
+    } finally {
+      ta.remove();
     }
   }
-  return best;
+  return false;
 }
 
+// @stitch-chunk-end
 
-function applyReaderFontSize(size, persist = false) {
-  const clamped = clampReaderFontSize(size);
-  state.readerFontSize = clamped;
-  if (typeof document !== "undefined" && document.documentElement) {
-    document.documentElement.style.setProperty("--reader-font-size", `${clamped}px`);
-  }
-  if (persist && typeof lazyHooks.saveReaderPrefsToStorage === "function") lazyHooks.saveReaderPrefsToStorage();
-  if (typeof lazyHooks.syncTypographyControlsUI === "function") lazyHooks.syncTypographyControlsUI();
-  return clamped;
-}
-
-function applyReaderLineHeight(lh, persist = false) {
-  const normalized = normalizeReaderLineHeight(lh);
-  state.readerLineHeight = normalized;
-  if (typeof document !== "undefined" && document.documentElement) {
-    document.documentElement.style.setProperty("--reader-line-height", String(normalized));
-  }
-  if (persist && typeof lazyHooks.saveReaderPrefsToStorage === "function") lazyHooks.saveReaderPrefsToStorage();
-  if (typeof lazyHooks.syncTypographyControlsUI === "function") lazyHooks.syncTypographyControlsUI();
-  return normalized;
-}
-
-function applyReaderSepia(enabled, persist = false) {
-  state.readerSepia = Boolean(enabled);
-  if (persist && typeof lazyHooks.saveReaderPrefsToStorage === "function") lazyHooks.saveReaderPrefsToStorage();
-  if (typeof lazyHooks.syncTypographyControlsUI === "function") lazyHooks.syncTypographyControlsUI();
-  return state.readerSepia;
-}
-
-function applyReaderPrefs(prefs = {}, persist = false) {
-  const fontSize = clampReaderFontSize(prefs.fontSize != null ? prefs.fontSize : state.readerFontSize);
-  const lineHeight = normalizeReaderLineHeight(prefs.lineHeight != null ? prefs.lineHeight : state.readerLineHeight);
-  const sepia = typeof prefs.sepia === "boolean" ? prefs.sepia : Boolean(state.readerSepia);
-  state.readerFontSize = fontSize;
-  state.readerLineHeight = lineHeight;
-  state.readerSepia = sepia;
-  if (typeof document !== "undefined" && document.documentElement) {
-    document.documentElement.style.setProperty("--reader-font-size", `${fontSize}px`);
-    document.documentElement.style.setProperty("--reader-line-height", String(lineHeight));
-  }
-  if (persist && typeof lazyHooks.saveReaderPrefsToStorage === "function") lazyHooks.saveReaderPrefsToStorage();
-  if (typeof lazyHooks.syncTypographyControlsUI === "function") lazyHooks.syncTypographyControlsUI();
-  return { fontSize, lineHeight, sepia };
-}
-
-
-function normalizeBookmarksList(raw) {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set();
-  const out = [];
-  for (const v of raw) {
-    const num = Number(v);
-    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
-      seen.add(num);
-      out.push(num);
-    }
-  }
-  return out;
-}
-
-function normalizeCollectionsStore(raw, legacyBookmarks = []) {
-  const fallbackFav = {
-    id: DEFAULT_COLLECTION_ID,
-    name: FAVORITES_TAG,
-    isDefault: true,
-    items: normalizeBookmarksList(legacyBookmarks)
-  };
-  if (!Array.isArray(raw) || !raw.length) {
-    return [fallbackFav];
-  }
-  const seenIds = new Set();
-  const out = [];
-  let favCol = null;
-  for (const entry of raw) {
-    if (!entry || typeof entry !== "object") continue;
-    const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
-    const id = isDef ? DEFAULT_COLLECTION_ID : (typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : `col-${out.length + 1}`);
-    if (seenIds.has(id)) continue;
-    const name = isDef
-      ? FAVORITES_TAG
-      : (typeof entry.name === "string" ? entry.name.trim().slice(0, 40) : "");
-    if (!name) continue;
-    seenIds.add(id);
-    const col = {
-      id,
-      name,
-      isDefault: isDef,
-      items: normalizeBookmarksList(entry.items)
-    };
-    if (isDef) favCol = col;
-    else out.push(col);
-  }
-  if (!favCol) {
-    favCol = fallbackFav;
-  } else if (legacyBookmarks.length) {
-    favCol.items = normalizeBookmarksList([...favCol.items, ...legacyBookmarks]);
-  }
-  return [favCol, ...out];
-}
-
-function syncBookmarksFromCollections() {
-  const fav = state.collections.find(c => c.id === DEFAULT_COLLECTION_ID);
-  state.bookmarks = fav ? [...fav.items] : [];
-  try {
-    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
-  } catch {}
-}
-
-function saveCollectionsStore() {
-  syncBookmarksFromCollections();
-  try {
-    localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(state.collections));
-  } catch {}
-}
-
-function getDefaultCollection() {
-  let fav = state.collections.find(c => c.id === DEFAULT_COLLECTION_ID);
-  if (!fav) {
-    fav = { id: DEFAULT_COLLECTION_ID, name: FAVORITES_TAG, isDefault: true, items: [] };
-    state.collections.unshift(fav);
-  }
-  return fav;
-}
-
-function getItemCollectionIds(itemId) {
-  const num = Number(itemId);
-  if (!Number.isInteger(num)) return [];
-  return (state.collections || []).filter(c => c.items.includes(num)).map(c => c.id);
-}
-
-function isItemInAnyCollection(itemId) {
-  return getItemCollectionIds(itemId).length > 0;
-}
-
-
-function pruneReadingProgressMap(map, maxItems = READING_PROGRESS_MAX_ITEMS) {
-  if (!map || typeof map !== "object" || Array.isArray(map)) return {};
-  const entries = [];
-  for (const [k, v] of Object.entries(map)) {
-    const id = Number(k);
-    if (!Number.isInteger(id) || id <= 0 || !v || typeof v !== "object") continue;
-    const ratio = Number(v.ratio);
-    if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) continue;
-    const updatedAt = Number.isFinite(Number(v.updatedAt)) ? Number(v.updatedAt) : 0;
-    entries.push([String(id), { ratio: Math.round(ratio * 1000) / 1000, updatedAt }]);
-  }
-  entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt);
-  const pruned = {};
-  for (const [k, v] of entries.slice(0, maxItems)) {
-    pruned[k] = v;
-  }
-  return pruned;
-}
-
-function getSavedReadingProgress(itemId) {
-  const rec = state.readingProgress && state.readingProgress[String(itemId)];
-  if (!rec || typeof rec !== "object") return null;
-  const ratio = Number(rec.ratio);
-  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio >= 0.98) return null;
-  return rec;
-}
-
-function recordRecentRead(itemId, nowMs = Date.now()) {
-  const num = Number(itemId);
-  if (!Number.isInteger(num) || num <= 0) return;
-  const filtered = (state.recentReads || []).filter(r => r && Number(r.id) !== num);
-  filtered.unshift({ id: num, updatedAt: nowMs });
-  state.recentReads = filtered.slice(0, RECENT_READS_MAX_ITEMS);
-  try {
-    localStorage.setItem(RECENT_READS_KEY, JSON.stringify(state.recentReads));
-  } catch {}
-  if (state.renderedTabs.library) lazyHooks.renderLibraryRecent?.();
-  else state.dirtyTabs.library = true;
-}
-
-function loadReaderPrefs() {
-  let savedFont = READER_FONT_DEFAULT;
-  let savedLh = READER_LINE_HEIGHT_DEFAULT;
-  let savedSepia = false;
-  try {
-    const rawPrefs = localStorage.getItem(READER_PREFS_KEY);
-    if (rawPrefs) {
-      const parsed = JSON.parse(rawPrefs);
-      if (parsed && typeof parsed === "object") {
-        if (parsed.fontSize != null) savedFont = clampReaderFontSize(parsed.fontSize);
-        if (parsed.lineHeight != null) savedLh = normalizeReaderLineHeight(parsed.lineHeight);
-        if (typeof parsed.sepia === "boolean") savedSepia = parsed.sepia;
-      }
-    } else {
-      const rawFont = localStorage.getItem(READER_FONT_SIZE_KEY);
-      if (rawFont !== null && rawFont !== "") {
-        savedFont = clampReaderFontSize(Number(rawFont));
-      }
-    }
-  } catch {}
-  applyReaderPrefs({ fontSize: savedFont, lineHeight: savedLh, sepia: savedSepia }, false);
-
-  let legacyBookmarks = [];
-  try {
-    const rawBm = localStorage.getItem(BOOKMARKS_KEY);
-    if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
-  } catch {
-    legacyBookmarks = [];
-  }
-
-  let savedCollections = null;
-  try {
-    const rawCols = localStorage.getItem(COLLECTIONS_KEY);
-    if (rawCols) savedCollections = JSON.parse(rawCols);
-  } catch {
-    savedCollections = null;
-  }
-  state.collections = normalizeCollectionsStore(savedCollections, legacyBookmarks);
-  syncBookmarksFromCollections();
-
-  try {
-    const rawProg = localStorage.getItem(READING_PROGRESS_KEY);
-    state.readingProgress = rawProg ? pruneReadingProgressMap(JSON.parse(rawProg)) : {};
-  } catch {
-    state.readingProgress = {};
-  }
-
-  try {
-    const rawRec = localStorage.getItem(RECENT_READS_KEY);
-    const parsedRec = rawRec ? JSON.parse(rawRec) : [];
-    state.recentReads = Array.isArray(parsedRec)
-      ? parsedRec.filter(r => r && Number.isInteger(Number(r.id)) && Number(r.id) > 0).slice(0, RECENT_READS_MAX_ITEMS)
-      : [];
-  } catch {
-    state.recentReads = [];
-  }
-}
-
-function saveBookmarks() {
-  const fav = getDefaultCollection();
-  fav.items = normalizeBookmarksList(state.bookmarks);
-  saveCollectionsStore();
-}
-
-function isBookmarked(id) {
-  const num = Number(id);
-  return Array.isArray(state.bookmarks) && state.bookmarks.includes(num);
-}
-
-function setModalItemActionsVisible(visible) {
-  const box = $("#dlgItemActions");
-  if (box) box.hidden = !visible;
-  if (!visible && typeof coreHooks.setModalTabsVisible === "function") coreHooks.setModalTabsVisible(false);
-}
-
-function syncModalReaderActions(item) {
-  const hasItem = Boolean(item);
-  const hasArabic = Boolean(item && typeof item.arabic_text === "string" && item.arabic_text.trim());
-  setModalItemActionsVisible(hasItem);
-  const decBtn = $("#dlgFontDecBtn");
-  const incBtn = $("#dlgFontIncBtn");
-  const copyBtn = $("#dlgCopyBtn");
-  if (decBtn) decBtn.hidden = !hasArabic;
-  if (incBtn) incBtn.hidden = !hasArabic;
-  if (copyBtn) copyBtn.hidden = !hasArabic;
-  applyReaderFontSize(state.readerFontSize || READER_FONT_DEFAULT, false);
-  const bmBtn = $("#dlgBookmarkBtn");
-  if (bmBtn && item) {
-    const saved = isBookmarked(item.id);
-    bmBtn.setAttribute("aria-pressed", String(saved));
-    const label = saved ? "إزالة من المفضلة" : "حفظ في المفضلة";
-    bmBtn.setAttribute("aria-label", label);
-    bmBtn.setAttribute("title", label);
-    setSvgIcon($(".ms", bmBtn), saved ? "bookmark-fill" : "bookmark");
-  }
-}
-
-
+// @stitch-module-footer-start
 export {
   HIJRI_CONFIG,
   HIJRI_MONTHS,
@@ -1335,6 +631,13 @@ export {
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
+  QADA_LEDGER_KEY,
+  QADA_CATEGORY_IDS,
+  QADA_RECENT_LOG_MAX,
+  QADA_DAILY_PACE_MIN,
+  QADA_DAILY_PACE_MAX,
+  QADA_MAX_COUNT,
+  QADA_AUTO_ACCRUAL_MAX_DAYS,
   TASBIH_STATE_KEY,
   HIJRI_OFFSET_KEY,
   LEGACY_HIJRI_OVERRIDE_KEY,
@@ -1388,80 +691,19 @@ export {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
-  dismissToast,
-  toast,
-  escapeHtml,
-  buildAccessibleButtonLabel,
-  worshipRenderState,
-  CALC_SETTINGS_KEY,
-  CALC_SETTINGS_VERSION,
-  CALC_ANGLE_MIN,
-  CALC_ANGLE_MAX,
-  CALC_OFFSET_MIN,
-  CALC_OFFSET_MAX,
-  CALC_METHODS,
-  VALID_CALC_METHOD_IDS,
-  HIGH_LATITUDE_RULES,
-  VALID_HIGH_LAT_RULES,
-  ASR_MADHABS,
-  VALID_ASR_MADHABS,
-  PRAYER_ADJUSTMENT_FIELDS,
-  DEFAULT_CALC_SETTINGS,
-  cloneDefaultCalcSettings,
-  parseCalcNumber,
-  clampAngle,
-  clampOffset,
-  normalizeCalcSettings,
-  readCalcSettings,
-  persistCalcSettings,
-  getCalcMethodMeta,
-  getCalcSettingsKey,
-  countNonZeroAdjustments,
-  syncCalcMethodSummary,
-  getLocationPillText,
-  getLocationSourceLabel,
-  syncUnconfirmedLocationBanner,
-  syncLocationUI,
-  QIBLA_ALIGNMENT_THRESHOLD_DEG,
-  QIBLA_SENSOR_TIMEOUT_MS,
-  ARABIC_CARDINAL_DIRECTIONS,
-  normalizeAngle,
-  shortestAngleDelta,
-  computeQiblaBearing,
-  getArabicCardinalDirection,
-  formatQiblaDegreeText,
-  formatQiblaBearingSummary,
-  syncQiblaInlineUI,
-  renderQiblaLaunchButtonHtml,
   TASBIH_PRESETS,
-  getTasbihPreset,
-  getTasbihStageInfo,
   TASBIH_PRESET_ORDER,
   STATION_TASBIH_PRESETS,
+  getTasbihPreset,
+  getTasbihStageInfo,
   normalizeTasbihState,
   saveTasbihState,
   loadTasbihState,
+  vibrateTasbih,
+  setTasbihHaptic,
   syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
-  clampReaderFontSize,
-  normalizeReaderLineHeight,
-  applyReaderFontSize,
-  applyReaderLineHeight,
-  applyReaderSepia,
-  applyReaderPrefs,
-  normalizeBookmarksList,
-  normalizeCollectionsStore,
-  syncBookmarksFromCollections,
-  saveCollectionsStore,
-  getDefaultCollection,
-  getItemCollectionIds,
-  isItemInAnyCollection,
-  pruneReadingProgressMap,
-  getSavedReadingProgress,
-  recordRecentRead,
-  loadReaderPrefs,
-  saveBookmarks,
-  isBookmarked,
-  setModalItemActionsVisible,
-  syncModalReaderActions
+  renderQiblaLaunchButtonHtml,
+  copyTextFallback
 };
+// @stitch-module-footer-end

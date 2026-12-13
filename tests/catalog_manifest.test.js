@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -5,15 +6,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { installMockLocalStorage } from "./helpers/test_env.js";
-import { state } from "../js/state.js";
-import {
-  loadCatalogManifest,
-  ensureCitationsLoaded,
-} from "../js/main.js";
-import { ensureCitiesLoaded } from "../js/location-hub.js";
+import vm from "node:vm";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const INDEX_HTML = loadAppSources().combined;
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 const MANIFEST_PATH = path.join(ROOT, "data", "catalog_manifest.json");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_catalog.py");
@@ -26,6 +22,25 @@ const EXPECTED_CATALOG_FILES = [
   "cities.json",
   "hijri_months.json",
 ];
+
+function extractFunctionSource(source, name) {
+  const asyncNeedle = `async function ${name}(`;
+  const syncNeedle = `function ${name}(`;
+  let start = source.indexOf(asyncNeedle);
+  if (start === -1) start = source.indexOf(syncNeedle);
+  assert.ok(start !== -1, `Could not find function ${name}`);
+  const paramsEnd = source.indexOf(")", start);
+  let idx = source.indexOf("{", paramsEnd);
+  let depth = 0;
+  for (; idx < source.length; idx++) {
+    if (source[idx] === "{") depth++;
+    else if (source[idx] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, idx + 1);
+    }
+  }
+  throw new Error(`Unbalanced braces for function ${name}`);
+}
 
 test("data/catalog_manifest.json is under 500 B and matches SHA-256 hashes of all 6 runtime JSON catalogs", () => {
   assert.ok(fs.existsSync(MANIFEST_PATH), "data/catalog_manifest.json must exist");
@@ -73,123 +88,139 @@ test("validate_catalog.py --check-split rejects stale manifest hashes", () => {
 });
 
 test("loadCatalogManifest uses cache: no-cache and returns null cleanly offline", async () => {
+  const loadManifestSrc = extractFunctionSource(INDEX_HTML, "loadCatalogManifest");
   const seen = [];
-  const prevFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async (url, opts) => {
+  const ctx = {
+    CATALOG_MANIFEST_URL: "./data/catalog_manifest.json",
+    fetch: async (url, opts) => {
       seen.push({ url, opts });
       return {
         ok: true,
         json: async () => ({ version: 1, files: { "mafatih_index.json": "abc" } })
       };
-    };
-    const manifest = await loadCatalogManifest();
-    assert.equal(seen.length, 1);
-    assert.equal(seen[0].url, "./data/catalog_manifest.json");
-    assert.equal(seen[0].opts.cache, "no-cache");
-    assert.equal(manifest.files["mafatih_index.json"], "abc");
+    },
+    Array,
+    Object
+  };
+  vm.runInNewContext(loadManifestSrc, ctx);
+  const manifest = await ctx.loadCatalogManifest();
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, "./data/catalog_manifest.json");
+  assert.equal(seen[0].opts.cache, "no-cache");
+  assert.equal(manifest.files["mafatih_index.json"], "abc");
 
-    // Offline error must degrade cleanly to null without throwing
-    globalThis.fetch = async () => {
-      throw new TypeError("Failed to fetch");
-    };
-    const offlineManifest = await loadCatalogManifest();
-    assert.equal(offlineManifest, null);
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
+  // Offline error must degrade cleanly to null without throwing
+  ctx.fetch = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const offlineManifest = await ctx.loadCatalogManifest();
+  assert.equal(offlineManifest, null);
 });
 
 test("modal catalog loaders check manifest hashes and pass forceRefresh only when stale", async () => {
-  installMockLocalStorage();
-  const prevFetch = globalThis.fetch;
-  const prevDoc = globalThis.document;
+  const helpersSrc = [
+    'const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";',
+    extractFunctionSource(INDEX_HTML, "getManifestFileHash"),
+    extractFunctionSource(INDEX_HTML, "readStoredManifestHashes"),
+    extractFunctionSource(INDEX_HTML, "saveStoredManifestHashes"),
+    extractFunctionSource(INDEX_HTML, "isManifestFileStale"),
+    extractFunctionSource(INDEX_HTML, "recordManifestFileHash"),
+    extractFunctionSource(INDEX_HTML, "indexSourcesCatalog"),
+    extractFunctionSource(INDEX_HTML, "refreshActiveProvenanceSection"),
+    extractFunctionSource(INDEX_HTML, "ensureCitationsLoaded"),
+    extractFunctionSource(INDEX_HTML, "ensureCitiesLoaded"),
+  ].join("\n\n");
+
+  const storage = new Map();
   const sourceCalls = [];
   const citationCalls = [];
   const cityCalls = [];
 
-  globalThis.document = {
-    getElementById: () => null,
-    querySelector: () => ({ hidden: true }),
-    querySelectorAll: () => [],
-  };
-  globalThis.fetch = async (url, opts) => {
-    if (String(url).includes("sources_catalog.json")) {
-      sourceCalls.push(opts || null);
-      return { ok: true, json: async () => [{ source_id: "s1", book_title: "كتاب" }] };
-    }
-    if (String(url).includes("citations_by_id.json")) {
-      citationCalls.push(opts || null);
-      return { ok: true, json: async () => ({ "1": { verification_status: "verified", citations: [] } }) };
-    }
-    if (String(url).includes("cities.json")) {
-      cityCalls.push(opts || null);
-      return { ok: true, json: async () => [{ id: "najaf", cityAr: "النجف" }] };
-    }
-    return { ok: false, status: 404 };
-  };
-
-  Object.assign(state, {
-    catalogManifest: {
-      version: 1,
-      files: {
-        "sources_catalog.json": "src-v1",
-        "citations_by_id.json": "cit-v1",
-        "cities.json": "cit-city-v1"
-      }
+  const ctx = {
+    localStorage: {
+      getItem: k => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v))
     },
-    manifestHashes: {},
-    sourcesCatalog: [],
-    sourcesById: new Map(),
-    citationsById: null,
-    citationsLoaded: false,
-    citationsPromise: null,
-    cities: [],
-    citiesLoaded: false,
-    citiesPromise: null,
-    activeReader: null,
-    activeModal: null,
-    locationDialogOpen: false
-  });
+    state: {
+      catalogManifest: {
+        version: 1,
+        files: {
+          "sources_catalog.json": "src-v1",
+          "citations_by_id.json": "cit-v1",
+          "cities.json": "cit-city-v1"
+        }
+      },
+      manifestHashes: {},
+      sourcesCatalog: [],
+      sourcesById: new Map(),
+      citationsById: null,
+      citationsLoaded: false,
+      citationsPromise: null,
+      cities: [],
+      citiesLoaded: false,
+      citiesPromise: null,
+      activeReader: null,
+      activeModal: null,
+      locationDialogOpen: false
+    },
+    $: () => ({ hidden: true }),
+    loadSourcesCatalog: async opts => {
+      sourceCalls.push(opts || null);
+      return [{ source_id: "s1", book_title: "كتاب" }];
+    },
+    loadCitationsById: async opts => {
+      citationCalls.push(opts || null);
+      return { "1": { verification_status: "verified", citations: [] } };
+    },
+    loadCitiesCatalog: async opts => {
+      cityCalls.push(opts || null);
+      return [{ id: "najaf", cityAr: "النجف" }];
+    },
+    migrateLegacyLocationIfNeeded: () => {},
+    renderLocationDialogLists: () => {},
+    renderProvenanceHtml: () => "",
+    Map,
+    Promise,
+    Array,
+    Object,
+    JSON
+  };
 
-  try {
-    // First load: not stale, loads with default cache-first options and records hashes
-    await ensureCitationsLoaded();
-    await ensureCitiesLoaded();
-    assert.deepEqual(sourceCalls, [null]);
-    assert.deepEqual(citationCalls, [null]);
-    assert.deepEqual(cityCalls, [null]);
-    assert.equal(state.manifestHashes["citations_by_id.json"], "cit-v1");
-    assert.equal(state.manifestHashes["cities.json"], "cit-city-v1");
+  vm.runInNewContext(helpersSrc, ctx);
 
-    // Second load with same manifest: 0 fetches
-    await ensureCitationsLoaded();
-    await ensureCitiesLoaded();
-    assert.equal(sourceCalls.length, 1);
-    assert.equal(citationCalls.length, 1);
-    assert.equal(cityCalls.length, 1);
+  // First load: not stale, loads with default cache-first options and records hashes
+  await ctx.ensureCitationsLoaded();
+  await ctx.ensureCitiesLoaded();
+  assert.deepEqual(sourceCalls, [null]);
+  assert.deepEqual(citationCalls, [null]);
+  assert.deepEqual(cityCalls, [null]);
+  assert.equal(ctx.state.manifestHashes["citations_by_id.json"], "cit-v1");
+  assert.equal(ctx.state.manifestHashes["cities.json"], "cit-city-v1");
 
-    // Manifest changes for citations_by_id.json and cities.json (sources_catalog.json unchanged)
-    state.catalogManifest = {
-      version: 1,
-      files: {
-        "sources_catalog.json": "src-v1",
-        "citations_by_id.json": "cit-v2",
-        "cities.json": "cit-city-v2"
-      }
-    };
-    await ensureCitationsLoaded();
-    await ensureCitiesLoaded();
-    assert.equal(sourceCalls.length, 2);
-    assert.equal(sourceCalls[1], null, "Unchanged sources_catalog.json should use cache-first");
-    assert.equal(citationCalls[1]?.cache, "reload", "Changed citations_by_id.json must pass cache: reload");
-    assert.equal(cityCalls[1]?.cache, "reload", "Changed cities.json must pass cache: reload");
-    assert.equal(state.manifestHashes["citations_by_id.json"], "cit-v2");
-    assert.equal(state.manifestHashes["cities.json"], "cit-city-v2");
-  } finally {
-    globalThis.fetch = prevFetch;
-    globalThis.document = prevDoc;
-  }
+  // Second load with same manifest: 0 fetches
+  await ctx.ensureCitationsLoaded();
+  await ctx.ensureCitiesLoaded();
+  assert.equal(sourceCalls.length, 1);
+  assert.equal(citationCalls.length, 1);
+  assert.equal(cityCalls.length, 1);
+
+  // Manifest changes for citations_by_id.json and cities.json (sources_catalog.json unchanged)
+  ctx.state.catalogManifest = {
+    version: 1,
+    files: {
+      "sources_catalog.json": "src-v1",
+      "citations_by_id.json": "cit-v2",
+      "cities.json": "cit-city-v2"
+    }
+  };
+  await ctx.ensureCitationsLoaded();
+  await ctx.ensureCitiesLoaded();
+  assert.equal(sourceCalls.length, 2);
+  assert.equal(sourceCalls[1], null, "Unchanged sources_catalog.json should use cache-first");
+  assert.equal(citationCalls[1]?.forceRefresh, true, "Changed citations_by_id.json must pass forceRefresh: true");
+  assert.equal(cityCalls[1]?.forceRefresh, true, "Changed cities.json must pass forceRefresh: true");
+  assert.equal(ctx.state.manifestHashes["citations_by_id.json"], "cit-v2");
+  assert.equal(ctx.state.manifestHashes["cities.json"], "cit-city-v2");
 });
 
 test("sw.js bypasses caching for catalog_manifest.json and serves cached data strictly cache-first", () => {

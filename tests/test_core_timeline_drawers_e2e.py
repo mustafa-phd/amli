@@ -79,17 +79,19 @@ class CoreTimelineDrawersE2ETests(unittest.TestCase):
     def test_core_timeline_count_hero_restriction_and_drawers_mobile_and_desktop(self):
         context, page, page_errors = self._open_page(390, 844)
         try:
-            # 1. Verify timeline renders only curated core stations (16 when showShuruq is off, 17 when on)
+            # 1. Verify timeline renders only curated core stations (17 when showShuruq is off, 18 when on)
             shuruq_on = page.locator("#toggleShuruq").is_checked()
-            expected_count = 17 if shuruq_on else 16
+            expected_count = 18 if shuruq_on else 17
             cards_count = page.locator("#worshipSections .w-card").count()
             self.assertEqual(cards_count, expected_count, f"Expected {expected_count} core .w-card items, got {cards_count}")
+            self.assertEqual(page.locator('#worshipSections .w-card[data-station-id="morning_deeds"]').count(), 1, "morning_deeds must be rendered")
             self.assertEqual(page.locator('#worshipSections .w-card[data-station-id="duha"]').count(), 0, "duha must be omitted")
 
-            # Toggle showShuruq and verify count updates by 1
+            # Expand disclosure and toggle showShuruq and verify count updates by 1
+            page.locator("#worshipOptionsToggle").click()
             page.locator("#toggleShuruq").click(force=True)
             toggled_count = page.locator("#worshipSections .w-card").count()
-            self.assertEqual(toggled_count, 16 if shuruq_on else 17)
+            self.assertEqual(toggled_count, 17 if shuruq_on else 18)
             page.locator("#toggleShuruq").click(force=True)
             self.assertEqual(page.locator("#worshipSections .w-card").count(), expected_count)
 

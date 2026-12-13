@@ -1,89 +1,98 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { ensureAdhanGlobal, installMockLocalStorage } from "./helpers/test_env.js";
-import {
-  CALC_SETTINGS_KEY,
-  CALC_SETTINGS_VERSION,
-  CALC_METHODS,
-  HIGH_LATITUDE_RULES,
-  ASR_MADHABS,
-  PRAYER_ADJUSTMENT_FIELDS,
-  DEFAULT_CALC_SETTINGS,
-  cloneDefaultCalcSettings,
-  parseCalcNumber,
-  clampAngle,
-  clampOffset,
-  normalizeCalcSettings,
-  readCalcSettings,
-  persistCalcSettings,
-  getCalcSettingsKey,
-  state,
-} from "../js/state.js";
-import {
-  buildAdhanParameters,
-  getBaseTimes,
-  getCachedBaseTimes,
-  invalidateWorshipCache,
-  fmtTime,
-} from "../js/main.js";
+
+import AstroEngine from "../src/astro-engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
-const LOCATION_HUB_PATH = path.join(ROOT, "js", "location-hub.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadCalcHelpersFromIndexHtml(initialCoords = { lat: 31.8356, lng: 47.1449 }) {
-  const adhan = ensureAdhanGlobal();
-  const localStorage = installMockLocalStorage();
-  state.coords = { ...initialCoords };
-  state.calcSettings = cloneDefaultCalcSettings();
-  invalidateWorshipCache();
-  return {
-    adhan,
-    CALC_SETTINGS_KEY,
-    CALC_SETTINGS_VERSION,
-    CALC_METHODS,
-    HIGH_LATITUDE_RULES,
-    ASR_MADHABS,
-    PRAYER_ADJUSTMENT_FIELDS,
-    DEFAULT_CALC_SETTINGS,
-    cloneDefaultCalcSettings,
-    parseCalcNumber,
-    clampAngle,
-    clampOffset,
-    normalizeCalcSettings,
-    readCalcSettings,
-    persistCalcSettings,
-    getCalcSettingsKey,
-    buildAdhanParameters,
-    getBaseTimes,
-    getCachedBaseTimes,
-    invalidateWorshipCache,
-    state,
-    localStorage,
+  const html = loadAppSources().combined;
+
+  const start = html.indexOf("const CALC_SETTINGS_KEY = ");
+  const end = html.indexOf("function getPrayerPeriodBucket(");
+  assert.ok(start !== -1 && end > start, "Could not locate prayer calculation helpers in index.html");
+
+  const storageMap = new Map();
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+    clear: () => storageMap.clear(),
   };
+
+  const sandbox = {
+    window: {},
+    self: {},
+    AstroEngine,
+    Date,
+    Math,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Set,
+    Map,
+    JSON,
+    localStorage,
+    state: {
+      coords: { ...initialCoords },
+      calcSettings: null,
+    },
+    moduleExports: null,
+  };
+  sandbox.globalThis = sandbox;
+
+  const code = `
+    ${html.slice(start, end)}
+    moduleExports = {
+      AstroEngine,
+      CALC_SETTINGS_KEY,
+      CALC_SETTINGS_VERSION,
+      CALC_METHODS,
+      HIGH_LATITUDE_RULES,
+      ASR_MADHABS,
+      PRAYER_ADJUSTMENT_FIELDS,
+      DEFAULT_CALC_SETTINGS,
+      cloneDefaultCalcSettings,
+      parseCalcNumber,
+      clampAngle,
+      clampOffset,
+      normalizeCalcSettings,
+      readCalcSettings,
+      persistCalcSettings,
+      getCalcSettingsKey,
+      isCalcDraftDirty,
+      buildCalcParameters,
+      getBaseTimes,
+      getCachedBaseTimes,
+      invalidateWorshipCache,
+      state,
+      localStorage,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
-test("default Jafari calculation matches legacy hardcoded Tehran(16, 4.5, 14) prayer times identically", () => {
+test("default Jafari calculation matches AstroEngine Jafari (16, 4.5, 14) prayer times identically", () => {
   const mod = loadCalcHelpersFromIndexHtml({ lat: 31.8356, lng: 47.1449 });
   const probe = new Date(2026, 5, 12, 12, 0, 0);
 
-  const legacyCoords = new mod.adhan.Coordinates(31.8356, 47.1449);
-  const legacyParams = mod.adhan.CalculationMethod.Tehran();
-  legacyParams.fajrAngle = 16;
-  legacyParams.maghribAngle = 4.5;
-  legacyParams.ishaAngle = 14;
-  legacyParams.rounding = mod.adhan.Rounding.None;
-  const legacyPt = new mod.adhan.PrayerTimes(legacyCoords, probe, legacyParams);
-
-  const { pt } = mod.getBaseTimes(probe);
-  for (const key of ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]) {
-    assert.equal(pt[key].getTime(), legacyPt[key].getTime(), `Mismatch for ${key}`);
+  const direct = AstroEngine.computeDaySchedule({ lat: 31.8356, lng: 47.1449 }, probe, { method: "Jafari" });
+  const { pt, sunnah, ongoingNight } = mod.getBaseTimes(probe);
+  for (const key of ["fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha"]) {
+    assert.equal(pt[key].getTime(), direct.pt[key].getTime(), `Mismatch for ${key}`);
   }
+  assert.equal(sunnah.middleOfTheNight.getTime(), direct.sunnah.middleOfTheNight.getTime());
+  assert.equal(ongoingNight.middleOfTheNight.getTime(), direct.ongoingNight.middleOfTheNight.getTime());
 });
 
 test("all 12 named adhan presets, Jafari, and Other produce valid ordered prayer times", () => {
@@ -126,17 +135,17 @@ test("all 12 named adhan presets, Jafari, and Other produce valid ordered prayer
   }
 });
 
-test("high-latitude rule recommended applies adhan.HighLatitudeRule.recommended(coords) and avoids NaN above 48 deg", () => {
+test("high-latitude rule recommended applies AstroEngine.HighLatitudeRule.recommended(coords) and avoids NaN above 48 deg", () => {
   const mod = loadCalcHelpersFromIndexHtml({ lat: 59.3293, lng: 18.0686 }); // Stockholm
   const summerSolstice = new Date(2026, 5, 21, 12, 0, 0);
-  const coords = new mod.adhan.Coordinates(59.3293, 18.0686);
+  const coords = { lat: 59.3293, lng: 18.0686 };
 
-  const paramsRec = mod.buildAdhanParameters(coords, {
+  const paramsRec = mod.buildCalcParameters(coords, {
     ...mod.cloneDefaultCalcSettings(),
     highLatitudeRule: "recommended",
   });
-  assert.equal(paramsRec.highLatitudeRule, mod.adhan.HighLatitudeRule.recommended(coords));
-  assert.equal(paramsRec.highLatitudeRule, mod.adhan.HighLatitudeRule.SeventhOfTheNight);
+  assert.equal(paramsRec.highLatitudeRule, AstroEngine.HighLatitudeRule.recommended(coords));
+  assert.equal(paramsRec.highLatitudeRule, AstroEngine.HighLatitudeRule.SeventhOfTheNight);
 
   for (const rule of ["recommended", "MiddleOfTheNight", "SeventhOfTheNight", "TwilightAngle"]) {
     const { pt } = mod.getBaseTimes(summerSolstice, {
@@ -204,15 +213,18 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v19 or newer", () => {
 });
 
 test("TIME_FMT and getTimeFormatter use ar-IQ-u-nu-latn and emit Western numerals only", () => {
-  const mainSrc = fs.readFileSync(MAIN_JS_PATH, "utf8");
-  const start = mainSrc.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
-  const end = mainSrc.indexOf("function fmtCountdown(");
-  assert.ok(start !== -1 && end > start, "Could not locate TIME_FMT slice in js/main.js");
+  const html = loadAppSources().combined;
+  const start = html.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
+  const end = html.indexOf("function fmtCountdown(");
+  assert.ok(start !== -1 && end > start, "Could not locate TIME_FMT slice in index.html");
 
-  const slice = mainSrc.slice(start, end);
+  const slice = html.slice(start, end);
   assert.ok(slice.includes('"ar-IQ-u-nu-latn"'), "Expected inline ar-IQ-u-nu-latn locale in TIME_FMT/getTimeFormatter");
 
-  state.location = { ...state.location, tz: "Asia/Baghdad" };
+  const sandbox = { state: { location: { tz: "Asia/Baghdad" } }, moduleExports: null };
+  vm.runInNewContext(slice + "\nmoduleExports = { fmtTime };", sandbox);
+  const { fmtTime } = sandbox.moduleExports;
+
   const probe = new Date("2026-12-12T12:00:00Z");
   for (const tz of ["Asia/Baghdad", "Europe/London", "America/Detroit", ""]) {
     const out = fmtTime(probe, tz);
@@ -222,10 +234,10 @@ test("TIME_FMT and getTimeFormatter use ar-IQ-u-nu-latn and emit Western numeral
 });
 
 test("openCalcSettingsModal renders concise labelAr-only #calcMethodSelect options and links #calcMethodAnglesHint", () => {
-  const hubSrc = fs.readFileSync(LOCATION_HUB_PATH, "utf8");
-  const start = hubSrc.indexOf("function openCalcSettingsModal(");
-  const end = hubSrc.indexOf("function bindCalcSettingsHeaderTrigger(", start);
-  const fnSrc = end > start ? hubSrc.slice(start, end) : hubSrc.slice(start, start + 7000);
+  const html = loadAppSources().combined;
+  const start = html.indexOf("function openCalcSettingsModal(");
+  const end = html.indexOf("function bindCalcSettingsHeaderTrigger(", start);
+  const fnSrc = end > start ? html.slice(start, end) : html.slice(start, start + 7000);
 
   assert.ok(
     fnSrc.includes('>${escapeHtml(m.labelAr)}</option>'),
@@ -243,4 +255,152 @@ test("openCalcSettingsModal renders concise labelAr-only #calcMethodSelect optio
     fnSrc.includes('id="calcMethodAnglesHint" aria-live="polite"'),
     "Expected #calcMethodAnglesHint helper element with aria-live=\"polite\""
   );
+});
+
+test("isCalcDraftDirty detects changes across method, custom angles, high-lat rule, madhab, and offsets via normalizeCalcSettings", () => {
+  const mod = loadCalcHelpersFromIndexHtml();
+  const saved = mod.cloneDefaultCalcSettings();
+
+  assert.equal(mod.isCalcDraftDirty(saved, saved), false);
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, adjustments: { ...saved.adjustments, fajr: "0" } }, saved),
+    false
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, method: "NorthAmerica" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, highLatitudeRule: "SeventhOfTheNight" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, madhab: "Hanafi" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, customAngles: { ...saved.customAngles, fajr: 17.5 } }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, adjustments: { ...saved.adjustments, maghrib: 3 } }, saved),
+    true
+  );
+});
+
+test("Najaf, Tehran, and London across all four 2026 seasonal dates preserve exact seconds and Jafari sunset-to-next-Fajr midnight", () => {
+  const cities = [
+    { name: "Najaf", lat: 32.0259, lng: 44.3462 },
+    { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    { name: "London", lat: 51.5074, lng: -0.1278 },
+  ];
+  const seasonalDates = [
+    new Date(2026, 2, 20, 12, 0, 0),  // Vernal equinox
+    new Date(2026, 5, 21, 12, 0, 0),  // Summer solstice
+    new Date(2026, 8, 22, 12, 0, 0),  // Autumnal equinox
+    new Date(2026, 11, 21, 12, 0, 0), // Winter solstice
+  ];
+
+  let nonZeroSecondCount = 0;
+  for (const city of cities) {
+    const mod = loadCalcHelpersFromIndexHtml({ lat: city.lat, lng: city.lng });
+    const coords = { lat: city.lat, lng: city.lng };
+    const params = mod.buildCalcParameters(coords, null);
+
+    for (const day of seasonalDates) {
+      const base = mod.getBaseTimes(day);
+      const { pt, sunnah, prevSunnah } = base;
+      const nextDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 12, 0, 0);
+      const prevDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1, 12, 0, 0);
+      const refPt = mod.AstroEngine.computePrayerTimes(coords, day, params);
+      const nextPt = mod.AstroEngine.computePrayerTimes(coords, nextDay, params);
+      const prevPt = mod.AstroEngine.computePrayerTimes(coords, prevDay, params);
+
+      // 0 seconds of minute-rounding truncation across all prayer timestamps
+      for (const key of ["fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha"]) {
+        assert.equal(pt[key].getTime(), refPt[key].getTime(), `${city.name} ${day.toDateString()}: ${key} mismatch`);
+        if (pt[key].getSeconds() !== 0) nonZeroSecondCount++;
+      }
+
+      // Tonight's legal midnight and last third match exact sunset-to-next-Fajr span within 1 ms
+      const spanMs = nextPt.fajr.getTime() - pt.sunset.getTime();
+      const expectedMidMs = Math.round(pt.sunset.getTime() + spanMs / 2);
+      const expectedLastThirdMs = Math.round(pt.sunset.getTime() + (spanMs * 2) / 3);
+      assert.ok(
+        Math.abs(sunnah.middleOfTheNight.getTime() - expectedMidMs) <= 1,
+        `${city.name} ${day.toDateString()}: middleOfTheNight drift > 1ms`
+      );
+      assert.ok(
+        Math.abs(sunnah.lastThirdOfTheNight.getTime() - expectedLastThirdMs) <= 1,
+        `${city.name} ${day.toDateString()}: lastThirdOfTheNight drift > 1ms`
+      );
+
+      // Must precede Maghrib-anchored midpoint since Jafari sunset precedes Maghrib
+      const maghribAnchoredMidMs = Math.round(pt.maghrib.getTime() + (nextPt.fajr.getTime() - pt.maghrib.getTime()) / 2);
+      assert.ok(
+        sunnah.middleOfTheNight.getTime() < maghribAnchoredMidMs,
+        `${city.name} ${day.toDateString()}: Jafari sunset-anchored midnight must precede Maghrib-anchored midpoint`
+      );
+
+      // Ongoing-night prevSunnah matches exact yesterday's sunset to today's Fajr within 1 ms
+      const prevSpanMs = pt.fajr.getTime() - prevPt.sunset.getTime();
+      const expectedPrevMidMs = Math.round(prevPt.sunset.getTime() + prevSpanMs / 2);
+      const expectedPrevLastThirdMs = Math.round(prevPt.sunset.getTime() + (prevSpanMs * 2) / 3);
+      assert.ok(
+        Math.abs(prevSunnah.middleOfTheNight.getTime() - expectedPrevMidMs) <= 1,
+        `${city.name} ${day.toDateString()}: prevSunnah.middleOfTheNight drift > 1ms`
+      );
+      assert.ok(
+        Math.abs(prevSunnah.lastThirdOfTheNight.getTime() - expectedPrevLastThirdMs) <= 1,
+        `${city.name} ${day.toDateString()}: prevSunnah.lastThirdOfTheNight drift > 1ms`
+      );
+    }
+  }
+  assert.ok(nonZeroSecondCount > 0, "Expected unrounded prayer timestamps with non-zero seconds");
+});
+
+test("getBaseTimes is deterministic and ordered across all 14 methods, 4 high-latitude rules, and both madhabs", () => {
+  const mod = loadCalcHelpersFromIndexHtml({ lat: 51.5074, lng: -0.1278 }); // London
+  const probe = new Date(2026, 2, 20, 12, 0, 0);
+  const methods = mod.CALC_METHODS.map((m) => m.id);
+  const rules = ["recommended", "MiddleOfTheNight", "SeventhOfTheNight", "TwilightAngle"];
+  const madhabs = ["Shafi", "Hanafi"];
+
+  assert.equal(methods.length, 14);
+  for (const method of methods) {
+    for (const highLatitudeRule of rules) {
+      for (const madhab of madhabs) {
+        const settings = {
+          ...mod.cloneDefaultCalcSettings(),
+          method,
+          highLatitudeRule,
+          madhab,
+          customAngles: { fajr: 17, maghrib: 4, isha: 15 },
+        };
+        const a = mod.getBaseTimes(probe, settings);
+        const b = mod.getBaseTimes(probe, settings);
+        assert.equal(a.sunnah.middleOfTheNight.getTime(), b.sunnah.middleOfTheNight.getTime());
+        assert.equal(a.sunnah.lastThirdOfTheNight.getTime(), b.sunnah.lastThirdOfTheNight.getTime());
+        assert.equal(a.prevSunnah.middleOfTheNight.getTime(), b.prevSunnah.middleOfTheNight.getTime());
+        assert.ok(
+          a.pt.fajr < a.pt.sunrise &&
+          a.pt.sunrise < a.pt.dhuhr &&
+          a.pt.dhuhr < a.pt.asr &&
+          a.pt.asr < a.pt.sunset &&
+          a.pt.sunset <= a.pt.maghrib &&
+          a.pt.maghrib <= a.pt.isha &&
+          a.pt.sunset < a.sunnah.middleOfTheNight &&
+          a.sunnah.middleOfTheNight < a.sunnah.lastThirdOfTheNight &&
+          a.sunnah.lastThirdOfTheNight < a.nextFajr,
+          `Ordering failed for ${method}/${highLatitudeRule}/${madhab}`
+        );
+        assert.ok(
+          a.prevSunset < a.prevSunnah.middleOfTheNight &&
+          a.prevSunnah.middleOfTheNight < a.prevSunnah.lastThirdOfTheNight &&
+          a.prevSunnah.lastThirdOfTheNight < a.pt.fajr,
+          `Ongoing-night ordering failed for ${method}/${highLatitudeRule}/${madhab}`
+        );
+      }
+    }
+  }
 });

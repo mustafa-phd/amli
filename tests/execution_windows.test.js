@@ -1,29 +1,20 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import "./helpers/test_env.js";
-import { state, itemDetailCache, cloneDefaultCalcSettings } from "../js/state.js";
-import {
-  getBaseTimes,
-  buildWorshipStations,
-  invalidateWorshipCache,
-  resolveExecutionWindow,
-  matchesExecutionWindow,
-  matchDayItems,
-  renderTimingSummaryHtml,
-  renderItemModalContent,
-} from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import AstroEngine from "../src/astro-engine.js";
+import WorshipSchedule from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
-const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_execution_windows.py");
 
 function runWindowValidator(extraArgs = []) {
@@ -47,45 +38,110 @@ function withMutatedDataset(mutateFn) {
 }
 
 function loadSchedulerFromIndexHtml(items) {
-  state.coords = { lat: 31.8359, lng: 47.1448 };
-  state.calcSettings = cloneDefaultCalcSettings();
-  state.showShuruq = true;
-  state.showAsrFadila = true;
-  state.showIshaOpt = true;
-  state.data = items;
-  invalidateWorshipCache();
-  return {
-    getBaseTimes,
-    buildWorshipStations,
-    invalidateWorshipCache,
-    resolveExecutionWindow,
-    matchesExecutionWindow,
-    matchDayItems,
-    state,
+  const html = loadAppSources().combined;
+
+  const baseStart = html.indexOf("function addMins(");
+  const baseEnd = html.indexOf("/* Persistent Hero Clock");
+  assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
+
+  const matchStart = html.indexOf("function matchesCalendarRule(");
+  const matchEnd = html.indexOf("function getDayMatches(");
+  assert.ok(matchStart !== -1 && matchEnd > matchStart, "Could not locate matchDayItems in index.html");
+
+  const sandbox = {
+    window: {},
+    self: {},
+    AstroEngine,
+    WorshipSchedule,
+    Date,
+    Math,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Set,
+    Map,
+    DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+    state: {
+      coords: { lat: 31.8359, lng: 47.1448 },
+      showShuruq: true,
+      showAsrFadila: true,
+      showIshaOpt: true,
+      data: items,
+    },
+    moduleExports: null,
   };
+  sandbox.globalThis = sandbox;
+
+  const code = `
+    ${html.slice(baseStart, baseEnd)}
+    ${html.slice(matchStart, matchEnd)}
+    moduleExports = {
+      getBaseTimes,
+      buildWorshipStations,
+      invalidateWorshipCache,
+      resolveExecutionWindow,
+      matchesExecutionWindow,
+      matchDayItems,
+      state,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
 function loadModalRenderersFromIndexHtml() {
+  const html = loadAppSources().combined;
+  const predStart = html.indexOf("function isPublishablePractice(");
+  const predEnd = html.indexOf("function resolveAnchorTime(");
+  const accStart = html.indexOf("function getItemDesc(");
+  const accEnd = html.indexOf("function buildModalProgressBarHtml(");
+  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = html.indexOf("function openStationModal(");
+
+  assert.ok(predStart !== -1 && predEnd > predStart);
+  assert.ok(accStart !== -1 && accEnd > accStart);
+  assert.ok(provStart !== -1 && provEnd > provStart);
+
   let lastRenderedBody = "";
-  const dlgBody = {
-    set innerHTML(val) { lastRenderedBody = String(val); },
-    get innerHTML() { return lastRenderedBody; },
-    querySelectorAll: () => [],
-    querySelector: () => null,
-    addEventListener() {},
+  const sandbox = {
+    WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
+    itemDetailCache: new Map(),
+    state: { activeModal: null },
+    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
+    getItemProgress: () => ({ done: false, steps: [] }),
+    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
+    bindModalChecklistHandlers: () => {},
+    $: (sel) => {
+      if (sel === "#dlgBody") {
+        return {
+          set innerHTML(val) {
+            lastRenderedBody = val;
+          },
+          get innerHTML() {
+            return lastRenderedBody;
+          },
+        };
+      }
+      return {};
+    },
+    getMergedItem: (it) => it,
+    moduleExports: null,
   };
-  globalThis.document = {
-    querySelector: (sel) => (sel === "#dlgBody" ? dlgBody : null),
-    querySelectorAll: () => [],
-    getElementById: () => null,
-  };
-  itemDetailCache.clear();
-  state.activeModal = null;
-  return {
-    renderTimingSummaryHtml,
-    renderItemModalContent,
-    getLastBody: () => lastRenderedBody,
-  };
+
+  const code = `
+    ${html.slice(predStart, predEnd)}
+    ${html.slice(accStart, accEnd)}
+    ${html.slice(provStart, provEnd)}
+    moduleExports = {
+      renderTimingSummaryHtml,
+      renderItemModalContent,
+      getLastBody: () => $("#dlgBody").innerHTML,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
 test("validate_execution_windows.py --check-split exits 0 across all 696 entries with zero errors", () => {
@@ -163,8 +219,8 @@ test("validate_execution_windows.py rejects invalid anchors, Hijri dates, Persia
 });
 
 test("buildWorshipStations removes genIdx fallback and schedules ids 306, 364, 37, 459, and prayer-triggered acts accurately", () => {
-  const mainSrc = fs.readFileSync(MAIN_JS_PATH, "utf8");
-  assert.doesNotMatch(mainSrc, /let genIdx\s*=/, "Arbitrary post-sunrise genIdx fallback must be removed");
+  const html = loadAppSources().combined;
+  assert.doesNotMatch(html, /let genIdx\s*=/, "Arbitrary post-sunrise genIdx fallback must be removed");
 
   // Force all practices to publishable in a test copy so we can verify scheduling for all daily/weekly IDs
   const allPublishable = fullDataset.map((it) => ({
@@ -395,18 +451,39 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
   // Run in Asia/Baghdad TZ so wall-clock times (Thu 14:00, Thu 16:50, Fri 01:00, Fri 06:00) match Amarah local time
   const script = `
     import assert from "node:assert/strict";
-    import "./tests/helpers/test_env.js";
-    import { state, cloneDefaultCalcSettings } from "./js/state.js";
-    import { getBaseTimes, buildWorshipStations, invalidateWorshipCache } from "./js/main.js";
+    import fs from "node:fs";
+    import path from "node:path";
+    import vm from "node:vm";
+    import { loadAppSources } from "./tests/helpers/app_sources.js";
     import fullDataset from "./data/mafatih_full.json" with { type: "json" };
+    import AstroEngine from "./src/astro-engine.js";
+    import WorshipSchedule from "./src/worship-schedule.js";
 
-    state.coords = { lat: 31.8359, lng: 47.1448 };
-    state.calcSettings = cloneDefaultCalcSettings();
-    state.showShuruq = true;
-    state.showAsrFadila = true;
-    state.showIshaOpt = false;
-    state.data = fullDataset;
-    invalidateWorshipCache();
+    const html = loadAppSources().combined;
+    const baseStart = html.indexOf("function addMins(");
+    const baseEnd = html.indexOf("/* Persistent Hero Clock");
+    const sandbox = {
+      window: {},
+      self: {},
+      AstroEngine,
+      WorshipSchedule,
+      Date, Math, Array, Number, String, Boolean, Object, Set, Map,
+      DOW_NAMES: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+      state: {
+        coords: { lat: 31.8359, lng: 47.1448 },
+        showShuruq: true,
+        showAsrFadila: true,
+        showIshaOpt: false,
+        data: fullDataset,
+      },
+      moduleExports: null,
+    };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(\`
+      \${html.slice(baseStart, baseEnd)}
+      moduleExports = { getBaseTimes, buildWorshipStations, invalidateWorshipCache, state };
+    \`, sandbox);
+    const sched = sandbox.moduleExports;
 
     // 2026-12-10 is Thursday, 2026-12-11 is Friday (Amarah Jafari: Thu sunset 16:48, Fri Fajr 05:24)
     const thu1400 = new Date(2026, 11, 10, 14, 0, 0);
@@ -414,21 +491,21 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
     const fri0100 = new Date(2026, 11, 11, 1, 0, 0);
     const fri0600 = new Date(2026, 11, 11, 6, 0, 0);
 
-    const thuPt = getBaseTimes(thu1400).pt;
-    const friPt = getBaseTimes(fri0600).pt;
+    const thuPt = sched.getBaseTimes(thu1400).pt;
+    const friPt = sched.getBaseTimes(fri0600).pt;
     assert.ok(thu1400 < thuPt.sunset && thu1650 >= thuPt.sunset, "Expected Thu 16:50 after sunset");
     assert.ok(fri0100 < friPt.fajr && fri0600 >= friPt.fajr, "Expected Fri 01:00 before Fajr and Fri 06:00 after Fajr");
 
     // 1. Thursday 14:00 (before sunset): Thu daytime 14, 48 included; Fri eve 17, 18, 51, 499 excluded
-    const sThu14 = new Map(buildWorshipStations(thu1400).map((s) => [s.id, s]));
+    const sThu14 = new Map(sched.buildWorshipStations(thu1400).map((s) => [s.id, s]));
     for (const id of [14, 48]) assert.ok(sThu14.has("m-" + id), "Thu 14:00 must include id=" + id);
     for (const id of [17, 18, 51, 499]) assert.equal(sThu14.has("m-" + id), false, "Thu 14:00 must exclude id=" + id);
 
     // 2. Thursday 16:50 (after sunset) under both combined and separate Isha settings
     for (const showIshaOpt of [false, true]) {
-      state.showIshaOpt = showIshaOpt;
-      invalidateWorshipCache();
-      const sThu1650 = new Map(buildWorshipStations(thu1650).map((s) => [s.id, s]));
+      sched.state.showIshaOpt = showIshaOpt;
+      sched.invalidateWorshipCache();
+      const sThu1650 = new Map(sched.buildWorshipStations(thu1650).map((s) => [s.id, s]));
       for (const id of [14, 48]) assert.equal(sThu1650.has("m-" + id), false, "Thu 16:50 must exclude Thu daytime id=" + id);
       assert.ok(sThu1650.has("m-17"), "Thu 16:50 must include include_eve id=17");
       for (const id of [18, 51, 499]) {
@@ -442,8 +519,8 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
     }
 
     // 3. Friday 01:00 (after midnight, before Fajr)
-    invalidateWorshipCache();
-    const sFri01 = new Map(buildWorshipStations(fri0100).map((s) => [s.id, s]));
+    sched.invalidateWorshipCache();
+    const sFri01 = new Map(sched.buildWorshipStations(fri0100).map((s) => [s.id, s]));
     assert.ok(sFri01.has("m-17"), "Fri 01:00 must keep include_eve id=17");
     for (const id of [18, 51, 499]) {
       const st = sFri01.get("m-" + id);
@@ -456,36 +533,36 @@ test("weekly scheduler partitions daytime and nocturnal phases at sunset and Faj
     for (const id of [15, 37, 304]) assert.equal(sFri01.has("m-" + id), false, "Fri 01:00 must exclude Fri daytime id=" + id);
 
     // 4. Friday 06:00 (after Fajr, before sunset)
-    invalidateWorshipCache();
-    const sFri06 = new Map(buildWorshipStations(fri0600).map((s) => [s.id, s]));
+    sched.invalidateWorshipCache();
+    const sFri06 = new Map(sched.buildWorshipStations(fri0600).map((s) => [s.id, s]));
     for (const id of [18, 51, 499]) assert.equal(sFri06.has("m-" + id), false, "Fri 06:00 must drop eve-only id=" + id);
     for (const id of [15, 17, 37, 304]) assert.ok(sFri06.has("m-" + id), "Fri 06:00 must include id=" + id);
 
     // 5. Fallback branch (when execution_window is absent) obeys the same solar-phase rules
-    state.data = fullDataset.map((it) => {
+    sched.state.data = fullDataset.map((it) => {
       const copy = { ...it };
       delete copy.execution_window;
       return copy;
     });
-    invalidateWorshipCache();
-    const fbThu14 = new Map(buildWorshipStations(thu1400).map((s) => [s.id, s]));
+    sched.invalidateWorshipCache();
+    const fbThu14 = new Map(sched.buildWorshipStations(thu1400).map((s) => [s.id, s]));
     assert.ok(fbThu14.has("m-14"), "Fallback Thu 14:00 must include id=14");
     assert.equal(fbThu14.has("m-18"), false, "Fallback Thu 14:00 must exclude id=18");
     assert.equal(fbThu14.has("m-51"), false, "Fallback Thu 14:00 must exclude id=51");
     assert.equal(fbThu14.has("m-499"), false, "Fallback Thu 14:00 must exclude id=499");
 
-    invalidateWorshipCache();
-    const fbThu1650 = new Map(buildWorshipStations(thu1650).map((s) => [s.id, s]));
+    sched.invalidateWorshipCache();
+    const fbThu1650 = new Map(sched.buildWorshipStations(thu1650).map((s) => [s.id, s]));
     assert.equal(fbThu1650.has("m-14"), false, "Fallback Thu 16:50 must exclude id=14");
     for (const id of [17, 18, 499]) assert.ok(fbThu1650.has("m-" + id), "Fallback Thu 16:50 must include id=" + id);
 
-    invalidateWorshipCache();
-    const fbFri01 = new Map(buildWorshipStations(fri0100).map((s) => [s.id, s]));
+    sched.invalidateWorshipCache();
+    const fbFri01 = new Map(sched.buildWorshipStations(fri0100).map((s) => [s.id, s]));
     for (const id of [17, 18, 499]) assert.ok(fbFri01.has("m-" + id), "Fallback Fri 01:00 must keep id=" + id);
     assert.equal(fbFri01.has("m-15"), false, "Fallback Fri 01:00 must exclude id=15");
 
-    invalidateWorshipCache();
-    const fbFri06 = new Map(buildWorshipStations(fri0600).map((s) => [s.id, s]));
+    sched.invalidateWorshipCache();
+    const fbFri06 = new Map(sched.buildWorshipStations(fri0600).map((s) => [s.id, s]));
     for (const id of [18, 51, 499]) assert.equal(fbFri06.has("m-" + id), false, "Fallback Fri 06:00 must drop eve-only id=" + id);
     for (const id of [15, 17]) assert.ok(fbFri06.has("m-" + id), "Fallback Fri 06:00 must include id=" + id);
   `;
@@ -517,3 +594,111 @@ test("weekly Friday eve metadata (ids 18, 51, 499) anchors to sunset..next_fajr 
     assert.ok(body.includes(it.execution_window.label_ar), `id=${id} modal must display sunset-to-Fajr label_ar`);
   }
 });
+
+test("pre-Fajr nocturnal anchors and getPrayerPeriodBucket use ongoing astronomical night with zero -180/-60 fallbacks", () => {
+  const appJs = loadAppSources().js;
+  const scheduleJs = fs.readFileSync(path.join(ROOT, "src", "worship-schedule.js"), "utf8");
+
+  assert.equal(appJs.includes("new adhan.SunnahTimes("), false, "app.js must not call adhan.SunnahTimes");
+  assert.equal(appJs.includes("addMins(pt.fajr, -180)"), false, "resolveAnchorTime must not hardcode -180m midnight fallback");
+  assert.equal(appJs.includes("addMins(pt.fajr, -60)"), false, "resolveAnchorTime must not hardcode -60m last_third fallback");
+  assert.equal(scheduleJs.includes("addMins(effectiveDayPt.fajr, -180)"), false, "buildCoreWorshipStations must not hardcode -180m fallback");
+  assert.equal(scheduleJs.includes("addMins(pt.fajr, -180)"), false, "resolveClassifiedWindow must not hardcode -180m fallback");
+
+  // Run in Europe/London TZ on June 21, 2026 where sunset (~21:21 BST) to Fajr (~02:45 BST) puts legal midnight AFTER 00:00 (~00:03 BST)
+  const script = `
+    import assert from "node:assert/strict";
+    import fs from "node:fs";
+    import path from "node:path";
+    import vm from "node:vm";
+    import { loadAppSources } from "./tests/helpers/app_sources.js";
+    import fullDataset from "./data/mafatih_full.json" with { type: "json" };
+    import WorshipSchedule from "./src/worship-schedule.js";
+    import AstroEngine from "./src/astro-engine.js";
+
+    const html = loadAppSources().combined;
+    const baseStart = html.indexOf("function addMins(");
+    const baseEnd = html.indexOf("/* Persistent Hero Clock");
+    const sandbox = {
+      window: {},
+      self: {},
+      AstroEngine,
+      WorshipSchedule,
+      Date, Math, Array, Number, String, Boolean, Object, Set, Map,
+      state: {
+        coords: { lat: 51.5074, lng: -0.1278 },
+        showShuruq: true,
+        showAsrFadila: true,
+        showIshaOpt: true,
+        data: fullDataset,
+      },
+      moduleExports: null,
+    };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(\`
+      \${html.slice(baseStart, baseEnd)}
+      moduleExports = { getBaseTimes, getPrayerPeriodBucket, resolveAnchorTime, resolveClassifiedWindow, buildWorshipStations, invalidateWorshipCache };
+    \`, sandbox);
+    const rt = sandbox.moduleExports;
+
+    const beforeCivilMid = new Date(2026, 5, 20, 23, 59, 0); // June 20 23:59 BST
+    const afterCivilMidPreLegalMid = new Date(2026, 5, 21, 0, 1, 0); // June 21 00:01 BST
+    const afterLegalMidPreFajr = new Date(2026, 5, 21, 1, 0, 0); // June 21 01:00 BST
+
+    const base20 = rt.getBaseTimes(beforeCivilMid);
+    const base21 = rt.getBaseTimes(afterCivilMidPreLegalMid);
+
+    // Continuity: June 20 tonight's sunnah === June 21 ongoing prevSunnah
+    assert.equal(base20.sunnah.middleOfTheNight.getTime(), base21.prevSunnah.middleOfTheNight.getTime());
+    assert.equal(base20.sunnah.lastThirdOfTheNight.getTime(), base21.prevSunnah.lastThirdOfTheNight.getTime());
+
+    // Confirm legal midnight falls after 00:00 in London summer and getPrayerPeriodBucket separates pre-midnight from post-midnight
+    const ongoingMid = base21.prevSunnah.middleOfTheNight;
+    assert.ok(ongoingMid > afterCivilMidPreLegalMid && ongoingMid < afterLegalMidPreFajr,
+      "Expected London summer legal midnight to fall between 00:01 and 01:00 BST");
+    const bucketPreMid = rt.getPrayerPeriodBucket(afterCivilMidPreLegalMid, base21);
+    const bucketPostMid = rt.getPrayerPeriodBucket(afterLegalMidPreFajr, base21);
+    assert.notEqual(bucketPreMid, bucketPostMid, "getPrayerPeriodBucket must separate pre-midnight and post-midnight when now < pt.fajr");
+
+    // buildWorshipStations layl station has zero jump across 00:00
+    rt.invalidateWorshipCache();
+    const layl2359 = rt.buildWorshipStations(beforeCivilMid).find((s) => s.id === "layl");
+    rt.invalidateWorshipCache();
+    const layl0001 = rt.buildWorshipStations(afterCivilMidPreLegalMid).find((s) => s.id === "layl");
+    rt.invalidateWorshipCache();
+    const layl0100 = rt.buildWorshipStations(afterLegalMidPreFajr).find((s) => s.id === "layl");
+
+    assert.equal(layl2359.time.getTime(), ongoingMid.getTime());
+    assert.equal(layl0001.time.getTime(), ongoingMid.getTime());
+    assert.equal(layl0100.time.getTime(), ongoingMid.getTime());
+    assert.equal(layl2359.endTime.getTime(), base21.pt.fajr.getTime());
+    assert.equal(layl0001.endTime.getTime(), base21.pt.fajr.getTime());
+    assert.equal(layl0100.endTime.getTime(), base21.pt.fajr.getTime());
+
+    // resolveAnchorTime & resolveClassifiedWindow consume ongoing-night boundaries when now < pt.fajr
+    const ctx = {
+      pt: base21.pt,
+      sunnah: base21.sunnah,
+      prevSunnah: base21.prevSunnah,
+      prevSunset: base21.prevSunset,
+      asrStart: base21.pt.asr,
+      ishaStart: base21.pt.isha,
+      endOfNight: base21.sunnah.middleOfTheNight,
+      nextFajr: base21.nextFajr,
+      now: afterLegalMidPreFajr,
+      isAfterSunset: false,
+    };
+    assert.equal(rt.resolveAnchorTime("midnight", ctx, false, true).getTime(), base21.prevSunnah.middleOfTheNight.getTime());
+    assert.equal(rt.resolveAnchorTime("last_third", ctx, false, true).getTime(), base21.prevSunnah.lastThirdOfTheNight.getTime());
+    const clsLayl = rt.resolveClassifiedWindow("layl", ctx, false);
+    assert.equal(clsLayl.start.getTime(), base21.prevSunnah.middleOfTheNight.getTime());
+    assert.equal(clsLayl.end.getTime(), base21.pt.fajr.getTime());
+  `;
+  const res = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: ROOT,
+    env: { ...process.env, TZ: "Europe/London" },
+    encoding: "utf8",
+  });
+  assert.equal(res.status, 0, `London TZ pre-Fajr continuity check failed:\n${res.stdout}\n${res.stderr}`);
+});
+

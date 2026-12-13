@@ -1,76 +1,73 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { installMockLocalStorage } from "./helpers/test_env.js";
-import {
-  state,
-  DEFAULT_LOCATION,
-  isValidCoords,
-  readSavedLocation,
-  getLocationPillText,
-} from "../js/state.js";
-import {
-  normAr,
-  normArSearch,
-  fmtTime,
-} from "../js/main.js";
-import {
-  persistLocation,
-  OFFLINE_FALLBACK_CITIES,
-  parseCoordinateInput,
-  validateManualCoords,
-  haversineKm,
-  findNearestCity,
-  indexCitiesCatalog,
-  filterCities,
-  GEOCODE_CACHE_KEY,
-  GEOCODE_CACHE_MAX_ENTRIES,
-  GEOCODE_CACHE_TTL_MS,
-  getCachedGeocode,
-  setCachedGeocode,
-  readGeocodeCache,
-  extractNominatimPlace,
-  formatCoordFallbackLabel,
-} from "../js/location-hub.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
 const CITIES_JSON_PATH = path.join(ROOT, "data", "cities.json");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadLocationHelpersFromIndexHtml() {
-  const localStorage = installMockLocalStorage();
-  state.cities = [];
-  state.location = null;
-  return {
-    DEFAULT_LOCATION,
-    isValidCoords,
-    readSavedLocation,
-    parseCoordinateInput,
-    validateManualCoords,
-    haversineKm,
-    findNearestCity,
-    indexCitiesCatalog,
-    filterCities,
-    getLocationPillText,
-    persistLocation,
-    OFFLINE_FALLBACK_CITIES,
-    GEOCODE_CACHE_KEY,
-    GEOCODE_CACHE_MAX_ENTRIES,
-    GEOCODE_CACHE_TTL_MS,
-    getCachedGeocode,
-    setCachedGeocode,
-    readGeocodeCache,
-    extractNominatimPlace,
-    formatCoordFallbackLabel,
-    normAr,
-    normArSearch,
-    localStorage,
-    state,
+  const html = loadAppSources().combined;
+
+  const normStart = html.indexOf("function normAr(");
+  const normEnd = html.indexOf("function precomputeSearchFields(");
+  assert.ok(normStart !== -1 && normEnd > normStart, "Could not locate normAr helpers");
+
+  const defaultStart = html.indexOf("const DEFAULT_LOCATION = {");
+  const defaultEnd = html.indexOf("const INITIAL_LOCATION = readSavedLocation();");
+  assert.ok(defaultStart !== -1 && defaultEnd > defaultStart, "Could not locate location persistence helpers");
+
+  const catalogStart = html.indexOf("/* Offline City Catalog, Geolocation & Location Picker Dialog */");
+  const catalogEnd = html.indexOf("function syncLocationUI(");
+  assert.ok(catalogStart !== -1 && catalogEnd > catalogStart, "Could not locate city catalog helpers");
+
+  const storageMap = new Map();
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+    clear: () => storageMap.clear(),
   };
+
+  const state = { cities: [], location: null };
+  const code = [
+    html.slice(normStart, normEnd),
+    html.slice(defaultStart, defaultEnd),
+    html.slice(catalogStart, catalogEnd),
+    `moduleExports = {
+      DEFAULT_LOCATION,
+      isValidCoords,
+      readSavedLocation,
+      parseCoordinateInput,
+      validateManualCoords,
+      haversineKm,
+      findNearestCity,
+      indexCitiesCatalog,
+      filterCities,
+      getLocationPillText,
+      persistLocation,
+      OFFLINE_FALLBACK_CITIES,
+      GEOCODE_CACHE_KEY,
+      GEOCODE_CACHE_MAX_ENTRIES,
+      GEOCODE_CACHE_TTL_MS,
+      getCachedGeocode,
+      setCachedGeocode,
+      readGeocodeCache,
+      extractNominatimPlace,
+      formatCoordFallbackLabel,
+      normAr,
+      normArSearch
+    };`,
+  ].join("\n");
+
+  const sandbox = { localStorage, state, moduleExports: null };
+  vm.runInNewContext(code, sandbox);
+  return { ...sandbox.moduleExports, localStorage, state };
 }
 
 test("data/cities.json is valid, under 100 KB, and contains major Arab, Islamic, and global cities", () => {
@@ -321,28 +318,38 @@ test("readSavedLocation migrates legacy mafatih_coords into mafatih_location and
 });
 
 test("fmtTime formats prayer times using state.location.tz and falls back safely on invalid timezone", () => {
-  state.location = { tz: "Asia/Baghdad" };
+  const html = loadAppSources().combined;
+  const start = html.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
+  const end = html.indexOf("function fmtCountdown(");
+  assert.ok(start !== -1 && end > start, "Could not locate fmtTime in index.html");
+
+  const sandbox = { state: { location: { tz: "Asia/Baghdad" } }, moduleExports: null };
+  vm.runInNewContext(
+    html.slice(start, end) + "\nmoduleExports = { fmtTime };",
+    sandbox
+  );
+  const { fmtTime } = sandbox.moduleExports;
   const noonUtc = new Date("2026-12-12T12:00:00Z");
 
   const baghdadTime = fmtTime(noonUtc);
-  state.location.tz = "Europe/London";
+  sandbox.state.location.tz = "Europe/London";
   const londonTime = fmtTime(noonUtc);
-  state.location.tz = "America/Detroit";
+  sandbox.state.location.tz = "America/Detroit";
   const detroitTime = fmtTime(noonUtc);
 
   assert.notEqual(baghdadTime, londonTime, "Baghdad and London formatted times should differ");
   assert.notEqual(londonTime, detroitTime, "London and Detroit formatted times should differ");
 
   // Invalid timezone degrades safely without throwing
-  state.location.tz = "Invalid/Zone";
+  sandbox.state.location.tz = "Invalid/Zone";
   const fallbackTime = fmtTime(noonUtc);
   assert.ok(typeof fallbackTime === "string" && fallbackTime.length > 0 && fallbackTime !== "--:--");
 });
 
 test("init() does not trigger eager requestGPS(false) on startup", () => {
-  const mainJs = fs.readFileSync(MAIN_JS_PATH, "utf8");
-  const initIdx = mainJs.indexOf("function init()");
-  assert.ok(initIdx !== -1, "Could not locate init() in js/main.js");
-  const initBody = mainJs.slice(initIdx, initIdx + 1200);
+  const html = loadAppSources().combined;
+  const initIdx = html.indexOf("function init()");
+  assert.ok(initIdx !== -1, "Could not locate init() in index.html");
+  const initBody = html.slice(initIdx, initIdx + 1200);
   assert.ok(!initBody.includes("requestGPS("), "init() must not call requestGPS() automatically on load");
 });

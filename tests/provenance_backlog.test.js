@@ -1,12 +1,12 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import "./helpers/test_env.js";
-import { renderProvenanceHtml } from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,23 @@ const PERSIAN_RE = /[پچژگکی]/;
 const LATIN_RE = /[A-Za-z]/;
 
 function loadProvenanceRenderers() {
-  return { renderProvenanceHtml };
+  const html = loadAppSources().combined;
+  const escStart = html.indexOf("function escapeHtml(");
+  const escEnd = html.indexOf("function buildNiyyahText(");
+  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = html.indexOf("function renderItemModalContent(");
+  assert.ok(escStart !== -1 && escEnd > escStart, "Could not locate escapeHtml");
+  assert.ok(provStart !== -1 && provEnd > provStart, "Could not locate provenance helpers");
+
+  const code = `
+    function ic(name, cls = "") { return '<svg class="ms ' + cls + '" data-ic="' + name + '"></svg>'; }
+    ${html.slice(escStart, escEnd)}
+    ${html.slice(provStart, provEnd)}
+    moduleExports = { renderProvenanceHtml };
+  `;
+  const sandbox = { moduleExports: null };
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
 test("all 7 prose-attribution entries carry clean idiomatic Arabic primary_source_note and sync to detail chunks", () => {

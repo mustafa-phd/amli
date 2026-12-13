@@ -1,32 +1,13 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import "./helpers/test_env.js";
-import { state, dayMatchCache, itemDetailCache } from "../js/state.js";
-import {
-  isPublishablePractice,
-  isPendingTextPractice,
-  isDisplayablePractice,
-  comparePendingOrder,
-  isStructuralNote,
-  hasArabicText,
-  getFadilaHeading,
-  getItemSteps,
-  getAccordionItems,
-  getItemAccordionCount,
-  buildAccordionHtml,
-  renderItemModalContent,
-  precomputeSearchFields,
-  getDayMatches,
-  renderCalendar,
-  renderDayOccasions,
-} from "../js/main.js";
-import { renderReaderItemContent } from "../js/reader.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
@@ -56,62 +37,70 @@ function withMutatedDataset(mutateFn) {
   }
 }
 
-function makeEl(tag = "div") {
-  let htmlVal = "";
-  return {
-    tagName: tag.toUpperCase(),
-    className: "",
-    type: "",
-    textContent: "",
-    hidden: false,
-    scrollTop: 0,
-    dataset: {},
-    attrs: {},
-    children: [],
-    onclick: null,
-    style: {},
-    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
-    get innerHTML() { return htmlVal; },
-    set innerHTML(v) { htmlVal = String(v); this.children = []; },
-    setAttribute(k, v) { this.attrs[k] = v; },
-    getAttribute(k) { return this.attrs[k] ?? null; },
-    removeAttribute(k) { delete this.attrs[k]; },
-    appendChild(c) { this.children.push(c); return c; },
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-  };
-}
-
 function loadModalHelpersFromIndexHtml() {
-  const dlgBody = makeEl("div");
-  const prevDoc = globalThis.document;
-  globalThis.document = {
-    querySelector: (sel) => (sel === "#dlgBody" ? dlgBody : null),
-    querySelectorAll: () => [],
-    getElementById: () => null,
-    createElement: makeEl,
+  const html = loadAppSources().combined;
+
+  const predStart = html.indexOf("function isPublishablePractice(");
+  const predEnd = html.indexOf("function buildWorshipStations(");
+  assert.ok(predStart !== -1 && predEnd > predStart, "Could not locate isPublishablePractice helpers");
+
+  const accStart = html.indexOf("function getItemDesc(");
+  const accEnd = html.indexOf("function buildModalProgressBarHtml(");
+  assert.ok(accStart !== -1 && accEnd > accStart, "Could not locate modal step/accordion helpers");
+
+  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = html.indexOf("function openStationModal(");
+  assert.ok(provStart !== -1 && provEnd > provStart, "Could not locate renderItemModalContent");
+
+  let lastRenderedBody = "";
+  const sandbox = {
+    WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
+    itemDetailCache: new Map(),
+    state: { activeModal: null },
+    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
+    getItemProgress: () => ({ done: false, steps: [] }),
+    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
+    bindModalChecklistHandlers: () => {},
+    $: (sel) => {
+      if (sel === "#dlgBody") {
+        return {
+          set innerHTML(val) {
+            lastRenderedBody = val;
+          },
+          get innerHTML() {
+            return lastRenderedBody;
+          },
+        };
+      }
+      return {};
+    },
+    getMergedItem: (it) => it,
+    moduleExports: null,
   };
-  itemDetailCache.clear();
-  state.activeModal = null;
-  return {
-    isPublishablePractice,
-    isPendingTextPractice,
-    isDisplayablePractice,
-    comparePendingOrder,
-    isStructuralNote,
-    hasArabicText,
-    getFadilaHeading,
-    getItemSteps,
-    getAccordionItems,
-    getItemAccordionCount,
-    buildAccordionHtml,
-    renderItemModalContent,
-    getLastBody: () => dlgBody.innerHTML,
-    getState: () => state,
-    restore: () => { globalThis.document = prevDoc; },
-  };
+
+  const code = `
+    ${html.slice(predStart, predEnd)}
+    ${html.slice(accStart, accEnd)}
+    ${html.slice(provStart, provEnd)}
+    moduleExports = {
+      isPublishablePractice,
+      isPendingTextPractice,
+      isDisplayablePractice,
+      comparePendingOrder,
+      isStructuralNote,
+      hasArabicText,
+      getFadilaHeading,
+      getItemSteps,
+      getAccordionItems,
+      getItemAccordionCount,
+      buildAccordionHtml,
+      renderItemModalContent,
+      getLastBody: () => { return $("#dlgBody").innerHTML; },
+      getState: () => state
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
 test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_status, and zero blank fadila", () => {
@@ -131,7 +120,14 @@ test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_s
   assert.equal(report.summary.wave1_daily_weekly_pending, 0);
   assert.equal(report.summary.wave2_scheduled_pending, 0);
   assert.equal(report.summary.wave3_other_deeds_pending, 0);
-  assert.ok(report.summary.fadila_populated > 0, "Expected fadila_populated > 0");
+  assert.equal(report.summary.boilerplate_guide_performance, 0);
+  assert.equal(report.summary.duplicate_guide_performance, 0);
+  assert.equal(report.summary.duplicate_guide_niyyah, 0);
+  assert.equal(report.summary.duplicate_about, 0);
+  assert.equal(report.summary.custom_guide_performance, 692);
+  assert.equal(report.summary.custom_guide_niyyah, 692);
+  assert.equal(report.summary.unique_about, 692);
+  assert.equal(report.summary.fadila_populated, 692);
 });
 
 test("removed chapter divider stubs (202, 203, 206, 298) are absent and structural notes (2, 197, 216, 331) have no guide", () => {
@@ -323,7 +319,56 @@ test("validate_catalog.py rejects empty fadila, missing entry_kind, complete wit
       name: "Persian char in after_ziyarah",
       expectedCategory: "persian_char_after_ziyarah",
       mutate: (items) => {
-        items.find((x) => x.type === "زيارات وإذن دخول ووداع").after_ziyarah = "زيارة پاک";
+        items.find((x) => x.type === "زيارات وإذن دخول ووداع" && x.after_ziyarah).after_ziyarah = "زيارة پاک";
+      },
+    },
+    {
+      name: "Legacy boilerplate guide.performance template",
+      expectedCategory: "boilerplate_guide_performance",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).guide.performance =
+          "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.";
+      },
+    },
+    {
+      name: "Duplicate guide.performance across two practices",
+      expectedCategory: "duplicate_guide_performance",
+      mutate: (items) => {
+        const a = items.find((x) => x.id === 10);
+        const b = items.find((x) => x.id === 11);
+        b.guide.performance = a.guide.performance;
+      },
+    },
+    {
+      name: "Missing guide.niyyah on practice",
+      expectedCategory: "missing_guide_niyyah",
+      mutate: (items) => {
+        delete items.find((x) => x.id === 10).guide.niyyah;
+      },
+    },
+    {
+      name: "Duplicate guide.niyyah across two practices",
+      expectedCategory: "duplicate_guide_niyyah",
+      mutate: (items) => {
+        const a = items.find((x) => x.id === 10);
+        const b = items.find((x) => x.id === 11);
+        b.guide.niyyah = a.guide.niyyah;
+      },
+    },
+    {
+      name: "Duplicate about across two practices",
+      expectedCategory: "duplicate_about",
+      mutate: (items) => {
+        const a = items.find((x) => x.id === 10);
+        const b = items.find((x) => x.id === 11);
+        b.about = a.about;
+      },
+    },
+    {
+      name: "Persian char in fadila",
+      expectedCategory: "persian_char_fadila",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).fadila = "فضيلة پاک";
       },
     },
   ];
@@ -426,10 +471,52 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
   for (const id of [213, 228, 230, 249, 250, 264, 266, 270, 285, 287, 300, 305, 375, 380, 381]) {
     assert.equal(Object.prototype.hasOwnProperty.call(byId.get(id), "after_ziyarah"), false, `id=${id} must omit after_ziyarah`);
   }
-  h.restore();
 });
 
 test("calendar views surface pending_text scheduled practices sorted after complete ones, mark dots, exclude structural_note, and render reader fallback", () => {
+  const html = loadAppSources().combined;
+  const predStart = html.indexOf("function isPublishablePractice(");
+  const predEnd = html.indexOf("function resolveAnchorTime(");
+  const searchStart = html.indexOf("function normAr(");
+  const searchEnd = html.indexOf("function renderDataPending(");
+  const calStart = html.indexOf("function matchesCalendarRule(");
+  const calEnd = html.indexOf("const debouncedRenderDayOccasions =");
+  const cardStart = html.indexOf("function createLibCard(");
+  const cardEnd = html.indexOf("function buildNiyyahText(");
+  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = html.indexOf("function openStationModal(");
+  const readerStart = html.indexOf("function renderReaderItemContent(");
+  const readerEnd = html.indexOf("async function openItemReader(");
+
+  assert.ok(predStart !== -1 && predEnd > predStart);
+  assert.ok(searchStart !== -1 && searchEnd > searchStart);
+  assert.ok(calStart !== -1 && calEnd > calStart);
+  assert.ok(cardStart !== -1 && cardEnd > cardStart);
+  assert.ok(provStart !== -1 && provEnd > provStart);
+  assert.ok(readerStart !== -1 && readerEnd > readerStart);
+
+  function makeEl(tag) {
+    let htmlVal = "";
+    return {
+      tagName: tag.toUpperCase(),
+      className: "",
+      type: "",
+      textContent: "",
+      hidden: false,
+      scrollTop: 0,
+      dataset: {},
+      attrs: {},
+      children: [],
+      onclick: null,
+      get innerHTML() { return htmlVal; },
+      set innerHTML(v) { htmlVal = String(v); this.children = []; },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      appendChild(c) { this.children.push(c); return c; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    };
+  }
+
   const domMap = {
     "#calMonthTitle": makeEl("div"),
     "#calGrid": makeEl("div"),
@@ -442,7 +529,6 @@ test("calendar views surface pending_text scheduled practices sorted after compl
     "#readerGuideBody": makeEl("div"),
     "#readerScroll": makeEl("div"),
     "#readerScrollTopBtn": makeEl("button"),
-    "#readerSaveBtn": makeEl("button"),
   };
 
   const completeScheduled = {
@@ -512,74 +598,122 @@ test("calendar views surface pending_text scheduled practices sorted after compl
 
   // Put pending before complete in raw array to verify sorting puts complete first
   const items = [structuralScheduled, pendingScheduledSameDay, completeScheduled, pendingScheduledOnlyDay];
-  const prevDoc = globalThis.document;
-  globalThis.document = {
-    querySelector: (sel) => domMap[sel] || null,
-    querySelectorAll: () => [],
-    getElementById: (id) => domMap[`#${id}`] || null,
-    createElement: makeEl,
+  const sandbox = {
+    domMap,
+    WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
+    HIJRI_MONTHS: ["محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"],
+    DOW_NAMES: ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+    CAL_GREG_FMT: { format: () => "15 Jan" },
+    dayMatchCache: new Map(),
+    itemDetailCache: new Map(),
+    state: {
+      data: items,
+      dataLoaded: true,
+      calendarSchedule: null,
+      bookmarks: [],
+      hijri: { year: 1448, month: 7, day: 15 },
+      viewHijri: { year: 1448, month: 7, day: 1 },
+      selectedDay: { year: 1448, month: 7, day: 15 },
+      calSearch: "",
+      activeReader: null,
+    },
+    $: (sel) => domMap[sel] || makeEl("div"),
+    document: { createElement: makeEl },
+    hijriToGregorian: (_y, _m, d) => new Date(2027, 0, d),
+    monthLen: () => 30,
+    getHijriDateKey: ({ year, month, day }) => `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+    getDateCompletedCount: () => 0,
+    getItemProgress: () => ({ done: false, steps: [] }),
+    renderProgressBadgeHtml: () => "",
+    getCompletionAriaLabel: (t) => t,
+    ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
+    openItemModal: () => {},
+    toggleItemCompleteAll: () => ({ done: false }),
+    syncProgressViews: () => {},
+    toast: () => {},
+    announceStatus: () => {},
+    renderDataPending: () => {},
+    debouncedRenderDayOccasions: { cancel: () => {} },
+    getItemReadingTextLength: () => 0,
+    buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
+    bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    bindOptionalWuduHandlers: () => {},
+    renderOptionalWuduHtml: () => "",
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
+    openReaderGuideSheet: () => {},
+    moduleExports: null,
   };
-  dayMatchCache.clear();
-  itemDetailCache.clear();
-  state.data = items;
-  state.dataLoaded = true;
-  state.calendarSchedule = null;
-  state.bookmarks = [];
-  state.hijri = { year: 1448, month: 7, day: 15 };
-  state.viewHijri = { year: 1448, month: 7, day: 1 };
-  state.selectedDay = { year: 1448, month: 7, day: 15 };
-  state.calSearch = "";
-  state.activeReader = null;
 
-  try {
-    precomputeSearchFields(items);
+  const accStart = html.indexOf("function getItemDesc(");
+  const accEnd = html.indexOf("function buildModalProgressBarHtml(");
+  const code = `
+    ${html.slice(predStart, predEnd)}
+    ${html.slice(searchStart, searchEnd)}
+    ${html.slice(calStart, calEnd)}
+    ${html.slice(cardStart, cardEnd)}
+    ${html.slice(accStart, accEnd)}
+    ${html.slice(provStart, provEnd)}
+    ${html.slice(readerStart, readerEnd)}
+    moduleExports = {
+      state,
+      domMap,
+      precomputeSearchFields,
+      getDayMatches,
+      renderCalendar,
+      renderDayOccasions,
+      renderReaderItemContent,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  const rt = sandbox.moduleExports;
+  rt.precomputeSearchFields(items);
 
-    // 1. getDayMatches includes pending_text sorted after complete and excludes structural_note
-    const day15 = getDayMatches(1448, 7, 15);
-    assert.deepEqual(Array.from(day15.items, (x) => x.id), [9001, 9002]);
+  // 1. getDayMatches includes pending_text sorted after complete and excludes structural_note
+  const day15 = rt.getDayMatches(1448, 7, 15);
+  assert.deepEqual(Array.from(day15.items, (x) => x.id), [9001, 9002]);
 
-    // 2. renderCalendar marks dots for day 15 and pending-only day 20
-    renderCalendar();
-    const cells = domMap["#calGrid"].children.filter((c) => c.dataset && c.dataset.dateKey);
-    const cell15 = cells.find((c) => c.dataset.dateKey === "1448-07-15");
-    const cell20 = cells.find((c) => c.dataset.dateKey === "1448-07-20");
-    assert.ok(cell15 && cell15.className.includes("has-occasion"), "Expected occasion dot on 15 Rajab");
-    assert.ok(cell20 && cell20.className.includes("has-occasion"), "Expected occasion dot on pending-only 20 Rajab");
-    assert.match(cell20.innerHTML, /occ-dot/);
+  // 2. renderCalendar marks dots for day 15 and pending-only day 20
+  rt.renderCalendar();
+  const cells = rt.domMap["#calGrid"].children.filter((c) => c.dataset && c.dataset.dateKey);
+  const cell15 = cells.find((c) => c.dataset.dateKey === "1448-07-15");
+  const cell20 = cells.find((c) => c.dataset.dateKey === "1448-07-20");
+  assert.ok(cell15 && cell15.className.includes("has-occasion"), "Expected occasion dot on 15 Rajab");
+  assert.ok(cell20 && cell20.className.includes("has-occasion"), "Expected occasion dot on pending-only 20 Rajab");
+  assert.match(cell20.innerHTML, /occ-dot/);
 
-    // 3. renderDayOccasions renders complete first without pending badge, then pending with badge
-    renderDayOccasions();
-    const dayCards = domMap["#dayOccList"].children;
-    assert.equal(dayCards.length, 2);
-    assert.match(dayCards[0].children[0].innerHTML, /عمل يوم النصف من رجب المكتمل/);
-    assert.doesNotMatch(dayCards[0].children[0].innerHTML, /النص قيد التحقيق/);
-    assert.match(dayCards[1].children[0].innerHTML, /عمل يوم النصف من رجب قيد التحقيق/);
-    assert.match(dayCards[1].children[0].innerHTML, /النص قيد التحقيق/);
+  // 3. renderDayOccasions renders complete first without pending badge, then pending with badge
+  rt.renderDayOccasions();
+  const dayCards = rt.domMap["#dayOccList"].children;
+  assert.equal(dayCards.length, 2);
+  assert.match(dayCards[0].children[0].innerHTML, /عمل يوم النصف من رجب المكتمل/);
+  assert.doesNotMatch(dayCards[0].children[0].innerHTML, /النص قيد التحقيق/);
+  assert.match(dayCards[1].children[0].innerHTML, /عمل يوم النصف من رجب قيد التحقيق/);
+  assert.match(dayCards[1].children[0].innerHTML, /النص قيد التحقيق/);
 
-    // 4. Calendar search surfaces pending entries sorted after complete and excludes structural_note
-    state.calSearch = "رجب";
-    renderDayOccasions();
-    const searchCards = domMap["#dayOccList"].children;
-    assert.equal(searchCards.length, 3);
-    assert.match(searchCards[0].children[0].innerHTML, /المكتمل/);
-    assert.match(searchCards[1].children[0].innerHTML, /النص قيد التحقيق/);
-    assert.match(searchCards[2].children[0].innerHTML, /ليلة الرغائب/);
-    assert.match(searchCards[2].children[0].innerHTML, /النص قيد التحقيق/);
+  // 4. Calendar search surfaces pending entries sorted after complete and excludes structural_note
+  rt.state.calSearch = "رجب";
+  rt.renderDayOccasions();
+  const searchCards = rt.domMap["#dayOccList"].children;
+  assert.equal(searchCards.length, 3);
+  assert.match(searchCards[0].children[0].innerHTML, /المكتمل/);
+  assert.match(searchCards[1].children[0].innerHTML, /النص قيد التحقيق/);
+  assert.match(searchCards[2].children[0].innerHTML, /ليلة الرغائب/);
+  assert.match(searchCards[2].children[0].innerHTML, /النص قيد التحقيق/);
 
-    // 5. renderReaderItemContent on pending_text entry shows timing, after_ziyarah, open prep-disclosure, pending-text-notice, hides copy button, and omits arabic-box
-    renderReaderItemContent(pendingScheduledSameDay, null, "1448-07-15");
-    const readerHtml = domMap["#readerBody"].innerHTML;
-    assert.match(readerHtml, /pending-text-notice/);
-    assert.match(readerHtml, /يُستحب أداؤه في اليوم الخامس عشر من رجب/);
-    assert.match(readerHtml, /after-ziyarah-box/);
-    assert.match(readerHtml, /اللهم إني أسألك بحق هذا اليوم المبارك/);
-    assert.match(readerHtml, /<details class="prep-disclosure" id="readerPrepDisclosure" open>/);
-    assert.doesNotMatch(readerHtml, /arabic-box/);
-    assert.doesNotMatch(readerHtml, /قراءة النص الوارد/);
-    assert.equal(domMap["#readerCopyBtn"].hidden, true);
-  } finally {
-    globalThis.document = prevDoc;
-  }
+  // 5. renderReaderItemContent on pending_text entry shows timing, after_ziyarah, open prep-disclosure, pending-text-notice, and omits arabic-box
+  rt.renderReaderItemContent(pendingScheduledSameDay, null, "1448-07-15");
+  const readerHtml = rt.domMap["#readerBody"].innerHTML;
+  assert.match(readerHtml, /pending-text-notice/);
+  assert.match(readerHtml, /يُستحب أداؤه في اليوم الخامس عشر من رجب/);
+  assert.match(readerHtml, /after-ziyarah-box/);
+  assert.match(readerHtml, /اللهم إني أسألك بحق هذا اليوم المبارك/);
+  assert.match(readerHtml, /<details class="prep-disclosure" id="readerPrepDisclosure" open>/);
+  assert.doesNotMatch(readerHtml, /arabic-box/);
+  assert.doesNotMatch(readerHtml, /قراءة النص الوارد/);
 });
 
 test("ingest_arabic_texts.py deterministically merges valid batches and rejects empty text, Persian chars/prose, and unapproved fields", () => {

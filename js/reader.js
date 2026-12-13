@@ -1,291 +1,68 @@
-// Lazy ES module: Full-Screen Reader, Typography Controls, Collections Mutators & Reading Progress.
+// Lazy ES module: reader
+// @stitch-module-header-start
+
 import {
-  coreHooks,
-  lazyHooks,
-  state,
   $,
   $$,
+  coreHooks,
+  lazyHooks,
+  sharedRefs,
+  READER_FONT_STEP,
+  READING_PROGRESS_MIN_CHARS,
+  READING_PROGRESS_DEBOUNCE_MS,
+  state,
   ic,
   setSvgIcon,
-  escapeHtml,
   announceStatus,
-  toast,
-  READER_FONT_SIZE_KEY,
-  READER_PREFS_KEY,
-  BOOKMARKS_KEY,
-  COLLECTIONS_KEY,
-  READING_PROGRESS_KEY,
-  RECENT_READS_KEY,
-  DEFAULT_COLLECTION_ID,
-  READER_FONT_MIN,
-  READER_FONT_MAX,
-  READER_FONT_DEFAULT,
-  READER_FONT_STEP,
-  READER_LINE_HEIGHTS,
-  READER_LINE_HEIGHT_DEFAULT,
-  READING_PROGRESS_MIN_CHARS,
-  READING_PROGRESS_MAX_ITEMS,
-  READING_PROGRESS_DEBOUNCE_MS,
-  RECENT_READS_MAX_ITEMS,
-  FAVORITES_TAG,
-  itemDetailCache,
-  modalRequestState,
-  clampReaderFontSize,
-  normalizeReaderLineHeight,
-  applyReaderFontSize,
-  applyReaderLineHeight,
-  applyReaderSepia,
-  applyReaderPrefs,
-  normalizeBookmarksList,
-  normalizeCollectionsStore,
-  syncBookmarksFromCollections,
-  saveCollectionsStore,
-  getDefaultCollection,
-  getItemCollectionIds,
-  isItemInAnyCollection,
-  pruneReadingProgressMap,
-  getSavedReadingProgress,
-  recordRecentRead,
-  loadReaderPrefs,
-  saveBookmarks,
-  isBookmarked,
-  setModalItemActionsVisible,
-  syncModalReaderActions,
-  renderQiblaLaunchButtonHtml
+  renderQiblaLaunchButtonHtml,
+  copyTextFallback
 } from "./state.js";
+const { itemDetailCache } = coreHooks;
+const toast = (...args) => coreHooks.toast(...args);
+const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
+const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
+const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
+const isStructuralNote = (...args) => coreHooks.isStructuralNote(...args);
+const getItemDesc = (...args) => coreHooks.getItemDesc(...args);
+const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
+const getItemSteps = (...args) => coreHooks.getItemSteps(...args);
+const shouldIncludeWuduForItem = (...args) => coreHooks.shouldIncludeWuduForItem(...args);
+const getAccordionItems = (...args) => coreHooks.getAccordionItems(...args);
+const buildAccordionHtml = (...args) => coreHooks.buildAccordionHtml(...args);
+const buildModalProgressBarHtml = (...args) => coreHooks.buildModalProgressBarHtml(...args);
+const bindModalChecklistHandlers = (...args) => coreHooks.bindModalChecklistHandlers(...args);
+const setBackgroundInert = (...args) => coreHooks.setBackgroundInert(...args);
+const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
+const cancelModalRequest = (...args) => coreHooks.cancelModalRequest(...args);
+const fetchItemDetail = (...args) => coreHooks.fetchItemDetail(...args);
+const renderProvenanceHtml = (...args) => coreHooks.renderProvenanceHtml(...args);
+const renderTimingSummaryHtml = (...args) => coreHooks.renderTimingSummaryHtml(...args);
+const renderOptionalWuduHtml = (...args) => coreHooks.renderOptionalWuduHtml(...args);
+const bindOptionalWuduHandlers = (...args) => coreHooks.bindOptionalWuduHandlers(...args);
+const syncTypographyControlsUI = (...args) => coreHooks.syncTypographyControlsUI(...args);
+const applyReaderFontSize = (...args) => coreHooks.applyReaderFontSize(...args);
+const applyReaderLineHeight = (...args) => coreHooks.applyReaderLineHeight(...args);
+const applyReaderSepia = (...args) => coreHooks.applyReaderSepia(...args);
+const stepReaderFontSize = (...args) => coreHooks.stepReaderFontSize(...args);
+const isItemInAnyCollection = (...args) => coreHooks.isItemInAnyCollection(...args);
+const createCollection = (...args) => coreHooks.createCollection(...args);
+const toggleItemInCollection = (...args) => coreHooks.toggleItemInCollection(...args);
+const getItemReadingTextLength = (...args) => coreHooks.getItemReadingTextLength(...args);
+const recordReadingProgress = (...args) => coreHooks.recordReadingProgress(...args);
+const getSavedReadingProgress = (...args) => coreHooks.getSavedReadingProgress(...args);
+const recordRecentRead = (...args) => coreHooks.recordRecentRead(...args);
+const ensureCitationsLoaded = (...args) => coreHooks.ensureCitationsLoaded(...args);
+const bindModalQiblaLauncher = (...args) => coreHooks.bindModalQiblaLauncher(...args);
+// @stitch-module-header-end
 
-const closeHeaderPopovers = (...a) => coreHooks.closeHeaderPopovers?.(...a);
-const getHijriDateKey = (...a) => coreHooks.getHijriDateKey?.(...a);
-const getItemProgress = (...a) => coreHooks.getItemProgress?.(...a);
-const isStructuralNote = (...a) => coreHooks.isStructuralNote?.(...a);
-const renderDayOccasions = (...a) => coreHooks.renderDayOccasions?.(...a);
-const renderOtherCategories = (...a) => coreHooks.renderOtherCategories?.(...a);
-const renderOtherDeeds = (...a) => coreHooks.renderOtherDeeds?.(...a);
-const getItemDesc = (...a) => coreHooks.getItemDesc?.(...a);
-const getItemSteps = (...a) => coreHooks.getItemSteps?.(...a);
-const shouldIncludeWuduForItem = (...a) => coreHooks.shouldIncludeWuduForItem?.(...a);
-const getAccordionItems = (...a) => coreHooks.getAccordionItems?.(...a);
-const setBackgroundInert = (...a) => coreHooks.setBackgroundInert?.(...a);
-const isAnyOverlayOpen = (...a) => coreHooks.isAnyOverlayOpen?.(...a);
-const cancelModalRequest = (...a) => coreHooks.cancelModalRequest?.(...a);
-const fetchItemDetail = (...a) => coreHooks.fetchItemDetail?.(...a);
-const renderProvenanceHtml = (...a) => coreHooks.renderProvenanceHtml?.(...a);
-const renderTimingSummaryHtml = (...a) => coreHooks.renderTimingSummaryHtml?.(...a);
-const renderOptionalWuduHtml = (...a) => coreHooks.renderOptionalWuduHtml?.(...a);
-const bindOptionalWuduHandlers = (...a) => coreHooks.bindOptionalWuduHandlers?.(...a);
-const getLineHeightLabel = (...a) => coreHooks.getLineHeightLabel?.(...a);
-const setModalTabsVisible = (...a) => coreHooks.setModalTabsVisible?.(...a);
-const ensureCitationsLoaded = (...a) => coreHooks.ensureCitationsLoaded?.(...a);
-const buildAccordionHtml = (...a) => coreHooks.buildAccordionHtml?.(...a);
-const buildModalProgressBarHtml = (...a) => coreHooks.buildModalProgressBarHtml?.(...a);
-const bindModalChecklistHandlers = (...a) => coreHooks.bindModalChecklistHandlers?.(...a);
-const bindModalQiblaLauncher = (...a) => coreHooks.bindModalQiblaLauncher?.(...a);
-const renderLibraryRecent = (...a) => lazyHooks.renderLibraryRecent?.(...a);
-const renderLibraryTab = (...a) => lazyHooks.renderLibraryTab?.(...a);
-
-/* Full-Screen Reader, Typography Prefs, Collections Store & Reading Progress */
+// @stitch-chunk:22
 let readerTriggerEl = null;
 let readerSheetTriggerEl = null;
 let readerScrollSaveTimer = null;
 let pendingReaderScrollState = null;
+// @stitch-chunk-end
 
-
-function saveReaderPrefsToStorage() {
-  try {
-    localStorage.setItem(READER_PREFS_KEY, JSON.stringify({
-      fontSize: state.readerFontSize,
-      lineHeight: state.readerLineHeight,
-      sepia: Boolean(state.readerSepia)
-    }));
-    localStorage.setItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
-  } catch {}
-}
-
-function syncTypographyControlsUI() {
-  const size = state.readerFontSize || READER_FONT_DEFAULT;
-  const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
-  const sepia = Boolean(state.readerSepia);
-
-  const decBtn = $("#dlgFontDecBtn");
-  const incBtn = $("#dlgFontIncBtn");
-  if (decBtn) decBtn.disabled = size <= READER_FONT_MIN;
-  if (incBtn) incBtn.disabled = size >= READER_FONT_MAX;
-
-  const tbDec = $("#dlgToolbarFontDec");
-  const tbInc = $("#dlgToolbarFontInc");
-  const tbVal = $("#dlgToolbarFontVal");
-  const tbLhLbl = $("#dlgToolbarLineHeightLabel");
-  if (tbDec) tbDec.disabled = size <= READER_FONT_MIN;
-  if (tbInc) tbInc.disabled = size >= READER_FONT_MAX;
-  if (tbVal) tbVal.textContent = `${size}px`;
-  if (tbLhLbl) tbLhLbl.textContent = typeof getLineHeightLabel === "function" ? getLineHeightLabel(lh) : String(lh);
-
-  const rDec = $("#readerFontDecBtn");
-  const rInc = $("#readerFontIncBtn");
-  const rRange = $("#readerFontRange");
-  const rVal = $("#readerFontSizeVal");
-  if (rDec) rDec.disabled = size <= READER_FONT_MIN;
-  if (rInc) rInc.disabled = size >= READER_FONT_MAX;
-  if (rRange) rRange.value = String(size);
-  if (rVal) rVal.textContent = `${size}px`;
-
-  const lhVal = $("#readerLineHeightVal");
-  if (lhVal) lhVal.textContent = String(lh);
-  $$("#readerLineHeightGroup .typo-seg-btn").forEach(btn => {
-    const isMatch = Math.abs(Number(btn.dataset.lh) - lh) < 0.01;
-    btn.setAttribute("aria-pressed", String(isMatch));
-  });
-
-  const sepiaToggle = $("#readerSepiaToggle");
-  if (sepiaToggle) sepiaToggle.checked = sepia;
-  const rv = $("#readerView");
-  if (rv) {
-    if (sepia) rv.setAttribute("data-reader-surface", "sepia");
-    else rv.removeAttribute("data-reader-surface");
-  }
-}
-
-
-function stepReaderFontSize(delta) {
-  const next = applyReaderFontSize((state.readerFontSize || READER_FONT_DEFAULT) + delta, true);
-  announceStatus(`حجم الخط ${next}`);
-  return next;
-}
-
-function cycleReaderLineHeight() {
-  const cur = normalizeReaderLineHeight(state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT);
-  const idx = READER_LINE_HEIGHTS.findIndex(v => Math.abs(v - cur) < 0.01);
-  const next = READER_LINE_HEIGHTS[(idx + 1) % READER_LINE_HEIGHTS.length];
-  applyReaderLineHeight(next, true);
-  const label = typeof getLineHeightLabel === "function" ? getLineHeightLabel(next) : String(next);
-  announceStatus(`تباعد الأسطر ${label}`);
-  return next;
-}
-
-
-function createCollection(rawName) {
-  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
-  if (!name) return { ok: false, reason: "empty" };
-  const exists = state.collections.some(c => c.name.trim() === name);
-  if (exists) return { ok: false, reason: "duplicate" };
-  const col = {
-    id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    name,
-    isDefault: false,
-    items: []
-  };
-  state.collections.push(col);
-  saveCollectionsStore();
-  markCollectionsViewsDirty();
-  return { ok: true, collection: col };
-}
-
-function renameCollection(colId, rawName) {
-  const col = state.collections.find(c => c.id === colId);
-  if (!col || col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "protected" };
-  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
-  if (!name) return { ok: false, reason: "empty" };
-  const duplicate = state.collections.some(c => c.id !== colId && c.name.trim() === name);
-  if (duplicate) return { ok: false, reason: "duplicate" };
-  col.name = name;
-  saveCollectionsStore();
-  markCollectionsViewsDirty();
-  return { ok: true, collection: col };
-}
-
-function deleteCollection(colId) {
-  const idx = state.collections.findIndex(c => c.id === colId);
-  if (idx === -1) return { ok: false, reason: "not_found" };
-  const col = state.collections[idx];
-  if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "protected" };
-  state.collections.splice(idx, 1);
-  if (state.activeLibraryCollectionId === colId) {
-    state.activeLibraryCollectionId = DEFAULT_COLLECTION_ID;
-  }
-  saveCollectionsStore();
-  markCollectionsViewsDirty();
-  return { ok: true, deleted: col };
-}
-
-function toggleItemInCollection(colId, itemId) {
-  const col = state.collections.find(c => c.id === colId);
-  const num = Number(itemId);
-  if (!col || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
-  const idx = col.items.indexOf(num);
-  let saved;
-  if (idx === -1) {
-    col.items.push(num);
-    saved = true;
-  } else {
-    col.items.splice(idx, 1);
-    saved = false;
-  }
-  saveCollectionsStore();
-  markCollectionsViewsDirty();
-  if (state.activeReader && state.activeReader.item && Number(state.activeReader.item.id) === num) {
-    syncReaderSaveButton(state.activeReader.item);
-  }
-  return { ok: true, saved, collection: col };
-}
-
-function markCollectionsViewsDirty() {
-  if (state.renderedTabs.other) {
-    renderOtherCategories();
-    renderOtherDeeds();
-  } else {
-    state.dirtyTabs.other = true;
-  }
-  if (state.renderedTabs.calendar) {
-    renderDayOccasions();
-  } else {
-    state.dirtyTabs.calendar = true;
-  }
-  if (state.renderedTabs.library) {
-    renderLibraryTab();
-  } else {
-    state.dirtyTabs.library = true;
-  }
-}
-
-/* Reading Progress (mafatih_reading_progress) & Recent Reads */
-function getItemReadingTextLength(item) {
-  if (!item || typeof item !== "object") return 0;
-  const arabic = typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
-  const after = typeof item.after_ziyarah === "string" ? item.after_ziyarah.trim() : "";
-  return arabic.length + after.length;
-}
-
-function saveReadingProgressStore() {
-  state.readingProgress = pruneReadingProgressMap(state.readingProgress, READING_PROGRESS_MAX_ITEMS);
-  try {
-    localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(state.readingProgress));
-  } catch {}
-}
-
-function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
-  const num = Number(itemId);
-  if (!Number.isInteger(num) || num <= 0) return false;
-  if (Number(textLength) <= READING_PROGRESS_MIN_CHARS) return false;
-  const clamped = Math.max(0, Math.min(1, Number(ratio)));
-  if (!Number.isFinite(clamped)) return false;
-  if (clamped < 0.02) {
-    if (state.readingProgress[String(num)]) {
-      delete state.readingProgress[String(num)];
-      saveReadingProgressStore();
-    }
-    return false;
-  }
-  state.readingProgress[String(num)] = {
-    ratio: Math.round(clamped * 1000) / 1000,
-    updatedAt: nowMs
-  };
-  saveReadingProgressStore();
-  if (state.renderedTabs.library) renderLibraryRecent();
-  else state.dirtyTabs.library = true;
-  return true;
-}
-
-
+// @stitch-chunk:24
 function syncReaderSaveButton(item) {
   const saveBtn = $("#readerSaveBtn");
   if (!saveBtn || !item) return;
@@ -297,17 +74,6 @@ function syncReaderSaveButton(item) {
   setSvgIcon($(".ms", saveBtn), saved ? "bookmark-fill" : "bookmark");
 }
 
-function toggleBookmark(item) {
-  if (!item || item.id == null) return false;
-  const res = toggleItemInCollection(DEFAULT_COLLECTION_ID, item.id);
-  if (!res.ok) return false;
-  syncModalReaderActions(item);
-  const msg = res.saved ? `تم حفظ «${item.title}» في المفضلة` : `تمت إزالة «${item.title}» من المفضلة`;
-  toast(msg);
-  announceStatus(msg);
-  return res.saved;
-}
-
 function buildSharePayload(item) {
   const title = item && typeof item.title === "string" ? item.title.trim() : "";
   const arabic = item && typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
@@ -317,53 +83,9 @@ function buildSharePayload(item) {
   return { title, text };
 }
 
-async function copyTextFallback(text) {
-  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    await navigator.clipboard.writeText(text);
-    return true;
-  }
-  if (typeof document !== "undefined" && document.body) {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.cssText = "position:fixed;top:-9999px;opacity:0";
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-      return true;
-    } finally {
-      ta.remove();
-    }
-  }
-  return false;
-}
+// @stitch-chunk-end
 
-async function copyActiveArabicText() {
-  const modalRoot = $("#modalRoot");
-  const modalOpen = Boolean(modalRoot && !modalRoot.hidden && state.activeModal && state.activeModal.item);
-  const item = modalOpen
-    ? state.activeModal.item
-    : ((state.activeReader && state.activeReader.item) || (state.activeModal && state.activeModal.item));
-  const text = item && typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
-  if (!text) return false;
-  try {
-    const copied = await copyTextFallback(text);
-    if (copied) {
-      toast("تم نسخ النص إلى الحافظة");
-      announceStatus("تم نسخ النص إلى الحافظة");
-      return true;
-    }
-    toast("تعذر نسخ النص — يمكنك تحديده ونسخه يدوياً");
-    announceStatus("تعذر نسخ النص");
-    return false;
-  } catch {
-    toast("تعذر نسخ النص — يمكنك تحديده ونسخه يدوياً");
-    announceStatus("تعذر نسخ النص");
-    return false;
-  }
-}
-
+// @stitch-chunk:26
 async function shareActiveItem() {
   const item = (state.activeReader && state.activeReader.item) || (state.activeModal && state.activeModal.item);
   if (!item) return;
@@ -572,9 +294,6 @@ function renderReaderItemContent(it, detail, dateKey) {
   const readerCtx = { dateKey, itemId, title: it.title, item: merged, totalSteps, textLength };
   state.activeReader = readerCtx;
 
-  const copyBtn = $("#readerCopyBtn");
-  if (copyBtn) copyBtn.hidden = !arabicText;
-
   const bodyEl = $("#readerBody");
   if (bodyEl) {
     const prepItems = structural ? [] : getAccordionItems(steps, { includeWudu });
@@ -724,16 +443,16 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   `;
 
   const controller = new AbortController();
-  modalRequestState.abortController = controller;
+  sharedRefs.modalAbortController = controller;
 
   try {
     const detail = await fetchItemDetail(it.id, controller.signal);
     itemDetailCache.set(it.id, detail);
-    if (token !== modalRequestState.token || rv.hidden) return;
+    if (token !== sharedRefs.modalRequestToken || rv.hidden) return;
     renderReaderItemContent(it, detail, dateKey);
   } catch (err) {
     if (err && err.name === "AbortError") return;
-    if (token !== modalRequestState.token || rv.hidden) return;
+    if (token !== sharedRefs.modalRequestToken || rv.hidden) return;
     $("#readerBody").innerHTML = `
       ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
       ${timingHtml}
@@ -747,7 +466,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
     const retryBtn = $("#readerRetryBtn");
     if (retryBtn) retryBtn.onclick = () => openItemReader(it, { dateObj, triggerEl: readerTriggerEl });
   } finally {
-    if (modalRequestState.abortController === controller) modalRequestState.abortController = null;
+    if (sharedRefs.modalAbortController === controller) sharedRefs.modalAbortController = null;
   }
 }
 
@@ -783,178 +502,111 @@ function closeReader({ fromPopstate = false } = {}) {
   if (target && target.isConnected) target.focus();
 }
 
+if (typeof window !== "undefined") window.addEventListener("popstate", () => {
+  const rv = $("#readerView");
+  if (rv && !rv.hidden) {
+    closeReader({ fromPopstate: true });
+  }
+});
 
-let readerUIInitialized = false;
-function initReaderUI() {
-  if (readerUIInitialized || typeof document === "undefined") return;
-  readerUIInitialized = true;
-  window.addEventListener("popstate", () => {
-    const rv = $("#readerView");
-    if (rv && !rv.hidden) {
-      closeReader({ fromPopstate: true });
+if ($("#readerScroll")) {
+  $("#readerScroll").addEventListener("scroll", () => {
+    const scroller = $("#readerScroll");
+    const scrollTopBtn = $("#readerScrollTopBtn");
+    if (scrollTopBtn) scrollTopBtn.hidden = scroller.scrollTop <= 300;
+    const ctx = state.activeReader;
+    if (!ctx || !ctx.item || ctx.textLength <= READING_PROGRESS_MIN_CHARS) return;
+    const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+    if (maxScroll <= 20) return;
+    const ratio = Math.max(0, Math.min(1, scroller.scrollTop / maxScroll));
+    pendingReaderScrollState = {
+      itemId: ctx.item.id,
+      ratio,
+      textLength: ctx.textLength
+    };
+    if (readerScrollSaveTimer) clearTimeout(readerScrollSaveTimer);
+    readerScrollSaveTimer = setTimeout(() => {
+      flushPendingReadingProgress();
+    }, READING_PROGRESS_DEBOUNCE_MS);
+  }, { passive: true });
+}
+if ($("#readerScrollTopBtn")) {
+  $("#readerScrollTopBtn").onclick = () => {
+    const scroller = $("#readerScroll");
+    if (scroller) scroller.scrollTo({ top: 0, behavior: "smooth" });
+    announceStatus("العودة إلى أعلى النص");
+  };
+}
+
+if ($("#readerBackBtn")) $("#readerBackBtn").onclick = () => closeReader({ fromPopstate: false });
+if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectionSheet();
+if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
+if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
+if ($("#readerTypoBtn")) $("#readerTypoBtn").onclick = () => toggleReaderTypoPopover();
+if ($("#readerResumeDismissBtn")) $("#readerResumeDismissBtn").onclick = () => hideResumeChip();
+
+if ($("#readerFontDecBtn")) $("#readerFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
+if ($("#readerFontIncBtn")) $("#readerFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
+if ($("#readerFontRange")) {
+  $("#readerFontRange").oninput = e => {
+    applyReaderFontSize(Number(e.target.value), true);
+  };
+}
+$$("#readerLineHeightGroup .typo-seg-btn").forEach(btn => {
+  btn.onclick = () => {
+    const lh = applyReaderLineHeight(Number(btn.dataset.lh), true);
+    announceStatus(`تباعد الأسطر ${lh}`);
+  };
+});
+if ($("#readerSepiaToggle")) {
+  $("#readerSepiaToggle").onchange = e => {
+    const on = applyReaderSepia(e.target.checked, true);
+    announceStatus(on ? "تم تفعيل خلفية القراءة الدافئة" : "تم إيقاف خلفية القراءة الدافئة");
+  };
+}
+
+if ($("#readerGuideCloseBtn")) $("#readerGuideCloseBtn").onclick = () => closeReaderGuideSheet(true);
+if ($("#readerGuideScrim")) $("#readerGuideScrim").onclick = () => closeReaderGuideSheet(true);
+if ($("#readerCollectionCloseBtn")) $("#readerCollectionCloseBtn").onclick = () => closeReaderCollectionSheet(true);
+if ($("#readerCollectionScrim")) $("#readerCollectionScrim").onclick = () => closeReaderCollectionSheet(true);
+
+if ($("#readerNewColForm")) {
+  $("#readerNewColForm").onsubmit = e => {
+    e.preventDefault();
+    const input = $("#readerNewColInput");
+    const name = input ? input.value : "";
+    const res = createCollection(name);
+    if (!res.ok) {
+      toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة");
+      return;
+    }
+    if (input) input.value = "";
+    const activeItem = state.activeReader && state.activeReader.item;
+    if (activeItem) {
+      toggleItemInCollection(res.collection.id, activeItem.id);
+    }
+    renderReaderCollectionSheetList();
+    toast(`تم إنشاء «${res.collection.name}» وحفظ العمل فيها`);
+    announceStatus(`تم إنشاء مجموعة ${res.collection.name}`);
+  };
+}
+
+if ($("#readerView")) {
+  $("#readerView").addEventListener("click", e => {
+    const pop = $("#readerTypoPopover");
+    const btn = $("#readerTypoBtn");
+    if (pop && !pop.hidden && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
+      closeReaderTypoPopover(false);
     }
   });
-  
-  if ($("#readerScroll")) {
-    $("#readerScroll").addEventListener("scroll", () => {
-      const scroller = $("#readerScroll");
-      const scrollTopBtn = $("#readerScrollTopBtn");
-      if (scrollTopBtn) scrollTopBtn.hidden = scroller.scrollTop <= 300;
-      const ctx = state.activeReader;
-      if (!ctx || !ctx.item || ctx.textLength <= READING_PROGRESS_MIN_CHARS) return;
-      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
-      if (maxScroll <= 20) return;
-      const ratio = Math.max(0, Math.min(1, scroller.scrollTop / maxScroll));
-      pendingReaderScrollState = {
-        itemId: ctx.item.id,
-        ratio,
-        textLength: ctx.textLength
-      };
-      if (readerScrollSaveTimer) clearTimeout(readerScrollSaveTimer);
-      readerScrollSaveTimer = setTimeout(() => {
-        flushPendingReadingProgress();
-      }, READING_PROGRESS_DEBOUNCE_MS);
-    }, { passive: true });
-  }
-  if ($("#readerScrollTopBtn")) {
-    $("#readerScrollTopBtn").onclick = () => {
-      const scroller = $("#readerScroll");
-      if (scroller) scroller.scrollTo({ top: 0, behavior: "smooth" });
-      announceStatus("العودة إلى أعلى النص");
-    };
-  }
-  
-  if ($("#readerBackBtn")) $("#readerBackBtn").onclick = () => closeReader({ fromPopstate: false });
-  if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectionSheet();
-  if ($("#readerCopyBtn")) $("#readerCopyBtn").onclick = () => copyActiveArabicText();
-  if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
-  if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
-  if ($("#readerTypoBtn")) $("#readerTypoBtn").onclick = () => toggleReaderTypoPopover();
-  if ($("#readerResumeDismissBtn")) $("#readerResumeDismissBtn").onclick = () => hideResumeChip();
-  
-  if ($("#readerFontDecBtn")) $("#readerFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
-  if ($("#readerFontIncBtn")) $("#readerFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
-  if ($("#readerFontRange")) {
-    $("#readerFontRange").oninput = e => {
-      applyReaderFontSize(Number(e.target.value), true);
-    };
-  }
-  $$("#readerLineHeightGroup .typo-seg-btn").forEach(btn => {
-    btn.onclick = () => {
-      const lh = applyReaderLineHeight(Number(btn.dataset.lh), true);
-      announceStatus(`تباعد الأسطر ${lh}`);
-    };
-  });
-  if ($("#readerSepiaToggle")) {
-    $("#readerSepiaToggle").onchange = e => {
-      const on = applyReaderSepia(e.target.checked, true);
-      announceStatus(on ? "تم تفعيل خلفية القراءة الدافئة" : "تم إيقاف خلفية القراءة الدافئة");
-    };
-  }
-  
-  if ($("#readerGuideCloseBtn")) $("#readerGuideCloseBtn").onclick = () => closeReaderGuideSheet(true);
-  if ($("#readerGuideScrim")) $("#readerGuideScrim").onclick = () => closeReaderGuideSheet(true);
-  if ($("#readerCollectionCloseBtn")) $("#readerCollectionCloseBtn").onclick = () => closeReaderCollectionSheet(true);
-  if ($("#readerCollectionScrim")) $("#readerCollectionScrim").onclick = () => closeReaderCollectionSheet(true);
-  
-  if ($("#readerNewColForm")) {
-    $("#readerNewColForm").onsubmit = e => {
-      e.preventDefault();
-      const input = $("#readerNewColInput");
-      const name = input ? input.value : "";
-      const res = createCollection(name);
-      if (!res.ok) {
-        toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة");
-        return;
-      }
-      if (input) input.value = "";
-      const activeItem = state.activeReader && state.activeReader.item;
-      if (activeItem) {
-        toggleItemInCollection(res.collection.id, activeItem.id);
-      }
-      renderReaderCollectionSheetList();
-      toast(`تم إنشاء «${res.collection.name}» وحفظ العمل فيها`);
-      announceStatus(`تم إنشاء مجموعة ${res.collection.name}`);
-    };
-  }
-  
-  if ($("#readerView")) {
-    $("#readerView").addEventListener("click", e => {
-      const pop = $("#readerTypoPopover");
-      const btn = $("#readerTypoBtn");
-      if (pop && !pop.hidden && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
-        closeReaderTypoPopover(false);
-      }
-    });
-  }
-  
-  if ($("#dlgFontDecBtn")) {
-    $("#dlgFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
-  }
-  if ($("#dlgFontIncBtn")) {
-    $("#dlgFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
-  }
-  if ($("#dlgBookmarkBtn")) {
-    $("#dlgBookmarkBtn").onclick = () => {
-      if (state.activeModal && state.activeModal.item) {
-        toggleBookmark(state.activeModal.item);
-      }
-    };
-  }
-  if ($("#dlgCopyBtn")) {
-    $("#dlgCopyBtn").onclick = () => copyActiveArabicText();
-  }
-  if ($("#dlgShareBtn")) {
-    $("#dlgShareBtn").onclick = () => shareActiveItem();
-  }
-  
 }
 
-lazyHooks.saveReaderPrefsToStorage = saveReaderPrefsToStorage;
-lazyHooks.syncTypographyControlsUI = syncTypographyControlsUI;
-lazyHooks.syncReaderSaveButton = syncReaderSaveButton;
-lazyHooks.closeReader = closeReader;
-lazyHooks.closeReaderTypoPopover = closeReaderTypoPopover;
-lazyHooks.closeReaderGuideSheet = closeReaderGuideSheet;
-lazyHooks.closeReaderCollectionSheet = closeReaderCollectionSheet;
-lazyHooks.createCollection = createCollection;
-lazyHooks.renameCollection = renameCollection;
-lazyHooks.deleteCollection = deleteCollection;
-lazyHooks.toggleItemInCollection = toggleItemInCollection;
-lazyHooks.toggleBookmark = toggleBookmark;
-lazyHooks.stepReaderFontSize = stepReaderFontSize;
-lazyHooks.cycleReaderLineHeight = cycleReaderLineHeight;
-lazyHooks.copyActiveArabicText = copyActiveArabicText;
-lazyHooks.shareActiveItem = shareActiveItem;
+// @stitch-chunk-end
 
-if (typeof document !== "undefined" && !globalThis.__AMLI_TEST_MODE__) {
-  initReaderUI();
-}
-
-export {
-  readerTriggerEl,
-  readerSheetTriggerEl,
-  readerScrollSaveTimer,
-  pendingReaderScrollState,
-  saveReaderPrefsToStorage,
-  syncTypographyControlsUI,
-  applyReaderPrefs,
-  stepReaderFontSize,
-  cycleReaderLineHeight,
-  createCollection,
-  renameCollection,
-  deleteCollection,
-  toggleItemInCollection,
-  markCollectionsViewsDirty,
-  getItemReadingTextLength,
-  pruneReadingProgressMap,
-  saveReadingProgressStore,
-  recordReadingProgress,
+// @stitch-module-footer-start
+Object.assign(lazyHooks, {
   syncReaderSaveButton,
-  toggleBookmark,
   buildSharePayload,
-  copyTextFallback,
-  copyActiveArabicText,
   shareActiveItem,
   closeReaderTypoPopover,
   toggleReaderTypoPopover,
@@ -969,24 +621,28 @@ export {
   renderReaderItemContent,
   openItemReader,
   closeReader,
-  initReaderUI,
-  clampReaderFontSize,
-  normalizeReaderLineHeight,
-  applyReaderFontSize,
-  applyReaderLineHeight,
-  applyReaderSepia,
-  normalizeBookmarksList,
-  normalizeCollectionsStore,
-  syncBookmarksFromCollections,
-  saveCollectionsStore,
-  getDefaultCollection,
-  getItemCollectionIds,
-  isItemInAnyCollection,
-  getSavedReadingProgress,
-  recordRecentRead,
-  loadReaderPrefs,
-  saveBookmarks,
-  isBookmarked,
-  setModalItemActionsVisible,
-  syncModalReaderActions
+});
+
+export {
+  readerTriggerEl,
+  readerSheetTriggerEl,
+  readerScrollSaveTimer,
+  pendingReaderScrollState,
+  syncReaderSaveButton,
+  buildSharePayload,
+  shareActiveItem,
+  closeReaderTypoPopover,
+  toggleReaderTypoPopover,
+  openReaderGuideSheet,
+  closeReaderGuideSheet,
+  renderReaderCollectionSheetList,
+  openReaderCollectionSheet,
+  closeReaderCollectionSheet,
+  flushPendingReadingProgress,
+  hideResumeChip,
+  showResumeChipIfEligible,
+  renderReaderItemContent,
+  openItemReader,
+  closeReader
 };
+// @stitch-module-footer-end

@@ -1,18 +1,12 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import "./helpers/test_env.js";
-import { state } from "../js/state.js";
-import {
-  indexSourcesCatalog,
-  resolveItemCitations,
-  renderVerificationBadgeHtml,
-  renderProvenanceHtml,
-} from "../js/main.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import sourcesCatalog from "../data/sources_catalog.json" with { type: "json" };
 import citationsById from "../data/citations_by_id.json" with { type: "json" };
@@ -22,7 +16,6 @@ const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
 const SOURCES_PATH = path.join(ROOT, "data", "sources_catalog.json");
 const CITATIONS_PATH = path.join(ROOT, "data", "citations_by_id.json");
-const MAIN_JS_PATH = path.join(ROOT, "js", "main.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_citations_catalog.py");
 const SYNC_SCRIPT = path.join(ROOT, "scripts", "sync_citations.py");
@@ -52,14 +45,24 @@ function withMutatedCatalog({ mutateSources, mutateCitations }) {
 }
 
 function loadCitationHelpersFromIndexHtml(initialState = {}) {
-  Object.assign(state, {
-    sourcesCatalog: [],
-    sourcesById: new Map(),
-    citationsById: null,
-    citationsLoaded: false,
-    ...initialState,
-  });
-  return { indexSourcesCatalog, resolveItemCitations, renderVerificationBadgeHtml, renderProvenanceHtml };
+  const html = loadAppSources().combined;
+  const escStart = html.indexOf("function escapeHtml(");
+  const escEnd = html.indexOf("function buildNiyyahText(");
+  const provStart = html.indexOf("function renderVerificationBadgeHtml(");
+  const provEnd = html.indexOf("function renderItemModalContent(");
+  assert.ok(escStart !== -1 && escEnd > escStart, "Could not locate escapeHtml in index.html");
+  assert.ok(provStart !== -1 && provEnd > provStart, "Could not locate provenance helpers in index.html");
+
+  const code = `
+    const state = initialState;
+    function ic(name, cls = "") { return '<svg class="ms ' + cls + '" data-ic="' + name + '"></svg>'; }
+    ${html.slice(escStart, escEnd)}
+    ${html.slice(provStart, provEnd)}
+    moduleExports = { indexSourcesCatalog, resolveItemCitations, renderVerificationBadgeHtml, renderProvenanceHtml };
+  `;
+  const sandbox = { initialState, moduleExports: null };
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
 test("validate_citations_catalog.py passes with 100% referential integrity across all practices and sources", () => {
@@ -256,8 +259,8 @@ test("sw.js caches modal citation catalogs on demand with bumped CACHE_NAME and 
   assert.match(sw, /caches\.delete/);
   assert.match(sw, /c\.put\(e\.request,\s*copy\)/);
 
-  const mainSrc = fs.readFileSync(MAIN_JS_PATH, "utf8");
-  assert.match(mainSrc, /function ensureCitationsLoaded\(/);
-  assert.match(mainSrc, /loadSourcesCatalog\(/);
-  assert.match(mainSrc, /loadCitationsById\(/);
+  const html = loadAppSources().combined;
+  assert.match(html, /function ensureCitationsLoaded\(/);
+  assert.match(html, /loadSourcesCatalog\(\)/);
+  assert.match(html, /loadCitationsById\(\)/);
 });

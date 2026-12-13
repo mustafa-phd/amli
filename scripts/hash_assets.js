@@ -40,13 +40,14 @@ function buildHashedOutputs() {
   outputs.set(stateFile, stateRaw);
   manifest["js/state.js"] = `./assets/${stateFile}`;
 
-  // 3. Lazy ES modules (each imports only ./state.js)
+  // 3. Lazy ES modules (each imports only ./state.js and optional ../src/*.js)
   const lazyModules = [
     "location-hub",
     "reader",
     "qibla",
     "tracker-tasbih",
-    "other-deeds"
+    "other-deeds",
+    "backup"
   ];
   const lazyFileMap = new Map();
   for (const name of lazyModules) {
@@ -75,14 +76,23 @@ function buildHashedOutputs() {
   return { outputs, manifest };
 }
 
-function updateIndexHtml(html, manifest) {
+const HTML_PAGES = [
+  "index.html",
+  "calendar.html",
+  "other.html",
+  "library.html",
+  "tracker.html",
+  "settings.html"
+];
+
+function updateHtmlPage(html, manifest) {
   let out = html;
   out = out.replace(
-    /<link\s+rel="stylesheet"\s+href="\.\/(?:styles\.css|assets\/styles\.[0-9a-f]+\.css)">/,
+    /<link\s+rel="stylesheet"\s+href="\.\/(?:styles\.css(?:\?v=\d+)?|assets\/styles\.[0-9a-f]+\.css)">/,
     `<link rel="stylesheet" href="${manifest["styles.css"]}">`
   );
   out = out.replace(
-    /<script\s+type="module"\s+src="\.\/(?:js\/main\.js|assets\/main\.[0-9a-f]+\.js)"><\/script>/,
+    /<script\s+(?:defer\s+src="\.\/app\.js(?:\?v=\d+)?"|type="module"\s+src="\.\/(?:js\/main\.js|assets\/main\.[0-9a-f]+\.js)")><\/script>/,
     `<script type="module" src="${manifest["js/main.js"]}"></script>`
   );
   return out;
@@ -97,7 +107,8 @@ function updateSwJs(sw, manifest) {
     "js/reader.js",
     "js/qibla.js",
     "js/tracker-tasbih.js",
-    "js/other-deeds.js"
+    "js/other-deeds.js",
+    "js/backup.js"
   ];
   const block = [
     "  // BEGIN_HASHED_ASSETS",
@@ -113,12 +124,16 @@ function updateSwJs(sw, manifest) {
 }
 
 const { outputs, manifest } = buildHashedOutputs();
-const indexPath = path.join(ROOT, "index.html");
 const swPath = path.join(ROOT, "sw.js");
-const curIndex = fs.readFileSync(indexPath, "utf8");
 const curSw = fs.readFileSync(swPath, "utf8");
-const nextIndex = updateIndexHtml(curIndex, manifest);
 const nextSw = updateSwJs(curSw, manifest);
+
+const htmlUpdates = HTML_PAGES.map(file => {
+  const filePath = path.join(ROOT, file);
+  const cur = fs.readFileSync(filePath, "utf8");
+  const next = updateHtmlPage(cur, manifest);
+  return { file, filePath, cur, next };
+});
 
 if (CHECK_MODE) {
   const errors = [];
@@ -140,14 +155,16 @@ if (CHECK_MODE) {
       }
     }
   }
-  if (curIndex !== nextIndex) errors.push("index.html hashed asset references are out of date");
+  for (const { file, cur, next } of htmlUpdates) {
+    if (cur !== next) errors.push(`${file} hashed asset references are out of date`);
+  }
   if (curSw !== nextSw) errors.push("sw.js hashed asset precache list is out of date");
 
   if (errors.length) {
     console.error("Asset hash check failed:\n - " + errors.join("\n - "));
     process.exit(1);
   }
-  console.log("All hashed assets, index.html, and sw.js are up to date.");
+  console.log("All hashed assets, HTML pages, and sw.js are up to date.");
   process.exit(0);
 }
 
@@ -160,7 +177,9 @@ for (const existingFile of fs.readdirSync(ASSETS_DIR)) {
 for (const [file, content] of outputs.entries()) {
   fs.writeFileSync(path.join(ASSETS_DIR, file), content, "utf8");
 }
-fs.writeFileSync(indexPath, nextIndex, "utf8");
+for (const { filePath, next } of htmlUpdates) {
+  fs.writeFileSync(filePath, next, "utf8");
+}
 fs.writeFileSync(swPath, nextSw, "utf8");
 
 console.log("Built hashed assets:");

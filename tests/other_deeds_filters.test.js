@@ -3,24 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import "./helpers/test_env.js";
-import { state, coreHooks, lazyHooks } from "../js/state.js";
-import { precomputeSearchFields, isOtherDeedsItem } from "../js/main.js";
-import {
-  filterSheetDraft,
-  getOtherTags,
-  getOtherTypes,
-  getOtherTagsWithLiveCounts,
-  renderFilterSheetOptions,
-  applyFilterSheet,
-  renderOtherFilterToolbar,
-  renderOtherCategories,
-  renderOtherDeeds,
-  clearOtherActiveFilters,
-  clearOtherSearchOnly,
-  resetOtherDeedsFilters,
-} from "../js/other-deeds.js";
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +13,20 @@ const INDEX_HTML = loadAppSources().combined;
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 
 function loadOtherDeedsRuntime(items) {
+  const predStart = INDEX_HTML.indexOf("function isPublishablePractice(");
+  const predEnd = INDEX_HTML.indexOf("function resolveAnchorTime(");
+  const searchStart = INDEX_HTML.indexOf("function normAr(");
+  const searchEnd = INDEX_HTML.indexOf("function renderDataPending(");
+  const tagsStart = INDEX_HTML.indexOf("function getOtherTags(");
+  const tagsEnd = INDEX_HTML.indexOf("const debouncedRenderOtherDeeds =");
+  const cardStart = INDEX_HTML.indexOf("function createLibCard(");
+  const cardEnd = INDEX_HTML.indexOf("function buildNiyyahText(");
+
+  assert.ok(predStart !== -1 && predEnd > predStart);
+  assert.ok(searchStart !== -1 && searchEnd > searchStart);
+  assert.ok(tagsStart !== -1 && tagsEnd > tagsStart);
+  assert.ok(cardStart !== -1 && cardEnd > cardStart);
+
   function makeEl(tag) {
     let htmlVal = "";
     const el = {
@@ -99,78 +97,84 @@ function loadOtherDeedsRuntime(items) {
     "#filterResetBtn": makeEl("button"),
     "#catModalRoot": Object.assign(makeEl("div"), { hidden: true }),
     "#openCatsBtn": makeEl("button"),
-    "#srStatus": makeEl("div"),
-    "#snack": makeEl("div"),
-    "#snackMsg": makeEl("span"),
   };
 
   const announcements = [];
   let closedModalCount = 0;
-
-  globalThis.document = {
-    createElement: makeEl,
-    querySelector: (sel) => domMap[sel] || null,
-    querySelectorAll: () => [],
-    activeElement: null,
-    body: { style: {} },
-  };
-  domMap["#srStatus"] = {
-    _text: "",
-    get textContent() { return this._text; },
-    set textContent(v) {
-      this._text = String(v);
-      if (v) announcements.push(String(v));
-    },
-  };
-  globalThis.requestAnimationFrame = (fn) => { fn(); return 0; };
-
-  Object.assign(state, {
-    data: items,
-    dataLoaded: true,
-    otherTag: "الكل",
-    otherType: "الكل",
-    otherSearch: "",
-    otherLimit: 40,
-    bookmarks: [],
-    hijri: { year: 1448, month: 7, day: 1 },
-    timingWindows: null,
-    progress: {},
-    dailyLog: {},
-  });
-
-  // Track closeCatModal calls via #catModalRoot.hidden transitions
-  const catRoot = domMap["#catModalRoot"];
-  let _hidden = true;
-  Object.defineProperty(catRoot, "hidden", {
-    get() { return _hidden; },
-    set(v) {
-      if (v && !_hidden) closedModalCount++;
-      _hidden = Boolean(v);
-    },
-    configurable: true,
-  });
-
-  precomputeSearchFields(items);
-  return {
-    state,
+  const sandbox = {
     domMap,
     announcements,
-    getClosedModalCount: () => closedModalCount,
-    setDraft: (type, tag) => { filterSheetDraft.type = type; filterSheetDraft.tag = tag; },
-    precomputeSearchFields,
-    getOtherTags,
-    getOtherTypes,
-    getOtherTagsWithLiveCounts,
-    renderFilterSheetOptions,
-    applyFilterSheet,
-    renderOtherFilterToolbar,
-    renderOtherCategories,
-    renderOtherDeeds,
-    clearOtherActiveFilters,
-    clearOtherSearchOnly,
-    resetOtherDeedsFilters,
-    isOtherDeedsItem,
+    FAVORITES_TAG: "المفضلة",
+    state: {
+      data: items,
+      dataLoaded: true,
+      otherTag: "الكل",
+      otherType: "الكل",
+      otherSearch: "",
+      otherLimit: 40,
+      bookmarks: [],
+      hijri: { year: 1448, month: 7, day: 1 },
+      timingWindows: null,
+    },
+    $: (sel) => domMap[sel] || makeEl("div"),
+    document: { createElement: makeEl },
+    getHijriDateKey: () => "1448-07-01",
+    getItemAccordionCount: () => 1,
+    getItemProgress: () => ({ done: false, steps: [] }),
+    renderVerificationBadgeHtml: () => "",
+    renderProgressBadgeHtml: () => "",
+    renderDataPending: () => {},
+    getCompletionAriaLabel: (t) => t,
+    ic: (name) => `<svg data-ic="${name}"></svg>`,
+    openItemModal: () => {},
+    toggleItemCompleteAll: () => ({ done: false }),
+    syncProgressViews: () => {},
+    closeCatModal: () => {
+      closedModalCount++;
+      domMap["#catModalRoot"].hidden = true;
+    },
+    hideAndMoveFocus: (el) => {
+      if (el) el.hidden = true;
+    },
+    toast: () => {},
+    announceStatus: (msg) => announcements.push(msg),
+    debounce: (fn) => {
+      const wrapped = (...args) => fn(...args);
+      wrapped.cancel = () => {};
+      return wrapped;
+    },
+    moduleExports: null,
   };
+
+  const code = `
+    ${INDEX_HTML.slice(predStart, predEnd)}
+    ${INDEX_HTML.slice(searchStart, searchEnd)}
+    ${INDEX_HTML.slice(tagsStart, tagsEnd)}
+    ${INDEX_HTML.slice(cardStart, cardEnd)}
+    moduleExports = {
+      state,
+      domMap,
+      announcements,
+      getClosedModalCount: () => closedModalCount,
+      setDraft: (type, tag) => { filterSheetDraft = { type, tag }; },
+      precomputeSearchFields,
+      getOtherTags,
+      getOtherTypes,
+      getOtherTagsWithLiveCounts,
+      renderFilterSheetOptions,
+      applyFilterSheet,
+      renderOtherFilterToolbar,
+      renderOtherCategories,
+      renderOtherDeeds,
+      clearOtherActiveFilters,
+      clearOtherSearchOnly,
+      resetOtherDeedsFilters,
+      isOtherDeedsItem,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  sandbox.moduleExports.precomputeSearchFields(items);
+  return sandbox.moduleExports;
 }
 
 test("isOtherDeedsItem excludes id 387 and any entry whose execution_window.recurrence is not anytime", () => {

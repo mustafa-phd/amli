@@ -1,10 +1,11 @@
 {
-  "styles.css": "./assets/styles.477ea332.css",
-  "js/state.js": "./assets/state.798089b3.js",
-  "js/location-hub.js": "./assets/location-hub.264ef4db.js",
-  "js/reader.js": "./assets/reader.be5ac68f.js",
-  "js/qibla.js": "./assets/qibla.99dbcd45.js",
-  "js/tracker-tasbih.js": "./assets/tracker-tasbih.7acb8f48.js",
-  "js/other-deeds.js": "./assets/other-deeds.65e75789.js",
-  "js/main.js": "./assets/main.374cb5ec.js"
+  "styles.css": "./assets/styles.12898b87.css",
+  "js/state.js": "./assets/state.d4ce9df8.js",
+  "js/location-hub.js": "./assets/location-hub.708e27b3.js",
+  "js/reader.js": "./assets/reader.442ab96f.js",
+  "js/qibla.js": "./assets/qibla.e8bcb828.js",
+  "js/tracker-tasbih.js": "./assets/tracker-tasbih.48ef8eb7.js",
+  "js/other-deeds.js": "./assets/other-deeds.64932979.js",
+  "js/backup.js": "./assets/backup.2907feaf.js",
+  "js/main.js": "./assets/main.8ec091af.js"
 }

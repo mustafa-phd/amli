@@ -1,244 +1,61 @@
-// Lazy ES module: Location Picker (50-city offline catalog, Nominatim geocoding, GPS) & Calculation Settings Dialog.
+// Lazy ES module: location-hub
+// @stitch-module-header-start
+
 import {
-  coreHooks,
-  lazyHooks,
-  state,
   $,
   $$,
-  ic,
-  escapeHtml,
-  announceStatus,
-  hideAndMoveFocus,
-  toast,
-  buildAccessibleButtonLabel,
-  LEGACY_HIJRI_OVERRIDE_KEY,
-  HIJRI_OFFSET_MIN,
-  HIJRI_OFFSET_MAX,
+  coreHooks,
+  lazyHooks,
+  sharedRefs,
   DEFAULT_LOCATION,
-  LOCATION_STORAGE_KEY,
-  LOCATION_SETTINGS_KEY,
   VALID_LOCATION_SOURCES,
   isValidCoords,
-  getLocationPillText,
-  getLocationSourceLabel,
-  syncLocationUI,
-  CALC_SETTINGS_VERSION,
-  CALC_ANGLE_MIN,
-  CALC_ANGLE_MAX,
-  CALC_OFFSET_MIN,
-  CALC_OFFSET_MAX,
-  CALC_METHODS,
-  HIGH_LATITUDE_RULES,
-  ASR_MADHABS,
-  PRAYER_ADJUSTMENT_FIELDS,
-  DEFAULT_CALC_SETTINGS,
-  cloneDefaultCalcSettings,
-  parseCalcNumber,
-  clampAngle,
-  clampOffset,
-  normalizeCalcSettings,
-  persistCalcSettings,
-  getCalcMethodMeta,
-  getCalcSettingsKey,
-  syncCalcMethodSummary,
-  syncQiblaInlineUI,
-  setModalItemActionsVisible,
-  worshipRenderState,
-  dayMatchCache
+  state,
+  ic,
+  announceStatus,
+  hideAndMoveFocus
 } from "./state.js";
+const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_OFFSET_MIN, CALC_OFFSET_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache, debouncedRenderDayOccasions } = coreHooks;
+const toast = (...args) => coreHooks.toast(...args);
+const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
+const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);
+const validateManualCoords = (...args) => coreHooks.validateManualCoords(...args);
+const findNearestCity = (...args) => coreHooks.findNearestCity(...args);
+const indexCitiesCatalog = (...args) => coreHooks.indexCitiesCatalog(...args);
+const filterCities = (...args) => coreHooks.filterCities(...args);
+const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
+const getLocationSourceLabel = (...args) => coreHooks.getLocationSourceLabel(...args);
+const writeUnifiedLocationSettings = (...args) => coreHooks.writeUnifiedLocationSettings(...args);
+const persistLocation = (...args) => coreHooks.persistLocation(...args);
+const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
+const migrateLegacyLocationIfNeeded = (...args) => coreHooks.migrateLegacyLocationIfNeeded(...args);
+const fmtTime = (...args) => coreHooks.fmtTime(...args);
+const cloneDefaultCalcSettings = (...args) => coreHooks.cloneDefaultCalcSettings(...args);
+const parseCalcNumber = (...args) => coreHooks.parseCalcNumber(...args);
+const clampAngle = (...args) => coreHooks.clampAngle(...args);
+const clampOffset = (...args) => coreHooks.clampOffset(...args);
+const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
+const getCalcMethodMeta = (...args) => coreHooks.getCalcMethodMeta(...args);
+const getCalcSettingsKey = (...args) => coreHooks.getCalcSettingsKey(...args);
+const isCalcDraftDirty = (...args) => coreHooks.isCalcDraftDirty(...args);
+const getBaseTimes = (...args) => coreHooks.getBaseTimes(...args);
+const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache(...args);
+const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
+const handleCalcDirtyNavigationAttempt = (...args) => coreHooks.handleCalcDirtyNavigationAttempt(...args);
+const applyCalcSettingsUpdate = (...args) => coreHooks.applyCalcSettingsUpdate(...args);
+const normArSearch = (...args) => coreHooks.normArSearch(...args);
+const renderCalendar = (...args) => coreHooks.renderCalendar(...args);
+const renderDayOccasions = (...args) => coreHooks.renderDayOccasions(...args);
+const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
+const showModal = (...args) => coreHooks.showModal(...args);
+const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
+const closeModal = (...args) => coreHooks.closeModal(...args);
+const isManifestFileStale = (...args) => coreHooks.isManifestFileStale(...args);
+const recordManifestFileHash = (...args) => coreHooks.recordManifestFileHash(...args);
 
-const syncNotifBtn = (...a) => coreHooks.syncNotifBtn?.(...a);
-const loadProgressStore = (...a) => coreHooks.loadProgressStore?.(...a);
-const loadHijriDate = (...a) => coreHooks.loadHijriDate?.(...a);
-const fmtTime = (...a) => coreHooks.fmtTime?.(...a);
-const getBaseTimes = (...a) => coreHooks.getBaseTimes?.(...a);
-const invalidateWorshipCache = (...a) => coreHooks.invalidateWorshipCache?.(...a);
-const renderWorshipTimes = (...a) => coreHooks.renderWorshipTimes?.(...a);
-const normArSearch = (...a) => coreHooks.normArSearch?.(...a);
-const matchesAllTokens = (...a) => coreHooks.matchesAllTokens?.(...a);
-const renderCalendar = (...a) => coreHooks.renderCalendar?.(...a);
-const renderDayOccasions = (...a) => coreHooks.renderDayOccasions?.(...a);
-const debouncedRenderDayOccasions = (...a) => coreHooks.debouncedRenderDayOccasions?.(...a);
-debouncedRenderDayOccasions.cancel = () => coreHooks.debouncedRenderDayOccasions?.cancel?.();
-const showModal = (...a) => coreHooks.showModal?.(...a);
-const cancelModalRequest = (...a) => coreHooks.cancelModalRequest?.(...a);
-const resetSharedModalState = (...a) => coreHooks.resetSharedModalState?.(...a);
-const closeModal = (...a) => coreHooks.closeModal?.(...a);
-const isManifestFileStale = (...a) => coreHooks.isManifestFileStale?.(...a);
-const recordManifestFileHash = (...a) => coreHooks.recordManifestFileHash?.(...a);
-const stopQiblaCompass = (...a) => lazyHooks.stopQiblaCompass?.(...a);
-const refreshQiblaLocationUI = (...a) => lazyHooks.refreshQiblaLocationUI?.(...a);
-const closeHeaderPopovers = (...a) => coreHooks.closeHeaderPopovers?.(...a);
-const computeAutoHijriDate = (...a) => coreHooks.computeAutoHijriDate?.(...a);
-const normalizeHijriOffset = (...a) => coreHooks.normalizeHijriOffset?.(...a);
-const formatHijriDateAr = (...a) => coreHooks.formatHijriDateAr?.(...a);
-const formatHijriOffsetTag = (...a) => coreHooks.formatHijriOffsetTag?.(...a);
-const addHijriDays = (...a) => coreHooks.addHijriDays?.(...a);
-const setHijriOffset = (...a) => coreHooks.setHijriOffset?.(...a);
-const getIslamicDayContext = (...a) => coreHooks.getIslamicDayContext?.(...a);
+// @stitch-module-header-end
 
-/* Offline City Catalog, Geolocation & Location Picker Dialog */
-function parseCoordinateInput(raw) {
-  const str = String(raw ?? "")
-    .trim()
-    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, ".")
-    .replace(/،/g, ".");
-  if (!str) return NaN;
-  const num = Number(str);
-  return Number.isFinite(num) ? num : NaN;
-}
-
-function validateManualCoords(latRaw, lngRaw) {
-  const lat = parseCoordinateInput(latRaw);
-  const lng = parseCoordinateInput(lngRaw);
-  if (!Number.isFinite(lat)) {
-    return { ok: false, field: "lat", error: "يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين -90 و 90)." };
-  }
-  if (lat < -90 || lat > 90) {
-    return { ok: false, field: "lat", error: "خط العرض خارج النطاق المسموح به (يجب أن يكون بين -90 و 90)." };
-  }
-  if (!Number.isFinite(lng)) {
-    return { ok: false, field: "lng", error: "يرجى إدخال قيمة رقمية صحيحة لخط الطول (بين -180 و 180)." };
-  }
-  if (lng < -180 || lng > 180) {
-    return { ok: false, field: "lng", error: "خط الطول خارج النطاق المسموح به (يجب أن يكون بين -180 و 180)." };
-  }
-  return { ok: true, lat, lng, field: null, error: "" };
-}
-
-function haversineKm(lat1, lng1, lat2, lng2) {
-  const toRad = d => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function findNearestCity(lat, lng, cities = state.cities) {
-  if (!Array.isArray(cities) || !cities.length || !isValidCoords(lat, lng)) return null;
-  let best = null;
-  let bestDist = Infinity;
-  for (let i = 0; i < cities.length; i++) {
-    const c = cities[i];
-    if (!c || !isValidCoords(c.lat, c.lng)) continue;
-    const d = haversineKm(lat, lng, c.lat, c.lng);
-    if (d < bestDist) {
-      bestDist = d;
-      best = c;
-    }
-  }
-  return best ? { city: best, distanceKm: bestDist } : null;
-}
-
-function indexCitiesCatalog(rawCities) {
-  if (!Array.isArray(rawCities)) return [];
-  const out = [];
-  for (let i = 0; i < rawCities.length; i++) {
-    const c = rawCities[i];
-    if (!c || typeof c.cityAr !== "string" || !isValidCoords(c.lat, c.lng)) continue;
-    const aliases = Array.isArray(c.aliases) ? c.aliases.filter(a => typeof a === "string") : [];
-    const countryAr = typeof c.countryAr === "string" ? c.countryAr : "";
-    out.push({
-      id: typeof c.id === "string" && c.id ? c.id : `city_${i}`,
-      cityAr: c.cityAr.trim(),
-      countryAr: countryAr.trim(),
-      aliases,
-      lat: c.lat,
-      lng: c.lng,
-      tz: typeof c.tz === "string" ? c.tz.trim() : "",
-      featured: Boolean(c.featured),
-      _cityNorm: normArSearch(c.cityAr),
-      _aliasesNorm: aliases.map(a => normArSearch(a)),
-      _search: normArSearch([c.cityAr, countryAr, ...aliases].join(" "))
-    });
-  }
-  return out;
-}
-
-function filterCities(cities, query) {
-  if (!Array.isArray(cities)) return [];
-  const q = normArSearch(query);
-  if (!q) return cities;
-  const tokens = q.split(" ").filter(Boolean);
-  const scored = [];
-  for (let i = 0; i < cities.length; i++) {
-    const c = cities[i];
-    const searchHay = c._search !== undefined
-      ? c._search
-      : normArSearch([c.cityAr, c.countryAr, ...(c.aliases || [])].join(" "));
-    if (!matchesAllTokens(searchHay, tokens)) continue;
-    const cityNorm = c._cityNorm !== undefined ? c._cityNorm : normArSearch(c.cityAr);
-    const aliasesNorm = c._aliasesNorm !== undefined
-      ? c._aliasesNorm
-      : (c.aliases || []).map(a => normArSearch(a));
-    let rank = 2;
-    if (cityNorm === q || aliasesNorm.includes(q)) rank = 0;
-    else if (cityNorm.startsWith(q) || aliasesNorm.some(a => a.startsWith(q))) rank = 1;
-    scored.push({ city: c, rank, idx: i });
-  }
-  scored.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
-  return scored.map(s => s.city);
-}
-
-
-function writeUnifiedLocationSettings(partial) {
-  if (typeof localStorage === "undefined") return null;
-  const key = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
-  let existing = {};
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) existing = parsed;
-    }
-  } catch {}
-  const next = {
-    version: 1,
-    ...existing,
-    ...partial
-  };
-  try {
-    localStorage.setItem(key, JSON.stringify(next));
-  } catch {}
-  return next;
-}
-
-function persistLocation(loc) {
-  const payload = {
-    lat: Number(loc.lat),
-    lng: Number(loc.lng),
-    cityAr: loc.cityAr || "",
-    countryAr: loc.countryAr || "",
-    tz: typeof loc.tz === "string" ? loc.tz.trim() : "",
-    source: loc.source || "default"
-  };
-  try {
-    const serialized = JSON.stringify(payload);
-    localStorage.setItem(LOCATION_STORAGE_KEY, serialized);
-    localStorage.setItem("mafatih_coords", serialized);
-    localStorage.setItem("mafatih_coords_source", payload.source);
-  } catch {}
-  const unifiedPatch = {
-    ...payload,
-    onlineGeocodingEnabled: typeof state !== "undefined" && typeof state.onlineGeocodingEnabled === "boolean"
-      ? state.onlineGeocodingEnabled
-      : true
-  };
-  if (typeof state !== "undefined" && state && state.calcSettings && typeof state.calcSettings === "object") {
-    unifiedPatch.method = state.calcSettings.method || "Jafari";
-    unifiedPatch.customAngles = state.calcSettings.customAngles || { fajr: 16, maghrib: 4.5, isha: 14 };
-    unifiedPatch.highLatitudeRule = state.calcSettings.highLatitudeRule || "recommended";
-    unifiedPatch.madhab = state.calcSettings.madhab || "Shafi";
-    if (state.calcSettings.adjustments) unifiedPatch.adjustments = state.calcSettings.adjustments;
-  }
-  writeUnifiedLocationSettings(unifiedPatch);
-}
-
-/* Embedded 50-City Offline Fallback & Nominatim Geocoding (Forward + Reverse + Bounded Cache) */
+// @stitch-chunk:02
 const OFFLINE_FALLBACK_CITIES = [
   { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad", featured: true },
   { id: "baghdad", cityAr: "بغداد", countryAr: "العراق", aliases: ["Baghdad"], lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad", featured: true },
@@ -565,31 +382,9 @@ function cancelPendingNominatimSearch() {
   }
 }
 
+// @stitch-chunk-end
 
-function migrateLegacyLocationIfNeeded() {
-  if (!state.locationNeedsMigration || !state.cities.length) return false;
-  const prevTz = state.location.tz || "";
-  const nearest = findNearestCity(state.location.lat, state.location.lng, state.cities);
-  if (nearest && nearest.city) {
-    state.location.cityAr = nearest.city.cityAr;
-    state.location.countryAr = nearest.city.countryAr || "";
-    if (!state.location.tz && nearest.city.tz) {
-      state.location.tz = nearest.city.tz;
-    }
-  } else {
-    state.location.cityAr = "موقع محفوظ";
-    state.location.countryAr = "";
-  }
-  state.locationNeedsMigration = false;
-  persistLocation(state.location);
-  syncLocationUI();
-  if (state.location.tz && state.location.tz !== prevTz && typeof renderWorshipTimes === "function") {
-    if (typeof invalidateWorshipCache === "function") invalidateWorshipCache();
-    renderWorshipTimes();
-  }
-  return true;
-}
-
+// @stitch-chunk:04
 async function loadCitiesCatalog(options = {}) {
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
@@ -903,7 +698,7 @@ function renderRemoteSearchResults(results) {
   if (!Array.isArray(results) || !results.length) {
     remoteList.hidden = true;
     if (remoteEmpty) {
-      remoteEmpty.textContent = "لا توجد نتائج مطابقة عبر الإنترنت. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
+      remoteEmpty.textContent = "لا توجد نتائج مطابقة عبر البحث بالإنترنت. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
       remoteEmpty.hidden = false;
     }
     remoteSection.hidden = false;
@@ -967,7 +762,7 @@ function triggerRemoteLocationSearch(rawQuery) {
     if (offlineNotice) {
       offlineNotice.hidden = false;
       const msgEl = $("#locOfflineNoticeText");
-      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيله من «تفاصيل الموقع وخصوصية البحث» أدناه.";
+      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيل البحث عبر الإنترنت من قسم «تفاصيل الموقع والخصوصية» أدناه.";
     }
     return;
   }
@@ -1095,14 +890,22 @@ function renderHubTabsHtml(activeTab) {
   `;
 }
 
+function requestHubLocationSwitch(triggerEl = null) {
+  if (state.calcDialogOpen && typeof handleCalcDirtyNavigationAttempt === "function") {
+    if (handleCalcDirtyNavigationAttempt("location", triggerEl)) {
+      return;
+    }
+  }
+  openLocationModal(null, { keepFocusOnTab: true });
+}
+
 function bindHubTabHandlers(activeTab) {
   const locTab = $("#hubTabLocation");
   const calcTab = $("#hubTabCalc");
   if (locTab) {
     locTab.onclick = () => {
       if (activeTab !== "location") {
-        if (activeTab === "calc") captureCalcSettingsDraft();
-        openLocationModal(null, { keepFocusOnTab: true });
+        requestHubLocationSwitch(locTab);
       }
     };
   }
@@ -1166,7 +969,7 @@ function openLocationModal(triggerEl, options = {}) {
       <div class="loc-sec-label">نتائج البحث عبر الإنترنت</div>
       <div class="loc-remote-loading" id="locRemoteLoading" role="status" aria-live="polite" hidden>
         ${ic("refresh", "s16")}
-        <span>جارٍ البحث عبر الإنترنت...</span>
+        <span>جارٍ البحث عن المدن عبر الإنترنت...</span>
       </div>
       <div class="loc-empty" id="locRemoteEmpty" role="status" aria-live="polite" hidden></div>
       <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
@@ -1182,6 +985,35 @@ function openLocationModal(triggerEl, options = {}) {
       <div class="loc-empty" id="locCityStatus" role="status" aria-live="polite" hidden></div>
       <ul class="loc-list" id="locCityList" aria-label="نتائج البحث عن المدن"></ul>
     </div>
+
+    <details class="loc-manual loc-details" id="locDetailsDisclosure">
+      <summary>
+        <span>تفاصيل الموقع والخصوصية</span>
+        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+      </summary>
+      <div class="loc-details-body">
+        <div class="loc-details-meta">
+          <span class="loc-details-row">
+            <span class="loc-details-label">الإحداثيات:</span>
+            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
+          </span>
+          <span class="loc-details-row">
+            <span class="loc-details-label">المنطقة الزمنية:</span>
+            <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
+          </span>
+        </div>
+        <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
+          <div class="loc-privacy-head">
+            ${ic("info", "s16")}
+            <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد تحديد الموقع، يُرسل اسم البحث أو الإحداثيات فقط لإظهار اسم المدينة بالعربية دون حفظ أي حساب أو هوية.</span>
+          </div>
+          <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
+            <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
+            <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
+          </label>
+        </div>
+      </div>
+    </details>
 
     <details class="loc-manual" id="locManualDetails">
       <summary>
@@ -1208,40 +1040,16 @@ function openLocationModal(triggerEl, options = {}) {
       </form>
     </details>
 
-    <details class="loc-manual loc-advanced" id="locAdvancedDetails">
-      <summary>
-        <span>تفاصيل الموقع وخصوصية البحث</span>
-        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-      </summary>
-      <div class="loc-advanced-body">
-        <div class="loc-tech-meta">
-          <div class="loc-tech-row">
-            <span class="loc-tech-label">الإحداثيات المحفوظة</span>
-            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
-          </div>
-          <div class="loc-tech-row">
-            <span class="loc-tech-label">المنطقة الزمنية</span>
-            <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
-          </div>
-        </div>
-
-        <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
-          <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
-            <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
-            <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
-          </label>
-          <div class="loc-privacy-head">
-            ${ic("info", "s16")}
-            <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد GPS، يُرسل اسم البحث أو الإحداثيات إلى خدمة خرائط خارجية لإظهار الاسم العربي فقط دون تخزين أي حساب أو هوية.</span>
-          </div>
-        </div>
-
-        <div class="loc-attribution" id="locAttribution">تعتمد خدمة البحث عن المدن عبر الإنترنت على خرائط مفتوحة المصدر.</div>
-      </div>
-    </details>
+    <div class="loc-attribution" id="locAttribution">تعتمد خدمة البحث عبر الإنترنت على خرائط مفتوحة المصدر لإظهار أسماء المدن وإحداثياتها.</div>
   `;
 
   bindHubTabHandlers("location");
+  const detailsDisclosure = $("#locDetailsDisclosure");
+  if (detailsDisclosure) {
+    detailsDisclosure.ontoggle = () => {
+      if (detailsDisclosure.open) detailsDisclosure.scrollIntoView({ block: "nearest" });
+    };
+  }
   const onlineToggle = $("#locOnlineGeocodeToggle");
   if (onlineToggle) {
     onlineToggle.onchange = () => {
@@ -1302,12 +1110,6 @@ function openLocationModal(triggerEl, options = {}) {
       if (manualDetails.open) manualDetails.scrollIntoView({ block: "nearest" });
     };
   }
-  const advancedDetails = $("#locAdvancedDetails");
-  if (advancedDetails) {
-    advancedDetails.ontoggle = () => {
-      if (advancedDetails.open) advancedDetails.scrollIntoView({ block: "nearest" });
-    };
-  }
 
   if (manualForm) {
     manualForm.onsubmit = e => {
@@ -1350,7 +1152,7 @@ function openLocationModal(triggerEl, options = {}) {
 
   renderLocationDialogLists();
   syncLocationUI();
-  showModal(triggerEl);
+  showModal(triggerEl, { preserveToast: Boolean(options.preserveToast) });
   if (options.keepFocusOnTab) {
     const locTab = $("#hubTabLocation");
     if (locTab) locTab.focus();
@@ -1358,37 +1160,9 @@ function openLocationModal(triggerEl, options = {}) {
   ensureCitiesLoaded();
 }
 
-function applyCalcSettingsUpdate(nextSettings, options = {}) {
-  const normalized = persistCalcSettings(nextSettings);
-  state.calcSettings = normalized;
+// @stitch-chunk-end
 
-  invalidateWorshipCache();
-  dayMatchCache.clear();
-  debouncedRenderDayOccasions.cancel();
-
-  let hasLegacyHijriOverride = false;
-  try {
-    hasLegacyHijriOverride = Boolean(localStorage.getItem(LEGACY_HIJRI_OVERRIDE_KEY));
-  } catch {}
-  if (!hasLegacyHijriOverride) {
-    loadHijriDate();
-  }
-
-  loadProgressStore();
-  syncCalcMethodSummary();
-  renderWorshipTimes();
-  renderCalendar();
-  renderDayOccasions();
-  state.renderedTabs.calendar = true;
-  state.dirtyTabs.calendar = !state.dataLoaded;
-
-  if (options.message) {
-    toast(options.message);
-    announceStatus(options.message);
-  }
-  return normalized;
-}
-
+// @stitch-chunk:06
 function openCalcSettingsModal(triggerEl, options = {}) {
   resetSharedModalState("calcDialogOpen");
 
@@ -1425,9 +1199,22 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   }).join("");
 
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
   $("#dlgBody").innerHTML = `
     ${renderHubTabsHtml("calc")}
+    <div class="calc-dirty-guard" id="calcDirtyGuard" role="alert" hidden>
+      <div class="calc-dirty-guard-head">
+        ${ic("info", "s18")}
+        <div class="calc-dirty-guard-text">
+          <span class="calc-dirty-guard-title">لديك تعديلات غير محفوظة</span>
+          <span id="calcDirtyGuardDesc">هل تريد حفظ التعديلات قبل المتابعة أم تجاهلها؟</span>
+        </div>
+      </div>
+      <div class="calc-dirty-guard-actions">
+        <button type="button" class="btn sl" id="calcDirtySaveBtn">حفظ والمتابعة</button>
+        <button type="button" class="btn tonal sl" id="calcDirtyDiscardBtn">تجاهل التعديلات</button>
+        <button type="button" class="btn outlined sl" id="calcDirtyKeepBtn">متابعة التعديل</button>
+      </div>
+    </div>
     <form class="calc-form" id="calcSettingsForm" novalidate>
       <div class="calc-preview-card" id="calcLivePreview" aria-live="polite">
         <div class="calc-preview-head">
@@ -1516,6 +1303,13 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   const errEl = $("#calcValidationError");
   const resetBtn = $("#calcResetBtn");
   const cancelBtn = $("#calcCancelBtn");
+  const dirtyGuardEl = $("#calcDirtyGuard");
+  const dirtySaveBtn = $("#calcDirtySaveBtn");
+  const dirtyDiscardBtn = $("#calcDirtyDiscardBtn");
+  const dirtyKeepBtn = $("#calcDirtyKeepBtn");
+
+  let pendingNavTarget = null;
+  let dirtyReturnFocusEl = null;
 
   const getOffsetInputs = () => PRAYER_ADJUSTMENT_FIELDS.map(f => ({
     key: f.key,
@@ -1581,6 +1375,12 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     };
   }
 
+  function isCalcFormDirty() {
+    const draft = readDraftFromForm(false).settings;
+    if (isCalcDraftDirty(draft, state.calcSettings)) return true;
+    return !readDraftFromForm(true).ok;
+  }
+
   function clearValidationUI() {
     if (errEl) {
       errEl.textContent = "";
@@ -1592,6 +1392,70 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     getOffsetInputs().forEach(({ el }) => {
       if (el) el.removeAttribute("aria-invalid");
     });
+  }
+
+  function dismissDirtyBanner(restoreFocus = false) {
+    pendingNavTarget = null;
+    if (dirtyGuardEl) dirtyGuardEl.hidden = true;
+    const targetFocus = dirtyReturnFocusEl;
+    dirtyReturnFocusEl = null;
+    if (restoreFocus) {
+      if (targetFocus && targetFocus.isConnected && targetFocus !== document.body && !targetFocus.closest("#calcDirtyGuard")) {
+        targetFocus.focus();
+      } else if (methodEl) {
+        methodEl.focus();
+      }
+    }
+  }
+
+  function showDirtyBanner(target, triggerEl = null) {
+    pendingNavTarget = target;
+    if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) {
+      dirtyReturnFocusEl = triggerEl;
+    }
+    if (dirtyGuardEl) {
+      dirtyGuardEl.hidden = false;
+      const bodyEl = $("#dlgBody");
+      if (bodyEl) bodyEl.scrollTop = 0;
+      dirtyGuardEl.scrollIntoView({ block: "nearest" });
+    }
+    if (dirtySaveBtn) dirtySaveBtn.focus();
+    announceStatus("لديك تعديلات غير محفوظة في إعدادات الحساب. يمكنك الحفظ والمتابعة أو تجاهل التعديلات أو متابعة التعديل.");
+  }
+
+  function completePendingNavigation(target, navOptions = {}) {
+    dismissDirtyBanner(false);
+    if (target === "location") {
+      openLocationModal(null, { keepFocusOnTab: true, preserveToast: Boolean(navOptions.preserveToast) });
+    } else {
+      closeModal({ force: true });
+    }
+  }
+
+  function validateAndSaveDraft() {
+    clearValidationUI();
+    const check = readDraftFromForm(true);
+    if (!check.ok) {
+      dismissDirtyBanner(false);
+      if (errEl) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+      }
+      if (check.badEl) {
+        check.badEl.setAttribute("aria-invalid", "true");
+        check.badEl.focus();
+      }
+      announceStatus(check.error);
+      return false;
+    }
+    const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
+    const meta = getCalcMethodMeta(check.settings.method);
+    if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
+    applyCalcSettingsUpdate(check.settings, {
+      message: `تم حفظ إعدادات الحساب (${meta.shortAr})`,
+      undoSnapshot: previousCalcSettings
+    });
+    return true;
   }
 
   function renderPreview() {
@@ -1611,6 +1475,9 @@ function openCalcSettingsModal(triggerEl, options = {}) {
         <span class="calc-preview-time" id="calcPreview_${f.key}">${fmtTime(pt[f.key])}</span>
       </div>
     `).join("");
+    if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) {
+      dismissDirtyBanner(false);
+    }
   }
 
   function populateForm(settings) {
@@ -1625,7 +1492,39 @@ function openCalcSettingsModal(triggerEl, options = {}) {
       if (el) el.value = String(s.adjustments[key] || 0);
     });
     clearValidationUI();
+    dismissDirtyBanner(false);
     renderPreview();
+  }
+
+  sharedRefs.activeCalcHubGuard = {
+    isDirty: isCalcFormDirty,
+    isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
+    showBanner: showDirtyBanner,
+    dismissBanner: dismissDirtyBanner,
+    focusBanner: () => { if (dirtySaveBtn) dirtySaveBtn.focus(); },
+    syncForm: populateForm
+  };
+
+  if (dirtySaveBtn) {
+    dirtySaveBtn.onclick = () => {
+      const target = pendingNavTarget || "close";
+      if (validateAndSaveDraft()) {
+        completePendingNavigation(target, { preserveToast: true });
+      }
+    };
+  }
+  if (dirtyDiscardBtn) {
+    dirtyDiscardBtn.onclick = () => {
+      const target = pendingNavTarget || "close";
+      if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
+      populateForm(state.calcSettings);
+      completePendingNavigation(target);
+    };
+  }
+  if (dirtyKeepBtn) {
+    dirtyKeepBtn.onclick = () => {
+      dismissDirtyBanner(true);
+    };
   }
 
   if (formEl) {
@@ -1651,55 +1550,34 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     });
     formEl.onsubmit = e => {
       e.preventDefault();
-      clearValidationUI();
-      const check = readDraftFromForm(true);
-      if (!check.ok) {
-        if (errEl) {
-          errEl.textContent = check.error;
-          errEl.hidden = false;
-        }
-        if (check.badEl) {
-          check.badEl.setAttribute("aria-invalid", "true");
-          check.badEl.focus();
-        }
-        announceStatus(check.error);
-        return;
+      if (validateAndSaveDraft()) {
+        closeModal({ force: true });
       }
-      const meta = getCalcMethodMeta(check.settings.method);
-      clearCalcSettingsDraft();
-      applyCalcSettingsUpdate(check.settings, {
-        message: `تم حفظ إعدادات الحساب (${meta.shortAr})`
-      });
-      closeModal();
     };
   }
 
   if (resetBtn) {
     resetBtn.onclick = () => {
+      const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
       const defaults = cloneDefaultCalcSettings();
       state.calcSettingsDraft = null;
       applyCalcSettingsUpdate(defaults, {
-        message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)"
+        message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)",
+        undoSnapshot: previousCalcSettings
       });
       populateForm(defaults);
     };
   }
 
   if (cancelBtn) {
-    cancelBtn.onclick = () => {
-      clearCalcSettingsDraft();
-      closeModal();
-    };
+    cancelBtn.onclick = () => closeModal({ triggerEl: cancelBtn });
   }
 
   readActiveCalcSettingsDraft = () => readDraftFromForm(false).settings;
   bindHubTabHandlers("calc");
   const switchToLocBtn = $("#calcSwitchToLocBtn");
   if (switchToLocBtn) {
-    switchToLocBtn.onclick = () => {
-      captureCalcSettingsDraft();
-      openLocationModal(null, { keepFocusOnTab: true });
-    };
+    switchToLocBtn.onclick = () => requestHubLocationSwitch(switchToLocBtn);
   }
 
   renderPreview();
@@ -1710,212 +1588,51 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   }
 }
 
-function openHijriAdjustModal(triggerEl = null) {
-  stopQiblaCompass();
-  resetSharedModalState("hijriDialogOpen");
-  if (typeof setModalItemActionsVisible === "function") setModalItemActionsVisible(false);
+/* Search Indexing & Calendar Caching */
+// @stitch-chunk-end
 
-  let draftOffset = state.hijriOffset;
-  const presets = [
-    { value: -1, tag: "-1", label: "تأخير يوم" },
-    { value: 0, tag: "0", label: "تلقائي" },
-    { value: 1, tag: "+1", label: "تقديم يوم" }
-  ];
-
-  $("#dlgTitle").textContent = "تعديل التاريخ الهجري (رؤية الهلال)";
-  $("#dlgBody").innerHTML = `
-    <div class="hijri-dlg-stack" id="hijriAdjustDialog">
-      <div class="hijri-dlg-preview" id="hijriDlgPreview" aria-live="polite">
-        <div class="hijri-dlg-preview-head">
-          <span>المعاينة الحية للتاريخ الهجري</span>
-          <span id="hijriDlgPreviewBadge"></span>
-        </div>
-        <div class="hijri-dlg-preview-date" id="hijriDlgPreviewDate"></div>
-        <div class="hijri-dlg-preview-sub" id="hijriDlgPreviewGreg"></div>
-      </div>
-
-      <div class="hijri-dlg-meta">
-        <div class="hijri-dlg-row">
-          <span class="hijri-dlg-row-label">التاريخ التلقائي (بدون إزاحة)</span>
-          <span class="hijri-dlg-row-val" id="hijriDlgAutoDate"></span>
-        </div>
-        <div class="hijri-dlg-row">
-          <span class="hijri-dlg-row-label">الإزاحة المفعّلة حالياً</span>
-          <span class="hijri-dlg-row-val" id="hijriDlgCurrentOffset"></span>
-        </div>
-      </div>
-
-      <div>
-        <div class="hijri-dlg-sec-title">ضبط سريع لرؤية الهلال</div>
-        <div class="hijri-preset-grid" role="group" aria-label="إزاحة رؤية الهلال">
-          ${presets.map(p => `
-            <button type="button" class="hijri-preset-btn sl" data-hijri-preset="${p.value}" aria-pressed="${String(draftOffset === p.value)}">
-              <span class="hijri-preset-tag">${p.tag}</span>
-              <span class="hijri-preset-lbl">${p.label}</span>
-            </button>
-          `).join("")}
-        </div>
-      </div>
-
-      <div class="hijri-custom-box">
-        <div class="hijri-custom-head">
-          <label for="hijriCustomOffsetInput">إزاحة مخصصة بالأيام</label>
-          <span class="hijri-custom-hint">(${HIJRI_OFFSET_MIN} .. +${HIJRI_OFFSET_MAX})</span>
-        </div>
-        <div class="calc-stepper">
-          <button type="button" class="calc-step-btn sl" id="hijriCustomDecBtn" aria-label="تأخير يوم واحد">−</button>
-          <input type="number" class="calc-input" id="hijriCustomOffsetInput" min="${HIJRI_OFFSET_MIN}" max="${HIJRI_OFFSET_MAX}" step="1" inputmode="numeric" value="${draftOffset}" aria-label="قيمة الإزاحة بالأيام">
-          <button type="button" class="calc-step-btn sl" id="hijriCustomIncBtn" aria-label="تقديم يوم واحد">+</button>
-        </div>
-      </div>
-
-      <p class="hijri-dlg-note">
-        ${ic("info", "s16")}
-        <span>يُحفظ التعديل كإزاحة نسبية فقط، ويتقدم التاريخ الهجري تلقائياً كل يوم بعد غروب الشمس دون تجميد.</span>
-      </p>
-
-      <div class="hijri-dlg-actions">
-        <button type="button" class="btn outlined sl" id="hijriDlgResetBtn">
-          ${ic("refresh", "s18")}
-          <span>إعادة الضبط للتلقائي</span>
-        </button>
-        <button type="button" class="btn sl" id="hijriDlgApplyBtn">
-          ${ic("check", "s18")}
-          <span>تطبيق الإزاحة</span>
-        </button>
-      </div>
-    </div>
-  `;
-
-  let gregFmt;
-  try {
-    gregFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  } catch {
-    gregFmt = new Intl.DateTimeFormat("ar-IQ", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  }
-
-  const renderPreview = () => {
-    const now = new Date();
-    const dayCtx = getIslamicDayContext(now);
-    const autoDate = dayCtx.autoHijri || computeAutoHijriDate(now);
-    const previewDate = addHijriDays(autoDate, draftOffset);
-    const gregDate = dayCtx.shiftedGreg;
-
-    const autoEl = $("#hijriDlgAutoDate");
-    const curEl = $("#hijriDlgCurrentOffset");
-    const prevDateEl = $("#hijriDlgPreviewDate");
-    const prevGregEl = $("#hijriDlgPreviewGreg");
-    const prevBadgeEl = $("#hijriDlgPreviewBadge");
-    const inputEl = $("#hijriCustomOffsetInput");
-    const decBtn = $("#hijriCustomDecBtn");
-    const incBtn = $("#hijriCustomIncBtn");
-    const resetBtn = $("#hijriDlgResetBtn");
-
-    if (autoEl) autoEl.textContent = formatHijriDateAr(autoDate);
-    if (curEl) {
-      curEl.textContent = state.hijriOffset === 0
-        ? "تلقائي (0)"
-        : `${formatHijriOffsetTag(state.hijriOffset)} يوم`;
-    }
-    if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
-    if (prevGregEl) {
-      const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
-      prevGregEl.textContent = `${gregFmt.format(gregDate)}${sunsetNote}`;
-    }
-    if (prevBadgeEl) {
-      prevBadgeEl.textContent = draftOffset === 0 ? "تلقائي (0)" : `${formatHijriOffsetTag(draftOffset)} يوم`;
-    }
-    if (inputEl && document.activeElement !== inputEl) {
-      inputEl.value = String(draftOffset);
-    }
-    if (decBtn) decBtn.disabled = draftOffset <= HIJRI_OFFSET_MIN;
-    if (incBtn) incBtn.disabled = draftOffset >= HIJRI_OFFSET_MAX;
-    if (resetBtn) resetBtn.disabled = state.hijriOffset === 0 && draftOffset === 0;
-
-    $("#hijriAdjustDialog [data-hijri-preset]").forEach(btn => {
-      const val = Number.parseInt(btn.dataset.hijriPreset, 10);
-      btn.setAttribute("aria-pressed", String(val === draftOffset));
-    });
-  };
-
-  $("#hijriAdjustDialog [data-hijri-preset]").forEach(btn => {
-    btn.onclick = () => {
-      const val = normalizeHijriOffset(btn.dataset.hijriPreset);
-      draftOffset = val;
-      setHijriOffset(val);
-      renderPreview();
-    };
-  });
-
-  const decBtn = $("#hijriCustomDecBtn");
-  const incBtn = $("#hijriCustomIncBtn");
-  const inputEl = $("#hijriCustomOffsetInput");
-  const resetBtn = $("#hijriDlgResetBtn");
-  const applyBtn = $("#hijriDlgApplyBtn");
-
-  if (decBtn) {
-    decBtn.onclick = () => {
-      draftOffset = Math.max(HIJRI_OFFSET_MIN, draftOffset - 1);
-      if (inputEl) inputEl.value = String(draftOffset);
-      renderPreview();
-    };
-  }
-  if (incBtn) {
-    incBtn.onclick = () => {
-      draftOffset = Math.min(HIJRI_OFFSET_MAX, draftOffset + 1);
-      if (inputEl) inputEl.value = String(draftOffset);
-      renderPreview();
-    };
-  }
-  if (inputEl) {
-    inputEl.oninput = () => {
-      const raw = inputEl.value.trim();
-      if (!/^[+-]?\d+$/.test(raw)) return;
-      const parsed = Number.parseInt(raw, 10);
-      if (Number.isInteger(parsed)) {
-        draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, parsed));
-        renderPreview();
-      }
-    };
-    inputEl.onblur = () => {
-      inputEl.value = String(draftOffset);
-    };
-  }
-  if (resetBtn) {
-    resetBtn.onclick = () => {
-      draftOffset = 0;
-      setHijriOffset(0);
-      closeModal();
-    };
-  }
-  if (applyBtn) {
-    applyBtn.onclick = () => {
-      if (draftOffset !== state.hijriOffset) {
-        setHijriOffset(draftOffset);
-      }
-      closeModal();
-    };
-  }
-
-  renderPreview();
-  showModal(triggerEl || $("#hijriOffsetBtn"));
-}
-
-
-lazyHooks.cancelPendingNominatimSearch = cancelPendingNominatimSearch;
-lazyHooks.clearActiveCalcDraftReader = clearActiveCalcDraftReader;
-lazyHooks.clearCalcSettingsDraft = clearCalcSettingsDraft;
+// @stitch-module-footer-start
+Object.assign(lazyHooks, {
+  readGeocodeCache,
+  writeGeocodeCache,
+  getCachedGeocode,
+  setCachedGeocode,
+  formatCoordFallbackLabel,
+  isValidIanaTimeZone,
+  resolveTimezoneForCoords,
+  extractNominatimPlace,
+  waitWithSignal,
+  scheduleNominatimFetch,
+  searchNominatim,
+  reverseGeocodeNominatim,
+  cancelPendingNominatimSearch,
+  loadCitiesCatalog,
+  ensureCitiesLoaded,
+  applyLocationUpdate,
+  showLocationDialogGpsError,
+  requestGPS,
+  isCitySelected,
+  selectCatalogCity,
+  createLocationListItem,
+  renderLocationDialogLists,
+  selectNominatimPlace,
+  renderRemoteSearchResults,
+  triggerRemoteLocationSearch,
+  formatLocationCalcMethodText,
+  hasUnsavedCalcDraft,
+  syncHubCalcUnsavedIndicator,
+  captureCalcSettingsDraft,
+  clearActiveCalcDraftReader,
+  clearCalcSettingsDraft,
+  renderHubTabsHtml,
+  requestHubLocationSwitch,
+  bindHubTabHandlers,
+  openLocationCalcHub,
+  openLocationModal,
+  openCalcSettingsModal,
+});
 
 export {
-  openHijriAdjustModal,
-  parseCoordinateInput,
-  validateManualCoords,
-  haversineKm,
-  findNearestCity,
-  indexCitiesCatalog,
-  filterCities,
-  writeUnifiedLocationSettings,
-  persistLocation,
   OFFLINE_FALLBACK_CITIES,
   NOMINATIM_SEARCH_URL,
   NOMINATIM_REVERSE_URL,
@@ -1939,7 +1656,6 @@ export {
   searchNominatim,
   reverseGeocodeNominatim,
   cancelPendingNominatimSearch,
-  migrateLegacyLocationIfNeeded,
   loadCitiesCatalog,
   ensureCitiesLoaded,
   applyLocationUpdate,
@@ -1953,36 +1669,17 @@ export {
   renderRemoteSearchResults,
   triggerRemoteLocationSearch,
   formatLocationCalcMethodText,
+  readActiveCalcSettingsDraft,
   hasUnsavedCalcDraft,
   syncHubCalcUnsavedIndicator,
   captureCalcSettingsDraft,
   clearActiveCalcDraftReader,
   clearCalcSettingsDraft,
   renderHubTabsHtml,
+  requestHubLocationSwitch,
   bindHubTabHandlers,
   openLocationCalcHub,
   openLocationModal,
-  applyCalcSettingsUpdate,
-  openCalcSettingsModal,
-  getLocationPillText,
-  getLocationSourceLabel,
-  syncLocationUI,
-  syncCalcMethodSummary,
-  CALC_SETTINGS_VERSION,
-  CALC_ANGLE_MIN,
-  CALC_ANGLE_MAX,
-  CALC_OFFSET_MIN,
-  CALC_OFFSET_MAX,
-  CALC_METHODS,
-  HIGH_LATITUDE_RULES,
-  ASR_MADHABS,
-  PRAYER_ADJUSTMENT_FIELDS,
-  DEFAULT_CALC_SETTINGS,
-  cloneDefaultCalcSettings,
-  parseCalcNumber,
-  clampAngle,
-  clampOffset,
-  normalizeCalcSettings,
-  persistCalcSettings,
-  getCalcMethodMeta
+  openCalcSettingsModal
 };
+// @stitch-module-footer-end

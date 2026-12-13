@@ -1,14 +1,12 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import "./helpers/test_env.js";
-import { shouldIncludeWuduForItem } from "../js/main.js";
+import vm from "node:vm";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-const STYLES_CSS = fs.readFileSync(path.join(ROOT, "styles.css"), "utf8");
-const READER_JS = fs.readFileSync(path.join(ROOT, "js", "reader.js"), "utf8");
+const INDEX_HTML = loadAppSources().combined;
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 const FULL_DATA = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "mafatih_full.json"), "utf8"));
 const INDEX_DATA = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "mafatih_index.json"), "utf8"));
@@ -19,7 +17,15 @@ const DEFAULT_CLOSING =
   "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
 
 function loadWuduHelper() {
-  return shouldIncludeWuduForItem;
+  const start = INDEX_HTML.indexOf("function shouldIncludeWuduForItem(");
+  const end = INDEX_HTML.indexOf("function shouldIncludeWuduForStation(");
+  assert.ok(start !== -1 && end > start, "Could not locate shouldIncludeWuduForItem");
+  const sandbox = { moduleExports: null };
+  vm.runInNewContext(
+    `${INDEX_HTML.slice(start, end)}\nmoduleExports = { shouldIncludeWuduForItem };`,
+    sandbox
+  );
+  return sandbox.moduleExports.shouldIncludeWuduForItem;
 }
 
 test("all records in mafatih_full.json and mafatih_index.json carry boolean requires_wudu decoupled from type", () => {
@@ -108,10 +114,10 @@ test("shouldIncludeWuduForItem prefers explicit requires_wudu boolean and falls 
 });
 
 test("index.html wires responsive reader sheet, scroll-to-top button, collapsible bottom guidance, and sw.js cache v34+", () => {
-  assert.ok(STYLES_CSS.includes(".modal-root.is-reader-sheet .dialog{max-width:640px}"), "Missing 640px desktop reader sheet width");
+  assert.ok(INDEX_HTML.includes(".modal-root.is-reader-sheet .dialog{max-width:640px}"), "Missing 640px desktop reader sheet width");
   assert.ok(INDEX_HTML.includes('id="readerScrollTopBtn"'), "Missing #readerScrollTopBtn");
-  assert.ok(READER_JS.includes('id="readerPrepDisclosure"'), "Missing collapsible #readerPrepDisclosure");
-  assert.ok(READER_JS.includes("آداب وكيفية الأداء"), "Missing collapsible bottom guidance title");
+  assert.ok(INDEX_HTML.includes('id="readerPrepDisclosure"'), "Missing collapsible #readerPrepDisclosure");
+  assert.ok(INDEX_HTML.includes("آداب وكيفية الأداء"), "Missing collapsible bottom guidance title");
 
   const match = SW_JS.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not parse CACHE_NAME in sw.js");

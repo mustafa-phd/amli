@@ -1,31 +1,12 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { installMockLocalStorage, readAppSources } from "./helpers/test_env.js";
-import {
-  state,
-  LOCATION_SETTINGS_KEY,
-  DEFAULT_LOCATION,
-  readSavedLocation,
-  readOnlineGeocodingEnabled,
-  readCalcSettings,
-  persistCalcSettings,
-  cloneDefaultCalcSettings,
-} from "../js/state.js";
-import { getBaseTimes } from "../js/main.js";
-import {
-  persistLocation,
-  writeUnifiedLocationSettings,
-  indexCitiesCatalog,
-  resolveTimezoneForCoords,
-  extractNominatimPlace,
-  isValidIanaTimeZone,
-  formatLocationCalcMethodText,
-  hasUnsavedCalcDraft,
-  clearCalcSettingsDraft,
-} from "../js/location-hub.js";
+
+import AstroEngine from "../src/astro-engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -33,32 +14,87 @@ const CITIES_JSON_PATH = path.join(ROOT, "data", "cities.json");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadUnifiedHubHelpers() {
-  const localStorage = installMockLocalStorage();
-  Object.assign(state, {
-    cities: [],
-    location: { ...DEFAULT_LOCATION },
-    coords: { lat: 31.8356, lng: 47.1449 },
-    calcSettings: cloneDefaultCalcSettings(),
-    onlineGeocodingEnabled: true,
-  });
-  return {
-    LOCATION_SETTINGS_KEY,
-    DEFAULT_LOCATION,
-    readSavedLocation,
-    readOnlineGeocodingEnabled,
-    persistLocation,
-    writeUnifiedLocationSettings,
-    readCalcSettings,
-    persistCalcSettings,
-    cloneDefaultCalcSettings,
-    indexCitiesCatalog,
-    resolveTimezoneForCoords,
-    extractNominatimPlace,
-    isValidIanaTimeZone,
-    getBaseTimes,
-    state,
-    localStorage,
+  const html = loadAppSources().combined;
+
+  const normStart = html.indexOf("function normAr(");
+  const normEnd = html.indexOf("function precomputeSearchFields(");
+  assert.ok(normStart !== -1 && normEnd > normStart, "Could not locate normAr helpers");
+
+  const defaultStart = html.indexOf("const DEFAULT_LOCATION = {");
+  const defaultEnd = html.indexOf("const INITIAL_LOCATION = readSavedLocation();");
+  assert.ok(defaultStart !== -1 && defaultEnd > defaultStart, "Could not locate location persistence helpers");
+
+  const catalogStart = html.indexOf("/* Offline City Catalog, Geolocation & Location Picker Dialog */");
+  const catalogEnd = html.indexOf("function syncLocationUI(");
+  assert.ok(catalogStart !== -1 && catalogEnd > catalogStart, "Could not locate city catalog helpers");
+
+  const calcStart = html.indexOf("const CALC_SETTINGS_KEY = ");
+  const calcEnd = html.indexOf("function getPrayerPeriodBucket(");
+  assert.ok(calcStart !== -1 && calcEnd > calcStart, "Could not locate calc helpers");
+
+  const storageMap = new Map();
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+    clear: () => storageMap.clear(),
   };
+
+  const sandbox = {
+    window: {},
+    self: {},
+    AstroEngine,
+    Date,
+    Math,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Set,
+    Map,
+    JSON,
+    Intl,
+    localStorage,
+    state: {
+      cities: [],
+      location: null,
+      coords: { lat: 31.8356, lng: 47.1449 },
+      calcSettings: null,
+      onlineGeocodingEnabled: true,
+    },
+    moduleExports: null,
+  };
+  sandbox.globalThis = sandbox;
+
+  const code = `
+    ${html.slice(normStart, normEnd)}
+    ${html.slice(defaultStart, defaultEnd)}
+    ${html.slice(catalogStart, catalogEnd)}
+    ${html.slice(calcStart, calcEnd)}
+    moduleExports = {
+      LOCATION_SETTINGS_KEY,
+      DEFAULT_LOCATION,
+      readSavedLocation,
+      readOnlineGeocodingEnabled,
+      persistLocation,
+      writeUnifiedLocationSettings,
+      readCalcSettings,
+      persistCalcSettings,
+      cloneDefaultCalcSettings,
+      normalizeCalcSettings,
+      getCalcSettingsKey,
+      indexCitiesCatalog,
+      resolveTimezoneForCoords,
+      extractNominatimPlace,
+      isValidIanaTimeZone,
+      getBaseTimes,
+      state,
+      localStorage,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+  return sandbox.moduleExports;
 }
 
 test("mafatih_location_settings persists and restores unified location, timezone, calc method, custom angles, high-lat rule, and geocoding consent", () => {
@@ -155,51 +191,78 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v30 or newer", () => {
   assert.ok(Number(match[1]) >= 30, `Expected CACHE_NAME >= v30, got v${match[1]}`);
 });
 
+test("simplified Location tab removes #locCalcMethodInfo, hides coords/tz/privacy in collapsed disclosure, and omits Nominatim jargon", () => {
+  const js = loadAppSources().js;
+  const openLocStart = js.indexOf("function openLocationModal(");
+  const openLocEnd = js.indexOf("bindHubTabHandlers(\"location\");", openLocStart);
+  const openLocSrc = openLocEnd > openLocStart ? js.slice(openLocStart, openLocEnd) : js.slice(openLocStart, openLocStart + 9000);
+
+  assert.ok(!openLocSrc.includes('id="locCalcMethodInfo"'), "openLocationModal must not render #locCalcMethodInfo");
+  assert.ok(!openLocSrc.includes('id="locSwitchToCalcBtn"'), "openLocationModal must not render #locSwitchToCalcBtn");
+  assert.ok(openLocSrc.includes('<details class="loc-manual loc-details" id="locDetailsDisclosure">'), "Expected collapsed #locDetailsDisclosure");
+  assert.ok(!openLocSrc.includes("Nominatim"), "openLocationModal UI copy must not contain Nominatim jargon");
+  assert.ok(!openLocSrc.includes("OpenStreetMap"), "openLocationModal UI copy must not contain OpenStreetMap jargon");
+
+  const searchIdx = openLocSrc.indexOf('id="locSearchInput"');
+  const gpsIdx = openLocSrc.indexOf('id="locGpsBtn"');
+  const detailsIdx = openLocSrc.indexOf('id="locDetailsDisclosure"');
+  const coordsIdx = openLocSrc.indexOf('id="locCurrentCoords"');
+  const tzIdx = openLocSrc.indexOf('id="locCurrentTz"');
+  const privacyIdx = openLocSrc.indexOf('id="locPrivacyNotice"');
+  const toggleIdx = openLocSrc.indexOf('id="locOnlineGeocodeToggle"');
+  assert.ok(searchIdx !== -1 && gpsIdx > searchIdx && detailsIdx > gpsIdx, "Expected #locSearchInput elevated above #locGpsBtn and #locDetailsDisclosure");
+  assert.ok(coordsIdx > detailsIdx && tzIdx > detailsIdx && privacyIdx > detailsIdx && toggleIdx > detailsIdx, "Expected coords, tz, privacy notice, and toggle inside #locDetailsDisclosure");
+});
+
 test("formatLocationCalcMethodText omits unisolated English Tehran token", () => {
-  const mod = loadUnifiedHubHelpers();
-  mod.state.calcSettings = { method: "Jafari", customAngles: { fajr: 16, maghrib: 4.5, isha: 14 } };
-  const text = formatLocationCalcMethodText();
+  const js = loadAppSources().js;
+  const start = js.indexOf("function formatLocationCalcMethodText(");
+  const end = js.indexOf("let readActiveCalcSettingsDraft =", start);
+  assert.ok(start !== -1 && end > start, "Could not locate formatLocationCalcMethodText");
+
+  const sandbox = {
+    state: { calcSettings: { method: "Jafari", customAngles: { fajr: 16, maghrib: 4.5, isha: 14 } } },
+    moduleExports: null,
+  };
+  vm.runInNewContext(
+    `${js.slice(start, end)}\nmoduleExports = { formatLocationCalcMethodText };`,
+    sandbox
+  );
+  const text = sandbox.moduleExports.formatLocationCalcMethodText();
   assert.ok(text.includes("الجعفري (طهران)"), `Expected Arabic Jafari label, got: ${text}`);
   assert.ok(!text.includes("Tehran"), `Unexpected unisolated English 'Tehran' in: ${text}`);
 });
 
-test("openLocationModal removes redundant calc card, puts search first, and collapses technical details", () => {
-  const { locationHubJs: js } = readAppSources();
-  const start = js.indexOf("function openLocationModal(");
-  const end = js.indexOf('bindHubTabHandlers("location")', start);
-  assert.ok(start !== -1 && end > start, "Could not locate openLocationModal markup");
-  const markup = js.slice(start, end);
-
-  assert.ok(!markup.includes('id="locCalcMethodInfo"'), "Redundant #locCalcMethodInfo must be removed");
-  assert.ok(!markup.includes('id="locSwitchToCalcBtn"'), "Redundant #locSwitchToCalcBtn must be removed");
-  assert.ok(!markup.includes("Nominatim"), "Location tab markup must not contain raw Nominatim jargon");
-  assert.ok(!markup.includes("OpenStreetMap"), "Location tab markup must use plain Arabic copy");
-
-  const searchIdx = markup.indexOf('id="locSearchInput"');
-  const gpsIdx = markup.indexOf('id="locGpsBtn"');
-  const advIdx = markup.indexOf('id="locAdvancedDetails"');
-  const coordsIdx = markup.indexOf('id="locCurrentCoords"');
-  const tzIdx = markup.indexOf('id="locCurrentTz"');
-  const privacyIdx = markup.indexOf('id="locPrivacyNotice"');
-  const toggleIdx = markup.indexOf('id="locOnlineGeocodeToggle"');
-
-  assert.ok(searchIdx !== -1 && gpsIdx > searchIdx, "#locSearchInput should appear before #locGpsBtn");
-  assert.ok(advIdx !== -1, "Expected collapsed #locAdvancedDetails disclosure");
-  assert.ok(coordsIdx > advIdx && tzIdx > advIdx, "Coordinates and timezone must live inside #locAdvancedDetails");
-  assert.ok(privacyIdx > advIdx && toggleIdx > advIdx, "Privacy notice and toggle must live inside #locAdvancedDetails");
-});
-
 test("hasUnsavedCalcDraft detects edited draft differences against state.calcSettings", () => {
   const mod = loadUnifiedHubHelpers();
-  mod.state.calcDialogOpen = true;
-  mod.state.calcSettings = mod.cloneDefaultCalcSettings();
-  mod.state.calcSettingsDraft = null;
+  const js = loadAppSources().js;
+  const start = js.indexOf("let readActiveCalcSettingsDraft =");
+  const end = js.indexOf("function renderHubTabsHtml(", start);
+  assert.ok(start !== -1 && end > start, "Could not locate calc draft helpers");
+
+  const sandbox = {
+    state: {
+      calcDialogOpen: true,
+      calcSettings: mod.cloneDefaultCalcSettings(),
+      calcSettingsDraft: null,
+    },
+    normalizeCalcSettings: mod.normalizeCalcSettings,
+    getCalcSettingsKey: mod.getCalcSettingsKey,
+    $: () => null,
+    moduleExports: null,
+  };
+  vm.runInNewContext(
+    `${js.slice(start, end)}\nmoduleExports = { hasUnsavedCalcDraft, clearCalcSettingsDraft, state };`,
+    sandbox
+  );
+
+  const { hasUnsavedCalcDraft, clearCalcSettingsDraft, state } = sandbox.moduleExports;
   assert.equal(hasUnsavedCalcDraft(), false);
 
-  mod.state.calcSettingsDraft = { ...mod.cloneDefaultCalcSettings() };
+  state.calcSettingsDraft = { ...mod.cloneDefaultCalcSettings() };
   assert.equal(hasUnsavedCalcDraft(), false);
 
-  mod.state.calcSettingsDraft = {
+  state.calcSettingsDraft = {
     ...mod.cloneDefaultCalcSettings(),
     method: "Other",
     customAngles: { fajr: 17.5, maghrib: 4.5, isha: 14 },
@@ -208,6 +271,6 @@ test("hasUnsavedCalcDraft detects edited draft differences against state.calcSet
   assert.equal(hasUnsavedCalcDraft(), true);
 
   clearCalcSettingsDraft();
-  assert.equal(mod.state.calcSettingsDraft, null);
+  assert.equal(state.calcSettingsDraft, null);
   assert.equal(hasUnsavedCalcDraft(), false);
 });
