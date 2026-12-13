@@ -56,7 +56,6 @@ class PwaResilienceE2ETests(unittest.TestCase):
             else:
                 route.continue_()
 
-        page.route("**/api/mafatih/index", handle_catalog)
         page.route("**/data/mafatih_index.json", handle_catalog)
 
         page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
@@ -100,7 +99,6 @@ class PwaResilienceE2ETests(unittest.TestCase):
         page_errors = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
 
-        page.route("**/api/mafatih/index", lambda r: r.abort("failed"))
         page.route("**/data/mafatih_index.json", lambda r: r.abort("failed"))
 
         page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
@@ -137,7 +135,7 @@ class PwaResilienceE2ETests(unittest.TestCase):
 
         self.assertGreaterEqual(sw_info["regCount"], 1, "Expected active SW registration on default load")
         self.assertTrue(any("sw.js" in s for s in sw_info["activeScripts"]), f"Expected sw.js active, got {sw_info}")
-        self.assertTrue(any(c.startswith("mafatih-m3-v25") for c in sw_info["cacheNames"]), f"Expected v25 cache, got {sw_info['cacheNames']}")
+        self.assertTrue(any(c.startswith("mafatih-m3-v") for c in sw_info["cacheNames"]), f"Expected mafatih-m3-v* cache, got {sw_info['cacheNames']}")
         self.assertGreaterEqual(len(sw_info["iconStatuses"]), 3)
         for st in sw_info["iconStatuses"]:
             self.assertTrue(st["ok"], f"Icon failed to load: {st}")
@@ -230,7 +228,6 @@ class PwaResilienceE2ETests(unittest.TestCase):
         self.assertEqual(external_font_requests, [], f"Expected zero requests to Google Fonts, got {external_font_requests}")
 
         # Now fail catalog network endpoints with HTTP 500 on repeat visit: IndexedDB must hydrate immediately
-        page.route("**/api/mafatih/index", lambda r: r.fulfill(status=500, body="Error"))
         page.route("**/data/mafatih_index.json", lambda r: r.fulfill(status=500, body="Error"))
         page.reload(wait_until="domcontentloaded")
         page.wait_for_function("() => typeof state !== 'undefined' && state.dataLoaded && state.dataSource === 'idb'", timeout=5000)

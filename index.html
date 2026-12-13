@@ -87,10 +87,8 @@ input{font:inherit;color:inherit;margin:0}
 @keyframes rp-in{to{transform:scale(1)}}
 
 /* Top App Bar */
-.app-bar{position:sticky;top:0;z-index:40;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:min(100%,960px);margin:0 auto}
+.app-bar{position:sticky;top:0;z-index:40;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;background:var(--c-surface);border-bottom:1px solid var(--c-outline-variant);max-width:min(100%,960px);margin:0 auto}
 .app-bar.scrolled{background:var(--c-sc)}
-.app-bar-start{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto}
-.app-brand-title{font:700 15px/22px var(--f);color:var(--c-primary);white-space:nowrap;flex:none;letter-spacing:-.01em}
 .hijri-bar{display:inline-flex;align-items:center;background:var(--c-sc-high);border-radius:22px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));min-height:44px;padding:0 2px;white-space:nowrap;min-width:0;max-width:100%}
 .hijri-bar:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .hijri-trigger{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:0 10px 0 6px;border-radius:20px;font:600 12px/18px var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface);min-width:0}
@@ -295,8 +293,7 @@ input{font:inherit;color:inherit;margin:0}
 .cal-card{max-width:560px;margin:0 auto}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .cal-head .btn{margin-top:4px}
-.cal-grid{display:flex;flex-direction:column;gap:4px}
-.cal-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal-dow{text-align:center;font:600 10px/16px var(--f);color:var(--c-on-surface-variant);padding:2px 0}
 .cal-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:4px 2px;border-radius:10px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);gap:1px;min-width:0;--sl:var(--c-on-surface)}
 .cal-cell.empty{background:transparent;border-color:transparent;pointer-events:none}
@@ -562,7 +559,8 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .loc-chips{display:flex;flex-wrap:wrap;gap:6px}
 .loc-chip{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 11px;border-radius:18px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:500 11px/16px var(--f);--sl:var(--c-on-surface)}
 .loc-chip.active{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);font-weight:700;--sl:var(--c-on-primary-container)}
-.loc-list{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto;padding:2px}
+.loc-list{list-style:none;margin:0;padding:2px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto}
+.loc-list>li{list-style:none;margin:0;padding:0}
 .loc-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:7px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
 .loc-item.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary);--sl:var(--c-on-secondary-container)}
 .loc-item-main{display:flex;flex-direction:column;gap:1px;min-width:0}
@@ -836,33 +834,23 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-launch-deg{font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
 .qibla-launch-cardinal{font:600 11px/16px var(--f);color:var(--c-on-secondary-container)}
 
-/* Compact Mobile App Bar Layout (<=639px) */
-@media (max-width:639px){
-  .app-bar{flex-wrap:wrap;row-gap:4px;padding:6px 8px}
-  .app-bar-start{width:100%;justify-content:space-between;gap:6px}
-  .app-brand-title{font-size:14px;line-height:20px}
-  .bar-actions{width:100%;justify-content:space-between;gap:2px}
-  #hijriDateLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-}
-
 /* Narrow Mobile RTL Clipping Prevention (<=400px) */
 @media (max-width:400px){
-  .app-bar{padding:6px 6px;gap:4px}
-  .app-bar-start{flex-wrap:wrap;row-gap:4px}
+  .app-bar{flex-wrap:wrap;row-gap:4px;padding:6px 6px;gap:4px}
   .hijri-bar{max-width:100%;white-space:normal}
   .hijri-trigger{padding:0 8px 0 5px;gap:4px;font-size:11px;min-width:0;flex-wrap:wrap}
   #hijriDateLabel{white-space:normal;overflow:visible;text-overflow:clip}
   .hijri-reset-inline{width:36px;height:36px;margin-inline-end:2px}
   .menu-trigger{padding:0 4px}
   .bar-actions{flex-wrap:wrap;gap:0}
-  .bar-actions .icon-btn{min-width:36px;min-height:36px}
+  .bar-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .dlg-head{padding:10px 10px;gap:6px}
   .dlg-actions,.dlg-item-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .reader-toolbar .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .wrap{padding:12px 6px 64px}
   #tab-calendar .card{padding:12px 6px}
-  .cal-grid,.cal-row{gap:2px}
+  .cal-grid{gap:2px}
 }
 
 /* Desktop Two-Pane RTL Shell (>=1024px) */
@@ -958,18 +946,16 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 </svg>
 
 <header class="app-bar" id="appBar">
-  <div class="app-bar-start">
-    <h1 class="app-brand-title">مفاتيح الجنان</h1>
-    <div class="hijri-bar" id="hijriMenuWrap" title="التاريخ الهجري">
-      <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="التاريخ الهجري وتعديل رؤية الهلال">
-        <span id="hijriDateLabel">1 رجب 1448</span>
-        <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
-        <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
-      </button>
-      <button type="button" class="hijri-reset-inline sl" id="hijriBarResetBtn" aria-label="إعادة الضبط للتاريخ الهجري التلقائي" title="إعادة الضبط للتلقائي" hidden>
-        <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
-      </button>
-    </div>
+  <h1 class="sr-only">مفاتيح الجنان</h1>
+  <div class="hijri-bar" id="hijriMenuWrap" title="التاريخ الهجري">
+    <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="التاريخ الهجري وتعديل رؤية الهلال">
+      <span id="hijriDateLabel">1 رجب 1448</span>
+      <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
+      <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
+    </button>
+    <button type="button" class="hijri-reset-inline sl" id="hijriBarResetBtn" aria-label="إعادة الضبط للتاريخ الهجري التلقائي" title="إعادة الضبط للتلقائي" hidden>
+      <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
+    </button>
   </div>
 
   <div class="bar-actions">
@@ -996,8 +982,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
         </div>
         <p class="pop-note" id="notifStatusText"></p>
         <ol class="pop-steps" id="notifRecoverySteps" hidden></ol>
-        <button type="button" class="btn tonal sl pop-action" id="notifSubscribeBtn" hidden>تفعيل إشعارات الخلفية</button>
-        <button type="button" class="btn outlined sl pop-action" id="notifUnsubscribeBtn" hidden>إيقاف إشعارات الخلفية</button>
       </div>
     </div>
 
@@ -1102,12 +1086,12 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
         <div class="cal-head">
           <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_right"/></svg></button>
           <div style="text-align:center">
-            <h2 style="font:700 14px/20px var(--f)" id="calMonthTitle">رجب ١٤٤٨</h2>
+            <h2 style="font:700 14px/20px var(--f);margin:0" id="calMonthTitle" aria-live="polite">رجب ١٤٤٨</h2>
             <button type="button" class="btn tonal sl" id="calTodayBtn">اليوم</button>
           </div>
           <button type="button" class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_left"/></svg></button>
         </div>
-        <div class="cal-grid" id="calGrid" role="grid" aria-labelledby="calMonthTitle"></div>
+        <div class="cal-grid" id="calGrid"></div>
       </div>
 
       <div class="sbar">
@@ -1706,7 +1690,7 @@ const state = {
   citationsById: null,
   citationsLoaded: false,
   citationsPromise: null,
-  dataMode: "api",
+  dataMode: "static",
   dataLoaded: false,
   dataError: null,
   dataPromise: null,
@@ -1741,9 +1725,6 @@ const state = {
     localStorage.getItem(storageKey) === "1"
   ])),
   firedToday: {},
-  pushSubscribed: false,
-  pushBusy: false,
-  pushUnavailable: false,
   otherLimit: 40,
   calSearch: "",
   otherSearch: "",
@@ -1921,235 +1902,14 @@ document.addEventListener("click", e => {
   if (!insideAny) closeHeaderPopovers();
 });
 
-/* Notifications Popover & Web Push */
-const PUSH_API_BASE = "/api/push";
-let cachedVapidPublicKey = null;
-
-function urlBase64ToUint8Array(base64String) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; i++) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
-function isWebPushSupported() {
-  return (
-    "Notification" in window &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window
-  );
-}
-
-function getPushTimezone() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
-
-function buildPushPayload(subscription) {
-  const subJson = subscription && typeof subscription.toJSON === "function"
-    ? subscription.toJSON()
-    : subscription;
-  return {
-    subscription: subJson,
-    coords: {
-      lat: state.coords.lat,
-      lng: state.coords.lng
-    },
-    timezone: getPushTimezone(),
-    prefs: {
-      showShuruq: Boolean(state.showShuruq),
-      showAsrFadila: Boolean(state.showAsrFadila),
-      showIshaOpt: Boolean(state.showIshaOpt)
-    },
-    calcSettings: typeof normalizeCalcSettings === "function"
-      ? normalizeCalcSettings(state.calcSettings)
-      : state.calcSettings
-  };
-}
-
-async function getPushServiceWorkerRegistration() {
-  if (!("serviceWorker" in navigator)) return null;
-  try {
-    if (typeof navigator.serviceWorker.getRegistration === "function") {
-      const existing = await navigator.serviceWorker.getRegistration();
-      if (existing && existing.pushManager) return existing;
-    }
-    if (navigator.serviceWorker.ready) {
-      const ready = await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise(resolve => setTimeout(() => resolve(null), 4000))
-      ]);
-      if (ready && ready.pushManager) return ready;
-    }
-  } catch {}
-  return null;
-}
-
-async function getActivePushSubscription() {
-  if (!isWebPushSupported()) return null;
-  const reg = await getPushServiceWorkerRegistration();
-  if (!reg || !reg.pushManager || typeof reg.pushManager.getSubscription !== "function") {
-    return null;
-  }
-  try {
-    return await reg.pushManager.getSubscription();
-  } catch {
-    return null;
-  }
-}
-
-async function fetchVapidPublicKey() {
-  if (cachedVapidPublicKey) return cachedVapidPublicKey;
-  try {
-    const res = await fetch(`${PUSH_API_BASE}/vapid-public-key`, {
-      cache: "no-store"
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data && typeof data.publicKey === "string" && data.publicKey.trim()) {
-      cachedVapidPublicKey = data.publicKey.trim();
-      return cachedVapidPublicKey;
-    }
-  } catch {}
-  return null;
-}
-
-async function postPushSubscription(subscription) {
-  const res = await fetch(`${PUSH_API_BASE}/subscribe`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildPushPayload(subscription))
-  });
-  return res.ok;
-}
-
-async function subscribeToWebPush() {
-  if (!isWebPushSupported() || Notification.permission !== "granted") {
-    return { ok: false, reason: "unsupported" };
-  }
-  state.pushBusy = true;
-  syncNotifBtn();
-  try {
-    const reg = await getPushServiceWorkerRegistration();
-    if (!reg || !reg.pushManager) {
-      state.pushUnavailable = true;
-      return { ok: false, reason: "no-sw" };
-    }
-    let sub = null;
-    try {
-      sub = await reg.pushManager.getSubscription();
-    } catch {}
-
-    if (!sub) {
-      const publicKey = await fetchVapidPublicKey();
-      if (!publicKey) {
-        state.pushUnavailable = true;
-        state.pushSubscribed = false;
-        return { ok: false, reason: "backend-unavailable" };
-      }
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey)
-      });
-    }
-
-    const saved = await postPushSubscription(sub);
-    if (!saved) {
-      state.pushUnavailable = true;
-      state.pushSubscribed = false;
-      return { ok: false, reason: "backend-unavailable" };
-    }
-
-    state.pushUnavailable = false;
-    state.pushSubscribed = true;
-    return { ok: true, subscription: sub };
-  } catch {
-    state.pushUnavailable = true;
-    state.pushSubscribed = false;
-    return { ok: false, reason: "error" };
-  } finally {
-    state.pushBusy = false;
-    syncNotifBtn();
-  }
-}
-
-async function syncPushPreferences() {
-  if (!isWebPushSupported() || Notification.permission !== "granted") return false;
-  try {
-    const sub = await getActivePushSubscription();
-    if (!sub) return false;
-    const ok = await postPushSubscription(sub);
-    state.pushSubscribed = ok;
-    state.pushUnavailable = !ok;
-    syncNotifBtn();
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-async function unsubscribeFromWebPush() {
-  if (!isWebPushSupported()) return false;
-  state.pushBusy = true;
-  syncNotifBtn();
-  try {
-    const sub = await getActivePushSubscription();
-    const endpoint = sub && sub.endpoint ? sub.endpoint : null;
-    if (sub && typeof sub.unsubscribe === "function") {
-      try { await sub.unsubscribe(); } catch {}
-    }
-    if (endpoint) {
-      try {
-        await fetch(`${PUSH_API_BASE}/unsubscribe`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint })
-        });
-      } catch {}
-    }
-    state.pushSubscribed = false;
-    toast("تم إيقاف إشعارات الخلفية. ستستمر التنبيهات أثناء بقاء التطبيق مفتوحاً.");
-    return true;
-  } finally {
-    state.pushBusy = false;
-    syncNotifBtn();
-  }
-}
-
-async function hydratePushSubscriptionState() {
-  if (!isWebPushSupported() || Notification.permission !== "granted") return;
-  const sub = await getActivePushSubscription();
-  if (sub) {
-    state.pushSubscribed = true;
-    syncNotifBtn();
-  }
-}
-
+/* Notifications Popover */
 function syncNotifBtn() {
   const btn = $("#notifBtn");
   const icon = $("#notifIcon");
   const badge = $("#notifStateBadge");
   const status = $("#notifStatusText");
   const steps = $("#notifRecoverySteps");
-  const subBtn = $("#notifSubscribeBtn");
-  const unsubBtn = $("#notifUnsubscribeBtn");
   btn.hidden = false;
-
-  if (subBtn) {
-    subBtn.hidden = true;
-    subBtn.disabled = Boolean(state.pushBusy);
-  }
-  if (unsubBtn) {
-    unsubBtn.hidden = true;
-    unsubBtn.disabled = Boolean(state.pushBusy);
-  }
 
   if (!("Notification" in window)) {
     setSvgIcon(icon, "notifications_off");
@@ -2166,23 +1926,11 @@ function syncNotifBtn() {
   const perm = Notification.permission;
   if (perm === "granted") {
     setSvgIcon(icon, "notifications_active");
-    if (state.pushSubscribed) {
-      btn.setAttribute("aria-label", "إشعارات الخلفية مفعّلة — عرض الحالة");
-      btn.title = "إشعارات الخلفية مفعّلة";
-      badge.textContent = "مفعّلة (خلفية)";
-      badge.className = "pop-badge ok";
-      status.textContent = "تنبيهات أوقات الصلاة مفعّلة في الخلفية وستصلك تلقائياً حتى عند إغلاق التطبيق أو المتصفح.";
-      if (unsubBtn) unsubBtn.hidden = false;
-    } else {
-      btn.setAttribute("aria-label", "الإشعارات مفعّلة — عرض الحالة");
-      btn.title = "الإشعارات مفعّلة";
-      badge.textContent = "مفعّلة";
-      badge.className = "pop-badge ok";
-      status.textContent = state.pushUnavailable
-        ? "تعذر الاتصال بخدمة إشعارات الخلفية حالياً. تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً."
-        : "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً.";
-      if (subBtn && isWebPushSupported()) subBtn.hidden = false;
-    }
+    btn.setAttribute("aria-label", "الإشعارات مفعّلة — عرض الحالة");
+    btn.title = "الإشعارات مفعّلة";
+    badge.textContent = "مفعّلة";
+    badge.className = "pop-badge ok";
+    status.textContent = "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً.";
     steps.innerHTML = "";
     steps.hidden = true;
   } else if (perm === "denied") {
@@ -2204,7 +1952,7 @@ function syncNotifBtn() {
     btn.title = "تفعيل الإشعارات";
     badge.textContent = "غير مفعّلة";
     badge.className = "pop-badge";
-    status.textContent = "فعّل الإشعارات لاستلام تنبيهات أوقات الصلاة حتى عند إغلاق التطبيق، أو أثناء بقاء التطبيق مفتوحاً.";
+    status.textContent = "فعّل الإشعارات لاستلام تنبيهات أوقات الصلاة أثناء بقاء التطبيق مفتوحاً.";
     steps.innerHTML = "";
     steps.hidden = true;
   }
@@ -2223,12 +1971,7 @@ $("#notifBtn").onclick = async e => {
     const p = await Notification.requestPermission();
     syncNotifBtn();
     if (p === "granted") {
-      const pushResult = await subscribeToWebPush();
-      if (pushResult.ok) {
-        toast("تم تفعيل إشعارات أوقات الصلاة (تعمل حتى عند إغلاق التطبيق)");
-      } else {
-        toast("تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)");
-      }
+      toast("تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)");
     } else if (p === "denied") {
       toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.");
       toggleHeaderPopover("notifPopover", "notifBtn");
@@ -2244,23 +1987,6 @@ $("#notifBtn").onclick = async e => {
   }
   toggleHeaderPopover("notifPopover", "notifBtn");
 };
-if ($("#notifSubscribeBtn")) {
-  $("#notifSubscribeBtn").onclick = async e => {
-    e.stopPropagation();
-    const res = await subscribeToWebPush();
-    if (res.ok) {
-      toast("تم تفعيل إشعارات الخلفية بنجاح");
-    } else {
-      toast("تعذر تفعيل إشعارات الخلفية حالياً. ستستمر التنبيهات أثناء بقاء التطبيق مفتوحاً.");
-    }
-  };
-}
-if ($("#notifUnsubscribeBtn")) {
-  $("#notifUnsubscribeBtn").onclick = async e => {
-    e.stopPropagation();
-    await unsubscribeFromWebPush();
-  };
-}
 
 /* Hijri Date Utilities */
 function applyHijriMonthsTable(payload) {
@@ -2700,6 +2426,22 @@ function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = nul
 
 function getCompletionAriaLabel(name, done) {
   return done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
+}
+
+function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
+  const list = Array.isArray(visibleParts)
+    ? visibleParts
+    : (visibleParts == null ? [] : [visibleParts]);
+  const visible = list
+    .filter(p => p !== null && p !== undefined)
+    .map(p => String(p).replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ");
+  const suffix = contextSuffix == null
+    ? ""
+    : String(contextSuffix).replace(/\s+/g, " ").trim();
+  if (visible && suffix) return `${visible} — ${suffix}`;
+  return visible || suffix;
 }
 
 /* Daily Worship Completion Log (local YYYY-MM-DD, 7-day pruning) */
@@ -4044,7 +3786,7 @@ function syncLocationUI() {
   if (refs && refs.locPill && refs.locPillText) {
     refs.locPillText.textContent = pillText;
     refs.locPill.classList.toggle("is-default", loc.source === "default");
-    const aria = `الموقع الحالي: ${fullLabel} (${getLocationSourceLabel(loc.source)}) — اضغط لتغيير الموقع`;
+    const aria = buildAccessibleButtonLabel([pillText], `الموقع الحالي: ${fullLabel} — اضغط لتغيير الموقع`);
     refs.locPill.setAttribute("aria-label", aria);
     refs.locPill.title = aria;
   }
@@ -4182,7 +3924,6 @@ function applyLocationUpdate(nextLoc, options = {}) {
     toast(msg);
     announceStatus(msg);
   }
-  syncPushPreferences();
   return true;
 }
 
@@ -4298,63 +4039,23 @@ function selectCatalogCity(city) {
   }
 }
 
-function syncListboxRovingTabindex(listboxEl, focusTarget = null) {
-  if (!listboxEl) return;
-  const options = Array.from(listboxEl.querySelectorAll('[role="option"]'));
-  if (!options.length) return;
-  let target = focusTarget && options.includes(focusTarget) ? focusTarget : null;
-  if (!target) target = options.find(opt => opt.getAttribute("aria-selected") === "true") || options[0];
-  options.forEach(opt => {
-    opt.tabIndex = opt === target ? 0 : -1;
-  });
-}
-
-function bindListboxKeyboard(listboxEl) {
-  if (!listboxEl || listboxEl.dataset.listboxKeyBound === "1") return;
-  listboxEl.dataset.listboxKeyBound = "1";
-  listboxEl.addEventListener("focusin", e => {
-    const opt = e.target && e.target.closest ? e.target.closest('[role="option"]') : null;
-    if (opt && listboxEl.contains(opt)) {
-      syncListboxRovingTabindex(listboxEl, opt);
-    }
-  });
-  listboxEl.addEventListener("keydown", e => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    const options = Array.from(listboxEl.querySelectorAll('[role="option"]'));
-    if (!options.length) return;
-    const currentOpt = document.activeElement && document.activeElement.closest
-      ? document.activeElement.closest('[role="option"]')
-      : null;
-    const idx = currentOpt ? options.indexOf(currentOpt) : -1;
-    let nextIdx = -1;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      nextIdx = idx === -1 ? 0 : Math.min(options.length - 1, idx + 1);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      nextIdx = idx === -1 ? options.length - 1 : Math.max(0, idx - 1);
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      nextIdx = 0;
-    } else if (e.key === "End") {
-      e.preventDefault();
-      nextIdx = options.length - 1;
-    } else if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
-      if (currentOpt && listboxEl.contains(currentOpt)) {
-        e.preventDefault();
-        currentOpt.click();
+function createLocationListItem({ active, dataset, innerHTML, onClick }) {
+  const li = document.createElement("li");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "loc-item sl" + (active ? " active" : "");
+  btn.setAttribute("aria-pressed", String(Boolean(active)));
+  if (dataset) {
+    Object.entries(dataset).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        btn.dataset[key] = String(value);
       }
-      return;
-    } else {
-      return;
-    }
-    const target = options[nextIdx];
-    if (target) {
-      syncListboxRovingTabindex(listboxEl, target);
-      target.focus();
-      target.scrollIntoView({ block: "nearest" });
-    }
-  });
+    });
+  }
+  btn.innerHTML = innerHTML;
+  btn.onclick = onClick;
+  li.appendChild(btn);
+  return li;
 }
 
 function renderLocationDialogLists() {
@@ -4413,19 +4114,13 @@ function renderLocationDialogLists() {
 
   if (cityStatus) cityStatus.hidden = true;
   listWrap.hidden = false;
-  const activeIdx = shown.findIndex(city => isCitySelected(city));
-  const tabbableIdx = activeIdx >= 0 ? activeIdx : 0;
 
-  shown.forEach((city, idx) => {
+  shown.forEach(city => {
     const active = isCitySelected(city);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "loc-item sl" + (active ? " active" : "");
-    btn.setAttribute("role", "option");
-    btn.setAttribute("aria-selected", String(active));
-    btn.tabIndex = idx === tabbableIdx ? 0 : -1;
-    btn.dataset.cityId = city.id;
-    btn.innerHTML = `
+    const li = createLocationListItem({
+      active,
+      dataset: { cityId: city.id },
+      innerHTML: `
       <span class="loc-item-main">
         <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
         <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
@@ -4434,9 +4129,10 @@ function renderLocationDialogLists() {
         <span class="loc-coords-ltr" dir="ltr">${city.lat.toFixed(2)}, ${city.lng.toFixed(2)}</span>
         ${active ? ic("check", "s16") : ""}
       </span>
-    `;
-    btn.onclick = () => selectCatalogCity(city);
-    listWrap.appendChild(btn);
+    `,
+      onClick: () => selectCatalogCity(city)
+    });
+    listWrap.appendChild(li);
   });
 }
 
@@ -4480,23 +4176,16 @@ function renderRemoteSearchResults(results) {
   }
   if (remoteEmpty) remoteEmpty.hidden = true;
   remoteList.hidden = false;
-  const activeIdx = results.findIndex(place => isCitySelected(place));
-  const tabbableIdx = activeIdx >= 0 ? activeIdx : 0;
 
-  results.forEach((place, idx) => {
+  results.forEach(place => {
     const active = isCitySelected(place);
     const placeTz = isValidIanaTimeZone(place.tz)
       ? place.tz
       : resolveTimezoneForCoords(place.lat, place.lng, place.countryAr || "");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "loc-item sl" + (active ? " active" : "");
-    btn.setAttribute("role", "option");
-    btn.setAttribute("aria-selected", String(active));
-    btn.tabIndex = idx === tabbableIdx ? 0 : -1;
-    btn.dataset.placeId = place.placeId;
-    btn.dataset.tz = placeTz;
-    btn.innerHTML = `
+    const li = createLocationListItem({
+      active,
+      dataset: { placeId: place.placeId, tz: placeTz },
+      innerHTML: `
       <span class="loc-item-main">
         <span class="loc-item-city">${escapeHtml(place.cityAr)}</span>
         <span class="loc-item-country">${escapeHtml(place.contextAr || place.countryAr || "")}</span>
@@ -4508,9 +4197,10 @@ function renderRemoteSearchResults(results) {
         </span>
         <span class="loc-tz-badge">${escapeHtml(placeTz)}</span>
       </span>
-    `;
-    btn.onclick = () => selectNominatimPlace({ ...place, tz: placeTz });
-    remoteList.appendChild(btn);
+    `,
+      onClick: () => selectNominatimPlace({ ...place, tz: placeTz })
+    });
+    remoteList.appendChild(li);
   });
   remoteSection.hidden = false;
 }
@@ -4728,12 +4418,12 @@ function openLocationModal(triggerEl, options = {}) {
 
     <div id="locRemoteSection" hidden>
       <div class="loc-sec-label">نتائج البحث عبر الإنترنت (OpenStreetMap)</div>
-      <div class="loc-remote-loading" id="locRemoteLoading" role="status" hidden>
+      <div class="loc-remote-loading" id="locRemoteLoading" role="status" aria-live="polite" hidden>
         ${ic("refresh", "s16")}
         <span>جارٍ البحث عبر OpenStreetMap...</span>
       </div>
-      <div class="loc-empty" id="locRemoteEmpty" role="status" hidden></div>
-      <div class="loc-list" id="locRemoteList" role="listbox" aria-label="نتائج البحث عبر الإنترنت" hidden></div>
+      <div class="loc-empty" id="locRemoteEmpty" role="status" aria-live="polite" hidden></div>
+      <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
     </div>
 
     <div id="locQuickPicksSection">
@@ -4743,8 +4433,8 @@ function openLocationModal(triggerEl, options = {}) {
 
     <div>
       <div class="loc-sec-label">قائمة المدن (تعمل بدون إنترنت)</div>
-      <div class="loc-empty" id="locCityStatus" role="status" hidden></div>
-      <div class="loc-list" id="locCityList" role="listbox" aria-label="نتائج البحث عن المدن"></div>
+      <div class="loc-empty" id="locCityStatus" role="status" aria-live="polite" hidden></div>
+      <ul class="loc-list" id="locCityList" aria-label="نتائج البحث عن المدن"></ul>
     </div>
 
     <details class="loc-manual" id="locManualDetails">
@@ -4805,9 +4495,6 @@ function openLocationModal(triggerEl, options = {}) {
   const lngInput = $("#locLngInput");
   const labelInput = $("#locLabelInput");
   const manualError = $("#locManualError");
-
-  bindListboxKeyboard($("#locCityList"));
-  bindListboxKeyboard($("#locRemoteList"));
 
   if (gpsBtn) {
     gpsBtn.onclick = () => requestGPS(true, { fromDialog: true });
@@ -6310,7 +5997,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
       chkIcon: $(".ms", chkBtn),
       drawerToggleBtn: null,
       drawerCountEl: null,
-      drawerSrContextEl: null,
       drawerPanelEl: null,
       drawerListEl: null,
       drawerSig: null
@@ -6378,7 +6064,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
           <span class="w-drawer-toggle-label">أعمال مفاتيح</span>
           <span class="w-drawer-count"></span>
         </span>
-        <span class="sr-only w-drawer-sr-context"></span>
         ${ic("keyboard_arrow_down", "s18 w-drawer-chev")}
       `;
       toggleBtn.onclick = e => {
@@ -6405,7 +6090,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
       wrap.appendChild(panel);
       refs.drawerToggleBtn = toggleBtn;
       refs.drawerCountEl = $(".w-drawer-count", toggleBtn);
-      refs.drawerSrContextEl = $(".w-drawer-sr-context", toggleBtn);
       refs.drawerPanelEl = panel;
       refs.drawerListEl = list;
     }
@@ -6423,9 +6107,12 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
     if (refs.drawerCountEl.textContent !== countStr) {
       refs.drawerCountEl.textContent = countStr;
     }
-    const srContext = st && st.name ? `لوقت ${st.name}` : "";
-    if (refs.drawerSrContextEl && refs.drawerSrContextEl.textContent !== srContext) {
-      refs.drawerSrContextEl.textContent = srContext;
+    const toggleAriaLabel = buildAccessibleButtonLabel(
+      ["أعمال مفاتيح", countStr],
+      st && st.name ? `لوقت ${st.name}` : ""
+    );
+    if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
+      refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
     }
 
     const drawerSig = attachedDeeds.map(d => d.id).join(",");
@@ -6462,7 +6149,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, localDateKey, atta
     if (refs.drawerPanelEl) refs.drawerPanelEl.remove();
     refs.drawerToggleBtn = null;
     refs.drawerCountEl = null;
-    refs.drawerSrContextEl = null;
     refs.drawerPanelEl = null;
     refs.drawerListEl = null;
     refs.drawerSig = null;
@@ -6821,7 +6507,6 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
     renderWorshipTimes();
-    syncPushPreferences();
   };
 });
 
@@ -6839,10 +6524,11 @@ function syncCalcMethodSummary() {
   const meta = getCalcMethodMeta(settings.method);
   const adjCount = countNonZeroAdjustments(settings.adjustments);
 
+  const methodLabelText = settings.method === "Other"
+    ? `${meta.shortAr} (${settings.customAngles.fajr}° / ${settings.customAngles.maghrib}° / ${settings.customAngles.isha}°)`
+    : meta.labelAr;
   if (labelEl) {
-    labelEl.textContent = settings.method === "Other"
-      ? `${meta.shortAr} (${settings.customAngles.fajr}° / ${settings.customAngles.maghrib}° / ${settings.customAngles.isha}°)`
-      : meta.labelAr;
+    labelEl.textContent = methodLabelText;
   }
 
   const tags = [];
@@ -6850,9 +6536,10 @@ function syncCalcMethodSummary() {
   if (settings.madhab === "Hanafi") tags.push("حنفي");
   if (settings.highLatitudeRule !== "recommended") tags.push("خطوط عرض عليا");
 
+  const badgeText = tags.length ? tags.join(" · ") : "";
   if (badgeEl) {
     if (tags.length) {
-      badgeEl.textContent = tags.join(" · ");
+      badgeEl.textContent = badgeText;
       badgeEl.hidden = false;
     } else {
       badgeEl.textContent = "";
@@ -6860,8 +6547,10 @@ function syncCalcMethodSummary() {
     }
   }
   if (btnEl) {
-    const extra = tags.length ? ` — ${tags.join("، ")}` : "";
-    btnEl.setAttribute("aria-label", `إعدادات حساب أوقات الصلاة: ${meta.labelAr}${extra}`);
+    btnEl.setAttribute(
+      "aria-label",
+      buildAccessibleButtonLabel(["طريقة الحساب:", methodLabelText, badgeText, "تعديل"], "إعدادات حساب أوقات الصلاة")
+    );
   }
   const refs = worshipRenderState.heroRefs;
   if (refs && refs.heroMethodBtn && refs.heroMethodText) {
@@ -6903,7 +6592,6 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
     toast(options.message);
     announceStatus(options.message);
   }
-  syncPushPreferences();
   return normalized;
 }
 
@@ -7519,179 +7207,31 @@ function getDayMatches(y, m, d) {
   return entry;
 }
 
-function syncCalendarRovingTabindex(grid, targetCell) {
-  if (!grid || !targetCell) return;
-  const cells = grid.querySelectorAll('.cal-cell[role="gridcell"]:not(.empty)');
-  cells.forEach(c => {
-    c.tabIndex = c === targetCell ? 0 : -1;
-  });
-}
-
-function bindCalendarGridKeyboard(grid) {
-  if (!grid || grid.dataset.gridKeyBound === "1") return;
-  grid.dataset.gridKeyBound = "1";
-  grid.addEventListener("focusin", e => {
-    const cell = e.target && e.target.closest ? e.target.closest('.cal-cell[role="gridcell"]:not(.empty)') : null;
-    if (cell && grid.contains(cell)) {
-      syncCalendarRovingTabindex(grid, cell);
-    }
-  });
-  grid.addEventListener("keydown", e => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    const cell = document.activeElement && document.activeElement.closest
-      ? document.activeElement.closest('.cal-cell[role="gridcell"]:not(.empty)')
-      : null;
-    if (!cell || !grid.contains(cell)) return;
-
-    const currentDay = Number(cell.dataset.day);
-    if (!Number.isFinite(currentDay)) return;
-
-    const { year, month } = state.viewHijri;
-    const len = monthLen(year, month);
-
-    const moveToDay = (targetYear, targetMonth, targetDay) => {
-      if (targetYear !== year || targetMonth !== month) {
-        const targetLen = monthLen(targetYear, targetMonth);
-        const clamped = Math.max(1, Math.min(targetLen, targetDay));
-        state.viewHijri = { year: targetYear, month: targetMonth, day: 1 };
-        renderCalendar({ focusDay: clamped });
-      } else {
-        const clamped = Math.max(1, Math.min(len, targetDay));
-        const targetCell = grid.querySelector(`.cal-cell[data-day="${clamped}"]`);
-        if (targetCell) {
-          syncCalendarRovingTabindex(grid, targetCell);
-          targetCell.focus();
-        }
-      }
-    };
-
-    const stepDays = delta => {
-      const candidate = currentDay + delta;
-      if (candidate < 1) {
-        let prevMonth = month - 1;
-        let prevYear = year;
-        if (prevMonth < 1) { prevMonth = 12; prevYear--; }
-        const prevLen = monthLen(prevYear, prevMonth);
-        moveToDay(prevYear, prevMonth, prevLen + candidate);
-      } else if (candidate > len) {
-        let nextMonth = month + 1;
-        let nextYear = year;
-        if (nextMonth > 12) { nextMonth = 1; nextYear++; }
-        moveToDay(nextYear, nextMonth, candidate - len);
-      } else {
-        moveToDay(year, month, candidate);
-      }
-    };
-
-    if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      stepDays(1);
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      stepDays(-1);
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      stepDays(7);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      stepDays(-7);
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      const row = cell.closest('[role="row"]');
-      const firstInRow = row ? row.querySelector('.cal-cell[role="gridcell"]:not(.empty)') : null;
-      if (firstInRow) {
-        syncCalendarRovingTabindex(grid, firstInRow);
-        firstInRow.focus();
-      }
-    } else if (e.key === "End") {
-      e.preventDefault();
-      const row = cell.closest('[role="row"]');
-      const rowCells = row ? row.querySelectorAll('.cal-cell[role="gridcell"]:not(.empty)') : null;
-      const lastInRow = rowCells && rowCells.length ? rowCells[rowCells.length - 1] : null;
-      if (lastInRow) {
-        syncCalendarRovingTabindex(grid, lastInRow);
-        lastInRow.focus();
-      }
-    } else if (e.key === "PageDown") {
-      e.preventDefault();
-      let nextMonth = month + 1;
-      let nextYear = year;
-      if (nextMonth > 12) { nextMonth = 1; nextYear++; }
-      moveToDay(nextYear, nextMonth, currentDay);
-    } else if (e.key === "PageUp") {
-      e.preventDefault();
-      let prevMonth = month - 1;
-      let prevYear = year;
-      if (prevMonth < 1) { prevMonth = 12; prevYear--; }
-      moveToDay(prevYear, prevMonth, currentDay);
-    } else if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
-      e.preventDefault();
-      cell.click();
-    }
-  });
-}
-
-function renderCalendar(options = {}) {
+function renderCalendar() {
   const { year, month } = state.viewHijri;
   $("#calMonthTitle").textContent = `${HIJRI_MONTHS[month - 1]} ${year}`;
   const grid = $("#calGrid");
-  bindCalendarGridKeyboard(grid);
   grid.innerHTML = "";
-
-  const headerRow = document.createElement("div");
-  headerRow.className = "cal-row cal-header-row";
-  headerRow.setAttribute("role", "row");
   DOW_NAMES.forEach(dn => {
     const el = document.createElement("div");
     el.className = "cal-dow";
-    el.setAttribute("role", "columnheader");
     el.textContent = dn;
-    headerRow.appendChild(el);
+    grid.appendChild(el);
   });
-  grid.appendChild(headerRow);
 
   const firstGreg = hijriToGregorian(year, month, 1);
   const startDow = firstGreg.getDay();
-  const len = monthLen(year, month);
-  const publishable = state.dataLoaded ? state.data.filter(isPublishablePractice) : [];
-
-  let tabbableDay = 1;
-  if (Number.isFinite(options.focusDay)) {
-    tabbableDay = Math.max(1, Math.min(len, options.focusDay));
-  } else if (state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month) {
-    tabbableDay = Math.max(1, Math.min(len, state.selectedDay.day));
-  } else if (year === state.hijri.year && month === state.hijri.month) {
-    tabbableDay = Math.max(1, Math.min(len, state.hijri.day));
-  }
-
-  let currentRow = document.createElement("div");
-  currentRow.className = "cal-row";
-  currentRow.setAttribute("role", "row");
-  let colIdx = 0;
-
-  const appendEmptyCell = () => {
-    const empty = document.createElement("div");
-    empty.className = "cal-cell empty";
-    empty.setAttribute("role", "gridcell");
-    empty.setAttribute("aria-disabled", "true");
-    currentRow.appendChild(empty);
-    colIdx++;
-  };
 
   for (let i = 0; i < startDow; i++) {
-    appendEmptyCell();
+    const empty = document.createElement("div");
+    empty.className = "cal-cell empty";
+    empty.setAttribute("aria-hidden", "true");
+    grid.appendChild(empty);
   }
 
-  let focusTargetCell = null;
+  const len = monthLen(year, month);
+  const publishable = state.dataLoaded ? state.data.filter(isPublishablePractice) : [];
   for (let d = 1; d <= len; d++) {
-    if (colIdx === 7) {
-      grid.appendChild(currentRow);
-      currentRow = document.createElement("div");
-      currentRow.className = "cal-row";
-      currentRow.setAttribute("role", "row");
-      colIdx = 0;
-    }
-
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
     const gLabel = CAL_GREG_FMT.format(gDate);
     const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
@@ -7705,47 +7245,30 @@ function renderCalendar(options = {}) {
     const cell = document.createElement("button");
     cell.type = "button";
     cell.className = "cal-cell sl" + (isToday ? " today" : "") + (isSel ? " selected" : "") + (hasOccasion ? " has-occasion" : "") + (completedCount > 0 ? " has-progress" : "");
-    cell.setAttribute("role", "gridcell");
-    cell.setAttribute("aria-selected", String(isSel));
+    cell.setAttribute("aria-pressed", String(isSel));
     if (isToday) cell.setAttribute("aria-current", "date");
-    cell.tabIndex = d === tabbableDay ? 0 : -1;
     cell.dataset.dateKey = dateKey;
-    cell.dataset.day = String(d);
 
-    const labelParts = [`${DOW_NAMES[gDate.getDay()]} ${d} ${HIJRI_MONTHS[month - 1]} ${year} (${gLabel})`];
+    const labelParts = [`${DOW_NAMES[gDate.getDay()]} ${d} ${HIJRI_MONTHS[month - 1]} ${year}`, gLabel];
     if (isToday) labelParts.push("اليوم");
     if (hasOccasion) labelParts.push("مناسبة خاصة");
     if (completedCount > 0) labelParts.push(`${completedCount} عمل مكتمل`);
-    cell.setAttribute("aria-label", labelParts.join(" — "));
+    cell.setAttribute("aria-label", labelParts.join("، "));
 
     cell.innerHTML = `${hasOccasion ? `<span class="occ-dot" aria-hidden="true"></span>` : ""}<span class="h-num">${d}</span><span class="g-num">${gLabel}</span>${completedCount > 0 ? `<span class="cal-prog" title="أعمال مكتملة: ${completedCount}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-cnt">${completedCount}</span></span>` : ""}`;
     cell.onclick = () => {
       debouncedRenderDayOccasions.cancel();
       state.selectedDay = { year, month, day: d };
-      const prev = grid.querySelector('.cal-cell.selected');
+      const prev = grid.querySelector(".cal-cell.selected");
       if (prev && prev !== cell) {
         prev.classList.remove("selected");
-        prev.setAttribute("aria-selected", "false");
+        prev.setAttribute("aria-pressed", "false");
       }
       cell.classList.add("selected");
-      cell.setAttribute("aria-selected", "true");
-      syncCalendarRovingTabindex(grid, cell);
+      cell.setAttribute("aria-pressed", "true");
       renderDayOccasions();
     };
-    currentRow.appendChild(cell);
-    if (d === tabbableDay) focusTargetCell = cell;
-    colIdx++;
-  }
-
-  while (colIdx > 0 && colIdx < 7) {
-    appendEmptyCell();
-  }
-  if (currentRow.childNodes.length) {
-    grid.appendChild(currentRow);
-  }
-
-  if (Number.isFinite(options.focusDay) && focusTargetCell) {
-    focusTargetCell.focus();
+    grid.appendChild(cell);
   }
 }
 
@@ -8811,7 +8334,8 @@ function renderTasbihSurface(prefix) {
   presetList.innerHTML = TASBIH_PRESET_ORDER.map(pid => {
     const p = TASBIH_PRESETS[pid];
     const active = p.id === preset.id;
-    return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}"><span>${p.name}</span> <span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
+    const presetAria = buildAccessibleButtonLabel([p.name, p.shortTag], "اختيار صيغة التسبيح");
+    return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}" aria-label="${presetAria}"><span>${p.name}</span> <span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
   }).join("");
   $$(".tasbih-preset-btn", presetList).forEach(btn => {
     btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihPreset, { forceReset: true });
@@ -8838,14 +8362,18 @@ function renderTasbihSurface(prefix) {
   completeBanner.hidden = !state.tasbih.completed;
   if (completeMsg) completeMsg.textContent = preset.completeMsg;
 
+  const countStr = String(state.tasbih.count);
+  const subStr = target ? `من ${target}` : "عدّ حر";
+  const hintStr = state.tasbih.completed ? "اكتمل الذكر" : "اضغط للتسبيح";
   dhikrLabel.textContent = stage.label;
-  countMain.textContent = String(state.tasbih.count);
-  countSub.textContent = target ? `من ${target}` : "عدّ حر";
-  tapHint.textContent = state.tasbih.completed ? "اكتمل الذكر" : "اضغط للتسبيح";
+  countMain.textContent = countStr;
+  countSub.textContent = subStr;
+  tapHint.textContent = hintStr;
   tapBtn.classList.toggle("is-complete", state.tasbih.completed);
-  tapBtn.setAttribute("aria-label", state.tasbih.completed
-    ? `اكتمل ${stage.label}`
-    : `تسبيح ${stage.label}، العدد الحالي ${state.tasbih.count}${target ? ` من ${target}` : ""}`);
+  tapBtn.setAttribute("aria-label", buildAccessibleButtonLabel(
+    [countStr, subStr, hintStr],
+    state.tasbih.completed ? `اكتمل ${stage.label}` : `تسبيح ${stage.label}`
+  ));
 
   if (preset.stages.length > 1 && totalTarget) {
     totalLine.hidden = false;
@@ -9450,15 +8978,19 @@ function syncQiblaInlineUI() {
   if (cardEl) {
     cardEl.textContent = summary.cardinal;
   }
+  const sourceText = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
   if (srcEl) {
-    srcEl.textContent = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
+    srcEl.textContent = sourceText;
     srcEl.className = "qibla-source-badge" + (summary.isGps ? " is-gps" : "");
   }
   if (bar) {
     bar.disabled = state.gpsLoading;
     bar.classList.toggle("loading", state.gpsLoading);
     bar.setAttribute("aria-busy", String(state.gpsLoading));
-    const aria = `اتجاه القبلة ${summary.degreeText} ${summary.cardinal} (${summary.sourceLabel}) — اضغط لتحديث الموقع عبر GPS`;
+    const aria = buildAccessibleButtonLabel(
+      ["القبلة:", summary.degreeText, summary.cardinal, sourceText],
+      "اضغط لتحديث الموقع عبر GPS"
+    );
     bar.setAttribute("aria-label", aria);
     bar.title = aria;
   }
@@ -9819,16 +9351,10 @@ function loadDetailChunk(bucket) {
 }
 
 async function fetchItemDetailFromNetwork(itemId, signal) {
-  if (state.dataMode === "api") {
-    try {
-      const res = await fetch(`/api/mafatih/items/${itemId}`, { signal });
-      if (res.ok) {
-        const ct = res.headers.get("content-type") || "";
-        if (ct.includes("application/json")) return await res.json();
-      }
-    } catch (err) {
-      if (err && err.name === "AbortError") throw err;
-    }
+  if (signal && signal.aborted) {
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    throw abortErr;
   }
   const bucket = Math.floor(itemId / 50);
   const chunk = await loadDetailChunk(bucket);
@@ -11529,16 +11055,21 @@ function renderTrackerChecklist(now = new Date()) {
     const totalSteps = st ? getStationTotalSteps(st) : 0;
     const prog = getDailyStationProgress(localDateKey, pid);
     if (prog.done) obDone++;
+    const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
+    const timeStr = st ? fmtTime(st.time) : "";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tracker-prayer-btn sl";
     btn.dataset.stationId = pid;
     btn.setAttribute("aria-pressed", String(prog.done));
+    btn.setAttribute(
+      "aria-label",
+      buildAccessibleButtonLabel([shortLabel, timeStr], prog.done ? "إلغاء الإكمال" : "تحديد كمكتمل")
+    );
     btn.innerHTML = `
       <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
-      <span class="tracker-prayer-name">${OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid)}</span>
-      <span class="tracker-prayer-time">${st ? fmtTime(st.time) : ""}</span>
-      <span class="sr-only">تبديل إتمام الصلاة</span>
+      <span class="tracker-prayer-name">${shortLabel}</span>
+      <span class="tracker-prayer-time">${timeStr}</span>
     `;
     btn.onclick = () => {
       const res = toggleDailyStationCompleteAll(localDateKey, pid, totalSteps);
@@ -12232,47 +11763,12 @@ function buildConditionalHeaders(validators) {
 
 async function loadCatalogIndex(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
-  const skipApi = Boolean(options && options.dataMode === "static");
   const forceRefresh = Boolean(options && options.forceRefresh);
   const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
   const fetchOpts = {};
   if (headers) fetchOpts.headers = headers;
   if (forceRefresh) fetchOpts.cache = "reload";
   const resolvedFetchOpts = Object.keys(fetchOpts).length ? fetchOpts : undefined;
-
-  if (!skipApi) {
-    try {
-      const res = await fetch("/api/mafatih/index", resolvedFetchOpts);
-      if (res.status === 304) {
-        state.dataMode = "api";
-        return withMeta
-          ? {
-            notModified: true,
-            data: null,
-            etag: (res.headers && res.headers.get("etag")) || options.etag || null,
-            lastModified: (res.headers && res.headers.get("last-modified")) || options.lastModified || null,
-            dataMode: "api"
-          }
-          : null;
-      }
-      if (res.ok) {
-        const ct = (res.headers && res.headers.get("content-type")) || "";
-        if (ct.includes("application/json")) {
-          state.dataMode = "api";
-          const data = await res.json();
-          return withMeta
-            ? {
-              notModified: false,
-              data,
-              etag: (res.headers && res.headers.get("etag")) || null,
-              lastModified: (res.headers && res.headers.get("last-modified")) || null,
-              dataMode: "api"
-            }
-            : data;
-        }
-      }
-    } catch {}
-  }
 
   const staticRes = await fetch("./data/mafatih_index.json", resolvedFetchOpts);
   if (staticRes.status === 304) {
@@ -12648,7 +12144,6 @@ function init() {
   loadWorshipHistory();
   loadTasbihState();
   state.firedToday = loadFiredAlerts(new Date().toDateString());
-  hydratePushSubscriptionState();
   renderWorshipTimes();
   renderCalendar();
   renderDayOccasions();

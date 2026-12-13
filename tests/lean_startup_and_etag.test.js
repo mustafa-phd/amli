@@ -89,7 +89,7 @@ test("init() does not fetch timing_windows.json or modal-only JSONs when HIJRI_I
   assert.deepEqual(calls, ["hijri_months", "cities", "catalog"]);
 });
 
-test("loadCatalogIndex skips /api/mafatih/index when dataMode is static and sends conditional validators", async () => {
+test("loadCatalogIndex loads ./data/mafatih_index.json directly without /api probes and sends conditional validators", async () => {
   const buildHeadersSrc = extractFunctionSource(INDEX_HTML, "buildConditionalHeaders");
   const loadIndexSrc = extractFunctionSource(INDEX_HTML, "loadCatalogIndex");
 
@@ -119,26 +119,24 @@ test("loadCatalogIndex skips /api/mafatih/index when dataMode is static and send
   };
   vm.runInNewContext(`${buildHeadersSrc}\n${loadIndexSrc}`, ctx);
 
-  // When dataMode is "static", must NOT probe /api/mafatih/index
+  // Conditional request must fetch ./data/mafatih_index.json directly with validators
   const res304 = await ctx.loadCatalogIndex({
-    dataMode: "static",
     etag: '"abc123"',
     lastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
     withMeta: true
   });
-  assert.equal(requests.length, 1, "Must issue only 1 request when dataMode is static");
-  assert.equal(requests[0].url, "./data/mafatih_index.json", "Must skip /api/mafatih/index 404 probe");
+  assert.equal(requests.length, 1, "Must issue only 1 static request");
+  assert.equal(requests[0].url, "./data/mafatih_index.json", "Must fetch ./data/mafatih_index.json directly");
   assert.equal(requests[0].headers["If-None-Match"], '"abc123"');
   assert.equal(requests[0].headers["If-Modified-Since"], "Wed, 01 Jan 2025 00:00:00 GMT");
   assert.equal(res304.notModified, true);
   assert.equal(res304.dataMode, "static");
 
-  // When dataMode is "api" (or omitted), probes /api/mafatih/index first
+  // Cold load must also fetch ./data/mafatih_index.json directly with zero /api/ probes
   requests.length = 0;
   const resCold = await ctx.loadCatalogIndex({ withMeta: true });
-  assert.equal(requests.length, 2, "Cold load on static host probes API once then falls back to static");
-  assert.equal(requests[0].url, "/api/mafatih/index");
-  assert.equal(requests[1].url, "./data/mafatih_index.json");
+  assert.equal(requests.length, 1, "Cold load must issue exactly 1 static request");
+  assert.equal(requests[0].url, "./data/mafatih_index.json");
   assert.equal(resCold.notModified, false);
   assert.equal(resCold.etag, '"abc123"');
   assert.equal(resCold.dataMode, "static");

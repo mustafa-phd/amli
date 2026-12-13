@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v38';
+const CACHE_NAME = 'mafatih-m3-v39';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -30,11 +30,10 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/push/')) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
 
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
-  const isDataRequest = url.pathname.includes('/data/') || url.pathname.startsWith('/api/mafatih/');
+  const isDataRequest = url.pathname.includes('/data/');
   const cachePromise = caches.open(CACHE_NAME);
 
   if (isConditional) {
@@ -113,40 +112,6 @@ self.addEventListener('fetch', e => {
   );
 
   e.waitUntil(networkPromise.catch(() => {}));
-});
-
-self.addEventListener('push', e => {
-  let payload = {};
-  if (e.data) {
-    try {
-      payload = e.data.json();
-    } catch {
-      try {
-        const text = e.data.text();
-        if (text) payload = { body: text };
-      } catch {}
-    }
-  }
-  const title = typeof payload.title === 'string' && payload.title.trim()
-    ? payload.title.trim()
-    : 'مفاتيح الجنان — تنبيه وقت الصلاة';
-  const body = typeof payload.body === 'string' && payload.body.trim()
-    ? payload.body.trim()
-    : 'حان الآن وقت الصلاة.';
-  const options = {
-    body,
-    icon: './icons/icon-192.png',
-    badge: './icons/icon-192.png',
-    tag: typeof payload.tag === 'string' && payload.tag ? payload.tag : 'mafatih-prayer-push',
-    dir: 'rtl',
-    lang: 'ar',
-    renotify: false,
-    data: {
-      url: typeof payload.url === 'string' && payload.url ? payload.url : './index.html',
-      prayerId: payload.prayerId || null
-    }
-  };
-  e.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener('notificationclick', e => {
