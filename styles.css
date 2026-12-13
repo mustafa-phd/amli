@@ -222,6 +222,7 @@ input{font:inherit;color:inherit;margin:0}
 /* Responsive Grid: 2 Cols Phone, Fluid Tablet, 3 Cols Desktop */
 .sec-title{font:700 12px/18px var(--f);color:var(--c-primary);margin:8px 0 6px;display:flex;align-items:center;gap:5px}
 .two-col-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (max-width:359px){.two-col-grid{grid-template-columns:minmax(0,1fr)}}
 @media (min-width:520px){.two-col-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}}
 
 /* Daily Progress Summary & Worship Cards with Sibling Inline Check Toggle */
@@ -283,7 +284,8 @@ input{font:inherit;color:inherit;margin:0}
 .w-card{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:10px 11px 10px 4px;border-radius:0;text-align:right;color:inherit;--sl:var(--c-on-surface)}
 .w-card.active-now{--sl:var(--c-on-primary-container)}
 .w-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
-.w-name{font:700 12px/18px var(--f);color:inherit;min-width:0;overflow-wrap:anywhere}
+@media (max-width:519px){.w-card-top{flex-direction:column;gap:4px}}
+.w-name{font:700 12px/18px var(--f);color:inherit;min-width:0;overflow-wrap:break-word}
 .w-card-wrap.is-done .w-name,.lib-card-wrap.is-done .lib-title{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
 .w-kind{font:400 10px/15px var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
 .w-card-wrap.active-now .w-kind{color:var(--c-on-primary-container)}
