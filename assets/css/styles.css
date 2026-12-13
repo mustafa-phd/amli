@@ -423,6 +423,7 @@ input{font:inherit;color:inherit;margin:0}
 .cal-cell.selected:not(.today){border:2px solid var(--c-secondary);background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .cal-cell .h-num{font:700 12px/16px var(--f)}
 .cal-cell .g-num{font:400 9px/12px var(--f);opacity:.78;direction:ltr;unicode-bidi:isolate;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-cell.today .g-num{opacity:1}
 @media (max-width:640px){.cal-cell{min-height:46px}}
 .cal-cell .occ-dot{position:absolute;top:5px;inset-inline-end:5px;width:6px;height:6px;border-radius:50%;background:var(--c-primary);pointer-events:none}
 .cal-cell.today .occ-dot{background:var(--c-on-primary-container)}
