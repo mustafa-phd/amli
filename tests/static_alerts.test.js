@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import WorshipSchedule, { buildCoreWorshipStations } from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -77,6 +78,7 @@ function loadPrayerAndAlertHarness(initialState = {}) {
   const sandbox = {
     window: {},
     self: {},
+    WorshipSchedule,
     Date,
     Math,
     Array,
@@ -299,7 +301,22 @@ test("buildWorshipStations offsets, labels, ar-IQ Eastern Arabic formatting, and
   const stations = h.buildWorshipStations(probe);
   const byId = new Map(stations.map((s) => [s.id, s]));
 
-  // Verify exact offsets and labels
+  // Verify exact offsets and labels match shared WorshipSchedule module
+  const cachedBase = h.getCachedBaseTimes(probe);
+  const directCore = buildCoreWorshipStations({
+    pt,
+    sunnah: cachedBase.baseTimes.sunnah,
+    nextFajr: cachedBase.nextBaseTimes ? cachedBase.nextBaseTimes.pt.fajr : h.getBaseTimes(new Date(probe.getFullYear(), probe.getMonth(), probe.getDate() + 1, 12, 0, 0)).pt.fajr,
+    now: probe,
+    showShuruq: true,
+    showAsrFadila: true,
+    showIshaOpt: true,
+  });
+  const directById = new Map(directCore.map((s) => [s.id, s]));
+  for (const id of ["subh", "shuruq", "dhuhr", "asr", "maghrib", "isha"]) {
+    assert.equal(byId.get(id).time.getTime(), directById.get(id).time.getTime(), `${id}: alert station must match shared WorshipSchedule start time`);
+  }
+
   assert.equal(byId.get("subh").time.getTime() - pt.fajr.getTime(), 0, "subh must start at pt.fajr with 0 min offset");
   assert.equal(byId.get("subh").name, "صلاة الصبح");
 

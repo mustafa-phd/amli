@@ -447,18 +447,23 @@ test("index.html extracts static CSS and JS assets with deferred ordered scripts
   const adhanTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
   assert.ok(adhanTagMatch, 'index.html must load ./adhan.umd.min.js via <script defer src="./adhan.umd.min.js"></script>');
 
+  const scheduleTagMatch = INDEX_HTML.match(/<script\s+type="module"\s+src="\.\/src\/worship-schedule\.js"><\/script>/);
+  assert.ok(scheduleTagMatch, 'index.html must load ./src/worship-schedule.js via <script type="module" src="./src/worship-schedule.js"></script>');
+
   const appTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="(\.\/app\.js\?v=\d+)"><\/script>/);
   assert.ok(appTagMatch, 'index.html must load versioned ./app.js via <script defer src="./app.js?v=N"></script>');
-  assert.ok(adhanTagMatch.index < appTagMatch.index, "adhan.umd.min.js must precede app.js so globalThis.adhan initializes first");
+  assert.ok(adhanTagMatch.index < scheduleTagMatch.index, "adhan.umd.min.js must precede src/worship-schedule.js");
+  assert.ok(scheduleTagMatch.index < appTagMatch.index, "src/worship-schedule.js must precede app.js so globalThis.WorshipSchedule initializes first");
 
   const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 45, "sw.js must bump CACHE_NAME to v45+");
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 48, "sw.js must bump CACHE_NAME to v48+");
 
   const coreBlock = SW_JS.slice(SW_JS.indexOf("const CORE_ASSETS"), SW_JS.indexOf("];") + 2);
   assert.doesNotMatch(coreBlock, /['"]\.\/['"]/, "sw.js CORE_ASSETS must not duplicate './' alongside './index.html'");
   assert.match(coreBlock, /['"]\.\/index\.html['"]/, "sw.js CORE_ASSETS must precache ./index.html once");
   assert.ok(coreBlock.includes(`'${cssLinkMatch[1]}'`), `sw.js CORE_ASSETS must precache ${cssLinkMatch[1]}`);
   assert.match(coreBlock, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js CORE_ASSETS must precache ./adhan.umd.min.js");
+  assert.match(coreBlock, /['"]\.\/src\/worship-schedule\.js['"]/, "sw.js CORE_ASSETS must precache ./src/worship-schedule.js");
   assert.ok(coreBlock.includes(`'${appTagMatch[1]}'`), `sw.js CORE_ASSETS must precache ${appTagMatch[1]}`);
 });
 
