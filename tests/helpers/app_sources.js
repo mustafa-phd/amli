@@ -21,8 +21,8 @@ export function readSwJs() {
   return fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 }
 
-export function readAdhanJs() {
-  return fs.readFileSync(path.join(ROOT, "adhan.umd.min.js"), "utf8");
+export function readAstroEngineJs() {
+  return fs.readFileSync(path.join(ROOT, "src", "astro-engine.js"), "utf8");
 }
 
 export function loadAppSources() {

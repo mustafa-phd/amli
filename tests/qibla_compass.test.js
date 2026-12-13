@@ -6,14 +6,14 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
+import AstroEngine from "../src/astro-engine.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadQiblaHelpersFromIndexHtml() {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
   const endMarker = "const qiblaRuntime = {";
@@ -25,6 +25,7 @@ function loadQiblaHelpersFromIndexHtml() {
     window: {},
     self: {},
     globalThis: {},
+    AstroEngine,
     moduleExports: null,
   };
   sandbox.window = sandbox;
@@ -32,7 +33,6 @@ function loadQiblaHelpersFromIndexHtml() {
   sandbox.globalThis = sandbox;
 
   const code = [
-    adhanSrc,
     html.slice(startIdx, endIdx),
     `moduleExports = {
       QIBLA_ALIGNMENT_THRESHOLD_DEG,

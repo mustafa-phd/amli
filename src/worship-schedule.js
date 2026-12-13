@@ -57,6 +57,8 @@ export function hasArWord(text, stem) {
 export function buildCoreWorshipStations({
   pt,
   sunnah,
+  ongoingNight = null,
+  prevSunset = null,
   dayPt = pt,
   eveningPt = pt,
   eveningSunnah = sunnah,
@@ -71,6 +73,9 @@ export function buildCoreWorshipStations({
   const effectiveEveningPt = eveningPt || dayPt;
   const effectiveEveningSunnah = eveningSunnah || sunnah;
   const effectiveNextFajr = nextFajr || addMins(effectiveDayPt.fajr, 24 * 60);
+  const preFajrMidnight =
+    (ongoingNight && ongoingNight.middleOfTheNight) ||
+    (prevSunset ? new Date(prevSunset.getTime() + Math.max(0, effectiveDayPt.fajr.getTime() - prevSunset.getTime()) / 2) : effectiveEveningSunnah.middleOfTheNight);
 
   const asrStart = showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.dhuhr;
   const ishaStart = showIshaOpt ? effectiveEveningPt.isha : effectiveEveningPt.maghrib;
@@ -315,7 +320,7 @@ export function buildCoreWorshipStations({
       kind: "11 ركعة",
       category: "deed",
       isCore: true,
-      time: isPreFajr ? addMins(effectiveDayPt.fajr, -180) : effectiveEveningSunnah.middleOfTheNight,
+      time: isPreFajr ? preFajrMidnight : effectiveEveningSunnah.middleOfTheNight,
       endTime: isPreFajr ? effectiveDayPt.fajr : effectiveNextFajr,
       steps: [
         { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (8 ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
@@ -369,11 +374,15 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
       return { start: addMins(pt.maghrib, 10), end: maghribEnd };
     case "isha":
       return { start: addMins(ishaStart, 12), end: endOfNight };
-    case "layl":
+    case "layl": {
+      const preFajrStart =
+        (ctx.ongoingNight && ctx.ongoingNight.middleOfTheNight) ||
+        (ctx.prevSunset ? new Date(ctx.prevSunset.getTime() + Math.max(0, pt.fajr.getTime() - ctx.prevSunset.getTime()) / 2) : sunnah.middleOfTheNight);
       return {
-        start: isPreFajr ? addMins(pt.fajr, -180) : sunnah.middleOfTheNight,
+        start: isPreFajr ? preFajrStart : sunnah.middleOfTheNight,
         end: isPreFajr ? pt.fajr : nextFajr
       };
+    }
     case "sahar":
       return {
         start: isPreFajr ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),

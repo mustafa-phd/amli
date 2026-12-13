@@ -4036,56 +4036,16 @@ function getCalcSettingsKey(settings) {
   return `${s.method}|${c.fajr},${c.maghrib},${c.isha}|${s.highLatitudeRule}|${s.madhab}|${a.fajr},${a.sunrise},${a.dhuhr},${a.asr},${a.maghrib},${a.isha}`;
 }
 
-function buildAdhanParameters(coords, settings) {
+function buildCalcParameters(coords, settings) {
   const s = normalizeCalcSettings(settings);
-  let params;
-  if (s.method === "Jafari") {
-    params = adhan.CalculationMethod.Tehran();
-    params.fajrAngle = 16;
-    params.maghribAngle = 4.5;
-    params.ishaAngle = 14;
-  } else if (s.method === "Other") {
-    params = adhan.CalculationMethod.Other();
-    params.fajrAngle = s.customAngles.fajr;
-    params.maghribAngle = s.customAngles.maghrib;
-    params.ishaAngle = s.customAngles.isha;
-  } else if (typeof adhan.CalculationMethod[s.method] === "function") {
-    params = adhan.CalculationMethod[s.method]();
-  } else {
-    params = adhan.CalculationMethod.Tehran();
-    params.fajrAngle = 16;
-    params.maghribAngle = 4.5;
-    params.ishaAngle = 14;
-  }
-
-  if (s.highLatitudeRule === "recommended") {
-    params.highLatitudeRule = adhan.HighLatitudeRule.recommended(coords);
-  } else if (adhan.HighLatitudeRule[s.highLatitudeRule]) {
-    params.highLatitudeRule = adhan.HighLatitudeRule[s.highLatitudeRule];
-  } else {
-    params.highLatitudeRule = adhan.HighLatitudeRule.recommended(coords);
-  }
-
-  params.madhab = s.madhab === "Hanafi" ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
-  params.rounding = adhan.Rounding.None;
-  params.adjustments = {
-    fajr: s.adjustments.fajr,
-    sunrise: s.adjustments.sunrise,
-    dhuhr: s.adjustments.dhuhr,
-    asr: s.adjustments.asr,
-    maghrib: s.adjustments.maghrib,
-    isha: s.adjustments.isha
-  };
-  return params;
+  return AstroEngine.buildParameters(coords, s);
 }
 
 function getBaseTimes(now, settingsOverride) {
-  const coords = new adhan.Coordinates(state.coords.lat, state.coords.lng);
+  const coords = { lat: state.coords.lat, lng: state.coords.lng };
   const activeSettings = settingsOverride || (typeof state !== "undefined" && state.calcSettings) || DEFAULT_CALC_SETTINGS;
-  const params = buildAdhanParameters(coords, activeSettings);
-  const pt = new adhan.PrayerTimes(coords, now, params);
-  const sunnah = new adhan.SunnahTimes(pt);
-  return { pt, sunnah };
+  const params = buildCalcParameters(coords, activeSettings);
+  return AstroEngine.computeDaySchedule(coords, now, params);
 }
 
 const worshipCache = {
@@ -4160,10 +4120,14 @@ function getCachedBaseTimes(now) {
 }
 
 function getPrayerPeriodBucket(now, baseTimes) {
-  const { pt, sunnah } = baseTimes;
+  const { pt, sunnah, ongoingNight } = baseTimes;
   const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
-  if (now < pt.fajr) return 0;
+  if (now < pt.fajr) {
+    if (ongoingNight && ongoingNight.lastThirdOfTheNight && now >= ongoingNight.lastThirdOfTheNight) return -1;
+    if (ongoingNight && ongoingNight.middleOfTheNight && now >= ongoingNight.middleOfTheNight) return -2;
+    return 0;
+  }
   if (now < pt.sunrise) return 1;
   if (now < pt.dhuhr) return 2;
   if (now < asrStart) return 3;
@@ -4171,7 +4135,8 @@ function getPrayerPeriodBucket(now, baseTimes) {
   if (now < pt.maghrib) return 5;
   if (now < ishaStart) return 6;
   if (now < sunnah.middleOfTheNight) return 7;
-  return 8;
+  if (sunnah.lastThirdOfTheNight && now < sunnah.lastThirdOfTheNight) return 8;
+  return 9;
 }
 
 function getWorshipCacheKey(now = new Date()) {
@@ -4307,10 +4272,14 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false) {
     case "maghrib": return pt.maghrib;
     case "isha": return ishaStart;
     case "midnight":
-      if (lateNightMode && isPreFajr) return addMins(pt.fajr, -180);
+      if (lateNightMode && isPreFajr) {
+        return (ctx.ongoingNight && ctx.ongoingNight.middleOfTheNight) || endOfNight;
+      }
       return endOfNight;
     case "last_third":
-      if (isPreFajr) return addMins(pt.fajr, -60);
+      if (isPreFajr) {
+        return (ctx.ongoingNight && ctx.ongoingNight.lastThirdOfTheNight) || sunnah.lastThirdOfTheNight;
+      }
       return sunnah.lastThirdOfTheNight;
     case "next_fajr":
       return (isPreFajr && isEnd) ? pt.fajr : nextFajr;
@@ -4571,10 +4540,11 @@ function buildWorshipStations(now = new Date()) {
   const dayPt = dayTimes.pt;
   const nextFajr = isAfterSunset
     ? dayPt.fajr
-    : (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr);
+    : (baseTimes.nextFajr || (nextBaseTimes ? nextBaseTimes.pt.fajr : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0)).pt.fajr));
   const prevSunset = isPreFajr
-    ? (prevBaseTimes ? prevBaseTimes.pt.sunset : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset)
+    ? (baseTimes.prevSunset || (prevBaseTimes ? prevBaseTimes.pt.sunset : getBaseTimes(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0)).pt.sunset))
     : null;
+  const ongoingNight = baseTimes.ongoingNight || (prevSunset ? AstroEngine.computeNightBoundaries(prevSunset, dayPt.fajr) : null);
   const asrStart = state.showAsrFadila ? dayPt.asr : dayPt.dhuhr;
   const ishaStart = state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib;
   const endOfNight = eveningSunnah.middleOfTheNight;
@@ -4582,6 +4552,8 @@ function buildWorshipStations(now = new Date()) {
     dayPt,
     eveningPt,
     eveningSunnah,
+    ongoingNight,
+    prevSunset,
     nextFajr,
     now,
     isAfterSunset,
@@ -4607,6 +4579,7 @@ function buildWorshipStations(now = new Date()) {
   const timingCtx = {
     pt: schedulePt,
     sunnah: eveningSunnah,
+    ongoingNight,
     asrStart,
     ishaStart,
     dhuhrEnd: state.showAsrFadila ? schedulePt.asr : schedulePt.sunset,
@@ -8341,7 +8314,7 @@ function computeQiblaBearing(lat, lng) {
   const latNum = Number(lat);
   const lngNum = Number(lng);
   if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
-  return normalizeAngle(adhan.Qibla(new adhan.Coordinates(latNum, lngNum)));
+  return normalizeAngle(AstroEngine.computeQibla(latNum, lngNum));
 }
 
 function getArabicCardinalDirection(deg) {

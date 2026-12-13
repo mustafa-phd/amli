@@ -14,7 +14,7 @@ The site is served exclusively from Cloudflare's edge static asset network (`wra
 
 ### Prayer Time Notifications
 
-Prayer times are calculated 100% client-side using `adhan.umd.min.js`. Browser notifications (`Notification` API + Service Worker `showNotification`) run locally in the foreground while the app is open, with zero backend push server or Cron triggers.
+Prayer times are calculated 100% client-side using our zero-dependency astronomical engine (`src/astro-engine.js`). Browser notifications (`Notification` API + Service Worker `showNotification`) run locally in the foreground while the app is open, with zero backend push server or Cron triggers.
 
 ### Dataset Schema Note (`guide.niyyah`)
 
