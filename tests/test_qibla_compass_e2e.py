@@ -113,6 +113,10 @@ class QiblaCompassE2ETests(unittest.TestCase):
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_selector("#qiblaBtn")
 
+            # Verify standalone inline Qibla section is removed from page layout
+            self.assertEqual(page.locator("#heroQiblaBtn").count(), 0, "#heroQiblaBtn must be removed")
+            self.assertEqual(page.locator("#qiblaInlineBar").count(), 0, "#qiblaInlineBar must be removed")
+
             # Verify single-row top app bar with no horizontal overflow at 360px
             bar_metrics = page.evaluate(
                 """() => {
@@ -133,18 +137,25 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 }"""
             )
             self.assertFalse(bar_metrics["docOverflow"], f"360px overflow: {bar_metrics}")
-            self.assertEqual(bar_metrics["buttonCount"], 6)
+            self.assertEqual(bar_metrics["buttonCount"], 3)
             self.assertLessEqual(bar_metrics["maxTopDiff"], 4, f"Buttons wrapped: {bar_metrics}")
             self.assertTrue(bar_metrics["allInBounds"], f"Button clipped: {bar_metrics}")
 
-            # Open Qibla dialog from all tabs: times, calendar, other, tracker
-            for tab in ("times", "calendar", "other", "tracker"):
-                page.click(f"#tab-btn-{tab}")
+            # Open Qibla dialog from multiple static pages: index, calendar, other, tracker
+            for page_file in ("index.html", "calendar.html", "other.html", "tracker.html"):
+                page.goto(f"{self.base_url}/{page_file}", wait_until="domcontentloaded")
+                page.wait_for_selector("#qiblaBtn")
+                self.assertEqual(page.locator("#heroQiblaBtn").count(), 0)
                 page.click("#qiblaBtn")
                 page.wait_for_selector("#qiblaDialogShell")
                 self.assertEqual(page.text_content("#dlgTitle"), "بوصلة اتجاه القبلة")
                 self.assertEqual(page.text_content("#qiblaDegreeVal"), "213.9°")
                 self.assertEqual(page.text_content("#qiblaCardinalVal"), "الجنوب الغربي")
+                self.assertEqual(page.text_content("#qiblaKaabaDegLabel"), "213.9°")
+                self.assertEqual(page.text_content("#qiblaHeadingVal"), "0.0°")
+                self.assertEqual(page.text_content("#qiblaHeadingCardinal"), "الشمال")
+                self.assertEqual(page.locator("#qiblaKaabaMarker").count(), 1)
+                self.assertEqual(page.locator("#qiblaHeadingArrow").count(), 1)
                 page.click("#dlgCloseBtn")
                 self.assertTrue(page.is_hidden("#modalRoot"))
 
@@ -170,12 +181,10 @@ class QiblaCompassE2ETests(unittest.TestCase):
             page.click("#dlgCloseBtn")
             self.assertTrue(page.is_hidden("#modalRoot"))
 
-            # 2. Open a library item modal (openItemModal)
-            page.click("#tab-btn-other")
-            page.wait_for_selector(".lib-card")
-            page.locator(".lib-card").first.click()
-            page.wait_for_selector("#dlgQiblaBtn", timeout=5000)
-            page.click("#dlgQiblaBtn")
+            # 2. Open a library item in other.html (opens #readerView or #modalRoot)
+            page.goto(f"{self.base_url}/other.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#qiblaBtn")
+            page.click("#qiblaBtn")
             page.wait_for_selector("#qiblaDialogShell")
             self.assertEqual(page.text_content("#dlgTitle"), "بوصلة اتجاه القبلة")
             page.click("#modalScrim", position={"x": 5, "y": 5})
@@ -210,10 +219,40 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 timeout=4000,
             )
             self.assertFalse(page.is_hidden("#qiblaNoticeBox"))
+            self.assertFalse(page.is_hidden("#qiblaManualCtrl"))
             self.assertIn("موقع افتراضي", page.text_content("#qiblaLocSourceBadge"))
 
+            # Verify interactive manual slider rotates dial, updates heading number, and highlights alignment
+            page.evaluate(
+                """() => {
+                    const slider = document.getElementById('qiblaManualSlider');
+                    slider.value = '90';
+                    slider.dispatchEvent(new Event('input', { bubbles: true }));
+                }"""
+            )
+            self.assertEqual(page.text_content("#qiblaHeadingVal"), "90.0°")
+            self.assertEqual(page.text_content("#qiblaHeadingCardinal"), "الشرق")
+            self.assertIn("rotate(-90.00 150 150)", page.get_attribute("#qiblaDialGroup", "transform"))
+            self.assertFalse(
+                page.evaluate("() => document.getElementById('qiblaCompassWrap').classList.contains('is-aligned')")
+            )
+
+            page.evaluate(
+                """() => {
+                    const slider = document.getElementById('qiblaManualSlider');
+                    slider.value = '214';
+                    slider.dispatchEvent(new Event('input', { bubbles: true }));
+                }"""
+            )
+            self.assertEqual(page.text_content("#qiblaHeadingVal"), "214.0°")
+            self.assertTrue(
+                page.evaluate("() => document.getElementById('qiblaCompassWrap').classList.contains('is-aligned')")
+            )
+            page.click("#qiblaManualResetBtn")
+            self.assertEqual(page.text_content("#qiblaHeadingVal"), "0.0°")
+
             if self.screenshot_dir:
-                page.screenshot(path=str(self.screenshot_dir / "qibla-static-light-360.png"))
+                page.screenshot(path=str(self.screenshot_dir / "qibla-mobile-light-360.png"))
 
             # Grant GPS (London: 51.5074, -0.1278 -> ~119.0°, الجنوب الشرقي) and tap refresh
             page.evaluate("() => { window.__geoBehavior = { mode: 'grant', lat: 51.5074, lng: -0.1278 }; }")
@@ -222,19 +261,31 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 "() => document.getElementById('qiblaDegreeVal')?.textContent === '119.0°'",
                 timeout=3000,
             )
+            self.assertEqual(page.text_content("#qiblaKaabaDegLabel"), "119.0°")
             self.assertEqual(page.text_content("#qiblaCardinalVal"), "الجنوب الشرقي")
             self.assertIn("موقع GPS", page.text_content("#qiblaLocSourceBadge"))
 
-            # Switch to dark mode and capture screenshot
+            # Switch to dark mode and capture mobile + desktop screenshots
             page.click("#dlgCloseBtn")
-            page.click("#themeBtn")
+            page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
             page.click("#qiblaBtn")
             page.wait_for_function(
                 "() => document.getElementById('qiblaCompassWrap')?.dataset.mode === 'static'",
                 timeout=4000,
             )
             if self.screenshot_dir:
-                page.screenshot(path=str(self.screenshot_dir / "qibla-static-dark-360.png"))
+                page.screenshot(path=str(self.screenshot_dir / "qibla-mobile-dark-360.png"))
+
+            # Desktop RTL light & dark screenshots
+            page.set_viewport_size({"width": 1280, "height": 860})
+            page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+            page.wait_for_timeout(300)
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "qibla-desktop-light-1280.png"))
+            page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+            page.wait_for_timeout(300)
+            if self.screenshot_dir:
+                page.screenshot(path=str(self.screenshot_dir / "qibla-desktop-dark-1280.png"))
 
             self.assertEqual(page_errors, [])
             self.assertEqual(console_errors, [])
@@ -292,6 +343,9 @@ class QiblaCompassE2ETests(unittest.TestCase):
             page.wait_for_function(
                 "() => document.getElementById('qiblaCompassWrap')?.dataset.mode === 'live'"
             )
+            self.assertEqual(page.text_content("#qiblaHeadingVal"), "90.0°")
+            self.assertEqual(page.text_content("#qiblaHeadingCardinal"), "الشرق")
+            self.assertTrue(page.is_hidden("#qiblaManualCtrl"))
             self.assertFalse(
                 page.evaluate("() => document.getElementById('qiblaCompassWrap').classList.contains('is-aligned')")
             )
@@ -312,6 +366,8 @@ class QiblaCompassE2ETests(unittest.TestCase):
                 timeout=3000,
             )
             self.assertIn("متجه نحو القبلة", page.text_content("#qiblaModePill"))
+            heading_num = float(page.get_attribute("#qiblaHeadingVal", "data-heading-exact"))
+            self.assertLessEqual(abs(heading_num - 214.0), 5.0)
 
             if self.screenshot_dir:
                 page.screenshot(path=str(self.screenshot_dir / "qibla-live-aligned-360.png"))

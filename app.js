@@ -4931,13 +4931,6 @@ function mountHeroClock(heroWrap) {
           <svg class="ms s14" aria-hidden="true"><use href="#ic-tune"/></svg>
           <span class="hero-method-text" id="heroMethodText"></span>
         </button>
-        <button type="button" class="hero-qibla-pill sl" id="heroQiblaBtn" aria-haspopup="dialog" aria-controls="modalRoot" aria-label="القبلة — فتح بوصلة اتجاه القبلة">
-          <span class="hero-qibla-arrow" aria-hidden="true">
-            <svg class="qibla-arrow-svg" id="qiblaInlineArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L18.5 19.5L12 15.8L5.5 19.5Z"/></svg>
-          </span>
-          <span class="hero-qibla-label">القبلة</span>
-          <span class="hero-qibla-deg" id="qiblaInlineDeg">213.9°</span>
-        </button>
       </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
@@ -4954,7 +4947,6 @@ function mountHeroClock(heroWrap) {
   `;
   const locPill = $("#locationPillBtn", heroWrap);
   const heroMethodBtn = $("#heroMethodBtn", heroWrap);
-  const heroQiblaBtn = $("#heroQiblaBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
 
@@ -4969,7 +4961,6 @@ function mountHeroClock(heroWrap) {
 
   locPill.onclick = () => openLocationCalcHub(locPill, "location");
   heroMethodBtn.onclick = () => openLocationCalcHub(heroMethodBtn, "calc");
-  heroQiblaBtn.onclick = () => openQiblaDialog({ triggerEl: heroQiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
 
@@ -4978,9 +4969,6 @@ function mountHeroClock(heroWrap) {
     locPillText: $("#locationPillText", heroWrap),
     heroMethodBtn,
     heroMethodText: $("#heroMethodText", heroWrap),
-    heroQiblaBtn,
-    qiblaArrow: $("#qiblaInlineArrow", heroWrap),
-    qiblaDeg: $("#qiblaInlineDeg", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -8580,6 +8568,9 @@ const qiblaRuntime = {
   bearing: 0,
   targetHeading: null,
   smoothedHeading: null,
+  manualHeading: 0,
+  manualInteracted: false,
+  wasAligned: false,
   hasAbsolute: false,
   rafId: null,
   sensorTimeoutId: null,
@@ -8619,18 +8610,22 @@ function stopQiblaCompass() {
   }
   qiblaRuntime.targetHeading = null;
   qiblaRuntime.smoothedHeading = null;
+  qiblaRuntime.manualHeading = 0;
+  qiblaRuntime.manualInteracted = false;
+  qiblaRuntime.wasAligned = false;
   qiblaRuntime.hasAbsolute = false;
 }
 
 function buildQiblaDialTicksSvg() {
   const ticks = [];
-  for (let deg = 0; deg < 360; deg += 15) {
+  for (let deg = 0; deg < 360; deg += 5) {
     const isMajor = deg % 90 === 0;
-    const isMedium = deg % 45 === 0;
-    const rOuter = 110;
-    const rInner = isMajor ? 96 : (isMedium ? 100 : 104);
+    const isMedium = deg % 30 === 0;
+    const rOuter = 103;
+    const rInner = isMajor ? 91 : (isMedium ? 95 : 99);
+    const cls = isMajor ? "qibla-tick qibla-tick-major" : (isMedium ? "qibla-tick qibla-tick-med" : "qibla-tick");
     ticks.push(
-      `<line class="qibla-tick${isMajor ? " qibla-tick-major" : ""}" x1="130" y1="${130 - rOuter}" x2="130" y2="${130 - rInner}" transform="rotate(${deg} 130 130)"/>`
+      `<line class="${cls}" x1="150" y1="${150 - rOuter}" x2="150" y2="${150 - rInner}" transform="rotate(${deg} 150 150)"/>`
     );
   }
   return ticks.join("");
@@ -8641,29 +8636,62 @@ function updateQiblaCompassVisuals() {
   const wrap = $("#qiblaCompassWrap");
   const dialGroup = $("#qiblaDialGroup");
   const pointerGroup = $("#qiblaPointerGroup");
+  const kaabaMarker = $("#qiblaKaabaMarker");
+  const kaabaDegLabel = $("#qiblaKaabaDegLabel");
+  const headingValEl = $("#qiblaHeadingVal");
+  const headingCardEl = $("#qiblaHeadingCardinal");
   const modePill = $("#qiblaModePill");
+  const manualCtrl = $("#qiblaManualCtrl");
+  const manualSlider = $("#qiblaManualSlider");
   const bearing = qiblaRuntime.bearing;
+  const isLive = qiblaRuntime.mode === "live" && qiblaRuntime.smoothedHeading !== null;
+  const activeHeading = isLive ? normalizeAngle(qiblaRuntime.smoothedHeading) : normalizeAngle(qiblaRuntime.manualHeading);
+  const dialAngle = -activeHeading;
 
   if (pointerGroup) {
-    pointerGroup.setAttribute("transform", `rotate(${bearing.toFixed(2)} 130 130)`);
+    pointerGroup.setAttribute("transform", `rotate(${bearing.toFixed(2)} 150 150)`);
+  }
+  if (dialGroup) {
+    dialGroup.setAttribute("transform", `rotate(${dialAngle.toFixed(2)} 150 150)`);
+  }
+  if (kaabaMarker) {
+    const counterAngle = -(bearing + dialAngle);
+    kaabaMarker.setAttribute("transform", `translate(150 36) rotate(${counterAngle.toFixed(2)})`);
+  }
+  if (kaabaDegLabel) {
+    kaabaDegLabel.textContent = formatQiblaDegreeText(bearing);
+  }
+  if (headingValEl) {
+    headingValEl.textContent = formatQiblaDegreeText(activeHeading);
+    headingValEl.dataset.headingExact = activeHeading.toFixed(2);
+  }
+  if (headingCardEl) {
+    headingCardEl.textContent = getArabicCardinalDirection(activeHeading);
+  }
+  if (manualCtrl) {
+    manualCtrl.hidden = isLive;
+  }
+  if (manualSlider && (typeof document === "undefined" || document.activeElement !== manualSlider)) {
+    manualSlider.value = String(Math.round(activeHeading) % 360);
   }
 
-  if (qiblaRuntime.mode === "live" && qiblaRuntime.smoothedHeading !== null) {
-    const dialAngle = -qiblaRuntime.smoothedHeading;
-    if (dialGroup) {
-      dialGroup.setAttribute("transform", `rotate(${dialAngle.toFixed(2)} 130 130)`);
-    }
-    const aligned = isQiblaAligned(qiblaRuntime.smoothedHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
-    if (wrap) wrap.classList.toggle("is-aligned", aligned);
-    if (modePill) {
-      modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "بوصلة حية — وجّه الجهاز نحو الرمز";
+  const canCheckAlignment = isLive || qiblaRuntime.manualInteracted;
+  const aligned = canCheckAlignment && isQiblaAligned(activeHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
+  if (wrap) wrap.classList.toggle("is-aligned", aligned);
+
+  if (aligned && !qiblaRuntime.wasAligned && typeof announceStatus === "function") {
+    announceStatus("أنت متجه نحو القبلة");
+  }
+  qiblaRuntime.wasAligned = aligned;
+
+  if (modePill) {
+    if (isLive) {
+      modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "بوصلة حية — وجّه الجهاز نحو الكعبة";
+      modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
+    } else if (qiblaRuntime.manualInteracted) {
+      modePill.textContent = aligned ? "أنت متجه نحو القبلة (معايرة يدوية)" : "معايرة يدوية — حرّك المؤشر لمطابقة الكعبة";
       modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
     }
-  } else {
-    if (dialGroup) {
-      dialGroup.setAttribute("transform", "rotate(0 130 130)");
-    }
-    if (wrap) wrap.classList.remove("is-aligned");
   }
 }
 
@@ -8883,54 +8911,28 @@ function refreshQiblaLocationUI() {
 }
 
 function syncQiblaInlineUI() {
+  const dlgBtn = $("#dlgQiblaBtn");
+  if (!dlgBtn || $("#modalRoot").hidden) return;
   const summary = formatQiblaBearingSummary(
     state.coords.lat,
     state.coords.lng,
     state.location && state.location.source ? state.location.source : "default"
   );
-  const refs = worshipRenderState.heroRefs;
-  const pill = (refs && refs.heroQiblaBtn) || $("#heroQiblaBtn");
-  const arrow = (refs && refs.qiblaArrow) || $("#qiblaInlineArrow");
-  const degEl = (refs && refs.qiblaDeg) || $("#qiblaInlineDeg");
-
-  if (arrow) {
-    arrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
-    arrow.dataset.bearing = summary.bearing.toFixed(1);
+  const dlgArrow = $("#dlgQiblaArrow");
+  const dlgDeg = $("#dlgQiblaDeg");
+  const dlgCard = $("#dlgQiblaCardinal");
+  if (dlgArrow) {
+    dlgArrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
+    dlgArrow.dataset.bearing = summary.bearing.toFixed(1);
   }
-  if (degEl) {
-    degEl.textContent = summary.degreeText;
-    degEl.dataset.bearingExact = summary.bearing.toFixed(2);
+  if (dlgDeg) {
+    dlgDeg.textContent = summary.degreeText;
+    dlgDeg.dataset.bearingExact = summary.bearing.toFixed(2);
   }
-  const sourceText = state.gpsLoading ? "جارٍ التحديث..." : summary.sourceLabel;
-  if (pill) {
-    pill.dataset.cardinal = summary.cardinal;
-    pill.dataset.source = sourceText;
-    const aria = buildAccessibleButtonLabel(
-      ["القبلة", summary.degreeText],
-      `${summary.cardinal} — ${sourceText} — فتح بوصلة اتجاه القبلة`
-    );
-    pill.setAttribute("aria-label", aria);
-    pill.title = aria;
+  if (dlgCard) {
+    dlgCard.textContent = summary.cardinal;
   }
-
-  const dlgBtn = $("#dlgQiblaBtn");
-  if (dlgBtn && !$("#modalRoot").hidden) {
-    const dlgArrow = $("#dlgQiblaArrow");
-    const dlgDeg = $("#dlgQiblaDeg");
-    const dlgCard = $("#dlgQiblaCardinal");
-    if (dlgArrow) {
-      dlgArrow.style.transform = `rotate(${summary.bearing.toFixed(1)}deg)`;
-      dlgArrow.dataset.bearing = summary.bearing.toFixed(1);
-    }
-    if (dlgDeg) {
-      dlgDeg.textContent = summary.degreeText;
-      dlgDeg.dataset.bearingExact = summary.bearing.toFixed(2);
-    }
-    if (dlgCard) {
-      dlgCard.textContent = summary.cardinal;
-    }
-    dlgBtn.setAttribute("aria-label", `اتجاه القبلة ${summary.degreeText} ${summary.cardinal} — فتح بوصلة القبلة`);
-  }
+  dlgBtn.setAttribute("aria-label", `اتجاه القبلة ${summary.degreeText} ${summary.cardinal} — فتح بوصلة القبلة`);
 }
 
 function renderQiblaLaunchButtonHtml() {
@@ -8965,83 +8967,106 @@ function openQiblaDialog({ triggerEl = null } = {}) {
 
   const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
   const cardinal = getArabicCardinalDirection(bearing);
+  const degText = formatQiblaDegreeText(bearing);
   qiblaRuntime.bearing = bearing;
+  qiblaRuntime.manualHeading = 0;
+  qiblaRuntime.manualInteracted = false;
+  qiblaRuntime.wasAligned = false;
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
-  $("#dlgBody").innerHTML = `
-    <div class="qibla-shell" id="qiblaDialogShell">
-      <div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static">
-        <div class="qibla-svg-stage">
-          <svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 260 260" role="img" aria-label="بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}">
-            <polygon class="qibla-top-marker" points="130,4 123,16 137,16"/>
-            <circle class="qibla-ring-outer" cx="130" cy="130" r="112"/>
-            <circle class="qibla-ring-inner" cx="130" cy="130" r="72"/>
-            <g class="qibla-dial-group" id="qiblaDialGroup" transform="rotate(0 130 130)">
-              ${buildQiblaDialTicksSvg()}
-              <text class="qibla-cardinal qibla-cardinal-n" x="130" y="48">ش</text>
-              <text class="qibla-cardinal" x="210" y="130">شر</text>
-              <text class="qibla-cardinal" x="130" y="212">ج</text>
-              <text class="qibla-cardinal" x="50" y="130">غ</text>
-              <g class="qibla-pointer-group" id="qiblaPointerGroup" transform="rotate(${bearing.toFixed(2)} 130 130)">
-                <line class="qibla-needle-tail" x1="130" y1="130" x2="130" y2="188"/>
-                <line class="qibla-needle-line" x1="130" y1="130" x2="130" y2="54"/>
-                <polygon class="qibla-needle-head" points="130,36 122,56 138,56"/>
-                <rect class="qibla-kaaba-badge" x="121" y="58" width="18" height="18" rx="3"/>
-                <rect class="qibla-kaaba-band" x="122" y="63" width="16" height="3"/>
-              </g>
-            </g>
-            <circle class="qibla-hub" cx="130" cy="130" r="7"/>
-          </svg>
-        </div>
-
-        <div class="qibla-readout">
-          <span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact="${bearing.toFixed(2)}">${formatQiblaDegreeText(bearing)}</span>
-          <span class="qibla-cardinal-val" id="qiblaCardinalVal">${cardinal}</span>
-        </div>
-
-        <div class="qibla-status-row">
-          <span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">اتجاه ثابت بالنسبة للشمال</span>
-        </div>
-      </div>
-
-      <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>
-        ${ic("info", "s18")}
-        <span id="qiblaNoticeText"></span>
-      </div>
-
-      <button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>
-        ${ic("explore", "s18")}
-        <span>تفعيل البوصلة الحية</span>
-      </button>
-
-      <div class="qibla-loc-card" id="qiblaLocCard">
-        <div class="qibla-loc-top">
-          <div class="qibla-loc-info">
-            <span class="qibla-loc-name" id="qiblaLocName"></span>
-            <div class="qibla-loc-meta">
-              <span class="pop-badge" id="qiblaLocSourceBadge"></span>
-              <span class="loc-coords-ltr" id="qiblaLocCoords" dir="ltr"></span>
-            </div>
-          </div>
-          ${ic("location_on", "s20")}
-        </div>
-        <button type="button" class="btn tonal sl qibla-gps-btn" id="qiblaGpsBtn">
-          ${ic("my_location", "s18")}
-          <span id="qiblaGpsLabel">تحديث الموقع عبر GPS</span>
-        </button>
-      </div>
-    </div>
-  `;
+  $("#dlgBody").innerHTML = `<div class="qibla-shell" id="qiblaDialogShell">
+<div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static">
+<div class="qibla-svg-stage">
+<svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="بوصلة اتجاه القبلة بزاوية ${degText} ${cardinal}">
+<circle class="qibla-ring-outer" cx="150" cy="150" r="104"/>
+<circle class="qibla-ring-inner" cx="150" cy="150" r="66"/>
+<g class="qibla-dial-group" id="qiblaDialGroup" transform="rotate(0 150 150)">
+${buildQiblaDialTicksSvg()}
+<text class="qibla-cardinal qibla-cardinal-n" x="150" y="78">شمال</text>
+<text class="qibla-cardinal" x="222" y="150">شرق</text>
+<text class="qibla-cardinal" x="150" y="222">جنوب</text>
+<text class="qibla-cardinal" x="78" y="150">غرب</text>
+<g class="qibla-pointer-group" id="qiblaPointerGroup" transform="rotate(${bearing.toFixed(2)} 150 150)">
+<line class="qibla-bearing-ray" x1="150" y1="150" x2="150" y2="52"/>
+<g class="qibla-kaaba-marker" id="qiblaKaabaMarker" transform="translate(150 36) rotate(${(-bearing).toFixed(2)})">
+<rect class="qibla-kaaba-pill" x="-23" y="-28" width="46" height="15" rx="7.5"/>
+<text class="qibla-kaaba-deg" id="qiblaKaabaDegLabel" x="0" y="-20">${degText}</text>
+<circle class="qibla-kaaba-halo" cx="0" cy="0" r="14"/>
+<rect class="qibla-kaaba-badge" x="-8" y="-8" width="16" height="16" rx="2.5"/>
+<rect class="qibla-kaaba-band" x="-7.5" y="-4" width="15" height="2.6"/>
+<rect class="qibla-kaaba-door" x="1.5" y="1" width="3.5" height="5.5" rx="0.6"/>
+</g>
+</g>
+</g>
+<g class="qibla-heading-arrow" id="qiblaHeadingArrow">
+<polygon class="qibla-top-marker" points="150,42 145,51 155,51"/>
+<line class="qibla-heading-tail" x1="150" y1="150" x2="150" y2="178"/>
+<line class="qibla-heading-shaft" x1="150" y1="150" x2="150" y2="96"/>
+<polygon class="qibla-heading-head" points="150,82 142,100 150,95 158,100"/>
+<circle class="qibla-hub" cx="150" cy="150" r="7.5"/>
+<circle class="qibla-hub-core" cx="150" cy="150" r="3"/>
+</g>
+</svg>
+</div>
+<div class="qibla-metrics-grid">
+<div class="qibla-metric-card is-qibla">
+<span class="qibla-metric-label">اتجاه القبلة</span>
+<span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact="${bearing.toFixed(2)}">${degText}</span>
+<span class="qibla-cardinal-val" id="qiblaCardinalVal">${cardinal}</span>
+</div>
+<div class="qibla-metric-card is-heading">
+<span class="qibla-metric-label">اتجاهك الحالي</span>
+<span class="qibla-heading-val" id="qiblaHeadingVal" data-heading-exact="0.00">0.0°</span>
+<span class="qibla-heading-cardinal" id="qiblaHeadingCardinal">الشمال</span>
+</div>
+</div>
+<div class="qibla-status-row">
+<span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">اتجاه ثابت بالنسبة للشمال</span>
+</div>
+<div class="qibla-manual-ctrl" id="qiblaManualCtrl">
+<div class="qibla-manual-head">
+<label class="qibla-manual-label" for="qiblaManualSlider">تدوير يدوي للبوصلة</label>
+<button type="button" class="qibla-manual-reset sl" id="qiblaManualResetBtn">الشمال 0°</button>
+</div>
+<input type="range" class="qibla-manual-slider" id="qiblaManualSlider" min="0" max="359" step="1" value="0" aria-label="تدوير زاوية الاتجاه الحالي يدوياً">
+</div>
+</div>
+<div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
+<button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>${ic("explore", "s18")}<span>تفعيل البوصلة الحية</span></button>
+<div class="qibla-loc-card" id="qiblaLocCard">
+<div class="qibla-loc-top">
+<div class="qibla-loc-info">
+<span class="qibla-loc-name" id="qiblaLocName"></span>
+<div class="qibla-loc-meta"><span class="pop-badge" id="qiblaLocSourceBadge"></span><span class="loc-coords-ltr" id="qiblaLocCoords" dir="ltr"></span></div>
+</div>
+${ic("location_on", "s20")}
+</div>
+<button type="button" class="btn tonal sl qibla-gps-btn" id="qiblaGpsBtn">${ic("my_location", "s18")}<span id="qiblaGpsLabel">تحديث الموقع عبر GPS</span></button>
+</div>
+</div>`;
 
   refreshQiblaLocationUI();
 
   const enableBtn = $("#qiblaEnableSensorBtn");
-  if (enableBtn) {
-    enableBtn.onclick = () => requestIosQiblaPermission();
-  }
+  if (enableBtn) enableBtn.onclick = () => requestIosQiblaPermission();
   const gpsBtn = $("#qiblaGpsBtn");
-  if (gpsBtn) {
-    gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });
+  if (gpsBtn) gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });
+  const manualSlider = $("#qiblaManualSlider");
+  if (manualSlider) {
+    manualSlider.oninput = () => {
+      qiblaRuntime.manualHeading = normalizeAngle(Number(manualSlider.value));
+      qiblaRuntime.manualInteracted = true;
+      updateQiblaCompassVisuals();
+    };
+  }
+  const manualReset = $("#qiblaManualResetBtn");
+  if (manualReset) {
+    manualReset.onclick = () => {
+      qiblaRuntime.manualHeading = 0;
+      qiblaRuntime.manualInteracted = false;
+      if (manualSlider) manualSlider.value = "0";
+      setQiblaSensorMode(qiblaRuntime.mode, $("#qiblaNoticeText")?.textContent || "");
+    };
   }
 
   showModal(triggerEl);

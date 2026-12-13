@@ -69,23 +69,19 @@ test("formatQiblaBearingSummary formats degrees, Arabic cardinal direction, and 
   assert.equal(nyc.isDefault, false);
 });
 
-test("compact Qibla pill is placed in .hero-meta-row and full-width #qiblaInlineBar is removed from #tab-times", () => {
+test("standalone inline Qibla section (#heroQiblaBtn and #qiblaInlineBar) is removed in Phase 3", () => {
   const { html } = loadQiblaSummaryHelpers();
 
-  const metaRowIdx = html.indexOf('class="hero-meta-row"');
-  const heroQiblaIdx = html.indexOf('id="heroQiblaBtn"');
-  const bigCardIdx = html.indexOf('id="bigClockCard"');
+  assert.equal(html.indexOf('id="heroQiblaBtn"'), -1, "Standalone #heroQiblaBtn must be removed");
+  assert.equal(html.indexOf('id="qiblaInlineArrow"'), -1, "Orphaned #qiblaInlineArrow must be removed");
+  assert.equal(html.indexOf('id="qiblaInlineDeg"'), -1, "Orphaned #qiblaInlineDeg must be removed");
+  assert.equal(html.indexOf('id="qiblaInlineBar"'), -1, "Legacy #qiblaInlineBar must remain removed");
+  assert.equal(html.indexOf(".hero-qibla-pill"), -1, "Orphaned .hero-qibla-pill CSS must be removed");
 
-  assert.ok(metaRowIdx !== -1, "Missing .hero-meta-row");
-  assert.ok(heroQiblaIdx > metaRowIdx, "#heroQiblaBtn must be inside .hero-meta-row");
-  assert.ok(heroQiblaIdx < bigCardIdx, "#heroQiblaBtn must appear before #bigClockCard");
-  assert.equal(html.indexOf('id="qiblaInlineBar"'), -1, "Duplicate full-width #qiblaInlineBar should be removed");
-
-  assert.ok(html.includes('id="qiblaInlineArrow"'), "Missing rotated arrow element");
-  assert.ok(html.includes('id="qiblaInlineDeg"'), "Missing degree display element");
+  assert.ok(html.includes('id="qiblaBtn"'), "Header compass trigger #qiblaBtn must remain accessible");
 });
 
-test("index.html wires syncQiblaInlineUI in syncLocationUI, #heroQiblaBtn click to openQiblaDialog, and modal badge", () => {
+test("index.html wires syncQiblaInlineUI in syncLocationUI and preserves modal Qibla badge", () => {
   const { html } = loadQiblaSummaryHelpers();
 
   const syncLocIdx = html.indexOf("function syncLocationUI()");
@@ -93,17 +89,13 @@ test("index.html wires syncQiblaInlineUI in syncLocationUI, #heroQiblaBtn click 
   const syncLocSlice = html.slice(syncLocIdx, syncLocIdx + 2400);
   assert.ok(syncLocSlice.includes("syncQiblaInlineUI()"), "syncLocationUI() must call syncQiblaInlineUI()");
 
-  assert.ok(
-    html.includes("heroQiblaBtn.onclick = () => openQiblaDialog({ triggerEl: heroQiblaBtn });"),
-    "Tapping #heroQiblaBtn must call openQiblaDialog"
-  );
   assert.ok(html.includes('id="dlgQiblaArrow"'), "Modal Qibla badge must include rotated arrow");
   assert.ok(html.includes('id="dlgQiblaCardinal"'), "Modal Qibla badge must include Arabic cardinal direction");
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v22 or newer", () => {
+test("sw.js bumps CACHE_NAME to mafatih-m3-v53 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 22, `Expected CACHE_NAME >= v22, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 53, `Expected CACHE_NAME >= v53, got v${m[1]}`);
 });

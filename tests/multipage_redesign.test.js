@@ -39,8 +39,8 @@ test("Phase 2 multi-page static HTML architecture maintains 100% Cloudflare Stat
     assert.doesNotMatch(html, /\/api\//, `${file} must not reference /api/ endpoints`);
     assert.doesNotMatch(html, /<style\b/, `${file} must not contain inline <style> blocks`);
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/, `${file} must not contain inline <script> blocks`);
-    assert.match(html, /<link\s+rel="stylesheet"\s+href="\.\/styles\.css\?v=52">/, `${file} must link ./styles.css?v=52`);
-    assert.match(html, /<script\s+defer\s+src="\.\/app\.js\?v=52"><\/script>/, `${file} must load ./app.js?v=52`);
+    assert.match(html, /<link\s+rel="stylesheet"\s+href="\.\/styles\.css\?v=53">/, `${file} must link ./styles.css?v=53`);
+    assert.match(html, /<script\s+defer\s+src="\.\/app\.js\?v=53"><\/script>/, `${file} must load ./app.js?v=53`);
     assert.ok(coreBlock.includes(`'./${file}'`), `sw.js CORE_ASSETS must precache ./${file}`);
     assert.ok(headers.includes(`/${file}`), `_headers must configure cache revalidation for /${file}`);
   }
