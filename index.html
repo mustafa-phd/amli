@@ -5667,6 +5667,10 @@ function buildWorshipStations(now = new Date()) {
     }
   }
 
+  for (const deeds of groupedMafatih.values()) {
+    deeds.sort((a, b) => b.time - a.time);
+  }
+
   const stations = [...base, ...mafatihTimed, ...mafatihUntimed];
   worshipCache.key = cacheKey;
   worshipCache.stations = stations;
@@ -5880,7 +5884,7 @@ function partitionStations(now, stations) {
       endedFixed.push(st);
     }
   });
-  activeNow.sort((a, b) => a.time - b.time);
+  activeNow.sort((a, b) => b.time - a.time);
   upcoming.sort((a, b) => a.time - b.time);
   endedFixed.sort((a, b) => a.time - b.time);
   return { activeNow, upcoming, endedFixed, anytime };

@@ -158,9 +158,150 @@ test("worshipCache caches coreStations, groupedMafatih, and anytimeDeeds per dat
   assert.notStrictEqual(afterToggle.coreStations, afterCoords.coreStations);
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v28 or newer", () => {
+test("partitionStations sorts activeNow newest first across overlapping windows while keeping upcoming and endedFixed ascending", () => {
+  const rt = loadCoreTimelineRuntime(fullDataset);
+  const day = new Date(2026, 5, 12, 12, 0, 0);
+  const { coreStations } = rt.getGroupedWorshipSchedule(day);
+
+  // Sample every station start time (plus 1 minute) to hit all overlapping daily windows
+  let overlapWindowsChecked = 0;
+  for (const st of coreStations) {
+    if (!st.time) continue;
+    const probe = new Date(st.time.getTime() + 60 * 1000);
+    const { activeNow, upcoming, endedFixed } = rt.partitionStations(probe, coreStations);
+
+    if (activeNow.length >= 2) {
+      overlapWindowsChecked++;
+      for (let i = 1; i < activeNow.length; i++) {
+        assert.ok(
+          activeNow[i - 1].time.getTime() >= activeNow[i].time.getTime(),
+          `activeNow must be newest-first at ${probe.toISOString()}: ${activeNow[i - 1].id} (${activeNow[i - 1].time.toISOString()}) before ${activeNow[i].id} (${activeNow[i].time.toISOString()})`
+        );
+      }
+      // Verify the newly started station (latest start time) appears first
+      const maxStartMs = Math.max(...activeNow.map((s) => s.time.getTime()));
+      assert.equal(activeNow[0].time.getTime(), maxStartMs, "Newest active station must be first in activeNow");
+    }
+
+    for (let i = 1; i < upcoming.length; i++) {
+      assert.ok(
+        upcoming[i - 1].time.getTime() <= upcoming[i].time.getTime(),
+        `upcoming must remain ascending at ${probe.toISOString()}`
+      );
+    }
+    for (let i = 1; i < endedFixed.length; i++) {
+      assert.ok(
+        endedFixed[i - 1].time.getTime() <= endedFixed[i].time.getTime(),
+        `endedFixed must remain ascending at ${probe.toISOString()}`
+      );
+    }
+  }
+  assert.ok(overlapWindowsChecked >= 8, `Expected at least 8 overlapping windows checked, got ${overlapWindowsChecked}`);
+});
+
+test("partitionStations preserves canonical base order when active stations share the exact same start time", () => {
+  const rt = loadCoreTimelineRuntime(fullDataset);
+  rt.state.showAsrFadila = false;
+  rt.state.showIshaOpt = false;
+  const day = new Date(2026, 5, 12, 12, 0, 0);
+  const { coreStations } = rt.getGroupedWorshipSchedule(day);
+  const { pt } = rt.getBaseTimes(day);
+
+  // At Dhuhr when showAsrFadila is false, dhuhr (endTime === pt.dhuhr) and asr share pt.dhuhr
+  const dhuhrProbe = new Date(pt.dhuhr.getTime());
+  const { activeNow: dhuhrActive } = rt.partitionStations(dhuhrProbe, coreStations);
+  const sameDhuhr = dhuhrActive.filter((s) => s.time.getTime() === pt.dhuhr.getTime()).map((s) => s.id);
+  const baseSameDhuhr = coreStations.filter((s) => s.time && s.time.getTime() === pt.dhuhr.getTime()).map((s) => s.id);
+  assert.ok(sameDhuhr.length >= 2, "Expected at least 2 stations sharing pt.dhuhr when showAsrFadila is false");
+  assert.deepEqual(sameDhuhr, baseSameDhuhr, "Equal-timestamp active stations at Dhuhr must keep canonical base order");
+
+  // At Maghrib when showIshaOpt is false, maghrib (endTime === pt.maghrib) and isha share pt.maghrib
+  const maghribProbe = new Date(pt.maghrib.getTime());
+  const { activeNow: maghribActive } = rt.partitionStations(maghribProbe, coreStations);
+  const sameMaghrib = maghribActive.filter((s) => s.time.getTime() === pt.maghrib.getTime()).map((s) => s.id);
+  const baseSameMaghrib = coreStations.filter((s) => s.time && s.time.getTime() === pt.maghrib.getTime()).map((s) => s.id);
+  assert.ok(sameMaghrib.length >= 2, "Expected at least 2 stations sharing pt.maghrib when showIshaOpt is false");
+  assert.deepEqual(sameMaghrib, baseSameMaghrib, "Equal-timestamp active stations at Maghrib must keep canonical base order");
+});
+
+test("buildWorshipStations sorts groupedMafatih attached deeds newest first and preserves insertion order on ties", () => {
+  // 1. Verify full dataset drawers are all sorted descending by start time
+  const rtFull = loadCoreTimelineRuntime(fullDataset);
+  const day = new Date(2026, 5, 12, 12, 30, 0);
+  const { groupedMafatih } = rtFull.getGroupedWorshipSchedule(day);
+  let checkedGroups = 0;
+  for (const [stationId, deeds] of groupedMafatih.entries()) {
+    checkedGroups++;
+    for (let i = 1; i < deeds.length; i++) {
+      assert.ok(
+        deeds[i - 1].time.getTime() >= deeds[i].time.getTime(),
+        `groupedMafatih['${stationId}'] must be sorted newest-first`
+      );
+    }
+  }
+  assert.ok(checkedGroups > 0, "Expected non-empty groupedMafatih drawers");
+
+  // 2. Verify synthetic out-of-order timed deeds attached to the same station sort descending and preserve tie order
+  const syntheticItems = [
+    {
+      id: 90001,
+      title: "عمل أبكر",
+      type: "دعاء",
+      temporal: "يومي / أوقات اليوم",
+      entry_kind: "practice",
+      content_status: "complete",
+      schedule_mode: "timed",
+      schedule_anchor: "dhuhr",
+      execution_window: { recurrence: "daily", start_anchor: "dhuhr", end_anchor: "asr", start_offset_mins: 0, end_offset_mins: 0 },
+    },
+    {
+      id: 90002,
+      title: "عمل متأخر أول",
+      type: "دعاء",
+      temporal: "يومي / أوقات اليوم",
+      entry_kind: "practice",
+      content_status: "complete",
+      schedule_mode: "timed",
+      schedule_anchor: "dhuhr",
+      execution_window: { recurrence: "daily", start_anchor: "dhuhr", end_anchor: "asr", start_offset_mins: 20, end_offset_mins: 0 },
+    },
+    {
+      id: 90003,
+      title: "عمل متأخر ثانٍ بنفس الوقت",
+      type: "دعاء",
+      temporal: "يومي / أوقات اليوم",
+      entry_kind: "practice",
+      content_status: "complete",
+      schedule_mode: "timed",
+      schedule_anchor: "dhuhr",
+      execution_window: { recurrence: "daily", start_anchor: "dhuhr", end_anchor: "asr", start_offset_mins: 20, end_offset_mins: 0 },
+    },
+    {
+      id: 90004,
+      title: "عمل أحدث",
+      type: "دعاء",
+      temporal: "يومي / أوقات اليوم",
+      entry_kind: "practice",
+      content_status: "complete",
+      schedule_mode: "timed",
+      schedule_anchor: "dhuhr",
+      execution_window: { recurrence: "daily", start_anchor: "dhuhr", end_anchor: "asr", start_offset_mins: 35, end_offset_mins: 0 },
+    },
+  ];
+  const rtSynth = loadCoreTimelineRuntime(syntheticItems);
+  const { groupedMafatih: synthGrouped } = rtSynth.getGroupedWorshipSchedule(day);
+  const dhuhrDeeds = synthGrouped.get("dhuhr");
+  assert.ok(dhuhrDeeds && dhuhrDeeds.length === 4, "Expected all 4 synthetic deeds attached to dhuhr");
+  assert.deepEqual(
+    Array.from(dhuhrDeeds, (d) => d.id),
+    ["m-90004", "m-90002", "m-90003", "m-90001"],
+    "Expected descending start-time order with stable insertion order on equal timestamps"
+  );
+});
+
+test("sw.js bumps CACHE_NAME to mafatih-m3-v40 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 28, `Expected CACHE_NAME >= v28, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 40, `Expected CACHE_NAME >= v40, got v${m[1]}`);
 });
