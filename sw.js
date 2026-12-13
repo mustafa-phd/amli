@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v49';
+const CACHE_NAME = 'mafatih-m3-v50';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
@@ -7,10 +7,10 @@ const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
   './index.html',
-  './styles.css?v=49',
+  './styles.css?v=50',
   './adhan.umd.min.js',
   './src/worship-schedule.js',
-  './app.js?v=49',
+  './app.js?v=50',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -79,35 +79,26 @@ self.addEventListener('fetch', e => {
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
   const cachePromise = caches.open(targetCacheName);
 
-  if (isConditional) {
-    e.respondWith(
-      fetch(e.request).then(res => {
-        if (res && res.ok && res.status === 200) {
-          const copy = res.clone();
-          return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
-        }
-        return res;
-      }).catch(() =>
-        caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-      )
+  const networkFirstWithCache = () =>
+    fetch(e.request).then(res => {
+      if (res && res.ok && res.status === 200) {
+        const copy = res.clone();
+        return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
+      }
+      return res;
+    }).catch(() =>
+      caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
     );
+
+  if (isConditional) {
+    e.respondWith(networkFirstWithCache());
     return;
   }
 
   if (isDataRequest) {
     const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
     if (forceRefresh) {
-      e.respondWith(
-        fetch(e.request).then(res => {
-          if (res && res.ok && res.status === 200) {
-            const copy = res.clone();
-            return cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {}).then(() => res);
-          }
-          return res;
-        }).catch(() =>
-          caches.match(e.request.url).then(cached => cached || new Response('', { status: 503, statusText: 'Offline' }))
-        )
-      );
+      e.respondWith(networkFirstWithCache());
       return;
     }
 
