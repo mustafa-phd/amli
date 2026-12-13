@@ -1,4 +1,5 @@
 import AstroEngine from "./astro-engine.js";
+import TzDate from "./tz-date.js";
 
 const DEFAULT_TIMING_SETTINGS = Object.freeze({
   method: "Jafari",
@@ -20,9 +21,9 @@ function isValidDate(d) {
   return d instanceof Date && !Number.isNaN(d.getTime());
 }
 
-function shiftCalendarDate(date, deltaDays) {
+function shiftCalendarDate(date, deltaDays, timeZone = "") {
   const base = isValidDate(date) ? date : new Date();
-  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays, 12, 0, 0);
+  return TzDate.shiftCalendarDate(base, deltaDays, timeZone);
 }
 
 function resolveCoordinates(coordsOrLatLng) {
@@ -88,7 +89,8 @@ function computePrayerTimes(coordsOrLatLng, date, settings, options = {}) {
   const engine = resolveEngine(options.engine || options.astroEngine);
   const coords = resolveCoordinates(coordsOrLatLng);
   const params = options.params || buildCalcParameters(coords, settings, engine);
-  const schedule = engine.computeDaySchedule(coords, date, params);
+  const timeZone = options.timeZone || (settings && settings.timeZone) || "";
+  const schedule = engine.computeDaySchedule(coords, date, params, timeZone ? { timeZone } : undefined);
   return {
     ...schedule,
     prevSunnah: schedule.ongoingNight

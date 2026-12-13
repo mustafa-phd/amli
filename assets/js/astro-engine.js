@@ -2,6 +2,7 @@
  * Zero-dependency Meeus / NOAA astronomical engine for prayer times,
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
+import TzDate from "./tz-date.js";
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -325,14 +326,17 @@ function computeNightBoundaries(sunset, nextFajr) {
   };
 }
 
-function computeDaySchedule(coords, date, options = {}) {
+function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
   const lat = Number(coords && (coords.latitude ?? coords.lat));
   const lng = Number(coords && (coords.longitude ?? coords.lng));
   const params = options && options.methodAdjustments ? options : buildParameters(coords, options);
-  const d = date instanceof Date ? date : new Date(date);
-  const Y = d.getFullYear();
-  const M = d.getMonth() + 1;
-  const D = d.getDate();
+  const timeZone = (extraOptions && typeof extraOptions === "object"
+    ? extraOptions.timeZone
+    : (typeof extraOptions === "string" ? extraOptions : "")) || (options && options.timeZone) || "";
+  const civil = TzDate.getCivilDate(date, timeZone);
+  const Y = civil.year;
+  const M = civil.month;
+  const D = civil.day;
 
   const pt = computeSingleDay(lat, lng, Y, M, D, params);
   const nextCal = new Date(Date.UTC(Y, M - 1, D + 1));

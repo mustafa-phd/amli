@@ -1,4 +1,5 @@
 import { computeNightBoundaries } from "./prayer-timing.js";
+import TzDate from "./tz-date.js";
 
 function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
@@ -15,15 +16,17 @@ function getSunsetBoundary(pt) {
   return null;
 }
 
-function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt = null, nextPt = null } = {}) {
+function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt = null, nextPt = null, timeZone = "" } = {}) {
   const ref = now instanceof Date ? now : new Date(now);
   const boundary = getSunsetBoundary(pt);
   const sunsetRolled = Boolean(boundary && ref >= boundary);
   const rollover = sunsetRolled ? 1 : 0;
   const isPreFajr = !sunsetRolled && Boolean(pt && isValidDate(pt.fajr) && ref < pt.fajr);
   const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
-  const shiftedGreg = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + rollover);
-  const islamicDow = shiftedGreg.getDay();
+  const civilDate = TzDate.getCivilDate(ref, timeZone);
+  const shiftedCivilDate = TzDate.shiftCivilDate(civilDate, rollover);
+  const shiftedGreg = TzDate.civilDateToUtcNoon(shiftedCivilDate);
+  const islamicDow = shiftedCivilDate.dow;
 
   let nightStart = null;
   let nightEnd = null;
@@ -47,7 +50,9 @@ function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt = null, 
     isAfterSunset: sunsetRolled,
     isPreFajr,
     rollover,
-    shiftedGreg
+    shiftedGreg,
+    civilDate,
+    shiftedCivilDate
   };
 }
 
@@ -883,9 +888,9 @@ function resolveBucketEveContext(m, d, mLen, dow, gMonth, gDay, options = {}) {
     eveGMonth = eveOpt.gMonth;
     eveGDay = eveOpt.gDay;
   } else if (hasDaySolar) {
-    const nextSolar = new Date(2001, gMonth - 1, gDay + 1);
-    eveGMonth = nextSolar.getMonth() + 1;
-    eveGDay = nextSolar.getDate();
+    const nextSolar = new Date(Date.UTC(2001, gMonth - 1, gDay + 1));
+    eveGMonth = nextSolar.getUTCMonth() + 1;
+    eveGDay = nextSolar.getUTCDate();
   }
 
   return {
