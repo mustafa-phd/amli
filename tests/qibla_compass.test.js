@@ -242,7 +242,7 @@ test("resetSharedModalState resets activeModal, dialog flags, and pending reques
   assert.equal(minimalCtx.state.qiblaDialogOpen, false);
 });
 
-test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and routes manual GPS failures to location modal", () => {
+test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and omits manual rotation and location card", () => {
   const { html } = loadQiblaHelpersFromIndexHtml();
 
   const dialogIdx = html.indexOf("function openQiblaDialog(");
@@ -252,19 +252,33 @@ test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and r
   const sensorBtnIdx = dialogSlice.indexOf('id="qiblaEnableSensorBtn"');
   assert.ok(noticeIdx !== -1 && sensorBtnIdx !== -1, "Missing #qiblaNoticeBox or #qiblaEnableSensorBtn in openQiblaDialog");
   assert.ok(noticeIdx < sensorBtnIdx, "#qiblaNoticeBox must render above #qiblaEnableSensorBtn");
-  assert.ok(
-    dialogSlice.includes("gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });"),
-    "#qiblaGpsBtn must pass triggerEl to requestGPS(true)"
-  );
 
-  const reqGpsIdx = html.indexOf("function requestGPS(");
-  assert.ok(reqGpsIdx !== -1, "Could not locate requestGPS()");
-  const reqGpsSlice = html.slice(reqGpsIdx, reqGpsIdx + 3500);
+  // Phase 5: manual rotation and coordinates/location section must be removed from Qibla modal
+  for (const removedId of [
+    "qiblaManualCtrl",
+    "qiblaManualSlider",
+    "qiblaManualResetBtn",
+    "qiblaLocCard",
+    "qiblaLocName",
+    "qiblaLocSourceBadge",
+    "qiblaLocCoords",
+    "qiblaGpsBtn",
+  ]) {
+    assert.equal(
+      dialogSlice.includes(`id="${removedId}"`),
+      false,
+      `openQiblaDialog must not render removed #${removedId}`
+    );
+  }
+
+  const fallbackIdx = html.indexOf("function handleGpsUnavailableWithIpFallback(");
+  assert.ok(fallbackIdx !== -1, "Could not locate handleGpsUnavailableWithIpFallback()");
+  const fallbackSlice = html.slice(fallbackIdx, fallbackIdx + 2000);
   assert.ok(
-    reqGpsSlice.includes("else if (manual && !fromDialog)") &&
-      reqGpsSlice.includes("openLocationModal(options.triggerEl || null)") &&
-      reqGpsSlice.includes("showLocationDialogGpsError(msg)"),
-    "Manual non-dialog GPS failures must open the location modal and display #locGpsError"
+    fallbackSlice.includes("else if (manual && !fromDialog)") &&
+      fallbackSlice.includes("openLocationModal(options.triggerEl || null)") &&
+      fallbackSlice.includes("showLocationDialogGpsError(gpsErrorMsg)"),
+    "Manual non-dialog GPS failures (when IP fallback also fails) must open the location modal and display #locGpsError"
   );
 });
 
@@ -430,12 +444,12 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
   assert.equal(partialOrientationCtx.qiblaRuntime.onScreenChange, null);
 });
 
-test("Phase 3 interactive circular Qibla compass renders dial, Kaaba marker with bearing, heading arrow, heading number, and manual fallback", () => {
+test("Phase 5 circular Qibla compass keeps dial, Kaaba marker with bearing, heading arrow, and heading number without manual rotation or location card", () => {
   const { html } = loadQiblaHelpersFromIndexHtml();
 
   const dialogIdx = html.indexOf("function openQiblaDialog(");
   assert.ok(dialogIdx !== -1, "Could not locate openQiblaDialog()");
-  const dialogSlice = html.slice(dialogIdx, dialogIdx + 6500);
+  const dialogSlice = html.slice(dialogIdx, dialogIdx + 5500);
 
   assert.ok(dialogSlice.includes('id="qiblaCompassSvg"'), "Missing circular SVG compass");
   assert.ok(dialogSlice.includes('id="qiblaDialGroup"'), "Missing rotating compass dial group");
@@ -450,8 +464,10 @@ test("Phase 3 interactive circular Qibla compass renders dial, Kaaba marker with
   assert.ok(dialogSlice.includes('id="qiblaHeadingArrow"'), "Missing current heading arrow");
   assert.ok(dialogSlice.includes('id="qiblaHeadingVal"'), "Missing current heading numeric readout inside compass");
   assert.ok(dialogSlice.includes('id="qiblaHeadingCardinal"'), "Missing current heading cardinal label inside compass");
-  assert.ok(dialogSlice.includes('id="qiblaManualCtrl"'), "Missing manual rotation fallback control");
-  assert.ok(dialogSlice.includes('id="qiblaManualSlider"'), "Missing manual rotation slider");
+  assert.equal(dialogSlice.includes('id="qiblaManualCtrl"'), false, "Manual rotation control must be removed");
+  assert.equal(dialogSlice.includes('id="qiblaManualSlider"'), false, "Manual rotation slider must be removed");
+  assert.equal(dialogSlice.includes('id="qiblaManualResetBtn"'), false, "Manual rotation reset button must be removed");
+  assert.equal(dialogSlice.includes('id="qiblaLocCard"'), false, "Coordinates/location card must be removed");
 });
 
 test("sw.js bumps CACHE_NAME to mafatih-m3-v55 or newer", () => {
