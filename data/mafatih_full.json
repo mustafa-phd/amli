@@ -734,11 +734,11 @@
         5
       ],
       "is_eve": true,
-      "start_anchor": "isha",
-      "end_anchor": "midnight",
-      "start_offset_mins": 30,
+      "start_anchor": "sunset",
+      "end_anchor": "next_fajr",
+      "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
+      "label_ar": "أسبوعي • ليلة الجمعة (من غروب شمس الخميس حتى الفجر)"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "isha",
@@ -2487,11 +2487,11 @@
         5
       ],
       "is_eve": true,
-      "start_anchor": "isha",
-      "end_anchor": "midnight",
-      "start_offset_mins": 30,
+      "start_anchor": "sunset",
+      "end_anchor": "next_fajr",
+      "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
+      "label_ar": "أسبوعي • ليلة الجمعة (من غروب شمس الخميس حتى الفجر)"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "isha",
@@ -19282,11 +19282,11 @@
         5
       ],
       "is_eve": true,
-      "start_anchor": "isha",
-      "end_anchor": "midnight",
-      "start_offset_mins": 30,
+      "start_anchor": "sunset",
+      "end_anchor": "next_fajr",
+      "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "أسبوعي • ليلة الجمعة (مساء الخميس بعد صلاة العشاء)"
+      "label_ar": "أسبوعي • ليلة الجمعة (من غروب شمس الخميس حتى الفجر)"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "isha",
