@@ -1,13 +1,14 @@
-const CACHE_NAME = 'mafatih-m3-v44';
+const CACHE_NAME = 'mafatih-m3-v45';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
-  './',
   './index.html',
+  './styles.css?v=45',
   './adhan.umd.min.js',
+  './app.js?v=45',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -96,20 +97,25 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  const rootPath = new URL('./', self.location.href).pathname;
+  const indexPath = new URL('./index.html', self.location.href).pathname;
+  const isRootDoc = e.request.mode === 'navigate' || url.pathname === rootPath || url.pathname === indexPath;
+  const cacheKey = isRootDoc ? './index.html' : e.request;
+
   const networkPromise = fetch(e.request).then(res => {
     if (res && res.ok && res.status === 200) {
       const copy = res.clone();
-      return cachePromise.then(c => c.put(e.request, copy)).catch(() => {}).then(() => res);
+      return cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {}).then(() => res);
     }
     return res;
   });
 
   e.respondWith(
     cachePromise.then(c =>
-      c.match(e.request).then(cached => {
+      c.match(cacheKey).then(cached => {
         if (cached) return cached;
         return networkPromise.catch(() => {
-          if (e.request.mode === 'navigate') {
+          if (e.request.mode === 'navigate' || isRootDoc) {
             return c.match('./index.html').then(fallback => fallback || new Response('', { status: 503, statusText: 'Offline' }));
           }
           return new Response('', { status: 503, statusText: 'Offline' });

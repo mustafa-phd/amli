@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,7 +6,7 @@ import path from "node:path";
 import vm from "node:vm";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const INDEX_HTML = loadAppSources().combined;
 const MAFATIH_DATA = JSON.parse(
   fs.readFileSync(path.join(ROOT, "data", "mafatih_full.json"), "utf8")
 );

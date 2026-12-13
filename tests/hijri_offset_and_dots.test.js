@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,10 +10,9 @@ import calendarSchedule from "../data/calendar_schedule.json" with { type: "json
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 
 function loadOccasionHelpersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const start = html.indexOf("function matchesCalendarRule(");
   const end = html.indexOf("function getDayMatches(");
   assert.ok(start !== -1 && end !== -1 && end > start, "Could not locate calendar matchers in index.html");
@@ -24,7 +24,7 @@ function loadOccasionHelpersFromIndexHtml() {
 
 function loadHijriHelpersFromIndexHtml(options = {}) {
   const { disableIntlUmmAlQura = false, customIntl = null } = options;
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const configStart = html.indexOf("const HIJRI_CONFIG = {");
   const configEnd = html.indexOf("const DOW_NAMES =");
   const utilStart = html.indexOf("/* Hijri Date Utilities */");
@@ -239,7 +239,7 @@ test("tabular fallback monthLen implements 30-year leap-year cycle (11 leap, 19 
 
 test("diffHijriDays eliminates skipped/duplicated Gregorian dates and weekday mismatches across all 12 months of 1448 from 1 Sha'ban", () => {
   const { monthLen, diffHijriDays, addHijriDays, hijriToGregorian, loadHijriDate } = loadHijriHelpersFromIndexHtml();
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.equal(html.includes("curDayOfYear"), false, "Approximate curDayOfYear formula must be removed");
   assert.equal(html.includes("approxOffset"), false, "Approximate approxOffset calculation must be removed");
 
@@ -293,7 +293,7 @@ test("diffHijriDays eliminates skipped/duplicated Gregorian dates and weekday mi
 });
 
 test("syncHijriRollover advances Hijri date, header, calendar, and occasions automatically across Maghrib", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const configStart = html.indexOf("const HIJRI_CONFIG = {");
   const configEnd = html.indexOf("const DOW_NAMES =");
   const utilStart = html.indexOf("/* Hijri Date Utilities */");
@@ -432,7 +432,7 @@ test("getMaghribRollover and hijriToGregorian share rollover and Gregorian offse
   }
 
   // Ensure rollover check is centralized in getSunsetRollover (zero raw now >= pt.maghrib checks)
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const maghribMatches = html.match(/now\s*>=\s*pt\.maghrib/g) || [];
   assert.equal(maghribMatches.length, 0, "Expected zero direct now >= pt.maghrib rollover checks");
   assert.match(html, /function getSunsetRollover\(/, "Expected centralized getSunsetRollover helper");
@@ -534,7 +534,7 @@ test("migrateLegacyHijriOverride converts in-range legacy {year, month, day} to 
 });
 
 test("header Hijri button opens Material 3 dialog in #modalRoot and calendar continuity holds from both odd and even active months", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.match(html, /id="hijriOffsetBtn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="modalRoot"/);
   assert.equal(html.includes('id="hijriOffsetMenu"'), false, "Legacy dropdown menu #hijriOffsetMenu should be replaced by #modalRoot dialog");
 
@@ -665,7 +665,7 @@ test("fallback tabular engine produces continuous dates across 1448-1458 with 0 
 });
 
 test("shared sunset-anchored day context and sunset-to-sunset schedule align across winter, equinox, and summer dates (T-10m, T+10m, post-Maghrib, post-midnight)", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const adhanSrc = fs.readFileSync(path.join(ROOT, "adhan.umd.min.js"), "utf8");
 
   const configStart = html.indexOf("const HIJRI_CONFIG = {");
@@ -800,7 +800,7 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
 });
 
 test("syncHijriRollover invalidates worshipCache, refreshes active tab, and marks inactive tabs dirty across sunset", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const configStart = html.indexOf("const HIJRI_CONFIG = {");
   const configEnd = html.indexOf("const DOW_NAMES =");
   const utilStart = html.indexOf("/* Hijri Date Utilities */");

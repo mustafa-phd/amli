@@ -4,9 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+import { ROOT, readIndexHtml, readStylesCss, readAppJs, readSwJs } from "./helpers/app_sources.js";
+
+const INDEX_HTML = readIndexHtml();
+const STYLES_CSS = readStylesCss();
+const APP_JS = readAppJs();
+const SW_JS = readSwJs();
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
 
 function readPngDimensions(filePath) {
@@ -72,9 +75,11 @@ test("self-hosted Noto Kufi Arabic WOFF2 fonts exist on disk with valid headers 
 
   assert.doesNotMatch(INDEX_HTML, /fonts\.googleapis\.com/, "index.html must not reference fonts.googleapis.com");
   assert.doesNotMatch(INDEX_HTML, /fonts\.gstatic\.com/, "index.html must not reference fonts.gstatic.com");
-  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-arabic\.woff2/);
-  assert.match(INDEX_HTML, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-latin\.woff2/);
-  assert.match(INDEX_HTML, /font-display:swap/);
+  assert.doesNotMatch(STYLES_CSS, /fonts\.googleapis\.com/, "styles.css must not reference fonts.googleapis.com");
+  assert.doesNotMatch(STYLES_CSS, /fonts\.gstatic\.com/, "styles.css must not reference fonts.gstatic.com");
+  assert.match(STYLES_CSS, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-arabic\.woff2/);
+  assert.match(STYLES_CSS, /@font-face\{[^}]*font-family:"Noto Kufi Arabic"[^}]*noto-kufi-arabic-latin\.woff2/);
+  assert.match(STYLES_CSS, /font-display:swap/);
 });
 
 test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and mafatih_index.json, and has offline fallbacks", () => {
@@ -98,9 +103,9 @@ test("sw.js bumps CACHE_NAME to v25+, precaches icons, self-hosted fonts, and ma
 
 test("index.html renders worship times and calendar immediately in init(), registers sw.js unconditionally, and provides Arabic notification feedback", () => {
   assert.match(INDEX_HTML, /<link rel="icon" type="image\/png" sizes="192x192" href="icons\/icon-192\.png">/);
-  assert.match(INDEX_HTML, /navigator\.serviceWorker\.register\("sw\.js"\)/);
+  assert.match(APP_JS, /navigator\.serviceWorker\.register\("sw\.js"\)/);
 
-  const initSrc = extractFunctionSource(INDEX_HTML, "init");
+  const initSrc = extractFunctionSource(APP_JS, "init");
   const idxWorship = initSrc.indexOf("renderWorshipTimes()");
   const idxCal = initSrc.indexOf("renderCalendar()");
   const idxBg = initSrc.indexOf("loadCatalogInBackground()");
@@ -109,15 +114,15 @@ test("index.html renders worship times and calendar immediately in init(), regis
   assert.ok(idxCal < idxBg, "renderCalendar() must run before loadCatalogInBackground()");
   assert.match(initSrc, /visibilitychange/);
 
-  assert.match(INDEX_HTML, /أثناء بقاء التطبيق مفتوحاً/);
-  assert.match(INDEX_HTML, /Notification\.permission === "denied"/);
+  assert.match(APP_JS, /أثناء بقاء التطبيق مفتوحاً/);
+  assert.match(APP_JS, /Notification\.permission === "denied"/);
 });
 
 test("IndexedDB helpers degrade cleanly when storage is unavailable and support stale-while-revalidate hydration", async () => {
-  const idbStart = INDEX_HTML.indexOf("const MAFATIH_IDB_NAME =");
-  const idbEnd = INDEX_HTML.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
-  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in index.html");
-  const idbSrc = INDEX_HTML.slice(idbStart, idbEnd);
+  const idbStart = APP_JS.indexOf("const MAFATIH_IDB_NAME =");
+  const idbEnd = APP_JS.indexOf("/* Data Loading, Immediate Core Render & Background Hydration */");
+  assert.ok(idbStart !== -1 && idbEnd > idbStart, "Could not locate IndexedDB helpers in app.js");
+  const idbSrc = APP_JS.slice(idbStart, idbEnd);
 
   // 1. Graceful degradation when indexedDB is unavailable or throws (e.g. strict private browsing)
   const degradedCtx = {
@@ -247,7 +252,7 @@ test("IndexedDB helpers degrade cleanly when storage is unavailable and support 
     Map
   };
 
-  const loadBgSrc = extractFunctionSource(INDEX_HTML, "loadCatalogInBackground");
+  const loadBgSrc = extractFunctionSource(APP_JS, "loadCatalogInBackground");
   vm.runInNewContext(`${idbSrc}\n${loadBgSrc}`, swrCtx);
 
   // Seed IndexedDB with v1 catalog + manifest hashes
@@ -327,10 +332,10 @@ test("checkStationNotifications persists fired alerts in localStorage, triggers 
   const helpersSrc = [
     'const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";',
     'const ALERT_CATCHUP_MS = 5 * 60 * 1000;',
-    extractFunctionSource(INDEX_HTML, "loadFiredAlerts"),
-    extractFunctionSource(INDEX_HTML, "saveFiredAlerts"),
-    extractFunctionSource(INDEX_HTML, "showPrayerNotification"),
-    extractFunctionSource(INDEX_HTML, "checkStationNotifications")
+    extractFunctionSource(APP_JS, "loadFiredAlerts"),
+    extractFunctionSource(APP_JS, "saveFiredAlerts"),
+    extractFunctionSource(APP_JS, "showPrayerNotification"),
+    extractFunctionSource(APP_JS, "checkStationNotifications")
   ].join("\n\n");
 
   const store = new Map();
@@ -411,7 +416,7 @@ test("checkStationNotifications persists fired alerts in localStorage, triggers 
   assert.match(fallbackNotifs[0].title, /العصر/);
 });
 
-test("index.html loads adhan.umd.min.js externally without inline duplication or dangling sourceMappingURL and sw.js precaches it", () => {
+test("index.html extracts static CSS and JS assets with deferred ordered scripts and sw.js deduplicates precache", () => {
   const adhanPath = path.join(ROOT, "adhan.umd.min.js");
   assert.ok(fs.existsSync(adhanPath), "Missing standalone adhan.umd.min.js");
   const adhanSrc = fs.readFileSync(adhanPath, "utf8");
@@ -419,16 +424,31 @@ test("index.html loads adhan.umd.min.js externally without inline duplication or
   assert.doesNotMatch(adhanSrc, /sourceMappingURL/, "adhan.umd.min.js must not contain a dangling sourceMappingURL comment");
   assert.doesNotMatch(INDEX_HTML, /sourceMappingURL/, "index.html must not contain a dangling sourceMappingURL comment");
   assert.doesNotMatch(INDEX_HTML, /globalThis\?globalThis:t\|\|self\)\.adhan=/, "index.html must not embed an inline copy of Adhan");
+  assert.doesNotMatch(INDEX_HTML, /<style\b/, "index.html must contain zero inline <style> blocks");
+  assert.doesNotMatch(INDEX_HTML, /<script(?![^>]*\bsrc=)/, "index.html must contain zero inline <script> blocks");
+  assert.ok(
+    Buffer.byteLength(INDEX_HTML, "utf8") < 65000,
+    `index.html must stay under 65,000 bytes raw, got ${Buffer.byteLength(INDEX_HTML, "utf8")}`
+  );
 
-  const extTagMatch = INDEX_HTML.match(/<script\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
-  assert.ok(extTagMatch, "index.html must include a synchronous <script src=\"./adhan.umd.min.js\"></script> tag");
+  const cssLinkMatch = INDEX_HTML.match(/<link\s+rel="stylesheet"\s+href="(\.\/styles\.css\?v=\d+)">/);
+  assert.ok(cssLinkMatch, "index.html must link versioned ./styles.css?v=N in <head>");
 
-  const appScriptIdx = INDEX_HTML.indexOf("<script>\nconst HIJRI_CONFIG");
-  assert.ok(appScriptIdx !== -1, "Could not locate main application inline script in index.html");
-  assert.ok(extTagMatch.index < appScriptIdx, "External adhan.umd.min.js script must precede the main application script");
+  const adhanTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="\.\/adhan\.umd\.min\.js"><\/script>/);
+  assert.ok(adhanTagMatch, 'index.html must load ./adhan.umd.min.js via <script defer src="./adhan.umd.min.js"></script>');
+
+  const appTagMatch = INDEX_HTML.match(/<script\s+defer\s+src="(\.\/app\.js\?v=\d+)"><\/script>/);
+  assert.ok(appTagMatch, 'index.html must load versioned ./app.js via <script defer src="./app.js?v=N"></script>');
+  assert.ok(adhanTagMatch.index < appTagMatch.index, "adhan.umd.min.js must precede app.js so globalThis.adhan initializes first");
 
   const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 35, "sw.js must bump CACHE_NAME to v35+");
-  assert.match(SW_JS, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js must precache ./adhan.umd.min.js");
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 45, "sw.js must bump CACHE_NAME to v45+");
+
+  const coreBlock = SW_JS.slice(SW_JS.indexOf("const CORE_ASSETS"), SW_JS.indexOf("];") + 2);
+  assert.doesNotMatch(coreBlock, /['"]\.\/['"]/, "sw.js CORE_ASSETS must not duplicate './' alongside './index.html'");
+  assert.match(coreBlock, /['"]\.\/index\.html['"]/, "sw.js CORE_ASSETS must precache ./index.html once");
+  assert.ok(coreBlock.includes(`'${cssLinkMatch[1]}'`), `sw.js CORE_ASSETS must precache ${cssLinkMatch[1]}`);
+  assert.match(coreBlock, /['"]\.\/adhan\.umd\.min\.js['"]/, "sw.js CORE_ASSETS must precache ./adhan.umd.min.js");
+  assert.ok(coreBlock.includes(`'${appTagMatch[1]}'`), `sw.js CORE_ASSETS must precache ${appTagMatch[1]}`);
 });
 

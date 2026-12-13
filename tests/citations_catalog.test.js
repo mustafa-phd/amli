@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -15,7 +16,6 @@ const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
 const SOURCES_PATH = path.join(ROOT, "data", "sources_catalog.json");
 const CITATIONS_PATH = path.join(ROOT, "data", "citations_by_id.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const SW_PATH = path.join(ROOT, "sw.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_citations_catalog.py");
 const SYNC_SCRIPT = path.join(ROOT, "scripts", "sync_citations.py");
@@ -45,7 +45,7 @@ function withMutatedCatalog({ mutateSources, mutateCitations }) {
 }
 
 function loadCitationHelpersFromIndexHtml(initialState = {}) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const escStart = html.indexOf("function escapeHtml(");
   const escEnd = html.indexOf("function buildNiyyahText(");
   const provStart = html.indexOf("function renderVerificationBadgeHtml(");
@@ -253,7 +253,7 @@ test("sw.js caches modal citation catalogs on demand with bumped CACHE_NAME and 
   assert.match(sw, /caches\.delete/);
   assert.match(sw, /c\.put\(e\.request,\s*copy\)/);
 
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.match(html, /function ensureCitationsLoaded\(/);
   assert.match(html, /loadSourcesCatalog\(\)/);
   assert.match(html, /loadCitationsById\(\)/);
