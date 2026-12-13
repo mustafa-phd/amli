@@ -856,8 +856,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-kaaba-badge{fill:#1C1B1F;stroke:#D4AF37;stroke-width:1.3}
 .qibla-kaaba-band{fill:#E8C35A}
 .qibla-kaaba-door{fill:#D4AF37}
-.qibla-kaaba-pill{fill:var(--c-primary);stroke:var(--c-sc-lowest);stroke-width:1.2}
-.qibla-kaaba-deg{font:700 9.5px/1 var(--f);fill:var(--c-on-primary);text-anchor:middle;dominant-baseline:central;direction:ltr;unicode-bidi:isolate}
 .qibla-top-marker{fill:var(--c-on-surface-variant);transition:fill .2s}
 .qibla-heading-shaft{stroke:var(--c-on-surface);stroke-width:3.2;stroke-linecap:round;transition:stroke .2s}
 .qibla-heading-tail{stroke:var(--c-outline-variant);stroke-width:2;stroke-linecap:round}
@@ -868,14 +866,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-hub-core{fill:var(--c-primary)}
 .qibla-compass-wrap.is-aligned .qibla-hub{stroke:var(--c-primary);fill:var(--c-primary-container)}
 .qibla-dial-group{will-change:transform}
-.qibla-metrics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
-.qibla-metric-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 10px;border-radius:14px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);text-align:center}
-.qibla-metric-card.is-qibla{border-color:color-mix(in srgb,var(--c-primary) 42%,var(--c-outline-variant))}
-.qibla-metric-label{font:600 10.5px/15px var(--f);color:var(--c-on-surface-variant)}
-.qibla-degree-val{font:700 22px/28px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
-.qibla-heading-val{font:700 22px/28px var(--f);color:var(--c-on-surface);direction:ltr;unicode-bidi:isolate}
-.qibla-compass-wrap.is-aligned .qibla-heading-val{color:var(--c-primary)}
-.qibla-cardinal-val,.qibla-heading-cardinal{font:600 12px/18px var(--f);color:var(--c-on-surface-variant)}
 .qibla-status-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
 .qibla-align-pill{display:inline-flex;align-items:center;gap:4px;min-height:26px;padding:3px 12px;border-radius:999px;font:600 11px/16px var(--f);background:var(--c-surface-variant);color:var(--c-on-surface-variant)}
 .qibla-align-pill.is-live{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
@@ -901,7 +891,6 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-launch-btn .ms{color:var(--c-primary)}
 .qibla-badge-arrow{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container);flex:none}
 .qibla-badge-arrow .qibla-arrow-svg{width:11px;height:11px}
-.qibla-launch-deg{font:700 11px/16px var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
 .qibla-launch-cardinal{font:600 11px/16px var(--f);color:var(--c-on-secondary-container)}
 
 /* Mobile Status Popover Viewport Anchoring (<=639px) */

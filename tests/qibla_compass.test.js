@@ -458,7 +458,7 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
   assert.equal(partialOrientationCtx.qiblaRuntime.onScreenChange, null);
 });
 
-test("Phase 3 interactive circular Qibla compass renders dial, Kaaba marker with bearing, heading arrow, heading number, and manual fallback", () => {
+test("Phase 3 interactive circular Qibla compass is strictly visual with dial, Kaaba marker, heading arrow, and manual fallback without bearing numbers", () => {
   const { html } = loadQiblaHelpersFromIndexHtml();
 
   const dialogIdx = html.indexOf("function openQiblaDialog(");
@@ -472,12 +472,14 @@ test("Phase 3 interactive circular Qibla compass renders dial, Kaaba marker with
   assert.ok(dialogSlice.includes(">جنوب<"), "Missing Arabic South cardinal label");
   assert.ok(dialogSlice.includes(">غرب<"), "Missing Arabic West cardinal label");
   assert.ok(dialogSlice.includes('id="qiblaKaabaMarker"'), "Missing Kaaba marker on compass circle");
-  assert.ok(dialogSlice.includes('id="qiblaKaabaDegLabel"'), "Missing Qibla bearing label on Kaaba marker");
   assert.ok(dialogSlice.includes('id="qiblaHeadingArrow"'), "Missing current heading arrow");
-  assert.ok(dialogSlice.includes('id="qiblaHeadingVal"'), "Missing current heading numeric readout");
-  assert.ok(dialogSlice.includes('id="qiblaHeadingCardinal"'), "Missing current heading cardinal label");
   assert.ok(dialogSlice.includes('id="qiblaManualCtrl"'), "Missing manual rotation fallback control");
   assert.ok(dialogSlice.includes('id="qiblaManualSlider"'), "Missing manual rotation slider");
+
+  // Strictly visual: must NOT display confusing Qibla or heading degree numbers
+  assert.equal(dialogSlice.indexOf('id="qiblaKaabaDegLabel"'), -1, "Must not display Qibla degree pill on Kaaba marker");
+  assert.equal(dialogSlice.indexOf('id="qiblaDegreeVal"'), -1, "Must not display standalone Qibla degree number");
+  assert.equal(dialogSlice.indexOf('id="qiblaHeadingVal"'), -1, "Must not display standalone heading degree number");
 });
 
 test("sw.js bumps CACHE_NAME to mafatih-m3-v53 or newer", () => {

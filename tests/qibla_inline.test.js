@@ -69,12 +69,14 @@ test("formatQiblaBearingSummary formats degrees, Arabic cardinal direction, and 
   assert.equal(nyc.isDefault, false);
 });
 
-test("standalone inline Qibla section (#heroQiblaBtn and #qiblaInlineBar) is removed in Phase 3", () => {
+test("standalone inline Qibla section (#heroQiblaBtn and #qiblaInlineBar) and degree numbers are removed in Phase 3", () => {
   const { html } = loadQiblaSummaryHelpers();
 
   assert.equal(html.indexOf('id="heroQiblaBtn"'), -1, "Standalone #heroQiblaBtn must be removed");
   assert.equal(html.indexOf('id="qiblaInlineArrow"'), -1, "Orphaned #qiblaInlineArrow must be removed");
   assert.equal(html.indexOf('id="qiblaInlineDeg"'), -1, "Orphaned #qiblaInlineDeg must be removed");
+  assert.equal(html.indexOf('id="dlgQiblaDeg"'), -1, "Standalone Qibla degree number #dlgQiblaDeg must be removed");
+  assert.equal(html.indexOf(".qibla-launch-deg"), -1, "Orphaned .qibla-launch-deg CSS must be removed");
   assert.equal(html.indexOf('id="qiblaInlineBar"'), -1, "Legacy #qiblaInlineBar must remain removed");
   assert.equal(html.indexOf(".hero-qibla-pill"), -1, "Orphaned .hero-qibla-pill CSS must be removed");
 
