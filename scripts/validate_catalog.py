@@ -55,6 +55,9 @@ def validate_catalog(
         return errors, {"total": 0}
 
     seen_ids: set[int] = set()
+    seen_publishable_titles: dict[str, int] = {}
+    duplicate_publishable_titles = 0
+    placeholder_main_practices = 0
     entry_kind_counts = {k: 0 for k in sorted(VALID_ENTRY_KINDS)}
     content_status_counts = {s: 0 for s in sorted(VALID_CONTENT_STATUSES)}
     publishable_count = 0
@@ -140,6 +143,27 @@ def validate_catalog(
                 )
         elif entry_kind == "practice" and content_status == "complete":
             publishable_count += 1
+            norm_title = str(it.get("title") or "").strip()
+            if norm_title:
+                first_id = seen_publishable_titles.get(norm_title)
+                if first_id is not None:
+                    duplicate_publishable_titles += 1
+                    add_error(
+                        "duplicate_publishable_title",
+                        item_id,
+                        f"Duplicate publishable practice title {norm_title!r} (also used by id={first_id})",
+                    )
+                else:
+                    seen_publishable_titles[norm_title] = item_id
+
+        # Reject placeholder chapter heading 'عام' on practice entries
+        if entry_kind == "practice" and str(it.get("main") or "").strip() == "عام":
+            placeholder_main_practices += 1
+            add_error(
+                "placeholder_main_heading",
+                item_id,
+                "Practice entries must not retain placeholder main='عام'",
+            )
 
         # Wave 1 gate: all daily and weekly practices must be complete with non-empty text
         if entry_kind == "practice" and it.get("temporal") in WAVE1_TEMPORALS:
@@ -288,6 +312,8 @@ def validate_catalog(
         "entry_kind_counts": entry_kind_counts,
         "content_status_counts": content_status_counts,
         "publishable_practices": publishable_count,
+        "duplicate_publishable_titles": duplicate_publishable_titles,
+        "placeholder_main_practices": placeholder_main_practices,
         "fadila_populated": fadila_populated_count,
         "wave1_daily_weekly_pending": wave1_daily_weekly_pending,
         "wave2_scheduled_pending": wave2_scheduled_pending,

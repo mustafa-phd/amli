@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
@@ -114,6 +115,8 @@ test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_s
   assert.equal(report.summary.content_status_counts.complete, 696);
   assert.equal(report.summary.content_status_counts.pending_text, 0);
   assert.equal(report.summary.publishable_practices, 692);
+  assert.equal(report.summary.duplicate_publishable_titles, 0);
+  assert.equal(report.summary.placeholder_main_practices, 0);
   assert.equal(report.summary.wave1_daily_weekly_pending, 0);
   assert.equal(report.summary.wave2_scheduled_pending, 0);
   assert.equal(report.summary.wave3_other_deeds_pending, 0);
@@ -257,6 +260,22 @@ test("validate_catalog.py rejects empty fadila, missing entry_kind, complete wit
         const it = items.find((x) => x.id === 63);
         it.content_status = "pending_text";
         it.arabic_text = "";
+      },
+    },
+    {
+      name: "duplicate publishable practice title",
+      expectedCategory: "duplicate_publishable_title",
+      mutate: (items) => {
+        const a = items.find((x) => x.id === 10);
+        const b = items.find((x) => x.id === 11);
+        b.title = a.title;
+      },
+    },
+    {
+      name: "placeholder main='عام' on practice entry",
+      expectedCategory: "placeholder_main_heading",
+      mutate: (items) => {
+        items.find((x) => x.id === 204).main = "عام";
       },
     },
   ];
@@ -634,4 +653,48 @@ test("ingest_arabic_texts.py deterministically merges valid batches and rejects 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("all publishable practices have unique titles, no placeholder main='عام', aligned ID 371 provenance, and index gzipped size <= 28 KB", () => {
+  const seenTitles = new Map();
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+
+  for (const it of fullDataset) {
+    if (it.entry_kind === "practice") {
+      assert.notEqual(
+        (it.main || "").trim(),
+        "عام",
+        `Practice id=${it.id} must not have placeholder main='عام'`
+      );
+      if (it.content_status === "complete") {
+        const title = (it.title || "").trim();
+        assert.ok(title.length > 0, `Practice id=${it.id} must have a non-empty title`);
+        assert.equal(
+          seenTitles.has(title),
+          false,
+          `Duplicate publishable title '${title}' on id=${it.id} (first seen on id=${seenTitles.get(title)})`
+        );
+        seenTitles.set(title, it.id);
+      }
+    }
+  }
+
+  // Structural notes titled 'المقدمة' (IDs 2, 197, 216, 331) remain exempt
+  for (const snId of [2, 197, 216, 331]) {
+    assert.equal(byId.get(snId)?.entry_kind, "structural_note");
+  }
+
+  // ID 371 has aligned book/part and non-placeholder main
+  const item371 = byId.get(371);
+  assert.equal(item371.book, "الخاتمة ٢: آداب الموت والعوذات");
+  assert.equal(item371.part, "الخاتمة - القسم الثاني");
+  assert.notEqual(item371.main, "عام");
+
+  // Gzipped mafatih_index.json stays within the 28 KB budget
+  const indexRaw = fs.readFileSync(path.join(ROOT, "data", "mafatih_index.json"));
+  const indexGzip = zlib.gzipSync(indexRaw, { level: 9 });
+  assert.ok(
+    indexGzip.length <= 28000,
+    `Expected data/mafatih_index.json gzipped <= 28000 B, got ${indexGzip.length} B`
+  );
 });
