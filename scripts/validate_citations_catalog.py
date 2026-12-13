@@ -75,6 +75,7 @@ def validate_catalog(
 
     # 1. Validate sources_catalog.json
     source_ids: set[str] = set()
+    sources_by_id: dict[str, dict[str, Any]] = {}
     if not isinstance(sources_catalog, list) or len(sources_catalog) == 0:
         add_error("sources_catalog_invalid", None, "sources_catalog.json must be a non-empty JSON array")
     else:
@@ -93,6 +94,7 @@ def validate_catalog(
                 add_error("duplicate_source_id", sid, f"Duplicate source_id {sid!r} in sources_catalog.json")
             else:
                 source_ids.add(sid)
+                sources_by_id[sid] = src
 
             unknown_keys = sorted(set(src.keys()) - ALLOWED_SOURCE_FIELDS)
             if unknown_keys:
@@ -101,15 +103,18 @@ def validate_catalog(
             for field in ("book_title", "author", "edition"):
                 validate_arabic_field(src.get(field), f"sources_catalog[{idx}].{field}", sid or idx, add_error, required=True)
 
-    # 2. Collect practice IDs from mafatih_full.json
+    # 2. Collect practice IDs and items from mafatih_full.json
     practice_ids: set[str] = set()
+    dataset_by_id: dict[str, dict[str, Any]] = {}
     for item in dataset:
         if isinstance(item, dict) and isinstance(item.get("id"), int):
-            practice_ids.add(str(item["id"]))
+            pid_key = str(item["id"])
+            practice_ids.add(pid_key)
+            dataset_by_id[pid_key] = item
         else:
             add_error("dataset_item_invalid", None, "Dataset item missing integer 'id'")
 
-    # 3. Validate citations_by_id.json and cross-file referential integrity
+    # 3. Validate citations_by_id.json and cross-file referential integrity + parity
     status_counts = {s: 0 for s in sorted(VALID_VERIFICATION_STATUSES)}
     total_citations = 0
     referenced_source_ids: set[str] = set()
@@ -157,9 +162,13 @@ def validate_catalog(
             if status == "pending_review" and len(cits) > 0:
                 add_error("pending_with_citations", pid, "Entries with verification_status='pending_review' must not contain unverified citations")
 
+            expected_denorm: list[dict[str, Any]] = []
+            can_check_citation_parity = True
+
             for idx, cit in enumerate(cits):
                 if not isinstance(cit, dict):
                     add_error("citation_item_type", pid, f"citations[{idx}] must be an object")
+                    can_check_citation_parity = False
                     continue
                 unknown_keys = sorted(set(cit.keys()) - ALLOWED_CITATION_FIELDS)
                 if unknown_keys:
@@ -168,20 +177,49 @@ def validate_catalog(
                 ref_sid = cit.get("source_id")
                 if not isinstance(ref_sid, str) or not ref_sid.strip():
                     add_error("missing_source_id", pid, f"citations[{idx}].source_id must be a non-empty string")
+                    can_check_citation_parity = False
                 elif ref_sid not in source_ids:
                     add_error(
                         "dangling_source_id",
                         pid,
                         f"citations[{idx}].source_id={ref_sid!r} does not exist in sources_catalog.json",
                     )
+                    can_check_citation_parity = False
                 else:
                     referenced_source_ids.add(ref_sid)
+                    src = sources_by_id[ref_sid]
+                    denorm_cit: dict[str, Any] = {
+                        "primary_book": src.get("book_title"),
+                        "author": src.get("author"),
+                        "narrator": cit.get("narrator"),
+                        "volume_page": cit.get("volume_page"),
+                    }
+                    if "note" in cit and cit["note"] is not None:
+                        denorm_cit["note"] = cit["note"]
+                    expected_denorm.append(denorm_cit)
 
                 for req_field in ("narrator", "volume_page"):
                     validate_arabic_field(cit.get(req_field), f"citations[{idx}].{req_field}", pid, add_error, required=True)
                 if "note" in cit:
                     validate_arabic_field(cit.get("note"), f"citations[{idx}].note", pid, add_error, required=False)
                 total_citations += 1
+
+            # Cross-file parity check against mafatih_full.json
+            dataset_item = dataset_by_id.get(pid_str)
+            if dataset_item is not None:
+                full_status = dataset_item.get("verification_status")
+                if status in VALID_VERIFICATION_STATUSES and full_status != status:
+                    add_error(
+                        "status_parity_mismatch",
+                        pid,
+                        f"verification_status mismatch: citations_by_id={status!r} != mafatih_full={full_status!r}",
+                    )
+                if can_check_citation_parity and dataset_item.get("citations") != expected_denorm:
+                    add_error(
+                        "citation_parity_mismatch",
+                        pid,
+                        f"Denormalized citations in mafatih_full.json do not match citations_by_id.json for id={pid_str}",
+                    )
 
     summary = {
         "total_practices": len(practice_ids),

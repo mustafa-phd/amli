@@ -68,15 +68,16 @@ test("validate_citations.py --check-split exits 0 with 100% schema coverage acro
   assert.equal(report.summary.daily_count, 110);
 });
 
-test("migrated prose entries (129, 142, 143, 179, 213, 652) are verified with structured citations and ID 2 is mafatih_only", () => {
+test("verified cohort (>= 40 priority entries including flagship practices) has structured citations and all structural_note entries are mafatih_only", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   const idxById = new Map(indexDataset.map((it) => [it.id, it]));
 
-  for (const id of [129, 142, 143, 179, 213, 652]) {
+  const flagshipSampleIds = [51, 53, 58, 63, 113, 121, 129, 136, 141, 142, 143, 179, 190, 213, 232, 254, 263, 265, 268, 299, 304, 309, 333, 371, 652];
+  for (const id of flagshipSampleIds) {
     const item = byId.get(id);
     assert.ok(item, `Missing id=${id}`);
-    assert.equal(item.verification_status, "verified");
-    assert.equal(idxById.get(id)?.verification_status, "verified");
+    assert.equal(item.verification_status, "verified", `Expected id=${id} to be verified`);
+    assert.equal(idxById.get(id)?.verification_status, "verified", `Expected index id=${id} to be verified`);
     assert.ok(Array.isArray(item.citations) && item.citations.length >= 1, `Expected citations on id=${id}`);
     for (const cit of item.citations) {
       for (const req of ["primary_book", "author", "narrator", "volume_page"]) {
@@ -86,13 +87,22 @@ test("migrated prose entries (129, 142, 143, 179, 213, 652) are verified with st
     }
   }
 
-  assert.equal(byId.get(2)?.verification_status, "mafatih_only");
-  assert.deepEqual(byId.get(2)?.citations, []);
-  assert.equal(idxById.get(2)?.verification_status, "mafatih_only");
+  // All 4 structural_note chapter introductions carry mafatih_only status with empty citations
+  const structuralNotes = fullDataset.filter((it) => it.entry_kind === "structural_note");
+  assert.equal(structuralNotes.length, 4);
+  for (const note of structuralNotes) {
+    assert.equal(note.verification_status, "mafatih_only", `Expected structural_note id=${note.id} to be mafatih_only`);
+    assert.deepEqual(note.citations, []);
+    assert.equal(idxById.get(note.id)?.verification_status, "mafatih_only");
+  }
 
-  // All remaining entries are honestly marked pending_review with empty citations (zero fabrication)
+  // Invariant checks across status partitions (zero fabrication on pending_review entries)
+  const verified = fullDataset.filter((it) => it.verification_status === "verified");
+  const mafatihOnly = fullDataset.filter((it) => it.verification_status === "mafatih_only");
   const pending = fullDataset.filter((it) => it.verification_status === "pending_review");
-  assert.equal(pending.length, 689);
+  assert.ok(verified.length >= 40, `Expected at least 40 verified entries, got ${verified.length}`);
+  assert.equal(mafatihOnly.length, 4);
+  assert.equal(verified.length + mafatihOnly.length + pending.length, fullDataset.length);
   for (const it of pending) {
     assert.deepEqual(it.citations, []);
   }

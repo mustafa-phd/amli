@@ -7,6 +7,7 @@
     "lint:localization": "python3 scripts/lint_localization.py --check-index",
     "validate:citations": "python3 scripts/validate_citations.py --check-split",
     "validate:citations-catalog": "python3 scripts/validate_citations_catalog.py",
+    "sync:citations": "python3 scripts/sync_citations.py",
     "validate:catalog": "python3 scripts/validate_catalog.py --check-split",
     "validate:windows": "python3 scripts/validate_execution_windows.py --check-split",
     "validate:timing-windows": "python3 scripts/validate_timing_windows.py",
