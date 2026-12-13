@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,7 +9,7 @@ import WorshipSchedule, { buildCoreWorshipStations } from "../src/worship-schedu
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const INDEX_HTML = loadAppSources().combined;
 const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 const WRANGLER_JSONC = fs.readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8");
 const ADHAN_SRC = fs.readFileSync(path.join(ROOT, "adhan.umd.min.js"), "utf8");

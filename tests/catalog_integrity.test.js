@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,7 +14,6 @@ import indexDataset from "../data/mafatih_index.json" with { type: "json" };
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_catalog.py");
 const INGEST_SCRIPT = path.join(ROOT, "scripts", "ingest_arabic_texts.py");
 
@@ -38,7 +38,7 @@ function withMutatedDataset(mutateFn) {
 }
 
 function loadModalHelpersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
 
   const predStart = html.indexOf("function isPublishablePractice(");
   const predEnd = html.indexOf("function buildWorshipStations(");
@@ -358,7 +358,7 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
 });
 
 test("calendar views surface pending_text scheduled practices sorted after complete ones, mark dots, exclude structural_note, and render reader fallback", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const predStart = html.indexOf("function isPublishablePractice(");
   const predEnd = html.indexOf("function resolveAnchorTime(");
   const searchStart = html.indexOf("function normAr(");

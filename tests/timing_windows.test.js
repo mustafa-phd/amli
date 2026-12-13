@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,7 +15,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
 const TIMING_PATH = path.join(ROOT, "data", "timing_windows.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const SW_PATH = path.join(ROOT, "sw.js");
 const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_timing_windows.py");
@@ -48,7 +48,7 @@ function stripExecutionWindow(items) {
 }
 
 function loadRuntimeFromIndexHtml(items, timingMap = null) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const baseStart = html.indexOf("function addMins(");
@@ -321,7 +321,7 @@ test("sw.js bumps CACHE_NAME and drops timing_windows.json precache while index.
   assert.doesNotMatch(sw, /['"]\.\/data\/timing_windows\.json['"]/);
   assert.match(sw, /\/data\/catalog_manifest\.json/);
 
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.doesNotMatch(html, /fetch\(["']\.\/data\/timing_windows\.json["']\)/);
   assert.match(html, /function mergeTimingWindows\(/);
 });

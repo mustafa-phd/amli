@@ -68,17 +68,37 @@ test(".assetsignore excludes dev, test, source, and repository metadata files", 
   assert.equal(fs.existsSync(path.join(ROOT, "src/worship-schedule.js")), true, "src/worship-schedule.js must exist as a static asset");
 });
 
-test("index.html and sw.js make zero /api/ requests and load static data assets directly", () => {
+test("index.html, app.js, and sw.js make zero /api/ requests and load static data assets directly", () => {
   const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   const swJs = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 
   assert.doesNotMatch(indexHtml, /\/api\//, "index.html must not contain any /api/ references");
+  assert.doesNotMatch(appJs, /\/api\//, "app.js must not contain any /api/ references");
   assert.doesNotMatch(swJs, /\/api\//, "sw.js must not contain any /api/ references");
 
-  assert.match(indexHtml, /fetch\(["']\.\/data\/mafatih_index\.json["']/, "index.html must fetch ./data/mafatih_index.json directly");
-  assert.match(indexHtml, /fetch\(`\.\/data\/details\/chunk_\$\{bucket\}\.json`\)/, "index.html must fetch detail chunks directly");
-  assert.match(indexHtml, /dataMode:\s*"static"/, "state.dataMode must default to 'static'");
+  assert.match(appJs, /fetch\(["']\.\/data\/mafatih_index\.json["']/, "app.js must fetch ./data/mafatih_index.json directly");
+  assert.match(appJs, /fetch\(`\.\/data\/details\/chunk_\$\{bucket\}\.json`\)/, "app.js must fetch detail chunks directly");
+  assert.match(appJs, /dataMode:\s*"static"/, "state.dataMode must default to 'static'");
 
   const cacheMatch = swJs.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 38, "sw.js must bump CACHE_NAME to v38+");
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 45, "sw.js must bump CACHE_NAME to v45+");
+});
+
+test("_headers configures Cloudflare Static Assets caching for HTML revalidation and long-lived CSS/JS caching", () => {
+  const headersPath = path.join(ROOT, "_headers");
+  assert.ok(fs.existsSync(headersPath), "_headers must exist at static root");
+  const headers = fs.readFileSync(headersPath, "utf8");
+
+  assert.match(headers, /^\/\r?\n\s+Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/m);
+  assert.match(headers, /^\/index\.html\r?\n\s+Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/m);
+  assert.match(headers, /^\/sw\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/m);
+  assert.match(headers, /^\/styles\.css\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
+  assert.match(headers, /^\/app\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
+  assert.match(headers, /^\/adhan\.umd\.min\.js\r?\n\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/m);
+
+  const ignoreLines = fs.readFileSync(path.join(ROOT, ".assetsignore"), "utf8").split(/\r?\n/).map(l => l.trim());
+  for (const deployed of ["_headers", "styles.css", "app.js", "adhan.umd.min.js"]) {
+    assert.ok(!ignoreLines.includes(deployed), `.assetsignore must NOT exclude '${deployed}'`);
+  }
 });

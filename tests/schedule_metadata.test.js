@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,7 +11,6 @@ import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
@@ -29,7 +29,7 @@ const VALID_ANCHORS = new Set([
 ]);
 
 function loadSchedulerFromIndexHtml(items) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const baseStart = html.indexOf("function addMins(");

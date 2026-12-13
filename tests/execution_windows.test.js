@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,7 +14,6 @@ import WorshipSchedule from "../src/worship-schedule.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_execution_windows.py");
 
@@ -38,7 +38,7 @@ function withMutatedDataset(mutateFn) {
 }
 
 function loadSchedulerFromIndexHtml(items) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const baseStart = html.indexOf("function addMins(");
@@ -94,7 +94,7 @@ function loadSchedulerFromIndexHtml(items) {
 }
 
 function loadModalRenderersFromIndexHtml() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const predStart = html.indexOf("function isPublishablePractice(");
   const predEnd = html.indexOf("function resolveAnchorTime(");
   const accStart = html.indexOf("function getItemDesc(");
@@ -221,7 +221,7 @@ test("validate_execution_windows.py rejects invalid anchors, Hijri dates, Persia
 });
 
 test("buildWorshipStations removes genIdx fallback and schedules ids 306, 364, 37, 459, and prayer-triggered acts accurately", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   assert.doesNotMatch(html, /let genIdx\s*=/, "Arbitrary post-sunrise genIdx fallback must be removed");
 
   // Force all practices to publishable in a test copy so we can verify scheduling for all daily/weekly IDs

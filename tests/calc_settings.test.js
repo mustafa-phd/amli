@@ -1,3 +1,4 @@
+import { loadAppSources } from "./helpers/app_sources.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,12 +8,11 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadCalcHelpersFromIndexHtml(initialCoords = { lat: 31.8356, lng: 47.1449 }) {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const start = html.indexOf("const CALC_SETTINGS_KEY = ");
@@ -218,7 +218,7 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v19 or newer", () => {
 });
 
 test("TIME_FMT and getTimeFormatter use ar-IQ-u-nu-latn and emit Western numerals only", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const start = html.indexOf("const TIME_FMT = new Intl.DateTimeFormat(");
   const end = html.indexOf("function fmtCountdown(");
   assert.ok(start !== -1 && end > start, "Could not locate TIME_FMT slice in index.html");
@@ -239,7 +239,7 @@ test("TIME_FMT and getTimeFormatter use ar-IQ-u-nu-latn and emit Western numeral
 });
 
 test("openCalcSettingsModal renders concise labelAr-only #calcMethodSelect options and links #calcMethodAnglesHint", () => {
-  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const html = loadAppSources().combined;
   const start = html.indexOf("function openCalcSettingsModal(");
   const end = html.indexOf("function bindCalcSettingsHeaderTrigger(", start);
   const fnSrc = end > start ? html.slice(start, end) : html.slice(start, start + 7000);
