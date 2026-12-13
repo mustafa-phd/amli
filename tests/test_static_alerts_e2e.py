@@ -139,10 +139,10 @@ class StaticAlertsE2ETests(unittest.TestCase):
         if os.environ.get("SAVE_SCREENSHOTS") == "1":
             page.screenshot(path=os.path.join(SCREENSHOT_DIR, "static-alerts-popover.png"), full_page=False)
 
-        # Verify in-browser calculation uses adhan.Rounding.None and checkStationNotifications matches buildWorshipStations
+        # Verify in-browser calculation uses AstroEngine with unrounded timestamps and checkStationNotifications matches buildWorshipStations
         check = page.evaluate("""() => {
-            const coords = new adhan.Coordinates(33.3152, 44.3661);
-            const params = buildAdhanParameters(coords, null);
+            const coords = { lat: 33.3152, lng: 44.3661 };
+            const params = buildCalcParameters(coords, null);
             const probe = new Date(2026, 4, 15, 12, 0, 0);
             state.coords = { lat: 33.3152, lng: 44.3661 };
             state.location = { tz: 'Asia/Baghdad' };
@@ -153,8 +153,8 @@ class StaticAlertsE2ETests(unittest.TestCase):
             const pt = worshipCache.baseTimes.pt;
             const byId = Object.fromEntries(stations.map(s => [s.id, s]));
             return {
-                rounding: params.rounding,
-                expectedRounding: adhan.Rounding.None,
+                method: params.method,
+                expectedMethod: 'Jafari',
                 subhOffsetMin: (byId.subh.time.getTime() - pt.fajr.getTime()) / 60000,
                 shuruqOffsetMin: (byId.shuruq.time.getTime() - pt.sunrise.getTime()) / 60000,
                 ishaName: byId.isha.name,
@@ -162,7 +162,7 @@ class StaticAlertsE2ETests(unittest.TestCase):
             };
         }""")
 
-        self.assertEqual(check["rounding"], check["expectedRounding"])
+        self.assertEqual(check["method"], check["expectedMethod"])
         self.assertEqual(check["subhOffsetMin"], 0)
         self.assertEqual(check["shuruqOffsetMin"], 15)
         self.assertEqual(check["ishaName"], "صلاة العشاء (منفصلة)")

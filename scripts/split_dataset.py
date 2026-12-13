@@ -6,18 +6,27 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from compile_hijri_day_buckets import compile_hijri_day_buckets
+
+ROOT = SCRIPT_DIR.parent
 DATA_DIR = ROOT / "data"
 SOURCE_FILE = DATA_DIR / "mafatih_full.json"
 INDEX_FILE = DATA_DIR / "mafatih_index.json"
+BUCKETS_FILE = DATA_DIR / "hijri_day_buckets.json"
 MANIFEST_FILE = DATA_DIR / "catalog_manifest.json"
 DETAILS_DIR = DATA_DIR / "details"
 
 MANIFEST_CATALOG_FILES = (
     "mafatih_index.json",
     "calendar_schedule.json",
+    "hijri_day_buckets.json",
     "sources_catalog.json",
     "citations_by_id.json",
     "cities.json",
@@ -96,6 +105,10 @@ def main() -> None:
     index_bytes = dump_compact(slim_index)
     INDEX_FILE.write_bytes(index_bytes)
 
+    hijri_buckets = compile_hijri_day_buckets(items)
+    buckets_bytes = dump_compact(hijri_buckets)
+    BUCKETS_FILE.write_bytes(buckets_bytes)
+
     DETAILS_DIR.mkdir(parents=True, exist_ok=True)
     for stale in DETAILS_DIR.glob("chunk_*.json"):
         stale.unlink()
@@ -109,9 +122,14 @@ def main() -> None:
     MANIFEST_FILE.write_bytes(manifest_bytes)
 
     index_gz = len(gzip.compress(index_bytes, compresslevel=9))
+    buckets_gz = len(gzip.compress(buckets_bytes, compresslevel=9))
     print(
         f"Generated {INDEX_FILE.relative_to(ROOT)}: "
         f"{len(slim_index)} items, {len(index_bytes):,} bytes raw, {index_gz:,} bytes gzip"
+    )
+    print(
+        f"Generated {BUCKETS_FILE.relative_to(ROOT)}: "
+        f"{len(buckets_bytes):,} bytes raw, {buckets_gz:,} bytes gzip"
     )
     print(
         f"Generated {MANIFEST_FILE.relative_to(ROOT)}: "

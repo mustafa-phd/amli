@@ -93,10 +93,10 @@ class LocationPickerE2ETests(unittest.TestCase):
             pill_text = page.locator("#locationPillText").text_content().strip()
             self.assertEqual(pill_text, "العمارة (افتراضي)")
 
-            # Unconfirmed-location banner is visible with pick-city & GPS buttons
+            # Unconfirmed-location banner is visible with single primary CTA button
             self.assertFalse(page.locator("#locUnconfirmedBanner").is_hidden())
             self.assertFalse(page.locator("#locBannerPickBtn").is_hidden())
-            self.assertFalse(page.locator("#locBannerGpsBtn").is_hidden())
+            self.assertEqual(page.locator("#locBannerGpsBtn").count(), 0)
 
             # Check 375px top app bar does not overflow horizontally
             overflow = page.evaluate(
@@ -467,8 +467,10 @@ class LocationPickerE2ETests(unittest.TestCase):
         page.route("https://nominatim.openstreetmap.org/reverse*", handle_reverse_ok)
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#locBannerGpsBtn")
-            page.locator("#locBannerGpsBtn").click()
+            page.wait_for_selector("#worshipOptionsToggle")
+            page.locator("#worshipOptionsToggle").click()
+            page.wait_for_selector("#qiblaInlineBar")
+            page.locator("#qiblaInlineBar").click()
             page.wait_for_function("() => document.getElementById('locationPillText')?.textContent?.trim() === 'علي الغربي'", timeout=5000)
             self.assertGreaterEqual(len(reverse_calls), 1)
             self.assertTrue(page.locator("#locUnconfirmedBanner").is_hidden())
@@ -495,8 +497,10 @@ class LocationPickerE2ETests(unittest.TestCase):
         page2.route("https://nominatim.openstreetmap.org/reverse*", lambda route: route.abort("failed"))
         try:
             page2.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page2.wait_for_selector("#locBannerGpsBtn")
-            page2.locator("#locBannerGpsBtn").click()
+            page2.wait_for_selector("#worshipOptionsToggle")
+            page2.locator("#worshipOptionsToggle").click()
+            page2.wait_for_selector("#qiblaInlineBar")
+            page2.locator("#qiblaInlineBar").click()
             page2.wait_for_function(
                 "() => document.getElementById('locationPillText')?.textContent?.includes('35.12')",
                 timeout=5000,
