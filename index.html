@@ -97,6 +97,7 @@
   </div>
 
   <div class="bar-actions">
+    <button type="button" class="icon-btn sl" id="globalSearchBtn" aria-label="البحث الشامل في مفاتيح الجنان" title="البحث الشامل" aria-haspopup="dialog" aria-controls="globalSearchModalRoot" aria-keyshortcuts="Control+K Meta+K"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg></button>
     <button type="button" class="icon-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg></button>
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
@@ -190,24 +191,24 @@
     </label>
   </div>
 
-  <div class="reader-scroll" id="readerScroll">
-    <div class="reader-canvas">
-      <div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
-        <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
-          <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
-        </button>
-        <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
-        </button>
-      </div>
-      <div id="readerBody" style="display:flex;flex-direction:column;gap:12px"></div>
-    </div>
-  </div>
+<div class="reader-scroll" id="readerScroll">
+<div class="reader-canvas">
+<div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
+<button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
+<svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
+<span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
+</button>
+<button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
+<svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
+</button>
+</div>
+<div id="readerBody" style="display:flex;flex-direction:column;gap:12px"></div>
+</div>
+</div>
 
-  <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
-    <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
-  </button>
+<button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
+<svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
+</button>
 
   <div class="reader-sheet-root" id="readerGuideSheet" hidden>
     <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
@@ -240,6 +241,42 @@
   </div>
 </div>
 
+<!-- GLOBAL SEARCH DIALOG -->
+<div class="modal-root global-search-modal-root" id="globalSearchModalRoot" hidden>
+  <div class="m-scrim" id="globalSearchScrim"></div>
+  <div class="dialog global-search-dialog" id="globalSearchDialog" role="dialog" aria-modal="true" aria-labelledby="globalSearchDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="globalSearchDlgTitle">البحث الشامل</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="globalSearchCloseBtn" aria-label="إغلاق البحث الشامل" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="gs-controls">
+      <div class="sbar gs-sbar">
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+        <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
+        <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="gs-chips" id="globalSearchChips" role="group" aria-label="تصفية النتائج حسب التوقيت">
+        <button type="button" class="gs-chip sl" data-temporal="all" aria-pressed="true">الكل</button>
+        <button type="button" class="gs-chip sl" data-temporal="daily" aria-pressed="false">يومي</button>
+        <button type="button" class="gs-chip sl" data-temporal="weekly" aria-pressed="false">أسبوعي</button>
+        <button type="button" class="gs-chip sl" data-temporal="annual" aria-pressed="false">سنوي</button>
+        <button type="button" class="gs-chip sl" data-temporal="anytime" aria-pressed="false">مطلق</button>
+      </div>
+      <div class="gs-meta-bar">
+        <span class="mfb-count" id="globalSearchCount">0 عمل</span>
+      </div>
+    </div>
+    <div class="dlg-body gs-body" id="globalSearchBody">
+      <div class="two-col-grid gs-grid" id="globalSearchGrid"></div>
+      <div class="gs-more-wrap">
+        <button type="button" class="btn outlined sl" id="globalSearchLoadMoreBtn" hidden>عرض المزيد</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- DETAIL & CHECKLIST DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
@@ -267,12 +304,11 @@
     <div class="dlg-body" id="dlgBody"></div>
   </div>
 </div>
-
 <!-- FLOATING TASBIH ACTION BUTTON -->
 <button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
-  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
-  <span class="tasbih-fab-label">مسبحة</span>
-  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+<svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+<span class="tasbih-fab-label">مسبحة</span>
+<span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
 </button>
 
 <div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>

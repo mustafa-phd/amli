@@ -809,6 +809,90 @@ export function groupSectionStations(items = []) {
   return blocks;
 }
 
+function appendUniqueIds(target, seen, ids) {
+  if (!Array.isArray(ids)) return;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (!seen.has(id)) {
+      seen.add(id);
+      target.push(id);
+    }
+  }
+}
+
+export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, options = {}) {
+  const eveIds = [];
+  const dayIds = [];
+  if (!buckets || typeof buckets !== "object") {
+    return { eveIds, dayIds };
+  }
+  const eveSeen = new Set();
+  const daySeen = new Set();
+  const mode = options && options.mode === "prayer_times" ? "prayer_times" : "calendar";
+  const effectiveEveDow = Number.isInteger(options && options.eveDow)
+    ? options.eveDow
+    : (mode === "calendar" && Number.isInteger(dow) ? (dow + 1) % 7 : dow);
+  const hasHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
+  const isLastDay = hasHijri && Number.isInteger(mLen) && d === mLen;
+  const occ = hasHijri ? Math.floor((d - 1) / 7) + 1 : null;
+
+  const collect = (bucketObj, intoEve, intoDay) => {
+    if (!bucketObj || typeof bucketObj !== "object") return;
+    if (intoEve) appendUniqueIds(eveIds, eveSeen, bucketObj.eve_after_sunset);
+    if (intoDay) appendUniqueIds(dayIds, daySeen, bucketObj.daytime);
+  };
+
+  if (hasHijri) {
+    if (buckets.hijri) collect(buckets.hijri[`${m}-${d}`], true, true);
+    if (buckets.hijri_month) collect(buckets.hijri_month[String(m)], true, true);
+    if (isLastDay && buckets.hijri_last_day) collect(buckets.hijri_last_day[String(m)], true, true);
+    if (buckets.monthly_day) collect(buckets.monthly_day[String(d)], true, true);
+    if (isLastDay && buckets.monthly_last_day) collect(buckets.monthly_last_day, true, true);
+  }
+
+  if (buckets.weekday) {
+    if (Number.isInteger(effectiveEveDow)) collect(buckets.weekday[String(effectiveEveDow)], true, false);
+    if (Number.isInteger(dow)) collect(buckets.weekday[String(dow)], false, true);
+  }
+
+  if (hasHijri) {
+    const hmwEveDow = mode === "prayer_times" ? effectiveEveDow : dow;
+    if (buckets.hijri_month_weekday) {
+      if (Number.isInteger(hmwEveDow)) collect(buckets.hijri_month_weekday[`${m}-${hmwEveDow}`], true, false);
+      if (Number.isInteger(dow)) collect(buckets.hijri_month_weekday[`${m}-${dow}`], false, true);
+    }
+    if (buckets.hijri_month_weekday_occ && occ != null) {
+      if (Number.isInteger(hmwEveDow)) collect(buckets.hijri_month_weekday_occ[`${m}-${hmwEveDow}-${occ}`], true, false);
+      if (Number.isInteger(dow)) collect(buckets.hijri_month_weekday_occ[`${m}-${dow}-${occ}`], false, true);
+    }
+  }
+
+  if (Number.isInteger(gMonth) && Number.isInteger(gDay)) {
+    if (buckets.solar_date) collect(buckets.solar_date[`${gMonth}-${gDay}`], true, true);
+    if (buckets.solar_month) collect(buckets.solar_month[String(gMonth)], true, true);
+  }
+
+  return { eveIds, dayIds };
+}
+
+export function hasDateSpecificOccasionFromBuckets(buckets, m, d, mLen, dow, gMonth, gDay) {
+  if (!buckets || typeof buckets !== "object") return false;
+  const hasAny = bucket => Boolean(
+    bucket &&
+    ((Array.isArray(bucket.eve_after_sunset) && bucket.eve_after_sunset.length > 0) ||
+      (Array.isArray(bucket.daytime) && bucket.daytime.length > 0))
+  );
+  if (buckets.hijri && hasAny(buckets.hijri[`${m}-${d}`])) return true;
+  if (d === mLen && buckets.hijri_last_day && hasAny(buckets.hijri_last_day[String(m)])) return true;
+  if (d === 1 && buckets.monthly_day && hasAny(buckets.monthly_day["1"])) return true;
+  if (buckets.hijri_month_weekday_occ) {
+    const occ = Math.floor((d - 1) / 7) + 1;
+    if (hasAny(buckets.hijri_month_weekday_occ[`${m}-${dow}-${occ}`])) return true;
+  }
+  if (buckets.solar_date && hasAny(buckets.solar_date[`${gMonth}-${gDay}`])) return true;
+  return false;
+}
+
 const WorshipSchedule = {
   addMins,
   resolveIslamicDayContext,
@@ -834,7 +918,9 @@ const WorshipSchedule = {
   getStationFilterCategory,
   isTaqibatDeed,
   filterWorshipSchedule,
-  groupSectionStations
+  groupSectionStations,
+  lookupDayBucketIds,
+  hasDateSpecificOccasionFromBuckets
 };
 
 if (typeof globalThis !== "undefined") {

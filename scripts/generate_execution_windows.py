@@ -39,7 +39,9 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 7,
         "hijri_day": 27,
-        "start_anchor": "maghrib",
+        "is_eve": False,
+        "include_eve": True,
+        "start_anchor": "fajr",
         "end_anchor": "sunset",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -49,7 +51,8 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 9,
         "hijri_day": 23,
-        "start_anchor": "maghrib",
+        "is_eve": True,
+        "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -59,7 +62,8 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 9,
         "hijri_day": 23,
-        "start_anchor": "maghrib",
+        "is_eve": True,
+        "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -69,7 +73,8 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "recurrence": "annual",
         "hijri_month": 9,
         "hijri_day": 23,
-        "start_anchor": "maghrib",
+        "is_eve": True,
+        "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
         "end_offset_mins": 0,
@@ -615,8 +620,9 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "monthly",
             "hijri_day": 1,
-            "start_anchor": "maghrib",
-            "end_anchor": "midnight",
+            "is_eve": True,
+            "start_anchor": "sunset",
+            "end_anchor": "next_fajr",
             "start_offset_mins": 0,
             "end_offset_mins": 0,
             "label_ar": "شهري • الليلة الأولى من كل شهر هجري",
@@ -625,6 +631,7 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "monthly",
             "hijri_day": 1,
+            "is_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
             "start_offset_mins": 0,
@@ -634,6 +641,11 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "recurrence": "monthly",
         "hijri_day": 1,
+        "is_eve": False,
+        "start_anchor": "sunrise",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0,
         "label_ar": "شهري • اليوم الأول من كل شهر هجري",
     }
 
@@ -700,42 +712,56 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Annual item id={item['id']} missing calendar_rules")
 
     title = item.get("title") or ""
-    is_night = ("ليلة" in title or "ليالي" in title or "لليالي" in title) and "يوم" not in title
+    has_night_kw = "ليلة" in title or "ليالي" in title or "لليالي" in title
+    has_day_kw = "يوم" in title or "نهار" in title or "أيام" in title
+    is_night = has_night_kw and not has_day_kw
+    is_night_and_day = has_night_kw and has_day_kw
     is_sahar = "سحر" in title or "أسحار" in title
 
     if len(rules) == 1:
         fields, desc = convert_single_calendar_rule(rules[0], is_night=is_night)
         ew: dict[str, Any] = {"recurrence": "annual", **fields}
-        if is_sahar:
-            ew["start_anchor"] = "last_third"
-            ew["end_anchor"] = "next_fajr"
-            ew["start_offset_mins"] = 0
-            ew["end_offset_mins"] = 0
-        elif is_night:
-            ew["start_anchor"] = "maghrib"
-            ew["end_anchor"] = "next_fajr"
-            ew["start_offset_mins"] = 0
-            ew["end_offset_mins"] = 0
-        ew["label_ar"] = f"سنوي • {desc}"
-        return ew
+    else:
+        # Multiple calendar rules (e.g., id 128, id 261)
+        dates: list[dict[str, Any]] = []
+        descs: list[str] = []
+        for r in rules:
+            fields, desc = convert_single_calendar_rule(r, is_night=is_night)
+            dates.append(fields)
+            descs.append(desc)
+        ew = {
+            "recurrence": "annual",
+            "dates": dates,
+        }
+        desc = " و".join(descs)
 
-    # Multiple calendar rules (e.g., id 128, id 261)
-    dates: list[dict[str, Any]] = []
-    descs: list[str] = []
-    for r in rules:
-        fields, desc = convert_single_calendar_rule(r, is_night=is_night)
-        dates.append(fields)
-        descs.append(desc)
-    ew = {
-        "recurrence": "annual",
-        "dates": dates,
-        "label_ar": f"سنوي • {' و'.join(descs)}",
-    }
-    if is_night:
-        ew["start_anchor"] = "maghrib"
+    if is_sahar:
+        ew["is_eve"] = True
+        ew["start_anchor"] = "last_third"
         ew["end_anchor"] = "next_fajr"
         ew["start_offset_mins"] = 0
         ew["end_offset_mins"] = 0
+    elif is_night:
+        ew["is_eve"] = True
+        ew["start_anchor"] = "sunset"
+        ew["end_anchor"] = "next_fajr"
+        ew["start_offset_mins"] = 0
+        ew["end_offset_mins"] = 0
+    elif is_night_and_day:
+        ew["is_eve"] = False
+        ew["include_eve"] = True
+        ew["start_anchor"] = "fajr"
+        ew["end_anchor"] = "sunset"
+        ew["start_offset_mins"] = 0
+        ew["end_offset_mins"] = 0
+    else:
+        ew["is_eve"] = False
+        ew["start_anchor"] = "sunrise"
+        ew["end_anchor"] = "sunset"
+        ew["start_offset_mins"] = 0
+        ew["end_offset_mins"] = 0
+
+    ew["label_ar"] = f"سنوي • {desc}"
     return ew
 
 
