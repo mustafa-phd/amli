@@ -100,32 +100,47 @@ function loadModalRenderersFromIndexHtml() {
   const accEnd = html.indexOf("function buildModalProgressBarHtml(");
   const provStart = html.indexOf("function renderVerificationBadgeHtml(");
   const provEnd = html.indexOf("function openStationModal(");
+  const readerStart = html.indexOf("function renderReaderItemContent(");
+  const readerEnd = html.indexOf("async function openItemReader(");
 
   assert.ok(predStart !== -1 && predEnd > predStart);
   assert.ok(accStart !== -1 && accEnd > accStart);
   assert.ok(provStart !== -1 && provEnd > provStart);
+  assert.ok(readerStart !== -1 && readerEnd > readerStart);
 
   let lastRenderedBody = "";
+  const readerBodyEl = {
+    set innerHTML(val) {
+      lastRenderedBody = val;
+    },
+    get innerHTML() {
+      return lastRenderedBody;
+    },
+    querySelector: () => null,
+  };
   const sandbox = {
     WUDU_STEPS: ["النية", "غسل الوجه", "غسل اليدين", "مسح الرأس والقدمين"],
     itemDetailCache: new Map(),
-    state: { activeModal: null },
+    state: { activeReader: null },
     ic: (name, cls = "") => `<svg class="ms ${cls}" data-ic="${name}"></svg>`,
     getItemProgress: () => ({ done: false, steps: [] }),
+    getItemReadingTextLength: (it) => (typeof it?.arabic_text === "string" ? it.arabic_text.trim().length : 0),
     buildModalProgressBarHtml: (_p, total) => `<div class="dlg-prog-bar" data-total="${total}"></div>`,
     bindModalChecklistHandlers: () => {},
+    bindModalQiblaLauncher: () => {},
+    setSvgIcon: () => {},
+    syncReaderSaveButton: () => {},
+    syncTypographyControlsUI: () => {},
+    showResumeChipIfEligible: () => {},
     $: (sel) => {
-      if (sel === "#dlgBody") {
-        return {
-          set innerHTML(val) {
-            lastRenderedBody = val;
-          },
-          get innerHTML() {
-            return lastRenderedBody;
-          },
-        };
-      }
-      return {};
+      if (sel === "#readerBody") return readerBodyEl;
+      if (sel === "#readerGuideBody") return { innerHTML: "", querySelectorAll: () => [] };
+      if (sel === "#readerGuideBtn") return { hidden: false, setAttribute: () => {} };
+      if (sel === "#readerGuideTitle") return { innerHTML: "" };
+      if (sel === "#readerCopyBtn") return { hidden: false };
+      if (sel === "#readerScroll") return { scrollTop: 0 };
+      if (sel === "#readerScrollTopBtn") return { hidden: true };
+      return null;
     },
     getMergedItem: (it) => it,
     moduleExports: null,
@@ -135,10 +150,11 @@ function loadModalRenderersFromIndexHtml() {
     ${html.slice(predStart, predEnd)}
     ${html.slice(accStart, accEnd)}
     ${html.slice(provStart, provEnd)}
+    ${html.slice(readerStart, readerEnd)}
     moduleExports = {
       renderTimingSummaryHtml,
-      renderItemModalContent,
-      getLastBody: () => $("#dlgBody").innerHTML,
+      renderReaderItemContent,
+      getLastBody: () => $("#readerBody").innerHTML,
     };
   `;
   vm.runInNewContext(code, sandbox);
@@ -512,7 +528,7 @@ test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits un
   assert.ok(!summaryHtml.includes("بدون تاريخ أو وقت محدد"), "renderTimingSummaryHtml must not show undated temporal text for id 387");
 });
 
-test("renderItemModalContent displays Arabic timing guidance, recurrence, and when_tag even when about is non-empty", () => {
+test("renderReaderItemContent displays Arabic timing guidance, recurrence, and when_tag even when about is non-empty", () => {
   const modal = loadModalRenderersFromIndexHtml();
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
 
@@ -520,7 +536,7 @@ test("renderItemModalContent displays Arabic timing guidance, recurrence, and wh
   for (const id of [306, 238, 387, 37, 2]) {
     const it = byId.get(id);
     assert.ok(it, `Missing id=${id}`);
-    modal.renderItemModalContent(it, null, "1448-07-27");
+    modal.renderReaderItemContent(it, null, "1448-07-27");
     const html = modal.getLastBody();
     assert.match(html, /timing-box/, `id=${id} modal missing .timing-box`);
     assert.match(html, /وقت العمل وتكراره/, `id=${id} modal missing Arabic timing heading`);
@@ -684,9 +700,9 @@ test("weekly Friday eve metadata (ids 18, 51, 499) anchors to sunset..next_fajr 
     assert.match(it.execution_window.label_ar, /غروب.*الفجر/, `id=${id} label_ar must describe sunset to Fajr`);
     assert.doesNotMatch(it.execution_window.label_ar, /بعد صلاة العشاء/, `id=${id} label_ar must not anchor to post-Isha`);
 
-    modal.renderItemModalContent(it, null, "1448-07-01");
+    modal.renderReaderItemContent(it, null, "1448-07-01");
     const body = modal.getLastBody();
-    assert.ok(body.includes(it.execution_window.label_ar), `id=${id} modal must display sunset-to-Fajr label_ar`);
+    assert.ok(body.includes(it.execution_window.label_ar), `id=${id} reader must display sunset-to-Fajr label_ar`);
   }
 });
 

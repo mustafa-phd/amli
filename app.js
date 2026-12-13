@@ -10199,13 +10199,6 @@ function resetSharedModalState(activeDialogFlag = null) {
   state.qiblaDialogOpen = activeDialogFlag === "qiblaDialogOpen";
   state.hijriDialogOpen = activeDialogFlag === "hijriDialogOpen";
   state.backupDialogOpen = activeDialogFlag === "backupDialogOpen";
-  /* @deprecated Legacy modal reader elements — remove in Phase 2 once legacy modal tests migrate to #readerView */
-  const dlgItemActions = $("#dlgItemActions");
-  if (dlgItemActions) dlgItemActions.hidden = true;
-  const dlgTabs = $("#dlgTabs");
-  if (dlgTabs) dlgTabs.hidden = true;
-  const modalRoot = $("#modalRoot");
-  if (modalRoot && modalRoot.classList) modalRoot.classList.remove("is-reader-sheet");
 }
 
 function getRequiredDetailBuckets(items = state.data) {
@@ -10717,167 +10710,6 @@ function bindOptionalWuduHandlers(container = $("#dlgBody")) {
   });
 }
 
-/*
- * @deprecated Legacy #modalRoot item reader shim (Phase 1 isolation).
- * Kept temporarily because legacy modal test suites still invoke
- * renderModalReadingToolbarHtml, switchModalTab, and renderItemModalContent.
- * Remove this block in the Phase 2 legacy test migration to #readerView.
- */
-function renderModalReadingToolbarHtml() {
-  const fontSize = (typeof state !== "undefined" && typeof state.readerFontSize === "number") ? state.readerFontSize : 17;
-  const lineHeight = (typeof state !== "undefined" && typeof state.readerLineHeight === "number") ? state.readerLineHeight : 2.15;
-  return `
-    <div class="dlg-reading-toolbar" id="dlgReadingToolbar" role="toolbar" aria-label="أدوات القراءة">
-      <div class="dlg-rt-group">
-        <button type="button" class="dlg-rt-btn sl" id="dlgToolbarFontDec" aria-label="تصغير الخط" title="تصغير الخط">${ic("text_decrease", "s18")}</button>
-        <span class="dlg-rt-size" id="dlgToolbarFontVal" aria-live="polite">${fontSize}px</span>
-        <button type="button" class="dlg-rt-btn sl" id="dlgToolbarFontInc" aria-label="تكبير الخط" title="تكبير الخط">${ic("text_increase", "s18")}</button>
-      </div>
-      <div class="dlg-rt-group">
-        <button type="button" class="dlg-rt-btn sl" id="dlgToolbarLineHeight" aria-label="تبديل تباعد الأسطر" title="تباعد الأسطر">
-          ${ic("text_fields", "s16")}
-          <span id="dlgToolbarLineHeightLabel">${String(lineHeight)}</span>
-        </button>
-      </div>
-    </div>
-  `;
-}
-
-function switchModalTab(tabKey, { focusTab = false } = {}) {
-  const isGuide = tabKey === "guide";
-  const tabText = $("#dlgTabText");
-  const tabGuide = $("#dlgTabGuide");
-  const panelText = $("#dlgPanelText");
-  const panelGuide = $("#dlgPanelGuide");
-  if (tabText && typeof tabText.setAttribute === "function") {
-    tabText.setAttribute("aria-selected", String(!isGuide));
-    tabText.setAttribute("tabindex", !isGuide ? "0" : "-1");
-  }
-  if (tabGuide && typeof tabGuide.setAttribute === "function") {
-    tabGuide.setAttribute("aria-selected", String(isGuide));
-    tabGuide.setAttribute("tabindex", isGuide ? "0" : "-1");
-  }
-  if (panelText) panelText.hidden = isGuide;
-  if (panelGuide) panelGuide.hidden = !isGuide;
-  const body = $("#dlgBody");
-  if (body && typeof body.scrollTop === "number") body.scrollTop = 0;
-  if (focusTab) {
-    const target = isGuide ? tabGuide : tabText;
-    if (target && typeof target.focus === "function") target.focus();
-  }
-}
-
-function renderItemModalContent(it, detail, dateKey) {
-  const modalRoot = $("#modalRoot");
-  if (modalRoot && modalRoot.classList) modalRoot.classList.add("is-reader-sheet");
-  const merged = detail
-    ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
-    : it;
-  const itemId = "m-" + it.id;
-  const desc = getItemDesc(merged);
-  const timingHtml = renderTimingSummaryHtml(merged);
-  const arabicText = typeof merged.arabic_text === "string" ? merged.arabic_text.trim() : "";
-  const afterZiyarahText = typeof merged.after_ziyarah === "string" ? merged.after_ziyarah.trim() : "";
-  const afterZiyarahHtml = afterZiyarahText
-    ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h4 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h4><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
-    : "";
-
-  const qiblaBtnHtml = typeof renderQiblaLaunchButtonHtml === "function" ? renderQiblaLaunchButtonHtml() : "";
-  const dlgTabs = $("#dlgTabs");
-  const syncLegacyModalControls = () => {
-    const dlgItemActions = $("#dlgItemActions");
-    if (dlgItemActions) dlgItemActions.hidden = false;
-    const hasArabic = Boolean(arabicText);
-    const decBtn = $("#dlgFontDecBtn");
-    const incBtn = $("#dlgFontIncBtn");
-    if (decBtn) decBtn.hidden = !hasArabic;
-    if (incBtn) incBtn.hidden = !hasArabic;
-    if (typeof applyReaderFontSize === "function" && typeof READER_FONT_DEFAULT !== "undefined") {
-      applyReaderFontSize(state.readerFontSize || READER_FONT_DEFAULT, false);
-    }
-    const dlgBody = $("#dlgBody");
-    if (dlgBody && typeof dlgBody.querySelector === "function") {
-      const tbDec = dlgBody.querySelector("#dlgToolbarFontDec");
-      const tbInc = dlgBody.querySelector("#dlgToolbarFontInc");
-      const tbLh = dlgBody.querySelector("#dlgToolbarLineHeight");
-      if (tbDec) tbDec.onclick = () => { if (typeof stepReaderFontSize === "function") stepReaderFontSize(-READER_FONT_STEP); };
-      if (tbInc) tbInc.onclick = () => { if (typeof stepReaderFontSize === "function") stepReaderFontSize(READER_FONT_STEP); };
-      if (tbLh) tbLh.onclick = () => {
-        if (typeof applyReaderLineHeight === "function" && typeof normalizeReaderLineHeight === "function" && Array.isArray(READER_LINE_HEIGHTS)) {
-          const cur = normalizeReaderLineHeight(state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT);
-          const idx = READER_LINE_HEIGHTS.findIndex(v => Math.abs(v - cur) < 0.01);
-          applyReaderLineHeight(READER_LINE_HEIGHTS[(idx + 1) % READER_LINE_HEIGHTS.length], true);
-        }
-      };
-    }
-  };
-
-  if (isStructuralNote(merged)) {
-    state.activeModal = { dateKey, itemId, title: it.title, item: merged, totalSteps: 0 };
-    if (dlgTabs) dlgTabs.hidden = true;
-    $("#dlgBody").innerHTML = `
-      ${arabicText ? renderModalReadingToolbarHtml() : ""}
-      <p class="dlg-desc">${desc}</p>
-      ${arabicText ? `<div class="arabic-box">${arabicText}</div>` : ""}
-      ${afterZiyarahHtml}
-      ${qiblaBtnHtml}
-      ${timingHtml}
-      ${renderProvenanceHtml(merged)}
-    `;
-    syncLegacyModalControls();
-    if (typeof bindModalQiblaLauncher === "function") bindModalQiblaLauncher();
-    return;
-  }
-
-  const steps = getItemSteps(merged);
-  const includeWudu = shouldIncludeWuduForItem(merged);
-  const totalSteps = getAccordionItems(steps, { includeWudu }).length;
-  const progress = getItemProgress(dateKey, itemId);
-  state.activeModal = { dateKey, itemId, title: it.title, item: merged, totalSteps };
-  const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("dlgOptWuduPanel");
-
-  if (arabicText) {
-    if (dlgTabs) dlgTabs.hidden = false;
-    $("#dlgBody").innerHTML = `
-      <div class="dlg-tabpanel" id="dlgPanelText" role="tabpanel" aria-labelledby="dlgTabText">
-        ${renderModalReadingToolbarHtml()}
-        <p class="dlg-desc">${desc}</p>
-        <div class="arabic-box">${arabicText}</div>
-        ${afterZiyarahHtml}
-        ${timingHtml}
-        ${renderProvenanceHtml(merged)}
-      </div>
-      <div class="dlg-tabpanel" id="dlgPanelGuide" role="tabpanel" aria-labelledby="dlgTabGuide" hidden>
-        ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
-        ${buildModalProgressBarHtml(progress, totalSteps)}
-        ${buildAccordionHtml(steps, progress, { includeWudu, defaultOpenFirst: false })}
-        ${optionalWuduHtml}
-        ${qiblaBtnHtml}
-      </div>
-    `;
-    switchModalTab("text", { focusTab: false });
-  } else {
-    if (dlgTabs) dlgTabs.hidden = true;
-    const pendingNotice = `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`;
-    $("#dlgBody").innerHTML = `
-      <p class="dlg-desc">${desc}</p>
-      ${pendingNotice}
-      ${buildModalProgressBarHtml(progress, totalSteps)}
-      ${buildAccordionHtml(steps, progress, { includeWudu, defaultOpenFirst: true })}
-      ${optionalWuduHtml}
-      ${afterZiyarahHtml}
-      ${qiblaBtnHtml}
-      ${timingHtml}
-      ${renderProvenanceHtml(merged)}
-    `;
-  }
-
-  syncLegacyModalControls();
-  bindOptionalWuduHandlers();
-  bindModalChecklistHandlers();
-  if (typeof bindModalQiblaLauncher === "function") bindModalQiblaLauncher();
-}
-
 function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
   resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
@@ -10922,28 +10754,6 @@ function closeModal() {
 }
 $("#dlgCloseBtn").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
 $("#modalScrim").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
-/* @deprecated Legacy #dlgTabs handlers — remove in Phase 2 once legacy modal tests migrate to #readerView */
-if ($("#dlgTabText")) $("#dlgTabText").onclick = () => switchModalTab("text");
-if ($("#dlgTabGuide")) $("#dlgTabGuide").onclick = () => switchModalTab("guide");
-if ($("#dlgTabs")) {
-  $("#dlgTabs").addEventListener("keydown", e => {
-    const order = ["text", "guide"];
-    const cur = $("#dlgTabGuide") && $("#dlgTabGuide").getAttribute("aria-selected") === "true" ? 1 : 0;
-    const isRtl = document.documentElement.dir !== "ltr";
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      e.preventDefault();
-      const delta = (e.key === "ArrowLeft") ? (isRtl ? 1 : -1) : (isRtl ? -1 : 1);
-      const next = (cur + delta + order.length) % order.length;
-      switchModalTab(order[next], { focusTab: true });
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      switchModalTab("text", { focusTab: true });
-    } else if (e.key === "End") {
-      e.preventDefault();
-      switchModalTab("guide", { focusTab: true });
-    }
-  });
-}
 
 /* Full-Screen Reader, Typography Prefs, Collections Store & Reading Progress */
 let readerTriggerEl = null;
@@ -10987,20 +10797,6 @@ function syncTypographyControlsUI() {
   const size = state.readerFontSize || READER_FONT_DEFAULT;
   const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
   const sepia = Boolean(state.readerSepia);
-
-  const decBtn = $("#dlgFontDecBtn");
-  const incBtn = $("#dlgFontIncBtn");
-  if (decBtn) decBtn.disabled = size <= READER_FONT_MIN;
-  if (incBtn) incBtn.disabled = size >= READER_FONT_MAX;
-
-  const tbDec = $("#dlgToolbarFontDec");
-  const tbInc = $("#dlgToolbarFontInc");
-  const tbVal = $("#dlgToolbarFontVal");
-  const tbLhLbl = $("#dlgToolbarLineHeightLabel");
-  if (tbDec) tbDec.disabled = size <= READER_FONT_MIN;
-  if (tbInc) tbInc.disabled = size >= READER_FONT_MAX;
-  if (tbVal) tbVal.textContent = `${size}px`;
-  if (tbLhLbl) tbLhLbl.textContent = String(lh);
 
   const rDec = $("#readerFontDecBtn");
   const rInc = $("#readerFontIncBtn");
@@ -11975,14 +11771,6 @@ if ($("#readerView")) {
   });
 }
 
-/* @deprecated Legacy #dlgItemActions handlers — remove in Phase 2 once legacy modal tests migrate to #readerView */
-if ($("#dlgFontDecBtn")) {
-  $("#dlgFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
-}
-if ($("#dlgFontIncBtn")) {
-  $("#dlgFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
-}
-
 if ($("#settingsFontDecBtn")) $("#settingsFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
 if ($("#settingsFontIncBtn")) $("#settingsFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
 if ($("#settingsFontRange")) {
@@ -12020,7 +11808,6 @@ if ($("#settingsResetDisplayBtn")) {
 if ($("#settingsOpenBackupBtn")) {
   $("#settingsOpenBackupBtn").onclick = () => openBackupModal($("#settingsOpenBackupBtn"), { initialTab: "export" });
 }
-
 /* Global Keyboard Handler for Dialog Focus Traps & Popover Escape */
 function handleDialogKeydown(e, dlg, onClose) {
   if (e.key === "Escape") {
