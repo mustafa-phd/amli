@@ -136,8 +136,7 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.locator("#tab-btn-tracker").click()
             self.assertFalse(page.locator("#tab-tracker").is_hidden())
             self.assertTrue(page.locator("#tab-times").is_hidden())
-            self.assertEqual(page.locator("#tasbihFab").count(), 0)
-            self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
             self.assertTrue(page.locator("#trackerTabBadge").is_hidden())
 
             # Before checking today's prayers, streak from yesterday+dayBefore is 2

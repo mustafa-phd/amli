@@ -59,7 +59,7 @@ html:not([data-contrast="normal"]){
 }
 
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-bottom:96px}
 body{margin:0;background:var(--c-surface);color:var(--c-on-surface);font:400 13px/22px var(--f);-webkit-font-smoothing:antialiased;overflow-x:clip}
 h1,h2,h3,h4,p{margin:0;font:inherit}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;appearance:none}
@@ -148,7 +148,7 @@ input{font:inherit;color:inherit;margin:0}
 .pop-action{width:100%;min-height:44px;font-size:11px}
 .pop-action:disabled{opacity:.65;cursor:wait}
 
-.wrap{max-width:min(100%,960px);margin:0 auto;padding:8px 10px 64px}
+.wrap{max-width:min(100%,960px);margin:0 auto;padding:8px 10px calc(88px + env(safe-area-inset-bottom, 0px))}
 .shell-sidebar,.shell-main{min-width:0}
 
 /* Hero Clock (Sibling Native Buttons) */
@@ -682,7 +682,17 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .filter-sheet-foot #filterApplyBtn{flex:1 1 auto}
 .filter-sheet-foot .btn:disabled{opacity:.45;cursor:not-allowed}
 
-/* Material 3 Tasbih Counter */
+/* Floating Tasbih Action Button & Material 3 Tasbih Counter Modal */
+.tasbih-fab{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom, 0px));inset-inline-end:16px;z-index:50;display:inline-flex;align-items:center;justify-content:center;gap:0;width:48px;height:48px;min-width:48px;padding:0;border-radius:50%;overflow:visible;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid color-mix(in srgb,var(--c-primary) 35%,transparent);box-shadow:var(--e3);font:700 12px/18px var(--f);--sl:var(--c-on-primary-container);transition:opacity .2s var(--m-emph),transform .2s var(--m-emph)}
+.tasbih-fab-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.tasbih-fab-badge{position:absolute;top:-4px;inset-inline-end:-4px;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 10px/14px var(--f);direction:ltr;box-shadow:0 0 0 2px var(--c-surface);pointer-events:none}
+.tasbih-fab.is-scroll-hidden{opacity:0;pointer-events:none;transform:translateY(16px)}
+@media (prefers-reduced-motion:reduce){
+  .tasbih-fab{transition:none}
+  .tasbih-fab.is-scroll-hidden{transform:none;visibility:hidden}
+}
+.tasbih-modal-root{z-index:85}
+.tasbih-dialog{max-width:440px}
 .tasbih-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .tasbih-preset-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:40px;padding:6px 10px;border-radius:12px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 11px/16px var(--f);text-align:right;--sl:var(--c-on-surface)}
 .tasbih-preset-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
@@ -843,7 +853,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .dlg-actions,.dlg-item-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
   .reader-toolbar .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
-  .wrap{padding:8px 6px 64px}
+  .wrap{padding:8px 6px calc(88px + env(safe-area-inset-bottom, 0px))}
   #tab-calendar .card{padding:12px 6px}
   .cal-grid{gap:2px}
 }
@@ -851,7 +861,10 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 /* Desktop Two-Pane RTL Shell (>=1024px) */
 @media (min-width:1024px){
   .app-bar{max-width:1160px;padding:6px 20px}
-  .wrap{max-width:1160px;padding:16px 20px 32px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+  .wrap{max-width:1160px;padding:16px 20px calc(88px + env(safe-area-inset-bottom, 0px));display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+  .tasbih-fab{width:auto;min-width:56px;height:48px;padding:0 16px;gap:6px;border-radius:16px}
+  .tasbih-fab-label{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip:auto;white-space:nowrap}
+  .tasbih-fab-badge{position:static;top:auto;inset-inline-end:auto;min-width:22px;height:22px;padding:0 6px;box-shadow:none}
   .shell-sidebar{position:sticky;top:68px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:2px}
   .shell-sidebar .hero-clock{padding:14px 16px;gap:10px;border-radius:20px;margin-bottom:0}
   .shell-sidebar .tabs{display:flex;flex-direction:column;gap:4px;margin-bottom:0;border-bottom:0;padding:8px;border-radius:16px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
@@ -1413,6 +1426,63 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   </div>
 </div>
 
+<!-- FLOATING TASBIH ACTION BUTTON -->
+<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
+  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+  <span class="tasbih-fab-label">مسبحة</span>
+  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+</button>
+
+<!-- TASBIH COUNTER DIALOG -->
+<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
+  <div class="m-scrim" id="tasbihModalScrim"></div>
+  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="dlg-body" id="tasbihDlgBody">
+      <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
+      <div class="tasbih-stages" id="tasbihStages" hidden></div>
+      <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>
+        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
+        <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
+      </div>
+      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
+        <span class="tasbih-complete-text">
+          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
+          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
+        </span>
+      </div>
+      <div class="tasbih-tap-wrap">
+        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
+        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح">
+          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
+            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
+            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
+          </svg>
+          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
+          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
+          <span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span>
+        </button>
+        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
+      </div>
+      <div class="tasbih-actions">
+        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+          <span>تراجع</span>
+        </button>
+        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
+          <span>تصفير</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
   <svg class="ms s18" aria-hidden="true"><use href="#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
@@ -1715,6 +1785,73 @@ addEventListener("pointerdown", e => {
 }, { passive: true });
 
 addEventListener("scroll", () => $("#appBar").classList.toggle("scrolled", scrollY > 4), { passive: true });
+
+/* Auto-hiding Tasbih FAB on Downward Scroll & Input Focus */
+const FAB_SCROLL_DELTA = 12;
+let fabLastScrollY = Math.max(0, window.scrollY || 0);
+let fabScrollTicking = false;
+let tasbihFabInputFocused = false;
+
+function isTextInputElement(el) {
+  if (!el || el.nodeType !== 1) return false;
+  const tag = el.tagName;
+  if (tag === "TEXTAREA") return true;
+  if (tag !== "INPUT") return false;
+  const type = (el.type || "text").toLowerCase();
+  return !["checkbox", "radio", "button", "submit", "reset", "range", "file", "color", "hidden"].includes(type);
+}
+
+function resetTasbihFabScrollState() {
+  fabLastScrollY = Math.max(0, window.scrollY || 0);
+  const fab = $("#tasbihFab");
+  if (fab) fab.classList.remove("is-scroll-hidden");
+}
+
+function updateTasbihFabOnScroll() {
+  fabScrollTicking = false;
+  const y = Math.max(0, window.scrollY || 0);
+  const fab = $("#tasbihFab");
+  if (!fab || fab.hidden) {
+    fabLastScrollY = y;
+    return;
+  }
+  if (y <= FAB_SCROLL_DELTA) {
+    fab.classList.remove("is-scroll-hidden");
+    fabLastScrollY = y;
+    return;
+  }
+  const delta = y - fabLastScrollY;
+  if (delta > FAB_SCROLL_DELTA) {
+    fab.classList.add("is-scroll-hidden");
+    fabLastScrollY = y;
+  } else if (delta < -FAB_SCROLL_DELTA) {
+    fab.classList.remove("is-scroll-hidden");
+    fabLastScrollY = y;
+  }
+}
+
+addEventListener("scroll", () => {
+  if (!fabScrollTicking) {
+    fabScrollTicking = true;
+    requestAnimationFrame(updateTasbihFabOnScroll);
+  }
+}, { passive: true });
+
+document.addEventListener("focusin", e => {
+  if (isTextInputElement(e.target)) {
+    tasbihFabInputFocused = true;
+    if (typeof syncTasbihFabVisibility === "function") syncTasbihFabVisibility();
+  }
+});
+
+document.addEventListener("focusout", e => {
+  if (isTextInputElement(e.target)) {
+    tasbihFabInputFocused = isTextInputElement(e.relatedTarget);
+    if (typeof syncTasbihFabVisibility === "function") {
+      syncTasbihFabVisibility({ inputFocused: tasbihFabInputFocused });
+    }
+  }
+});
 
 function toast(msg) {
   $("#snackMsg").textContent = msg;
@@ -8441,15 +8578,25 @@ function setTasbihHaptic(enabled) {
 }
 
 function syncTasbihFabBadge() {
-  const badge = $("#trackerTabBadge");
-  if (!badge) return;
   const { totalCount } = getTasbihStageInfo(state.tasbih);
-  if (totalCount > 0) {
-    badge.textContent = String(totalCount);
-    badge.hidden = false;
-  } else {
-    badge.textContent = "0";
-    badge.hidden = true;
+  const badges = [$("#tasbihFabBadge"), $("#trackerTabBadge")].filter(Boolean);
+  badges.forEach(badge => {
+    if (totalCount > 0) {
+      badge.textContent = String(totalCount);
+      badge.hidden = false;
+    } else {
+      badge.textContent = "0";
+      badge.hidden = true;
+    }
+  });
+  const fab = $("#tasbihFab");
+  if (fab) {
+    fab.setAttribute(
+      "aria-label",
+      totalCount > 0
+        ? `فتح مسبحة الذكر والتسبيح (${totalCount})`
+        : "فتح مسبحة الذكر والتسبيح"
+    );
   }
 }
 
@@ -8660,6 +8807,7 @@ function renderTasbihSurface(prefix) {
 }
 
 function renderTasbihUI() {
+  renderTasbihSurface("tasbih");
   renderTasbihSurface("trackerTasbih");
 }
 
@@ -9386,19 +9534,81 @@ if ($("#qiblaBtn")) {
   $("#qiblaBtn").onclick = () => openQiblaDialog({ triggerEl: $("#qiblaBtn") });
 }
 
-/* ARIA Dialog Controller (shared by #modalRoot and #catModalRoot) */
+/* ARIA Dialog Controller (shared by #modalRoot, #catModalRoot, and #tasbihModalRoot) */
 const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), summary:not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
 let modalTriggerEl = null;
 let catModalTriggerEl = null;
+let tasbihTriggerEl = null;
+
+function syncTasbihFabVisibility({ overlayOpen = null, inputFocused = null } = {}) {
+  const fab = $("#tasbihFab");
+  if (!fab) return;
+  const hasOverlay = overlayOpen !== null ? Boolean(overlayOpen) : isAnyOverlayOpen();
+  const hasFocusedInput = inputFocused !== null
+    ? Boolean(inputFocused)
+    : (tasbihFabInputFocused || isTextInputElement(document.activeElement));
+  const shouldHide = state.activeTab === "tracker" || hasOverlay || hasFocusedInput;
+  fab.hidden = shouldHide;
+  if (shouldHide) {
+    fab.classList.remove("is-scroll-hidden");
+  }
+}
 
 function setBackgroundInert(isInert) {
   const header = $("header");
   const main = $("main");
+  const fab = $("#tasbihFab");
   if (header) header.inert = isInert;
   if (main) main.inert = isInert;
+  if (fab) fab.inert = isInert;
   if (typeof document !== "undefined" && document.body) {
     document.body.style.overflow = isInert ? "hidden" : "";
   }
+  syncTasbihFabVisibility({ overlayOpen: isInert || isAnyOverlayOpen() });
+}
+
+function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
+  closeHeaderPopovers();
+  if (presetId && TASBIH_PRESETS[presetId]) {
+    const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
+    selectTasbihPreset(presetId, { forceReset: shouldReset });
+  } else {
+    renderTasbihUI();
+  }
+  const root = $("#tasbihModalRoot");
+  if (root.hidden) {
+    tasbihTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#tasbihFab"));
+  }
+  setBackgroundInert(true);
+  const detailRoot = $("#modalRoot");
+  if (detailRoot && !detailRoot.hidden) detailRoot.inert = true;
+  root.hidden = false;
+  const focusTarget = $("#tasbihTapBtn") || $("#tasbihDlgCloseBtn") || $("#tasbihModalDialog");
+  if (focusTarget) focusTarget.focus();
+}
+
+function closeTasbihModal() {
+  const root = $("#tasbihModalRoot");
+  if (!root || root.hidden) return;
+  root.hidden = true;
+  const detailRoot = $("#modalRoot");
+  if (detailRoot) detailRoot.inert = false;
+  if (!isAnyOverlayOpen()) {
+    setBackgroundInert(false);
+  }
+  const target = tasbihTriggerEl;
+  tasbihTriggerEl = null;
+  if (target && target.isConnected) target.focus({ preventScroll: true });
+}
+
+if ($("#tasbihFab")) $("#tasbihFab").onclick = () => openTasbihModal({ triggerEl: $("#tasbihFab") });
+if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
+if ($("#tasbihModalScrim")) $("#tasbihModalScrim").onclick = closeTasbihModal;
+if ($("#tasbihTapBtn")) $("#tasbihTapBtn").onclick = () => tapTasbih();
+if ($("#tasbihUndoBtn")) $("#tasbihUndoBtn").onclick = () => undoTasbih();
+if ($("#tasbihResetBtn")) $("#tasbihResetBtn").onclick = () => resetTasbih();
+if ($("#tasbihCustomTargetInput")) {
+  $("#tasbihCustomTargetInput").oninput = e => setTasbihCustomTarget(e.target.value);
 }
 
 if ($("#trackerTasbihTapBtn")) $("#trackerTasbihTapBtn").onclick = () => tapTasbih();
@@ -9443,10 +9653,12 @@ function isAnyOverlayOpen() {
   const rv = $("#readerView");
   const mr = $("#modalRoot");
   const cr = $("#catModalRoot");
+  const tr = $("#tasbihModalRoot");
   return Boolean(
     (rv && !rv.hidden) ||
     (mr && !mr.hidden) ||
-    (cr && !cr.hidden)
+    (cr && !cr.hidden) ||
+    (tr && !tr.hidden)
   );
 }
 
@@ -11180,6 +11392,10 @@ function handleDialogKeydown(e, dlg, onClose) {
 }
 
 document.addEventListener("keydown", e => {
+  if ($("#tasbihModalRoot") && !$("#tasbihModalRoot").hidden) {
+    handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
+    return;
+  }
   if (!$("#catModalRoot").hidden) {
     handleDialogKeydown(e, $("#catModalDialog"), () => closeCatModal(true));
     return;
@@ -11659,6 +11875,8 @@ function switchTab(name, opts = {}) {
   $("#tab-library").hidden = name !== "library";
   $("#tab-tracker").hidden = name !== "tracker";
   $("#desktopOtherCats").hidden = name !== "other";
+  resetTasbihFabScrollState();
+  syncTasbihFabVisibility();
   ensureTabRendered(name);
   if (opts.focus && activeBtn) activeBtn.focus();
   if (activeBtn) {

@@ -204,19 +204,30 @@ class LabelInNameE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "tracker_mobile_light.png"))
 
-            # 3. Verify retired floating Tasbih FAB/modal are absent and active tracker badge preserves SC 2.5.3
+            # 3. Verify compact #tasbihFab and #tasbihModalRoot preserve SC 2.5.3 with active count badge
             page.locator("#trackerTasbihTapBtn").click()
-            self.assertEqual(page.locator("#tasbihFab").count(), 0)
-            self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
             self.assertTrue(page.locator("#trackerTabBadge").is_visible())
             self.assertEqual(page.locator("#trackerTabBadge").text_content(), "1")
             page.locator("#tab-btn-times").click()
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+            self.assertTrue(page.locator("#tasbihFabBadge").is_visible())
+            self.assertEqual(page.locator("#tasbihFabBadge").text_content(), "1")
             times_with_badge_audit = page.evaluate(AUDIT_BUTTONS_JS, "body")
             self.assertEqual(
                 times_with_badge_audit["violations"],
                 [],
-                f"SC 2.5.3 violations with active tracker badge: {times_with_badge_audit['violations']}",
+                f"SC 2.5.3 violations with active tasbih badge: {times_with_badge_audit['violations']}",
             )
+            page.locator("#tasbihFab").click()
+            page.wait_for_selector("#tasbihModalRoot:not([hidden])")
+            tasbih_modal_audit = page.evaluate(AUDIT_BUTTONS_JS, "#tasbihModalRoot")
+            self.assertEqual(
+                tasbih_modal_audit["violations"],
+                [],
+                f"SC 2.5.3 violations inside #tasbihModalRoot: {tasbih_modal_audit['violations']}",
+            )
+            page.locator("#tasbihDlgCloseBtn").click()
 
             self.assertEqual(page_errors, [], f"Unexpected page errors: {page_errors}")
         finally:

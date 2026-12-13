@@ -170,95 +170,242 @@ class TasbihAndCompletionE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tasbih_zahra_complete.png"))
 
-            # Reload and verify Tasbih state persisted in localStorage and tracker tab badge shows 100
+            # Reload and verify Tasbih state persisted in localStorage and both badges show 100
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#tab-btn-tracker")
-            self.assertEqual(page.locator("#tasbihFab").count(), 0)
-            self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+            self.assertTrue(page.locator("#tasbihFabBadge").is_visible())
+            self.assertEqual(page.locator("#tasbihFabBadge").text_content(), "100")
             self.assertTrue(page.locator("#trackerTabBadge").is_visible())
             self.assertEqual(page.locator("#trackerTabBadge").text_content(), "100")
 
-            # Verify tracker tab badge remains visible across all non-tracker tabs and #tasbihFab is absent
+            # Verify compact 48x48px circular FAB on mobile
+            fab_box = page.locator("#tasbihFab").bounding_box()
+            self.assertIsNotNone(fab_box)
+            self.assertAlmostEqual(fab_box["width"], 48, delta=1.5)
+            self.assertAlmostEqual(fab_box["height"], 48, delta=1.5)
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tasbih_fab_with_badge.png"))
+
+            # Verify #tasbihFab remains visible across all non-tracker tabs and hidden on tracker
             for tab_id in ["tab-btn-calendar", "tab-btn-other", "tab-btn-library", "tab-btn-times"]:
                 page.locator(f"#{tab_id}").click()
-                self.assertEqual(page.locator("#tasbihFab").count(), 0)
+                self.assertTrue(page.locator("#tasbihFab").is_visible())
+                self.assertTrue(page.locator("#tasbihFabBadge").is_visible())
+                self.assertEqual(page.locator("#tasbihFabBadge").text_content(), "100")
                 self.assertTrue(page.locator("#trackerTabBadge").is_visible())
                 self.assertEqual(page.locator("#trackerTabBadge").text_content(), "100")
 
-            # Switch to dark mode and navigate directly to #tab-tracker in one tap
+            # Switch to dark mode and launch Tasbih modal directly from #tasbihFab
             page.locator("#themeBtn").click()
-            page.locator("#tab-btn-tracker").click()
-            self.assertFalse(page.locator("#tab-tracker").is_hidden())
-            self.assertTrue(page.locator("#trackerTabBadge").is_visible())
+            page.locator("#tasbihFab").click()
+            page.wait_for_selector("#tasbihModalRoot:not([hidden])")
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tasbih_dark_mode.png"))
+            page.locator("#tasbihDlgCloseBtn").click()
+            self.assertTrue(page.locator("#tasbihModalRoot").is_hidden())
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
 
-            # Resetting Tasbih hides the tracker tab badge
+            # Navigate to #tab-tracker and verify #tasbihFab hides; resetting hides both badges
+            page.locator("#tab-btn-tracker").click()
+            self.assertFalse(page.locator("#tab-tracker").is_hidden())
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            self.assertTrue(page.locator("#trackerTabBadge").is_visible())
             page.locator("#trackerTasbihResetBtn").click()
             self.assertTrue(page.locator("#trackerTabBadge").is_hidden())
+            self.assertTrue(page.locator("#tasbihFabBadge").is_hidden())
 
             self.assertEqual(errors, [])
         finally:
             ctx.close()
 
-    def test_zero_tap_interception_on_mobile_viewports(self):
-        overlap_js = """(selectors) => {
-            const blocked = [];
-            for (const sel of selectors) {
-                const els = Array.from(document.querySelectorAll(sel)).filter(el => {
-                    if (el.closest('[hidden]')) return false;
-                    const r = el.getBoundingClientRect();
-                    return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
-                });
-                for (const el of els) {
-                    const r = el.getBoundingClientRect();
-                    const cx = r.left + r.width / 2;
-                    const cy = r.top + r.height / 2;
-                    const hit = document.elementFromPoint(cx, cy);
-                    if (!hit || (!el.contains(hit) && !hit.contains(el))) {
-                        blocked.push({
-                            selector: sel,
-                            id: el.id || '',
-                            hitTag: hit ? hit.tagName : null,
-                            hitId: hit ? hit.id : null,
-                            hitClass: hit ? hit.className : null,
-                        });
-                    }
+    def test_fab_clearance_modal_hiding_input_focus_and_scroll_autohide(self):
+        clearance_js = """(panelSelector) => {
+            const panel = document.querySelector(panelSelector);
+            const fab = document.getElementById('tasbihFab');
+            if (!panel || !fab) return { ok: false, reason: 'missing panel or fab' };
+            // Measure against resting (non-scroll-hidden) FAB position
+            const wasScrollHidden = fab.classList.contains('is-scroll-hidden');
+            fab.classList.remove('is-scroll-hidden');
+            const fabRect = fab.getBoundingClientRect();
+            const controls = Array.from(
+                panel.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex="0"]')
+            ).filter(el => {
+                if (el.closest('[hidden]')) return false;
+                const st = getComputedStyle(el);
+                if (st.display === 'none' || st.visibility === 'hidden') return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+            });
+            let maxBottom = -Infinity;
+            let lastId = '';
+            for (const el of controls) {
+                const r = el.getBoundingClientRect();
+                if (r.bottom > maxBottom) {
+                    maxBottom = r.bottom;
+                    lastId = el.id || el.className || el.tagName;
                 }
             }
-            return blocked;
+            if (wasScrollHidden) fab.classList.add('is-scroll-hidden');
+            return {
+                ok: controls.length > 0,
+                fabTop: fabRect.top,
+                fabWidth: fabRect.width,
+                fabHeight: fabRect.height,
+                maxBottom,
+                clearance: fabRect.top - maxBottom,
+                lastId,
+            };
         }"""
 
-        tab_checks = [
-            ("tab-btn-times", [".card-check-btn", ".w-card", "#anytimeShelfToggle"]),
-            ("tab-btn-calendar", ["#calSearchInput"]),
-            ("tab-btn-other", [".lib-card"]),
-            ("tab-btn-library", [".lib-card"]),
-            ("tab-btn-tracker", ["#trackerTasbihTapBtn"]),
-        ]
-
-        for width, height in [(390, 844), (360, 800)]:
+        # 1. Verify >= 16px bottom clearance at max scroll on #tab-times, #tab-calendar, #tab-other
+        # across 390x844, 360x800, and 1280x800
+        for width, height in [(390, 844), (360, 800), (1280, 800)]:
             ctx, page, errors = self.new_mobile_page(width, height)
             try:
                 page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
                 page.wait_for_selector("#worshipSections .w-card-wrap[data-station-id='dhuhr']")
-                self.assertEqual(page.locator("#tasbihFab").count(), 0)
-                self.assertEqual(page.locator("#tasbihModalRoot").count(), 0)
 
-                for tab_btn_id, selectors in tab_checks:
+                for tab_btn_id, panel_sel in [
+                    ("tab-btn-times", "#tab-times"),
+                    ("tab-btn-calendar", "#tab-calendar"),
+                    ("tab-btn-other", "#tab-other"),
+                ]:
                     page.locator(f"#{tab_btn_id}").click()
+                    page.wait_for_timeout(120)
                     max_y = page.evaluate("() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)")
-                    for scroll_y in [0, max_y // 2, max_y]:
-                        page.evaluate("(y) => window.scrollTo(0, y)", scroll_y)
-                        blocked = page.evaluate(overlap_js, selectors)
-                        self.assertEqual(
-                            blocked,
-                            [],
-                            f"Tap interception detected on {tab_btn_id} at {width}x{height} scroll={scroll_y}: {blocked}",
-                        )
+                    page.evaluate("(y) => window.scrollTo({ top: y, behavior: 'instant' })", max_y)
+                    page.wait_for_timeout(120)
+                    metrics = page.evaluate(clearance_js, panel_sel)
+                    self.assertTrue(metrics["ok"], f"No controls found on {panel_sel} at {width}x{height}")
+                    if width < 1024:
+                        self.assertAlmostEqual(metrics["fabWidth"], 48, delta=1.5)
+                        self.assertAlmostEqual(metrics["fabHeight"], 48, delta=1.5)
+                    self.assertGreaterEqual(
+                        metrics["clearance"],
+                        16,
+                        f"Expected >=16px clearance on {panel_sel} at {width}x{height}, got {metrics}",
+                    )
+                    if self.screenshot_dir and width == 390 and tab_btn_id == "tab-btn-times":
+                        page.evaluate("() => document.getElementById('tasbihFab').classList.remove('is-scroll-hidden')")
+                        page.wait_for_timeout(260)
+                        page.screenshot(path=os.path.join(self.screenshot_dir, "amli_times_max_scroll_clearance.png"))
+
                 self.assertEqual(errors, [])
             finally:
                 ctx.close()
+
+        # 2. Verify modal hiding, non-tracker restoration, input focus hiding, and scroll auto-hide on 390x844
+        ctx, page, errors = self.new_mobile_page(390, 844)
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#worshipSections .w-card-wrap[data-station-id='dhuhr']")
+
+            # Opening #calcSettingsBtn hides #tasbihFab, closing restores it on #tab-times
+            page.locator("#calcSettingsBtn").click()
+            page.wait_for_selector("#modalRoot:not([hidden])")
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            page.locator("#dlgCloseBtn").click()
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+
+            # Opening #hijriOffsetBtn hides #tasbihFab, closing restores it on #tab-times
+            page.locator("#hijriOffsetBtn").click()
+            page.wait_for_selector("#modalRoot:not([hidden])")
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            page.locator("#dlgCloseBtn").click()
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+
+            # Opening a deed modal hides #tasbihFab, closing restores it
+            page.locator("#worshipSections .w-card[data-station-id='dhuhr']").click()
+            page.wait_for_selector("#modalRoot:not([hidden])")
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            page.locator("#dlgCloseBtn").click()
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+
+            # Opening #openCatsBtn on #tab-other hides #tasbihFab, closing restores it
+            page.locator("#tab-btn-other").click()
+            page.locator("#openCatsBtn").click()
+            page.wait_for_selector("#catModalRoot:not([hidden])")
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            page.locator("#catDlgCloseBtn").click()
+            self.assertTrue(page.locator("#catModalRoot").is_hidden())
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+
+            # Closing a modal on #tab-tracker NEVER reveals #tasbihFab
+            page.locator("#tab-btn-tracker").click()
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            page.locator("#hijriOffsetBtn").click()
+            page.wait_for_selector("#modalRoot:not([hidden])")
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            page.locator("#dlgCloseBtn").click()
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+
+            # Focusing #calSearchInput hides #tasbihFab and prevents tap interception across full input width
+            page.locator("#tab-btn-calendar").click()
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+            cal_input = page.locator("#calSearchInput")
+            cal_input.scroll_into_view_if_needed()
+            cal_input.focus()
+            self.assertTrue(page.locator("#tasbihFab").is_hidden())
+            input_unblocked = page.evaluate("""() => {
+                const inp = document.getElementById('calSearchInput');
+                const r = inp.getBoundingClientRect();
+                const cy = r.top + r.height / 2;
+                for (const frac of [0.1, 0.5, 0.9]) {
+                    const hit = document.elementFromPoint(r.left + r.width * frac, cy);
+                    if (!hit || (hit !== inp && !inp.contains(hit))) return false;
+                }
+                return true;
+            }""")
+            self.assertTrue(input_unblocked, "Expected #calSearchInput to be unblocked across its full width")
+            cal_input.blur()
+            self.assertTrue(page.locator("#tasbihFab").is_visible())
+
+            # Scrolling downward > 12px applies .is-scroll-hidden with pointer-events: none; scrolling up restores it
+            page.locator("#tab-btn-times").click()
+            page.evaluate("() => window.scrollTo({ top: 0, behavior: 'instant' })")
+            page.wait_for_timeout(120)
+            self.assertFalse(page.evaluate("() => document.getElementById('tasbihFab').classList.contains('is-scroll-hidden')"))
+
+            page.evaluate("() => window.scrollTo({ top: 240, behavior: 'instant' })")
+            page.wait_for_timeout(120)
+            scroll_down_state = page.evaluate("""() => {
+                const fab = document.getElementById('tasbihFab');
+                const st = getComputedStyle(fab);
+                return { hiddenClass: fab.classList.contains('is-scroll-hidden'), pointerEvents: st.pointerEvents, opacity: st.opacity };
+            }""")
+            self.assertTrue(scroll_down_state["hiddenClass"])
+            self.assertEqual(scroll_down_state["pointerEvents"], "none")
+
+            page.evaluate("() => window.scrollTo({ top: 120, behavior: 'instant' })")
+            page.wait_for_timeout(120)
+            self.assertFalse(page.evaluate("() => document.getElementById('tasbihFab').classList.contains('is-scroll-hidden')"))
+
+            # Verify prefers-reduced-motion: reduce removes vertical transform and hides cleanly
+            page.emulate_media(reduced_motion="reduce")
+            page.evaluate("() => window.scrollTo({ top: 320, behavior: 'instant' })")
+            page.wait_for_timeout(120)
+            rm_state = page.evaluate("""() => {
+                const fab = document.getElementById('tasbihFab');
+                const st = getComputedStyle(fab);
+                return {
+                    hiddenClass: fab.classList.contains('is-scroll-hidden'),
+                    transform: st.transform,
+                    visibility: st.visibility,
+                    pointerEvents: st.pointerEvents,
+                };
+            }""")
+            self.assertTrue(rm_state["hiddenClass"])
+            self.assertEqual(rm_state["transform"], "none")
+            self.assertEqual(rm_state["visibility"], "hidden")
+            self.assertEqual(rm_state["pointerEvents"], "none")
+
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
 
 
 if __name__ == "__main__":
