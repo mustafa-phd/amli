@@ -392,8 +392,6 @@ const state = {
   globalSearchLimit: 25,
   bodyTextSearchEnabled: false,
   recentSearches: [],
-  otherSearch: "",
-  otherSearchAllCatalog: true,
   otherTag: "الكل",
   otherType: "الكل",
   readerFontSize: READER_FONT_DEFAULT,

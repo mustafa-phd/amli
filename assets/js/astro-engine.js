@@ -88,7 +88,8 @@ export function solarCoordinates(jd) {
     0.000289 * Math.sin(3 * Mr);
 
   const omega = (125.04452 - 1934.136261 * T) * D2R;
-  const lambda = unwindAngle(L0 + C - 0.00569 - 0.00478 * Math.sin(omega));
+  const deltaPsi = -0.00478 * Math.sin(omega);
+  const lambda = unwindAngle(L0 + C - 0.00569 + deltaPsi);
   const lamR = lambda * D2R;
 
   const eps0 = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60;
@@ -98,8 +99,8 @@ export function solarCoordinates(jd) {
   const declination = Math.asin(Math.max(-1, Math.min(1, Math.sin(epsR) * Math.sin(lamR)))) * R2D;
   const rightAscension = unwindAngle(Math.atan2(Math.cos(epsR) * Math.sin(lamR), Math.cos(lamR)) * R2D);
 
-  // Apparent Equation of Time matching Meeus Ch. 15 apparent transit (HA = 0)
-  let eDeg = L0 - rightAscension;
+  // Meeus Ch. 28 Eq. 28.1 apparent Equation of Time: E = L0 - 0.0057183 - alpha + deltaPsi * cos(eps)
+  let eDeg = L0 - 0.0057183 - rightAscension + deltaPsi * Math.cos(epsR);
   eDeg = ((eDeg + 180) % 360 + 360) % 360 - 180;
   const eqTimeMin = 4 * eDeg;
 
@@ -228,6 +229,14 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     }
   }
 
+  const prevCal = new Date(Date.UTC(year, month - 1, day - 1));
+  const pY = prevCal.getUTCFullYear();
+  const pM = prevCal.getUTCMonth() + 1;
+  const pD = prevCal.getUTCDate();
+  const prevTransitH = solveSolarTransitUtcHours(pY, pM, pD, lng);
+  let prevSunsetH = solveAltitudeUtcHours(pY, pM, pD, effLat, lng, HORIZON_ALT, false, prevTransitH);
+  if (!Number.isFinite(prevSunsetH)) prevSunsetH = prevTransitH + 6;
+
   const nextCal = new Date(Date.UTC(year, month - 1, day + 1));
   const nY = nextCal.getUTCFullYear();
   const nM = nextCal.getUTCMonth() + 1;
@@ -238,7 +247,9 @@ function computeSingleDay(lat, lng, year, month, day, params) {
 
   const sunriseMs = dayStartMs + sunriseH * MS_HR;
   const sunsetMs = dayStartMs + sunsetH * MS_HR;
+  const prevSunsetMs = Date.UTC(pY, pM - 1, pD) + prevSunsetH * MS_HR;
   const nextSunriseMs = Date.UTC(nY, nM - 1, nD) + nextSunriseH * MS_HR;
+  const prevNightMs = Math.max(MS_HR, sunriseMs - prevSunsetMs);
   const nightMs = Math.max(MS_HR, nextSunriseMs - sunsetMs);
 
   const dhuhrMs = dayStartMs + transitH * MS_HR;
@@ -254,8 +265,8 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const fajrH = params.fajrAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
       : sunriseH;
-    const safeFajrMs = sunriseMs - nightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
-    fajrMs = Number.isFinite(fajrH) ? Math.max(dayStartMs + fajrH * MS_HR, safeFajrMs) : safeFajrMs;
+    const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
+    fajrMs = Number.isFinite(fajrH) ? Math.min(dayStartMs + fajrH * MS_HR, sunriseMs) : safeFajrMs;
   }
 
   let ishaMs;
@@ -268,15 +279,16 @@ function computeSingleDay(lat, lng, year, month, day, params) {
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
       : sunsetH;
     const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle);
-    ishaMs = Number.isFinite(ishaH) ? Math.min(dayStartMs + ishaH * MS_HR, safeIshaMs) : safeIshaMs;
+    ishaMs = Number.isFinite(ishaH) ? Math.max(dayStartMs + ishaH * MS_HR, sunsetMs) : safeIshaMs;
   }
 
   let maghribMs;
   if (params.maghribAngle > 0) {
     const maghribH = solveAltitudeUtcHours(year, month, day, effLat, lng, -params.maghribAngle, false, transitH);
     const fallbackMaghribMs = sunsetMs + Math.min(nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle), Math.max(0, ishaMs - sunsetMs) * 0.5);
-    const astroMaghribMs = Number.isFinite(maghribH) ? dayStartMs + maghribH * MS_HR : NaN;
-    maghribMs = Number.isFinite(astroMaghribMs) && astroMaghribMs <= ishaMs ? astroMaghribMs : fallbackMaghribMs;
+    const astroMaghribMs = Number.isFinite(maghribH) ? Math.max(dayStartMs + maghribH * MS_HR, sunsetMs) : NaN;
+    maghribMs = Number.isFinite(astroMaghribMs) ? astroMaghribMs : fallbackMaghribMs;
+    if (ishaMs < maghribMs) ishaMs = maghribMs;
   } else {
     maghribMs = sunsetMs;
   }
