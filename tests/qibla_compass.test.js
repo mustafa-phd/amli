@@ -290,10 +290,6 @@ test("openQiblaDialog renders #qiblaNoticeBox before #qiblaEnableSensorBtn and r
       reqGpsSlice.includes("showLocationDialogGpsError(msg)"),
     "Manual non-dialog GPS failures must open the location modal and display #locGpsError"
   );
-  assert.ok(
-    html.includes("qiblaInlineBarEl.onclick = () => requestGPS(true, { triggerEl: qiblaInlineBarEl });"),
-    "#qiblaInlineBar must pass triggerEl to requestGPS(true)"
-  );
 });
 
 test("getScreenOrientationAngle reads finite screen.orientation.angle and falls back to 0", () => {
@@ -458,9 +454,33 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
   assert.equal(partialOrientationCtx.qiblaRuntime.onScreenChange, null);
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v21 or newer", () => {
+test("Phase 3 interactive circular Qibla compass renders dial, Kaaba marker with bearing, heading arrow, heading number, and manual fallback", () => {
+  const { html } = loadQiblaHelpersFromIndexHtml();
+
+  const dialogIdx = html.indexOf("function openQiblaDialog(");
+  assert.ok(dialogIdx !== -1, "Could not locate openQiblaDialog()");
+  const dialogSlice = html.slice(dialogIdx, dialogIdx + 6500);
+
+  assert.ok(dialogSlice.includes('id="qiblaCompassSvg"'), "Missing circular SVG compass");
+  assert.ok(dialogSlice.includes('id="qiblaDialGroup"'), "Missing rotating compass dial group");
+  assert.ok(dialogSlice.includes(">شمال<"), "Missing Arabic North cardinal label");
+  assert.ok(dialogSlice.includes(">شرق<"), "Missing Arabic East cardinal label");
+  assert.ok(dialogSlice.includes(">جنوب<"), "Missing Arabic South cardinal label");
+  assert.ok(dialogSlice.includes(">غرب<"), "Missing Arabic West cardinal label");
+  assert.ok(dialogSlice.includes('id="qiblaKaabaMarker"'), "Missing Kaaba marker on compass circle");
+  assert.ok(dialogSlice.includes('id="qiblaKaabaDegLabel"'), "Missing Qibla bearing label on Kaaba marker");
+  assert.ok(dialogSlice.includes('id="qiblaDegreeVal"'), "Missing Qibla bearing degree readout inside compass");
+  assert.ok(dialogSlice.includes('id="qiblaCardinalVal"'), "Missing Qibla cardinal label inside compass");
+  assert.ok(dialogSlice.includes('id="qiblaHeadingArrow"'), "Missing current heading arrow");
+  assert.ok(dialogSlice.includes('id="qiblaHeadingVal"'), "Missing current heading numeric readout inside compass");
+  assert.ok(dialogSlice.includes('id="qiblaHeadingCardinal"'), "Missing current heading cardinal label inside compass");
+  assert.ok(dialogSlice.includes('id="qiblaManualCtrl"'), "Missing manual rotation fallback control");
+  assert.ok(dialogSlice.includes('id="qiblaManualSlider"'), "Missing manual rotation slider");
+});
+
+test("sw.js bumps CACHE_NAME to mafatih-m3-v55 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 21, `Expected CACHE_NAME >= v21, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 55, `Expected CACHE_NAME >= v55, got v${m[1]}`);
 });

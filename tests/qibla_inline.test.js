@@ -69,30 +69,21 @@ test("formatQiblaBearingSummary formats degrees, Arabic cardinal direction, and 
   assert.equal(nyc.isDefault, false);
 });
 
-test("Qibla summary and #qiblaInlineBar are placed inside collapsible disclosure above #dailySummaryBar and outside #worshipSections", () => {
+test("standalone inline Qibla section (#heroQiblaBtn and #qiblaInlineBar) and degree numbers are removed in Phase 3", () => {
   const { html } = loadQiblaSummaryHelpers();
 
-  const disclosureIdx = html.indexOf('id="worshipOptionsDisclosure"');
-  const toggleIdx = html.indexOf('id="worshipOptionsToggle"');
-  const panelIdx = html.indexOf('id="worshipOptionsPanel"');
-  const qiblaBarIdx = html.indexOf('id="qiblaInlineBar"');
-  const dailySummaryIdx = html.indexOf('id="dailySummaryBar"');
-  const sectionsIdx = html.indexOf('id="worshipSections"');
+  assert.equal(html.indexOf('id="heroQiblaBtn"'), -1, "Standalone #heroQiblaBtn must be removed");
+  assert.equal(html.indexOf('id="qiblaInlineArrow"'), -1, "Orphaned #qiblaInlineArrow must be removed");
+  assert.equal(html.indexOf('id="qiblaInlineDeg"'), -1, "Orphaned #qiblaInlineDeg must be removed");
+  assert.equal(html.indexOf('id="dlgQiblaDeg"'), -1, "Standalone Qibla degree number #dlgQiblaDeg must be removed");
+  assert.equal(html.indexOf(".qibla-launch-deg"), -1, "Orphaned .qibla-launch-deg CSS must be removed");
+  assert.equal(html.indexOf('id="qiblaInlineBar"'), -1, "Legacy #qiblaInlineBar must remain removed");
+  assert.equal(html.indexOf(".hero-qibla-pill"), -1, "Orphaned .hero-qibla-pill CSS must be removed");
 
-  assert.ok(disclosureIdx !== -1, "Missing #worshipOptionsDisclosure");
-  assert.ok(toggleIdx > disclosureIdx, "Missing #worshipOptionsToggle inside disclosure");
-  assert.ok(panelIdx > toggleIdx, "Missing #worshipOptionsPanel after toggle");
-  assert.ok(qiblaBarIdx > panelIdx, "#qiblaInlineBar must be inside #worshipOptionsPanel");
-  assert.ok(qiblaBarIdx < dailySummaryIdx, "#qiblaInlineBar must appear above #dailySummaryBar");
-  assert.ok(dailySummaryIdx < sectionsIdx, "#dailySummaryBar must appear before #worshipSections");
-  assert.equal(html.indexOf('id="heroQiblaBtn"'), -1, "Duplicate #heroQiblaBtn should be removed from .hero-meta-row");
-
-  assert.ok(html.includes('id="qiblaInlineArrow"'), "Missing rotated arrow element");
-  assert.ok(html.includes('id="qiblaInlineDeg"'), "Missing degree display element");
-  assert.ok(html.includes('id="qiblaInlineCardinal"'), "Missing cardinal direction element");
+  assert.ok(html.includes('id="qiblaBtn"'), "Header compass trigger #qiblaBtn must remain accessible");
 });
 
-test("index.html wires syncQiblaInlineUI in syncLocationUI, #qiblaInlineBar click to requestGPS(true), and modal badge", () => {
+test("index.html wires syncQiblaInlineUI in syncLocationUI and preserves modal Qibla badge", () => {
   const { html } = loadQiblaSummaryHelpers();
 
   const syncLocIdx = html.indexOf("function syncLocationUI()");
@@ -100,17 +91,13 @@ test("index.html wires syncQiblaInlineUI in syncLocationUI, #qiblaInlineBar clic
   const syncLocSlice = html.slice(syncLocIdx, syncLocIdx + 2400);
   assert.ok(syncLocSlice.includes("syncQiblaInlineUI()"), "syncLocationUI() must call syncQiblaInlineUI()");
 
-  assert.ok(
-    html.includes("qiblaInlineBarEl.onclick = () => requestGPS(true, { triggerEl: qiblaInlineBarEl });"),
-    "Tapping #qiblaInlineBar must call requestGPS(true)"
-  );
   assert.ok(html.includes('id="dlgQiblaArrow"'), "Modal Qibla badge must include rotated arrow");
   assert.ok(html.includes('id="dlgQiblaCardinal"'), "Modal Qibla badge must include Arabic cardinal direction");
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v22 or newer", () => {
+test("sw.js bumps CACHE_NAME to mafatih-m3-v53 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 22, `Expected CACHE_NAME >= v22, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 53, `Expected CACHE_NAME >= v53, got v${m[1]}`);
 });
