@@ -273,6 +273,7 @@ const state = {
   qiblaDialogOpen: false,
   hijriDialogOpen: false,
   calcSettings: null,
+  calcSettingsDraft: null,
   coords: { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng },
   coordsSource: INITIAL_LOCATION.source,
   gpsLoading: false,
@@ -3333,7 +3334,6 @@ function renderLocationDialogLists() {
         <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
       </span>
       <span style="display:inline-flex;align-items:center;gap:6px;flex:none">
-        <span class="loc-coords-ltr" dir="ltr">${city.lat.toFixed(2)}, ${city.lng.toFixed(2)}</span>
         ${active ? ic("check", "s16") : ""}
       </span>
     `,
@@ -3375,7 +3375,7 @@ function renderRemoteSearchResults(results) {
   if (!Array.isArray(results) || !results.length) {
     remoteList.hidden = true;
     if (remoteEmpty) {
-      remoteEmpty.textContent = "لا توجد نتائج مطابقة عبر OpenStreetMap. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
+      remoteEmpty.textContent = "لا توجد نتائج مطابقة عبر الإنترنت. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.";
       remoteEmpty.hidden = false;
     }
     remoteSection.hidden = false;
@@ -3439,7 +3439,7 @@ function triggerRemoteLocationSearch(rawQuery) {
     if (offlineNotice) {
       offlineNotice.hidden = false;
       const msgEl = $("#locOfflineNoticeText");
-      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيل البحث عبر الإنترنت من الأعلى.";
+      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يمكنك الاختيار من قائمة المدن المحلية أدناه أو تفعيله من «تفاصيل الموقع وخصوصية البحث» أدناه.";
     }
     return;
   }
@@ -3501,7 +3501,7 @@ function formatLocationCalcMethodText() {
     : { method: "Jafari", customAngles: { fajr: 16, maghrib: 4.5, isha: 14 } };
   const meta = typeof getCalcMethodMeta === "function" ? getCalcMethodMeta(settings.method) : null;
   if (settings.method === "Jafari") {
-    return "الجعفري (طهران — Tehran): الفجر 16° · المغرب 4.5° · العشاء 14°";
+    return "الجعفري (طهران): الفجر 16° · المغرب 4.5° · العشاء 14°";
   }
   if (settings.method === "Other") {
     const a = settings.customAngles || { fajr: 16, maghrib: 4.5, isha: 14 };
@@ -3510,20 +3510,58 @@ function formatLocationCalcMethodText() {
   if (meta) {
     return `${meta.labelAr} (${meta.anglesHint})`;
   }
-  return "الجعفري (طهران — Tehran): الفجر 16° · المغرب 4.5° · العشاء 14°";
+  return "الجعفري (طهران): الفجر 16° · المغرب 4.5° · العشاء 14°";
+}
+
+let readActiveCalcSettingsDraft = null;
+
+function hasUnsavedCalcDraft(candidate = state.calcSettingsDraft) {
+  if (!candidate || typeof normalizeCalcSettings !== "function" || typeof getCalcSettingsKey !== "function") {
+    return false;
+  }
+  const saved = normalizeCalcSettings(state.calcSettings);
+  const draft = normalizeCalcSettings(candidate);
+  return getCalcSettingsKey(draft) !== getCalcSettingsKey(saved);
+}
+
+function syncHubCalcUnsavedIndicator(draft = state.calcSettingsDraft) {
+  const calcTab = $("#hubTabCalc");
+  if (!calcTab) return;
+  const dirty = hasUnsavedCalcDraft(draft);
+  calcTab.classList.toggle("has-unsaved", dirty);
+  const dot = $("#hubTabCalcUnsavedDot");
+  if (dot) dot.hidden = !dirty;
+}
+
+function captureCalcSettingsDraft() {
+  if (!state.calcDialogOpen || typeof readActiveCalcSettingsDraft !== "function") return null;
+  const draft = readActiveCalcSettingsDraft();
+  state.calcSettingsDraft = hasUnsavedCalcDraft(draft) ? draft : null;
+  return state.calcSettingsDraft;
+}
+
+function clearActiveCalcDraftReader() {
+  readActiveCalcSettingsDraft = null;
+}
+
+function clearCalcSettingsDraft() {
+  state.calcSettingsDraft = null;
+  readActiveCalcSettingsDraft = null;
 }
 
 function renderHubTabsHtml(activeTab) {
   const isLoc = activeTab === "location";
+  const hasDraft = hasUnsavedCalcDraft();
   return `
     <div class="hub-tabs" role="tablist" aria-label="أقسام مركز الموقع والحساب">
       <button type="button" class="hub-tab sl" id="hubTabLocation" role="tab" aria-selected="${String(isLoc)}" tabindex="${isLoc ? "0" : "-1"}">
         ${ic("location_on", "s16")}
         <span>الموقع الجغرافي</span>
       </button>
-      <button type="button" class="hub-tab sl" id="hubTabCalc" role="tab" aria-selected="${String(!isLoc)}" tabindex="${isLoc ? "-1" : "0"}">
+      <button type="button" class="hub-tab sl${hasDraft ? " has-unsaved" : ""}" id="hubTabCalc" role="tab" aria-selected="${String(!isLoc)}" tabindex="${isLoc ? "-1" : "0"}">
         ${ic("tune", "s16")}
         <span>حساب الأوقات</span>
+        <span class="hub-tab-dot" id="hubTabCalcUnsavedDot" aria-hidden="true"${hasDraft ? "" : " hidden"}></span>
       </button>
     </div>
   `;
@@ -3535,6 +3573,7 @@ function bindHubTabHandlers(activeTab) {
   if (locTab) {
     locTab.onclick = () => {
       if (activeTab !== "location") {
+        if (activeTab === "calc") captureCalcSettingsDraft();
         openLocationModal(null, { keepFocusOnTab: true });
       }
     };
@@ -3572,30 +3611,15 @@ function openLocationModal(triggerEl, options = {}) {
         <span class="loc-current-city" id="locCurrentCity">${escapeHtml(currentTitle)}</span>
         <div class="loc-current-meta">
           <span class="pop-badge${loc.source === "default" ? "" : " ok"}" id="locCurrentBadge">${escapeHtml(getLocationSourceLabel(loc.source))}</span>
-          <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
-          <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
         </div>
       </div>
       ${ic("location_on", "s20")}
     </div>
 
-    <div class="loc-calc-info" id="locCalcMethodInfo">
-      <div class="loc-calc-info-main">
-        ${ic("tune", "s18")}
-        <span><strong>طريقة الحساب النشطة:</strong> ${escapeHtml(formatLocationCalcMethodText())}</span>
-      </div>
-      <button type="button" class="loc-calc-switch-btn sl" id="locSwitchToCalcBtn">تعديل</button>
-    </div>
-
-    <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
-      <div class="loc-privacy-head">
-        ${ic("info", "s16")}
-        <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد GPS، يُرسل اسم البحث أو الإحداثيات إلى خدمة OpenStreetMap (Nominatim) فقط لإظهار الاسم العربي دون تخزين أي حساب أو هوية.</span>
-      </div>
-      <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
-        <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
-        <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
-      </label>
+    <div class="sbar loc-sbar">
+      ${ic("search", "s18")}
+      <input type="search" id="locSearchInput" placeholder="ابحث عن أي مدينة أو قضاء بالعربية أو الإنجليزية..." aria-label="البحث عن مدينة" autocomplete="off">
+      <button type="button" class="icon-btn sl" id="locSearchClear" hidden aria-label="مسح البحث">${ic("close", "s18")}</button>
     </div>
 
     <button type="button" class="btn tonal sl loc-gps-btn" id="locGpsBtn" aria-busy="${String(state.gpsLoading)}">
@@ -3605,22 +3629,16 @@ function openLocationModal(triggerEl, options = {}) {
 
     <div class="loc-alert" id="locGpsError" role="alert" hidden></div>
 
-    <div class="sbar loc-sbar">
-      ${ic("search", "s18")}
-      <input type="search" id="locSearchInput" placeholder="ابحث عن أي مدينة أو قضاء بالعربية أو الإنجليزية..." aria-label="البحث عن مدينة" autocomplete="off">
-      <button type="button" class="icon-btn sl" id="locSearchClear" hidden aria-label="مسح البحث">${ic("close", "s18")}</button>
-    </div>
-
     <div class="loc-offline-notice" id="locOfflineNotice" role="status" hidden>
       ${ic("cloud_off", "s18")}
       <span id="locOfflineNoticeText">تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً. يمكنك الاختيار من القائمة المحلية أدناه أو إدخال الإحداثيات يدوياً.</span>
     </div>
 
     <div id="locRemoteSection" hidden>
-      <div class="loc-sec-label">نتائج البحث عبر الإنترنت (OpenStreetMap)</div>
+      <div class="loc-sec-label">نتائج البحث عبر الإنترنت</div>
       <div class="loc-remote-loading" id="locRemoteLoading" role="status" aria-live="polite" hidden>
         ${ic("refresh", "s16")}
-        <span>جارٍ البحث عبر OpenStreetMap...</span>
+        <span>جارٍ البحث عبر الإنترنت...</span>
       </div>
       <div class="loc-empty" id="locRemoteEmpty" role="status" aria-live="polite" hidden></div>
       <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
@@ -3662,14 +3680,40 @@ function openLocationModal(triggerEl, options = {}) {
       </form>
     </details>
 
-    <div class="loc-attribution" id="locAttribution">يستخدم البحث عبر الإنترنت وتحديد اسم المدينة بيانات OpenStreetMap (Nominatim).</div>
+    <details class="loc-manual loc-advanced" id="locAdvancedDetails">
+      <summary>
+        <span>تفاصيل الموقع وخصوصية البحث</span>
+        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+      </summary>
+      <div class="loc-advanced-body">
+        <div class="loc-tech-meta">
+          <div class="loc-tech-row">
+            <span class="loc-tech-label">الإحداثيات المحفوظة</span>
+            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
+          </div>
+          <div class="loc-tech-row">
+            <span class="loc-tech-label">المنطقة الزمنية</span>
+            <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
+          </div>
+        </div>
+
+        <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
+          <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
+            <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
+            <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
+          </label>
+          <div class="loc-privacy-head">
+            ${ic("info", "s16")}
+            <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد GPS، يُرسل اسم البحث أو الإحداثيات إلى خدمة خرائط خارجية لإظهار الاسم العربي فقط دون تخزين أي حساب أو هوية.</span>
+          </div>
+        </div>
+
+        <div class="loc-attribution" id="locAttribution">تعتمد خدمة البحث عن المدن عبر الإنترنت على خرائط مفتوحة المصدر.</div>
+      </div>
+    </details>
   `;
 
   bindHubTabHandlers("location");
-  const switchToCalcBtn = $("#locSwitchToCalcBtn");
-  if (switchToCalcBtn) {
-    switchToCalcBtn.onclick = () => openCalcSettingsModal(null, { keepFocusOnTab: true });
-  }
   const onlineToggle = $("#locOnlineGeocodeToggle");
   if (onlineToggle) {
     onlineToggle.onchange = () => {
@@ -3728,6 +3772,12 @@ function openLocationModal(triggerEl, options = {}) {
   if (manualDetails) {
     manualDetails.ontoggle = () => {
       if (manualDetails.open) manualDetails.scrollIntoView({ block: "nearest" });
+    };
+  }
+  const advancedDetails = $("#locAdvancedDetails");
+  if (advancedDetails) {
+    advancedDetails.ontoggle = () => {
+      if (advancedDetails.open) advancedDetails.scrollIntoView({ block: "nearest" });
     };
   }
 
@@ -6275,7 +6325,7 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 function openCalcSettingsModal(triggerEl, options = {}) {
   resetSharedModalState("calcDialogOpen");
 
-  const current = normalizeCalcSettings(state.calcSettings);
+  const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
   const locText = getLocationPillText(state.location);
 
   const methodOptionsHtml = CALC_METHODS.map(m =>
@@ -6484,6 +6534,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
       methodHintEl.textContent = getCalcMethodMeta(methodEl.value).anglesHint;
     }
     const draft = readDraftFromForm(false).settings;
+    syncHubCalcUnsavedIndicator(draft);
     const { pt } = getBaseTimes(new Date(), draft);
     if (!previewGrid) return;
     previewGrid.innerHTML = PRAYER_ADJUSTMENT_FIELDS.map(f => `
@@ -6547,6 +6598,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
         return;
       }
       const meta = getCalcMethodMeta(check.settings.method);
+      clearCalcSettingsDraft();
       applyCalcSettingsUpdate(check.settings, {
         message: `تم حفظ إعدادات الحساب (${meta.shortAr})`
       });
@@ -6557,21 +6609,29 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   if (resetBtn) {
     resetBtn.onclick = () => {
       const defaults = cloneDefaultCalcSettings();
-      populateForm(defaults);
+      state.calcSettingsDraft = null;
       applyCalcSettingsUpdate(defaults, {
         message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)"
       });
+      populateForm(defaults);
     };
   }
 
   if (cancelBtn) {
-    cancelBtn.onclick = closeModal;
+    cancelBtn.onclick = () => {
+      clearCalcSettingsDraft();
+      closeModal();
+    };
   }
 
+  readActiveCalcSettingsDraft = () => readDraftFromForm(false).settings;
   bindHubTabHandlers("calc");
   const switchToLocBtn = $("#calcSwitchToLocBtn");
   if (switchToLocBtn) {
-    switchToLocBtn.onclick = () => openLocationModal(null, { keepFocusOnTab: true });
+    switchToLocBtn.onclick = () => {
+      captureCalcSettingsDraft();
+      openLocationModal(null, { keepFocusOnTab: true });
+    };
   }
 
   renderPreview();
@@ -9077,6 +9137,12 @@ function resetSharedModalState(activeDialogFlag = null) {
   cancelModalRequest();
   if (typeof cancelPendingNominatimSearch === "function") cancelPendingNominatimSearch();
   state.activeModal = null;
+  if (activeDialogFlag !== "calcDialogOpen" && typeof clearActiveCalcDraftReader === "function") {
+    clearActiveCalcDraftReader();
+  }
+  if (activeDialogFlag !== "locationDialogOpen" && activeDialogFlag !== "calcDialogOpen" && typeof clearCalcSettingsDraft === "function") {
+    clearCalcSettingsDraft();
+  }
   state.locationDialogOpen = activeDialogFlag === "locationDialogOpen";
   state.calcDialogOpen = activeDialogFlag === "calcDialogOpen";
   state.qiblaDialogOpen = activeDialogFlag === "qiblaDialogOpen";
@@ -9782,6 +9848,7 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 }
 
 function closeModal() {
+  if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
   resetSharedModalState();
   const root = $("#modalRoot");
   if (root.hidden) return;
