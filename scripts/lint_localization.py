@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from orthography import (
+    find_archaic_hamza_defects,
     find_dotless_ya_tokens,
     find_ocr_spacing_defects,
     find_surah_title_typos,
@@ -272,7 +273,10 @@ def compute_routing_snapshot(items: list[dict[str, Any]]) -> dict[str, Any]:
                     if d in (19, 21, 23) and m == 9 and "القدر" in t:
                         ids.append(p["id"])
                         continue
-                    if d == 23 and m == 9 and ("سوره عنكبوت" in tt or "سوره روم" in tt or "سوره دخان" in tt):
+                    if d == 23 and m == 9 and (
+                        "سوره العنكبوت" in tt or "سوره الروم" in tt or "سوره الدخان" in tt
+                        or "سوره عنكبوت" in tt or "سوره روم" in tt or "سوره دخان" in tt
+                    ):
                         ids.append(p["id"])
                         continue
                     if m == 9 and ("ليالي شهر رمضان" in tt or "اسحار شهر رمضان" in tt):
@@ -428,6 +432,15 @@ def lint_dataset(
         # 7d. Deterministic OCR spacing defects in arabic_text
         for defect in find_ocr_spacing_defects(arabic_text):
             add_error("ocr_spacing", item_id, f"OCR spacing defect ({defect}) in arabic_text")
+
+        # 7e. Archaic hamza (سْئَل / سَئَل) defects in arabic_text outside Quranic exemptions
+        hamza_defects = find_archaic_hamza_defects(arabic_text)
+        if hamza_defects:
+            add_error(
+                "archaic_hamza",
+                item_id,
+                f"Archaic hamza spelling in arabic_text ({len(hamza_defects)} hit(s)): {hamza_defects[:5]}",
+            )
 
         # 8. guide.niyyah check (standard templates must be omitted; custom values are linted)
         if "niyyah" in guide:
