@@ -26,6 +26,12 @@ To prevent intention prompts from drifting out of sync with devotional titles, s
 
 After editing `data/mafatih_full.json`, run `python3 scripts/split_dataset.py` to regenerate `data/mafatih_index.json` and `data/details/chunk_*.json`.
 
+### Runtime Sunset Grouping & Occasion Adapter
+
+At runtime, `src/worship-schedule.js` (`classifyNocturnalPractice`, `partitionNocturnalItems`) and `app.js` separate nocturnal/eve-eligible deeds from daytime deeds inside the Hijri Calendar (`#dayOccList`) and surface matched annual and monthly occasions on the Prayer Times timeline (`buildWorshipStations`) without modifying static JSON schemas. Eve-matched nocturnal deeds anchor at local `pt.sunset` via `src/astro-engine.js`.
+
+> **Known limitation:** 46 annual entries remain anchorless in the underlying static datasets (`data/mafatih_full.json`, `data/timing_windows.json`, `data/calendar_schedule.json`) and fall back to runtime title/window heuristics or the anytime shelf on the Prayer Times timeline.
+
 > **Note on hosting & offline support:** The app renders local prayer times immediately on startup, then hydrates the catalog in the background directly from static `data/mafatih_index.json` and `data/details/chunk_*.json` files with IndexedDB persistence. A service worker (`sw.js`) caches the app shell and static assets for offline use, and all UI icons are embedded as an inline SVG `<symbol>` sprite with zero external icon-font requests.
 
 ### Key UI & Accessibility Features

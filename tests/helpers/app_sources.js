@@ -5,8 +5,29 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(__dirname, "..", "..");
 
+export const STATIC_HTML_PAGES = [
+  "index.html",
+  "calendar.html",
+  "other.html",
+  "library.html",
+  "tracker.html",
+  "settings.html",
+];
+
+export function readHtmlPage(filename) {
+  return fs.readFileSync(path.join(ROOT, filename), "utf8");
+}
+
+export function readAllHtmlPages() {
+  const pages = {};
+  for (const file of STATIC_HTML_PAGES) {
+    pages[file] = readHtmlPage(file);
+  }
+  return pages;
+}
+
 export function readIndexHtml() {
-  return fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  return readHtmlPage("index.html");
 }
 
 export function readStylesCss() {
@@ -26,11 +47,15 @@ export function readAstroEngineJs() {
 }
 
 export function loadAppSources() {
-  const html = readIndexHtml();
+  const indexHtml = readIndexHtml();
+  const pages = readAllHtmlPages();
+  const html = STATIC_HTML_PAGES.map((file) => pages[file]).join("\n");
   const css = readStylesCss();
   const js = readAppJs();
   return {
     html,
+    indexHtml,
+    pages,
     css,
     js,
     combined: `${html}\n${css}\n${js}`,
