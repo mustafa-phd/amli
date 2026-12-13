@@ -2870,8 +2870,14 @@ function isStructuralNote(it) {
   return Boolean(it && it.entry_kind === "structural_note");
 }
 
+const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
+
+function hasValidArabicString(text) {
+  return typeof text === "string" && ARABIC_LETTER_RE.test(text.trim());
+}
+
 function hasArabicText(it) {
-  return Boolean(it && typeof it.arabic_text === "string" && it.arabic_text.trim().length > 0);
+  return Boolean(it && hasValidArabicString(it.arabic_text));
 }
 
 const CANONICAL_SHELF_ORDER = [
@@ -7510,11 +7516,11 @@ function hideRecentQueriesTray() {
 function extractDetailBodyText(detail) {
   if (!detail || typeof detail !== "object") return "";
   const parts = [];
-  if (typeof detail.arabic_text === "string" && detail.arabic_text.trim()) {
+  if (hasArabicText(detail)) {
     parts.push(detail.arabic_text.trim());
   } else if (Array.isArray(detail.arabic_text)) {
     detail.arabic_text.forEach(seg => {
-      if (typeof seg === "string" && seg.trim()) parts.push(seg.trim());
+      if (hasValidArabicString(seg)) parts.push(seg.trim());
     });
   }
   if (typeof detail.guide === "string" && detail.guide.trim()) {
@@ -7526,7 +7532,7 @@ function extractDetailBodyText(detail) {
       else if (st && typeof st === "object") {
         if (typeof st.title === "string" && st.title.trim()) parts.push(st.title.trim());
         if (typeof st.text === "string" && st.text.trim()) parts.push(st.text.trim());
-        if (typeof st.arabic_text === "string" && st.arabic_text.trim()) parts.push(st.arabic_text.trim());
+        if (hasValidArabicString(st.arabic_text)) parts.push(st.arabic_text.trim());
       }
     });
   }
@@ -9219,7 +9225,7 @@ function markCollectionsViewsDirty() {
 /* Reading Progress (mafatih_reading_progress) & Recent Reads */
 function getItemReadingTextLength(item) {
   if (!item || typeof item !== "object") return 0;
-  const arabic = typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
+  const arabic = hasArabicText(item) ? item.arabic_text.trim() : "";
   const after = typeof item.after_ziyarah === "string" ? item.after_ziyarah.trim() : "";
   return arabic.length + after.length;
 }
@@ -11417,6 +11423,7 @@ Object.assign(coreHooks, {
   getHijriDateKey,
   getItemProgress,
   isStructuralNote,
+  hasArabicText,
   getItemDesc,
   getItemSteps,
   shouldIncludeWuduForItem,
