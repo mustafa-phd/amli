@@ -4464,6 +4464,9 @@ function renderDailyUntimedSidebar(anytimeDeeds) {
 }
 
 function renderWorshipSections(now, stations) {
+  const container = $("#worshipSections");
+  if (!container) return;
+
   const rawCoreStations = worshipCache.coreStations || stations.filter(s => s.isCore);
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
   const rawAnytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
@@ -4481,8 +4484,6 @@ function renderWorshipSections(now, stations) {
 
   const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
-  const container = $("#worshipSections");
-  if (!container) return;
   const filterSig = filters
     ? `${filters.nightPrayer ? 1 : 0}${filters.nawafil ? 1 : 0}${filters.taqibat ? 1 : 0}${filters.adhkar ? 1 : 0}`
     : "1111";
@@ -10328,6 +10329,26 @@ function retryLoadCatalog() {
 
 // @stitch-chunk:31
 
+let worshipClockIntervalId = null;
+
+function hasWorshipClockContainers() {
+  return Boolean($("#heroClockWrap") || $("#worshipSections"));
+}
+
+function stopWorshipClockInterval() {
+  if (worshipClockIntervalId !== null) {
+    clearInterval(worshipClockIntervalId);
+    worshipClockIntervalId = null;
+  }
+}
+
+function startWorshipClockInterval() {
+  if (worshipClockIntervalId !== null) return worshipClockIntervalId;
+  if (document.hidden || !hasWorshipClockContainers()) return null;
+  worshipClockIntervalId = setInterval(tickWorshipClock, 1000);
+  return worshipClockIntervalId;
+}
+
 function init() {
   const page = typeof getCurrentPageId === "function" ? getCurrentPageId() : "times";
   state.activeTab = page;
@@ -10366,15 +10387,17 @@ function init() {
   if (state.locationNeedsMigration) ensureCitiesLoaded();
   if (typeof autoDetectLocationByIpIfUnset === "function") autoDetectLocationByIpIfUnset();
   loadCatalogInBackground();
-  setInterval(tickWorshipClock, 1000);
+  startWorshipClockInterval();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       tickWorshipClock();
+      startWorshipClockInterval();
       const rv = $("#readerView");
       if (rv && !rv.hidden && state.readerKeepAwake) {
         acquireReaderWakeLock();
       }
     } else {
+      stopWorshipClockInterval();
       pauseReaderAutoScroll("hidden");
       releaseReaderWakeLock();
     }
