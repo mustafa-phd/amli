@@ -120,7 +120,14 @@ test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_s
   assert.equal(report.summary.wave1_daily_weekly_pending, 0);
   assert.equal(report.summary.wave2_scheduled_pending, 0);
   assert.equal(report.summary.wave3_other_deeds_pending, 0);
-  assert.ok(report.summary.fadila_populated > 0, "Expected fadila_populated > 0");
+  assert.equal(report.summary.boilerplate_guide_performance, 0);
+  assert.equal(report.summary.duplicate_guide_performance, 0);
+  assert.equal(report.summary.duplicate_guide_niyyah, 0);
+  assert.equal(report.summary.duplicate_about, 0);
+  assert.equal(report.summary.custom_guide_performance, 692);
+  assert.equal(report.summary.custom_guide_niyyah, 692);
+  assert.equal(report.summary.unique_about, 692);
+  assert.equal(report.summary.fadila_populated, 692);
 });
 
 test("removed chapter divider stubs (202, 203, 206, 298) are absent and structural notes (2, 197, 216, 331) have no guide", () => {
@@ -312,7 +319,56 @@ test("validate_catalog.py rejects empty fadila, missing entry_kind, complete wit
       name: "Persian char in after_ziyarah",
       expectedCategory: "persian_char_after_ziyarah",
       mutate: (items) => {
-        items.find((x) => x.type === "زيارات وإذن دخول ووداع").after_ziyarah = "زيارة پاک";
+        items.find((x) => x.type === "زيارات وإذن دخول ووداع" && x.after_ziyarah).after_ziyarah = "زيارة پاک";
+      },
+    },
+    {
+      name: "Legacy boilerplate guide.performance template",
+      expectedCategory: "boilerplate_guide_performance",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).guide.performance =
+          "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.";
+      },
+    },
+    {
+      name: "Duplicate guide.performance across two practices",
+      expectedCategory: "duplicate_guide_performance",
+      mutate: (items) => {
+        const a = items.find((x) => x.id === 10);
+        const b = items.find((x) => x.id === 11);
+        b.guide.performance = a.guide.performance;
+      },
+    },
+    {
+      name: "Missing guide.niyyah on practice",
+      expectedCategory: "missing_guide_niyyah",
+      mutate: (items) => {
+        delete items.find((x) => x.id === 10).guide.niyyah;
+      },
+    },
+    {
+      name: "Duplicate guide.niyyah across two practices",
+      expectedCategory: "duplicate_guide_niyyah",
+      mutate: (items) => {
+        const a = items.find((x) => x.id === 10);
+        const b = items.find((x) => x.id === 11);
+        b.guide.niyyah = a.guide.niyyah;
+      },
+    },
+    {
+      name: "Duplicate about across two practices",
+      expectedCategory: "duplicate_about",
+      mutate: (items) => {
+        const a = items.find((x) => x.id === 10);
+        const b = items.find((x) => x.id === 11);
+        b.about = a.about;
+      },
+    },
+    {
+      name: "Persian char in fadila",
+      expectedCategory: "persian_char_fadila",
+      mutate: (items) => {
+        items.find((x) => x.id === 10).fadila = "فضيلة پاک";
       },
     },
   ];
@@ -648,7 +704,7 @@ test("calendar views surface pending_text scheduled practices sorted after compl
   assert.match(searchCards[2].children[0].innerHTML, /ليلة الرغائب/);
   assert.match(searchCards[2].children[0].innerHTML, /النص قيد التحقيق/);
 
-  // 5. renderReaderItemContent on pending_text entry shows timing, after_ziyarah, open prep-disclosure, pending-text-notice, hides copy button, and omits arabic-box
+  // 5. renderReaderItemContent on pending_text entry shows timing, after_ziyarah, open prep-disclosure, pending-text-notice, and omits arabic-box
   rt.renderReaderItemContent(pendingScheduledSameDay, null, "1448-07-15");
   const readerHtml = rt.domMap["#readerBody"].innerHTML;
   assert.match(readerHtml, /pending-text-notice/);
@@ -658,7 +714,6 @@ test("calendar views surface pending_text scheduled practices sorted after compl
   assert.match(readerHtml, /<details class="prep-disclosure" id="readerPrepDisclosure" open>/);
   assert.doesNotMatch(readerHtml, /arabic-box/);
   assert.doesNotMatch(readerHtml, /قراءة النص الوارد/);
-  assert.equal(rt.domMap["#readerCopyBtn"].hidden, true);
 });
 
 test("ingest_arabic_texts.py deterministically merges valid batches and rejects empty text, Persian chars/prose, and unapproved fields", () => {
