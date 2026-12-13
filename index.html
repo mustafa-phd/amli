@@ -3965,8 +3965,9 @@ function requestGPS(manual = false, options = {}) {
     const msg = "المتصفح لا يدعم تحديد الموقع تلقائياً. ابحث عن مدينتك أدناه أو أدخل الإحداثيات يدوياً.";
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
       showLocationDialogGpsError(msg);
-    } else if (manual) {
-      toast("المتصفح لا يدعم تحديد الموقع");
+    } else if (manual && !fromDialog) {
+      openLocationModal(options.triggerEl || null);
+      showLocationDialogGpsError(msg);
     }
     return;
   }
@@ -4026,8 +4027,9 @@ function requestGPS(manual = false, options = {}) {
       : "تعذر تحديد موقعك عبر GPS حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
       showLocationDialogGpsError(msg);
-    } else if (manual) {
-      toast("تعذر تحديد الموقع");
+    } else if (manual && !fromDialog) {
+      openLocationModal(options.triggerEl || null);
+      showLocationDialogGpsError(msg);
     }
   }, { enableHighAccuracy: true, timeout: 8000 });
 }
@@ -4603,7 +4605,7 @@ $("#gpsBtn").onclick = () => openLocationModal($("#gpsBtn"));
 const locBannerPickBtnEl = $("#locBannerPickBtn");
 if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationModal(locBannerPickBtnEl);
 const locBannerGpsBtnEl = $("#locBannerGpsBtn");
-if (locBannerGpsBtnEl) locBannerGpsBtnEl.onclick = () => requestGPS(true);
+if (locBannerGpsBtnEl) locBannerGpsBtnEl.onclick = () => requestGPS(true, { triggerEl: locBannerGpsBtnEl });
 
 /* Prayer Time Formatting, Memoization & Builders */
 const TIME_FMT = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit", hour12: true });
@@ -9338,15 +9340,15 @@ function openQiblaDialog({ triggerEl = null } = {}) {
         </div>
       </div>
 
-      <button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>
-        ${ic("explore", "s18")}
-        <span>تفعيل البوصلة الحية</span>
-      </button>
-
       <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>
         ${ic("info", "s18")}
         <span id="qiblaNoticeText"></span>
       </div>
+
+      <button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>
+        ${ic("explore", "s18")}
+        <span>تفعيل البوصلة الحية</span>
+      </button>
 
       <div class="qibla-loc-card" id="qiblaLocCard">
         <div class="qibla-loc-top">
@@ -9375,7 +9377,7 @@ function openQiblaDialog({ triggerEl = null } = {}) {
   }
   const gpsBtn = $("#qiblaGpsBtn");
   if (gpsBtn) {
-    gpsBtn.onclick = () => requestGPS(true);
+    gpsBtn.onclick = () => requestGPS(true, { triggerEl: gpsBtn });
   }
 
   showModal(triggerEl);

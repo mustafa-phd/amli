@@ -164,6 +164,11 @@ class QiblaInlineE2ETests(unittest.TestCase):
             calls_before = page.evaluate("() => window.__geoCalls")
             page.click("#heroQiblaBtn")
             page.wait_for_selector("#qiblaDialogShell")
+            self.assertEqual(
+                page.evaluate("() => window.__geoCalls"),
+                calls_before,
+                "Clicking #heroQiblaBtn must open #qiblaDialogShell without invoking navigator.geolocation",
+            )
             page.wait_for_selector("#qiblaGpsBtn")
             page.click("#qiblaGpsBtn")
             page.wait_for_function(
