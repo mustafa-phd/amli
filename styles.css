@@ -827,6 +827,26 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .history-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .history-reset-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline);font:600 11px/17px var(--f)}
 .history-reset-actions{display:flex;align-items:center;gap:6px}
+.qada-quick-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.qada-quick-actions .btn{min-height:42px;padding:0 12px;font-size:12px}
+.qada-quick-actions .btn:disabled{opacity:.45;cursor:not-allowed}
+.qada-list{display:flex;flex-direction:column;gap:6px}
+.qada-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:6px 10px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);min-width:0}
+.qada-row-label{display:flex;align-items:center;gap:6px;min-width:0;font:600 12.5px/18px var(--f);color:var(--c-on-surface)}
+.qada-row-tag{font:600 10px/14px var(--f);padding:2px 6px;border-radius:999px;background:var(--c-sc-low);color:var(--c-on-surface-variant);white-space:nowrap}
+.qada-stepper{display:inline-flex;align-items:center;gap:5px;flex:none;direction:ltr}
+.qada-step-btn{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:38px;padding:0 8px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:700 12px/16px var(--f);--sl:var(--c-primary)}
+.qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 40%,transparent)}
+.qada-step-btn.is-zero{opacity:.6}
+.qada-num-input{width:64px;min-height:38px;padding:4px 6px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface);font:700 13px/18px var(--f);text-align:center;direction:ltr;-moz-appearance:textfield}
+.qada-num-input::-webkit-outer-spin-button,.qada-num-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.qada-calc-body{display:flex;flex-direction:column;gap:10px;padding:10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
+.qada-calc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qada-calc-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+.qada-calc-field input{width:100%;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface);font:700 13px/18px var(--f);direction:ltr;text-align:center;box-sizing:border-box}
+.qada-calc-preview{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:600 11.5px/17px var(--f);color:var(--c-on-surface)}
+.qada-calc-actions{display:flex;justify-content:flex-start}
+.qada-calc-actions .btn{min-height:40px;padding:0 14px;font-size:12px}
 .tracker-tasbih-head-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .tracker-haptic-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:22px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);font:600 11px/16px var(--f);color:var(--c-on-surface);cursor:pointer}
 .tracker-tasbih-workspace .tasbih-tap-btn{width:200px;height:200px}
@@ -838,6 +858,9 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .history-grid{gap:3px}
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
   .history-cell{min-height:54px;padding:4px 1px}
+  .qada-row{padding:6px 8px;gap:6px}
+  .qada-step-btn{min-width:34px;min-height:36px;padding:0 6px}
+  .qada-num-input{width:54px;min-height:36px}
 }
 
 /* Interactive Qibla Compass Dialog */

@@ -547,3 +547,131 @@ test("setStepChecked and toggleItemCompleteAll mirror today's Hijri updates to d
   assert.ok(storage.get("mafatih_daily_log"));
   assert.ok(storage.get("mafatih_progress_v1"));
 });
+
+test("Qada ledger tracks all seven Twelver Shia categories, clamps values >= 0, and handles corrupted JSON safely", () => {
+  const trackerHtml = fs.readFileSync(path.resolve("tracker.html"), "utf8");
+  assert.match(trackerHtml, /id="trackerQadaCard"/, "Expected #trackerQadaCard in tracker.html");
+  assert.match(trackerHtml, /id="trackerQadaCalcDetails"/, "Expected #trackerQadaCalcDetails in tracker.html");
+
+  const { sandbox, storage } = createHarness();
+  const categories = plain(sandbox.getQadaCategories());
+  assert.deepEqual(
+    categories.map(c => [c.id, c.label]),
+    [
+      ["subh", "الصبح"],
+      ["dhuhr", "الظهر"],
+      ["asr", "العصر"],
+      ["maghrib", "المغرب"],
+      ["isha", "العشاء"],
+      ["ayat", "صلاة الآيات"],
+      ["fasting", "الصيام"]
+    ]
+  );
+
+  // Corrupted JSON in localStorage falls back safely to all zeros
+  storage.set("mafatih_qada_ledger", "{not-valid-json");
+  const loaded = plain(sandbox.loadQadaLedger());
+  assert.deepEqual(loaded, { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 });
+
+  // Negative, float, NaN, and non-numeric values normalize safely
+  storage.set("mafatih_qada_ledger", JSON.stringify({
+    subh: -5,
+    dhuhr: 3.9,
+    asr: "7",
+    maghrib: "abc",
+    isha: null,
+    ayat: 2.2,
+    fasting: -10
+  }));
+  assert.deepEqual(plain(sandbox.loadQadaLedger()), {
+    subh: 0, dhuhr: 3, asr: 7, maghrib: 0, isha: 0, ayat: 2, fasting: 0
+  });
+
+  // +1, -1, and direct set clamp at 0 and persist
+  sandbox.adjustQadaCount("subh", -1);
+  assert.equal(sandbox.state.qadaLedger.subh, 0);
+  sandbox.adjustQadaCount("subh", 1);
+  assert.equal(sandbox.state.qadaLedger.subh, 1);
+  sandbox.setQadaCount("fasting", 14.8);
+  assert.equal(sandbox.state.qadaLedger.fasting, 14);
+  sandbox.setQadaCount("fasting", -3);
+  assert.equal(sandbox.state.qadaLedger.fasting, 0);
+
+  const persisted = JSON.parse(storage.get("mafatih_qada_ledger"));
+  assert.equal(persisted.subh, 1);
+  assert.equal(persisted.fasting, 0);
+});
+
+test("Qada logQadaDay, bulk calculator (1y + 1m = 395), and Undo work accurately", () => {
+  const { sandbox, storage } = createHarness();
+  sandbox.loadQadaLedger();
+
+  // Bulk calculator: 1 year (365) + 1 month (30) = 395 for each of the 5 obligatory prayers + 12 fasting days
+  const calc = plain(sandbox.calculateBulkQada(1, 1, 0, 12));
+  assert.equal(calc.prayerDays, 395);
+  assert.equal(calc.totalPrayers, 1975);
+  assert.equal(calc.fastingDays, 12);
+
+  const applied = plain(sandbox.applyBulkQada(1, 1, 0, 12));
+  assert.equal(applied.changed, true);
+  assert.deepEqual(plain(sandbox.state.qadaLedger), {
+    subh: 395, dhuhr: 395, asr: 395, maghrib: 395, isha: 395, ayat: 0, fasting: 12
+  });
+
+  // Undo reverts bulk edit cleanly
+  const undoneBulk = plain(sandbox.undoQadaChange());
+  assert.equal(undoneBulk.changed, true);
+  assert.deepEqual(plain(sandbox.state.qadaLedger), {
+    subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0
+  });
+
+  // Re-apply and log 1 Qada day -> decrements only the 5 obligatory prayers where > 0
+  sandbox.applyBulkQada(1, 1, 0, 12);
+  sandbox.setQadaCount("ayat", 4);
+  sandbox.setQadaCount("isha", 0);
+  const logged = plain(sandbox.logQadaDay());
+  assert.equal(logged.changed, true);
+  assert.equal(logged.decremented, 4);
+  assert.deepEqual(plain(sandbox.state.qadaLedger), {
+    subh: 394, dhuhr: 394, asr: 394, maghrib: 394, isha: 0, ayat: 4, fasting: 12
+  });
+
+  // Undo reverts logQadaDay
+  sandbox.undoQadaChange();
+  assert.deepEqual(plain(sandbox.state.qadaLedger), {
+    subh: 395, dhuhr: 395, asr: 395, maghrib: 395, isha: 0, ayat: 4, fasting: 12
+  });
+
+  // Persisted values match after reload
+  const persisted = JSON.parse(storage.get("mafatih_qada_ledger"));
+  assert.equal(persisted.subh, 395);
+  assert.equal(persisted.ayat, 4);
+  assert.equal(persisted.fasting, 12);
+});
+
+test("pruneWorshipHistory and resetWorshipHistory never alter or delete mafatih_qada_ledger", () => {
+  const { sandbox, storage } = createHarness();
+  const now = new Date(2026, 11, 12, 10, 0, 0);
+  sandbox.loadQadaLedger();
+  sandbox.applyBulkQada(2, 0, 0, 30);
+  const expectedQada = { subh: 730, dhuhr: 730, asr: 730, maghrib: 730, isha: 730, ayat: 0, fasting: 30 };
+  assert.deepEqual(plain(sandbox.state.qadaLedger), expectedQada);
+
+  // Run pruneWorshipHistory and resetWorshipHistory
+  const todayHijri = sandbox.computeAutoHijriDate(now);
+  const oldKey = sandbox.getHijriDateKey(sandbox.addHijriDays(todayHijri, -120));
+  sandbox.pruneWorshipHistory({ [oldKey]: makeCompleteDay() }, now);
+  sandbox.resetWorshipHistory();
+
+  assert.deepEqual(plain(sandbox.state.qadaLedger), expectedQada);
+  assert.deepEqual(JSON.parse(storage.get("mafatih_qada_ledger")), expectedQada);
+
+  // Separate resetQadaLedger clears Qada counts and supports Undo
+  sandbox.resetQadaLedger();
+  assert.deepEqual(plain(sandbox.state.qadaLedger), {
+    subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0
+  });
+  sandbox.undoQadaChange();
+  assert.deepEqual(plain(sandbox.state.qadaLedger), expectedQada);
+});
+
