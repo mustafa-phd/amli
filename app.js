@@ -7250,6 +7250,18 @@ function getFadilaHeading(type) {
 
 const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
 const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
+const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
+  "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.",
+  "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
+  "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم.",
+  "الطهارة والوضوء، ثم قراءة نص الحرز أو العوذة بيقين وتوكل على الله تعالى للحفظ والتحصين.",
+  "الجلوس في موضع هادئ أو بعد صلاة ركعتين، وقراءة فقرات المناجاة بتأمل وتضرع وانقطاع إلى الله تعالى.",
+  "تكبير الله ثلاثاً، ثم تسبيح السيدة الزهراء عليها السلام (٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)، ثم قراءة نص التعقيب المأثور.",
+  "استحضار عظمة الله تعالى وترديد التسبيحات والتهليلات بالعدد الوارد مع التدبر.",
+  "الوضوء واستقبال القبلة، ثم قراءة الدعاء الوارد والتوسل قبل الأخذ بالاستخارة وفق الكيفية المذكورة في النص."
+]);
+const PENDING_GUIDE_PERFORMANCE_NOTICE =
+  "كيفية الأداء التفصيلية لهذا العمل قيد التحقيق والمراجعة من كتاب مفاتيح الجنان، ويُرجى الرجوع إلى النص المأثور أعلاه والعمل بما ورد فيه.";
 
 function isDefaultGuideWaking(text) {
   return typeof text === "string" && text.trim() === DEFAULT_GUIDE_WAKING;
@@ -7257,6 +7269,10 @@ function isDefaultGuideWaking(text) {
 
 function isDefaultGuideClosing(text) {
   return typeof text === "string" && text.trim() === DEFAULT_GUIDE_CLOSING;
+}
+
+function isBoilerplateGuidePerformance(text) {
+  return typeof text === "string" && BOILERPLATE_GUIDE_PERFORMANCES.has(text.trim());
 }
 
 function getItemSteps(it) {
@@ -7270,9 +7286,12 @@ function getItemSteps(it) {
   }
   const hasDetailPayload = Object.prototype.hasOwnProperty.call(merged, "arabic_text");
   const missingText = (hasDetailPayload || isPendingTextPractice(merged)) && !hasArabicText(merged);
-  let perfText = g.performance || "تُقرأ الفقرات بتدبر وخشوع.";
-  if (missingText && perfText.includes("قراءة النص الوارد")) {
+  const rawPerf = typeof g.performance === "string" ? g.performance.trim() : "";
+  let perfText = rawPerf || PENDING_GUIDE_PERFORMANCE_NOTICE;
+  if (missingText && (perfText.includes("قراءة النص الوارد") || isBoilerplateGuidePerformance(perfText))) {
     perfText = "النص العربي الكامل لهذا العمل قيد التحقيق والإضافة، ويمكن مراجعته في كتاب مفاتيح الجنان إلى حين اكتماله.";
+  } else if (isBoilerplateGuidePerformance(perfText)) {
+    perfText = PENDING_GUIDE_PERFORMANCE_NOTICE;
   }
   const wakingText = typeof g.waking === "string" ? g.waking.trim() : "";
   if (isPrayer || (wakingText && !isDefaultGuideWaking(wakingText))) {
