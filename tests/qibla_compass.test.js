@@ -171,7 +171,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   let aborted = 0;
   let compassStopped = 0;
   let nominatimCancelled = 0;
-  const itemActionsCalls = [];
+  const dlgItemActions = { hidden: false };
+  const dlgTabs = { hidden: false };
   const modalRootClasses = new Set(["is-reader-sheet", "other-class"]);
 
   const runSandbox = (overrides = {}) => {
@@ -189,10 +190,9 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
       cancelPendingNominatimSearch() {
         nominatimCancelled += 1;
       },
-      setModalItemActionsVisible(visible) {
-        itemActionsCalls.push(visible);
-      },
       $(selector) {
+        if (selector === "#dlgItemActions") return dlgItemActions;
+        if (selector === "#dlgTabs") return dlgTabs;
         if (selector === "#modalRoot") {
           return {
             classList: {
@@ -222,7 +222,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   aborted = 0;
   compassStopped = 0;
   nominatimCancelled = 0;
-  itemActionsCalls.length = 0;
+  dlgItemActions.hidden = false;
+  dlgTabs.hidden = false;
 
   const ctx = runSandbox();
   ctx.__api.setAbortController({ abort() { aborted += 1; } });
@@ -238,7 +239,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   assert.equal(ctx.__api.getToken(), 1);
   assert.equal(compassStopped, 1);
   assert.equal(nominatimCancelled, 1);
-  assert.deepEqual(itemActionsCalls, [false]);
+  assert.equal(dlgItemActions.hidden, true);
+  assert.equal(dlgTabs.hidden, true);
   assert.equal(modalRootClasses.has("is-reader-sheet"), false);
   assert.equal(modalRootClasses.has("other-class"), true);
 
@@ -254,7 +256,6 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   // Isolated harness safety when optional helpers and #modalRoot are absent
   const minimalCtx = runSandbox({
     cancelPendingNominatimSearch: undefined,
-    setModalItemActionsVisible: undefined,
     $: () => null,
   });
   minimalCtx.__api.resetSharedModalState("hijriDialogOpen");
@@ -458,7 +459,7 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
   assert.equal(partialOrientationCtx.qiblaRuntime.onScreenChange, null);
 });
 
-test("Phase 3 interactive circular Qibla compass is strictly visual with dial, Kaaba marker, heading arrow, and manual fallback without bearing numbers", () => {
+test("Phase 3 interactive circular Qibla compass renders dial, Kaaba marker with bearing, heading arrow, heading number, and manual fallback", () => {
   const { html } = loadQiblaHelpersFromIndexHtml();
 
   const dialogIdx = html.indexOf("function openQiblaDialog(");
@@ -472,19 +473,19 @@ test("Phase 3 interactive circular Qibla compass is strictly visual with dial, K
   assert.ok(dialogSlice.includes(">جنوب<"), "Missing Arabic South cardinal label");
   assert.ok(dialogSlice.includes(">غرب<"), "Missing Arabic West cardinal label");
   assert.ok(dialogSlice.includes('id="qiblaKaabaMarker"'), "Missing Kaaba marker on compass circle");
+  assert.ok(dialogSlice.includes('id="qiblaKaabaDegLabel"'), "Missing Qibla bearing label on Kaaba marker");
+  assert.ok(dialogSlice.includes('id="qiblaDegreeVal"'), "Missing Qibla bearing degree readout inside compass");
+  assert.ok(dialogSlice.includes('id="qiblaCardinalVal"'), "Missing Qibla cardinal label inside compass");
   assert.ok(dialogSlice.includes('id="qiblaHeadingArrow"'), "Missing current heading arrow");
+  assert.ok(dialogSlice.includes('id="qiblaHeadingVal"'), "Missing current heading numeric readout inside compass");
+  assert.ok(dialogSlice.includes('id="qiblaHeadingCardinal"'), "Missing current heading cardinal label inside compass");
   assert.ok(dialogSlice.includes('id="qiblaManualCtrl"'), "Missing manual rotation fallback control");
   assert.ok(dialogSlice.includes('id="qiblaManualSlider"'), "Missing manual rotation slider");
-
-  // Strictly visual: must NOT display confusing Qibla or heading degree numbers
-  assert.equal(dialogSlice.indexOf('id="qiblaKaabaDegLabel"'), -1, "Must not display Qibla degree pill on Kaaba marker");
-  assert.equal(dialogSlice.indexOf('id="qiblaDegreeVal"'), -1, "Must not display standalone Qibla degree number");
-  assert.equal(dialogSlice.indexOf('id="qiblaHeadingVal"'), -1, "Must not display standalone heading degree number");
 });
 
-test("sw.js bumps CACHE_NAME to mafatih-m3-v53 or newer", () => {
+test("sw.js bumps CACHE_NAME to mafatih-m3-v55 or newer", () => {
   const sw = fs.readFileSync(SW_PATH, "utf8");
   const m = sw.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(m, "Could not parse CACHE_NAME in sw.js");
-  assert.ok(Number(m[1]) >= 53, `Expected CACHE_NAME >= v53, got v${m[1]}`);
+  assert.ok(Number(m[1]) >= 55, `Expected CACHE_NAME >= v55, got v${m[1]}`);
 });

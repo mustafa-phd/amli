@@ -28,7 +28,12 @@ test("Phase 2 multi-page static HTML architecture maintains 100% Cloudflare Stat
 
   const headers = fs.readFileSync(path.join(ROOT, "_headers"), "utf8");
   const sw = readSwJs();
+  const cacheVerMatch = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(cacheVerMatch, "sw.js must declare CACHE_NAME = 'mafatih-m3-vN'");
+  const v = cacheVerMatch[1];
   const coreBlock = sw.slice(sw.indexOf("const CORE_ASSETS"), sw.indexOf("];") + 2);
+  assert.ok(coreBlock.includes(`'./styles.css?v=${v}'`), `sw.js CORE_ASSETS must precache ./styles.css?v=${v}`);
+  assert.ok(coreBlock.includes(`'./app.js?v=${v}'`), `sw.js CORE_ASSETS must precache ./app.js?v=${v}`);
   const pages = readAllHtmlPages();
 
   for (const file of STATIC_HTML_PAGES) {
@@ -39,8 +44,8 @@ test("Phase 2 multi-page static HTML architecture maintains 100% Cloudflare Stat
     assert.doesNotMatch(html, /\/api\//, `${file} must not reference /api/ endpoints`);
     assert.doesNotMatch(html, /<style\b/, `${file} must not contain inline <style> blocks`);
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/, `${file} must not contain inline <script> blocks`);
-    assert.match(html, /<link\s+rel="stylesheet"\s+href="\.\/styles\.css\?v=53">/, `${file} must link ./styles.css?v=53`);
-    assert.match(html, /<script\s+defer\s+src="\.\/app\.js\?v=53"><\/script>/, `${file} must load ./app.js?v=53`);
+    assert.match(html, new RegExp(`<link\\s+rel="stylesheet"\\s+href="\\.\\/styles\\.css\\?v=${v}">`), `${file} must link ./styles.css?v=${v}`);
+    assert.match(html, new RegExp(`<script\\s+defer\\s+src="\\.\\/app\\.js\\?v=${v}"><\\/script>`), `${file} must load ./app.js?v=${v}`);
     assert.ok(coreBlock.includes(`'./${file}'`), `sw.js CORE_ASSETS must precache ./${file}`);
     assert.ok(headers.includes(`/${file}`), `_headers must configure cache revalidation for /${file}`);
   }
