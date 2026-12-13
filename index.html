@@ -43,6 +43,7 @@
 <symbol id="ic-notifications_active" viewBox="0 -960 960 960"><path d="M160-200v-80h80v-280q0-83 50-147.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v280h80v80H160Zm320 120q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM320-280h320v-280q0-66-47-113t-113-47q-66 0-113 47t-47 113v280ZM160-560H80q0-91 36.5-171T218-870l56 58q-54 47-84 113.5T160-560Zm640 0q0-72-30-138.5T686-812l56-58q65 59 101.5 139T880-560h-80Z"/></symbol>
 <symbol id="ic-notifications_off" viewBox="0 -960 960 960"><path d="M791-55 646-200H160v-80h80v-280q0-29 6.5-56t18.5-52L55-878l57-57 736 736-57 57ZM320-280h246L320-526v246Zm400-72-80-80v-128q0-66-47-113t-113-47q-22 0-42.5 5.5T399-699l-59-59q20-13 42.5-22.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v208ZM480-80q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80Z"/></symbol>
 <symbol id="ic-play_circle" viewBox="0 -960 960 960"><path d="m380-300 280-180-280-180v360ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
+<symbol id="ic-pause_circle" viewBox="0 0 24 24"><path d="M9 8h2v8H9zm4 0h2v8h-2zm-1-6a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></symbol>
 <symbol id="ic-radio_button_unchecked" viewBox="0 -960 960 960"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Z"/></symbol>
 <symbol id="ic-refresh" viewBox="0 -960 960 960"><path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"/></symbol>
 <symbol id="ic-schedule" viewBox="0 -960 960 960"><path d="m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-400Zm0 320q133 0 226.5-93.5T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160Z"/></symbol>
@@ -386,220 +387,104 @@
 
 <!-- FULL-SCREEN READER OVERLAY (#readerView) -->
 <div class="reader-view" id="readerView" role="dialog" aria-modal="true" aria-labelledby="readerTitle" tabindex="-1" hidden>
-  <header class="reader-header" id="readerHeader">
-    <div class="reader-head-main">
-      <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
-      </button>
-      <h2 class="reader-title" id="readerTitle"></h2>
-    </div>
-    <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
-      <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerCopyBtn" aria-label="نسخ النص" title="نسخ النص" hidden>
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-content_copy"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والوضوء" title="التحضير والوضوء">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
-    <div class="typo-row">
-      <div class="typo-row-head">
-        <span>حجم الخط</span>
-        <span class="typo-val" id="readerFontSizeVal">17px</span>
-      </div>
-      <div class="typo-size-controls">
-        <button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
-        <input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
-        <button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
-      </div>
-    </div>
-    <div class="typo-row">
-      <div class="typo-row-head">
-        <span>تباعد الأسطر</span>
-        <span class="typo-val" id="readerLineHeightVal">2.15</span>
-      </div>
-      <div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
-        <button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
-        <button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
-        <button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
-      </div>
-    </div>
-    <label class="typo-sepia-row">
-      <span>خلفية دافئة للقراءة (سيبيا)</span>
-      <span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
-    </label>
-  </div>
-
-  <div class="reader-scroll" id="readerScroll">
-    <div class="reader-canvas">
-      <div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
-        <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
-          <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
-        </button>
-        <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
-        </button>
-      </div>
-      <div id="readerBody" style="display:flex;flex-direction:column;gap:12px"></div>
-    </div>
-  </div>
-
-  <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
-    <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
-  </button>
-
-  <!-- On-Demand Preparation & Wudu Bottom Sheet -->
-  <div class="reader-sheet-root" id="readerGuideSheet" hidden>
-    <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
-    <div class="reader-sheet" id="readerGuideDialog" role="dialog" aria-modal="true" aria-labelledby="readerGuideTitle" tabindex="-1">
-      <div class="reader-sheet-handle" aria-hidden="true"></div>
-      <div class="reader-sheet-head">
-        <h3 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-water_drop"/></svg>إرشادات التحضير والوضوء</h3>
-        <button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-      <div class="reader-sheet-body" id="readerGuideBody"></div>
-    </div>
-  </div>
-
-  <!-- On-Demand Save-to-Collection Bottom Sheet -->
-  <div class="reader-sheet-root" id="readerCollectionSheet" hidden>
-    <div class="reader-sheet-scrim" id="readerCollectionScrim"></div>
-    <div class="reader-sheet" id="readerCollectionDialog" role="dialog" aria-modal="true" aria-labelledby="readerCollectionTitle" tabindex="-1">
-      <div class="reader-sheet-handle" aria-hidden="true"></div>
-      <div class="reader-sheet-head">
-        <h3 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>حفظ في مجموعة</h3>
-        <button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-      <div class="reader-sheet-body">
-        <div class="col-pick-list" id="readerCollectionList"></div>
-        <form class="col-new-form" id="readerNewColForm">
-          <input type="text" class="col-new-input" id="readerNewColInput" placeholder="إنشاء مجموعة جديدة..." maxlength="40" aria-label="اسم المجموعة الجديدة">
-          <button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button>
-        </form>
-      </div>
-    </div>
-  </div>
+<header class="reader-header" id="readerHeader">
+<div class="reader-head-main">
+<button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع"><svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg></button>
+<h2 class="reader-title" id="readerTitle"></h2>
+</div>
+<div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
+<button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات"><svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg></button>
+<button type="button" class="icon-btn sl" id="readerCopyBtn" aria-label="نسخ النص" title="نسخ النص" hidden><svg class="ms s20" aria-hidden="true"><use href="#ic-content_copy"/></svg></button>
+<button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ"><svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg></button>
+<button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والوضوء" title="التحضير والوضوء"><svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg></button>
+<button type="button" class="icon-btn sl" id="readerAutoScrollBtn" aria-pressed="false" aria-label="بدء التمرير التلقائي" title="التمرير التلقائي"><svg class="ms s20" aria-hidden="true"><use href="#ic-play_circle"/></svg></button>
+<button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg></button>
+</div>
+</header>
+<div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
+<div class="typo-row"><div class="typo-row-head"><span>حجم الخط</span><span class="typo-val" id="readerFontSizeVal">17px</span></div><div class="typo-size-controls"><button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button><input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط"><button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button></div></div>
+<div class="typo-row"><div class="typo-row-head"><span>تباعد الأسطر</span><span class="typo-val" id="readerLineHeightVal">2.15</span></div><div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر"><button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button><button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button><button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button></div></div>
+<label class="typo-sepia-row"><span>خلفية دافئة للقراءة (سيبيا)</span><span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span></label>
+<div class="typo-row"><div class="typo-row-head"><span>سرعة التمرير التلقائي</span><span class="typo-val" id="readerAutoScrollSpeedVal">متوسط</span></div><div class="typo-seg" id="readerAutoScrollSpeedGroup" role="group" aria-label="سرعة التمرير التلقائي"><button type="button" class="typo-seg-btn sl" data-speed="18" aria-pressed="false">بطيء</button><button type="button" class="typo-seg-btn sl" data-speed="30" aria-pressed="true">متوسط</button><button type="button" class="typo-seg-btn sl" data-speed="48" aria-pressed="false">سريع</button></div></div>
+<label class="typo-toggle-row" id="readerKeepAwakeRow"><span>إبقاء الشاشة مضاءة أثناء القراءة</span><span class="sw"><input type="checkbox" id="readerKeepAwakeToggle" checked aria-label="إبقاء الشاشة مضاءة أثناء القراءة"><span class="thumb"></span></span></label>
+</div>
+<div class="reader-scroll" id="readerScroll"><div class="reader-canvas">
+<div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
+<button type="button" class="reader-resume-btn sl" id="readerResumeBtn"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg><span id="readerResumeLabel">متابعة القراءة من آخر موضع</span></button>
+<button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة"><svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg></button>
+</div>
+<div id="readerBody" style="display:flex;flex-direction:column;gap:12px"></div>
+</div></div>
+<button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden><svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg></button>
+<div class="reader-sheet-root" id="readerGuideSheet" hidden><div class="reader-sheet-scrim" id="readerGuideScrim"></div><div class="reader-sheet" id="readerGuideDialog" role="dialog" aria-modal="true" aria-labelledby="readerGuideTitle" tabindex="-1"><div class="reader-sheet-handle" aria-hidden="true"></div><div class="reader-sheet-head"><h3 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-water_drop"/></svg>إرشادات التحضير والوضوء</h3><button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div><div class="reader-sheet-body" id="readerGuideBody"></div></div></div>
+<div class="reader-sheet-root" id="readerCollectionSheet" hidden><div class="reader-sheet-scrim" id="readerCollectionScrim"></div><div class="reader-sheet" id="readerCollectionDialog" role="dialog" aria-modal="true" aria-labelledby="readerCollectionTitle" tabindex="-1"><div class="reader-sheet-handle" aria-hidden="true"></div><div class="reader-sheet-head"><h3 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>حفظ في مجموعة</h3><button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div><div class="reader-sheet-body"><div class="col-pick-list" id="readerCollectionList"></div><form class="col-new-form" id="readerNewColForm"><input type="text" class="col-new-input" id="readerNewColInput" placeholder="إنشاء مجموعة جديدة..." maxlength="40" aria-label="اسم المجموعة الجديدة"><button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button></form></div></div></div>
 </div>
 
 <!-- DETAIL & CHECKLIST DIALOG -->
 <div class="modal-root" id="modalRoot" hidden>
-  <div class="m-scrim" id="modalScrim"></div>
-  <div class="dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="dlgTitle"></h3>
-      <div class="dlg-actions">
-        <div class="dlg-item-actions" id="dlgItemActions" hidden>
-          <button type="button" class="icon-btn sl" id="dlgFontDecBtn" aria-label="تصغير الخط" title="تصغير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_decrease"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgFontIncBtn" aria-label="تكبير الخط" title="تكبير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_increase"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgCopyBtn" aria-label="نسخ النص" title="نسخ النص"><svg class="ms s20" aria-hidden="true"><use href="#ic-content_copy"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgBookmarkBtn" aria-pressed="false" aria-label="حفظ في المفضلة" title="حفظ في المفضلة"><svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg></button>
-          <button type="button" class="icon-btn sl" id="dlgShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ"><svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg></button>
-        </div>
-        <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-tabs" id="dlgTabs" role="tablist" aria-label="عرض التفاصيل" hidden>
-      <button type="button" class="dlg-tab-btn sl" id="dlgTabText" role="tab" aria-selected="true" aria-controls="dlgPanelText" tabindex="0">النص</button>
-      <button type="button" class="dlg-tab-btn sl" id="dlgTabGuide" role="tab" aria-selected="false" aria-controls="dlgPanelGuide" tabindex="-1">خطوات الأداء</button>
-    </div>
-    <div class="dlg-body" id="dlgBody"></div>
-  </div>
+<div class="m-scrim" id="modalScrim"></div>
+<div class="dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle" tabindex="-1">
+<div class="dlg-head">
+<h3 class="dlg-title" id="dlgTitle"></h3>
+<div class="dlg-actions">
+<div class="dlg-item-actions" id="dlgItemActions" hidden>
+<button type="button" class="icon-btn sl" id="dlgFontDecBtn" aria-label="تصغير الخط" title="تصغير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_decrease"/></svg></button>
+<button type="button" class="icon-btn sl" id="dlgFontIncBtn" aria-label="تكبير الخط" title="تكبير الخط"><svg class="ms s20" aria-hidden="true"><use href="#ic-text_increase"/></svg></button>
+<button type="button" class="icon-btn sl" id="dlgCopyBtn" aria-label="نسخ النص" title="نسخ النص"><svg class="ms s20" aria-hidden="true"><use href="#ic-content_copy"/></svg></button>
+<button type="button" class="icon-btn sl" id="dlgBookmarkBtn" aria-pressed="false" aria-label="حفظ في المفضلة" title="حفظ في المفضلة"><svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg></button>
+<button type="button" class="icon-btn sl" id="dlgShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ"><svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg></button>
+</div>
+<button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+</div>
+</div>
+<div class="dlg-tabs" id="dlgTabs" role="tablist" aria-label="عرض التفاصيل" hidden>
+<button type="button" class="dlg-tab-btn sl" id="dlgTabText" role="tab" aria-selected="true" aria-controls="dlgPanelText" tabindex="0">النص</button>
+<button type="button" class="dlg-tab-btn sl" id="dlgTabGuide" role="tab" aria-selected="false" aria-controls="dlgPanelGuide" tabindex="-1">خطوات الأداء</button>
+</div>
+<div class="dlg-body" id="dlgBody"></div>
+</div>
 </div>
 
 <!-- MULTI-FACET FILTER BOTTOM SHEET -->
 <div class="modal-root cat-modal-root" id="catModalRoot" hidden>
-  <div class="m-scrim" id="catModalScrim"></div>
-  <div class="dialog cat-dialog" id="catModalDialog" role="dialog" aria-modal="true" aria-labelledby="catDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="catDlgTitle">تصفية الأعمال الأخرى</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body">
-      <section class="filter-sheet-sec" aria-labelledby="filterTypeHeading">
-        <h4 class="filter-sheet-sec-title" id="filterTypeHeading">نوع العمل</h4>
-        <div class="filter-opt-grid" id="filterTypeList" role="group" aria-label="تصفية حسب نوع العمل"></div>
-      </section>
-      <section class="filter-sheet-sec" aria-labelledby="filterOccasionHeading">
-        <h4 class="filter-sheet-sec-title" id="filterOccasionHeading">المناسبة والتصنيف</h4>
-        <div class="filter-opt-grid" id="mobileCatList" role="group" aria-label="تصفية حسب المناسبة والتصنيف"></div>
-      </section>
-    </div>
-    <div class="filter-sheet-foot">
-      <button type="button" class="btn outlined sl" id="filterResetBtn">إعادة ضبط</button>
-      <button type="button" class="btn sl" id="filterApplyBtn">عرض النتائج</button>
-    </div>
-  </div>
+<div class="m-scrim" id="catModalScrim"></div>
+<div class="dialog cat-dialog" id="catModalDialog" role="dialog" aria-modal="true" aria-labelledby="catDlgTitle" tabindex="-1">
+<div class="dlg-head">
+<h3 class="dlg-title" id="catDlgTitle">تصفية الأعمال الأخرى</h3>
+<div class="dlg-actions"><button type="button" class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div>
+</div>
+<div class="dlg-body">
+<section class="filter-sheet-sec" aria-labelledby="filterTypeHeading"><h4 class="filter-sheet-sec-title" id="filterTypeHeading">نوع العمل</h4><div class="filter-opt-grid" id="filterTypeList" role="group" aria-label="تصفية حسب نوع العمل"></div></section>
+<section class="filter-sheet-sec" aria-labelledby="filterOccasionHeading"><h4 class="filter-sheet-sec-title" id="filterOccasionHeading">المناسبة والتصنيف</h4><div class="filter-opt-grid" id="mobileCatList" role="group" aria-label="تصفية حسب المناسبة والتصنيف"></div></section>
+</div>
+<div class="filter-sheet-foot"><button type="button" class="btn outlined sl" id="filterResetBtn">إعادة ضبط</button><button type="button" class="btn sl" id="filterApplyBtn">عرض النتائج</button></div>
+</div>
 </div>
 
 <!-- FLOATING TASBIH ACTION BUTTON -->
-<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
-  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
-  <span class="tasbih-fab-label">مسبحة</span>
-  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
-</button>
+<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg><span class="tasbih-fab-label">مسبحة</span><span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span></button>
 
 <!-- TASBIH COUNTER DIALOG -->
 <div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
-  <div class="m-scrim" id="tasbihModalScrim"></div>
-  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body" id="tasbihDlgBody">
-      <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
-      <div class="tasbih-stages" id="tasbihStages" hidden></div>
-      <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>
-        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
-      </div>
-      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
-        <span class="tasbih-complete-text">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
-          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
-        </span>
-      </div>
-      <div class="tasbih-tap-wrap">
-        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
-        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح">
-          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
-            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
-            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
-          </svg>
-          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
-          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
-          <span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span>
-        </button>
-        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
-      </div>
-      <div class="tasbih-actions">
-        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-          <span>تراجع</span>
-        </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-          <span>تصفير</span>
-        </button>
-      </div>
-    </div>
-  </div>
+<div class="m-scrim" id="tasbihModalScrim"></div>
+<div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
+<div class="dlg-head">
+<h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
+<div class="dlg-actions"><button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div>
+</div>
+<div class="dlg-body" id="tasbihDlgBody">
+<div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
+<div class="tasbih-stages" id="tasbihStages" hidden></div>
+<div class="tasbih-custom-row" id="tasbihCustomRow" hidden><label for="tasbihCustomTargetInput">الهدف الاختياري:</label><input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر"></div>
+<div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden><span class="tasbih-complete-text"><svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg><span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span></span></div>
+<div class="tasbih-tap-wrap">
+<div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
+<button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح"><svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true"><circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle><circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle></svg><span class="tasbih-count-main" id="tasbihCountMain">0</span><span class="tasbih-count-sub" id="tasbihCountSub">من 34</span><span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span></button>
+<div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
+</div>
+<div class="tasbih-actions"><button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة"><svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg><span>تراجع</span></button><button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد"><svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg><span>تصفير</span></button></div>
+</div>
+</div>
 </div>
 
 <div class="snack" id="snack" role="status" aria-live="polite" hidden>
