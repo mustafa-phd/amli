@@ -1009,6 +1009,34 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .cat-modal-root{align-items:center;padding:10px}
   .cat-dialog{border-radius:24px}
 }
+/* Portable Backup & Restore Dialog */
+.backup-dlg-stack{display:flex;flex-direction:column;gap:12px}
+.backup-dlg-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:var(--c-sc);border:1px solid var(--c-outline-variant)}
+.backup-dlg-tab{min-height:38px;border:0;border-radius:10px;background:transparent;color:var(--c-on-surface-variant);font:700 12px/18px var(--f);cursor:pointer;transition:background .15s,color .15s}
+.backup-dlg-tab[aria-selected="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container)}
+.backup-panel{display:flex;flex-direction:column;gap:12px}
+.backup-panel[hidden]{display:none}
+.backup-sec{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
+.backup-sec-title{display:flex;align-items:center;justify-content:space-between;gap:8px;font:700 12.5px/18px var(--f);color:var(--c-primary)}
+.backup-sec-note{font:500 11.5px/18px var(--f);color:var(--c-on-surface-variant);margin:0}
+.backup-btn-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.backup-btn-row .btn{flex:1 1 auto;min-height:38px;justify-content:center}
+.backup-input{width:100%;box-sizing:border-box;min-height:38px;padding:8px 10px;border-radius:10px;border:1px solid var(--c-outline);background:var(--c-surface);color:var(--c-on-surface);font:500 12.5px/18px var(--f)}
+.backup-textarea{width:100%;box-sizing:border-box;min-height:86px;padding:8px 10px;border-radius:10px;border:1px solid var(--c-outline);background:var(--c-surface);color:var(--c-on-surface);font:500 11.5px/17px ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;direction:ltr;text-align:left;word-break:break-all}
+.backup-meta-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+.backup-warn-box{padding:9px 11px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline);font:600 11.5px/18px var(--f)}
+.backup-error-box{padding:9px 11px;border-radius:10px;background:var(--c-error-container,#F9DEDC);color:var(--c-on-error-container,#410E0B);border:1px solid var(--c-error,#B3261E);font:600 11.5px/18px var(--f)}
+.backup-preview-box{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:var(--c-sc);border:1px solid var(--c-primary)}
+.backup-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.backup-preview-stat{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:var(--c-surface);border:1px solid var(--c-outline-variant)}
+.backup-preview-val{font:700 14px/20px var(--f);color:var(--c-primary)}
+.backup-preview-lbl{font:600 11px/15px var(--f);color:var(--c-on-surface-variant)}
+.backup-mode-group{display:flex;flex-direction:column;gap:6px}
+.backup-mode-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:10px;background:var(--c-surface);border:1px solid var(--c-outline-variant);cursor:pointer;font:600 11.5px/17px var(--f)}
+.backup-mode-opt input{margin-top:3px;flex:none}
+.backup-mode-sub{display:block;font:500 11px/16px var(--f);color:var(--c-on-surface-variant);margin-top:2px}
+.backup-file-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 11px/16px var(--f);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 @supports selector(:has(*)){
   .hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within{outline:none;box-shadow:none}
   .hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
