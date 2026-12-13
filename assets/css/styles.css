@@ -47,7 +47,10 @@ html[data-theme="dark"]{color-scheme:dark;
 --md-sys-shape-corner-small:8px;--md-sys-shape-corner-medium:12px;--md-sys-shape-corner-large:16px;--md-sys-shape-corner-extra-large:28px;--md-sys-shape-corner-full:999px;
 --m-emph:cubic-bezier(.2,0,0,1);--m-emph-dec:cubic-bezier(.05,.7,.1,1);--m-spring:cubic-bezier(.22,1.22,.38,1);
 --focus-ring-width:2px;--focus-ring-offset:2px;--target-min-size:24px;--reader-font-size:17px;--reader-line-height:2.15;--app-font-size:13px;
+--app-bar-h:60px;--sticky-clock-h:0px;--bottom-nav-h:64px;--fab-clearance:64px;--focus-safe-gap:16px;
 }
+html:has(.sticky-clock-bar.is-visible){--sticky-clock-h:56px}
+html:has(body[data-page="tracker"]),body[data-page="tracker"]{--fab-clearance:0px}
 html[data-contrast="high"]{
 --hc-border-w:1.5px;--hc-border-c:var(--c-on-surface-variant);--hc-thumb:var(--c-on-surface-variant);
 --c-control-border:var(--c-on-surface-variant);--c-outline-variant:var(--c-on-surface-variant);--c-switch-thumb:var(--c-on-surface-variant);
@@ -60,7 +63,7 @@ html:not([data-contrast="normal"]){
 }
 
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-bottom:96px}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--app-bar-h) + var(--sticky-clock-h) + var(--focus-safe-gap));scroll-padding-bottom:calc(var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))}
 body{margin:0;background:var(--c-surface);color:var(--c-on-surface);font:400 var(--app-font-size,13px)/22px var(--f);-webkit-font-smoothing:antialiased;overflow-x:clip}
 h1,h2,h3,h4,p{margin:0;font:inherit}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;appearance:none}
@@ -166,7 +169,7 @@ input{font:inherit;color:inherit;margin:0}
 .notif-cache-status{margin:0;font:500 10.5px/16px var(--f);color:var(--c-primary)}
 .notif-audio-note{margin:0;font:400 10.5px/17px var(--f);color:var(--c-on-surface-variant)}
 
-.wrap{max-width:min(100%,960px);margin:0 auto;padding:16px 14px calc(120px + env(safe-area-inset-bottom, 0px))}
+.wrap{max-width:min(100%,960px);margin:0 auto;padding:16px 14px calc(var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))}
 .shell-sidebar,.shell-main{min-width:0}
 
 /* Hero Clock (Sibling Native Buttons) */
@@ -212,7 +215,7 @@ input{font:inherit;color:inherit;margin:0}
   .bottom-nav-label{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
 }
 @media (min-width:840px){
-  :root{--nav-rail-w:84px}
+  :root{--nav-rail-w:84px;--app-bar-h:60px;--bottom-nav-h:0px;--fab-clearance:72px}
   body{padding-inline-start:var(--nav-rail-w)}
   .bottom-nav{top:0;bottom:0;inset-inline-start:0;inset-inline-end:auto;width:var(--nav-rail-w);background:var(--c-sc);border-top:0;border-inline-end:1px solid var(--c-outline-variant);padding:16px 8px calc(16px + env(safe-area-inset-bottom, 0px));box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
   .bottom-nav::-webkit-scrollbar{width:0}
@@ -221,7 +224,7 @@ input{font:inherit;color:inherit;margin:0}
   .bottom-nav-link .nav-indicator{width:56px;height:32px;border-radius:var(--md-sys-shape-corner-full)}
   .bottom-nav-link .bottom-nav-label{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:14px}
   .bottom-nav-link .tab-badge{top:2px;inset-inline-end:6px}
-  .wrap{padding-bottom:calc(36px + env(safe-area-inset-bottom, 0px))}
+  .wrap{padding-bottom:calc(max(36px,var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap)) + env(safe-area-inset-bottom, 0px))}
 }
 
 /* Settings Page */
@@ -1202,6 +1205,7 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
 
 /* Mobile App Bar, Compact Hero & Status Popover Anchoring (<=639px) */
 @media (max-width:639px){
+  :root{--app-bar-h:54px;--bottom-nav-h:64px;--fab-clearance:64px}
   .app-bar{min-height:52px;padding:6px 10px;gap:6px;flex-wrap:nowrap}
   .bar-start{flex:1 1 auto;min-width:0;flex-wrap:nowrap;gap:6px;overflow:hidden}
   .hijri-bar{width:auto;flex:0 1 auto;min-width:0;min-height:38px}
@@ -1212,7 +1216,7 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
   .bar-actions .icon-btn{width:38px;height:38px}
   .bar-actions .menu-wrap{position:static}
   .status-popover{left:12px;right:12px;width:auto;max-width:320px;margin-inline:auto;transform-origin:top center}
-  .wrap{padding:16px 14px calc(120px + env(safe-area-inset-bottom, 0px))}
+  .wrap{padding:16px 14px calc(var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))}
   .hero-clock{padding:26px 18px;gap:12px;border-radius:18px;margin-bottom:18px}
   .hero-meta-row{gap:6px}
   .worship-options-disclosure{margin-bottom:14px}
@@ -1229,6 +1233,8 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
   .bar-actions .icon-btn{width:36px;height:36px}
 }
 @media (max-width:400px){
+  :root{--app-bar-h:54px;--bottom-nav-h:60px;--fab-clearance:68px}
+  html:has(.sticky-clock-bar.is-visible){--sticky-clock-h:52px}
   .app-bar{padding:6px 6px;gap:4px}
   .bar-start{gap:4px}
   .hijri-bar{min-height:36px}
@@ -1241,17 +1247,19 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
   .dlg-head{padding:12px 12px;gap:6px}
   .dlg-actions{gap:0}
   .dlg-actions .icon-btn{width:36px;height:36px;min-width:36px;min-height:36px}
-  .wrap{padding:12px 10px calc(120px + env(safe-area-inset-bottom, 0px))}
+  .wrap{padding:12px 10px calc(var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))}
   #tab-calendar .card{padding:14px 8px}
   .cal-grid{gap:3px}
 }
 
 /* Desktop Two-Pane RTL Shell (>=1024px) */
 @media (min-width:1024px){
+  :root{--app-bar-h:64px;--bottom-nav-h:0px;--fab-clearance:72px}
+  html:has(.sticky-clock-bar.is-visible){--sticky-clock-h:0px}
   .app-bar{max-width:1160px;padding:10px 24px}
   body[data-page="library"] .app-bar,body[data-page="tracker"] .app-bar{max-width:960px}
   body[data-page="settings"] .app-bar{max-width:728px}
-  .wrap{max-width:1160px;padding:24px 24px calc(120px + env(safe-area-inset-bottom, 0px));display:grid;grid-template-columns:320px minmax(0,1fr);gap:26px;align-items:start}
+  .wrap{max-width:1160px;padding:24px 24px calc(max(36px,var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap)) + env(safe-area-inset-bottom, 0px));display:grid;grid-template-columns:320px minmax(0,1fr);gap:26px;align-items:start}
   body[data-page="calendar"] .wrap{display:grid;grid-template-columns:340px minmax(0,1fr);gap:26px;align-items:start}
   body[data-page="calendar"] .shell-sidebar{order:0}
   body[data-page="calendar"] .shell-main{order:0}
