@@ -419,7 +419,6 @@ const state = {
     lastReconciledDate: "",
     reconciledDates: []
   },
-  qadaUndoSnapshot: null,
   historyRangeDays: 7,
   trackerMafatihQuery: "",
   trackerMafatihLimit: 15,
