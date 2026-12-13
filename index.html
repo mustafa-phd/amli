@@ -112,6 +112,13 @@
           <span class="pop-badge" id="notifStateBadge">غير مفعّلة</span>
         </div>
         <p class="pop-note" id="notifStatusText"></p>
+        <div class="pop-warn-box" id="notifDefaultLocWarn" role="status" hidden>
+          <p class="pop-warn-text" id="notifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p>
+          <button type="button" class="btn sl pop-action" id="notifPickCityBtn">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+            <span>اختيار مدينتك</span>
+          </button>
+        </div>
         <ol class="pop-steps" id="notifRecoverySteps" hidden></ol>
       </div>
     </div>

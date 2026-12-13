@@ -473,6 +473,8 @@ function syncNotifBtn() {
   const badge = $("#notifStateBadge");
   const status = $("#notifStatusText");
   const steps = $("#notifRecoverySteps");
+  const defaultLocWarn = $("#notifDefaultLocWarn");
+  const isDefaultLoc = Boolean(typeof state !== "undefined" && state.location && state.location.source === "default");
   btn.hidden = false;
 
   if (!("Notification" in window)) {
@@ -482,6 +484,7 @@ function syncNotifBtn() {
     badge.textContent = "غير مدعومة";
     badge.className = "pop-badge warn";
     status.textContent = "هذا المتصفح لا يدعم إشعارات الويب لتنبيهات أوقات الصلاة.";
+    if (defaultLocWarn) defaultLocWarn.hidden = true;
     steps.innerHTML = "";
     steps.hidden = true;
     return;
@@ -495,6 +498,7 @@ function syncNotifBtn() {
     badge.textContent = "مفعّلة";
     badge.className = "pop-badge ok";
     status.textContent = "تنبيهات أوقات الصلاة والأعمال اليومية مفعّلة وستصلك عند دخول كل وقت أثناء بقاء التطبيق مفتوحاً.";
+    if (defaultLocWarn) defaultLocWarn.hidden = !isDefaultLoc;
     steps.innerHTML = "";
     steps.hidden = true;
   } else if (perm === "denied") {
@@ -504,6 +508,7 @@ function syncNotifBtn() {
     badge.textContent = "محظورة";
     badge.className = "pop-badge warn";
     status.textContent = "تم حظر الإشعارات في المتصفح. لإعادة تفعيلها اتبع الخطوات التالية:";
+    if (defaultLocWarn) defaultLocWarn.hidden = true;
     steps.innerHTML = [
       "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
       "افتح قسم «الأذونات» أو «إعدادات الموقع» ثم غيّر خيار «الإشعارات» إلى «سماح».",
@@ -517,11 +522,20 @@ function syncNotifBtn() {
     badge.textContent = "غير مفعّلة";
     badge.className = "pop-badge";
     status.textContent = "فعّل الإشعارات لاستلام تنبيهات أوقات الصلاة أثناء بقاء التطبيق مفتوحاً.";
+    if (defaultLocWarn) defaultLocWarn.hidden = true;
     steps.innerHTML = "";
     steps.hidden = true;
   }
 }
 syncNotifBtn();
+const notifPickCityBtnEl = $("#notifPickCityBtn");
+if (notifPickCityBtnEl) {
+  notifPickCityBtnEl.onclick = e => {
+    e.stopPropagation();
+    closeHeaderPopovers();
+    openLocationModal($("#notifBtn"));
+  };
+}
 $("#notifBtn").onclick = async e => {
   e.stopPropagation();
   syncNotifBtn();
@@ -535,7 +549,12 @@ $("#notifBtn").onclick = async e => {
     const p = await Notification.requestPermission();
     syncNotifBtn();
     if (p === "granted") {
-      toast("تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)");
+      const isDefaultLoc = Boolean(state.location && state.location.source === "default");
+      toast(
+        isDefaultLoc
+          ? "تم تفعيل الإشعارات، لكنها تستخدم الموقع الافتراضي (العمارة). اختر مدينتك لضبط الأوقات."
+          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)"
+      );
       const now = new Date();
       const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
       if (coreStations.length) {
@@ -2714,6 +2733,9 @@ function syncLocationUI() {
   }
 
   syncUnconfirmedLocationBanner(loc);
+  if (typeof syncNotifBtn === "function") {
+    syncNotifBtn();
+  }
 
   if (state.locationDialogOpen && !$("#modalRoot").hidden) {
     const dlgGpsBtn = $("#locGpsBtn");
@@ -2754,6 +2776,7 @@ function syncLocationUI() {
 
 function migrateLegacyLocationIfNeeded() {
   if (!state.locationNeedsMigration || !state.cities.length) return false;
+  const prevTz = state.location.tz || "";
   const nearest = findNearestCity(state.location.lat, state.location.lng, state.cities);
   if (nearest && nearest.city) {
     state.location.cityAr = nearest.city.cityAr;
@@ -2768,6 +2791,10 @@ function migrateLegacyLocationIfNeeded() {
   state.locationNeedsMigration = false;
   persistLocation(state.location);
   syncLocationUI();
+  if (state.location.tz && state.location.tz !== prevTz && typeof renderWorshipTimes === "function") {
+    if (typeof invalidateWorshipCache === "function") invalidateWorshipCache();
+    renderWorshipTimes();
+  }
   return true;
 }
 
@@ -5498,6 +5525,7 @@ let lastSwScheduleSig = null;
 
 function buildSwSchedulePayload(now, stations) {
   const dayKey = now.toDateString();
+  const timezone = (typeof state !== "undefined" && state.location && state.location.tz) ? state.location.tz : "";
   const items = [];
   (stations || []).forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
@@ -5511,6 +5539,7 @@ function buildSwSchedulePayload(now, stations) {
   });
   return {
     dayKey,
+    timezone,
     catchupMs: ALERT_CATCHUP_MS,
     updatedAt: now.getTime(),
     stations: items
@@ -5539,7 +5568,7 @@ function syncScheduleToServiceWorker(now, stations, force = false) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
   if (!("Notification" in window) || Notification.permission !== "granted") return null;
   const payload = buildSwSchedulePayload(now, stations);
-  const sig = `${payload.dayKey}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.name}`).join(",")}`;
+  const sig = `${payload.dayKey}|${payload.timezone}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.formattedTime}:${s.name}`).join(",")}`;
   if (!force && sig === lastSwScheduleSig) return payload;
   lastSwScheduleSig = sig;
 
