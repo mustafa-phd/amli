@@ -57,13 +57,15 @@ test(".assetsignore excludes dev, test, source, and repository metadata files", 
     "node_modules",
     "package.json",
     "scripts",
-    "src",
+    "src/*",
+    "!src/worship-schedule.js",
     "tests",
     "wrangler.jsonc",
     "data/mafatih_full.json",
   ]) {
-    assert.ok(lines.includes(required), `.assetsignore must exclude '${required}'`);
+    assert.ok(lines.includes(required), `.assetsignore must include '${required}'`);
   }
+  assert.equal(fs.existsSync(path.join(ROOT, "src/worship-schedule.js")), true, "src/worship-schedule.js must exist as a static asset");
 });
 
 test("index.html and sw.js make zero /api/ requests and load static data assets directly", () => {

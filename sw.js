@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v45';
+const CACHE_NAME = 'mafatih-m3-v46';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './adhan.umd.min.js',
+  './src/worship-schedule.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

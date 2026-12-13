@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import calendarSchedule from "../data/calendar_schedule.json" with { type: "json" };
 
@@ -676,8 +677,6 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
   const offsetEnd = html.indexOf("function openHijriAdjustModal(");
   const schedStart = html.indexOf("function addMins(");
   const schedEnd = html.indexOf("/* Persistent Hero Clock");
-  const partStart = html.indexOf("function partitionStations(");
-  const partEnd = html.indexOf("function reconcileChildOrder(");
 
   const storageMap = new Map();
   const state = {
@@ -695,6 +694,7 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
   const sandbox = {
     window: {},
     self: {},
+    WorshipSchedule,
     Date,
     Math,
     Array,
@@ -729,19 +729,20 @@ test("shared sunset-anchored day context and sunset-to-sunset schedule align acr
     ${html.slice(utilStart, utilEnd)}
     ${html.slice(offsetStart, offsetEnd)}
     ${html.slice(schedStart, schedEnd)}
-    ${html.slice(partStart, partEnd)}
     moduleExports = {
       getBaseTimes,
       getIslamicDayContext,
       buildWorshipStations,
-      partitionStations,
       invalidateWorshipCache,
       worshipCache,
       loadHijriDate,
     };
   `;
   vm.runInNewContext(code, sandbox);
-  const rt = sandbox.moduleExports;
+  const rt = {
+    ...sandbox.moduleExports,
+    partitionStations,
+  };
 
   const seasonalDates = [
     { label: "winter", date: new Date(2026, 11, 21, 12, 0, 0) },

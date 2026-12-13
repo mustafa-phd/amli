@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import WorshipSchedule, { partitionStations } from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -35,13 +36,10 @@ function loadSchedulerFromIndexHtml(items) {
   const baseEnd = html.indexOf("/* Persistent Hero Clock");
   assert.ok(baseStart !== -1 && baseEnd > baseStart, "Could not locate scheduler functions in index.html");
 
-  const partStart = html.indexOf("function partitionStations(");
-  const partEnd = html.indexOf("function renderWorshipSections(");
-  assert.ok(partStart !== -1 && partEnd > partStart, "Could not locate partitionStations in index.html");
-
   const sandbox = {
     window: {},
     self: {},
+    WorshipSchedule,
     Date,
     Math,
     Array,
@@ -67,18 +65,19 @@ function loadSchedulerFromIndexHtml(items) {
     ${adhanSrc}
     const adhan = globalThis.adhan || window.adhan || self.adhan;
     ${html.slice(baseStart, baseEnd)}
-    ${html.slice(partStart, partEnd)}
     moduleExports = {
       getBaseTimes,
       buildWorshipStations,
       invalidateWorshipCache,
       getWorshipCacheKey,
-      partitionStations,
       state,
     };
   `;
   vm.runInNewContext(code, sandbox);
-  return sandbox.moduleExports;
+  return {
+    ...sandbox.moduleExports,
+    partitionStations,
+  };
 }
 
 test("all 110 daily and 47 weekly items in mafatih_full.json and mafatih_index.json have explicit schedule metadata", () => {

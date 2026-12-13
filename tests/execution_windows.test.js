@@ -8,6 +8,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import WorshipSchedule from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -51,6 +52,7 @@ function loadSchedulerFromIndexHtml(items) {
   const sandbox = {
     window: {},
     self: {},
+    WorshipSchedule,
     Date,
     Math,
     Array,
