@@ -52,7 +52,6 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "hijri_month": 9,
         "hijri_day": 23,
         "is_eve": True,
-        "include_eve": False,
         "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
@@ -64,7 +63,6 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "hijri_month": 9,
         "hijri_day": 23,
         "is_eve": True,
-        "include_eve": False,
         "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
@@ -76,7 +74,6 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
         "hijri_month": 9,
         "hijri_day": 23,
         "is_eve": True,
-        "include_eve": False,
         "start_anchor": "sunset",
         "end_anchor": "next_fajr",
         "start_offset_mins": 0,
@@ -118,12 +115,29 @@ RECLASSIFIED_UNDATED: dict[int, dict[str, Any]] = {
     394: {
         "recurrence": "weekly",
         "weekdays": [5],
+        "phase": "both",
         "is_eve": False,
         "include_eve": True,
         "start_anchor": "fajr",
         "end_anchor": "sunset",
-        "start_offset_mins": 15,
+        "start_offset_mins": 0,
         "end_offset_mins": 0,
+        "windows": [
+            {
+                "phase": "night",
+                "start_anchor": "sunset",
+                "end_anchor": "next_fajr",
+                "start_offset_mins": 0,
+                "end_offset_mins": 0,
+            },
+            {
+                "phase": "day",
+                "start_anchor": "fajr",
+                "end_anchor": "sunset",
+                "start_offset_mins": 0,
+                "end_offset_mins": 0,
+            },
+        ],
         "label_ar": "أسبوعي • ليلة الجمعة ويومها",
     },
     395: {
@@ -481,8 +495,8 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "night",
             "is_eve": True,
-            "include_eve": False,
             "start_anchor": "sunset",
             "end_anchor": "next_fajr",
             "start_offset_mins": 0,
@@ -494,12 +508,29 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "both",
             "is_eve": False,
             "include_eve": True,
             "start_anchor": "fajr",
             "end_anchor": "sunset",
-            "start_offset_mins": 15,
+            "start_offset_mins": 0,
             "end_offset_mins": 0,
+            "windows": [
+                {
+                    "phase": "night",
+                    "start_anchor": "sunset",
+                    "end_anchor": "next_fajr",
+                    "start_offset_mins": 0,
+                    "end_offset_mins": 0,
+                },
+                {
+                    "phase": "day",
+                    "start_anchor": "fajr",
+                    "end_anchor": "sunset",
+                    "start_offset_mins": 0,
+                    "end_offset_mins": 0,
+                },
+            ],
             "label_ar": "أسبوعي • ليلة الجمعة ويومها",
         }
 
@@ -507,8 +538,8 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
-            "include_eve": False,
             "start_anchor": "dhuhr",
             "end_anchor": "dhuhr",
             "start_offset_mins": -5,
@@ -520,8 +551,8 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
-            "include_eve": False,
             "start_anchor": "asr",
             "end_anchor": "sunset",
             "start_offset_mins": 10,
@@ -533,8 +564,8 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
-            "include_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "dhuhr",
             "start_offset_mins": 15,
@@ -546,8 +577,8 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
-            "include_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
             "start_offset_mins": 15,
@@ -560,8 +591,8 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
         return {
             "recurrence": "weekly",
             "weekdays": weekdays,
+            "phase": "day",
             "is_eve": False,
-            "include_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
             "start_offset_mins": 15,
@@ -573,8 +604,8 @@ def build_weekly_window(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "recurrence": "weekly",
         "weekdays": weekdays,
+        "phase": "day",
         "is_eve": False,
-        "include_eve": False,
         "start_anchor": "sunrise",
         "end_anchor": "sunset",
         "start_offset_mins": 15,
@@ -590,7 +621,6 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
             "recurrence": "monthly",
             "hijri_day": 1,
             "is_eve": True,
-            "include_eve": False,
             "start_anchor": "sunset",
             "end_anchor": "next_fajr",
             "start_offset_mins": 0,
@@ -602,7 +632,6 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
             "recurrence": "monthly",
             "hijri_day": 1,
             "is_eve": False,
-            "include_eve": False,
             "start_anchor": "sunrise",
             "end_anchor": "sunset",
             "start_offset_mins": 0,
@@ -613,7 +642,6 @@ def build_monthly_window(item: dict[str, Any]) -> dict[str, Any]:
         "recurrence": "monthly",
         "hijri_day": 1,
         "is_eve": False,
-        "include_eve": False,
         "start_anchor": "sunrise",
         "end_anchor": "sunset",
         "start_offset_mins": 0,
@@ -709,14 +737,12 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
 
     if is_sahar:
         ew["is_eve"] = True
-        ew["include_eve"] = False
         ew["start_anchor"] = "last_third"
         ew["end_anchor"] = "next_fajr"
         ew["start_offset_mins"] = 0
         ew["end_offset_mins"] = 0
     elif is_night:
         ew["is_eve"] = True
-        ew["include_eve"] = False
         ew["start_anchor"] = "sunset"
         ew["end_anchor"] = "next_fajr"
         ew["start_offset_mins"] = 0
@@ -730,7 +756,6 @@ def build_annual_window(item: dict[str, Any]) -> dict[str, Any]:
         ew["end_offset_mins"] = 0
     else:
         ew["is_eve"] = False
-        ew["include_eve"] = False
         ew["start_anchor"] = "sunrise"
         ew["end_anchor"] = "sunset"
         ew["start_offset_mins"] = 0
