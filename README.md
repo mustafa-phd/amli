@@ -14,7 +14,7 @@ The site is served exclusively from Cloudflare's edge static asset network (`wra
 
 ### Prayer Time Notifications
 
-Prayer times are calculated 100% client-side using `adhan.umd.min.js`. Browser notifications (`Notification` API + Service Worker `showNotification`) run locally in the foreground while the app is open, with zero backend push server or Cron triggers.
+Prayer times are calculated 100% client-side using our zero-dependency astronomical engine (`src/astro-engine.js`). Browser notifications (`Notification` API + Service Worker `showNotification`) run locally in the foreground while the app is open, with zero backend push server or Cron triggers.
 
 ### Dataset Schema Note (`guide.niyyah`)
 
@@ -28,7 +28,7 @@ After editing `data/mafatih_full.json`, run `python3 scripts/split_dataset.py` t
 
 ### Runtime Sunset Grouping & Occasion Adapter
 
-At runtime, `src/worship-schedule.js` (`classifyNocturnalPractice`, `partitionNocturnalItems`) and `app.js` separate nocturnal/eve-eligible deeds from daytime deeds inside the Hijri Calendar (`#dayOccList`) and surface matched annual and monthly occasions on the Prayer Times timeline (`buildWorshipStations`) without modifying static JSON schemas. Eve-matched nocturnal deeds anchor at local `pt.sunset` via `adhan.umd.min.js`.
+At runtime, `src/worship-schedule.js` (`classifyNocturnalPractice`, `partitionNocturnalItems`) and `app.js` separate nocturnal/eve-eligible deeds from daytime deeds inside the Hijri Calendar (`#dayOccList`) and surface matched annual and monthly occasions on the Prayer Times timeline (`buildWorshipStations`) without modifying static JSON schemas. Eve-matched nocturnal deeds anchor at local `pt.sunset` via `src/astro-engine.js`.
 
 > **Known limitation:** 46 annual entries remain anchorless in the underlying static datasets (`data/mafatih_full.json`, `data/timing_windows.json`, `data/calendar_schedule.json`) and fall back to runtime title/window heuristics or the anytime shelf on the Prayer Times timeline.
 

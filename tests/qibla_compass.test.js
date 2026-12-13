@@ -6,14 +6,14 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
+import AstroEngine from "../src/astro-engine.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadQiblaHelpersFromIndexHtml(sandboxOverrides = {}) {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
   const endMarker = "const qiblaRuntime = {";
@@ -25,6 +25,7 @@ function loadQiblaHelpersFromIndexHtml(sandboxOverrides = {}) {
     window: {},
     self: {},
     globalThis: {},
+    AstroEngine,
     moduleExports: null,
     ...sandboxOverrides,
   };
@@ -33,7 +34,6 @@ function loadQiblaHelpersFromIndexHtml(sandboxOverrides = {}) {
   sandbox.globalThis = sandbox;
 
   const code = [
-    adhanSrc,
     html.slice(startIdx, endIdx),
     `moduleExports = {
       QIBLA_ALIGNMENT_THRESHOLD_DEG,
@@ -330,7 +330,6 @@ test("getScreenOrientationAngle reads finite screen.orientation.angle and falls 
 
 test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orientation change listeners safely", () => {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
   const endMarker = "function startQiblaSensor(";
@@ -345,6 +344,7 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
     let nextTimerId = 1;
 
     const sandbox = {
+      AstroEngine,
       state: { qiblaDialogOpen: true },
       $: () => ({ hidden: false, classList: { toggle() {}, remove() {} }, dataset: {}, setAttribute() {} }),
       screen: screenValue,
@@ -373,7 +373,6 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
     sandbox.globalThis = sandbox;
 
     const code = [
-      adhanSrc,
       html.slice(startIdx, endIdx),
       `moduleExports = {
         qiblaRuntime,
