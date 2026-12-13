@@ -330,7 +330,7 @@ class FocusRetentionTests(unittest.TestCase):
                     const afterLayl = state.stations.find(s => s.id === "layl");
                     const afterSahar = state.stations.find(s => s.id === "sahar");
                     return {
-                        sameCalendarDay: beforeDayKey === new FakeDate().toDateString(),
+                        sameCalendarDay: beforeDayKey === state.stationsDayKey && beforeDayKey === getIslamicDayKey(new FakeDate()),
                         fajrMs,
                         beforeLaylEnd,
                         beforeSaharEnd,

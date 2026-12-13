@@ -179,3 +179,54 @@ test("completing Tasbih al-Zahra logs 100 dhikr and 1 completed session in today
   assert.equal(storage.get("mafatih_worship_history"), undefined);
   assert.equal(sandbox.computeWorshipStreaks().currentStreak, 0);
 });
+
+test("worship tracker streaks and dhikr history anchor to pt.sunset across T-10m, T+10m, post-Maghrib, and post-midnight", () => {
+  const { sandbox, storage } = createHarness();
+  sandbox.getBaseTimes = (now) => ({
+    pt: {
+      sunset: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 0, 0),
+      maghrib: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 19, 0),
+    },
+  });
+
+  const tMinus10 = new Date(2026, 11, 12, 16, 50, 0);
+  const tPlus10 = new Date(2026, 11, 12, 17, 10, 0);
+  const postMaghrib = new Date(2026, 11, 12, 17, 30, 0);
+  const postMidnight = new Date(2026, 11, 13, 0, 30, 0);
+
+  // Two complete prior Islamic days (2026-12-11, 2026-12-12)
+  const history = {
+    "2026-12-11": makeCompleteDay(),
+    "2026-12-12": makeCompleteDay(),
+  };
+
+  // T-10m (still 2026-12-12): today is complete, streak = 2
+  const beforeSunset = plain(sandbox.computeWorshipStreaks(history, tMinus10));
+  assert.equal(beforeSunset.todayCompletedPrayers, 5);
+  assert.equal(beforeSunset.currentStreak, 2);
+
+  // T+10m (2026-12-13 started at sunset): 0 prayers done yet for the new Islamic day, streak stays 2 from yesterday
+  const afterSunset = plain(sandbox.computeWorshipStreaks(history, tPlus10));
+  assert.equal(afterSunset.todayCompletedPrayers, 0);
+  assert.equal(afterSunset.currentStreak, 2);
+
+  // Log Maghrib & dhikr after Maghrib on Dec 12 -> writes to 2026-12-13 and persists unchanged at 00:30 Dec 13
+  const postMaghribKey = sandbox.getIslamicDayKey(postMaghrib);
+  assert.equal(postMaghribKey, "2026-12-13");
+  sandbox.state.worshipHistory = JSON.parse(JSON.stringify(history));
+  sandbox.syncStationToWorshipHistory(postMaghribKey, "maghrib", { done: true, steps: [0] }, postMaghrib);
+  sandbox.recordWorshipDhikr(100, true, postMaghrib);
+
+  const atPostMaghrib = plain(sandbox.computeWorshipStreaks(sandbox.state.worshipHistory, postMaghrib));
+  const atPostMidnight = plain(sandbox.computeWorshipStreaks(sandbox.state.worshipHistory, postMidnight));
+  assert.equal(atPostMaghrib.todayCompletedPrayers, 1);
+  assert.equal(atPostMaghrib.todayDhikrTotal, 100);
+  assert.deepEqual(atPostMidnight, atPostMaghrib);
+
+  // Adjusting Hijri crescent offset does not alter sunset-anchored streak keys or history
+  sandbox.state.hijriOffset = 1;
+  const afterOffset = plain(sandbox.computeWorshipStreaks(sandbox.state.worshipHistory, postMidnight));
+  assert.deepEqual(afterOffset, atPostMaghrib);
+  const persisted = JSON.parse(storage.get("mafatih_worship_history"));
+  assert.equal(persisted["2026-12-13"].stations.maghrib.done, true);
+});
