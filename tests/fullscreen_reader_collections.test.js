@@ -357,7 +357,7 @@ test("shouldIncludeWuduForStation enables Wudu only for prayer and optional-pray
   const nonPrayerStations = [
     { id: "fajr", category: "deed" },
     { id: "bayn", category: "deed" },
-    { id: "duha", category: "deed" },
+    { id: "morning_deeds", category: "deed" },
     { id: "ghuroob", category: "deed" },
     { id: "sahar", category: "deed" },
   ];

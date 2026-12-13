@@ -74,7 +74,7 @@ class WorshipTrackerE2ETests(unittest.TestCase):
         ctx, page, errors = self.new_mobile_page(360, 800)
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#tab-btn-tracker")
+            page.wait_for_selector("#nav-tracker")
 
             # Seed 2-day streak ending yesterday in localStorage
             today = date.today()
@@ -101,15 +101,15 @@ class WorshipTrackerE2ETests(unittest.TestCase):
                 [d1, d2],
             )
             page.reload(wait_until="domcontentloaded")
-            page.wait_for_selector("#tab-btn-tracker")
+            page.wait_for_selector("#nav-tracker")
 
-            # Verify all 5 tabs fit in a single row at 360px with zero clipping or horizontal overflow
+            # Verify all 5 bottom nav links fit in a single row at 360px with zero clipping or horizontal overflow
             tab_metrics = page.evaluate(
                 """() => {
-                    const btns = Array.from(document.querySelectorAll('.tabs .tab-btn'));
+                    const btns = Array.from(document.querySelectorAll('#bottomNav .bottom-nav-link'));
                     const rects = btns.map(b => {
                         const r = b.getBoundingClientRect();
-                        const lbl = b.querySelector('.tab-label');
+                        const lbl = b.querySelector('.bottom-nav-label');
                         return {
                             id: b.id,
                             top: Math.round(r.top),
@@ -128,15 +128,14 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             self.assertEqual(tab_metrics["count"], 5)
             self.assertFalse(tab_metrics["overflow"], "Unexpected horizontal overflow at 360px")
             tops = {r["top"] for r in tab_metrics["rects"]}
-            self.assertEqual(len(tops), 1, f"Expected all 5 tabs on a single row at 360px: {tab_metrics['rects']}")
+            self.assertEqual(len(tops), 1, f"Expected all 5 nav links on a single row at 360px: {tab_metrics['rects']}")
             for r in tab_metrics["rects"]:
-                self.assertFalse(r["clipped"], f"Tab label clipped at 360px: {r}")
+                self.assertFalse(r["clipped"], f"Nav label clipped at 360px: {r}")
 
-            # Switch to #tab-tracker
-            page.locator("#tab-btn-tracker").click()
+            # Navigate to tracker.html
+            page.locator("#nav-tracker").click()
+            page.wait_for_selector("#tab-tracker")
             self.assertFalse(page.locator("#tab-tracker").is_hidden())
-            self.assertTrue(page.locator("#tab-times").is_hidden())
-            self.assertTrue(page.locator("#tasbihFab").is_hidden())
             self.assertTrue(page.locator("#trackerTabBadge").is_hidden())
 
             # Before checking today's prayers, streak from yesterday+dayBefore is 2
@@ -166,18 +165,18 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.locator("#trackerHistoryRangeBtn").click()
             self.assertEqual(page.locator("#trackerHistoryGrid .history-cell").count(), 30)
 
-            # Switch back to #tab-times and verify all 5 obligatory cards show completion badges
-            page.locator("#tab-btn-times").click()
+            # Navigate back to index.html and verify all 5 obligatory cards show completion badges
+            page.locator("#nav-times").click()
+            page.wait_for_selector("#tab-times")
             self.assertFalse(page.locator("#tab-times").is_hidden())
             self.assertIn("5/5 فرائض", page.locator("#dailySummaryBar").text_content() or "")
             for pid in ["subh", "dhuhr", "asr", "maghrib", "isha"]:
                 wrap = page.locator(f"#worshipSections .w-card-wrap[data-station-id='{pid}']")
                 self.assertIn("is-done", wrap.get_attribute("class") or "")
 
-            # Reload and verify multi-day history & streak persist
-            page.reload(wait_until="domcontentloaded")
-            page.wait_for_selector("#tab-btn-tracker")
-            page.locator("#tab-btn-tracker").click()
+            # Reload tracker.html and verify multi-day history & streak persist
+            page.goto(f"{self.base_url}/tracker.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#tab-tracker")
             self.assertEqual(page.locator("#trackerCurrentStreakVal").text_content(), "3")
             self.assertEqual(page.locator("#trackerTodayObligatoryBadge").text_content(), "5/5 فرائض")
 
@@ -199,31 +198,33 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_selector("#worshipSections .w-card[data-station-id='subh']")
 
-            # 1. Deep-link from subh -> Tasbih al-Zahra in #tab-tracker
+            # 1. Deep-link from subh -> Tasbih al-Zahra in tracker.html
             page.locator("#worshipSections .w-card[data-station-id='subh']").click()
             page.wait_for_selector("#modalRoot:not([hidden])")
             page.locator("#dlgBody .tasbih-launch-btn[data-tasbih-preset='zahra']").click()
-            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            page.wait_for_selector("#tab-tracker")
             self.assertFalse(page.locator("#tab-tracker").is_hidden())
             self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "الله أكبر")
             self.assertEqual(page.locator("#trackerTasbihCountSub").text_content(), "من 34")
 
-            # 2. Deep-link from nafila_asr -> 70x Istighfar in #tab-tracker
-            page.locator("#tab-btn-times").click()
+            # 2. Deep-link from nafila_asr -> 70x Istighfar in tracker.html
+            page.locator("#nav-times").click()
+            page.wait_for_selector("#worshipSections .w-card[data-station-id='nafila_asr']")
             page.locator("#worshipSections .w-card[data-station-id='nafila_asr']").click()
             page.wait_for_selector("#modalRoot:not([hidden])")
             page.locator("#dlgBody .tasbih-launch-btn[data-tasbih-preset='istighfar70']").click()
-            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            page.wait_for_selector("#tab-tracker")
             self.assertFalse(page.locator("#tab-tracker").is_hidden())
             self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "أستغفر الله ربي وأتوب إليه")
             self.assertEqual(page.locator("#trackerTasbihCountSub").text_content(), "من 70")
 
-            # 3. Deep-link from layl -> 300x Al-Afw in #tab-tracker
-            page.locator("#tab-btn-times").click()
+            # 3. Deep-link from layl -> 300x Al-Afw in tracker.html
+            page.locator("#nav-times").click()
+            page.wait_for_selector("#worshipSections .w-card[data-station-id='layl']")
             page.locator("#worshipSections .w-card[data-station-id='layl']").click()
             page.wait_for_selector("#modalRoot:not([hidden])")
             page.locator("#dlgBody .tasbih-launch-btn[data-tasbih-preset='afw300']").click()
-            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            page.wait_for_selector("#tab-tracker")
             self.assertFalse(page.locator("#tab-tracker").is_hidden())
             self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "العفو")
             self.assertEqual(page.locator("#trackerTasbihCountSub").text_content(), "من 300")
@@ -241,10 +242,9 @@ class WorshipTrackerE2ETests(unittest.TestCase):
 
             # Reload mid-way and confirm in-progress Tasbih state and tracker tab badge are preserved
             page.reload(wait_until="domcontentloaded")
-            page.wait_for_selector("#tab-btn-tracker")
+            page.wait_for_selector("#tab-tracker")
             self.assertTrue(page.locator("#trackerTabBadge").is_visible())
             self.assertEqual(page.locator("#trackerTabBadge").text_content(), "34")
-            page.locator("#tab-btn-tracker").click()
             self.assertEqual(page.locator("#trackerTasbihDhikrLabel").text_content(), "الحمد لله")
             self.assertEqual(page.locator("#trackerTasbihCountMain").text_content(), "0")
 
@@ -262,7 +262,7 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             self.assertIn("100", page.locator("#trackerTasbihDailyTotal").text_content() or "")
 
             # Dark mode screenshot of #tab-tracker
-            page.locator("#themeBtn").click()
+            page.evaluate("() => { document.documentElement.setAttribute('data-theme', 'dark'); }")
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "amli_tracker_390_dark.png"), full_page=True)
 
@@ -414,6 +414,120 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.locator("#trackerMafatihClearBtn").click()
             self.assertEqual(page.locator("#trackerMafatihSearch").input_value(), "")
             self.assertEqual(page.locator("#trackerMafatihList .tracker-nafila-btn").count(), 15)
+
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
+    def test_qada_ledger_card_counters_bulk_calc_undo_and_isolation(self):
+        ctx, page, errors = self.new_mobile_page(360, 800)
+        try:
+            # 1. Seed corrupted JSON before load to verify graceful fallback to zeros
+            page.goto(f"{self.base_url}/tracker.html", wait_until="domcontentloaded")
+            page.evaluate("() => localStorage.setItem('mafatih_qada_ledger', '{corrupted')")
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_selector("#trackerQadaCard")
+
+            # Verify all 7 Twelver Shia categories render with Arabic labels and accessible aria-labels
+            rows = page.locator("#trackerQadaList .qada-row")
+            self.assertEqual(rows.count(), 7)
+            expected_labels = [
+                ("subh", "الصبح"),
+                ("dhuhr", "الظهر"),
+                ("asr", "العصر"),
+                ("maghrib", "المغرب"),
+                ("isha", "العشاء"),
+                ("ayat", "صلاة الآيات"),
+                ("fasting", "الصيام"),
+            ]
+            for cat_id, ar_label in expected_labels:
+                row = page.locator(f"#trackerQadaList .qada-row[data-qada-row='{cat_id}']")
+                self.assertIn(ar_label, row.text_content() or "")
+                inp = row.locator(f"input[data-qada-input='{cat_id}']")
+                self.assertEqual(inp.input_value(), "0")
+                self.assertIn(ar_label, inp.get_attribute("aria-label") or "")
+
+            # Verify zero horizontal overflow at 360px
+            overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
+            self.assertFalse(overflow, "Unexpected horizontal overflow on tracker.html with Qada card at 360px")
+
+            # 2. Tap +1, -1, and direct numeric input
+            page.locator("#trackerQadaList button[data-qada-action='inc'][data-qada-key='subh']").click()
+            page.locator("#trackerQadaList button[data-qada-action='inc'][data-qada-key='subh']").click()
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "2")
+            page.locator("#trackerQadaList button[data-qada-action='dec'][data-qada-key='subh']").click()
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "1")
+
+            # Negative input clamps to 0
+            ayat_input = page.locator("input[data-qada-input='ayat']")
+            ayat_input.fill("-5")
+            ayat_input.dispatch_event("change")
+            self.assertEqual(ayat_input.input_value(), "0")
+
+            ayat_input.fill("3")
+            ayat_input.dispatch_event("change")
+            self.assertEqual(ayat_input.input_value(), "3")
+
+            # 3. Bulk calculator: 1 year + 1 month = 395 added to each of the 5 obligatory prayers + 5 fasting days
+            page.locator("#trackerQadaCalcDetails summary").click()
+            page.locator("#trackerQadaCalcYears").fill("1")
+            page.locator("#trackerQadaCalcMonths").fill("1")
+            page.locator("#trackerQadaCalcFasting").fill("5")
+            self.assertIn("395", page.locator("#trackerQadaCalcPreview").text_content() or "")
+
+            page.locator("#trackerQadaCalcApplyBtn").click()
+            self.assertFalse(page.locator("#trackerQadaCalcConfirmBox").is_hidden())
+            if self.screenshot_dir:
+                page.locator("#trackerQadaCard").scroll_into_view_if_needed()
+                page.screenshot(path=os.path.join(self.screenshot_dir, "amli_qada_calc_360_light.png"), full_page=False)
+            page.locator("#trackerQadaCalcConfirmBtn").click()
+            self.assertTrue(page.locator("#trackerQadaCalcConfirmBox").is_hidden())
+
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "396")
+            self.assertEqual(page.locator("input[data-qada-input='dhuhr']").input_value(), "395")
+            self.assertEqual(page.locator("input[data-qada-input='asr']").input_value(), "395")
+            self.assertEqual(page.locator("input[data-qada-input='maghrib']").input_value(), "395")
+            self.assertEqual(page.locator("input[data-qada-input='isha']").input_value(), "395")
+            self.assertEqual(page.locator("input[data-qada-input='ayat']").input_value(), "3")
+            self.assertEqual(page.locator("input[data-qada-input='fasting']").input_value(), "5")
+
+            # 4. Log 1 Qada Day decrements the 5 obligatory prayers by 1 only
+            page.locator("#trackerQadaLogDayBtn").click()
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "395")
+            self.assertEqual(page.locator("input[data-qada-input='dhuhr']").input_value(), "394")
+            self.assertEqual(page.locator("input[data-qada-input='ayat']").input_value(), "3")
+            self.assertEqual(page.locator("input[data-qada-input='fasting']").input_value(), "5")
+
+            # 5. Undo restores counts from before Log 1 Qada Day
+            page.locator("#trackerQadaUndoBtn").click()
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "396")
+            self.assertEqual(page.locator("input[data-qada-input='dhuhr']").input_value(), "395")
+            self.assertTrue(page.locator("#trackerQadaUndoBtn").is_disabled())
+
+            # 6. Reload persistence & isolation from daily history reset
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_selector("#trackerQadaCard")
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "396")
+            self.assertEqual(page.locator("input[data-qada-input='fasting']").input_value(), "5")
+
+            page.locator("#trackerResetAskBtn").click()
+            page.locator("#trackerResetConfirmBtn").click()
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "396")
+            self.assertEqual(page.locator("input[data-qada-input='fasting']").input_value(), "5")
+
+            if self.screenshot_dir:
+                page.locator("#trackerQadaCard").scroll_into_view_if_needed()
+                page.screenshot(path=os.path.join(self.screenshot_dir, "amli_qada_card_360_light.png"), full_page=False)
+                page.evaluate("() => { document.documentElement.setAttribute('data-theme', 'dark'); }")
+                page.screenshot(path=os.path.join(self.screenshot_dir, "amli_qada_card_360_dark.png"), full_page=False)
+
+            # 7. Separate Qada reset panel clears Qada ledger
+            page.locator("#trackerQadaResetAskBtn").click()
+            self.assertFalse(page.locator("#trackerQadaResetConfirmBox").is_hidden())
+            page.locator("#trackerQadaResetConfirmBtn").click()
+            self.assertTrue(page.locator("#trackerQadaResetConfirmBox").is_hidden())
+            self.assertEqual(page.locator("input[data-qada-input='subh']").input_value(), "0")
+            self.assertEqual(page.locator("input[data-qada-input='fasting']").input_value(), "0")
 
             self.assertEqual(errors, [])
         finally:

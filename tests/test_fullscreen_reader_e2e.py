@@ -56,11 +56,11 @@ class FullscreenReaderE2ETest(unittest.TestCase):
     def test_fullscreen_reader_typography_guide_collections_resume_and_back(self):
         ctx, page, page_errors = self._new_mobile_context()
         try:
-            # 1. Verify 5 tabs fit on 360px without horizontal overflow
+            # 1. Verify 5 bottom nav links fit on 360px without horizontal overflow
             tabs_check = page.evaluate(
                 """() => {
-                    const nav = document.querySelector('.tabs');
-                    const btns = Array.from(document.querySelectorAll('.tab-btn'));
+                    const nav = document.querySelector('#bottomNav');
+                    const btns = Array.from(document.querySelectorAll('#bottomNav .bottom-nav-link'));
                     return {
                         count: btns.length,
                         navOverflow: nav.scrollWidth > nav.clientWidth + 1,
@@ -70,7 +70,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
                 }"""
             )
             self.assertEqual(tabs_check["count"], 5)
-            self.assertFalse(tabs_check["navOverflow"], f"Tabs overflowed on 360px: {tabs_check}")
+            self.assertFalse(tabs_check["navOverflow"], f"Bottom nav overflowed on 360px: {tabs_check}")
             self.assertFalse(tabs_check["docOverflow"], "Document overflowed horizontally on 360px")
             self.assertIn("مكتبتي", tabs_check["labels"])
 
@@ -82,7 +82,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             self.assertTrue(page.locator("#modalRoot").is_hidden())
 
             # 3. Verify Other Deeds #otherFilterBar is single row <= 48px tall
-            page.click("#tab-btn-other")
+            page.click("#nav-other")
             page.wait_for_selector("#otherFilterBar", timeout=5000)
             page.wait_for_selector("#otherGrid .lib-card", timeout=5000)
             chips_metrics = page.evaluate(
@@ -228,12 +228,12 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.click("#readerCollectionCloseBtn")
             self.assertTrue(page.locator("#readerCollectionSheet").is_hidden())
 
-            # 8. Press browser Back button -> closes #readerView, unlocks body scroll, and returns to active tab
+            # 8. Press browser Back button -> closes #readerView, unlocks body scroll, and returns to active page
             page.go_back()
             page.wait_for_timeout(200)
             self.assertTrue(page.locator("#readerView").is_hidden(), "Browser Back should close #readerView")
             self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
-            self.assertFalse(page.locator("#tab-other").is_hidden(), "Should remain on active Other Deeds tab")
+            self.assertFalse(page.locator("#otherGrid").is_hidden(), "Should remain on active Other Deeds page")
 
             # 9. Reopen long supplication -> verify resume chip appears and restores scroll position
             page.locator("#otherGrid .lib-card").first.click()
@@ -275,7 +275,7 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             self.assertEqual(page.evaluate("() => document.body.style.overflow"), "")
 
             # 9c. Worship station modals on #modalRoot: mandatory prayer has 7-step Wudu + focus trap; non-prayer omits Wudu
-            page.click("#tab-btn-times")
+            page.click("#nav-times")
             page.wait_for_selector(".w-card", timeout=5000)
             page.locator(".w-card", has_text="صلاة الظهر").first.click()
             page.wait_for_selector("#modalRoot:not([hidden])", timeout=5000)
@@ -312,10 +312,8 @@ class FullscreenReaderE2ETest(unittest.TestCase):
             page.wait_for_timeout(100)
             self.assertTrue(page.locator("#modalRoot").is_hidden())
 
-            # 10. Reload page and verify prefs, collections, and Library tab (مكتبتي) persist
-            page.reload(wait_until="domcontentloaded")
-            page.wait_for_selector("#tab-btn-library", timeout=5000)
-            page.click("#tab-btn-library")
+            # 10. Navigate to Library page (مكتبتي) and verify prefs, collections persist
+            page.click("#nav-library")
             page.wait_for_selector("#libraryCollectionChips .chip", timeout=5000)
             page.wait_for_selector("#libraryCollectionGrid .lib-card", timeout=5000)
 
