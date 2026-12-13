@@ -232,11 +232,11 @@ class CalcSettingsE2ETests(unittest.TestCase):
                 """() => {
                     const june21 = new Date(2026, 5, 21, 12, 0, 0);
                     const { pt } = getBaseTimes(june21);
-                    const coords = new adhan.Coordinates(59.3293, 18.0686);
-                    const params = buildAdhanParameters(coords, state.calcSettings);
+                    const coords = { lat: 59.3293, lng: 18.0686 };
+                    const params = buildCalcParameters(coords, state.calcSettings);
                     return {
                         rule: params.highLatitudeRule,
-                        expectedRule: adhan.HighLatitudeRule.recommended(coords),
+                        expectedRule: AstroEngine.HighLatitudeRule.recommended(coords),
                         fajrValid: !isNaN(pt.fajr.getTime()),
                         ishaValid: !isNaN(pt.isha.getTime()),
                         maghribValid: !isNaN(pt.maghrib.getTime())

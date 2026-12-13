@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v53';
+const CACHE_NAME = 'mafatih-m3-v55';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -14,7 +14,7 @@ const CORE_ASSETS = [
   './tracker.html',
   './settings.html',
   './styles.css?v=52',
-  './adhan.umd.min.js',
+  './src/astro-engine.js',
   './src/worship-schedule.js',
   './app.js?v=52',
   './manifest.json',

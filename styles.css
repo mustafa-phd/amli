@@ -347,6 +347,10 @@ input{font:inherit;color:inherit;margin:0}
 .cal-cell.selected:not(.today) .occ-dot{background:var(--c-on-secondary-container)}
 .cal-prog{display:inline-flex;align-items:center;justify-content:center;gap:2px;height:14px;min-width:16px;padding:0 4px;margin-top:1px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 9px/12px var(--f)}
 .cal-dot{width:4px;height:4px;border-radius:50%;background:currentColor;flex:none}
+.cal-occ-group-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;margin-top:4px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface)}
+.cal-occ-group-head:first-child{margin-top:0}
+.cal-occ-group-label{display:inline-flex;align-items:center;gap:6px;font:700 12px/18px var(--f);color:var(--c-primary);min-width:0}
+.cal-occ-group-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 7px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 10.5px/14px var(--f);flex:none}
 
 /* Compact Single-Row Filter Toolbar (All Viewports) */
 .other-filter-bar{display:flex;align-items:center;gap:6px;min-height:46px;max-height:48px;padding:0 6px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:8px;overflow:hidden}
@@ -413,6 +417,7 @@ input{font:inherit;color:inherit;margin:0}
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
 .m-scrim{position:absolute;inset:0;background:var(--scrim)}
 .dialog{position:relative;z-index:1;width:100%;max-width:460px;max-height:90vh;display:flex;flex-direction:column;border-radius:24px;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
+/* @deprecated Legacy .modal-root.is-reader-sheet styles — remove in Phase 2 once legacy modal tests migrate to #readerView */
 .modal-root.is-reader-sheet .dialog{max-width:640px}
 @media (max-width:639px){
   .modal-root.is-reader-sheet{padding:0}
@@ -856,6 +861,28 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .history-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .history-reset-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline);font:600 11px/17px var(--f)}
 .history-reset-actions{display:flex;align-items:center;gap:6px}
+#trackerQadaCard{gap:6px;padding:10px 12px}
+.qada-quick-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.qada-quick-actions .btn{min-height:34px;padding:0 12px;font-size:12px}
+.qada-quick-actions .btn:disabled{opacity:.45;cursor:not-allowed}
+.qada-list{display:flex;flex-direction:column;gap:3px}
+#trackerQadaCard .qada-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:2px 8px;border-radius:10px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);min-width:0}
+.qada-row-label{display:flex;align-items:center;gap:6px;min-width:0;font:600 12px/16px var(--f);color:var(--c-on-surface)}
+.qada-row-tag{font:600 10px/14px var(--f);padding:1px 6px;border-radius:999px;background:var(--c-sc-low);color:var(--c-on-surface-variant);white-space:nowrap}
+#trackerQadaCard .qada-stepper{display:inline-flex;align-items:center;gap:4px;flex:none;direction:ltr}
+#trackerQadaCard .qada-step-btn{display:inline-flex;align-items:center;justify-content:center;width:auto;height:auto;min-width:34px;min-height:30px;padding:0 7px;border-radius:8px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:700 11.5px/15px var(--f);--sl:var(--c-primary)}
+#trackerQadaCard .qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 40%,transparent)}
+#trackerQadaCard .qada-step-btn.is-zero{opacity:.6}
+.qada-num-input{width:58px;min-height:30px;padding:2px 5px;border-radius:8px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface);font:700 12.5px/16px var(--f);text-align:center;direction:ltr;-moz-appearance:textfield}
+.qada-num-input::-webkit-outer-spin-button,.qada-num-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#trackerQadaCard .qada-calc-details summary{min-height:36px;padding:6px 10px}
+.qada-calc-body{display:flex;flex-direction:column;gap:10px;padding:10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
+#trackerQadaCard .qada-calc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#trackerQadaCard .qada-calc-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 11px/16px var(--f);color:var(--c-on-surface-variant)}
+#trackerQadaCard .qada-calc-field input{width:100%;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-surface);color:var(--c-on-surface);font:700 13px/18px var(--f);direction:ltr;text-align:center;box-sizing:border-box}
+#trackerQadaCard .qada-calc-preview{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:600 11.5px/17px var(--f);color:var(--c-on-surface)}
+.qada-calc-actions{display:flex;justify-content:flex-start}
+.qada-calc-actions .btn{min-height:40px;padding:0 14px;font-size:12px}
 .tracker-tasbih-head-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .tracker-haptic-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:22px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);font:600 11px/16px var(--f);color:var(--c-on-surface);cursor:pointer}
 .tracker-tasbih-workspace .tasbih-tap-btn{width:200px;height:200px}
@@ -959,6 +986,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .qada-est-grid{grid-template-columns:1fr}
   .qada-calc-grid{gap:5px}
   .qada-dialog .qada-row{padding:7px 8px}
+  .qada-num-input{width:52px;min-height:30px}
 }
 
 /* Interactive Qibla Compass Dialog */

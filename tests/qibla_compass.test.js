@@ -6,14 +6,14 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
+import AstroEngine from "../src/astro-engine.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const ADHAN_PATH = path.join(ROOT, "adhan.umd.min.js");
 const SW_PATH = path.join(ROOT, "sw.js");
 
 function loadQiblaHelpersFromIndexHtml(sandboxOverrides = {}) {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
   const endMarker = "const qiblaRuntime = {";
@@ -25,6 +25,7 @@ function loadQiblaHelpersFromIndexHtml(sandboxOverrides = {}) {
     window: {},
     self: {},
     globalThis: {},
+    AstroEngine,
     moduleExports: null,
     ...sandboxOverrides,
   };
@@ -33,7 +34,6 @@ function loadQiblaHelpersFromIndexHtml(sandboxOverrides = {}) {
   sandbox.globalThis = sandbox;
 
   const code = [
-    adhanSrc,
     html.slice(startIdx, endIdx),
     `moduleExports = {
       QIBLA_ALIGNMENT_THRESHOLD_DEG,
@@ -171,7 +171,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   let aborted = 0;
   let compassStopped = 0;
   let nominatimCancelled = 0;
-  const itemActionsCalls = [];
+  const dlgItemActions = { hidden: false };
+  const dlgTabs = { hidden: false };
   const modalRootClasses = new Set(["is-reader-sheet", "other-class"]);
 
   const runSandbox = (overrides = {}) => {
@@ -189,10 +190,9 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
       cancelPendingNominatimSearch() {
         nominatimCancelled += 1;
       },
-      setModalItemActionsVisible(visible) {
-        itemActionsCalls.push(visible);
-      },
       $(selector) {
+        if (selector === "#dlgItemActions") return dlgItemActions;
+        if (selector === "#dlgTabs") return dlgTabs;
         if (selector === "#modalRoot") {
           return {
             classList: {
@@ -222,7 +222,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   aborted = 0;
   compassStopped = 0;
   nominatimCancelled = 0;
-  itemActionsCalls.length = 0;
+  dlgItemActions.hidden = false;
+  dlgTabs.hidden = false;
 
   const ctx = runSandbox();
   ctx.__api.setAbortController({ abort() { aborted += 1; } });
@@ -238,7 +239,8 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   assert.equal(ctx.__api.getToken(), 1);
   assert.equal(compassStopped, 1);
   assert.equal(nominatimCancelled, 1);
-  assert.deepEqual(itemActionsCalls, [false]);
+  assert.equal(dlgItemActions.hidden, true);
+  assert.equal(dlgTabs.hidden, true);
   assert.equal(modalRootClasses.has("is-reader-sheet"), false);
   assert.equal(modalRootClasses.has("other-class"), true);
 
@@ -254,7 +256,6 @@ test("resetSharedModalState resets activeModal, dialog flags, pending requests, 
   // Isolated harness safety when optional helpers and #modalRoot are absent
   const minimalCtx = runSandbox({
     cancelPendingNominatimSearch: undefined,
-    setModalItemActionsVisible: undefined,
     $: () => null,
   });
   minimalCtx.__api.resetSharedModalState("hijriDialogOpen");
@@ -329,7 +330,6 @@ test("getScreenOrientationAngle reads finite screen.orientation.angle and falls 
 
 test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orientation change listeners safely", () => {
   const html = loadAppSources().combined;
-  const adhanSrc = fs.readFileSync(ADHAN_PATH, "utf8");
 
   const startMarker = "/* Interactive Qibla Compass Helpers, Dialog & Orientation Lifecycle */";
   const endMarker = "function startQiblaSensor(";
@@ -344,6 +344,7 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
     let nextTimerId = 1;
 
     const sandbox = {
+      AstroEngine,
       state: { qiblaDialogOpen: true },
       $: () => ({ hidden: false, classList: { toggle() {}, remove() {} }, dataset: {}, setAttribute() {} }),
       screen: screenValue,
@@ -372,7 +373,6 @@ test("attachQiblaOrientationListeners and stopQiblaCompass manage screen.orienta
     sandbox.globalThis = sandbox;
 
     const code = [
-      adhanSrc,
       html.slice(startIdx, endIdx),
       `moduleExports = {
         qiblaRuntime,

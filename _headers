@@ -28,7 +28,7 @@
 /app.js
   Cache-Control: public, max-age=31536000, immutable
 
-/adhan.umd.min.js
+/src/astro-engine.js
   Cache-Control: public, max-age=31536000, immutable
 
 /fonts/*
