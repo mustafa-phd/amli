@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="./fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=58">
+<link rel="stylesheet" href="./styles.css?v=59">
 </head>
 <body data-page="times">
 
@@ -77,6 +77,9 @@
 <symbol id="ic-lock" viewBox="0 -960 960 960"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z"/></symbol>
 <symbol id="ic-upload" viewBox="0 -960 960 960"><path d="M440-320v-326L336-542l-56-58 200-200 200 200-56 58-104-104v326h-80ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
 <symbol id="ic-backup" viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h480l160 160v480q0 33-23.5 56.5T760-120H200Zm0-80h560v-446L646-760H200v560Zm280-120q50 0 85-35t35-85q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 50 35 85t85 35ZM240-560h360v-160H240v160Zm-40-86v446-560 114Z"/></symbol>
+<symbol id="ic-play_arrow" viewBox="0 -960 960 960"><path d="M320-200v-560l440 280-440 280Z"/></symbol>
+<symbol id="ic-pause" viewBox="0 -960 960 960"><path d="M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Zm400-80h80v-400h-80v400Zm-320 0h80v-400h-80v400Zm0-400v400-400Zm320 0v400-400Z"/></symbol>
+<symbol id="ic-remove" viewBox="0 -960 960 960"><path d="M200-440v-80h560v80H200Z"/></symbol>
 </svg>
 
 <header class="app-bar" id="appBar">
@@ -154,6 +157,9 @@
       <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والوضوء" title="التحضير والوضوء">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg>
       </button>
+      <button type="button" class="icon-btn sl" id="readerReciteDockBtn" aria-expanded="false" aria-controls="readerReciteDock" aria-label="شريط التلاوة والتمرير التلقائي" title="التمرير التلقائي وإبقاء الشاشة">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-play_circle"/></svg>
+      </button>
       <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
       </button>
@@ -212,6 +218,29 @@
 <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
 <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
 </button>
+  <!-- Collapsible Floating Recitation Dock (Auto-Scroll & Wake Lock) -->
+  <div class="reader-recite-dock" id="readerReciteDock" role="region" aria-label="أدوات التلاوة والتمرير التلقائي" hidden>
+    <button type="button" class="recite-dock-btn recite-play-btn sl" id="readerAutoScrollToggleBtn" aria-pressed="false" aria-label="تشغيل التمرير التلقائي" title="تشغيل التمرير التلقائي">
+      <svg class="ms s20" aria-hidden="true"><use href="#ic-play_arrow"/></svg>
+      <span class="recite-play-label" id="readerAutoScrollLabel">تمرير</span>
+    </button>
+    <div class="recite-speed-group" role="group" aria-label="سرعة التمرير التلقائي">
+      <button type="button" class="recite-step-btn sl" id="readerSpeedDecBtn" aria-label="تقليل سرعة التمرير" title="أبطأ">
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-remove"/></svg>
+      </button>
+      <span class="recite-speed-val" id="readerSpeedVal" aria-live="polite">2×</span>
+      <button type="button" class="recite-step-btn sl" id="readerSpeedIncBtn" aria-label="زيادة سرعة التمرير" title="أسرع">
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-add"/></svg>
+      </button>
+    </div>
+    <button type="button" class="recite-dock-btn recite-awake-btn sl" id="readerKeepAwakeBtn" aria-pressed="true" aria-label="إبقاء الشاشة مضاءة" title="إبقاء الشاشة مضاءة">
+      <svg class="ms s18" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>
+      <span class="recite-awake-label" id="readerKeepAwakeLabel">الشاشة</span>
+    </button>
+    <button type="button" class="recite-close-btn sl" id="readerReciteDockCloseBtn" aria-label="إغلاق شريط التلاوة" title="إخفاء الشريط">
+      <svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg>
+    </button>
+  </div>
 
   <div class="reader-sheet-root" id="readerGuideSheet" hidden>
     <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
@@ -354,6 +383,6 @@
 <script type="module" src="./src/astro-engine.js"></script>
 <script type="module" src="./src/prayer-timing.js"></script>
 <script type="module" src="./src/worship-schedule.js"></script>
-<script defer src="./app.js?v=58"></script>
+<script defer src="./app.js?v=59"></script>
 </body>
 </html>
