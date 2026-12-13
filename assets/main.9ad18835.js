@@ -94,12 +94,6 @@ function isTextInputElement(el) {
   return !["checkbox", "radio", "button", "submit", "reset", "range", "file", "color", "hidden"].includes(type);
 }
 
-function resetTasbihFabScrollState() {
-  fabLastScrollY = Math.max(0, window.scrollY || 0);
-  const fab = $("#tasbihFab");
-  if (fab) fab.classList.remove("is-scroll-hidden");
-}
-
 function updateTasbihFabOnScroll() {
   fabScrollTicking = false;
   const y = Math.max(0, window.scrollY || 0);
@@ -1115,10 +1109,6 @@ function resolveHijriDate(now) {
 }
 
 /* Unified Progress & Completion Store */
-function saveProgressStore(now) {
-  if (typeof saveWorshipHistory === "function") saveWorshipHistory(now);
-}
-
 function loadProgressStore(now) {
   if (typeof loadWorshipHistory === "function") loadWorshipHistory(now);
 }
@@ -1242,44 +1232,6 @@ function migrateLegacyDailyLogKeys(rawLog) {
     Object.keys(dayObj).forEach(stId => {
       const merged = mergeStationRecord(out[targetKey][stId], dayObj[stId]);
       if (merged) out[targetKey][stId] = merged;
-    });
-  });
-  return out;
-}
-
-function shiftHijriDailyLogKeys(log, delta) {
-  if (!delta || !log || typeof log !== "object") return log || {};
-  const out = {};
-  Object.keys(log).forEach(key => {
-    const dayObj = log[key];
-    if (!dayObj || typeof dayObj !== "object") return;
-    const targetKey = (typeof isValidHijriDateKey === "function" ? isValidHijriDateKey(key) : /^\d{4}-\d{2}-\d{2}$/.test(key))
-      ? addHijriDateKeyDays(key, delta)
-      : "";
-    if (!targetKey) return;
-    if (!out[targetKey]) out[targetKey] = {};
-    Object.keys(dayObj).forEach(stId => {
-      const merged = mergeStationRecord(out[targetKey][stId], dayObj[stId]);
-      if (merged) out[targetKey][stId] = merged;
-    });
-  });
-  return out;
-}
-
-function shiftHijriProgressKeys(store, delta) {
-  if (!delta || !store || typeof store !== "object") return store || {};
-  const out = {};
-  Object.keys(store).forEach(key => {
-    const dayObj = store[key];
-    if (!dayObj || typeof dayObj !== "object") return;
-    const targetKey = (typeof isValidHijriDateKey === "function" ? isValidHijriDateKey(key) : /^\d{4}-\d{2}-\d{2}$/.test(key))
-      ? addHijriDateKeyDays(key, delta)
-      : "";
-    if (!targetKey) return;
-    if (!out[targetKey]) out[targetKey] = {};
-    Object.keys(dayObj).forEach(itemId => {
-      const merged = mergeStationRecord(out[targetKey][itemId], dayObj[itemId]);
-      if (merged) out[targetKey][itemId] = merged;
     });
   });
   return out;
@@ -1430,12 +1382,6 @@ function getObligatoryPrayerIds() {
   return typeof OBLIGATORY_PRAYER_IDS !== "undefined" && Array.isArray(OBLIGATORY_PRAYER_IDS)
     ? OBLIGATORY_PRAYER_IDS
     : ["subh", "dhuhr", "asr", "maghrib", "isha"];
-}
-
-function parseLocalDateKey(dateKey) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ""));
-  if (!m) return null;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
 function normalizeWorshipDayEntry(rawDay) {
@@ -1730,10 +1676,6 @@ function resetWorshipHistory() {
     localStorage.removeItem("mafatih_progress");
     localStorage.removeItem(getLegacyCompletionsKey());
   } catch {}
-}
-
-function setDailyStationStepChecked(dateKey, stationId, stepIndex, checked, totalSteps, now) {
-  return setProgressStepChecked(dateKey, stationId, stepIndex, checked, totalSteps, now);
 }
 
 function toggleDailyStationCompleteAll(dateKey, stationId, totalSteps, now) {
@@ -2434,19 +2376,6 @@ function syncLocationUI() {
   const loc = state.location;
   const pillText = getLocationPillText(loc);
   const fullLabel = loc.countryAr ? `${loc.cityAr}، ${loc.countryAr}` : pillText;
-  const titleText = `الموقع الحالي: ${fullLabel} — تغيير الموقع`;
-
-  const headerLocBtn = $("#headerBrandLocBtn");
-  const headerLocText = $("#headerBrandLocText");
-  if (headerLocBtn) {
-    headerLocBtn.setAttribute("aria-busy", String(state.gpsLoading));
-    headerLocBtn.classList.toggle("loading", state.gpsLoading);
-    headerLocBtn.classList.toggle("is-default", loc.source === "default");
-    if (headerLocText) headerLocText.textContent = pillText;
-    const aria = buildAccessibleButtonLabel([pillText], titleText);
-    headerLocBtn.title = aria;
-    headerLocBtn.setAttribute("aria-label", aria);
-  }
 
   const settingsLocSummary = $("#settingsLocationSummary");
   if (settingsLocSummary) {
@@ -2531,8 +2460,6 @@ function migrateLegacyLocationIfNeeded() {
 // @stitch-chunk-end
 
 // @stitch-chunk:05
-const headerBrandLocBtnEl = $("#headerBrandLocBtn");
-if (headerBrandLocBtnEl) headerBrandLocBtnEl.onclick = () => openLocationCalcHub(headerBrandLocBtnEl, "location");
 const locBannerBrandBtnEl = $("#locBannerBrandBtn");
 if (locBannerBrandBtnEl) locBannerBrandBtnEl.onclick = () => openLocationCalcHub(locBannerBrandBtnEl, "location");
 const locBannerPickBtnEl = $("#locBannerPickBtn");
@@ -6341,14 +6268,6 @@ function renderCalendar() {
   }
 }
 
-function createOccasionSubsectionHead(sectionKey, iconName, titleText, count) {
-  const head = document.createElement("div");
-  head.className = "occ-subsection-head";
-  head.dataset.occSection = sectionKey;
-  head.innerHTML = `<h3 class="occ-subsection-title">${ic(iconName, "s16")}<span>${titleText}</span></h3><span class="occ-subsection-count">${count}</span>`;
-  return head;
-}
-
 function renderDayOccasions() {
   const box = $("#dayOccList");
   if (!box) return;
@@ -9380,26 +9299,6 @@ function ensureTabRendered(name) {
     if (typeof probeOfflinePackCache === "function" && !state.offlinePack.probed) {
       probeOfflinePackCache();
     }
-  }
-}
-
-const PAGE_HREF_MAP = {
-  times: "index.html",
-  calendar: "calendar.html",
-  other: "other.html",
-  library: "library.html",
-  tracker: "tracker.html",
-  settings: "settings.html"
-};
-
-function switchTab(name) {
-  const current = getCurrentPageId();
-  if (name === current) {
-    ensureTabRendered(name);
-    return;
-  }
-  if (PAGE_HREF_MAP[name]) {
-    window.location.href = PAGE_HREF_MAP[name];
   }
 }
 
