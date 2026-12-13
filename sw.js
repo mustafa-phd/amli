@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v52';
+const CACHE_NAME = 'mafatih-m3-v53';
 const DETAIL_CACHE_NAME = 'mafatih-details-v1';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -8,6 +8,11 @@ const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const CORE_ASSETS = [
   './index.html',
+  './calendar.html',
+  './other.html',
+  './library.html',
+  './tracker.html',
+  './settings.html',
   './styles.css?v=52',
   './adhan.umd.min.js',
   './src/worship-schedule.js',
@@ -20,6 +25,14 @@ const CORE_ASSETS = [
   './fonts/noto-kufi-arabic-latin.woff2',
   './data/mafatih_index.json',
   './data/calendar_schedule.json'
+];
+const HTML_PAGES = [
+  './index.html',
+  './calendar.html',
+  './other.html',
+  './library.html',
+  './tracker.html',
+  './settings.html'
 ];
 const DETAIL_CHUNKS = [
   './data/details/chunk_0.json',
@@ -131,9 +144,20 @@ self.addEventListener('fetch', e => {
   }
 
   const rootPath = new URL('./', self.location.href).pathname;
-  const indexPath = new URL('./index.html', self.location.href).pathname;
-  const isRootDoc = e.request.mode === 'navigate' || url.pathname === rootPath || url.pathname === indexPath;
-  const cacheKey = isRootDoc ? './index.html' : e.request;
+  const resolveHtmlCacheKey = pathname => {
+    if (pathname === rootPath) return './index.html';
+    for (const rel of HTML_PAGES) {
+      const pagePath = new URL(rel, self.location.href).pathname;
+      const cleanPath = pagePath.replace(/\.html$/, '');
+      if (pathname === pagePath || pathname === cleanPath || pathname === `${cleanPath}/`) {
+        return rel;
+      }
+    }
+    return null;
+  };
+  const matchedHtmlKey = resolveHtmlCacheKey(url.pathname);
+  const isNavDoc = e.request.mode === 'navigate' || Boolean(matchedHtmlKey);
+  const cacheKey = matchedHtmlKey || (e.request.mode === 'navigate' ? './index.html' : e.request);
 
   const networkPromise = fetch(e.request).then(res => {
     if (res && res.ok && res.status === 200) {
@@ -147,8 +171,10 @@ self.addEventListener('fetch', e => {
     caches.match(cacheKey).then(cached => {
       if (cached) return cached;
       return networkPromise.catch(() => {
-        if (e.request.mode === 'navigate' || isRootDoc) {
-          return caches.match('./index.html').then(fallback => fallback || new Response('', { status: 503, statusText: 'Offline' }));
+        if (isNavDoc) {
+          return caches.match(matchedHtmlKey || './index.html')
+            .then(fallback => fallback || caches.match('./index.html'))
+            .then(fallback => fallback || new Response('', { status: 503, statusText: 'Offline' }));
         }
         return new Response('', { status: 503, statusText: 'Offline' });
       });
