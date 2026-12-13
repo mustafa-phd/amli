@@ -91,6 +91,7 @@ test("default Jafari calculation matches legacy hardcoded Tehran(16, 4.5, 14) pr
   legacyParams.fajrAngle = 16;
   legacyParams.maghribAngle = 4.5;
   legacyParams.ishaAngle = 14;
+  legacyParams.rounding = mod.adhan.Rounding.None;
   const legacyPt = new mod.adhan.PrayerTimes(legacyCoords, probe, legacyParams);
 
   const { pt } = mod.getBaseTimes(probe);

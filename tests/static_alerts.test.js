@@ -1,0 +1,498 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+const INDEX_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const SW_JS = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+const WRANGLER_JSONC = fs.readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8");
+const ADHAN_SRC = fs.readFileSync(path.join(ROOT, "adhan.umd.min.js"), "utf8");
+
+function extractFunctionSource(source, name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start !== -1, `Could not find function ${name}`);
+  let idx = source.indexOf("{", start);
+  let depth = 0;
+  for (; idx < source.length; idx++) {
+    if (source[idx] === "{") depth++;
+    else if (source[idx] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, idx + 1);
+    }
+  }
+  throw new Error(`Unbalanced braces for function ${name}`);
+}
+
+function loadPrayerAndAlertHarness(initialState = {}) {
+  const fmtStart = INDEX_HTML.indexOf("const TIME_FMT = ");
+  const fmtEnd = INDEX_HTML.indexOf("function getPrayerPeriodBucket(");
+  assert.ok(fmtStart !== -1 && fmtEnd > fmtStart, "Could not locate prayer formatting/calc helpers");
+
+  const stationsSrc = [
+    extractFunctionSource(INDEX_HTML, "getWorshipCacheKey"),
+    extractFunctionSource(INDEX_HTML, "buildWorshipStations"),
+  ].join("\n\n");
+
+  const alertStart = INDEX_HTML.indexOf("function showPrayerNotification(");
+  const alertEnd = INDEX_HTML.indexOf("function renderWorshipTimes(");
+  assert.ok(alertStart !== -1 && alertEnd > alertStart, "Could not locate alert scheduler helpers");
+
+  const storageMap = new Map();
+  const swNotifs = [];
+  const swMessages = [];
+  const periodicSyncRegs = [];
+  const scheduledTimeouts = [];
+  const clearedTimeouts = [];
+  let nextTimeoutId = 1;
+
+  class FakeNotification {
+    static permission = "granted";
+    constructor(title, opts) {
+      swNotifs.push({ via: "window", title, opts });
+    }
+  }
+
+  const state = {
+    coords: { lat: 32.0259, lng: 44.3462 },
+    location: { tz: "Asia/Baghdad" },
+    calcSettings: null,
+    showShuruq: true,
+    showAsrFadila: false,
+    showIshaOpt: true,
+    firedToday: {},
+    data: [],
+    dataLoaded: true,
+    ...initialState,
+  };
+
+  const sandbox = {
+    window: {},
+    self: {},
+    Date,
+    Math,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Set,
+    Map,
+    JSON,
+    Intl,
+    Promise,
+    FIRED_ALERTS_KEY: "mafatih_fired_alerts_v1",
+    ALERT_CATCHUP_MS: 5 * 60 * 1000,
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
+    },
+    Notification: FakeNotification,
+    navigator: {
+      serviceWorker: {
+        controller: {
+          postMessage: (msg) => swMessages.push(msg),
+        },
+        getRegistration: async () => ({
+          active: {
+            postMessage: (msg) => swMessages.push(msg),
+          },
+          showNotification: async (title, opts) => {
+            swNotifs.push({ via: "sw", title, opts });
+          },
+          periodicSync: {
+            register: async (tag, opts) => {
+              periodicSyncRegs.push({ tag, opts });
+            },
+          },
+        }),
+        ready: Promise.resolve({
+          active: {
+            postMessage: (msg) => swMessages.push(msg),
+          },
+          showNotification: async (title, opts) => {
+            swNotifs.push({ via: "sw", title, opts });
+          },
+          periodicSync: {
+            register: async (tag, opts) => {
+              periodicSyncRegs.push({ tag, opts });
+            },
+          },
+        }),
+      },
+    },
+    setTimeout: (fn, delay) => {
+      const id = nextTimeoutId++;
+      scheduledTimeouts.push({ id, fn, delay });
+      return id;
+    },
+    clearTimeout: (id) => {
+      clearedTimeouts.push(id);
+    },
+    state,
+    groupMafatihByStation: () => ({ grouped: new Map(), anytime: [] }),
+    saveFiredAlerts: (map, dayKey) => {
+      const pruned = {};
+      const prefix = `${dayKey}-`;
+      for (const [k, v] of Object.entries(map || {})) {
+        if (v && k.startsWith(prefix)) pruned[k] = true;
+      }
+      storageMap.set("mafatih_fired_alerts_v1", JSON.stringify(pruned));
+    },
+    tickWorshipClockCalls: 0,
+    tickWorshipClock: () => {
+      sandbox.tickWorshipClockCalls++;
+    },
+    moduleExports: null,
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+
+  const code = `
+    ${ADHAN_SRC}
+    const adhan = globalThis.adhan || window.adhan || self.adhan;
+    function getPrayerPeriodBucket() { return 0; }
+    ${INDEX_HTML.slice(fmtStart, fmtEnd)}
+    ${stationsSrc}
+    ${INDEX_HTML.slice(alertStart, alertEnd)}
+    moduleExports = {
+      adhan,
+      state,
+      fmtTime,
+      buildAdhanParameters,
+      getBaseTimes,
+      getCachedBaseTimes,
+      invalidateWorshipCache,
+      buildWorshipStations,
+      buildSwSchedulePayload,
+      syncScheduleToServiceWorker,
+      scheduleNextStationAlert,
+      checkStationNotifications,
+      worshipCache,
+    };
+  `;
+  vm.runInNewContext(code, sandbox);
+
+  return {
+    ...sandbox.moduleExports,
+    swNotifs,
+    swMessages,
+    periodicSyncRegs,
+    scheduledTimeouts,
+    clearedTimeouts,
+    getTickCalls: () => sandbox.tickWorshipClockCalls,
+  };
+}
+
+test("no Worker push backend files, /api/push/ routes, or cron/KV bindings remain", () => {
+  for (const rel of [
+    "src/prayer-schedule.js",
+    "src/push-backend.js",
+    "src/webpush.js",
+    "src/worker.js",
+  ]) {
+    assert.equal(fs.existsSync(path.join(ROOT, rel)), false, `${rel} must be removed`);
+  }
+
+  for (const [label, content] of [
+    ["index.html", INDEX_HTML],
+    ["sw.js", SW_JS],
+    ["wrangler.jsonc", WRANGLER_JSONC],
+  ]) {
+    assert.doesNotMatch(content, /\/api\/push\//, `${label} must not reference /api/push/`);
+    assert.doesNotMatch(content, /PUSH_API_BASE/, `${label} must not reference PUSH_API_BASE`);
+    assert.doesNotMatch(content, /src\/prayer-schedule\.js/, `${label} must not reference src/prayer-schedule.js`);
+    assert.doesNotMatch(content, /src\/push-backend\.js/, `${label} must not reference src/push-backend.js`);
+    assert.doesNotMatch(content, /src\/webpush\.js/, `${label} must not reference src/webpush.js`);
+  }
+
+  assert.doesNotMatch(INDEX_HTML, /notifSubscribeBtn|notifUnsubscribeBtn/, "index.html must not contain Web Push subscribe/unsubscribe buttons");
+  assert.doesNotMatch(SW_JS, /addEventListener\(\s*['"]push['"]/, "sw.js must not listen for server push events");
+  assert.doesNotMatch(WRANGLER_JSONC, /triggers|crons|kv_namespaces|VAPID/, "wrangler.jsonc must not define cron triggers or KV/VAPID push bindings");
+});
+
+test("buildAdhanParameters sets adhan.Rounding.None with zero rounding error across Najaf, Baghdad, Qom, and London", () => {
+  const cities = [
+    { name: "Najaf", lat: 32.0259, lng: 44.3462, tz: "Asia/Baghdad" },
+    { name: "Baghdad", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad" },
+    { name: "Qom", lat: 34.6416, lng: 50.8746, tz: "Asia/Tehran" },
+    { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
+  ];
+  const probeDates = [
+    new Date(2026, 2, 20, 12, 0, 0),
+    new Date(2026, 5, 21, 12, 0, 0),
+    new Date(2026, 11, 21, 12, 0, 0),
+  ];
+
+  let nonZeroSecondsObserved = 0;
+
+  for (const city of cities) {
+    const h = loadPrayerAndAlertHarness({
+      coords: { lat: city.lat, lng: city.lng },
+      location: { tz: city.tz },
+    });
+    const coords = new h.adhan.Coordinates(city.lat, city.lng);
+    const params = h.buildAdhanParameters(coords, null);
+    assert.equal(params.rounding, h.adhan.Rounding.None, `${city.name}: params.rounding must be adhan.Rounding.None`);
+
+    for (const probe of probeDates) {
+      const refParams = h.adhan.CalculationMethod.Tehran();
+      refParams.fajrAngle = 16;
+      refParams.maghribAngle = 4.5;
+      refParams.ishaAngle = 14;
+      refParams.highLatitudeRule = h.adhan.HighLatitudeRule.recommended(coords);
+      refParams.madhab = h.adhan.Madhab.Shafi;
+      refParams.rounding = h.adhan.Rounding.None;
+
+      const refPt = new h.adhan.PrayerTimes(coords, probe, refParams);
+      const { pt } = h.getBaseTimes(probe);
+
+      for (const key of ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]) {
+        assert.equal(
+          pt[key].getTime(),
+          refPt[key].getTime(),
+          `${city.name} ${probe.toISOString()} ${key}: expected 0ms rounding diff`
+        );
+        if (pt[key].getSeconds() !== 0) nonZeroSecondsObserved++;
+      }
+    }
+  }
+
+  assert.ok(
+    nonZeroSecondsObserved > 0,
+    "Expected unrounded adhan outputs to preserve non-zero seconds across the 4-city probe matrix"
+  );
+});
+
+test("buildWorshipStations offsets, labels, ar-IQ Eastern Arabic formatting, and checkStationNotifications match identically", async () => {
+  const probe = new Date(2026, 4, 15, 12, 0, 0);
+  const h = loadPrayerAndAlertHarness({
+    coords: { lat: 33.3152, lng: 44.3661 },
+    location: { tz: "Asia/Baghdad" },
+    showShuruq: true,
+    showAsrFadila: true,
+    showIshaOpt: true,
+  });
+
+  const { pt } = h.getCachedBaseTimes(probe).baseTimes;
+  const stations = h.buildWorshipStations(probe);
+  const byId = new Map(stations.map((s) => [s.id, s]));
+
+  // Verify exact offsets and labels
+  assert.equal(byId.get("subh").time.getTime() - pt.fajr.getTime(), 8 * 60 * 1000, "subh must be pt.fajr + 8 min");
+  assert.equal(byId.get("subh").name, "صلاة الصبح");
+
+  assert.equal(byId.get("shuruq").time.getTime() - pt.sunrise.getTime(), 15 * 60 * 1000, "shuruq must be pt.sunrise + 15 min");
+  assert.equal(byId.get("shuruq").name, "صلاة الشروق");
+
+  assert.equal(byId.get("dhuhr").time.getTime(), pt.dhuhr.getTime());
+  assert.equal(byId.get("asr").time.getTime(), pt.asr.getTime());
+  assert.equal(byId.get("maghrib").time.getTime(), pt.maghrib.getTime());
+
+  assert.equal(byId.get("isha").time.getTime(), pt.isha.getTime(), "optional isha must start at pt.isha");
+  assert.equal(byId.get("isha").name, "صلاة العشاء (منفصلة)");
+
+  // Verify ar-IQ Eastern Arabic digits (no Latin 0-9 digits)
+  for (const id of ["subh", "shuruq", "dhuhr", "maghrib", "isha"]) {
+    const formatted = h.fmtTime(byId.get(id).time, "Asia/Baghdad");
+    assert.match(formatted, /[٠-٩]/, `${id}: expected Eastern Arabic digits in '${formatted}'`);
+    assert.doesNotMatch(formatted, /[0-9]/, `${id}: must not contain Latin digits in '${formatted}'`);
+  }
+
+  // Fire checkStationNotifications at exact start of subh, shuruq, and isha
+  const coreStations = h.worshipCache.coreStations;
+  for (const id of ["subh", "shuruq", "isha"]) {
+    const st = byId.get(id);
+    h.checkStationNotifications(new Date(st.time.getTime()), coreStations);
+  }
+  await new Promise((r) => setTimeout(r, 15));
+
+  const swFired = h.swNotifs.filter((n) => n.via === "sw");
+  assert.equal(swFired.length, 3, "Expected 3 notifications dispatched through SW showNotification");
+
+  for (let i = 0; i < 3; i++) {
+    const id = ["subh", "shuruq", "isha"][i];
+    const st = byId.get(id);
+    const expectedTime = h.fmtTime(st.time, "Asia/Baghdad");
+    assert.equal(swFired[i].title, `مفاتيح الجنان — ${st.name}`);
+    assert.equal(swFired[i].opts.body, `حان الآن وقت ${st.name} (${expectedTime})`);
+    assert.equal(swFired[i].opts.tag, `${st.time.toDateString()}-${id}`);
+    assert.equal(swFired[i].opts.dir, "rtl");
+    assert.equal(swFired[i].opts.lang, "ar");
+  }
+});
+
+test("scheduleNextStationAlert schedules exact millisecond setTimeout and syncScheduleToServiceWorker posts schedule without coordinates", async () => {
+  const probe = new Date(2026, 4, 15, 3, 0, 0);
+  const h = loadPrayerAndAlertHarness({
+    coords: { lat: 32.0259, lng: 44.3462 },
+    location: { tz: "Asia/Baghdad" },
+    showShuruq: true,
+    showIshaOpt: true,
+  });
+
+  const stations = h.buildWorshipStations(probe);
+  const coreStations = h.worshipCache.coreStations;
+  const subh = coreStations.find((s) => s.id === "subh");
+  const nowBeforeSubh = new Date(subh.time.getTime() - 12345);
+
+  const scheduled1 = h.scheduleNextStationAlert(nowBeforeSubh, coreStations);
+  assert.equal(scheduled1.id, "subh");
+  assert.equal(scheduled1.delay, 12345, "Expected exact millisecond delay to next core station");
+  assert.equal(h.scheduledTimeouts.length, 1);
+
+  // Calling again with same next target should not churn setTimeout
+  const scheduled2 = h.scheduleNextStationAlert(new Date(subh.time.getTime() - 11345), coreStations);
+  assert.equal(scheduled2.id, "subh");
+  assert.equal(h.scheduledTimeouts.length, 1, "Redundant schedule calls for same target must not recreate setTimeout");
+
+  // Triggering the timeout invokes tickWorshipClock
+  h.scheduledTimeouts[0].fn();
+  assert.equal(h.getTickCalls(), 1, "Precision timeout callback must invoke tickWorshipClock()");
+
+  // Sync schedule to SW and verify zero coordinates leak in payload
+  const payload = h.syncScheduleToServiceWorker(nowBeforeSubh, coreStations, true);
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.ok(payload && payload.stations.length >= 6);
+  const serialized = JSON.stringify(payload);
+  assert.doesNotMatch(serialized, /32\.0259|44\.3462|coords|lat|lng/, "SW schedule payload must never contain user coordinates");
+  assert.ok(
+    h.swMessages.some((m) => m.type === "SYNC_PRAYER_SCHEDULE" && m.schedule.dayKey === nowBeforeSubh.toDateString()),
+    "Expected SYNC_PRAYER_SCHEDULE message posted to service worker"
+  );
+  assert.ok(
+    h.periodicSyncRegs.some((r) => r.tag === "prayer-alerts-sync"),
+    "Expected optional periodicSync registration for prayer-alerts-sync"
+  );
+});
+
+test("sw.js bumps CACHE_NAME to v41+, caches synced schedule, and dispatches due periodicsync alerts without duplicates or network calls", async () => {
+  const cacheMatch = SW_JS.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 41, `Expected CACHE_NAME >= v41, got ${cacheMatch && cacheMatch[0]}`);
+
+  const listeners = new Map();
+  const cacheStores = new Map();
+  const shownNotifications = [];
+  let fetchCalls = 0;
+
+  const mockCaches = {
+    open: async (name) => {
+      if (!cacheStores.has(name)) cacheStores.set(name, new Map());
+      const store = cacheStores.get(name);
+      return {
+        put: async (key, res) => store.set(String(key), res),
+        match: async (key) => store.get(String(key)) || undefined,
+      };
+    },
+    keys: async () => [...cacheStores.keys()],
+    delete: async (name) => cacheStores.delete(name),
+  };
+
+  class MockResponse {
+    constructor(body, init = {}) {
+      this._body = String(body);
+      this.headers = init.headers || {};
+    }
+    async json() {
+      return JSON.parse(this._body);
+    }
+  }
+
+  const swSandbox = {
+    URL,
+    Date,
+    Number,
+    Array,
+    Object,
+    JSON,
+    Promise,
+    Response: MockResponse,
+    caches: mockCaches,
+    fetch: () => {
+      fetchCalls++;
+      throw new Error("periodicsync must not make network requests");
+    },
+    self: null,
+  };
+  swSandbox.self = {
+    location: { href: "https://amli.example/sw.js", origin: "https://amli.example" },
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    skipWaiting: () => {},
+    clients: { claim: () => {}, matchAll: async () => [] },
+    registration: {
+      showNotification: async (title, opts) => {
+        shownNotifications.push({ title, opts });
+      },
+    },
+  };
+
+  vm.runInNewContext(SW_JS, swSandbox);
+
+  assert.ok(listeners.has("message"), "sw.js must register a message listener");
+  assert.ok(listeners.has("periodicsync"), "sw.js must register a periodicsync listener");
+
+  const baseNow = new Date(2026, 4, 15, 5, 0, 0).getTime();
+  const dayKey = new Date(baseNow).toDateString();
+
+  // 1. Send SYNC_PRAYER_SCHEDULE message
+  let msgPromise = null;
+  listeners.get("message")({
+    data: {
+      type: "SYNC_PRAYER_SCHEDULE",
+      schedule: {
+        dayKey,
+        catchupMs: 5 * 60 * 1000,
+        updatedAt: baseNow,
+        stations: [
+          { id: "subh", name: "صلاة الصبح", timeMs: baseNow - 60_000, formattedTime: "٠٤:٥٩ ص", tag: `${dayKey}-subh` },
+          { id: "shuruq", name: "صلاة الشروق", timeMs: baseNow - 120_000, formattedTime: "٠٤:٥٨ ص", tag: `${dayKey}-shuruq` },
+          { id: "dhuhr", name: "صلاة الظهر", timeMs: baseNow + 3600_000, formattedTime: "١٢:٠٠ م", tag: `${dayKey}-dhuhr` },
+        ],
+      },
+    },
+    waitUntil: (p) => { msgPromise = p; },
+  });
+  await msgPromise;
+
+  // 2. Mark subh as already fired by the foreground page
+  let markPromise = null;
+  listeners.get("message")({
+    data: { type: "MARK_PRAYER_FIRED", tag: `${dayKey}-subh`, dayKey },
+    waitUntil: (p) => { markPromise = p; },
+  });
+  await markPromise;
+
+  // 3. Fire periodicsync at baseNow: only shuruq should dispatch (subh already fired, dhuhr in future)
+  const RealDateNow = Date.now;
+  swSandbox.Date = { ...Date, now: () => baseNow };
+  try {
+    let syncPromise = null;
+    listeners.get("periodicsync")({
+      tag: "prayer-alerts-sync",
+      waitUntil: (p) => { syncPromise = p; },
+    });
+    await syncPromise;
+
+    assert.equal(shownNotifications.length, 1, "Only unfired due station (shuruq) should notify");
+    assert.equal(shownNotifications[0].title, "مفاتيح الجنان — صلاة الشروق");
+    assert.equal(shownNotifications[0].opts.body, "حان الآن وقت صلاة الشروق (٠٤:٥٨ ص)");
+    assert.equal(shownNotifications[0].opts.tag, `${dayKey}-shuruq`);
+    assert.equal(fetchCalls, 0, "periodicsync must perform zero network fetches");
+
+    // 4. Re-running periodicsync must not duplicate shuruq
+    let syncPromise2 = null;
+    listeners.get("periodicsync")({
+      tag: "prayer-alerts-sync",
+      waitUntil: (p) => { syncPromise2 = p; },
+    });
+    await syncPromise2;
+    assert.equal(shownNotifications.length, 1, "Second periodicsync must not duplicate already-fired notification");
+  } finally {
+    swSandbox.Date.now = RealDateNow;
+  }
+});

@@ -1972,6 +1972,13 @@ $("#notifBtn").onclick = async e => {
     syncNotifBtn();
     if (p === "granted") {
       toast("تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)");
+      const now = new Date();
+      const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s.isCore);
+      if (coreStations.length) {
+        checkStationNotifications(now, coreStations);
+        scheduleNextStationAlert(now, coreStations);
+        syncScheduleToServiceWorker(now, coreStations, true);
+      }
     } else if (p === "denied") {
       toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.");
       toggleHeaderPopover("notifPopover", "notifBtn");
@@ -4883,6 +4890,7 @@ function buildAdhanParameters(coords, settings) {
   }
 
   params.madhab = s.madhab === "Hanafi" ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
+  params.rounding = adhan.Rounding.None;
   params.adjustments = {
     fajr: s.adjustments.fajr,
     sunrise: s.adjustments.sunrise,
@@ -6467,6 +6475,137 @@ function showPrayerNotification(title, options) {
   try { new Notification(title, options); } catch {}
 }
 
+const MAX_STATION_TIMEOUT_MS = 2147483647;
+const SW_PERIODIC_SYNC_TAG = "prayer-alerts-sync";
+const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * 60 * 1000;
+let nextStationAlertTimer = null;
+let nextStationAlertTargetMs = null;
+let lastSwScheduleSig = null;
+
+function buildSwSchedulePayload(now, stations) {
+  const dayKey = now.toDateString();
+  const items = [];
+  (stations || []).forEach(st => {
+    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    items.push({
+      id: st.id,
+      name: st.name,
+      timeMs: st.time.getTime(),
+      formattedTime: fmtTime(st.time),
+      tag: `${dayKey}-${st.id}`
+    });
+  });
+  return {
+    dayKey,
+    catchupMs: ALERT_CATCHUP_MS,
+    updatedAt: now.getTime(),
+    stations: items
+  };
+}
+
+function notifyServiceWorkerAlertFired(tag, dayKey) {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  const msg = { type: "MARK_PRAYER_FIRED", tag, dayKey };
+  try {
+    if (navigator.serviceWorker.controller && typeof navigator.serviceWorker.controller.postMessage === "function") {
+      navigator.serviceWorker.controller.postMessage(msg);
+      return;
+    }
+    if (typeof navigator.serviceWorker.getRegistration === "function") {
+      navigator.serviceWorker.getRegistration().then(reg => {
+        if (reg && reg.active && typeof reg.active.postMessage === "function") {
+          reg.active.postMessage(msg);
+        }
+      }).catch(() => {});
+    }
+  } catch {}
+}
+
+function syncScheduleToServiceWorker(now, stations, force = false) {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  if (!("Notification" in window) || Notification.permission !== "granted") return null;
+  const payload = buildSwSchedulePayload(now, stations);
+  const sig = `${payload.dayKey}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.name}`).join(",")}`;
+  if (!force && sig === lastSwScheduleSig) return payload;
+  lastSwScheduleSig = sig;
+
+  const postToReg = reg => {
+    if (!reg) return;
+    const target = reg.active || navigator.serviceWorker.controller;
+    if (target && typeof target.postMessage === "function") {
+      try { target.postMessage({ type: "SYNC_PRAYER_SCHEDULE", schedule: payload }); } catch {}
+    }
+    if (reg.periodicSync && typeof reg.periodicSync.register === "function") {
+      const registerPeriodic = () => {
+        try {
+          reg.periodicSync.register(SW_PERIODIC_SYNC_TAG, { minInterval: SW_PERIODIC_SYNC_MIN_INTERVAL_MS }).catch(() => {});
+        } catch {}
+      };
+      if (navigator.permissions && typeof navigator.permissions.query === "function") {
+        navigator.permissions.query({ name: "periodic-background-sync" }).then(status => {
+          if (status && status.state === "granted") registerPeriodic();
+        }).catch(() => {});
+      } else {
+        registerPeriodic();
+      }
+    }
+  };
+
+  try {
+    if (navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === "function") {
+      navigator.serviceWorker.ready.then(postToReg).catch(() => {});
+    } else if (typeof navigator.serviceWorker.getRegistration === "function") {
+      navigator.serviceWorker.getRegistration().then(postToReg).catch(() => {});
+    }
+  } catch {}
+  return payload;
+}
+
+function scheduleNextStationAlert(now, stations) {
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    if (nextStationAlertTimer !== null) {
+      clearTimeout(nextStationAlertTimer);
+      nextStationAlertTimer = null;
+      nextStationAlertTargetMs = null;
+    }
+    return null;
+  }
+  const nowMs = now.getTime();
+  let nextStation = null;
+  (stations || []).forEach(st => {
+    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    const t = st.time.getTime();
+    if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) {
+      nextStation = st;
+    }
+  });
+
+  if (!nextStation) {
+    if (nextStationAlertTimer !== null) {
+      clearTimeout(nextStationAlertTimer);
+      nextStationAlertTimer = null;
+      nextStationAlertTargetMs = null;
+    }
+    return null;
+  }
+
+  const targetMs = nextStation.time.getTime();
+  const delay = Math.min(Math.max(0, targetMs - nowMs), MAX_STATION_TIMEOUT_MS);
+  if (nextStationAlertTimer !== null && nextStationAlertTargetMs === targetMs) {
+    return { id: nextStation.id, time: targetMs, delay };
+  }
+  if (nextStationAlertTimer !== null) {
+    clearTimeout(nextStationAlertTimer);
+  }
+  nextStationAlertTargetMs = targetMs;
+  nextStationAlertTimer = setTimeout(() => {
+    nextStationAlertTimer = null;
+    nextStationAlertTargetMs = null;
+    if (typeof tickWorshipClock === "function") tickWorshipClock();
+  }, delay);
+  return { id: nextStation.id, time: targetMs, delay };
+}
+
 function checkStationNotifications(now, stations) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   const keyPrefix = now.toDateString();
@@ -6483,8 +6622,12 @@ function checkStationNotifications(now, stations) {
         icon: "./icons/icon-192.png",
         tag: fk,
         dir: "rtl",
-        lang: "ar"
+        lang: "ar",
+        data: { url: "./index.html", stationId: st.id }
       });
+      if (typeof notifyServiceWorkerAlertFired === "function") {
+        notifyServiceWorkerAlertFired(fk, keyPrefix);
+      }
     }
   });
   if (changed) saveFiredAlerts(state.firedToday, keyPrefix);
@@ -6498,6 +6641,8 @@ function renderWorshipTimes() {
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
   checkStationNotifications(now, coreStations);
+  scheduleNextStationAlert(now, coreStations);
+  syncScheduleToServiceWorker(now, coreStations);
   if (state.renderedTabs.tracker) {
     renderTrackerChecklist(now);
   } else {
@@ -6517,6 +6662,7 @@ function tickWorshipClock() {
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
   checkStationNotifications(now, coreStations);
+  scheduleNextStationAlert(now, coreStations);
 }
 
 WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
