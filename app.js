@@ -8367,7 +8367,13 @@ function formatQiblaBearingSummary(lat, lng, source = "default") {
 }
 
 function getScreenOrientationAngle() {
-  if (typeof screen !== "undefined" && screen.orientation && typeof screen.orientation.angle === "number") {
+  if (
+    typeof screen !== "undefined" &&
+    screen &&
+    screen.orientation &&
+    typeof screen.orientation.angle === "number" &&
+    Number.isFinite(screen.orientation.angle)
+  ) {
     return screen.orientation.angle;
   }
   return 0;
@@ -8442,7 +8448,13 @@ function stopQiblaCompass() {
     qiblaRuntime.onRelative = null;
   }
   if (qiblaRuntime.onScreenChange) {
-    window.removeEventListener("orientationchange", qiblaRuntime.onScreenChange);
+    if (
+      typeof screen !== "undefined" &&
+      screen &&
+      typeof screen.orientation?.removeEventListener === "function"
+    ) {
+      screen.orientation.removeEventListener("change", qiblaRuntime.onScreenChange);
+    }
     qiblaRuntime.onScreenChange = null;
   }
   qiblaRuntime.targetHeading = null;
@@ -8595,7 +8607,13 @@ function attachQiblaOrientationListeners() {
 
   window.addEventListener("deviceorientationabsolute", qiblaRuntime.onAbsolute);
   window.addEventListener("deviceorientation", qiblaRuntime.onRelative);
-  window.addEventListener("orientationchange", qiblaRuntime.onScreenChange);
+  if (
+    typeof screen !== "undefined" &&
+    screen &&
+    typeof screen.orientation?.addEventListener === "function"
+  ) {
+    screen.orientation.addEventListener("change", qiblaRuntime.onScreenChange);
+  }
 
   setQiblaSensorMode("waiting", "");
   qiblaRuntime.sensorTimeoutId = setTimeout(() => {
