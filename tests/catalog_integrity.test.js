@@ -14,6 +14,7 @@ const ROOT = path.resolve(__dirname, "..");
 const DATA_PATH = path.join(ROOT, "data", "mafatih_full.json");
 const INDEX_HTML_PATH = path.join(ROOT, "index.html");
 const VALIDATOR_SCRIPT = path.join(ROOT, "scripts", "validate_catalog.py");
+const INGEST_SCRIPT = path.join(ROOT, "scripts", "ingest_arabic_texts.py");
 
 function runCatalogValidator(extraArgs = []) {
   return spawnSync("python3", [VALIDATOR_SCRIPT, "--json", ...extraArgs], {
@@ -107,10 +108,12 @@ test("validate_catalog.py --check-split exits 0 with valid entry_kind, content_s
   assert.equal(report.summary.total, 696);
   assert.equal(report.summary.entry_kind_counts.structural_note, 4);
   assert.equal(report.summary.entry_kind_counts.practice, 692);
-  assert.equal(report.summary.content_status_counts.complete, 450);
-  assert.equal(report.summary.content_status_counts.pending_text, 246);
-  assert.equal(report.summary.publishable_practices, 446);
+  assert.equal(report.summary.content_status_counts.complete, 696);
+  assert.equal(report.summary.content_status_counts.pending_text, 0);
+  assert.equal(report.summary.publishable_practices, 692);
   assert.equal(report.summary.wave1_daily_weekly_pending, 0);
+  assert.equal(report.summary.wave2_scheduled_pending, 0);
+  assert.equal(report.summary.wave3_other_deeds_pending, 0);
 });
 
 test("removed chapter divider stubs (202, 203, 206, 298) are absent and structural notes (2, 197, 216, 331) have no guide", () => {
@@ -164,6 +167,36 @@ test("all 38 Wave 1 daily and weekly entries have verified complete Arabic texts
   assert.equal(pendingDailyWeekly.length, 0, `Unexpected pending daily/weekly entries: ${pendingDailyWeekly.map((x) => x.id).join(", ")}`);
 });
 
+test("Wave 2 scheduled occasions (annual & monthly) and Wave 3 other deeds (including flagships) are 100% complete", () => {
+  const byId = new Map(fullDataset.map((it) => [it.id, it]));
+  const idxById = new Map(indexDataset.map((it) => [it.id, it]));
+
+  const wave2CoreIds = [106, 113, 142, 159, 207, 208, 209, 235, 260, 262, 268, 372];
+  const wave3FlagshipIds = [57, 63, 77, 93, 309];
+
+  for (const id of [...wave2CoreIds, ...wave3FlagshipIds]) {
+    const item = byId.get(id);
+    assert.ok(item, `Missing Wave 2/3 flagship id=${id}`);
+    assert.equal(item.entry_kind, "practice");
+    assert.equal(item.content_status, "complete");
+    assert.equal(idxById.get(id)?.content_status, "complete");
+    assert.ok(typeof item.arabic_text === "string" && item.arabic_text.trim().length > 40, `Expected full Arabic text for id=${id}`);
+  }
+
+  // Zero scheduled occasions (annual/monthly) remain pending_text
+  const scheduledTemporals = new Set(["سنوي / أشهر محددة", "شهري (كل شهر)"]);
+  const pendingScheduled = fullDataset.filter(
+    (it) => it.entry_kind === "practice" && scheduledTemporals.has(it.temporal) && it.content_status !== "complete"
+  );
+  assert.equal(pendingScheduled.length, 0, `Unexpected pending Wave 2 entries: ${pendingScheduled.map((x) => x.id).join(", ")}`);
+
+  // Zero undated practices (أعمال أخرى) remain pending_text
+  const pendingOther = fullDataset.filter(
+    (it) => it.entry_kind === "practice" && it.temporal === "بدون تاريخ أو وقت محدد" && it.content_status !== "complete"
+  );
+  assert.equal(pendingOther.length, 0, `Unexpected pending Wave 3 entries: ${pendingOther.map((x) => x.id).join(", ")}`);
+});
+
 test("validate_catalog.py rejects empty fadila, missing entry_kind, complete without text, and structural_note with guide", () => {
   const cases = [
     {
@@ -205,6 +238,24 @@ test("validate_catalog.py rejects empty fadila, missing entry_kind, complete wit
         it.arabic_text = "";
       },
     },
+    {
+      name: "pending Wave 2 scheduled practice",
+      expectedCategory: "wave2_scheduled_incomplete",
+      mutate: (items) => {
+        const it = items.find((x) => x.id === 142);
+        it.content_status = "pending_text";
+        it.arabic_text = "";
+      },
+    },
+    {
+      name: "pending Wave 3 other-deeds practice",
+      expectedCategory: "wave3_other_deeds_incomplete",
+      mutate: (items) => {
+        const it = items.find((x) => x.id === 63);
+        it.content_status = "pending_text";
+        it.arabic_text = "";
+      },
+    },
   ];
 
   for (const tc of cases) {
@@ -226,9 +277,11 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
   // 1. isPublishablePractice filtering
   assert.equal(h.isPublishablePractice(byId.get(10)), true);
   assert.equal(h.isPublishablePractice(byId.get(2)), false); // structural_note
-  const pendingEntry = fullDataset.find((it) => it.content_status === "pending_text");
-  assert.ok(pendingEntry);
-  assert.equal(h.isPublishablePractice(pendingEntry), false);
+  for (const flagshipId of [57, 63, 77, 106, 113, 142, 159, 309]) {
+    assert.equal(h.isPublishablePractice(byId.get(flagshipId)), true, `Expected flagship id=${flagshipId} to be publishable`);
+  }
+  const syntheticPendingEntry = { ...byId.get(10), content_status: "pending_text", arabic_text: "" };
+  assert.equal(h.isPublishablePractice(syntheticPendingEntry), false);
 
   // 2. Type-aware fadila headings
   assert.equal(h.getFadilaHeading("صلوات ركعتية"), "فضيلة هذه الصلاة");
@@ -261,7 +314,7 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
   assert.equal(h.getState().activeModal.totalSteps, 0);
 
   // 5. Empty-text practice suppresses contradictory "قراءة النص الوارد" and shows honest pending-text notice
-  h.renderItemModalContent(pendingEntry, null, "1448-01-01");
+  h.renderItemModalContent(syntheticPendingEntry, null, "1448-01-01");
   const pendingHtml = h.getLastBody();
   assert.doesNotMatch(pendingHtml, /قراءة النص الوارد/);
   assert.match(pendingHtml, /pending-text-notice/);
@@ -272,4 +325,58 @@ test("index.html filters non-publishable items, skips Wudu/niyyah on structural 
   const duaWithFadila = { ...byId.get(10), fadila: "روي في فضل هذا الدعاء ثواب عظيم." };
   const duaSteps = h.getItemSteps(duaWithFadila);
   assert.equal(duaSteps[0].title, "فضيلة هذا الدعاء");
+});
+
+test("ingest_arabic_texts.py deterministically merges valid batches and rejects empty text, Persian chars/prose, and unapproved fields", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "amli-ingest-"));
+  const tmpData = path.join(tmpDir, "mafatih_full.json");
+  const tmpBatch = path.join(tmpDir, "batch.json");
+  try {
+    const sampleItems = JSON.parse(fs.readFileSync(DATA_PATH, "utf8"));
+    const target = sampleItems.find((x) => x.id === 63);
+    target.content_status = "pending_text";
+    target.arabic_text = "";
+    fs.writeFileSync(tmpData, JSON.stringify(sampleItems, null, 2), "utf8");
+
+    // 1. Valid ingestion flips content_status to complete
+    fs.writeFileSync(
+      tmpBatch,
+      JSON.stringify([{ id: 63, arabic_text: "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ اللَّهُمَّ إِنِّي أَسْأَلُكَ وَأَتَوَجَّهُ إِلَيْكَ." }]),
+      "utf8"
+    );
+    const okRes = spawnSync("python3", [INGEST_SCRIPT, "--data", tmpData, "--batch", tmpBatch, "--json"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    });
+    assert.equal(okRes.status, 0, `Expected exit 0, got ${okRes.status}: ${okRes.stdout}\n${okRes.stderr}`);
+    const okReport = JSON.parse(okRes.stdout);
+    assert.equal(okReport.ok, true);
+    assert.equal(okReport.summary.flipped_to_complete, 1);
+    const merged = JSON.parse(fs.readFileSync(tmpData, "utf8")).find((x) => x.id === 63);
+    assert.equal(merged.content_status, "complete");
+    assert.match(merged.arabic_text, /أَسْأَلُكَ/);
+
+    // 2. Reject invalid batches without mutating data
+    const invalidCases = [
+      { name: "empty text", category: "empty_arabic_text", payload: [{ id: 63, arabic_text: "   " }] },
+      { name: "Persian character", category: "persian_char_arabic_text", payload: [{ id: 63, arabic_text: "دعاء پاک" }] },
+      { name: "Persian prose", category: "persian_arabic_text", payload: [{ id: 63, arabic_text: "دعاء بخوان" }] },
+      { name: "unapproved field", category: "unapproved_fields", payload: [{ id: 63, arabic_text: "اللهم صل على محمد", rogue: true }] },
+      { name: "verified without citations", category: "verified_without_citations", payload: [{ id: 63, arabic_text: "اللهم صل على محمد", verification_status: "verified", citations: [] }] },
+    ];
+
+    for (const tc of invalidCases) {
+      fs.writeFileSync(tmpBatch, JSON.stringify(tc.payload), "utf8");
+      const badRes = spawnSync("python3", [INGEST_SCRIPT, "--data", tmpData, "--batch", tmpBatch, "--json"], {
+        cwd: ROOT,
+        encoding: "utf8",
+      });
+      assert.notEqual(badRes.status, 0, `Expected non-zero exit for ${tc.name}`);
+      const badReport = JSON.parse(badRes.stdout);
+      const cats = new Set(badReport.errors.map((e) => e.category));
+      assert.ok(cats.has(tc.category), `Expected '${tc.category}' for ${tc.name}, got ${[...cats].join(", ")}`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

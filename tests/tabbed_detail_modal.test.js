@@ -123,10 +123,12 @@ test("renderItemModalContent enables Text and Guide tabs with reading toolbar wh
 
 test("renderItemModalContent hides tab bar for step-only items without arabic_text", () => {
   const h = loadTabbedModalHelpers();
-  const stepOnly = MAFATIH_DATA.find(
-    (it) => it.entry_kind !== "structural_note" && !(it.arabic_text || "").trim()
-  );
-  assert.ok(stepOnly, "Expected a step-only item without arabic_text");
+  const baseItem = MAFATIH_DATA.find((it) => it.entry_kind !== "structural_note");
+  assert.ok(baseItem, "Expected a practice item in MAFATIH_DATA");
+  const stepOnly = {
+    ...baseItem,
+    arabic_text: "",
+  };
 
   h.renderItemModalContent(stepOnly, null, "1448-07-01");
   const html = h.elements["#dlgBody"].innerHTML;
