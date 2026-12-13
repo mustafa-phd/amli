@@ -28,8 +28,9 @@ function loadWuduHelper() {
   return sandbox.moduleExports.shouldIncludeWuduForItem;
 }
 
-test("all records in mafatih_full.json and mafatih_index.json carry boolean requires_wudu (70 true, rest false)", () => {
+test("all records in mafatih_full.json and mafatih_index.json carry boolean requires_wudu decoupled from type", () => {
   assert.equal(FULL_DATA.length, INDEX_DATA.length);
+  const byId = new Map(FULL_DATA.map((it) => [it.id, it]));
   let trueCount = 0;
   let falseCount = 0;
 
@@ -39,20 +40,36 @@ test("all records in mafatih_full.json and mafatih_index.json carry boolean requ
     assert.equal(typeof full.requires_wudu, "boolean", `Missing boolean requires_wudu on full id=${full.id}`);
     assert.equal(typeof slim.requires_wudu, "boolean", `Missing boolean requires_wudu on index id=${slim.id}`);
     assert.equal(slim.requires_wudu, full.requires_wudu, `Index requires_wudu mismatch on id=${full.id}`);
+    if (full.type === "صلوات ركعتية") {
+      assert.equal(full.requires_wudu, true, `Expected requires_wudu=true on prayer id=${full.id}`);
+    }
     if (full.requires_wudu) {
-      assert.equal(full.type, "صلوات ركعتية", `Unexpected requires_wudu=true on non-prayer id=${full.id}`);
       trueCount++;
     } else {
-      assert.notEqual(full.type, "صلوات ركعتية", `Unexpected requires_wudu=false on prayer id=${full.id}`);
       falseCount++;
     }
   }
 
-  assert.equal(trueCount, 70, "Expected exactly 70 ritual prayer items with requires_wudu=true");
-  assert.equal(falseCount, FULL_DATA.length - 70);
+  // Reclassified non-prayers must have requires_wudu=false and non-prayer types
+  for (const id of [143, 415, 417, 422, 426, 552]) {
+    const it = byId.get(id);
+    assert.ok(it, `Missing reclassified id=${id}`);
+    assert.equal(it.requires_wudu, false, `Expected requires_wudu=false on reclassified id=${id}`);
+    assert.notEqual(it.type, "صلوات ركعتية", `Expected non-prayer type on reclassified id=${id}`);
+  }
+
+  // Mixed-type prayer + dua id=247 carries requires_wudu=true independently of type
+  const item247 = byId.get(247);
+  assert.ok(item247, "Missing id=247");
+  assert.equal(item247.type, "أدعية");
+  assert.equal(item247.requires_wudu, true);
+
+  assert.equal(trueCount, 65, "Expected 65 entries with requires_wudu=true (64 صلوات ركعتية + mixed prayer id=247)");
+  assert.equal(falseCount, FULL_DATA.length - 65);
 });
 
 test("non-prayer records omit duplicated default guide.waking and guide.closing boilerplate", () => {
+  let wuduTrueCount = 0;
   let prayerWakingCount = 0;
   let prayerClosingCount = 0;
 
@@ -60,6 +77,7 @@ test("non-prayer records omit duplicated default guide.waking and guide.closing 
     const g = it.guide;
     if (!g) continue;
     if (it.requires_wudu) {
+      wuduTrueCount++;
       if (g.waking) prayerWakingCount++;
       if (g.closing) prayerClosingCount++;
     } else {
@@ -76,8 +94,8 @@ test("non-prayer records omit duplicated default guide.waking and guide.closing 
     }
   }
 
-  assert.equal(prayerWakingCount, 70, "Prayer items should retain guide.waking");
-  assert.equal(prayerClosingCount, 70, "Prayer items should retain guide.closing");
+  assert.equal(prayerWakingCount, wuduTrueCount, "Wudu-requiring items should retain guide.waking");
+  assert.equal(prayerClosingCount, wuduTrueCount, "Wudu-requiring items should retain guide.closing");
 });
 
 test("shouldIncludeWuduForItem prefers explicit requires_wudu boolean and falls back to legacy type string", () => {

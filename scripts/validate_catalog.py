@@ -37,6 +37,26 @@ WAVE3_CORE_IDS = {57, 63, 77, 93, 309}
 WAVE3_TEMPORALS = {"بدون تاريخ أو وقت محدد"}
 
 PERSIAN_CHARS_RE = re.compile(r"[پچژگکی]")
+DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+ZIYARAH_TYPE = "زيارات وإذن دخول ووداع"
+TWO_RAKAH_BOILERPLATE = (
+    "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. "
+    "الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم."
+)
+MULTI_RAKAH_OR_FUNERAL_IDS = {
+    20, 22, 24, 25, 26, 30, 35, 36, 105, 138, 139, 176, 179,
+    281, 342, 439, 440, 442, 443, 481, 484, 501, 505,
+}
+MULTI_RAKAH_OR_FUNERAL_RE = re.compile(
+    r"(?:اربع ركعات|اربعة ركعات|ست ركعات|ستة ركعات|ثمان ركعات|ثماني ركعات|"
+    r"عشر ركعات|اثنتا عشرة|اثنتي عشرة|ستين ركعة|الف ركعة|الالف ركعة|"
+    r"ثلاث ركعات|خمس تكبيرات|صلاة الميت|صلاة جعفر)"
+)
+
+
+def _norm_arabic(text: str) -> str:
+    stripped = DIACRITICS_RE.sub("", text or "")
+    return re.sub(r"[أإآٱ]", "ا", stripped)
 
 
 def validate_catalog(
@@ -205,6 +225,45 @@ def validate_catalog(
                 if PERSIAN_CHARS_RE.search(fadila):
                     add_error("persian_char_fadila", item_id, "Persian character found in fadila")
 
+        # Persian character validation in about and after_ziyarah
+        about = it.get("about")
+        if isinstance(about, str) and PERSIAN_CHARS_RE.search(about):
+            add_error("persian_char_about", item_id, "Persian character found in about")
+
+        # after_ziyarah validation: forbidden on non-ziyarah types and no Persian characters
+        if "after_ziyarah" in it:
+            after_ziyarah = it.get("after_ziyarah")
+            if it.get("type") != ZIYARAH_TYPE:
+                add_error(
+                    "after_ziyarah_on_non_ziyarah",
+                    item_id,
+                    f"Field 'after_ziyarah' is only allowed on type={ZIYARAH_TYPE!r}, got {it.get('type')!r}",
+                )
+            if isinstance(after_ziyarah, str) and PERSIAN_CHARS_RE.search(after_ziyarah):
+                add_error("persian_char_after_ziyarah", item_id, "Persian character found in after_ziyarah")
+
+        # guide validation: Persian characters and 2-rak'ah boilerplate conflicts
+        guide = it.get("guide")
+        if isinstance(guide, dict):
+            for gk, gv in guide.items():
+                if isinstance(gv, str) and PERSIAN_CHARS_RE.search(gv):
+                    add_error("persian_char_guide", item_id, f"Persian character found in guide.{gk}")
+            perf = str(guide.get("performance") or "").strip()
+            if perf == TWO_RAKAH_BOILERPLATE:
+                if requires_wudu is False:
+                    add_error(
+                        "non_prayer_two_rakah_boilerplate",
+                        item_id,
+                        "Entry with requires_wudu=false must not carry 2-rak'ah prayer boilerplate in guide.performance",
+                    )
+                norm_title_text = _norm_arabic(f"{it.get('title') or ''} {(arabic_text or '')[:800]}")
+                if item_id in MULTI_RAKAH_OR_FUNERAL_IDS or MULTI_RAKAH_OR_FUNERAL_RE.search(norm_title_text):
+                    add_error(
+                        "boilerplate_prayer_conflict",
+                        item_id,
+                        "Multi-rak'ah or funeral prayer must not carry 2-rak'ah boilerplate in guide.performance",
+                    )
+
     # Verify expected structural notes are classified properly
     by_id = {it["id"]: it for it in items if isinstance(it.get("id"), int)}
     for sn_id in sorted(EXPECTED_STRUCTURAL_NOTE_IDS):
@@ -261,7 +320,7 @@ def validate_catalog(
             if not isinstance(detail, dict):
                 add_error("details_sync", item_id, f"Missing entry id={item_id} in chunk_{bucket}.json")
                 continue
-            for field in ("arabic_text", "guide", "fadila"):
+            for field in ("arabic_text", "guide", "fadila", "after_ziyarah"):
                 if (field in full_it) != (field in detail) or detail.get(field) != full_it.get(field):
                     add_error(
                         "details_sync",
