@@ -4644,6 +4644,10 @@ function renderWorshipSections(now, stations) {
 
   const desiredTopLevel = [];
   const activeGroupEntries = [];
+  const firstHeadMode = groups.find(g => g.items.length)?.mode || null;
+  const targetFilterHeadMode = activeNow.length ? "active" : firstHeadMode;
+  const isDesktop = isWorshipOptionsDesktop();
+  const toggleBtn = worshipOptionsDisclosureEl ? ensureWorshipOptionsToggleBtn() : null;
 
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
@@ -4654,7 +4658,17 @@ function renderWorshipSections(now, stations) {
       head = document.createElement("div");
       head.className = "sec-title";
       head.dataset.sectionHead = g.mode;
-      head.innerHTML = `${ic(g.icon, "s18")}${g.title}`;
+      head.innerHTML = `<span class="sec-title-main">${ic(g.icon, "s18")}${g.title}</span>`;
+    }
+
+    const isFilterHead = Boolean(toggleBtn && g.mode === targetFilterHeadMode);
+    head.classList.toggle("sec-title-has-filter", isFilterHead);
+    if (isFilterHead) {
+      if (toggleBtn.parentNode !== head) {
+        head.appendChild(toggleBtn);
+      }
+    } else if (toggleBtn && toggleBtn.parentNode === head) {
+      toggleBtn.remove();
     }
 
     let grid = existingGrids.get(g.mode);
@@ -4664,7 +4678,11 @@ function renderWorshipSections(now, stations) {
       grid.dataset.sectionMode = g.mode;
     }
 
-    desiredTopLevel.push(head, grid);
+    desiredTopLevel.push(head);
+    if (isFilterHead && !isDesktop && worshipOptionsDisclosureEl) {
+      desiredTopLevel.push(worshipOptionsDisclosureEl);
+    }
+    desiredTopLevel.push(grid);
     activeGroupEntries.push({ g, grid });
   }
 
@@ -4672,6 +4690,7 @@ function renderWorshipSections(now, stations) {
 
   // Ensure headings and grids are connected in canonical order before moving cards
   reconcileChildOrder(container, desiredTopLevel);
+  syncWorshipOptionsState();
 
   const createDivider = () => {
     const hr = document.createElement("hr");
@@ -5521,15 +5540,108 @@ function tickWorshipClock() {
   scheduleNextStationAlert(now, coreStations);
 }
 
+const worshipOptionsDesktopMQ = typeof window !== "undefined" && typeof window.matchMedia === "function"
+  ? window.matchMedia("(min-width: 840px)")
+  : null;
+const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
+const worshipOptionsPanelEl = $("#worshipOptionsPanel");
+let worshipOptionsToggleEl = $("#worshipOptionsToggle");
+let mobileWorshipOptionsOpen = false;
+
+function isWorshipOptionsDesktop() {
+  return worshipOptionsDesktopMQ ? worshipOptionsDesktopMQ.matches : window.innerWidth >= 840;
+}
+
+function getMobileFilterAnchorHead(container) {
+  if (!container) return null;
+  return container.querySelector(':scope > .sec-title[data-section-head="active"]')
+    || container.querySelector(':scope > .sec-title[data-section-head]');
+}
+
+function ensureWorshipOptionsToggleBtn() {
+  if (worshipOptionsToggleEl) return worshipOptionsToggleEl;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "worship-filter-icon-btn sl";
+  btn.id = "worshipOptionsToggle";
+  btn.setAttribute("aria-label", "تصفية الأعمال الاختيارية والفضيلة");
+  btn.title = "أعمال اختيارية وفضيلة";
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-controls", "worshipOptionsDisclosure");
+  btn.innerHTML = `${ic("tune", "s20")}<span class="wo-filter-btn-badge" id="worshipFilterBtnBadge" aria-hidden="true" hidden>0</span>`;
+  btn.onclick = () => {
+    if (isWorshipOptionsDesktop()) return;
+    mobileWorshipOptionsOpen = !mobileWorshipOptionsOpen;
+    syncWorshipOptionsState();
+  };
+  worshipOptionsToggleEl = btn;
+  syncWorshipToggleSummary();
+  return btn;
+}
+
+function syncWorshipOptionsState() {
+  const isDesktop = isWorshipOptionsDesktop();
+  const tabTimes = $("#tab-times");
+  const container = $("#worshipSections");
+  const toggleBtn = worshipOptionsToggleEl;
+
+  if (worshipOptionsDisclosureEl) {
+    if (isDesktop) {
+      if (tabTimes && container && worshipOptionsDisclosureEl.parentNode !== tabTimes) {
+        tabTimes.insertBefore(worshipOptionsDisclosureEl, container);
+      }
+      worshipOptionsDisclosureEl.hidden = false;
+      worshipOptionsDisclosureEl.classList.add("is-open");
+      if (worshipOptionsPanelEl) worshipOptionsPanelEl.hidden = false;
+    } else {
+      const anchorHead = getMobileFilterAnchorHead(container);
+      if (anchorHead && anchorHead.parentNode === container) {
+        if (
+          worshipOptionsDisclosureEl.parentNode !== container ||
+          worshipOptionsDisclosureEl.previousElementSibling !== anchorHead
+        ) {
+          anchorHead.insertAdjacentElement("afterend", worshipOptionsDisclosureEl);
+        }
+      }
+      worshipOptionsDisclosureEl.hidden = !mobileWorshipOptionsOpen;
+      worshipOptionsDisclosureEl.classList.toggle("is-open", mobileWorshipOptionsOpen);
+      if (worshipOptionsPanelEl) worshipOptionsPanelEl.hidden = !mobileWorshipOptionsOpen;
+    }
+  }
+
+  if (toggleBtn) {
+    const expanded = !isDesktop && mobileWorshipOptionsOpen;
+    toggleBtn.setAttribute("aria-expanded", String(expanded));
+    toggleBtn.classList.toggle("is-open", expanded);
+  }
+}
+
 function syncWorshipToggleSummary() {
-  const badge = $("#worshipToggleCountBadge");
-  if (!badge) return;
   const f = state.timerFilters || {};
   const filterCount = ["nightPrayer", "nawafil", "taqibat", "adhkar"].reduce((acc, k) => acc + (f[k] ? 1 : 0), 0);
   const toggleCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
   const activeCount = filterCount + toggleCount;
-  badge.textContent = `مفعّل (${activeCount})`;
-  badge.dataset.activeCount = String(activeCount);
+
+  const badge = $("#worshipToggleCountBadge");
+  if (badge) {
+    badge.textContent = `مفعّل (${activeCount})`;
+    badge.dataset.activeCount = String(activeCount);
+  }
+
+  const btnBadge = $("#worshipFilterBtnBadge");
+  if (btnBadge) {
+    btnBadge.textContent = String(activeCount);
+    btnBadge.hidden = activeCount === 0;
+  }
+
+  if (worshipOptionsToggleEl) {
+    worshipOptionsToggleEl.classList.toggle("has-active-filters", activeCount > 0);
+    const label = activeCount > 0
+      ? `تصفية الأعمال الاختيارية والفضيلة (${activeCount} مفعّل)`
+      : "تصفية الأعمال الاختيارية والفضيلة";
+    worshipOptionsToggleEl.setAttribute("aria-label", label);
+    worshipOptionsToggleEl.title = label;
+  }
 }
 
 WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
@@ -5544,17 +5656,30 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
   };
 });
 syncWorshipToggleSummary();
+syncWorshipOptionsState();
 
-const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
-const worshipOptionsToggleEl = $("#worshipOptionsToggle");
-const worshipOptionsPanelEl = $("#worshipOptionsPanel");
-if (worshipOptionsToggleEl && worshipOptionsPanelEl) {
-  worshipOptionsToggleEl.onclick = () => {
-    const nextOpen = worshipOptionsPanelEl.hidden;
-    worshipOptionsPanelEl.hidden = !nextOpen;
-    worshipOptionsToggleEl.setAttribute("aria-expanded", String(nextOpen));
-    if (worshipOptionsDisclosureEl) worshipOptionsDisclosureEl.classList.toggle("is-open", nextOpen);
-  };
+if (worshipOptionsDesktopMQ) {
+  const onWorshipOptionsViewportChange = () => syncWorshipOptionsState();
+  if (typeof worshipOptionsDesktopMQ.addEventListener === "function") {
+    worshipOptionsDesktopMQ.addEventListener("change", onWorshipOptionsViewportChange);
+  } else if (typeof worshipOptionsDesktopMQ.addListener === "function") {
+    worshipOptionsDesktopMQ.addListener(onWorshipOptionsViewportChange);
+  }
+}
+
+if (worshipOptionsDisclosureEl) {
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || isWorshipOptionsDesktop() || !mobileWorshipOptionsOpen) return;
+    const active = document.activeElement;
+    if (
+      (active && worshipOptionsDisclosureEl.contains(active)) ||
+      (worshipOptionsToggleEl && active === worshipOptionsToggleEl)
+    ) {
+      mobileWorshipOptionsOpen = false;
+      syncWorshipOptionsState();
+      if (worshipOptionsToggleEl) worshipOptionsToggleEl.focus();
+    }
+  });
 }
 
 /* Prayer Calculation Settings Summary & Material 3 Dialog */
