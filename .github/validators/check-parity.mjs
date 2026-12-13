@@ -1,0 +1,193 @@
+import { existsSync } from "node:fs";
+import { isDirectExecution, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
+
+const INDEX_PARITY_FIELDS = [
+  "title",
+  "type",
+  "temporal",
+  "subtemporal",
+  "book",
+  "main",
+  "about",
+  "calendar_rules",
+  "execution_window",
+  "verification_status",
+  "entry_kind",
+  "content_status",
+  "requires_wudu"
+];
+
+const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];
+const CHUNK_OPTIONAL_FIELDS = ["guide", "fadila", "after_ziyarah", "primary_source_note"];
+
+function stableEq(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function validateParity(datasets) {
+  const errors = [];
+  const { full, index, schedule, timing } = datasets ?? loadCoreDatasets();
+
+  if (!Array.isArray(full) || full.length === 0) {
+    errors.push("data/mafatih_full.json must be a non-empty array");
+    return { name: "parity", ok: false, errors, summary: "invalid mafatih_full.json" };
+  }
+  if (!Array.isArray(index)) {
+    errors.push("data/mafatih_index.json must be an array");
+    return { name: "parity", ok: false, errors, summary: "invalid mafatih_index.json" };
+  }
+
+  const fullById = new Map();
+  for (const item of full) {
+    if (!Number.isInteger(item?.id)) {
+      errors.push(`mafatih_full.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
+      continue;
+    }
+    if (fullById.has(item.id)) {
+      errors.push(`mafatih_full.json duplicate ID ${item.id}`);
+    }
+    fullById.set(item.id, item);
+  }
+
+  const indexById = new Map();
+  for (const item of index) {
+    if (!Number.isInteger(item?.id)) {
+      errors.push(`mafatih_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
+      continue;
+    }
+    if (indexById.has(item.id)) {
+      errors.push(`mafatih_index.json duplicate ID ${item.id}`);
+    }
+    indexById.set(item.id, item);
+  }
+
+  if (fullById.size !== indexById.size) {
+    errors.push(`Item count mismatch: mafatih_full.json has ${fullById.size}, mafatih_index.json has ${indexById.size}`);
+  }
+
+  for (const id of indexById.keys()) {
+    if (!fullById.has(id)) {
+      errors.push(`ID ${id}: present in data/mafatih_index.json but missing from data/mafatih_full.json`);
+    }
+  }
+
+  // Load all chunk files under data/details/
+  const chunkFiles = walkFiles("data/details").filter(f => /^data\/details\/chunk_\d+\.json$/.test(f));
+  const chunkMap = new Map();
+  const seenChunkIds = new Set();
+  for (const rel of chunkFiles) {
+    const m = rel.match(/chunk_(\d+)\.json$/);
+    const num = Number(m[1]);
+    const parsed = readJson(rel);
+    chunkMap.set(num, parsed);
+    for (const idStr of Object.keys(parsed)) {
+      const id = Number(idStr);
+      if (!fullById.has(id)) {
+        errors.push(`ID ${idStr}: present in ${rel} but missing from data/mafatih_full.json`);
+      }
+      if (Math.floor(id / 50) !== num) {
+        errors.push(`ID ${idStr}: stored in ${rel} but expected in data/details/chunk_${Math.floor(id / 50)}.json`);
+      }
+      if (seenChunkIds.has(id)) {
+        errors.push(`ID ${idStr}: duplicated across detail chunks`);
+      }
+      seenChunkIds.add(id);
+    }
+  }
+
+  let scheduledCount = 0;
+  for (const item of full) {
+    const id = item.id;
+    const idStr = String(id);
+
+    // 1. mafatih_index.json parity
+    const idxItem = indexById.get(id);
+    if (!idxItem) {
+      errors.push(`ID ${id}: missing from data/mafatih_index.json`);
+    } else {
+      for (const field of INDEX_PARITY_FIELDS) {
+        if (!stableEq(item[field], idxItem[field])) {
+          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_index.json`);
+        }
+      }
+    }
+
+    // 2. data/details/chunk_*.json parity
+    const chunkNum = Math.floor(id / 50);
+    const chunkRel = `data/details/chunk_${chunkNum}.json`;
+    if (!chunkMap.has(chunkNum)) {
+      if (!existsSync(repoPath(chunkRel))) {
+        errors.push(`ID ${id}: missing chunk file ${chunkRel}`);
+      } else {
+        chunkMap.set(chunkNum, readJson(chunkRel));
+      }
+    }
+    const detail = chunkMap.get(chunkNum)?.[idStr];
+    if (!detail) {
+      errors.push(`ID ${id}: missing from ${chunkRel}`);
+    } else {
+      for (const field of CHUNK_STRING_FIELDS) {
+        if ((detail[field] ?? "") !== (item[field] ?? "")) {
+          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
+        }
+      }
+      if (!stableEq(detail.citations ?? [], item.citations ?? [])) {
+        errors.push(`ID ${id}: 'citations' diverges between data/mafatih_full.json and ${chunkRel}`);
+      }
+      for (const field of CHUNK_OPTIONAL_FIELDS) {
+        if (!stableEq(detail[field], item[field])) {
+          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
+        }
+      }
+    }
+
+    // 3. data/calendar_schedule.json parity (including is_eve / include_eve flags)
+    const hasFullCal = item.calendar_rules !== undefined;
+    const schedRules = schedule[idStr];
+    if (hasFullCal) {
+      scheduledCount++;
+      if (!schedRules) {
+        errors.push(`ID ${id}: has calendar_rules in data/mafatih_full.json but missing from data/calendar_schedule.json`);
+      } else if (!stableEq(item.calendar_rules, schedRules)) {
+        errors.push(`ID ${id}: calendar_rules (including is_eve/include_eve) diverges between data/mafatih_full.json and data/calendar_schedule.json`);
+      }
+    } else if (schedRules !== undefined) {
+      errors.push(`ID ${id}: present in data/calendar_schedule.json but has no calendar_rules in data/mafatih_full.json`);
+    }
+
+    // 4. data/timing_windows.json parity
+    const tw = timing[idStr];
+    if (!tw) {
+      errors.push(`ID ${id}: missing from data/timing_windows.json`);
+    } else if (!stableEq(item.execution_window, tw)) {
+      errors.push(`ID ${id}: execution_window diverges between data/mafatih_full.json and data/timing_windows.json`);
+    }
+  }
+
+  for (const idStr of Object.keys(schedule)) {
+    if (!fullById.has(Number(idStr))) {
+      errors.push(`ID ${idStr}: present in data/calendar_schedule.json but missing from data/mafatih_full.json`);
+    }
+  }
+  for (const idStr of Object.keys(timing)) {
+    if (!fullById.has(Number(idStr))) {
+      errors.push(`ID ${idStr}: present in data/timing_windows.json but missing from data/mafatih_full.json`);
+    }
+  }
+
+  return {
+    name: "parity",
+    ok: errors.length === 0,
+    errors,
+    summary: `${full.length} records verified across index, ${chunkMap.size} chunks, ${scheduledCount} scheduled rules, and timing_windows`
+  };
+}
+
+if (isDirectExecution(import.meta.url)) {
+  const res = validateParity();
+  if (!res.ok) {
+    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
+    process.exit(1);
+  }
+  console.log(`[PASS] ${res.name}: ${res.summary}`);
+}

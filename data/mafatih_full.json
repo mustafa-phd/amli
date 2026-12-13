@@ -4730,7 +4730,8 @@
         "type": "hijri_month_weekday",
         "month": 7,
         "day_of_week": 5,
-        "occurrence": 1
+        "occurrence": 1,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -4784,7 +4785,8 @@
         "month": 7,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -4886,7 +4888,8 @@
         "month": 7,
         "days": [
           13
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -4988,7 +4991,8 @@
         "month": 7,
         "days": [
           15
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -5192,7 +5196,8 @@
         "month": 7,
         "days": [
           27
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -5534,7 +5539,8 @@
         "month": 8,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -5687,7 +5693,8 @@
         "month": 8,
         "days": [
           13
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -5738,7 +5745,8 @@
         "month": 8,
         "days": [
           15
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -5837,14 +5845,16 @@
     "calendar_rules": [
       {
         "type": "hijri_last_day",
-        "month": 8
+        "month": 8,
+        "is_eve": true
       },
       {
         "type": "hijri_date",
         "month": 9,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6188,7 +6198,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6284,7 +6295,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6334,7 +6346,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6432,7 +6445,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6480,7 +6494,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6577,7 +6592,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6626,7 +6642,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6674,7 +6691,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6869,7 +6887,8 @@
         "month": 9,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6920,7 +6939,8 @@
         "month": 9,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6971,7 +6991,8 @@
         "month": 9,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7022,7 +7043,8 @@
         "month": 9,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7279,7 +7301,8 @@
         "month": 9,
         "days": [
           15
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7330,7 +7353,8 @@
         "month": 9,
         "days": [
           17
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7383,7 +7407,8 @@
           19,
           21,
           23
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7438,7 +7463,8 @@
         "month": 9,
         "days": [
           19
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7489,7 +7515,8 @@
         "month": 9,
         "days": [
           21
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7540,7 +7567,8 @@
         "month": 9,
         "days": [
           21
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7591,7 +7619,8 @@
         "month": 9,
         "days": [
           22
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7642,7 +7671,8 @@
         "month": 9,
         "days": [
           23
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7693,7 +7723,8 @@
         "month": 9,
         "days": [
           24
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7744,7 +7775,8 @@
         "month": 9,
         "days": [
           25
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7795,7 +7827,8 @@
         "month": 9,
         "days": [
           26
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7846,7 +7879,8 @@
         "month": 9,
         "days": [
           27
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "pending_review",
@@ -7897,7 +7931,8 @@
         "month": 9,
         "days": [
           28
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7948,7 +7983,8 @@
         "month": 9,
         "days": [
           29
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -7999,7 +8035,8 @@
         "month": 9,
         "days": [
           30
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -8050,7 +8087,8 @@
         "month": 9,
         "days": [
           21
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -8101,7 +8139,8 @@
         "month": 9,
         "days": [
           23
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -8149,7 +8188,8 @@
     "calendar_rules": [
       {
         "type": "hijri_last_day",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -8250,7 +8290,8 @@
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -8349,7 +8390,8 @@
         "month": 10,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -8770,7 +8812,8 @@
         "month": 12,
         "days": [
           9
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -9025,7 +9068,9 @@
         "month": 12,
         "days": [
           10
-        ]
+        ],
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "verified",
@@ -9077,7 +9122,9 @@
         "month": 12,
         "days": [
           18
-        ]
+        ],
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "verified",
@@ -9228,7 +9275,9 @@
         "month": 1,
         "days": [
           1
-        ]
+        ],
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "verified",
@@ -9280,7 +9329,9 @@
         "month": 1,
         "days": [
           10
-        ]
+        ],
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "pending_review",
@@ -9469,7 +9520,8 @@
         "month": 3,
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -9723,7 +9775,8 @@
         "type": "hijri_monthly",
         "days": [
           1
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -10892,7 +10945,9 @@
         "month": 7,
         "days": [
           27
-        ]
+        ],
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الباب الثالث: الزيارات (الزيارة المخصوصة لأمير المؤمنين عليه السلام) لفضله المأثور عن أهل البيت عليهم السلام."
@@ -11715,7 +11770,8 @@
           19,
           21,
           23
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "verification_status": "verified",
@@ -16419,7 +16475,8 @@
         "month": 9,
         "days": [
           23
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الملحقات ٢: الباقيات الصالحات (سور العنكبوت والروم والدخان وحديث الكساء) لفضله المأثور عن أهل البيت عليهم السلام."
@@ -16470,7 +16527,8 @@
         "month": 9,
         "days": [
           23
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الملحقات ٢: الباقيات الصالحات (سور العنكبوت والروم والدخان وحديث الكساء) لفضله المأثور عن أهل البيت عليهم السلام."
@@ -16521,7 +16579,8 @@
         "month": 9,
         "days": [
           23
-        ]
+        ],
+        "is_eve": true
       }
     ],
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الملحقات ٢: الباقيات الصالحات (سور العنكبوت والروم والدخان وحديث الكساء) لفضله المأثور عن أهل البيت عليهم السلام."

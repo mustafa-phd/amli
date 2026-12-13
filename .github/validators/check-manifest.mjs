@@ -1,0 +1,73 @@
+import { existsSync } from "node:fs";
+import { isDirectExecution, readJson, repoPath, sha256Prefix32 } from "./lib/load-data.mjs";
+
+export const REQUIRED_MANIFEST_FILES = [
+  "mafatih_index.json",
+  "calendar_schedule.json",
+  "hijri_day_buckets.json",
+  "sources_catalog.json",
+  "citations_by_id.json",
+  "cities.json",
+  "hijri_months.json"
+];
+
+const HEX32_RE = /^[0-9a-f]{32}$/;
+
+export function validateManifest(datasets) {
+  const errors = [];
+  const manifest = datasets?.manifest ?? readJson("data/catalog_manifest.json");
+
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    errors.push("data/catalog_manifest.json must be a JSON object");
+    return { name: "manifest", ok: false, errors, summary: "invalid manifest root" };
+  }
+
+  if (!Number.isInteger(manifest.version) || manifest.version < 1) {
+    errors.push(`data/catalog_manifest.json invalid version: ${JSON.stringify(manifest.version)}`);
+  }
+
+  const files = manifest.files;
+  if (!files || typeof files !== "object" || Array.isArray(files)) {
+    errors.push("data/catalog_manifest.json missing 'files' object");
+    return { name: "manifest", ok: false, errors, summary: "missing files object" };
+  }
+
+  for (const required of REQUIRED_MANIFEST_FILES) {
+    if (!(required in files)) {
+      errors.push(`data/catalog_manifest.json missing required tracked file: ${required}`);
+    }
+  }
+
+  const entries = Object.entries(files);
+  for (const [fname, expectedHash] of entries) {
+    if (typeof expectedHash !== "string" || !HEX32_RE.test(expectedHash)) {
+      errors.push(`data/catalog_manifest.json invalid 32-char lowercase hex hash for ${fname}: ${JSON.stringify(expectedHash)}`);
+      continue;
+    }
+    const targetPath = repoPath("data", fname);
+    if (!existsSync(targetPath)) {
+      errors.push(`data/catalog_manifest.json references missing file: data/${fname}`);
+      continue;
+    }
+    const actualHash = sha256Prefix32(targetPath);
+    if (actualHash !== expectedHash) {
+      errors.push(`data/catalog_manifest.json hash mismatch for data/${fname}: expected ${expectedHash}, got ${actualHash}`);
+    }
+  }
+
+  return {
+    name: "manifest",
+    ok: errors.length === 0,
+    errors,
+    summary: `${entries.length} tracked runtime files verified (32-char SHA-256)`
+  };
+}
+
+if (isDirectExecution(import.meta.url)) {
+  const res = validateManifest();
+  if (!res.ok) {
+    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
+    process.exit(1);
+  }
+  console.log(`[PASS] ${res.name}: ${res.summary}`);
+}
