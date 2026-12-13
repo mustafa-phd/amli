@@ -1010,71 +1010,6 @@ function appendUniqueIds(target, seen, ids) {
   }
 }
 
-function resolveBucketEveContext(m, d, mLen, dow, gMonth, gDay, options = {}) {
-  const mode = options && options.mode === "prayer_times" ? "prayer_times" : "calendar";
-  const hasDayHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
-  const hasDaySolar = Number.isInteger(gMonth) && Number.isInteger(gDay);
-  const explicitEveDow = Number.isInteger(options && options.eveDow) ? options.eveDow : null;
-
-  if (mode === "prayer_times") {
-    return {
-      mode,
-      month: m,
-      day: d,
-      mLen,
-      dow: explicitEveDow !== null ? explicitEveDow : dow,
-      gMonth,
-      gDay
-    };
-  }
-
-  const eveOpt = options && (options.eveDate || options.eveContext);
-  let eveM = hasDayHijri ? m : null;
-  let eveD = hasDayHijri ? d : null;
-  let eveMLen = mLen;
-
-  if (eveOpt && typeof eveOpt === "object" && Number.isInteger(eveOpt.month) && Number.isInteger(eveOpt.day)) {
-    eveM = eveOpt.month;
-    eveD = eveOpt.day;
-    eveMLen = Number.isInteger(eveOpt.mLen) ? eveOpt.mLen : mLen;
-  } else if (hasDayHijri) {
-    if (Number.isInteger(mLen) && d >= mLen) {
-      eveM = m === 12 ? 1 : m + 1;
-      eveD = 1;
-      eveMLen = 30;
-    } else {
-      eveM = m;
-      eveD = d + 1;
-      eveMLen = mLen;
-    }
-  }
-
-  const eveDow = (eveOpt && typeof eveOpt === "object" && Number.isInteger(eveOpt.dow))
-    ? eveOpt.dow
-    : (explicitEveDow !== null ? explicitEveDow : (Number.isInteger(dow) ? (dow + 1) % 7 : dow));
-
-  let eveGMonth = gMonth;
-  let eveGDay = gDay;
-  if (eveOpt && typeof eveOpt === "object" && Number.isInteger(eveOpt.gMonth) && Number.isInteger(eveOpt.gDay)) {
-    eveGMonth = eveOpt.gMonth;
-    eveGDay = eveOpt.gDay;
-  } else if (hasDaySolar) {
-    const nextSolar = new Date(Date.UTC(2001, gMonth - 1, gDay + 1));
-    eveGMonth = nextSolar.getUTCMonth() + 1;
-    eveGDay = nextSolar.getUTCDate();
-  }
-
-  return {
-    mode,
-    month: eveM,
-    day: eveD,
-    mLen: eveMLen,
-    dow: eveDow,
-    gMonth: eveGMonth,
-    gDay: eveGDay
-  };
-}
-
 function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, options = {}) {
   const eveIds = [];
   const dayIds = [];
@@ -1083,15 +1018,11 @@ function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, options = {}
   }
   const eveSeen = new Set();
   const daySeen = new Set();
-  const eveCtx = resolveBucketEveContext(m, d, mLen, dow, gMonth, gDay, options);
+  const eveDow = Number.isInteger(options && options.eveDow) ? options.eveDow : dow;
 
-  const hasDayHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
-  const dayIsLastDay = hasDayHijri && Number.isInteger(mLen) && d === mLen;
-  const dayOcc = hasDayHijri ? Math.floor((d - 1) / 7) + 1 : null;
-
-  const hasEveHijri = Number.isInteger(eveCtx.month) && Number.isInteger(eveCtx.day) && eveCtx.month >= 1 && eveCtx.month <= 12 && eveCtx.day >= 1 && eveCtx.day <= 30;
-  const eveIsLastDay = hasEveHijri && Number.isInteger(eveCtx.mLen) && eveCtx.day === eveCtx.mLen;
-  const eveOcc = hasEveHijri ? Math.floor((eveCtx.day - 1) / 7) + 1 : null;
+  const hasHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
+  const isLastDay = hasHijri && Number.isInteger(mLen) && d === mLen;
+  const occ = hasHijri ? Math.floor((d - 1) / 7) + 1 : null;
 
   const collect = (bucketObj, intoEve, intoDay) => {
     if (!bucketObj || typeof bucketObj !== "object") return;
@@ -1099,50 +1030,33 @@ function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, options = {}
     if (intoDay) appendUniqueIds(dayIds, daySeen, bucketObj.daytime);
   };
 
-  if (hasEveHijri) {
-    if (buckets.hijri) collect(buckets.hijri[`${eveCtx.month}-${eveCtx.day}`], true, false);
-    if (buckets.hijri_month) collect(buckets.hijri_month[String(eveCtx.month)], true, false);
-    if (eveIsLastDay && buckets.hijri_last_day) collect(buckets.hijri_last_day[String(eveCtx.month)], true, false);
-    if (buckets.monthly_day) collect(buckets.monthly_day[String(eveCtx.day)], true, false);
-    if (eveIsLastDay && buckets.monthly_last_day) collect(buckets.monthly_last_day, true, false);
-  }
-  if (hasDayHijri) {
-    if (buckets.hijri) collect(buckets.hijri[`${m}-${d}`], false, true);
-    if (buckets.hijri_month) collect(buckets.hijri_month[String(m)], false, true);
-    if (dayIsLastDay && buckets.hijri_last_day) collect(buckets.hijri_last_day[String(m)], false, true);
-    if (buckets.monthly_day) collect(buckets.monthly_day[String(d)], false, true);
-    if (dayIsLastDay && buckets.monthly_last_day) collect(buckets.monthly_last_day, false, true);
+  if (hasHijri) {
+    if (buckets.hijri) collect(buckets.hijri[`${m}-${d}`], true, true);
+    if (buckets.hijri_month) collect(buckets.hijri_month[String(m)], true, true);
+    if (isLastDay && buckets.hijri_last_day) collect(buckets.hijri_last_day[String(m)], true, true);
+    if (buckets.monthly_day) collect(buckets.monthly_day[String(d)], true, true);
+    if (isLastDay && buckets.monthly_last_day) collect(buckets.monthly_last_day, true, true);
   }
 
   if (buckets.weekday) {
-    if (Number.isInteger(eveCtx.dow)) collect(buckets.weekday[String(eveCtx.dow)], true, false);
+    if (Number.isInteger(eveDow)) collect(buckets.weekday[String(eveDow)], true, false);
     if (Number.isInteger(dow)) collect(buckets.weekday[String(dow)], false, true);
   }
 
-  if (hasEveHijri) {
-    if (buckets.hijri_month_weekday && Number.isInteger(eveCtx.dow)) {
-      collect(buckets.hijri_month_weekday[`${eveCtx.month}-${eveCtx.dow}`], true, false);
+  if (hasHijri) {
+    if (buckets.hijri_month_weekday) {
+      if (Number.isInteger(eveDow)) collect(buckets.hijri_month_weekday[`${m}-${eveDow}`], true, false);
+      if (Number.isInteger(dow)) collect(buckets.hijri_month_weekday[`${m}-${dow}`], false, true);
     }
-    if (buckets.hijri_month_weekday_occ && eveOcc != null && Number.isInteger(eveCtx.dow)) {
-      collect(buckets.hijri_month_weekday_occ[`${eveCtx.month}-${eveCtx.dow}-${eveOcc}`], true, false);
-    }
-  }
-  if (hasDayHijri) {
-    if (buckets.hijri_month_weekday && Number.isInteger(dow)) {
-      collect(buckets.hijri_month_weekday[`${m}-${dow}`], false, true);
-    }
-    if (buckets.hijri_month_weekday_occ && dayOcc != null && Number.isInteger(dow)) {
-      collect(buckets.hijri_month_weekday_occ[`${m}-${dow}-${dayOcc}`], false, true);
+    if (buckets.hijri_month_weekday_occ && occ != null) {
+      if (Number.isInteger(eveDow)) collect(buckets.hijri_month_weekday_occ[`${m}-${eveDow}-${occ}`], true, false);
+      if (Number.isInteger(dow)) collect(buckets.hijri_month_weekday_occ[`${m}-${dow}-${occ}`], false, true);
     }
   }
 
-  if (Number.isInteger(eveCtx.gMonth) && Number.isInteger(eveCtx.gDay)) {
-    if (buckets.solar_date) collect(buckets.solar_date[`${eveCtx.gMonth}-${eveCtx.gDay}`], true, false);
-    if (buckets.solar_month) collect(buckets.solar_month[String(eveCtx.gMonth)], true, false);
-  }
   if (Number.isInteger(gMonth) && Number.isInteger(gDay)) {
-    if (buckets.solar_date) collect(buckets.solar_date[`${gMonth}-${gDay}`], false, true);
-    if (buckets.solar_month) collect(buckets.solar_month[String(gMonth)], false, true);
+    if (buckets.solar_date) collect(buckets.solar_date[`${gMonth}-${gDay}`], true, true);
+    if (buckets.solar_month) collect(buckets.solar_month[String(gMonth)], true, true);
   }
 
   return { eveIds, dayIds };
@@ -1150,39 +1064,29 @@ function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, options = {}
 
 function hasDateSpecificOccasionFromBuckets(buckets, m, d, mLen, dow, gMonth, gDay, options = {}) {
   if (!buckets || typeof buckets !== "object") return false;
-  const eveCtx = resolveBucketEveContext(m, d, mLen, dow, gMonth, gDay, options);
+  const eveDow = Number.isInteger(options && options.eveDow) ? options.eveDow : dow;
+  const hasAny = bucket => Boolean(
+    bucket &&
+    ((Array.isArray(bucket.eve_after_sunset) && bucket.eve_after_sunset.length > 0) ||
+      (Array.isArray(bucket.daytime) && bucket.daytime.length > 0))
+  );
   const hasDay = bucket => Boolean(bucket && Array.isArray(bucket.daytime) && bucket.daytime.length > 0);
   const hasEve = bucket => Boolean(bucket && Array.isArray(bucket.eve_after_sunset) && bucket.eve_after_sunset.length > 0);
 
-  const hasDayHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
-  const dayIsLastDay = hasDayHijri && Number.isInteger(mLen) && d === mLen;
-  const dayOcc = hasDayHijri ? Math.floor((d - 1) / 7) + 1 : null;
+  const hasHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
+  const isLastDay = hasHijri && Number.isInteger(mLen) && d === mLen;
+  const occ = hasHijri ? Math.floor((d - 1) / 7) + 1 : null;
 
-  const hasEveHijri = Number.isInteger(eveCtx.month) && Number.isInteger(eveCtx.day) && eveCtx.month >= 1 && eveCtx.month <= 12 && eveCtx.day >= 1 && eveCtx.day <= 30;
-  const eveIsLastDay = hasEveHijri && Number.isInteger(eveCtx.mLen) && eveCtx.day === eveCtx.mLen;
-  const eveOcc = hasEveHijri ? Math.floor((eveCtx.day - 1) / 7) + 1 : null;
-
-  if (hasDayHijri) {
-    if (buckets.hijri && hasDay(buckets.hijri[`${m}-${d}`])) return true;
-    if (dayIsLastDay && buckets.hijri_last_day && hasDay(buckets.hijri_last_day[String(m)])) return true;
-    if (d === 1 && buckets.monthly_day && hasDay(buckets.monthly_day["1"])) return true;
-    if (buckets.hijri_month_weekday_occ && dayOcc != null && Number.isInteger(dow) && hasDay(buckets.hijri_month_weekday_occ[`${m}-${dow}-${dayOcc}`])) {
-      return true;
+  if (hasHijri) {
+    if (buckets.hijri && hasAny(buckets.hijri[`${m}-${d}`])) return true;
+    if (isLastDay && buckets.hijri_last_day && hasAny(buckets.hijri_last_day[String(m)])) return true;
+    if (d === 1 && buckets.monthly_day && hasAny(buckets.monthly_day["1"])) return true;
+    if (buckets.hijri_month_weekday_occ && occ != null) {
+      if (Number.isInteger(dow) && hasDay(buckets.hijri_month_weekday_occ[`${m}-${dow}-${occ}`])) return true;
+      if (Number.isInteger(eveDow) && hasEve(buckets.hijri_month_weekday_occ[`${m}-${eveDow}-${occ}`])) return true;
     }
   }
-  if (Number.isInteger(gMonth) && Number.isInteger(gDay) && buckets.solar_date && hasDay(buckets.solar_date[`${gMonth}-${gDay}`])) {
-    return true;
-  }
-
-  if (hasEveHijri) {
-    if (buckets.hijri && hasEve(buckets.hijri[`${eveCtx.month}-${eveCtx.day}`])) return true;
-    if (eveIsLastDay && buckets.hijri_last_day && hasEve(buckets.hijri_last_day[String(eveCtx.month)])) return true;
-    if (eveCtx.day === 1 && buckets.monthly_day && hasEve(buckets.monthly_day["1"])) return true;
-    if (buckets.hijri_month_weekday_occ && eveOcc != null && Number.isInteger(eveCtx.dow) && hasEve(buckets.hijri_month_weekday_occ[`${eveCtx.month}-${eveCtx.dow}-${eveOcc}`])) {
-      return true;
-    }
-  }
-  if (Number.isInteger(eveCtx.gMonth) && Number.isInteger(eveCtx.gDay) && buckets.solar_date && hasEve(buckets.solar_date[`${eveCtx.gMonth}-${eveCtx.gDay}`])) {
+  if (Number.isInteger(gMonth) && Number.isInteger(gDay) && buckets.solar_date && hasAny(buckets.solar_date[`${gMonth}-${gDay}`])) {
     return true;
   }
 

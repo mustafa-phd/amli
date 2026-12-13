@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v89';
+const CACHE_NAME = 'mafatih-m3-v90';
 const DETAIL_CACHE_NAME = 'mafatih-details-v4';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -12,15 +12,15 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/tz-date.js?v=89',
+  './assets/js/tz-date.js?v=90',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/prayer-timing.js',
   './assets/js/worship-schedule.js',
-  './assets/css/styles.css?v=89',
+  './assets/css/styles.css?v=90',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
-  './assets/js/main.js?v=89',
+  './assets/js/main.js?v=90',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
   './assets/js/qibla.js',
