@@ -57,6 +57,8 @@ class StaticAlertsE2ETests(unittest.TestCase):
             window.__notifCalls = [];
             window.__swMessages = [];
             window.__permState = 'default';
+            window.__permRequests = 0;
+            window.__audioOscCount = 0;
             window.Notification = function(title, opts) {
                 window.__notifCalls.push({ via: 'window', title, opts });
             };
@@ -64,8 +66,20 @@ class StaticAlertsE2ETests(unittest.TestCase):
                 get: () => window.__permState
             });
             window.Notification.requestPermission = async () => {
+                window.__permRequests++;
                 window.__permState = 'granted';
                 return 'granted';
+            };
+            window.AudioContext = class FakeAudioContext {
+                constructor() { this.state = 'suspended'; this.currentTime = 0; this.destination = {}; }
+                async resume() { this.state = 'running'; }
+                createOscillator() {
+                    window.__audioOscCount++;
+                    return { type: 'sine', frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} };
+                }
+                createGain() {
+                    return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+                }
             };
         """)
 
@@ -76,18 +90,51 @@ class StaticAlertsE2ETests(unittest.TestCase):
         self.assertEqual(page.locator("#notifSubscribeBtn").count(), 0)
         self.assertEqual(page.locator("#notifUnsubscribeBtn").count(), 0)
 
-        # First click in 'default' state requests permission and enables local alerts
-        page.click("#notifBtn")
-        page.wait_for_function("() => document.getElementById('notifStateBadge').textContent.trim() === 'مفعّلة'", timeout=5000)
-
-        # Second click opens #notifPopover showing clear on-device Arabic status
+        # Clicking #notifBtn in 'default' state opens #notifPopover WITHOUT calling requestPermission()
         page.click("#notifBtn")
         page.wait_for_selector("#notifPopover:not([hidden])", timeout=5000)
+        self.assertEqual(page.evaluate("() => window.__permRequests"), 0)
+        self.assertTrue(page.locator("#notifEnableBtn").is_visible())
+
         popover_text = page.locator("#notifPopover").inner_text()
         self.assertIn("إشعارات الأوقات", popover_text)
-        self.assertIn("مفعّلة", popover_text)
-        self.assertIn("أثناء بقاء التطبيق مفتوحاً", popover_text)
+        self.assertIn("النغمة المخصصة تعمل أثناء بقاء تبويب التطبيق مفتوحاً فقط", popover_text)
         self.assertNotIn("الخادم", popover_text)
+
+        # Configure per-prayer toggles (enable Imsak & Midnight, mute Shuruq), select tonal chime, and preview
+        page.check("#alertToggleImsak")
+        page.check("#alertToggleMidnight")
+        page.uncheck("#alertToggleShuruq")
+        page.select_option("#alertSoundSelect", "tonal")
+        page.click("#alertSoundPreviewBtn")
+        self.assertGreaterEqual(page.evaluate("() => window.__audioOscCount"), 5)
+
+        if os.environ.get("SAVE_SCREENSHOTS") == "1":
+            page.screenshot(path=os.path.join(SCREENSHOT_DIR, "notif-popover-default-preview.png"), full_page=False)
+
+        # Click explicit enable CTA inside #notifPopover -> triggers requestPermission() and updates badge
+        page.click("#notifEnableBtn")
+        page.wait_for_function("() => document.getElementById('notifStateBadge').textContent.trim() === 'مفعّلة'", timeout=5000)
+        self.assertEqual(page.evaluate("() => window.__permRequests"), 1)
+        self.assertTrue(page.locator("#notifEnableBtn").is_hidden())
+
+        # Verify persisted alert prefs in dedicated localStorage key and matching SW schedule payload
+        synced = page.evaluate("""() => {
+            const raw = JSON.parse(localStorage.getItem('mafatih_alert_prefs_v1') || '{}');
+            const now = new Date();
+            const core = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+            const payload = buildSwSchedulePayload(now, core);
+            return { raw, ids: payload.stations.map(s => s.id) };
+        }""")
+        self.assertEqual(synced["raw"]["imsak"], True)
+        self.assertEqual(synced["raw"]["midnight"], True)
+        self.assertEqual(synced["raw"]["shuruq"], False)
+        self.assertEqual(synced["raw"]["extraStations"], False)
+        self.assertEqual(synced["raw"]["soundMode"], "tonal")
+        self.assertIn("imsak", synced["ids"])
+        self.assertIn("midnight", synced["ids"])
+        self.assertNotIn("shuruq", synced["ids"])
+        self.assertNotIn("nafila_fajr", synced["ids"])
 
         if os.environ.get("SAVE_SCREENSHOTS") == "1":
             page.screenshot(path=os.path.join(SCREENSHOT_DIR, "static-alerts-popover.png"), full_page=False)
@@ -165,6 +212,8 @@ class StaticAlertsE2ETests(unittest.TestCase):
 
         # Grant notifications while still on unconfirmed default location (Al-Amarah / Asia/Baghdad)
         page.click("#notifBtn")
+        page.wait_for_selector("#notifPopover:not([hidden])", timeout=5000)
+        page.click("#notifEnableBtn")
         page.wait_for_function("() => document.getElementById('notifStateBadge').textContent.trim() === 'مفعّلة'", timeout=5000)
 
         toast_text = page.locator("#snackMsg").inner_text()
@@ -188,8 +237,7 @@ class StaticAlertsE2ETests(unittest.TestCase):
         self.assertEqual(default_payload["subhFormatted"], default_payload["expectedBaghdad"])
         self.assertNotEqual(default_payload["subhFormatted"], default_payload["browserNewYork"])
 
-        # Open #notifPopover and confirm inline default-location warning + city picker button are visible
-        page.click("#notifBtn")
+        # Popover stays open after enabling; confirm inline default-location warning + city picker button are visible
         page.wait_for_selector("#notifPopover:not([hidden])", timeout=5000)
         page.wait_for_selector("#notifDefaultLocWarn:not([hidden])", timeout=5000)
         self.assertTrue(page.locator("#notifPickCityBtn").is_visible())

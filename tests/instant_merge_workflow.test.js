@@ -84,7 +84,7 @@ test("instant-merge workflow defines a read-only test job running npm test and p
   }
 });
 
-test("instant-merge workflow gates merge job on needs: test, scoped write permissions, actor/draft/repo/label guard, and --auto", () => {
+test("instant-merge workflow gates merge job on needs: test, scoped write permissions, actor/draft/repo guards, and direct merge with --auto fallback", () => {
   const workflow = fs.readFileSync(WORKFLOW_PATH, "utf8");
   const jobsSection = getTopLevelSection(workflow, "jobs");
   const mergeJob = getJobSection(jobsSection, "merge");
@@ -120,21 +120,15 @@ test("instant-merge workflow gates merge job on needs: test, scoped write permis
     /github\.event\.pull_request\.user\.login/,
     "merge job if: condition must restrict to allowlisted PR author"
   );
-  assert.match(
+  assert.doesNotMatch(
     mergeJob,
     /github\.event\.pull_request\.labels\.\*\.name/,
-    "merge job if: condition must require an explicit opt-in label"
+    "merge job if: condition must not require an auto-merge label"
   );
 
-  const ghMergeLines = mergeJob
-    .split(/\r?\n/)
-    .filter((line) => /\bgh\s+pr\s+merge\b/.test(line));
-  assert.ok(ghMergeLines.length > 0, "merge job must invoke gh pr merge");
-  for (const line of ghMergeLines) {
-    assert.match(
-      line,
-      /\bgh\s+pr\s+merge\b[^\n]*--auto\b/,
-      "gh pr merge must pass --auto so GitHub enforces branch protection and required approvals"
-    );
-  }
+  assert.match(
+    mergeJob,
+    /\bgh\s+pr\s+merge\s+"\$PR_URL"\s+--merge\s+--delete-branch\s*\|\|\s*gh\s+pr\s+merge\s+"\$PR_URL"\s+--auto\s+--merge\s+--delete-branch\b/,
+    "merge job must run direct gh pr merge --merge --delete-branch with --auto fallback"
+  );
 });
