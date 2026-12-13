@@ -274,7 +274,7 @@ class WorshipTrackerE2ETests(unittest.TestCase):
         ctx, page, errors = self.new_mobile_page(390, 844)
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
-            page.wait_for_selector("#tab-btn-tracker")
+            page.wait_for_selector("#nav-tracker")
             page.wait_for_function("() => state.dataLoaded === true && state.stations.length > 20")
 
             # Pick a real non-core Mafatih deed present in today's stations so we can test cross-view sync
@@ -333,8 +333,10 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             self.assertIn("1/5 فرائض", summary_text)
             self.assertIn(f"/{core_total}", summary_text)
 
-            # Switch to #tab-tracker
-            page.locator("#tab-btn-tracker").click()
+            # Navigate to tracker.html
+            page.locator("#nav-tracker").click()
+            page.wait_for_url("**/tracker.html")
+            page.wait_for_function("() => state.dataLoaded === true && state.stations.length > 20")
             self.assertEqual(page.locator("#trackerCurrentStreakVal").text_content(), "1")
             self.assertEqual(page.locator("#trackerTodayObligatoryBadge").text_content(), "1/5 فرائض")
 
@@ -362,7 +364,6 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             self.assertEqual(page.locator("#trackerMafatihList .tracker-nafila-btn").count(), 30)
 
             # Search by Arabic query text for our migrated sample deed -> shows it checked
-            query_token = sample_deed["name"].split()[0]
             page.locator("#trackerMafatihSearch").fill(sample_deed["name"])
             matching_btn = page.locator(f"#trackerMafatihList .tracker-nafila-btn[data-station-id='{sample_deed['id']}']")
             self.assertEqual(matching_btn.count(), 1)
@@ -377,7 +378,10 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             self.assertIsNone(page.evaluate("() => localStorage.getItem('mafatih_progress_v1')"))
             self.assertIsNone(page.evaluate("() => localStorage.getItem('mafatih_daily_log')"))
 
-            # Open the same deed in #readerView and mark it complete via the reader checklist sheet -> syncs back to #trackerMafatihList
+            # Navigate to index.html, open the same deed in #readerView and mark it complete via the reader checklist sheet -> syncs back to tracker.html
+            page.locator("#nav-times").click()
+            page.wait_for_url("**/index.html")
+            page.wait_for_function("() => state.dataLoaded === true && state.data.length > 0")
             page.evaluate(
                 """(rawId) => {
                     const it = state.data.find(x => x.id === rawId);
@@ -392,7 +396,12 @@ class WorshipTrackerE2ETests(unittest.TestCase):
             page.locator("#readerGuideCloseBtn").click()
             page.locator("#readerBackBtn").click()
 
-            # Back in #tab-tracker, the same deed is now marked complete from the single canonical store
+            # Navigate back to tracker.html and verify the same deed is now marked complete from the single canonical store
+            page.locator("#nav-tracker").click()
+            page.wait_for_url("**/tracker.html")
+            page.wait_for_function("() => state.dataLoaded === true && state.stations.length > 20")
+            page.locator("#trackerMafatihDetails summary").click()
+            page.locator("#trackerMafatihSearch").fill(sample_deed["name"])
             self.assertEqual(
                 page.locator(f"#trackerMafatihList .tracker-nafila-btn[data-station-id='{sample_deed['id']}']").get_attribute("aria-pressed"),
                 "true",
