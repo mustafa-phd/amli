@@ -4,6 +4,10 @@ export function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
 }
 
+export function computeAstronomicalNight(nightStart, nightEnd) {
+  return computeNightBoundaries(nightStart, nightEnd);
+}
+
 export function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true) {
   return [
     {
@@ -63,6 +67,7 @@ export function buildCoreWorshipStations({
   eveningPt = pt,
   eveningSunnah = sunnah,
   ongoingSunnah = null,
+  prevSunnah = null,
   prevSunset = null,
   nextFajr,
   now = new Date(),
@@ -76,6 +81,7 @@ export function buildCoreWorshipStations({
   const effectiveEveningSunnah = eveningSunnah || sunnah;
   const effectiveNextFajr = nextFajr || addMins(effectiveDayPt.fajr, 24 * 60);
   const effectiveOngoingSunnah = ongoingSunnah
+    || prevSunnah
     || (prevSunset ? computeNightBoundaries(prevSunset, effectiveDayPt.fajr) : null)
     || effectiveEveningSunnah;
 
@@ -89,6 +95,9 @@ export function buildCoreWorshipStations({
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
   const nafilaAsrEnd = showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.sunset;
   const isPreFajr = !isAfterSunset && now < effectiveDayPt.fajr;
+  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+    ? effectiveOngoingSunnah.middleOfTheNight
+    : effectiveEveningSunnah.middleOfTheNight;
 
   return [
     {
@@ -322,7 +331,7 @@ export function buildCoreWorshipStations({
       kind: "11 ركعة",
       category: "deed",
       isCore: true,
-      time: isPreFajr ? effectiveOngoingSunnah.middleOfTheNight : effectiveEveningSunnah.middleOfTheNight,
+      time: isPreFajr ? ongoingMidnight : effectiveEveningSunnah.middleOfTheNight,
       endTime: isPreFajr ? effectiveDayPt.fajr : effectiveNextFajr,
       steps: [
         { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (8 ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
@@ -349,10 +358,16 @@ export function buildCoreWorshipStations({
 }
 
 export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
-  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
+  const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now } = ctx;
   const dhuhrEnd = ctx.dhuhrEnd || (asrStart > pt.dhuhr ? asrStart : pt.sunset);
   const maghribEnd = ctx.maghribEnd || (ishaStart > pt.maghrib ? ishaStart : endOfNight);
   const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
+  const effectiveOngoingSunnah = ctx.ongoingSunnah
+    || prevSunnah
+    || (ctx.prevSunset ? computeNightBoundaries(ctx.prevSunset, pt.fajr) : null);
+  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+    ? effectiveOngoingSunnah.middleOfTheNight
+    : sunnah.middleOfTheNight;
   if (isMatchedAsEve) {
     if (isPreFajr) {
       const start = ctx.prevSunset || addMins(pt.sunset, -1440);
@@ -376,13 +391,11 @@ export function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
       return { start: addMins(pt.maghrib, 10), end: maghribEnd };
     case "isha":
       return { start: addMins(ishaStart, 12), end: endOfNight };
-    case "layl": {
-      const ongoingNight = ctx.ongoingSunnah || (ctx.prevSunset ? computeNightBoundaries(ctx.prevSunset, pt.fajr) : null);
+    case "layl":
       return {
-        start: isPreFajr ? (ongoingNight ? ongoingNight.middleOfTheNight : sunnah.middleOfTheNight) : sunnah.middleOfTheNight,
+        start: isPreFajr ? ongoingMidnight : sunnah.middleOfTheNight,
         end: isPreFajr ? pt.fajr : nextFajr
       };
-    }
     case "sahar":
       return {
         start: isPreFajr ? addMins(pt.fajr, -45) : addMins(nextFajr, -45),
@@ -468,16 +481,20 @@ export function partitionStations(now, stations) {
   return { activeNow, upcoming, endedFixed, anytime };
 }
 
-export function buildAlertSpecialStations(dayPt, eveningSunnah) {
+export function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, isPreFajr = false) {
+  const midnightTime = (isPreFajr && ongoingSunnah && ongoingSunnah.middleOfTheNight && !Number.isNaN(ongoingSunnah.middleOfTheNight.getTime()))
+    ? ongoingSunnah.middleOfTheNight
+    : eveningSunnah.middleOfTheNight;
   return {
     imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
-    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: eveningSunnah.middleOfTheNight },
+    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: midnightTime },
     shuruq: { id: "shuruq", name: "صلاة الشروق", time: addMins(dayPt.sunrise, 15) }
   };
 }
 
 const WorshipSchedule = {
   addMins,
+  computeAstronomicalNight,
   buildPrayerSteps2Rak,
   buildPrayerSteps4Rak,
   normArSafe,

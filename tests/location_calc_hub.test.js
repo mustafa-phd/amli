@@ -85,6 +85,8 @@ function loadUnifiedHubHelpers() {
       readCalcSettings,
       persistCalcSettings,
       cloneDefaultCalcSettings,
+      normalizeCalcSettings,
+      getCalcSettingsKey,
       indexCitiesCatalog,
       resolveTimezoneForCoords,
       extractNominatimPlace,
@@ -190,4 +192,88 @@ test("sw.js bumps CACHE_NAME to mafatih-m3-v30 or newer", () => {
   const match = sw.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   assert.ok(match, "Could not find CACHE_NAME in sw.js");
   assert.ok(Number(match[1]) >= 30, `Expected CACHE_NAME >= v30, got v${match[1]}`);
+});
+
+test("simplified Location tab removes #locCalcMethodInfo, hides coords/tz/privacy in collapsed disclosure, and omits Nominatim jargon", () => {
+  const js = loadAppSources().js;
+  const openLocStart = js.indexOf("function openLocationModal(");
+  const openLocEnd = js.indexOf("bindHubTabHandlers(\"location\");", openLocStart);
+  const openLocSrc = openLocEnd > openLocStart ? js.slice(openLocStart, openLocEnd) : js.slice(openLocStart, openLocStart + 9000);
+
+  assert.ok(!openLocSrc.includes('id="locCalcMethodInfo"'), "openLocationModal must not render #locCalcMethodInfo");
+  assert.ok(!openLocSrc.includes('id="locSwitchToCalcBtn"'), "openLocationModal must not render #locSwitchToCalcBtn");
+  assert.ok(openLocSrc.includes('<details class="loc-manual loc-details" id="locDetailsDisclosure">'), "Expected collapsed #locDetailsDisclosure");
+  assert.ok(!openLocSrc.includes("Nominatim"), "openLocationModal UI copy must not contain Nominatim jargon");
+  assert.ok(!openLocSrc.includes("OpenStreetMap"), "openLocationModal UI copy must not contain OpenStreetMap jargon");
+
+  const searchIdx = openLocSrc.indexOf('id="locSearchInput"');
+  const gpsIdx = openLocSrc.indexOf('id="locGpsBtn"');
+  const detailsIdx = openLocSrc.indexOf('id="locDetailsDisclosure"');
+  const coordsIdx = openLocSrc.indexOf('id="locCurrentCoords"');
+  const tzIdx = openLocSrc.indexOf('id="locCurrentTz"');
+  const privacyIdx = openLocSrc.indexOf('id="locPrivacyNotice"');
+  const toggleIdx = openLocSrc.indexOf('id="locOnlineGeocodeToggle"');
+  assert.ok(searchIdx !== -1 && gpsIdx > searchIdx && detailsIdx > gpsIdx, "Expected #locSearchInput elevated above #locGpsBtn and #locDetailsDisclosure");
+  assert.ok(coordsIdx > detailsIdx && tzIdx > detailsIdx && privacyIdx > detailsIdx && toggleIdx > detailsIdx, "Expected coords, tz, privacy notice, and toggle inside #locDetailsDisclosure");
+});
+
+test("formatLocationCalcMethodText omits unisolated English Tehran token", () => {
+  const js = loadAppSources().js;
+  const start = js.indexOf("function formatLocationCalcMethodText(");
+  const end = js.indexOf("let readActiveCalcSettingsDraft =", start);
+  assert.ok(start !== -1 && end > start, "Could not locate formatLocationCalcMethodText");
+
+  const sandbox = {
+    state: { calcSettings: { method: "Jafari", customAngles: { fajr: 16, maghrib: 4.5, isha: 14 } } },
+    moduleExports: null,
+  };
+  vm.runInNewContext(
+    `${js.slice(start, end)}\nmoduleExports = { formatLocationCalcMethodText };`,
+    sandbox
+  );
+  const text = sandbox.moduleExports.formatLocationCalcMethodText();
+  assert.ok(text.includes("الجعفري (طهران)"), `Expected Arabic Jafari label, got: ${text}`);
+  assert.ok(!text.includes("Tehran"), `Unexpected unisolated English 'Tehran' in: ${text}`);
+});
+
+test("hasUnsavedCalcDraft detects edited draft differences against state.calcSettings", () => {
+  const mod = loadUnifiedHubHelpers();
+  const js = loadAppSources().js;
+  const start = js.indexOf("let readActiveCalcSettingsDraft =");
+  const end = js.indexOf("function renderHubTabsHtml(", start);
+  assert.ok(start !== -1 && end > start, "Could not locate calc draft helpers");
+
+  const sandbox = {
+    state: {
+      calcDialogOpen: true,
+      calcSettings: mod.cloneDefaultCalcSettings(),
+      calcSettingsDraft: null,
+    },
+    normalizeCalcSettings: mod.normalizeCalcSettings,
+    getCalcSettingsKey: mod.getCalcSettingsKey,
+    $: () => null,
+    moduleExports: null,
+  };
+  vm.runInNewContext(
+    `${js.slice(start, end)}\nmoduleExports = { hasUnsavedCalcDraft, clearCalcSettingsDraft, state };`,
+    sandbox
+  );
+
+  const { hasUnsavedCalcDraft, clearCalcSettingsDraft, state } = sandbox.moduleExports;
+  assert.equal(hasUnsavedCalcDraft(), false);
+
+  state.calcSettingsDraft = { ...mod.cloneDefaultCalcSettings() };
+  assert.equal(hasUnsavedCalcDraft(), false);
+
+  state.calcSettingsDraft = {
+    ...mod.cloneDefaultCalcSettings(),
+    method: "Other",
+    customAngles: { fajr: 17.5, maghrib: 4.5, isha: 14 },
+    madhab: "Hanafi",
+  };
+  assert.equal(hasUnsavedCalcDraft(), true);
+
+  clearCalcSettingsDraft();
+  assert.equal(state.calcSettingsDraft, null);
+  assert.equal(hasUnsavedCalcDraft(), false);
 });

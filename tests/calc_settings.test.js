@@ -72,6 +72,7 @@ function loadCalcHelpersFromIndexHtml(initialCoords = { lat: 31.8356, lng: 47.14
       readCalcSettings,
       persistCalcSettings,
       getCalcSettingsKey,
+      isCalcDraftDirty,
       buildAdhanParameters,
       getBaseTimes,
       getCachedBaseTimes,
@@ -264,17 +265,48 @@ test("openCalcSettingsModal renders concise labelAr-only #calcMethodSelect optio
   );
 });
 
+test("isCalcDraftDirty detects changes across method, custom angles, high-lat rule, madhab, and offsets via normalizeCalcSettings", () => {
+  const mod = loadCalcHelpersFromIndexHtml();
+  const saved = mod.cloneDefaultCalcSettings();
+
+  assert.equal(mod.isCalcDraftDirty(saved, saved), false);
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, adjustments: { ...saved.adjustments, fajr: "0" } }, saved),
+    false
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, method: "NorthAmerica" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, highLatitudeRule: "SeventhOfTheNight" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, madhab: "Hanafi" }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, customAngles: { ...saved.customAngles, fajr: 17.5 } }, saved),
+    true
+  );
+  assert.equal(
+    mod.isCalcDraftDirty({ ...saved, adjustments: { ...saved.adjustments, maghrib: 3 } }, saved),
+    true
+  );
+});
+
 test("shared PrayerTiming enforces Rounding.None and exact Jafari sunset-to-next-Fajr midnight across Najaf, Tehran, and London on all four 2026 equinox/solstice dates", () => {
   const cities = [
     { name: "Najaf", lat: 32.0259, lng: 44.3462 },
     { name: "Tehran", lat: 35.6892, lng: 51.3890 },
     { name: "London", lat: 51.5074, lng: -0.1278 },
   ];
-  const dates = [
-    new Date(2026, 2, 20, 12, 0, 0),
-    new Date(2026, 5, 21, 12, 0, 0),
-    new Date(2026, 8, 22, 12, 0, 0),
-    new Date(2026, 11, 21, 12, 0, 0),
+  const seasonalDates = [
+    new Date(2026, 2, 20, 12, 0, 0),  // Vernal equinox
+    new Date(2026, 5, 21, 12, 0, 0),  // Summer solstice
+    new Date(2026, 8, 22, 12, 0, 0),  // Autumnal equinox
+    new Date(2026, 11, 21, 12, 0, 0), // Winter solstice
   ];
 
   let nonZeroPrayerSeconds = 0;
@@ -286,52 +318,103 @@ test("shared PrayerTiming enforces Rounding.None and exact Jafari sunset-to-next
     const params = mod.buildAdhanParameters(coords, null);
     assert.equal(params.rounding, mod.adhan.Rounding.None, `${city.name}: Rounding.None must be enabled`);
 
-    for (const date of dates) {
-      const { pt, sunnah } = mod.getBaseTimes(date);
-      const nextDay = PrayerTiming.shiftCalendarDate(date, 1);
+    for (const day of seasonalDates) {
+      const { pt, sunnah, prevSunnah } = mod.getBaseTimes(day);
+      const nextDay = PrayerTiming.shiftCalendarDate(day, 1);
+      const prevDay = PrayerTiming.shiftCalendarDate(day, -1);
+      const refPt = new mod.adhan.PrayerTimes(coords, day, params);
       const nextPt = new mod.adhan.PrayerTimes(coords, nextDay, params);
+      const prevPt = new mod.adhan.PrayerTimes(coords, prevDay, params);
 
-      const expectedMidMs = pt.sunset.getTime() + Math.round((nextPt.fajr.getTime() - pt.sunset.getTime()) / 2);
-      const expectedLastThirdMs = pt.sunset.getTime() + Math.round(((nextPt.fajr.getTime() - pt.sunset.getTime()) * 2) / 3);
+      // 0 seconds of minute-rounding truncation across all prayer timestamps
+      for (const key of ["fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha"]) {
+        assert.equal(pt[key].getTime(), refPt[key].getTime(), `${city.name} ${day.toDateString()}: ${key} mismatch`);
+        if (pt[key].getSeconds() !== 0) nonZeroPrayerSeconds++;
+      }
 
-      assert.ok(
-        Math.abs(sunnah.middleOfTheNight.getTime() - expectedMidMs) <= 1000,
-        `${city.name} ${date.toISOString()}: middleOfTheNight must match sunset-to-next-Fajr midpoint within 1s`
-      );
+      // Tonight's legal midnight and last third match exact sunset-to-next-Fajr span
+      const spanMs = nextPt.fajr.getTime() - pt.sunset.getTime();
+      const expectedMidMs = pt.sunset.getTime() + Math.round(spanMs / 2);
+      const expectedLastThirdMs = pt.sunset.getTime() + Math.round((spanMs * 2) / 3);
       assert.equal(
         sunnah.middleOfTheNight.getTime(),
         expectedMidMs,
-        `${city.name} ${date.toISOString()}: middleOfTheNight must match exact sunset-to-next-Fajr midpoint`
+        `${city.name} ${day.toDateString()}: middleOfTheNight must match exact sunset-to-next-Fajr midpoint`
       );
       assert.equal(
         sunnah.lastThirdOfTheNight.getTime(),
         expectedLastThirdMs,
-        `${city.name} ${date.toISOString()}: lastThirdOfTheNight must match exact sunset-to-next-Fajr 2/3 point`
+        `${city.name} ${day.toDateString()}: lastThirdOfTheNight must match exact sunset-to-next-Fajr 2/3 point`
       );
 
       // Verify exact Jafari midnight is strictly earlier than Maghrib-anchored adhan.SunnahTimes
       const legacyMaghribSunnah = new mod.adhan.SunnahTimes(pt);
       assert.ok(
         sunnah.middleOfTheNight.getTime() < legacyMaghribSunnah.middleOfTheNight.getTime(),
-        `${city.name} ${date.toISOString()}: sunset-anchored Jafari midnight must precede Maghrib-anchored adhan.SunnahTimes`
+        `${city.name} ${day.toDateString()}: sunset-anchored Jafari midnight must precede Maghrib-anchored adhan.SunnahTimes`
       );
 
-      // Verify ongoing night (yesterday's sunset to today's Fajr)
-      const prevDay = PrayerTiming.shiftCalendarDate(date, -1);
-      const prevPt = new mod.adhan.PrayerTimes(coords, prevDay, params);
-      const ongoing = PrayerTiming.computeOngoingNightTimes(coords, date, null, { adhan: mod.adhan, params, todayPt: pt, prevPt });
-      const expectedOngoingMidMs = prevPt.sunset.getTime() + Math.round((pt.fajr.getTime() - prevPt.sunset.getTime()) / 2);
-      const expectedOngoingLastThirdMs = prevPt.sunset.getTime() + Math.round(((pt.fajr.getTime() - prevPt.sunset.getTime()) * 2) / 3);
+      // Verify ongoing night (yesterday's sunset to today's Fajr) via both prevSunnah and computeOngoingNightTimes
+      const prevSpanMs = pt.fajr.getTime() - prevPt.sunset.getTime();
+      const expectedOngoingMidMs = prevPt.sunset.getTime() + Math.round(prevSpanMs / 2);
+      const expectedOngoingLastThirdMs = prevPt.sunset.getTime() + Math.round((prevSpanMs * 2) / 3);
+      assert.equal(prevSunnah.middleOfTheNight.getTime(), expectedOngoingMidMs);
+      assert.equal(prevSunnah.lastThirdOfTheNight.getTime(), expectedOngoingLastThirdMs);
+
+      const ongoing = PrayerTiming.computeOngoingNightTimes(coords, day, null, { adhan: mod.adhan, params, todayPt: pt, prevPt });
       assert.equal(ongoing.middleOfTheNight.getTime(), expectedOngoingMidMs);
       assert.equal(ongoing.lastThirdOfTheNight.getTime(), expectedOngoingLastThirdMs);
 
-      for (const k of ["fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha"]) {
-        if (pt[k].getSeconds() !== 0) nonZeroPrayerSeconds++;
-      }
       if (sunnah.middleOfTheNight.getSeconds() !== 0) nonZeroMidnightSeconds++;
     }
   }
 
   assert.ok(nonZeroPrayerSeconds > 0, "Expected unrounded prayer timestamps with non-zero seconds");
   assert.ok(nonZeroMidnightSeconds > 0, "Expected unrounded nocturnal boundaries with non-zero seconds");
+});
+
+test("getBaseTimes is deterministic and ordered across all 14 methods, 4 high-latitude rules, and both madhabs", () => {
+  const mod = loadCalcHelpersFromIndexHtml({ lat: 51.5074, lng: -0.1278 }); // London
+  const probe = new Date(2026, 2, 20, 12, 0, 0);
+  const methods = mod.CALC_METHODS.map((m) => m.id);
+  const rules = ["recommended", "MiddleOfTheNight", "SeventhOfTheNight", "TwilightAngle"];
+  const madhabs = ["Shafi", "Hanafi"];
+
+  assert.equal(methods.length, 14);
+  for (const method of methods) {
+    for (const highLatitudeRule of rules) {
+      for (const madhab of madhabs) {
+        const settings = {
+          ...mod.cloneDefaultCalcSettings(),
+          method,
+          highLatitudeRule,
+          madhab,
+          customAngles: { fajr: 17, maghrib: 4, isha: 15 },
+        };
+        const a = mod.getBaseTimes(probe, settings);
+        const b = mod.getBaseTimes(probe, settings);
+        assert.equal(a.sunnah.middleOfTheNight.getTime(), b.sunnah.middleOfTheNight.getTime());
+        assert.equal(a.sunnah.lastThirdOfTheNight.getTime(), b.sunnah.lastThirdOfTheNight.getTime());
+        assert.equal(a.prevSunnah.middleOfTheNight.getTime(), b.prevSunnah.middleOfTheNight.getTime());
+        assert.ok(
+          a.pt.fajr < a.pt.sunrise &&
+          a.pt.sunrise < a.pt.dhuhr &&
+          a.pt.dhuhr < a.pt.asr &&
+          a.pt.asr < a.pt.sunset &&
+          a.pt.sunset <= a.pt.maghrib &&
+          a.pt.maghrib <= a.pt.isha &&
+          a.pt.sunset < a.sunnah.middleOfTheNight &&
+          a.sunnah.middleOfTheNight < a.sunnah.lastThirdOfTheNight &&
+          a.sunnah.lastThirdOfTheNight < a.nextFajr,
+          `Ordering failed for ${method}/${highLatitudeRule}/${madhab}`
+        );
+        assert.ok(
+          a.prevSunset < a.prevSunnah.middleOfTheNight &&
+          a.prevSunnah.middleOfTheNight < a.prevSunnah.lastThirdOfTheNight &&
+          a.prevSunnah.lastThirdOfTheNight < a.pt.fajr,
+          `Ongoing-night ordering failed for ${method}/${highLatitudeRule}/${madhab}`
+        );
+      }
+    }
+  }
 });

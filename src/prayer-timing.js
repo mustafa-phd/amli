@@ -112,6 +112,12 @@ export function computeNightBoundaries(sunset, nextFajr) {
   }
   const sunsetMs = sunset.getTime();
   const nightDurationMs = nextFajr.getTime() - sunsetMs;
+  if (nightDurationMs <= 0) {
+    return {
+      middleOfTheNight: new Date(NaN),
+      lastThirdOfTheNight: new Date(NaN)
+    };
+  }
   return {
     middleOfTheNight: new Date(sunsetMs + Math.round(nightDurationMs / 2)),
     lastThirdOfTheNight: new Date(sunsetMs + Math.round((nightDurationMs * 2) / 3))
@@ -124,8 +130,12 @@ export function computePrayerTimes(coordsOrLatLng, date, settings, options = {})
   const params = options.params || buildAdhanParameters(coords, settings, adhan);
   const pt = new adhan.PrayerTimes(coords, date, params);
   const nextPt = options.nextPt || new adhan.PrayerTimes(coords, shiftCalendarDate(date, 1), params);
-  const sunnah = computeNightBoundaries(pt.sunset, nextPt.fajr);
-  return { pt, sunnah, nextFajr: nextPt.fajr };
+  const prevPt = options.prevPt || new adhan.PrayerTimes(coords, shiftCalendarDate(date, -1), params);
+  const nightStart = isValidDate(pt.sunset) ? pt.sunset : pt.maghrib;
+  const prevNightStart = isValidDate(prevPt.sunset) ? prevPt.sunset : prevPt.maghrib;
+  const sunnah = computeNightBoundaries(nightStart, nextPt.fajr);
+  const prevSunnah = computeNightBoundaries(prevNightStart, pt.fajr);
+  return { pt, sunnah, prevSunnah, prevSunset: prevNightStart, nextFajr: nextPt.fajr };
 }
 
 export function computeOngoingNightTimes(coordsOrLatLng, date, settings, options = {}) {
@@ -134,11 +144,12 @@ export function computeOngoingNightTimes(coordsOrLatLng, date, settings, options
   const params = options.params || buildAdhanParameters(coords, settings, adhan);
   const todayPt = options.todayPt || new adhan.PrayerTimes(coords, date, params);
   const prevPt = options.prevPt || new adhan.PrayerTimes(coords, shiftCalendarDate(date, -1), params);
-  const boundaries = computeNightBoundaries(prevPt.sunset, todayPt.fajr);
+  const prevNightStart = isValidDate(prevPt.sunset) ? prevPt.sunset : prevPt.maghrib;
+  const boundaries = computeNightBoundaries(prevNightStart, todayPt.fajr);
   return {
     middleOfTheNight: boundaries.middleOfTheNight,
     lastThirdOfTheNight: boundaries.lastThirdOfTheNight,
-    prevSunset: prevPt.sunset,
+    prevSunset: prevNightStart,
     fajr: todayPt.fajr
   };
 }
@@ -147,7 +158,7 @@ export function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   const { pt, sunnah } = baseTimes;
   const showAsrFadila = Boolean(options.showAsrFadila);
   const showIshaOpt = Boolean(options.showIshaOpt);
-  const ongoingSunnah = options.ongoingSunnah || (baseTimes && baseTimes.ongoingSunnah) || null;
+  const ongoingSunnah = options.ongoingSunnah || (baseTimes && (baseTimes.ongoingSunnah || baseTimes.prevSunnah)) || null;
   const asrStart = showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = showIshaOpt ? pt.isha : pt.maghrib;
 

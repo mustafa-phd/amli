@@ -6,6 +6,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import socketserver
 import threading
 import unittest
@@ -116,13 +117,33 @@ class LocationCalcHubE2ETests(unittest.TestCase):
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "hub_01_hero_360_light.png"))
 
-            # Open unified hub from #gpsBtn -> Location tab with privacy notice & Calc tab trigger
-            page.locator("#gpsBtn").click()
+            # Open unified hub from #headerBrandLocBtn -> simplified Location tab with collapsed details disclosure
+            page.locator("#headerBrandLocBtn").click()
             self.assertFalse(page.locator("#modalRoot").is_hidden())
             self.assertEqual(page.locator("#hubTabLocation").get_attribute("aria-selected"), "true")
             self.assertEqual(page.locator("#hubTabCalc").get_attribute("aria-selected"), "false")
+            self.assertEqual(page.locator("#locCalcMethodInfo").count(), 0)
+            self.assertEqual(page.locator("#locSwitchToCalcBtn").count(), 0)
+            self.assertFalse(page.locator("#locDetailsDisclosure").evaluate("el => el.open"))
+            self.assertTrue(page.locator("#locPrivacyNotice").is_hidden())
+            self.assertTrue(page.locator("#locCurrentCoords").is_hidden())
+            self.assertTrue(page.locator("#locCurrentTz").is_hidden())
+
+            # Visible modal text contains no Nominatim, OpenStreetMap, Tehran, raw coords, or IANA timezone
+            modal_visible_text = page.locator("#modalDialog").inner_text()
+            self.assertNotIn("Nominatim", modal_visible_text)
+            self.assertNotIn("OpenStreetMap", modal_visible_text)
+            self.assertNotIn("Tehran", modal_visible_text)
+            self.assertIsNone(re.search(r"-?\d+\.\d{2,},\s*-?\d+\.\d{2,}", modal_visible_text), f"Unexpected coords in default Location tab: {modal_visible_text}")
+            self.assertIsNone(re.search(r"\b(?:Asia|Europe|America|Africa|Australia|Pacific|Etc)/[A-Za-z_+-]+\b", modal_visible_text), f"Unexpected IANA tz in default Location tab: {modal_visible_text}")
+
+            # Expanding details disclosure reveals coords, timezone, privacy notice, and toggle
+            page.locator("#locDetailsDisclosure > summary").click()
+            self.assertTrue(page.locator("#locDetailsDisclosure").evaluate("el => el.open"))
             self.assertFalse(page.locator("#locPrivacyNotice").is_hidden())
             self.assertTrue(page.locator("#locOnlineGeocodeToggle").is_checked())
+            self.assertFalse(page.locator("#locCurrentCoords").is_hidden())
+            page.locator("#locDetailsDisclosure > summary").click()
 
             dlg_overflow = page.evaluate(
                 """() => {
@@ -160,7 +181,7 @@ class LocationCalcHubE2ETests(unittest.TestCase):
             # Click heroMethodBtn directly -> opens hub on Calculation tab
             page.locator("#heroMethodBtn").click()
             self.assertEqual(page.locator("#hubTabCalc").get_attribute("aria-selected"), "true")
-            # Click location chip inside calc preview -> switches to Location tab
+            # Click location chip inside calc preview -> switches to Location tab (when clean)
             page.locator("#calcSwitchToLocBtn").click()
             self.assertEqual(page.locator("#hubTabLocation").get_attribute("aria-selected"), "true")
         finally:
@@ -192,10 +213,11 @@ class LocationCalcHubE2ETests(unittest.TestCase):
         try:
             page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_selector("#locationPillBtn")
-            page.wait_for_function("() => state.citiesLoaded === true")
 
-            # Open hub, disable online geocoding toggle -> zero external requests sent
+            # Open hub, wait for lazy cities load, expand details disclosure, disable online geocoding toggle
             page.locator("#locationPillBtn").click()
+            page.wait_for_function("() => state.citiesLoaded === true")
+            page.locator("#locDetailsDisclosure > summary").click()
             page.locator('label[for="locOnlineGeocodeToggle"]').click()
             self.assertFalse(page.locator("#locOnlineGeocodeToggle").is_checked())
             page.locator("#locSearchInput").fill("Manchester")
@@ -226,12 +248,130 @@ class LocationCalcHubE2ETests(unittest.TestCase):
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#locationPillBtn")
             self.assertEqual(page.locator("#locationPillText").text_content().strip(), "مانشستر")
-            page.locator("#themeBtn").click()
+            page.evaluate("() => { document.documentElement.setAttribute('data-theme', 'dark'); }")
             page.locator("#locationPillBtn").click()
+            page.locator("#locDetailsDisclosure > summary").click()
             self.assertEqual(page.locator("#locCurrentTz").text_content().strip(), "Europe/London")
 
             if self.screenshot_dir:
                 page.screenshot(path=os.path.join(self.screenshot_dir, "hub_04_location_tab_360_dark.png"))
+        finally:
+            self.assertEqual(errors, [])
+            ctx.close()
+
+    def test_mobile_390x844_search_position_dirty_guard_and_live_undo(self):
+        ctx, page, errors = self._new_page(viewport={"width": 390, "height": 844})
+        try:
+            page.goto(f"{self.base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_selector("#locationPillBtn")
+            page.wait_for_selector("#heroMethodBtn")
+
+            # 1. Location tab at 390x844: #locSearchInput above y=280px, collapsed details, no Nominatim jargon, no overflow
+            page.locator("#locationPillBtn").click()
+            self.assertFalse(page.locator("#modalRoot").is_hidden())
+            search_box = page.locator("#locSearchInput").bounding_box()
+            self.assertIsNotNone(search_box)
+            self.assertLess(search_box["y"], 280, f"Expected #locSearchInput above y=280px, got {search_box}")
+            self.assertTrue(page.locator("#locCurrentCoords").is_hidden())
+            self.assertTrue(page.locator("#locCurrentTz").is_hidden())
+            self.assertNotIn("Nominatim", page.locator("#modalDialog").inner_text())
+            self.assertFalse(
+                page.evaluate("() => document.getElementById('modalDialog').scrollWidth > document.getElementById('modalDialog').clientWidth"),
+                "Location tab dialog overflow at 390px"
+            )
+
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "hub_05_location_390x844.png"))
+
+            # 2. Switch to Calc tab, make unsaved edits, verify dirty-state guard on #hubTabLocation, #calcSwitchToLocBtn, #dlgCloseBtn, #modalScrim, and Escape
+            page.locator("#hubTabCalc").click()
+            self.assertEqual(page.locator("#hubTabCalc").get_attribute("aria-selected"), "true")
+            page.locator("#calcMethodSelect").select_option("Egyptian")
+
+            # Intercept #hubTabLocation
+            page.locator("#hubTabLocation").click()
+            self.assertFalse(page.locator("#calcDirtyGuard").is_hidden())
+            self.assertEqual(page.locator("#hubTabCalc").get_attribute("aria-selected"), "true")
+            self.assertFalse(
+                page.evaluate("() => document.getElementById('modalDialog').scrollWidth > document.getElementById('modalDialog').clientWidth"),
+                "Dirty guard banner overflow at 390px"
+            )
+
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "hub_06_dirty_guard_390x844.png"))
+
+            # Keep editing dismisses banner and stays on Calc tab
+            page.locator("#calcDirtyKeepBtn").click()
+            self.assertTrue(page.locator("#calcDirtyGuard").is_hidden())
+            self.assertEqual(page.locator("#hubTabCalc").get_attribute("aria-selected"), "true")
+
+            # Intercept #calcSwitchToLocBtn, then Escape dismisses banner without closing modal
+            page.locator("#calcSwitchToLocBtn").click()
+            self.assertFalse(page.locator("#calcDirtyGuard").is_hidden())
+            page.keyboard.press("Escape")
+            self.assertTrue(page.locator("#calcDirtyGuard").is_hidden())
+            self.assertFalse(page.locator("#modalRoot").is_hidden())
+
+            # Intercept #dlgCloseBtn
+            page.locator("#dlgCloseBtn").click()
+            self.assertFalse(page.locator("#calcDirtyGuard").is_hidden())
+            self.assertFalse(page.locator("#modalRoot").is_hidden())
+            page.locator("#calcDirtyKeepBtn").click()
+
+            # Intercept #modalScrim click -> Discard and continue closes modal without persisting
+            page.locator("#modalScrim").click(position={"x": 5, "y": 5}, force=True)
+            self.assertFalse(page.locator("#calcDirtyGuard").is_hidden())
+            page.locator("#calcDirtyDiscardBtn").click()
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertIn("الجعفري", page.locator("#heroMethodText").text_content())
+
+            # 3. Validation failure on Save and continue keeps user on Calculation tab with inline error
+            page.locator("#heroMethodBtn").click()
+            page.locator("#calcMethodSelect").select_option("Other")
+            page.locator("#calcFajrAngle").fill("45")
+            page.locator("#hubTabLocation").click()
+            self.assertFalse(page.locator("#calcDirtyGuard").is_hidden())
+            page.locator("#calcDirtySaveBtn").click()
+            self.assertEqual(page.locator("#hubTabCalc").get_attribute("aria-selected"), "true")
+            self.assertFalse(page.locator("#calcValidationError").is_hidden())
+            self.assertEqual(page.locator("#calcFajrAngle").get_attribute("aria-invalid"), "true")
+
+            # Fix angle, trigger guard via #hubTabLocation, select Save and continue -> persists and switches to Location tab
+            page.locator("#calcFajrAngle").fill("17.5")
+            page.locator("#hubTabLocation").click()
+            self.assertFalse(page.locator("#calcDirtyGuard").is_hidden())
+            page.locator("#calcDirtySaveBtn").click()
+            self.assertEqual(page.locator("#hubTabLocation").get_attribute("aria-selected"), "true")
+            unified = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_location_settings'))")
+            self.assertEqual(unified["method"], "Other")
+            self.assertEqual(unified["customAngles"]["fajr"], 17.5)
+            self.assertIn("17.5", page.locator("#heroMethodText").text_content())
+
+            if self.screenshot_dir:
+                page.screenshot(path=os.path.join(self.screenshot_dir, "hub_07_undo_toast_390x844.png"))
+
+            # 4. Click Undo in save toast -> restores Jafari immediately
+            self.assertFalse(page.locator("#snack").is_hidden())
+            self.assertFalse(page.locator("#snackActionBtn").is_hidden())
+            page.locator("#snackActionBtn").click()
+            self.assertIn("الجعفري", page.locator("#heroMethodText").text_content())
+            restored = page.evaluate("() => JSON.parse(localStorage.getItem('mafatih_location_settings'))")
+            self.assertEqual(restored["method"], "Jafari")
+
+            # 5. Save NorthAmerica, reopen Calc tab, click Reset, then Undo in reset toast -> restores NorthAmerica
+            page.locator("#hubTabCalc").click()
+            page.locator("#calcMethodSelect").select_option("NorthAmerica")
+            page.locator("#calcSaveBtn").click()
+            self.assertTrue(page.locator("#modalRoot").is_hidden())
+            self.assertIn("ISNA", page.locator("#heroMethodText").text_content())
+
+            page.locator("#heroMethodBtn").click()
+            page.locator("#calcResetBtn").click()
+            self.assertIn("الجعفري", page.locator("#heroMethodText").text_content())
+            self.assertFalse(page.locator("#snackActionBtn").is_hidden())
+            page.locator("#snackActionBtn").click()
+            self.assertIn("ISNA", page.locator("#heroMethodText").text_content())
+            self.assertEqual(page.locator("#calcMethodSelect").input_value(), "NorthAmerica")
         finally:
             self.assertEqual(errors, [])
             ctx.close()
