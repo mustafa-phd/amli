@@ -209,14 +209,6 @@ function prefersReducedMotion() {
 const isReducedMotionPreferred = prefersReducedMotion;
 
 function syncReaderAutoScrollUI() {
-  const btn = $("#readerAutoScrollBtn");
-  if (btn) {
-    btn.setAttribute("aria-pressed", String(readerAutoScrollRunning));
-    const label = readerAutoScrollRunning ? "إيقاف التمرير التلقائي" : "بدء التمرير التلقائي";
-    btn.setAttribute("aria-label", label);
-    btn.title = readerAutoScrollRunning ? "إيقاف التمرير التلقائي" : "التمرير التلقائي";
-    setSvgIcon(btn, readerAutoScrollRunning ? "pause_circle" : "play_circle");
-  }
   if (typeof syncReciteDockUI === "function") syncReciteDockUI();
 }
 
@@ -870,7 +862,6 @@ if ($("#readerBackBtn")) $("#readerBackBtn").onclick = () => closeReader({ fromP
 if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectionSheet();
 if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
 if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
-if ($("#readerAutoScrollBtn")) $("#readerAutoScrollBtn").onclick = () => toggleReaderAutoScroll();
 if ($("#readerReciteDockBtn")) $("#readerReciteDockBtn").onclick = () => toggleReaderReciteDock();
 if ($("#readerReciteDockCloseBtn")) $("#readerReciteDockCloseBtn").onclick = () => closeReaderReciteDock(true);
 if ($("#readerAutoScrollToggleBtn")) $("#readerAutoScrollToggleBtn").onclick = () => toggleReaderAutoScroll();

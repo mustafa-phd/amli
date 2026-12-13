@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./assets/css/styles.css?v=69">
+<link rel="stylesheet" href="./assets/css/styles.css?v=70">
 </head>
 <body data-page="calendar">
 
@@ -95,7 +95,6 @@
   </div>
 
   <div class="bar-actions">
-    <button type="button" class="icon-btn sl" id="backupBtn" aria-label="النسخ الاحتياطي والاستعادة" title="النسخ الاحتياطي" aria-haspopup="dialog" aria-controls="modalRoot"><svg class="ms s20" aria-hidden="true"><use href="#ic-backup"/></svg></button>
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
       <div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><p class="pop-note" id="notifStatusText"></p><button type="button" class="btn btn-primary sl pop-action" id="notifEnableBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg><span>تفعيل الإشعارات</span></button><div class="pop-warn-box" id="notifDefaultLocWarn" role="status" hidden><p class="pop-warn-text" id="notifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p><button type="button" class="btn sl pop-action" id="notifPickCityBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg><span>اختيار مدينتك</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol><div class="notif-section" id="notifPrayersSection"><p class="notif-section-title">تنبيهات الصلوات والأوقات</p><div class="notif-grid" role="group" aria-label="تخصيص تنبيهات الصلوات"><label class="notif-toggle"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span>صلاة الصبح</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span>الشروق</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span>الظهر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span>العصر</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span>المغرب</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span>العشاء</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span>الإمساك</span></label><label class="notif-toggle"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span>منتصف الليل</span></label></div><label class="notif-toggle notif-toggle-full"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span>تنبيهات النوافل والمحطات الإضافية</span></label></div><div class="notif-section" id="notifSoundSection"><label class="notif-section-title" for="alertSoundSelect">صوت التنبيه والأذان</label><div class="notif-sound-row"><select class="notif-sound-select" id="alertSoundSelect"><option value="off">صامت</option><option value="soft">نغمة هادئة</option><option value="tonal">نداء نغمي</option></select><button type="button" class="btn sl notif-preview-btn" id="alertSoundPreviewBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>معاينة</span></button></div><p class="notif-cache-status" id="alertCacheStatus" role="status" hidden></p><p class="notif-audio-note" id="notifAudioNote">النغمة المخصصة تعمل أثناء بقاء تبويب التطبيق مفتوحاً فقط؛ أما التنبيهات في الخلفية فتستخدم صوت النظام الافتراضي.</p></div></div>
@@ -221,9 +220,6 @@
       </button>
       <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والوضوء" title="التحضير والوضوء">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerAutoScrollBtn" aria-pressed="false" aria-label="بدء التمرير التلقائي" title="التمرير التلقائي">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-play_circle"/></svg>
       </button>
       <button type="button" class="icon-btn sl" id="readerReciteDockBtn" aria-expanded="false" aria-controls="readerReciteDock" aria-label="شريط التلاوة والتمرير التلقائي" title="التمرير التلقائي وإبقاء الشاشة">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-play_circle"/></svg>
@@ -490,6 +486,6 @@
 <script type="module" src="./assets/js/astro-engine.js"></script>
 <script type="module" src="./assets/js/prayer-timing.js"></script>
 <script type="module" src="./assets/js/worship-schedule.js"></script>
-<script type="module" src="./assets/js/main.js?v=69"></script>
+<script type="module" src="./assets/js/main.js?v=70"></script>
 </body>
 </html>
