@@ -19,6 +19,7 @@ DEFAULT_MANIFEST = ROOT / "data" / "catalog_manifest.json"
 MANIFEST_CATALOG_FILES = (
     "mafatih_index.json",
     "calendar_schedule.json",
+    "hijri_day_buckets.json",
     "sources_catalog.json",
     "citations_by_id.json",
     "cities.json",

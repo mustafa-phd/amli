@@ -9,6 +9,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import fullDataset from "../data/mafatih_full.json" with { type: "json" };
 import indexDataset from "../data/mafatih_index.json" with { type: "json" };
+import hijriDayBuckets from "../data/hijri_day_buckets.json" with { type: "json" };
 import WorshipSchedule from "../src/worship-schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -390,20 +391,77 @@ test("resolveExecutionWindow resolves multi-window morning/evening and day/night
   }
 });
 
-test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose maghrib..next_fajr anchors and night-accurate Arabic labels", () => {
+test("annual night entries (ids 135, 137, 138, 159, 176, 260) expose sunset..next_fajr anchors, is_eve=true, and night-accurate Arabic labels", () => {
   const byId = new Map(fullDataset.map((it) => [it.id, it]));
   for (const id of [135, 137, 138, 176]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.is_eve, true);
+    assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
     assert.equal(ew.label_ar, "سنوي • طوال ليالي شهر رمضان");
   }
   for (const id of [159, 260]) {
     const ew = byId.get(id).execution_window;
-    assert.equal(ew.start_anchor, "maghrib");
+    assert.equal(ew.is_eve, true);
+    assert.equal(ew.start_anchor, "sunset");
     assert.equal(ew.end_anchor, "next_fajr");
     assert.equal(ew.label_ar, "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان");
   }
+
+  // Zero publishable timed practices may lack start_anchor/end_anchor
+  const missingAnchors = fullDataset.filter(
+    (it) =>
+      it.entry_kind === "practice" &&
+      it.content_status === "complete" &&
+      it.execution_window.recurrence !== "anytime" &&
+      (!it.execution_window.start_anchor || !it.execution_window.end_anchor)
+  );
+  assert.deepEqual(missingAnchors.map((x) => x.id), [], "All publishable timed practices must define explicit anchors");
+});
+
+test("buildWorshipStations consumes hijri_day_buckets.json to schedule annual Laylat al-Qadr and monthly occasions anchored at sunset", () => {
+  const sched = loadSchedulerFromIndexHtml(fullDataset);
+  sched.state.hijriDayBuckets = hijriDayBuckets;
+  sched.state.dataById = new Map(fullDataset.map((it) => [it.id, it]));
+  sched.state.hijri = { year: 1448, month: 9, day: 23 };
+
+  // After sunset on eve of 23 Ramadan
+  const probeDay = new Date(2026, 5, 11, 12, 0, 0);
+  const { pt } = sched.getBaseTimes(probeDay);
+  const nextFajr = sched.getBaseTimes(new Date(2026, 5, 12, 12, 0, 0)).pt.fajr;
+  const afterSunset = new Date(pt.sunset.getTime() + 10 * 60000);
+  sched.invalidateWorshipCache();
+  const nightStations = new Map(sched.buildWorshipStations(afterSunset).map((s) => [s.id, s]));
+
+  for (const id of [159, 260, 387, 388, 389]) {
+    const st = nightStations.get(`m-${id}`);
+    assert.ok(st, `Expected Laylat al-Qadr id=${id} in buildWorshipStations after sunset`);
+    assert.equal(st.time.getTime(), pt.sunset.getTime(), `id=${id} must anchor at pt.sunset`);
+    assert.equal(st.endTime.getTime(), nextFajr.getTime(), `id=${id} must end at nextFajr`);
+    assert.equal(st.parentStationId, "layl", `id=${id} must attach to nocturnal layl station`);
+  }
+
+  // Daytime on 23 Ramadan must exclude eve-only Laylat al-Qadr entries
+  const midday = new Date(pt.dhuhr.getTime() + 15 * 60000);
+  sched.invalidateWorshipCache();
+  const dayStations = new Map(sched.buildWorshipStations(midday).map((s) => [s.id, s]));
+  for (const id of [159, 260, 387, 388, 389]) {
+    assert.equal(dayStations.has(`m-${id}`), false, `Daytime 23 Ramadan must exclude eve-only id=${id}`);
+  }
+
+  // Monthly 1st night (id 208) appears after sunset anchored at pt.sunset, and is excluded during daytime
+  sched.state.hijri = { year: 1448, month: 5, day: 1 };
+  sched.invalidateWorshipCache();
+  const month1Night = new Map(sched.buildWorshipStations(afterSunset).map((s) => [s.id, s]));
+  const st208 = month1Night.get("m-208");
+  assert.ok(st208, "Expected monthly first-night id=208 after sunset");
+  assert.equal(st208.time.getTime(), pt.sunset.getTime(), "id=208 must anchor at pt.sunset");
+  assert.equal(st208.parentStationId, "layl");
+
+  sched.invalidateWorshipCache();
+  const month1Day = new Map(sched.buildWorshipStations(midday).map((s) => [s.id, s]));
+  assert.equal(month1Day.has("m-208"), false, "Daytime 1st of month must exclude nocturnal id=208");
+  assert.ok(month1Day.has("m-207") && month1Day.has("m-209"), "Daytime 1st of month must include id=207 and id=209");
 });
 
 test("id 387 has reconciled annual metadata and renderTimingSummaryHtml omits undated temporal text", () => {

@@ -230,10 +230,13 @@ const WORSHIP_TOGGLES = [
 ];
 const state = {
   data: [],
+  dataById: new Map(),
+  dailyItems: [],
   cities: [],
   citiesLoaded: false,
   citiesPromise: null,
   calendarSchedule: null,
+  hijriDayBuckets: null,
   timingWindows: null,
   timingWindowsLoaded: false,
   sourcesCatalog: [],
@@ -4177,7 +4180,15 @@ function getPrayerPeriodBucket(now, baseTimes) {
 function getWorshipCacheKey(now = new Date()) {
   const { baseKey, baseTimes } = getCachedBaseTimes(now);
   const periodBucket = getPrayerPeriodBucket(now, baseTimes);
-  return `${baseKey}|${periodBucket}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${state.data.length}`;
+  let hijriTag = "";
+  if (typeof getIslamicDayContext === "function") {
+    const dayCtx = getIslamicDayContext(now);
+    hijriTag = (dayCtx && dayCtx.hijriKey) || "";
+  } else if (state.hijri && state.hijri.year && state.hijri.month && state.hijri.day) {
+    hijriTag = `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`;
+  }
+  const hasBuckets = state.hijriDayBuckets ? 1 : 0;
+  return `${baseKey}|${hijriTag}|${periodBucket}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${hasBuckets}|${state.data.length}`;
 }
 
 function isPublishablePractice(it) {
@@ -4364,7 +4375,8 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
   const { pt, nextFajr, hourStepMs, now } = ctx;
   const isPreFajr = !ctx.isAfterSunset && now < pt.fajr;
-  if (isMatchedAsEve || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr")) {
+  const isSaharWindow = ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr";
+  if (!isSaharWindow && (isMatchedAsEve || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"))) {
     const applyOffsets = Boolean(ew.is_eve || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"));
     const startOff = applyOffsets && Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
     const endOff = applyOffsets && Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
@@ -4624,62 +4636,147 @@ function buildWorshipStations(now = new Date()) {
   const groupedMafatih = new Map();
   const mafatihTimed = [];
   const mafatihUntimed = [];
-  for (let i = 0; i < state.data.length; i++) {
-    const it = state.data[i];
-    if (!isPublishablePractice(it)) continue;
-    const ew = it.execution_window;
 
-    let include = false;
-    let matchedAsEve = false;
-    let isWeeklyMatch = false;
-    if (ew) {
-      if (ew.recurrence === "daily") {
+  const activeHijri = typeof getIslamicDayContext === "function"
+    ? (getIslamicDayContext(now).hijriDate || null)
+    : (state.hijri || null);
+  const activeMLen = activeHijri && typeof monthLen === "function"
+    ? monthLen(activeHijri.year, activeHijri.month)
+    : 30;
+  const useBuckets = Boolean(
+    state.hijriDayBuckets &&
+    typeof WorshipSchedule !== "undefined" &&
+    typeof WorshipSchedule.lookupDayBucketIds === "function"
+  );
+
+  const candidates = [];
+  if (useBuckets) {
+    const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
+      ? state.dataById
+      : new Map(state.data.map(item => [item.id, item]));
+    const dailySource = (Array.isArray(state.dailyItems) && state.dailyItems.length > 0 && state.dataById instanceof Map && state.dataById.size === state.data.length)
+      ? state.dailyItems
+      : state.data.filter(item => {
+        const itemEw = item && item.execution_window;
+        return itemEw ? itemEw.recurrence === "daily" : (item && item.temporal === "يومي / أوقات اليوم");
+      });
+    const seenIds = new Set();
+    for (let i = 0; i < dailySource.length; i++) {
+      const it = dailySource[i];
+      if (!isPublishablePractice(it)) continue;
+      seenIds.add(it.id);
+      candidates.push({ it, matchedAsEve: false, isWeeklyMatch: false });
+    }
+    const { eveIds, dayIds } = WorshipSchedule.lookupDayBucketIds(
+      state.hijriDayBuckets,
+      activeHijri ? activeHijri.month : null,
+      activeHijri ? activeHijri.day : null,
+      activeMLen,
+      dayDow,
+      now.getMonth() + 1,
+      now.getDate(),
+      { mode: "prayer_times", eveDow }
+    );
+    const activeIds = isNocturnal ? eveIds : dayIds;
+    for (let i = 0; i < activeIds.length; i++) {
+      const id = activeIds[i];
+      if (seenIds.has(id)) continue;
+      const it = byId.get(id);
+      if (!isPublishablePractice(it)) continue;
+      seenIds.add(id);
+      const itemEw = it.execution_window;
+      const isWeeklyMatch = Boolean((itemEw && itemEw.recurrence === "weekly") || it.temporal === "أسبوعي / أيام الأسبوع");
+      candidates.push({ it, matchedAsEve: isNocturnal, isWeeklyMatch });
+    }
+  } else {
+    for (let i = 0; i < state.data.length; i++) {
+      const it = state.data[i];
+      if (!isPublishablePractice(it)) continue;
+      const ew = it.execution_window;
+
+      let include = false;
+      let matchedAsEve = false;
+      let isWeeklyMatch = false;
+      if (ew) {
+        if (ew.recurrence === "daily") {
+          include = true;
+        } else if (ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
+          if (isNocturnal) {
+            if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(eveDow)) {
+              include = true;
+              matchedAsEve = true;
+              isWeeklyMatch = true;
+            }
+          } else if (!ew.is_eve && ew.weekdays.includes(dayDow)) {
+            include = true;
+            isWeeklyMatch = true;
+          }
+        } else if (
+          (ew.recurrence === "monthly" || ew.recurrence === "annual") &&
+          activeHijri &&
+          typeof matchesExecutionWindow === "function"
+        ) {
+          const checkDow = isNocturnal ? eveDow : dayDow;
+          if (matchesExecutionWindow(ew, activeHijri.month, activeHijri.day, activeMLen, checkDow, now.getMonth() + 1, now.getDate())) {
+            if (isNocturnal) {
+              if (ew.is_eve || ew.include_eve) {
+                include = true;
+                matchedAsEve = true;
+              }
+            } else if (!ew.is_eve) {
+              include = true;
+            }
+          }
+        }
+      } else if (it.temporal === "يومي / أوقات اليوم") {
         include = true;
-      } else if (ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
+      } else if (it.temporal === "أسبوعي / أيام الأسبوع") {
+        const titleMainNorm = `${normArSafe(it.title)} ${normArSafe(it.main)}`;
+        const dayName = normArSafe(DOW_NAMES[dayDow]);
+        const eveName = normArSafe(DOW_NAMES[eveDow]);
+        const isEveOnlyTitle = titleMainNorm.includes(`ليله ${dayName}`) && !titleMainNorm.includes(`يوم ${dayName}`);
         if (isNocturnal) {
-          if ((ew.is_eve || ew.include_eve) && ew.weekdays.includes(eveDow)) {
+          if (
+            titleMainNorm.includes(`ليله ${eveName}`) ||
+            (titleMainNorm.includes("ليله") && titleMainNorm.includes(eveName))
+          ) {
             include = true;
             matchedAsEve = true;
             isWeeklyMatch = true;
           }
-        } else if (!ew.is_eve && ew.weekdays.includes(dayDow)) {
+        } else if (titleMainNorm.includes(dayName) && !isEveOnlyTitle) {
           include = true;
           isWeeklyMatch = true;
         }
       }
-    } else if (it.temporal === "يومي / أوقات اليوم") {
-      include = true;
-    } else if (it.temporal === "أسبوعي / أيام الأسبوع") {
-      const titleMainNorm = `${normArSafe(it.title)} ${normArSafe(it.main)}`;
-      const dayName = normArSafe(DOW_NAMES[dayDow]);
-      const eveName = normArSafe(DOW_NAMES[eveDow]);
-      const isEveOnlyTitle = titleMainNorm.includes(`ليله ${dayName}`) && !titleMainNorm.includes(`يوم ${dayName}`);
-      if (isNocturnal) {
-        if (
-          titleMainNorm.includes(`ليله ${eveName}`) ||
-          (titleMainNorm.includes("ليله") && titleMainNorm.includes(eveName))
-        ) {
-          include = true;
-          matchedAsEve = true;
-          isWeeklyMatch = true;
-        }
-      } else if (titleMainNorm.includes(dayName) && !isEveOnlyTitle) {
-        include = true;
-        isWeeklyMatch = true;
+      if (include) {
+        candidates.push({ it, matchedAsEve, isWeeklyMatch });
       }
     }
-    if (!include) continue;
+  }
 
+  for (let i = 0; i < candidates.length; i++) {
+    const { it, matchedAsEve, isWeeklyMatch } = candidates[i];
+    const ew = it.execution_window;
     const classified = classifyWorshipItem(it);
     if (it.schedule_mode === "excluded" || classified.mode === "excluded") continue;
 
     const explicitMode = (it.schedule_mode === "timed" || it.schedule_mode === "anytime")
       ? it.schedule_mode
       : null;
-    const effectiveMode = explicitMode || classified.mode;
-    const effectiveAnchor = explicitMode
-      ? (it.schedule_anchor || classified.anchor || null)
-      : classified.anchor;
+    const isEveTimedOccasion = Boolean(
+      matchedAsEve &&
+      explicitMode !== "anytime" &&
+      ew &&
+      ew.start_anchor &&
+      ew.end_anchor
+    );
+    const effectiveMode = isEveTimedOccasion ? "timed" : (explicitMode || classified.mode);
+    const effectiveAnchor = isEveTimedOccasion
+      ? (ew.start_anchor === "last_third" ? "sahar" : "layl")
+      : (explicitMode
+        ? (it.schedule_anchor || classified.anchor || null)
+        : classified.anchor);
 
     const blockedSahar = (classified.isTalisman || classified.isAntiSihr) && effectiveAnchor === "sahar";
     if (effectiveMode !== "timed" || blockedSahar) {
@@ -4702,7 +4799,7 @@ function buildWorshipStations(now = new Date()) {
       continue;
     }
 
-    const resolvedWindow = (ew && explicitMode === "timed")
+    const resolvedWindow = (ew && (explicitMode === "timed" || isEveTimedOccasion))
       ? resolveExecutionWindow(ew, timingCtx, matchedAsEve)
       : (resolveClassifiedWindow(effectiveAnchor, timingCtx, matchedAsEve) || (ew ? resolveExecutionWindow(ew, timingCtx, matchedAsEve) : null));
 
@@ -4726,7 +4823,10 @@ function buildWorshipStations(now = new Date()) {
       continue;
     }
 
-    let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve);
+    const isSaharEve = Boolean(ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr");
+    let parentStationId = isSaharEve
+      ? "sahar"
+      : resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve);
     if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
       parentStationId = "anytime_daily";
     }
@@ -6894,14 +6994,74 @@ function getDayMatches(y, m, d) {
   const gDay = targetGreg.getDate();
   const mLen = monthLen(y, m);
 
-  const cacheKey = `${y}-${m}-${d}-${mLen}-${dow}-${gMonth}-${gDay}`;
+  const cacheKey = `${y}-${m}-${d}-${mLen}-${dow}-${gMonth}-${gDay}-${state.hijriDayBuckets ? 1 : 0}`;
   const cached = dayMatchCache.get(cacheKey);
   if (cached) return cached;
 
-  const displayable = state.data.filter(isDisplayablePractice);
-  const items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule)
-    .sort(comparePendingOrder);
-  const entry = { items, occIds: new Set(items.map(x => x.id)) };
+  let eveItems = [];
+  let dayItems = [];
+  let items = [];
+
+  if (
+    state.hijriDayBuckets &&
+    typeof WorshipSchedule !== "undefined" &&
+    typeof WorshipSchedule.lookupDayBucketIds === "function"
+  ) {
+    const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
+      ? state.dataById
+      : new Map(state.data.map(item => [item.id, item]));
+    const { eveIds, dayIds } = WorshipSchedule.lookupDayBucketIds(
+      state.hijriDayBuckets, m, d, mLen, dow, gMonth, gDay, { mode: "calendar" }
+    );
+    const resolveIds = ids => {
+      const out = [];
+      for (let i = 0; i < ids.length; i++) {
+        const it = byId.get(ids[i]);
+        if (isDisplayablePractice(it)) out.push(it);
+      }
+      return out.sort(comparePendingOrder);
+    };
+    eveItems = resolveIds(eveIds);
+    dayItems = resolveIds(dayIds);
+    const seen = new Set();
+    for (const it of eveItems) {
+      seen.add(it.id);
+      items.push(it);
+    }
+    for (const it of dayItems) {
+      if (!seen.has(it.id)) {
+        seen.add(it.id);
+        items.push(it);
+      }
+    }
+    items.sort(comparePendingOrder);
+  } else {
+    const displayable = state.data.filter(isDisplayablePractice);
+    items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule)
+      .sort(comparePendingOrder);
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const ew = it.execution_window;
+      const isEve = Boolean(ew && ew.is_eve === true);
+      const includeEve = Boolean(ew && ew.include_eve === true);
+      if (isEve) {
+        eveItems.push(it);
+      } else if (includeEve) {
+        if (ew && ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
+          const tonightDow = (dow + 1) % 7;
+          if (ew.weekdays.includes(tonightDow)) eveItems.push(it);
+          if (ew.weekdays.includes(dow)) dayItems.push(it);
+        } else {
+          eveItems.push(it);
+          dayItems.push(it);
+        }
+      } else {
+        dayItems.push(it);
+      }
+    }
+  }
+
+  const entry = { items, eveItems, dayItems, occIds: new Set(items.map(x => x.id)) };
   dayMatchCache.set(cacheKey, entry);
   return entry;
 }
@@ -6951,7 +7111,12 @@ function renderCalendar() {
         ? `${mFmt.format(firstGreg)} / ${myFmt.format(lastGreg)}`
         : `${myFmt.format(firstGreg)} / ${myFmt.format(lastGreg)}`);
   }
-  const displayable = state.dataLoaded ? state.data.filter(isDisplayablePractice) : [];
+  const useBucketsForDots = Boolean(
+    state.hijriDayBuckets &&
+    typeof WorshipSchedule !== "undefined" &&
+    typeof WorshipSchedule.hasDateSpecificOccasionFromBuckets === "function"
+  );
+  const displayable = (state.dataLoaded && !useBucketsForDots) ? state.data.filter(isDisplayablePractice) : [];
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
     const gNum = `${gDate.getDate()}/${gDate.getMonth() + 1}`;
@@ -6960,9 +7125,13 @@ function renderCalendar() {
     const isSel = Boolean(state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day);
     const dateKey = getHijriDateKey({ year, month, day: d });
     const completedCount = getDateCompletedCount(dateKey);
-    const hasOccasion = displayable.length > 0 && hasDateSpecificOccasion(
-      displayable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule
-    );
+    const hasOccasion = state.dataLoaded && (useBucketsForDots
+      ? WorshipSchedule.hasDateSpecificOccasionFromBuckets(
+        state.hijriDayBuckets, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate()
+      )
+      : (displayable.length > 0 && hasDateSpecificOccasion(
+        displayable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule
+      )));
 
     const cell = document.createElement("button");
     cell.type = "button";
@@ -7003,7 +7172,7 @@ function renderDayOccasions() {
     renderDataPending(box);
     return;
   }
-  const { items: occs, occIds } = getDayMatches(year, month, day);
+  const { items: occs, eveItems = [], dayItems = [], occIds } = getDayMatches(year, month, day);
   const q = normArSearch(state.calSearch);
   box.innerHTML = "";
 
@@ -7012,7 +7181,24 @@ function renderDayOccasions() {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
     }
-    occs.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
+    if (eveItems.length > 0) {
+      const eveHeading = document.createElement("h3");
+      eveHeading.className = "day-occ-section-title";
+      eveHeading.dataset.occSection = "eve";
+      eveHeading.innerHTML = `${typeof ic === "function" ? ic("dark_mode", "s16") : ""}<span>أعمال الليلة (بعد الغروب)</span><span class="day-occ-section-cnt">${eveItems.length}</span>`;
+      box.appendChild(eveHeading);
+      eveItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
+      if (dayItems.length > 0) {
+        const dayHeading = document.createElement("h3");
+        dayHeading.className = "day-occ-section-title";
+        dayHeading.dataset.occSection = "day";
+        dayHeading.innerHTML = `${typeof ic === "function" ? ic("light_mode", "s16") : ""}<span>أعمال النهار</span><span class="day-occ-section-cnt">${dayItems.length}</span>`;
+        box.appendChild(dayHeading);
+        dayItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
+      }
+      return;
+    }
+    dayItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
     return;
   }
 
@@ -11670,6 +11856,7 @@ async function writeCatalogToIdb(bundle) {
         updatedAt: Date.now(),
         data: bundle.data,
         calendarSchedule: bundle.calendarSchedule || null,
+        hijriDayBuckets: bundle.hijriDayBuckets || null,
         timingWindows: bundle.timingWindows || null,
         sourcesCatalog: Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog : [],
         citationsById: bundle.citationsById || null,
@@ -11678,6 +11865,8 @@ async function writeCatalogToIdb(bundle) {
         lastModified: typeof bundle.lastModified === "string" && bundle.lastModified ? bundle.lastModified : null,
         scheduleEtag: typeof bundle.scheduleEtag === "string" && bundle.scheduleEtag ? bundle.scheduleEtag : null,
         scheduleLastModified: typeof bundle.scheduleLastModified === "string" && bundle.scheduleLastModified ? bundle.scheduleLastModified : null,
+        bucketsEtag: typeof bundle.bucketsEtag === "string" && bundle.bucketsEtag ? bundle.bucketsEtag : null,
+        bucketsLastModified: typeof bundle.bucketsLastModified === "string" && bundle.bucketsLastModified ? bundle.bucketsLastModified : null,
         manifestHashes: bundle.manifestHashes && typeof bundle.manifestHashes === "object" && !Array.isArray(bundle.manifestHashes)
           ? { ...bundle.manifestHashes }
           : null
@@ -11779,8 +11968,16 @@ function hydrateCatalogState(bundle) {
   state.timingWindows = validTiming;
   state.timingWindowsLoaded = Boolean(validTiming);
   state.data = mergeTimingWindows(Array.isArray(bundle.data) ? bundle.data : [], validTiming);
+  state.dataById = new Map(state.data.map(it => [it.id, it]));
+  state.dailyItems = state.data.filter(it => {
+    const ew = it && it.execution_window;
+    return ew ? ew.recurrence === "daily" : (it && it.temporal === "يومي / أوقات اليوم");
+  });
   state.calendarSchedule = bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" && !Array.isArray(bundle.calendarSchedule)
     ? bundle.calendarSchedule
+    : null;
+  state.hijriDayBuckets = bundle.hijriDayBuckets && typeof bundle.hijriDayBuckets === "object" && !Array.isArray(bundle.hijriDayBuckets)
+    ? bundle.hijriDayBuckets
     : null;
   if (Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length > 0) {
     state.sourcesCatalog = bundle.sourcesCatalog;
@@ -11957,6 +12154,44 @@ async function loadCalendarSchedule(options = {}) {
   return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
 }
 
+async function loadHijriDayBuckets(options = {}) {
+  const withMeta = Boolean(options && options.withMeta);
+  try {
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
+    const fetchOpts = {};
+    if (headers) fetchOpts.headers = headers;
+    if (forceRefresh) fetchOpts.cache = "reload";
+    const res = Object.keys(fetchOpts).length
+      ? await fetch("./data/hijri_day_buckets.json", fetchOpts)
+      : await fetch("./data/hijri_day_buckets.json");
+    if (res.status === 304) {
+      return withMeta
+        ? {
+          notModified: true,
+          data: null,
+          etag: (res.headers && res.headers.get("etag")) || options.etag || null,
+          lastModified: (res.headers && res.headers.get("last-modified")) || options.lastModified || null
+        }
+        : null;
+    }
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.hijri) {
+        return withMeta
+          ? {
+            notModified: false,
+            data: parsed,
+            etag: (res.headers && res.headers.get("etag")) || null,
+            lastModified: (res.headers && res.headers.get("last-modified")) || null
+          }
+          : parsed;
+      }
+    }
+  } catch {}
+  return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
+}
+
 async function loadSourcesCatalog(options = {}) {
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
@@ -12095,26 +12330,36 @@ function loadCatalogInBackground() {
       : Promise.resolve(null);
     return Promise.all([
       loadCatalogIndex({ withMeta: true }),
-      loadCalendarSchedule({ withMeta: true })
-    ]).then(async ([indexRes, scheduleRes]) => {
+      loadCalendarSchedule({ withMeta: true }),
+      typeof loadHijriDayBuckets === "function"
+        ? loadHijriDayBuckets({ withMeta: true })
+        : Promise.resolve({ notModified: false, data: null, etag: null, lastModified: null })
+    ]).then(async ([indexRes, scheduleRes, bucketsRes]) => {
       const manifest = await manifestPromise;
       if (manifest) state.catalogManifest = manifest;
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
       const scheduleMeta = normalizeScheduleMeta(scheduleRes);
+      const bucketsMeta = normalizeScheduleMeta(bucketsRes);
       const data = Array.isArray(indexMeta.data) ? indexMeta.data : [];
       const calendarSchedule = scheduleMeta.data && typeof scheduleMeta.data === "object" && !Array.isArray(scheduleMeta.data)
         ? scheduleMeta.data
         : null;
+      const hijriDayBuckets = bucketsMeta.data && typeof bucketsMeta.data === "object" && !Array.isArray(bucketsMeta.data)
+        ? bucketsMeta.data
+        : null;
       const manifestHashes = {};
       const idxHash = hashOf(manifest, "mafatih_index.json");
       const calHash = hashOf(manifest, "calendar_schedule.json");
+      const bucketsHash = hashOf(manifest, "hijri_day_buckets.json");
       if (idxHash && data.length > 0) manifestHashes["mafatih_index.json"] = idxHash;
       if (calHash && calendarSchedule) manifestHashes["calendar_schedule.json"] = calHash;
+      if (bucketsHash && hijriDayBuckets) manifestHashes["hijri_day_buckets.json"] = bucketsHash;
       state.manifestHashes = { ...manifestHashes };
       return {
         notModified: false,
         data,
         calendarSchedule,
+        hijriDayBuckets,
         timingWindows: null,
         sourcesCatalog: [],
         citationsById: null,
@@ -12123,6 +12368,8 @@ function loadCatalogInBackground() {
         lastModified: indexMeta.lastModified || null,
         scheduleEtag: scheduleMeta.etag || null,
         scheduleLastModified: scheduleMeta.lastModified || null,
+        bucketsEtag: bucketsMeta.etag || null,
+        bucketsLastModified: bucketsMeta.lastModified || null,
         manifestHashes: Object.keys(manifestHashes).length ? manifestHashes : null
       };
     });
@@ -12142,30 +12389,40 @@ function loadCatalogInBackground() {
       : {};
     const remoteIndexHash = hashOf(manifest, "mafatih_index.json");
     const remoteScheduleHash = hashOf(manifest, "calendar_schedule.json");
+    const remoteBucketsHash = hashOf(manifest, "hijri_day_buckets.json");
     const needIndex = !remoteIndexHash || storedHashes["mafatih_index.json"] !== remoteIndexHash;
     const needSchedule = !remoteScheduleHash || storedHashes["calendar_schedule.json"] !== remoteScheduleHash || !cached.calendarSchedule;
+    const needBuckets = typeof loadHijriDayBuckets === "function" &&
+      Boolean(remoteBucketsHash) &&
+      (storedHashes["hijri_day_buckets.json"] !== remoteBucketsHash || !cached.hijriDayBuckets);
 
-    if (!needIndex && !needSchedule) {
+    if (!needIndex && !needSchedule && !needBuckets) {
       return { notModified: true };
     }
 
-    const [indexRes, scheduleRes] = await Promise.all([
+    const [indexRes, scheduleRes, bucketsRes] = await Promise.all([
       needIndex
         ? loadCatalogIndex({ dataMode: cached.dataMode, forceRefresh: true, withMeta: true })
         : Promise.resolve({ notModified: true, data: null, etag: cached.etag, lastModified: cached.lastModified, dataMode: cached.dataMode }),
       needSchedule
         ? loadCalendarSchedule({ forceRefresh: true, withMeta: true })
-        : Promise.resolve({ notModified: true, data: null, etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified })
+        : Promise.resolve({ notModified: true, data: null, etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified }),
+      needBuckets
+        ? loadHijriDayBuckets({ forceRefresh: true, withMeta: true })
+        : Promise.resolve({ notModified: true, data: null, etag: cached.bucketsEtag, lastModified: cached.bucketsLastModified })
     ]);
 
     const indexMeta = normalizeIndexMeta(indexRes, cached.dataMode || state.dataMode || "static");
     const scheduleMeta = normalizeScheduleMeta(scheduleRes);
+    const bucketsMeta = normalizeScheduleMeta(bucketsRes);
 
     const hasFreshIndex = needIndex && !indexMeta.notModified && Array.isArray(indexMeta.data) && indexMeta.data.length > 0;
     const hasFreshSchedule = needSchedule && !scheduleMeta.notModified && Boolean(scheduleMeta.data && typeof scheduleMeta.data === "object" && !Array.isArray(scheduleMeta.data));
+    const hasFreshBuckets = needBuckets && !bucketsMeta.notModified && Boolean(bucketsMeta.data && typeof bucketsMeta.data === "object" && !Array.isArray(bucketsMeta.data));
 
     const data = hasFreshIndex ? indexMeta.data : cached.data;
     const calendarSchedule = hasFreshSchedule ? scheduleMeta.data : cached.calendarSchedule;
+    const hijriDayBuckets = hasFreshBuckets ? bucketsMeta.data : cached.hijriDayBuckets;
     const nextHashes = { ...storedHashes };
     if (remoteIndexHash && (!needIndex || hasFreshIndex)) {
       nextHashes["mafatih_index.json"] = remoteIndexHash;
@@ -12173,12 +12430,16 @@ function loadCatalogInBackground() {
     if (remoteScheduleHash && (!needSchedule || hasFreshSchedule)) {
       nextHashes["calendar_schedule.json"] = remoteScheduleHash;
     }
+    if (remoteBucketsHash && (!needBuckets || hasFreshBuckets)) {
+      nextHashes["hijri_day_buckets.json"] = remoteBucketsHash;
+    }
     state.manifestHashes = { ...nextHashes };
 
     return {
       notModified: false,
       data,
       calendarSchedule,
+      hijriDayBuckets,
       timingWindows: null,
       sourcesCatalog: [],
       citationsById: null,
@@ -12187,6 +12448,8 @@ function loadCatalogInBackground() {
       lastModified: indexMeta.lastModified || cached.lastModified || null,
       scheduleEtag: scheduleMeta.etag || cached.scheduleEtag || null,
       scheduleLastModified: scheduleMeta.lastModified || cached.scheduleLastModified || null,
+      bucketsEtag: bucketsMeta.etag || cached.bucketsEtag || null,
+      bucketsLastModified: bucketsMeta.lastModified || cached.bucketsLastModified || null,
       manifestHashes: Object.keys(nextHashes).length ? nextHashes : null
     };
   };
