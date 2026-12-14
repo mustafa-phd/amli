@@ -7,6 +7,7 @@ import {
   $$,
   coreHooks,
   lazyHooks,
+  WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
   QADA_CATEGORY_IDS,
@@ -51,6 +52,9 @@ const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
 const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
 const addHijriDays = (...args) => coreHooks.addHijriDays(...args);
+const addHijriDateKeyDays = (...args) => coreHooks.addHijriDateKeyDays(...args);
+const parseHijriDateKey = (...args) => coreHooks.parseHijriDateKey(...args);
+const formatHijriDateAr = (...args) => coreHooks.formatHijriDateAr(...args);
 const hijriToGregorian = (...args) => coreHooks.hijriToGregorian(...args);
 const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
 const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey(...args);
@@ -1129,16 +1133,148 @@ function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
   }
 }
 
-function renderTrackerChecklist(now = new Date()) {
+function resolveTrackerDateContext(now) {
+  const todayHijri = (typeof resolveHijriDate === "function" ? resolveHijriDate(now) : null) || state.hijri;
+  const todayKey = (todayHijri && getHijriDateKey(todayHijri)) || getIslamicDayKey(now) || "";
+  const maxOffset = Math.max(0, (typeof WORSHIP_HISTORY_MAX_DAYS === "number" ? WORSHIP_HISTORY_MAX_DAYS : 90) - 1);
+  const minHijri = todayHijri && typeof addHijriDays === "function"
+    ? addHijriDays(todayHijri, -maxOffset)
+    : null;
+  const minDateKey = (minHijri && getHijriDateKey(minHijri)) || todayKey;
+
+  const rawKey = typeof state.trackerSelectedDateKey === "string" ? state.trackerSelectedDateKey.trim() : "";
+  let activeDateKey = todayKey;
+  if (rawKey && isValidHijriDateKey(rawKey)) {
+    if (todayKey && rawKey > todayKey) {
+      activeDateKey = todayKey;
+    } else if (minDateKey && rawKey < minDateKey) {
+      activeDateKey = minDateKey;
+    } else {
+      activeDateKey = rawKey;
+    }
+  }
+
+  const isPastDay = Boolean(todayKey && activeDateKey && activeDateKey !== todayKey);
+  state.trackerSelectedDateKey = isPastDay ? activeDateKey : null;
+  const activeHijri = (activeDateKey && parseHijriDateKey(activeDateKey)) || todayHijri;
+  const formattedDate = (activeHijri && formatHijriDateAr(activeHijri)) || activeDateKey;
+  const isAtMin = Boolean(minDateKey && activeDateKey && activeDateKey <= minDateKey);
+  const isAtToday = !isPastDay;
+
+  return {
+    todayHijri,
+    todayKey,
+    minDateKey,
+    activeDateKey,
+    activeHijri,
+    formattedDate,
+    isPastDay,
+    isAtMin,
+    isAtToday
+  };
+}
+
+function selectTrackerDate(dateKey, { scrollToChecklist = false, announce = true, now } = {}) {
+  state.trackerSelectedDateKey = typeof dateKey === "string" && dateKey.trim() ? dateKey.trim() : null;
+  const ctx = resolveTrackerDateContext(now);
+  renderTrackerChecklist(now);
+  renderTrackerHistory(now);
+  if (scrollToChecklist) {
+    const card = $("#trackerChecklistCard");
+    if (card && typeof card.scrollIntoView === "function") {
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+  if (announce) {
+    const msg = ctx.isPastDay
+      ? `تم تحديد يوم ${ctx.formattedDate} لتعديل الصلوات`
+      : `عرض صلوات اليوم (${ctx.formattedDate})`;
+    announceStatus(msg);
+  }
+  return ctx;
+}
+
+function stepTrackerDate(delta, now) {
+  const step = Number.isInteger(delta) ? delta : 0;
+  if (!step) return resolveTrackerDateContext(now);
+  const current = resolveTrackerDateContext(now);
+  if (!current.activeDateKey) return current;
+  const nextKey = addHijriDateKeyDays(current.activeDateKey, step);
+  if (!nextKey) return current;
+  return selectTrackerDate(nextKey, { scrollToChecklist: false, announce: true, now });
+}
+
+function bindTrackerDateNavHandlers() {
+  const grid = $("#trackerHistoryGrid");
+  if (grid && typeof grid.addEventListener === "function" && grid.dataset?.pastDayClickBound !== "1") {
+    if (grid.dataset) grid.dataset.pastDayClickBound = "1";
+    grid.addEventListener("click", e => {
+      const target = e.target && typeof e.target.closest === "function"
+        ? e.target.closest(".history-cell[data-date-key]")
+        : null;
+      if (!target || !grid.contains(target)) return;
+      const dateKey = target.dataset?.dateKey || target.getAttribute?.("data-date-key");
+      if (!dateKey) return;
+      selectTrackerDate(dateKey, { scrollToChecklist: true, announce: true });
+    });
+  }
+  const prevBtn = $("#trackerPrevDayBtn");
+  if (prevBtn && prevBtn.dataset?.bound !== "1") {
+    if (prevBtn.dataset) prevBtn.dataset.bound = "1";
+    prevBtn.onclick = () => {
+      stepTrackerDate(-1);
+    };
+  }
+  const nextBtn = $("#trackerNextDayBtn");
+  if (nextBtn && nextBtn.dataset?.bound !== "1") {
+    if (nextBtn.dataset) nextBtn.dataset.bound = "1";
+    nextBtn.onclick = () => {
+      stepTrackerDate(1);
+    };
+  }
+  const returnTodayBtn = $("#trackerReturnTodayBtn");
+  if (returnTodayBtn && returnTodayBtn.dataset?.bound !== "1") {
+    if (returnTodayBtn.dataset) returnTodayBtn.dataset.bound = "1";
+    returnTodayBtn.onclick = () => {
+      selectTrackerDate(null, { scrollToChecklist: false, announce: true });
+    };
+  }
+}
+
+function renderTrackerChecklist(now) {
   const obGrid = $("#trackerObligatoryGrid");
   const nafList = $("#trackerNawafilList");
   const obBadge = $("#trackerTodayObligatoryBadge");
   const nafSummary = $("#trackerNawafilSummaryLabel");
   if (!obGrid) return;
 
-  const hijriKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
-  const stations = state.stations.length ? state.stations : buildWorshipStations(now);
+  const refNow = isValidDateObj(now) ? now : new Date();
+  const dateCtx = resolveTrackerDateContext(now);
+  const hijriKey = dateCtx.activeDateKey;
+  const isPastDay = dateCtx.isPastDay;
+  const stations = state.stations.length ? state.stations : buildWorshipStations(refNow);
   const stationMap = new Map(stations.map(s => [s.id, s]));
+
+  const card = $("#trackerChecklistCard");
+  if (card) card.classList.toggle("is-past-day", isPastDay);
+  const titleText = $("#trackerChecklistTitleText");
+  if (titleText) {
+    titleText.textContent = isPastDay ? "متابعة صلوات يوم سابق" : "متابعة صلوات اليوم";
+  }
+  const dateLabel = $("#trackerSelectedDateLabel");
+  if (dateLabel) {
+    dateLabel.textContent = isPastDay
+      ? dateCtx.formattedDate
+      : (dateCtx.formattedDate ? `اليوم — ${dateCtx.formattedDate}` : "اليوم");
+  }
+  const pastDayBadge = $("#trackerPastDayBadge");
+  if (pastDayBadge) pastDayBadge.hidden = !isPastDay;
+  const prevBtn = $("#trackerPrevDayBtn");
+  if (prevBtn) prevBtn.disabled = dateCtx.isAtMin;
+  const nextBtn = $("#trackerNextDayBtn");
+  if (nextBtn) nextBtn.disabled = dateCtx.isAtToday;
+  const returnTodayBtn = $("#trackerReturnTodayBtn");
+  if (returnTodayBtn) returnTodayBtn.hidden = !isPastDay;
 
   let obDone = 0;
   obGrid.innerHTML = "";
@@ -1148,20 +1284,24 @@ function renderTrackerChecklist(now = new Date()) {
     const prog = getItemProgress(hijriKey, pid);
     if (prog.done) obDone++;
     const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
-    const timeStr = st ? fmtTime(st.time) : "";
+    const timeStr = !isPastDay && st ? fmtTime(st.time) : "";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tracker-prayer-btn sl";
     btn.dataset.stationId = pid;
+    btn.dataset.dateKey = hijriKey;
     btn.setAttribute("aria-pressed", String(prog.done));
     btn.setAttribute(
       "aria-label",
-      buildAccessibleButtonLabel([shortLabel, timeStr], prog.done ? "إلغاء الإكمال" : "تحديد كمكتمل")
+      buildAccessibleButtonLabel(
+        timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
+        prog.done ? "إلغاء الإكمال" : "تحديد كمكتمل"
+      )
     );
     btn.innerHTML = `
       <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
       <span class="tracker-prayer-name">${shortLabel}</span>
-      <span class="tracker-prayer-time">${timeStr}</span>
+      ${timeStr ? `<span class="tracker-prayer-time">${timeStr}</span>` : ""}
     `;
     btn.onclick = () => {
       const res = toggleItemCompleteAll(hijriKey, pid, totalSteps);
@@ -1239,8 +1379,10 @@ function renderTrackerHistory(now) {
     rangeBtn.setAttribute("aria-expanded", String(days === 30));
   }
 
-  const todayHijri = resolveHijriDate(now) || state.hijri;
-  const todayKey = getHijriDateKey(todayHijri);
+  const dateCtx = resolveTrackerDateContext(now);
+  const todayHijri = dateCtx.todayHijri;
+  const todayKey = dateCtx.todayKey;
+  const activeDateKey = dateCtx.activeDateKey;
   const cells = [];
   for (let i = days - 1; i >= 0; i--) {
     const h = addHijriDays(todayHijri, -i);
@@ -1252,19 +1394,22 @@ function renderTrackerHistory(now) {
     const isComplete = count >= 5;
     const isPartial = count > 0 && count < 5;
     const isToday = key === todayKey;
+    const isSelected = key === activeDateKey;
     const dowLabel = isToday ? "اليوم" : (ARABIC_SHORT_DOW[gregDate.getDay()] || "");
     const dayNum = `${h.day}/${h.month}`;
+    const formattedDate = formatHijriDateAr(h) || key;
+    const ariaLabel = `${isToday ? "اليوم، " : ""}${formattedDate}: ${count} من 5 فرائض`;
     const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
       const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
       return `<span class="history-dot${on ? " on" : ""}"></span>`;
     }).join("");
     cells.push(`
-      <div class="history-cell${isToday ? " is-today" : ""}${isComplete ? " is-complete" : (isPartial ? " is-partial" : "")}" data-date-key="${key}" aria-label="${key}: ${count} من 5 فرائض">
+      <button type="button" class="history-cell sl${isToday ? " is-today" : ""}${isComplete ? " is-complete" : (isPartial ? " is-partial" : "")}${isSelected ? " is-selected" : ""}" data-date-key="${key}" aria-pressed="${String(isSelected)}" aria-label="${escapeHtml(ariaLabel)}">
         <span class="history-day-lbl">${dowLabel}</span>
         <span class="history-date-num">${dayNum}</span>
         <span class="history-dots" aria-hidden="true">${dotsHtml}</span>
         <span class="history-count-lbl">${count}/5</span>
-      </div>
+      </button>
     `);
   }
   grid.innerHTML = cells.join("");
@@ -1272,6 +1417,7 @@ function renderTrackerHistory(now) {
     grid.dataset.renderedTodayKey = todayKey || "";
     grid.dataset.renderedDays = String(days);
   }
+  bindTrackerDateNavHandlers();
 }
 
 function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}) {
@@ -1307,11 +1453,14 @@ function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}
 
 function renderTrackerTab() {
   const now = new Date();
+  bindTrackerDateNavHandlers();
   renderTrackerChecklist(now);
   renderTrackerHistory(now);
   if (typeof renderTrackerQada === "function") renderTrackerQada(now);
   renderTasbihUI({ forceRebuild: true });
 }
+
+bindTrackerDateNavHandlers();
 
 if ($("#trackerHistoryRangeBtn")) {
   $("#trackerHistoryRangeBtn").onclick = () => {
@@ -1355,6 +1504,7 @@ if ($("#trackerResetBackupBtn")) {
 }
 if ($("#trackerResetConfirmBtn")) {
   $("#trackerResetConfirmBtn").onclick = () => {
+    state.trackerSelectedDateKey = null;
     resetWorshipHistory();
     hideAndMoveFocus($("#trackerResetConfirmBox"), $("#trackerResetAskBtn"));
     syncProgressViews(getHijriDateKey(state.hijri));
@@ -2077,6 +2227,7 @@ Object.assign(lazyHooks, {
   renderTasbihUI,
   closeTasbihModal,
   loadQadaLedger,
+  renderTrackerTab,
   renderTrackerChecklist,
   renderTrackerQada,
 });
@@ -2096,8 +2247,15 @@ export {
   computeQadaProjection,
   computeQadaCategoryProgress,
   openQadaModal,
+  getPendingQadaAccrual,
   renderTrackerTab,
+  renderTrackerChecklist,
   renderTrackerHistory,
+  renderTrackerQada,
+  resolveTrackerDateContext,
+  selectTrackerDate,
+  stepTrackerDate,
+  bindTrackerDateNavHandlers,
   renderTasbihUI,
   tapTasbih,
   undoTasbih,

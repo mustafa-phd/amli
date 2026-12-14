@@ -17,6 +17,7 @@ import { validateBackupUnified } from "./check-backup-unified.mjs";
 import { validateQadaReset } from "./check-qada-reset.mjs";
 import { validateCrossTabSync } from "./check-cross-tab-sync.mjs";
 import { validateForegroundAdhan } from "./check-foreground-adhan.mjs";
+import { validateTrackerPastDay } from "./check-tracker-past-day.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -35,7 +36,8 @@ const VALIDATORS = [
   { id: "backup-unified", fn: validateBackupUnified },
   { id: "qada-reset", fn: validateQadaReset },
   { id: "cross-tab-sync", fn: validateCrossTabSync },
-  { id: "foreground-adhan", fn: validateForegroundAdhan }
+  { id: "foreground-adhan", fn: validateForegroundAdhan },
+  { id: "tracker-past-day", fn: validateTrackerPastDay }
 ];
 
 function parseOnlyArg(argv) {
