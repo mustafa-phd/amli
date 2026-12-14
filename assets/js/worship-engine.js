@@ -16,7 +16,6 @@ import {
   getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS,
   isPublishablePractice,
-  isDisplayablePractice,
   comparePendingOrder,
   isOtherDeedsItem,
   getItemSteps,
