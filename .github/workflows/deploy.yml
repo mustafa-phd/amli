@@ -5,11 +5,18 @@ on:
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to deploy and verify"
+        required: false
+        type: string
+        default: main
   schedule:
     - cron: "0 6 * * *"
 
 concurrency:
-  group: cloudflare-deploy-${{ github.ref }}
+  group: cloudflare-deploy-main
   cancel-in-progress: false
 
 permissions:
@@ -22,6 +29,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Validate Cloudflare credentials
         env:
@@ -92,6 +101,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
