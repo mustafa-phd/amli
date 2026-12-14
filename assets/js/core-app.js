@@ -3340,10 +3340,14 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const pendingPill = isPendingTextPractice(it)
     ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
     : "";
-  const resolvedStatus = typeof resolveItemCitations === "function"
-    ? resolveItemCitations(it).verification_status
-    : it.verification_status;
-  const verifyPill = renderVerificationBadgeHtml(resolvedStatus);
+  const resolvedCitations = typeof resolveItemCitations === "function"
+    ? resolveItemCitations(it)
+    : {
+      verification_status: it.verification_status,
+      verification_tier: getVerificationTier(it.verification_status, it.citations, it && it.entry_kind === "structural_note"),
+      citations: Array.isArray(it.citations) ? it.citations : []
+    };
+  const verifyPill = renderVerificationBadgeHtml(resolvedCitations, { variant: "compact", itemId: it.id });
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
@@ -4081,12 +4085,94 @@ async function fetchItemDetail(itemId, signal) {
   return detail;
 }
 
-function renderVerificationBadgeHtml(status) {
+function hasPageVerifiedCitation(citations) {
+  if (!Array.isArray(citations) || citations.length === 0) return false;
+  return citations.some(c => (
+    c
+    && typeof c === "object"
+    && c.narrator_specificity === "specific"
+    && Number.isInteger(c.page)
+    && c.page >= 1
+  ));
+}
+
+function getVerificationTier(status, citations, isStructuralIntro = false) {
+  if (isStructuralIntro) return "structural_note";
   if (status === "verified") {
-    return `<span class="verify-badge is-verified" title="موثّق من المصادر الأولية">${ic("task_alt", "s14")}موثّق</span>`;
+    return hasPageVerifiedCitation(citations) ? "page_verified" : "source_linked";
   }
-  if (status === "mafatih_only") {
-    return `<span class="verify-badge is-mafatih" title="من متن مفاتيح الجنان">متن المفاتيح</span>`;
+  if (status === "mafatih_only") return "mafatih_only";
+  return "pending_review";
+}
+
+function getCitationPendingNoticeText(citations) {
+  if (!Array.isArray(citations) || citations.length === 0) return "";
+  const hasMissingVolumePage = citations.some(c => (
+    !c
+    || typeof c !== "object"
+    || !formatCitationVolumePage(c)
+    || !(Number.isInteger(c.page) && c.page >= 1)
+  ));
+  const hasGenericNarrator = citations.some(c => (
+    c
+    && typeof c === "object"
+    && c.narrator_specificity === "generic_umbrella"
+  ));
+  if (hasMissingVolumePage && hasGenericNarrator) {
+    return "توثيق رقم الصفحة الدقيقة والراوي المحدّد من الطبعة المعتمدة قيد الاستكمال.";
+  }
+  if (hasMissingVolumePage) {
+    return "توثيق رقم الجزء والصفحة الدقيقة من الطبعة المعتمدة قيد الاستكمال.";
+  }
+  if (hasGenericNarrator) {
+    return "توثيق اسم الراوي المحدّد في السند قيد الاستكمال.";
+  }
+  return "";
+}
+
+function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
+  const opts = options && typeof options === "object" ? options : {};
+  const variant = opts.variant === "full" ? "full" : "compact";
+  const showPending = Boolean(opts.showPending);
+  const itemIdAttr = opts.itemId !== undefined && opts.itemId !== null
+    ? ` data-verify-item-id="${escapeHtml(String(opts.itemId))}"`
+    : "";
+
+  let tier = "pending_review";
+  if (statusOrResolved && typeof statusOrResolved === "object") {
+    if (typeof statusOrResolved.verification_tier === "string" && statusOrResolved.verification_tier) {
+      tier = statusOrResolved.verification_tier;
+    } else {
+      tier = getVerificationTier(
+        statusOrResolved.verification_status,
+        statusOrResolved.citations,
+        Boolean(statusOrResolved.is_structural_note)
+      );
+    }
+  } else if (typeof statusOrResolved === "string") {
+    if (statusOrResolved === "page_verified" || statusOrResolved === "source_linked" || statusOrResolved === "mafatih_only" || statusOrResolved === "structural_note" || statusOrResolved === "pending_review") {
+      tier = statusOrResolved;
+    } else if (statusOrResolved === "verified") {
+      tier = "source_linked";
+    }
+  }
+
+  if (tier === "page_verified") {
+    return `<span class="verify-badge is-verified" data-verify-tier="page_verified"${itemIdAttr} title="موثّق من المصادر الأولية برقم الصفحة والراوي المحدّد">${ic("task_alt", "s14")}موثّق بالصفحة</span>`;
+  }
+  if (tier === "source_linked") {
+    const label = variant === "full" ? "مرتبط بمصدر أولي" : "مرتبط بمصدر";
+    return `<span class="verify-badge is-source-linked" data-verify-tier="source_linked"${itemIdAttr} title="مرتبط بمصدر أولي — توثيق رقم الصفحة أو الراوي المحدّد قيد الاستكمال">${ic("menu_book", "s14")}${label}</span>`;
+  }
+  if (tier === "mafatih_only") {
+    const label = variant === "full" ? "من متن مفاتيح الجنان" : "متن المفاتيح";
+    return `<span class="verify-badge is-mafatih" data-verify-tier="mafatih_only"${itemIdAttr} title="من متن مفاتيح الجنان">${label}</span>`;
+  }
+  if (tier === "structural_note") {
+    return `<span class="verify-badge is-structural" data-verify-tier="structural_note"${itemIdAttr} title="مقدمة تحريرية من متن مفاتيح الجنان">مقدمة تحريرية</span>`;
+  }
+  if (showPending) {
+    return `<span class="verify-badge is-pending" data-verify-tier="pending_review"${itemIdAttr} title="قيد المراجعة والتوثيق">قيد المراجعة والتوثيق</span>`;
   }
   return "";
 }
@@ -4140,8 +4226,14 @@ function resolveItemCitations(itemOrId, options = {}) {
     ? citationsMap[String(id)]
     : null;
 
+  const catalogItem = !item && hasState && state.dataById instanceof Map && Number.isInteger(Number(id))
+    ? state.dataById.get(Number(id))
+    : null;
+  const resolvedItem = item || catalogItem;
+  const isStructuralIntro = Boolean(resolvedItem && resolvedItem.entry_kind === "structural_note");
+
   const status = (entry && typeof entry.verification_status === "string" && entry.verification_status)
-    || (item && typeof item.verification_status === "string" && item.verification_status)
+    || (resolvedItem && typeof resolvedItem.verification_status === "string" && resolvedItem.verification_status)
     || "pending_review";
 
   if (entry && Array.isArray(entry.citations) && sourcesMap && sourcesMap.size > 0) {
@@ -4165,11 +4257,16 @@ function resolveItemCitations(itemOrId, options = {}) {
         note: ref.note || ""
       });
     }
-    return { verification_status: status, citations: resolved, fromCatalog: true };
+    return {
+      verification_status: status,
+      verification_tier: getVerificationTier(status, resolved, isStructuralIntro),
+      citations: resolved,
+      fromCatalog: true
+    };
   }
 
-  const fallbackCitations = item && Array.isArray(item.citations)
-    ? item.citations.map(c => ({
+  const fallbackCitations = resolvedItem && Array.isArray(resolvedItem.citations)
+    ? resolvedItem.citations.map(c => ({
       source_id: c.source_id || "",
       book_title: c.book_title || c.primary_book || "",
       primary_book: c.primary_book || c.book_title || "",
@@ -4185,7 +4282,12 @@ function resolveItemCitations(itemOrId, options = {}) {
     }))
     : [];
 
-  return { verification_status: status, citations: fallbackCitations, fromCatalog: false };
+  return {
+    verification_status: status,
+    verification_tier: getVerificationTier(status, fallbackCitations, isStructuralIntro),
+    citations: fallbackCitations,
+    fromCatalog: false
+  };
 }
 
 function renderProvenanceHtml(item, options = {}) {
@@ -4202,18 +4304,11 @@ function renderProvenanceHtml(item, options = {}) {
     }
   }
 
-  let statusLabel = "قيد المراجعة والتوثيق";
-  let statusClass = "is-pending";
-  if (isStructuralIntro) {
-    statusLabel = "مقدمة تحريرية";
-    statusClass = "is-mafatih";
-  } else if (status === "verified") {
-    statusLabel = "موثّق من المصادر الأولية";
-    statusClass = "is-verified";
-  } else if (status === "mafatih_only") {
-    statusLabel = "من متن مفاتيح الجنان";
-    statusClass = "is-mafatih";
-  }
+  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
+  const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations) : "";
+  const pendingNoticeHtml = pendingNoticeText
+    ? `<p class="prov-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`
+    : "";
 
   const primaryNoteHtml = primarySourceNote
     ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
@@ -4240,7 +4335,7 @@ function renderProvenanceHtml(item, options = {}) {
         ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
       </li>
     `;
-    }).join("")}</ul>${primaryNoteHtml}`;
+    }).join("")}</ul>${pendingNoticeHtml}${primaryNoteHtml}`;
   } else if (isStructuralIntro) {
     bodyHtml = `${primaryNoteHtml}<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`;
   } else if (status === "mafatih_only") {
@@ -4259,7 +4354,7 @@ function renderProvenanceHtml(item, options = {}) {
     <section class="prov-box" aria-label="المصدر والتخريج">
       <div class="prov-head">
         <h3 class="prov-title">${ic("menu_book-fill", "s16")}المصدر والتخريج</h3>
-        <span class="verify-badge ${statusClass}">${!isStructuralIntro && status === "verified" ? ic("task_alt", "s14") : ""}${statusLabel}</span>
+        ${badgeHtml}
       </div>
       ${bodyHtml}
       ${pathHtml}
@@ -4334,6 +4429,10 @@ function renderActSourcePopoverHtml(entry, options = {}) {
       ].filter(Boolean).join(" • ");
       return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${c.note ? `<div class="source-pop-note">${escapeHtml(c.note)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
+    const pendingNoticeText = getCitationPendingNoticeText(citations);
+    if (pendingNoticeText) {
+      parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`);
+    }
   }
   if (directSource) {
     parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
@@ -4348,6 +4447,7 @@ function renderActSourcePopoverHtml(entry, options = {}) {
     parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
   }
 
+  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: false });
   const hasVerifiedMeta = parts.length > 0;
   const contentHtml = hasVerifiedMeta
     ? parts.join("")
@@ -4356,6 +4456,7 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   return `
     <div class="source-pop-head">
       <span class="source-pop-title">${ic("menu_book-fill", "s16")}مصدر العمل</span>
+      ${badgeHtml}
     </div>
     <div class="source-pop-body">${contentHtml}</div>
   `;
@@ -5548,6 +5649,9 @@ function hydrateCatalogState(bundle) {
   if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker" || state.activeTab === "settings") {
     ensureTabRendered(state.activeTab);
   }
+  if (!state.citationsLoaded && typeof ensureCitationsLoaded === "function") {
+    ensureCitationsLoaded().catch(() => null);
+  }
   return state.data;
 }
 
@@ -5787,6 +5891,21 @@ function refreshActiveProvenanceSection() {
     if (dlgSourcePop && !dlgSourcePop.hidden) {
       dlgSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeModal.item);
     }
+  }
+  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+    document.querySelectorAll(".verify-badge[data-verify-item-id]").forEach(el => {
+      const numId = Number(el.getAttribute("data-verify-item-id"));
+      const item = Number.isInteger(numId)
+        ? (state.dataById instanceof Map ? state.dataById.get(numId) : state.data.find(x => x && Number(x.id) === numId))
+        : null;
+      if (!item) return;
+      const nextHtml = renderVerificationBadgeHtml(resolveItemCitations(item), { variant: "compact", itemId: item.id });
+      if (nextHtml) {
+        el.outerHTML = nextHtml;
+      } else {
+        el.remove();
+      }
+    });
   }
 }
 
