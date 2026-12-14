@@ -369,6 +369,14 @@ function applyNotifStatusToTarget(target, info) {
   }
 }
 
+function isNotificationsEnabledForPopover() {
+  const alertPrefs = normalizeAlertPrefs(typeof state !== "undefined" ? state.alertPrefs : null);
+  if (alertPrefs.enabled === false) return false;
+  const hasNotificationApi = typeof window !== "undefined" && ("Notification" in window);
+  if (hasNotificationApi && Notification.permission === "default") return false;
+  return true;
+}
+
 function syncNotifBtn() {
   const btn = $("#notifBtn");
   const icon = $("#notifIcon");
@@ -377,7 +385,6 @@ function syncNotifBtn() {
     status: $("#notifStatusText"),
     steps: $("#notifRecoverySteps"),
     defaultLocWarn: $("#notifDefaultLocWarn"),
-    enableBtn: $("#notifEnableBtn"),
     disableBtn: $("#notifDisableBtn")
   };
   const settingsTarget = {
@@ -464,17 +471,22 @@ function syncNotifBtn() {
     }
   }
 
+  const isEnabledActive = alertsEnabled && hasNotificationApi && Notification.permission === "granted";
   if (btn) {
     setSvgIcon(icon, iconName);
     btn.setAttribute("aria-label", btnAriaLabel);
     btn.title = btnTitle;
+    if (btn.classList) btn.classList.toggle("is-active", isEnabledActive);
+    if (!isNotificationsEnabledForPopover()) {
+      btn.setAttribute("aria-expanded", "false");
+    }
   }
   const baseInfo = {
     badgeText,
     badgeClass,
     statusText,
     enableVisible,
-    isEnabledActive: alertsEnabled && hasNotificationApi && Notification.permission === "granted",
+    isEnabledActive,
     isDisabled: !alertsEnabled,
     stepsHtml,
     stepsVisible
@@ -520,6 +532,7 @@ function handleNotifDisableClick(e) {
   if (e && typeof e.stopPropagation === "function") e.stopPropagation();
   const prev = normalizeAlertPrefs(state.alertPrefs);
   if (prev.enabled === false) {
+    closeHeaderPopovers();
     syncNotifBtn();
     toast("الإشعارات معطّلة بالفعل.", "info");
     return;
@@ -530,6 +543,7 @@ function handleNotifDisableClick(e) {
   const coreStations = (state.stations || []).filter(s => s.isCore);
   if (typeof scheduleNextStationAlert === "function") scheduleNextStationAlert(now, coreStations);
   if (typeof syncScheduleToServiceWorker === "function") syncScheduleToServiceWorker(now, coreStations, true);
+  closeHeaderPopovers();
   syncNotifBtn();
   toast("تم تعطيل الإشعارات.", "info");
   announceStatus("تم تعطيل الإشعارات");
@@ -595,10 +609,6 @@ async function handleNotifEnableClick(e) {
   } else {
     toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
   }
-}
-const notifEnableBtnEl = $("#notifEnableBtn");
-if (notifEnableBtnEl) {
-  notifEnableBtnEl.onclick = handleNotifEnableClick;
 }
 const settingsNotifEnableBtnEl = $("#settingsNotifEnableBtn");
 if (settingsNotifEnableBtnEl) {
@@ -756,11 +766,17 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
     }, 0);
   } catch {}
 })();
-if ($("#notifBtn")) $("#notifBtn").onclick = e => {
-  e.stopPropagation();
+async function handleNotifBtnClick(e) {
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  if (!isNotificationsEnabledForPopover()) {
+    closeHeaderPopovers();
+    await handleNotifEnableClick(e);
+    return;
+  }
   syncNotifBtn();
   toggleHeaderPopover("notifPopover", "notifBtn");
-};
+}
+if ($("#notifBtn")) $("#notifBtn").onclick = handleNotifBtnClick;
 if ($("#notifCloseBtn")) $("#notifCloseBtn").onclick = e => {
   e.stopPropagation();
   closeHeaderPopovers();
@@ -2648,6 +2664,13 @@ function getLocationSourceLabel(source) {
   return "افتراضي";
 }
 
+function formatApproxCoords(lat, lng) {
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln)) return "";
+  return `${la.toFixed(2)}°, ${ln.toFixed(2)}°`;
+}
+
 function writeUnifiedLocationSettings(partial) {
   if (typeof localStorage === "undefined") return null;
   const key = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
@@ -2757,19 +2780,13 @@ function syncLocationUI() {
     const curCity = $("#locCurrentCity");
     const curBadge = $("#locCurrentBadge");
     const curCoords = $("#locCurrentCoords");
-    const curTz = $("#locCurrentTz");
     if (curCity) curCity.textContent = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
     if (curBadge) {
       curBadge.textContent = getLocationSourceLabel(loc.source);
       curBadge.className = "pop-badge" + (loc.source === "default" ? "" : " ok");
     }
     if (curCoords) {
-      const decimals = loc.source === "gps" ? 6 : 4;
-      curCoords.textContent = `${Number(loc.lat).toFixed(decimals)}, ${Number(loc.lng).toFixed(decimals)}`;
-    }
-    if (curTz) {
-      curTz.textContent = loc.tz || "";
-      curTz.hidden = !loc.tz;
+      curCoords.textContent = formatApproxCoords(loc.lat, loc.lng);
     }
   }
 
@@ -7513,6 +7530,7 @@ Object.assign(coreHooks, {
   filterCities,
   getLocationPillText,
   getLocationSourceLabel,
+  formatApproxCoords,
   writeUnifiedLocationSettings,
   persistLocation,
   syncLocationUI,
@@ -7689,8 +7707,10 @@ export {
   applyContrast,
   closeHeaderPopovers,
   syncNotifBtn,
+  handleNotifBtnClick,
   handleNotifDisableClick,
   handleNotifEnableClick,
+  formatApproxCoords,
   syncAlertPrefsUI,
   monthLen,
   addHijriDays,

@@ -56,12 +56,12 @@ export async function validateV148Fixes() {
     sharedShellSrc.includes('id="notifPopover"') &&
     sharedShellSrc.includes("ensureNotifPopover()") &&
     sharedShellSrc.includes('<div class="notif-actions-row">') &&
-    sharedShellSrc.includes('id="notifEnableBtn"') &&
+    sharedShellSrc.includes('id="notifManageSettingsLink"') &&
     sharedShellSrc.includes('id="notifDisableBtn"') &&
     !sharedShellSrc.includes('id="notifAudioNote"') &&
     !sharedShellSrc.includes("إشعارات النظام مفعّلة") &&
     !sharedShellSrc.includes("وصوت الأذان والنغمات"),
-    "shared-shell.js must restore #notifPopover with #notifEnableBtn and #notifDisableBtn inside .notif-actions-row and without verbose status text"
+    "shared-shell.js must include #notifPopover with #notifManageSettingsLink and #notifDisableBtn inside .notif-actions-row and without verbose status text"
   );
   assert(
     baseCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"),

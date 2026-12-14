@@ -28,6 +28,7 @@ import { validateBatch2Ux } from "./check-batch2-ux.mjs";
 import { validateV146Fixes } from "./check-v146-fixes.mjs";
 import { validateV147Fixes } from "./check-v147-fixes.mjs";
 import { validateV148Fixes } from "./check-v148-fixes.mjs";
+import { validateV149Fixes } from "./check-v149-fixes.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -57,7 +58,8 @@ const VALIDATORS = [
   { id: "batch2-ux", fn: validateBatch2Ux },
   { id: "v146-fixes", fn: validateV146Fixes },
   { id: "v147-fixes", fn: validateV147Fixes },
-  { id: "v148-fixes", fn: validateV148Fixes }
+  { id: "v148-fixes", fn: validateV148Fixes },
+  { id: "v149-fixes", fn: validateV149Fixes }
 ];
 
 function parseOnlyArg(argv) {

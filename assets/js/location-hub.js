@@ -33,6 +33,12 @@ const indexCitiesCatalog = (...args) => coreHooks.indexCitiesCatalog(...args);
 const filterCities = (...args) => coreHooks.filterCities(...args);
 const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
 const getLocationSourceLabel = (...args) => coreHooks.getLocationSourceLabel(...args);
+const formatApproxCoords = (lat, lng) => {
+  if (typeof coreHooks.formatApproxCoords === "function") return coreHooks.formatApproxCoords(lat, lng);
+  const la = Number(lat);
+  const ln = Number(lng);
+  return Number.isFinite(la) && Number.isFinite(ln) ? `${la.toFixed(2)}°, ${ln.toFixed(2)}°` : "";
+};
 const writeUnifiedLocationSettings = (...args) => coreHooks.writeUnifiedLocationSettings(...args);
 const persistLocation = (...args) => coreHooks.persistLocation(...args);
 const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
@@ -1148,6 +1154,7 @@ function openLocationModal(triggerEl, options = {}) {
         <span class="loc-current-city" id="locCurrentCity">${escapeHtml(currentTitle)}</span>
         <div class="loc-current-meta">
           <span class="pop-badge${loc.source === "default" ? "" : " ok"}" id="locCurrentBadge">${escapeHtml(getLocationSourceLabel(loc.source))}</span>
+          <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${escapeHtml(formatApproxCoords(loc.lat, loc.lng))}</span>
         </div>
       </div>
       ${ic("location_on", "s20")}
@@ -1183,35 +1190,6 @@ function openLocationModal(triggerEl, options = {}) {
       <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
     </div>
 
-    <details class="loc-manual loc-details" id="locDetailsDisclosure">
-      <summary>
-        <span>تفاصيل الموقع والخصوصية</span>
-        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-      </summary>
-      <div class="loc-details-body">
-        <div class="loc-details-meta">
-          <span class="loc-details-row">
-            <span class="loc-details-label">الإحداثيات:</span>
-            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(loc.source === "gps" ? 6 : 4)}, ${Number(loc.lng).toFixed(loc.source === "gps" ? 6 : 4)}</span>
-          </span>
-          <span class="loc-details-row">
-            <span class="loc-details-label">المنطقة الزمنية:</span>
-            <span class="loc-tz-badge" id="locCurrentTz"${loc.tz ? "" : " hidden"}>${escapeHtml(loc.tz || "")}</span>
-          </span>
-        </div>
-        <div class="loc-privacy-notice" id="locPrivacyNotice" role="note">
-          <div class="loc-privacy-head">
-            ${ic("info", "s16")}
-            <span>لحماية خصوصيتك: عند البحث عبر الإنترنت أو جلب اسم مدينتك بعد تحديد الموقع، يُرسل اسم البحث أو الإحداثيات فقط لإظهار اسم المدينة بالعربية دون حفظ أي حساب أو هوية.</span>
-          </div>
-          <label class="loc-privacy-toggle" for="locOnlineGeocodeToggle">
-            <span>تفعيل البحث وتسمية المدن عبر الإنترنت</span>
-            <span class="sw"><input type="checkbox" id="locOnlineGeocodeToggle"${state.onlineGeocodingEnabled !== false ? " checked" : ""}><span class="thumb"></span></span>
-          </label>
-        </div>
-      </div>
-    </details>
-
     <details class="loc-manual" id="locManualDetails">
       <summary>
         <span>إدخال الإحداثيات يدوياً</span>
@@ -1241,28 +1219,6 @@ function openLocationModal(triggerEl, options = {}) {
   `;
 
   bindHubTabHandlers("location");
-  const detailsDisclosure = $("#locDetailsDisclosure");
-  if (detailsDisclosure) {
-    detailsDisclosure.ontoggle = () => {
-      if (detailsDisclosure.open) detailsDisclosure.scrollIntoView({ block: "nearest" });
-    };
-  }
-  const onlineToggle = $("#locOnlineGeocodeToggle");
-  if (onlineToggle) {
-    onlineToggle.onchange = () => {
-      state.onlineGeocodingEnabled = Boolean(onlineToggle.checked);
-      writeUnifiedLocationSettings({ onlineGeocodingEnabled: state.onlineGeocodingEnabled });
-      if (!state.onlineGeocodingEnabled) {
-        cancelPendingNominatimSearch();
-      }
-      if (searchInput && searchInput.value.trim()) {
-        triggerRemoteLocationSearch(searchInput.value);
-      } else {
-        const offlineNotice = $("#locOfflineNotice");
-        if (offlineNotice) offlineNotice.hidden = true;
-      }
-    };
-  }
 
   const searchInput = $("#locSearchInput");
   const clearBtn = $("#locSearchClear");
