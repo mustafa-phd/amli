@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=135"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=135">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=135">
+<script src="./assets/js/theme-boot.js?v=136"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=136">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=136">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 </head>
@@ -53,12 +53,16 @@
     <section id="tab-calendar" class="cal-sidebar-panel cal-secondary-widget" aria-label="التقويم الهجري والمناسبات">
       <div class="cal-secondary-head">
         <span class="cal-secondary-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>التقويم الهجري</span>
+        <a class="cal-back-search-btn sl" id="calendarBackToSearchBtn" href="#tab-search">
+          <svg class="ms s14" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
+          <span>العودة للبحث</span>
+        </a>
       </div>
       <div class="card cal-card">
         <div class="cal-head">
           <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_right"/></svg></button>
           <div style="text-align:center">
-            <h3 class="cal-month-title" style="margin:0" id="calMonthTitle" aria-live="polite">رجب 1448</h3>
+            <h3 class="cal-month-title" style="margin:0" id="calMonthTitle" tabindex="-1" aria-live="polite">رجب 1448</h3>
             <div class="cal-greg-span" id="calGregSpan"></div>
             <button type="button" class="btn tonal sl" id="calTodayBtn">اليوم</button>
           </div>
@@ -83,6 +87,11 @@
       <div class="card search-controls-card">
         <div class="search-page-head">
           <h2 class="search-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg>بحث</h2>
+          <a class="cal-jump-btn sl" id="calendarJumpBtn" href="#tab-calendar">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
+            <span>التقويم الهجري</span>
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+          </a>
         </div>
         <div class="gs-controls gs-controls-inline">
           <div class="sbar gs-sbar">
@@ -193,6 +202,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=135"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=136"></script>
 </body>
 </html>
