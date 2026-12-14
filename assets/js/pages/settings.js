@@ -93,7 +93,11 @@ function focusSettingsAlertsCard({ updateHash = false } = {}) {
 }
 
 function handleSettingsAlertsHash() {
-  if (typeof window !== "undefined" && window.location && window.location.hash === "#settingsAlertsCard") {
+  if (
+    typeof window !== "undefined" &&
+    window.location &&
+    (window.location.hash === "#settingsAlertsCard" || window.location.hash === "#prayerAlerts")
+  ) {
     focusSettingsAlertsCard();
   }
 }

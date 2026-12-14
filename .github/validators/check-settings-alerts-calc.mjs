@@ -172,10 +172,10 @@ export async function validateSettingsAlertsCalc() {
   assert(settingsJs.includes("#settingsCalcMethodRow"), "assets/js/pages/settings.js must bind #settingsCalcMethodRow");
   assert(settingsJs.includes("#settingsAlertsCard"), "assets/js/pages/settings.js must handle #settingsAlertsCard hash focus/highlight");
 
-  // 2. Static checks on shared-shell.js (restored #notifPopover with side-by-side enable/disable buttons, no moved alert toggles)
+  // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
   const sharedShell = readText("assets/js/shared-shell.js");
-  assert(sharedShell.includes('id="notifPopover"'), "shared-shell.js must include restored #notifPopover");
-  assert(sharedShell.includes('id="notifEnableBtn"') && sharedShell.includes('id="notifDisableBtn"'), "shared-shell.js #notifPopover must include both #notifEnableBtn and #notifDisableBtn");
+  assert(sharedShell.includes('id="notifPopover"'), "shared-shell.js must include #notifPopover");
+  assert(sharedShell.includes('id="notifManageSettingsLink"') && sharedShell.includes('id="notifDisableBtn"') && !sharedShell.includes('id="notifEnableBtn"'), "shared-shell.js #notifPopover must include #notifManageSettingsLink and #notifDisableBtn without #notifEnableBtn");
   for (const movedId of ["notifPrayersDisclosure", "alertToggleFajr", "alertSoundSelect", "alertSoundPreviewBtn"]) {
     assert(!sharedShell.includes(movedId), `shared-shell.js must not contain moved control #${movedId}`);
   }
