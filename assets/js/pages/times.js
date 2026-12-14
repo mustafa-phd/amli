@@ -26,6 +26,7 @@ import {
   bootPage,
   toast,
   fmtTime,
+  fmtTimeWithSeconds,
   fmtCountdown,
   escapeHtml,
   monthLen,
@@ -628,6 +629,13 @@ function mountHeroClock(heroWrap) {
           </button>
         </div>
       </div>
+      <div class="hero-live-clock" id="heroLiveClock" aria-label="الوقت الحالي">
+        <span class="hero-live-clock-lead">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-schedule"/></svg>
+          <span class="hero-live-clock-label">الوقت الآن</span>
+        </span>
+        <time class="hero-live-clock-val" id="heroLiveClockTime" dir="ltr"></time>
+      </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
           <div class="hc-label"><svg class="ms s16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
@@ -671,6 +679,7 @@ function mountHeroClock(heroWrap) {
     locPillText: $("#locationPillText", heroWrap),
     timetableBtn,
     qiblaBtn,
+    liveClockTime: $("#heroLiveClockTime", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -902,6 +911,14 @@ function updateHeroClock(now, stations) {
   worshipRenderState.small = small;
 
   const refs = worshipRenderState.heroRefs;
+  if (refs && refs.liveClockTime) {
+    const liveTimeText = fmtTimeWithSeconds(now);
+    if (refs.liveClockTime.firstChild && refs.liveClockTime.firstChild.nodeType === 3) {
+      if (refs.liveClockTime.firstChild.nodeValue !== liveTimeText) refs.liveClockTime.firstChild.nodeValue = liveTimeText;
+    } else if (refs.liveClockTime.textContent !== liveTimeText) {
+      refs.liveClockTime.textContent = liveTimeText;
+    }
+  }
   const bigKey = `${big.item.id}|${big.label}|${big.icon}|${big.item.name}`;
   if (worshipRenderState.bigKey !== bigKey) {
     setSvgIcon(refs.bigIcon, big.icon);
