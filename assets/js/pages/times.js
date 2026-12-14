@@ -11,6 +11,7 @@ import {
   ALERT_CATCHUP_MS,
   WORSHIP_TOGGLES,
   TIMER_FILTER_DEFS,
+  DEFAULT_COLLECTION_ID,
   saveTimerFilters,
   state,
   ic,
@@ -37,7 +38,12 @@ import {
   getTemporalBadgeLabel,
   createLibCard,
   showModal,
+  closeModal,
   resetSharedModalState,
+  normArSearch,
+  getItemAccordionCount,
+  isItemInAnyCollection,
+  toggleItemInCollection,
   syncDlgSourceButton,
   closeDlgSourcePopover,
   buildAccordionHtml,
@@ -80,7 +86,6 @@ const worshipRenderState = {
   smallKey: null,
   sectionsSignature: null,
   heroRefs: null,
-  openDrawers: new Set(),
   anytimeShelfOpen: null
 };
 
@@ -561,10 +566,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       chkBtn,
       chkIcon: $(".ms", chkBtn),
       drawerToggleBtn: null,
-      drawerCountEl: null,
-      drawerPanelEl: null,
-      drawerListEl: null,
-      drawerSig: null
+      drawerCountEl: null
     };
   }
 
@@ -614,60 +616,38 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   }
   if (refs.chkIcon) setSvgIcon(refs.chkIcon, chkIconName);
 
-  // Contextual Mafatih deed drawer for this core station
+  // Contextual Mafatih acts bottom-sheet trigger for this core station
   if (attachedDeeds.length > 0) {
-    const panelId = `drawer-${st.id}`;
     if (!refs.drawerToggleBtn) {
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
       toggleBtn.className = "w-drawer-toggle sl";
       toggleBtn.dataset.drawerStation = st.id;
-      toggleBtn.setAttribute("aria-controls", panelId);
+      toggleBtn.setAttribute("aria-haspopup", "dialog");
+      toggleBtn.setAttribute("aria-controls", "modalRoot");
       toggleBtn.innerHTML = `
         <span class="w-drawer-toggle-main">
           ${ic("menu_book", "s16")}
           <span class="w-drawer-toggle-label">أعمال مفاتيح</span>
           <span class="w-drawer-count"></span>
         </span>
-        ${ic("keyboard_arrow_down", "s18 w-drawer-chev")}
+        ${ic("chevron_left", "s18 w-drawer-chev")}
       `;
       toggleBtn.onclick = e => {
         if (e) e.stopPropagation();
-        const isOpen = worshipRenderState.openDrawers.has(st.id);
-        if (isOpen) worshipRenderState.openDrawers.delete(st.id);
-        else worshipRenderState.openDrawers.add(st.id);
-        const nowOpen = !isOpen;
-        toggleBtn.setAttribute("aria-expanded", String(nowOpen));
-        wrap.classList.toggle("drawer-open", nowOpen);
-        if (refs.drawerPanelEl) refs.drawerPanelEl.hidden = !nowOpen;
+        const meta = wrap._meta;
+        if (!meta || !meta.st || !meta.attachedDeeds || !meta.attachedDeeds.length) return;
+        openStationActsSheet(meta.st, meta.attachedDeeds, {
+          dateKey: meta.dateKey,
+          triggerEl: toggleBtn
+        });
       };
 
-      const panel = document.createElement("div");
-      panel.className = "w-drawer-panel";
-      panel.id = panelId;
-      panel.hidden = true;
-      const list = document.createElement("ul");
-      list.className = "w-drawer-list";
-      list.setAttribute("role", "list");
-      panel.appendChild(list);
-
       wrap.appendChild(toggleBtn);
-      wrap.appendChild(panel);
       refs.drawerToggleBtn = toggleBtn;
       refs.drawerCountEl = $(".w-drawer-count", toggleBtn);
-      refs.drawerPanelEl = panel;
-      refs.drawerListEl = list;
     }
 
-    const isOpen = worshipRenderState.openDrawers.has(st.id);
-    const expandedStr = String(isOpen);
-    if (refs.drawerToggleBtn.getAttribute("aria-expanded") !== expandedStr) {
-      refs.drawerToggleBtn.setAttribute("aria-expanded", expandedStr);
-    }
-    wrap.classList.toggle("drawer-open", isOpen);
-    if (refs.drawerPanelEl.hidden !== !isOpen) {
-      refs.drawerPanelEl.hidden = !isOpen;
-    }
     const countStr = String(attachedDeeds.length);
     if (refs.drawerCountEl.textContent !== countStr) {
       refs.drawerCountEl.textContent = countStr;
@@ -679,47 +659,10 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
       refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
     }
-
-    const drawerSig = attachedDeeds.map(d => d.id).join(",");
-    if (refs.drawerSig !== drawerSig) {
-      refs.drawerListEl.innerHTML = "";
-      attachedDeeds.forEach(deed => {
-        const row = document.createElement("li");
-        row.className = "w-drawer-item-row";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "w-drawer-item sl";
-        btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
-        const body = document.createElement("span");
-        body.className = "w-drawer-item-body";
-        const titleEl = document.createElement("span");
-        titleEl.className = "w-drawer-item-title";
-        titleEl.textContent = deed.name || "";
-        const metaEl = document.createElement("span");
-        metaEl.className = "w-drawer-item-meta";
-        metaEl.textContent = formatDeedDrawerMeta(deed);
-        body.appendChild(titleEl);
-        body.appendChild(metaEl);
-        btn.appendChild(body);
-        btn.insertAdjacentHTML("beforeend", ic("chevron_left", "s18 w-drawer-item-chev"));
-        btn.onclick = e => {
-          if (e) e.stopPropagation();
-          if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
-        };
-        row.appendChild(btn);
-        refs.drawerListEl.appendChild(row);
-      });
-      refs.drawerSig = drawerSig;
-    }
   } else if (refs.drawerToggleBtn) {
     refs.drawerToggleBtn.remove();
-    if (refs.drawerPanelEl) refs.drawerPanelEl.remove();
     refs.drawerToggleBtn = null;
     refs.drawerCountEl = null;
-    refs.drawerPanelEl = null;
-    refs.drawerListEl = null;
-    refs.drawerSig = null;
-    wrap.classList.remove("drawer-open");
   }
 
   return wrap;
@@ -1154,6 +1097,19 @@ function refreshWorshipProgressUI() {
       setSvgIcon($(".ms", chkBtn), prog.done ? "check_circle-fill" : "radio_button_unchecked");
     }
   });
+
+  if (state.activeModal && state.activeModal.isStationActsSheet && $("#modalRoot") && !$("#modalRoot").hidden) {
+    const stationBtn = $("#stationActsCompleteBtn");
+    if (stationBtn && state.activeModal.itemId) {
+      const stProg = getItemProgress(dateKey, state.activeModal.itemId);
+      stationBtn.setAttribute("aria-pressed", String(stProg.done));
+      stationBtn.setAttribute("aria-label", getCompletionAriaLabel(state.activeModal.title || "", stProg.done, "اكتمل"));
+      const iconEl = $(".ms", stationBtn);
+      if (iconEl) setSvgIcon(iconEl, stProg.done ? "check_circle-fill" : "radio_button_unchecked");
+      const labelEl = $(".station-acts-complete-label", stationBtn);
+      if (labelEl) labelEl.textContent = stProg.done ? "مكتمل" : "إتمام المحطة";
+    }
+  }
 }
 
 function loadFiredAlerts(todayKey) {
@@ -1638,6 +1594,258 @@ if (worshipOptionsDisclosureEl) {
       if (worshipOptionsToggleEl) worshipOptionsToggleEl.focus();
     }
   });
+}
+
+function openStationActsSheet(st, attachedDeeds, { dateKey = null, triggerEl = null } = {}) {
+  const deeds = Array.isArray(attachedDeeds) ? attachedDeeds : [];
+  if (!st || !deeds.length) return;
+
+  resetSharedModalState();
+  const activeDateKey = dateKey || getHijriDateKey(state.hijri) || getIslamicDayKey();
+  const stationTotalSteps = getStationTotalSteps(st);
+  const stationProg = getItemProgress(activeDateKey, st.id);
+  const stationTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+
+  state.activeModal = {
+    isStationActsSheet: true,
+    dateKey: activeDateKey,
+    itemId: st.id,
+    title: st.name,
+    station: st,
+    totalSteps: stationTotalSteps
+  };
+  syncDlgSourceButton(null);
+  closeDlgSourcePopover(false);
+
+  $("#dlgTitle").textContent = `${st.name} (${deeds.length})`;
+
+  const dlgBody = $("#dlgBody");
+  dlgBody.innerHTML = "";
+
+  const head = document.createElement("div");
+  head.className = "station-acts-head";
+
+  const headMeta = document.createElement("div");
+  headMeta.className = "station-acts-meta";
+  const subtitleParts = [];
+  if (st.kind) subtitleParts.push(st.kind);
+  if (st.time) subtitleParts.push(fmtTime(st.time));
+  const subText = subtitleParts.join(" • ");
+
+  const subEl = document.createElement("div");
+  subEl.className = "station-acts-sub";
+  subEl.textContent = subText ? `${subText} • ${deeds.length} عمل` : `${deeds.length} عمل من مفاتيح الجنان`;
+
+  const doneSummaryEl = document.createElement("div");
+  doneSummaryEl.className = "station-acts-done-count";
+  headMeta.appendChild(subEl);
+  headMeta.appendChild(doneSummaryEl);
+
+  const stationCompleteBtn = document.createElement("button");
+  stationCompleteBtn.type = "button";
+  stationCompleteBtn.id = "stationActsCompleteBtn";
+  stationCompleteBtn.className = "station-acts-complete-btn sl";
+  stationCompleteBtn.setAttribute("aria-pressed", String(stationProg.done));
+  stationCompleteBtn.setAttribute("aria-label", getCompletionAriaLabel(st.name, stationProg.done, "اكتمل"));
+  stationCompleteBtn.innerHTML = `${ic(stationProg.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}<span class="station-acts-complete-label">${stationProg.done ? "مكتمل" : "إتمام المحطة"}</span>`;
+  stationCompleteBtn.onclick = () => {
+    const res = toggleItemCompleteAll(activeDateKey, st.id, stationTotalSteps);
+    syncProgressViews(activeDateKey);
+    const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
+    toast(msg);
+    announceStatus(msg);
+  };
+
+  head.appendChild(headMeta);
+  head.appendChild(stationCompleteBtn);
+  dlgBody.appendChild(head);
+
+  let filterInput = null;
+  let clearBtn = null;
+  let filterStatusEl = null;
+
+  if (deeds.length > 10) {
+    const sbar = document.createElement("div");
+    sbar.className = "sbar station-acts-sbar";
+    sbar.innerHTML = ic("search", "s18");
+
+    filterInput = document.createElement("input");
+    filterInput.type = "search";
+    filterInput.id = "stationActsFilterInput";
+    filterInput.placeholder = `ابحث في أعمال ${st.name}...`;
+    filterInput.setAttribute("aria-label", `تصفية أعمال ${st.name}`);
+    filterInput.autocomplete = "off";
+
+    clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.id = "stationActsClearBtn";
+    clearBtn.className = "icon-btn sl station-acts-clear";
+    clearBtn.setAttribute("aria-label", "مسح البحث");
+    clearBtn.title = "مسح البحث";
+    clearBtn.hidden = true;
+    clearBtn.innerHTML = ic("close", "s18");
+
+    sbar.appendChild(filterInput);
+    sbar.appendChild(clearBtn);
+    dlgBody.appendChild(sbar);
+
+    filterStatusEl = document.createElement("p");
+    filterStatusEl.className = "station-acts-status";
+    filterStatusEl.id = "stationActsFilterStatus";
+    filterStatusEl.setAttribute("role", "status");
+    filterStatusEl.setAttribute("aria-live", "polite");
+    filterStatusEl.hidden = true;
+    dlgBody.appendChild(filterStatusEl);
+  }
+
+  const list = document.createElement("ul");
+  list.className = "w-drawer-list station-acts-list";
+  list.setAttribute("role", "list");
+
+  const rowEntries = [];
+  const updateDoneSummary = () => {
+    let completedDeeds = 0;
+    for (let i = 0; i < rowEntries.length; i++) {
+      if (getItemProgress(activeDateKey, rowEntries[i].deedItemId).done) completedDeeds++;
+    }
+    doneSummaryEl.textContent = `المنجز من الأعمال: ${completedDeeds}/${deeds.length}`;
+  };
+
+  deeds.forEach(deed => {
+    const rawId = deed.rawItem ? Number(deed.rawItem.id) : null;
+    const deedItemId = deed.rawItem ? `m-${deed.rawItem.id}` : deed.id;
+    const deedTotalSteps = deed.rawItem ? getItemAccordionCount(deed.rawItem) : 0;
+    const deedProg = getItemProgress(activeDateKey, deedItemId);
+    const metaText = formatDeedDrawerMeta(deed);
+
+    const row = document.createElement("li");
+    row.className = "w-drawer-item-row station-act-row";
+    row.classList.toggle("is-done", deedProg.done);
+
+    const checkBtn = document.createElement("button");
+    checkBtn.type = "button";
+    checkBtn.className = "station-act-check sl";
+    checkBtn.setAttribute("role", "checkbox");
+    checkBtn.setAttribute("aria-checked", String(deedProg.done));
+    checkBtn.setAttribute("aria-label", getCompletionAriaLabel(deed.name || "", deedProg.done, "إتمام"));
+    checkBtn.innerHTML = `<span class="step-box">${deedProg.done ? ic("check", "s14") : ""}</span>`;
+    checkBtn.onclick = e => {
+      if (e) e.stopPropagation();
+      const res = toggleItemCompleteAll(activeDateKey, deedItemId, deedTotalSteps);
+      row.classList.toggle("is-done", res.done);
+      checkBtn.setAttribute("aria-checked", String(res.done));
+      checkBtn.setAttribute("aria-label", getCompletionAriaLabel(deed.name || "", res.done, "إتمام"));
+      const box = $(".step-box", checkBtn);
+      if (box) box.innerHTML = res.done ? ic("check", "s14") : "";
+      updateDoneSummary();
+      syncProgressViews(activeDateKey);
+      const msg = res.done ? `تم إتمام «${deed.name || ""}»` : `تم إلغاء إتمام «${deed.name || ""}»`;
+      toast(msg);
+      announceStatus(msg);
+    };
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "w-drawer-item sl";
+    btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
+    const body = document.createElement("span");
+    body.className = "w-drawer-item-body";
+    const titleEl = document.createElement("span");
+    titleEl.className = "w-drawer-item-title";
+    titleEl.textContent = deed.name || "";
+    const metaEl = document.createElement("span");
+    metaEl.className = "w-drawer-item-meta";
+    metaEl.textContent = metaText;
+    body.appendChild(titleEl);
+    body.appendChild(metaEl);
+    btn.appendChild(body);
+    btn.insertAdjacentHTML("beforeend", ic("chevron_left", "s18 w-drawer-item-chev"));
+    btn.onclick = e => {
+      if (e) e.stopPropagation();
+      if (deed.rawItem) {
+        closeModal({ restoreFocus: false });
+        openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: stationTriggerEl });
+      }
+    };
+
+    row.appendChild(checkBtn);
+    row.appendChild(btn);
+
+    if (rawId && Number.isInteger(rawId)) {
+      const bookmarked = isItemInAnyCollection(rawId);
+      const bmBtn = document.createElement("button");
+      bmBtn.type = "button";
+      bmBtn.className = "icon-btn sl station-act-bm";
+      bmBtn.setAttribute("aria-pressed", String(bookmarked));
+      bmBtn.setAttribute("aria-label", bookmarked ? `إزالة «${deed.name || ""}» من محفوظاتي` : `حفظ «${deed.name || ""}» في محفوظاتي`);
+      bmBtn.title = bookmarked ? "محفوظ في محفوظاتي" : "حفظ في محفوظاتي";
+      bmBtn.innerHTML = ic(bookmarked ? "bookmark-fill" : "bookmark", "s18");
+      bmBtn.onclick = e => {
+        if (e) e.stopPropagation();
+        const res = toggleItemInCollection(DEFAULT_COLLECTION_ID, rawId);
+        if (!res.ok) return;
+        const nowSaved = isItemInAnyCollection(rawId);
+        bmBtn.setAttribute("aria-pressed", String(nowSaved));
+        bmBtn.setAttribute("aria-label", nowSaved ? `إزالة «${deed.name || ""}» من محفوظاتي` : `حفظ «${deed.name || ""}» في محفوظاتي`);
+        bmBtn.title = nowSaved ? "محفوظ في محفوظاتي" : "حفظ في محفوظاتي";
+        setSvgIcon($(".ms", bmBtn), nowSaved ? "bookmark-fill" : "bookmark");
+        const msg = nowSaved ? `تم حفظ «${deed.name || ""}» في محفوظاتي` : `تمت إزالة «${deed.name || ""}» من محفوظاتي`;
+        toast(msg);
+        announceStatus(msg);
+      };
+      row.appendChild(bmBtn);
+    }
+
+    list.appendChild(row);
+    rowEntries.push({
+      row,
+      deedItemId,
+      searchNorm: normArSearch(`${deed.name || ""} ${metaText}`)
+    });
+  });
+
+  updateDoneSummary();
+  dlgBody.appendChild(list);
+
+  const emptyEl = document.createElement("p");
+  emptyEl.className = "station-acts-empty";
+  emptyEl.textContent = "لا توجد أعمال مطابقة للبحث";
+  emptyEl.hidden = true;
+  dlgBody.appendChild(emptyEl);
+
+  if (filterInput) {
+    const applyFilter = () => {
+      const q = normArSearch(filterInput.value);
+      let visibleCount = 0;
+      for (let i = 0; i < rowEntries.length; i++) {
+        const entry = rowEntries[i];
+        const match = !q || entry.searchNorm.includes(q);
+        entry.row.hidden = !match;
+        if (match) visibleCount++;
+      }
+      if (clearBtn) clearBtn.hidden = !filterInput.value;
+      if (filterStatusEl) {
+        if (q) {
+          filterStatusEl.textContent = `عرض ${visibleCount} من ${deeds.length} عمل`;
+          filterStatusEl.hidden = false;
+        } else {
+          filterStatusEl.textContent = "";
+          filterStatusEl.hidden = true;
+        }
+      }
+      emptyEl.hidden = visibleCount > 0;
+    };
+    filterInput.oninput = applyFilter;
+    if (clearBtn) {
+      clearBtn.onclick = () => {
+        filterInput.value = "";
+        applyFilter();
+        filterInput.focus();
+      };
+    }
+  }
+
+  showModal(stationTriggerEl, { sheet: true });
 }
 
 function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {

@@ -3782,6 +3782,9 @@ function showModal(triggerEl, options = {}) {
   closeHeaderPopovers();
   if (!options.preserveToast) dismissToast();
   const root = $("#modalRoot");
+  if (root) {
+    root.classList.toggle("modal-root--sheet", Boolean(options.sheet));
+  }
   if (root.hidden) {
     modalTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   }
@@ -3825,6 +3828,8 @@ function resetSharedModalState(activeDialogFlag = null) {
   if (typeof closeDlgSourcePopover === "function") closeDlgSourcePopover(false);
   const dlgSourceBtn = typeof $ === "function" ? $("#dlgSourceBtn") : null;
   if (dlgSourceBtn) dlgSourceBtn.hidden = true;
+  const modalRoot = typeof $ === "function" ? $("#modalRoot") : null;
+  if (modalRoot) modalRoot.classList.remove("modal-root--sheet");
 }
 
 function getRequiredDetailBuckets(items = state.data) {
@@ -4504,7 +4509,7 @@ function closeModal() {
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = modalTriggerEl;
   modalTriggerEl = null;
-  if (target && target.isConnected) target.focus();
+  if (!(o && o.restoreFocus === false) && target && target.isConnected) target.focus();
 }
 if ($("#dlgCloseBtn")) $("#dlgCloseBtn").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
 if ($("#dlgSourceBtn")) $("#dlgSourceBtn").onclick = () => toggleDlgSourcePopover();
@@ -4908,8 +4913,10 @@ function toggleItemInCollection(colId, itemId) {
 function markCollectionsViewsDirty() {
   if (state.renderedTabs.calendar) {
     renderDayOccasions();
-    renderSearchCategories();
-    if ($("#globalSearchGrid")) renderGlobalSearchResults({ announce: false });
+    if (typeof coreHooks.renderSearchCategories === "function") coreHooks.renderSearchCategories();
+    if ($("#globalSearchGrid") && typeof coreHooks.renderGlobalSearchResults === "function") {
+      coreHooks.renderGlobalSearchResults({ announce: false });
+    }
   } else {
     state.dirtyTabs.calendar = true;
   }
