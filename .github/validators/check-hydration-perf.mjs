@@ -8,6 +8,7 @@ import {
   precomputeSearchFields
 } from "../../assets/js/core-app.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
+import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "../../assets/js/day-buckets.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 function loadWorshipScheduleInVm() {
@@ -38,7 +39,9 @@ function loadWorshipScheduleInVm() {
     Intl,
     console,
     TzDate: null,
-    SunsetBoundary: null
+    SunsetBoundary: null,
+    lookupDayBucketIds,
+    hasDateSpecificOccasionFromBuckets
   };
   sandbox.globalThis = sandbox;
   sandbox.window = sandbox;
