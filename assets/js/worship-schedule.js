@@ -330,6 +330,15 @@ function buildCoreWorshipStations({
   const nafilaAsrStart = showAsrFadila
     ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
+  const maghribMs = effectiveEveningPt.maghrib.getTime();
+  const ishaMs = effectiveEveningPt.isha.getTime();
+  const maghribToIshaMs = Math.max(0, ishaMs - maghribMs);
+  const nafilaMaghribStart = maghribToIshaMs > 20 * 60000
+    ? addMins(effectiveEveningPt.maghrib, 12)
+    : new Date(Math.min(ishaMs, maghribMs + Math.floor(maghribToIshaMs * 0.4)));
+  const ghufaylaStart = maghribToIshaMs > 20 * 60000
+    ? addMins(effectiveEveningPt.maghrib, 20)
+    : new Date(Math.min(ishaMs, maghribMs + Math.floor(maghribToIshaMs * 0.6)));
   const isPreFajr = typeof isPreFajrArg === "boolean"
     ? isPreFajrArg
     : (ctx && typeof ctx.isPreFajr === "boolean"
@@ -552,7 +561,7 @@ function buildCoreWorshipStations({
       kind: "4 ركعات",
       category: "deed",
       isCore: true,
-      time: addMins(effectiveEveningPt.maghrib, 12),
+      time: nafilaMaghribStart,
       endTime: effectiveEveningPt.isha,
       steps: [
         { title: "النية", text: "القيام بعد تعقيب المغرب بنية نافلة المغرب (ركعتين + ركعتين) قربةً إلى الله تعالى." },
@@ -567,7 +576,7 @@ function buildCoreWorshipStations({
       kind: "ركعتان",
       category: "deed",
       isCore: true,
-      time: addMins(effectiveEveningPt.maghrib, 20),
+      time: ghufaylaStart,
       endTime: effectiveEveningPt.isha,
       steps: [
         { title: "النية", text: "الوقوف بين المغرب والعشاء بنية صلاة الغفيلة ركعتين قربةً إلى الله تعالى." },

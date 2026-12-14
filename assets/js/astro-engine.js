@@ -204,10 +204,10 @@ function buildParameters(coords, options = {}) {
   };
 }
 
-function highLatPortion(rule, angle, isIsha = false) {
+function highLatPortion(rule, angle) {
   if (rule === HighLatitudeRule.SeventhOfTheNight) return 1 / 7;
   if (rule === HighLatitudeRule.TwilightAngle) return Math.max(0, angle) / 60;
-  return isIsha ? 0.24 : 0.5;
+  return 0.5;
 }
 
 function computeSingleDay(lat, lng, year, month, day, params) {
@@ -266,7 +266,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const fajrH = params.fajrAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
       : sunriseH;
-    const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle, false);
+    const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
     fajrMs = Number.isFinite(fajrH)
       ? Math.min(sunriseMs, Math.max(dayStartMs + fajrH * MS_HR, safeFajrMs))
       : safeFajrMs;
@@ -281,7 +281,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const ishaH = params.ishaAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
       : sunsetH;
-    const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle, true);
+    const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle);
     ishaMs = Number.isFinite(ishaH)
       ? Math.max(sunsetMs, Math.min(dayStartMs + ishaH * MS_HR, safeIshaMs))
       : safeIshaMs;
@@ -290,9 +290,9 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   let maghribMs;
   if (params.maghribAngle > 0) {
     const maghribH = solveAltitudeUtcHours(year, month, day, effLat, lng, -params.maghribAngle, false, transitH);
-    const fallbackMaghribMs = sunsetMs + Math.min(nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle, true), Math.max(0, ishaMs - sunsetMs) * 0.5);
+    const fallbackMaghribMs = sunsetMs + Math.min(nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle), Math.max(0, ishaMs - sunsetMs) * 0.5);
     const astroMaghribMs = Number.isFinite(maghribH) ? Math.max(dayStartMs + maghribH * MS_HR, sunsetMs) : NaN;
-    maghribMs = Number.isFinite(astroMaghribMs) ? Math.min(astroMaghribMs, fallbackMaghribMs) : fallbackMaghribMs;
+    maghribMs = Number.isFinite(astroMaghribMs) ? Math.min(astroMaghribMs, ishaMs) : fallbackMaghribMs;
     if (ishaMs < maghribMs) ishaMs = maghribMs;
   } else {
     maghribMs = sunsetMs;
@@ -302,16 +302,21 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   const ua = params.adjustments || {};
   const shift = key => ((ma[key] || 0) + (ua[key] || 0)) * MS_MIN;
 
-  const finalMaghribMs = maghribMs + shift("maghrib");
-  const finalIshaMs = params.ishaInterval > 0
+  const finalSunriseMs = Math.min(sunriseMs + shift("sunrise"), sunsetMs);
+  const finalFajrMs = Math.min(fajrMs + shift("fajr"), finalSunriseMs);
+  const finalDhuhrMs = Math.min(Math.max(dhuhrMs + shift("dhuhr"), finalSunriseMs), sunsetMs);
+  const finalAsrMs = Math.min(Math.max(asrMs + shift("asr"), finalDhuhrMs), sunsetMs);
+  const finalMaghribMs = Math.max(maghribMs + shift("maghrib"), sunsetMs);
+  const rawFinalIshaMs = params.ishaInterval > 0
     ? finalMaghribMs + params.ishaInterval * MS_MIN + (ua.isha || 0) * MS_MIN
     : ishaMs + shift("isha");
+  const finalIshaMs = Math.max(rawFinalIshaMs, finalMaghribMs);
 
   return {
-    fajr: new Date(fajrMs + shift("fajr")),
-    sunrise: new Date(sunriseMs + shift("sunrise")),
-    dhuhr: new Date(dhuhrMs + shift("dhuhr")),
-    asr: new Date(asrMs + shift("asr")),
+    fajr: new Date(finalFajrMs),
+    sunrise: new Date(finalSunriseMs),
+    dhuhr: new Date(finalDhuhrMs),
+    asr: new Date(finalAsrMs),
     sunset: new Date(sunsetMs),
     maghrib: new Date(finalMaghribMs),
     isha: new Date(finalIshaMs)
