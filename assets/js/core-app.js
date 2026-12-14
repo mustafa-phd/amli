@@ -2751,6 +2751,8 @@ function migrateLegacyLocationIfNeeded() {
 
 const TIME_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", hour12: true });
 const TIME_FMT_CACHE = new Map();
+const TIME_SEC_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+const TIME_SEC_FMT_CACHE = new Map();
 function getTimeFormatter(timeZone) {
   const tz = typeof timeZone === "string" ? timeZone.trim() : "";
   if (!tz) return TIME_FMT;
@@ -2769,12 +2771,38 @@ function getTimeFormatter(timeZone) {
     return TIME_FMT;
   }
 }
+function getTimeWithSecondsFormatter(timeZone) {
+  const tz = typeof timeZone === "string" ? timeZone.trim() : "";
+  if (!tz) return TIME_SEC_FMT;
+  if (TIME_SEC_FMT_CACHE.has(tz)) return TIME_SEC_FMT_CACHE.get(tz);
+  try {
+    const fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+      timeZone: tz
+    });
+    TIME_SEC_FMT_CACHE.set(tz, fmt);
+    return fmt;
+  } catch {
+    TIME_SEC_FMT_CACHE.set(tz, TIME_SEC_FMT);
+    return TIME_SEC_FMT;
+  }
+}
 function fmtTime(d, tzOverride) {
   if (!d || isNaN(d.getTime())) return "--:--";
   const tz = tzOverride !== undefined
     ? tzOverride
     : (typeof state !== "undefined" && state.location && state.location.tz ? state.location.tz : "");
   return getTimeFormatter(tz).format(d);
+}
+function fmtTimeWithSeconds(d, tzOverride) {
+  if (!d || isNaN(d.getTime())) return "--:--:--";
+  const tz = tzOverride !== undefined
+    ? tzOverride
+    : (typeof state !== "undefined" && state.location && state.location.tz ? state.location.tz : "");
+  return getTimeWithSecondsFormatter(tz).format(d);
 }
 function fmtCountdown(ms) {
   const pos = ms > 0 ? ms : ms + 86400000;
@@ -4022,7 +4050,7 @@ function buildModalProgressBarHtml(progress, totalSteps) {
       </div>
       <button type="button" class="btn dlg-complete-btn sl" id="dlgCompleteAllBtn" aria-pressed="${progress.done}">
         ${ic(progress.done ? "check_circle-fill" : "check_circle", "s16")}
-        <span id="dlgCompleteAllLabel" class="dlg-complete-label">${progress.done ? "تم الإتمام" : "إتمام الكل"}</span>
+        <span id="dlgCompleteAllLabel" class="dlg-complete-label">${progress.done ? "تم الإكمال" : "إكمال العمل"}</span>
       </button>
     </div>
   `;
@@ -4040,7 +4068,7 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
     completeBtn.setAttribute("aria-pressed", String(progress.done));
     setSvgIcon($(".ms", completeBtn), progress.done ? "check_circle-fill" : "check_circle");
     const lbl = $(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel");
-    if (lbl) lbl.textContent = progress.done ? "تم الإتمام" : "إتمام الكل";
+    if (lbl) lbl.textContent = progress.done ? "تم الإكمال" : "إكمال العمل";
   }
 
   const readerCompleteBtn = $("#readerCompleteBtn");
@@ -4050,7 +4078,7 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
     readerCompleteBtn.classList.toggle("is-done", done);
     setSvgIcon($(".ms", readerCompleteBtn), done ? "check_circle-fill" : "check_circle");
     const rLbl = $(".reader-complete-label", readerCompleteBtn);
-    if (rLbl) rLbl.textContent = done ? "تم إكمال العمل" : "إكمال العمل";
+    if (rLbl) rLbl.textContent = done ? "تم الإكمال" : "إكمال العمل";
   }
 
   $$(".acc-item[data-step-index]", container).forEach(item => {
@@ -7655,6 +7683,7 @@ export {
   buildModalProgressBarHtml,
   syncModalProgressUI,
   syncProgressViews,
+  fmtTimeWithSeconds,
   bindModalChecklistHandlers,
   setBackgroundInert,
   isAnyOverlayOpen,

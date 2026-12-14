@@ -231,11 +231,11 @@ input{font:inherit;color:inherit;margin:0}
 /* Switches — Two Non-Scrolling Wrapping Rows (Acts + Timings) */
 .sw-row{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:8px;min-height:44px;max-width:100%;padding:6px 10px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 78%,transparent));white-space:nowrap;cursor:pointer;transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
 .sw-row:has(input:checked){background:color-mix(in srgb,var(--c-secondary-container) 52%,var(--c-sc));border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 36%,var(--c-outline-variant)))}
-.sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.56;background:var(--c-sc-low)!important;border-color:color-mix(in srgb,var(--c-outline-variant) 65%,transparent)!important}
-.sw-row.is-locked .sw-label,.sw-row.is-disabled .sw-label{color:var(--c-on-surface-variant)}
-.sw-row.is-locked .sw,.sw-row.is-disabled .sw{cursor:not-allowed;background:var(--c-surface-variant)!important;border-color:var(--c-outline-variant)!important}
+.sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}
+.sw-row.is-locked.is-active,.sw-row.is-locked:has(input:checked){background:color-mix(in srgb,var(--c-secondary-container) 52%,var(--c-sc));border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 36%,var(--c-outline-variant)))}
+.sw-row.is-locked .sw-label,.sw-row.is-disabled .sw-label{color:var(--c-on-surface)}
+.sw-row.is-locked .sw,.sw-row.is-disabled .sw{cursor:not-allowed}
 .sw-row.is-locked .sw input,.sw-row.is-disabled .sw input{cursor:not-allowed}
-.sw-row.is-locked .sw .thumb,.sw-row.is-disabled .sw .thumb{background:var(--c-outline)!important}
 .sw-label{display:inline-flex;align-items:center;gap:5px;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);white-space:nowrap}
 .sw-label .ms{color:var(--c-primary);flex:none}
 .sw{position:relative;width:34px;height:24px;min-width:var(--target-min-size);min-height:var(--target-min-size);flex:none;border-radius:12px;background:var(--c-switch-track);border:1.5px solid var(--hc-border-c,var(--c-control-border));cursor:pointer;transition:background .2s,border-color .2s}

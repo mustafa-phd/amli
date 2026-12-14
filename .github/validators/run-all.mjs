@@ -25,6 +25,7 @@ import { validateLibrarySearchPicker } from "./check-library-search-picker.mjs";
 import { validateMobileCalendarJump } from "./check-mobile-calendar-jump.mjs";
 import { validateDynamicStationAttachment } from "./check-dynamic-station-attachment.mjs";
 import { validateBatch2Ux } from "./check-batch2-ux.mjs";
+import { validateV146Fixes } from "./check-v146-fixes.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -51,7 +52,8 @@ const VALIDATORS = [
   { id: "library-search-picker", fn: validateLibrarySearchPicker },
   { id: "mobile-calendar-jump", fn: validateMobileCalendarJump },
   { id: "dynamic-station-attachment", fn: validateDynamicStationAttachment },
-  { id: "batch2-ux", fn: validateBatch2Ux }
+  { id: "batch2-ux", fn: validateBatch2Ux },
+  { id: "v146-fixes", fn: validateV146Fixes }
 ];
 
 function parseOnlyArg(argv) {

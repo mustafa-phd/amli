@@ -554,11 +554,11 @@ function resolveIpLocationToRecord(payload, catalog = null) {
     : null;
   if (nearest && nearest.city && nearest.distanceKm <= IP_GEOLOCATION_NEAREST_KM) {
     return {
-      lat: nearest.city.lat,
-      lng: nearest.city.lng,
+      lat: parsed.lat,
+      lng: parsed.lng,
       cityAr: nearest.city.cityAr,
       countryAr: nearest.city.countryAr || "",
-      tz: nearest.city.tz || parsed.tz || resolveTimezoneForCoords(nearest.city.lat, nearest.city.lng, nearest.city.countryAr || ""),
+      tz: nearest.city.tz || parsed.tz || resolveTimezoneForCoords(parsed.lat, parsed.lng, nearest.city.countryAr || ""),
       source: "ip"
     };
   }
@@ -748,7 +748,7 @@ function requestGPS(manual = false, options = {}) {
       ? "تم رفض إذن الموقع الجغرافي. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً."
       : "تعذر تحديد موقعك عبر GPS حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
     handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
-  }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 }
 
 function isCitySelected(city) {

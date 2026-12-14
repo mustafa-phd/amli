@@ -88,7 +88,7 @@ function syncReaderCompleteButton(progress) {
   btn.classList.toggle("is-done", done);
   setSvgIcon($(".ms", btn), done ? "check_circle-fill" : "check_circle");
   const lbl = $(".reader-complete-label", btn);
-  if (lbl) lbl.textContent = done ? "تم إكمال العمل" : "إكمال العمل";
+  if (lbl) lbl.textContent = done ? "تم الإكمال" : "إكمال العمل";
 }
 
 function syncReaderSaveButton(item) {
@@ -632,30 +632,34 @@ function renderReaderItemContent(it, detail, dateKey) {
       : "";
     const completeBarHtml = structural
       ? ""
-      : `<div class="reader-complete-bar">
+      : `<div class="reader-complete-bar" id="readerCompleteBar">
+          <div class="reader-complete-meta">
+            ${ic("task_alt", "s18")}
+            <span>إنجاز العمل اليوم</span>
+          </div>
           <button type="button" class="reader-complete-btn sl${progress.done ? " is-done" : ""}" id="readerCompleteBtn" aria-pressed="${String(progress.done)}">
             ${ic(progress.done ? "check_circle-fill" : "check_circle", "s20")}
-            <span class="reader-complete-label">${progress.done ? "تم إكمال العمل" : "إكمال العمل"}</span>
+            <span class="reader-complete-label">${progress.done ? "تم الإكمال" : "إكمال العمل"}</span>
           </button>
         </div>`;
     bodyEl.innerHTML = arabicText
       ? `
+        ${completeBarHtml}
         ${textBlock}
         ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
         ${afterZiyarahHtml}
         ${timingHtml}
         ${renderProvenanceHtml(merged)}
         ${prepDisclosureHtml}
-        ${completeBarHtml}
       `
       : `
+        ${completeBarHtml}
         ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
         ${textBlock}
         ${afterZiyarahHtml}
         ${timingHtml}
         ${renderProvenanceHtml(merged)}
         ${prepDisclosureHtml}
-        ${completeBarHtml}
       `;
     const openChecklistBtn = bodyEl.querySelector("#readerOpenChecklistBtn");
     if (openChecklistBtn) openChecklistBtn.onclick = () => openReaderGuideSheet();
