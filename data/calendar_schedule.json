@@ -402,7 +402,9 @@
   "104": [
     {
       "type": "hijri_month",
-      "month": 7
+      "month": 7,
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "105": [
@@ -634,19 +636,25 @@
   "131": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "132": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "133": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "134": [
