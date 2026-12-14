@@ -8,6 +8,7 @@ import { validateTimingWindows } from "./check-timing-windows.mjs";
 import { validateOrthography } from "./check-orthography.mjs";
 import { validateOrphans } from "./check-orphans.mjs";
 import { validateEsmImports } from "./check-esm-imports.mjs";
+import { validateSecurityHeaders } from "./check-security-headers.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -17,7 +18,8 @@ const VALIDATORS = [
   { id: "timing-windows", fn: validateTimingWindows },
   { id: "orthography", fn: validateOrthography },
   { id: "orphans", fn: validateOrphans },
-  { id: "esm-imports", fn: validateEsmImports }
+  { id: "esm-imports", fn: validateEsmImports },
+  { id: "security-headers", fn: validateSecurityHeaders }
 ];
 
 function parseOnlyArg(argv) {
