@@ -2197,7 +2197,7 @@ function openHijriAdjustModal(triggerEl = null) {
       <div class="hijri-dlg-actions">
         <button type="button" class="btn outlined sl" id="hijriDlgResetBtn">
           ${ic("refresh", "s18")}
-          <span>إعادة الضبط للافتراضي</span>
+          <span>إعادة ضبط</span>
         </button>
         <button type="button" class="btn sl" id="hijriDlgApplyBtn">
           ${ic("check", "s18")}
@@ -2282,8 +2282,12 @@ function openHijriAdjustModal(triggerEl = null) {
   if (resetBtn) {
     resetBtn.onclick = () => {
       draftOffset = 0;
+      if (inputEl) inputEl.value = "0";
       setHijriOffset(0);
-      closeModal();
+      renderPreview();
+      if (inputEl && document.activeElement === resetBtn && typeof inputEl.focus === "function") {
+        inputEl.focus();
+      }
     };
   }
   if (applyBtn) {
@@ -2663,12 +2667,6 @@ function persistLocation(loc) {
 // @stitch-chunk-end
 
 // @stitch-chunk:03
-function syncUnconfirmedLocationBanner(loc = state.location) {
-  const banner = $("#locUnconfirmedBanner");
-  if (!banner) return;
-  banner.hidden = !loc || loc.source !== "default";
-}
-
 function syncSettingsCalcSummary() {
   const el = $("#settingsCalcMethodSummary");
   if (!el) return;
@@ -2696,7 +2694,6 @@ function syncLocationUI() {
     refs.locPill.title = aria;
   }
 
-  syncUnconfirmedLocationBanner(loc);
   if (typeof syncNotifBtn === "function") {
     syncNotifBtn();
   }

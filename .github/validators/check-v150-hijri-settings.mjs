@@ -66,7 +66,10 @@ export async function validateV150HijriSettings() {
 
   const htmlFiles = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
   const coreAppSrc = readText("assets/js/core-app.js");
+  const locationHubSrc = readText("assets/js/location-hub.js");
   const baseCss = readText("assets/css/base.css");
+  const indexHtml = readText("index.html");
+  const timesJs = readText("assets/js/pages/times.js");
   const settingsHtml = readText("settings.html");
   const settingsJs = readText("assets/js/pages/settings.js");
   const settingsCss = readText("assets/css/settings.css");
@@ -125,6 +128,40 @@ export async function validateV150HijriSettings() {
     !/id="hijriCustomOffsetInput"[^>]*\b(?:min|max)=/.test(coreAppSrc),
     "#hijriCustomOffsetInput must not have min/max HTML attributes clamping day offsets"
   );
+  assert(
+    coreAppSrc.includes('id="hijriDlgResetBtn"') &&
+    /id="hijriDlgResetBtn"[\s\S]{0,160}<span>إعادة ضبط<\/span>/.test(coreAppSrc) &&
+    !coreAppSrc.includes("إعادة ضبط سريع") &&
+    !coreAppSrc.includes("إعادة الضبط للافتراضي") &&
+    !settingsHtml.includes("إعادة ضبط سريع") &&
+    !settingsJs.includes("إعادة ضبط سريع"),
+    "#hijriDlgResetBtn label must be 'إعادة ضبط' only (no 'إعادة ضبط سريع' or 'إعادة الضبط للافتراضي')"
+  );
+  assert(
+    !indexHtml.includes("locUnconfirmedBanner") &&
+    !indexHtml.includes("locBannerBrandBtn") &&
+    !indexHtml.includes("locBannerPickBtn") &&
+    !indexHtml.includes("موقع تقريبي") &&
+    !indexHtml.includes("الموقع التقريبي") &&
+    !settingsHtml.includes("الموقع التقريبي") &&
+    !settingsJs.includes("الموقع التقريبي") &&
+    !timesJs.includes("locBannerBrandBtn") &&
+    !timesJs.includes("locBannerPickBtn") &&
+    !coreAppSrc.includes("locUnconfirmedBanner") &&
+    !coreAppSrc.includes("syncUnconfirmedLocationBanner") &&
+    !baseCss.includes(".loc-unconfirmed-banner") &&
+    !baseCss.includes(".loc-banner-head") &&
+    !baseCss.includes(".loc-banner-btn") &&
+    !baseCss.includes(".loc-banner-text"),
+    "Approximate location banner (#locUnconfirmedBanner / 'موقع تقريبي (العمارة)') and all dead handlers/CSS must be removed completely"
+  );
+  assert(
+    locationHubSrc.includes("autoDetectLocationByIpIfUnset") &&
+    locationHubSrc.includes("detectLocationByIp") &&
+    locationHubSrc.includes("handleGpsUnavailableWithIpFallback") &&
+    locationHubSrc.includes("formatApproxCoords(loc.lat, loc.lng)"),
+    "Automatic IP geolocation lookup and approximate 2-decimal coords beside fetch method must be preserved in location-hub.js"
+  );
 
   // 2. Runtime tests: normalizeHijriOffset + openHijriAdjustModal interactions
   const origDoc = globalThis.document;
@@ -170,7 +207,7 @@ export async function validateV150HijriSettings() {
     };
     const dlgTitle = makeEl("dlgTitle", "H2");
     const dlgBody = makeEl("dlgBody", "DIV");
-    makeEl("modalRoot", "DIV");
+    const modalRoot = makeEl("modalRoot", "DIV");
     makeEl("snack", "DIV");
     makeEl("snackMsg", "SPAN");
     makeEl("snackIcon", "SVG");
@@ -213,6 +250,12 @@ export async function validateV150HijriSettings() {
     assert(!dlgBody.innerHTML.includes("hijri-preset-grid") && !dlgBody.innerHTML.includes("data-hijri-preset"), "Rendered modal must not include quick preset buttons row");
     assert(!dlgBody.innerHTML.includes("hijri-dlg-note"), "Rendered modal must not include .hijri-dlg-note banner");
     assert(dlgBody.innerHTML.includes("تعديل التاريخ بالأيام"), "Rendered modal must include 'تعديل التاريخ بالأيام'");
+    assert(
+      dlgBody.innerHTML.includes("<span>إعادة ضبط</span>") &&
+      !dlgBody.innerHTML.includes("إعادة ضبط سريع") &&
+      !dlgBody.innerHTML.includes("إعادة الضبط للافتراضي"),
+      "Rendered modal reset button must be labeled 'إعادة ضبط' only"
+    );
     assert(previewBadgeEl.textContent === "افتراضي", "Preview badge must show 'افتراضي' at offset 0");
 
     // Step freely beyond ±2 via decBtn / incBtn
@@ -231,9 +274,23 @@ export async function validateV150HijriSettings() {
     assert(mockLS.getItem(HIJRI_OFFSET_KEY) === "14", `localStorage ${HIJRI_OFFSET_KEY} must persist '14'`);
     assert(previewDateEl.textContent.length > 0, "Preview date must be populated");
 
-    // Resetting to 0 via modal reset button
+    // Re-open modal at offset +14 and click 'إعادة ضبط': must reset in place WITHOUT closing modal
+    openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
+    assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Re-opened Hijri modal must be open");
+    assert(inputEl.value === "14" && previewBadgeEl.textContent === "+14 يوم", "Re-opened modal must reflect persisted +14 offset");
     resetBtn.onclick();
     assert(state.hijriOffset === 0 && mockLS.getItem(HIJRI_OFFSET_KEY) === "0", "Resetting Hijri offset via #hijriDlgResetBtn must restore 0");
+    assert(inputEl.value === "0", `Clicking #hijriDlgResetBtn must update #hijriCustomOffsetInput to '0' in place (got '${inputEl.value}')`);
+    assert(previewBadgeEl.textContent === "افتراضي", `Clicking #hijriDlgResetBtn must update preview badge to 'افتراضي' in place (got '${previewBadgeEl.textContent}')`);
+    assert(resetBtn.disabled === true, "#hijriDlgResetBtn must become disabled once offset and draft are both 0");
+    assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Clicking #hijriDlgResetBtn must NOT close the Hijri modal");
+
+    // Step draft to -3 without applying, then click 'إعادة ضبط': must reset draft/input/preview in place and keep modal open
+    for (let i = 0; i < 3; i++) decBtn.onclick();
+    assert(inputEl.value === "-3" && previewBadgeEl.textContent === "-3 يوم", "Stepping draft to -3 before reset must update input and preview");
+    resetBtn.onclick();
+    assert(inputEl.value === "0" && previewBadgeEl.textContent === "افتراضي", "Resetting uncommitted draft via #hijriDlgResetBtn must restore 0 and 'افتراضي' in place");
+    assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Resetting uncommitted draft must keep the Hijri modal open");
   } finally {
     dismissToast();
     if (origDoc === undefined) delete globalThis.document;
@@ -248,25 +305,25 @@ export async function validateV150HijriSettings() {
     Object.assign(coreHooks, origRenderHooks);
   }
 
-  // 3. Cache version lockstep v152+
+  // 3. Cache version lockstep v153+
   const swSrc = readText("sw.js");
   const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 152, `sw.js CACHE_NAME must be mafatih-m3-v152 or newer (got ${cacheVer})`);
-  assert(!swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=151 or ?v=149");
+  assert(cacheVer >= 153, `sw.js CACHE_NAME must be mafatih-m3-v153 or newer (got ${cacheVer})`);
+  assert(!swSrc.includes("?v=152") && !swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=152, ?v=151, or ?v=149");
   const expectedQuery = `?v=${cacheVer}`;
   for (const htmlFile of htmlFiles) {
     const htmlSrc = readText(htmlFile);
     assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
     assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    assert(!htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=151 or ?v=149`);
+    assert(!htmlSrc.includes("?v=152") && !htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=152, ?v=151, or ?v=149`);
   }
 
   return {
     name: "v150-hijri-settings",
     ok: errors.length === 0,
     errors,
-    summary: `Hijri modal heading 'التاريخ الهجري', removed offset summary & quick preset grid (+ dead CSS/JS), free integer day offsets ('تعديل التاريخ بالأيام'), and v${cacheVer} lockstep verified`
+    summary: `Hijri modal ('التاريخ الهجري', 'إعادة ضبط' in-place without closing, no summary/presets), removed '#locUnconfirmedBanner' (+ dead CSS/JS, IP fallback preserved), and v${cacheVer} lockstep verified`
   };
 }
 
