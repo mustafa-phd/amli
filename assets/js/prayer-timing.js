@@ -104,6 +104,7 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   const ongoingSunnah = options.ongoingSunnah || (baseTimes && (baseTimes.ongoingSunnah || baseTimes.ongoingNight || baseTimes.prevSunnah)) || null;
   const asrStart = showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = showIshaOpt ? pt.isha : pt.maghrib;
+  const ghuroobStart = isValidDate(pt.sunset) ? new Date(pt.sunset.getTime() - 15 * 60000) : null;
 
   if (now < pt.fajr) {
     if (ongoingSunnah && isValidDate(ongoingSunnah.lastThirdOfTheNight) && now >= ongoingSunnah.lastThirdOfTheNight) {
@@ -117,7 +118,8 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   if (now < pt.sunrise) return 1;
   if (now < pt.dhuhr) return 2;
   if (now < asrStart) return 3;
-  if (now < pt.sunset) return 4;
+  if (ghuroobStart && now < ghuroobStart) return 4;
+  if (now < pt.sunset) return 4.5;
   if (now < pt.maghrib) return 5;
   if (now < ishaStart) return 6;
   if (now < sunnah.middleOfTheNight) return 7;
