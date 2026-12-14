@@ -20,6 +20,7 @@ import { validateForegroundAdhan } from "./check-foreground-adhan.mjs";
 import { validateTrackerPastDay } from "./check-tracker-past-day.mjs";
 import { validateDayStepperImsakiyah } from "./check-day-stepper-imsakiyah.mjs";
 import { validateSettingsAlertsCalc } from "./check-settings-alerts-calc.mjs";
+import { validateTrackerQadaZeroState } from "./check-tracker-qada-zero-state.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -41,7 +42,8 @@ const VALIDATORS = [
   { id: "foreground-adhan", fn: validateForegroundAdhan },
   { id: "tracker-past-day", fn: validateTrackerPastDay },
   { id: "day-stepper-imsakiyah", fn: validateDayStepperImsakiyah },
-  { id: "settings-alerts-calc", fn: validateSettingsAlertsCalc }
+  { id: "settings-alerts-calc", fn: validateSettingsAlertsCalc },
+  { id: "tracker-qada-zero-state", fn: validateTrackerQadaZeroState }
 ];
 
 function parseOnlyArg(argv) {

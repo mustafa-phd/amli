@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=133"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=133">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=133">
+<script src="./assets/js/theme-boot.js?v=134"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=134">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=134">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/worship-engine.js">
@@ -166,6 +166,28 @@
             <span class="tracker-pill" id="qadaSummaryPill">0 متبقٍ</span>
           </div>
 
+          <div class="qada-zero-state" id="qadaZeroState" hidden>
+            <p class="qada-zero-copy">لا توجد صلوات أو أيام صيام فائتة مسجّلة حالياً. ابدأ بحساب المدة، أو الإدخال اليدوي، أو استيراد نسخة احتياطية.</p>
+            <div class="qada-zero-actions">
+              <button type="button" class="btn btn-primary sl qada-zero-btn" id="qadaZeroCalcBtn">
+                <svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg>
+                <span>حاسبة المدة</span>
+              </button>
+              <button type="button" class="btn tonal sl qada-zero-btn" id="qadaZeroManualBtn">
+                <svg class="ms s16" aria-hidden="true"><use href="#ic-task_alt"/></svg>
+                <span>إدخال يدوي</span>
+              </button>
+              <button type="button" class="btn outlined sl qada-zero-btn" id="qadaZeroImportBtn">
+                <svg class="ms s16" aria-hidden="true"><use href="#ic-upload"/></svg>
+                <span>استيراد ملف</span>
+              </button>
+              <button type="button" class="btn outlined sl qada-zero-btn" id="qadaZeroUndoBtn" hidden aria-label="تراجع عن آخر تعديل في سجل القضاء">
+                <svg class="ms s16" aria-hidden="true"><use href="#ic-undo"/></svg>
+                <span>تراجع</span>
+              </button>
+            </div>
+          </div>
+
           <div class="qada-overview-row" id="qadaOverviewRow">
             <div class="tracker-stat">
               <span class="tracker-stat-val" id="qadaTotalRemainingVal">0</span>
@@ -192,7 +214,7 @@
             </div>
           </div>
 
-          <div class="qada-actions-row">
+          <div class="qada-actions-row" id="qadaActionsRow">
             <button type="button" class="btn btn-primary sl qada-log-day-btn" id="qadaLogDayBtn">
               <svg class="ms s18" aria-hidden="true"><use href="#ic-check_circle"/></svg>
               <span>تسجيل قضاء يوم كامل</span>
@@ -205,7 +227,7 @@
 
           <div class="qada-list" id="qadaLedgerCategoryList" role="list" aria-label="فئات القضاء"></div>
 
-          <div class="qada-pace-wrap">
+          <div class="qada-pace-wrap" id="qadaPaceWrap">
             <span class="qada-pace-label" id="qadaPaceLabel">وتيرة السداد اليومية (أيام قضاء في اليوم):</span>
             <div class="qada-pace-group" id="qadaPaceGroup" role="group" aria-labelledby="qadaPaceLabel">
               <button type="button" class="qada-pace-btn sl" data-qada-pace="1" aria-pressed="true">1</button>
@@ -282,7 +304,7 @@
             </label>
           </div>
 
-          <div class="qada-backup-row">
+          <div class="qada-backup-row" id="qadaBackupRow">
             <span class="pop-note">نسخة احتياطية محلية محفوظة دون حذف تلقائي</span>
             <div class="qada-backup-actions">
               <button type="button" class="btn outlined sl qada-backup-btn" id="qadaExportBtn">
@@ -294,9 +316,9 @@
                 <span>استيراد JSON</span>
               </button>
               <button type="button" class="btn outlined sl qada-backup-btn" id="trackerQadaResetAskBtn">تصفير السجل</button>
-              <input type="file" id="qadaImportInput" accept="application/json,.json" hidden aria-label="اختيار ملف نسخة احتياطية JSON لسجل القضاء">
             </div>
           </div>
+          <input type="file" id="qadaImportInput" accept="application/json,.json" hidden aria-label="اختيار ملف نسخة احتياطية JSON لسجل القضاء">
           <div class="history-reset-confirm" id="trackerQadaResetConfirmBox" role="region" aria-label="تأكيد تصفير سجل القضاء" hidden>
             <span>هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟</span>
             <div class="history-reset-actions">
@@ -353,6 +375,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=133"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=134"></script>
 </body>
 </html>

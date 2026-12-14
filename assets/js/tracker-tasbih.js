@@ -783,6 +783,14 @@ function applyQadaDurationCalculation(input = {}, now = new Date()) {
   return { ok: true, calc, ledger: state.qadaLedger };
 }
 
+let qadaManualExpanded = false;
+
+function isQadaZeroStateActive(proj, pending) {
+  const hasPending = Boolean(pending && Array.isArray(pending.items) && pending.items.length > 0);
+  const isEmptyLedger = proj.totalRemaining === 0 && proj.totalBaseline === 0 && !hasPending;
+  return { isEmptyLedger, isZeroState: isEmptyLedger && !qadaManualExpanded };
+}
+
 function resetQadaLedger(now = new Date()) {
   const current = reloadQadaLedgerFromStorage();
   const total = getQadaTotalCount(current);
@@ -798,6 +806,7 @@ function resetQadaLedger(now = new Date()) {
     current.counts[id] = 0;
     current.baselines[id] = 0;
   }
+  qadaManualExpanded = false;
   saveQadaLedger();
   return { changed: hasData, ledger: state.qadaLedger };
 }
@@ -931,12 +940,15 @@ function openQadaModal() {
   if (typeof card.scrollIntoView === "function") {
     card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  const zeroState = $("#qadaZeroState");
+  const isZero = Boolean((zeroState && !zeroState.hidden) || card.classList?.contains("is-qada-zero-state"));
   const logBtn = $("#qadaLogDayBtn");
-  const focusTarget =
-    (logBtn && !logBtn.disabled ? logBtn : null) ||
-    $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
-    $("#qadaCalculatorDetails summary") ||
-    card;
+  const focusTarget = isZero
+    ? ($("#qadaZeroCalcBtn") || $("#qadaZeroManualBtn") || $("#qadaZeroImportBtn") || card)
+    : ((logBtn && !logBtn.disabled ? logBtn : null) ||
+       $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
+       $("#qadaCalculatorDetails summary") ||
+       card);
   if (focusTarget && typeof focusTarget.focus === "function") {
     if (focusTarget === card && !card.hasAttribute("tabindex")) {
       card.setAttribute("tabindex", "-1");
@@ -1618,20 +1630,21 @@ function serializeQadaLedgerBackup(ledgerInput, now = new Date()) {
 
 function validateQadaCategoryMapStrict(mapObj, fieldLabelAr) {
   if (!isPlainQadaObject(mapObj)) {
-    return { ok: false, error: `تنسيق حقل ${fieldLabelAr} غير صالح في ملف النسخة الاحتياطية.` };
+    return { ok: false, error: `تنسيق قسم ${fieldLabelAr} غير صالح في ملف النسخة الاحتياطية.` };
   }
   const keys = Object.keys(mapObj);
   for (const k of keys) {
     if (!QADA_CATEGORY_SET.has(k)) {
-      return { ok: false, error: `يحتوي ملف النسخة الاحتياطية على فئة غير معروفة (${k}) في ${fieldLabelAr}.` };
+      return { ok: false, error: `يحتوي ملف النسخة الاحتياطية على فئة غير معروفة في ${fieldLabelAr}؛ يرجى التأكد من اختيار ملف صادر من التطبيق.` };
     }
   }
   for (const cat of QADA_CATEGORY_IDS) {
+    const catLabel = QADA_CATEGORY_BY_ID[cat]?.plannerLabel || "إحدى فئات القضاء";
     if (!Object.prototype.hasOwnProperty.call(mapObj, cat)) {
-      return { ok: false, error: `ينقص ملف النسخة الاحتياطية فئة مطلوبة (${cat}) في ${fieldLabelAr}.` };
+      return { ok: false, error: `ينقص ملف النسخة الاحتياطية فئة مطلوبة (${catLabel}) في ${fieldLabelAr}.` };
     }
     if (!isSafeQadaInt(mapObj[cat])) {
-      return { ok: false, error: `يجب أن تكون جميع القيم في ${fieldLabelAr} أعداداً صحيحة غير سالبة.` };
+      return { ok: false, error: `يجب أن تكون قيمة ${catLabel} في ${fieldLabelAr} عدداً صحيحاً غير سالب.` };
     }
   }
   return { ok: true, map: cloneQadaMap(mapObj) };
@@ -1643,22 +1656,22 @@ function validateQadaLedgerImport(rawInput) {
     try {
       parsed = JSON.parse(rawInput);
     } catch {
-      return { ok: false, error: "تعذر قراءة ملف JSON؛ تأكد من سلامة بنية الملف." };
+      return { ok: false, error: "تعذر قراءة ملف النسخة الاحتياطية؛ تأكد من سلامة تنسيق الملف وأعد المحاولة." };
     }
   }
   if (!isPlainQadaObject(parsed)) {
-    return { ok: false, error: "بنية ملف النسخة الاحتياطية غير صالحة؛ يجب أن يكون كائن JSON." };
+    return { ok: false, error: "بنية ملف النسخة الاحتياطية غير صالحة؛ يرجى اختيار ملف نسخة احتياطية صادر من التطبيق." };
   }
   for (const key of Object.keys(parsed)) {
     if (!QADA_ALLOWED_BACKUP_KEYS.has(key)) {
-      return { ok: false, error: `يحتوي الملف على حقل غير مدعوم (${key}).` };
+      return { ok: false, error: "يحتوي ملف النسخة الاحتياطية على بيانات غير مدعومة؛ يرجى التأكد من أن الملف صادر من سجل القضاء في التطبيق." };
     }
   }
   if (parsed.version !== undefined && parsed.version !== 1) {
     return { ok: false, error: "إصدار ملف النسخة الاحتياطية غير مدعوم." };
   }
   if (parsed.exportedAt !== undefined && typeof parsed.exportedAt !== "string") {
-    return { ok: false, error: "حقل تاريخ التصدير غير صالح في الملف." };
+    return { ok: false, error: "تاريخ التصدير في ملف النسخة الاحتياطية غير صالح." };
   }
 
   const countsCheck = validateQadaCategoryMapStrict(parsed.counts, "الأعداد المتبقية");
@@ -1674,11 +1687,11 @@ function validateQadaLedgerImport(rawInput) {
   let recentLog = [];
   if (parsed.recentLog !== undefined) {
     if (!Array.isArray(parsed.recentLog)) {
-      return { ok: false, error: "حقل السجل الأخير (recentLog) يجب أن يكون مصفوفة صالحة." };
+      return { ok: false, error: "بيانات السجل الأخير في ملف النسخة الاحتياطية غير صالحة؛ يجب أن تكون قائمة صحيحة." };
     }
     for (const item of parsed.recentLog) {
       if (!isPlainQadaObject(item)) {
-        return { ok: false, error: "يحتوي السجل الأخير على عناصر غير صالحة." };
+        return { ok: false, error: "يحتوي السجل الأخير في ملف النسخة الاحتياطية على عناصر غير صالحة." };
       }
     }
     recentLog = parsed.recentLog.map(sanitizeQadaLogEntry).filter(Boolean).slice(-QADA_RECENT_LOG_MAX);
@@ -1687,7 +1700,7 @@ function validateQadaLedgerImport(rawInput) {
   let autoAccrualEnabled = false;
   if (parsed.autoAccrualEnabled !== undefined) {
     if (typeof parsed.autoAccrualEnabled !== "boolean") {
-      return { ok: false, error: "حقل الترحيل التلقائي (autoAccrualEnabled) غير صالح في الملف." };
+      return { ok: false, error: "إعداد الترحيل التلقائي للفوائت في ملف النسخة الاحتياطية غير صالح." };
     }
     autoAccrualEnabled = parsed.autoAccrualEnabled;
   }
@@ -1695,7 +1708,7 @@ function validateQadaLedgerImport(rawInput) {
   let lastReconciledDate = "";
   if (parsed.lastReconciledDate !== undefined) {
     if (typeof parsed.lastReconciledDate !== "string" || (parsed.lastReconciledDate !== "" && !isQadaValidHijriKey(parsed.lastReconciledDate))) {
-      return { ok: false, error: "حقل آخر تاريخ تسوية (lastReconciledDate) غير صالح في الملف." };
+      return { ok: false, error: "آخر تاريخ تسوية للفوائت في ملف النسخة الاحتياطية غير صالح." };
     }
     lastReconciledDate = parsed.lastReconciledDate;
   }
@@ -1703,11 +1716,11 @@ function validateQadaLedgerImport(rawInput) {
   let reconciledDates = [];
   if (parsed.reconciledDates !== undefined) {
     if (!Array.isArray(parsed.reconciledDates)) {
-      return { ok: false, error: "حقل التواريخ المسوّاة (reconciledDates) يجب أن يكون مصفوفة صالحة." };
+      return { ok: false, error: "قائمة التواريخ المسوّاة في ملف النسخة الاحتياطية غير صالحة." };
     }
     for (const key of parsed.reconciledDates) {
       if (typeof key !== "string" || !isQadaValidHijriKey(key)) {
-        return { ok: false, error: "يحتوي حقل التواريخ المسوّاة (reconciledDates) على تاريخ غير صالح." };
+        return { ok: false, error: "تحتوي قائمة التواريخ المسوّاة في ملف النسخة الاحتياطية على تاريخ غير صالح." };
       }
     }
     reconciledDates = parsed.reconciledDates;
@@ -1860,10 +1873,10 @@ function renderTrackerQada(now = new Date()) {
   if (accrualToggle) {
     accrualToggle.checked = Boolean(ledger.autoAccrualEnabled);
   }
+  const pending = getPendingQadaAccrual(state.worshipHistory, ledger, now);
   const banner = $("#qadaAccrualBanner");
   const summaryEl = $("#qadaAccrualSummary");
   if (banner) {
-    const pending = getPendingQadaAccrual(state.worshipHistory, ledger, now);
     if (pending.items.length > 0) {
       if (summaryEl) summaryEl.textContent = formatQadaPendingSummary(pending);
       banner.hidden = false;
@@ -1873,13 +1886,43 @@ function renderTrackerQada(now = new Date()) {
     }
   }
 
+  const { isEmptyLedger, isZeroState } = isQadaZeroStateActive(proj, pending);
+  if (!isEmptyLedger && qadaManualExpanded) {
+    qadaManualExpanded = false;
+  }
+  card.classList.toggle("is-qada-zero-state", isZeroState);
+  const zeroStateEl = $("#qadaZeroState");
+  if (zeroStateEl) zeroStateEl.hidden = !isZeroState;
+  const zeroUndoBtn = $("#qadaZeroUndoBtn");
+  const hasUndoLog = Array.isArray(ledger.recentLog) && ledger.recentLog.length > 0;
+  if (zeroUndoBtn) zeroUndoBtn.hidden = !isZeroState || !hasUndoLog;
+
+  const overviewRow = $("#qadaOverviewRow");
+  if (overviewRow) overviewRow.hidden = isZeroState;
+  const actionsRow = $("#qadaActionsRow") || (card.querySelector ? card.querySelector(".qada-actions-row") : null);
+  if (actionsRow) actionsRow.hidden = isZeroState;
+  const paceWrap = $("#qadaPaceWrap") || (card.querySelector ? card.querySelector(".qada-pace-wrap") : null);
+  if (paceWrap) paceWrap.hidden = isZeroState;
+  const backupRow = $("#qadaBackupRow") || (card.querySelector ? card.querySelector(".qada-backup-row") : null);
+  if (backupRow) backupRow.hidden = isZeroState;
+  const resetAskBtn = $("#trackerQadaResetAskBtn");
+  if (resetAskBtn) resetAskBtn.hidden = isZeroState;
+  const calcDetails = $("#qadaCalculatorDetails");
+  if (calcDetails) {
+    if (isZeroState) {
+      if (!calcDetails.open) calcDetails.hidden = true;
+    } else {
+      calcDetails.hidden = false;
+    }
+  }
+
   const logDayBtn = $("#qadaLogDayBtn");
   if (logDayBtn) {
     logDayBtn.disabled = proj.maxObligatoryRemaining <= 0;
   }
   const undoBtn = $("#qadaUndoBtn");
   if (undoBtn) {
-    undoBtn.disabled = !Array.isArray(ledger.recentLog) || ledger.recentLog.length === 0;
+    undoBtn.disabled = !hasUndoLog;
   }
 
   const paceGroup = $("#qadaPaceGroup");
@@ -1892,42 +1935,123 @@ function renderTrackerQada(now = new Date()) {
 
   const list = $("#qadaLedgerCategoryList");
   if (list) {
-    list.innerHTML = QADA_CATEGORIES.map(cat => {
-      const rem = ledger.counts[cat.id] || 0;
-      const base = ledger.baselines[cat.id] || 0;
-      const prog = computeQadaCategoryProgress(rem, base);
-      const metaText = base > 0
-        ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
-        : "لا يوجد رصيد مسجل بعد";
-      const decAria = escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`));
-      const incAria = escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`));
-      return `
-        <div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
-          <div class="qada-row-top">
-            <div class="qada-row-info">
-              <span class="qada-row-name">${cat.plannerLabel}</span>
-              <span class="qada-row-meta">${metaText}</span>
+    list.hidden = isZeroState;
+    if (isZeroState) {
+      list.innerHTML = "";
+    } else {
+      list.innerHTML = QADA_CATEGORIES.map(cat => {
+        const rem = ledger.counts[cat.id] || 0;
+        const base = ledger.baselines[cat.id] || 0;
+        const prog = computeQadaCategoryProgress(rem, base);
+        const metaText = base > 0
+          ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
+          : "لا يوجد رصيد مسجل بعد";
+        const decAria = escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`));
+        const incAria = escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`));
+        return `
+          <div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
+            <div class="qada-row-top">
+              <div class="qada-row-info">
+                <span class="qada-row-name">${cat.plannerLabel}</span>
+                <span class="qada-row-meta">${metaText}</span>
+              </div>
+              <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
+                <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${decAria}"${rem <= 0 ? " disabled" : ""}>−1</button>
+                <span class="qada-count-val" aria-live="polite">${rem}</span>
+                <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${incAria}">+1</button>
+              </div>
             </div>
-            <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
-              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${decAria}"${rem <= 0 ? " disabled" : ""}>−1</button>
-              <span class="qada-count-val" aria-live="polite">${rem}</span>
-              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${incAria}">+1</button>
+            <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%">
+              <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="تقدم ${cat.plannerLabel}">
+                <div class="qada-progress-fill" style="width:${prog.percent}%"></div>
+              </div>
+              <span class="qada-progress-pct">${prog.percent}%</span>
             </div>
           </div>
-          <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%">
-            <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="تقدم ${cat.plannerLabel}">
-              <div class="qada-progress-fill" style="width:${prog.percent}%"></div>
-            </div>
-            <span class="qada-progress-pct">${prog.percent}%</span>
-          </div>
-        </div>
-      `;
-    }).join("");
+        `;
+      }).join("");
+    }
   }
 
+  bindQadaZeroStateHandlers();
   syncQadaCalcModeUI();
   renderQadaCalculatorPreview(now);
 }
+
+function triggerQadaImportPicker() {
+  const errBox = $("#qadaImportError");
+  if (errBox) errBox.hidden = true;
+  pendingQadaImportRaw = null;
+  const confirmBox = $("#qadaImportConfirmBox");
+  if (confirmBox) confirmBox.hidden = true;
+  const input = $("#qadaImportInput");
+  if (input) {
+    input.value = "";
+    input.click();
+  }
+}
+
+function bindQadaZeroStateHandlers() {
+  const calcBtn = $("#qadaZeroCalcBtn");
+  if (calcBtn && calcBtn.dataset?.bound !== "1") {
+    if (calcBtn.dataset) calcBtn.dataset.bound = "1";
+    calcBtn.onclick = () => {
+      const calcDetails = $("#qadaCalculatorDetails");
+      if (calcDetails) {
+        calcDetails.hidden = false;
+        calcDetails.open = true;
+      }
+      const focusTarget = $("#qadaCalcYears") || $("#qadaCalculatorDetails summary");
+      if (focusTarget && typeof focusTarget.focus === "function") {
+        focusTarget.focus();
+      }
+    };
+  }
+  const manualBtn = $("#qadaZeroManualBtn");
+  if (manualBtn && manualBtn.dataset?.bound !== "1") {
+    if (manualBtn.dataset) manualBtn.dataset.bound = "1";
+    manualBtn.onclick = () => {
+      qadaManualExpanded = true;
+      renderTrackerQada();
+      const firstStepper = $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") || $("#qadaCalculatorDetails summary");
+      if (firstStepper && typeof firstStepper.focus === "function") {
+        firstStepper.focus();
+      }
+      announceStatus("تم فتح الإدخال اليدوي لسجل القضاء");
+    };
+  }
+  const importBtn = $("#qadaZeroImportBtn");
+  if (importBtn && importBtn.dataset?.bound !== "1") {
+    if (importBtn.dataset) importBtn.dataset.bound = "1";
+    importBtn.onclick = () => {
+      triggerQadaImportPicker();
+    };
+  }
+  const zeroUndoBtn = $("#qadaZeroUndoBtn");
+  if (zeroUndoBtn && zeroUndoBtn.dataset?.bound !== "1") {
+    if (zeroUndoBtn.dataset) zeroUndoBtn.dataset.bound = "1";
+    zeroUndoBtn.onclick = () => {
+      const undone = undoQadaAction();
+      if (undone) {
+        renderTrackerQada();
+        toast("تم التراجع عن آخر تعديل في سجل القضاء");
+        announceStatus("تم التراجع عن آخر تعديل في سجل القضاء");
+      }
+    };
+  }
+  const calcDetails = $("#qadaCalculatorDetails");
+  if (calcDetails && typeof calcDetails.addEventListener === "function" && calcDetails.dataset?.zeroToggleBound !== "1") {
+    if (calcDetails.dataset) calcDetails.dataset.zeroToggleBound = "1";
+    calcDetails.addEventListener("toggle", () => {
+      const card = $("#trackerQadaCard");
+      if (!calcDetails.open && card && card.classList?.contains("is-qada-zero-state")) {
+        calcDetails.hidden = true;
+      }
+    });
+  }
+}
+
+bindQadaZeroStateHandlers();
 
 if ($("#qadaLedgerCategoryList")) {
   $("#qadaLedgerCategoryList").addEventListener("click", e => {
@@ -2120,13 +2244,7 @@ function commitQadaImportRaw(rawText) {
 
 if ($("#qadaImportBtn") && $("#qadaImportInput")) {
   $("#qadaImportBtn").onclick = () => {
-    const errBox = $("#qadaImportError");
-    if (errBox) errBox.hidden = true;
-    pendingQadaImportRaw = null;
-    const confirmBox = $("#qadaImportConfirmBox");
-    if (confirmBox) confirmBox.hidden = true;
-    $("#qadaImportInput").value = "";
-    $("#qadaImportInput").click();
+    triggerQadaImportPicker();
   };
   $("#qadaImportInput").addEventListener("change", async e => {
     const file = e.target.files && e.target.files[0];
@@ -2170,7 +2288,7 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
       commitQadaImportRaw(text);
     } catch {
       pendingQadaImportRaw = null;
-      const msg = "تعذر قراءة الملف المختار؛ يرجى اختيار ملف JSON صالح.";
+      const msg = "تعذر قراءة الملف المختار؛ يرجى اختيار ملف نسخة احتياطية صالح.";
       if (errBox) {
         errBox.textContent = msg;
         errBox.hidden = false;
@@ -2214,8 +2332,13 @@ if ($("#trackerQadaResetCancelBtn")) {
 if ($("#trackerQadaResetConfirmBtn")) {
   $("#trackerQadaResetConfirmBtn").onclick = () => {
     resetQadaLedger();
-    hideAndMoveFocus($("#trackerQadaResetConfirmBox"), $("#trackerQadaResetAskBtn"));
     renderTrackerQada();
+    const zeroState = $("#qadaZeroState");
+    const isZero = Boolean(zeroState && !zeroState.hidden);
+    const focusAfterReset = isZero
+      ? ($("#qadaZeroUndoBtn") && !$("#qadaZeroUndoBtn").hidden ? $("#qadaZeroUndoBtn") : $("#qadaZeroCalcBtn"))
+      : $("#trackerQadaResetAskBtn");
+    hideAndMoveFocus($("#trackerQadaResetConfirmBox"), focusAfterReset);
     toast("تم تصفير سجل القضاء");
     announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
   };
@@ -2237,6 +2360,8 @@ export {
   closeTasbihModal,
   openTasbihInTracker,
   loadQadaLedger,
+  validateQadaCategoryMapStrict,
+  validateQadaLedgerImport,
   importQadaLedgerJson,
   serializeQadaLedgerBackup,
   undoQadaAction,

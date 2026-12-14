@@ -80,6 +80,14 @@
 .tracker-tasbih-workspace .tasbih-tap-btn{width:200px;height:200px}
 
 /* Qada Ledger & Daily Repayment Planner (#trackerQadaCard) */
+.qada-zero-state{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant)}
+.qada-zero-copy{margin:0;font:500 0.75rem/1.55 var(--f);color:var(--c-on-surface-variant)}
+.qada-zero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.qada-zero-btn{min-height:44px;padding:0 12px;font-size:0.75rem;flex:1 1 108px;justify-content:center}
+.tracker-card.is-qada-zero-state{gap:10px}
+.tracker-card.is-qada-zero-state .qada-accrual-card{padding:8px 12px;border-radius:12px}
+.tracker-card.is-qada-zero-state .qada-accrual-toggle-row{align-items:center}
+.tracker-card.is-qada-zero-state .qada-accrual-card .pop-note{display:none}
 .qada-overview-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qada-projected-date{font-size:0.8125rem;line-height:1.462;direction:rtl}
 .qada-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
