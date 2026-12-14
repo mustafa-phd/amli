@@ -1,4 +1,5 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   QADA_LEDGER_KEY,
@@ -29,30 +30,6 @@ import {
   undoQadaAction
 } from "../../assets/js/tracker-tasbih.js";
 
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem(k) {
-      return map.has(k) ? map.get(k) : null;
-    },
-    setItem(k, v) {
-      map.set(k, String(v));
-    },
-    removeItem(k) {
-      map.delete(k);
-    },
-    clear() {
-      map.clear();
-    },
-    get length() {
-      return map.size;
-    },
-    key(i) {
-      return Array.from(map.keys())[i] ?? null;
-    }
-  };
-}
-
 export async function validateBackupUnified() {
   const errors = [];
   const assert = (cond, msg) => {
@@ -63,8 +40,8 @@ export async function validateBackupUnified() {
   const prevSessionStorage = globalThis.sessionStorage;
 
   try {
-    const ls = createMemoryStorage();
-    const ss = createMemoryStorage();
+    const ls = createMockStorage();
+    const ss = createMockStorage();
     globalThis.localStorage = ls;
     globalThis.sessionStorage = ss;
 

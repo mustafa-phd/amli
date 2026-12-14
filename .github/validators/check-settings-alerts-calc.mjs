@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
@@ -14,66 +16,34 @@ import {
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 
-function createMockElement(id = "", tag = "div") {
-  const attrs = new Map();
-  const children = [];
-  return {
-    id,
-    tagName: tag.toUpperCase(),
-    hidden: false,
-    className: "",
-    title: "",
-    textContent: "",
-    innerHTML: "",
-    value: "",
-    checked: false,
-    dataset: {},
-    children,
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    hasAttribute(k) { return attrs.has(k); },
-    appendChild(child) { children.push(child); return child; },
-    querySelector(sel) {
-      if (sel === 'optgroup[data-adhan-group="1"]') {
-        return children.find(c => c.getAttribute("data-adhan-group") === "1") || null;
-      }
-      return null;
-    },
-    querySelectorAll(sel) {
-      if (sel === "input[data-alert-key]") {
-        return children.filter(c => c.hasAttribute("data-alert-key"));
-      }
-      return [];
-    }
-  };
-}
-
 function createMockDom() {
-  const byId = new Map();
-  const make = (id, tag = "div") => {
-    const el = createMockElement(id, tag);
-    byId.set(id, el);
-    return el;
-  };
+  const dom = createMockDocument({
+    page: "settings",
+    elements: [
+      // Header & popover status elements
+      ["notifBtn", "button"],
+      ["notifIcon", "svg"],
+      ["notifStateBadge", "span"],
+      ["notifStatusText", "p"],
+      ["notifRecoverySteps", "ol", { hidden: true }],
+      ["notifDefaultLocWarn", "div", { hidden: true }],
+      ["notifEnableBtn", "button", { hidden: true }],
+      // Settings inline alerts card elements
+      ["settingsAlertsCard", "section"],
+      ["settingsNotifStateBadge", "span"],
+      ["settingsNotifStatusText", "p"],
+      ["settingsNotifRecoverySteps", "ol", { hidden: true }],
+      ["settingsNotifDefaultLocWarn", "div", { hidden: true }],
+      ["settingsNotifEnableBtn", "button", { hidden: true }],
+      ["alertPreOffsetSelect", "select"],
+      ["alertSoundSelect", "select"],
+      ["alertCacheStatus", "p", { hidden: true }],
+      // Settings calc method summary
+      ["settingsCalcMethodSummary", "span"]
+    ]
+  });
 
-  // Header & popover status elements
-  make("notifBtn", "button");
-  make("notifIcon", "svg");
-  make("notifStateBadge", "span");
-  make("notifStatusText", "p");
-  make("notifRecoverySteps", "ol").hidden = true;
-  make("notifDefaultLocWarn", "div").hidden = true;
-  make("notifEnableBtn", "button").hidden = true;
-
-  // Settings inline alerts card elements
-  const alertsCard = make("settingsAlertsCard", "section");
-  make("settingsNotifStateBadge", "span");
-  make("settingsNotifStatusText", "p");
-  make("settingsNotifRecoverySteps", "ol").hidden = true;
-  make("settingsNotifDefaultLocWarn", "div").hidden = true;
-  make("settingsNotifEnableBtn", "button").hidden = true;
-
+  const alertsCard = dom.byId.get("settingsAlertsCard");
   for (const [id, key] of [
     ["alertToggleFajr", "fajr"],
     ["alertToggleShuruq", "shuruq"],
@@ -85,41 +55,12 @@ function createMockDom() {
     ["alertToggleMidnight", "midnight"],
     ["alertExtraStations", "extraStations"]
   ]) {
-    const inp = make(id, "input");
+    const inp = dom.make("input", id);
     inp.setAttribute("data-alert-key", key);
     alertsCard.appendChild(inp);
   }
-  make("alertPreOffsetSelect", "select");
-  make("alertSoundSelect", "select");
-  make("alertCacheStatus", "p").hidden = true;
 
-  // Settings calc method summary
-  make("settingsCalcMethodSummary", "span");
-
-  return {
-    byId,
-    doc: {
-      body: { dataset: { page: "settings" }, appendChild() {} },
-      getElementById(id) { return byId.get(id) || null; },
-      querySelector(sel) {
-        if (typeof sel === "string" && sel.startsWith("#")) return byId.get(sel.slice(1)) || null;
-        return null;
-      },
-      querySelectorAll() { return []; },
-      createElement(tag) { return createMockElement("", tag); }
-    }
-  };
-}
-
-function createMockStorage() {
-  const map = new Map();
-  return {
-    map,
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
+  return dom;
 }
 
 export async function validateSettingsAlertsCalc() {

@@ -1,81 +1,8 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import { state, coreHooks, lazyHooks, readSavedLocation } from "../../assets/js/state.js";
-
-function createSimpleEl(tag = "DIV", id = "") {
-  const classes = new Set();
-  const attrs = new Map();
-  const children = [];
-  let _innerHTML = "";
-  let _textContent = "";
-  const el = {
-    tagName: String(tag).toUpperCase(),
-    id,
-    hidden: false,
-    disabled: false,
-    dataset: {},
-    style: {},
-    children,
-    onclick: null,
-    classList: {
-      add(...cls) { cls.forEach(c => c && classes.add(c)); },
-      remove(...cls) { cls.forEach(c => classes.delete(c)); },
-      toggle(c, force) {
-        if (force === undefined) {
-          if (classes.has(c)) { classes.delete(c); return false; }
-          classes.add(c); return true;
-        }
-        if (force) classes.add(c);
-        else classes.delete(c);
-        return Boolean(force);
-      },
-      contains(c) { return classes.has(c); }
-    },
-    setAttribute(name, val) {
-      attrs.set(name, String(val));
-      if (name === "class") {
-        classes.clear();
-        String(val).split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
-      }
-    },
-    getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
-    removeAttribute(name) { attrs.delete(name); },
-    focus() {},
-    querySelector(sel) {
-      if (sel === "#qiblaPermissionBtn" && _innerHTML.includes('id="qiblaPermissionBtn"')) {
-        if (!el._permBtn) el._permBtn = createSimpleEl("BUTTON", "qiblaPermissionBtn");
-        return el._permBtn;
-      }
-      return null;
-    },
-    querySelectorAll() { return []; },
-    get innerHTML() { return _innerHTML; },
-    set innerHTML(val) {
-      _innerHTML = String(val ?? "");
-      if (!_innerHTML.includes('id="qiblaPermissionBtn"')) el._permBtn = null;
-    },
-    get textContent() { return _textContent; },
-    set textContent(val) { _textContent = String(val ?? ""); }
-  };
-  Object.defineProperty(el, "className", {
-    get() { return Array.from(classes).join(" "); },
-    set(v) {
-      classes.clear();
-      String(v || "").split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
-    }
-  });
-  return el;
-}
-
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
-}
 
 export async function validateBatch2Ux() {
   const errors = [];
@@ -152,28 +79,38 @@ export async function validateBatch2Ux() {
   const origResetModal = coreHooks.resetSharedModalState;
 
   try {
+    await import("../../assets/js/pages/times.js");
     let nextTimerId = 1;
     globalThis.setTimeout = () => nextTimerId++;
     globalThis.clearTimeout = () => {};
     globalThis.requestAnimationFrame = () => nextTimerId++;
     globalThis.cancelAnimationFrame = () => {};
 
-    const ls = createMemoryStorage();
+    const ls = createMockStorage();
     globalThis.localStorage = ls;
 
-    const byId = new Map();
-    const makeEl = (id, tag = "DIV") => {
-      const el = createSimpleEl(tag, id);
-      byId.set(id, el);
-      return el;
-    };
-    [
-      "modalRoot", "dlgTitle", "dlgBody", "qiblaCompassWrap", "qiblaDialGroup",
-      "qiblaPointerGroup", "qiblaKaabaMarker", "qiblaKaabaDegLabel", "qiblaHeadingVal",
-      "qiblaHeadingCardinal", "qiblaModePill", "qiblaNoticeBox", "qiblaNoticeText",
-      "qiblaCtaBar", "qiblaDegreeVal", "qiblaCardinalVal", "qiblaCompassSvg",
-      "snack", "snackIcon", "snackMsg", "snackActionBtn", "a11yStatus"
-    ].forEach(id => makeEl(id));
+    const { doc, byId } = createMockDocument({
+      page: "times",
+      elements: [
+        "modalRoot", "dlgTitle", "dlgBody", "qiblaCompassWrap", "qiblaDialGroup",
+        "qiblaPointerGroup", "qiblaKaabaMarker", "qiblaKaabaDegLabel", "qiblaHeadingVal",
+        "qiblaHeadingCardinal", "qiblaModePill", "qiblaNoticeBox", "qiblaNoticeText",
+        "qiblaCtaBar", "qiblaDegreeVal", "qiblaCardinalVal", "qiblaCompassSvg",
+        "snack", "snackIcon", "snackMsg", "snackActionBtn", "a11yStatus"
+      ],
+      elementOptions: {
+        onInnerHTML(el, html) {
+          if (!html.includes('id="qiblaPermissionBtn"')) el._permBtn = null;
+        },
+        querySelector(el, sel) {
+          if (sel === "#qiblaPermissionBtn" && el.innerHTML.includes('id="qiblaPermissionBtn"')) {
+            if (!el._permBtn) el._permBtn = createMockElement("button", "qiblaPermissionBtn");
+            return el._permBtn;
+          }
+          return undefined;
+        }
+      }
+    });
     byId.get("modalRoot").hidden = false;
 
     const listeners = new Map();
@@ -186,17 +123,7 @@ export async function validateBatch2Ux() {
         listeners.get(type)?.delete(fn);
       }
     };
-    globalThis.document = {
-      body: { dataset: { page: "times" } },
-      getElementById(id) { return byId.get(id) || null; },
-      querySelector(sel) {
-        if (typeof sel === "string" && sel.startsWith("#")) {
-          return byId.get(sel.slice(1)) || null;
-        }
-        return null;
-      },
-      querySelectorAll() { return []; }
-    };
+    globalThis.document = doc;
 
     coreHooks.resetSharedModalState = key => {
       state.qiblaDialogOpen = key === "qiblaDialogOpen";

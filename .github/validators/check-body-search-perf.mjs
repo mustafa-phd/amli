@@ -1,5 +1,6 @@
 import vm from "node:vm";
 import { isDirectExecution, readJson, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
 import { formatArCount } from "../../assets/js/state.js";
 import {
   normAr,
@@ -161,83 +162,29 @@ function loadCoreIdbHarness(mockIdb) {
 }
 
 function createDomStub() {
-  const makeEl = (id = "") => {
-    const attrs = new Map();
-    const el = {
-      id,
-      className: "",
-      dataset: {},
-      children: [],
-      textContent: "",
-      value: "",
-      hidden: false,
-      type: "",
-      onclick: null,
-      _innerHTML: "",
-      _innerHtmlClearCount: 0,
-      get innerHTML() {
-        return this._innerHTML;
-      },
-      set innerHTML(val) {
-        if (val === "") {
-          this._innerHtmlClearCount++;
-          this.children = [];
-        }
-        this._innerHTML = String(val);
-      },
-      setAttribute(k, v) {
-        attrs.set(k, String(v));
-      },
-      getAttribute(k) {
-        return attrs.get(k) ?? null;
-      },
-      appendChild(child) {
-        if (child && child._isFragment) {
-          for (const c of child.children) this.children.push(c);
-          child.children = [];
-        } else if (child) {
-          this.children.push(child);
-        }
-        return child;
-      },
-      addEventListener() {},
-      focus() {}
-    };
-    return el;
-  };
-
-  const elements = new Map([
-    ["#globalSearchGrid", makeEl("globalSearchGrid")],
-    ["#globalSearchCount", makeEl("globalSearchCount")],
-    ["#globalSearchLoadMoreBtn", makeEl("globalSearchLoadMoreBtn")],
-    ["#bodySearchStatus", makeEl("bodySearchStatus")],
-    ["#bodySearchToggle", makeEl("bodySearchToggle")],
-    ["#searchAllActsLabel", makeEl("searchAllActsLabel")],
-    ["#globalSearchInput", makeEl("globalSearchInput")],
-    ["#recentQueriesTray", makeEl("recentQueriesTray")],
-    ["#recentQueriesList", makeEl("recentQueriesList")],
-    ["#clearGlobalSearch", makeEl("clearGlobalSearch")]
-  ]);
+  const { doc, bySelector: elements } = createMockDocument({
+    elements: [
+      "globalSearchGrid",
+      "globalSearchCount",
+      "globalSearchLoadMoreBtn",
+      "bodySearchStatus",
+      "bodySearchToggle",
+      "searchAllActsLabel",
+      "globalSearchInput",
+      "recentQueriesTray",
+      "recentQueriesList",
+      "clearGlobalSearch"
+    ],
+    elementOptions: {
+      props: { _innerHtmlClearCount: 0 },
+      onInnerHTML(el, html) {
+        if (html === "") el._innerHtmlClearCount += 1;
+      }
+    }
+  });
 
   const $ = sel => elements.get(sel) || null;
-  const document = {
-    createElement(tag) {
-      const el = makeEl();
-      el.tagName = String(tag).toUpperCase();
-      return el;
-    },
-    createDocumentFragment() {
-      return {
-        _isFragment: true,
-        children: [],
-        appendChild(child) {
-          this.children.push(child);
-          return child;
-        }
-      };
-    }
-  };
-  return { $, document, elements };
+  return { $, document: doc, elements };
 }
 
 function loadCalendarSearchHarness({ items, allDetailsById }) {
