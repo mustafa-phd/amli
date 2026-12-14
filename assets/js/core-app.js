@@ -572,6 +572,11 @@ if ($("#notifBtn")) $("#notifBtn").onclick = e => {
   syncNotifBtn();
   toggleHeaderPopover("notifPopover", "notifBtn");
 };
+if ($("#notifCloseBtn")) $("#notifCloseBtn").onclick = e => {
+  e.stopPropagation();
+  closeHeaderPopovers();
+  if ($("#notifBtn")) $("#notifBtn").focus();
+};
 
 
 /* Hijri Date Utilities */

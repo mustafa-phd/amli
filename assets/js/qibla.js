@@ -253,8 +253,12 @@ function setQiblaSensorMode(mode, noticeText = "") {
     compassWrap.dataset.mode = mode;
     if (mode !== "live") compassWrap.classList.remove("is-aligned");
   }
+  const ctaBar = $("#qiblaCtaBar");
   if (enableBtn) {
     enableBtn.hidden = mode !== "ios-permission";
+  }
+  if (ctaBar) {
+    ctaBar.hidden = mode !== "ios-permission";
   }
   if (modePill) {
     if (mode === "live") {
@@ -479,7 +483,9 @@ ${buildQiblaDialTicksSvg()}
 </div>
 </div>
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
+<div class="qibla-cta-bar" id="qiblaCtaBar" hidden>
 <button type="button" class="btn sl qibla-sensor-btn" id="qiblaEnableSensorBtn" hidden>${ic("explore", "s18")}<span>تفعيل البوصلة الحية</span></button>
+</div>
 </div>`;
 
   refreshQiblaLocationUI();
