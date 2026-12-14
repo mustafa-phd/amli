@@ -14,6 +14,24 @@ const VALID_NARRATOR_SPECIFICITIES = new Set([
 
 const PHASE_A_CORE_DAILY_IDS = new Set([3, 4, 5, 6, 7, 8, 9, 50, 305, 306, 364, 365]);
 const EDITORIAL_INTRO_IDS = new Set([2, 197, 216, 331]);
+const DAILY_TEMPORAL = "يومي / أوقات اليوم";
+
+// Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 271;
+export const MIN_NUMERIC_PAGE_CITATIONS = 26;
+
+const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
+const DIRECT_ATTRIBUTION_TITLE_PREFIX_RE = /^(?:دعاء|صلاة|حرز|حجاب|تعويذ|مناجاة|عوذة|تسبيح|توسل|استغاثة|قنوت|استخارة|خطبة|وصية)\s+/;
+const PROPHET_OR_IMAM_ATTRIBUTION_RE = /(?:رسول الله|النبي\s+(?:الأكرم|محمد|صلى)|أمير المؤمنين|فاطمة|الزهراء|الإمام|مولانا القائم|صاحب الزمان|الحجة|المهدي)/;
+
+function hasDirectProphetOrImamTitleAttribution(title) {
+  if (typeof title !== "string" || !title.trim()) return false;
+  const cleanTitle = title.replace(ARABIC_DIACRITICS_RE, "").trim();
+  return (
+    DIRECT_ATTRIBUTION_TITLE_PREFIX_RE.test(cleanTitle) &&
+    PROPHET_OR_IMAM_ATTRIBUTION_RE.test(cleanTitle)
+  );
+}
 
 export function validateCitations(datasets) {
   const errors = [];
@@ -48,7 +66,8 @@ export function validateCitations(datasets) {
 
   const fullById = new Map(full.map(item => [String(item.id), item]));
   let totalCitations = 0;
-  let numericVpCount = 0;
+  let genericUmbrellaCount = 0;
+  let numericPageCount = 0;
 
   for (const item of full) {
     const idStr = String(item.id);
@@ -79,7 +98,10 @@ export function validateCitations(datasets) {
       continue;
     }
 
-    if (item.temporal === "يومي / أوقات اليوم" && byIdCits.length === 0) {
+    const isDaily = item.temporal === DAILY_TEMPORAL;
+    const hasTitleAttribution = hasDirectProphetOrImamTitleAttribution(item.title);
+
+    if (isDaily && byIdCits.length === 0) {
       errors.push(`ID ${idStr}: daily practice must not have an empty citations array`);
     }
     if (EDITORIAL_INTRO_IDS.has(item.id) && byIdCits.length === 0) {
@@ -114,6 +136,9 @@ export function validateCitations(datasets) {
       }
 
       // Structured citation schema validation
+      if (typeof cc.narrator !== "string" || !cc.narrator.trim()) {
+        errors.push(`ID ${idStr} citation[${i}]: missing or empty 'narrator'`);
+      }
       if (typeof cc.section !== "string" || !cc.section.trim()) {
         errors.push(`ID ${idStr} citation[${i}]: missing or empty 'section'`);
       }
@@ -126,8 +151,18 @@ export function validateCitations(datasets) {
       if (cc.page !== undefined && (!Number.isInteger(cc.page) || cc.page < 1)) {
         errors.push(`ID ${idStr} citation[${i}]: 'page' must be a positive integer when present`);
       }
-      if (Number.isInteger(cc.volume) || Number.isInteger(cc.page)) {
-        numericVpCount++;
+
+      if (cc.narrator_specificity === "generic_umbrella") {
+        genericUmbrellaCount++;
+        if (isDaily) {
+          errors.push(`ID ${idStr} citation[${i}]: daily practice must not use 'generic_umbrella' narrator (${item.title})`);
+        }
+        if (hasTitleAttribution) {
+          errors.push(`ID ${idStr} citation[${i}]: direct Prophet/Imam title attribution must not use 'generic_umbrella' narrator (${item.title})`);
+        }
+      }
+      if (Number.isInteger(cc.page) && cc.page >= 1) {
+        numericPageCount++;
       }
 
       for (const field of ["narrator", "narrator_specificity", "section", "volume_page", "note"]) {
@@ -149,11 +184,22 @@ export function validateCitations(datasets) {
     }
   }
 
+  if (genericUmbrellaCount > MAX_GENERIC_UMBRELLA_CITATIONS) {
+    errors.push(
+      `Ratchet failed: generic_umbrella citation count is ${genericUmbrellaCount}, exceeding max allowed ${MAX_GENERIC_UMBRELLA_CITATIONS}`
+    );
+  }
+  if (numericPageCount < MIN_NUMERIC_PAGE_CITATIONS) {
+    errors.push(
+      `Ratchet failed: numeric page (>= 1) citation count is ${numericPageCount}, below min required ${MIN_NUMERIC_PAGE_CITATIONS}`
+    );
+  }
+
   return {
     name: "citations",
     ok: errors.length === 0,
     errors,
-    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericVpCount} with numeric vol/page) across ${full.length} records verified`
+    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericPageCount} with numeric page >= 1, ${genericUmbrellaCount}/${MAX_GENERIC_UMBRELLA_CITATIONS} generic_umbrella) across ${full.length} records verified`
   };
 }
 
