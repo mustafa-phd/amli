@@ -29,6 +29,7 @@ import { validateV146Fixes } from "./check-v146-fixes.mjs";
 import { validateV147Fixes } from "./check-v147-fixes.mjs";
 import { validateV148Fixes } from "./check-v148-fixes.mjs";
 import { validateV149Fixes } from "./check-v149-fixes.mjs";
+import { validateV150HijriSettings } from "./check-v150-hijri-settings.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -59,7 +60,8 @@ const VALIDATORS = [
   { id: "v146-fixes", fn: validateV146Fixes },
   { id: "v147-fixes", fn: validateV147Fixes },
   { id: "v148-fixes", fn: validateV148Fixes },
-  { id: "v149-fixes", fn: validateV149Fixes }
+  { id: "v149-fixes", fn: validateV149Fixes },
+  { id: "v150-hijri-settings", fn: validateV150HijriSettings }
 ];
 
 function parseOnlyArg(argv) {
