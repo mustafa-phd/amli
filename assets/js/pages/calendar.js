@@ -14,11 +14,13 @@ import {
 import {
   bootPage,
   dayMatchCache,
+  itemDetailCache,
   closeHeaderPopovers,
   dismissToast,
   monthLen,
   hijriToGregorian,
   getHijriDateKey,
+  syncHijriRollover,
   getDateCompletedCount,
   buildAccessibleButtonLabel,
   normAr,
@@ -30,6 +32,8 @@ import {
   isPublishablePractice,
   isDisplayablePractice,
   comparePendingOrder,
+  hasValidArabicString,
+  hasArabicText,
   isOtherDeedsItem,
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
@@ -40,6 +44,7 @@ import {
   setBackgroundInert,
   isAnyOverlayOpen,
   openItemModal,
+  openItemReader,
   readCachedDetailKeysFromIdb,
   readDetailFromIdb
 } from "../core-app.js";
@@ -1894,6 +1899,9 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     } else {
       updateBodySearchStatusUi(`جارٍ فحص النصوص المحفوظة (${progress.scanned}/${progress.total})...`);
     }
+  }).catch(() => {
+    if (scanToken !== bodySearchScanToken) return;
+    updateBodySearchStatusUi("");
   });
 }
 
