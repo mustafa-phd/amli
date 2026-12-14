@@ -16,6 +16,8 @@ import {
 import {
   getHijriDateKey,
   getIslamicDayKey,
+  addHijriDateKeyDays,
+  setHijriOffset,
   loadWorshipHistory,
   resetWorshipHistory,
   syncStationToWorshipHistory,
@@ -33,6 +35,7 @@ import {
   adjustQadaCategory,
   logQadaDay,
   resetQadaLedger,
+  getPendingQadaAccrual,
   tapTasbih
 } from "../../assets/js/tracker-tasbih.js";
 
@@ -47,6 +50,12 @@ function createMockElement(id = "") {
     textContent: "",
     value: "",
     dataset: {},
+    classList: {
+      add() {},
+      remove() {},
+      toggle() {},
+      contains() { return false; }
+    },
     style: {
       setProperty(k, v) { styles.set(k, String(v)); },
       getPropertyValue(k) { return styles.get(k) || ""; }
@@ -78,6 +87,8 @@ function createMockDom() {
   make("hijriDateLabel");
   make("hijriOffsetBadge");
   make("hijriOffsetBtn");
+  make("snackMsg");
+  make("snack");
 
   const docEl = createMockElement("html");
   return {
@@ -420,7 +431,64 @@ export async function validateCrossTabSync() {
     const createdB = createCollection("مجموعة ب");
     assert(createdB.ok === true && state.collections.length === 3, "createCollection should preserve both existing collections");
 
-    // 11. Cache bust consistency (sw.js & all 5 HTML pages share the same CACHE_NAME version >= 129)
+    // 11. setHijriOffset(+1 / -1) shifts Qada reconciled dates in lockstep with worshipHistory (0 duplicate pending accrual)
+    ls.clear();
+    state.hijriOffset = 0;
+    setHijriOffset(0);
+    const todayKey0 = getHijriDateKey(state.hijri);
+    const prevKey0 = addHijriDateKeyDays(todayKey0, -1);
+    state.worshipHistory = {
+      [prevKey0]: { completed: ["subh", "dhuhr", "asr"], done: {}, dhikr: {} }
+    };
+    ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify(state.worshipHistory));
+    const initQada = {
+      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
+      baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
+      dailyPace: 1,
+      recentLog: [],
+      autoAccrualEnabled: true,
+      lastReconciledDate: prevKey0,
+      reconciledDates: [prevKey0]
+    };
+    ls.map.set(QADA_LEDGER_KEY, JSON.stringify(initQada));
+    state.qadaLedger = initQada;
+    setHijriOffset(1);
+    const shiftedPlus = JSON.parse(ls.getItem(QADA_LEDGER_KEY) || "{}");
+    const expectedPlusKey = addHijriDateKeyDays(prevKey0, 1);
+    assert(shiftedPlus.lastReconciledDate === expectedPlusKey, `setHijriOffset(+1) should shift lastReconciledDate to ${expectedPlusKey}, got ${shiftedPlus.lastReconciledDate}`);
+    assert(Array.isArray(shiftedPlus.reconciledDates) && shiftedPlus.reconciledDates.includes(expectedPlusKey), "setHijriOffset(+1) should shift reconciledDates");
+    const pendingPlus = getPendingQadaAccrual(state.worshipHistory, shiftedPlus);
+    assert(pendingPlus.totalMissed === 0, `setHijriOffset(+1) should not re-flag reconciled prayers as missed (got ${pendingPlus.totalMissed})`);
+
+    setHijriOffset(0);
+    const shiftedBack = JSON.parse(ls.getItem(QADA_LEDGER_KEY) || "{}");
+    assert(shiftedBack.lastReconciledDate === prevKey0, `setHijriOffset(-1 back to 0) should shift lastReconciledDate back to ${prevKey0}, got ${shiftedBack.lastReconciledDate}`);
+    const pendingBack = getPendingQadaAccrual(state.worshipHistory, shiftedBack);
+    assert(pendingBack.totalMissed === 0, `setHijriOffset(-1 back to 0) should report 0 duplicate missed prayers (got ${pendingBack.totalMissed})`);
+
+    // 12. Cross-tab location & calcSettings events recompute state.hijri with 0 write-backs while preserving non-today selectedDay
+    const customSelected = { year: 1448, month: 1, day: 10 };
+    state.hijri = { year: 1440, month: 1, day: 1 };
+    state.viewHijri = { ...customSelected };
+    state.selectedDay = { ...customSelected };
+    const writesBeforeLoc = ls.writes;
+    ls.map.set("mafatih_location", JSON.stringify({ lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
+    handleCrossTabStorageEvent({ key: "mafatih_location", newValue: ls.map.get("mafatih_location") });
+    flushRaf();
+    assert(ls.writes === writesBeforeLoc, `Cross-tab location sync must perform 0 storage write-backs (got ${ls.writes - writesBeforeLoc})`);
+    assert(state.hijri.year !== 1440, "Cross-tab location sync must recompute stale state.hijri");
+    assert(state.selectedDay.year === 1448 && state.selectedDay.day === 10, "Cross-tab location sync must preserve user-selected non-today selectedDay");
+
+    const writesBeforeCalc = ls.writes;
+    state.hijri = { year: 1440, month: 1, day: 1 };
+    state.selectedDay = { year: 1440, month: 1, day: 1 };
+    ls.map.set("mafatih_calc_settings", JSON.stringify({ method: "Jafari", highLatitudeRule: "recommended", madhab: "Shafi" }));
+    handleCrossTabStorageEvent({ key: "mafatih_calc_settings", newValue: ls.map.get("mafatih_calc_settings") });
+    flushRaf();
+    assert(ls.writes === writesBeforeCalc, `Cross-tab calcSettings sync must perform 0 storage write-backs (got ${ls.writes - writesBeforeCalc})`);
+    assert(state.hijri.year !== 1440 && state.selectedDay.year === state.hijri.year, "Cross-tab calcSettings sync must update state.hijri and today-matched selectedDay");
+
+    // 13. Cache bust consistency (sw.js & all 5 HTML pages share the same CACHE_NAME version >= 157)
     const swSrc = readText("sw.js");
     const swCacheMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
     const cacheVer = swCacheMatch ? Number(swCacheMatch[1]) : 0;

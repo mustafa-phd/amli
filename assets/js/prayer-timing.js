@@ -122,6 +122,7 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   if (now < pt.sunset) return 4.5;
   if (now < pt.maghrib) return 5;
   if (now < ishaStart) return 6;
+  if (isValidDate(pt.isha) && now < pt.isha) return 6.5;
   if (now < sunnah.middleOfTheNight) return 7;
   if (sunnah.lastThirdOfTheNight && now < sunnah.lastThirdOfTheNight) return 8;
   return 9;

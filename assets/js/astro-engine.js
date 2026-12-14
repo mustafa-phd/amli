@@ -292,7 +292,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const maghribH = solveAltitudeUtcHours(year, month, day, effLat, lng, -params.maghribAngle, false, transitH);
     const fallbackMaghribMs = sunsetMs + Math.min(nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle), Math.max(0, ishaMs - sunsetMs) * 0.5);
     const astroMaghribMs = Number.isFinite(maghribH) ? Math.max(dayStartMs + maghribH * MS_HR, sunsetMs) : NaN;
-    maghribMs = Number.isFinite(astroMaghribMs) ? Math.min(astroMaghribMs, ishaMs) : fallbackMaghribMs;
+    maghribMs = (Number.isFinite(astroMaghribMs) && astroMaghribMs < ishaMs) ? astroMaghribMs : fallbackMaghribMs;
     if (ishaMs < maghribMs) ishaMs = maghribMs;
   } else {
     maghribMs = sunsetMs;
@@ -348,7 +348,7 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
   const D = civil.day;
 
   let dayOffset = 0;
-  if (TzDate.isValidTimeZone(timeZone) && Number.isFinite(lng)) {
+  if (Number.isFinite(lng)) {
     const utcNoonMs = Date.UTC(Y, M - 1, D, 12, 0, 0);
     const zonedNoonMs = TzDate.civilDateToZonedNoon(civil, timeZone).getTime();
     const tzOffsetHours = (utcNoonMs - zonedNoonMs) / MS_HR;
@@ -372,7 +372,9 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
         : Math.floor((sunsetMs + midMs) / 2);
       pt.isha = new Date(clampedIshaMs);
     }
-    if (pt.maghrib.getTime() > pt.isha.getTime()) {
+    if (pt.maghrib.getTime() >= pt.isha.getTime() && pt.isha.getTime() > sunsetMs) {
+      pt.maghrib = new Date(Math.floor((sunsetMs + pt.isha.getTime()) / 2));
+    } else if (pt.maghrib.getTime() > pt.isha.getTime()) {
       pt.maghrib = new Date(pt.isha.getTime());
     }
   }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v156';
+const CACHE_NAME = 'mafatih-m3-v157';
 const DETAIL_CACHE_NAME = 'mafatih-details-v5';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -12,7 +12,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=156',
+  './assets/js/theme-boot.js?v=157',
   './assets/js/theme-boot.js',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
@@ -21,20 +21,20 @@ const CORE_ASSETS = [
   './assets/js/day-buckets.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=156',
-  './assets/css/times.css?v=156',
-  './assets/css/calendar.css?v=156',
-  './assets/css/library.css?v=156',
-  './assets/css/tracker.css?v=156',
-  './assets/css/settings.css?v=156',
+  './assets/css/base.css?v=157',
+  './assets/css/times.css?v=157',
+  './assets/css/calendar.css?v=157',
+  './assets/css/library.css?v=157',
+  './assets/css/tracker.css?v=157',
+  './assets/css/settings.css?v=157',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=156',
-  './assets/js/pages/calendar.js?v=156',
-  './assets/js/pages/library.js?v=156',
-  './assets/js/pages/tracker.js?v=156',
-  './assets/js/pages/settings.js?v=156',
+  './assets/js/pages/times.js?v=157',
+  './assets/js/pages/calendar.js?v=157',
+  './assets/js/pages/library.js?v=157',
+  './assets/js/pages/tracker.js?v=157',
+  './assets/js/pages/settings.js?v=157',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
   './assets/js/qibla.js',
@@ -301,12 +301,45 @@ async function writeAlertCacheJson(relKey, value) {
   }
 }
 
-function pruneFiredMap(fired, dayKey) {
+function formatUtcDateKey(date) {
+  const y = String(date.getUTCFullYear()).padStart(4, '0');
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function expandValidDayKeys(dayKeyOrKeys) {
+  const out = new Set();
+  const addWithWindow = raw => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw || '').trim());
+    if (!m) {
+      if (typeof raw === 'string' && raw.trim()) out.add(raw.trim());
+      return;
+    }
+    const y = Number(m[1]);
+    const mo = Number(m[2]) - 1;
+    const d = Number(m[3]);
+    out.add(formatUtcDateKey(new Date(Date.UTC(y, mo, d - 1))));
+    out.add(formatUtcDateKey(new Date(Date.UTC(y, mo, d))));
+    out.add(formatUtcDateKey(new Date(Date.UTC(y, mo, d + 1))));
+  };
+  if (Array.isArray(dayKeyOrKeys) || dayKeyOrKeys instanceof Set) {
+    for (const item of dayKeyOrKeys) {
+      if (typeof item === 'string' && item.trim()) out.add(item.trim());
+    }
+  } else if (typeof dayKeyOrKeys === 'string' && dayKeyOrKeys.trim()) {
+    addWithWindow(dayKeyOrKeys);
+  }
+  return Array.from(out);
+}
+
+function pruneFiredMap(fired, dayKeyOrKeys) {
   const out = {};
   if (!fired || typeof fired !== 'object') return out;
-  const prefix = dayKey ? `${dayKey}-` : '';
+  const validKeys = expandValidDayKeys(dayKeyOrKeys);
+  const prefixes = validKeys.map(k => `${k}-`);
   for (const [k, v] of Object.entries(fired)) {
-    if (v && (!prefix || k.startsWith(prefix))) out[k] = true;
+    if (v && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) out[k] = true;
   }
   return out;
 }
@@ -317,7 +350,17 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
   const catchupMs = Number.isFinite(schedule.catchupMs) && schedule.catchupMs > 0
     ? schedule.catchupMs
     : DEFAULT_ALERT_CATCHUP_MS;
-  const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), schedule.dayKey);
+  const validKeySet = new Set(expandValidDayKeys(schedule.dayKey));
+  if (Array.isArray(schedule.validDayKeys)) {
+    for (const k of schedule.validDayKeys) {
+      if (typeof k === 'string' && k.trim()) validKeySet.add(k.trim());
+    }
+  }
+  for (const st of schedule.stations) {
+    const m = st && typeof st.tag === 'string' ? /^(\d{4}-\d{2}-\d{2})-/.exec(st.tag) : null;
+    if (m) validKeySet.add(m[1]);
+  }
+  const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
   let firedCount = 0;
 
   for (const st of schedule.stations) {
@@ -364,7 +407,10 @@ self.addEventListener('message', e => {
   } else if (data.type === 'MARK_PRAYER_FIRED' && data.tag) {
     const work = (async () => {
       const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
-      const fired = pruneFiredMap(existing, data.dayKey);
+      const validKeys = new Set(expandValidDayKeys(data.validDayKeys || data.dayKey));
+      const tagDate = /^(\d{4}-\d{2}-\d{2})-/.exec(String(data.tag));
+      if (tagDate) validKeys.add(tagDate[1]);
+      const fired = pruneFiredMap(existing, validKeys);
       fired[data.tag] = true;
       await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
     })();
