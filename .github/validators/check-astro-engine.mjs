@@ -2,6 +2,7 @@ import { isDirectExecution } from "./lib/load-data.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import TzDate from "../../assets/js/tz-date.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 const MS_MIN = 60000;
 
@@ -235,6 +236,136 @@ export function validateAstroEngine() {
       if (Math.abs(actualMs - expectedMs) > 0) {
         errors.push(`${ref.name} ${k}: expected ${expectedMs}ms, got ${actualMs}ms (delta ${actualMs - expectedMs}ms)`);
       }
+    }
+  }
+
+  // 7. Summer Isha astronomical parity in mid-latitude cities (MiddleOfTheNight 0.5 portion)
+  const summerIshaCities = [
+    { name: "Zurich", lat: 47.3769, lng: 8.5417, tz: "Europe/Zurich" },
+    { name: "Seattle", lat: 47.6062, lng: -122.3321, tz: "America/Los_Angeles" },
+    { name: "Toronto", lat: 43.6532, lng: -79.3832, tz: "America/Toronto" },
+    { name: "Milan", lat: 45.4642, lng: 9.19, tz: "Europe/Rome" }
+  ];
+  const summerSolstice = { year: 2026, month: 6, day: 21 };
+  const solsticeDayStartMs = Date.UTC(2026, 5, 21);
+  for (const city of summerIshaCities) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: city.lat, lng: city.lng },
+      summerSolstice,
+      { method: "Jafari", highLatitudeRule: "recommended" },
+      { timeZone: city.tz }
+    );
+    const expectedIshaH = AstroEngine.solveAltitudeUtcHours(2026, 6, 21, city.lat, city.lng, -14, false);
+    const expectedIshaMs = Math.trunc(solsticeDayStartMs + expectedIshaH * 3600000);
+    const actualIshaMs = s.pt.isha.getTime();
+    if (!Number.isFinite(expectedIshaH) || Math.abs(actualIshaMs - expectedIshaMs) > 1000) {
+      errors.push(
+        `${city.name} 2026-06-21 Jafari Isha parity failed: expected ${expectedIshaMs}ms, got ${actualIshaMs}ms (delta ${actualIshaMs - expectedIshaMs}ms)`
+      );
+    }
+  }
+
+  // 8. London 4.5-degree Maghrib astronomical parity on summer solstice
+  checks++;
+  const londonSummer = AstroEngine.computeDaySchedule(
+    { lat: 51.5074, lng: -0.1278 },
+    summerSolstice,
+    { method: "Jafari", highLatitudeRule: "recommended" },
+    { timeZone: "Europe/London" }
+  );
+  const expectedLondonMaghribH = AstroEngine.solveAltitudeUtcHours(2026, 6, 21, 51.5074, -0.1278, -4.5, false);
+  const expectedLondonMaghribMs = Math.trunc(solsticeDayStartMs + expectedLondonMaghribH * 3600000);
+  const actualLondonMaghribMs = londonSummer.pt.maghrib.getTime();
+  if (!Number.isFinite(expectedLondonMaghribH) || Math.abs(actualLondonMaghribMs - expectedLondonMaghribMs) > 1000) {
+    errors.push(
+      `London 2026-06-21 Jafari 4.5-deg Maghrib parity failed: expected ${expectedLondonMaghribMs}ms, got ${actualLondonMaghribMs}ms (delta ${actualLondonMaghribMs - expectedLondonMaghribMs}ms)`
+    );
+  }
+
+  // 9. Svalbard monotonic chronological order under MoonsightingCommittee offsets and extreme adjustments
+  const svalbardDates = [
+    { year: 2026, month: 6, day: 21 },
+    { year: 2026, month: 12, day: 21 }
+  ];
+  for (const civil of svalbardDates) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: 78.2232, lng: 15.6267 },
+      civil,
+      { method: "MoonsightingCommittee", highLatitudeRule: "recommended" },
+      { timeZone: "Arctic/Longyearbyen" }
+    );
+    const { pt } = s;
+    const ordered =
+      pt.fajr <= pt.sunrise &&
+      pt.sunrise <= pt.dhuhr &&
+      pt.dhuhr <= pt.asr &&
+      pt.asr <= pt.sunset &&
+      pt.sunset <= pt.maghrib &&
+      pt.maghrib <= pt.isha;
+    if (!ordered) {
+      errors.push(
+        `Svalbard ${civil.year}-${civil.month}-${civil.day} MoonsightingCommittee monotonic order violated: dhuhr=${pt.dhuhr.toISOString()}, asr=${pt.asr.toISOString()}, sunset=${pt.sunset.toISOString()}`
+      );
+    }
+  }
+
+  // 10. Active nafila_maghrib and ghufayla windows on short summer nights (Reykjavik & Tromso) + equal boundary
+  const shortNightCities = [
+    { name: "Reykjavik", lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik" },
+    { name: "Tromso", lat: 69.6492, lng: 18.9553, tz: "Europe/Oslo" }
+  ];
+  for (const city of shortNightCities) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: city.lat, lng: city.lng },
+      summerSolstice,
+      { method: "Jafari", highLatitudeRule: "recommended" },
+      { timeZone: city.tz }
+    );
+    const stations = WorshipSchedule.buildCoreWorshipStations({
+      dayPt: s.pt,
+      eveningPt: s.pt,
+      eveningSunnah: s.sunnah,
+      nextFajr: s.nextFajr,
+      prevSunset: s.prevSunset,
+      ongoingSunnah: s.ongoingNight,
+      isAfterSunset: true
+    });
+    const nafilaMaghrib = stations.find(st => st.id === "nafila_maghrib");
+    const ghufayla = stations.find(st => st.id === "ghufayla");
+    if (!nafilaMaghrib || !ghufayla) {
+      errors.push(`${city.name} 2026-06-21: missing nafila_maghrib or ghufayla station`);
+      continue;
+    }
+    if (nafilaMaghrib.time.getTime() > nafilaMaghrib.endTime.getTime() || ghufayla.time.getTime() > ghufayla.endTime.getTime()) {
+      errors.push(`${city.name} 2026-06-21: inverted nafila_maghrib or ghufayla window`);
+      continue;
+    }
+    const probeMs = Math.floor((ghufayla.time.getTime() + ghufayla.endTime.getTime()) / 2);
+    const { activeNow } = WorshipSchedule.partitionStations(new Date(probeMs), stations);
+    const activeIds = new Set(activeNow.map(st => st.id));
+    if (!activeIds.has("nafila_maghrib") || !activeIds.has("ghufayla")) {
+      errors.push(`${city.name} 2026-06-21: expected nafila_maghrib and ghufayla in activeNow at ${new Date(probeMs).toISOString()}`);
+    }
+  }
+
+  checks++;
+  const equalPt = { ...meccaBase.pt, isha: new Date(meccaBase.pt.maghrib.getTime()) };
+  const equalStations = WorshipSchedule.buildCoreWorshipStations({
+    dayPt: equalPt,
+    eveningPt: equalPt,
+    eveningSunnah: meccaBase.sunnah,
+    nextFajr: meccaBase.nextFajr,
+    prevSunset: meccaBase.prevSunset,
+    ongoingSunnah: meccaBase.ongoingNight,
+    isAfterSunset: true
+  });
+  for (const id of ["nafila_maghrib", "ghufayla"]) {
+    const st = equalStations.find(item => item.id === id);
+    if (!st || st.time.getTime() !== equalPt.isha.getTime() || st.time.getTime() > st.endTime.getTime()) {
+      errors.push(`Equal maghrib===isha boundary: ${id} failed non-negative clamp`);
     }
   }
 
