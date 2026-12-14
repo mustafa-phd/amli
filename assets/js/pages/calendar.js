@@ -30,7 +30,6 @@ import {
   debounce,
   escapeHtml,
   isPublishablePractice,
-  isDisplayablePractice,
   comparePendingOrder,
   hasValidArabicString,
   hasArabicText,
@@ -632,7 +631,7 @@ function getDayMatches(y, m, d) {
       const out = [];
       for (let i = 0; i < ids.length; i++) {
         const it = byId.get(ids[i]);
-        if (isDisplayablePractice(it)) out.push(it);
+        if (isPublishablePractice(it)) out.push(it);
       }
       return out.sort(comparePendingOrder);
     };
@@ -651,14 +650,14 @@ function getDayMatches(y, m, d) {
     }
     items.sort(comparePendingOrder);
   } else if (typeof matchOccasionsForDate === "function") {
-    const displayable = state.data.filter(isDisplayablePractice);
-    const matched = matchOccasionsForDate(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar" });
+    const publishable = state.data.filter(isPublishablePractice);
+    const matched = matchOccasionsForDate(publishable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar" });
     eveItems = matched.nightItems.slice().sort(comparePendingOrder);
     dayItems = matched.dayItems.slice().sort(comparePendingOrder);
     items = matched.items.slice().sort(comparePendingOrder);
   } else {
-    const displayable = state.data.filter(isDisplayablePractice);
-    items = matchDayItems(displayable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar" })
+    const publishable = state.data.filter(isPublishablePractice);
+    items = matchDayItems(publishable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar" })
       .sort(comparePendingOrder);
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -800,7 +799,7 @@ function renderCalendar() {
     state.hijriDayBuckets &&
     typeof hasDateSpecificOccasionFromBuckets === "function"
   );
-  const displayable = (state.dataLoaded && !useBucketsForDots) ? state.data.filter(isDisplayablePractice) : [];
+  const publishable = (state.dataLoaded && !useBucketsForDots) ? state.data.filter(isPublishablePractice) : [];
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
     const gNumText = `${gDate.getDate()}/${gDate.getMonth() + 1}`;
@@ -815,8 +814,8 @@ function renderCalendar() {
       ? hasDateSpecificOccasionFromBuckets(
         state.hijriDayBuckets, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), { mode: "calendar" }
       )
-      : (displayable.length > 0 && hasDateSpecificOccasion(
-        displayable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule, { mode: "calendar" }
+      : (publishable.length > 0 && hasDateSpecificOccasion(
+        publishable, year, month, d, len, gDate.getDay(), gDate.getMonth() + 1, gDate.getDate(), state.calendarSchedule, { mode: "calendar" }
       )));
 
     const slot = pool.cells[d - 1];
@@ -928,7 +927,7 @@ function renderDayOccasions() {
 
   const tokens = q.split(" ");
   const matches = state.data
-    .filter(it => isDisplayablePractice(it) && matchesAllTokens(it._sCal, tokens))
+    .filter(it => isPublishablePractice(it) && matchesAllTokens(it._sCal, tokens))
     .sort((a, b) => comparePendingOrder(a, b) || (titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens)));
   const inDay = matches.filter(it => occIds.has(it.id));
   const allNotInDay = matches.filter(it => !occIds.has(it.id));

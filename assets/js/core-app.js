@@ -2719,14 +2719,6 @@ function isPendingTextPractice(it) {
   return Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
 }
 
-function isDisplayablePractice(it) {
-  return Boolean(
-    it &&
-    it.entry_kind === "practice" &&
-    (it.content_status === "complete" || it.content_status === "pending_text")
-  );
-}
-
 function comparePendingOrder(a, b) {
   return (isPendingTextPractice(a) ? 1 : 0) - (isPendingTextPractice(b) ? 1 : 0);
 }
@@ -2824,7 +2816,7 @@ function getCanonicalShelf(it) {
 }
 
 function isOtherDeedsItem(it) {
-  if (!isDisplayablePractice(it)) return false;
+  if (!isPublishablePractice(it)) return false;
   if (it.schedule_mode === "excluded") return true;
   if (it.execution_window && it.execution_window.recurrence && it.execution_window.recurrence !== "anytime") {
     return false;
@@ -6695,7 +6687,6 @@ export {
   escapeHtml,
   isPublishablePractice,
   isPendingTextPractice,
-  isDisplayablePractice,
   comparePendingOrder,
   isStructuralNote,
   hasValidArabicString,
