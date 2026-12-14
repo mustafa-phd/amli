@@ -2164,8 +2164,8 @@ function syncHijriDisplay() {
       ? [dateText, formatHijriOffsetTag(state.hijriOffset)]
       : [dateText];
     const contextSuffix = state.hijriOffset !== 0
-      ? `التاريخ الهجري وتعديل رؤية الهلال — إزاحة ${formatHijriOffsetTag(state.hijriOffset)} يوم`
-      : "التاريخ الهجري وتعديل رؤية الهلال — حساب تلقائي";
+      ? `التاريخ الهجري — إزاحة ${formatHijriOffsetTag(state.hijriOffset)} يوم`
+      : "التاريخ الهجري — افتراضي";
     btn.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, contextSuffix));
   }
 }
@@ -2181,11 +2181,11 @@ function openHijriAdjustModal(triggerEl = null) {
   let draftOffset = state.hijriOffset;
   const presets = [
     { value: -1, tag: "-1", label: "تأخير يوم" },
-    { value: 0, tag: "0", label: "تلقائي" },
+    { value: 0, tag: "", label: "افتراضي" },
     { value: 1, tag: "+1", label: "تقديم يوم" }
   ];
 
-  $("#dlgTitle").textContent = "تعديل التاريخ الهجري (رؤية الهلال)";
+  $("#dlgTitle").textContent = "التاريخ الهجري";
   $("#dlgBody").innerHTML = `
     <div class="hijri-dlg-stack" id="hijriAdjustDialog">
       <div class="hijri-dlg-preview" id="hijriDlgPreview" aria-live="polite">
@@ -2199,7 +2199,7 @@ function openHijriAdjustModal(triggerEl = null) {
 
       <div class="hijri-dlg-meta">
         <div class="hijri-dlg-row">
-          <span class="hijri-dlg-row-label">التاريخ التلقائي (بدون إزاحة)</span>
+          <span class="hijri-dlg-row-label">التاريخ الافتراضي (بدون إزاحة)</span>
           <span class="hijri-dlg-row-val" id="hijriDlgAutoDate"></span>
         </div>
         <div class="hijri-dlg-row">
@@ -2208,39 +2208,30 @@ function openHijriAdjustModal(triggerEl = null) {
         </div>
       </div>
 
-      <div>
-        <div class="hijri-dlg-sec-title">ضبط سريع لرؤية الهلال</div>
-        <div class="hijri-preset-grid" role="group" aria-label="إزاحة رؤية الهلال">
-          ${presets.map(p => `
-            <button type="button" class="hijri-preset-btn sl" data-hijri-preset="${p.value}" aria-pressed="${String(draftOffset === p.value)}">
-              <span class="hijri-preset-tag">${p.tag}</span>
-              <span class="hijri-preset-lbl">${p.label}</span>
-            </button>
-          `).join("")}
-        </div>
+      <div class="hijri-preset-grid" role="group" aria-label="خيارات التاريخ الهجري السريعة">
+        ${presets.map(p => `
+          <button type="button" class="hijri-preset-btn sl" data-hijri-preset="${p.value}" aria-pressed="${String(draftOffset === p.value)}">
+            ${p.tag ? `<span class="hijri-preset-tag">${p.tag}</span>` : ""}
+            <span class="hijri-preset-lbl${p.tag ? "" : " hijri-preset-lbl-only"}">${p.label}</span>
+          </button>
+        `).join("")}
       </div>
 
       <div class="hijri-custom-box">
         <div class="hijri-custom-head">
-          <label for="hijriCustomOffsetInput">إزاحة مخصصة بالأيام</label>
-          <span class="hijri-custom-hint">(${HIJRI_OFFSET_MIN} .. +${HIJRI_OFFSET_MAX})</span>
+          <label for="hijriCustomOffsetInput">تعديل التاريخ بالأيام</label>
         </div>
         <div class="calc-stepper">
           <button type="button" class="calc-step-btn sl" id="hijriCustomDecBtn" aria-label="تأخير يوم واحد">−</button>
-          <input type="number" class="calc-input" id="hijriCustomOffsetInput" min="${HIJRI_OFFSET_MIN}" max="${HIJRI_OFFSET_MAX}" step="1" inputmode="numeric" value="${draftOffset}" aria-label="قيمة الإزاحة بالأيام">
+          <input type="number" class="calc-input" id="hijriCustomOffsetInput" step="1" inputmode="numeric" value="${draftOffset}" aria-label="تعديل التاريخ بالأيام">
           <button type="button" class="calc-step-btn sl" id="hijriCustomIncBtn" aria-label="تقديم يوم واحد">+</button>
         </div>
       </div>
 
-      <p class="hijri-dlg-note">
-        ${ic("info", "s16")}
-        <span>يُحفظ التعديل كإزاحة نسبية فقط، ويتقدم التاريخ الهجري تلقائياً كل يوم بعد غروب الشمس دون تجميد.</span>
-      </p>
-
       <div class="hijri-dlg-actions">
         <button type="button" class="btn outlined sl" id="hijriDlgResetBtn">
           ${ic("refresh", "s18")}
-          <span>إعادة الضبط للتلقائي</span>
+          <span>إعادة الضبط للافتراضي</span>
         </button>
         <button type="button" class="btn sl" id="hijriDlgApplyBtn">
           ${ic("check", "s18")}
@@ -2277,7 +2268,7 @@ function openHijriAdjustModal(triggerEl = null) {
     if (autoEl) autoEl.textContent = formatHijriDateAr(autoDate);
     if (curEl) {
       curEl.textContent = state.hijriOffset === 0
-        ? "تلقائي (0)"
+        ? "افتراضي"
         : `${formatHijriOffsetTag(state.hijriOffset)} يوم`;
     }
     if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
@@ -2286,7 +2277,7 @@ function openHijriAdjustModal(triggerEl = null) {
       prevGregEl.textContent = `${gregFmt.format(gregDate)}${sunsetNote}`;
     }
     if (prevBadgeEl) {
-      prevBadgeEl.textContent = draftOffset === 0 ? "تلقائي (0)" : `${formatHijriOffsetTag(draftOffset)} يوم`;
+      prevBadgeEl.textContent = draftOffset === 0 ? "افتراضي" : `${formatHijriOffsetTag(draftOffset)} يوم`;
     }
     if (inputEl && document.activeElement !== inputEl) {
       inputEl.value = String(draftOffset);
@@ -2465,7 +2456,7 @@ function setHijriOffset(offset) {
     state.dirtyTabs.library = true;
   }
   const msg = nextOffset === 0
-    ? "تمت إعادة التاريخ الهجري إلى الحساب التلقائي"
+    ? "تمت إعادة التاريخ الهجري إلى الوضع الافتراضي"
     : `تم تعديل التاريخ الهجري (${formatHijriOffsetTag(nextOffset)})`;
   if (typeof toast === "function") toast(msg);
   if (typeof announceStatus === "function") announceStatus(msg);
@@ -7719,6 +7710,8 @@ export {
   formatHijriDateAr,
   hijriToGregorian,
   getHijriDateKey,
+  normalizeHijriOffset,
+  openHijriAdjustModal,
   setHijriOffset,
   computeAutoHijriDate,
   getIslamicDayContext,

@@ -654,8 +654,8 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (key === "mafatih_hijri_offset") {
     const num = Number(rawVal);
     if (!Number.isFinite(num)) return undefined;
-    const min = typeof HIJRI_OFFSET_MIN === "number" ? HIJRI_OFFSET_MIN : -2;
-    const max = typeof HIJRI_OFFSET_MAX === "number" ? HIJRI_OFFSET_MAX : 2;
+    const min = typeof HIJRI_OFFSET_MIN === "number" ? HIJRI_OFFSET_MIN : -36500;
+    const max = typeof HIJRI_OFFSET_MAX === "number" ? HIJRI_OFFSET_MAX : 36500;
     const clamped = Math.max(min, Math.min(max, Math.round(num)));
     return String(clamped);
   }
