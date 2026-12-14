@@ -115,7 +115,7 @@ function getTodayHijriForDisplay(now = new Date()) {
   }
   const tz = getActiveTimeZone();
   const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
-  return addHijriDays(computeAutoHijriDate(now, 0, tz), offset);
+  return addHijriDays(computeAutoHijriDate(now, null, tz), offset);
 }
 
 function formatGregorianDateAr(civil) {
@@ -134,10 +134,18 @@ function getPreviewDateContext(now = new Date()) {
   const tz = getActiveTimeZone();
   const offsetDays = previewDateState.offsetDays;
   const isPreview = offsetDays !== 0;
-  const targetDate = isPreview ? PrayerTiming.shiftCalendarDate(now, offsetDays, tz) : now;
-  const civil = TzDate.getCivilDate(targetDate, tz);
   const todayHijri = getTodayHijriForDisplay(now);
   const hijri = isPreview ? addHijriDays(todayHijri, offsetDays) : todayHijri;
+  const greg = hijriToGregorian(hijri.year, hijri.month, hijri.day, now);
+  const civil = TzDate.getCivilDate(
+    {
+      year: greg.getFullYear(),
+      month: greg.getMonth() + 1,
+      day: greg.getDate()
+    },
+    tz
+  );
+  const targetDate = TzDate.civilDateToZonedNoon(civil, tz);
   return { isPreview, offsetDays, targetDate, civil, hijri, tz };
 }
 
@@ -2377,6 +2385,7 @@ Object.assign(coreHooks, {
   stepPreviewDate,
   resetPreviewDate,
   getPreviewDateState,
+  getPreviewDateContext,
   computeMonthlyTimetable,
   getRamadanTargetYear,
   openMonthlyTimetableModal
