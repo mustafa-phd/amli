@@ -198,7 +198,7 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  deploy:
+  verify-parity:
     needs: merge
     if: needs.merge.outputs.merged == 'true'
     permissions:
@@ -207,4 +207,3 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       ref: main
-    secrets: inherit
