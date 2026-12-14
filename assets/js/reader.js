@@ -358,6 +358,7 @@ function syncReciteDockUI() {
   const awakeBtn = $("#readerKeepAwakeBtn");
   if (awakeBtn) {
     const supported = isReaderWakeLockSupported();
+    awakeBtn.hidden = !supported;
     if (!supported || readerWakeLockUnavailable) {
       awakeBtn.disabled = true;
       awakeBtn.setAttribute("aria-pressed", "false");

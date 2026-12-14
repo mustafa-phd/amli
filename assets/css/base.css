@@ -454,6 +454,12 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
   .recite-dock-btn{padding-inline:8px;font-size:0.6875rem;gap:4px}
   .recite-speed-val{min-width:24px;font-size:0.6875rem}
 }
+@media (max-width:359px){
+  .reader-recite-dock{width:max-content;gap:2px;padding:4px 5px;flex-wrap:wrap;justify-content:center;border-radius:28px}
+  .recite-speed-group{gap:0}
+  .recite-awake-btn{width:44px;min-width:44px;padding-inline:0}
+  .recite-awake-label{display:none}
+}
 .prep-disclosure{border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);overflow:hidden}
 .prep-disclosure summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:700 0.75rem/1.5 var(--f);color:var(--c-on-surface);user-select:none}
 .prep-disclosure summary::-webkit-details-marker{display:none}
