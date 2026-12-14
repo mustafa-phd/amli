@@ -10,7 +10,7 @@ const DEFAULT_TIMING_SETTINGS = Object.freeze({
 });
 
 function resolveEngine(engineLib) {
-  const lib = engineLib || AstroEngine || (typeof globalThis !== "undefined" ? globalThis.AstroEngine : null);
+  const lib = engineLib || AstroEngine;
   if (!lib || typeof lib.buildParameters !== "function" || typeof lib.computeDaySchedule !== "function") {
     throw new Error("PrayerTiming requires AstroEngine (assets/js/astro-engine.js) to be loaded.");
   }
@@ -133,9 +133,5 @@ const PrayerTiming = {
   computePrayerTimes,
   getPrayerPeriodBucket
 };
-
-if (typeof globalThis !== "undefined") {
-  globalThis.PrayerTiming = PrayerTiming;
-}
 
 export default PrayerTiming;

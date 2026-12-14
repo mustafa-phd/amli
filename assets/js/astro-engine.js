@@ -407,8 +407,4 @@ const AstroEngine = {
   computeQibla
 };
 
-if (typeof globalThis !== "undefined") {
-  globalThis.AstroEngine = AstroEngine;
-}
-
 export default AstroEngine;

@@ -2,7 +2,6 @@ import { posix } from "node:path";
 import { isDirectExecution, readText, walkFiles } from "./lib/load-data.mjs";
 
 const OPTIONAL_HOOK_ALLOWLIST = new Map([
-  ["assets/js/pages/calendar.js", new Set(["partitionNocturnalItems"])],
   ["assets/js/worship-engine.js", new Set(["matchOccasionsForDate"])]
 ]);
 

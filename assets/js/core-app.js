@@ -1039,8 +1039,8 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
 
   const activeTz = getActiveTimeZone();
   let phaseCtx;
-  if (typeof WorshipSchedule !== "undefined" && WorshipSchedule && typeof WorshipSchedule.resolveIslamicDayContext === "function") {
-    phaseCtx = WorshipSchedule.resolveIslamicDayContext({ now: ref, pt, prevPt, nextPt, timeZone: activeTz });
+  if (typeof coreHooks.resolveIslamicDayContext === "function") {
+    phaseCtx = coreHooks.resolveIslamicDayContext({ now: ref, pt, prevPt, nextPt, timeZone: activeTz });
   } else {
     const boundary = getSunsetBoundaryTime(pt);
     const sunsetRolled = Boolean(boundary && ref >= boundary);

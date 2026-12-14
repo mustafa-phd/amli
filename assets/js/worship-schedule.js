@@ -1081,9 +1081,5 @@ const WorshipSchedule = {
   hasDateSpecificOccasionFromBuckets
 };
 
-if (typeof globalThis !== "undefined") {
-  globalThis.WorshipSchedule = WorshipSchedule;
-}
-
 export { sortDrawerDeeds };
 export default WorshipSchedule;

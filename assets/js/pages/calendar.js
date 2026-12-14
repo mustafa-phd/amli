@@ -773,20 +773,8 @@ function renderDayOccasions() {
       box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
     }
-    let nightItems;
-    let groupedDayItems;
-    if (state.hijriDayBuckets || eveItems.length || dayItems.length) {
-      nightItems = eveItems;
-      groupedDayItems = dayItems;
-    } else {
-      const partitioned = typeof partitionNocturnalItems === "function"
-        ? partitionNocturnalItems(occs)
-        : (typeof WorshipSchedule !== "undefined" && WorshipSchedule && typeof WorshipSchedule.partitionNocturnalItems === "function"
-          ? WorshipSchedule.partitionNocturnalItems(occs)
-          : { nightItems: eveItems, dayItems });
-      nightItems = partitioned.nightItems;
-      groupedDayItems = partitioned.dayItems;
-    }
+    const nightItems = eveItems;
+    const groupedDayItems = dayItems;
     if (!nightItems.length) {
       groupedDayItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
       return;

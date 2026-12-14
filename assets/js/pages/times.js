@@ -646,9 +646,7 @@ function initStickyClockObserver() {
 function renderTimerFilterBar() {
   const bar = $("#timerFilterBar");
   if (!bar) return;
-  const f = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function"
-    ? WorshipSchedule.normalizeTimerFilters(state.timerFilters)
-    : state.timerFilters;
+  const f = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
   state.timerFilters = f;
 
   if (!bar._chipRefs) {
@@ -677,9 +675,7 @@ function renderTimerFilterBar() {
 
       input.onchange = () => {
         const cur = state.timerFilters;
-        const locked = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.isTimerFilterLocked === "function"
-          ? WorshipSchedule.isTimerFilterLocked(cur, def.key)
-          : (def.key === "obligatory" || (def.key === "nightPrayer" && cur && cur.nawafil));
+        const locked = WorshipSchedule.isTimerFilterLocked(cur, def.key);
         if (locked) {
           input.checked = true;
           handleTimerFilterToggle(def.key);
@@ -702,9 +698,7 @@ function renderTimerFilterBar() {
     const entry = bar._chipRefs[def.key];
     if (!entry) return;
     const isEnabled = def.key === "obligatory" ? true : Boolean(f[def.key]);
-    const isLocked = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.isTimerFilterLocked === "function"
-      ? WorshipSchedule.isTimerFilterLocked(f, def.key)
-      : (def.key === "obligatory" || (def.key === "nightPrayer" && f.nawafil));
+    const isLocked = WorshipSchedule.isTimerFilterLocked(f, def.key);
     entry.input.checked = isEnabled;
     entry.row.classList.toggle("is-active", isEnabled);
     entry.row.classList.toggle("is-locked", isLocked);
@@ -719,9 +713,7 @@ function renderTimerFilterBar() {
 
 function handleTimerFilterToggle(key) {
   const prev = state.timerFilters;
-  const isLocked = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.isTimerFilterLocked === "function"
-    ? WorshipSchedule.isTimerFilterLocked(prev, key)
-    : (key === "obligatory" || (key === "nightPrayer" && prev && prev.nawafil));
+  const isLocked = WorshipSchedule.isTimerFilterLocked(prev, key);
   if (isLocked) {
     const msg = key === "obligatory"
       ? "الأعمال الفريضة مفعّلة دائماً ولا يمكن تعطيلها"
@@ -729,9 +721,7 @@ function handleTimerFilterToggle(key) {
     announceStatus(msg);
     return;
   }
-  const next = typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.toggleTimerFilterState === "function"
-    ? WorshipSchedule.toggleTimerFilterState(prev, key)
-    : prev;
+  const next = WorshipSchedule.toggleTimerFilterState(prev, key);
   state.timerFilters = next;
   saveTimerFilters(next);
   renderTimerFilterBar();
@@ -750,7 +740,7 @@ function updateHeroClock(now, stations) {
   }
   renderTimerFilterBar();
 
-  const filteredHeroStations = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.filterWorshipSchedule === "function" && state.timerFilters)
+  const filteredHeroStations = state.timerFilters
     ? WorshipSchedule.filterWorshipSchedule(stations, null, [], state.timerFilters).coreStations
     : stations;
 
@@ -835,12 +825,8 @@ function getActiveFilteredCoreStations() {
   const rawCoreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
   const rawAnytimeDeeds = worshipCache.anytimeDeeds || state.stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
-  const filters = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function")
-    ? WorshipSchedule.normalizeTimerFilters(state.timerFilters)
-    : state.timerFilters;
-  const filtered = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.filterWorshipSchedule === "function")
-    ? WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters)
-    : { coreStations: rawCoreStations };
+  const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
+  const filtered = WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters);
   return filtered.coreStations || rawCoreStations;
 }
 
@@ -1268,21 +1254,15 @@ function renderWorshipSections(now, stations, options = {}) {
     ? []
     : (worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily")));
 
-  const filters = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function")
-    ? WorshipSchedule.normalizeTimerFilters(state.timerFilters)
-    : state.timerFilters;
-  const filtered = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.filterWorshipSchedule === "function")
-    ? WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters)
-    : { coreStations: rawCoreStations, groupedMafatih: rawGroupedMafatih, anytimeDeeds: rawAnytimeDeeds };
+  const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
+  const filtered = WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters);
 
   const coreStations = filtered.coreStations;
   const groupedMafatih = filtered.groupedMafatih;
   const sortedGroupedMafatih = new Map();
   if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
     groupedMafatih.forEach((list, stationId) => {
-      const sorted = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.sortDrawerDeeds === "function")
-        ? WorshipSchedule.sortDrawerDeeds(now, list)
-        : (Array.isArray(list) ? list : []);
+      const sorted = WorshipSchedule.sortDrawerDeeds(now, list);
       sortedGroupedMafatih.set(stationId, sorted);
     });
   }
@@ -1427,9 +1407,7 @@ function renderWorshipSections(now, stations, options = {}) {
 
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
-    const blocks = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.groupSectionStations === "function")
-      ? WorshipSchedule.groupSectionStations(g.items, { mode: g.mode })
-      : [{ type: "standalone", items: g.items }];
+    const blocks = WorshipSchedule.groupSectionStations(g.items, { mode: g.mode });
 
     const desiredGridChildren = [];
     for (let b = 0; b < blocks.length; b++) {
@@ -2067,9 +2045,7 @@ if (worshipOptionsDisclosureEl) {
 
 function openStationActsSheet(st, attachedDeeds, { dateKey = null, triggerEl = null } = {}) {
   const rawDeeds = Array.isArray(attachedDeeds) ? attachedDeeds : [];
-  const deeds = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.sortDrawerDeeds === "function")
-    ? WorshipSchedule.sortDrawerDeeds(new Date(), rawDeeds)
-    : rawDeeds;
+  const deeds = WorshipSchedule.sortDrawerDeeds(new Date(), rawDeeds);
   if (!st || !deeds.length) return;
 
   resetSharedModalState();
