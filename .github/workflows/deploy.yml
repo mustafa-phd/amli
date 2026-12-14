@@ -98,6 +98,9 @@ jobs:
     needs: [deploy]
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -110,6 +113,7 @@ jobs:
           node-version: "22"
 
       - name: Verify live static route and content parity
+        id: parity
         run: |
           set -euo pipefail
           BASE_URL="${PARITY_BASE_URL:-https://amli.mustafa-phd.workers.dev}"
@@ -151,18 +155,20 @@ jobs:
           done
 
           # 2. Verify .assetsignore-excluded files return HTTP 404
-          excluded_status="000"
-          for attempt in 1 2 3 4 5; do
-            excluded_status="$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}/data/mafatih_full.json" || true)"
-            if [ "$excluded_status" = "404" ]; then
-              break
+          for excluded_path in "/data/mafatih_full.json" "/data/timing_windows.json"; do
+            excluded_status="000"
+            for attempt in 1 2 3 4 5; do
+              excluded_status="$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}${excluded_path}" || true)"
+              if [ "$excluded_status" = "404" ]; then
+                break
+              fi
+              sleep 2
+            done
+            echo "GET ${excluded_path} -> HTTP ${excluded_status} (expected 404)"
+            if [ "$excluded_status" != "404" ]; then
+              failures+=("Excluded asset \`${excluded_path}\` returned HTTP \`${excluded_status}\` (expected \`404\`).")
             fi
-            sleep 2
           done
-          echo "GET /data/mafatih_full.json -> HTTP ${excluded_status} (expected 404)"
-          if [ "$excluded_status" != "404" ]; then
-            failures+=("Excluded asset \`/data/mafatih_full.json\` returned HTTP \`${excluded_status}\` (expected \`404\`).")
-          fi
 
           # 3. Verify exact SHA-256 digest and CACHE_NAME parity for /sw.js
           LIVE_SW_SHA="unavailable"
@@ -232,9 +238,136 @@ jobs:
             echo ""
             echo "- **Target**: \`${BASE_URL}\`"
             echo "- **Routes verified (HTTP 200)**: \`/\`, \`/calendar\`, \`/library\`, \`/tracker\`, \`/settings\`, \`/assets/js/core-app.js\`, \`/assets/js/pages/times.js\`, \`/assets/css/base.css\`, \`/assets/css/times.css\`, \`/sw.js\`"
-            echo "- **Excluded asset verified (HTTP 404)**: \`/data/mafatih_full.json\`"
+            echo "- **Excluded assets verified (HTTP 404)**: \`/data/mafatih_full.json\`, \`/data/timing_windows.json\`"
             echo "- **\`/sw.js\` \`CACHE_NAME\`**: \`${LIVE_CACHE}\`"
             echo "- **\`/sw.js\` SHA-256**: \`${LIVE_SW_SHA}\`"
             echo "- **\`/\` (\`index.html\`) SHA-256**: \`${LIVE_INDEX_SHA}\`"
           } >> "$SUMMARY_FILE"
           echo "Live production parity check PASSED"
+
+      - name: Manage deployment drift alert issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          PARITY_OUTCOME: ${{ steps.parity.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          set -euo pipefail
+
+          LABEL_NAME="deployment-drift"
+          TITLE_PREFIX="[deployment-drift]"
+          ISSUE_TITLE="${TITLE_PREFIX} Production deployment or parity check failed"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE"' EXIT
+
+          # Find open issues matching either the deployment-drift label or the [deployment-drift] title prefix
+          LABEL_ISSUES="$(gh issue list --repo "$GH_REPO" --state open --label "$LABEL_NAME" --json number --jq '.[].number' 2>/dev/null || true)"
+          TITLE_ISSUES="$(gh issue list --repo "$GH_REPO" --state open --search "${TITLE_PREFIX} in:title" --json number,title --jq '.[] | select(.title | startswith("[deployment-drift]")) | .number' 2>/dev/null || true)"
+          ALL_ISSUES="$(printf '%s\n%s\n' "$LABEL_ISSUES" "$TITLE_ISSUES" | grep -E '^[0-9]+$' | sort -n -u || true)"
+          PRIMARY_ISSUE="$(printf '%s\n' "$ALL_ISSUES" | head -n 1)"
+
+          if [ "$DEPLOY_RESULT" = "failure" ] || [ "$PARITY_OUTCOME" = "failure" ]; then
+            LABEL_READY="false"
+            if gh label create "$LABEL_NAME" \
+              --repo "$GH_REPO" \
+              --color "D93F0B" \
+              --description "Automated alert when Cloudflare deployment or live parity check fails" \
+              --force >/dev/null 2>&1; then
+              LABEL_READY="true"
+            fi
+
+            missing_secrets=()
+            if [ "$HAS_CF_TOKEN" != "true" ]; then
+              missing_secrets+=("CLOUDFLARE_API_TOKEN")
+            fi
+            if [ "$HAS_CF_ACCOUNT" != "true" ]; then
+              missing_secrets+=("CLOUDFLARE_ACCOUNT_ID")
+            fi
+
+            if [ "$DEPLOY_RESULT" = "failure" ] && [ "${#missing_secrets[@]}" -gt 0 ]; then
+              missing_list="$(printf '`%s`, ' "${missing_secrets[@]}")"
+              missing_list="${missing_list%, }"
+              ROOT_CAUSE="Missing required Cloudflare repository secret(s): ${missing_list}."
+              RECOVERY_STEPS="$(cat <<'STEPS'
+          1. Open **Settings → Secrets and variables → Actions → Repository secrets**.
+          2. Add `CLOUDFLARE_API_TOKEN` (least-privilege Cloudflare API token with **Account → Workers Scripts: Edit** permission).
+          3. Add `CLOUDFLARE_ACCOUNT_ID` (the Cloudflare Account ID owning the `amli` Workers Static Assets project).
+          4. Re-run **Actions → Deploy Static Assets to Cloudflare Workers → Run workflow** (`workflow_dispatch`).
+          STEPS
+              )"
+            elif [ "$DEPLOY_RESULT" = "failure" ]; then
+              ROOT_CAUSE="Wrangler static asset deployment failed while Cloudflare secrets are configured (token may be expired/revoked, missing **Account → Workers Scripts: Edit** permission, or \`CLOUDFLARE_ACCOUNT_ID\` may not match the \`amli\` project)."
+              RECOVERY_STEPS="$(cat <<'STEPS'
+          1. Inspect the failing `deploy` job logs in the workflow run linked above.
+          2. Verify or rotate `CLOUDFLARE_API_TOKEN` with **Account → Workers Scripts: Edit** permission and confirm `CLOUDFLARE_ACCOUNT_ID`.
+          3. Re-run **Actions → Deploy Static Assets to Cloudflare Workers → Run workflow** (`workflow_dispatch`).
+          STEPS
+              )"
+            else
+              if [ "${#missing_secrets[@]}" -gt 0 ]; then
+                missing_list="$(printf '`%s`, ' "${missing_secrets[@]}")"
+                missing_list="${missing_list%, }"
+                ROOT_CAUSE="Live production parity drift detected against \`main\` HEAD (note: required Cloudflare secret(s) ${missing_list} are also currently unset)."
+              else
+                ROOT_CAUSE="Live production parity drift detected at \`https://amli.mustafa-phd.workers.dev\` against \`main\` HEAD (routes, excluded \`.assetsignore\` assets, \`/sw.js\`, or \`index.html\` diverged)."
+              fi
+              RECOVERY_STEPS="$(cat <<'STEPS'
+          1. Inspect the `verify-parity` job summary and logs in the workflow run linked above to identify the mismatched route, excluded asset, or SHA-256 digest.
+          2. Confirm `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are configured and valid.
+          3. Trigger **Actions → Deploy Static Assets to Cloudflare Workers → Run workflow** (`workflow_dispatch`) to republish `main` HEAD.
+          STEPS
+              )"
+            fi
+
+            {
+              echo "### Deployment Drift Alert"
+              echo ""
+              echo "- **Failing run**: ${RUN_URL}"
+              echo "- **Trigger**: \`${EVENT_NAME}\`"
+              echo "- **Commit**: \`${COMMIT_SHA}\`"
+              echo "- **\`deploy\` job result**: \`${DEPLOY_RESULT}\`"
+              echo "- **\`verify-parity\` step outcome**: \`${PARITY_OUTCOME}\`"
+              echo "- **Root cause hint**: ${ROOT_CAUSE}"
+              echo ""
+              echo "#### Actionable recovery steps"
+              echo "${RECOVERY_STEPS}"
+              echo ""
+              echo "_This issue will close automatically on the next green deployment/parity run._"
+            } > "$BODY_FILE"
+
+            if [ -n "$PRIMARY_ISSUE" ]; then
+              echo "Updating existing deployment-drift issue #${PRIMARY_ISSUE}"
+              gh issue comment "$PRIMARY_ISSUE" --repo "$GH_REPO" --body-file "$BODY_FILE"
+              if [ "$LABEL_READY" = "true" ]; then
+                gh issue edit "$PRIMARY_ISSUE" --repo "$GH_REPO" --add-label "$LABEL_NAME" >/dev/null 2>&1 || true
+              fi
+            else
+              echo "Creating new deployment-drift issue"
+              if [ "$LABEL_READY" = "true" ]; then
+                gh issue create --repo "$GH_REPO" --title "$ISSUE_TITLE" --label "$LABEL_NAME" --body-file "$BODY_FILE"
+              else
+                gh issue create --repo "$GH_REPO" --title "$ISSUE_TITLE" --body-file "$BODY_FILE"
+              fi
+            fi
+          elif [ "$PARITY_OUTCOME" = "success" ] && { [ "$DEPLOY_RESULT" = "success" ] || [ "$DEPLOY_RESULT" = "skipped" ]; }; then
+            if [ -n "$ALL_ISSUES" ]; then
+              while IFS= read -r issue_num; do
+                [ -z "$issue_num" ] && continue
+                echo "Closing resolved deployment-drift issue #${issue_num}"
+                gh issue close "$issue_num" \
+                  --repo "$GH_REPO" \
+                  --reason completed \
+                  --comment "Resolved: deployment and live parity verification passed in ${RUN_URL} (commit \`${COMMIT_SHA}\`, trigger \`${EVENT_NAME}\`)."
+              done <<< "$ALL_ISSUES"
+            else
+              echo "No open deployment-drift issues to close."
+            fi
+          else
+            echo "Skipping drift issue update (deploy=${DEPLOY_RESULT}, parity=${PARITY_OUTCOME})."
+          fi
