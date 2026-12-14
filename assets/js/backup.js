@@ -64,7 +64,16 @@ const renderLibraryTab = (...args) => coreHooks.renderLibraryTab(...args);
 /* Portable Backup & Restore Engine */
 var BACKUP_SCHEMA_VERSION = 1;
 const BACKUP_CODE_MAX_BYTES = 32 * 1024;
+const BACKUP_IMPORT_MAX_RAW_CHARS = 2 * 1024 * 1024;
+const BACKUP_DECOMPRESSED_MAX_BYTES = 4 * 1024 * 1024;
+const BACKUP_SIZE_LIMIT_ERROR_CODE = "BACKUP_SIZE_LIMIT_EXCEEDED";
 const BACKUP_PBKDF2_ITERATIONS = 100000;
+
+function createBackupSizeLimitError(message) {
+  const err = new Error(message || "حجم النسخة الاحتياطية يتجاوز الحد الأقصى المسموح به. لم يتم تعديل بياناتك.");
+  err.code = BACKUP_SIZE_LIMIT_ERROR_CODE;
+  return err;
+}
 const BACKUP_PREFIX_GZ = "AMLI1:GZ:";
 const BACKUP_PREFIX_RAW = "AMLI1:RAW:";
 const BACKUP_PREFIX_ENC = "AMLI1:ENC:";
@@ -197,21 +206,45 @@ function base64UrlToBytes(str) {
   return new Uint8Array(Buffer.from(padded, "base64"));
 }
 
-async function transformBytesWithStream(bytes, stream) {
+async function transformBytesWithStream(bytes, stream, maxOutputBytes = Infinity) {
+  const limit = Number.isFinite(maxOutputBytes) && maxOutputBytes > 0 ? maxOutputBytes : Infinity;
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
-  const writePromise = writer.write(bytes).then(() => writer.close());
+  let writeError = null;
+  const writePromise = writer.write(bytes)
+    .then(() => writer.close())
+    .catch(err => {
+      writeError = err;
+    });
   const chunks = [];
   let total = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      total += value.byteLength;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > limit) {
+          throw createBackupSizeLimitError(
+            "حجم بيانات النسخة الاحتياطية بعد فك الضغط يتجاوز الحد الأقصى المسموح به (4 ميجابايت). لم يتم تعديل بياناتك."
+          );
+        }
+        chunks.push(value);
+      }
     }
+    await writePromise;
+    if (writeError) throw writeError;
+  } catch (err) {
+    writePromise.catch(() => {});
+    await Promise.allSettled([
+      reader.cancel(),
+      writer.abort()
+    ]);
+    throw err;
+  } finally {
+    try { reader.releaseLock(); } catch {}
+    try { writer.releaseLock(); } catch {}
   }
-  await writePromise;
   const out = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
@@ -233,8 +266,11 @@ async function gunzipBytes(bytes) {
   }
   try {
     const ds = new DecompressionStream("gzip");
-    return await transformBytesWithStream(bytes, ds);
-  } catch {
+    return await transformBytesWithStream(bytes, ds, BACKUP_DECOMPRESSED_MAX_BYTES);
+  } catch (err) {
+    if (err && err.code === BACKUP_SIZE_LIMIT_ERROR_CODE) {
+      throw err;
+    }
     throw new Error("تعذر فك ضغط رمز النسخة الاحتياطية؛ قد يكون الرمز ناقصاً أو تالفاً. لم يتم تعديل بياناتك.");
   }
 }
@@ -358,6 +394,11 @@ async function encodePortableBackupCode(envelope, passphrase = "") {
 }
 
 async function decodePortableBackupCode(rawInput, passphrase = "") {
+  if (typeof rawInput === "string" && rawInput.length > BACKUP_IMPORT_MAX_RAW_CHARS) {
+    throw createBackupSizeLimitError(
+      "حجم رمز أو ملف النسخة الاحتياطية يتجاوز الحد الأقصى المسموح به (2 ميجابايت). لم يتم تعديل بياناتك."
+    );
+  }
   const trimmed = typeof rawInput === "string" ? rawInput.trim() : "";
   if (!trimmed) {
     throw new Error("يرجى لصق رمز النسخة الاحتياطية أو اختيار ملف JSON أولاً.");
@@ -1584,6 +1625,12 @@ function openBackupModal(triggerEl = null, options = {}) {
       if (!file) return;
       showImportErr("");
       try {
+        if (typeof file.size === "number" && file.size > BACKUP_IMPORT_MAX_RAW_CHARS) {
+          pendingValidated = null;
+          if (previewBox) previewBox.hidden = true;
+          showImportErr("حجم ملف النسخة الاحتياطية يتجاوز الحد الأقصى المسموح به (2 ميجابايت). لم يتم تعديل بياناتك.");
+          return;
+        }
         const text = await file.text();
         if (codeInput) codeInput.value = text;
         syncImportPassphraseVisibility();
