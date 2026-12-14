@@ -204,10 +204,10 @@ function buildParameters(coords, options = {}) {
   };
 }
 
-function highLatPortion(rule, angle) {
+function highLatPortion(rule, angle, isIsha = false) {
   if (rule === HighLatitudeRule.SeventhOfTheNight) return 1 / 7;
   if (rule === HighLatitudeRule.TwilightAngle) return Math.max(0, angle) / 60;
-  return 0.5;
+  return isIsha ? 0.24 : 0.5;
 }
 
 function computeSingleDay(lat, lng, year, month, day, params) {
@@ -266,8 +266,10 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const fajrH = params.fajrAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
       : sunriseH;
-    const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
-    fajrMs = Number.isFinite(fajrH) ? Math.min(dayStartMs + fajrH * MS_HR, sunriseMs) : safeFajrMs;
+    const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle, false);
+    fajrMs = Number.isFinite(fajrH)
+      ? Math.min(sunriseMs, Math.max(dayStartMs + fajrH * MS_HR, safeFajrMs))
+      : safeFajrMs;
   }
 
   let ishaMs;
@@ -279,16 +281,18 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const ishaH = params.ishaAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
       : sunsetH;
-    const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle);
-    ishaMs = Number.isFinite(ishaH) ? Math.max(dayStartMs + ishaH * MS_HR, sunsetMs) : safeIshaMs;
+    const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle, true);
+    ishaMs = Number.isFinite(ishaH)
+      ? Math.max(sunsetMs, Math.min(dayStartMs + ishaH * MS_HR, safeIshaMs))
+      : safeIshaMs;
   }
 
   let maghribMs;
   if (params.maghribAngle > 0) {
     const maghribH = solveAltitudeUtcHours(year, month, day, effLat, lng, -params.maghribAngle, false, transitH);
-    const fallbackMaghribMs = sunsetMs + Math.min(nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle), Math.max(0, ishaMs - sunsetMs) * 0.5);
+    const fallbackMaghribMs = sunsetMs + Math.min(nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle, true), Math.max(0, ishaMs - sunsetMs) * 0.5);
     const astroMaghribMs = Number.isFinite(maghribH) ? Math.max(dayStartMs + maghribH * MS_HR, sunsetMs) : NaN;
-    maghribMs = Number.isFinite(astroMaghribMs) ? astroMaghribMs : fallbackMaghribMs;
+    maghribMs = Number.isFinite(astroMaghribMs) ? Math.min(astroMaghribMs, fallbackMaghribMs) : fallbackMaghribMs;
     if (ishaMs < maghribMs) ishaMs = maghribMs;
   } else {
     maghribMs = sunsetMs;
@@ -338,15 +342,39 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
   const M = civil.month;
   const D = civil.day;
 
-  const pt = computeSingleDay(lat, lng, Y, M, D, params);
-  const nextCal = new Date(Date.UTC(Y, M - 1, D + 1));
-  const prevCal = new Date(Date.UTC(Y, M - 1, D - 1));
+  let dayOffset = 0;
+  if (TzDate.isValidTimeZone(timeZone) && Number.isFinite(lng)) {
+    const utcNoonMs = Date.UTC(Y, M - 1, D, 12, 0, 0);
+    const zonedNoonMs = TzDate.civilDateToZonedNoon(civil, timeZone).getTime();
+    const tzOffsetHours = (utcNoonMs - zonedNoonMs) / MS_HR;
+    dayOffset = Math.round((tzOffsetHours - lng / 15) / 24);
+  }
+
+  const baseCal = new Date(Date.UTC(Y, M - 1, D - dayOffset));
+  const nextCal = new Date(Date.UTC(Y, M - 1, D - dayOffset + 1));
+  const prevCal = new Date(Date.UTC(Y, M - 1, D - dayOffset - 1));
+  const pt = computeSingleDay(lat, lng, baseCal.getUTCFullYear(), baseCal.getUTCMonth() + 1, baseCal.getUTCDate(), params);
   const nextPt = computeSingleDay(lat, lng, nextCal.getUTCFullYear(), nextCal.getUTCMonth() + 1, nextCal.getUTCDate(), params);
   const prevPt = computeSingleDay(lat, lng, prevCal.getUTCFullYear(), prevCal.getUTCMonth() + 1, prevCal.getUTCDate(), params);
 
+  const sunnah = computeNightBoundaries(pt.sunset, nextPt.fajr);
+  const sunsetMs = pt.sunset.getTime();
+  const midMs = sunnah.middleOfTheNight.getTime();
+  if (midMs > sunsetMs) {
+    if (pt.isha.getTime() >= midMs) {
+      const clampedIshaMs = midMs - sunsetMs > MS_MIN
+        ? midMs - MS_MIN
+        : Math.floor((sunsetMs + midMs) / 2);
+      pt.isha = new Date(clampedIshaMs);
+    }
+    if (pt.maghrib.getTime() > pt.isha.getTime()) {
+      pt.maghrib = new Date(pt.isha.getTime());
+    }
+  }
+
   return {
     pt,
-    sunnah: computeNightBoundaries(pt.sunset, nextPt.fajr),
+    sunnah,
     ongoingNight: computeNightBoundaries(prevPt.sunset, pt.fajr),
     nextFajr: nextPt.fajr,
     prevSunset: prevPt.sunset
