@@ -6449,6 +6449,7 @@ export {
   addHijriDays,
   hijriToGregorian,
   getHijriDateKey,
+  computeAutoHijriDate,
   getIslamicDayContext,
   getIslamicDayKey,
   getActiveTimeZone,

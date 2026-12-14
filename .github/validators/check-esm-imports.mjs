@@ -1,5 +1,10 @@
-import { readdirSync } from "node:fs";
-import { isDirectExecution, readText, repoPath } from "./lib/load-data.mjs";
+import { posix } from "node:path";
+import { isDirectExecution, readText, walkFiles } from "./lib/load-data.mjs";
+
+const OPTIONAL_HOOK_ALLOWLIST = new Map([
+  ["assets/js/pages/calendar.js", new Set(["partitionNocturnalItems"])],
+  ["assets/js/worship-engine.js", new Set(["matchOccasionsForDate"])]
+]);
 
 const REGEX_PRECEDING_KEYWORDS = new Set([
   "return",
@@ -297,7 +302,8 @@ function tokenizeJs(src) {
 }
 
 function extractExports(tokens) {
-  const exports = new Set();
+  const named = new Set();
+  let hasDefault = false;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.type !== "ident" || t.value !== "export") continue;
@@ -314,11 +320,13 @@ function extractExports(tokens) {
             tokens[j + 1].value === "as" &&
             tokens[j + 2]?.type === "ident"
           ) {
-            exports.add(tokens[j + 2].value);
+            const exportedName = tokens[j + 2].value;
+            if (exportedName === "default") hasDefault = true;
+            else named.add(exportedName);
             j += 3;
             continue;
           }
-          exports.add(first);
+          named.add(first);
         }
         j++;
       }
@@ -327,22 +335,26 @@ function extractExports(tokens) {
     }
 
     if (next.type === "ident") {
-      if (next.value === "async" && tokens[i + 2]?.value === "function" && tokens[i + 3]?.type === "ident") {
-        exports.add(tokens[i + 3].value);
+      if (next.value === "default") {
+        hasDefault = true;
+      } else if (next.value === "async" && tokens[i + 2]?.value === "function" && tokens[i + 3]?.type === "ident") {
+        named.add(tokens[i + 3].value);
       } else if (
         (next.value === "function" || next.value === "class" || next.value === "const" || next.value === "let" || next.value === "var") &&
         tokens[i + 2]?.type === "ident"
       ) {
-        exports.add(tokens[i + 2].value);
+        named.add(tokens[i + 2].value);
       }
     }
   }
-  return exports;
+  return { named, hasDefault };
 }
 
 function extractImports(tokens) {
   const importedLocals = new Set();
   const namedImportsBySpec = new Map();
+  const defaultImportsBySpec = new Map();
+  const importedSpecs = [];
   const importTokenRanges = [];
 
   for (let i = 0; i < tokens.length; i++) {
@@ -355,10 +367,12 @@ function extractImports(tokens) {
     const startIdx = i;
     const named = [];
     const locals = [];
+    let defaultImport = null;
     let j = i + 1;
 
     // Side-effect import: import "./foo.js";
     if (tokens[j]?.type === "string") {
+      importedSpecs.push({ specifier: tokens[j].value, line: tokens[j].line });
       importTokenRanges.push([startIdx, j]);
       i = j;
       continue;
@@ -366,6 +380,7 @@ function extractImports(tokens) {
 
     // Default import: import Foo ...
     if (tokens[j]?.type === "ident") {
+      defaultImport = { local: tokens[j].value, line: tokens[j].line };
       locals.push(tokens[j].value);
       j++;
       if (tokens[j]?.type === "punct" && tokens[j].value === ",") j++;
@@ -408,7 +423,12 @@ function extractImports(tokens) {
     // Expect: from "<specifier>"
     if (tokens[j]?.type === "ident" && tokens[j].value === "from" && tokens[j + 1]?.type === "string") {
       const specifier = tokens[j + 1].value;
+      importedSpecs.push({ specifier, line: tokens[j + 1].line });
       for (const local of locals) importedLocals.add(local);
+      if (defaultImport) {
+        if (!defaultImportsBySpec.has(specifier)) defaultImportsBySpec.set(specifier, []);
+        defaultImportsBySpec.get(specifier).push(defaultImport);
+      }
       if (named.length > 0) {
         if (!namedImportsBySpec.has(specifier)) namedImportsBySpec.set(specifier, []);
         namedImportsBySpec.get(specifier).push(...named);
@@ -418,7 +438,7 @@ function extractImports(tokens) {
     }
   }
 
-  return { importedLocals, namedImportsBySpec, importTokenRanges };
+  return { importedLocals, namedImportsBySpec, defaultImportsBySpec, importedSpecs, importTokenRanges };
 }
 
 function collectPatternBindings(tokens, idx, out) {
@@ -486,7 +506,7 @@ function collectPatternBindings(tokens, idx, out) {
             const v = tokens[j].value;
             if (tokens[j].type === "punct") {
               if (v === "(" || v === "[" || v === "{") depth++;
-              else if (v === ")" || v === "]" || v === "]") {
+              else if (v === ")" || v === "]" || v === "}") {
                 if (depth === 0) break;
                 depth--;
               } else if (v === "," && depth === 0) break;
@@ -574,48 +594,98 @@ function isInRanges(idx, ranges) {
 export function validateEsmImports() {
   const errors = [];
 
-  const coreSource = readText("assets/js/core-app.js");
-  const coreTokens = tokenizeJs(coreSource);
-  const coreExports = extractExports(coreTokens);
+  const jsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js"));
+  const tokensByFile = new Map();
+  const exportsByFile = new Map();
+  const allExportedSymbols = new Map(); // symbol -> Set<relPath>
 
-  if (coreExports.size === 0) {
+  for (const relPath of jsFiles) {
+    const tokens = tokenizeJs(readText(relPath));
+    tokensByFile.set(relPath, tokens);
+    const exp = extractExports(tokens);
+    exportsByFile.set(relPath, exp);
+    for (const name of exp.named) {
+      if (!allExportedSymbols.has(name)) allExportedSymbols.set(name, new Set());
+      allExportedSymbols.get(name).add(relPath);
+    }
+  }
+
+  const coreExports = exportsByFile.get("assets/js/core-app.js");
+  if (!coreExports || coreExports.named.size === 0) {
     errors.push("assets/js/core-app.js has 0 parsed exports");
   }
 
-  const pageFiles = readdirSync(repoPath("assets/js/pages"))
-    .filter(f => f.endsWith(".js"))
-    .sort()
-    .map(f => `assets/js/pages/${f}`);
-
   let totalCheckedImports = 0;
 
-  for (const relPath of pageFiles) {
-    const src = readText(relPath);
-    const tokens = tokenizeJs(src);
-    const { importedLocals, namedImportsBySpec, importTokenRanges } = extractImports(tokens);
+  for (const relPath of jsFiles) {
+    const tokens = tokensByFile.get(relPath);
+    const {
+      importedLocals,
+      namedImportsBySpec,
+      defaultImportsBySpec,
+      importedSpecs,
+      importTokenRanges
+    } = extractImports(tokens);
     const localDecls = extractLocalDeclarations(tokens);
+    const allowlistedHooks = OPTIONAL_HOOK_ALLOWLIST.get(relPath);
 
-    // 1. Verify every named import from ../core-app.js is actually exported
+    const resolveRelativeTarget = (spec) => {
+      const clean = spec.split(/[?#]/)[0];
+      if (!clean.startsWith(".")) return null;
+      return posix.normalize(posix.join(posix.dirname(relPath), clean));
+    };
+
+    // 1. Verify every relative static import resolves to an existing module
+    const missingSpecReported = new Set();
+    for (const { specifier, line } of importedSpecs) {
+      const target = resolveRelativeTarget(specifier);
+      if (!target) continue;
+      if (!exportsByFile.has(target) && !missingSpecReported.has(specifier)) {
+        missingSpecReported.add(specifier);
+        errors.push(`${relPath}:${line} imports "${specifier}", which does not resolve to a module under assets/js/`);
+      }
+    }
+
+    // 2. Verify every named import resolves to an export of the target module
     for (const [spec, list] of namedImportsBySpec.entries()) {
-      if (spec.split(/[?#]/)[0] === "../core-app.js") {
-        for (const item of list) {
-          totalCheckedImports++;
-          if (!coreExports.has(item.imported)) {
-            errors.push(`${relPath}:${item.line} imports "${item.imported}" from ../core-app.js, which is not exported`);
-          }
+      const target = resolveRelativeTarget(spec);
+      if (!target) continue;
+      const targetExports = exportsByFile.get(target);
+      if (!targetExports) continue;
+      for (const item of list) {
+        totalCheckedImports++;
+        if (!targetExports.named.has(item.imported)) {
+          errors.push(`${relPath}:${item.line} imports "${item.imported}" from ${spec} (${target}), which is not exported`);
         }
       }
     }
 
-    // 2. Verify every referenced core-app.js export is explicitly imported or locally declared
+    // 3. Verify every default import targets a module with a default export
+    for (const [spec, list] of defaultImportsBySpec.entries()) {
+      const target = resolveRelativeTarget(spec);
+      if (!target) continue;
+      const targetExports = exportsByFile.get(target);
+      if (!targetExports) continue;
+      for (const item of list) {
+        totalCheckedImports++;
+        if (!targetExports.hasDefault) {
+          errors.push(`${relPath}:${item.line} default-imports "${item.local}" from ${spec} (${target}), which has no default export`);
+        }
+      }
+    }
+
+    // 4. Verify every referenced exported symbol from another module is imported, locally declared, or allowlisted
     const reported = new Set();
     for (let i = 0; i < tokens.length; i++) {
       if (isInRanges(i, importTokenRanges)) continue;
       const tok = tokens[i];
       if (tok.type !== "ident") continue;
       const name = tok.value;
-      if (!coreExports.has(name)) continue;
+      const exporters = allExportedSymbols.get(name);
+      if (!exporters) continue;
+      if (exporters.has(relPath)) continue;
       if (importedLocals.has(name) || localDecls.has(name)) continue;
+      if (allowlistedHooks?.has(name)) continue;
 
       const prev = tokens[i - 1];
       const next = tokens[i + 1];
@@ -636,7 +706,7 @@ export function validateEsmImports() {
       if (!reported.has(name)) {
         reported.add(name);
         errors.push(
-          `${relPath}:${tok.line} references core-app.js export "${name}" without importing or declaring it`
+          `${relPath}:${tok.line} references "${name}" (exported by ${Array.from(exporters).join(", ")}) without importing or declaring it`
         );
       }
     }
@@ -646,7 +716,7 @@ export function validateEsmImports() {
     name: "esm-imports",
     ok: errors.length === 0,
     errors,
-    summary: `${pageFiles.length} page modules verified against ${coreExports.size} core-app.js exports (${totalCheckedImports} named imports checked)`
+    summary: `${jsFiles.length} JS modules verified against ${allExportedSymbols.size} exported symbols (${totalCheckedImports} static imports checked)`
   };
 }
 

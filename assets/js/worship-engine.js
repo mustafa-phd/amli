@@ -3,10 +3,14 @@ import TzDate from "./tz-date.js";
 import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
-import { coreHooks, state } from "./state.js";
+import { coreHooks, state, DOW_NAMES } from "./state.js";
 import {
   getActiveTimeZone,
   getIslamicDayContext,
+  computeAutoHijriDate,
+  addHijriDays,
+  getHijriDateKey,
+  monthLen,
   normalizeCalcSettings,
   getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS,
