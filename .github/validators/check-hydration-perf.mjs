@@ -1,0 +1,185 @@
+import vm from "node:vm";
+import { isDirectExecution, readJson, readText } from "./lib/load-data.mjs";
+import {
+  normAr,
+  normArSearch,
+  getCanonicalShelf,
+  getItemTemporalLabel,
+  precomputeSearchFields
+} from "../../assets/js/core-app.js";
+import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
+
+function loadWorshipScheduleInVm() {
+  const src = readText("assets/js/worship-schedule.js")
+    .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/^\s*export\s+(?:default\s+WorshipSchedule|\{[^}]*\});?\s*$/gm, "");
+
+  const compiledPatterns = [];
+  const NativeRegExp = RegExp;
+  function TrackedRegExp(pattern, flags) {
+    compiledPatterns.push({ pattern: String(pattern), flags: flags || "" });
+    return new NativeRegExp(pattern, flags);
+  }
+  TrackedRegExp.prototype = NativeRegExp.prototype;
+  Object.setPrototypeOf(TrackedRegExp, NativeRegExp);
+
+  const sandbox = {
+    RegExp: TrackedRegExp,
+    Map,
+    Set,
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    Object,
+    Boolean,
+    Intl,
+    console,
+    TzDate: null,
+    SunsetBoundary: null
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+
+  const ctx = vm.createContext(sandbox);
+  const exportsObj = vm.runInContext(`${src}\n;WorshipSchedule;`, ctx, {
+    filename: "assets/js/worship-schedule.js"
+  });
+  return { WorshipScheduleVm: exportsObj, compiledPatterns };
+}
+
+export function validateHydrationPerf(datasets) {
+  const errors = [];
+  const index = datasets?.index ?? readJson("data/mafatih_index.json");
+
+  if (!Array.isArray(index) || index.length === 0) {
+    errors.push("data/mafatih_index.json must be a non-empty array");
+    return { name: "hydration-perf", ok: false, errors, summary: "empty catalog" };
+  }
+
+  // 1. Verify single-pass precomputeSearchFields byte-for-byte parity across all items
+  const hydrated = index.map(it => ({ ...it }));
+  precomputeSearchFields(hydrated);
+
+  let fieldMismatches = 0;
+  let classifierMismatches = 0;
+
+  for (let i = 0; i < index.length; i++) {
+    const raw = index[i];
+    const h = hydrated[i];
+
+    const expTitle = normArSearch(raw.title);
+    const expCal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""}`);
+    const expOther = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
+    const expTemporal = `${getItemTemporalLabel(raw)} ${raw.temporal || ""}`;
+    const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)} ${expTemporal}`);
+
+    if (h._normTitle !== normAr(raw.title) || h._normMain !== normAr(raw.main)) {
+      fieldMismatches++;
+      if (errors.length < 25) errors.push(`item ${raw.id}: _normTitle/_normMain mismatch`);
+    }
+    if (h._sTitle !== expTitle || h._sCal !== expCal || h._sOther !== expOther || h._sGlobal !== expGlobal) {
+      fieldMismatches++;
+      if (errors.length < 25) {
+        errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal)`);
+      }
+    }
+
+    // 2. Verify worship classifier parity between hydrated items and plain unhydrated objects
+    const plain = { ...raw };
+    const clsHydrated = classifyWorshipItem(h);
+    const clsPlain = classifyWorshipItem(plain);
+    if (JSON.stringify(clsHydrated) !== JSON.stringify(clsPlain)) {
+      classifierMismatches++;
+      if (errors.length < 25) errors.push(`item ${raw.id}: classifyWorshipItem parity mismatch`);
+    }
+
+    const nocHydrated = WorshipSchedule.classifyNocturnalPractice(h);
+    const nocPlain = WorshipSchedule.classifyNocturnalPractice(plain);
+    if (JSON.stringify(nocHydrated) !== JSON.stringify(nocPlain)) {
+      classifierMismatches++;
+      if (errors.length < 25) errors.push(`item ${raw.id}: classifyNocturnalPractice parity mismatch`);
+    }
+
+    const parentHydrated = WorshipSchedule.resolveParentStationId(h, clsHydrated.mode, clsHydrated.anchor, clsHydrated, true, false);
+    const parentPlain = WorshipSchedule.resolveParentStationId(plain, clsPlain.mode, clsPlain.anchor, clsPlain, true, false);
+    if (parentHydrated !== parentPlain) {
+      classifierMismatches++;
+      if (errors.length < 25) errors.push(`item ${raw.id}: resolveParentStationId parity mismatch`);
+    }
+  }
+
+  // 3. Edge cases: empty, null, whitespace-only fields must join without leading/trailing/double spaces
+  const edgeItems = [
+    { id: -1, title: "", about: "", main: "", temporal: "" },
+    { id: -2, title: null, about: undefined, main: "   ", temporal: "   " },
+    { id: -3, title: "  دعاء   الصباح  ", about: "   ", main: "  تعقيبات  ", temporal: "" },
+    { id: -4, title: "", about: "شرح   مختصر", main: "", temporal: "يومي" }
+  ];
+  precomputeSearchFields(edgeItems);
+  for (const it of edgeItems) {
+    for (const key of ["_sTitle", "_sCal", "_sOther", "_sGlobal"]) {
+      const v = it[key];
+      if (typeof v !== "string" || v !== v.trim() || /\s{2,}/.test(v)) {
+        errors.push(`edge item ${it.id} ${key} has malformed whitespace: ${JSON.stringify(v)}`);
+      }
+    }
+  }
+
+  // 4. Verify hasArWord RegExp caching and edge cases inside an isolated VM context
+  const { WorshipScheduleVm, compiledPatterns } = loadWorshipScheduleInVm();
+  if (
+    WorshipScheduleVm.hasArWord("", "فجر") !== false ||
+    WorshipScheduleVm.hasArWord(null, "فجر") !== false ||
+    WorshipScheduleVm.hasArWord(undefined, "فجر") !== false
+  ) {
+    errors.push("hasArWord must return false for empty/falsy text");
+  }
+  if (compiledPatterns.length !== 0) {
+    errors.push(`hasArWord compiled ${compiledPatterns.length} RegExp(s) on falsy text`);
+  }
+
+  const testStems = ["فجر", "صباح", "عهد", "ليله", "ليالي", "يوم", "غفيله", "مخصص_اختبار"];
+  for (let round = 0; round < 3; round++) {
+    for (const stem of testStems) {
+      WorshipScheduleVm.hasArWord(`دعاء ${stem} المبارك`, stem);
+    }
+  }
+  for (let i = 0; i < hydrated.length; i++) {
+    WorshipScheduleVm.classifyNocturnalPractice(hydrated[i]);
+    WorshipScheduleVm.resolveParentStationId(hydrated[i], "timed", "fajr", null, true, false);
+  }
+
+  const uniquePatterns = new Set(compiledPatterns.map(p => p.pattern));
+  if (compiledPatterns.length !== uniquePatterns.size) {
+    errors.push(
+      `hasArWord RegExp cache miss: compiled ${compiledPatterns.length} RegExps for ${uniquePatterns.size} unique stems`
+    );
+  }
+  for (const entry of compiledPatterns) {
+    if (entry.flags.includes("g") || entry.flags.includes("y")) {
+      errors.push(`hasArWord cached stateful RegExp flags: ${entry.flags}`);
+    }
+  }
+  if (!WorshipScheduleVm.hasArWord("عمل مخصص_اختبار اليوم", "مخصص_اختبار")) {
+    errors.push("hasArWord failed to match non-standard stem");
+  }
+
+  return {
+    name: "hydration-perf",
+    ok: errors.length === 0,
+    errors,
+    summary: `${index.length} items verified (0 search/classifier diffs, ${compiledPatterns.length} RegExps compiled for ${uniquePatterns.size} unique stems)`
+  };
+}
+
+if (isDirectExecution(import.meta.url)) {
+  const res = validateHydrationPerf();
+  if (!res.ok) {
+    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
+    process.exit(1);
+  }
+  console.log(`[PASS] ${res.name}: ${res.summary}`);
+}

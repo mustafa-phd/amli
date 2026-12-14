@@ -25,6 +25,9 @@ import {
   buildAccessibleButtonLabel,
   normAr,
   normArSearch,
+  getItemTemporalCategory,
+  getItemTemporalLabel,
+  precomputeSearchFields,
   matchesAllTokens,
   titleMatchRank,
   debounce,
@@ -181,45 +184,6 @@ const calGridListeners = new WeakSet();
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
 const CAL_SEARCH_PAGE_SIZE = 20;
-
-function getItemTemporalCategory(it) {
-  const rec = it && it.execution_window && typeof it.execution_window.recurrence === "string"
-    ? it.execution_window.recurrence.trim().toLowerCase()
-    : "";
-  if (rec === "daily") return "daily";
-  if (rec === "weekly") return "weekly";
-  if (rec === "annual" || rec === "monthly") return "annual";
-  if (rec === "anytime") return "anytime";
-  const t = it && typeof it.temporal === "string" ? it.temporal : "";
-  if (t.includes("يومي")) return "daily";
-  if (t.includes("أسبوعي") || t.includes("اسبوعي")) return "weekly";
-  if (t.includes("سنوي") || t.includes("شهري")) return "annual";
-  return "anytime";
-}
-
-function getItemTemporalLabel(it) {
-  const rec = it && it.execution_window && typeof it.execution_window.recurrence === "string"
-    ? it.execution_window.recurrence.trim().toLowerCase()
-    : "";
-  const t = it && typeof it.temporal === "string" ? it.temporal : "";
-  if (rec === "monthly" || t.includes("شهري")) return "شهري";
-  const cat = getItemTemporalCategory(it);
-  if (cat === "daily") return "يومي";
-  if (cat === "weekly") return "أسبوعي";
-  if (cat === "annual") return "سنوي";
-  return "مطلق";
-}
-
-function precomputeSearchFields(items) {
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    it._sTitle = normArSearch(it.title);
-    it._sCal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""}`);
-    it._sOther = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)}`);
-    const temporalLabel = `${getItemTemporalLabel(it)} ${it.temporal || ""}`;
-    it._sGlobal = normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)} ${temporalLabel}`);
-  }
-}
 
 function getGlobalSearchMatches(
   query = state.globalSearch,

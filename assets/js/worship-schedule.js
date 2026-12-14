@@ -210,9 +210,15 @@ function normArSafe(s) {
     .replace(/ذو الحجه/g, "ذي الحجه");
 }
 
+const arWordRegexCache = new Map();
+
 function hasArWord(text, stem) {
   if (!text) return false;
-  const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])(?:و|ف|ب|ل|ك)?(?:ال)?${stem}(?=$|[\\s،.:؛()«»\\-/])`);
+  let re = arWordRegexCache.get(stem);
+  if (!re) {
+    re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])(?:و|ف|ب|ل|ك)?(?:ال)?${stem}(?=$|[\\s،.:؛()«»\\-/])`);
+    arWordRegexCache.set(stem, re);
+  }
   return re.test(text);
 }
 
@@ -225,7 +231,7 @@ function classifyNocturnalPractice(it) {
     return { isNocturnal: false, isEveEligible: false, isEveOnly: false, isDualDayNight: false, reason: "none" };
   }
   const ew = it.execution_window && typeof it.execution_window === "object" ? it.execution_window : null;
-  const titleNorm = normArSafe(it.title);
+  const titleNorm = typeof it._normTitle === "string" ? it._normTitle : normArSafe(it.title);
   const hasLaylaTitle = hasArWord(titleNorm, "ليله") || hasArWord(titleNorm, "ليالي");
   const hasYawmTitle = hasArWord(titleNorm, "يوم");
   const isKnownException = KNOWN_EVE_PRACTICE_IDS.has(it.id);
@@ -700,8 +706,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   if ((classified && (classified.isTalisman || classified.isAntiSihr)) && effectiveAnchor === "sahar") {
     return "anytime_daily";
   }
-  const titleNorm = normArSafe(it && it.title);
-  const mainNorm = normArSafe(it && it.main);
+  const titleNorm = it && typeof it._normTitle === "string" ? it._normTitle : normArSafe(it && it.title);
+  const mainNorm = it && typeof it._normMain === "string" ? it._normMain : normArSafe(it && it.main);
   const ew = it && it.execution_window;
   if (isMatchedAsEve || (ew && ew.is_eve === true)) {
     if ((ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr") || effectiveAnchor === "sahar") {
@@ -938,9 +944,11 @@ function isTaqibatDeed(deed) {
   const raw = deed.rawItem || deed;
   const typeNorm = normArSafe(raw.type || deed.kind || "");
   if (typeNorm.includes("تعقيب")) return true;
-  const titleNorm = normArSafe(raw.title || deed.name || "");
+  const titleNorm = raw.title
+    ? (typeof raw._normTitle === "string" ? raw._normTitle : normArSafe(raw.title))
+    : normArSafe(deed.name || "");
   if (titleNorm.includes("تعقيب")) return true;
-  const mainNorm = normArSafe(raw.main || "");
+  const mainNorm = typeof raw._normMain === "string" ? raw._normMain : normArSafe(raw.main || "");
   if (mainNorm.includes("تعقيب")) return true;
   return false;
 }

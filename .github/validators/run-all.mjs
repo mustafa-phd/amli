@@ -10,6 +10,7 @@ import { validateOrphans } from "./check-orphans.mjs";
 import { validateEsmImports } from "./check-esm-imports.mjs";
 import { validateSecurityHeaders } from "./check-security-headers.mjs";
 import { validateAstroEngine } from "./check-astro-engine.mjs";
+import { validateHydrationPerf } from "./check-hydration-perf.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -21,7 +22,8 @@ const VALIDATORS = [
   { id: "orphans", fn: validateOrphans },
   { id: "esm-imports", fn: validateEsmImports },
   { id: "security-headers", fn: validateSecurityHeaders },
-  { id: "astro-engine", fn: validateAstroEngine }
+  { id: "astro-engine", fn: validateAstroEngine },
+  { id: "hydration-perf", fn: validateHydrationPerf }
 ];
 
 function parseOnlyArg(argv) {
