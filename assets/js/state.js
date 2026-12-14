@@ -593,23 +593,32 @@ function setTasbihHaptic(enabled) {
 
 function syncTasbihFabBadge() {
   const { totalCount } = getTasbihStageInfo(state.tasbih);
-  const badges = [$("#tasbihFabBadge"), $("#trackerTabBadge")].filter(Boolean);
-  badges.forEach(badge => {
+  const fabBadge = $("#tasbihFabBadge");
+  if (fabBadge) {
     if (totalCount > 0) {
-      badge.textContent = String(totalCount);
-      badge.hidden = false;
+      fabBadge.textContent = String(totalCount);
+      fabBadge.hidden = false;
     } else {
-      badge.textContent = "0";
-      badge.hidden = true;
+      fabBadge.textContent = "0";
+      fabBadge.hidden = true;
     }
-  });
+  }
+  const trackerBadge = $("#trackerTabBadge");
+  if (trackerBadge) {
+    trackerBadge.textContent = "0";
+    trackerBadge.hidden = true;
+  }
   const fab = $("#tasbihFab");
   if (fab) {
+    const isTrackerPage =
+      (typeof document !== "undefined" && document.body?.dataset?.page === "tracker") ||
+      state.activeTab === "tracker";
+    const baseLabel = isTrackerPage
+      ? "الانتقال إلى مسبحة الذكر والتسبيح"
+      : "فتح مسبحة الذكر والتسبيح";
     fab.setAttribute(
       "aria-label",
-      totalCount > 0
-        ? `فتح مسبحة الذكر والتسبيح (${totalCount})`
-        : "فتح مسبحة الذكر والتسبيح"
+      totalCount > 0 ? `${baseLabel} (${totalCount})` : baseLabel
     );
   }
 }

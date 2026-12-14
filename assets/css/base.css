@@ -643,23 +643,27 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 
 
 /* Docked Tasbih Action Button & Material 3 Tasbih Counter Modal */
-.tasbih-fab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;min-width:44px;min-height:54px;padding:4px 2px;border-radius:14px;overflow:visible;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));box-shadow:none;font:700 0.6563rem/1.333 var(--f);text-align:center;--sl:var(--c-on-primary-container);transition:background .15s var(--m-emph),transform .2s var(--m-spring),box-shadow .2s var(--m-emph)}
-@media (hover:hover){.tasbih-fab:hover{box-shadow:var(--md-sys-elevation-level2)}}
+.tasbih-fab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;min-width:44px;min-height:54px;padding:4px 2px;border-radius:14px;overflow:visible;background:var(--c-sc-lowest);color:var(--c-on-surface-variant);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline));box-shadow:none;font:600 0.6563rem/1.333 var(--f);text-align:center;--sl:var(--c-on-surface);transition:background .15s var(--m-emph),color .15s var(--m-emph),border-color .15s var(--m-emph),transform .2s var(--m-spring)}
+@media (hover:hover){.tasbih-fab:hover{border-color:var(--hc-border-c,var(--c-on-surface-variant));box-shadow:none}}
 .tasbih-fab:active{transform:scale(.96)}
+.tasbih-fab[aria-expanded="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--hc-border-c,var(--c-primary));font-weight:700;--sl:var(--c-on-primary-container)}
 .tasbih-fab .tasbih-fab-indicator{display:grid;place-items:center;width:40px;height:28px;border-radius:var(--md-sys-shape-corner-full);color:inherit}
-.tasbih-fab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:inherit}
-.tasbih-fab-badge{position:absolute;top:2px;inset-inline-end:4px;display:inline-flex;align-items:center;justify-content:center;min-width:16px;min-height:16px;padding:1px 4px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 0.5625rem/1.333 var(--f);direction:ltr;box-shadow:0 0 0 1.5px var(--c-primary-container);pointer-events:none;z-index:1}
+.tasbih-fab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit;color:inherit}
+.tasbih-fab-badge{position:absolute;top:2px;inset-inline-end:4px;display:inline-flex;align-items:center;justify-content:center;min-width:16px;min-height:16px;padding:1px 4px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 0.5625rem/1.333 var(--f);direction:ltr;box-shadow:0 0 0 1.5px var(--c-sc-lowest);pointer-events:none;z-index:1}
+.tasbih-fab[aria-expanded="true"] .tasbih-fab-badge{box-shadow:0 0 0 1.5px var(--c-primary-container)}
 @media (prefers-reduced-motion:reduce){
   .tasbih-fab{transition:none}
 }
 @media (max-width:400px){
-  .tasbih-fab{min-height:50px;padding:3px 1px;font:700 0.5938rem/1.263 var(--f);border-radius:11px;gap:2px}
+  .tasbih-fab{min-height:50px;padding:3px 1px;font:600 0.5938rem/1.263 var(--f);border-radius:11px;gap:2px}
+  .tasbih-fab[aria-expanded="true"]{font-weight:700}
   .tasbih-fab .tasbih-fab-indicator{width:38px;height:26px}
   .tasbih-fab .ms{font-size:18px}
   .tasbih-fab-label{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
 }
 @media (min-width:840px){
-  .tasbih-fab{width:100%;min-width:48px;min-height:56px;padding:8px 4px;gap:4px;border-radius:var(--md-sys-shape-corner-large);font:700 0.6875rem/1.273 var(--f);box-shadow:var(--e1);margin-top:4px}
+  .tasbih-fab{width:100%;min-width:48px;min-height:56px;padding:8px 4px;gap:4px;border-radius:var(--md-sys-shape-corner-large);font:600 0.6875rem/1.273 var(--f);box-shadow:none;margin-top:4px}
+  .tasbih-fab[aria-expanded="true"]{font-weight:700}
   .tasbih-fab .tasbih-fab-indicator{width:auto;height:auto}
   .tasbih-fab .tasbih-fab-label{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.273}
   .tasbih-fab .tasbih-fab-badge{top:4px;inset-inline-end:4px;min-width:18px;min-height:18px;padding:2px 5px;font:700 0.625rem/1.4 var(--f)}
