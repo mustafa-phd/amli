@@ -29,3 +29,20 @@
 .offline-pack-meta{font:500 0.75rem/1.5 var(--f);color:var(--c-on-surface-variant);margin:0}
 .offline-pack-progress{width:100%;height:6px;border-radius:999px;background:var(--c-sc-high,var(--c-surface-variant));overflow:hidden}
 .offline-pack-bar{height:100%;width:0;border-radius:999px;background:var(--c-primary);transition:width .25s ease}
+
+.settings-calc-row{cursor:pointer;transition:border-color .18s var(--m-emph),background .18s var(--m-emph)}
+@media (hover:hover){
+  .settings-calc-row:hover{border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 45%,var(--c-outline-variant)))}
+}
+
+.settings-alerts-card{scroll-margin-top:calc(var(--app-bar-h, 56px) + 16px)}
+.settings-alerts-card:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
+.settings-alerts-card.is-highlighted{border-color:var(--c-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--c-primary) 28%,transparent);transition:box-shadow .3s ease,border-color .3s ease}
+.settings-alerts-status{margin:0}
+.settings-alerts-card .notif-toggle{background:var(--c-sc-lowest)}
+.settings-alerts-card .notif-sound-select{background:var(--c-sc-lowest)}
+.settings-alerts-card .notif-section{gap:8px;padding-top:10px}
+@media (prefers-reduced-motion:reduce){
+  .settings-alerts-card.is-highlighted{transition:none}
+}
+

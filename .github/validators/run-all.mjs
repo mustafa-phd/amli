@@ -19,6 +19,7 @@ import { validateCrossTabSync } from "./check-cross-tab-sync.mjs";
 import { validateForegroundAdhan } from "./check-foreground-adhan.mjs";
 import { validateTrackerPastDay } from "./check-tracker-past-day.mjs";
 import { validateDayStepperImsakiyah } from "./check-day-stepper-imsakiyah.mjs";
+import { validateSettingsAlertsCalc } from "./check-settings-alerts-calc.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -39,7 +40,8 @@ const VALIDATORS = [
   { id: "cross-tab-sync", fn: validateCrossTabSync },
   { id: "foreground-adhan", fn: validateForegroundAdhan },
   { id: "tracker-past-day", fn: validateTrackerPastDay },
-  { id: "day-stepper-imsakiyah", fn: validateDayStepperImsakiyah }
+  { id: "day-stepper-imsakiyah", fn: validateDayStepperImsakiyah },
+  { id: "settings-alerts-calc", fn: validateSettingsAlertsCalc }
 ];
 
 function parseOnlyArg(argv) {
