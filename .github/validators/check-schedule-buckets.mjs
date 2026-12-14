@@ -93,10 +93,23 @@ export function validateScheduleBuckets(datasets) {
   }
 
   // Verify structural_note entries did not leak into hijri_day_buckets.json
+  // and every scheduled entry in hijri_day_buckets.json is a complete practice
   const actualBucketIds = collectAllBucketIds(buckets);
   for (const noteId of excludedStructuralNotes) {
     if (actualBucketIds.has(noteId)) {
       errors.push(`ID ${noteId}: structural_note must be excluded from data/hijri_day_buckets.json`);
+    }
+  }
+  const excludedSet = new Set(excludedStructuralNotes);
+  for (const bucketId of actualBucketIds) {
+    if (excludedSet.has(bucketId)) continue;
+    const item = fullById.get(String(bucketId));
+    if (!item) {
+      errors.push(`ID ${bucketId}: present in data/hijri_day_buckets.json but missing from data/mafatih_full.json`);
+    } else if (item.entry_kind !== "practice" || item.content_status !== "complete") {
+      errors.push(
+        `ID ${bucketId}: scheduled entry in data/hijri_day_buckets.json must be a complete practice (got entry_kind=${JSON.stringify(item.entry_kind)}, content_status=${JSON.stringify(item.content_status)})`
+      );
     }
   }
 

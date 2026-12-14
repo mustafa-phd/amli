@@ -33,7 +33,7 @@ const VALID_LA_PREFIX_WORDS = new Set([
   "لابتداء", "لابي", "لات", "لاجابتي", "لاحد", "لاحمده", "لاداء", "لادم",
   "لارتاب", "لاسباب", "لاسعافك", "لاشرف", "لاعدائك", "لاعدائكم", "لاغلبن",
   "لالقيت", "لامارة", "لامتك", "لامر", "لامرئ", "لامرك", "لامركم", "لامره",
-  "لان", "لانابتي", "لاناتك", "لانعامك", "لانك", "لانها", "لاهلها", "لاولي",
+  "لان", "لانابتي", "لاناتك", "لانتهاز", "لانعامك", "لانك", "لانها", "لاهلها", "لاولي",
   "لاوليآئك", "لاوليائك", "لاوليائكم", "لايات", "لاية", "لايوب",
   "ولاخواني", "ولاخيك", "ولامير"
 ]);
@@ -159,9 +159,12 @@ export function validateOrthography(datasets) {
     const id = item.id;
     const text = typeof item.arabic_text === "string" ? item.arabic_text : "";
 
-    if (item.entry_kind === "practice" && item.content_status === "complete") {
+    if (item.entry_kind === "practice") {
+      if (item.content_status !== "complete") {
+        errors.push(`ID ${id}: practice must have content_status === "complete" (got ${JSON.stringify(item.content_status)})`);
+      }
       if (!ARABIC_LETTER_RE.test(text.trim())) {
-        errors.push(`ID ${id}: complete practice has arabic_text without Arabic letters`);
+        errors.push(`ID ${id}: practice has arabic_text without Arabic letters`);
       } else {
         checkCompletePracticeArabicText(id, text, errors);
       }
