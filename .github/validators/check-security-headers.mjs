@@ -1,5 +1,54 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { isDirectExecution, readText, repoPath } from "./lib/load-data.mjs";
+
+const HTML_PAGES = [
+  "index.html",
+  "calendar.html",
+  "library.html",
+  "tracker.html",
+  "settings.html"
+];
+
+function collectJsFiles(dirRel) {
+  const results = [];
+  const absDir = repoPath(dirRel);
+  if (!existsSync(absDir)) return results;
+  for (const entry of readdirSync(absDir, { withFileTypes: true })) {
+    const rel = `${dirRel}/${entry.name}`;
+    if (entry.isDirectory()) {
+      results.push(...collectJsFiles(rel));
+    } else if (entry.isFile() && entry.name.endsWith(".js")) {
+      results.push(rel);
+    }
+  }
+  return results;
+}
+
+function scanForInlineStyles(errors) {
+  const inlineStyleAttrRe = /\bstyle\s*=\s*["']/i;
+  const cssTextRe = /\.style\.cssText\b/;
+  const setAttrStyleRe = /\bsetAttribute\s*\(\s*["']style["']/i;
+
+  const targets = [...HTML_PAGES, ...collectJsFiles("assets/js")];
+  for (const relPath of targets) {
+    const abs = repoPath(relPath);
+    if (!existsSync(abs)) continue;
+    const lines = readFileSync(abs, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (inlineStyleAttrRe.test(line)) {
+        errors.push(`${relPath}:${i + 1} contains forbidden inline style="..." attribute (blocked by style-src 'self')`);
+      }
+      if (cssTextRe.test(line)) {
+        errors.push(`${relPath}:${i + 1} contains forbidden .style.cssText assignment (use individual CSSOM properties)`);
+      }
+      if (setAttrStyleRe.test(line)) {
+        errors.push(`${relPath}:${i + 1} contains forbidden setAttribute("style", ...) call (blocked by style-src 'self')`);
+      }
+    }
+  }
+}
 
 const REQUIRED_CACHE_CONTROL_RULES = [
   ["/", "public, max-age=0, must-revalidate"],
@@ -127,7 +176,14 @@ export function validateSecurityHeadersContent(raw) {
         }
       }
 
-      requireDirectiveSources("style-src", ["'self'"]);
+      const styleSrc = requireDirectiveSources("style-src", ["'self'"]);
+      if (styleSrc) {
+        for (const forbidden of ["'unsafe-inline'", "'unsafe-eval'", "*"]) {
+          if (styleSrc.includes(forbidden)) {
+            errors.push(`Content-Security-Policy directive "style-src" must not allow ${forbidden}`);
+          }
+        }
+      }
       requireDirectiveSources("img-src", ["'self'", "data:"]);
       requireDirectiveSources("font-src", ["'self'"]);
       requireDirectiveSources("connect-src", [
@@ -152,7 +208,24 @@ export function validateSecurityHeadersContent(raw) {
       }
     }
 
-    // 2. X-Frame-Options
+    // 2. Strict-Transport-Security
+    const hsts = globalHeaders.get("strict-transport-security");
+    if (!hsts || hsts.length === 0) {
+      errors.push('_headers "/*" rule is missing Strict-Transport-Security');
+    } else {
+      const hstsParts = hsts[0].split(";").map(s => s.trim()).filter(Boolean);
+      const maxAgePart = hstsParts.find(p => /^max-age=\d+$/i.test(p));
+      const maxAge = maxAgePart ? Number(maxAgePart.split("=")[1]) : 0;
+      const hasIncludeSubDomains = hstsParts.some(p => p.toLowerCase() === "includesubdomains");
+      if (!maxAgePart || maxAge < 31536000) {
+        errors.push('_headers "/*" Strict-Transport-Security must include "max-age=31536000" (or higher)');
+      }
+      if (!hasIncludeSubDomains) {
+        errors.push('_headers "/*" Strict-Transport-Security must include "includeSubDomains"');
+      }
+    }
+
+    // 3. X-Frame-Options
     const xfo = globalHeaders.get("x-frame-options");
     if (!xfo || !xfo.includes("DENY")) {
       errors.push('_headers "/*" rule must set "X-Frame-Options: DENY"');
@@ -203,7 +276,7 @@ export function validateSecurityHeadersContent(raw) {
     name: "security-headers",
     ok: errors.length === 0,
     errors,
-    summary: `5 global security headers on /* and ${REQUIRED_CACHE_CONTROL_RULES.length} Cache-Control route rules verified`
+    summary: `6 global security headers on /*, strict style-src 'self', HSTS, 0 inline styles, and ${REQUIRED_CACHE_CONTROL_RULES.length} Cache-Control route rules verified`
   };
 }
 
@@ -216,7 +289,10 @@ export function validateSecurityHeaders() {
       summary: "Missing _headers file"
     };
   }
-  return validateSecurityHeadersContent(readText("_headers"));
+  const result = validateSecurityHeadersContent(readText("_headers"));
+  scanForInlineStyles(result.errors);
+  result.ok = result.errors.length === 0;
+  return result;
 }
 
 if (isDirectExecution(import.meta.url)) {

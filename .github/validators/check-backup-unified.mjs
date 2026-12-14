@@ -4,13 +4,19 @@ import {
   QADA_LEDGER_KEY,
   TIMER_FILTERS_STORAGE_KEY,
   RECENT_SEARCHES_KEY,
-  getQadaTotalCount
+  getQadaTotalCount,
+  readTasbihStateFromStorage,
+  loadTasbihState,
+  getTasbihStageInfo,
+  buildTasbihLaunchButtonsHtml
 } from "../../assets/js/state.js";
 import "../../assets/js/core-app.js";
 import {
   BACKUP_ALLOWED_KEYS,
   BACKUP_ROLLBACK_SESSION_KEY,
   buildBackupEnvelope,
+  encodePortableBackupCode,
+  decodePortableBackupCode,
   validateAndNormalizeBackupEnvelope,
   applyBackupRestore,
   rehydrateAppStateAfterImport,
@@ -235,7 +241,126 @@ export async function validateBackupUnified() {
     assert(Boolean(undone), "undoQadaAction should revert importQadaLedgerJson");
     assert(state.qadaLedger.counts.subh === beforeImportSubh, `undoQadaAction should restore subh=${beforeImportSubh}, got ${state.qadaLedger.counts.subh}`);
 
-    // 7. Static checks on assets/js/backup.js
+    // 7. Encrypted backup v2 (600,000 PBKDF2 + AES-GCM AAD) & v1 backward-compatibility tests
+    const cryptoApi = globalThis.crypto;
+    if (cryptoApi && cryptoApi.subtle) {
+      const b64uDecode = s => {
+        const norm = s.replace(/-/g, "+").replace(/_/g, "/");
+        const pad = norm.length % 4 ? "=".repeat(4 - (norm.length % 4)) : "";
+        return Uint8Array.from(Buffer.from(norm + pad, "base64"));
+      };
+      const b64uEncode = bytes => Buffer.from(bytes).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+
+      const testEnv = {
+        app: "amli",
+        schemaVersion: 1,
+        data: { mafatih_hijri_offset: -1 }
+      };
+      const encPass = "amli-v2-strong-passphrase";
+      const encodedV2 = await encodePortableBackupCode(testEnv, encPass);
+      assert(encodedV2.encrypted === true && encodedV2.code.startsWith("AMLI1:ENC:"), "encodePortableBackupCode must emit AMLI1:ENC: code");
+      const packedV2 = b64uDecode(encodedV2.code.slice("AMLI1:ENC:".length));
+      assert(packedV2[0] === 2, `Newly encrypted backup must use envelope version 2 (got ${packedV2[0]})`);
+
+      // v2 round-trip
+      const decodedV2 = await decodePortableBackupCode(encodedV2.code, encPass);
+      assert(decodedV2.needsPassphrase === false && decodedV2.envelope?.data?.mafatih_hijri_offset === -1, "v2 encrypted backup round-trip must succeed");
+
+      // 100k-iteration decryption must fail on v2 ciphertext
+      let decryptedWith100k = false;
+      try {
+        const km = await cryptoApi.subtle.importKey("raw", new TextEncoder().encode(encPass), "PBKDF2", false, ["deriveKey"]);
+        const key100k = await cryptoApi.subtle.deriveKey(
+          { name: "PBKDF2", salt: packedV2.subarray(2, 18), iterations: 100000, hash: "SHA-256" },
+          km,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["decrypt"]
+        );
+        await cryptoApi.subtle.decrypt(
+          { name: "AES-GCM", iv: packedV2.subarray(18, 30), additionalData: packedV2.subarray(0, 18) },
+          key100k,
+          packedV2.subarray(30)
+        );
+        decryptedWith100k = true;
+      } catch {
+        decryptedWith100k = false;
+      }
+      assert(decryptedWith100k === false, "100,000-iteration PBKDF2 key must NOT decrypt v2 backup ciphertext");
+
+      // Tampered v2 header checks (reserved flag bit, compression flag bit, version downgrade, salt flip, truncation)
+      const tamperCases = [
+        ["reserved flag bit", b => { b[1] ^= 0x80; return b; }],
+        ["compression flag bit", b => { b[1] ^= 0x01; return b; }],
+        ["version downgrade to 1", b => { b[0] = 1; return b; }],
+        ["unsupported version 99", b => { b[0] = 99; return b; }],
+        ["salt byte flip", b => { b[2] ^= 0x01; return b; }],
+        ["truncated payload", b => b.slice(0, 32)]
+      ];
+      for (const [label, mutate] of tamperCases) {
+        const mutated = mutate(new Uint8Array(packedV2));
+        let failed = false;
+        try {
+          await decodePortableBackupCode("AMLI1:ENC:" + b64uEncode(mutated), encPass);
+        } catch {
+          failed = true;
+        }
+        assert(failed === true, `Tampered v2 backup (${label}) must be rejected`);
+      }
+
+      // v1 backward-compatible decryption (100,000 iterations, no AAD)
+      const v1PlainBytes = new TextEncoder().encode(JSON.stringify(testEnv));
+      const v1Salt = cryptoApi.getRandomValues(new Uint8Array(16));
+      const v1Iv = cryptoApi.getRandomValues(new Uint8Array(12));
+      const v1Km = await cryptoApi.subtle.importKey("raw", new TextEncoder().encode(encPass), "PBKDF2", false, ["deriveKey"]);
+      const v1Key = await cryptoApi.subtle.deriveKey(
+        { name: "PBKDF2", salt: v1Salt, iterations: 100000, hash: "SHA-256" },
+        v1Km,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt"]
+      );
+      const v1Ct = new Uint8Array(await cryptoApi.subtle.encrypt({ name: "AES-GCM", iv: v1Iv }, v1Key, v1PlainBytes));
+      const packedV1 = new Uint8Array(2 + 16 + 12 + v1Ct.length);
+      packedV1[0] = 1;
+      packedV1[1] = 0; // uncompressed
+      packedV1.set(v1Salt, 2);
+      packedV1.set(v1Iv, 18);
+      packedV1.set(v1Ct, 30);
+      const decodedV1 = await decodePortableBackupCode("AMLI1:ENC:" + b64uEncode(packedV1), encPass);
+      assert(decodedV1.needsPassphrase === false && decodedV1.envelope?.data?.mafatih_hijri_offset === -1, "Legacy v1 encrypted backup must remain decryptable");
+    }
+
+    // 8. Prototype-key lookup guard regression tests (TASBIH_PRESETS, STATION_TASBIH_PRESETS, ADHAN_STATION_LABELS)
+    for (const protoKey of ["toString", "constructor", "__proto__"]) {
+      const protoEnv = {
+        app: "amli",
+        schemaVersion: 1,
+        data: {
+          mafatih_tasbih_state: { presetId: protoKey, stage: 0, count: 7, customTarget: 99, haptic: false }
+        }
+      };
+      const validatedProto = validateAndNormalizeBackupEnvelope(protoEnv);
+      assert(
+        validatedProto.data.mafatih_tasbih_state.presetId === "zahra",
+        `Backup normalization must map prototype presetId "${protoKey}" to "zahra", got "${validatedProto.data.mafatih_tasbih_state.presetId}"`
+      );
+      applyBackupRestore(validatedProto, "replace");
+      const readBack = readTasbihStateFromStorage();
+      assert(readBack !== null && readBack.presetId === "zahra" && readBack.count === 7, `readTasbihStateFromStorage must preserve sanitized state for "${protoKey}"`);
+      loadTasbihState();
+      assert(state.tasbih.presetId === "zahra" && state.tasbih.count === 7, `loadTasbihState must rehydrate sanitized state for "${protoKey}"`);
+      const stageInfo = getTasbihStageInfo({ presetId: protoKey, stage: 0, count: 0 });
+      assert(stageInfo && stageInfo.preset && stageInfo.preset.id === "zahra", `getTasbihStageInfo must fall back to "zahra" for "${protoKey}"`);
+      assert(buildTasbihLaunchButtonsHtml(protoKey) === "", `buildTasbihLaunchButtonsHtml must return "" for prototype stationId "${protoKey}"`);
+    }
+    const coreAppSrc = readText("assets/js/core-app.js");
+    assert(
+      coreAppSrc.includes("Object.hasOwn(ADHAN_STATION_LABELS"),
+      "assets/js/core-app.js must guard ADHAN_STATION_LABELS lookup with Object.hasOwn"
+    );
+
+    // 9. Static checks on assets/js/backup.js
     const backupSrc = readText("assets/js/backup.js");
     assert(!backupSrc.includes("tracker-tasbih.js"), "assets/js/backup.js must not import tracker-tasbih.js");
     const modalIdx = backupSrc.indexOf("function openBackupModal(");

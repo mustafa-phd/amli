@@ -81,7 +81,10 @@ const BACKUP_CODE_MAX_BYTES = 32 * 1024;
 const BACKUP_IMPORT_MAX_RAW_CHARS = 2 * 1024 * 1024;
 const BACKUP_DECOMPRESSED_MAX_BYTES = 4 * 1024 * 1024;
 const BACKUP_SIZE_LIMIT_ERROR_CODE = "BACKUP_SIZE_LIMIT_EXCEEDED";
-const BACKUP_PBKDF2_ITERATIONS = 100000;
+const BACKUP_ENC_VERSION_V1 = 1;
+const BACKUP_ENC_VERSION_V2 = 2;
+const BACKUP_PBKDF2_ITERATIONS_V1 = 100000;
+const BACKUP_PBKDF2_ITERATIONS_V2 = 600000;
 
 function createBackupSizeLimitError(message) {
   const err = new Error(message || "حجم النسخة الاحتياطية يتجاوز الحد الأقصى المسموح به. لم يتم تعديل بياناتك.");
@@ -308,7 +311,7 @@ function getBackupCrypto() {
   return null;
 }
 
-async function deriveBackupAesKey(cryptoApi, passphrase, salt, usages) {
+async function deriveBackupAesKey(cryptoApi, passphrase, salt, usages, iterations = BACKUP_PBKDF2_ITERATIONS_V2) {
   const enc = new TextEncoder();
   const keyMaterial = await cryptoApi.subtle.importKey(
     "raw",
@@ -321,7 +324,7 @@ async function deriveBackupAesKey(cryptoApi, passphrase, salt, usages) {
     {
       name: "PBKDF2",
       salt,
-      iterations: BACKUP_PBKDF2_ITERATIONS,
+      iterations,
       hash: "SHA-256"
     },
     keyMaterial,
@@ -338,17 +341,19 @@ async function encryptBackupBytes(payloadBytes, isCompressed, passphrase) {
   }
   const salt = cryptoApi.getRandomValues(new Uint8Array(16));
   const iv = cryptoApi.getRandomValues(new Uint8Array(12));
-  const aesKey = await deriveBackupAesKey(cryptoApi, passphrase, salt, ["encrypt"]);
+  const headerBytes = new Uint8Array(18);
+  headerBytes[0] = BACKUP_ENC_VERSION_V2;
+  headerBytes[1] = isCompressed ? 1 : 0;
+  headerBytes.set(salt, 2);
+  const aesKey = await deriveBackupAesKey(cryptoApi, passphrase, salt, ["encrypt"], BACKUP_PBKDF2_ITERATIONS_V2);
   const cipherBuf = await cryptoApi.subtle.encrypt(
-    { name: "AES-GCM", iv },
+    { name: "AES-GCM", iv, additionalData: headerBytes },
     aesKey,
     payloadBytes
   );
   const cipherBytes = new Uint8Array(cipherBuf);
-  const packed = new Uint8Array(2 + salt.length + iv.length + cipherBytes.length);
-  packed[0] = 1;
-  packed[1] = isCompressed ? 1 : 0;
-  packed.set(salt, 2);
+  const packed = new Uint8Array(headerBytes.length + iv.length + cipherBytes.length);
+  packed.set(headerBytes, 0);
   packed.set(iv, 18);
   packed.set(cipherBytes, 30);
   return packed;
@@ -359,17 +364,28 @@ async function decryptBackupBytes(packedBytes, passphrase) {
   if (!cryptoApi) {
     throw new Error("فك التشفير بكلمة مرور يتطلب اتصالاً آمناً (HTTPS).");
   }
-  if (!(packedBytes instanceof Uint8Array) || packedBytes.length < 46 || packedBytes[0] !== 1) {
+  if (!(packedBytes instanceof Uint8Array) || packedBytes.length < 46) {
+    throw new Error("رمز النسخة الاحتياطية المشفر غير صالح أو تالف. لم يتم تعديل بياناتك.");
+  }
+  const version = packedBytes[0];
+  if (version !== BACKUP_ENC_VERSION_V1 && version !== BACKUP_ENC_VERSION_V2) {
+    throw new Error("رمز النسخة الاحتياطية المشفر غير صالح أو تالف. لم يتم تعديل بياناتك.");
+  }
+  if (version === BACKUP_ENC_VERSION_V2 && (packedBytes[1] & ~1) !== 0) {
     throw new Error("رمز النسخة الاحتياطية المشفر غير صالح أو تالف. لم يتم تعديل بياناتك.");
   }
   const isCompressed = (packedBytes[1] & 1) === 1;
   const salt = packedBytes.subarray(2, 18);
   const iv = packedBytes.subarray(18, 30);
   const ciphertext = packedBytes.subarray(30);
+  const iterations = version === BACKUP_ENC_VERSION_V2 ? BACKUP_PBKDF2_ITERATIONS_V2 : BACKUP_PBKDF2_ITERATIONS_V1;
+  const decryptParams = version === BACKUP_ENC_VERSION_V2
+    ? { name: "AES-GCM", iv, additionalData: packedBytes.subarray(0, 18) }
+    : { name: "AES-GCM", iv };
   try {
-    const aesKey = await deriveBackupAesKey(cryptoApi, passphrase, salt, ["decrypt"]);
+    const aesKey = await deriveBackupAesKey(cryptoApi, passphrase, salt, ["decrypt"], iterations);
     const plainBuf = await cryptoApi.subtle.decrypt(
-      { name: "AES-GCM", iv },
+      decryptParams,
       aesKey,
       ciphertext
     );
@@ -490,7 +506,7 @@ function normalizeTasbihBackupValue(raw) {
   const obj = parseJsonValueIfString(raw);
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
   const presets = typeof TASBIH_PRESETS === "object" && TASBIH_PRESETS ? TASBIH_PRESETS : null;
-  const presetId = typeof obj.presetId === "string" && (!presets || presets[obj.presetId]) ? obj.presetId : "zahra";
+  const presetId = typeof obj.presetId === "string" && (!presets || Object.hasOwn(presets, obj.presetId)) ? obj.presetId : "zahra";
   const stage = Number.isInteger(obj.stage) && obj.stage >= 0 ? obj.stage : 0;
   const count = Number.isInteger(obj.count) && obj.count >= 0 ? obj.count : 0;
   const completed = Boolean(obj.completed);
@@ -1616,7 +1632,7 @@ function openBackupModal(triggerEl = null, options = {}) {
           </div>
           <p class="backup-sec-note">اختر ملف نسخة احتياطية أو الصق رمز النسخ الاحتياطي لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء.</p>
           <div class="backup-btn-row">
-            <label class="btn tonal sl" for="backupImportFileInput" style="cursor:pointer">
+            <label class="btn tonal sl backup-file-label" for="backupImportFileInput">
               ${ic("upload", "s16")}
               <span>اختيار ملف النسخة</span>
             </label>
@@ -1977,6 +1993,8 @@ export {
   BACKUP_ALLOWED_KEYS,
   BACKUP_ROLLBACK_SESSION_KEY,
   buildBackupEnvelope,
+  encodePortableBackupCode,
+  decodePortableBackupCode,
   validateAndNormalizeBackupEnvelope,
   applyBackupRestore,
   rehydrateAppStateAfterImport,

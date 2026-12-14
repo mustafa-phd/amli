@@ -102,6 +102,8 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
 .cal-secondary-widget .cal-month-title{font-size:0.8438rem}
 .cal-secondary-widget .cal-occ-title{font-size:0.8125rem;margin:0}
 .cal-occ-list{display:flex;flex-direction:column;gap:8px}
+.cal-head-center{text-align:center}
+.cal-occ-empty{font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1}
 .search-page-section{display:flex;flex-direction:column;gap:14px;scroll-margin-top:calc(var(--app-bar-h,60px) + var(--sticky-clock-h,0px) + 12px)}
 .search-controls-card{display:flex;flex-direction:column;gap:10px}
 .search-filter-bar{margin-bottom:0}
