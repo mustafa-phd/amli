@@ -1,27 +1,5 @@
 import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
-
-const VALID_RULE_TYPES = new Set([
-  "hijri_date",
-  "hijri_month",
-  "hijri_last_day",
-  "hijri_monthly",
-  "weekday",
-  "hijri_month_weekday",
-  "solar_date"
-]);
-
-function addToBucket(map, key, id, isEve, includeEve) {
-  if (!map[key]) map[key] = { eve_after_sunset: [], daytime: [] };
-  const target = map[key];
-  if (isEve) {
-    if (!target.eve_after_sunset.includes(id)) target.eve_after_sunset.push(id);
-  } else if (includeEve) {
-    if (!target.eve_after_sunset.includes(id)) target.eve_after_sunset.push(id);
-    if (!target.daytime.includes(id)) target.daytime.push(id);
-  } else {
-    if (!target.daytime.includes(id)) target.daytime.push(id);
-  }
-}
+import { VALID_RULE_TYPES, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 
 function normBucket(b) {
   if (!b || typeof b !== "object") return null;
@@ -62,18 +40,7 @@ export function validateScheduleBuckets(datasets) {
   }
 
   const fullById = new Map(full.map(item => [String(item.id), item]));
-  const expected = {
-    hijri: {},
-    hijri_month: {},
-    hijri_last_day: {},
-    monthly_day: {},
-    monthly_last_day: { eve_after_sunset: [], daytime: [] },
-    weekday: {},
-    hijri_month_weekday: {},
-    hijri_month_weekday_occ: {},
-    solar_date: {},
-    solar_month: {}
-  };
+  const expected = createEmptyBuckets();
 
   // Explicit rule: structural_note entries (such as ID 197) are intentionally
   // excluded from hijri_day_buckets.json because runtime lookup filters to
@@ -122,118 +89,7 @@ export function validateScheduleBuckets(datasets) {
     }
 
     indexedPracticeCount++;
-    for (let i = 0; i < rules.length; i++) {
-      const r = rules[i];
-      const isEve = r.is_eve === true;
-      const incEve = r.include_eve === true;
-
-      if (r.type === "hijri_date") {
-        if (!Number.isInteger(r.month) || r.month < 1 || r.month > 12) {
-          errors.push(`ID ${id} rule[${i}]: hijri_date invalid month ${JSON.stringify(r.month)}`);
-          continue;
-        }
-        let days = [];
-        if (Array.isArray(r.days) && r.days.length > 0) {
-          days = r.days;
-        } else if (Number.isInteger(r.start_day) && Number.isInteger(r.end_day) && r.start_day <= r.end_day) {
-          for (let d = r.start_day; d <= r.end_day; d++) days.push(d);
-        } else {
-          errors.push(`ID ${id} rule[${i}]: hijri_date requires non-empty days[] or valid start_day..end_day`);
-          continue;
-        }
-        for (const d of days) {
-          if (!Number.isInteger(d) || d < 1 || d > 30) {
-            errors.push(`ID ${id} rule[${i}]: hijri_date invalid day ${JSON.stringify(d)}`);
-            continue;
-          }
-          addToBucket(expected.hijri, `${r.month}-${d}`, id, isEve, incEve);
-        }
-      } else if (r.type === "hijri_month") {
-        if (!Number.isInteger(r.month) || r.month < 1 || r.month > 12) {
-          errors.push(`ID ${id} rule[${i}]: hijri_month invalid month ${JSON.stringify(r.month)}`);
-          continue;
-        }
-        addToBucket(expected.hijri_month, String(r.month), id, isEve, incEve);
-      } else if (r.type === "hijri_last_day") {
-        if (!Number.isInteger(r.month) || r.month < 1 || r.month > 12) {
-          errors.push(`ID ${id} rule[${i}]: hijri_last_day invalid month ${JSON.stringify(r.month)}`);
-          continue;
-        }
-        addToBucket(expected.hijri_last_day, String(r.month), id, isEve, incEve);
-      } else if (r.type === "hijri_monthly") {
-        if (Array.isArray(r.days)) {
-          for (const d of r.days) {
-            if (!Number.isInteger(d) || d < 1 || d > 30) {
-              errors.push(`ID ${id} rule[${i}]: hijri_monthly invalid day ${JSON.stringify(d)}`);
-              continue;
-            }
-            addToBucket(expected.monthly_day, String(d), id, isEve, incEve);
-          }
-        }
-        if (r.last_day === true) {
-          if (isEve) {
-            if (!expected.monthly_last_day.eve_after_sunset.includes(id)) {
-              expected.monthly_last_day.eve_after_sunset.push(id);
-            }
-          } else if (incEve) {
-            if (!expected.monthly_last_day.eve_after_sunset.includes(id)) {
-              expected.monthly_last_day.eve_after_sunset.push(id);
-            }
-            if (!expected.monthly_last_day.daytime.includes(id)) {
-              expected.monthly_last_day.daytime.push(id);
-            }
-          } else {
-            if (!expected.monthly_last_day.daytime.includes(id)) {
-              expected.monthly_last_day.daytime.push(id);
-            }
-          }
-        }
-      } else if (r.type === "weekday") {
-        if (!Array.isArray(r.days_of_week) || r.days_of_week.length === 0) {
-          errors.push(`ID ${id} rule[${i}]: weekday requires non-empty days_of_week[]`);
-          continue;
-        }
-        for (const dow of r.days_of_week) {
-          if (!Number.isInteger(dow) || dow < 0 || dow > 6) {
-            errors.push(`ID ${id} rule[${i}]: weekday invalid day_of_week ${JSON.stringify(dow)}`);
-            continue;
-          }
-          addToBucket(expected.weekday, String(dow), id, isEve, incEve);
-        }
-      } else if (r.type === "hijri_month_weekday") {
-        if (!Number.isInteger(r.month) || r.month < 1 || r.month > 12) {
-          errors.push(`ID ${id} rule[${i}]: hijri_month_weekday invalid month ${JSON.stringify(r.month)}`);
-          continue;
-        }
-        if (!Number.isInteger(r.day_of_week) || r.day_of_week < 0 || r.day_of_week > 6) {
-          errors.push(`ID ${id} rule[${i}]: hijri_month_weekday invalid day_of_week ${JSON.stringify(r.day_of_week)}`);
-          continue;
-        }
-        if (r.occurrence != null) {
-          if (!Number.isInteger(r.occurrence) || r.occurrence < 1 || r.occurrence > 5) {
-            errors.push(`ID ${id} rule[${i}]: hijri_month_weekday invalid occurrence ${JSON.stringify(r.occurrence)}`);
-            continue;
-          }
-          addToBucket(expected.hijri_month_weekday_occ, `${r.month}-${r.day_of_week}-${r.occurrence}`, id, isEve, incEve);
-        } else {
-          addToBucket(expected.hijri_month_weekday, `${r.month}-${r.day_of_week}`, id, isEve, incEve);
-        }
-      } else if (r.type === "solar_date") {
-        if (!Number.isInteger(r.month) || r.month < 1 || r.month > 12) {
-          errors.push(`ID ${id} rule[${i}]: solar_date invalid month ${JSON.stringify(r.month)}`);
-          continue;
-        }
-        if (r.day != null) {
-          if (!Number.isInteger(r.day) || r.day < 1 || r.day > 31) {
-            errors.push(`ID ${id} rule[${i}]: solar_date invalid day ${JSON.stringify(r.day)}`);
-            continue;
-          }
-          addToBucket(expected.solar_date, `${r.month}-${r.day}`, id, isEve, incEve);
-        } else {
-          addToBucket(expected.solar_month, String(r.month), id, isEve, incEve);
-        }
-      }
-    }
+    indexRulesIntoBuckets(expected, id, rules, { errors });
   }
 
   // Verify structural_note entries did not leak into hijri_day_buckets.json
