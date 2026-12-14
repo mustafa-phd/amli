@@ -71,11 +71,6 @@ import {
   getStationTotalSteps
 } from "../worship-engine.js";
 
-const locBannerBrandBtnEl = $("#locBannerBrandBtn");
-if (locBannerBrandBtnEl) locBannerBrandBtnEl.onclick = () => openLocationModal(locBannerBrandBtnEl);
-const locBannerPickBtnEl = $("#locBannerPickBtn");
-if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationModal(locBannerPickBtnEl);
-
 const GREG_MONTHS_AR = [
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
