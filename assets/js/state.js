@@ -630,6 +630,22 @@ function buildTasbihLaunchButtonsHtml(stationId) {
 // @stitch-chunk-end
 
 // @stitch-chunk:25
+const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeObjectKey(key) {
+  return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
+}
+
+function toPlainObject(map) {
+  const out = {};
+  if (!map || typeof map !== "object") return out;
+  for (const key of Object.keys(map)) {
+    if (!isSafeObjectKey(key)) continue;
+    out[key] = map[key];
+  }
+  return out;
+}
+
 async function copyTextFallback(text) {
   if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     await navigator.clipboard.writeText(text);
@@ -647,6 +663,7 @@ export {
   DOW_NAMES,
   WUDU_STEPS,
   PROGRESS_KEY,
+  PROGRESS_MAX_DAYS,
   LEGACY_COMPLETIONS_KEY,
   DAILY_LOG_KEY,
   DAILY_LOG_MAX_DAYS,
@@ -724,6 +741,9 @@ export {
   setTasbihHaptic,
   syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
+  DANGEROUS_OBJECT_KEYS,
+  isSafeObjectKey,
+  toPlainObject,
   copyTextFallback
 };
 // @stitch-module-footer-end

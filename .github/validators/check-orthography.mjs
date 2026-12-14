@@ -18,6 +18,80 @@ const BROKEN_PHRASING_TOKENS = [
 // Raw editorial markup tokens banned in PR #198
 const EDITORIAL_TOKENS = ["++[", "((منه ))]"];
 
+// Arabic diacritics/tatweel stripped when inspecting token boundaries
+const ARABIC_DIACRITICS_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g;
+const EDGE_PUNCT_RE = /^[«»"'()\[\]{}،.؛:؟!*\-–—]+|[«»"'()\[\]{}،.؛:؟!*\-–—]+$/g;
+
+// Explicit allowlist of valid classical Arabic words starting with لا/ولا (stripped of diacritics)
+// and classical prepositional/emphatic لِـ/لَـ + bare alif spellings where hamza is omitted.
+const VALID_LA_PREFIX_WORDS = new Set([
+  // Valid Arabic root words starting with لا / ولا
+  "لائحة", "لائذ", "لائم", "لابتيها", "لاجئا", "لاحظتها", "لاحق", "لاحقون",
+  "لاذ", "لامة", "ولاء", "ولائي", "ولاة", "ولاحظته", "ولادة", "ولادته",
+  "ولادتها", "ولايتك", "ولايتكم",
+  // Valid classical prepositional لِـ or emphatic لَـ + alif (hamza omitted in Mafatih script)
+  "لابتداء", "لابي", "لات", "لاجابتي", "لاحد", "لاحمده", "لاداء", "لادم",
+  "لارتاب", "لاسباب", "لاسعافك", "لاشرف", "لاعدائك", "لاعدائكم", "لاغلبن",
+  "لالقيت", "لامارة", "لامتك", "لامر", "لامرئ", "لامرك", "لامركم", "لامره",
+  "لان", "لانابتي", "لاناتك", "لانعامك", "لانك", "لانها", "لاهلها", "لاولي",
+  "لاوليآئك", "لاوليائك", "لاوليائكم", "لايات", "لاية", "لايوب",
+  "ولاخواني", "ولاخيك", "ولامير"
+]);
+
+// Valid prefixed/suffixed forms of الله (diacritic-stripped)
+const VALID_ALLAH_TOKEN_RE = /^(?:و|ب|ت|ف|ك|أ|ا|فو|وب|وك|أف|فب)?اللهم?$/;
+// Non-divine-name Arabic words whose diacritic-stripped form happens to contain "الله"
+const VALID_ALLAH_SUBSTRING_WORDS = new Set([
+  "اللهيف" // اللَّهيفِ (the distressed/grieved)
+]);
+
+// Split final hamza preceded by whitespace (e.g., "شَيْي ءٍ", "بِالْمَجيي ءِ"),
+// while allowing word-initial hamza like "ءَاَدْخُلُ".
+const SPLIT_FINAL_HAMZA_RE = /(\S+)\s+(ء[\u064B-\u065F\u0670]*)(?=\s|$|[،.؛:؟!«»()\[\]])/;
+
+// Explicit truncation / omission markers forbidden in complete practices
+const TRUNCATION_MARKER_RE = /\.\.\.|…|إلى\s*آخره|الى\s*آخره|إلى\s*اخره|الى\s*اخره|(?:^|[\s،.(«])(?:إلخ|الخ)(?=$|[\s،.)»])/;
+
+function stripArabicDiacritics(str) {
+  return str.replace(ARABIC_DIACRITICS_RE, "");
+}
+
+function checkCompletePracticeArabicText(id, text, errors) {
+  const location = `data/mafatih_full.json ID ${id}.arabic_text`;
+
+  // 1. Truncation markers
+  const truncMatch = text.match(TRUNCATION_MARKER_RE);
+  if (truncMatch) {
+    errors.push(`${location}: contains truncation marker '${truncMatch[0].trim()}'`);
+  }
+
+  // 2. Split final hamzas
+  const hamzaMatch = text.match(SPLIT_FINAL_HAMZA_RE);
+  if (hamzaMatch) {
+    errors.push(`${location}: contains split final hamza '${hamzaMatch[0]}'`);
+  }
+
+  // 3. Token-level fused negation (و)?لا and fused الله checks
+  for (const rawTok of text.split(/[\s«»"'()\[\]{}،.؛:؟!*\-–—]+/)) {
+    if (!rawTok) continue;
+    const tok = rawTok.replace(EDGE_PUNCT_RE, "");
+    if (!tok) continue;
+    const clean = stripArabicDiacritics(tok);
+
+    if (/^و?لا.+/.test(clean) && !VALID_LA_PREFIX_WORDS.has(clean)) {
+      errors.push(`${location}: contains unallowlisted fused negation token '${tok}'`);
+    }
+
+    if (
+      clean.includes("الله") &&
+      !VALID_ALLAH_TOKEN_RE.test(clean) &&
+      !VALID_ALLAH_SUBSTRING_WORDS.has(clean)
+    ) {
+      errors.push(`${location}: contains fused Allah boundary '${tok}'`);
+    }
+  }
+}
+
 const FULL_TEXT_FIELDS = [
   "title",
   "about",
@@ -85,12 +159,12 @@ export function validateOrthography(datasets) {
     const id = item.id;
     const text = typeof item.arabic_text === "string" ? item.arabic_text : "";
 
-    if (
-      item.entry_kind === "practice" &&
-      item.content_status === "complete" &&
-      !ARABIC_LETTER_RE.test(text.trim())
-    ) {
-      errors.push(`ID ${id}: complete practice has arabic_text without Arabic letters`);
+    if (item.entry_kind === "practice" && item.content_status === "complete") {
+      if (!ARABIC_LETTER_RE.test(text.trim())) {
+        errors.push(`ID ${id}: complete practice has arabic_text without Arabic letters`);
+      } else {
+        checkCompletePracticeArabicText(id, text, errors);
+      }
     }
 
     for (const field of FULL_TEXT_FIELDS) {
