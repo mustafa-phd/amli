@@ -6,6 +6,7 @@ import {
   coreHooks,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
+  PROGRESS_MAX_DAYS,
   normalizeAlertPrefs,
   loadAlertPrefs,
   RECENT_READS_MAX_ITEMS,
@@ -18,6 +19,8 @@ import {
   announceStatus,
   TASBIH_PRESETS,
   loadTasbihState,
+  isSafeObjectKey,
+  toPlainObject,
   copyTextFallback
 } from "./state.js";
 
@@ -30,6 +33,8 @@ const mergeStationRecord = (...args) => coreHooks.mergeStationRecord(...args);
 const migrateLegacyDailyLogKeys = (...args) => coreHooks.migrateLegacyDailyLogKeys(...args);
 const pruneDailyLog = (...args) => coreHooks.pruneDailyLog(...args);
 const loadDailyLog = (...args) => coreHooks.loadDailyLog(...args);
+const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey?.(...args);
+const isLegacyGregorianDateKey = (...args) => coreHooks.isLegacyGregorianDateKey?.(...args);
 const mergeWorshipDayEntries = (...args) => coreHooks.mergeWorshipDayEntries(...args);
 const migrateLegacyWorshipHistoryKeys = (...args) => coreHooks.migrateLegacyWorshipHistoryKeys(...args);
 const pruneWorshipHistory = (...args) => coreHooks.pruneWorshipHistory(...args);
@@ -456,13 +461,61 @@ function normalizeLocationSettingsBackupValue(raw) {
   return Object.keys(out).length > 1 ? out : null;
 }
 
+function isValidBackupDateKey(dateKey) {
+  if (!isSafeObjectKey(dateKey)) return false;
+  if (typeof coreHooks.isValidHijriDateKey === "function" && isValidHijriDateKey(dateKey)) {
+    return true;
+  }
+  if (typeof coreHooks.isLegacyGregorianDateKey === "function" && isLegacyGregorianDateKey(dateKey)) {
+    return true;
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  if (year >= 1300 && year < 1900) return day <= 30;
+  if (year >= 1900) return day <= 31;
+  return false;
+}
+
+function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
+  if (!rawStore || typeof rawStore !== "object" || Array.isArray(rawStore)) return {};
+  const validKeys = Object.keys(rawStore).filter(isValidBackupDateKey).sort();
+  const limit = Number.isInteger(maxDays) && maxDays > 0 ? maxDays : 60;
+  const keptKeys = validKeys.length > limit ? validKeys.slice(-limit) : validKeys;
+  const cleaned = Object.create(null);
+  for (const dateKey of keptKeys) {
+    const dayMap = rawStore[dateKey];
+    if (!dayMap || typeof dayMap !== "object" || Array.isArray(dayMap)) continue;
+    const dayOut = Object.create(null);
+    for (const itemId of Object.keys(dayMap)) {
+      if (!isSafeObjectKey(itemId)) continue;
+      const rec = dayMap[itemId];
+      if (!rec || typeof rec !== "object" || Array.isArray(rec)) continue;
+      const steps = Array.isArray(rec.steps)
+        ? Array.from(new Set(rec.steps.map(Number).filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
+        : [];
+      dayOut[itemId] = {
+        done: Boolean(rec.done),
+        steps
+      };
+    }
+    if (Object.keys(dayOut).length > 0) {
+      cleaned[dateKey] = toPlainObject(dayOut);
+    }
+  }
+  return toPlainObject(cleaned);
+}
+
 function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (!BACKUP_ALLOWED_KEY_SET.has(key) || rawVal === null || rawVal === undefined) return undefined;
 
   if (key === "mafatih_progress_v1") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return typeof pruneProgressStore === "function" ? pruneProgressStore(obj) : obj;
+    return pruneProgressStore(obj);
   }
   if (key === "mafatih_daily_log") {
     const obj = parseJsonValueIfString(rawVal);
@@ -524,7 +577,9 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (key === "mafatih_reading_progress") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return typeof pruneReadingProgressMap === "function" ? pruneReadingProgressMap(obj) : obj;
+    return typeof pruneReadingProgressMap === "function"
+      ? pruneReadingProgressMap(obj)
+      : mergeReadingProgressMaps(null, obj);
   }
   if (key === "mafatih_recent_reads") {
     const arr = parseJsonValueIfString(rawVal);
@@ -683,16 +738,18 @@ function readLocalJsonForMerge(key, fallback) {
 }
 
 function mergeProgressStores(existing, incoming) {
-  const out = {};
+  const out = Object.create(null);
   const addStore = src => {
     if (!src || typeof src !== "object" || Array.isArray(src)) return;
     for (const dateKey of Object.keys(src)) {
+      if (!isValidBackupDateKey(dateKey)) continue;
       const dayMap = src[dateKey];
       if (!dayMap || typeof dayMap !== "object" || Array.isArray(dayMap)) continue;
-      if (!out[dateKey]) out[dateKey] = {};
       for (const itemId of Object.keys(dayMap)) {
+        if (!isSafeObjectKey(itemId)) continue;
         const rec = dayMap[itemId];
-        if (!rec || typeof rec !== "object") continue;
+        if (!rec || typeof rec !== "object" || Array.isArray(rec)) continue;
+        if (!out[dateKey]) out[dateKey] = Object.create(null);
         const prev = out[dateKey][itemId];
         if (!prev) {
           out[dateKey][itemId] = {
@@ -714,22 +771,28 @@ function mergeProgressStores(existing, incoming) {
   };
   addStore(existing);
   addStore(incoming);
-  return typeof pruneProgressStore === "function" ? pruneProgressStore(out) : out;
+  return pruneProgressStore(out);
 }
 
 function mergeDailyLogs(existing, incoming, now = new Date()) {
-  const out = {};
+  const out = Object.create(null);
   const addLog = src => {
     if (!src || typeof src !== "object" || Array.isArray(src)) return;
     for (const dateKey of Object.keys(src)) {
+      if (!isValidBackupDateKey(dateKey)) continue;
       const dayMap = src[dateKey];
       if (!dayMap || typeof dayMap !== "object" || Array.isArray(dayMap)) continue;
-      if (!out[dateKey]) out[dateKey] = {};
       for (const stId of Object.keys(dayMap)) {
+        if (!isSafeObjectKey(stId)) continue;
+        const existingDay = out[dateKey];
         if (typeof mergeStationRecord === "function") {
-          const merged = mergeStationRecord(out[dateKey][stId], dayMap[stId]);
-          if (merged) out[dateKey][stId] = merged;
+          const merged = mergeStationRecord(existingDay ? existingDay[stId] : undefined, dayMap[stId]);
+          if (merged) {
+            if (!out[dateKey]) out[dateKey] = Object.create(null);
+            out[dateKey][stId] = merged;
+          }
         } else if (dayMap[stId]) {
+          if (!out[dateKey]) out[dateKey] = Object.create(null);
           out[dateKey][stId] = dayMap[stId];
         }
       }
@@ -737,24 +800,33 @@ function mergeDailyLogs(existing, incoming, now = new Date()) {
   };
   addLog(existing);
   addLog(incoming);
-  return typeof pruneDailyLog === "function" ? pruneDailyLog(out, now) : out;
+  const plain = {};
+  for (const dateKey of Object.keys(out)) {
+    if (!isSafeObjectKey(dateKey)) continue;
+    plain[dateKey] = toPlainObject(out[dateKey]);
+  }
+  return typeof pruneDailyLog === "function" ? pruneDailyLog(plain, now) : plain;
 }
 
 function mergeWorshipHistories(existing, incoming, now = new Date()) {
-  const out = {};
+  const out = Object.create(null);
   const allKeys = new Set([
-    ...(existing && typeof existing === "object" ? Object.keys(existing) : []),
-    ...(incoming && typeof incoming === "object" ? Object.keys(incoming) : [])
+    ...(existing && typeof existing === "object" && !Array.isArray(existing) ? Object.keys(existing) : []),
+    ...(incoming && typeof incoming === "object" && !Array.isArray(incoming) ? Object.keys(incoming) : [])
   ]);
   for (const dateKey of allKeys) {
+    if (!isValidBackupDateKey(dateKey)) continue;
+    const prevVal = existing && typeof existing === "object" && Object.hasOwn(existing, dateKey) ? existing[dateKey] : undefined;
+    const nextVal = incoming && typeof incoming === "object" && Object.hasOwn(incoming, dateKey) ? incoming[dateKey] : undefined;
     if (typeof mergeWorshipDayEntries === "function") {
-      const merged = mergeWorshipDayEntries(existing?.[dateKey], incoming?.[dateKey]);
+      const merged = mergeWorshipDayEntries(prevVal, nextVal);
       if (merged) out[dateKey] = merged;
-    } else {
-      out[dateKey] = incoming?.[dateKey] || existing?.[dateKey];
+    } else if (nextVal || prevVal) {
+      out[dateKey] = nextVal || prevVal;
     }
   }
-  return typeof pruneWorshipHistory === "function" ? pruneWorshipHistory(out, now) : out;
+  const plain = toPlainObject(out);
+  return typeof pruneWorshipHistory === "function" ? pruneWorshipHistory(plain, now) : plain;
 }
 
 function mergeCollectionsLists(existing, incoming) {
@@ -790,12 +862,13 @@ function mergeCollectionsLists(existing, incoming) {
 }
 
 function mergeReadingProgressMaps(existing, incoming) {
-  const out = {};
+  const out = Object.create(null);
   const addMap = src => {
     if (!src || typeof src !== "object" || Array.isArray(src)) return;
     for (const key of Object.keys(src)) {
+      if (!isSafeObjectKey(key)) continue;
       const rec = src[key];
-      if (!rec || typeof rec !== "object") continue;
+      if (!rec || typeof rec !== "object" || Array.isArray(rec)) continue;
       const prev = out[key];
       const recTs = Number(rec.updatedAt) || 0;
       const prevTs = prev ? (Number(prev.updatedAt) || 0) : -1;
@@ -806,7 +879,8 @@ function mergeReadingProgressMaps(existing, incoming) {
   };
   addMap(existing);
   addMap(incoming);
-  return typeof pruneReadingProgressMap === "function" ? pruneReadingProgressMap(out) : out;
+  const plain = toPlainObject(out);
+  return typeof pruneReadingProgressMap === "function" ? pruneReadingProgressMap(plain) : plain;
 }
 
 function mergeRecentReadsLists(existing, incoming) {
