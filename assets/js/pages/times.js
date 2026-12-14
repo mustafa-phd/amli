@@ -1249,7 +1249,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
     shelf = document.createElement("section");
     shelf.className = "anytime-shelf daily-untimed-shelf";
     shelf.dataset.sectionMode = "anytime";
-    shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد");
+    shelf.setAttribute("aria-label", "أعمال اليوم بدون وقت محدد");
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
@@ -1260,7 +1260,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
       <span class="anytime-shelf-toggle-main">
         ${ic("auto_awesome", "s20")}
         <span style="min-width:0">
-          <div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>
+          <div class="anytime-shelf-title">أعمال اليوم</div>
           <div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>
         </span>
       </span>
@@ -1414,7 +1414,14 @@ function renderWorshipSections(now, stations, options = {}) {
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
   const nextSignature = `${isPreview ? "prev:" : "live:"}${dateKey}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
 
-  if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
+  const untimedWrap = !isPreview ? $("#dailyUntimedWrap") : null;
+  const untimedNeedsSync = Boolean(
+    untimedWrap && (
+      (anytimeDeeds.length > 0 && (untimedWrap.hidden || !untimedWrap.querySelector(".anytime-shelf"))) ||
+      (anytimeDeeds.length === 0 && !untimedWrap.hidden)
+    )
+  );
+  if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0 && !untimedNeedsSync) {
     return;
   }
 
@@ -2256,6 +2263,7 @@ bootPage({
     state.renderedTabs.times = true;
   },
   onCatalogHydrated() {
+    worshipRenderState.sectionsSignature = null;
     renderWorshipTimes();
   },
   onAfterBoot() {

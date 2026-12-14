@@ -1,5 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
-import { state, coreHooks, HIJRI_OFFSET_KEY } from "../../assets/js/state.js";
+import { state, coreHooks, HIJRI_OFFSET_KEY, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   normalizeHijriOffset,
   openHijriAdjustModal,
@@ -171,6 +172,71 @@ export async function validateV150HijriSettings() {
     "GPS button in location modal, automatic IP geolocation lookup, and approximate 2-decimal coords beside fetch method must be preserved in location-hub.js"
   );
 
+  // 1b. v155 static & runtime checks:
+  // - Top-bar Hijri reset button (#hijriBarResetBtn / .hijri-reset-inline) removed across all pages/CSS/JS
+  for (const htmlFile of htmlFiles) {
+    const htmlSrc = readText(htmlFile);
+    assert(
+      !htmlSrc.includes("hijriBarResetBtn") && !htmlSrc.includes("hijri-reset-inline"),
+      `${htmlFile} must not include removed top-bar #hijriBarResetBtn / .hijri-reset-inline`
+    );
+  }
+  assert(
+    !coreAppSrc.includes("hijriBarResetBtn") &&
+    !baseCss.includes("hijriBarResetBtn") &&
+    !baseCss.includes(".hijri-reset-inline"),
+    "core-app.js and base.css must not retain dead #hijriBarResetBtn / .hijri-reset-inline code or styles"
+  );
+
+  // - Rename 'أعمال ومناسبات اليوم' -> 'أعمال اليوم'
+  assert(
+    !timesJs.includes("أعمال ومناسبات اليوم") &&
+    !indexHtml.includes("أعمال ومناسبات اليوم") &&
+    !coreAppSrc.includes("أعمال ومناسبات اليوم") &&
+    timesJs.includes('<div class="anytime-shelf-title">أعمال اليوم</div>') &&
+    timesJs.includes('shelf.setAttribute("aria-label", "أعمال اليوم بدون وقت محدد")'),
+    "'أعمال ومناسبات اليوم' must be renamed to 'أعمال اليوم' everywhere in the UI"
+  );
+
+  // - Default timer filters: Nawafil & Salat al-Layl OFF by default, toggleable on/off
+  const baseStateFilters = normalizeStateTimerFilters(null);
+  const baseSchedFilters = WorshipSchedule.normalizeTimerFilters(null);
+  for (const [label, f] of [["state.js", baseStateFilters], ["worship-schedule.js", baseSchedFilters], ["DEFAULT_TIMER_FILTERS", WorshipSchedule.DEFAULT_TIMER_FILTERS]]) {
+    assert(
+      f.obligatory === true &&
+      f.nawafil === false &&
+      f.nightPrayer === false &&
+      f.taqibat === true &&
+      f.adhkar === true &&
+      f.nightPrayerBeforeNawafil === false,
+      `${label} base timer filters must have nawafil=false, nightPrayer=false, obligatory=true, taqibat=true, adhkar=true`
+    );
+  }
+  const toggledLaylOn = WorshipSchedule.toggleTimerFilterState(baseSchedFilters, "nightPrayer");
+  assert(
+    toggledLaylOn.nightPrayer === true && toggledLaylOn.nawafil === false,
+    "Users must still be able to toggle صلاة الليل on independently when Nawafil is off"
+  );
+  const toggledNawafilOn = WorshipSchedule.toggleTimerFilterState(baseSchedFilters, "nawafil");
+  assert(
+    toggledNawafilOn.nawafil === true && toggledNawafilOn.nightPrayer === true && toggledNawafilOn.nightPrayerBeforeNawafil === false,
+    "Toggling نوافل on must enable both نوافل and صلاة الليل and remember prior صلاة الليل=false"
+  );
+  const toggledNawafilOff = WorshipSchedule.toggleTimerFilterState(toggledNawafilOn, "nawafil");
+  assert(
+    toggledNawafilOff.nawafil === false && toggledNawafilOff.nightPrayer === false,
+    "Toggling نوافل back off must restore صلاة الليل=false"
+  );
+
+  // - First-load hydration: non-blocking manifest fetch, IDB read timeout, early boot catalog load, and guaranteed hydration render
+  assert(
+    !coreAppSrc.includes("const manifest = await manifestPromise;") &&
+    coreAppSrc.includes("IDB_READ_TIMEOUT_MS") &&
+    timesJs.includes("worshipRenderState.sectionsSignature = null;") &&
+    timesJs.includes("untimedNeedsSync"),
+    "First-load catalog hydration must not block on catalog_manifest.json, must guard IDB reads with a timeout, and must force-sync worship sections & #dailyUntimedWrap on hydration"
+  );
+
   // 2. Runtime tests: normalizeHijriOffset + openHijriAdjustModal interactions
   const origDoc = globalThis.document;
   const origLS = globalThis.localStorage;
@@ -224,7 +290,6 @@ export async function validateV150HijriSettings() {
     makeEl("hijriOffsetBtn", "BUTTON");
     makeEl("hijriDateLabel", "SPAN");
     makeEl("hijriOffsetBadge", "SPAN");
-    makeEl("hijriBarResetBtn", "BUTTON");
     const previewDateEl = makeEl("hijriDlgPreviewDate", "DIV");
     makeEl("hijriDlgPreviewGreg", "DIV");
     const previewBadgeEl = makeEl("hijriDlgPreviewBadge", "SPAN");
@@ -330,25 +395,25 @@ export async function validateV150HijriSettings() {
     Object.assign(coreHooks, origRenderHooks);
   }
 
-  // 3. Cache version lockstep v154+
+  // 3. Cache version lockstep v155+
   const swSrc = readText("sw.js");
   const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 154, `sw.js CACHE_NAME must be mafatih-m3-v154 or newer (got ${cacheVer})`);
-  assert(!swSrc.includes("?v=153") && !swSrc.includes("?v=152") && !swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=153, ?v=152, ?v=151, or ?v=149");
+  assert(cacheVer >= 155, `sw.js CACHE_NAME must be mafatih-m3-v155 or newer (got ${cacheVer})`);
+  assert(!swSrc.includes("?v=154") && !swSrc.includes("?v=153") && !swSrc.includes("?v=152") && !swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=154, ?v=153, ?v=152, ?v=151, or ?v=149");
   const expectedQuery = `?v=${cacheVer}`;
   for (const htmlFile of htmlFiles) {
     const htmlSrc = readText(htmlFile);
     assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
     assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    assert(!htmlSrc.includes("?v=153") && !htmlSrc.includes("?v=152") && !htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=153, ?v=152, ?v=151, or ?v=149`);
+    assert(!htmlSrc.includes("?v=154") && !htmlSrc.includes("?v=153") && !htmlSrc.includes("?v=152") && !htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=154, ?v=153, ?v=152, ?v=151, or ?v=149`);
   }
 
   return {
     name: "v150-hijri-settings",
     ok: errors.length === 0,
     errors,
-    summary: `Hijri modal ('التاريخ الهجري', 'إعادة ضبط' in-place without closing or opening keyboard), removed '#locUnconfirmedBanner' / 'تفعيل GPS' under clock (+ dead CSS/JS, IP fallback & modal GPS preserved), and v${cacheVer} lockstep verified`
+    summary: `Hijri modal ('التاريخ الهجري', 'إعادة ضبط' in-place), top-bar #hijriBarResetBtn removed, 'أعمال اليوم' rename, Nawafil/Layl OFF defaults, first-load hydration, and v${cacheVer} lockstep verified`
   };
 }
 
