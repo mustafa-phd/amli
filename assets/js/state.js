@@ -393,8 +393,8 @@ const TIMER_FILTER_DEFS = [
 
 function normalizeTimerFilters(raw) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : true;
-  const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : true;
+  const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : false;
+  const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : false;
   return {
     obligatory: true,
     nightPrayer: nawafil ? true : nightPrayerRaw,

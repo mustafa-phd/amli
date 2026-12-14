@@ -78,7 +78,6 @@ function createMockDom() {
   make("hijriDateLabel");
   make("hijriOffsetBadge");
   make("hijriOffsetBtn");
-  make("hijriBarResetBtn");
 
   const docEl = createMockElement("html");
   return {

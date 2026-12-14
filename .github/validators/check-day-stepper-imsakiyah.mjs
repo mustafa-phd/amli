@@ -172,7 +172,6 @@ function createMockTimesDom() {
     ["appBar", "header"],
     ["hijriDateLabel", "span"],
     ["hijriOffsetBadge", "span"],
-    ["hijriBarResetBtn", "button"],
     ["dailySummaryBar", "div"],
     ["dailyProgressCount", "span"],
     ["stickyClockBar", "div"],

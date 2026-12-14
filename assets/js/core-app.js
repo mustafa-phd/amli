@@ -67,7 +67,6 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
-  hideAndMoveFocus,
   flushTasbihStateSave,
   loadTasbihState,
   buildTasbihLaunchButtonsHtml,
@@ -2129,7 +2128,6 @@ function syncHijriDisplay() {
   const label = $("#hijriDateLabel");
   const badge = $("#hijriOffsetBadge");
   const btn = $("#hijriOffsetBtn");
-  const resetBtn = $("#hijriBarResetBtn");
   const dateText = `${state.hijri.day} ${HIJRI_MONTHS[state.hijri.month - 1]} ${state.hijri.year}`;
   if (label) label.textContent = dateText;
   if (badge) {
@@ -2139,15 +2137,6 @@ function syncHijriDisplay() {
     } else {
       badge.textContent = "";
       badge.hidden = true;
-    }
-  }
-  if (resetBtn) {
-    if (state.hijriOffset !== 0) {
-      resetBtn.hidden = false;
-    } else if (typeof hideAndMoveFocus === "function") {
-      hideAndMoveFocus(resetBtn, btn);
-    } else {
-      resetBtn.hidden = true;
     }
   }
   if (btn) {
@@ -2355,11 +2344,6 @@ async function loadHijriMonthsTable() {
 if ($("#hijriOffsetBtn")) $("#hijriOffsetBtn").onclick = e => {
   e.stopPropagation();
   openHijriAdjustModal($("#hijriOffsetBtn"));
-};
-
-if ($("#hijriBarResetBtn")) $("#hijriBarResetBtn").onclick = e => {
-  e.stopPropagation();
-  setHijriOffset(0);
 };
 
 function setHijriOffset(offset) {
@@ -5960,26 +5944,38 @@ function openLibraryDb() {
 }
 
 async function readCatalogFromIdb() {
-  const db = await openLibraryDb();
-  if (!db) return null;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readonly");
-      const req = tx.objectStore(MAFATIH_IDB_CATALOG_STORE).get(MAFATIH_IDB_CATALOG_KEY);
-      req.onsuccess = () => {
-        const rec = req.result;
-        if (rec && rec.schemaVersion === MAFATIH_IDB_SCHEMA_VERSION && Array.isArray(rec.data) && rec.data.length > 0) {
-          resolve(rec);
-        } else {
-          resolve(null);
-        }
-      };
-      req.onerror = () => resolve(null);
-      tx.onabort = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
+  const IDB_READ_TIMEOUT_MS = 1500;
+  let timerId = null;
+  const timeoutPromise = new Promise(resolve => {
+    timerId = setTimeout(() => resolve(null), IDB_READ_TIMEOUT_MS);
   });
+  const readPromise = (async () => {
+    const db = await openLibraryDb();
+    if (!db) return null;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readonly");
+        const req = tx.objectStore(MAFATIH_IDB_CATALOG_STORE).get(MAFATIH_IDB_CATALOG_KEY);
+        req.onsuccess = () => {
+          const rec = req.result;
+          if (rec && rec.schemaVersion === MAFATIH_IDB_SCHEMA_VERSION && Array.isArray(rec.data) && rec.data.length > 0) {
+            resolve(rec);
+          } else {
+            resolve(null);
+          }
+        };
+        req.onerror = () => resolve(null);
+        tx.onabort = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  })();
+  try {
+    return await Promise.race([readPromise, timeoutPromise]);
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
+  }
 }
 
 async function writeCatalogToIdb(bundle) {
@@ -6210,6 +6206,8 @@ function hydrateCatalogState(bundle) {
   invalidateWorshipCache();
   if (activePageConfig && typeof activePageConfig.onCatalogHydrated === "function") {
     activePageConfig.onCatalogHydrated(state.data);
+  } else if (state.activeTab === "times" && typeof renderWorshipTimes === "function") {
+    renderWorshipTimes();
   }
   state.dirtyTabs.calendar = true;
   state.dirtyTabs.library = true;
@@ -6572,9 +6570,7 @@ function loadCatalogInBackground() {
       typeof loadHijriDayBuckets === "function"
         ? loadHijriDayBuckets({ withMeta: true })
         : Promise.resolve({ notModified: false, data: null, etag: null, lastModified: null })
-    ]).then(async ([indexRes, scheduleRes, bucketsRes]) => {
-      const manifest = await manifestPromise;
-      if (manifest) state.catalogManifest = manifest;
+    ]).then(([indexRes, scheduleRes, bucketsRes]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
       const scheduleMeta = normalizeScheduleMeta(scheduleRes);
       const bucketsMeta = normalizeScheduleMeta(bucketsRes);
@@ -6585,15 +6581,7 @@ function loadCatalogInBackground() {
       const hijriDayBuckets = bucketsMeta.data && typeof bucketsMeta.data === "object" && !Array.isArray(bucketsMeta.data)
         ? bucketsMeta.data
         : null;
-      const manifestHashes = {};
-      const idxHash = hashOf(manifest, "mafatih_index.json");
-      const calHash = hashOf(manifest, "calendar_schedule.json");
-      const bucketsHash = hashOf(manifest, "hijri_day_buckets.json");
-      if (idxHash && data.length > 0) manifestHashes["mafatih_index.json"] = idxHash;
-      if (calHash && calendarSchedule) manifestHashes["calendar_schedule.json"] = calHash;
-      if (bucketsHash && hijriDayBuckets) manifestHashes["hijri_day_buckets.json"] = bucketsHash;
-      state.manifestHashes = { ...manifestHashes };
-      return {
+      const bundle = {
         notModified: false,
         data,
         calendarSchedule,
@@ -6608,8 +6596,25 @@ function loadCatalogInBackground() {
         scheduleLastModified: scheduleMeta.lastModified || null,
         bucketsEtag: bucketsMeta.etag || null,
         bucketsLastModified: bucketsMeta.lastModified || null,
-        manifestHashes: Object.keys(manifestHashes).length ? manifestHashes : null
+        manifestHashes: null
       };
+      // Do not block initial UI hydration on the uncached catalog_manifest.json fetch.
+      manifestPromise.then(manifest => {
+        if (!manifest) return;
+        state.catalogManifest = manifest;
+        const manifestHashes = {};
+        const idxHash = hashOf(manifest, "mafatih_index.json");
+        const calHash = hashOf(manifest, "calendar_schedule.json");
+        const bucketsHash = hashOf(manifest, "hijri_day_buckets.json");
+        if (idxHash && data.length > 0) manifestHashes["mafatih_index.json"] = idxHash;
+        if (calHash && calendarSchedule) manifestHashes["calendar_schedule.json"] = calHash;
+        if (bucketsHash && hijriDayBuckets) manifestHashes["hijri_day_buckets.json"] = bucketsHash;
+        if (Object.keys(manifestHashes).length) {
+          state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
+          writeCatalogToIdb({ ...bundle, manifestHashes });
+        }
+      }).catch(() => {});
+      return bundle;
     });
   };
 
@@ -7261,6 +7266,7 @@ function bootPage(pageConfig = {}) {
     state.calcSettings = readCalcSettings();
     loadReaderPrefs();
     loadHijriDate();
+    loadCatalogInBackground();
     loadWorshipHistory();
     if (typeof loadQadaLedger === "function") loadQadaLedger();
     loadTasbihState();
@@ -7276,7 +7282,6 @@ function bootPage(pageConfig = {}) {
     if (typeof syncTasbihFabVisibility === "function") syncTasbihFabVisibility();
     if (!HIJRI_INTL.supported) loadHijriMonthsTable();
     if (state.locationNeedsMigration) ensureCitiesLoaded();
-    loadCatalogInBackground();
     if (typeof pageConfig.onAfterBoot === "function") {
       pageConfig.onAfterBoot();
     }

@@ -977,11 +977,11 @@ const NAWAFIL_STATION_IDS = new Set([
 
 const DEFAULT_TIMER_FILTERS = Object.freeze({
   obligatory: true,
-  nightPrayer: true,
-  nawafil: true,
+  nightPrayer: false,
+  nawafil: false,
   taqibat: true,
   adhkar: true,
-  nightPrayerBeforeNawafil: true
+  nightPrayerBeforeNawafil: false
 });
 
 function normalizeTimerFilters(raw) {
