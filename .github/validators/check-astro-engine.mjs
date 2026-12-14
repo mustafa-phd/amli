@@ -1,0 +1,256 @@
+import { isDirectExecution } from "./lib/load-data.mjs";
+import AstroEngine from "../../assets/js/astro-engine.js";
+import PrayerTiming from "../../assets/js/prayer-timing.js";
+import TzDate from "../../assets/js/tz-date.js";
+
+const MS_MIN = 60000;
+
+function isFiniteDate(d) {
+  return d instanceof Date && Number.isFinite(d.getTime());
+}
+
+export function validateAstroEngine() {
+  const errors = [];
+  let checks = 0;
+
+  // 1. High-latitude solstices across Oslo, Reykjavik, Tromso, Ushuaia, London
+  const highLatCities = [
+    { name: "Oslo", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo" },
+    { name: "Reykjavik", lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik" },
+    { name: "Tromso", lat: 69.6492, lng: 18.9553, tz: "Europe/Oslo" },
+    { name: "Ushuaia", lat: -54.8019, lng: -68.303, tz: "America/Argentina/Ushuaia" },
+    { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London" }
+  ];
+  const highLatDates = [
+    { year: 2026, month: 6, day: 21 },
+    { year: 2026, month: 12, day: 21 }
+  ];
+  const rules = [
+    AstroEngine.HighLatitudeRule.MiddleOfTheNight,
+    AstroEngine.HighLatitudeRule.SeventhOfTheNight,
+    AstroEngine.HighLatitudeRule.TwilightAngle
+  ];
+  const methods = ["Jafari", "MuslimWorldLeague", "UmmAlQura", "Qatar"];
+
+  for (const city of highLatCities) {
+    for (const civil of highLatDates) {
+      for (const rule of rules) {
+        for (const method of methods) {
+          checks++;
+          const schedule = AstroEngine.computeDaySchedule(
+            { lat: city.lat, lng: city.lng },
+            civil,
+            { method, highLatitudeRule: rule },
+            { timeZone: city.tz }
+          );
+          const { pt, sunnah, nextFajr } = schedule;
+          const label = `${city.name} ${civil.year}-${civil.month}-${civil.day} ${method}/${rule}`;
+          const required = [
+            pt.fajr, pt.sunrise, pt.dhuhr, pt.asr, pt.sunset, pt.maghrib, pt.isha,
+            sunnah.start, sunnah.end, sunnah.middleOfTheNight, sunnah.lastThirdOfTheNight, nextFajr
+          ];
+          if (!required.every(isFiniteDate)) {
+            errors.push(`${label}: non-finite date in schedule`);
+            continue;
+          }
+          if (!(pt.fajr <= pt.sunrise && pt.sunrise < pt.dhuhr && pt.dhuhr < pt.asr && pt.asr < pt.sunset)) {
+            errors.push(`${label}: daytime chronological order violated`);
+          }
+          if (!(pt.sunset <= pt.maghrib && pt.maghrib <= pt.isha && pt.isha < sunnah.middleOfTheNight)) {
+            errors.push(
+              `${label}: nocturnal order violated (sunset=${pt.sunset.toISOString()}, maghrib=${pt.maghrib.toISOString()}, isha=${pt.isha.toISOString()}, mid=${sunnah.middleOfTheNight.toISOString()})`
+            );
+          }
+          // Verify PrayerTiming bucket 7 is reachable between pt.isha and sunnah.middleOfTheNight
+          const probeMs = Math.floor((pt.isha.getTime() + sunnah.middleOfTheNight.getTime()) / 2);
+          const bucket = PrayerTiming.getPrayerPeriodBucket(new Date(probeMs), schedule, { showIshaOpt: true });
+          if (bucket !== 7) {
+            errors.push(`${label}: expected bucket 7 between isha and middleOfTheNight, got ${bucket}`);
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Smooth day-to-day twilight transitions (no overnight +146.6m jump in London/Oslo/Reykjavik/Ushuaia)
+  const smoothWindows = [
+    { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London", start: [2026, 5, 1], days: 90 },
+    { name: "Oslo", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo", start: [2026, 4, 15], days: 90 },
+    { name: "Reykjavik", lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik", start: [2026, 4, 15], days: 90 },
+    { name: "Ushuaia", lat: -54.8019, lng: -68.303, tz: "America/Argentina/Ushuaia", start: [2026, 11, 1], days: 75 }
+  ];
+  for (const w of smoothWindows) {
+    let prevFajrTod = null;
+    let prevIshaTod = null;
+    for (let i = 0; i < w.days; i++) {
+      checks++;
+      const d = new Date(Date.UTC(w.start[0], w.start[1] - 1, w.start[2] + i));
+      const civil = { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+      const s = AstroEngine.computeDaySchedule(
+        { lat: w.lat, lng: w.lng },
+        civil,
+        { method: "Jafari", highLatitudeRule: "recommended" },
+        { timeZone: w.tz }
+      );
+      const dayBase = Date.UTC(civil.year, civil.month - 1, civil.day);
+      const fajrTod = (s.pt.fajr.getTime() - dayBase) / MS_MIN;
+      const ishaTod = (s.pt.isha.getTime() - dayBase) / MS_MIN;
+      if (prevFajrTod !== null && Math.abs(fajrTod - prevFajrTod) > 15) {
+        errors.push(`${w.name} ${civil.year}-${civil.month}-${civil.day}: Fajr jumped ${(fajrTod - prevFajrTod).toFixed(1)} min overnight`);
+      }
+      if (prevIshaTod !== null && Math.abs(ishaTod - prevIshaTod) > 15) {
+        errors.push(`${w.name} ${civil.year}-${civil.month}-${civil.day}: Isha jumped ${(ishaTod - prevIshaTod).toFixed(1)} min overnight`);
+      }
+      prevFajrTod = fajrTod;
+      prevIshaTod = ishaTod;
+    }
+  }
+
+  // 3. Date-line timezone civil date anchoring (UTC+13 / UTC+14 negative-longitude + standard Pacific controls)
+  const datelineZones = [
+    { name: "Apia", lat: -13.8333, lng: -171.7518, tz: "Pacific/Apia" },
+    { name: "Kiritimati", lat: 1.8721, lng: -157.4278, tz: "Pacific/Kiritimati" },
+    { name: "Auckland", lat: -36.8485, lng: 174.7633, tz: "Pacific/Auckland" },
+    { name: "Honolulu", lat: 21.3069, lng: -157.8583, tz: "Pacific/Honolulu" }
+  ];
+  const datelineDates = [
+    { year: 2026, month: 1, day: 1 },
+    { year: 2026, month: 6, day: 21 },
+    { year: 2026, month: 12, day: 21 }
+  ];
+  for (const loc of datelineZones) {
+    for (const civil of datelineDates) {
+      checks++;
+      const expectedKey = TzDate.formatCivilDateKey(civil.year, civil.month, civil.day);
+      const s = AstroEngine.computeDaySchedule(
+        { lat: loc.lat, lng: loc.lng },
+        civil,
+        { method: "Jafari" },
+        { timeZone: loc.tz }
+      );
+      for (const field of ["sunrise", "dhuhr", "asr", "sunset"]) {
+        const actualKey = TzDate.getCivilDateKey(s.pt[field], loc.tz);
+        if (actualKey !== expectedKey) {
+          errors.push(`${loc.name} (${loc.tz}) ${expectedKey}: ${field} landed on ${actualKey} instead of ${expectedKey}`);
+        }
+      }
+    }
+  }
+
+  // 4. User minute adjustments & ishaInterval presets (UmmAlQura, Qatar)
+  checks++;
+  const meccaBase = AstroEngine.computeDaySchedule(
+    { lat: 21.4225241, lng: 39.8261818 },
+    { year: 2026, month: 6, day: 21 },
+    { method: "Jafari" },
+    { timeZone: "Asia/Riyadh" }
+  );
+  const meccaAdj = AstroEngine.computeDaySchedule(
+    { lat: 21.4225241, lng: 39.8261818 },
+    { year: 2026, month: 6, day: 21 },
+    { method: "Jafari", adjustments: { fajr: -2, sunrise: 1, dhuhr: 3, asr: -1, maghrib: 2, isha: 4 } },
+    { timeZone: "Asia/Riyadh" }
+  );
+  const expectedShifts = { fajr: -2, sunrise: 1, dhuhr: 3, asr: -1, maghrib: 2, isha: 4 };
+  for (const [k, mins] of Object.entries(expectedShifts)) {
+    const diff = (meccaAdj.pt[k].getTime() - meccaBase.pt[k].getTime()) / MS_MIN;
+    if (diff !== mins) {
+      errors.push(`Mecca adjustment ${k}: expected ${mins} min shift, got ${diff}`);
+    }
+  }
+
+  for (const preset of ["UmmAlQura", "Qatar"]) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: 21.4225241, lng: 39.8261818 },
+      { year: 2026, month: 6, day: 21 },
+      { method: preset },
+      { timeZone: "Asia/Riyadh" }
+    );
+    const intervalMin = (s.pt.isha.getTime() - s.pt.maghrib.getTime()) / MS_MIN;
+    if (intervalMin !== 90) {
+      errors.push(`${preset} ishaInterval: expected 90 min after maghrib, got ${intervalMin}`);
+    }
+  }
+
+  // 5. Ja'fari sunset-to-next-Fajr computeNightBoundaries & computeQibla
+  checks++;
+  const expectedMid = Math.trunc(meccaBase.pt.sunset.getTime() + (meccaBase.nextFajr.getTime() - meccaBase.pt.sunset.getTime()) / 2);
+  const expectedLastThird = Math.trunc(meccaBase.nextFajr.getTime() - (meccaBase.nextFajr.getTime() - meccaBase.pt.sunset.getTime()) / 3);
+  if (
+    meccaBase.sunnah.start.getTime() !== meccaBase.pt.sunset.getTime() ||
+    meccaBase.sunnah.end.getTime() !== meccaBase.nextFajr.getTime() ||
+    meccaBase.sunnah.middleOfTheNight.getTime() !== expectedMid ||
+    meccaBase.sunnah.lastThirdOfTheNight.getTime() !== expectedLastThird
+  ) {
+    errors.push("Ja'fari computeNightBoundaries (sunset-to-next-Fajr) contract violated");
+  }
+
+  checks++;
+  const qiblaLondon = AstroEngine.computeQibla(51.5074, -0.1278);
+  if (!(qiblaLondon > 118 && qiblaLondon < 120)) {
+    errors.push(`computeQibla(London) out of expected range: ${qiblaLondon}`);
+  }
+
+  // 6. Mid-latitude 0.0-second Meeus precision parity (reference epochs)
+  const midLatRefs = [
+    {
+      name: "Mecca 2026-06-21 Jafari",
+      lat: 21.4225241, lng: 39.8261818, tz: "Asia/Riyadh",
+      civil: { year: 2026, month: 6, day: 21 }, method: "Jafari",
+      expected: {
+        fajr: 1782005059474, sunrise: 1782009557950, dhuhr: 1782033749974,
+        asr: 1782045741478, sunset: 1782057941975, maghrib: 1782058998423, isha: 1782061824131
+      }
+    },
+    {
+      name: "Najaf 2026-03-20 Jafari",
+      lat: 32.0, lng: 44.33, tz: "Asia/Baghdad",
+      civil: { year: 2026, month: 3, day: 20 }, method: "Jafari",
+      expected: {
+        fajr: 1773971696710, sunrise: 1773976007386, dhuhr: 1773997810310,
+        asr: 1774010250429, sunset: 1774019643162, maghrib: 1774020681858, isha: 1774023387283
+      }
+    },
+    {
+      name: "Tehran 2026-12-21 Tehran",
+      lat: 35.6892, lng: 51.389, tz: "Asia/Tehran",
+      civil: { year: 2026, month: 12, day: 21 }, method: "Tehran",
+      expected: {
+        fajr: 1797819007538, sunrise: 1797824412734, dhuhr: 1797841946323,
+        asr: 1797851210520, sunset: 1797859479569, maghrib: 1797860698250, isha: 1797863736154
+      }
+    }
+  ];
+  for (const ref of midLatRefs) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: ref.lat, lng: ref.lng },
+      ref.civil,
+      { method: ref.method },
+      { timeZone: ref.tz }
+    );
+    for (const [k, expectedMs] of Object.entries(ref.expected)) {
+      const actualMs = s.pt[k].getTime();
+      if (Math.abs(actualMs - expectedMs) > 0) {
+        errors.push(`${ref.name} ${k}: expected ${expectedMs}ms, got ${actualMs}ms (delta ${actualMs - expectedMs}ms)`);
+      }
+    }
+  }
+
+  return {
+    name: "astro-engine",
+    ok: errors.length === 0,
+    errors,
+    summary: `${checks} astronomical checks passed (high-lat twilight clamping, midnight order, date-line anchoring, mid-lat 0.0s parity)`
+  };
+}
+
+if (isDirectExecution(import.meta.url)) {
+  const res = validateAstroEngine();
+  if (!res.ok) {
+    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
+    process.exit(1);
+  }
+  console.log(`[PASS] ${res.name}: ${res.summary}`);
+}
