@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=132"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=132">
-<link rel="stylesheet" href="./assets/css/settings.css?v=132">
+<script src="./assets/js/theme-boot.js?v=133"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=133">
+<link rel="stylesheet" href="./assets/css/settings.css?v=133">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 </head>
@@ -134,6 +134,72 @@
         </div>
       </section>
 
+      <section class="card settings-card settings-alerts-card" id="settingsAlertsCard" aria-labelledby="settingsAlertsTitle" tabindex="-1">
+        <div class="settings-card-head">
+          <h3 class="settings-card-title" id="settingsAlertsTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-notifications"/></svg>تنبيهات الصلاة والأذان</h3>
+          <span class="pop-badge" id="settingsNotifStateBadge" aria-live="polite">غير مفعّلة</span>
+        </div>
+
+        <p class="pop-note settings-alerts-status" id="settingsNotifStatusText" role="status" aria-live="polite"></p>
+        <p class="notif-audio-note" id="settingsNotifAudioNote">صوت الأذان والنغمات يعمل أثناء بقاء هذا التبويب مفتوحاً حتى دون إذن إشعارات النظام؛ أما إشعارات الخلفية فتتطلب إذن الإشعارات وتستخدم صوت النظام.</p>
+
+        <button type="button" class="btn btn-primary sl pop-action" id="settingsNotifEnableBtn" hidden>
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg>
+          <span>تفعيل الإشعارات</span>
+        </button>
+
+        <div class="pop-warn-box" id="settingsNotifDefaultLocWarn" role="status" hidden>
+          <p class="pop-warn-text" id="settingsNotifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p>
+          <button type="button" class="btn sl pop-action" id="settingsNotifPickCityBtn">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+            <span>اختيار مدينتك</span>
+          </button>
+        </div>
+
+        <ol class="pop-steps" id="settingsNotifRecoverySteps" hidden></ol>
+
+        <div class="notif-section" id="settingsNotifPrayersSection">
+          <span class="notif-section-title">تنبيهات الصلوات والأوقات</span>
+          <div class="notif-grid" role="group" aria-label="تخصيص تنبيهات الصلوات">
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span>صلاة الصبح</span></label>
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span>الشروق</span></label>
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span>الظهر</span></label>
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span>العصر</span></label>
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span>المغرب</span></label>
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span>العشاء</span></label>
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span>الإمساك</span></label>
+            <label class="notif-toggle"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span>منتصف الليل</span></label>
+          </div>
+          <label class="notif-toggle notif-toggle-full"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span>تنبيهات النوافل والمحطات الإضافية</span></label>
+        </div>
+
+        <div class="notif-section" id="notifOffsetSection">
+          <label class="notif-section-title" for="alertPreOffsetSelect">التذكير قبل دخول الوقت</label>
+          <select class="notif-sound-select" id="alertPreOffsetSelect">
+            <option value="0">عند دخول الوقت فقط</option>
+            <option value="5">قبل 5 دقائق</option>
+            <option value="10">قبل 10 دقائق</option>
+            <option value="15">قبل 15 دقيقة</option>
+          </select>
+        </div>
+
+        <div class="notif-section" id="notifSoundSection">
+          <label class="notif-section-title" for="alertSoundSelect">صوت التنبيه والأذان</label>
+          <div class="notif-sound-row">
+            <select class="notif-sound-select" id="alertSoundSelect">
+              <option value="off">صامت</option>
+              <option value="soft">نغمة هادئة</option>
+              <option value="tonal">نداء نغمي</option>
+            </select>
+            <button type="button" class="btn sl notif-preview-btn" id="alertSoundPreviewBtn">
+              <svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg>
+              <span>معاينة</span>
+            </button>
+          </div>
+          <p class="notif-cache-status" id="alertCacheStatus" role="status" aria-live="polite" hidden></p>
+        </div>
+      </section>
+
       <section class="card settings-card" aria-labelledby="settingsDataTitle">
         <h3 class="settings-card-title" id="settingsDataTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg>الموقع وإدارة الإعدادات</h3>
         <div class="settings-action-row">
@@ -148,7 +214,14 @@
             <span class="settings-row-label">الموقع الجغرافي</span>
             <span class="settings-row-sub" id="settingsLocationSummary">العمارة</span>
           </div>
-          <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenLocationBtn">تغيير الموقع</button>
+          <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenLocationBtn" aria-haspopup="dialog" aria-controls="modalRoot">تغيير الموقع</button>
+        </div>
+        <div class="settings-action-row settings-calc-row" id="settingsCalcMethodRow">
+          <div class="settings-row-info">
+            <span class="settings-row-label">طريقة حساب أوقات الصلاة</span>
+            <span class="settings-row-sub" id="settingsCalcMethodSummary">الجعفري (الافتراضي)</span>
+          </div>
+          <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenCalcBtn" aria-haspopup="dialog" aria-controls="modalRoot">إعدادات الحساب</button>
         </div>
         <div class="settings-action-row">
           <div class="settings-row-info">
@@ -197,6 +270,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=132"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=133"></script>
 </body>
 </html>

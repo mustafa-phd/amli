@@ -295,13 +295,15 @@ function ensureNotifOffsetSection() {
 
 function syncAlertPrefsUI() {
   const prefs = normalizeAlertPrefs(typeof state !== "undefined" ? state.alertPrefs : null);
-  const pop = $("#notifPopover");
-  if (pop && typeof pop.querySelectorAll === "function") {
-    pop.querySelectorAll("input[data-alert-key]").forEach(input => {
-      const key = input.getAttribute("data-alert-key");
-      if (key && key in prefs) input.checked = Boolean(prefs[key]);
-    });
-  }
+  const containers = [$("#settingsAlertsCard"), $("#notifPopover")].filter(Boolean);
+  containers.forEach(container => {
+    if (typeof container.querySelectorAll === "function") {
+      container.querySelectorAll("input[data-alert-key]").forEach(input => {
+        const key = input.getAttribute("data-alert-key");
+        if (key && key in prefs) input.checked = Boolean(prefs[key]);
+      });
+    }
+  });
   const offsetSelect = ensureNotifOffsetSection();
   if (offsetSelect) offsetSelect.value = String(prefs.preAlertMinutes);
   const soundSelect = $("#alertSoundSelect");
@@ -341,86 +343,138 @@ function isIosSafariBrowser(uaOverride) {
   return Boolean(isIosDevice && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
 
+function applyNotifStatusToTarget(target, info) {
+  if (!target) return;
+  if (target.badge) {
+    target.badge.textContent = info.badgeText;
+    target.badge.className = info.badgeClass;
+  }
+  if (target.status) {
+    target.status.textContent = info.statusText;
+  }
+  if (target.enableBtn) {
+    target.enableBtn.hidden = !info.enableVisible;
+  }
+  if (target.defaultLocWarn) {
+    target.defaultLocWarn.hidden = !info.defaultLocWarnVisible;
+  }
+  if (target.steps) {
+    target.steps.innerHTML = info.stepsHtml;
+    target.steps.hidden = !info.stepsVisible;
+  }
+}
+
 function syncNotifBtn() {
   const btn = $("#notifBtn");
   const icon = $("#notifIcon");
-  const badge = $("#notifStateBadge");
-  const status = $("#notifStatusText");
-  const steps = $("#notifRecoverySteps");
-  const defaultLocWarn = $("#notifDefaultLocWarn");
-  const enableBtn = $("#notifEnableBtn");
+  const popoverTarget = {
+    badge: $("#notifStateBadge"),
+    status: $("#notifStatusText"),
+    steps: $("#notifRecoverySteps"),
+    defaultLocWarn: $("#notifDefaultLocWarn"),
+    enableBtn: $("#notifEnableBtn")
+  };
+  const settingsTarget = {
+    badge: $("#settingsNotifStateBadge"),
+    status: $("#settingsNotifStatusText"),
+    steps: $("#settingsNotifRecoverySteps"),
+    defaultLocWarn: $("#settingsNotifDefaultLocWarn"),
+    enableBtn: $("#settingsNotifEnableBtn")
+  };
+  const hasPopoverTarget = Boolean(popoverTarget.badge || popoverTarget.status || popoverTarget.steps);
+  const hasSettingsTarget = Boolean(settingsTarget.badge || settingsTarget.status || settingsTarget.steps);
   const isDefaultLoc = Boolean(typeof state !== "undefined" && state.location && state.location.source === "default");
-  if (!btn || !badge || !status || !steps) return;
-  btn.hidden = false;
+  if (!btn && !hasPopoverTarget && !hasSettingsTarget) return;
+  if (btn) btn.hidden = false;
   if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI();
 
   const hasNotificationApi = typeof window !== "undefined" && ("Notification" in window);
+  let iconName = "notifications";
+  let btnAriaLabel = "تفعيل الإشعارات";
+  let btnTitle = "تفعيل الإشعارات";
+  let badgeText = "غير مفعّلة";
+  let badgeClass = "pop-badge";
+  let statusText = "";
+  let enableVisible = false;
+  let popoverDefaultLocWarnVisible = false;
+  let stepsHtml = "";
+  let stepsVisible = false;
+
   if (!hasNotificationApi) {
     const iosSafari = isIosSafariBrowser();
-    setSvgIcon(icon, "notifications_off");
-    btn.setAttribute("aria-label", iosSafari
+    iconName = "notifications_off";
+    btnAriaLabel = iosSafari
       ? "صوت الأذان يعمل في التبويب — أضف التطبيق للشاشة الرئيسية لإشعارات iOS"
-      : "إشعارات النظام غير مدعومة — صوت التبويب يعمل");
-    btn.title = iosSafari ? "أضف للشاشة الرئيسية لإشعارات iOS" : "إشعارات النظام غير مدعومة";
-    badge.textContent = iosSafari ? "أضف للشاشة" : "غير مدعومة";
-    badge.className = "pop-badge warn";
-    if (enableBtn) enableBtn.hidden = true;
-    if (defaultLocWarn) defaultLocWarn.hidden = true;
+      : "إشعارات النظام غير مدعومة — صوت التبويب يعمل";
+    btnTitle = iosSafari ? "أضف للشاشة الرئيسية لإشعارات iOS" : "إشعارات النظام غير مدعومة";
+    badgeText = iosSafari ? "أضف للشاشة" : "غير مدعومة";
+    badgeClass = "pop-badge warn";
     if (iosSafari) {
-      status.textContent = "صوت الأذان والنغمات يعمل تلقائياً أثناء بقاء هذا التبويب مفتوحاً دون إذن إشعارات النظام. لتفعيل إشعارات الويب على iOS 16.4+ أضف التطبيق إلى الشاشة الرئيسية:";
-      steps.innerHTML = [
+      statusText = "صوت الأذان والنغمات يعمل تلقائياً أثناء بقاء هذا التبويب مفتوحاً دون إذن إشعارات النظام. لتفعيل إشعارات الويب على iOS 16.4+ أضف التطبيق إلى الشاشة الرئيسية:";
+      stepsHtml = [
         "اضغط على زر «مشاركة» (Share) في شريط متصفح سفاري.",
         "اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen) ثم اضغط «إضافة».",
         "افتح التطبيق من أيقونته على الشاشة الرئيسية لتفعيل إشعارات الويب."
       ].map(s => `<li>${s}</li>`).join("");
-      steps.hidden = false;
+      stepsVisible = true;
     } else {
-      status.textContent = "هذا المتصفح لا يدعم إشعارات الويب للنظام، لكن صوت الأذان والنغمات يعمل تلقائياً أثناء بقاء هذا التبويب مفتوحاً.";
-      steps.innerHTML = "";
-      steps.hidden = true;
+      statusText = "هذا المتصفح لا يدعم إشعارات الويب للنظام، لكن صوت الأذان والنغمات يعمل تلقائياً أثناء بقاء هذا التبويب مفتوحاً.";
     }
-    return;
+  } else {
+    const perm = Notification.permission;
+    if (perm === "granted") {
+      iconName = "notifications_active";
+      btnAriaLabel = "الإشعارات مفعّلة — عرض الحالة";
+      btnTitle = "الإشعارات مفعّلة";
+      badgeText = "مفعّلة";
+      badgeClass = "pop-badge ok";
+      statusText = "إشعارات النظام مفعّلة، وصوت الأذان والنغمات يعمل تلقائياً عند دخول كل وقت أثناء بقاء التبويب مفتوحاً.";
+      popoverDefaultLocWarnVisible = isDefaultLoc;
+    } else if (perm === "denied") {
+      iconName = "notifications_off";
+      btnAriaLabel = "الإشعارات محظورة — عرض خطوات التفعيل";
+      btnTitle = "الإشعارات محظورة";
+      badgeText = "محظورة";
+      badgeClass = "pop-badge warn";
+      statusText = "تم حظر إشعارات النظام في المتصفح، لكن صوت الأذان والنغمات يظل يعمل أثناء بقاء هذا التبويب مفتوحاً. لإعادة تفعيل إشعارات النظام اتبع الخطوات التالية:";
+      stepsHtml = [
+        "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
+        "افتح قسم «الأذونات» أو «إعدادات الموقع» ثم غيّر خيار «الإشعارات» إلى «سماح».",
+        "أعد تحميل الصفحة لتبدأ إشعارات النظام بالعمل تلقائياً."
+      ].map(s => `<li>${s}</li>`).join("");
+      stepsVisible = true;
+    } else {
+      iconName = "notifications";
+      btnAriaLabel = "تفعيل الإشعارات";
+      btnTitle = "تفعيل الإشعارات";
+      badgeText = "غير مفعّلة";
+      badgeClass = "pop-badge";
+      statusText = "صوت الأذان والنغمات يعمل تلقائياً أثناء بقاء هذا التبويب مفتوحاً حتى دون إذن الإشعارات. اضغط «تفعيل الإشعارات» لإظهار تنبيهات النظام أيضاً.";
+      enableVisible = true;
+    }
   }
 
-  const perm = Notification.permission;
-  if (perm === "granted") {
-    setSvgIcon(icon, "notifications_active");
-    btn.setAttribute("aria-label", "الإشعارات مفعّلة — عرض الحالة");
-    btn.title = "الإشعارات مفعّلة";
-    badge.textContent = "مفعّلة";
-    badge.className = "pop-badge ok";
-    status.textContent = "إشعارات النظام مفعّلة، وصوت الأذان والنغمات يعمل تلقائياً عند دخول كل وقت أثناء بقاء التبويب مفتوحاً.";
-    if (enableBtn) enableBtn.hidden = true;
-    if (defaultLocWarn) defaultLocWarn.hidden = !isDefaultLoc;
-    steps.innerHTML = "";
-    steps.hidden = true;
-  } else if (perm === "denied") {
-    setSvgIcon(icon, "notifications_off");
-    btn.setAttribute("aria-label", "الإشعارات محظورة — عرض خطوات التفعيل");
-    btn.title = "الإشعارات محظورة";
-    badge.textContent = "محظورة";
-    badge.className = "pop-badge warn";
-    status.textContent = "تم حظر إشعارات النظام في المتصفح، لكن صوت الأذان والنغمات يظل يعمل أثناء بقاء هذا التبويب مفتوحاً. لإعادة تفعيل إشعارات النظام اتبع الخطوات التالية:";
-    if (enableBtn) enableBtn.hidden = true;
-    if (defaultLocWarn) defaultLocWarn.hidden = true;
-    steps.innerHTML = [
-      "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
-      "افتح قسم «الأذونات» أو «إعدادات الموقع» ثم غيّر خيار «الإشعارات» إلى «سماح».",
-      "أعد تحميل الصفحة لتبدأ إشعارات النظام بالعمل تلقائياً."
-    ].map(s => `<li>${s}</li>`).join("");
-    steps.hidden = false;
-  } else {
-    setSvgIcon(icon, "notifications");
-    btn.setAttribute("aria-label", "تفعيل الإشعارات");
-    btn.title = "تفعيل الإشعارات";
-    badge.textContent = "غير مفعّلة";
-    badge.className = "pop-badge";
-    status.textContent = "صوت الأذان والنغمات يعمل تلقائياً أثناء بقاء هذا التبويب مفتوحاً حتى دون إذن الإشعارات. اضغط «تفعيل الإشعارات» لإظهار تنبيهات النظام أيضاً.";
-    if (enableBtn) enableBtn.hidden = false;
-    if (defaultLocWarn) defaultLocWarn.hidden = true;
-    steps.innerHTML = "";
-    steps.hidden = true;
+  if (btn) {
+    setSvgIcon(icon, iconName);
+    btn.setAttribute("aria-label", btnAriaLabel);
+    btn.title = btnTitle;
   }
+  const baseInfo = {
+    badgeText,
+    badgeClass,
+    statusText,
+    enableVisible,
+    stepsHtml,
+    stepsVisible
+  };
+  applyNotifStatusToTarget(popoverTarget, {
+    ...baseInfo,
+    defaultLocWarnVisible: popoverDefaultLocWarnVisible
+  });
+  applyNotifStatusToTarget(settingsTarget, {
+    ...baseInfo,
+    defaultLocWarnVisible: isDefaultLoc
+  });
 }
 if (typeof document !== "undefined") syncNotifBtn();
 const notifPickCityBtnEl = $("#notifPickCityBtn");
@@ -431,51 +485,79 @@ if (notifPickCityBtnEl) {
     openLocationModal($("#notifBtn"));
   };
 }
-const notifEnableBtnEl = $("#notifEnableBtn");
-if (notifEnableBtnEl) {
-  notifEnableBtnEl.onclick = async e => {
+const settingsNotifPickCityBtnEl = $("#settingsNotifPickCityBtn");
+if (settingsNotifPickCityBtnEl) {
+  settingsNotifPickCityBtnEl.onclick = e => {
     e.stopPropagation();
-    if (typeof unlockAlertAudio === "function") unlockAlertAudio();
-    if (!("Notification" in window)) {
-      toast("هذا المتصفح لا يدعم إشعارات الويب.", "error");
-      syncNotifBtn();
-      return;
-    }
-    if (Notification.permission === "denied") {
-      syncNotifBtn();
-      return;
-    }
-    const p = await Notification.requestPermission();
-    syncNotifBtn();
-    if (p === "granted") {
-      const isDefaultLoc = Boolean(state.location && state.location.source === "default");
-      toast(
-        isDefaultLoc
-          ? "تم تفعيل الإشعارات، لكنها تستخدم الموقع الافتراضي (العمارة). اختر مدينتك لضبط الأوقات."
-          : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)",
-        isDefaultLoc ? "warn" : "success"
-      );
-      const now = new Date();
-      const coreStations = (state.stations || []).filter(s => s.isCore);
-      if (coreStations.length) {
-        checkStationNotifications(now, coreStations);
-        scheduleNextStationAlert(now, coreStations);
-        syncScheduleToServiceWorker(now, coreStations, true);
+    openLocationModal(settingsNotifPickCityBtnEl);
+  };
+}
+const notifManageSettingsLinkEl = $("#notifManageSettingsLink");
+if (notifManageSettingsLinkEl) {
+  notifManageSettingsLinkEl.onclick = e => {
+    closeHeaderPopovers();
+    if (typeof document !== "undefined" && document.body?.dataset?.page === "settings" && $("#settingsAlertsCard")) {
+      e.preventDefault();
+      if (typeof coreHooks.focusSettingsAlertsCard === "function") {
+        coreHooks.focusSettingsAlertsCard({ updateHash: true });
       }
-    } else if (p === "denied") {
-      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
-    } else {
-      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
     }
   };
 }
-const notifPopoverEl = $("#notifPopover");
-if (notifPopoverEl) {
-  notifPopoverEl.querySelectorAll("input[data-alert-key]").forEach(input => {
+async function handleNotifEnableClick(e) {
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  if (typeof unlockAlertAudio === "function") unlockAlertAudio();
+  if (!("Notification" in window)) {
+    toast("هذا المتصفح لا يدعم إشعارات الويب.", "error");
+    syncNotifBtn();
+    return;
+  }
+  if (Notification.permission === "denied") {
+    syncNotifBtn();
+    return;
+  }
+  const p = await Notification.requestPermission();
+  syncNotifBtn();
+  if (p === "granted") {
+    const isDefaultLoc = Boolean(state.location && state.location.source === "default");
+    toast(
+      isDefaultLoc
+        ? "تم تفعيل الإشعارات، لكنها تستخدم الموقع الافتراضي (العمارة). اختر مدينتك لضبط الأوقات."
+        : "تم تفعيل الإشعارات (تعمل التنبيهات أثناء بقاء التطبيق مفتوحاً)",
+      isDefaultLoc ? "warn" : "success"
+    );
+    const now = new Date();
+    const coreStations = (state.stations || []).filter(s => s.isCore);
+    if (coreStations.length) {
+      checkStationNotifications(now, coreStations);
+      scheduleNextStationAlert(now, coreStations);
+      syncScheduleToServiceWorker(now, coreStations, true);
+    }
+  } else if (p === "denied") {
+    toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
+  } else {
+    toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
+  }
+}
+const notifEnableBtnEl = $("#notifEnableBtn");
+if (notifEnableBtnEl) {
+  notifEnableBtnEl.onclick = handleNotifEnableClick;
+}
+const settingsNotifEnableBtnEl = $("#settingsNotifEnableBtn");
+if (settingsNotifEnableBtnEl) {
+  settingsNotifEnableBtnEl.onclick = handleNotifEnableClick;
+}
+function bindAlertToggleContainer(container) {
+  if (!container || typeof container.querySelectorAll !== "function") return;
+  container.querySelectorAll("input[data-alert-key]").forEach(input => {
     input.onchange = () => {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
       state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), [key]: input.checked });
+      const labelText = input.parentElement?.textContent?.trim() || "";
+      if (labelText) {
+        announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
+      }
       const now = new Date();
       const coreStations = (state.stations || []).filter(s => s.isCore);
       if (coreStations.length) {
@@ -487,11 +569,15 @@ if (notifPopoverEl) {
     };
   });
 }
+bindAlertToggleContainer($("#settingsAlertsCard"));
+bindAlertToggleContainer($("#notifPopover"));
 const alertPreOffsetSelectEl = $("#alertPreOffsetSelect");
 if (alertPreOffsetSelectEl) {
   alertPreOffsetSelectEl.onchange = () => {
     const mins = Number(alertPreOffsetSelectEl.value);
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), preAlertMinutes: mins });
+    const optLabel = alertPreOffsetSelectEl.selectedOptions?.[0]?.textContent?.trim() || "";
+    if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
     const now = new Date();
     const coreStations = (state.stations || []).filter(s => s.isCore);
     if (coreStations.length) {
@@ -2568,6 +2654,13 @@ function syncUnconfirmedLocationBanner(loc = state.location) {
   banner.hidden = !loc || loc.source !== "default";
 }
 
+function syncSettingsCalcSummary() {
+  const el = $("#settingsCalcMethodSummary");
+  if (!el) return;
+  const meta = getCalcMethodMeta(state.calcSettings && state.calcSettings.method);
+  el.textContent = meta ? meta.labelAr : "";
+}
+
 function syncLocationUI() {
   const loc = state.location;
   const pillText = getLocationPillText(loc);
@@ -2577,6 +2670,7 @@ function syncLocationUI() {
   if (settingsLocSummary) {
     settingsLocSummary.textContent = fullLabel;
   }
+  syncSettingsCalcSummary();
 
   const refs = typeof coreHooks.getHeroRefs === "function" ? coreHooks.getHeroRefs() : null;
   if (refs && refs.locPill && refs.locPillText) {
@@ -3401,6 +3495,7 @@ function handleCalcDirtyCloseAttempt(options = {}) {
 function applyCalcSettingsUpdate(nextSettings, options = {}) {
   const normalized = persistCalcSettings(nextSettings);
   state.calcSettings = normalized;
+  syncSettingsCalcSummary();
 
   invalidateWorshipCache();
   dayMatchCache.clear();
@@ -7563,7 +7658,10 @@ export {
   openBackupModal,
   autoDetectLocationByIpIfUnset,
   syncLocationUI,
+  syncSettingsCalcSummary,
   syncUnconfirmedLocationBanner,
+  getCalcMethodMeta,
+  applyCalcSettingsUpdate,
   getEffectiveAlertPrefs,
   isIosSafariBrowser,
   playAlertChime,

@@ -21,6 +21,9 @@ import {
   stepReaderFontSize,
   openBackupModal,
   openLocationModal,
+  openCalcSettingsModal,
+  syncSettingsCalcSummary,
+  syncNotifBtn,
   syncSettingsReturnLinks,
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
@@ -44,6 +47,55 @@ if ($("#settingsContrastToggle")) {
 const settingsOpenLocationBtnEl = $("#settingsOpenLocationBtn");
 if (settingsOpenLocationBtnEl) {
   settingsOpenLocationBtnEl.onclick = () => openLocationModal(settingsOpenLocationBtnEl);
+}
+const settingsOpenCalcBtnEl = $("#settingsOpenCalcBtn");
+if (settingsOpenCalcBtnEl) {
+  settingsOpenCalcBtnEl.onclick = e => {
+    e.stopPropagation();
+    openCalcSettingsModal(settingsOpenCalcBtnEl);
+  };
+}
+const settingsCalcMethodRowEl = $("#settingsCalcMethodRow");
+if (settingsCalcMethodRowEl) {
+  settingsCalcMethodRowEl.onclick = e => {
+    if (e.target && e.target.closest && e.target.closest("#settingsOpenCalcBtn")) return;
+    openCalcSettingsModal(settingsOpenCalcBtnEl || settingsCalcMethodRowEl);
+  };
+}
+
+let alertsHighlightTimer = null;
+function focusSettingsAlertsCard({ updateHash = false } = {}) {
+  const card = $("#settingsAlertsCard");
+  if (!card) return;
+  if (updateHash && typeof window !== "undefined" && window.location && window.location.hash !== "#settingsAlertsCard") {
+    try {
+      window.history.replaceState(null, "", "#settingsAlertsCard");
+    } catch {}
+  }
+  const reducedMotion = typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (typeof card.scrollIntoView === "function") {
+    card.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  }
+  card.classList.remove("is-highlighted");
+  if (alertsHighlightTimer) clearTimeout(alertsHighlightTimer);
+  void card.offsetWidth;
+  card.classList.add("is-highlighted");
+  if (typeof card.focus === "function") {
+    try { card.focus({ preventScroll: true }); } catch {}
+  }
+  announceStatus("تم الانتقال إلى إعدادات تنبيهات الصلاة والأذان");
+  alertsHighlightTimer = setTimeout(() => {
+    card.classList.remove("is-highlighted");
+    alertsHighlightTimer = null;
+  }, 2200);
+}
+
+function handleSettingsAlertsHash() {
+  if (typeof window !== "undefined" && window.location && window.location.hash === "#settingsAlertsCard") {
+    focusSettingsAlertsCard();
+  }
 }
 
 if ($("#settingsFontDecBtn")) $("#settingsFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
@@ -201,20 +253,27 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
       renderOfflineLibraryCard();
     }
   });
+  window.addEventListener("hashchange", handleSettingsAlertsHash);
 }
 
 Object.assign(coreHooks, {
   renderOfflineLibraryCard,
-  refreshOfflinePackStatus
+  refreshOfflinePackStatus,
+  focusSettingsAlertsCard
 });
 
 bootPage({
   pageId: "settings",
   onRender() {
     syncSettingsReturnLinks();
+    syncSettingsCalcSummary();
+    syncNotifBtn();
     renderOfflineLibraryCard();
     if (state.dataLoaded && !state.offlinePack.downloading) {
       refreshOfflinePackStatus();
     }
+  },
+  onAfterBoot() {
+    handleSettingsAlertsHash();
   }
 });
