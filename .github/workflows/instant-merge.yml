@@ -203,6 +203,7 @@ jobs:
     if: needs.merge.outputs.merged == 'true'
     permissions:
       contents: read
+      issues: write
     uses: ./.github/workflows/deploy.yml
     with:
       ref: main
