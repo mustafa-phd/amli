@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
+import { createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
@@ -244,19 +245,6 @@ function syncRuleEveFlags(rule, ew) {
   return out;
 }
 
-function addToBucket(map, key, id, isEve, includeEve) {
-  if (!map[key]) map[key] = { eve_after_sunset: [], daytime: [] };
-  const target = map[key];
-  if (isEve) {
-    if (!target.eve_after_sunset.includes(id)) target.eve_after_sunset.push(id);
-  } else if (includeEve) {
-    if (!target.eve_after_sunset.includes(id)) target.eve_after_sunset.push(id);
-    if (!target.daytime.includes(id)) target.daytime.push(id);
-  } else {
-    if (!target.daytime.includes(id)) target.daytime.push(id);
-  }
-}
-
 function compareCompositeKeys(a, b) {
   const pa = a.split("-").map(Number);
   const pb = b.split("-").map(Number);
@@ -284,18 +272,7 @@ export function buildDerivedArtifacts(fullItems) {
   const timingWindows = {};
   const mafatihIndex = [];
   const calendarSchedule = {};
-  const rawBuckets = {
-    hijri: {},
-    hijri_month: {},
-    hijri_last_day: {},
-    monthly_day: {},
-    monthly_last_day: { eve_after_sunset: [], daytime: [] },
-    weekday: {},
-    hijri_month_weekday: {},
-    hijri_month_weekday_occ: {},
-    solar_date: {},
-    solar_month: {}
-  };
+  const rawBuckets = createEmptyBuckets();
 
   let derivedAnnualLabels = 0;
 
@@ -335,66 +312,7 @@ export function buildDerivedArtifacts(fullItems) {
       continue;
     }
 
-    for (const r of item.calendar_rules) {
-      const isEve = r.is_eve === true;
-      const incEve = r.include_eve === true;
-
-      if (r.type === "hijri_date") {
-        let days = [];
-        if (Array.isArray(r.days) && r.days.length > 0) {
-          days = r.days;
-        } else if (Number.isInteger(r.start_day) && Number.isInteger(r.end_day)) {
-          for (let d = r.start_day; d <= r.end_day; d++) days.push(d);
-        }
-        for (const d of days) {
-          addToBucket(rawBuckets.hijri, `${r.month}-${d}`, id, isEve, incEve);
-        }
-      } else if (r.type === "hijri_month") {
-        addToBucket(rawBuckets.hijri_month, String(r.month), id, isEve, incEve);
-      } else if (r.type === "hijri_last_day") {
-        addToBucket(rawBuckets.hijri_last_day, String(r.month), id, isEve, incEve);
-      } else if (r.type === "hijri_monthly") {
-        if (Array.isArray(r.days)) {
-          for (const d of r.days) {
-            addToBucket(rawBuckets.monthly_day, String(d), id, isEve, incEve);
-          }
-        }
-        if (r.last_day === true) {
-          if (isEve) {
-            if (!rawBuckets.monthly_last_day.eve_after_sunset.includes(id)) {
-              rawBuckets.monthly_last_day.eve_after_sunset.push(id);
-            }
-          } else if (incEve) {
-            if (!rawBuckets.monthly_last_day.eve_after_sunset.includes(id)) {
-              rawBuckets.monthly_last_day.eve_after_sunset.push(id);
-            }
-            if (!rawBuckets.monthly_last_day.daytime.includes(id)) {
-              rawBuckets.monthly_last_day.daytime.push(id);
-            }
-          } else {
-            if (!rawBuckets.monthly_last_day.daytime.includes(id)) {
-              rawBuckets.monthly_last_day.daytime.push(id);
-            }
-          }
-        }
-      } else if (r.type === "weekday") {
-        for (const dow of r.days_of_week || []) {
-          addToBucket(rawBuckets.weekday, String(dow), id, isEve, incEve);
-        }
-      } else if (r.type === "hijri_month_weekday") {
-        if (r.occurrence != null) {
-          addToBucket(rawBuckets.hijri_month_weekday_occ, `${r.month}-${r.day_of_week}-${r.occurrence}`, id, isEve, incEve);
-        } else {
-          addToBucket(rawBuckets.hijri_month_weekday, `${r.month}-${r.day_of_week}`, id, isEve, incEve);
-        }
-      } else if (r.type === "solar_date") {
-        if (r.day != null) {
-          addToBucket(rawBuckets.solar_date, `${r.month}-${r.day}`, id, isEve, incEve);
-        } else {
-          addToBucket(rawBuckets.solar_month, String(r.month), id, isEve, incEve);
-        }
-      }
-    }
+    indexRulesIntoBuckets(rawBuckets, id, item.calendar_rules);
   }
 
   const hijriDayBuckets = {
