@@ -446,7 +446,6 @@ if ($("#tasbihFab")) {
   };
 }
 if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
-if ($("#tasbihModalScrim")) $("#tasbihModalScrim").onclick = closeTasbihModal;
 if ($("#tasbihTapBtn")) $("#tasbihTapBtn").onclick = () => tapTasbih();
 if ($("#tasbihUndoBtn")) $("#tasbihUndoBtn").onclick = () => undoTasbih();
 if ($("#tasbihResetBtn")) $("#tasbihResetBtn").onclick = () => resetTasbih();

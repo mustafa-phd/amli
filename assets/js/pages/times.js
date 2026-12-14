@@ -264,6 +264,77 @@ function getCalcMethodLabelAr(methodId) {
   return found ? found.labelAr : (methodId || "الجعفري");
 }
 
+function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
+  const m = Math.trunc(Number(month) || 0);
+  const d = Math.trunc(Number(day) || 0);
+  if (m < 1 || m > 12 || d < 1 || d > 30) return null;
+
+  // Prohibited / discouraged days in Shia Ja'fari fiqh — never marked as fasting:
+  // 1 Shawwal (Eid al-Fitr), 10 Dhu al-Hijjah (Eid al-Adha),
+  // 11–13 Dhu al-Hijjah (Ayyam al-Tashriq), and 10 Muharram (Ashura).
+  if (
+    (m === 10 && d === 1) ||
+    (m === 12 && (d === 10 || d === 11 || d === 12 || d === 13)) ||
+    (m === 1 && d === 10)
+  ) {
+    return null;
+  }
+
+  if (m === 9) {
+    return {
+      type: "obligatory",
+      badge: "واجب",
+      label: "صيام واجب",
+      reason: "شهر رمضان",
+      reasons: ["شهر رمضان"]
+    };
+  }
+
+  const reasons = [];
+  const addReason = txt => {
+    if (txt && !reasons.includes(txt)) reasons.push(txt);
+  };
+
+  if (m === 1 && d >= 1 && d <= 9) {
+    addReason("أول تسعة من محرم");
+  } else if (m === 3 && d === 17) {
+    addReason("المولد النبوي");
+  } else if (m === 7) {
+    if (d === 1) addReason("أول رجب");
+    else if (d === 27) addReason("يوم المبعث");
+  } else if (m === 8) {
+    if (d === 1) addReason("أول شعبان");
+    else if (daysInMonth >= 29 && d >= daysInMonth - 2) addReason("أواخر شعبان");
+  } else if (m === 11 && d === 25) {
+    addReason("دحو الأرض");
+  } else if (m === 12) {
+    if (d === 9) addReason("يوم عرفة");
+    else if (d >= 1 && d <= 8) addReason("العشر من ذي الحجة");
+    else if (d === 18) addReason("عيد الغدير");
+    else if (d === 24) addReason("يوم المباهلة");
+  }
+
+  if (d === 13 || d === 14 || d === 15) {
+    addReason("الأيام البيض");
+  }
+
+  if (dow === 1) {
+    addReason("الاثنين");
+  } else if (dow === 4) {
+    addReason("الخميس");
+  }
+
+  if (!reasons.length) return null;
+
+  return {
+    type: "recommended",
+    badge: "مستحب",
+    label: "صيام مستحب",
+    reason: reasons[0],
+    reasons
+  };
+}
+
 function computeMonthlyTimetable({
   year,
   month,
@@ -301,12 +372,19 @@ function computeMonthlyTimetable({
       todayHijri.month === safeMonth &&
       todayHijri.day === d
     );
+    const fasting = getFastingDayInfo({
+      month: safeMonth,
+      day: d,
+      dow: civil.dow,
+      daysInMonth: daysCount
+    });
     rows.push({
       hijriDay: d,
       hijriDate: { year: safeYear, month: safeMonth, day: d },
       gregDate: dayDate,
       civil,
       isToday,
+      fasting,
       imsak,
       fajr: pt.fajr,
       sunrise: pt.sunrise,
@@ -353,12 +431,35 @@ function renderMonthlyTimetableBody() {
     now
   });
 
+  let obligatoryCount = 0;
+  let recommendedCount = 0;
+  for (const row of tableData.rows) {
+    if (row.fasting && row.fasting.type === "obligatory") obligatoryCount++;
+    else if (row.fasting && row.fasting.type === "recommended") recommendedCount++;
+  }
+
   const rowsHtml = tableData.rows.map(row => {
-    const todayAttr = row.isToday ? ' class="is-today" aria-current="date"' : "";
+    const rowClasses = [];
+    if (row.isToday) rowClasses.push("is-today");
+    if (row.fasting) rowClasses.push(`is-fasting-${row.fasting.type}`);
+    const classAttr = rowClasses.length ? ` class="${rowClasses.join(" ")}"` : "";
+    const currentAttr = row.isToday ? ' aria-current="date"' : "";
+    const fastingAttr = row.fasting ? ` data-fasting="${row.fasting.type}"` : "";
     const dowShort = DOW_NAMES[row.civil.dow] || "";
     const dayLabel = `${row.hijriDay} ${dowShort}`;
-    return `<tr${todayAttr}>
-      <td class="imsakiyah-day-cell">${escapeHtml(dayLabel)}</td>
+    let fastingHtml = "";
+    if (row.fasting) {
+      const fullReasons = Array.isArray(row.fasting.reasons) ? row.fasting.reasons.join("، ") : row.fasting.reason;
+      const ariaText = row.fasting.type === "obligatory"
+        ? "صيام واجب — شهر رمضان"
+        : `صيام مستحب — ${fullReasons}`;
+      const reasonSpan = row.fasting.type === "recommended" && row.fasting.reason
+        ? `<span class="imsakiyah-fast-reason">${escapeHtml(row.fasting.reason)}</span>`
+        : "";
+      fastingHtml = `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-${row.fasting.type}" aria-label="${escapeHtml(ariaText)}" title="${escapeHtml(ariaText)}">${escapeHtml(row.fasting.badge)}</span>${reasonSpan}</div>`;
+    }
+    return `<tr${classAttr}${currentAttr}${fastingAttr}>
+      <td class="imsakiyah-day-cell"><div class="imsakiyah-day-main">${escapeHtml(dayLabel)}</div>${fastingHtml}</td>
       <td>${escapeHtml(formatGregorianShortAr(row.civil))}</td>
       <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.imsak))}</td>
       <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.fajr))}</td>
@@ -368,6 +469,10 @@ function renderMonthlyTimetableBody() {
       <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.midnight))}</td>
     </tr>`;
   }).join("");
+
+  const fastingSummaryText = obligatoryCount > 0
+    ? `${obligatoryCount} يوماً واجباً`
+    : `${recommendedCount} يوماً مستحباً`;
 
   dlgBody.innerHTML = `
     <div class="imsakiyah-sheet" id="imsakiyahSheet">
@@ -394,6 +499,17 @@ function renderMonthlyTimetableBody() {
           ${ic("calendar_month", "s18")}
           <span>طباعة الإمساكية</span>
         </button>
+      </div>
+      <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">
+        <span class="imsakiyah-legend-item">
+          <span class="imsakiyah-fast-badge is-obligatory" aria-hidden="true">واجب</span>
+          <span>صيام واجب (رمضان)</span>
+        </span>
+        <span class="imsakiyah-legend-item">
+          <span class="imsakiyah-fast-badge is-recommended" aria-hidden="true">مستحب</span>
+          <span>صيام مستحب (الأيام البيض، الاثنين والخميس، والمناسبات)</span>
+        </span>
+        <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
       </div>
       <div class="imsakiyah-table-wrap">
         <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
@@ -2190,6 +2306,7 @@ Object.assign(coreHooks, {
   resetPreviewDate,
   getPreviewDateState,
   getPreviewDateContext,
+  getFastingDayInfo,
   computeMonthlyTimetable,
   getRamadanTargetYear,
   openMonthlyTimetableModal

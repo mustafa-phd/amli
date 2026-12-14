@@ -24,6 +24,7 @@ import { validateTrackerQadaZeroState } from "./check-tracker-qada-zero-state.mj
 import { validateLibrarySearchPicker } from "./check-library-search-picker.mjs";
 import { validateMobileCalendarJump } from "./check-mobile-calendar-jump.mjs";
 import { validateDynamicStationAttachment } from "./check-dynamic-station-attachment.mjs";
+import { validateBatch2Ux } from "./check-batch2-ux.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -49,7 +50,8 @@ const VALIDATORS = [
   { id: "tracker-qada-zero-state", fn: validateTrackerQadaZeroState },
   { id: "library-search-picker", fn: validateLibrarySearchPicker },
   { id: "mobile-calendar-jump", fn: validateMobileCalendarJump },
-  { id: "dynamic-station-attachment", fn: validateDynamicStationAttachment }
+  { id: "dynamic-station-attachment", fn: validateDynamicStationAttachment },
+  { id: "batch2-ux", fn: validateBatch2Ux }
 ];
 
 function parseOnlyArg(argv) {

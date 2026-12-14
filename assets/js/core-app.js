@@ -7348,9 +7348,24 @@ function cancelPendingNominatimSearch() { return lazyHooks.cancelPendingNominati
 function clearActiveCalcDraftReader() { return lazyHooks.clearActiveCalcDraftReader?.(); }
 function clearCalcSettingsDraft() { return lazyHooks.clearCalcSettingsDraft?.(); }
 
-async function openQiblaDialog(opts = {}) {
-  const mod = await loadQiblaModule();
-  return mod.openQiblaDialog(opts);
+function openQiblaDialog(opts = {}) {
+  let permissionPromise = opts && opts.permissionPromise ? opts.permissionPromise : null;
+  if (
+    !permissionPromise &&
+    typeof DeviceOrientationEvent !== "undefined" &&
+    typeof DeviceOrientationEvent.requestPermission === "function"
+  ) {
+    try {
+      permissionPromise = Promise.resolve(DeviceOrientationEvent.requestPermission()).then(
+        result => ({ ok: true, result }),
+        error => ({ ok: false, error })
+      );
+    } catch (error) {
+      permissionPromise = Promise.resolve({ ok: false, error });
+    }
+  }
+  const nextOpts = permissionPromise ? { ...opts, permissionPromise } : opts;
+  return loadQiblaModule().then(mod => mod.openQiblaDialog(nextOpts));
 }
 function stopQiblaCompass() { return lazyHooks.stopQiblaCompass?.(); }
 function refreshQiblaLocationUI() { return lazyHooks.refreshQiblaLocationUI?.(); }

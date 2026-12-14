@@ -694,8 +694,13 @@ function requestGPS(manual = false, options = {}) {
   syncLocationUI();
 
   navigator.geolocation.getCurrentPosition(pos => {
-    const lat = pos.coords.latitude;
-    const lng = pos.coords.longitude;
+    const lat = Number(pos && pos.coords ? pos.coords.latitude : NaN);
+    const lng = Number(pos && pos.coords ? pos.coords.longitude : NaN);
+    if (!isValidCoords(lat, lng)) {
+      const msg = "تعذر قراءة إحداثيات GPS صالحة حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
+      handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
+      return;
+    }
     const fallbackLabel = formatCoordFallbackLabel(lat, lng);
     const resolvedTz = resolveTimezoneForCoords(lat, lng, "");
     state.gpsLoading = false;
@@ -717,14 +722,19 @@ function requestGPS(manual = false, options = {}) {
     reverseGeocodeNominatim(lat, lng).then(reversed => {
       const stillSameGps =
         state.location.source === "gps" &&
-        Math.abs(state.location.lat - lat) < 0.0001 &&
-        Math.abs(state.location.lng - lng) < 0.0001;
+        state.location.lat === lat &&
+        state.location.lng === lng;
       if (stillSameGps && reversed && reversed.cityAr) {
+        const prevTz = state.location.tz || "";
         state.location.cityAr = reversed.cityAr;
         state.location.countryAr = reversed.countryAr || "";
         state.location.tz = resolveTimezoneForCoords(lat, lng, state.location.countryAr);
         persistLocation(state.location);
         syncLocationUI();
+        if (state.location.tz !== prevTz) {
+          invalidateWorshipCache();
+          renderWorshipTimes();
+        }
       }
       if (manual || fromDialog) {
         const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
@@ -738,11 +748,11 @@ function requestGPS(manual = false, options = {}) {
       ? "تم رفض إذن الموقع الجغرافي. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً."
       : "تعذر تحديد موقعك عبر GPS حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
     handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
-  }, { enableHighAccuracy: true, timeout: 8000 });
+  }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
 }
 
 function isCitySelected(city) {
-  if (!city || !state.location) return false;
+  if (!city || !state.location || state.location.source === "gps") return false;
   return (
     Math.abs(city.lat - state.location.lat) < 0.001 &&
     Math.abs(city.lng - state.location.lng) < 0.001

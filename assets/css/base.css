@@ -763,8 +763,8 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .qibla-notice{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:500 0.6875rem/1.636 var(--f);color:var(--c-on-surface-variant);text-align:right}
 .qibla-notice .ms{color:var(--c-primary);flex:none;margin-top:1px}
 .qibla-cta-bar{position:sticky;bottom:0;z-index:2;margin-inline:-12px;padding:8px 12px 12px;background:var(--c-sc-high);border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 68%,transparent);box-shadow:0 -2px 8px rgb(0 0 0/.08)}
-.qibla-cta-bar[hidden],.qibla-cta-bar:has(#qiblaEnableSensorBtn[hidden]){display:none}
-.dlg-body:has(.qibla-cta-bar:not([hidden]):not(:has(#qiblaEnableSensorBtn[hidden]))){padding-bottom:0}
+.qibla-cta-bar[hidden],.qibla-cta-bar:empty{display:none}
+.dlg-body:has(.qibla-cta-bar:not([hidden]):not(:empty)){padding-bottom:0}
 .qibla-sensor-btn{width:100%;min-height:44px}
 @media (max-height:700px){
   .qibla-shell{gap:8px}
