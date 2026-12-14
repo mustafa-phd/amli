@@ -3,7 +3,7 @@ import TzDate from "../tz-date.js";
 import AstroEngine from "../astro-engine.js";
 import PrayerTiming from "../prayer-timing.js";
 import WorshipSchedule from "../worship-schedule.js";
-import { syncChromeHeights } from "../shared-shell.js";
+import { preserveFocusAcrossRender, syncChromeHeights } from "../shared-shell.js";
 import {
   $,
   $$,
@@ -20,7 +20,9 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
-  isAdhanClipMode
+  isAdhanClipMode,
+  formatArCount,
+  normalizeUiDigits
 } from "../state.js";
 import {
   bootPage,
@@ -448,11 +450,19 @@ function renderMonthlyTimetableBody() {
     </tr>`;
   }).join("");
 
-  const fastingSummaryText = obligatoryCount > 0
-    ? `${obligatoryCount} يوم صيام`
-    : `${recommendedCount} يوم صيام`;
+  const fastingCount = obligatoryCount > 0 ? obligatoryCount : recommendedCount;
+  const fastingSummaryText = formatArCount(fastingCount, {
+    one: "يوم صيام واحد",
+    two: "يوما صيام",
+    few: "أيام صيام",
+    many: "يوم صيام",
+    other: "يوم صيام"
+  });
 
-  dlgBody.innerHTML = `
+  preserveFocusAcrossRender(
+    dlgBody,
+    () => {
+      dlgBody.innerHTML = `
     <div class="imsakiyah-sheet" id="imsakiyahSheet">
       <div class="imsakiyah-meta" id="imsakiyahMeta">
         <span class="imsakiyah-meta-item">المدينة: <strong>${escapeHtml(cityName)}</strong></span>
@@ -489,7 +499,7 @@ function renderMonthlyTimetableBody() {
         </span>
         <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
       </div>
-      <div class="imsakiyah-table-wrap">
+      <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(`جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
         <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
           <thead>
             <tr>
@@ -509,44 +519,47 @@ function renderMonthlyTimetableBody() {
     </div>
   `;
 
-  const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
-  const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
-  const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
-  const printBtn = $("#imsakiyahPrintBtn", dlgBody);
+      const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
+      const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
+      const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
+      const printBtn = $("#imsakiyahPrintBtn", dlgBody);
 
-  const shiftMonth = delta => {
-    let nextMonth = state.activeModal.month + delta;
-    let nextYear = state.activeModal.year;
-    if (nextMonth > 12) {
-      nextMonth = 1;
-      nextYear += 1;
-    } else if (nextMonth < 1) {
-      nextMonth = 12;
-      nextYear -= 1;
-    }
-    state.activeModal.year = nextYear;
-    state.activeModal.month = nextMonth;
-    renderMonthlyTimetableBody();
-    announceStatus(`عرض إمساكية ${HIJRI_MONTHS[nextMonth - 1]} ${nextYear} هـ`);
-  };
+      const shiftMonth = delta => {
+        let nextMonth = state.activeModal.month + delta;
+        let nextYear = state.activeModal.year;
+        if (nextMonth > 12) {
+          nextMonth = 1;
+          nextYear += 1;
+        } else if (nextMonth < 1) {
+          nextMonth = 12;
+          nextYear -= 1;
+        }
+        state.activeModal.year = nextYear;
+        state.activeModal.month = nextMonth;
+        renderMonthlyTimetableBody();
+        announceStatus(`عرض إمساكية ${HIJRI_MONTHS[nextMonth - 1]} ${nextYear} هـ`);
+      };
 
-  if (prevBtn) prevBtn.onclick = () => shiftMonth(-1);
-  if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
-  if (ramadanBtn) {
-    ramadanBtn.onclick = () => {
-      state.activeModal.year = ramadanYear;
-      state.activeModal.month = 9;
-      renderMonthlyTimetableBody();
-      announceStatus(`عرض إمساكية رمضان ${ramadanYear} هـ`);
-    };
-  }
-  if (printBtn) {
-    printBtn.onclick = () => {
-      if (typeof window !== "undefined" && typeof window.print === "function") {
-        window.print();
+      if (prevBtn) prevBtn.onclick = () => shiftMonth(-1);
+      if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
+      if (ramadanBtn) {
+        ramadanBtn.onclick = () => {
+          state.activeModal.year = ramadanYear;
+          state.activeModal.month = 9;
+          renderMonthlyTimetableBody();
+          announceStatus(`عرض إمساكية رمضان ${ramadanYear} هـ`);
+        };
       }
-    };
-  }
+      if (printBtn) {
+        printBtn.onclick = () => {
+          if (typeof window !== "undefined" && typeof window.print === "function") {
+            window.print();
+          }
+        };
+      }
+    },
+    { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
+  );
 }
 
 function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null } = {}) {
@@ -972,7 +985,7 @@ function formatDeedDrawerMeta(deed) {
   const parts = [];
   if (deed.kind) parts.push(deed.kind);
   const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
-  if (label) parts.push(label);
+  if (label) parts.push(normalizeUiDigits(label));
   else if (deed.isWeekly) parts.push("عمل أسبوعي");
   return parts.join(" • ");
 }
@@ -1312,7 +1325,13 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
     refs.panel.hidden = !isOpen;
   }
   shelf.classList.toggle("is-open", isOpen);
-  const badgeText = `${anytimeDeeds.length} عمل`;
+  const badgeText = formatArCount(anytimeDeeds.length, {
+    one: "عمل واحد",
+    two: "عملان",
+    few: "أعمال",
+    many: "عملاً",
+    other: "عمل"
+  });
   if (refs.countEl.textContent !== badgeText) {
     refs.countEl.textContent = badgeText;
   }
@@ -1831,7 +1850,7 @@ function buildSwSchedulePayload(now, stations) {
         preAlertMinutes: st.preAlertMinutes,
         name: st.name,
         title: `مفاتيح الجنان — تذكير قبل ${st.name}`,
-        body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
+        body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
         timeMs: st.time.getTime(),
         formattedTime: targetFmt,
         tag: `${stationDayKey}-${st.id}`
@@ -1978,7 +1997,7 @@ function checkStationNotifications(now, stations) {
         firedPreAlertStation = st;
         const targetFmt = fmtTime(st.targetTime || st.time);
         showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
-          body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
+          body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
           icon: "./assets/icons/icon-192.png",
           tag: fk,
           dir: "rtl",

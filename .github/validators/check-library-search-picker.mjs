@@ -119,6 +119,19 @@ export async function validateLibrarySearchPicker() {
   assert(/\.lib-search-clear\{[^}]*min-width:44px[^}]*min-height:44px/.test(libraryCss), ".lib-search-clear must enforce 44px minimum touch target");
   assert(/\.lib-picker-item\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-item must enforce 44px minimum touch target");
   assert(/\.lib-picker-more-btn\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-more-btn must enforce 44px minimum touch target");
+  assert(
+    /@media\s*\(max-width:\s*519px\)\s*\{[^}]*\.lib-grouped-grid\s+\.two-col-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(libraryCss),
+    "assets/css/library.css must define @media (max-width:519px) .lib-grouped-grid .two-col-grid { grid-template-columns: minmax(0,1fr) }"
+  );
+  const calendarCss = readText("assets/css/calendar.css");
+  assert(
+    !calendarCss.includes(".lib-grouped-grid"),
+    "assets/css/calendar.css must NOT contain orphaned .lib-grouped-grid selector"
+  );
+  assert(
+    /@media\s*\(max-width:\s*520px\)\s*\{[^}]*\.gs-grid\s*\{\s*grid-template-columns:\s*1fr\s*\}/.test(calendarCss),
+    "assets/css/calendar.css must retain .gs-grid{grid-template-columns:1fr} inside @media (max-width:520px)"
+  );
 
   // 2. Runtime behavior checks
   const origDoc = globalThis.document;

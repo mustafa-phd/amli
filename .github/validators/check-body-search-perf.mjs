@@ -1,6 +1,7 @@
 import vm from "node:vm";
 import { isDirectExecution, readJson, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { formatArCount } from "../../assets/js/state.js";
 import {
   normAr,
   normArSearch,
@@ -254,6 +255,7 @@ function loadCalendarSearchHarness({ items, allDetailsById }) {
     titleMatchRank,
     debounce,
     escapeHtml,
+    formatArCount,
     isPublishablePractice,
     comparePendingOrder,
     hasValidArabicString,

@@ -182,6 +182,69 @@ export async function validateTrackerPastDay() {
     assert(!gridHtml.includes('<div class="history-cell'), "History cells must be <button>, not <div>");
     assert(gridHtml.includes(`data-date-key="${todayKey}" aria-pressed="true"`), "Today cell must have aria-pressed=\"true\" by default");
     assert(gridHtml.includes(`data-date-key="${yesterdayKey}" aria-pressed="false"`), "Yesterday cell must have aria-pressed=\"false\" by default");
+    assert(!/<button[^>]*class="history-cell[^"]*"[^>]*aria-label=/.test(gridHtml), "button.history-cell must NOT use overriding aria-label (WCAG 2.5.3 Label in Name)");
+    assert(
+      gridHtml.includes('class="history-day-lbl"') &&
+      gridHtml.includes('class="history-date-num"') &&
+      gridHtml.includes('class="history-dots" aria-hidden="true"') &&
+      gridHtml.includes('class="history-count-lbl"') &&
+      gridHtml.includes('<span class="sr-only">'),
+      "button.history-cell must keep visible text, aria-hidden dots, and trailing .sr-only context span"
+    );
+
+    // 1b. Focus retention across renderTrackerHistory innerHTML rebuild
+    {
+      const gridEl = byId.get("trackerHistoryGrid");
+      const origGridQuerySelector = gridEl.querySelector;
+      const focusedBefore = createMockElement("button");
+      focusedBefore.className = "history-cell sl";
+      focusedBefore.setAttribute("data-date-key", yesterdayKey);
+      gridEl.appendChild(focusedBefore);
+
+      let restoredTarget = null;
+      let focusOpts = null;
+      const replacementCell = createMockElement("button");
+      replacementCell.className = "history-cell sl";
+      replacementCell.setAttribute("data-date-key", yesterdayKey);
+      replacementCell.focus = opts => {
+        restoredTarget = replacementCell;
+        focusOpts = opts;
+        doc.activeElement = replacementCell;
+      };
+
+      const origBody = doc.body;
+      doc.body = doc.body || { tagName: "BODY" };
+      doc.activeElement = focusedBefore;
+      gridEl.querySelector = sel => (sel === `button.history-cell[data-date-key="${yesterdayKey}"]` ? replacementCell : null);
+      const origDesc = Object.getOwnPropertyDescriptor(gridEl, "innerHTML");
+      Object.defineProperty(gridEl, "innerHTML", {
+        configurable: true,
+        get() { return origDesc.get.call(this); },
+        set(v) {
+          if (gridEl.contains(doc.activeElement)) {
+            focusedBefore.parentNode = null;
+            doc.activeElement = doc.body;
+          }
+          origDesc.set.call(this, v);
+        }
+      });
+
+      renderTrackerHistory(fixedNow);
+      assert(restoredTarget === replacementCell, "renderTrackerHistory must restore focus to matching data-date-key cell after innerHTML rebuild");
+      assert(focusOpts && focusOpts.preventScroll === true, "renderTrackerHistory focus restoration must pass { preventScroll: true }");
+
+      // Outside focus must not be stolen
+      const outsideEl = createMockElement("button", "trackerHistoryRangeBtn");
+      doc.activeElement = outsideEl;
+      restoredTarget = null;
+      renderTrackerHistory(fixedNow);
+      assert(doc.activeElement === outsideEl && restoredTarget === null, "renderTrackerHistory must not steal focus when activeElement is outside #trackerHistoryGrid");
+
+      Object.defineProperty(gridEl, "innerHTML", origDesc);
+      gridEl.querySelector = origGridQuerySelector;
+      doc.body = origBody;
+      doc.activeElement = null;
+    }
     assert(byId.get("trackerNextDayBtn").disabled === true, "Next-day button must be disabled on today");
     assert(byId.get("trackerPrevDayBtn").disabled === false, "Previous-day button must be enabled on today");
     assert(byId.get("trackerReturnTodayBtn").hidden === true, "Return-to-today button must be hidden on today");

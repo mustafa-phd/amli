@@ -1372,9 +1372,10 @@ function openCalcSettingsModal(triggerEl, options = {}) {
       <div class="calc-preview-card" id="calcLivePreview" aria-live="polite">
         <div class="calc-preview-head">
           <span>معاينة أوقات اليوم</span>
-          <button type="button" class="calc-preview-loc-btn sl" id="calcSwitchToLocBtn" aria-label="تغيير الموقع الجغرافي">
+          <button type="button" class="calc-preview-loc-btn sl" id="calcSwitchToLocBtn">
             ${ic("location_on", "s14")}
             <span class="calc-preview-loc">${escapeHtml(locText)}</span>
+            <span class="sr-only"> — تغيير الموقع الجغرافي</span>
           </button>
         </div>
         <div class="calc-preview-grid" id="calcPreviewGrid"></div>

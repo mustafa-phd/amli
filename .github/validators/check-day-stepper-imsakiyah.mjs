@@ -5,6 +5,7 @@ import { createMockStorage } from "./lib/mock-storage.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state, coreHooks } from "../../assets/js/state.js";
+import { preserveFocusAcrossRender } from "../../assets/js/shared-shell.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";
 
 function createMockTimesDom() {
@@ -351,12 +352,121 @@ export async function validateDayStepperImsakiyah() {
       coreHooks.resetPreviewDate();
     }
 
-    // 10. Static checks: index.html (calendar stepper removed from home), times.css @media print, sw.js & 5 HTML pages cache bust
+    // 10. Static checks: index.html (calendar stepper removed from home), times.css @media print, Imsakiyah focusability & focus preservation, sw.js & 5 HTML pages cache bust
     const indexHtml = readText("index.html");
     assert(!indexHtml.includes('id="timesDateNav"'), "index.html must not contain removed #timesDateNav calendar section");
+    const timesJs = readText("assets/js/pages/times.js");
+    assert(
+      timesJs.includes("preserveFocusAcrossRender") && /preserveFocusAcrossRender\(\s*dlgBody\b/.test(timesJs),
+      "assets/js/pages/times.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"
+    );
+    assert(
+      /<div\s+class="imsakiyah-table-wrap"\s+tabindex="0"\s+role="region"\s+aria-label="/.test(timesJs),
+      "assets/js/pages/times.js .imsakiyah-table-wrap must have tabindex=\"0\", role=\"region\", and localized aria-label"
+    );
     const timesCss = readText("assets/css/times.css");
     assert(timesCss.includes("@media print"), "assets/css/times.css missing @media print rules");
     assert(timesCss.includes("#appBar") && timesCss.includes("#bottomNav"), "assets/css/times.css print rules must hide #appBar and #bottomNav");
+    assert(
+      /\.imsakiyah-table-wrap:focus-visible\{[^}]*--focus-ring-width[^}]*--focus-ring-color[^}]*--focus-ring-offset[^}]*--focus-ring-inner/.test(timesCss),
+      "assets/css/times.css must define .imsakiyah-table-wrap:focus-visible using shared --focus-ring-* tokens"
+    );
+
+    // 10b. Runtime focus-preservation check for preserveFocusAcrossRender (same-id retention, fallback, and no focus stealing)
+    {
+      const savedDoc = globalThis.document;
+      try {
+        let activeEl = null;
+        const bodyEl = { tagName: "BODY", id: "" };
+        const makeBtn = id => {
+          const b = {
+            id,
+            isConnected: true,
+            parentNode: null,
+            focusCalls: [],
+            focus(opts) {
+              b.focusCalls.push(opts || null);
+              activeEl = b;
+            }
+          };
+          return b;
+        };
+        let currentBtn = makeBtn("imsakiyahNextMonthBtn");
+        const fallbackBtn = makeBtn("dlgCloseBtn");
+        const outsideBtn = makeBtn("outsideControl");
+        const container = {
+          contains(node) {
+            return node === container || node === currentBtn;
+          },
+          querySelector(sel) {
+            if (currentBtn && sel === `#${currentBtn.id}`) return currentBtn;
+            return null;
+          }
+        };
+        globalThis.document = {
+          body: bodyEl,
+          documentElement: { tagName: "HTML" },
+          get activeElement() { return activeEl; },
+          getElementById(id) {
+            if (currentBtn && currentBtn.id === id) return currentBtn;
+            if (id === "dlgCloseBtn") return fallbackBtn;
+            return null;
+          }
+        };
+
+        // Case A: focused inside container -> replacement with same ID gets focus({ preventScroll: true })
+        activeEl = currentBtn;
+        preserveFocusAcrossRender(
+          container,
+          () => {
+            currentBtn.isConnected = false;
+            activeEl = bodyEl;
+            currentBtn = makeBtn("imsakiyahNextMonthBtn");
+          },
+          { getFallbackTarget: () => fallbackBtn }
+        );
+        assert(
+          activeEl === currentBtn && activeEl.id === "imsakiyahNextMonthBtn",
+          "preserveFocusAcrossRender must restore focus to replacement #imsakiyahNextMonthBtn after innerHTML rebuild"
+        );
+        assert(
+          currentBtn.focusCalls.length === 1 && currentBtn.focusCalls[0]?.preventScroll === true,
+          "preserveFocusAcrossRender must call focus({ preventScroll: true })"
+        );
+
+        // Case B: focused key removed -> fallback target receives focus
+        activeEl = currentBtn;
+        preserveFocusAcrossRender(
+          container,
+          () => {
+            currentBtn.isConnected = false;
+            activeEl = bodyEl;
+            currentBtn = makeBtn("otherBtn");
+          },
+          { getFallbackTarget: () => fallbackBtn }
+        );
+        assert(
+          activeEl === fallbackBtn,
+          "preserveFocusAcrossRender must fall back to #dlgCloseBtn when focused key disappears"
+        );
+
+        // Case C: focus outside container -> must NOT steal focus
+        activeEl = outsideBtn;
+        preserveFocusAcrossRender(
+          container,
+          () => {
+            currentBtn = makeBtn("imsakiyahNextMonthBtn");
+          },
+          { getFallbackTarget: () => fallbackBtn }
+        );
+        assert(
+          activeEl === outsideBtn,
+          "preserveFocusAcrossRender must never steal focus when activeElement is outside container"
+        );
+      } finally {
+        globalThis.document = savedDoc;
+      }
+    }
 
     const swSrc = readText("sw.js");
     const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);

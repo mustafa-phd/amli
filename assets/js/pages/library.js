@@ -5,7 +5,8 @@ import {
   DEFAULT_COLLECTION_ID,
   state,
   ic,
-  announceStatus
+  announceStatus,
+  formatArCount
 } from "../state.js";
 import {
   bootPage,
@@ -249,13 +250,13 @@ function renderCollectionDeedPickerList() {
     footerEl.hidden = false;
   }
   if (countEl) {
-    countEl.textContent = `عرض ${shown.length} من ${filtered.length} عمل`;
+    countEl.textContent = `عرض ${shown.length} من ${formatArCount(filtered.length, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" })}`;
   }
   if (moreBtn) {
     const remaining = filtered.length - shown.length;
     moreBtn.hidden = remaining <= 0;
     if (remaining > 0) {
-      moreBtn.textContent = `عرض المزيد (${remaining} متبقي)`;
+      moreBtn.textContent = `عرض المزيد (${remaining} متبقٍ)`;
     }
   }
 }

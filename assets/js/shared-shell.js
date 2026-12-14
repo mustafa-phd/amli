@@ -578,6 +578,95 @@ function initFocusScrollGuard() {
   }, true);
 }
 
+function isNodeInsideContainer(container, node) {
+  if (!container || !node) return false;
+  if (container === node) return true;
+  if (typeof container.contains === "function") {
+    try {
+      return Boolean(container.contains(node));
+    } catch {}
+  }
+  let cur = node.parentNode;
+  while (cur) {
+    if (cur === container) return true;
+    cur = cur.parentNode;
+  }
+  return false;
+}
+
+function focusElementSafely(el) {
+  if (!el || typeof el.focus !== "function") return false;
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+  return true;
+}
+
+export function preserveFocusAcrossRender(container, renderFn, options = {}) {
+  if (typeof renderFn !== "function") return;
+  if (!container || typeof document === "undefined") {
+    renderFn();
+    return;
+  }
+
+  const prevActive = document.activeElement;
+  const wasInside =
+    Boolean(prevActive) &&
+    prevActive !== document.body &&
+    prevActive !== document.documentElement &&
+    isNodeInsideContainer(container, prevActive);
+
+  if (!wasInside) {
+    renderFn();
+    return;
+  }
+
+  const { getFocusKey, resolveTarget, getFallbackTarget } = options || {};
+  const focusKey = typeof getFocusKey === "function"
+    ? getFocusKey(prevActive)
+    : (prevActive.id || null);
+
+  renderFn();
+
+  const curActive = document.activeElement;
+  const isDisconnected = prevActive.isConnected === false;
+  const focusDropped =
+    !curActive ||
+    curActive === document.body ||
+    curActive === document.documentElement ||
+    !isNodeInsideContainer(container, curActive);
+
+  if (!isDisconnected && !focusDropped) return;
+
+  let nextTarget = null;
+  if (focusKey != null && focusKey !== "") {
+    if (typeof resolveTarget === "function") {
+      nextTarget = resolveTarget(focusKey, container);
+    } else if (typeof document.getElementById === "function") {
+      const byId = document.getElementById(focusKey);
+      if (byId && isNodeInsideContainer(container, byId)) {
+        nextTarget = byId;
+      }
+    }
+    if (!nextTarget && typeof container.querySelector === "function") {
+      try {
+        const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+          ? CSS.escape(String(focusKey))
+          : String(focusKey).replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+        nextTarget = container.querySelector(`#${escaped}`);
+      } catch {}
+    }
+  }
+
+  if (!nextTarget && typeof getFallbackTarget === "function") {
+    nextTarget = getFallbackTarget(container);
+  }
+
+  focusElementSafely(nextTarget);
+}
+
 function ensureNotifPopover() {
   if (typeof document === "undefined") return null;
   const existing = document.getElementById("notifPopover");
