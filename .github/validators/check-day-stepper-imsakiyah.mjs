@@ -544,11 +544,9 @@ export async function validateDayStepperImsakiyah() {
       coreHooks.resetPreviewDate();
     }
 
-    // 10. Static checks: index.html, times.css @media print, sw.js & 5 HTML pages cache bust
+    // 10. Static checks: index.html (calendar stepper removed from home), times.css @media print, sw.js & 5 HTML pages cache bust
     const indexHtml = readText("index.html");
-    for (const id of ["timesDateNav", "timesPrevDayBtn", "timesNextDayBtn", "timesReturnTodayBtn", "timesDateHijri", "timesDateGreg", "timesPreviewBadge"]) {
-      assert(indexHtml.includes(`id="${id}"`), `index.html missing #${id}`);
-    }
+    assert(!indexHtml.includes('id="timesDateNav"'), "index.html must not contain removed #timesDateNav calendar section");
     const timesCss = readText("assets/css/times.css");
     assert(timesCss.includes("@media print"), "assets/css/times.css missing @media print rules");
     assert(timesCss.includes("#appBar") && timesCss.includes("#bottomNav"), "assets/css/times.css print rules must hide #appBar and #bottomNav");

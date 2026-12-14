@@ -1,5 +1,5 @@
 // Shared shell ES module: canonical 63-symbol SVG sprite and overlay injector.
-// Single source of truth for #notifPopover, #modalRoot, #readerView, and #tasbihModalRoot.
+// Single source of truth for #modalRoot, #readerView, and #tasbihModalRoot.
 
 const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
 <symbol id="ic-accessibility_new" viewBox="0 -960 960 960"><path d="M423.5-743.5Q400-767 400-800t23.5-56.5Q447-880 480-880t56.5 23.5Q560-833 560-800t-23.5 56.5Q513-720 480-720t-56.5-23.5ZM360-80v-520q-60-5-122-15t-118-25l20-80q78 21 166 30.5t174 9.5q86 0 174-9.5T820-720l20 80q-56 15-118 25t-122 15v520h-80v-240h-80v240h-80Z"/></symbol>
@@ -66,8 +66,6 @@ const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" aria-hidden="true" style="pos
 <symbol id="ic-pause" viewBox="0 -960 960 960"><path d="M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Zm400-80h80v-400h-80v400Zm-320 0h80v-400h-80v400Zm0-400v400-400Zm320 0v400-400Z"/></symbol>
 <symbol id="ic-remove" viewBox="0 -960 960 960"><path d="M200-440v-80h560v80H200Z"/></symbol>
 </svg>`;
-
-const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><div class="pop-head-main"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><button type="button" class="icon-btn sl pop-close-btn" id="notifCloseBtn" aria-label="إغلاق نافذة الإشعارات" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div><p class="pop-note" id="notifStatusText"></p><button type="button" class="btn btn-primary sl pop-action" id="notifEnableBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg><span>تفعيل الإشعارات</span></button><div class="pop-warn-box" id="notifDefaultLocWarn" role="status" hidden><p class="pop-warn-text" id="notifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p><button type="button" class="btn sl pop-action" id="notifPickCityBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg><span>اختيار مدينتك</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol><p class="notif-audio-note" id="notifAudioNote">صوت الأذان والنغمات يعمل أثناء بقاء هذا التبويب مفتوحاً حتى دون إذن إشعارات النظام؛ أما إشعارات الخلفية فتتطلب إذن الإشعارات وتستخدم صوت النظام.</p><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="settings.html#settingsAlertsCard"><svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg><span>إدارة تنبيهات الصلاة والأذان</span></a></div>`;
 
 const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
   <div class="m-scrim" id="modalScrim"></div>
@@ -301,16 +299,6 @@ function ensureSvgSprite() {
   if (document.getElementById("ic-pause_circle")) return document.getElementById("ic-pause_circle").closest("svg");
   document.body.insertAdjacentHTML("afterbegin", SVG_SPRITE_HTML);
   return document.getElementById("sharedSvgSprite");
-}
-
-function ensureNotifPopover() {
-  if (typeof document === "undefined") return null;
-  const existing = document.getElementById("notifPopover");
-  if (existing) return existing;
-  const wrap = document.getElementById("notifMenuWrap");
-  if (!wrap) return null;
-  wrap.insertAdjacentHTML("beforeend", NOTIF_POPOVER_HTML);
-  return document.getElementById("notifPopover");
 }
 
 function ensureModalRoot() {
@@ -592,7 +580,6 @@ function initFocusScrollGuard() {
 
 export function ensureSharedShell() {
   ensureSvgSprite();
-  ensureNotifPopover();
   ensureModalRoot();
   initChromeHeightSync();
   initFocusScrollGuard();

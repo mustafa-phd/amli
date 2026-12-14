@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=143"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=143">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=143">
+<script src="./assets/js/theme-boot.js?v=144"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=144">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=144">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/day-buckets.js">
@@ -34,9 +34,7 @@
   </div>
 
   <div class="bar-actions">
-    <div class="menu-wrap" id="notifMenuWrap">
-      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
-    </div>
+    <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
     <a class="icon-btn sl" id="settingsBtn" href="settings.html?from=calendar" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
   </div>
 </header>
@@ -168,9 +166,16 @@
   </div>
 </div>
 
+<!-- FLOATING TASBIH ACTION BUTTON -->
+<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot" aria-expanded="false">
+  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+  <span class="tasbih-fab-label">مسبحة</span>
+  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+</button>
+
 <!-- BOTTOM NAVIGATION BAR -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
-  <div class="bottom-nav-inner has-tasbih-fab">
+  <div class="bottom-nav-inner">
     <a class="bottom-nav-link sl" id="nav-times" href="index.html">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg></span>
       <span class="bottom-nav-label">أوقات</span>
@@ -188,11 +193,6 @@
       <span class="bottom-nav-label">عملي</span>
       <span class="tab-badge" id="trackerTabBadge" hidden>0</span>
     </a>
-    <button type="button" class="bottom-nav-action tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot" aria-expanded="false">
-      <span class="nav-indicator tasbih-fab-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg></span>
-      <span class="bottom-nav-label tasbih-fab-label">مسبحة</span>
-      <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
-    </button>
   </div>
 </nav>
 
@@ -203,6 +203,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=143"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=144"></script>
 </body>
 </html>

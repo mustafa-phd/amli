@@ -361,11 +361,16 @@ export async function validateForegroundAdhan() {
       assert(dom.byId.get("notifStatusText").textContent.includes("التبويب مفتوحاً"), `[${p}] status text must confirm open-tab audio works`);
     }
 
-    // 6. Static checks: #notifAudioNote, core-app toggle/offset handlers, no new localStorage keys, v130 cache bust
+    // 6. Static checks: settings.html audio note, core-app toggle/offset handlers, no new localStorage keys, cache bust
     const sharedShellSrc = readText("assets/js/shared-shell.js");
     assert(
-      sharedShellSrc.includes('id="notifAudioNote">صوت الأذان والنغمات يعمل أثناء بقاء هذا التبويب مفتوحاً حتى دون إذن إشعارات النظام'),
-      "shared-shell.js #notifAudioNote must explain open-tab audio works without OS notification permission"
+      !sharedShellSrc.includes('id="notifPopover"'),
+      "shared-shell.js must not inject removed #notifPopover"
+    );
+    const settingsHtmlSrc = readText("settings.html");
+    assert(
+      settingsHtmlSrc.includes('id="settingsNotifAudioNote"'),
+      "settings.html must retain #settingsNotifAudioNote explaining open-tab audio"
     );
 
     const coreAppSrc = readText("assets/js/core-app.js");
