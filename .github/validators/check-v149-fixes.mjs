@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks } from "../../assets/js/state.js";
 import {
   syncNotifBtn,
@@ -8,51 +10,6 @@ import {
   syncLocationUI,
   dismissToast
 } from "../../assets/js/core-app.js";
-
-function createMockElement(id = "") {
-  const attrs = new Map();
-  const classes = new Set();
-  return {
-    id,
-    hidden: false,
-    disabled: false,
-    textContent: "",
-    innerHTML: "",
-    title: "",
-    className: "",
-    classList: {
-      add(...ns) { ns.forEach(n => classes.add(n)); },
-      remove(...ns) { ns.forEach(n => classes.delete(n)); },
-      toggle(n, force) {
-        if (force === undefined) {
-          if (classes.has(n)) classes.delete(n);
-          else classes.add(n);
-        } else if (force) {
-          classes.add(n);
-        } else {
-          classes.delete(n);
-        }
-      },
-      contains(n) { return classes.has(n); }
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    focus() {}
-  };
-}
-
-function createMockStorage() {
-  const store = new Map();
-  return {
-    getItem(k) { return store.has(k) ? store.get(k) : null; },
-    setItem(k, v) { store.set(k, String(v)); },
-    removeItem(k) { store.delete(k); },
-    clear() { store.clear(); }
-  };
-}
 
 export async function validateV149Fixes() {
   const errors = [];
@@ -140,35 +97,40 @@ export async function validateV149Fixes() {
   const origLocationDialogOpen = state.locationDialogOpen;
 
   try {
-    const bySelector = new Map();
-    const register = (id, el = createMockElement(id)) => {
-      bySelector.set(`#${id}`, el);
-      return el;
-    };
-    const notifBtn = register("notifBtn");
-    const notifIcon = register("notifIcon");
-    const notifPopover = register("notifPopover");
-    notifPopover.hidden = true;
-    const notifStateBadge = register("notifStateBadge");
-    const notifStatusText = register("notifStatusText");
-    const notifDisableBtn = register("notifDisableBtn");
-    const notifDefaultLocWarn = register("notifDefaultLocWarn");
-    const notifRecoverySteps = register("notifRecoverySteps");
-    const modalRoot = register("modalRoot");
-    modalRoot.hidden = false;
-    const locCurrentCity = register("locCurrentCity");
-    const locCurrentBadge = register("locCurrentBadge");
-    const locCurrentCoords = register("locCurrentCoords");
-    register("snack");
-    register("snackMsg");
-    register("snackIcon");
-    register("a11yStatus");
+    const { doc, byId } = createMockDocument({
+      elements: [
+        "notifBtn",
+        "notifIcon",
+        ["notifPopover", "div", { hidden: true }],
+        "notifStateBadge",
+        "notifStatusText",
+        "notifDisableBtn",
+        "notifDefaultLocWarn",
+        "notifRecoverySteps",
+        ["modalRoot", "div", { hidden: false }],
+        "locCurrentCity",
+        "locCurrentBadge",
+        "locCurrentCoords",
+        "snack",
+        "snackMsg",
+        "snackIcon",
+        "a11yStatus"
+      ]
+    });
+    const notifBtn = byId.get("notifBtn");
+    const notifIcon = byId.get("notifIcon");
+    const notifPopover = byId.get("notifPopover");
+    const notifStateBadge = byId.get("notifStateBadge");
+    const notifStatusText = byId.get("notifStatusText");
+    const notifDisableBtn = byId.get("notifDisableBtn");
+    const notifDefaultLocWarn = byId.get("notifDefaultLocWarn");
+    const notifRecoverySteps = byId.get("notifRecoverySteps");
+    const modalRoot = byId.get("modalRoot");
+    const locCurrentCity = byId.get("locCurrentCity");
+    const locCurrentBadge = byId.get("locCurrentBadge");
+    const locCurrentCoords = byId.get("locCurrentCoords");
 
-    globalThis.document = {
-      querySelector(sel) { return bySelector.get(sel) || null; },
-      querySelectorAll() { return []; },
-      getElementById(id) { return bySelector.get(`#${id}`) || null; }
-    };
+    globalThis.document = doc;
     globalThis.localStorage = createMockStorage();
     let timerId = 1;
     globalThis.setTimeout = () => timerId++;

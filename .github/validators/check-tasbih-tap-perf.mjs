@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
@@ -22,96 +24,6 @@ import {
   closeTasbihModal
 } from "../../assets/js/tracker-tasbih.js";
 
-class MockClassList {
-  constructor(initial = []) {
-    this._set = new Set(initial);
-  }
-  add(...names) {
-    for (const n of names) if (n) this._set.add(n);
-  }
-  remove(...names) {
-    for (const n of names) this._set.delete(n);
-  }
-  toggle(name, force) {
-    if (force === undefined) {
-      if (this._set.has(name)) {
-        this._set.delete(name);
-        return false;
-      }
-      this._set.add(name);
-      return true;
-    }
-    if (force) {
-      this._set.add(name);
-      return true;
-    }
-    this._set.delete(name);
-    return false;
-  }
-  contains(name) {
-    return this._set.has(name);
-  }
-}
-
-class MockElement {
-  constructor(id = "", tagName = "div", classes = []) {
-    this.id = id;
-    this.tagName = tagName.toUpperCase();
-    this.dataset = {};
-    this.attributes = new Map();
-    this.classList = new MockClassList(classes);
-    this.hidden = false;
-    this.disabled = false;
-    this.checked = false;
-    this.value = "";
-    this.textContent = "";
-    this.onclick = null;
-    this.children = [];
-    this._innerHTML = "";
-    this.innerHTMLWrites = 0;
-  }
-
-  get childElementCount() {
-    return this.children.length;
-  }
-
-  get innerHTML() {
-    return this._innerHTML;
-  }
-
-  set innerHTML(html) {
-    this.innerHTMLWrites += 1;
-    this._innerHTML = String(html ?? "");
-    this.children = parseMinimalChildren(this._innerHTML);
-  }
-
-  setAttribute(name, value) {
-    this.attributes.set(name, String(value));
-  }
-
-  getAttribute(name) {
-    return this.attributes.has(name) ? this.attributes.get(name) : null;
-  }
-
-  querySelector(selector) {
-    const matches = this.querySelectorAll(selector);
-    return matches[0] || null;
-  }
-
-  querySelectorAll(selector) {
-    const cls = selector.startsWith(".") ? selector.slice(1) : null;
-    const out = [];
-    const visit = node => {
-      for (const child of node.children) {
-        if (cls && child.classList.contains(cls)) out.push(child);
-        visit(child);
-      }
-    };
-    visit(this);
-    return out;
-  }
-}
-
 function parseMinimalChildren(html) {
   const children = [];
   if (!html) return children;
@@ -119,7 +31,7 @@ function parseMinimalChildren(html) {
   const presetRe = /<button[^>]*class="([^"]*tasbih-preset-btn[^"]*)"[^>]*data-tasbih-preset="([^"]+)"[^>]*aria-pressed="([^"]+)"[^>]*>/g;
   let m;
   while ((m = presetRe.exec(html)) !== null) {
-    const el = new MockElement("", "button", m[1].split(/\s+/));
+    const el = createMockElement("button", "", { classes: m[1].split(/\s+/) });
     el.dataset.tasbihPreset = m[2];
     el.setAttribute("aria-pressed", m[3]);
     children.push(el);
@@ -128,10 +40,10 @@ function parseMinimalChildren(html) {
 
   const stageRe = /<div class="([^"]*tasbih-stage-pill[^"]*)"><span>([^<]*)<\/span><span class="tasbih-stage-num">([^<]*)<\/span><\/div>/g;
   while ((m = stageRe.exec(html)) !== null) {
-    const pill = new MockElement("", "div", m[1].split(/\s+/));
-    const lbl = new MockElement("", "span");
+    const pill = createMockElement("div", "", { classes: m[1].split(/\s+/) });
+    const lbl = createMockElement("span");
     lbl.textContent = m[2];
-    const num = new MockElement("", "span", ["tasbih-stage-num"]);
+    const num = createMockElement("span", "", { classes: ["tasbih-stage-num"] });
     num.textContent = m[3];
     pill.children.push(lbl, num);
     children.push(pill);
@@ -140,7 +52,7 @@ function parseMinimalChildren(html) {
 
   const cellRe = /<(?:button|div)[^>]*class="([^"]*history-cell[^"]*)"[^>]*data-date-key="([^"]+)"/g;
   while ((m = cellRe.exec(html)) !== null) {
-    const cell = new MockElement("", "button", m[1].split(/\s+/));
+    const cell = createMockElement("button", "", { classes: m[1].split(/\s+/) });
     cell.dataset.dateKey = m[2];
     children.push(cell);
   }
@@ -148,89 +60,53 @@ function parseMinimalChildren(html) {
 }
 
 function buildMockDom() {
-  const byId = new Map();
-  const make = (id, tag = "div") => {
-    const el = new MockElement(id, tag);
-    byId.set(id, el);
-    return el;
-  };
-
+  const elements = [];
   for (const prefix of ["tasbih", "trackerTasbih"]) {
-    make(`${prefix}PresetList`);
-    make(`${prefix}Stages`);
-    make(`${prefix}CustomRow`);
-    make(`${prefix}CustomTargetInput`, "input");
-    make(`${prefix}CompleteBanner`);
-    make(`${prefix}CompleteMsg`, "span");
-    make(`${prefix}DhikrLabel`);
-    make(`${prefix}TapBtn`, "button");
-    make(`${prefix}CountMain`, "span");
-    make(`${prefix}CountSub`, "span");
-    make(`${prefix}TapHint`, "span");
-    make(`${prefix}TotalLine`);
-    make(`${prefix}RingFill`, "circle");
-    make(`${prefix}UndoBtn`, "button");
-    make(`${prefix}HapticToggle`, "input");
-    make(`${prefix}DailyTotal`, "span");
+    elements.push(
+      `${prefix}PresetList`,
+      `${prefix}Stages`,
+      `${prefix}CustomRow`,
+      [`${prefix}CustomTargetInput`, "input"],
+      `${prefix}CompleteBanner`,
+      [`${prefix}CompleteMsg`, "span"],
+      `${prefix}DhikrLabel`,
+      [`${prefix}TapBtn`, "button"],
+      [`${prefix}CountMain`, "span"],
+      [`${prefix}CountSub`, "span"],
+      [`${prefix}TapHint`, "span"],
+      `${prefix}TotalLine`,
+      [`${prefix}RingFill`, "circle"],
+      [`${prefix}UndoBtn`, "button"],
+      [`${prefix}HapticToggle`, "input"],
+      [`${prefix}DailyTotal`, "span"]
+    );
   }
 
-  make("tasbihFab", "button");
-  make("tasbihFabBadge", "span");
-  const modalRoot = make("tasbihModalRoot");
-  modalRoot.hidden = true;
-  make("trackerHistoryGrid");
-  make("trackerCurrentStreakVal", "span");
-  make("trackerLongestStreakVal", "span");
-  make("trackerTodayDhikrVal", "span");
-  make("trackerHistoryRangeBtn", "button");
-  make("a11yStatus");
+  elements.push(
+    ["tasbihFab", "button"],
+    ["tasbihFabBadge", "span"],
+    ["tasbihModalRoot", "div", { hidden: true }],
+    "trackerHistoryGrid",
+    ["trackerCurrentStreakVal", "span"],
+    ["trackerLongestStreakVal", "span"],
+    ["trackerTodayDhikrVal", "span"],
+    ["trackerHistoryRangeBtn", "button"],
+    "a11yStatus"
+  );
 
-  const doc = {
-    body: { dataset: { page: "tracker" } },
-    activeElement: null,
-    getElementById(id) {
-      return byId.get(id) || null;
-    },
-    querySelector(sel) {
-      if (typeof sel === "string" && sel.startsWith("#")) {
-        return byId.get(sel.slice(1)) || null;
+  return createMockDocument({
+    page: "tracker",
+    elements,
+    elementOptions: {
+      onInnerHTML(el, html) {
+        const parsed = parseMinimalChildren(html);
+        for (const ch of parsed) {
+          el.children.push(ch);
+          ch.parentNode = el;
+        }
       }
-      return null;
-    },
-    querySelectorAll() {
-      return [];
     }
-  };
-  return { doc, byId };
-}
-
-function buildMockLocalStorage() {
-  const store = new Map();
-  const writeCounts = new Map();
-  return {
-    store,
-    writeCounts,
-    resetWriteCounts() {
-      writeCounts.clear();
-    },
-    getWriteCount(key) {
-      return writeCounts.get(key) || 0;
-    },
-    getItem(key) {
-      return store.has(key) ? store.get(key) : null;
-    },
-    setItem(key, val) {
-      store.set(key, String(val));
-      writeCounts.set(key, (writeCounts.get(key) || 0) + 1);
-    },
-    removeItem(key) {
-      store.delete(key);
-    },
-    clear() {
-      store.clear();
-      writeCounts.clear();
-    }
-  };
+  });
 }
 
 export function validateTasbihTapPerf() {
@@ -242,7 +118,7 @@ export function validateTasbihTapPerf() {
   const origComputeStreaks = coreHooks.computeWorshipStreaks;
 
   const { doc, byId } = buildMockDom();
-  const mockStorage = buildMockLocalStorage();
+  const mockStorage = createMockStorage();
   const timers = new Map();
   let nextTimerId = 1;
   let streakScanCalls = 0;

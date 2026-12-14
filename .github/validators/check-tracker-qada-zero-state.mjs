@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   QADA_LEDGER_KEY,
@@ -22,134 +24,51 @@ import {
   validateQadaLedgerImport
 } from "../../assets/js/tracker-tasbih.js";
 
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
-}
-
-function createMockElement(tagName, id = "") {
-  const classes = new Set();
-  const attrs = new Map();
-  const listeners = new Map();
-  const el = {
-    tagName: tagName.toUpperCase(),
-    id,
-    hidden: false,
-    disabled: false,
-    open: false,
-    checked: false,
-    value: "",
-    textContent: "",
-    innerHTML: "",
-    dataset: {},
-    style: {},
-    onclick: null,
-    focusCalls: 0,
-    scrollIntoViewCalls: 0,
-    clickCalls: 0,
-    classList: {
-      add(...cls) { cls.forEach(c => c && classes.add(c)); },
-      remove(...cls) { cls.forEach(c => classes.delete(c)); },
-      toggle(c, force) {
-        if (force === undefined) {
-          if (classes.has(c)) { classes.delete(c); return false; }
-          classes.add(c); return true;
-        }
-        if (force) classes.add(c);
-        else classes.delete(c);
-        return Boolean(force);
-      },
-      contains(c) { return classes.has(c); }
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    hasAttribute(k) { return attrs.has(k); },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    dispatchEvent(evt) {
-      (listeners.get(evt.type) || []).forEach(fn => fn(evt));
-    },
-    focus() { el.focusCalls++; },
-    click() {
-      el.clickCalls++;
-      if (typeof el.onclick === "function") el.onclick();
-    },
-    scrollIntoView() { el.scrollIntoViewCalls++; },
-    querySelector() { return null; },
-    querySelectorAll() { return []; }
-  };
-  return el;
-}
-
 function createMockQadaDom() {
-  const byId = new Map();
-  const make = (id, tag = "div") => {
-    const el = createMockElement(tag, id);
-    byId.set(id, el);
-    return el;
-  };
-  make("trackerQadaCard", "section");
-  make("qadaSummaryPill", "span");
-  make("qadaZeroState", "div").hidden = true;
-  make("qadaZeroCalcBtn", "button");
-  make("qadaZeroManualBtn", "button");
-  make("qadaZeroImportBtn", "button");
-  make("qadaZeroUndoBtn", "button").hidden = true;
-  make("qadaOverviewRow", "div");
-  make("qadaTotalRemainingVal", "span");
-  make("qadaOverallPercentVal", "span");
-  make("qadaProjectedDateVal", "span");
-  make("qadaProjectedDaysSub", "span");
-  make("qadaAccrualBanner", "div").hidden = true;
-  make("qadaAccrualSummary", "p");
-  make("qadaAutoAccrualToggle", "input");
-  make("qadaActionsRow", "div");
-  make("qadaLogDayBtn", "button");
-  make("qadaUndoBtn", "button");
-  make("qadaLedgerCategoryList", "div");
-  make("qadaPaceWrap", "div");
-  make("qadaPaceGroup", "div");
-  make("qadaCalculatorDetails", "details");
-  make("qadaCalcYears", "input").value = "0";
-  make("qadaCalcMonths", "input").value = "0";
-  make("qadaCalcDays", "input").value = "0";
-  make("qadaCalcFastingDays", "input").value = "0";
-  make("qadaCalcPreview", "p");
-  make("qadaCalcModeGroup", "div");
-  make("qadaCalcSubmitLabel", "span");
-  make("qadaBackupRow", "div");
-  make("qadaImportBtn", "button");
-  make("qadaImportInput", "input");
-  make("qadaImportConfirmBox", "div").hidden = true;
-  make("qadaImportError", "div").hidden = true;
-  make("trackerQadaResetAskBtn", "button");
-  make("snack", "div").hidden = true;
-  make("snackIcon", "svg");
-  make("snackMsg", "span");
-  make("snackActionBtn", "button").hidden = true;
-  make("a11yStatus", "div");
-
-  const doc = {
-    activeElement: null,
-    querySelector(sel) {
-      if (typeof sel === "string" && sel.startsWith("#")) {
-        const simple = sel.split(/\s+/)[0].slice(1);
-        if (sel.includes(" ")) return null;
-        return byId.get(simple) || null;
-      }
-      return null;
-    },
-    querySelectorAll() { return []; },
-    createElement(tag) { return createMockElement(tag); }
-  };
-  return { byId, doc };
+  return createMockDocument({
+    elements: [
+      ["trackerQadaCard", "section"],
+      ["qadaSummaryPill", "span"],
+      ["qadaZeroState", "div", { hidden: true }],
+      ["qadaZeroCalcBtn", "button"],
+      ["qadaZeroManualBtn", "button"],
+      ["qadaZeroImportBtn", "button"],
+      ["qadaZeroUndoBtn", "button", { hidden: true }],
+      ["qadaOverviewRow", "div"],
+      ["qadaTotalRemainingVal", "span"],
+      ["qadaOverallPercentVal", "span"],
+      ["qadaProjectedDateVal", "span"],
+      ["qadaProjectedDaysSub", "span"],
+      ["qadaAccrualBanner", "div", { hidden: true }],
+      ["qadaAccrualSummary", "p"],
+      ["qadaAutoAccrualToggle", "input"],
+      ["qadaActionsRow", "div"],
+      ["qadaLogDayBtn", "button"],
+      ["qadaUndoBtn", "button"],
+      ["qadaLedgerCategoryList", "div"],
+      ["qadaPaceWrap", "div"],
+      ["qadaPaceGroup", "div"],
+      ["qadaCalculatorDetails", "details"],
+      ["qadaCalcYears", "input", { value: "0" }],
+      ["qadaCalcMonths", "input", { value: "0" }],
+      ["qadaCalcDays", "input", { value: "0" }],
+      ["qadaCalcFastingDays", "input", { value: "0" }],
+      ["qadaCalcPreview", "p"],
+      ["qadaCalcModeGroup", "div"],
+      ["qadaCalcSubmitLabel", "span"],
+      ["qadaBackupRow", "div"],
+      ["qadaImportBtn", "button"],
+      ["qadaImportInput", "input"],
+      ["qadaImportConfirmBox", "div", { hidden: true }],
+      ["qadaImportError", "div", { hidden: true }],
+      ["trackerQadaResetAskBtn", "button"],
+      ["snack", "div", { hidden: true }],
+      ["snackIcon", "svg"],
+      ["snackMsg", "span"],
+      ["snackActionBtn", "button", { hidden: true }],
+      ["a11yStatus", "div"]
+    ]
+  });
 }
 
 function makeValidBackup(overrides = {}) {
@@ -261,7 +180,7 @@ export async function validateTrackerQadaZeroState() {
   };
 
   try {
-    const ls = createMemoryStorage();
+    const ls = createMockStorage();
     globalThis.localStorage = ls;
     const { byId, doc } = createMockQadaDom();
     globalThis.document = doc;

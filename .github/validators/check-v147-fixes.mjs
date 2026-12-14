@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
@@ -8,18 +10,9 @@ import {
 } from "../../assets/js/state.js";
 import {
   handleNotifDisableClick,
-  fmtTimeWithSeconds
+  fmtTimeWithSeconds,
+  dismissToast
 } from "../../assets/js/core-app.js";
-
-function createStorage() {
-  const map = new Map();
-  return {
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
-}
 
 export async function validateV147Fixes() {
   const errors = [];
@@ -84,47 +77,24 @@ export async function validateV147Fixes() {
   const origAlertPrefs = state.alertPrefs;
   const origStations = state.stations;
   const origDoc = globalThis.document;
-  const makeEl = () => {
-    const attrs = new Map();
-    const cls = new Set();
-    return {
-      hidden: false,
-      disabled: false,
-      textContent: "",
-      innerHTML: "",
-      classList: {
-        add(...ns) { ns.forEach(n => cls.add(n)); },
-        remove(...ns) { ns.forEach(n => cls.delete(n)); },
-        toggle(n, f) { if (f === undefined) { if (cls.has(n)) cls.delete(n); else cls.add(n); } else if (f) cls.add(n); else cls.delete(n); },
-        contains(n) { return cls.has(n); }
-      },
-      setAttribute(k, v) { attrs.set(k, String(v)); },
-      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-      removeAttribute(k) { attrs.delete(k); },
-      querySelector() { return null; },
-      querySelectorAll() { return []; }
-    };
-  };
-  const mockEls = new Map([
-    ["#snack", makeEl()],
-    ["#snackMsg", makeEl()],
-    ["#snackIcon", makeEl()],
-    ["#snackActionBtn", makeEl()],
-    ["#a11yStatus", makeEl()],
-    ["#notifBtn", makeEl()],
-    ["#notifDisableBtn", makeEl()],
-    ["#settingsNotifEnableBtn", makeEl()],
-    ["#settingsNotifDisableBtn", makeEl()],
-    ["#settingsNotifStateBadge", makeEl()]
-  ]);
+  const { doc, bySelector: mockEls } = createMockDocument({
+    elements: [
+      "snack",
+      "snackMsg",
+      "snackIcon",
+      "snackActionBtn",
+      "a11yStatus",
+      "notifBtn",
+      "notifDisableBtn",
+      "settingsNotifEnableBtn",
+      "settingsNotifDisableBtn",
+      "settingsNotifStateBadge"
+    ]
+  });
   try {
-    globalThis.localStorage = createStorage();
-    globalThis.document = {
-      querySelector(sel) { return mockEls.get(sel) || null; },
-      querySelectorAll() { return []; },
-      getElementById(id) { return mockEls.get(`#${id}`) || null; }
-    };
     await import("../../assets/js/pages/times.js");
+    globalThis.localStorage = createMockStorage();
+    globalThis.document = doc;
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, dhuhr: true, maghrib: true });
     assert(state.alertPrefs.enabled === true, "alertPrefs.enabled must default to true");
 
@@ -148,6 +118,7 @@ export async function validateV147Fixes() {
     state.alertPrefs = saveAlertPrefs({ ...state.alertPrefs, enabled: true });
     assert(state.alertPrefs.enabled === true, "Re-enabling alertPrefs must restore enabled: true");
   } finally {
+    dismissToast();
     if (origLS === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = origLS;
     if (origDoc === undefined) delete globalThis.document;

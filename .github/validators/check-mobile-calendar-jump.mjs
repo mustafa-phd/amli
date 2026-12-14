@@ -1,20 +1,7 @@
 import { existsSync } from "node:fs";
 import vm from "node:vm";
 import { isDirectExecution, readText, repoPath } from "./lib/load-data.mjs";
-
-function createMockElement(id) {
-  const attrs = new Map();
-  return {
-    id,
-    scrollCalls: [],
-    focusCalls: [],
-    scrollIntoView(opts) { this.scrollCalls.push(opts); },
-    focus(opts) { this.focusCalls.push(opts); },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    hasAttribute(k) { return attrs.has(k); }
-  };
-}
+import { createMockDocument } from "./lib/mock-dom.mjs";
 
 function loadJumpHelpers(calendarJsSource, { queryMap, reducedMotion, announcements }) {
   const startIdx = calendarJsSource.indexOf("function prefersReducedMotion()");
@@ -121,39 +108,41 @@ export async function validateMobileCalendarJump() {
   assert(calendarJs.includes('$("#calendarBackToSearchBtn")'), "assets/js/pages/calendar.js must wire #calendarBackToSearchBtn");
   assert(calendarJs.includes("prefers-reduced-motion: reduce"), "assets/js/pages/calendar.js must respect prefers-reduced-motion: reduce");
 
-  const tabCalendar = createMockElement("tab-calendar");
-  const calMonthTitle = createMockElement("calMonthTitle");
-  const tabSearch = createMockElement("tab-search");
-  const globalSearchInput = createMockElement("globalSearchInput");
-  const jumpBtnListeners = new Map();
-  const backBtnListeners = new Map();
-  const calendarJumpBtn = { addEventListener(ev, fn) { jumpBtnListeners.set(ev, fn); } };
-  const calendarBackToSearchBtn = { addEventListener(ev, fn) { backBtnListeners.set(ev, fn); } };
-  const queryMap = new Map([
-    ["#tab-calendar", tabCalendar],
-    ["#calMonthTitle", calMonthTitle],
-    ["#tab-search", tabSearch],
-    ["#globalSearchInput", globalSearchInput],
-    ["#calendarJumpBtn", calendarJumpBtn],
-    ["#calendarBackToSearchBtn", calendarBackToSearchBtn]
-  ]);
+  const { byId, bySelector: queryMap } = createMockDocument({
+    elements: [
+      ["tab-calendar", "section"],
+      ["calMonthTitle", "h3"],
+      ["tab-search", "section"],
+      ["globalSearchInput", "input"],
+      ["calendarJumpBtn", "a"],
+      ["calendarBackToSearchBtn", "a"]
+    ]
+  });
+  const tabCalendar = byId.get("tab-calendar");
+  const calMonthTitle = byId.get("calMonthTitle");
+  const tabSearch = byId.get("tab-search");
+  const globalSearchInput = byId.get("globalSearchInput");
+  const calendarJumpBtn = byId.get("calendarJumpBtn");
+  const calendarBackToSearchBtn = byId.get("calendarBackToSearchBtn");
   const announcements = [];
 
   // Normal motion -> smooth scroll + focus on #calMonthTitle
   loadJumpHelpers(calendarJs, { queryMap, reducedMotion: false, announcements });
-  assert(typeof jumpBtnListeners.get("click") === "function", "#calendarJumpBtn click listener must be registered");
-  assert(typeof backBtnListeners.get("click") === "function", "#calendarBackToSearchBtn click listener must be registered");
+  const jumpClickFn = calendarJumpBtn.listeners.get("click")?.[0];
+  const backClickFn = calendarBackToSearchBtn.listeners.get("click")?.[0];
+  assert(typeof jumpClickFn === "function", "#calendarJumpBtn click listener must be registered");
+  assert(typeof backClickFn === "function", "#calendarBackToSearchBtn click listener must be registered");
 
   let prevented = false;
-  const jumped = jumpBtnListeners.get("click")({ preventDefault() { prevented = true; } });
+  const jumped = jumpClickFn({ preventDefault() { prevented = true; } });
   assert(jumped === true, "jumpToHijriCalendar() must return true when #tab-calendar exists");
   assert(prevented === true, "jumpToHijriCalendar() must call event.preventDefault()");
   assert(
-    tabCalendar.scrollCalls.length === 1 && tabCalendar.scrollCalls[0]?.behavior === "smooth" && tabCalendar.scrollCalls[0]?.block === "start",
+    tabCalendar.scrollIntoViewArgs.length === 1 && tabCalendar.scrollIntoViewArgs[0]?.behavior === "smooth" && tabCalendar.scrollIntoViewArgs[0]?.block === "start",
     "jumpToHijriCalendar() must smooth-scroll #tab-calendar when reduced motion is off"
   );
   assert(
-    calMonthTitle.focusCalls.length === 1 && calMonthTitle.focusCalls[0]?.preventScroll === true,
+    calMonthTitle.focusArgs.length === 1 && calMonthTitle.focusArgs[0]?.preventScroll === true,
     "jumpToHijriCalendar() must move focus to #calMonthTitle with preventScroll: true"
   );
   assert(announcements.includes("تم الانتقال إلى التقويم الهجري"), "jumpToHijriCalendar() must announce status");
@@ -162,17 +151,17 @@ export async function validateMobileCalendarJump() {
   const reducedHelpers = loadJumpHelpers(calendarJs, { queryMap, reducedMotion: true, announcements });
   reducedHelpers.jumpToHijriCalendar();
   assert(
-    tabCalendar.scrollCalls.length === 2 && tabCalendar.scrollCalls[1]?.behavior === "auto",
+    tabCalendar.scrollIntoViewArgs.length === 2 && tabCalendar.scrollIntoViewArgs[1]?.behavior === "auto",
     "jumpToHijriCalendar() must use behavior: 'auto' when prefers-reduced-motion: reduce is active"
   );
   const backed = reducedHelpers.jumpBackToSearch();
   assert(backed === true, "jumpBackToSearch() must return true when #tab-search exists");
   assert(
-    tabSearch.scrollCalls.length === 1 && tabSearch.scrollCalls[0]?.behavior === "auto",
+    tabSearch.scrollIntoViewArgs.length === 1 && tabSearch.scrollIntoViewArgs[0]?.behavior === "auto",
     "jumpBackToSearch() must respect prefers-reduced-motion: reduce"
   );
   assert(
-    globalSearchInput.focusCalls.length === 1 && globalSearchInput.focusCalls[0]?.preventScroll === true,
+    globalSearchInput.focusArgs.length === 1 && globalSearchInput.focusArgs[0]?.preventScroll === true,
     "jumpBackToSearch() must move focus to #globalSearchInput with preventScroll: true"
   );
   assert(announcements.includes("تمت العودة إلى البحث"), "jumpBackToSearch() must announce status");

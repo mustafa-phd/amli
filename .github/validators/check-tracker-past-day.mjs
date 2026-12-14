@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDirectExecution } from "./lib/load-data.mjs";
+import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   coreHooks,
   state,
@@ -39,181 +41,46 @@ function readText(relPath) {
   return fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
 }
 
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem(k) {
-      return map.has(k) ? map.get(k) : null;
-    },
-    setItem(k, v) {
-      map.set(k, String(v));
-    },
-    removeItem(k) {
-      map.delete(k);
-    },
-    clear() {
-      map.clear();
-    }
-  };
-}
-
-function createMockElement(tagName, id = "") {
-  const classes = new Set();
-  const attrs = new Map();
-  const listeners = new Map();
-  const children = [];
-  let _innerHTML = "";
-  let _textContent = "";
-  const el = {
-    tagName: tagName.toUpperCase(),
-    id,
-    hidden: false,
-    disabled: false,
-    value: "",
-    dataset: {},
-    style: {},
-    children,
-    scrollIntoViewCalls: 0,
-    onclick: null,
-    oninput: null,
-    classList: {
-      add(...cls) { cls.forEach(c => c && classes.add(c)); },
-      remove(...cls) { cls.forEach(c => classes.delete(c)); },
-      toggle(c, force) {
-        if (force === undefined) {
-          if (classes.has(c)) { classes.delete(c); return false; }
-          classes.add(c); return true;
-        }
-        if (force) classes.add(c);
-        else classes.delete(c);
-        return Boolean(force);
-      },
-      contains(c) { return classes.has(c); }
-    },
-    setAttribute(name, val) {
-      attrs.set(name, String(val));
-      if (name === "class") {
-        classes.clear();
-        String(val).split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
-      }
-      if (name === "data-date-key") el.dataset.dateKey = String(val);
-    },
-    getAttribute(name) {
-      return attrs.has(name) ? attrs.get(name) : null;
-    },
-    hasAttribute(name) {
-      return attrs.has(name);
-    },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    dispatchEvent(evt) {
-      const list = listeners.get(evt.type) || [];
-      list.forEach(fn => fn(evt));
-    },
-    appendChild(child) {
-      children.push(child);
-      child.parentNode = el;
-      return child;
-    },
-    contains(node) {
-      return node === el || children.includes(node);
-    },
-    closest(selector) {
-      if (selector === ".history-cell[data-date-key]" && classes.has("history-cell") && (el.dataset.dateKey || attrs.has("data-date-key"))) {
-        return el;
-      }
-      return el.parentNode && typeof el.parentNode.closest === "function" ? el.parentNode.closest(selector) : null;
-    },
-    scrollIntoView() {
-      el.scrollIntoViewCalls++;
-    },
-    focus() {},
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    get childElementCount() { return children.length; },
-    get innerHTML() { return _innerHTML; },
-    set innerHTML(val) {
-      _innerHTML = String(val ?? "");
-      children.length = 0;
-    },
-    get textContent() { return _textContent; },
-    set textContent(val) { _textContent = String(val ?? ""); }
-  };
-  Object.defineProperty(el, "className", {
-    get() { return Array.from(classes).join(" "); },
-    set(v) {
-      classes.clear();
-      String(v || "").split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
-    }
-  });
-  return el;
-}
-
 function createMockTrackerDom() {
-  const byId = new Map();
-  const ids = [
-    ["trackerHistoryCard", "section"],
-    ["trackerHistoryGrid", "div"],
-    ["trackerHistoryRangeBtn", "button"],
-    ["trackerCurrentStreakVal", "span"],
-    ["trackerLongestStreakVal", "span"],
-    ["trackerTodayDhikrVal", "span"],
-    ["trackerChecklistCard", "section"],
-    ["trackerChecklistTitle", "h2"],
-    ["trackerChecklistTitleText", "span"],
-    ["trackerTodayObligatoryBadge", "span"],
-    ["trackerDateNav", "div"],
-    ["trackerPrevDayBtn", "button"],
-    ["trackerSelectedDateLabel", "span"],
-    ["trackerPastDayBadge", "span"],
-    ["trackerNextDayBtn", "button"],
-    ["trackerReturnTodayBtn", "button"],
-    ["trackerObligatoryGrid", "div"],
-    ["trackerNawafilList", "div"],
-    ["trackerNawafilSummaryLabel", "span"],
-    ["trackerMafatihDetails", "details"],
-    ["trackerMafatihList", "div"],
-    ["trackerMafatihSummaryLabel", "span"],
-    ["trackerMafatihFooter", "div"],
-    ["trackerMafatihCount", "span"],
-    ["trackerMafatihMoreBtn", "button"],
-    ["trackerMafatihClearBtn", "button"],
-    ["trackerMafatihSearch", "input"],
-    ["trackerQadaCard", "section"],
-    ["qadaAccrualBanner", "div"],
-    ["qadaAccrualSummary", "p"],
-    ["snack", "div"],
-    ["snackIcon", "svg"],
-    ["snackMsg", "span"],
-    ["snackActionBtn", "button"],
-    ["a11yStatus", "div"]
-  ];
-  for (const [id, tag] of ids) {
-    byId.set(id, createMockElement(tag, id));
-  }
-  byId.get("trackerPastDayBadge").hidden = true;
-  byId.get("trackerReturnTodayBtn").hidden = true;
-  byId.get("trackerNextDayBtn").disabled = true;
-  byId.get("qadaAccrualBanner").hidden = true;
-
-  const doc = {
-    activeElement: null,
-    querySelector(sel) {
-      if (typeof sel === "string" && sel.startsWith("#")) {
-        return byId.get(sel.slice(1)) || null;
-      }
-      return null;
-    },
-    querySelectorAll() {
-      return [];
-    },
-    createElement(tag) {
-      return createMockElement(tag);
-    }
-  };
-  return { doc, byId };
+  return createMockDocument({
+    elements: [
+      ["trackerHistoryCard", "section"],
+      ["trackerHistoryGrid", "div"],
+      ["trackerHistoryRangeBtn", "button"],
+      ["trackerCurrentStreakVal", "span"],
+      ["trackerLongestStreakVal", "span"],
+      ["trackerTodayDhikrVal", "span"],
+      ["trackerChecklistCard", "section"],
+      ["trackerChecklistTitle", "h2"],
+      ["trackerChecklistTitleText", "span"],
+      ["trackerTodayObligatoryBadge", "span"],
+      ["trackerDateNav", "div"],
+      ["trackerPrevDayBtn", "button"],
+      ["trackerSelectedDateLabel", "span"],
+      ["trackerPastDayBadge", "span", { hidden: true }],
+      ["trackerNextDayBtn", "button", { disabled: true }],
+      ["trackerReturnTodayBtn", "button", { hidden: true }],
+      ["trackerObligatoryGrid", "div"],
+      ["trackerNawafilList", "div"],
+      ["trackerNawafilSummaryLabel", "span"],
+      ["trackerMafatihDetails", "details"],
+      ["trackerMafatihList", "div"],
+      ["trackerMafatihSummaryLabel", "span"],
+      ["trackerMafatihFooter", "div"],
+      ["trackerMafatihCount", "span"],
+      ["trackerMafatihMoreBtn", "button"],
+      ["trackerMafatihClearBtn", "button"],
+      ["trackerMafatihSearch", "input"],
+      ["trackerQadaCard", "section"],
+      ["qadaAccrualBanner", "div", { hidden: true }],
+      ["qadaAccrualSummary", "p"],
+      ["snack", "div"],
+      ["snackIcon", "svg"],
+      ["snackMsg", "span"],
+      ["snackActionBtn", "button"],
+      ["a11yStatus", "div"]
+    ]
+  });
 }
 
 export async function validateTrackerPastDay() {
@@ -238,7 +105,7 @@ export async function validateTrackerPastDay() {
   };
 
   try {
-    const ls = createMemoryStorage();
+    const ls = createMockStorage();
     globalThis.localStorage = ls;
     const { doc, byId } = createMockTrackerDom();
     globalThis.document = doc;

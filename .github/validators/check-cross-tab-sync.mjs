@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
@@ -36,98 +38,23 @@ import {
   tapTasbih
 } from "../../assets/js/tracker-tasbih.js";
 
-function createMockElement(id = "") {
-  const attrs = new Map();
-  const styles = new Map();
-  return {
-    id,
-    checked: false,
-    hidden: false,
-    content: "",
-    textContent: "",
-    value: "",
-    dataset: {},
-    style: {
-      setProperty(k, v) { styles.set(k, String(v)); },
-      getPropertyValue(k) { return styles.get(k) || ""; }
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    hasAttribute(k) { return attrs.has(k); },
-    querySelector() { return null; },
-    querySelectorAll() { return []; }
-  };
-}
-
 function createMockDom() {
-  const byId = new Map();
-  const make = id => {
-    const el = createMockElement(id);
-    byId.set(id, el);
-    return el;
-  };
-  make("themeMeta");
-  make("settingsThemeToggle");
-  make("settingsContrastToggle");
-  make("tasbihFabBadge");
-  make("tasbihFab");
-  make("trackerTabBadge");
-  make("tasbihModalRoot").hidden = true;
-  make("toggleShuruq");
-  make("hijriDateLabel");
-  make("hijriOffsetBadge");
-  make("hijriOffsetBtn");
-
-  const docEl = createMockElement("html");
-  return {
-    byId,
-    docEl,
-    doc: {
-      documentElement: docEl,
-      body: { dataset: { page: "tracker" } },
-      activeElement: null,
-      getElementById(id) { return byId.get(id) || null; },
-      querySelector(sel) {
-        if (typeof sel === "string" && sel.startsWith("#")) return byId.get(sel.slice(1)) || null;
-        return null;
-      },
-      querySelectorAll() { return []; }
-    }
-  };
-}
-
-function createMockStorage() {
-  const map = new Map();
-  let writeCount = 0;
-  let removeCount = 0;
-  let throwOnGet = false;
-  return {
-    map,
-    setThrowOnGet(flag) { throwOnGet = Boolean(flag); },
-    resetCounters() { writeCount = 0; removeCount = 0; },
-    getWriteCount() { return writeCount; },
-    getRemoveCount() { return removeCount; },
-    getItem(k) {
-      if (throwOnGet) {
-        const err = new Error("SecurityError");
-        err.name = "SecurityError";
-        throw err;
-      }
-      return map.has(k) ? map.get(k) : null;
-    },
-    setItem(k, v) {
-      map.set(k, String(v));
-      writeCount += 1;
-    },
-    removeItem(k) {
-      map.delete(k);
-      removeCount += 1;
-    },
-    clear() {
-      map.clear();
-    }
-  };
+  return createMockDocument({
+    page: "tracker",
+    elements: [
+      "themeMeta",
+      "settingsThemeToggle",
+      "settingsContrastToggle",
+      "tasbihFabBadge",
+      "tasbihFab",
+      "trackerTabBadge",
+      ["tasbihModalRoot", "div", { hidden: true }],
+      "toggleShuruq",
+      "hijriDateLabel",
+      "hijriOffsetBadge",
+      "hijriOffsetBtn"
+    ]
+  });
 }
 
 export async function validateCrossTabSync() {
