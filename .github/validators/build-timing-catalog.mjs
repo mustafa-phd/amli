@@ -1,6 +1,6 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
-import { REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
+import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
 
@@ -424,6 +424,36 @@ export function buildDerivedArtifacts(fullItems) {
   };
 }
 
+const CHUNK_SIZE = 50;
+
+export function buildDetailChunks(fullItems) {
+  const chunkMap = new Map();
+  for (let i = 0; i < REQUIRED_DETAIL_CHUNK_FILES.length; i++) {
+    chunkMap.set(i, {});
+  }
+  const sortedItems = [...fullItems].sort((a, b) => a.id - b.id);
+  for (const item of sortedItems) {
+    const chunkNum = Math.floor(item.id / CHUNK_SIZE);
+    if (!chunkMap.has(chunkNum)) {
+      chunkMap.set(chunkNum, {});
+    }
+    const detail = {
+      arabic_text: item.arabic_text ?? ""
+    };
+    if (item.guide !== undefined) detail.guide = item.guide;
+    if (item.fadila !== undefined) detail.fadila = item.fadila;
+    if (item.after_ziyarah !== undefined) detail.after_ziyarah = item.after_ziyarah;
+    detail.book = item.book ?? "";
+    detail.part = item.part ?? "";
+    detail.citations = item.citations ?? [];
+    if (item.primary_source_note !== undefined) {
+      detail.primary_source_note = item.primary_source_note;
+    }
+    chunkMap.get(chunkNum)[String(item.id)] = detail;
+  }
+  return chunkMap;
+}
+
 export function runBuild() {
   const full = readJson("data/mafatih_full.json");
   const manifest = readJson("data/catalog_manifest.json");
@@ -437,11 +467,23 @@ export function runBuild() {
     derivedAnnualLabels
   } = buildDerivedArtifacts(full);
 
+  const detailChunks = buildDetailChunks(fullItems);
+
   writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/timing_windows.json"), JSON.stringify(timingWindows, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/mafatih_index.json"), JSON.stringify(mafatihIndex), "utf8");
   writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(calendarSchedule, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/hijri_day_buckets.json"), JSON.stringify(hijriDayBuckets), "utf8");
+
+  mkdirSync(repoPath("data/details"), { recursive: true });
+  const chunkNums = Array.from(detailChunks.keys()).sort((a, b) => a - b);
+  for (const chunkNum of chunkNums) {
+    writeFileSync(
+      repoPath(`data/details/chunk_${chunkNum}.json`),
+      JSON.stringify(detailChunks.get(chunkNum)),
+      "utf8"
+    );
+  }
 
   const discoveredChunks = walkFiles("data/details")
     .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
@@ -462,6 +504,7 @@ export function runBuild() {
 
   return {
     recordCount: fullItems.length,
+    chunkCount: chunkNums.length,
     scheduledCount: Object.keys(calendarSchedule).length,
     derivedAnnualLabels,
     manifestFiles: Object.keys(nextFiles).length
@@ -472,8 +515,8 @@ if (isDirectExecution(import.meta.url)) {
   const summary = runBuild();
   console.log(
     `[BUILD OK] ${summary.recordCount} records -> timing_windows.json, mafatih_index.json, ` +
-    `calendar_schedule.json (${summary.scheduledCount} rules), hijri_day_buckets.json, ` +
-    `catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
+    `${summary.chunkCount} detail chunks, calendar_schedule.json (${summary.scheduledCount} rules), ` +
+    `hijri_day_buckets.json, catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
     `${summary.derivedAnnualLabels} annual label_ar updated`
   );
 }
