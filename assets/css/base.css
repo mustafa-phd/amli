@@ -113,17 +113,6 @@ input{font:inherit;color:inherit;margin:0}
 .hijri-dlg-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 0.6875rem/1.455 var(--f);opacity:.9}
 .hijri-dlg-preview-date{font:700 1.25rem/1.4 var(--f)}
 .hijri-dlg-preview-sub{font:500 0.6875rem/1.545 var(--f);opacity:.9}
-.hijri-dlg-meta{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-.hijri-dlg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font:500 0.7188rem/1.565 var(--f)}
-.hijri-dlg-row-label{color:var(--c-on-surface-variant)}
-.hijri-dlg-row-val{font-weight:700;color:var(--c-on-surface)}
-.hijri-preset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.hijri-preset-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:8px 6px;border-radius:14px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:center;--sl:var(--c-primary);transition:background .15s,border-color .15s}
-.hijri-preset-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary);--sl:var(--c-on-primary-container)}
-.hijri-preset-tag{font:700 0.875rem/1.429 var(--f);direction:ltr}
-.hijri-preset-lbl{font:600 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}
-.hijri-preset-lbl-only{font:700 0.8125rem/1.4 var(--f);color:inherit}
-.hijri-preset-btn[aria-pressed="true"] .hijri-preset-lbl{color:var(--c-on-primary-container)}
 .hijri-custom-box{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
 .hijri-custom-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 0.7188rem/1.565 var(--f);color:var(--c-on-surface)}
 .hijri-dlg-actions{display:flex;flex-wrap:wrap;gap:8px}

@@ -107,6 +107,12 @@ export async function validateBatch2Ux() {
     !qiblaSrc.includes("qiblaCoords") && !qiblaSrc.includes("qiblaLocationBox"),
     "qibla.js must NOT add a coordinates/location section in the Qibla modal"
   );
+  assert(
+    !qiblaSrc.includes("بوصلة حية") &&
+    !readText("index.html").includes("بوصلة حية") &&
+    !readText("settings.html").includes("بوصلة حية"),
+    "Qibla compass UI must NOT contain the 'بوصلة حية' prefix"
+  );
 
   const timesCss = readText("assets/css/times.css");
   assert(timesCss.includes(".imsakiyah-fast-legend"), "times.css missing .imsakiyah-fast-legend styles");
@@ -218,6 +224,11 @@ export async function validateBatch2Ux() {
     assert(
       byId.get("qiblaCompassWrap").dataset.mode === "live",
       `Qibla compass must enter live mode automatically on sensor event (got ${byId.get("qiblaCompassWrap").dataset.mode})`
+    );
+    assert(
+      !byId.get("qiblaModePill").textContent.includes("بوصلة حية") &&
+      byId.get("qiblaModePill").textContent === "وجّه السهم نحو الكعبة",
+      `Live Qibla mode pill must not include 'بوصلة حية' prefix (got '${byId.get("qiblaModePill").textContent}')`
     );
     lazyHooks.stopQiblaCompass?.();
 
