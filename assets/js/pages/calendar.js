@@ -8,7 +8,8 @@ import {
   state,
   ic,
   announceStatus,
-  hideAndMoveFocus
+  hideAndMoveFocus,
+  formatArCount
 } from "../state.js";
 import {
   bootPage,
@@ -382,7 +383,7 @@ function renderCalendar() {
     const labelParts = [`${DOW_NAMES[gDate.getDay()]} ${d} ${HIJRI_MONTHS[month - 1]} ${year}`, gLabel];
     if (isToday) labelParts.push("اليوم");
     if (hasOccasion) labelParts.push("مناسبة خاصة");
-    if (completedCount > 0) labelParts.push(`${completedCount} عمل مكتمل`);
+    if (completedCount > 0) labelParts.push(formatArCount(completedCount, { one: "عمل مكتمل واحد", two: "عملان مكتملان", few: "أعمال مكتملة", many: "عملاً مكتملاً", other: "عمل مكتمل" }));
     cell.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, labelParts.join("، ")));
 
     occDot.hidden = !hasOccasion;
@@ -487,9 +488,10 @@ function renderDayOccasions() {
   inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
   notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, state.selectedDay)));
   if (metaEl) {
+    const matchesText = formatArCount(totalMatches, { one: "نتيجة واحدة", two: "نتيجتان", few: "نتائج", many: "نتيجة", other: "نتيجة" });
     metaEl.textContent = shownCount < totalMatches
-      ? `عرض ${shownCount} من ${totalMatches} نتيجة`
-      : `${totalMatches} نتيجة`;
+      ? `عرض ${shownCount} من ${formatArCount(totalMatches, { one: "نتيجة واحدة", two: "نتيجتين", few: "نتائج", many: "نتيجة", other: "نتيجة" })}`
+      : matchesText;
     metaEl.hidden = false;
   }
   if (loadMoreBtn) {
@@ -501,7 +503,7 @@ function renderDayOccasions() {
       loadMoreBtn.hidden = true;
     }
   }
-  announceStatus(`تم العثور على ${totalMatches} نتيجة في التقويم`);
+  announceStatus(`تم العثور على ${formatArCount(totalMatches, { one: "نتيجة واحدة", two: "نتيجتين", few: "نتائج", many: "نتيجة", other: "نتيجة" })} في التقويم`);
 }
 
 const debouncedRenderDayOccasions = debounce(renderDayOccasions, 150);
@@ -727,7 +729,7 @@ function renderSearchCategories() {
   }
   if (desktopTotal) {
     const shelfCount = Math.max(0, cats.length - 2);
-    desktopTotal.textContent = `${shelfCount} تصنيف`;
+    desktopTotal.textContent = formatArCount(shelfCount, { one: "تصنيف واحد", two: "تصنيفان", few: "تصنيفات", many: "تصنيفاً", other: "تصنيف" });
   }
   const catRoot = $("#catModalRoot");
   if (catRoot && !catRoot.hidden) {
@@ -1431,8 +1433,8 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
 
   if (countEl) {
     countEl.textContent = visible.length < combined.length
-      ? `عرض ${visible.length} من ${combined.length} عمل`
-      : `${combined.length} عمل`;
+      ? `عرض ${visible.length} من ${formatArCount(combined.length, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" })}`
+      : formatArCount(combined.length, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
   }
 
   if (loadMoreBtn) {
@@ -1446,7 +1448,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   }
 
   if (announce) {
-    announceStatus(`تم العثور على ${combined.length} نتيجة في البحث الشامل، يُعرض منها ${visible.length}`);
+    announceStatus(`تم العثور على ${formatArCount(combined.length, { one: "نتيجة واحدة", two: "نتيجتين", few: "نتائج", many: "نتيجة", other: "نتيجة" })} في البحث الشامل، يُعرض منها ${visible.length}`);
   }
 }
 

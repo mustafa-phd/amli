@@ -147,7 +147,7 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
 .gs-more-wrap{text-align:center;margin-top:4px}
 .gs-empty{font:400 0.75rem/1.5 var(--f);color:var(--c-on-surface-variant);grid-column:1/-1;margin:8px 0;text-align:center}
 @media (max-width:520px){
-  .gs-grid,.lib-grouped-grid .two-col-grid{grid-template-columns:1fr}
+  .gs-grid{grid-template-columns:1fr}
 }
 
 

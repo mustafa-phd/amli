@@ -868,6 +868,31 @@ function toPlainObject(map) {
   return out;
 }
 
+function formatArCount(count, forms = {}) {
+  const raw = Number(count);
+  const n = Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0;
+  const other = forms.other || forms.singular || forms.one || "";
+  const many = forms.many || other;
+  const few = forms.few || other;
+  const one = forms.one || (other ? `1 ${other}` : "1");
+  const two = forms.two || (other ? `2 ${other}` : "2");
+  if (n === 0) return forms.zero || (other ? `0 ${other}` : "0");
+  if (n === 1) return one;
+  if (n === 2) return two;
+  const mod100 = n % 100;
+  if (mod100 >= 3 && mod100 <= 10) return few ? `${n} ${few}` : String(n);
+  if (mod100 >= 11 && mod100 <= 99) return many ? `${n} ${many}` : String(n);
+  return other ? `${n} ${other}` : String(n);
+}
+
+function normalizeUiDigits(text) {
+  if (text == null) return "";
+  return String(text).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 async function copyTextFallback(text) {
   if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     await navigator.clipboard.writeText(text);
@@ -986,6 +1011,8 @@ export {
   buildTasbihLaunchButtonsHtml,
   isSafeObjectKey,
   toPlainObject,
+  formatArCount,
+  normalizeUiDigits,
   copyTextFallback
 };
 // @stitch-module-footer-end

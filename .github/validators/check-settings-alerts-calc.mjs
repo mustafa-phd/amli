@@ -172,6 +172,23 @@ export async function validateSettingsAlertsCalc() {
   assert(settingsJs.includes("#settingsCalcMethodRow"), "assets/js/pages/settings.js must bind #settingsCalcMethodRow");
   assert(settingsJs.includes("#settingsAlertsCard"), "assets/js/pages/settings.js must handle #settingsAlertsCard hash focus/highlight");
 
+  // 1b. WCAG 2.5.3 Label in Name check for #calcSwitchToLocBtn in location-hub.js & base.css
+  const locationHubJs = readText("assets/js/location-hub.js");
+  assert(
+    /<button[^>]*id="calcSwitchToLocBtn"[^>]*>/.test(locationHubJs) &&
+    !/<button[^>]*id="calcSwitchToLocBtn"[^>]*aria-label=/.test(locationHubJs),
+    "#calcSwitchToLocBtn in location-hub.js must NOT use overriding aria-label (WCAG 2.5.3 Label in Name)"
+  );
+  assert(
+    /<button[^>]*id="calcSwitchToLocBtn"[^>]*>[\s\S]*?<span class="calc-preview-loc">[\s\S]*?<span class="sr-only">[^<]*تغيير الموقع الجغرافي[^<]*<\/span>[\s\S]*?<\/button>/.test(locationHubJs),
+    "#calcSwitchToLocBtn must keep visible .calc-preview-loc text before trailing .sr-only action context"
+  );
+  const baseCss = readText("assets/css/base.css");
+  assert(
+    /\.calc-preview-loc-btn\{[^}]*position:relative/.test(baseCss),
+    "assets/css/base.css .calc-preview-loc-btn must declare position:relative so .sr-only clips cleanly"
+  );
+
   // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
   const sharedShell = readText("assets/js/shared-shell.js");
   assert(sharedShell.includes('id="notifPopover"'), "shared-shell.js must include #notifPopover");

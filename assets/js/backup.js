@@ -35,6 +35,7 @@ import {
   loadTasbihState,
   isSafeObjectKey,
   toPlainObject,
+  formatArCount,
   copyTextFallback
 } from "./state.js";
 
@@ -1573,9 +1574,9 @@ function openBackupModal(triggerEl = null, options = {}) {
         <div class="backup-sec">
           <div class="backup-sec-title">
             <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
-            <span class="pop-badge">${currentKeysCount} عنصر</span>
+            <span class="pop-badge">${formatArCount(currentKeysCount, { one: "عنصر واحد", two: "عنصران", few: "عناصر", many: "عنصراً", other: "عنصر" })}</span>
           </div>
-          <p class="backup-sec-note">يشمل سجل المتابعة (${currentWorshipDays} يوماً)، سجل القضاء، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
+          <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupShareBtn">
               ${ic(canShare ? "share" : "download", "s16")}

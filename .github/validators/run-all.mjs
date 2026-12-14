@@ -34,6 +34,7 @@ import { validateV150HijriSettings } from "./check-v150-hijri-settings.mjs";
 import { validateMidnightAlerts } from "./check-midnight-alerts.mjs";
 import { validateScheduleOrdering } from "./check-schedule-ordering.mjs";
 import { validateOccasionFallback } from "./check-occasion-fallback.mjs";
+import { validateArabicUiFormatting } from "./check-arabic-ui-formatting.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -69,7 +70,8 @@ const VALIDATORS = [
   { id: "v150-hijri-settings", fn: validateV150HijriSettings },
   { id: "midnight-alerts", fn: validateMidnightAlerts },
   { id: "schedule-ordering", fn: validateScheduleOrdering },
-  { id: "occasion-fallback", fn: validateOccasionFallback }
+  { id: "occasion-fallback", fn: validateOccasionFallback },
+  { id: "arabic-ui-formatting", fn: validateArabicUiFormatting }
 ];
 
 function parseOnlyArg(argv) {

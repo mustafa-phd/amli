@@ -1,7 +1,7 @@
 // Lazy ES module: tracker-tasbih
 // @stitch-module-header-start
 
-import { ensureTasbihOverlay } from "./shared-shell.js";
+import { ensureTasbihOverlay, preserveFocusAcrossRender } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -40,7 +40,8 @@ import {
   flushTasbihStateSave,
   vibrateTasbih,
   setTasbihHaptic,
-  syncTasbihFabBadge
+  syncTasbihFabBadge,
+  formatArCount
 } from "./state.js";
 
 ensureTasbihOverlay();
@@ -894,17 +895,17 @@ function formatQadaPendingSummary(pending) {
     const dayTag = item.dateKey === pending.yesterdayKey ? `الأمس (${item.dateKey})` : item.dateKey;
     return `${dayTag}: ${names}`;
   });
-  return `العدد المقترح: ${pending.totalMissed} صلاة — ${parts.join(" • ")}`;
+  return `العدد المقترح: ${formatArCount(pending.totalMissed, { one: "صلاة واحدة", two: "صلاتان", few: "صلوات", many: "صلاة", other: "صلاة" })} — ${parts.join(" • ")}`;
 }
 
 function formatQadaCalcSummary({ prayerDays = 0, totalPrayers = 0, fastingDays = 0, mode = "add" } = {}) {
   const verb = mode === "set" ? "تعيين" : "إضافة";
   const parts = [];
   if (prayerDays > 0) {
-    parts.push(`${verb} ${prayerDays} لكل صلاة يومية (${totalPrayers} صلاة إجمالاً)`);
+    parts.push(`${verb} ${prayerDays} لكل صلاة يومية (${formatArCount(totalPrayers, { one: "صلاة واحدة", two: "صلاتان", few: "صلوات", many: "صلاة", other: "صلاة" })} إجمالاً)`);
   }
   if (fastingDays > 0) {
-    parts.push(`${verb} ${fastingDays} يوم صيام`);
+    parts.push(`${verb} ${formatArCount(fastingDays, { one: "يوم صيام واحد", two: "يومي صيام", few: "أيام صيام", many: "يوم صيام", other: "يوم صيام" })}`);
   }
   return parts.join(" و");
 }
@@ -954,7 +955,9 @@ if ($("#qadaAccrualConfirmBtn")) {
     const res = reconcilePendingQadaAccrual("confirm", state.worshipHistory, new Date());
     hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaAutoAccrualToggle") || $("#qadaLogDayBtn"));
     if (typeof renderTrackerQada === "function") renderTrackerQada();
-    const msg = res.applied > 0 ? `تمت إضافة ${res.applied} صلاة فائتة إلى سجل القضاء` : "تمت تسوية الأيام السابقة";
+    const msg = res.applied > 0
+      ? `تمت إضافة ${formatArCount(res.applied, { one: "صلاة فائتة واحدة", two: "صلاتين فائتتين", few: "صلوات فائتة", many: "صلاة فائتة", other: "صلاة فائتة" })} إلى سجل القضاء`
+      : "تمت تسوية الأيام السابقة";
     toast(msg);
     announceStatus(msg);
   };
@@ -1393,21 +1396,47 @@ function renderTrackerHistory(now) {
     const dowLabel = isToday ? "اليوم" : (ARABIC_SHORT_DOW[gregDate.getDay()] || "");
     const dayNum = `${h.day}/${h.month}`;
     const formattedDate = formatHijriDateAr(h) || key;
-    const ariaLabel = `${isToday ? "اليوم، " : ""}${formattedDate}: ${count} من 5 فرائض`;
+    const srContext = `${formattedDate}، ${count} من 5 فرائض`;
     const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
       const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
       return `<span class="history-dot${on ? " on" : ""}"></span>`;
     }).join("");
     cells.push(`
-      <button type="button" class="history-cell sl${isToday ? " is-today" : ""}${isComplete ? " is-complete" : (isPartial ? " is-partial" : "")}${isSelected ? " is-selected" : ""}" data-date-key="${key}" aria-pressed="${String(isSelected)}" aria-label="${escapeHtml(ariaLabel)}">
+      <button type="button" class="history-cell sl${isToday ? " is-today" : ""}${isComplete ? " is-complete" : (isPartial ? " is-partial" : "")}${isSelected ? " is-selected" : ""}" data-date-key="${key}" aria-pressed="${String(isSelected)}">
         <span class="history-day-lbl">${dowLabel}</span>
         <span class="history-date-num">${dayNum}</span>
         <span class="history-dots" aria-hidden="true">${dotsHtml}</span>
         <span class="history-count-lbl">${count}/5</span>
+        <span class="sr-only"> — ${escapeHtml(srContext)}</span>
       </button>
     `);
   }
-  grid.innerHTML = cells.join("");
+  preserveFocusAcrossRender(
+    grid,
+    () => {
+      grid.innerHTML = cells.join("");
+    },
+    {
+      getFocusKey: el => {
+        if (!el) return null;
+        if (typeof el.getAttribute === "function") {
+          const dk = el.getAttribute("data-date-key");
+          if (dk) return dk;
+        }
+        return (el.dataset && el.dataset.dateKey) || el.id || null;
+      },
+      resolveTarget: (key, root) => (
+        root && typeof root.querySelector === "function"
+          ? root.querySelector(`button.history-cell[data-date-key="${key}"]`)
+          : null
+      ),
+      getFallbackTarget: root => (
+        (root && typeof root.querySelector === "function"
+          ? root.querySelector('button.history-cell[aria-pressed="true"]')
+          : null) || $("#trackerHistoryRangeBtn")
+      )
+    }
+  );
   if (grid.dataset) {
     grid.dataset.renderedTodayKey = todayKey || "";
     grid.dataset.renderedDays = String(days);
@@ -1833,7 +1862,7 @@ function renderQadaCalculatorPreview(now = new Date()) {
       : Math.max(...OBLIGATORY_PRAYER_IDS.map(id => (ledger.counts[id] || 0) + calc.prayerDays));
     const daysNeeded = Math.ceil(projectedPrayerDays / pace);
     const finish = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() + daysNeeded);
-    extra = ` — الإتمام المتوقع: ${formatArabicGregorianDate(finish)} خلال ${daysNeeded} يوماً بوتيرة ${pace}/يوم`;
+    extra = ` — الإتمام المتوقع: ${formatArabicGregorianDate(finish)} خلال ${formatArCount(daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} بوتيرة ${pace}/يوم`;
   }
   if (calc.mode === "set" && getQadaTotalCount(ledger) > 0) {
     extra += " (سيُطلب تأكيد قبل استبدال الرصيد الحالي).";
@@ -1863,8 +1892,8 @@ function renderTrackerQada(now = new Date()) {
   const projSubEl = $("#qadaProjectedDaysSub");
   if (projSubEl) {
     projSubEl.textContent = proj.daysNeeded > 0
-      ? `بعد ${proj.daysNeeded} يوماً (وتيرة ${proj.dailyPace}/يوم)`
-      : (proj.totalBaseline > 0 && proj.totalRemaining === 0 ? "أتممت جميع الفوائت المسجلة" : `وتيرة ${proj.dailyPace} يوم قضاء/يوم`);
+      ? `بعد ${formatArCount(proj.daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (وتيرة ${proj.dailyPace}/يوم)`
+      : (proj.totalBaseline > 0 && proj.totalRemaining === 0 ? "أتممت جميع الفوائت المسجلة" : `وتيرة ${formatArCount(proj.dailyPace, { one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" })}/يوم`);
   }
 
   const accrualToggle = $("#qadaAutoAccrualToggle");
@@ -2104,7 +2133,7 @@ if ($("#qadaPaceGroup")) {
     const pace = Number(btn.getAttribute("data-qada-pace"));
     if (setQadaDailyPace(pace)) {
       renderTrackerQada();
-      announceStatus(`تم ضبط وتيرة السداد اليومية على ${pace} يوم قضاء في اليوم`);
+      announceStatus(`تم ضبط وتيرة السداد اليومية على ${formatArCount(pace, { one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" })} في اليوم`);
     }
   });
 }

@@ -16,6 +16,7 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
+  formatArCount,
   copyTextFallback
 } from "./state.js";
 
@@ -500,7 +501,7 @@ function renderReaderCollectionSheetList() {
         ${ic(inCol ? "check_circle-fill" : "radio_button_unchecked", "s18")}
         <span>${escapeHtml(col.name)}</span>
       </span>
-      <span class="col-pick-count">${col.items.length} عمل</span>
+      <span class="col-pick-count">${formatArCount(col.items.length, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" })}</span>
     `;
     btn.onclick = () => {
       const res = toggleItemInCollection(col.id, itemId);

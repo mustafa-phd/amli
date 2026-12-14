@@ -71,7 +71,8 @@ import {
   loadTasbihState,
   buildTasbihLaunchButtonsHtml,
   isSafeObjectKey,
-  toPlainObject
+  toPlainObject,
+  normalizeUiDigits
 } from "./state.js";
 
 const dayMatchCache = new Map();
@@ -4811,7 +4812,7 @@ function renderProvenanceHtml(item, options = {}) {
   } else if (primaryNoteHtml) {
     bodyHtml = `${primaryNoteHtml}<p class="prov-notice">التخريج الحديثي التفصيلي قيد المراجعة والتوثيق؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
   } else {
-    bodyHtml = `<p class="prov-notice">جاري العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
+    bodyHtml = `<p class="prov-notice">جارٍ العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
   }
 
   const pathHtml = pathParts.length
@@ -4999,9 +5000,11 @@ function renderTimingSummaryHtml(item) {
     : null;
   const ew = (item && item.execution_window) || sidecarEw || null;
   const recLabel = (ew && RECURRENCE_LABELS_AR[ew.recurrence]) || (item.temporal || "توقيت العمل");
-  const mainLabel = (ew && ew.label_ar && ew.label_ar.trim())
-    || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
-    || "في أي وقت";
+  const mainLabel = normalizeUiDigits(
+    (ew && ew.label_ar && ew.label_ar.trim())
+      || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
+      || "في أي وقت"
+  );
   const scopeParts = [];
   if (item.temporal && item.temporal.trim()) scopeParts.push(item.temporal.trim());
   if (item.subtemporal && item.subtemporal.trim() && item.subtemporal.trim() !== item.temporal) {
