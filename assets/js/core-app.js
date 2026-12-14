@@ -3249,6 +3249,93 @@ function normArSearch(s) {
   return normAr(s).toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+function finalizeArSearch(normText) {
+  return normText ? normText.toLowerCase().replace(/\s+/g, " ").trim() : "";
+}
+
+const normalizedShelfCache = new Map();
+
+function getNormalizedShelf(shelf) {
+  let cached = normalizedShelfCache.get(shelf);
+  if (cached === undefined) {
+    cached = normArSearch(shelf);
+    normalizedShelfCache.set(shelf, cached);
+  }
+  return cached;
+}
+
+function getItemTemporalCategory(it) {
+  const rec = it && it.execution_window && typeof it.execution_window.recurrence === "string"
+    ? it.execution_window.recurrence.trim().toLowerCase()
+    : "";
+  if (rec === "daily") return "daily";
+  if (rec === "weekly") return "weekly";
+  if (rec === "annual" || rec === "monthly") return "annual";
+  if (rec === "anytime") return "anytime";
+  const t = it && typeof it.temporal === "string" ? it.temporal : "";
+  if (t.includes("يومي")) return "daily";
+  if (t.includes("أسبوعي") || t.includes("اسبوعي")) return "weekly";
+  if (t.includes("سنوي") || t.includes("شهري")) return "annual";
+  return "anytime";
+}
+
+function getItemTemporalLabel(it) {
+  const rec = it && it.execution_window && typeof it.execution_window.recurrence === "string"
+    ? it.execution_window.recurrence.trim().toLowerCase()
+    : "";
+  const t = it && typeof it.temporal === "string" ? it.temporal : "";
+  if (rec === "monthly" || t.includes("شهري")) return "شهري";
+  const cat = getItemTemporalCategory(it);
+  if (cat === "daily") return "يومي";
+  if (cat === "weekly") return "أسبوعي";
+  if (cat === "annual") return "سنوي";
+  return "مطلق";
+}
+
+function joinNonEmptySearchParts(a, b, c) {
+  let out = a || "";
+  if (b) out = out ? `${out} ${b}` : b;
+  if (c) out = out ? `${out} ${c}` : c;
+  return out;
+}
+
+function precomputeNormFields(items) {
+  if (!Array.isArray(items)) return;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it || typeof it !== "object") continue;
+    if (typeof it._normTitle !== "string") it._normTitle = normAr(it.title);
+    if (typeof it._normMain !== "string") it._normMain = normAr(it.main);
+  }
+}
+
+function precomputeSearchFields(items) {
+  if (!Array.isArray(items)) return;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it || typeof it !== "object") continue;
+    const normTitle = typeof it._normTitle === "string" ? it._normTitle : normAr(it.title);
+    const normMain = typeof it._normMain === "string" ? it._normMain : normAr(it.main);
+    it._normTitle = normTitle;
+    it._normMain = normMain;
+
+    const sTitle = finalizeArSearch(normTitle);
+    const sAbout = it.about ? normArSearch(it.about) : "";
+    const sMain = finalizeArSearch(normMain);
+    const sShelf = getNormalizedShelf(getCanonicalShelf(it));
+    const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
+
+    const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
+    const sOther = sShelf ? (sCal ? `${sCal} ${sShelf}` : sShelf) : sCal;
+    const sGlobal = sTemporal ? (sOther ? `${sOther} ${sTemporal}` : sTemporal) : sOther;
+
+    it._sTitle = sTitle;
+    it._sCal = sCal;
+    it._sOther = sOther;
+    it._sGlobal = sGlobal;
+  }
+}
+
 function matchesAllTokens(text, tokens) {
   for (let i = 0; i < tokens.length; i++) {
     if (!text.includes(tokens[i])) return false;
@@ -5603,6 +5690,7 @@ function hydrateCatalogState(bundle) {
   state.timingWindows = validTiming;
   state.timingWindowsLoaded = Boolean(validTiming);
   state.data = mergeTimingWindows(Array.isArray(bundle.data) ? bundle.data : [], validTiming);
+  precomputeNormFields(state.data);
   state.dataById = new Map(state.data.map(it => [it.id, it]));
   state.dailyItems = state.data.filter(it => {
     const ew = it && it.execution_window;
@@ -6681,6 +6769,10 @@ export {
   fmtCountdown,
   normAr,
   normArSearch,
+  getItemTemporalCategory,
+  getItemTemporalLabel,
+  precomputeNormFields,
+  precomputeSearchFields,
   matchesAllTokens,
   titleMatchRank,
   debounce,

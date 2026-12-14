@@ -464,8 +464,8 @@ function matchWorshipSlot(normText, allowSahar) {
 }
 
 function classifyWorshipItem(it) {
-  const titleNorm = normArSafe(it && it.title);
-  const mainNorm = normArSafe(it && it.main);
+  const titleNorm = it && typeof it._normTitle === "string" ? it._normTitle : normArSafe(it && it.title);
+  const mainNorm = it && typeof it._normMain === "string" ? it._normMain : normArSafe(it && it.main);
   const typeNorm = normArSafe(it && it.type);
   const isTalisman = typeNorm === "احراز وعوذات";
   const isAntiSihr =
@@ -832,7 +832,9 @@ function buildWorshipStations(now = new Date()) {
       } else if (it.temporal === "يومي / أوقات اليوم") {
         include = true;
       } else if (it.temporal === "أسبوعي / أيام الأسبوع") {
-        const titleMainNorm = `${normArSafe(it.title)} ${normArSafe(it.main)}`;
+        const titleNorm = typeof it._normTitle === "string" ? it._normTitle : normArSafe(it.title);
+        const mainNorm = typeof it._normMain === "string" ? it._normMain : normArSafe(it.main);
+        const titleMainNorm = `${titleNorm} ${mainNorm}`;
         const islamicDayName = normArSafe(DOW_NAMES[islamicDow]);
         const isEveOnlyTitle = titleMainNorm.includes(`ليله ${islamicDayName}`) && !titleMainNorm.includes(`يوم ${islamicDayName}`);
         if (isNocturnal) {
