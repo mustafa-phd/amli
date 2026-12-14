@@ -850,14 +850,26 @@ function renderWorshipSections(now, stations) {
 
   const coreStations = filtered.coreStations;
   const groupedMafatih = filtered.groupedMafatih;
-  const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, groupedMafatih);
+  const sortedGroupedMafatih = new Map();
+  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
+    groupedMafatih.forEach((list, stationId) => {
+      const sorted = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.sortDrawerDeeds === "function")
+        ? WorshipSchedule.sortDrawerDeeds(now, list)
+        : (Array.isArray(list) ? list : []);
+      sortedGroupedMafatih.set(stationId, sorted);
+    });
+  }
+  const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih);
 
   const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
   const filterSig = filters
     ? `${filters.nightPrayer ? 1 : 0}${filters.nawafil ? 1 : 0}${filters.taqibat ? 1 : 0}${filters.adhkar ? 1 : 0}`
     : "1111";
-  const groupSig = list => list.map(st => `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${(groupedMafatih.get(st.id) || []).length}`).join(",");
+  const groupSig = list => list.map(st => {
+    const deedIds = (sortedGroupedMafatih.get(st.id) || []).map(d => (d && d.id != null ? String(d.id) : "")).join(";");
+    return `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${deedIds}`;
+  }).join(",");
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
   const nextSignature = `${dateKey}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
 
@@ -992,7 +1004,7 @@ function renderWorshipSections(now, stations) {
 
         const existingPrayerWrap = existingWraps.get(prayerSt.id) || null;
         if (existingPrayerWrap) existingWraps.delete(prayerSt.id);
-        const prayerAttached = groupedMafatih.get(prayerSt.id) || [];
+        const prayerAttached = sortedGroupedMafatih.get(prayerSt.id) || [];
         const prayerWrap = syncWorshipCardWrap(existingPrayerWrap, prayerSt, g.mode, dateKey, prayerAttached);
         prayerWrap.classList.add("is-obligatory-prayer");
 
@@ -1012,7 +1024,7 @@ function renderWorshipSections(now, stations) {
           const assocWraps = list.map(assocSt => {
             const existingAssoc = existingWraps.get(assocSt.id) || null;
             if (existingAssoc) existingWraps.delete(assocSt.id);
-            const assocAttached = groupedMafatih.get(assocSt.id) || [];
+            const assocAttached = sortedGroupedMafatih.get(assocSt.id) || [];
             const assocWrap = syncWorshipCardWrap(existingAssoc, assocSt, g.mode, dateKey, assocAttached);
             assocWrap.classList.remove("is-obligatory-prayer");
             return assocWrap;
@@ -1038,7 +1050,7 @@ function renderWorshipSections(now, stations) {
           const st = block.items[k];
           const existing = existingWraps.get(st.id) || null;
           if (existing) existingWraps.delete(st.id);
-          const attachedDeeds = groupedMafatih.get(st.id) || [];
+          const attachedDeeds = sortedGroupedMafatih.get(st.id) || [];
           const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
           const isObligatory = Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)));
           wrap.classList.toggle("is-obligatory-prayer", isObligatory);
@@ -1597,7 +1609,10 @@ if (worshipOptionsDisclosureEl) {
 }
 
 function openStationActsSheet(st, attachedDeeds, { dateKey = null, triggerEl = null } = {}) {
-  const deeds = Array.isArray(attachedDeeds) ? attachedDeeds : [];
+  const rawDeeds = Array.isArray(attachedDeeds) ? attachedDeeds : [];
+  const deeds = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.sortDrawerDeeds === "function")
+    ? WorshipSchedule.sortDrawerDeeds(new Date(), rawDeeds)
+    : rawDeeds;
   if (!st || !deeds.length) return;
 
   resetSharedModalState();

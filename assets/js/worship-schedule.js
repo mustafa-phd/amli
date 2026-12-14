@@ -753,26 +753,67 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   }
 }
 
+function getValidTimeMs(value) {
+  if (value == null) return NaN;
+  const ms = value instanceof Date
+    ? value.getTime()
+    : (typeof value === "number" ? value : new Date(value).getTime());
+  return Number.isFinite(ms) ? ms : NaN;
+}
+
+function compareStationIds(a, b) {
+  const aId = a && a.id != null ? String(a.id) : "";
+  const bId = b && b.id != null ? String(b.id) : "";
+  if (aId < bId) return -1;
+  if (aId > bId) return 1;
+  return 0;
+}
+
 function partitionStations(now, stations) {
   const activeNow = [];
   const upcoming = [];
   const endedFixed = [];
   const anytime = [];
-  stations.forEach(st => {
-    if (st.untimed || st.scheduleMode === "anytime" || !st.time) {
+  const list = Array.isArray(stations) ? stations : [];
+  const nowMs = getValidTimeMs(now);
+  const effectiveNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  list.forEach(st => {
+    if (!st) return;
+    const startMs = getValidTimeMs(st.time);
+    const endMs = getValidTimeMs(st.endTime);
+    if (st.untimed || st.scheduleMode === "anytime" || !Number.isFinite(startMs)) {
       anytime.push(st);
-    } else if (now >= st.time && now <= st.endTime) {
-      activeNow.push(st);
-    } else if (now < st.time) {
-      upcoming.push(st);
     } else {
-      endedFixed.push(st);
+      const effectiveEndMs = Number.isFinite(endMs) ? endMs : startMs;
+      if (effectiveNowMs >= startMs && effectiveNowMs <= effectiveEndMs) {
+        activeNow.push(st);
+      } else if (effectiveNowMs < startMs) {
+        upcoming.push(st);
+      } else {
+        endedFixed.push(st);
+      }
     }
   });
-  activeNow.sort((a, b) => b.time - a.time);
-  upcoming.sort((a, b) => a.time - b.time);
-  endedFixed.sort((a, b) => a.time - b.time);
+  const compareTimeDesc = (a, b) => {
+    const diff = getValidTimeMs(b.time) - getValidTimeMs(a.time);
+    if (Number.isFinite(diff) && diff !== 0) return diff;
+    return compareStationIds(a, b);
+  };
+  const compareTimeAsc = (a, b) => {
+    const diff = getValidTimeMs(a.time) - getValidTimeMs(b.time);
+    if (Number.isFinite(diff) && diff !== 0) return diff;
+    return compareStationIds(a, b);
+  };
+  activeNow.sort(compareTimeDesc);
+  upcoming.sort(compareTimeAsc);
+  endedFixed.sort(compareTimeAsc);
   return { activeNow, upcoming, endedFixed, anytime };
+}
+
+function sortDrawerDeeds(now, deeds) {
+  if (!Array.isArray(deeds) || deeds.length === 0) return [];
+  const { activeNow, upcoming, endedFixed, anytime } = partitionStations(now, deeds);
+  return [...activeNow, ...upcoming, ...endedFixed, ...anytime];
 }
 
 function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, isPreFajr = false) {
@@ -1108,6 +1149,7 @@ const WorshipSchedule = {
   resolveClassifiedWindow,
   resolveParentStationId,
   partitionStations,
+  sortDrawerDeeds,
   OBLIGATORY_PRAYER_IDS,
   PRAYER_ASSOCIATED_STATION_MAP,
   PRE_PRAYER_STATION_IDS,
@@ -1128,4 +1170,5 @@ if (typeof globalThis !== "undefined") {
   globalThis.WorshipSchedule = WorshipSchedule;
 }
 
+export { sortDrawerDeeds };
 export default WorshipSchedule;

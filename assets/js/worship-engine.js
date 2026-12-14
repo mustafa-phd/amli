@@ -885,8 +885,8 @@ function buildWorshipStations(now = new Date()) {
     }
   }
 
-  for (const deeds of groupedMafatih.values()) {
-    deeds.sort((a, b) => b.time - a.time);
+  for (const [stationId, deeds] of groupedMafatih.entries()) {
+    groupedMafatih.set(stationId, WorshipSchedule.sortDrawerDeeds(now, deeds));
   }
 
   const stations = [...base, ...mafatihTimed, ...mafatihUntimed];
