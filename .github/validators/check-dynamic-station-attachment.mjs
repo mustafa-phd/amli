@@ -15,7 +15,9 @@ const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
 const BAGHDAD_TZ = "Asia/Baghdad";
 
 const POST_PRAYER_IDS = [413, 435, 436, 437, 438, 131, 132, 133];
-const DAILY_POST_PRAYER_IDS = [413, 435, 436, 437, 438];
+const DAILY_POST_PRAYER_IDS = [413, 435, 436, 437, 438, 412];
+const DAILY_PRE_PRAYER_IDS = [408, 409, 411];
+const BEDTIME_ISHA_IDS = [444, 558, 559, 560, 675, 696];
 const DAYTIME_DUAL_PHASE_IDS = [191, 192, 195, 196, 238];
 const MORNING_EVENING_IDS = [9, 391, 392, 396, 427, 447, 448, 552, 554, 556, 557];
 const GHUROOB_EVENING_IDS = [9, 391, 392, 396, 447, 448, 554, 556, 557];
@@ -118,7 +120,17 @@ export function validateDynamicStationAttachment(datasets) {
   }
 
   const byId = new Map(full.map(it => [it.id, it]));
-  const allTargetIds = new Set([...POST_PRAYER_IDS, ...DAYTIME_DUAL_PHASE_IDS, ...MORNING_EVENING_IDS]);
+  const allTargetIds = new Set([
+    ...POST_PRAYER_IDS,
+    ...DAILY_POST_PRAYER_IDS,
+    ...DAILY_PRE_PRAYER_IDS,
+    ...BEDTIME_ISHA_IDS,
+    410,
+    461,
+    543,
+    ...DAYTIME_DUAL_PHASE_IDS,
+    ...MORNING_EVENING_IDS
+  ]);
   for (const id of allTargetIds) {
     if (!byId.has(id)) {
       errors.push(`Missing required deed ID ${id} in data/mafatih_full.json`);
@@ -186,6 +198,29 @@ export function validateDynamicStationAttachment(datasets) {
         errors.push(`14:00 buildWorshipStations ID ${id}: expected dhuhr/asr, got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
+    for (const id of DAILY_PRE_PRAYER_IDS) {
+      const st = entry1400ById.get(id);
+      if (!st || st.parentStationId === "anytime_daily" || st.parentStationId !== "maghrib") {
+        errors.push(`14:00 buildWorshipStations pre-prayer ID ${id}: expected 'maghrib', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    const st410At1400 = entry1400ById.get(410);
+    if (!st410At1400 || st410At1400.parentStationId !== "bayn") {
+      errors.push(`14:00 buildWorshipStations ID 410: expected 'bayn', got ${JSON.stringify(st410At1400?.parentStationId)}`);
+    }
+    const st461At1400 = entry1400ById.get(461);
+    if (!st461At1400 || !activeDaytimeStations.has(st461At1400.parentStationId)) {
+      errors.push(`14:00 buildWorshipStations ID 461: expected active daytime station [dhuhr, asr], got ${JSON.stringify(st461At1400?.parentStationId)}`);
+    }
+    if (entry1400ById.has(543)) {
+      errors.push("14:00 buildWorshipStations ID 543: excluded talisman must not appear on daily timeline");
+    }
+    for (const id of BEDTIME_ISHA_IDS) {
+      const st = entry1400ById.get(id);
+      if (!st || st.parentStationId !== "isha") {
+        errors.push(`14:00 buildWorshipStations bedtime ID ${id}: expected 'isha', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
 
     // 2. 19:05 Baghdad time on 2026-06-21 (UTC+3 -> 16:05Z, during active Ghuroob)
     const t1905 = new Date("2026-06-21T16:05:00Z");
@@ -237,10 +272,16 @@ export function validateDynamicStationAttachment(datasets) {
 
     const stations1920 = buildWorshipStations(t1920);
     const entry1920ById = new Map(stations1920.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
-    for (const id of [...DAILY_POST_PRAYER_IDS, 427]) {
+    for (const id of [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS, 427, 461]) {
       const st = entry1920ById.get(id);
       if (!st || st.parentStationId !== "maghrib") {
         errors.push(`19:20 buildWorshipStations ID ${id}: expected 'maghrib', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    for (const id of BEDTIME_ISHA_IDS) {
+      const st = entry1920ById.get(id);
+      if (!st || st.parentStationId !== "isha") {
+        errors.push(`19:20 buildWorshipStations bedtime ID ${id}: expected 'isha', got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
 

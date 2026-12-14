@@ -32,6 +32,16 @@ const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بي�
 const AFTER_MAGHRIB_TITLE_RE = /بعد\s+صلاة\s+المغرب/;
 const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 182, 190]);
 
+// Untimed daily preparation entries intentionally kept on the untimed daily shelf
+const UNTIMED_DAILY_ANYTIME_ALLOWLIST = new Set([405, 406, 407]);
+
+function isGenericDailyFullDaySpan(startAnchor, endAnchor) {
+  return (
+    (startAnchor === "fajr" && endAnchor === "sunset") ||
+    (startAnchor === "sunrise" && endAnchor === "sunset")
+  );
+}
+
 function isMultiDayAnnualOrMonthly(w) {
   if (w.recurrence === "monthly") return true;
   if (w.recurrence !== "annual") return false;
@@ -184,6 +194,29 @@ export function validateTimingWindows(datasets) {
     if (w.is_eve === true && w.start_anchor === "sunset" && w.end_anchor === "next_fajr" && item.schedule_anchor === "isha") {
       errors.push(`ID ${idStr}: nocturnal sunset->next_fajr item has stale schedule_anchor='isha' (expected 'layl')`);
     }
+    // Schedule override consistency guards
+    if (item.schedule_mode === "anytime" && w.recurrence === "daily") {
+      const hasPrayerTriggers = Array.isArray(w.prayer_triggers) && w.prayer_triggers.length > 0;
+      const hasSubWindows = Array.isArray(w.windows) && w.windows.length > 0;
+      const hasSpecificSubDayWindow =
+        !UNTIMED_DAILY_ANYTIME_ALLOWLIST.has(item.id) &&
+        !isGenericDailyFullDaySpan(w.start_anchor, w.end_anchor);
+      if (hasPrayerTriggers || hasSubWindows || hasSpecificSubDayWindow) {
+        errors.push(
+          `ID ${idStr}: schedule_mode='anytime' conflicts with timed daily execution_window (${w.start_anchor}->${w.end_anchor})`
+        );
+      }
+    }
+    if (item.schedule_mode === "excluded" && w.recurrence !== "anytime") {
+      errors.push(
+        `ID ${idStr}: schedule_mode='excluded' must use execution_window.recurrence='anytime' (got ${JSON.stringify(w.recurrence)})`
+      );
+    }
+    if (item.schedule_anchor === "layl" && w.end_anchor === "midnight") {
+      errors.push(
+        `ID ${idStr}: schedule_anchor='layl' conflicts with window ending at 'midnight' (bedtime entries should anchor at 'isha')`
+      );
+    }
     if (w.include_eve === true) {
       if (w.phase !== "both") {
         errors.push(`ID ${idStr}: include_eve=true requires phase='both' (got ${JSON.stringify(w.phase)})`);
@@ -331,6 +364,58 @@ export function validateTimingWindows(datasets) {
     if (!fullById.has(idStr)) {
       errors.push(`ID ${idStr}: present in data/timing_windows.json but missing from data/mafatih_full.json`);
     }
+  }
+
+  // Canonical occasion schedule & trigger-aware label regression checks
+  const ew51 = timing["51"];
+  if (!ew51 || ew51.is_eve !== true || !ew51.label_ar.includes("ليلة الجمعة") || !ew51.label_ar.includes("شعبان")) {
+    errors.push(`ID 51 (Dua Kumayl): label_ar must name both Friday eve and 15 Sha'ban eve (got ${JSON.stringify(ew51?.label_ar)})`);
+  }
+  const ew304 = timing["304"];
+  if (
+    !ew304 ||
+    ew304.is_eve !== false ||
+    !ew304.label_ar.includes("الجمعة") ||
+    !ew304.label_ar.includes("الفطر") ||
+    !ew304.label_ar.includes("الأضحى") ||
+    !ew304.label_ar.includes("الغدير")
+  ) {
+    errors.push(`ID 304 (Dua al-Nudbah): label_ar must name Friday and the three Eids (got ${JSON.stringify(ew304?.label_ar)})`);
+  }
+  const ew52 = timing["52"];
+  if (!ew52 || ew52.recurrence !== "daily" || !Array.isArray(ew52.windows) || ew52.windows.length < 2) {
+    errors.push("ID 52 (Dua al-Asharat): must have daily recurrence with morning and evening windows[]");
+  }
+  const ew56 = timing["56"];
+  if (
+    !ew56 ||
+    ew56.recurrence !== "annual" ||
+    ew56.hijri_month !== 9 ||
+    ew56.hijri_day_range?.start !== 13 ||
+    ew56.hijri_day_range?.end !== 15 ||
+    ew56.include_eve !== true
+  ) {
+    errors.push("ID 56 (Dua al-Mujir): must have annual 13-15 Ramadan (day and eve) execution_window");
+  }
+  const ew58 = timing["58"];
+  if (
+    !ew58 ||
+    ew58.recurrence !== "annual" ||
+    ew58.hijri_month !== 9 ||
+    JSON.stringify(ew58.hijri_days) !== "[19,21,23]" ||
+    ew58.is_eve !== true
+  ) {
+    errors.push("ID 58 (Dua al-Jawshan al-Kabir): must have annual 19, 21, 23 Ramadan eves execution_window");
+  }
+  for (const postPrayerId of ["104", "131", "132", "133"]) {
+    const ew = timing[postPrayerId];
+    if (!ew || !ew.label_ar.includes("بعد كل صلاة مفروضة")) {
+      errors.push(`ID ${postPrayerId}: annual post-prayer label_ar must include "(بعد كل صلاة مفروضة)" (got ${JSON.stringify(ew?.label_ar)})`);
+    }
+  }
+  const ew150 = timing["150"];
+  if (!ew150 || !ew150.label_ar.includes("بعد صلاة المغرب")) {
+    errors.push(`ID 150: annual post-Maghrib label_ar must include "(بعد صلاة المغرب)" (got ${JSON.stringify(ew150?.label_ar)})`);
   }
 
   return {

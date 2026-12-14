@@ -98,6 +98,33 @@ function isCuratedPhaseConsistentLabel(ew, existingLabel) {
   return false;
 }
 
+const PRAYER_NAME_AR = {
+  fajr: "الفجر",
+  dhuhr: "الظهر",
+  asr: "العصر",
+  maghrib: "المغرب",
+  isha: "العشاء"
+};
+
+const ALL_FIVE_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+
+function formatPrayerTriggerSuffixAr(ew) {
+  if (!ew || !Array.isArray(ew.prayer_triggers) || ew.prayer_triggers.length === 0) {
+    return "";
+  }
+  const posWord = ew.trigger_position === "before" ? "قبل" : "بعد";
+  const hasAllFive = ALL_FIVE_PRAYERS.every(p => ew.prayer_triggers.includes(p));
+  if (hasAllFive) {
+    return ` (${posWord} كل صلاة مفروضة)`;
+  }
+  const names = ew.prayer_triggers.map(p => PRAYER_NAME_AR[p]).filter(Boolean);
+  if (names.length === 0) return "";
+  if (names.length === 1) {
+    return ` (${posWord} صلاة ${names[0]})`;
+  }
+  return ` (${posWord} صلاة ${names.join(" و")})`;
+}
+
 /**
  * Programmatically derives a phase-accurate, grammatically correct Arabic timing label
  * for an annual execution_window record.
@@ -111,6 +138,12 @@ export function deriveAnnualLabelAr(ew, existingLabel = "") {
     return existingLabel;
   }
 
+  const triggerSuffix = formatPrayerTriggerSuffixAr(ew);
+  const baseLabel = deriveAnnualBaseLabelAr(ew);
+  return `${baseLabel}${triggerSuffix}`;
+}
+
+function deriveAnnualBaseLabelAr(ew) {
   const isEve = ew.is_eve === true;
   const incEve = ew.include_eve === true;
 

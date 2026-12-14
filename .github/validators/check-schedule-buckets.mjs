@@ -85,6 +85,7 @@ export function validateScheduleBuckets(datasets) {
 
     if (item.entry_kind === "structural_note") {
       excludedStructuralNotes.push(id);
+      errors.push(`ID ${id}: structural_note must not have calendar_rules in data/calendar_schedule.json`);
       continue;
     }
 
@@ -136,6 +137,42 @@ export function validateScheduleBuckets(datasets) {
         errors.push(`hijri_day_buckets.${section}["${k}"] mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
       }
     }
+  }
+
+  // Canonical Shia occasion bucket & deduplicated suhoor regression checks
+  const hasInBucket = (section, key, phase, id) => {
+    const entry = buckets?.[section]?.[key];
+    return Boolean(entry && Array.isArray(entry[phase]) && entry[phase].includes(id));
+  };
+  if (!hasInBucket("hijri", "8-15", "eve_after_sunset", 51) || !hasInBucket("weekday", "5", "eve_after_sunset", 51)) {
+    errors.push("ID 51 (Dua Kumayl): must be indexed in hijri['8-15'].eve_after_sunset and weekday['5'].eve_after_sunset");
+  }
+  for (const eidKey of ["10-1", "12-10", "12-18"]) {
+    if (!hasInBucket("hijri", eidKey, "daytime", 304)) {
+      errors.push(`ID 304 (Dua al-Nudbah): missing from hijri['${eidKey}'].daytime`);
+    }
+  }
+  if (!hasInBucket("weekday", "5", "daytime", 304)) {
+    errors.push("ID 304 (Dua al-Nudbah): missing from weekday['5'].daytime");
+  }
+  if (!hasInBucket("weekday", "5", "daytime", 52)) {
+    errors.push("ID 52 (Dua al-Asharat): missing from weekday['5'].daytime");
+  }
+  for (const whiteDayKey of ["9-13", "9-14", "9-15"]) {
+    if (!hasInBucket("hijri", whiteDayKey, "eve_after_sunset", 56) || !hasInBucket("hijri", whiteDayKey, "daytime", 56)) {
+      errors.push(`ID 56 (Dua al-Mujir): must be indexed in hijri['${whiteDayKey}'] for both eve_after_sunset and daytime`);
+    }
+  }
+  for (const qadrKey of ["9-19", "9-21", "9-23"]) {
+    if (!hasInBucket("hijri", qadrKey, "eve_after_sunset", 58)) {
+      errors.push(`ID 58 (Dua al-Jawshan al-Kabir): missing from hijri['${qadrKey}'].eve_after_sunset`);
+    }
+  }
+  if (!hasInBucket("hijri_month", "9", "eve_after_sunset", 142)) {
+    errors.push("ID 142 (Dua Abi Hamzah): missing from hijri_month['9'].eve_after_sunset");
+  }
+  if (schedule["143"] !== undefined || hasInBucket("hijri_month", "9", "eve_after_sunset", 143)) {
+    errors.push("ID 143 (duplicate Dua Abi Hamzah): must not be scheduled in calendar_schedule.json or hijri_month['9'].eve_after_sunset");
   }
 
   const noteSuffix = excludedStructuralNotes.length
