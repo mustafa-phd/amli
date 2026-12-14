@@ -20,8 +20,359 @@ import {
   renameCollection,
   deleteCollection,
   toggleItemInCollection,
-  getItemCollectionIds
+  getItemCollectionIds,
+  normArSearch,
+  matchesAllTokens,
+  titleMatchRank,
+  getCanonicalShelf,
+  isPublishablePractice
 } from "../core-app.js";
+
+const DEED_PICKER_PAGE_SIZE = 15;
+let librarySearchQuery = "";
+let librarySearchEventsBound = false;
+let activePickerState = null;
+
+function getLibrarySearchQuery() {
+  return librarySearchQuery;
+}
+
+function setLibrarySearchQuery(query) {
+  librarySearchQuery = typeof query === "string" ? query : "";
+  const input = $("#librarySearchInput");
+  if (input && input.value !== librarySearchQuery) {
+    input.value = librarySearchQuery;
+  }
+  const clearBtn = $("#librarySearchClearBtn");
+  if (clearBtn) {
+    clearBtn.hidden = !librarySearchQuery.trim();
+  }
+}
+
+function getSearchTokens(rawQuery) {
+  const norm = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
+  return norm ? norm.split(" ").filter(Boolean) : [];
+}
+
+function getItemSearchHaystack(it) {
+  if (!it || typeof it !== "object") return "";
+  const precomputed = typeof it._sGlobal === "string"
+    ? it._sGlobal
+    : (typeof it._sOther === "string" ? it._sOther : "");
+  const extraParts = [];
+  if (typeof it.type === "string" && it.type.trim()) extraParts.push(it.type);
+  if (typeof it.subtitle === "string" && it.subtitle.trim()) extraParts.push(it.subtitle);
+  if (typeof it.category === "string" && it.category.trim()) extraParts.push(it.category);
+  if (precomputed) {
+    const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
+    return extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
+  }
+  const shelf = typeof getCanonicalShelf === "function" ? getCanonicalShelf(it) : "";
+  return normArSearch([
+    it.title || "",
+    it.about || "",
+    it.main || "",
+    it.type || "",
+    it.subtitle || "",
+    it.category || "",
+    shelf || "",
+    it.temporal || ""
+  ].join(" "));
+}
+
+function filterLibraryItems(items, rawQuery) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const tokens = getSearchTokens(rawQuery);
+  if (!tokens.length) return items;
+  return items.filter(it => matchesAllTokens(getItemSearchHaystack(it), tokens));
+}
+
+function getPickerCatalogItems() {
+  if (!Array.isArray(state.data) || !state.data.length) return [];
+  return state.data.filter(it => it && Number.isInteger(Number(it.id)) && Number(it.id) > 0 && isPublishablePractice(it));
+}
+
+function resolvePickerTargetCollection(col = null) {
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  if (col && col.id) {
+    const found = cols.find(c => c.id === col.id);
+    if (found) return found;
+  }
+  const activeId = state.activeLibraryCollectionId || "all";
+  if (activeId !== "all") {
+    const foundActive = cols.find(c => c.id === activeId);
+    if (foundActive) return foundActive;
+  }
+  return cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0] || null;
+}
+
+function bindLibrarySearchControls() {
+  const input = $("#librarySearchInput");
+  const clearBtn = $("#librarySearchClearBtn");
+  if (!input && !clearBtn) return;
+  if (librarySearchEventsBound && (!input || input.dataset?.libSearchBound === "1")) return;
+  librarySearchEventsBound = true;
+  if (input) {
+    if (input.dataset) input.dataset.libSearchBound = "1";
+    input.oninput = e => {
+      librarySearchQuery = e && e.target ? String(e.target.value || "") : "";
+      renderLibraryTab();
+    };
+  }
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      setLibrarySearchQuery("");
+      renderLibraryTab();
+      const searchEl = $("#librarySearchInput");
+      if (searchEl) searchEl.focus();
+      announceStatus("تم مسح البحث في محفوظاتي");
+    };
+  }
+}
+
+function renderPickerRowCheckState(btn, isSaved, title, colName) {
+  if (!btn) return;
+  btn.setAttribute("aria-checked", String(isSaved));
+  btn.classList.toggle("is-selected", isSaved);
+  btn.setAttribute(
+    "aria-label",
+    isSaved
+      ? `إزالة «${title}» من «${colName}»`
+      : `إضافة «${title}» إلى «${colName}»`
+  );
+  const checkWrap = btn.querySelector ? btn.querySelector(".lib-picker-item-check") : null;
+  if (checkWrap) {
+    checkWrap.innerHTML = ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20");
+  }
+}
+
+function renderCollectionDeedPickerList() {
+  if (!activePickerState) return;
+  const listEl = $("#libPickerList");
+  const footerEl = $("#libPickerFooter");
+  const countEl = $("#libPickerCount");
+  const moreBtn = $("#libPickerMoreBtn");
+  const selectedPill = $("#libPickerSelectedCount");
+  const clearBtn = $("#libPickerSearchClearBtn");
+  if (!listEl) return;
+
+  const targetCol = resolvePickerTargetCollection({ id: activePickerState.colId });
+  if (!targetCol) return;
+
+  const savedSet = new Set((Array.isArray(targetCol.items) ? targetCol.items : []).map(id => Number(id)));
+  if (selectedPill) {
+    selectedPill.textContent = `في المجموعة: ${savedSet.size}`;
+  }
+  if (clearBtn) {
+    clearBtn.hidden = !activePickerState.query.trim();
+  }
+
+  if (!state.dataLoaded) {
+    renderDataPending(listEl);
+    if (footerEl) footerEl.hidden = true;
+    return;
+  }
+
+  const catalog = getPickerCatalogItems();
+  const tokens = getSearchTokens(activePickerState.query);
+  let filtered = tokens.length
+    ? catalog.filter(it => matchesAllTokens(getItemSearchHaystack(it), tokens))
+    : catalog.slice();
+
+  if (tokens.length) {
+    filtered.sort((a, b) => {
+      const aTitle = typeof a._sTitle === "string" ? a._sTitle : normArSearch(a.title);
+      const bTitle = typeof b._sTitle === "string" ? b._sTitle : normArSearch(b.title);
+      return titleMatchRank(bTitle, tokens) - titleMatchRank(aTitle, tokens);
+    });
+  }
+
+  listEl.innerHTML = "";
+  if (!filtered.length) {
+    listEl.innerHTML = `<p class="lib-picker-empty" role="status">لا توجد أعمال مطابقة للبحث «${escapeHtml(activePickerState.query.trim())}».</p>`;
+    if (footerEl) footerEl.hidden = true;
+    return;
+  }
+
+  const limit = Math.max(DEED_PICKER_PAGE_SIZE, Number(activePickerState.limit) || DEED_PICKER_PAGE_SIZE);
+  const shown = filtered.slice(0, limit);
+  const frag = document.createDocumentFragment();
+
+  shown.forEach(it => {
+    const itemId = Number(it.id);
+    const isSaved = savedSet.has(itemId);
+    const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
+    const shelfName = typeof getCanonicalShelf === "function" ? getCanonicalShelf(it) : "";
+    const metaText = typeName && shelfName && typeName !== shelfName
+      ? `${typeName} • ${shelfName}`
+      : (typeName || shelfName || "مفاتيح الجنان");
+
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "lib-picker-item sl" + (isSaved ? " is-selected" : "");
+    row.setAttribute("role", "checkbox");
+    row.setAttribute("aria-checked", String(isSaved));
+    row.dataset.itemId = String(itemId);
+    row.setAttribute(
+      "aria-label",
+      isSaved
+        ? `إزالة «${it.title}» من «${targetCol.name}»`
+        : `إضافة «${it.title}» إلى «${targetCol.name}»`
+    );
+    row.innerHTML = `
+      <span class="lib-picker-item-check" aria-hidden="true">${ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
+      <span class="lib-picker-item-body">
+        <span class="lib-picker-item-title">${escapeHtml(it.title || "")}</span>
+        <span class="lib-picker-item-meta">${escapeHtml(metaText)}</span>
+      </span>
+    `;
+    row.onclick = () => {
+      const res = toggleItemInCollection(targetCol.id, itemId);
+      if (!res.ok) return;
+      const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
+      renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
+      if (selectedPill) {
+        const latestCount = Array.isArray(latestCol.items) ? latestCol.items.length : 0;
+        selectedPill.textContent = `في المجموعة: ${latestCount}`;
+      }
+      const msg = res.saved
+        ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»`
+        : `تمت إزالة «${it.title}» من «${latestCol.name}»`;
+      announceStatus(msg);
+    };
+    frag.appendChild(row);
+  });
+
+  listEl.appendChild(frag);
+
+  if (footerEl) {
+    footerEl.hidden = false;
+  }
+  if (countEl) {
+    countEl.textContent = `عرض ${shown.length} من ${filtered.length} عمل`;
+  }
+  if (moreBtn) {
+    const remaining = filtered.length - shown.length;
+    moreBtn.hidden = remaining <= 0;
+    if (remaining > 0) {
+      moreBtn.textContent = `عرض المزيد (${remaining} متبقي)`;
+    }
+  }
+}
+
+function refreshOpenDeedPicker() {
+  if (!activePickerState) return;
+  const modalRoot = $("#modalRoot");
+  const listEl = $("#libPickerList");
+  if (!listEl || (modalRoot && modalRoot.hidden)) {
+    activePickerState = null;
+    return;
+  }
+  const targetCol = resolvePickerTargetCollection({ id: activePickerState.colId });
+  if (!targetCol) return;
+  const savedSet = new Set((Array.isArray(targetCol.items) ? targetCol.items : []).map(id => Number(id)));
+  const selectedPill = $("#libPickerSelectedCount");
+  if (selectedPill) {
+    selectedPill.textContent = `في المجموعة: ${savedSet.size}`;
+  }
+  const rows = typeof listEl.querySelectorAll === "function"
+    ? listEl.querySelectorAll(".lib-picker-item")
+    : [];
+  if (!rows.length && state.dataLoaded) {
+    renderCollectionDeedPickerList();
+    return;
+  }
+  rows.forEach(row => {
+    const id = Number(row.dataset?.itemId);
+    if (!Number.isInteger(id)) return;
+    const it = getCatalogItemById(id);
+    renderPickerRowCheckState(row, savedSet.has(id), it ? (it.title || "") : "", targetCol.name);
+  });
+}
+
+function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuery = "") {
+  const targetCol = resolvePickerTargetCollection(col);
+  if (!targetCol) return;
+  resetSharedModalState();
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (!dlgTitle || !dlgBody) return;
+
+  const cleanInitial = typeof initialQuery === "string" ? initialQuery : "";
+  activePickerState = {
+    colId: targetCol.id,
+    query: cleanInitial,
+    limit: DEED_PICKER_PAGE_SIZE
+  };
+
+  dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
+  dlgBody.innerHTML = `
+    <div class="lib-picker-wrap">
+      <div class="lib-search-wrap lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال مفاتيح الجنان">
+        <label class="sr-only" for="libPickerSearchInput">ابحث في جميع أعمال مفاتيح الجنان</label>
+        <svg class="ms s18 lib-search-icon" aria-hidden="true"><use href="#ic-search"/></svg>
+        <input type="search" id="libPickerSearchInput" class="lib-search-input" placeholder="ابحث في جميع الأعمال (مثال: دعاء كميل)..." autocomplete="off" dir="rtl" value="${escapeHtml(cleanInitial)}" aria-label="ابحث في جميع أعمال مفاتيح الجنان">
+        <button type="button" class="icon-btn sl lib-search-clear" id="libPickerSearchClearBtn" aria-label="مسح البحث" title="مسح البحث" ${cleanInitial.trim() ? "" : "hidden"}>${ic("close", "s18")}</button>
+      </div>
+      <div class="lib-picker-meta">
+        <span>اختر الأعمال لإضافتها أو إزالتها مباشرةً</span>
+        <span class="lib-picker-selected-pill" id="libPickerSelectedCount">في المجموعة: ${Array.isArray(targetCol.items) ? targetCol.items.length : 0}</span>
+      </div>
+      <div class="lib-picker-list" id="libPickerList" role="group" aria-label="قائمة أعمال مفاتيح الجنان"></div>
+      <div class="lib-picker-footer" id="libPickerFooter" hidden>
+        <span class="lib-picker-count" id="libPickerCount"></span>
+        <button type="button" class="btn tonal sl lib-picker-more-btn" id="libPickerMoreBtn">عرض المزيد</button>
+      </div>
+      <div class="lib-picker-actions">
+        <button type="button" class="btn sl" id="libPickerDoneBtn">${ic("check", "s16")}<span>تم</span></button>
+      </div>
+    </div>
+  `;
+
+  const searchInput = $("#libPickerSearchInput");
+  const clearBtn = $("#libPickerSearchClearBtn");
+  const moreBtn = $("#libPickerMoreBtn");
+  const doneBtn = $("#libPickerDoneBtn");
+
+  if (searchInput) {
+    searchInput.oninput = e => {
+      if (!activePickerState) return;
+      activePickerState.query = e && e.target ? String(e.target.value || "") : "";
+      activePickerState.limit = DEED_PICKER_PAGE_SIZE;
+      renderCollectionDeedPickerList();
+    };
+  }
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      if (!activePickerState) return;
+      activePickerState.query = "";
+      activePickerState.limit = DEED_PICKER_PAGE_SIZE;
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
+      }
+      renderCollectionDeedPickerList();
+      announceStatus("تم مسح البحث في قائمة الأعمال");
+    };
+  }
+  if (moreBtn) {
+    moreBtn.onclick = () => {
+      if (!activePickerState) return;
+      activePickerState.limit = (Number(activePickerState.limit) || DEED_PICKER_PAGE_SIZE) + DEED_PICKER_PAGE_SIZE;
+      renderCollectionDeedPickerList();
+    };
+  }
+  if (doneBtn) {
+    doneBtn.onclick = () => {
+      activePickerState = null;
+      closeModal();
+    };
+  }
+
+  renderCollectionDeedPickerList();
+  showModal(triggerEl, { sheet: true });
+  if (searchInput) searchInput.focus();
+}
 
 function getCatalogItemById(id) {
   const num = Number(id);
@@ -78,6 +429,7 @@ function openCreateCollectionModal(triggerEl = null) {
         return;
       }
       state.activeLibraryCollectionId = res.collection.id;
+      setLibrarySearchQuery("");
       closeModal();
       renderLibraryTab();
       const okMsg = `تم إنشاء مجموعة «${res.collection.name}»`;
@@ -249,7 +601,12 @@ function renderLibraryTab() {
   const totalCountEl = $("#libraryTotalCount");
   const colBar = $("#libraryCollectionBar");
   const colManage = $("#libraryCollectionManage");
+  const quickAddBtn = $("#libraryQuickAddBtn");
+  const searchInput = $("#librarySearchInput");
+  const searchClearBtn = $("#librarySearchClearBtn");
   if (!grid) return;
+
+  bindLibrarySearchControls();
 
   const cols = Array.isArray(state.collections) ? state.collections : [];
   let activeId = state.activeLibraryCollectionId || "all";
@@ -258,6 +615,20 @@ function renderLibraryTab() {
     state.activeLibraryCollectionId = "all";
   }
   const selectedCol = activeId === "all" ? null : cols.find(c => c.id === activeId) || null;
+  const pickerTargetCol = resolvePickerTargetCollection(selectedCol);
+
+  if (quickAddBtn) {
+    const targetName = pickerTargetCol ? pickerTargetCol.name : "المفضلة";
+    quickAddBtn.setAttribute("aria-label", `إضافة أعمال إلى ${targetName}`);
+    quickAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, quickAddBtn);
+  }
+
+  if (searchInput && document.activeElement !== searchInput && searchInput.value !== librarySearchQuery) {
+    searchInput.value = librarySearchQuery;
+  }
+  if (searchClearBtn) {
+    searchClearBtn.hidden = !librarySearchQuery.trim();
+  }
 
   const countIdsForDisplay = rawIds => {
     if (!Array.isArray(rawIds) || !rawIds.length) return [];
@@ -334,12 +705,15 @@ function renderLibraryTab() {
       colManage.innerHTML = `
         <span class="lib-col-manage-name">${escapeHtml(selectedCol.name)}</span>
         <div class="lib-col-manage-actions">
+          <button type="button" class="btn lib-btn-sm sl" id="libraryAddDeedsBtn" aria-label="إضافة أعمال إلى مجموعة ${escapeHtml(selectedCol.name)}">${ic("add", "s16")}<span>إضافة أعمال</span></button>
           <button type="button" class="btn tonal lib-btn-sm sl" id="libraryRenameColBtn" aria-label="إعادة تسمية مجموعة ${escapeHtml(selectedCol.name)}">${ic("edit", "s16")}<span>إعادة تسمية</span></button>
           <button type="button" class="btn lib-btn-sm btn-danger sl" id="libraryDeleteColBtn" aria-label="حذف مجموعة ${escapeHtml(selectedCol.name)}">${ic("delete", "s16")}<span>حذف</span></button>
         </div>
       `;
+      const addDeedsBtn = $("#libraryAddDeedsBtn");
       const renameBtn = $("#libraryRenameColBtn");
       const deleteBtn = $("#libraryDeleteColBtn");
+      if (addDeedsBtn) addDeedsBtn.onclick = () => openCollectionDeedPickerModal(selectedCol, addDeedsBtn);
       if (renameBtn) renameBtn.onclick = () => openRenameCollectionModal(selectedCol, renameBtn);
       if (deleteBtn) deleteBtn.onclick = () => openDeleteCollectionModal(selectedCol, deleteBtn);
     } else {
@@ -357,7 +731,9 @@ function renderLibraryTab() {
   }
 
   const items = activeIds.map(id => getCatalogItemById(id)).filter(Boolean);
-  if (totalCountEl) totalCountEl.textContent = String(items.length);
+  const trimmedQuery = librarySearchQuery.trim();
+  const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
+  if (totalCountEl) totalCountEl.textContent = String(trimmedQuery ? filteredItems.length : items.length);
 
   grid.innerHTML = "";
   if (!items.length) {
@@ -368,13 +744,18 @@ function renderLibraryTab() {
       grid.innerHTML = `
         <div class="fav-empty" role="status">
           ${ic("collections_bookmark", "s20")}
-          <p>لا توجد أعمال محفوظة في مجموعة «${escapeHtml(selectedCol.name)}» بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته إلى هذه المجموعة.</p>
+          <p>لا توجد أعمال محفوظة في مجموعة «${escapeHtml(selectedCol.name)}» بعد. أضف أعمالاً مباشرةً من القائمة أو تصفح دليل الأعمال.</p>
           <div class="fav-empty-actions">
-            <a class="btn sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
+            <button type="button" class="btn sl" id="libraryEmptyAddDeedsBtn">${ic("add", "s16")}<span>إضافة أعمال</span></button>
+            <a class="btn outlined sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
             ${showAllBtnHtml}
           </div>
         </div>
       `;
+      const emptyAddBtn = $("#libraryEmptyAddDeedsBtn");
+      if (emptyAddBtn) {
+        emptyAddBtn.onclick = () => openCollectionDeedPickerModal(selectedCol, emptyAddBtn);
+      }
       const showAllBtn = $("#libraryEmptyShowAllBtn");
       if (showAllBtn) {
         showAllBtn.onclick = () => {
@@ -387,24 +768,60 @@ function renderLibraryTab() {
       grid.innerHTML = `
         <div class="fav-empty" role="status">
           ${ic("collections_bookmark", "s20")}
-          <p>لا توجد أعمال محفوظة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته إلى محفوظاتي، أو أنشئ مجموعة لتنظيم أعمالك.</p>
+          <p>لا توجد أعمال محفوظة بعد. أضف أعمالك المفضلة مباشرةً أو أنشئ مجموعة لتنظيم أعمالك.</p>
           <div class="fav-empty-actions">
-            <a class="btn sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
+            <button type="button" class="btn sl" id="libraryEmptyAddDeedsBtn">${ic("add", "s16")}<span>إضافة أعمال</span></button>
             <button type="button" class="btn outlined sl" id="libraryEmptyNewColBtn">${ic("add", "s16")}<span>إنشاء مجموعة</span></button>
+            <a class="btn outlined sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
           </div>
         </div>
       `;
+      const emptyAddBtn = $("#libraryEmptyAddDeedsBtn");
+      if (emptyAddBtn) {
+        emptyAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, emptyAddBtn);
+      }
       const emptyNewBtn = $("#libraryEmptyNewColBtn");
       if (emptyNewBtn) {
         emptyNewBtn.onclick = () => openCreateCollectionModal(emptyNewBtn);
       }
     }
+    refreshOpenDeedPicker();
+    return;
+  }
+
+  if (trimmedQuery && !filteredItems.length) {
+    const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";
+    grid.innerHTML = `
+      <div class="fav-empty" id="librarySearchNoMatches" role="status">
+        ${ic("search", "s20")}
+        <p>لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedQuery)}» في ${scopeLabel}.</p>
+        <div class="fav-empty-actions">
+          <button type="button" class="btn outlined sl" id="librarySearchResetBtn">${ic("close", "s16")}<span>مسح البحث</span></button>
+          <button type="button" class="btn sl" id="librarySearchPickerBtn">${ic("add", "s16")}<span>إضافة أعمال من الدليل</span></button>
+        </div>
+      </div>
+    `;
+    const resetBtn = $("#librarySearchResetBtn");
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        setLibrarySearchQuery("");
+        renderLibraryTab();
+        const searchEl = $("#librarySearchInput");
+        if (searchEl) searchEl.focus();
+        announceStatus("تم مسح البحث في محفوظاتي");
+      };
+    }
+    const pickerBtn = $("#librarySearchPickerBtn");
+    if (pickerBtn) {
+      pickerBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, pickerBtn, trimmedQuery);
+    }
+    refreshOpenDeedPicker();
     return;
   }
 
   const groups = new Map();
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
+  for (let i = 0; i < filteredItems.length; i++) {
+    const it = filteredItems[i];
     const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "أعمال أخرى";
     if (!groups.has(typeName)) groups.set(typeName, []);
     groups.get(typeName).push(it);
@@ -437,17 +854,29 @@ function renderLibraryTab() {
     frag.appendChild(groupEl);
   });
   grid.appendChild(frag);
+  refreshOpenDeedPicker();
 }
+
+export {
+  DEED_PICKER_PAGE_SIZE,
+  renderLibraryTab,
+  openCollectionDeedPickerModal,
+  setLibrarySearchQuery,
+  getLibrarySearchQuery,
+  filterLibraryItems
+};
 
 Object.assign(coreHooks, {
   renderLibraryTab
 });
 
-bootPage({
-  pageId: "library",
-  onRender() {
-    renderLibraryTab();
-    state.renderedTabs.library = true;
-    state.dirtyTabs.library = false;
-  }
-});
+if (typeof document !== "undefined") {
+  bootPage({
+    pageId: "library",
+    onRender() {
+      renderLibraryTab();
+      state.renderedTabs.library = true;
+      state.dirtyTabs.library = false;
+    }
+  });
+}
