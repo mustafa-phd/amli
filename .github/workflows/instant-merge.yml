@@ -176,9 +176,31 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
     steps:
       - name: Merge PR
-        run: gh pr merge "$PR_URL" --merge --delete-branch || gh pr merge "$PR_URL" --auto --merge --delete-branch
+        id: merge
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR_URL" --merge --delete-branch || gh pr merge "$PR_URL" --auto --merge --delete-branch
+          STATE="$(gh pr view "$PR_URL" --json state --jq .state)"
+          echo "PR state after merge attempt: ${STATE}"
+          if [ "$STATE" = "MERGED" ]; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+          fi
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy:
+    needs: merge
+    if: needs.merge.outputs.merged == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: main
+    secrets: inherit
