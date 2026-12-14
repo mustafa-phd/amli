@@ -1,11 +1,15 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import TzDate from "../tz-date.js";
+import AstroEngine from "../astro-engine.js";
+import PrayerTiming from "../prayer-timing.js";
 import WorshipSchedule from "../worship-schedule.js";
 import { syncChromeHeights } from "../shared-shell.js";
 import {
   $,
   $$,
   coreHooks,
+  HIJRI_MONTHS,
+  DOW_NAMES,
   OBLIGATORY_PRAYER_IDS,
   FIRED_ALERTS_KEY,
   ALERT_CATCHUP_MS,
@@ -25,6 +29,12 @@ import {
   fmtTime,
   fmtCountdown,
   escapeHtml,
+  monthLen,
+  addHijriDays,
+  hijriToGregorian,
+  formatHijriDateAr,
+  computeAutoHijriDate,
+  CALC_METHODS,
   getActiveTimeZone,
   getHijriDateKey,
   getIslamicDayKey,
@@ -78,6 +88,395 @@ if (locBannerBrandBtnEl) locBannerBrandBtnEl.onclick = () => openLocationModal(l
 const locBannerPickBtnEl = $("#locBannerPickBtn");
 if (locBannerPickBtnEl) locBannerPickBtnEl.onclick = () => openLocationModal(locBannerPickBtnEl);
 
+const GREG_MONTHS_AR = [
+  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+];
+
+/* Decoupled Preview Date State (independent of live tickWorshipClock & alerts) */
+const previewDateState = {
+  offsetDays: 0
+};
+
+function isPreviewMode() {
+  return previewDateState.offsetDays !== 0;
+}
+
+function getPreviewDateState() {
+  return {
+    offsetDays: previewDateState.offsetDays,
+    isPreview: isPreviewMode()
+  };
+}
+
+function getTodayHijriForDisplay(now = new Date()) {
+  if (state.hijri && state.hijri.year && state.hijri.month && state.hijri.day) {
+    return { year: state.hijri.year, month: state.hijri.month, day: state.hijri.day };
+  }
+  const tz = getActiveTimeZone();
+  const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  return addHijriDays(computeAutoHijriDate(now, 0, tz), offset);
+}
+
+function formatGregorianDateAr(civil) {
+  if (!civil) return "";
+  const mName = GREG_MONTHS_AR[(civil.month || 1) - 1] || String(civil.month || "");
+  return `${civil.day} ${mName} ${civil.year}`;
+}
+
+function formatGregorianShortAr(civil) {
+  if (!civil) return "";
+  const mName = GREG_MONTHS_AR[(civil.month || 1) - 1] || String(civil.month || "");
+  return `${civil.day} ${mName}`;
+}
+
+function getPreviewDateContext(now = new Date()) {
+  const tz = getActiveTimeZone();
+  const offsetDays = previewDateState.offsetDays;
+  const isPreview = offsetDays !== 0;
+  const targetDate = isPreview ? PrayerTiming.shiftCalendarDate(now, offsetDays, tz) : now;
+  const civil = TzDate.getCivilDate(targetDate, tz);
+  const todayHijri = getTodayHijriForDisplay(now);
+  const hijri = isPreview ? addHijriDays(todayHijri, offsetDays) : todayHijri;
+  return { isPreview, offsetDays, targetDate, civil, hijri, tz };
+}
+
+function renderTimesDateNav(now = new Date()) {
+  const nav = $("#timesDateNav");
+  if (!nav) return;
+  const ctx = getPreviewDateContext(now);
+  const dowName = DOW_NAMES[ctx.civil.dow] || "";
+  const hijriLabel = $("#timesDateHijri");
+  const gregLabel = $("#timesDateGreg");
+  const previewBadge = $("#timesPreviewBadge");
+  const returnBtn = $("#timesReturnTodayBtn");
+
+  if (hijriLabel) {
+    const hText = formatHijriDateAr(ctx.hijri);
+    hijriLabel.textContent = dowName ? `${dowName}، ${hText}` : hText;
+  }
+  if (gregLabel) {
+    gregLabel.textContent = formatGregorianDateAr(ctx.civil);
+  }
+  if (previewBadge) {
+    previewBadge.hidden = !ctx.isPreview;
+    if (ctx.isPreview) {
+      previewBadge.textContent = ctx.offsetDays > 0 ? "معاينة يوم قادم" : "معاينة يوم سابق";
+    }
+  }
+  if (returnBtn) {
+    returnBtn.hidden = !ctx.isPreview;
+  }
+  nav.classList.toggle("is-preview", ctx.isPreview);
+}
+
+function buildPreviewStationsForDate(targetDate, tz) {
+  const coords = { lat: state.coords.lat, lng: state.coords.lng };
+  const params = PrayerTiming.buildCalcParameters(coords, state.calcSettings, AstroEngine);
+  const schedule = PrayerTiming.computePrayerTimes(coords, targetDate, state.calcSettings, {
+    engine: AstroEngine,
+    params,
+    timeZone: tz
+  });
+  const pt = schedule.pt;
+  const sunnah = schedule.sunnah;
+  const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
+  const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
+  const coreStations = WorshipSchedule.buildCoreWorshipStations({
+    dayPt: pt,
+    eveningPt: pt,
+    eveningSunnah: sunnah,
+    ongoingNight: schedule.ongoingNight || null,
+    prevSunnah: schedule.prevSunnah || null,
+    schedulePt: pt,
+    asrStart,
+    ishaStart,
+    endOfNight: sunnah.middleOfTheNight,
+    nextFajr: schedule.nextFajr,
+    eveSunset: pt.sunset,
+    isAfterSunset: false,
+    isPreFajr: false,
+    showShuruq: state.showShuruq,
+    showAsrFadila: state.showAsrFadila,
+    showIshaOpt: state.showIshaOpt
+  });
+  return { schedule, coreStations };
+}
+
+function renderActiveDaySections(now = new Date()) {
+  renderTimesDateNav(now);
+  if (isPreviewMode()) {
+    const ctx = getPreviewDateContext(now);
+    const { coreStations } = buildPreviewStationsForDate(ctx.targetDate, ctx.tz);
+    renderWorshipSections(ctx.targetDate, coreStations, {
+      isPreview: true,
+      previewHijri: ctx.hijri,
+      previewDate: ctx.targetDate
+    });
+  } else {
+    renderWorshipSections(now, state.stations, { isPreview: false });
+  }
+}
+
+function stepPreviewDate(deltaDays) {
+  const delta = Math.trunc(Number(deltaDays) || 0);
+  if (!delta) return getPreviewDateState();
+  previewDateState.offsetDays += delta;
+  const now = new Date();
+  renderActiveDaySections(now);
+  const ctx = getPreviewDateContext(now);
+  announceStatus(
+    ctx.isPreview
+      ? `معاينة أوقات الصلاة ليوم ${formatHijriDateAr(ctx.hijri)}`
+      : "تمت العودة إلى أوقات اليوم"
+  );
+  return getPreviewDateState();
+}
+
+function resetPreviewDate() {
+  if (previewDateState.offsetDays === 0) return getPreviewDateState();
+  previewDateState.offsetDays = 0;
+  const now = new Date();
+  renderActiveDaySections(now);
+  announceStatus("تمت العودة إلى أوقات اليوم");
+  return getPreviewDateState();
+}
+
+const timesPrevDayBtnEl = $("#timesPrevDayBtn");
+if (timesPrevDayBtnEl) timesPrevDayBtnEl.onclick = () => stepPreviewDate(-1);
+const timesNextDayBtnEl = $("#timesNextDayBtn");
+if (timesNextDayBtnEl) timesNextDayBtnEl.onclick = () => stepPreviewDate(1);
+const timesReturnTodayBtnEl = $("#timesReturnTodayBtn");
+if (timesReturnTodayBtnEl) timesReturnTodayBtnEl.onclick = () => resetPreviewDate();
+
+/* Monthly Imsakiyah Timetable Helpers */
+function getRamadanTargetYear(todayHijri) {
+  const h = todayHijri && todayHijri.year && todayHijri.month
+    ? todayHijri
+    : getTodayHijriForDisplay(new Date());
+  return h.month <= 9 ? h.year : h.year + 1;
+}
+
+function getCalcMethodLabelAr(methodId) {
+  const found = Array.isArray(CALC_METHODS) ? CALC_METHODS.find(m => m.id === methodId) : null;
+  return found ? found.labelAr : (methodId || "الجعفري");
+}
+
+function computeMonthlyTimetable({
+  year,
+  month,
+  coords = state.coords,
+  calcSettings = state.calcSettings,
+  timeZone = getActiveTimeZone(),
+  todayHijri = getTodayHijriForDisplay(new Date()),
+  now = new Date()
+} = {}) {
+  const safeYear = Math.trunc(Number(year) || todayHijri.year);
+  const safeMonth = Math.max(1, Math.min(12, Math.trunc(Number(month) || todayHijri.month)));
+  const daysCount = monthLen(safeYear, safeMonth);
+  const params = PrayerTiming.buildCalcParameters(coords, calcSettings, AstroEngine);
+  const firstGreg = hijriToGregorian(safeYear, safeMonth, 1, now);
+  const firstZonedNoon = TzDate.civilDateToZonedNoon(
+    {
+      year: firstGreg.getFullYear(),
+      month: firstGreg.getMonth() + 1,
+      day: firstGreg.getDate()
+    },
+    timeZone
+  );
+
+  const rows = [];
+  for (let d = 1; d <= daysCount; d++) {
+    const dayDate = d === 1 ? firstZonedNoon : PrayerTiming.shiftCalendarDate(firstZonedNoon, d - 1, timeZone);
+    const schedule = AstroEngine.computeDaySchedule(coords, dayDate, params, timeZone ? { timeZone } : undefined);
+    const pt = schedule.pt;
+    const sunnah = schedule.sunnah;
+    const imsak = new Date(pt.fajr.getTime() - 10 * 60000);
+    const civil = TzDate.getCivilDate(dayDate, timeZone);
+    const isToday = Boolean(
+      todayHijri &&
+      todayHijri.year === safeYear &&
+      todayHijri.month === safeMonth &&
+      todayHijri.day === d
+    );
+    rows.push({
+      hijriDay: d,
+      hijriDate: { year: safeYear, month: safeMonth, day: d },
+      gregDate: dayDate,
+      civil,
+      isToday,
+      imsak,
+      fajr: pt.fajr,
+      sunrise: pt.sunrise,
+      dhuhr: pt.dhuhr,
+      maghrib: pt.maghrib,
+      midnight: sunnah.middleOfTheNight
+    });
+  }
+
+  return {
+    year: safeYear,
+    month: safeMonth,
+    monthName: HIJRI_MONTHS[safeMonth - 1] || "",
+    daysCount,
+    rows
+  };
+}
+
+function renderMonthlyTimetableBody() {
+  if (!state.activeModal || !state.activeModal.isMonthlyTimetable) return;
+  const dlgBody = $("#dlgBody");
+  if (!dlgBody) return;
+
+  const now = new Date();
+  const todayHijri = getTodayHijriForDisplay(now);
+  const { year, month } = state.activeModal;
+  const tz = getActiveTimeZone();
+  const displayTz = tz || (typeof Intl !== "undefined" ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "التوقيت المحلي") : "التوقيت المحلي");
+  const cityBase = (state.location && (state.location.cityAr || state.location.label || state.location.name)) || "العمارة";
+  const cityName = (state.location && state.location.cityAr && state.location.countryAr)
+    ? `${state.location.cityAr}، ${state.location.countryAr}`
+    : cityBase;
+  const methodLabel = getCalcMethodLabelAr(state.calcSettings && state.calcSettings.method);
+  const ramadanYear = getRamadanTargetYear(todayHijri);
+  const isRamadanView = month === 9 && year === ramadanYear;
+
+  const tableData = computeMonthlyTimetable({
+    year,
+    month,
+    coords: state.coords,
+    calcSettings: state.calcSettings,
+    timeZone: tz,
+    todayHijri,
+    now
+  });
+
+  const rowsHtml = tableData.rows.map(row => {
+    const todayAttr = row.isToday ? ' class="is-today" aria-current="date"' : "";
+    const dowShort = DOW_NAMES[row.civil.dow] || "";
+    const dayLabel = `${row.hijriDay} ${dowShort}`;
+    return `<tr${todayAttr}>
+      <td class="imsakiyah-day-cell">${escapeHtml(dayLabel)}</td>
+      <td>${escapeHtml(formatGregorianShortAr(row.civil))}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.imsak))}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.fajr))}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.sunrise))}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.dhuhr))}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.maghrib))}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.midnight))}</td>
+    </tr>`;
+  }).join("");
+
+  dlgBody.innerHTML = `
+    <div class="imsakiyah-sheet" id="imsakiyahSheet">
+      <div class="imsakiyah-meta" id="imsakiyahMeta">
+        <span class="imsakiyah-meta-item">المدينة: <strong>${escapeHtml(cityName)}</strong></span>
+        <span class="imsakiyah-meta-item">طريقة الحساب: <strong>${escapeHtml(methodLabel)}</strong></span>
+        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong dir="ltr">${escapeHtml(displayTz)}</strong></span>
+      </div>
+      <div class="imsakiyah-nav" role="group" aria-label="التنقل بين الأشهر الهجرية">
+        <button type="button" class="times-date-step-btn sl" id="imsakiyahPrevMonthBtn" aria-label="الشهر الهجري السابق" title="الشهر السابق">
+          ${ic("chevron_right", "s20")}
+        </button>
+        <h4 class="imsakiyah-month-title" id="imsakiyahMonthLabel" aria-live="polite">${escapeHtml(`${tableData.monthName} ${tableData.year} هـ`)}</h4>
+        <button type="button" class="times-date-step-btn sl" id="imsakiyahNextMonthBtn" aria-label="الشهر الهجري التالي" title="الشهر التالي">
+          ${ic("chevron_left", "s20")}
+        </button>
+      </div>
+      <div class="imsakiyah-actions">
+        <button type="button" class="btn tonal sl imsakiyah-action-btn" id="imsakiyahRamadanBtn" aria-pressed="${String(isRamadanView)}">
+          ${ic("nights_stay", "s18")}
+          <span>إمساكية رمضان ${ramadanYear} هـ</span>
+        </button>
+        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
+          ${ic("calendar_month", "s18")}
+          <span>طباعة الإمساكية</span>
+        </button>
+      </div>
+      <div class="imsakiyah-table-wrap">
+        <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
+          <thead>
+            <tr>
+              <th scope="col">اليوم</th>
+              <th scope="col">الميلادي</th>
+              <th scope="col">الإمساك</th>
+              <th scope="col">الفجر</th>
+              <th scope="col">الشروق</th>
+              <th scope="col">الظهر</th>
+              <th scope="col">المغرب</th>
+              <th scope="col">منتصف الليل</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
+  const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
+  const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
+  const printBtn = $("#imsakiyahPrintBtn", dlgBody);
+
+  const shiftMonth = delta => {
+    let nextMonth = state.activeModal.month + delta;
+    let nextYear = state.activeModal.year;
+    if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    } else if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    }
+    state.activeModal.year = nextYear;
+    state.activeModal.month = nextMonth;
+    renderMonthlyTimetableBody();
+    announceStatus(`عرض إمساكية ${HIJRI_MONTHS[nextMonth - 1]} ${nextYear} هـ`);
+  };
+
+  if (prevBtn) prevBtn.onclick = () => shiftMonth(-1);
+  if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
+  if (ramadanBtn) {
+    ramadanBtn.onclick = () => {
+      state.activeModal.year = ramadanYear;
+      state.activeModal.month = 9;
+      renderMonthlyTimetableBody();
+      announceStatus(`عرض إمساكية رمضان ${ramadanYear} هـ`);
+    };
+  }
+  if (printBtn) {
+    printBtn.onclick = () => {
+      if (typeof window !== "undefined" && typeof window.print === "function") {
+        window.print();
+      }
+    };
+  }
+}
+
+function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null } = {}) {
+  resetSharedModalState();
+  const todayHijri = getTodayHijriForDisplay(new Date());
+  const targetYear = Number.isInteger(year) ? year : todayHijri.year;
+  const targetMonth = Number.isInteger(month) ? month : todayHijri.month;
+
+  state.activeModal = {
+    isMonthlyTimetable: true,
+    year: targetYear,
+    month: targetMonth
+  };
+  syncDlgSourceButton(null);
+  closeDlgSourcePopover(false);
+
+  const dlgTitle = $("#dlgTitle");
+  if (dlgTitle) dlgTitle.textContent = "الإمساكية الشهرية";
+
+  renderMonthlyTimetableBody();
+
+  const modalRoot = $("#modalRoot");
+  if (modalRoot) modalRoot.classList.add("modal-root--timetable");
+  showModal(triggerEl, { sheet: true });
+}
+
 /* Persistent Hero Clock & In-Place Worship Rendering */
 const worshipRenderState = {
   big: null,
@@ -100,9 +499,15 @@ function mountHeroClock(heroWrap) {
             <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
           </button>
         </div>
-        <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg>
-        </button>
+        <div class="hero-meta-actions">
+          <button type="button" class="hero-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
+            <span>الإمساكية الشهرية</span>
+          </button>
+          <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
+            <svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg>
+          </button>
+        </div>
       </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
@@ -118,6 +523,7 @@ function mountHeroClock(heroWrap) {
     </div>
   `;
   const locPill = $("#locationPillBtn", heroWrap);
+  const timetableBtn = $("#monthlyTimetableBtn", heroWrap);
   const qiblaBtn = $("#qiblaBtn", heroWrap);
   const bigCard = $("#bigClockCard", heroWrap);
   const miniBtn = $("#miniClockBtn", heroWrap);
@@ -133,6 +539,7 @@ function mountHeroClock(heroWrap) {
   };
 
   locPill.onclick = () => openLocationCalcHub(locPill, "location");
+  if (timetableBtn) timetableBtn.onclick = () => openMonthlyTimetableModal({ triggerEl: timetableBtn });
   if (qiblaBtn) qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
@@ -143,6 +550,7 @@ function mountHeroClock(heroWrap) {
   worshipRenderState.heroRefs = {
     locPill,
     locPillText: $("#locationPillText", heroWrap),
+    timetableBtn,
     qiblaBtn,
     bigCard,
     miniBtn,
@@ -330,7 +738,7 @@ function handleTimerFilterToggle(key) {
   const now = new Date();
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   updateHeroClock(now, coreStations);
-  renderWorshipSections(now, state.stations);
+  renderActiveDaySections(now);
 }
 
 function updateHeroClock(now, stations) {
@@ -484,16 +892,20 @@ function formatDeedDrawerMeta(deed) {
   return parts.join(" • ");
 }
 
-function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []) {
+function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = [], isPreview = false) {
   const totalSteps = getStationTotalSteps(st);
-  const prog = getItemProgress(dateKey, st.id);
-  const isActive = mode === "active";
-  const isEnded = mode === "ended";
+  const prog = isPreview ? { done: false, checked: [] } : getItemProgress(dateKey, st.id);
+  const isActive = !isPreview && mode === "active";
+  const isEnded = !isPreview && mode === "ended";
   const showTime = mode !== "anytime" && Boolean(st.time);
   const timeStr = showTime ? fmtTime(st.time) : "";
-  const footHtml = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}`;
-  const chkIconName = prog.done ? "check_circle-fill" : "radio_button_unchecked";
-  const chkAriaLabel = getCompletionAriaLabel(st.name, prog.done, "اكتمل");
+  const footHtml = isPreview
+    ? ""
+    : `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}`;
+  const chkIconName = (!isPreview && prog.done) ? "check_circle-fill" : "radio_button_unchecked";
+  const chkAriaLabel = isPreview
+    ? `معاينة فقط — ${st.name}`
+    : getCompletionAriaLabel(st.name, prog.done, "اكتمل");
 
   let wrap = existingWrap;
   if (!wrap || !wrap._refs) {
@@ -532,7 +944,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       const meta = wrap._meta;
       if (!meta || !meta.st) return;
       if (meta.st.rawItem) openItemModal(meta.st.rawItem, { dateObj: state.hijri, triggerEl: card });
-      else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
+      else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card, previewMode: Boolean(meta.isPreview) });
     };
 
     const chkBtn = document.createElement("button");
@@ -543,7 +955,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     chkBtn.onclick = e => {
       if (e) e.stopPropagation();
       const meta = wrap._meta;
-      if (!meta || !meta.st) return;
+      if (!meta || !meta.st || meta.isPreview) return;
       const res = toggleItemCompleteAll(meta.dateKey, meta.st.id, meta.totalSteps);
       syncProgressViews(meta.dateKey);
       const msg = res.done ? `تم إتمام «${meta.st.name}»` : `تم إلغاء إتمام «${meta.st.name}»`;
@@ -570,16 +982,17 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     };
   }
 
-  wrap._meta = { st, dateKey, totalSteps, attachedDeeds };
+  wrap._meta = { st, dateKey, totalSteps, attachedDeeds, isPreview: Boolean(isPreview) };
   const refs = wrap._refs;
 
   wrap.classList.toggle("active-now", isActive);
   wrap.classList.toggle("ended-fixed", isEnded);
-  wrap.classList.toggle("is-done", prog.done);
+  wrap.classList.toggle("is-done", !isPreview && prog.done);
+  wrap.classList.toggle("is-preview", Boolean(isPreview));
 
   refs.card.classList.toggle("active-now", isActive);
   refs.card.classList.toggle("ended-fixed", isEnded);
-  refs.card.classList.toggle("is-done", prog.done);
+  refs.card.classList.toggle("is-done", !isPreview && prog.done);
   refs.card.dataset.totalSteps = String(totalSteps);
 
   if (refs.nameEl.textContent !== st.name) refs.nameEl.textContent = st.name;
@@ -607,12 +1020,19 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
 
   if (refs.footEl.innerHTML !== footHtml) refs.footEl.innerHTML = footHtml;
 
-  const pressedStr = String(prog.done);
+  const pressedStr = String(!isPreview && prog.done);
   if (refs.chkBtn.getAttribute("aria-pressed") !== pressedStr) {
     refs.chkBtn.setAttribute("aria-pressed", pressedStr);
   }
   if (refs.chkBtn.getAttribute("aria-label") !== chkAriaLabel) {
     refs.chkBtn.setAttribute("aria-label", chkAriaLabel);
+  }
+  refs.chkBtn.disabled = Boolean(isPreview);
+  refs.chkBtn.classList.toggle("is-preview-disabled", Boolean(isPreview));
+  if (isPreview) {
+    refs.chkBtn.setAttribute("aria-disabled", "true");
+  } else {
+    refs.chkBtn.removeAttribute("aria-disabled");
   }
   if (refs.chkIcon) setSvgIcon(refs.chkIcon, chkIconName);
 
@@ -833,13 +1253,20 @@ function renderDailyUntimedSidebar(anytimeDeeds) {
   wrap.hidden = false;
 }
 
-function renderWorshipSections(now, stations) {
+function renderWorshipSections(now, stations, options = {}) {
   const container = $("#worshipSections");
   if (!container) return;
 
-  const rawCoreStations = worshipCache.coreStations || stations.filter(s => s.isCore);
-  const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
-  const rawAnytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+  const isPreview = Boolean(options && options.isPreview);
+  const previewHijri = options && options.previewHijri ? options.previewHijri : null;
+
+  const rawCoreStations = isPreview
+    ? (Array.isArray(stations) ? stations.filter(s => s && s.isCore !== false) : [])
+    : (worshipCache.coreStations || stations.filter(s => s.isCore));
+  const rawGroupedMafatih = isPreview ? new Map() : (worshipCache.groupedMafatih || new Map());
+  const rawAnytimeDeeds = isPreview
+    ? []
+    : (worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily")));
 
   const filters = (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function")
     ? WorshipSchedule.normalizeTimerFilters(state.timerFilters)
@@ -859,10 +1286,14 @@ function renderWorshipSections(now, stations) {
       sortedGroupedMafatih.set(stationId, sorted);
     });
   }
-  const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih);
+  const anytimeDeeds = isPreview ? [] : getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih);
 
-  const { activeNow, upcoming, endedFixed } = partitionStations(now, coreStations);
-  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
+  const { activeNow, upcoming, endedFixed } = isPreview
+    ? { activeNow: [], upcoming: coreStations, endedFixed: [] }
+    : partitionStations(now, coreStations);
+  const dateKey = isPreview
+    ? (getHijriDateKey(previewHijri) || TzDate.getCivilDateKey(now, getActiveTimeZone()))
+    : (getHijriDateKey(state.hijri) || getIslamicDayKey(now));
   const filterSig = filters
     ? `${filters.nightPrayer ? 1 : 0}${filters.nawafil ? 1 : 0}${filters.taqibat ? 1 : 0}${filters.adhkar ? 1 : 0}`
     : "1111";
@@ -871,7 +1302,7 @@ function renderWorshipSections(now, stations) {
     return `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${deedIds}`;
   }).join(",");
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
-  const nextSignature = `${dateKey}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
+  const nextSignature = `${isPreview ? "prev:" : "live:"}${dateKey}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
 
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0) {
     return;
@@ -880,7 +1311,9 @@ function renderWorshipSections(now, stations) {
   const activeEl = document.activeElement;
   const focusInsideSections = Boolean(activeEl && container.contains(activeEl));
 
-  renderDailySummary(coreStations, now);
+  if (!isPreview) {
+    renderDailySummary(coreStations, now);
+  }
 
   const existingWraps = new Map();
   container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(el => {
@@ -916,11 +1349,18 @@ function renderWorshipSections(now, stations) {
     }
   }
 
-  const groups = [
-    { title: "النشطة الآن", icon: "play_circle", items: activeNow, mode: "active" },
-    { title: "الأوقات القادمة", icon: "upcoming", items: upcoming, mode: "upcoming" },
-    { title: "المنتهية اليوم", icon: "history", items: endedFixed, mode: "ended" }
-  ];
+  const groups = isPreview
+    ? [{
+      title: previewHijri ? `مواقيت ${formatHijriDateAr(previewHijri)}` : "مواقيت اليوم المعاين",
+      icon: "calendar_month",
+      items: upcoming,
+      mode: "preview"
+    }]
+    : [
+      { title: "النشطة الآن", icon: "play_circle", items: activeNow, mode: "active" },
+      { title: "الأوقات القادمة", icon: "upcoming", items: upcoming, mode: "upcoming" },
+      { title: "المنتهية اليوم", icon: "history", items: endedFixed, mode: "ended" }
+    ];
 
   const desiredTopLevel = [];
   const activeGroupEntries = [];
@@ -937,7 +1377,12 @@ function renderWorshipSections(now, stations) {
       head = document.createElement("div");
       head.className = "sec-title";
       head.dataset.sectionHead = g.mode;
-      head.innerHTML = `<span class="sec-title-main">${ic(g.icon, "s18")}${g.title}</span>`;
+    }
+    const desiredHeadMain = `<span class="sec-title-main">${ic(g.icon, "s18")}${escapeHtml(g.title)}</span>`;
+    const mainSpan = head.querySelector(".sec-title-main");
+    if (!mainSpan || mainSpan.textContent !== g.title) {
+      if (toggleBtn && toggleBtn.parentNode === head) toggleBtn.remove();
+      head.innerHTML = desiredHeadMain;
     }
 
     const isFilterHead = Boolean(toggleBtn && g.mode === targetFilterHeadMode);
@@ -965,7 +1410,9 @@ function renderWorshipSections(now, stations) {
     activeGroupEntries.push({ g, grid });
   }
 
-  renderDailyUntimedSidebar(anytimeDeeds);
+  if (!isPreview) {
+    renderDailyUntimedSidebar(anytimeDeeds);
+  }
 
   // Ensure headings and grids are connected in canonical order before moving cards
   reconcileChildOrder(container, desiredTopLevel);
@@ -1005,7 +1452,7 @@ function renderWorshipSections(now, stations) {
         const existingPrayerWrap = existingWraps.get(prayerSt.id) || null;
         if (existingPrayerWrap) existingWraps.delete(prayerSt.id);
         const prayerAttached = sortedGroupedMafatih.get(prayerSt.id) || [];
-        const prayerWrap = syncWorshipCardWrap(existingPrayerWrap, prayerSt, g.mode, dateKey, prayerAttached);
+        const prayerWrap = syncWorshipCardWrap(existingPrayerWrap, prayerSt, g.mode, dateKey, prayerAttached, isPreview);
         prayerWrap.classList.add("is-obligatory-prayer");
 
         const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
@@ -1025,7 +1472,7 @@ function renderWorshipSections(now, stations) {
             const existingAssoc = existingWraps.get(assocSt.id) || null;
             if (existingAssoc) existingWraps.delete(assocSt.id);
             const assocAttached = sortedGroupedMafatih.get(assocSt.id) || [];
-            const assocWrap = syncWorshipCardWrap(existingAssoc, assocSt, g.mode, dateKey, assocAttached);
+            const assocWrap = syncWorshipCardWrap(existingAssoc, assocSt, g.mode, dateKey, assocAttached, isPreview);
             assocWrap.classList.remove("is-obligatory-prayer");
             return assocWrap;
           });
@@ -1051,7 +1498,7 @@ function renderWorshipSections(now, stations) {
           const existing = existingWraps.get(st.id) || null;
           if (existing) existingWraps.delete(st.id);
           const attachedDeeds = sortedGroupedMafatih.get(st.id) || [];
-          const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
+          const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds, isPreview);
           const isObligatory = Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)));
           wrap.classList.toggle("is-obligatory-prayer", isObligatory);
           desiredGridChildren.push(wrap);
@@ -1085,6 +1532,7 @@ function refreshWorshipProgressUI() {
   if (activeCoreStations.length) {
     renderDailySummary(activeCoreStations);
   }
+  if (isPreviewMode()) return;
   const stationMap = new Map(state.stations.map(s => [s.id, s]));
   $$("#worshipSections .w-card-wrap[data-item-id]").forEach(wrap => {
     const itemId = wrap.dataset.itemId;
@@ -1472,10 +1920,13 @@ function renderWorshipTimes() {
   state.stations = buildWorshipStations(now);
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   updateHeroClock(now, coreStations);
-  renderWorshipSections(now, state.stations);
+  renderActiveDaySections(now);
   checkStationNotifications(now, coreStations);
   scheduleNextStationAlert(now, coreStations);
   syncScheduleToServiceWorker(now, coreStations);
+  if (state.activeModal && state.activeModal.isMonthlyTimetable && $("#modalRoot") && !$("#modalRoot").hidden) {
+    renderMonthlyTimetableBody();
+  }
   if (state.renderedTabs.tracker) {
     renderTrackerChecklist(now);
   } else {
@@ -1493,7 +1944,10 @@ function tickWorshipClock() {
   }
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   updateHeroClock(now, coreStations);
-  renderWorshipSections(now, state.stations);
+  if (!isPreviewMode()) {
+    renderTimesDateNav(now);
+    renderWorshipSections(now, state.stations, { isPreview: false });
+  }
   checkStationNotifications(now, coreStations);
   scheduleNextStationAlert(now, coreStations);
 }
@@ -1866,26 +2320,38 @@ function openStationActsSheet(st, attachedDeeds, { dateKey = null, triggerEl = n
   showModal(stationTriggerEl, { sheet: true });
 }
 
-function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
+function openStationModal(st, { dateObj = state.hijri, triggerEl = null, previewMode = false } = {}) {
   resetSharedModalState();
+  const isReadOnlyPreview = Boolean(previewMode || isPreviewMode());
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
-  const progress = getItemProgress(dateKey, st.id);
-  state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
+  const progress = isReadOnlyPreview ? { done: false, checked: [] } : getItemProgress(dateKey, st.id);
+  state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps, previewMode: isReadOnlyPreview };
   syncDlgSourceButton(st);
   closeDlgSourcePopover(false);
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("dlgStationOptWuduPanel");
+  const previewNoticeHtml = isReadOnlyPreview
+    ? `<p class="dlg-preview-note">وضع المعاينة: تسجيل الإنجاز معطّل لهذا اليوم حتى لا يتأثر سجل اليوم الحالي.</p>`
+    : "";
   $("#dlgBody").innerHTML = `
+    ${previewNoticeHtml}
     <p class="dlg-desc">${desc}</p>
-    ${buildModalProgressBarHtml(progress, totalSteps)}
+    ${isReadOnlyPreview ? "" : buildModalProgressBarHtml(progress, totalSteps)}
     ${buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })}
     ${optionalWuduHtml}
   `;
-  bindModalChecklistHandlers();
+  if (isReadOnlyPreview) {
+    $$("#dlgBody .step-chk").forEach(btn => {
+      btn.disabled = true;
+      btn.setAttribute("aria-disabled", "true");
+    });
+  } else {
+    bindModalChecklistHandlers();
+  }
   bindOptionalWuduHandlers();
   showModal(triggerEl);
 }
@@ -1932,7 +2398,13 @@ Object.assign(coreHooks, {
   checkStationNotifications,
   scheduleNextStationAlert,
   syncScheduleToServiceWorker,
-  openStationModal
+  openStationModal,
+  stepPreviewDate,
+  resetPreviewDate,
+  getPreviewDateState,
+  computeMonthlyTimetable,
+  getRamadanTargetYear,
+  openMonthlyTimetableModal
 });
 
 bootPage({

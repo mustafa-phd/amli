@@ -4126,7 +4126,9 @@ function resetSharedModalState(activeDialogFlag = null) {
   const dlgSourceBtn = typeof $ === "function" ? $("#dlgSourceBtn") : null;
   if (dlgSourceBtn) dlgSourceBtn.hidden = true;
   const modalRoot = typeof $ === "function" ? $("#modalRoot") : null;
-  if (modalRoot) modalRoot.classList.remove("modal-root--sheet");
+  if (modalRoot) {
+    modalRoot.classList.remove("modal-root--sheet", "modal-root--timetable");
+  }
 }
 
 function getRequiredDetailBuckets(items = state.data) {
