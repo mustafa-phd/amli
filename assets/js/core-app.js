@@ -2282,12 +2282,23 @@ function openHijriAdjustModal(triggerEl = null) {
   if (resetBtn) {
     resetBtn.onclick = () => {
       draftOffset = 0;
+      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+      const dlgEl = $("#hijriAdjustDialog");
+      if (inputEl && activeEl === inputEl && typeof inputEl.blur === "function") {
+        inputEl.blur();
+      } else if (
+        activeEl &&
+        dlgEl &&
+        typeof dlgEl.contains === "function" &&
+        dlgEl.contains(activeEl) &&
+        /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || "") &&
+        typeof activeEl.blur === "function"
+      ) {
+        activeEl.blur();
+      }
       if (inputEl) inputEl.value = "0";
       setHijriOffset(0);
       renderPreview();
-      if (inputEl && document.activeElement === resetBtn && typeof inputEl.focus === "function") {
-        inputEl.focus();
-      }
     };
   }
   if (applyBtn) {
