@@ -30,16 +30,20 @@ export async function validateV146Fixes() {
     "core-app.js modal progress bar must use 'إكمال العمل' / 'تم الإكمال' labels"
   );
 
-  // 2. Clock displays current time WITH seconds (tabular-nums)
+  // 2. Card time slot displays time WITH seconds (tabular-nums) and #heroLiveClock is removed
   const timesJs = readText("assets/js/pages/times.js");
   const timesCss = readText("assets/css/times.css");
   assert(
-    timesJs.includes('id="heroLiveClockTime"') && timesJs.includes("fmtTimeWithSeconds"),
-    "times.js must mount #heroLiveClockTime and update it via fmtTimeWithSeconds"
+    !timesJs.includes('id="heroLiveClockTime"') && !timesJs.includes('id="heroLiveClock"'),
+    "times.js must NOT mount removed #heroLiveClock / #heroLiveClockTime"
   );
   assert(
-    timesCss.includes(".hero-live-clock-val") && timesCss.includes("font-variant-numeric:tabular-nums"),
-    "times.css must style .hero-live-clock-val with tabular-nums to prevent layout jitter"
+    timesJs.includes("fmtTimeWithSeconds(st.time)"),
+    "times.js must display prayer/station time with seconds via fmtTimeWithSeconds(st.time) in the card slot"
+  );
+  assert(
+    timesCss.includes(".w-time-badge") && timesCss.includes("font-variant-numeric:tabular-nums"),
+    "times.css must style .w-time-badge with tabular-nums to prevent layout jitter"
   );
   const sampleDate = new Date("2026-06-15T14:05:09Z");
   const formattedSec = fmtTimeWithSeconds(sampleDate, "UTC");
@@ -101,14 +105,14 @@ export async function validateV146Fixes() {
     "location-hub.js must preserve exact coordinates and never replace them with nearest.city.lat"
   );
 
-  // 7. Monthly Imsakiyah fasting highlights match active act focus treatment
+  // 7. Monthly Imsakiyah fasting highlights use background color only (no heavy borders/inset bars)
   assert(
-    timesCss.includes(".imsakiyah-table tbody tr.is-fasting-obligatory{background:var(--c-primary-container);color:var(--c-on-primary-container);font-weight:700}"),
-    "times.css must highlight obligatory fasting rows with active-act primary-container focus"
+    timesCss.includes(".imsakiyah-table tbody tr.is-fasting-obligatory{background:color-mix("),
+    "times.css must highlight obligatory fasting rows with background color only"
   );
   assert(
-    timesCss.includes(".imsakiyah-table tbody tr.is-fasting-recommended{background:var(--c-primary-container);color:var(--c-on-primary-container);font-weight:700}"),
-    "times.css must highlight recommended fasting rows with active-act primary-container focus"
+    timesCss.includes(".imsakiyah-table tbody tr.is-fasting-recommended{background:color-mix("),
+    "times.css must highlight recommended fasting rows with background color only"
   );
 
   // 8. Cache version lockstep v146+

@@ -139,6 +139,7 @@ input{font:inherit;color:inherit;margin:0}
 @keyframes menu-in{from{opacity:0;transform:scaleY(.85)}}
 
 .bar-actions{display:flex;align-items:center;gap:2px;flex:none}
+.bar-actions .icon-btn[aria-pressed="true"]{background:var(--c-error-container,color-mix(in srgb,var(--c-error,#b3261e) 14%,var(--c-sc)));color:var(--c-on-error-container,var(--c-error,#b3261e))}
 .icon-btn.loading .ms,.pop-action.loading .ms{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .status-popover{left:0;right:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px));max-height:none;overflow:visible;padding:12px;display:flex;flex-direction:column;gap:8px;text-align:right}

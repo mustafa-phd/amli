@@ -343,13 +343,13 @@ export async function validateForegroundAdhan() {
     assert(dom.byId.get("notifRecoverySteps").hidden === false, "iOS Safari unsupported Notification must show #notifRecoverySteps");
     assert(dom.byId.get("notifRecoverySteps").innerHTML.includes("مشاركة"), "iOS Safari steps must mention Share (مشاركة)");
     assert(dom.byId.get("notifRecoverySteps").innerHTML.includes("إضافة إلى الشاشة الرئيسية"), "iOS Safari steps must mention Add to Home Screen");
-    assert(dom.byId.get("notifStatusText").textContent.includes("التبويب مفتوحاً"), "iOS Safari status must confirm open-tab audio works");
+    assert(dom.byId.get("notifStatusText").textContent === "", "Verbose notification status text must remain empty");
 
     // Non-iOS unsupported
     setNavigator({ userAgent: desktopUa, maxTouchPoints: 0 });
     syncNotifBtn();
     assert(dom.byId.get("notifRecoverySteps").hidden === true, "Non-iOS unsupported Notification must hide #notifRecoverySteps");
-    assert(dom.byId.get("notifStatusText").textContent.includes("التبويب مفتوحاً"), "Non-iOS unsupported status must confirm open-tab audio works");
+    assert(dom.byId.get("notifStatusText").textContent === "", "Non-iOS unsupported status text must remain empty");
 
     // Default & denied status copy
     for (const p of ["default", "denied"]) {
@@ -358,10 +358,10 @@ export async function validateForegroundAdhan() {
       globalThis.Notification = MockNotif;
       globalThis.window = { location: { href: "https://amli.local/index.html" }, Notification: MockNotif };
       syncNotifBtn();
-      assert(dom.byId.get("notifStatusText").textContent.includes("التبويب مفتوحاً"), `[${p}] status text must confirm open-tab audio works`);
+      assert(dom.byId.get("notifStatusText").textContent === "", `[${p}] verbose status text must remain empty`);
     }
 
-    // 6. Static checks: settings.html audio note, core-app toggle/offset handlers, no new localStorage keys, cache bust
+    // 6. Static checks: settings.html clean notification UI, core-app toggle/offset handlers, no new localStorage keys, cache bust
     const sharedShellSrc = readText("assets/js/shared-shell.js");
     assert(
       !sharedShellSrc.includes('id="notifPopover"'),
@@ -369,8 +369,8 @@ export async function validateForegroundAdhan() {
     );
     const settingsHtmlSrc = readText("settings.html");
     assert(
-      settingsHtmlSrc.includes('id="settingsNotifAudioNote"'),
-      "settings.html must retain #settingsNotifAudioNote explaining open-tab audio"
+      !settingsHtmlSrc.includes('id="settingsNotifAudioNote"'),
+      "settings.html must not contain removed #settingsNotifAudioNote"
     );
 
     const coreAppSrc = readText("assets/js/core-app.js");

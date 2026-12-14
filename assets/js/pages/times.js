@@ -284,16 +284,15 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
   if (m === 9) {
     return {
       type: "obligatory",
-      badge: "واجب",
-      label: "صيام واجب",
+      occasion: "",
       reason: "شهر رمضان",
       reasons: ["شهر رمضان"]
     };
   }
 
-  const reasons = [];
+  const distinctiveReasons = [];
   const addReason = txt => {
-    if (txt && !reasons.includes(txt)) reasons.push(txt);
+    if (txt && !distinctiveReasons.includes(txt)) distinctiveReasons.push(txt);
   };
 
   if (m === 1 && d >= 1 && d <= 9) {
@@ -319,20 +318,16 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
     addReason("الأيام البيض");
   }
 
-  if (dow === 1) {
-    addReason("الاثنين");
-  } else if (dow === 4) {
-    addReason("الخميس");
-  }
+  const isWeekly = dow === 1 || dow === 4;
 
-  if (!reasons.length) return null;
+  if (!distinctiveReasons.length && !isWeekly) return null;
 
   return {
     type: "recommended",
-    badge: "مستحب",
-    label: "صيام مستحب",
-    reason: reasons[0],
-    reasons
+    occasion: distinctiveReasons[0] || "",
+    reason: distinctiveReasons[0] || "",
+    reasons: distinctiveReasons,
+    isWeekly
   };
 }
 
@@ -449,15 +444,9 @@ function renderMonthlyTimetableBody() {
     const dowShort = DOW_NAMES[row.civil.dow] || "";
     const dayLabel = `${row.hijriDay} ${dowShort}`;
     let fastingHtml = "";
-    if (row.fasting) {
-      const fullReasons = Array.isArray(row.fasting.reasons) ? row.fasting.reasons.join("، ") : row.fasting.reason;
-      const ariaText = row.fasting.type === "obligatory"
-        ? "صيام واجب — شهر رمضان"
-        : `صيام مستحب — ${fullReasons}`;
-      const reasonSpan = row.fasting.type === "recommended" && row.fasting.reason
-        ? `<span class="imsakiyah-fast-reason">${escapeHtml(row.fasting.reason)}</span>`
-        : "";
-      fastingHtml = `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-${row.fasting.type}" aria-label="${escapeHtml(ariaText)}" title="${escapeHtml(ariaText)}">${escapeHtml(row.fasting.badge)}</span>${reasonSpan}</div>`;
+    if (row.fasting && row.fasting.type === "recommended" && row.fasting.occasion) {
+      const occasionText = row.fasting.occasion;
+      fastingHtml = `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(occasionText)}">${escapeHtml(occasionText)}</span></div>`;
     }
     return `<tr${classAttr}${currentAttr}${fastingAttr}>
       <td class="imsakiyah-day-cell"><div class="imsakiyah-day-main">${escapeHtml(dayLabel)}</div>${fastingHtml}</td>
@@ -472,8 +461,8 @@ function renderMonthlyTimetableBody() {
   }).join("");
 
   const fastingSummaryText = obligatoryCount > 0
-    ? `${obligatoryCount} يوماً واجباً`
-    : `${recommendedCount} يوماً مستحباً`;
+    ? `${obligatoryCount} يوم صيام`
+    : `${recommendedCount} يوم صيام`;
 
   dlgBody.innerHTML = `
     <div class="imsakiyah-sheet" id="imsakiyahSheet">
@@ -503,12 +492,12 @@ function renderMonthlyTimetableBody() {
       </div>
       <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">
         <span class="imsakiyah-legend-item">
-          <span class="imsakiyah-fast-badge is-obligatory" aria-hidden="true">واجب</span>
-          <span>صيام واجب (رمضان)</span>
+          <span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span>
+          <span>أيام رمضان</span>
         </span>
         <span class="imsakiyah-legend-item">
-          <span class="imsakiyah-fast-badge is-recommended" aria-hidden="true">مستحب</span>
-          <span>صيام مستحب (الأيام البيض، الاثنين والخميس، والمناسبات)</span>
+          <span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span>
+          <span>أيام الصيام</span>
         </span>
         <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
       </div>
@@ -629,13 +618,6 @@ function mountHeroClock(heroWrap) {
           </button>
         </div>
       </div>
-      <div class="hero-live-clock" id="heroLiveClock" aria-label="الوقت الحالي">
-        <span class="hero-live-clock-lead">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-schedule"/></svg>
-          <span class="hero-live-clock-label">الوقت الآن</span>
-        </span>
-        <time class="hero-live-clock-val" id="heroLiveClockTime" dir="ltr"></time>
-      </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
           <div class="hc-label"><svg class="ms s16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
@@ -679,7 +661,6 @@ function mountHeroClock(heroWrap) {
     locPillText: $("#locationPillText", heroWrap),
     timetableBtn,
     qiblaBtn,
-    liveClockTime: $("#heroLiveClockTime", heroWrap),
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
@@ -911,14 +892,6 @@ function updateHeroClock(now, stations) {
   worshipRenderState.small = small;
 
   const refs = worshipRenderState.heroRefs;
-  if (refs && refs.liveClockTime) {
-    const liveTimeText = fmtTimeWithSeconds(now);
-    if (refs.liveClockTime.firstChild && refs.liveClockTime.firstChild.nodeType === 3) {
-      if (refs.liveClockTime.firstChild.nodeValue !== liveTimeText) refs.liveClockTime.firstChild.nodeValue = liveTimeText;
-    } else if (refs.liveClockTime.textContent !== liveTimeText) {
-      refs.liveClockTime.textContent = liveTimeText;
-    }
-  }
   const bigKey = `${big.item.id}|${big.label}|${big.icon}|${big.item.name}`;
   if (worshipRenderState.bigKey !== bigKey) {
     setSvgIcon(refs.bigIcon, big.icon);
@@ -1022,14 +995,10 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   const isActive = !isPreview && mode === "active";
   const isEnded = !isPreview && mode === "ended";
   const showTime = mode !== "anytime" && Boolean(st.time);
-  const timeStr = showTime ? fmtTime(st.time) : "";
+  const timeStr = showTime ? fmtTimeWithSeconds(st.time) : "";
   const footHtml = isPreview
     ? ""
     : `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}`;
-  const chkIconName = (!isPreview && prog.done) ? "check_circle-fill" : "radio_button_unchecked";
-  const chkAriaLabel = isPreview
-    ? `معاينة فقط — ${st.name}`
-    : getCompletionAriaLabel(st.name, prog.done, "اكتمل");
 
   let wrap = existingWrap;
   if (!wrap || !wrap._refs) {
@@ -1071,24 +1040,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card, previewMode: Boolean(meta.isPreview) });
     };
 
-    const chkBtn = document.createElement("button");
-    chkBtn.type = "button";
-    chkBtn.className = "card-check-btn sl";
-    chkBtn.dataset.itemId = st.id;
-    chkBtn.innerHTML = `${ic(chkIconName, "s18")}<span class="card-check-label">اكتمل</span>`;
-    chkBtn.onclick = e => {
-      if (e) e.stopPropagation();
-      const meta = wrap._meta;
-      if (!meta || !meta.st || meta.isPreview) return;
-      const res = toggleItemCompleteAll(meta.dateKey, meta.st.id, meta.totalSteps);
-      syncProgressViews(meta.dateKey);
-      const msg = res.done ? `تم إتمام «${meta.st.name}»` : `تم إلغاء إتمام «${meta.st.name}»`;
-      toast(msg);
-      announceStatus(msg);
-    };
-
     mainRow.appendChild(card);
-    mainRow.appendChild(chkBtn);
     wrap.appendChild(mainRow);
     wrap._refs = {
       mainRow,
@@ -1099,8 +1051,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       timeBadgeEl: null,
       timeTextNode: null,
       footEl,
-      chkBtn,
-      chkIcon: $(".ms", chkBtn),
       drawerToggleBtn: null,
       drawerCountEl: null,
       drawerPanel: null,
@@ -1146,22 +1096,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   }
 
   if (refs.footEl.innerHTML !== footHtml) refs.footEl.innerHTML = footHtml;
-
-  const pressedStr = String(!isPreview && prog.done);
-  if (refs.chkBtn.getAttribute("aria-pressed") !== pressedStr) {
-    refs.chkBtn.setAttribute("aria-pressed", pressedStr);
-  }
-  if (refs.chkBtn.getAttribute("aria-label") !== chkAriaLabel) {
-    refs.chkBtn.setAttribute("aria-label", chkAriaLabel);
-  }
-  refs.chkBtn.disabled = Boolean(isPreview);
-  refs.chkBtn.classList.toggle("is-preview-disabled", Boolean(isPreview));
-  if (isPreview) {
-    refs.chkBtn.setAttribute("aria-disabled", "true");
-  } else {
-    refs.chkBtn.removeAttribute("aria-disabled");
-  }
-  if (refs.chkIcon) setSvgIcon(refs.chkIcon, chkIconName);
 
   // Contextual Mafatih acts accordion for this core station
   if (attachedDeeds.length > 0) {
@@ -1487,7 +1421,7 @@ function renderWorshipSections(now, stations, options = {}) {
     : "1111";
   const groupSig = list => list.map(st => {
     const deedIds = (sortedGroupedMafatih.get(st.id) || []).map(d => (d && d.id != null ? String(d.id) : "")).join(";");
-    return `${st.id}@${st.time ? fmtTime(st.time) : "anytime"}|${st.name}|${deedIds}`;
+    return `${st.id}@${st.time ? fmtTimeWithSeconds(st.time) : "anytime"}|${st.name}|${deedIds}`;
   }).join(",");
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
   const nextSignature = `${isPreview ? "prev:" : "live:"}${dateKey}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
@@ -1724,7 +1658,6 @@ function refreshWorshipProgressUI() {
     const itemId = wrap.dataset.itemId;
     const st = stationMap.get(itemId);
     const card = $(".w-card", wrap);
-    const chkBtn = $(".card-check-btn", wrap);
     const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
     if (card) card.dataset.totalSteps = String(totalSteps);
     const prog = getItemProgress(dateKey, itemId);
@@ -1736,11 +1669,6 @@ function refreshWorshipProgressUI() {
         const isEnded = wrap.classList.contains("ended-fixed");
         foot.innerHTML = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
       }
-    }
-    if (chkBtn) {
-      chkBtn.setAttribute("aria-pressed", String(prog.done));
-      chkBtn.setAttribute("aria-label", getCompletionAriaLabel(st ? st.name : "", prog.done, "اكتمل"));
-      setSvgIcon($(".ms", chkBtn), prog.done ? "check_circle-fill" : "radio_button_unchecked");
     }
   });
 }
@@ -1836,6 +1764,7 @@ function getAlertSpecialStations(now) {
 
 function buildAlertStations(now, stations, alertPrefsOverride) {
   const prefs = getEffectiveAlertPrefs(alertPrefsOverride);
+  if (prefs.enabled === false) return [];
   const byId = new Map();
   (stations || []).forEach(st => {
     if (!st || !st.id || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
@@ -2252,7 +2181,7 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null, preview
   syncDlgSourceButton(st);
   closeDlgSourcePopover(false);
 
-  $("#dlgTitle").textContent = `${st.name} — ${fmtTime(st.time)}`;
+  $("#dlgTitle").textContent = `${st.name} — ${fmtTimeWithSeconds(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
   const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("dlgStationOptWuduPanel");
   const previewNoticeHtml = isReadOnlyPreview

@@ -204,6 +204,7 @@ const ADHAN_CLIPS = Object.freeze({
   adhan_mashhad: Object.freeze({ id: "adhan_mashhad", label: "أذان مشهد (مقام الصبا)", url: "./assets/audio/adhan-mashhad.mp3" })
 });
 const DEFAULT_ALERT_PREFS = Object.freeze({
+  enabled: true,
   fajr: true,
   shuruq: true,
   dhuhr: true,
@@ -229,6 +230,7 @@ function normalizeAlertPrefs(raw) {
   const rawPreMins = Number(src.preAlertMinutes);
   const preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
   return {
+    enabled: typeof src.enabled === "boolean" ? src.enabled : DEFAULT_ALERT_PREFS.enabled,
     fajr: typeof src.fajr === "boolean" ? src.fajr : DEFAULT_ALERT_PREFS.fajr,
     shuruq: typeof src.shuruq === "boolean" ? src.shuruq : DEFAULT_ALERT_PREFS.shuruq,
     dhuhr: typeof src.dhuhr === "boolean" ? src.dhuhr : DEFAULT_ALERT_PREFS.dhuhr,
@@ -324,14 +326,17 @@ function isValidCoords(lat, lng) {
 }
 
 function parseSavedLocationRecord(parsed, fallbackSource) {
-  if (!parsed || !isValidCoords(parsed.lat, parsed.lng)) return null;
+  if (!parsed || typeof parsed !== "object") return null;
+  const lat = Number(parsed.lat ?? parsed.latitude);
+  const lng = Number(parsed.lng ?? parsed.longitude);
+  if (!isValidCoords(lat, lng)) return null;
   const hasLabel = typeof parsed.cityAr === "string" && parsed.cityAr.trim().length > 0;
   const rawSource = typeof parsed.source === "string" ? parsed.source : fallbackSource;
   const source = VALID_LOCATION_SOURCES.has(rawSource) ? rawSource : "gps";
   const tz = typeof parsed.tz === "string" ? parsed.tz.trim() : "";
   return {
-    lat: parsed.lat,
-    lng: parsed.lng,
+    lat,
+    lng,
     cityAr: hasLabel ? parsed.cityAr.trim() : "",
     countryAr: typeof parsed.countryAr === "string" ? parsed.countryAr.trim() : "",
     tz,
