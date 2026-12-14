@@ -49,15 +49,13 @@ export async function validateV147Fixes() {
     `fmtTimeWithSeconds must output HH:MM:SS (got "${formattedSec}")`
   );
 
-  // 2. Notification status text removed + quick disable button next to notification button
+  // 2. Notification status text removed + single #notifBtn in header wrapping #notifPopover (both buttons inside popover)
   const htmlFiles = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
   for (const rel of htmlFiles) {
     const html = readText(rel);
-    const notifIdx = html.indexOf('id="notifBtn"');
-    const disableIdx = html.indexOf('id="notifDisableBtn"');
     assert(
-      notifIdx !== -1 && disableIdx !== -1 && disableIdx > notifIdx,
-      `${rel} must place #notifDisableBtn right next to #notifBtn in .bar-actions`
+      html.includes('id="notifMenuWrap"') && html.includes('id="notifBtn"') && !html.includes('id="notifDisableBtn"'),
+      `${rel} must keep only #notifBtn inside #notifMenuWrap (no 2nd #notifDisableBtn icon in .bar-actions)`
     );
   }
   const settingsHtml = readText("settings.html");
@@ -178,12 +176,13 @@ export async function validateV147Fixes() {
     "parseSavedLocationRecord must preserve exact full-precision GPS lat/lng without rounding"
   );
 
-  // 4. Monthly Imsakiyah: background-only fasting highlights, no 'واجب'/'مستحب', no weekday names in badges
+  // 4. Monthly Imsakiyah: distinct obligatory vs recommended fasting highlights with 4px accent line, no 'واجب'/'مستحب', no weekday names in badges
   const fastingCssLines = timesCss.split(/\r?\n/).filter(l => l.includes("is-fasting-"));
   assert(
-    fastingCssLines.length >= 4 &&
-    fastingCssLines.every(l => l.includes("background:") && !l.includes("border") && !l.includes("box-shadow")),
-    "times.css must highlight fasting rows using background color only (no heavy borders/inset bars)"
+    fastingCssLines.length >= 6 &&
+    fastingCssLines.some(l => l.includes("is-fasting-obligatory") && l.includes("inset -4px 0 0")) &&
+    fastingCssLines.some(l => l.includes("is-fasting-recommended") && l.includes("inset -4px 0 0")),
+    "times.css must highlight obligatory and recommended fasting rows with 4px inline-start accent line and tinted background"
   );
   const getFast = coreHooks.getFastingDayInfo;
   assert(typeof getFast === "function", "coreHooks.getFastingDayInfo must be registered");

@@ -225,7 +225,9 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
 }
 
 /* Header Popovers */
-const HEADER_POPOVERS = [];
+const HEADER_POPOVERS = [
+  { wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }
+];
 
 function closeHeaderPopovers(exceptPanelId = null) {
   let closedTrigger = null;
@@ -350,7 +352,8 @@ function applyNotifStatusToTarget(target, info) {
     target.status.hidden = !info.statusText;
   }
   if (target.enableBtn) {
-    target.enableBtn.hidden = !info.enableVisible;
+    target.enableBtn.hidden = false;
+    target.enableBtn.setAttribute("aria-pressed", String(Boolean(info.isEnabledActive)));
   }
   if (target.disableBtn) {
     target.disableBtn.setAttribute("aria-pressed", String(Boolean(info.isDisabled)));
@@ -369,13 +372,13 @@ function applyNotifStatusToTarget(target, info) {
 function syncNotifBtn() {
   const btn = $("#notifBtn");
   const icon = $("#notifIcon");
-  const disableBtn = $("#notifDisableBtn");
   const popoverTarget = {
     badge: $("#notifStateBadge"),
     status: $("#notifStatusText"),
     steps: $("#notifRecoverySteps"),
     defaultLocWarn: $("#notifDefaultLocWarn"),
-    enableBtn: $("#notifEnableBtn")
+    enableBtn: $("#notifEnableBtn"),
+    disableBtn: $("#notifDisableBtn")
   };
   const settingsTarget = {
     badge: $("#settingsNotifStateBadge"),
@@ -385,12 +388,11 @@ function syncNotifBtn() {
     enableBtn: $("#settingsNotifEnableBtn"),
     disableBtn: $("#settingsNotifDisableBtn")
   };
-  const hasPopoverTarget = Boolean(popoverTarget.badge || popoverTarget.status || popoverTarget.steps);
+  const hasPopoverTarget = Boolean(popoverTarget.badge || popoverTarget.status || popoverTarget.steps || popoverTarget.disableBtn);
   const hasSettingsTarget = Boolean(settingsTarget.badge || settingsTarget.status || settingsTarget.steps || settingsTarget.disableBtn);
   const isDefaultLoc = Boolean(typeof state !== "undefined" && state.location && state.location.source === "default");
-  if (!btn && !disableBtn && !hasPopoverTarget && !hasSettingsTarget) return;
+  if (!btn && !hasPopoverTarget && !hasSettingsTarget) return;
   if (btn) btn.hidden = false;
-  if (disableBtn) disableBtn.hidden = false;
   if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI();
 
   const alertPrefs = normalizeAlertPrefs(typeof state !== "undefined" ? state.alertPrefs : null);
@@ -467,16 +469,12 @@ function syncNotifBtn() {
     btn.setAttribute("aria-label", btnAriaLabel);
     btn.title = btnTitle;
   }
-  if (disableBtn) {
-    disableBtn.setAttribute("aria-pressed", String(!alertsEnabled));
-    disableBtn.setAttribute("aria-label", alertsEnabled ? "تعطيل الإشعارات" : "الإشعارات معطّلة");
-    disableBtn.title = alertsEnabled ? "تعطيل الإشعارات" : "الإشعارات معطّلة";
-  }
   const baseInfo = {
     badgeText,
     badgeClass,
     statusText,
     enableVisible,
+    isEnabledActive: alertsEnabled && hasNotificationApi && Notification.permission === "granted",
     isDisabled: !alertsEnabled,
     stepsHtml,
     stepsVisible
@@ -760,32 +758,13 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
 })();
 if ($("#notifBtn")) $("#notifBtn").onclick = e => {
   e.stopPropagation();
-  const prevPrefs = normalizeAlertPrefs(state.alertPrefs);
-  if (prevPrefs.enabled === false) {
-    handleNotifEnableClick(e);
-    return;
-  }
   syncNotifBtn();
-  if (!("Notification" in window)) {
-    toast(
-      isIosSafariBrowser()
-        ? "أضف التطبيق إلى الشاشة الرئيسية لتفعيل إشعارات iOS."
-        : "هذا المتصفح لا يدعم إشعارات الويب.",
-      "warn"
-    );
-    return;
-  }
-  const perm = Notification.permission;
-  if (perm === "granted") {
-    if (typeof unlockAlertAudio === "function") unlockAlertAudio();
-    toast("الإشعارات مفعّلة.", "success");
-    return;
-  }
-  if (perm === "denied") {
-    toast("الإشعارات محظورة. يمكنك تفعيلها من إعدادات الموقع في المتصفح.", "warn");
-    return;
-  }
-  handleNotifEnableClick(e);
+  toggleHeaderPopover("notifPopover", "notifBtn");
+};
+if ($("#notifCloseBtn")) $("#notifCloseBtn").onclick = e => {
+  e.stopPropagation();
+  closeHeaderPopovers();
+  if ($("#notifBtn")) $("#notifBtn").focus();
 };
 
 
