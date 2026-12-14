@@ -1,5 +1,10 @@
 // Core shared ES module: Shell, Theme/Font Prefs, Hijri Header, Progress/History, IDB Catalog Store & Lazy Overlay Loaders.
 import TzDate from "./tz-date.js";
+import {
+  getSunsetBoundaries,
+  getNextSunsetBoundary,
+  invalidateSunsetBoundaryCache
+} from "./sunset-boundary.js";
 import { ensureSharedShell } from "./shared-shell.js";
 import {
   $,
@@ -78,7 +83,10 @@ let activeAdhanClipId = null;
 // Page-scoped hook dispatchers (overridden by owning page modules)
 const getBaseTimes = (...args) => coreHooks.getBaseTimes?.(...args);
 const getCachedBaseTimes = (...args) => coreHooks.getCachedBaseTimes?.(...args);
-const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache?.(...args);
+const invalidateWorshipCache = (...args) => {
+  invalidateSunsetBoundaryCache();
+  return coreHooks.invalidateWorshipCache?.(...args);
+};
 const buildWorshipStations = (...args) => coreHooks.buildWorshipStations?.(...args);
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps?.(...args) ?? 0;
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes?.(...args);
@@ -849,12 +857,21 @@ function getActiveTimeZone() {
     : "";
 }
 
+function getSharedSunsetBoundaries(now = new Date()) {
+  const coords = typeof state !== "undefined" && state ? state.coords : null;
+  const calcSettings = (typeof state !== "undefined" && state && state.calcSettings) || DEFAULT_CALC_SETTINGS;
+  return getSunsetBoundaries(now, coords, calcSettings, getActiveTimeZone());
+}
+
 function getSunsetRollover(now = new Date()) {
+  const ref = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date(now);
   const baseTimes = typeof coreHooks.getCachedBaseTimes === "function"
-    ? coreHooks.getCachedBaseTimes(now)?.baseTimes
-    : (typeof coreHooks.getBaseTimes === "function" ? coreHooks.getBaseTimes(now) : null);
+    ? coreHooks.getCachedBaseTimes(ref)?.baseTimes
+    : (typeof coreHooks.getBaseTimes === "function"
+      ? coreHooks.getBaseTimes(ref)
+      : getSharedSunsetBoundaries(ref));
   const boundary = getSunsetBoundaryTime(baseTimes);
-  return boundary && now >= boundary ? 1 : 0;
+  return boundary && ref >= boundary ? 1 : 0;
 }
 
 function getIslamicDayContext(now = new Date(), timesOverride = null) {
@@ -869,9 +886,24 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
       pt = cached && cached.baseTimes ? cached.baseTimes.pt : null;
       if (!prevPt && cached && cached.prevBaseTimes) prevPt = cached.prevBaseTimes.pt;
       if (!nextPt && cached && cached.nextBaseTimes) nextPt = cached.nextBaseTimes.pt;
+      if (!prevPt && cached && cached.baseTimes && cached.baseTimes.prevSunset) {
+        prevPt = { sunset: cached.baseTimes.prevSunset };
+      }
+      if (!nextPt && cached && cached.baseTimes && cached.baseTimes.nextFajr) {
+        nextPt = { fajr: cached.baseTimes.nextFajr };
+      }
     } else if (typeof coreHooks.getBaseTimes === "function") {
       const base = coreHooks.getBaseTimes(ref);
       pt = base && base.pt ? base.pt : base;
+      if (!prevPt && base && base.prevSunset) prevPt = { sunset: base.prevSunset };
+      if (!nextPt && base && base.nextFajr) nextPt = { fajr: base.nextFajr };
+    } else {
+      const boundaries = getSharedSunsetBoundaries(ref);
+      if (boundaries) {
+        pt = boundaries.pt || { sunset: boundaries.sunset, fajr: boundaries.fajr };
+        if (!prevPt && boundaries.prevSunset) prevPt = { sunset: boundaries.prevSunset };
+        if (!nextPt && boundaries.nextFajr) nextPt = { fajr: boundaries.nextFajr };
+      }
     }
   }
 
@@ -1742,6 +1774,9 @@ function loadHijriDate(now = new Date()) {
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   syncHijriDisplay();
+  if (activePageConfig) {
+    scheduleNextSunsetRollover(now);
+  }
 }
 
 function syncHijriDisplay() {
@@ -2130,6 +2165,10 @@ function syncHijriRollover(now = new Date()) {
     state.dirtyTabs.tracker = false;
   } else {
     state.dirtyTabs.tracker = true;
+  }
+
+  if (activeTab === "times" && typeof renderWorshipTimes === "function") {
+    renderWorshipTimes();
   }
 
   if (activeTab === "library" && typeof renderLibraryTab === "function") {
@@ -6097,6 +6136,37 @@ function retryLoadCatalog() {
 
 
 let activePageConfig = null;
+let sunsetRolloverTimerId = null;
+const MAX_TIMEOUT_MS = 2147483647;
+
+function clearSunsetRolloverTimer() {
+  if (sunsetRolloverTimerId !== null) {
+    clearTimeout(sunsetRolloverTimerId);
+    sunsetRolloverTimerId = null;
+  }
+}
+
+function scheduleNextSunsetRollover(now = new Date()) {
+  clearSunsetRolloverTimer();
+  if (typeof setTimeout !== "function") return null;
+  const ref = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const nextSunset = getNextSunsetBoundary(
+    ref,
+    state.coords,
+    state.calcSettings || DEFAULT_CALC_SETTINGS,
+    getActiveTimeZone()
+  );
+  if (!nextSunset || typeof nextSunset.getTime !== "function" || Number.isNaN(nextSunset.getTime())) {
+    return null;
+  }
+  const delayMs = Math.max(1000, Math.min(nextSunset.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));
+  sunsetRolloverTimerId = setTimeout(() => {
+    sunsetRolloverTimerId = null;
+    syncHijriRollover(new Date());
+    scheduleNextSunsetRollover(new Date());
+  }, delayMs);
+  return sunsetRolloverTimerId;
+}
 
 function bootPage(pageConfig = {}) {
   activePageConfig = pageConfig;
@@ -6130,8 +6200,11 @@ function bootPage(pageConfig = {}) {
     if (typeof pageConfig.onAfterBoot === "function") {
       pageConfig.onAfterBoot();
     }
+    scheduleNextSunsetRollover();
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
+        syncHijriRollover();
+        scheduleNextSunsetRollover();
         if (typeof pageConfig.onVisible === "function") pageConfig.onVisible();
         const rv = $("#readerView");
         if (rv && !rv.hidden && state.readerKeepAwake) {
@@ -6143,6 +6216,17 @@ function bootPage(pageConfig = {}) {
         releaseReaderWakeLock();
       }
     });
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("pageshow", event => {
+        syncHijriRollover();
+        if ((event && event.persisted) || sunsetRolloverTimerId === null) {
+          scheduleNextSunsetRollover();
+        }
+        if (event && event.persisted && typeof pageConfig.onVisible === "function") {
+          pageConfig.onVisible();
+        }
+      });
+    }
   };
 
   if (typeof document !== "undefined") {
@@ -6401,8 +6485,12 @@ Object.assign(coreHooks, {
 
 // Safe no-op defaults for page-scoped hooks (overridden by owning page modules)
 const _noop = () => {};
+if (typeof coreHooks.invalidateWorshipCache !== "function") {
+  coreHooks.invalidateWorshipCache = () => {
+    invalidateSunsetBoundaryCache();
+  };
+}
 for (const k of [
-  "invalidateWorshipCache",
   "renderWorshipTimes",
   "renderCalendar",
   "renderDayOccasions",

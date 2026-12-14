@@ -1,6 +1,7 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
 import TzDate from "./tz-date.js";
 import AstroEngine from "./astro-engine.js";
+import { getSunsetBoundaries, invalidateSunsetBoundaryCache } from "./sunset-boundary.js";
 import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
 import { coreHooks, state, DOW_NAMES } from "./state.js";
@@ -53,6 +54,17 @@ function getBaseTimes(now, settingsOverride, tzOverride) {
   const coords = { lat: state.coords.lat, lng: state.coords.lng };
   const activeSettings = settingsOverride || (typeof state !== "undefined" && state.calcSettings) || DEFAULT_CALC_SETTINGS;
   const timeZone = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
+  const shared = getSunsetBoundaries(now, coords, activeSettings, timeZone);
+  if (shared && shared.pt) {
+    return {
+      pt: shared.pt,
+      sunnah: shared.sunnah,
+      ongoingNight: shared.ongoingNight,
+      prevSunnah: shared.prevSunnah,
+      nextFajr: shared.nextFajr,
+      prevSunset: shared.prevSunset
+    };
+  }
   const params = buildCalcParameters(coords, activeSettings);
   if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.computePrayerTimes === "function") {
     return PrayerTiming.computePrayerTimes(coords, now, activeSettings, {
@@ -82,6 +94,7 @@ const worshipCache = {
 };
 
 function invalidateWorshipCache() {
+  invalidateSunsetBoundaryCache();
   worshipCache.baseKey = null;
   worshipCache.baseTimes = null;
   worshipCache.nextBaseTimes = null;
