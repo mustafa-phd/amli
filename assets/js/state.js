@@ -694,8 +694,38 @@ function normalizeTasbihState(raw) {
 const TASBIH_STATE_SAVE_DEBOUNCE_MS = 1200;
 let tasbihStateSaveTimerId = null;
 let tasbihStateDirty = false;
+const tasbihLocalDirtyFields = new Set();
+
+function readTasbihStateFromStorage() {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(TASBIH_STATE_KEY);
+    if (raw == null) return null;
+    return normalizeTasbihState(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function markTasbihDirtyFields(...fields) {
+  for (const f of fields) {
+    if (f) tasbihLocalDirtyFields.add(f);
+  }
+}
 
 function writeTasbihStateNow() {
+  if (tasbihLocalDirtyFields.size > 0) {
+    const latest = readTasbihStateFromStorage();
+    if (latest) {
+      if (!tasbihLocalDirtyFields.has("haptic")) {
+        state.tasbih.haptic = latest.haptic;
+      }
+      if (!tasbihLocalDirtyFields.has("customTarget")) {
+        state.tasbih.customTarget = latest.customTarget;
+      }
+    }
+    tasbihLocalDirtyFields.clear();
+  }
   try {
     localStorage.setItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
   } catch {}
@@ -739,6 +769,7 @@ function loadTasbihState() {
   } catch {
     state.tasbih = normalizeTasbihState(null);
   }
+  if (!tasbihStateDirty) tasbihLocalDirtyFields.clear();
   syncTasbihFabBadge();
 }
 
@@ -753,7 +784,12 @@ function vibrateTasbih(kind) {
 }
 
 function setTasbihHaptic(enabled) {
+  if (!tasbihStateDirty) {
+    const latest = readTasbihStateFromStorage();
+    if (latest) state.tasbih = latest;
+  }
   state.tasbih.haptic = Boolean(enabled);
+  markTasbihDirtyFields("haptic");
   saveTasbihState();
   renderTasbihUI();
 }
@@ -929,6 +965,8 @@ export {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   getTasbihStageInfo,
+  readTasbihStateFromStorage,
+  markTasbihDirtyFields,
   saveTasbihState,
   scheduleTasbihStateSave,
   flushTasbihStateSave,

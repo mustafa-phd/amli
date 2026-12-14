@@ -15,6 +15,7 @@ import { validateBodySearchPerf } from "./check-body-search-perf.mjs";
 import { validateTasbihTapPerf } from "./check-tasbih-tap-perf.mjs";
 import { validateBackupUnified } from "./check-backup-unified.mjs";
 import { validateQadaReset } from "./check-qada-reset.mjs";
+import { validateCrossTabSync } from "./check-cross-tab-sync.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -31,7 +32,8 @@ const VALIDATORS = [
   { id: "body-search-perf", fn: validateBodySearchPerf },
   { id: "tasbih-tap-perf", fn: validateTasbihTapPerf },
   { id: "backup-unified", fn: validateBackupUnified },
-  { id: "qada-reset", fn: validateQadaReset }
+  { id: "qada-reset", fn: validateQadaReset },
+  { id: "cross-tab-sync", fn: validateCrossTabSync }
 ];
 
 function parseOnlyArg(argv) {
