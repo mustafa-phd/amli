@@ -96,8 +96,6 @@ const invalidateWorshipCache = (...args) => {
   invalidateSunsetBoundaryCache();
   return coreHooks.invalidateWorshipCache?.(...args);
 };
-const buildWorshipStations = (...args) => coreHooks.buildWorshipStations?.(...args);
-const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps?.(...args) ?? 0;
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes?.(...args);
 const refreshWorshipProgressUI = (...args) => coreHooks.refreshWorshipProgressUI?.(...args);
 const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
@@ -1282,13 +1280,6 @@ function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
 }
 
 /* Daily Worship Completion Log (sunset-anchored Hijri YYYY-MM-DD, 7-day pruning) */
-function getLocalDateKey(now = new Date()) {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 function getIslamicDayKey(now) {
   if (typeof resolveHijriDate === "function") {
     const h = resolveHijriDate(now);
@@ -7406,7 +7397,6 @@ Object.assign(coreHooks, {
   syncLocationUI,
   migrateLegacyLocationIfNeeded,
   fmtTime,
-  fmtCountdown,
   cloneDefaultCalcSettings,
   parseCalcNumber,
   clampAngle,
@@ -7417,7 +7407,6 @@ Object.assign(coreHooks, {
   isCalcDraftDirty,
   handleCalcDirtyNavigationAttempt,
   applyCalcSettingsUpdate,
-  normAr,
   normArSearch,
   escapeHtml,
   showModal,
@@ -7426,8 +7415,6 @@ Object.assign(coreHooks, {
   isManifestFileStale,
   recordManifestFileHash,
   matchesAllTokens,
-  renderDataPending,
-  createLibCard,
   closeHeaderPopovers,
   getHijriDateKey,
   getItemProgress,
@@ -7454,10 +7441,7 @@ Object.assign(coreHooks, {
   applyReaderSepia,
   stepReaderFontSize,
   isItemInAnyCollection,
-  getItemCollectionIds,
   createCollection,
-  renameCollection,
-  deleteCollection,
   toggleItemInCollection,
   getItemReadingTextLength,
   recordReadingProgress,
@@ -7487,10 +7471,6 @@ Object.assign(coreHooks, {
   computeWorshipStreaks,
   resetWorshipHistory,
   syncProgressViews,
-  getDialogFocusables,
-  getRequiredDetailBuckets,
-  getCachedDetailBuckets,
-  downloadOfflineLibraryPack,
   applyTheme,
   applyContrast,
   syncAlertPrefsUI,
@@ -7620,9 +7600,7 @@ export {
   debounce,
   escapeHtml,
   isPublishablePractice,
-  isPendingTextPractice,
   comparePendingOrder,
-  isStructuralNote,
   hasValidArabicString,
   hasArabicText,
   CANONICAL_SHELF_ORDER,
@@ -7632,34 +7610,28 @@ export {
   createLibCard,
   renderDataPending,
   getItemSteps,
-  shouldIncludeWuduForItem,
   shouldIncludeWuduForStation,
   getAccordionItems,
   getItemAccordionCount,
   buildAccordionHtml,
   buildModalProgressBarHtml,
-  syncModalProgressUI,
   syncProgressViews,
   bindModalChecklistHandlers,
   setBackgroundInert,
-  getDialogFocusables,
   isAnyOverlayOpen,
   showModal,
   closeModal,
   resetSharedModalState,
-  cancelModalRequest,
   openItemModal,
   openItemReader,
   openLocationCalcHub,
   openLocationModal,
   openCalcSettingsModal,
   openQiblaDialog,
-  openTasbihModal,
   openBackupModal,
   autoDetectLocationByIpIfUnset,
   syncLocationUI,
   syncSettingsCalcSummary,
-  syncUnconfirmedLocationBanner,
   getCalcMethodMeta,
   applyCalcSettingsUpdate,
   getEffectiveAlertPrefs,
@@ -7678,7 +7650,6 @@ export {
   readDetailsBatchFromIdb,
   syncDlgSourceButton,
   closeDlgSourcePopover,
-  renderTimingSummaryHtml,
   renderOptionalWuduHtml,
   bindOptionalWuduHandlers,
   applyReaderFontSize,
@@ -7697,12 +7668,7 @@ export {
   getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS,
   CALC_METHODS,
-  HIGH_LATITUDE_RULES,
-  ASR_MADHABS,
-  PRAYER_ADJUSTMENT_FIELDS,
   renderTrackerChecklist,
-  renderTrackerTab,
-  loadTrackerTasbihModule,
   getTodayWorshipDhikrStats,
   recordWorshipDhikr,
   scheduleWorshipHistorySave,

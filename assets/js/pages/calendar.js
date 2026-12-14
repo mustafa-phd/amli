@@ -211,10 +211,6 @@ function getCalendarRulePhaseFlags(rule, ew) {
   return { isEve, includeEve };
 }
 
-function matchesCalendarRule(rule, m, d, mLen, dow, gMonth, gDay, options = {}) {
-  return resolveCalendarRuleBuckets(rule, null, m, d, mLen, dow, gMonth, gDay, options).matched;
-}
-
 function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
   if (typeof spec.solar_month === "number") {
     if (gMonth !== spec.solar_month) return false;
@@ -268,10 +264,6 @@ function getExecutionWindowPhaseFlags(ew) {
     return { isEve: true, includeEve: false };
   }
   return { isEve: false, includeEve: false };
-}
-
-function matchesExecutionWindow(ew, m, d, mLen, dow, gMonth, gDay, options = {}) {
-  return resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, options).matched;
 }
 
 function isNocturnalAnchor(anchor) {

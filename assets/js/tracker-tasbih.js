@@ -77,25 +77,11 @@ const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
 const normArSearch = (...args) => coreHooks.normArSearch(...args);
 const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
-const renderDataPending = (...args) => coreHooks.renderDataPending(...args);
-const createLibCard = (...args) => coreHooks.createLibCard(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
 const setBackgroundInert = (...args) => coreHooks.setBackgroundInert(...args);
-const getDialogFocusables = (...args) => coreHooks.getDialogFocusables(...args);
 const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
-const getRequiredDetailBuckets = (...args) => coreHooks.getRequiredDetailBuckets(...args);
-const getCachedDetailBuckets = (...args) => coreHooks.getCachedDetailBuckets(...args);
-const downloadOfflineLibraryPack = (...args) => coreHooks.downloadOfflineLibraryPack(...args);
 const closeModal = (...args) => coreHooks.closeModal(...args);
-const showModal = (...args) => coreHooks.showModal(...args);
-const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
-const isItemInAnyCollection = (...args) => coreHooks.isItemInAnyCollection(...args);
-const getItemCollectionIds = (...args) => coreHooks.getItemCollectionIds(...args);
-const createCollection = (...args) => coreHooks.createCollection(...args);
-const renameCollection = (...args) => coreHooks.renameCollection(...args);
-const deleteCollection = (...args) => coreHooks.deleteCollection(...args);
-const toggleItemInCollection = (...args) => coreHooks.toggleItemInCollection(...args);
 const exportBackupToFile = (...args) => coreHooks.exportBackupToFile(...args);
 const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 

@@ -879,21 +879,11 @@ Object.assign(coreHooks, {
 });
 
 export {
-  addMins,
-  shiftCalendarDateLocal,
-  buildCalcParameters,
-  computeAstronomicalNight,
   getBaseTimes,
   worshipCache,
-  invalidateWorshipCache,
   getCachedBaseTimes,
-  getPrayerPeriodBucket,
   getWorshipCacheKey,
-  resolveAnchorTime,
-  resolvePrayerTriggerWindow,
-  resolveExecutionWindow,
   classifyWorshipItem,
-  partitionNocturnalItems,
   buildWorshipStations,
   getStationTotalSteps
 };
