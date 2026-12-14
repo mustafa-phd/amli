@@ -752,14 +752,20 @@ function applyQadaDurationCalculation(input = {}, now = new Date()) {
 function resetQadaLedger(now = new Date()) {
   const current = ensureQadaLedger();
   const total = getQadaTotalCount(current);
-  if (total > 0) {
+  let baselineTotal = 0;
+  for (const id of QADA_CATEGORY_IDS) {
+    baselineTotal += current.baselines[id] || 0;
+  }
+  const hasData = total > 0 || baselineTotal > 0;
+  if (hasData) {
     recordQadaUndoSnapshot(current, { type: "reset" }, now);
   }
   for (const id of QADA_CATEGORY_IDS) {
     current.counts[id] = 0;
+    current.baselines[id] = 0;
   }
   saveQadaLedger();
-  return { changed: total > 0, ledger: state.qadaLedger };
+  return { changed: hasData, ledger: state.qadaLedger };
 }
 
 function setQadaAutoAccrualEnabled(enabled) {
@@ -2052,6 +2058,12 @@ export {
   importQadaLedgerJson,
   serializeQadaLedgerBackup,
   undoQadaAction,
+  resetQadaLedger,
+  adjustQadaCategory,
+  logQadaDay,
+  applyQadaDurationCalculation,
+  computeQadaProjection,
+  computeQadaCategoryProgress,
   openQadaModal,
   renderTrackerTab,
   renderTrackerHistory,
