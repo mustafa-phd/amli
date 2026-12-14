@@ -16,9 +16,6 @@ import {
   getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS,
   isPublishablePractice,
-  comparePendingOrder,
-  isOtherDeedsItem,
-  getItemSteps,
   getAccordionItems,
   getItemAccordionCount,
   shouldIncludeWuduForStation

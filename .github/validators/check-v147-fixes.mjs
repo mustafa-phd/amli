@@ -8,7 +8,6 @@ import {
 } from "../../assets/js/state.js";
 import {
   handleNotifDisableClick,
-  handleNotifEnableClick,
   fmtTimeWithSeconds
 } from "../../assets/js/core-app.js";
 

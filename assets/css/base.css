@@ -162,12 +162,6 @@ input{font:inherit;color:inherit;margin:0}
 .notif-manage-link{text-decoration:none}
 #notifBtn.is-active{color:var(--c-primary)}
 .notif-section{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--c-outline-variant)}
-.notif-disclosure{padding-top:4px}
-.notif-disclosure-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:4px 6px;margin:0 -6px;border-radius:10px;cursor:pointer;list-style:none;user-select:none;color:var(--c-on-surface)}
-.notif-disclosure-summary::-webkit-details-marker{display:none}
-.notif-disclosure-chev{flex:none;color:var(--c-on-surface-variant);transition:transform .2s var(--m-emph)}
-.notif-disclosure[open] .notif-disclosure-chev{transform:rotate(180deg)}
-.notif-disclosure-body{display:flex;flex-direction:column;gap:6px;padding-top:4px}
 .notif-section-title{margin:0;font:700 0.6875rem/1.455 var(--f);color:var(--c-on-surface)}
 .notif-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .notif-toggle{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 8px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface);cursor:pointer;user-select:none}
@@ -178,7 +172,6 @@ input{font:inherit;color:inherit;margin:0}
 .notif-sound-select{flex:1 1 auto;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:500 0.6875rem/1.455 var(--f)}
 .notif-preview-btn{flex:none;min-height:44px;padding:0 10px;font-size:0.6875rem;display:inline-flex;align-items:center;gap:4px}
 .notif-cache-status{margin:0;font:500 0.6563rem/1.524 var(--f);color:var(--c-primary)}
-.notif-audio-note{margin:0;font:400 0.6563rem/1.619 var(--f);color:var(--c-on-surface-variant)}
 
 .wrap{max-width:min(100%,960px);margin:0 auto;padding:16px 14px calc(var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))}
 .shell-sidebar,.shell-main{min-width:0}

@@ -24,7 +24,6 @@ import {
 } from "../state.js";
 import {
   bootPage,
-  toast,
   fmtTime,
   fmtTimeWithSeconds,
   fmtCountdown,
@@ -40,13 +39,8 @@ import {
   getIslamicDayKey,
   syncHijriRollover,
   getItemProgress,
-  toggleItemCompleteAll,
-  syncProgressViews,
   renderProgressBadgeHtml,
-  getCompletionAriaLabel,
   buildAccessibleButtonLabel,
-  getTemporalBadgeLabel,
-  createLibCard,
   showModal,
   resetSharedModalState,
   syncDlgSourceButton,
@@ -71,7 +65,6 @@ import {
 } from "../core-app.js";
 import {
   worshipCache,
-  getBaseTimes,
   getCachedBaseTimes,
   getWorshipCacheKey,
   buildWorshipStations,

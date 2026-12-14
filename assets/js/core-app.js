@@ -14,7 +14,6 @@ import {
   sharedRefs,
   HIJRI_CONFIG,
   HIJRI_MONTHS,
-  DOW_NAMES,
   WUDU_STEPS,
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
@@ -36,9 +35,7 @@ import {
   COLLECTIONS_KEY,
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
-  FIRED_ALERTS_KEY,
   ADHAN_AUDIO_CACHE,
-  ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
   isAdhanClipMode,
   normalizeAlertPrefs,
@@ -48,7 +45,6 @@ import {
   READER_FONT_MIN,
   READER_FONT_MAX,
   READER_FONT_DEFAULT,
-  READER_FONT_STEP,
   READER_LINE_HEIGHTS,
   READER_LINE_HEIGHT_DEFAULT,
   READER_KEEP_AWAKE_DEFAULT,
@@ -66,9 +62,7 @@ import {
   readSavedLocation,
   WORSHIP_TOGGLES,
   TIMER_FILTERS_STORAGE_KEY,
-  TIMER_FILTER_DEFS,
   loadTimerFilters,
-  saveTimerFilters,
   state,
   ic,
   setSvgIcon,
@@ -76,13 +70,11 @@ import {
   hideAndMoveFocus,
   flushTasbihStateSave,
   loadTasbihState,
-  syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
   isSafeObjectKey,
   toPlainObject
 } from "./state.js";
 
-const GEOCODE_CACHE_KEY = "mafatih_geocode_cache_v1";
 const dayMatchCache = new Map();
 let alertAudioCtx = null;
 let activeAdhanAudio = null;
@@ -389,14 +381,13 @@ function syncNotifBtn() {
   };
   const settingsTarget = {
     badge: $("#settingsNotifStateBadge"),
-    status: $("#settingsNotifStatusText"),
     steps: $("#settingsNotifRecoverySteps"),
     defaultLocWarn: $("#settingsNotifDefaultLocWarn"),
     enableBtn: $("#settingsNotifEnableBtn"),
     disableBtn: $("#settingsNotifDisableBtn")
   };
   const hasPopoverTarget = Boolean(popoverTarget.badge || popoverTarget.status || popoverTarget.steps || popoverTarget.disableBtn);
-  const hasSettingsTarget = Boolean(settingsTarget.badge || settingsTarget.status || settingsTarget.steps || settingsTarget.disableBtn);
+  const hasSettingsTarget = Boolean(settingsTarget.badge || settingsTarget.steps || settingsTarget.disableBtn);
   const isDefaultLoc = Boolean(typeof state !== "undefined" && state.location && state.location.source === "default");
   if (!btn && !hasPopoverTarget && !hasSettingsTarget) return;
   if (btn) btn.hidden = false;
@@ -7595,7 +7586,6 @@ Object.assign(coreHooks, {
   getIslamicDayKey,
   getTodayWorshipDhikrStats,
   recordWorshipDhikr,
-  scheduleWorshipHistorySave,
   flushWorshipHistorySave,
   flushPendingTasbihPersistence,
   getWorshipDayObligatoryCount,
@@ -7743,7 +7733,6 @@ export {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
   isOtherDeedsItem,
-  getTemporalBadgeLabel,
   createLibCard,
   renderDataPending,
   getItemSteps,
@@ -7810,7 +7799,6 @@ export {
   renderTrackerChecklist,
   getTodayWorshipDhikrStats,
   recordWorshipDhikr,
-  scheduleWorshipHistorySave,
   flushWorshipHistorySave,
   flushPendingTasbihPersistence,
   pruneWorshipHistory,
@@ -7819,10 +7807,8 @@ export {
   computeWorshipStreaks,
   resetWorshipHistory,
   syncStationToWorshipHistory,
-  SYNCED_STORAGE_KEYS,
   captureObservedStorageSnapshot,
   handleCrossTabStorageEvent,
-  reconcileStorageChangesOnVisible,
-  flushCrossTabSyncDomains
+  reconcileStorageChangesOnVisible
 };
 
