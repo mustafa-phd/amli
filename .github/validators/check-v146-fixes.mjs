@@ -96,7 +96,7 @@ export async function validateV146Fixes() {
     );
   }
   const sharedShellSrc = readText("assets/js/shared-shell.js");
-  assert(!sharedShellSrc.includes('id="notifPopover"'), "shared-shell.js must not include #notifPopover");
+  assert(sharedShellSrc.includes('id="notifPopover"'), "shared-shell.js must include restored #notifPopover");
 
   // 6. GPS exact coordinates preserved (never city center)
   const locHubSrc = readText("assets/js/location-hub.js");

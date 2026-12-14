@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=147"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=147">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=147">
+<script src="./assets/js/theme-boot.js?v=148"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=148">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=148">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/day-buckets.js">
@@ -35,8 +35,9 @@
   </div>
 
   <div class="bar-actions">
-    <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
-    <button type="button" class="icon-btn sl" id="notifDisableBtn" aria-label="تعطيل الإشعارات" title="تعطيل الإشعارات" aria-pressed="false"><svg class="ms s20" id="notifDisableIcon" aria-hidden="true"><use href="#ic-notifications_off"/></svg></button>
+    <div class="menu-wrap" id="notifMenuWrap">
+      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
+    </div>
     <a class="icon-btn sl" id="settingsBtn" href="settings.html?from=tracker" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
   </div>
 </header>
@@ -370,6 +371,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=147"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=148"></script>
 </body>
 </html>

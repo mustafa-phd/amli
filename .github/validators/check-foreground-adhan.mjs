@@ -361,11 +361,11 @@ export async function validateForegroundAdhan() {
       assert(dom.byId.get("notifStatusText").textContent === "", `[${p}] verbose status text must remain empty`);
     }
 
-    // 6. Static checks: settings.html clean notification UI, core-app toggle/offset handlers, no new localStorage keys, cache bust
+    // 6. Static checks: restored #notifPopover without verbose audio note, settings.html clean notification UI, core-app toggle/offset handlers, no new localStorage keys, cache bust
     const sharedShellSrc = readText("assets/js/shared-shell.js");
     assert(
-      !sharedShellSrc.includes('id="notifPopover"'),
-      "shared-shell.js must not inject removed #notifPopover"
+      sharedShellSrc.includes('id="notifPopover"') && !sharedShellSrc.includes('id="notifAudioNote"'),
+      "shared-shell.js must inject #notifPopover without verbose #notifAudioNote"
     );
     const settingsHtmlSrc = readText("settings.html");
     assert(

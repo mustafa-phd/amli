@@ -133,7 +133,7 @@ export async function validateSettingsAlertsCalc() {
     "settingsNotifStateBadge",
     "settingsNotifEnableBtn",
     "settingsNotifDisableBtn",
-    "notifDisableBtn",
+    "notifMenuWrap",
     "settingsNotifDefaultLocWarn",
     "settingsNotifPickCityBtn",
     "settingsNotifRecoverySteps",
@@ -172,9 +172,10 @@ export async function validateSettingsAlertsCalc() {
   assert(settingsJs.includes("#settingsCalcMethodRow"), "assets/js/pages/settings.js must bind #settingsCalcMethodRow");
   assert(settingsJs.includes("#settingsAlertsCard"), "assets/js/pages/settings.js must handle #settingsAlertsCard hash focus/highlight");
 
-  // 2. Static checks on shared-shell.js (#notifPopover removed; header keeps direct #notifBtn only)
+  // 2. Static checks on shared-shell.js (restored #notifPopover with side-by-side enable/disable buttons, no moved alert toggles)
   const sharedShell = readText("assets/js/shared-shell.js");
-  assert(!sharedShell.includes('id="notifPopover"'), "shared-shell.js must not contain removed #notifPopover");
+  assert(sharedShell.includes('id="notifPopover"'), "shared-shell.js must include restored #notifPopover");
+  assert(sharedShell.includes('id="notifEnableBtn"') && sharedShell.includes('id="notifDisableBtn"'), "shared-shell.js #notifPopover must include both #notifEnableBtn and #notifDisableBtn");
   for (const movedId of ["notifPrayersDisclosure", "alertToggleFajr", "alertSoundSelect", "alertSoundPreviewBtn"]) {
     assert(!sharedShell.includes(movedId), `shared-shell.js must not contain moved control #${movedId}`);
   }
@@ -271,7 +272,7 @@ export async function validateSettingsAlertsCalc() {
     MockNotifDefault.permission = "granted";
     syncNotifBtn();
     assert(dom.byId.get("settingsNotifStateBadge").textContent === "مفعّلة", "granted permission must set #settingsNotifStateBadge to مفعّلة");
-    assert(dom.byId.get("settingsNotifEnableBtn").hidden === true, "granted permission must hide #settingsNotifEnableBtn");
+    assert(dom.byId.get("settingsNotifEnableBtn").hidden === false && dom.byId.get("settingsNotifEnableBtn").getAttribute("aria-pressed") === "true", "granted permission must keep #settingsNotifEnableBtn visible with aria-pressed='true' alongside #settingsNotifDisableBtn");
     assert(dom.byId.get("notifDefaultLocWarn").hidden === false, "granted + default city must show #notifDefaultLocWarn");
 
     state.location = { cityAr: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };

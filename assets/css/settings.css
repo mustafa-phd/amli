@@ -38,9 +38,6 @@
 .settings-alerts-card{scroll-margin-top:calc(var(--app-bar-h, 56px) + 16px)}
 .settings-alerts-card:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
 .settings-alerts-card.is-highlighted{border-color:var(--c-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--c-primary) 28%,transparent);transition:box-shadow .3s ease,border-color .3s ease}
-.notif-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.notif-actions-row .pop-action{flex:1 1 140px}
-.notif-actions-row .pop-action[aria-pressed="true"]{background:var(--c-error-container,color-mix(in srgb,var(--c-error,#b3261e) 14%,var(--c-sc)));color:var(--c-on-error-container,var(--c-error,#b3261e));border-color:color-mix(in srgb,var(--c-error,#b3261e) 45%,transparent)}
 .settings-alerts-card .notif-toggle{background:var(--c-sc-lowest)}
 .settings-alerts-card .notif-sound-select{background:var(--c-sc-lowest)}
 .settings-alerts-card .notif-section{gap:8px;padding-top:10px}
