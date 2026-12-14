@@ -44,7 +44,9 @@ function createMockElement(id = "", tagName = "DIV") {
     querySelector() { return null; },
     querySelectorAll() { return []; },
     contains() { return false; },
-    focus() {}
+    focus() {},
+    blur() {},
+    select() {}
   };
 }
 
@@ -70,6 +72,7 @@ export async function validateV150HijriSettings() {
   const baseCss = readText("assets/css/base.css");
   const indexHtml = readText("index.html");
   const timesJs = readText("assets/js/pages/times.js");
+  const timesCss = readText("assets/css/times.css");
   const settingsHtml = readText("settings.html");
   const settingsJs = readText("assets/js/pages/settings.js");
   const settingsCss = readText("assets/css/settings.css");
@@ -141,26 +144,31 @@ export async function validateV150HijriSettings() {
     !indexHtml.includes("locUnconfirmedBanner") &&
     !indexHtml.includes("locBannerBrandBtn") &&
     !indexHtml.includes("locBannerPickBtn") &&
+    !indexHtml.includes("تفعيل GPS") &&
     !indexHtml.includes("موقع تقريبي") &&
     !indexHtml.includes("الموقع التقريبي") &&
     !settingsHtml.includes("الموقع التقريبي") &&
     !settingsJs.includes("الموقع التقريبي") &&
     !timesJs.includes("locBannerBrandBtn") &&
     !timesJs.includes("locBannerPickBtn") &&
+    !timesJs.includes("تفعيل GPS") &&
+    !timesCss.includes(".loc-unconfirmed-banner") &&
     !coreAppSrc.includes("locUnconfirmedBanner") &&
     !coreAppSrc.includes("syncUnconfirmedLocationBanner") &&
+    !coreAppSrc.includes("تفعيل GPS") &&
     !baseCss.includes(".loc-unconfirmed-banner") &&
     !baseCss.includes(".loc-banner-head") &&
     !baseCss.includes(".loc-banner-btn") &&
     !baseCss.includes(".loc-banner-text"),
-    "Approximate location banner (#locUnconfirmedBanner / 'موقع تقريبي (العمارة)') and all dead handlers/CSS must be removed completely"
+    "Approximate location / 'تفعيل GPS' banner (#locUnconfirmedBanner / 'موقع تقريبي (العمارة)') and all dead handlers/CSS must be removed completely"
   );
   assert(
+    locationHubSrc.includes('id="locGpsBtn"') &&
     locationHubSrc.includes("autoDetectLocationByIpIfUnset") &&
     locationHubSrc.includes("detectLocationByIp") &&
     locationHubSrc.includes("handleGpsUnavailableWithIpFallback") &&
     locationHubSrc.includes("formatApproxCoords(loc.lat, loc.lng)"),
-    "Automatic IP geolocation lookup and approximate 2-decimal coords beside fetch method must be preserved in location-hub.js"
+    "GPS button in location modal, automatic IP geolocation lookup, and approximate 2-decimal coords beside fetch method must be preserved in location-hub.js"
   );
 
   // 2. Runtime tests: normalizeHijriOffset + openHijriAdjustModal interactions
@@ -274,21 +282,38 @@ export async function validateV150HijriSettings() {
     assert(mockLS.getItem(HIJRI_OFFSET_KEY) === "14", `localStorage ${HIJRI_OFFSET_KEY} must persist '14'`);
     assert(previewDateEl.textContent.length > 0, "Preview date must be populated");
 
-    // Re-open modal at offset +14 and click 'إعادة ضبط': must reset in place WITHOUT closing modal
+    // Re-open modal at offset +14 and click 'إعادة ضبط': must reset in place WITHOUT closing modal or focusing input
+    let inputFocusCalls = 0;
+    let inputSelectCalls = 0;
+    let inputBlurCalls = 0;
+    inputEl.focus = () => { inputFocusCalls += 1; globalThis.document.activeElement = inputEl; };
+    inputEl.select = () => { inputSelectCalls += 1; };
+    inputEl.blur = () => {
+      inputBlurCalls += 1;
+      if (globalThis.document.activeElement === inputEl) globalThis.document.activeElement = null;
+      if (typeof inputEl.onblur === "function") inputEl.onblur();
+    };
+
     openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
     assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Re-opened Hijri modal must be open");
     assert(inputEl.value === "14" && previewBadgeEl.textContent === "+14 يوم", "Re-opened modal must reflect persisted +14 offset");
+    globalThis.document.activeElement = resetBtn;
     resetBtn.onclick();
     assert(state.hijriOffset === 0 && mockLS.getItem(HIJRI_OFFSET_KEY) === "0", "Resetting Hijri offset via #hijriDlgResetBtn must restore 0");
     assert(inputEl.value === "0", `Clicking #hijriDlgResetBtn must update #hijriCustomOffsetInput to '0' in place (got '${inputEl.value}')`);
     assert(previewBadgeEl.textContent === "افتراضي", `Clicking #hijriDlgResetBtn must update preview badge to 'افتراضي' in place (got '${previewBadgeEl.textContent}')`);
     assert(resetBtn.disabled === true, "#hijriDlgResetBtn must become disabled once offset and draft are both 0");
     assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Clicking #hijriDlgResetBtn must NOT close the Hijri modal");
+    assert(inputFocusCalls === 0 && inputSelectCalls === 0, "Clicking #hijriDlgResetBtn must NOT call focus() or select() on #hijriCustomOffsetInput");
 
-    // Step draft to -3 without applying, then click 'إعادة ضبط': must reset draft/input/preview in place and keep modal open
+    // Step draft to -3 without applying, focus inputEl (simulating open mobile keyboard), then click 'إعادة ضبط': must blur inputEl and keep modal open
     for (let i = 0; i < 3; i++) decBtn.onclick();
     assert(inputEl.value === "-3" && previewBadgeEl.textContent === "-3 يوم", "Stepping draft to -3 before reset must update input and preview");
+    globalThis.document.activeElement = inputEl;
     resetBtn.onclick();
+    assert(inputBlurCalls === 1, `Clicking #hijriDlgResetBtn while #hijriCustomOffsetInput is focused must blur it (got ${inputBlurCalls})`);
+    assert(inputFocusCalls === 0 && inputSelectCalls === 0, "Resetting while input is focused must NOT re-focus or select #hijriCustomOffsetInput");
+    assert(globalThis.document.activeElement !== inputEl, "#hijriCustomOffsetInput must not remain focused after clicking #hijriDlgResetBtn");
     assert(inputEl.value === "0" && previewBadgeEl.textContent === "افتراضي", "Resetting uncommitted draft via #hijriDlgResetBtn must restore 0 and 'افتراضي' in place");
     assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Resetting uncommitted draft must keep the Hijri modal open");
   } finally {
@@ -305,25 +330,25 @@ export async function validateV150HijriSettings() {
     Object.assign(coreHooks, origRenderHooks);
   }
 
-  // 3. Cache version lockstep v153+
+  // 3. Cache version lockstep v154+
   const swSrc = readText("sw.js");
   const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 153, `sw.js CACHE_NAME must be mafatih-m3-v153 or newer (got ${cacheVer})`);
-  assert(!swSrc.includes("?v=152") && !swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=152, ?v=151, or ?v=149");
+  assert(cacheVer >= 154, `sw.js CACHE_NAME must be mafatih-m3-v154 or newer (got ${cacheVer})`);
+  assert(!swSrc.includes("?v=153") && !swSrc.includes("?v=152") && !swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=153, ?v=152, ?v=151, or ?v=149");
   const expectedQuery = `?v=${cacheVer}`;
   for (const htmlFile of htmlFiles) {
     const htmlSrc = readText(htmlFile);
     assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
     assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    assert(!htmlSrc.includes("?v=152") && !htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=152, ?v=151, or ?v=149`);
+    assert(!htmlSrc.includes("?v=153") && !htmlSrc.includes("?v=152") && !htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=153, ?v=152, ?v=151, or ?v=149`);
   }
 
   return {
     name: "v150-hijri-settings",
     ok: errors.length === 0,
     errors,
-    summary: `Hijri modal ('التاريخ الهجري', 'إعادة ضبط' in-place without closing, no summary/presets), removed '#locUnconfirmedBanner' (+ dead CSS/JS, IP fallback preserved), and v${cacheVer} lockstep verified`
+    summary: `Hijri modal ('التاريخ الهجري', 'إعادة ضبط' in-place without closing or opening keyboard), removed '#locUnconfirmedBanner' / 'تفعيل GPS' under clock (+ dead CSS/JS, IP fallback & modal GPS preserved), and v${cacheVer} lockstep verified`
   };
 }
 
