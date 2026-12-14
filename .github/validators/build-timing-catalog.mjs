@@ -230,6 +230,77 @@ export function deriveAnnualLabelAr(ew, existingLabel = "") {
   throw new Error(`Unsupported annual execution_window shape: ${JSON.stringify(ew)}`);
 }
 
+const EMBEDDED_ANNUAL_LABEL_PREFIX = "(سنوي • ";
+
+/**
+ * Extracts embedded `(سنوي • ...)` timing label spans from guide text using
+ * balanced-parenthesis scanning so nested parentheses (e.g., `(التقويم الشمسي)`
+ * or `(من الثلث الأخير حتى الفجر)`) are preserved intact.
+ */
+export function extractEmbeddedAnnualTimingSpans(text) {
+  if (typeof text !== "string" || !text.includes(EMBEDDED_ANNUAL_LABEL_PREFIX)) {
+    return [];
+  }
+  const spans = [];
+  let pos = 0;
+  while (pos < text.length) {
+    const start = text.indexOf(EMBEDDED_ANNUAL_LABEL_PREFIX, pos);
+    if (start === -1) break;
+    let depth = 0;
+    let end = -1;
+    for (let i = start; i < text.length; i++) {
+      if (text[i] === "(") {
+        depth++;
+      } else if (text[i] === ")") {
+        depth--;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end !== -1) {
+      spans.push({
+        start,
+        end: end + 1,
+        label: text.slice(start + 1, end),
+        unclosed: false
+      });
+      pos = end + 1;
+    } else {
+      spans.push({
+        start,
+        end: -1,
+        label: text.slice(start + 1),
+        unclosed: true
+      });
+      break;
+    }
+  }
+  return spans;
+}
+
+/**
+ * Replaces closed embedded `(سنوي • ...)` timing label spans in guide text with
+ * the canonical `labelAr`, leaving all other text unchanged.
+ */
+export function syncEmbeddedAnnualTimingLabels(text, labelAr) {
+  if (typeof text !== "string" || typeof labelAr !== "string" || !labelAr) {
+    return text;
+  }
+  const spans = extractEmbeddedAnnualTimingSpans(text).filter(s => !s.unclosed);
+  if (spans.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const span of spans) {
+    out += text.slice(cursor, span.start);
+    out += `(${labelAr})`;
+    cursor = span.end;
+  }
+  out += text.slice(cursor);
+  return out;
+}
+
 function syncRuleEveFlags(rule, ew) {
   const out = {};
   for (const [k, v] of Object.entries(rule)) {
@@ -275,6 +346,7 @@ export function buildDerivedArtifacts(fullItems) {
   const rawBuckets = createEmptyBuckets();
 
   let derivedAnnualLabels = 0;
+  let syncedGuideTimingLabels = 0;
 
   for (const item of fullItems) {
     const id = item.id;
@@ -289,6 +361,13 @@ export function buildDerivedArtifacts(fullItems) {
       if (ew.label_ar !== nextLabel) {
         ew.label_ar = nextLabel;
         derivedAnnualLabels++;
+      }
+      if (item.guide && typeof item.guide.performance === "string") {
+        const nextPerformance = syncEmbeddedAnnualTimingLabels(item.guide.performance, ew.label_ar);
+        if (nextPerformance !== item.guide.performance) {
+          item.guide.performance = nextPerformance;
+          syncedGuideTimingLabels++;
+        }
       }
     }
 
@@ -338,7 +417,8 @@ export function buildDerivedArtifacts(fullItems) {
     mafatihIndex,
     calendarSchedule,
     hijriDayBuckets,
-    derivedAnnualLabels
+    derivedAnnualLabels,
+    syncedGuideTimingLabels
   };
 }
 
@@ -382,7 +462,8 @@ export function runBuild() {
     mafatihIndex,
     calendarSchedule,
     hijriDayBuckets,
-    derivedAnnualLabels
+    derivedAnnualLabels,
+    syncedGuideTimingLabels
   } = buildDerivedArtifacts(full);
 
   const detailChunks = buildDetailChunks(fullItems);
@@ -425,6 +506,7 @@ export function runBuild() {
     chunkCount: chunkNums.length,
     scheduledCount: Object.keys(calendarSchedule).length,
     derivedAnnualLabels,
+    syncedGuideTimingLabels,
     manifestFiles: Object.keys(nextFiles).length
   };
 }
@@ -435,6 +517,7 @@ if (isDirectExecution(import.meta.url)) {
     `[BUILD OK] ${summary.recordCount} records -> timing_windows.json, mafatih_index.json, ` +
     `${summary.chunkCount} detail chunks, calendar_schedule.json (${summary.scheduledCount} rules), ` +
     `hijri_day_buckets.json, catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
-    `${summary.derivedAnnualLabels} annual label_ar updated`
+    `${summary.derivedAnnualLabels} annual label_ar updated, ` +
+    `${summary.syncedGuideTimingLabels} guide.performance labels synced`
   );
 }
