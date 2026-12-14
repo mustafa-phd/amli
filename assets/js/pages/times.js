@@ -1,6 +1,7 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import TzDate from "../tz-date.js";
 import WorshipSchedule from "../worship-schedule.js";
+import { syncChromeHeights } from "../shared-shell.js";
 import {
   $,
   $$,
@@ -163,17 +164,8 @@ const stickyClockState = {
   initialized: false,
   heroOutOfView: false,
   observer: null,
-  resizeObserver: null,
   mq: null
 };
-
-function syncAppBarHeight() {
-  const appBar = $("#appBar");
-  if (!appBar || typeof document === "undefined" || !document.documentElement) return 56;
-  const h = Math.max(48, Math.round(appBar.getBoundingClientRect().height || appBar.offsetHeight || 56));
-  document.documentElement.style.setProperty("--app-bar-h", `${h}px`);
-  return h;
-}
 
 function syncStickyClockVisibility() {
   const bar = $("#stickyClockBar");
@@ -187,6 +179,7 @@ function syncStickyClockVisibility() {
   else bar.setAttribute("inert", "");
   const btn = $("#stickyClockMainBtn", bar);
   if (btn) btn.tabIndex = shouldShow ? 0 : -1;
+  syncChromeHeights();
 }
 
 function initStickyClockObserver() {
@@ -194,7 +187,7 @@ function initStickyClockObserver() {
   const heroWrap = $("#heroClockWrap");
   if (!bar || !heroWrap) return;
 
-  const appBarH = syncAppBarHeight();
+  const { appBarH } = syncChromeHeights();
 
   if (stickyClockState.observer) {
     stickyClockState.observer.disconnect();
@@ -212,17 +205,9 @@ function initStickyClockObserver() {
   if (!stickyClockState.initialized && typeof window !== "undefined") {
     stickyClockState.initialized = true;
     const onResize = () => {
-      syncAppBarHeight();
       syncStickyClockVisibility();
     };
     window.addEventListener("resize", onResize, { passive: true });
-    const appBar = $("#appBar");
-    if (appBar && typeof ResizeObserver === "function") {
-      stickyClockState.resizeObserver = new ResizeObserver(() => {
-        syncAppBarHeight();
-      });
-      stickyClockState.resizeObserver.observe(appBar);
-    }
   }
 
   if (typeof IntersectionObserver === "function") {
@@ -230,7 +215,7 @@ function initStickyClockObserver() {
       entries => {
         const entry = entries && entries[0];
         if (!entry) return;
-        const barHeight = syncAppBarHeight();
+        const { appBarH: barHeight } = syncChromeHeights();
         stickyClockState.heroOutOfView = !entry.isIntersecting && entry.boundingClientRect.bottom <= barHeight + 4;
         syncStickyClockVisibility();
       },
