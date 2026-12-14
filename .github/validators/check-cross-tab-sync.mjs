@@ -423,14 +423,17 @@ export async function validateCrossTabSync() {
     const createdB = createCollection("مجموعة ب");
     assert(createdB.ok === true && state.collections.length === 3, "createCollection should preserve both existing collections");
 
-    // 11. Cache bust consistency (sw.js & all 5 HTML pages on v129)
+    // 11. Cache bust consistency (sw.js & all 5 HTML pages share the same CACHE_NAME version >= 129)
     const swSrc = readText("sw.js");
-    assert(swSrc.includes("CACHE_NAME = 'mafatih-m3-v129'"), "sw.js CACHE_NAME must be mafatih-m3-v129");
-    assert(!swSrc.includes("?v=128"), "sw.js still contains ?v=128");
+    const swCacheMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+    const cacheVer = swCacheMatch ? Number(swCacheMatch[1]) : 0;
+    assert(cacheVer >= 129, `sw.js CACHE_NAME must be mafatih-m3-v129 or newer (got ${cacheVer})`);
+    const prevVer = cacheVer - 1;
+    assert(!swSrc.includes(`?v=${prevVer}`), `sw.js still contains ?v=${prevVer}`);
     for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
       const htmlSrc = readText(htmlFile);
-      assert(htmlSrc.includes("?v=129"), `${htmlFile} must reference ?v=129`);
-      assert(!htmlSrc.includes("?v=128"), `${htmlFile} still contains ?v=128`);
+      assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
+      assert(!htmlSrc.includes(`?v=${prevVer}`), `${htmlFile} still contains ?v=${prevVer}`);
     }
   } finally {
     if (origDoc === undefined) delete globalThis.document;
