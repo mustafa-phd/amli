@@ -138,9 +138,9 @@ function parseMinimalChildren(html) {
   }
   if (children.length > 0) return children;
 
-  const cellRe = /<div class="([^"]*history-cell[^"]*)" data-date-key="([^"]+)"/g;
+  const cellRe = /<(?:button|div)[^>]*class="([^"]*history-cell[^"]*)"[^>]*data-date-key="([^"]+)"/g;
   while ((m = cellRe.exec(html)) !== null) {
-    const cell = new MockElement("", "div", m[1].split(/\s+/));
+    const cell = new MockElement("", "button", m[1].split(/\s+/));
     cell.dataset.dateKey = m[2];
     children.push(cell);
   }

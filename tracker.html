@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=130"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=130">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=130">
+<script src="./assets/js/theme-boot.js?v=131"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=131">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=131">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/worship-engine.js">
@@ -133,8 +133,21 @@
 
         <section class="card tracker-card" id="trackerChecklistCard" aria-label="متابعة الصلوات اليومية">
           <div class="tracker-card-head">
-            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-task_alt"/></svg>متابعة صلوات اليوم</h2>
+            <h2 class="tracker-card-title" id="trackerChecklistTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-task_alt"/></svg><span id="trackerChecklistTitleText">متابعة صلوات اليوم</span></h2>
             <span class="tracker-pill" id="trackerTodayObligatoryBadge">0/5 فرائض</span>
+          </div>
+          <div class="tracker-date-nav" id="trackerDateNav" role="group" aria-label="التنقل بين أيام المتابعة">
+            <button type="button" class="tracker-date-step-btn sl" id="trackerPrevDayBtn" aria-label="اليوم السابق" title="اليوم السابق">
+              <svg class="ms s20" aria-hidden="true"><use href="#ic-chevron_right"/></svg>
+            </button>
+            <div class="tracker-date-nav-center">
+              <span class="tracker-date-label" id="trackerSelectedDateLabel">اليوم</span>
+              <span class="tracker-past-day-badge" id="trackerPastDayBadge" hidden>تعديل يوم سابق</span>
+            </div>
+            <button type="button" class="tracker-date-step-btn sl" id="trackerNextDayBtn" aria-label="اليوم التالي" title="اليوم التالي" disabled>
+              <svg class="ms s20" aria-hidden="true"><use href="#ic-chevron_left"/></svg>
+            </button>
+            <button type="button" class="btn tonal btn-sm sl tracker-today-btn" id="trackerReturnTodayBtn" hidden>العودة لليوم</button>
           </div>
           <div class="tracker-prayer-grid" id="trackerObligatoryGrid" role="group" aria-label="الصلوات الخمس الواجبة"></div>
           <details class="tracker-nawafil-details" id="trackerNawafilDetails">
@@ -340,6 +353,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=130"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=131"></script>
 </body>
 </html>

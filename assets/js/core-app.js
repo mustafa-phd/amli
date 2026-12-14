@@ -1867,6 +1867,7 @@ function resetWorshipHistory() {
   state.worshipHistory = {};
   state.dailyLog = {};
   state.progress = {};
+  state.trackerSelectedDateKey = null;
   try {
     localStorage.removeItem(getWorshipHistoryKey());
     localStorage.removeItem(getDailyLogKey());
@@ -2264,6 +2265,7 @@ function setHijriOffset(offset) {
   state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
+  state.trackerSelectedDateKey = null;
   // Re-key canonical Hijri-keyed worshipHistory store by delta so historical streaks and today's completions remain aligned
   flushWorshipHistorySave();
   if (delta !== 0) {
@@ -3960,11 +3962,11 @@ function syncProgressViews(dateKey) {
   const todayKey = getHijriDateKey(state.hijri);
   if (dateKey === todayKey) {
     refreshWorshipProgressUI();
-    if (state.renderedTabs.tracker) renderTrackerTab();
-    else state.dirtyTabs.tracker = true;
     if (state.renderedTabs.library) renderLibraryTab();
     else state.dirtyTabs.library = true;
   }
+  if (state.renderedTabs.tracker) renderTrackerTab();
+  else state.dirtyTabs.tracker = true;
   if (state.renderedTabs.calendar) {
     renderCalendar();
     if (state.selectedDay && dateKey === getHijriDateKey(state.selectedDay)) {
@@ -6944,6 +6946,7 @@ function flushCrossTabSyncDomains() {
           state.hijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
           state.viewHijri = { ...state.hijri };
           state.selectedDay = { ...state.hijri };
+          state.trackerSelectedDateKey = null;
           syncHijriDisplay();
           if (activePageConfig) scheduleNextSunsetRollover(now);
           if (isTimesPage) needWorshipTimes = true;
@@ -7272,10 +7275,14 @@ async function openQadaModal(opts = {}) {
 function loadQadaLedger() { return lazyHooks.loadQadaLedger?.(); }
 function renderTasbihUI() { return lazyHooks.renderTasbihUI?.(); }
 function renderTrackerChecklist(now) { return lazyHooks.renderTrackerChecklist?.(now); }
-async function renderTrackerTab() {
-  const mod = await loadTrackerTasbihModule();
-  if (typeof mod.loadQadaLedger === "function") mod.loadQadaLedger();
-  return mod.renderTrackerTab();
+function renderTrackerTab() {
+  if (typeof lazyHooks.renderTrackerTab === "function") {
+    return lazyHooks.renderTrackerTab();
+  }
+  return loadTrackerTasbihModule().then(mod => {
+    if (typeof mod.loadQadaLedger === "function") mod.loadQadaLedger();
+    return mod.renderTrackerTab();
+  });
 }
 
 async function openBackupModal(triggerEl = null, options = {}) {
@@ -7362,6 +7369,9 @@ Object.assign(coreHooks, {
   ensureCitationsLoaded,
   dismissToast,
   addHijriDays,
+  addHijriDateKeyDays,
+  parseHijriDateKey,
+  formatHijriDateAr,
   hijriToGregorian,
   isLegacyGregorianDateKey,
   isValidHijriDateKey,
@@ -7483,8 +7493,12 @@ export {
   syncAlertPrefsUI,
   monthLen,
   addHijriDays,
+  addHijriDateKeyDays,
+  parseHijriDateKey,
+  formatHijriDateAr,
   hijriToGregorian,
   getHijriDateKey,
+  setHijriOffset,
   computeAutoHijriDate,
   getIslamicDayContext,
   getIslamicDayKey,
