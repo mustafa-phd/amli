@@ -369,6 +369,107 @@ export function validateAstroEngine() {
     }
   }
 
+  // 11. Oslo summer solstice under default Jafari + recommended: sunset < maghrib < isha < middleOfTheNight & active nawafil
+  checks++;
+  const osloSummer = AstroEngine.computeDaySchedule(
+    { lat: 59.9139, lng: 10.7522 },
+    summerSolstice,
+    { method: "Jafari", highLatitudeRule: "recommended" },
+    { timeZone: "Europe/Oslo" }
+  );
+  if (!(osloSummer.pt.sunset < osloSummer.pt.maghrib && osloSummer.pt.maghrib < osloSummer.pt.isha && osloSummer.pt.isha < osloSummer.sunnah.middleOfTheNight)) {
+    errors.push(
+      `Oslo 2026-06-21 Jafari/recommended strict nocturnal order violated: sunset=${osloSummer.pt.sunset.toISOString()}, maghrib=${osloSummer.pt.maghrib.toISOString()}, isha=${osloSummer.pt.isha.toISOString()}, mid=${osloSummer.sunnah.middleOfTheNight.toISOString()}`
+    );
+  } else {
+    const osloStations = WorshipSchedule.buildCoreWorshipStations({
+      dayPt: osloSummer.pt,
+      eveningPt: osloSummer.pt,
+      eveningSunnah: osloSummer.sunnah,
+      nextFajr: osloSummer.nextFajr,
+      prevSunset: osloSummer.prevSunset,
+      ongoingSunnah: osloSummer.ongoingNight,
+      isAfterSunset: true
+    });
+    const nm = osloStations.find(st => st.id === "nafila_maghrib");
+    const gh = osloStations.find(st => st.id === "ghufayla");
+    const osloProbeMs = Math.floor((gh.time.getTime() + gh.endTime.getTime()) / 2);
+    const { activeNow: osloActive } = WorshipSchedule.partitionStations(new Date(osloProbeMs), osloStations);
+    const osloActiveIds = new Set(osloActive.map(st => st.id));
+    if (!osloActiveIds.has("nafila_maghrib") || !osloActiveIds.has("ghufayla")) {
+      errors.push("Oslo 2026-06-21 Jafari/recommended: expected nafila_maghrib and ghufayla in activeNow");
+    }
+  }
+
+  // 12. Every core station satisfies time <= endTime across high-lat cities, solstices, rules, and showIshaOpt states
+  for (const city of highLatCities) {
+    for (const civil of highLatDates) {
+      for (const rule of rules) {
+        const s = AstroEngine.computeDaySchedule(
+          { lat: city.lat, lng: city.lng },
+          civil,
+          { method: "Jafari", highLatitudeRule: rule },
+          { timeZone: city.tz }
+        );
+        for (const showIshaOpt of [false, true]) {
+          checks++;
+          const core = WorshipSchedule.buildCoreWorshipStations({
+            dayPt: s.pt,
+            eveningPt: s.pt,
+            eveningSunnah: s.sunnah,
+            nextFajr: s.nextFajr,
+            prevSunset: s.prevSunset,
+            ongoingSunnah: s.ongoingNight,
+            showShuruq: true,
+            showIshaOpt
+          });
+          for (const st of core) {
+            if (!isFiniteDate(st.time) || !isFiniteDate(st.endTime) || st.time.getTime() > st.endTime.getTime()) {
+              errors.push(`${city.name} ${civil.year}-${civil.month}-${civil.day} ${rule} showIshaOpt=${showIshaOpt}: station ${st.id} inverted (${st.time?.toISOString()} > ${st.endTime?.toISOString()})`);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 13. Reykjavik post-midnight sunset: stays in day phase (rollover=-1, isPreFajr=false) until prevPt.sunset passes
+  checks++;
+  const reykCoords = { lat: 64.1466, lng: -21.9426 };
+  const reykJune21 = AstroEngine.computeDaySchedule(reykCoords, { year: 2026, month: 6, day: 21 }, { method: "Jafari" }, { timeZone: "Atlantic/Reykjavik" });
+  const reykJune22 = AstroEngine.computeDaySchedule(reykCoords, { year: 2026, month: 6, day: 22 }, { method: "Jafari" }, { timeZone: "Atlantic/Reykjavik" });
+  const beforePostMidSunset = new Date("2026-06-22T00:02:00Z");
+  const afterPostMidSunset = new Date(reykJune21.pt.sunset.getTime() + 5000);
+  const ctxBeforeSunset = WorshipSchedule.resolveIslamicDayContext({
+    now: beforePostMidSunset,
+    pt: reykJune22.pt,
+    prevPt: reykJune21.pt,
+    timeZone: "Atlantic/Reykjavik"
+  });
+  if (ctxBeforeSunset.solarPhase !== "day" || ctxBeforeSunset.isPreFajr !== false || ctxBeforeSunset.rollover !== -1) {
+    errors.push(`Reykjavik 2026-06-22T00:02:00Z: expected day/isPreFajr=false/rollover=-1, got ${JSON.stringify({ solarPhase: ctxBeforeSunset.solarPhase, isPreFajr: ctxBeforeSunset.isPreFajr, rollover: ctxBeforeSunset.rollover })}`);
+  }
+  const ctxAfterSunset = WorshipSchedule.resolveIslamicDayContext({
+    now: afterPostMidSunset,
+    pt: reykJune22.pt,
+    prevPt: reykJune21.pt,
+    timeZone: "Atlantic/Reykjavik"
+  });
+  if (ctxAfterSunset.solarPhase !== "night" || ctxAfterSunset.isPreFajr !== true || ctxAfterSunset.rollover !== 0) {
+    errors.push(`Reykjavik after post-midnight sunset: expected night/isPreFajr=true/rollover=0, got ${JSON.stringify({ solarPhase: ctxAfterSunset.solarPhase, isPreFajr: ctxAfterSunset.isPreFajr, rollover: ctxAfterSunset.rollover })}`);
+  }
+
+  // 14. Omitted timeZone parity with runtime local timezone in AstroEngine.computeDaySchedule
+  checks++;
+  const runtimeTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  if (TzDate.isValidTimeZone(runtimeTz)) {
+    const omitted = AstroEngine.computeDaySchedule({ lat: -13.8333, lng: -171.7518 }, { year: 2026, month: 6, day: 21 }, { method: "Jafari" });
+    const explicit = AstroEngine.computeDaySchedule({ lat: -13.8333, lng: -171.7518 }, { year: 2026, month: 6, day: 21 }, { method: "Jafari" }, { timeZone: runtimeTz });
+    if (omitted.pt.dhuhr.getTime() !== explicit.pt.dhuhr.getTime()) {
+      errors.push(`Omitted timeZone dhuhr (${omitted.pt.dhuhr.toISOString()}) differed from explicit runtime tz ${runtimeTz} (${explicit.pt.dhuhr.toISOString()})`);
+    }
+  }
+
   return {
     name: "astro-engine",
     ok: errors.length === 0,

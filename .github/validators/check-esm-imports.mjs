@@ -1,9 +1,7 @@
 import { posix } from "node:path";
 import { isDirectExecution, readText, walkFiles } from "./lib/load-data.mjs";
 
-const OPTIONAL_HOOK_ALLOWLIST = new Map([
-  ["assets/js/worship-engine.js", new Set(["matchOccasionsForDate"])]
-]);
+const OPTIONAL_HOOK_ALLOWLIST = new Map();
 
 const REGEX_PRECEDING_KEYWORDS = new Set([
   "return",

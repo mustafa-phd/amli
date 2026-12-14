@@ -1,0 +1,179 @@
+import { isDirectExecution, readJson } from "./lib/load-data.mjs";
+import PrayerTiming from "../../assets/js/prayer-timing.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import { state } from "../../assets/js/state.js";
+import {
+  buildWorshipStations,
+  worshipCache
+} from "../../assets/js/worship-engine.js";
+
+const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
+const BAGHDAD_TZ = "Asia/Baghdad";
+
+function indexOfId(list, id) {
+  return list.findIndex(st => st && st.id === id);
+}
+
+export function validateScheduleOrdering(datasets) {
+  const errors = [];
+  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
+
+  const full = datasets?.full ?? readJson("data/mafatih_full.json");
+  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
+
+  const origCoords = { ...state.coords };
+  const origLocation = { ...state.location };
+  const origCalcSettings = { ...state.calcSettings };
+  const origData = state.data;
+  const origDataById = state.dataById;
+  const origDailyItems = state.dailyItems;
+  const origBuckets = state.hijriDayBuckets;
+  const origSchedule = state.calendarSchedule;
+  const origHijri = state.hijri ? { ...state.hijri } : null;
+  const origPreviewDate = state.previewDate;
+  const origShowAsr = state.showAsrFadila;
+  const origShowIsha = state.showIshaOpt;
+
+  try {
+    state.coords = { ...BAGHDAD_COORDS };
+    state.location = { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" };
+    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+    state.data = full;
+    state.dataById = new Map(full.map(item => [item.id, item]));
+    state.dailyItems = [];
+    state.hijriDayBuckets = buckets;
+    state.calendarSchedule = schedule;
+    state.previewDate = null;
+    state.showAsrFadila = false;
+    state.showIshaOpt = false;
+
+    // 1. Default Ja'fari liturgical tartib on Baghdad 2026-12-17:
+    //    dhuhr before asr, maghrib before isha in activeNow and upcoming
+    const morningNow = new Date("2026-12-17T06:00:00Z"); // 09:00+03:00
+    state.hijri = { year: 1448, month: 7, day: 7 };
+    worshipCache.key = "";
+    const morningStations = buildWorshipStations(morningNow);
+    const morningPart = WorshipSchedule.partitionStations(morningNow, morningStations);
+    const upDhuhr = indexOfId(morningPart.upcoming, "dhuhr");
+    const upAsr = indexOfId(morningPart.upcoming, "asr");
+    const upMaghrib = indexOfId(morningPart.upcoming, "maghrib");
+    const upIsha = indexOfId(morningPart.upcoming, "isha");
+    assert(upDhuhr !== -1 && upAsr !== -1 && upDhuhr < upAsr, `Morning upcoming must place dhuhr (${upDhuhr}) before asr (${upAsr})`);
+    assert(upMaghrib !== -1 && upIsha !== -1 && upMaghrib < upIsha, `Morning upcoming must place maghrib (${upMaghrib}) before isha (${upIsha})`);
+
+    const afternoonNow = new Date("2026-12-17T10:00:00Z"); // 13:00+03:00 (after Dhuhr)
+    worshipCache.key = "";
+    const afternoonStations = buildWorshipStations(afternoonNow);
+    const afternoonPart = WorshipSchedule.partitionStations(afternoonNow, afternoonStations);
+    const actDhuhr = indexOfId(afternoonPart.activeNow, "dhuhr");
+    const actAsr = indexOfId(afternoonPart.activeNow, "asr");
+    assert(actDhuhr !== -1 && actAsr !== -1 && actDhuhr < actAsr, `Afternoon activeNow must place dhuhr (${actDhuhr}) before asr (${actAsr})`);
+    const aftUpMaghrib = indexOfId(afternoonPart.upcoming, "maghrib");
+    const aftUpIsha = indexOfId(afternoonPart.upcoming, "isha");
+    assert(aftUpMaghrib !== -1 && aftUpIsha !== -1 && aftUpMaghrib < aftUpIsha, `Afternoon upcoming must place maghrib (${aftUpMaghrib}) before isha (${aftUpIsha})`);
+
+    // 2. Friday Eve (2026-12-17 after sunset -> Islamic Friday Eve, Rajab 1448)
+    const fridayEveNow = new Date("2026-12-17T15:30:00Z"); // 18:30+03:00 (after Maghrib)
+    state.hijri = { year: 1448, month: 7, day: 8 };
+    worshipCache.key = "";
+    const fridayEveStations = buildWorshipStations(fridayEveNow);
+    const fridayEvePart = WorshipSchedule.partitionStations(fridayEveNow, fridayEveStations);
+    const actMaghrib = indexOfId(fridayEvePart.activeNow, "maghrib");
+    const actIsha = indexOfId(fridayEvePart.activeNow, "isha");
+    assert(actMaghrib !== -1 && actIsha !== -1 && actMaghrib < actIsha, `Evening activeNow must place maghrib (${actMaghrib}) before isha (${actIsha})`);
+
+    const eveAnytime = worshipCache.anytimeDeeds || [];
+    assert(eveAnytime.length > 0, "Friday Eve anytimeDeeds must be non-empty");
+    if (eveAnytime.length > 0) {
+      const firstTier = WorshipSchedule.getDeedSpecificityTier(eveAnytime[0]);
+      assert(firstTier < 5, `Friday Eve anytimeDeeds[0] (${eveAnytime[0].id}) must be occasion/weekly (tier < 5), got tier=${firstTier}`);
+      let prevTier = 0;
+      for (const st of eveAnytime) {
+        const t = WorshipSchedule.getDeedSpecificityTier(st);
+        assert(t >= prevTier, `Friday Eve anytimeDeeds tier ordering broken at ${st.id} (tier ${t} < prev ${prevTier})`);
+        prevTier = t;
+      }
+    }
+
+    // Friday Eve eve_deeds drawer ordering: weekly deeds (m-18, m-51) ahead of all-Rajab (m-105), numeric ID order
+    const eveDeedsOnFri = fridayEveStations.filter(st => st.rawItem && st.parentStationId === "eve_deeds");
+    const sortedFriEve = WorshipSchedule.sortDrawerDeeds(fridayEveNow, eveDeedsOnFri);
+    const idx18 = indexOfId(sortedFriEve, "m-18");
+    const idx51 = indexOfId(sortedFriEve, "m-51");
+    const idx105 = indexOfId(sortedFriEve, "m-105");
+    assert(idx18 !== -1 && idx51 !== -1, `Friday Eve eve_deeds should contain m-18 (${idx18}) and m-51 (${idx51})`);
+    assert(idx105 !== -1, `Friday Eve in Rajab eve_deeds should contain all-Rajab m-105 (${idx105})`);
+    if (idx18 !== -1 && idx51 !== -1 && idx105 !== -1) {
+      assert(idx18 < idx51, `Friday Eve eve_deeds should order numeric ID m-18 (${idx18}) before m-51 (${idx51})`);
+      assert(idx51 < idx105, `Friday Eve eve_deeds should order weekly m-51 (${idx51}) ahead of all-Rajab m-105 (${idx105})`);
+    }
+
+    // 3. Friday daytime (2026-12-18): newly active weekly/occasion deeds at index 0 of anytimeDeeds
+    const fridayDayNow = new Date("2026-12-18T07:00:00Z"); // 10:00+03:00
+    state.hijri = { year: 1448, month: 7, day: 8 };
+    worshipCache.key = "";
+    buildWorshipStations(fridayDayNow);
+    const fridayAnytime = worshipCache.anytimeDeeds || [];
+    assert(fridayAnytime.length > 0, "Friday daytime anytimeDeeds must be non-empty");
+    if (fridayAnytime.length > 0) {
+      const firstTier = WorshipSchedule.getDeedSpecificityTier(fridayAnytime[0]);
+      assert(firstTier < 5, `Friday daytime anytimeDeeds[0] (${fridayAnytime[0].id}) must be occasion/weekly (tier < 5), got tier=${firstTier}`);
+    }
+
+    // 4. 23 Ramadan (1448-09-23) eve_deeds drawer ordering: Laylat al-Qadr (m-164, m-173) ahead of all-Ramadan (m-130..m-139)
+    const qadrEveNow = new Date("2027-03-01T16:30:00Z"); // 19:30+03:00 (after sunset)
+    state.hijri = { year: 1448, month: 9, day: 23 };
+    worshipCache.key = "";
+    const qadrStations = buildWorshipStations(qadrEveNow);
+    const qadrEveDeeds = WorshipSchedule.sortDrawerDeeds(
+      qadrEveNow,
+      qadrStations.filter(st => st.rawItem && st.parentStationId === "eve_deeds")
+    );
+    const idx164 = indexOfId(qadrEveDeeds, "m-164");
+    const idx173 = indexOfId(qadrEveDeeds, "m-173");
+    assert(idx164 !== -1 && idx173 !== -1, `23 Ramadan eve_deeds must include Laylat al-Qadr m-164 (${idx164}) and m-173 (${idx173})`);
+    const allRamadanIndices = [];
+    for (let id = 130; id <= 139; id++) {
+      const idx = indexOfId(qadrEveDeeds, `m-${id}`);
+      if (idx !== -1) allRamadanIndices.push({ id: `m-${id}`, idx });
+    }
+    assert(allRamadanIndices.length > 0, "23 Ramadan eve_deeds should include all-Ramadan deeds (m-130..m-139)");
+    if (idx164 !== -1 && idx173 !== -1 && allRamadanIndices.length > 0) {
+      const firstRamadan = allRamadanIndices.reduce((a, b) => (a.idx < b.idx ? a : b));
+      assert(idx164 < firstRamadan.idx && idx173 < firstRamadan.idx,
+        `23 Ramadan eve_deeds must place m-164 (${idx164}) and m-173 (${idx173}) ahead of ${firstRamadan.id} (${firstRamadan.idx})`);
+    }
+  } finally {
+    state.coords = origCoords;
+    state.location = origLocation;
+    state.calcSettings = origCalcSettings;
+    state.data = origData;
+    state.dataById = origDataById;
+    state.dailyItems = origDailyItems;
+    state.hijriDayBuckets = origBuckets;
+    state.calendarSchedule = origSchedule;
+    if (origHijri) state.hijri = origHijri;
+    state.previewDate = origPreviewDate;
+    state.showAsrFadila = origShowAsr;
+    state.showIshaOpt = origShowIsha;
+    worshipCache.key = "";
+  }
+
+  return {
+    name: "schedule-ordering",
+    ok: errors.length === 0,
+    errors,
+    summary: "Default Ja'fari tartib (dhuhr<asr, maghrib<isha), Friday/occasion anytimeDeeds priority, and 23 Ramadan / Friday Eve eve_deeds specificity ordering verified"
+  };
+}
+
+if (isDirectExecution(import.meta.url)) {
+  const res = validateScheduleOrdering();
+  if (res.ok) {
+    console.log(`[PASS] ${res.name}: ${res.summary}`);
+  } else {
+    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
+    process.exit(1);
+  }
+}

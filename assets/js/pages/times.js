@@ -1668,14 +1668,25 @@ function refreshWorshipProgressUI() {
   });
 }
 
+function getValidFiredAlertDayKeys(todayKey) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(todayKey || ""));
+  if (!m) return todayKey ? [String(todayKey)] : [];
+  const baseCivil = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
+  return [
+    TzDate.shiftCivilDate(baseCivil, -1).key,
+    TzDate.shiftCivilDate(baseCivil, 0).key,
+    TzDate.shiftCivilDate(baseCivil, 1).key
+  ];
+}
+
 function loadFiredAlerts(todayKey) {
   const out = {};
   try {
     const raw = JSON.parse(localStorage.getItem(FIRED_ALERTS_KEY) || "null");
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const prefix = `${todayKey}-`;
+      const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
       Object.keys(raw).forEach(k => {
-        if (k.startsWith(prefix) && raw[k]) out[k] = true;
+        if (raw[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) out[k] = true;
       });
     }
   } catch {}
@@ -1684,9 +1695,9 @@ function loadFiredAlerts(todayKey) {
 
 function saveFiredAlerts(firedMap, todayKey) {
   const pruned = {};
-  const prefix = `${todayKey}-`;
+  const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
   Object.keys(firedMap || {}).forEach(k => {
-    if (k.startsWith(prefix) && firedMap[k]) pruned[k] = true;
+    if (firedMap[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) pruned[k] = true;
   });
   try {
     localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(pruned));
@@ -1749,7 +1760,7 @@ function getAlertSpecialStations(now) {
       showAsrFadila: state.showAsrFadila,
       showIshaOpt: state.showIshaOpt
     });
-    const activeMidnightSunnah = (scheduleCtx.isPreFajr && scheduleCtx.ongoingNight && scheduleCtx.ongoingNight.middleOfTheNight && !Number.isNaN(scheduleCtx.ongoingNight.middleOfTheNight.getTime()) && now <= scheduleCtx.ongoingNight.middleOfTheNight)
+    const activeMidnightSunnah = (scheduleCtx.isPreFajr && scheduleCtx.ongoingNight && scheduleCtx.ongoingNight.middleOfTheNight && !Number.isNaN(scheduleCtx.ongoingNight.middleOfTheNight.getTime()) && now.getTime() <= scheduleCtx.ongoingNight.middleOfTheNight.getTime() + ALERT_CATCHUP_MS)
       ? scheduleCtx.ongoingNight
       : null;
     return WorshipSchedule.buildAlertSpecialStations(scheduleCtx.dayPt, scheduleCtx.calendarDaySunnah || baseTimes.sunnah, activeMidnightSunnah, Boolean(activeMidnightSunnah));
@@ -1804,11 +1815,13 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
 function buildSwSchedulePayload(now, stations) {
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
+  const validDayKeys = getValidFiredAlertDayKeys(dayKey);
   const prefs = getEffectiveAlertPrefs();
   const alertStations = buildAlertStations(now, stations);
   const items = [];
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
     if (st.isPreAlert) {
       const targetFmt = fmtTime(st.targetTime || st.time);
       items.push({
@@ -1821,7 +1834,7 @@ function buildSwSchedulePayload(now, stations) {
         body: `بعد ${st.preAlertMinutes} دقائق يحين وقت ${st.name} (${targetFmt})`,
         timeMs: st.time.getTime(),
         formattedTime: targetFmt,
-        tag: `${dayKey}-${st.id}`
+        tag: `${stationDayKey}-${st.id}`
       });
     } else {
       items.push({
@@ -1829,12 +1842,13 @@ function buildSwSchedulePayload(now, stations) {
         name: st.name,
         timeMs: st.time.getTime(),
         formattedTime: fmtTime(st.time),
-        tag: `${dayKey}-${st.id}`
+        tag: `${stationDayKey}-${st.id}`
       });
     }
   });
   return {
     dayKey,
+    validDayKeys,
     timezone,
     preAlertMinutes: prefs.preAlertMinutes,
     catchupMs: ALERT_CATCHUP_MS,
@@ -1843,9 +1857,12 @@ function buildSwSchedulePayload(now, stations) {
   };
 }
 
-function notifyServiceWorkerAlertFired(tag, dayKey) {
+function notifyServiceWorkerAlertFired(tag, dayKey, validDayKeys = null) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-  const msg = { type: "MARK_PRAYER_FIRED", tag, dayKey };
+  const resolvedValidDayKeys = Array.isArray(validDayKeys) && validDayKeys.length
+    ? validDayKeys
+    : getValidFiredAlertDayKeys(dayKey);
+  const msg = { type: "MARK_PRAYER_FIRED", tag, dayKey, validDayKeys: resolvedValidDayKeys };
   try {
     if (navigator.serviceWorker.controller && typeof navigator.serviceWorker.controller.postMessage === "function") {
       navigator.serviceWorker.controller.postMessage(msg);
@@ -1940,7 +1957,9 @@ function scheduleNextStationAlert(now, stations) {
 }
 
 function checkStationNotifications(now, stations) {
-  const keyPrefix = TzDate.getCivilDateKey(now, getActiveTimeZone());
+  const timezone = getActiveTimeZone();
+  const keyPrefix = TzDate.getCivilDateKey(now, timezone);
+  const validDayKeys = getValidFiredAlertDayKeys(keyPrefix);
   const alertStations = typeof buildAlertStations === "function" ? buildAlertStations(now, stations) : (stations || []);
   let changed = false;
   let firedMainStation = null;
@@ -1949,7 +1968,8 @@ function checkStationNotifications(now, stations) {
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const elapsed = now.getTime() - st.time.getTime();
-    const fk = `${keyPrefix}-${st.id}`;
+    const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
+    const fk = `${stationDayKey}-${st.id}`;
     if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
       state.firedToday[fk] = true;
       changed = true;
@@ -1977,7 +1997,7 @@ function checkStationNotifications(now, stations) {
         });
       }
       if (typeof notifyServiceWorkerAlertFired === "function") {
-        notifyServiceWorkerAlertFired(fk, keyPrefix);
+        notifyServiceWorkerAlertFired(fk, keyPrefix, validDayKeys);
       }
     }
   });
