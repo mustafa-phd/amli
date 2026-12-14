@@ -15,6 +15,7 @@ import {
   bootPage,
   dayMatchCache,
   itemDetailCache,
+  bodySearchIndexCache,
   closeHeaderPopovers,
   dismissToast,
   monthLen,
@@ -48,7 +49,7 @@ import {
   openItemModal,
   openItemReader,
   readCachedDetailKeysFromIdb,
-  readDetailFromIdb
+  readDetailsBatchFromIdb
 } from "../core-app.js";
 
 /* Lightweight O(1) day-bucket helpers (avoids importing worship-schedule.js on calendar.html) */
@@ -1313,10 +1314,11 @@ if ($("#filterApplyBtn")) {
 
 const MAFATIH_RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
 const MAX_RECENT_SEARCHES = 8;
-const BODY_SEARCH_CHUNK_SIZE = 20;
+const BODY_SEARCH_CHUNK_SIZE = 120;
 let bodySearchScanToken = 0;
 let activeBodyMatchesById = new Map();
 let activeBodyScanQueryNorm = "";
+let activeBodyScanComplete = false;
 
 function loadRecentSearches() {
   try {
@@ -1584,6 +1586,12 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     const sk = String(idbKeys[i]);
     if (byId.has(sk)) candidateKeySet.add(sk);
   }
+  if (typeof bodySearchIndexCache !== "undefined" && bodySearchIndexCache && typeof bodySearchIndexCache.keys === "function") {
+    for (const k of bodySearchIndexCache.keys()) {
+      const sk = String(k);
+      if (byId.has(sk)) candidateKeySet.add(sk);
+    }
+  }
   const candidateKeys = Array.from(candidateKeySet);
   const totalCached = candidateKeys.length;
   const matches = new Map();
@@ -1592,37 +1600,66 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     return { cancelled: false, totalScanned: 0, matches };
   }
 
+  const hasBodyIndexCache = typeof bodySearchIndexCache !== "undefined" && bodySearchIndexCache && typeof bodySearchIndexCache.get === "function";
+  const hasItemDetailCache = typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function";
+
   let cursor = 0;
   while (cursor < totalCached) {
     if (scanToken !== bodySearchScanToken) {
       return { cancelled: true, totalScanned: cursor, matches };
     }
     const batch = candidateKeys.slice(cursor, cursor + BODY_SEARCH_CHUNK_SIZE);
-    const details = await Promise.all(batch.map(async key => {
+    const missingKeys = [];
+    const memDetails = new Map();
+    for (let i = 0; i < batch.length; i++) {
+      const key = batch[i];
       const it = byId.get(key);
-      if (!it) return null;
+      if (!it) continue;
+      if (hasBodyIndexCache && bodySearchIndexCache.has(key)) continue;
       let detail = null;
-      if (typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function") {
+      if (hasItemDetailCache) {
         detail = itemDetailCache.get(it.id) || itemDetailCache.get(Number(key)) || itemDetailCache.get(key) || null;
       }
-      if (!detail && typeof readDetailFromIdb === "function") {
-        detail = await readDetailFromIdb(key);
+      if (detail) {
+        memDetails.set(key, detail);
+      } else {
+        missingKeys.push(key);
       }
-      return detail ? { it, detail } : null;
-    }));
-    if (scanToken !== bodySearchScanToken) {
-      return { cancelled: true, totalScanned: cursor, matches };
     }
+
+    let idbDetails = null;
+    if (missingKeys.length > 0 && typeof readDetailsBatchFromIdb === "function") {
+      idbDetails = await readDetailsBatchFromIdb(missingKeys);
+      if (scanToken !== bodySearchScanToken) {
+        return { cancelled: true, totalScanned: cursor, matches };
+      }
+    }
+
     let foundNew = false;
-    for (let i = 0; i < details.length; i++) {
-      const entry = details[i];
-      if (!entry) continue;
-      const rawBody = extractDetailBodyText(entry.detail);
-      if (!rawBody) continue;
-      const normBody = normArSearch(rawBody);
-      if (!matchesAllTokens(normBody, tokens)) continue;
-      const snippetHtml = extractHighlightedSnippet(rawBody, tokens);
-      matches.set(entry.it.id, { item: entry.it, snippetHtml, bodyOnly: !metaMatchedIds.has(entry.it.id) });
+    for (let i = 0; i < batch.length; i++) {
+      const key = batch[i];
+      const it = byId.get(key);
+      if (!it) continue;
+      let indexed = hasBodyIndexCache ? bodySearchIndexCache.get(key) : null;
+      if (!indexed) {
+        const detail = memDetails.get(key) || (idbDetails ? idbDetails.get(key) : null) || null;
+        if (!detail) continue;
+        const rawBody = extractDetailBodyText(detail);
+        const normBody = rawBody ? normArSearch(rawBody) : "";
+        indexed = { rawBody, normBody };
+        if (hasBodyIndexCache) {
+          bodySearchIndexCache.set(key, indexed);
+        }
+      }
+      if (!indexed.rawBody) continue;
+      if (!matchesAllTokens(indexed.normBody, tokens)) continue;
+      matches.set(it.id, {
+        item: it,
+        rawBody: indexed.rawBody,
+        snippetHtml: null,
+        snippetQueryNorm: "",
+        bodyOnly: !metaMatchedIds.has(it.id)
+      });
       foundNew = true;
     }
     cursor += batch.length;
@@ -1631,6 +1668,9 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     }
     if (cursor < totalCached) {
       await new Promise(resolve => scheduleIdleSlice(resolve));
+      if (scanToken !== bodySearchScanToken) {
+        return { cancelled: true, totalScanned: cursor, matches };
+      }
     }
   }
   return { cancelled: false, totalScanned: totalCached, matches };
@@ -1658,6 +1698,7 @@ function toggleBodyTextSearch(forceState = null) {
   }
   activeBodyMatchesById = new Map();
   activeBodyScanQueryNorm = "";
+  activeBodyScanComplete = false;
   renderGlobalSearchResults({ announce: true });
 }
 
@@ -1697,6 +1738,52 @@ function createGlobalSearchCard(it, snippetHtml = "") {
   return wrap;
 }
 
+function buildCombinedSearchEntries(metaMatches, qNorm) {
+  const tf = state.globalSearchTemporal || "all";
+  const typeF = state.globalSearchType || "all";
+  const catF = state.globalSearchCategory || "all";
+  const useBodyMatches = Boolean(state.bodyTextSearchEnabled && qNorm && activeBodyMatchesById && activeBodyMatchesById.size > 0);
+  const metaIds = new Set(metaMatches.map(it => it.id));
+  const combined = metaMatches.map(it => {
+    const bodyHit = useBodyMatches ? activeBodyMatchesById.get(it.id) : null;
+    return { item: it, bodyHit };
+  });
+
+  if (useBodyMatches) {
+    activeBodyMatchesById.forEach((hit, id) => {
+      if (metaIds.has(id) || !hit || !hit.item || !isPublishablePractice(hit.item)) return;
+      if (tf === "saved") {
+        if (!isItemInAnyCollection(hit.item.id)) return;
+      } else if (tf !== "all" && getItemTemporalCategory(hit.item) !== tf) {
+        return;
+      }
+      if (typeF !== "all") {
+        const itemType = typeof hit.item.type === "string" ? hit.item.type.trim() : "";
+        if (itemType !== typeF) return;
+      }
+      if (catF !== "all" && catF !== "الكل") {
+        if (getCanonicalShelf(hit.item) !== catF) return;
+      }
+      combined.push({ item: hit.item, bodyHit: hit });
+    });
+  }
+
+  return combined;
+}
+
+function getVisibleSliceSignature(metaMatches, qNorm) {
+  const combined = buildCombinedSearchEntries(metaMatches, qNorm);
+  const limit = Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
+    ? state.globalSearchLimit
+    : GLOBAL_SEARCH_PAGE_SIZE;
+  const visible = combined.slice(0, limit);
+  let sig = "";
+  for (let i = 0; i < visible.length; i++) {
+    sig += `${visible[i].item.id},`;
+  }
+  return sig;
+}
+
 function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   const grid = $("#globalSearchGrid");
   const countEl = $("#globalSearchCount");
@@ -1721,31 +1808,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
       allActsLabel.textContent = "جميع الأعمال";
     }
   }
-  const useBodyMatches = Boolean(state.bodyTextSearchEnabled && qNorm && activeBodyMatchesById && activeBodyMatchesById.size > 0);
-  const metaIds = new Set(metaMatches.map(it => it.id));
-  const combined = metaMatches.map(it => {
-    const bodyHit = useBodyMatches ? activeBodyMatchesById.get(it.id) : null;
-    return { item: it, snippetHtml: bodyHit ? bodyHit.snippetHtml : "" };
-  });
-
-  if (useBodyMatches) {
-    activeBodyMatchesById.forEach((hit, id) => {
-      if (metaIds.has(id) || !hit || !hit.item || !isPublishablePractice(hit.item)) return;
-      if (tf === "saved") {
-        if (!isItemInAnyCollection(hit.item.id)) return;
-      } else if (tf !== "all" && getItemTemporalCategory(hit.item) !== tf) {
-        return;
-      }
-      if (typeF !== "all") {
-        const itemType = typeof hit.item.type === "string" ? hit.item.type.trim() : "";
-        if (itemType !== typeF) return;
-      }
-      if (catF !== "all" && catF !== "الكل") {
-        if (getCanonicalShelf(hit.item) !== catF) return;
-      }
-      combined.push({ item: hit.item, snippetHtml: hit.snippetHtml || "" });
-    });
-  }
+  const combined = buildCombinedSearchEntries(metaMatches, qNorm);
 
   const limit = Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
     ? state.globalSearchLimit
@@ -1777,9 +1840,20 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
     return;
   }
 
+  const tokens = qNorm ? qNorm.split(" ") : [];
   const frag = document.createDocumentFragment();
   for (let i = 0; i < visible.length; i++) {
-    frag.appendChild(createGlobalSearchCard(visible[i].item, visible[i].snippetHtml));
+    const entry = visible[i];
+    const hit = entry.bodyHit;
+    let snippetHtml = "";
+    if (hit) {
+      if (hit.snippetHtml === null || hit.snippetHtml === undefined || hit.snippetQueryNorm !== qNorm) {
+        hit.snippetHtml = hit.rawBody ? extractHighlightedSnippet(hit.rawBody, tokens) : "";
+        hit.snippetQueryNorm = qNorm;
+      }
+      snippetHtml = hit.snippetHtml;
+    }
+    frag.appendChild(createGlobalSearchCard(entry.item, snippetHtml));
   }
   grid.appendChild(frag);
 
@@ -1825,6 +1899,7 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     bodySearchScanToken++;
     activeBodyMatchesById = new Map();
     activeBodyScanQueryNorm = "";
+    activeBodyScanComplete = false;
     updateBodySearchStatusUi("");
     showRecentQueriesTray();
   } else {
@@ -1832,6 +1907,7 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     if (qNorm !== activeBodyScanQueryNorm) {
       activeBodyMatchesById = new Map();
       activeBodyScanQueryNorm = qNorm;
+      activeBodyScanComplete = false;
     }
   }
 
@@ -1840,23 +1916,33 @@ function renderGlobalSearchResults({ announce = false } = {}) {
 
   if (!state.bodyTextSearchEnabled || !qNorm) {
     bodySearchScanToken++;
+    activeBodyScanComplete = false;
     updateBodySearchStatusUi("");
     return;
   }
 
+  let lastVisibleSig = getVisibleSliceSignature(metaMatches, qNorm);
   const tokens = qNorm.split(" ");
   const metaIds = new Set(metaMatches.map(it => it.id));
   const scanToken = ++bodySearchScanToken;
+  activeBodyScanComplete = false;
   updateBodySearchStatusUi("جارٍ البحث في النصوص المحفوظة محلياً...");
   scanCachedDetailsForBodyMatches(tokens, metaIds, scanToken, progress => {
     if (scanToken !== bodySearchScanToken) return;
     activeBodyMatchesById = progress.matches;
     if (progress.total === 0) {
+      activeBodyScanComplete = true;
       updateBodySearchStatusUi("لا توجد نصوص محفوظة محلياً بعد — افتح أي عمل أو حمّل مكتبة القراءة دون إنترنت.");
       return;
     }
-    const latestMeta = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType);
-    renderGlobalSearchResultsDom(latestMeta, { announce: progress.done });
+    if (progress.done) {
+      activeBodyScanComplete = true;
+    }
+    const nextVisibleSig = getVisibleSliceSignature(metaMatches, qNorm);
+    if (progress.done || nextVisibleSig !== lastVisibleSig) {
+      lastVisibleSig = nextVisibleSig;
+      renderGlobalSearchResultsDom(metaMatches, { announce: progress.done });
+    }
     if (progress.done) {
       updateBodySearchStatusUi(`تم فحص ${progress.total} نصاً محفوظاً محلياً`);
     } else {
@@ -1921,6 +2007,7 @@ if ($("#clearGlobalSearch")) {
     bodySearchScanToken++;
     activeBodyMatchesById = new Map();
     activeBodyScanQueryNorm = "";
+    activeBodyScanComplete = false;
     if ($("#globalSearchInput")) $("#globalSearchInput").value = "";
     state.globalSearch = "";
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
@@ -1937,6 +2024,12 @@ if ($("#bodySearchToggle")) {
 if ($("#globalSearchLoadMoreBtn")) {
   $("#globalSearchLoadMoreBtn").onclick = () => {
     state.globalSearchLimit = (state.globalSearchLimit || GLOBAL_SEARCH_PAGE_SIZE) + GLOBAL_SEARCH_PAGE_SIZE;
+    const qNorm = normArSearch(state.globalSearch);
+    if (state.bodyTextSearchEnabled && qNorm && activeBodyScanQueryNorm === qNorm && activeBodyScanComplete) {
+      const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType);
+      renderGlobalSearchResultsDom(metaMatches, { announce: true });
+      return;
+    }
     renderGlobalSearchResults({ announce: true });
   };
 }

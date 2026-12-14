@@ -3495,6 +3495,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
 
 /* Accordion & Modal Checklist Builders */
 const itemDetailCache = new Map();
+const bodySearchIndexCache = new Map();
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
 
@@ -5599,8 +5600,51 @@ async function readDetailFromIdb(itemId) {
   });
 }
 
+async function readDetailsBatchFromIdb(itemIds) {
+  const results = new Map();
+  if (!itemIds) return results;
+  const keys = [];
+  const seen = new Set();
+  for (const id of itemIds) {
+    const key = String(id);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    keys.push(key);
+  }
+  if (!keys.length) return results;
+  const db = await openLibraryDb();
+  if (!db) return results;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readonly");
+      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve(results);
+      };
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        const req = store.get(key);
+        req.onsuccess = () => {
+          const rec = req.result;
+          if (rec && rec.detail) results.set(key, rec.detail);
+        };
+        req.onerror = () => {};
+      }
+      tx.oncomplete = finish;
+      tx.onerror = finish;
+      tx.onabort = finish;
+    } catch {
+      resolve(results);
+    }
+  });
+}
+
 async function writeDetailToIdb(itemId, detail) {
   if (!detail) return false;
+  bodySearchIndexCache.delete(String(itemId));
   const db = await openLibraryDb();
   if (!db) return false;
   return new Promise(resolve => {
@@ -5620,6 +5664,9 @@ async function writeChunkToIdb(chunkObj) {
   if (!chunkObj || typeof chunkObj !== "object" || Array.isArray(chunkObj)) return false;
   const entries = Object.entries(chunkObj).filter(([, detail]) => Boolean(detail));
   if (!entries.length) return false;
+  for (let i = 0; i < entries.length; i++) {
+    bodySearchIndexCache.delete(String(entries[i][0]));
+  }
   const db = await openLibraryDb();
   if (!db) return false;
   return new Promise(resolve => {
@@ -5643,6 +5690,9 @@ async function deleteDetailKeysFromIdb(itemIds) {
   if (!itemIds) return false;
   const keys = Array.from(itemIds, id => String(id)).filter(Boolean);
   if (!keys.length) return true;
+  for (let i = 0; i < keys.length; i++) {
+    bodySearchIndexCache.delete(keys[i]);
+  }
   const db = await openLibraryDb();
   if (!db) return false;
   return new Promise(resolve => {
@@ -6204,6 +6254,7 @@ function loadCatalogInBackground() {
       for (const idStr of idsToDelete) {
         itemDetailCache.delete(Number(idStr));
         itemDetailCache.delete(idStr);
+        bodySearchIndexCache.delete(String(idStr));
       }
       if (typeof deleteDetailKeysFromIdb === "function" && idsToDelete.size > 0) {
         await deleteDetailKeysFromIdb(idsToDelete);
@@ -6743,6 +6794,7 @@ export {
   bootPage,
   dayMatchCache,
   itemDetailCache,
+  bodySearchIndexCache,
   toast,
   dismissToast,
   applyTheme,
@@ -6825,6 +6877,7 @@ export {
   downloadOfflineLibraryPack,
   readCachedDetailKeysFromIdb,
   readDetailFromIdb,
+  readDetailsBatchFromIdb,
   syncDlgSourceButton,
   closeDlgSourcePopover,
   renderTimingSummaryHtml,

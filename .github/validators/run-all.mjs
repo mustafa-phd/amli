@@ -11,6 +11,7 @@ import { validateEsmImports } from "./check-esm-imports.mjs";
 import { validateSecurityHeaders } from "./check-security-headers.mjs";
 import { validateAstroEngine } from "./check-astro-engine.mjs";
 import { validateHydrationPerf } from "./check-hydration-perf.mjs";
+import { validateBodySearchPerf } from "./check-body-search-perf.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -23,7 +24,8 @@ const VALIDATORS = [
   { id: "esm-imports", fn: validateEsmImports },
   { id: "security-headers", fn: validateSecurityHeaders },
   { id: "astro-engine", fn: validateAstroEngine },
-  { id: "hydration-perf", fn: validateHydrationPerf }
+  { id: "hydration-perf", fn: validateHydrationPerf },
+  { id: "body-search-perf", fn: validateBodySearchPerf }
 ];
 
 function parseOnlyArg(argv) {
@@ -57,7 +59,7 @@ try {
 let failed = 0;
 for (const v of selected) {
   const start = performance.now();
-  const res = v.fn(datasets);
+  const res = await v.fn(datasets);
   const ms = (performance.now() - start).toFixed(0);
   if (res.ok) {
     console.log(`[PASS] ${res.name} (${ms}ms): ${res.summary}`);
