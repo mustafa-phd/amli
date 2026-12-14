@@ -17,7 +17,7 @@ const EDITORIAL_INTRO_IDS = new Set([2, 197, 216, 331]);
 const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 
 // Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 271;
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 266;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
@@ -163,6 +163,17 @@ export function validateCitations(datasets) {
       }
       if (Number.isInteger(cc.page) && cc.page >= 1) {
         numericPageCount++;
+      }
+
+      if (
+        entry.verification_status === "mafatih_only" &&
+        item.type !== "صلوات ركعتية" &&
+        typeof cc.note === "string" &&
+        cc.note.includes("هذه الصلاة")
+      ) {
+        errors.push(
+          `ID ${idStr} citation[${i}]: non-prayer mafatih_only entry (type=${JSON.stringify(item.type)}) must not use prayer-specific phrase "هذه الصلاة" in note`
+        );
       }
 
       for (const field of ["narrator", "narrator_specificity", "section", "volume_page", "note"]) {
