@@ -10,11 +10,23 @@ import {
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
   QADA_CATEGORY_IDS,
+  QADA_CATEGORY_SET,
   QADA_RECENT_LOG_MAX,
+  QADA_MAX_RECONCILED_DATES,
   QADA_DAILY_PACE_MIN,
   QADA_DAILY_PACE_MAX,
   QADA_MAX_COUNT,
   QADA_AUTO_ACCRUAL_MAX_DAYS,
+  isPlainQadaObject,
+  isSafeQadaInt,
+  clampQadaInt,
+  cloneQadaMap,
+  createDefaultQadaLedger,
+  isQadaValidHijriKey,
+  sanitizeQadaLogEntry,
+  normalizeQadaLedger,
+  getQadaTotals,
+  getQadaTotalCount,
   DEFAULT_COLLECTION_ID,
   state,
   ic,
@@ -491,8 +503,6 @@ const QADA_CATEGORIES = Object.freeze([
 const QADA_CATEGORY_BY_ID = Object.freeze(
   Object.fromEntries(QADA_CATEGORIES.map(cat => [cat.id, cat]))
 );
-const QADA_CATEGORY_SET = new Set(QADA_CATEGORY_IDS);
-const QADA_MAX_RECONCILED_DATES = 120;
 const QADA_GREGORIAN_MONTHS_AR = Object.freeze([
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
@@ -508,111 +518,6 @@ const QADA_ALLOWED_BACKUP_KEYS = new Set([
   "lastReconciledDate",
   "reconciledDates"
 ]);
-
-function isPlainQadaObject(val) {
-  return Boolean(val && typeof val === "object" && !Array.isArray(val));
-}
-
-function isSafeQadaInt(val) {
-  return typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= QADA_MAX_COUNT;
-}
-
-function clampQadaInt(val, max = QADA_MAX_COUNT) {
-  if (val === "" || val === null || val === undefined || typeof val === "boolean") return 0;
-  const num = Number(val);
-  if (!Number.isFinite(num) || num <= 0) return 0;
-  return Math.min(max, Math.floor(num));
-}
-
-function cloneQadaMap(src) {
-  const out = {};
-  for (const cat of QADA_CATEGORY_IDS) {
-    const n = src && typeof src[cat] === "number" && Number.isInteger(src[cat]) && src[cat] >= 0 ? src[cat] : 0;
-    out[cat] = Math.min(QADA_MAX_COUNT, n);
-  }
-  return out;
-}
-
-function createDefaultQadaLedger() {
-  const counts = {};
-  const baselines = {};
-  for (const id of QADA_CATEGORY_IDS) {
-    counts[id] = 0;
-    baselines[id] = 0;
-  }
-  return {
-    counts,
-    baselines,
-    dailyPace: 1,
-    recentLog: [],
-    autoAccrualEnabled: false,
-    lastReconciledDate: "",
-    reconciledDates: []
-  };
-}
-
-function isQadaValidHijriKey(key) {
-  if (typeof isValidHijriDateKey === "function") return isValidHijriDateKey(key);
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(key || "")) && Number(String(key).slice(0, 4)) < 1900;
-}
-
-function sanitizeQadaLogEntry(entry) {
-  if (!isPlainQadaObject(entry)) return null;
-  const type = typeof entry.type === "string" ? entry.type : "step";
-  const out = {
-    type,
-    at: typeof entry.at === "string" ? entry.at : new Date().toISOString(),
-    prevCounts: cloneQadaMap(entry.prevCounts),
-    prevBaselines: cloneQadaMap(entry.prevBaselines),
-    prevDailyPace: (typeof entry.prevDailyPace === "number" && Number.isInteger(entry.prevDailyPace) && entry.prevDailyPace >= QADA_DAILY_PACE_MIN && entry.prevDailyPace <= QADA_DAILY_PACE_MAX)
-      ? entry.prevDailyPace
-      : 1
-  };
-  if (typeof entry.category === "string" && QADA_CATEGORY_SET.has(entry.category)) {
-    out.category = entry.category;
-  }
-  if (typeof entry.delta === "number" && Number.isInteger(entry.delta)) {
-    out.delta = entry.delta;
-  }
-  if (typeof entry.prayerDays === "number" && Number.isInteger(entry.prayerDays) && entry.prayerDays >= 0) {
-    out.prayerDays = entry.prayerDays;
-  }
-  if (typeof entry.fastingDays === "number" && Number.isInteger(entry.fastingDays) && entry.fastingDays >= 0) {
-    out.fastingDays = entry.fastingDays;
-  }
-  return out;
-}
-
-function normalizeQadaLedger(raw) {
-  const base = createDefaultQadaLedger();
-  if (!isPlainQadaObject(raw)) return base;
-  const srcCounts = isPlainQadaObject(raw.counts) ? raw.counts : raw;
-  const srcBaselines = isPlainQadaObject(raw.baselines) ? raw.baselines : null;
-  for (const id of QADA_CATEGORY_IDS) {
-    base.counts[id] = clampQadaInt(srcCounts[id]);
-    base.baselines[id] = srcBaselines ? clampQadaInt(srcBaselines[id]) : 0;
-  }
-  if (typeof raw.dailyPace === "number" && Number.isInteger(raw.dailyPace) && raw.dailyPace >= QADA_DAILY_PACE_MIN && raw.dailyPace <= QADA_DAILY_PACE_MAX) {
-    base.dailyPace = raw.dailyPace;
-  }
-  if (Array.isArray(raw.recentLog)) {
-    base.recentLog = raw.recentLog.map(sanitizeQadaLogEntry).filter(Boolean).slice(-QADA_RECENT_LOG_MAX);
-  }
-  base.autoAccrualEnabled = raw.autoAccrualEnabled === true;
-  base.lastReconciledDate = isQadaValidHijriKey(raw.lastReconciledDate) ? String(raw.lastReconciledDate) : "";
-  const recSet = new Set();
-  if (Array.isArray(raw.reconciledDates)) {
-    raw.reconciledDates.forEach(k => {
-      if (isQadaValidHijriKey(k)) recSet.add(String(k));
-    });
-  }
-  if (base.lastReconciledDate) recSet.add(base.lastReconciledDate);
-  base.reconciledDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
-  if (base.reconciledDates.length && (!base.lastReconciledDate || base.reconciledDates[base.reconciledDates.length - 1] > base.lastReconciledDate)) {
-    base.lastReconciledDate = base.reconciledDates[base.reconciledDates.length - 1];
-  }
-  return base;
-}
 
 function ensureQadaLedger() {
   state.qadaLedger = normalizeQadaLedger(state.qadaLedger);
@@ -656,25 +561,6 @@ function loadQadaLedger() {
   }
   state.qadaLedger = normalizeQadaLedger(parsed);
   return state.qadaLedger;
-}
-
-function getQadaTotals(ledger = state.qadaLedger) {
-  const norm = normalizeQadaLedger(ledger);
-  const dailyPrayersTotal = OBLIGATORY_PRAYER_IDS.reduce((sum, id) => sum + (norm.counts[id] || 0), 0);
-  const ayatTotal = norm.counts.ayat || 0;
-  const prayersTotal = dailyPrayersTotal + ayatTotal;
-  const fastingTotal = norm.counts.fasting || 0;
-  return {
-    dailyPrayersTotal,
-    ayatTotal,
-    prayersTotal,
-    fastingTotal,
-    grandTotal: prayersTotal + fastingTotal
-  };
-}
-
-function getQadaTotalCount(ledger = state.qadaLedger) {
-  return getQadaTotals(ledger).grandTotal;
 }
 
 function computeQadaDurationDays(years = 0, months = 0, days = 0) {
@@ -1655,10 +1541,17 @@ function validateQadaLedgerImport(rawInput) {
   };
 }
 
-function importQadaLedgerJson(rawInput) {
+function importQadaLedgerJson(rawInput, now = new Date()) {
   const result = validateQadaLedgerImport(rawInput);
   if (!result.ok) return result;
-  state.qadaLedger = result.ledger;
+  const prevLedger = ensureQadaLedger();
+  recordQadaUndoSnapshot(prevLedger, { type: "import" }, now);
+  const snapshotEntry = prevLedger.recentLog[prevLedger.recentLog.length - 1];
+  const nextLedger = normalizeQadaLedger(result.ledger);
+  if (snapshotEntry) {
+    pushQadaRecentLog(nextLedger, snapshotEntry);
+  }
+  state.qadaLedger = nextLedger;
   saveQadaLedger();
   return { ok: true, ledger: state.qadaLedger };
 }
@@ -2017,10 +1910,35 @@ if ($("#qadaExportBtn")) {
   };
 }
 
+let pendingQadaImportRaw = null;
+
+function commitQadaImportRaw(rawText) {
+  const errBox = $("#qadaImportError");
+  const res = importQadaLedgerJson(rawText);
+  if (!res.ok) {
+    if (errBox) {
+      errBox.textContent = res.error;
+      errBox.hidden = false;
+    }
+    announceStatus(res.error);
+    return false;
+  }
+  if (errBox) errBox.hidden = true;
+  pendingQadaImportRaw = null;
+  hideAndMoveFocus($("#qadaImportConfirmBox"), $("#qadaImportBtn"));
+  renderTrackerQada();
+  toast("تم استيراد سجل القضاء بنجاح");
+  announceStatus("تم استعادة سجل القضاء من النسخة الاحتياطية بنجاح");
+  return true;
+}
+
 if ($("#qadaImportBtn") && $("#qadaImportInput")) {
   $("#qadaImportBtn").onclick = () => {
     const errBox = $("#qadaImportError");
     if (errBox) errBox.hidden = true;
+    pendingQadaImportRaw = null;
+    const confirmBox = $("#qadaImportConfirmBox");
+    if (confirmBox) confirmBox.hidden = true;
     $("#qadaImportInput").value = "";
     $("#qadaImportInput").click();
   };
@@ -2037,20 +1955,35 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
             reader.onerror = () => reject(new Error("read_error"));
             reader.readAsText(file);
           });
-      const res = importQadaLedgerJson(text);
-      if (!res.ok) {
+      const validation = validateQadaLedgerImport(text);
+      if (!validation.ok) {
+        pendingQadaImportRaw = null;
         if (errBox) {
-          errBox.textContent = res.error;
+          errBox.textContent = validation.error;
           errBox.hidden = false;
         }
-        announceStatus(res.error);
+        announceStatus(validation.error);
         return;
       }
       if (errBox) errBox.hidden = true;
-      renderTrackerQada();
-      toast("تم استيراد سجل القضاء بنجاح");
-      announceStatus("تم استعادة سجل القضاء من النسخة الاحتياطية بنجاح");
+      const currentTotal = getQadaTotalCount(ensureQadaLedger());
+      const confirmBox = $("#qadaImportConfirmBox");
+      if (currentTotal > 0 && confirmBox) {
+        pendingQadaImportRaw = text;
+        const incomingTotal = getQadaTotalCount(validation.ledger);
+        const confirmText = $("#qadaImportConfirmText");
+        if (confirmText) {
+          confirmText.textContent = `تحذير: سيؤدي الاستيراد إلى استبدال رصيدك الحالي (${currentTotal} متبقٍ) بالرصيد الوارد (${incomingTotal} متبقٍ). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
+        }
+        confirmBox.hidden = false;
+        const cancelBtn = $("#qadaImportCancelBtn");
+        if (cancelBtn) cancelBtn.focus();
+        announceStatus("يرجى تأكيد استيراد سجل القضاء قبل استبدال الرصيد الحالي");
+        return;
+      }
+      commitQadaImportRaw(text);
     } catch {
+      pendingQadaImportRaw = null;
       const msg = "تعذر قراءة الملف المختار؛ يرجى اختيار ملف JSON صالح.";
       if (errBox) {
         errBox.textContent = msg;
@@ -2059,6 +1992,20 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
       announceStatus(msg);
     }
   });
+}
+
+if ($("#qadaImportCancelBtn")) {
+  $("#qadaImportCancelBtn").onclick = () => {
+    pendingQadaImportRaw = null;
+    hideAndMoveFocus($("#qadaImportConfirmBox"), $("#qadaImportBtn"));
+  };
+}
+
+if ($("#qadaImportConfirmBtn")) {
+  $("#qadaImportConfirmBtn").onclick = () => {
+    if (!pendingQadaImportRaw) return;
+    commitQadaImportRaw(pendingQadaImportRaw);
+  };
 }
 
 if ($("#trackerQadaResetAskBtn")) {
@@ -2102,6 +2049,9 @@ export {
   closeTasbihModal,
   openTasbihInTracker,
   loadQadaLedger,
+  importQadaLedgerJson,
+  serializeQadaLedgerBackup,
+  undoQadaAction,
   openQadaModal,
   renderTrackerTab,
   renderTrackerHistory,

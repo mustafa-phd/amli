@@ -4,9 +4,23 @@
 import {
   $,
   coreHooks,
+  lazyHooks,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
   PROGRESS_MAX_DAYS,
+  QADA_LEDGER_KEY,
+  QADA_CATEGORY_IDS,
+  QADA_RECENT_LOG_MAX,
+  QADA_MAX_RECONCILED_DATES,
+  RECENT_SEARCHES_KEY,
+  RECENT_SEARCHES_MAX_ITEMS,
+  isPlainQadaObject,
+  cloneQadaMap,
+  normalizeQadaLedger,
+  getQadaTotals,
+  TIMER_FILTERS_STORAGE_KEY,
+  normalizeTimerFilters,
+  loadTimerFilters,
   normalizeAlertPrefs,
   loadAlertPrefs,
   RECENT_READS_MAX_ITEMS,
@@ -80,12 +94,17 @@ const BACKUP_PREFIX_ENC = "AMLI1:ENC:";
 const BACKUP_HANDLE_DB_NAME = "mafatih_backup_handles_v1";
 const BACKUP_HANDLE_STORE_NAME = "handles";
 const BACKUP_HANDLE_KEY = "linked_backup_file";
+const BACKUP_ROLLBACK_SESSION_KEY = "mafatih_backup_rollback_v1";
+let lastRestoreRollbackSnapshot = null;
 
 const BACKUP_ALLOWED_KEYS = Object.freeze([
   "mafatih_progress_v1",
   "mafatih_daily_log",
   "mafatih_worship_history",
+  "mafatih_qada_ledger",
   "mafatih_tasbih_state",
+  "mafatih_timer_filters_v1",
+  "mafatih_recent_searches_v1",
   "mafatih_hijri_offset",
   "mafatih_reader_font_size",
   "mafatih_reader_prefs",
@@ -109,7 +128,10 @@ const BACKUP_JSON_KEY_SET = new Set([
   "mafatih_progress_v1",
   "mafatih_daily_log",
   "mafatih_worship_history",
+  "mafatih_qada_ledger",
   "mafatih_tasbih_state",
+  "mafatih_timer_filters_v1",
+  "mafatih_recent_searches_v1",
   "mafatih_reader_prefs",
   "mafatih_bookmarks",
   "mafatih_collections",
@@ -122,6 +144,7 @@ const BACKUP_JSON_KEY_SET = new Set([
 ]);
 
 const BACKUP_SETTINGS_KEY_SET = new Set([
+  "mafatih_timer_filters_v1",
   "mafatih_hijri_offset",
   "mafatih_reader_font_size",
   "mafatih_reader_prefs",
@@ -553,6 +576,44 @@ function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
   return toPlainObject(cleaned);
 }
 
+function normalizeRecentSearchesList(rawArr) {
+  if (!Array.isArray(rawArr)) return [];
+  const normFn = typeof coreHooks.normArSearch === "function"
+    ? coreHooks.normArSearch
+    : s => String(s || "").trim().toLowerCase();
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < rawArr.length; i++) {
+    const q = typeof rawArr[i] === "string" ? rawArr[i].trim() : "";
+    const norm = normFn(q);
+    if (!q || !norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(q);
+    if (out.length >= RECENT_SEARCHES_MAX_ITEMS) break;
+  }
+  return out;
+}
+
+function normalizeTimerFiltersBackupValue(raw) {
+  const obj = parseJsonValueIfString(raw);
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
+  const norm = normalizeTimerFilters(obj);
+  return {
+    nightPrayer: Boolean(norm.nightPrayer),
+    nawafil: Boolean(norm.nawafil),
+    taqibat: Boolean(norm.taqibat),
+    adhkar: Boolean(norm.adhkar),
+    nightPrayerBeforeNawafil: Boolean(norm.nightPrayerBeforeNawafil)
+  };
+}
+
+function isStandaloneQadaPayload(obj) {
+  if (!isPlainQadaObject(obj)) return false;
+  if (obj.schemaVersion !== undefined) return false;
+  if (obj.version !== 1) return false;
+  return isPlainQadaObject(obj.counts) && isPlainQadaObject(obj.baselines);
+}
+
 function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (!BACKUP_ALLOWED_KEY_SET.has(key) || rawVal === null || rawVal === undefined) return undefined;
 
@@ -573,9 +634,22 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     const migrated = typeof migrateLegacyWorshipHistoryKeys === "function" ? migrateLegacyWorshipHistoryKeys(obj) : obj;
     return typeof pruneWorshipHistory === "function" ? pruneWorshipHistory(migrated, now) : migrated;
   }
+  if (key === QADA_LEDGER_KEY) {
+    const obj = parseJsonValueIfString(rawVal);
+    if (!isPlainQadaObject(obj)) return undefined;
+    return normalizeQadaLedger(obj);
+  }
   if (key === "mafatih_tasbih_state") {
     const norm = normalizeTasbihBackupValue(rawVal);
     return norm || undefined;
+  }
+  if (key === TIMER_FILTERS_STORAGE_KEY) {
+    return normalizeTimerFiltersBackupValue(rawVal);
+  }
+  if (key === RECENT_SEARCHES_KEY) {
+    const arr = parseJsonValueIfString(rawVal);
+    if (!Array.isArray(arr)) return undefined;
+    return normalizeRecentSearchesList(arr);
   }
   if (key === "mafatih_hijri_offset") {
     const num = Number(rawVal);
@@ -694,13 +768,26 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
     throw new Error("بنية النسخة الاحتياطية غير صالحة. لم يتم تعديل بياناتك.");
   }
-  if (envelope.schemaVersion !== BACKUP_SCHEMA_VERSION) {
+  let sourceEnvelope = envelope;
+  let isStandaloneQada = false;
+  if (isStandaloneQadaPayload(envelope)) {
+    isStandaloneQada = true;
+    sourceEnvelope = {
+      app: "amli",
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: typeof envelope.exportedAt === "string" ? envelope.exportedAt : null,
+      data: {
+        [QADA_LEDGER_KEY]: envelope
+      }
+    };
+  }
+  if (sourceEnvelope.schemaVersion !== BACKUP_SCHEMA_VERSION) {
     throw new Error("إصدار النسخة الاحتياطية غير مدعوم. لم يتم تعديل بياناتك.");
   }
-  const hasData = envelope.data !== undefined && envelope.data !== null;
+  const hasData = sourceEnvelope.data !== undefined && sourceEnvelope.data !== null;
   const rawPayload = hasData
-    ? (typeof envelope.data === "object" && !Array.isArray(envelope.data) ? envelope.data : null)
-    : (envelope.keys && typeof envelope.keys === "object" && !Array.isArray(envelope.keys) ? envelope.keys : null);
+    ? (typeof sourceEnvelope.data === "object" && !Array.isArray(sourceEnvelope.data) ? sourceEnvelope.data : null)
+    : (sourceEnvelope.keys && typeof sourceEnvelope.keys === "object" && !Array.isArray(sourceEnvelope.keys) ? sourceEnvelope.keys : null);
   if (!rawPayload) {
     throw new Error("النسخة الاحتياطية لا تحتوي على قسم البيانات المطلوب. لم يتم تعديل بياناتك.");
   }
@@ -732,6 +819,10 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   const progressDays = normalizedData.mafatih_progress_v1
     ? Object.keys(normalizedData.mafatih_progress_v1).length
     : 0;
+  const qadaTotals = normalizedData[QADA_LEDGER_KEY]
+    ? getQadaTotals(normalizedData[QADA_LEDGER_KEY])
+    : null;
+  const qadaRemainingTotal = qadaTotals ? qadaTotals.grandTotal : 0;
   const bookmarkIdSet = new Set();
   if (Array.isArray(normalizedData.mafatih_bookmarks)) {
     normalizedData.mafatih_bookmarks.forEach(id => bookmarkIdSet.add(Number(id)));
@@ -754,12 +845,15 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
 
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
-    exportedAt: typeof envelope.exportedAt === "string" ? envelope.exportedAt : null,
+    exportedAt: typeof sourceEnvelope.exportedAt === "string" ? sourceEnvelope.exportedAt : null,
+    isStandaloneQada,
     data: normalizedData,
     counts: {
       worshipDays,
       dailyLogDays,
       progressDays,
+      qadaRemainingTotal,
+      hasQada: Boolean(qadaTotals),
       bookmarksCount: bookmarkIdSet.size,
       collectionsCount,
       readingProgressCount,
@@ -952,12 +1046,142 @@ function mergeRecentReadsLists(existing, incoming) {
     .slice(0, maxItems);
 }
 
+function mergeQadaLedgers(existingRaw, incomingRaw, now = new Date()) {
+  const existing = normalizeQadaLedger(existingRaw);
+  const incoming = normalizeQadaLedger(incomingRaw);
+  const existingTotal = getQadaTotals(existing).grandTotal;
+  const incomingTotal = getQadaTotals(incoming).grandTotal;
+  const existingBaselineTotal = QADA_CATEGORY_IDS.reduce((s, id) => s + (existing.baselines[id] || 0), 0);
+  const incomingBaselineTotal = QADA_CATEGORY_IDS.reduce((s, id) => s + (incoming.baselines[id] || 0), 0);
+
+  const incomingIsEmpty = incomingTotal === 0 && incomingBaselineTotal === 0;
+  const existingHasData = existingTotal > 0 || existingBaselineTotal > 0;
+
+  const counts = cloneQadaMap(incomingIsEmpty && existingHasData ? existing.counts : incoming.counts);
+  const baselines = cloneQadaMap(incomingIsEmpty && existingHasData ? existing.baselines : incoming.baselines);
+  const dailyPace = incomingIsEmpty && existingHasData ? existing.dailyPace : incoming.dailyPace;
+
+  for (const id of QADA_CATEGORY_IDS) {
+    if (baselines[id] < counts[id] && existing.baselines[id] >= counts[id]) {
+      baselines[id] = existing.baselines[id];
+    }
+  }
+
+  const reconciledSet = new Set([
+    ...(Array.isArray(existing.reconciledDates) ? existing.reconciledDates : []),
+    ...(Array.isArray(incoming.reconciledDates) ? incoming.reconciledDates : [])
+  ]);
+  if (existing.lastReconciledDate) reconciledSet.add(existing.lastReconciledDate);
+  if (incoming.lastReconciledDate) reconciledSet.add(incoming.lastReconciledDate);
+  const reconciledDates = Array.from(reconciledSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
+  const lastReconciledDate = reconciledDates.length ? reconciledDates[reconciledDates.length - 1] : "";
+
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  const combinedLog = [
+    ...(Array.isArray(existing.recentLog) ? existing.recentLog : []),
+    ...(Array.isArray(incoming.recentLog) ? incoming.recentLog : [])
+  ];
+  if (existingHasData && !incomingIsEmpty) {
+    combinedLog.push({
+      type: "backup_merge",
+      at: refNow.toISOString(),
+      prevCounts: cloneQadaMap(existing.counts),
+      prevBaselines: cloneQadaMap(existing.baselines),
+      prevDailyPace: existing.dailyPace
+    });
+  }
+  const recentLog = combinedLog.slice(-QADA_RECENT_LOG_MAX);
+
+  return normalizeQadaLedger({
+    counts,
+    baselines,
+    dailyPace,
+    recentLog,
+    autoAccrualEnabled: Boolean(existing.autoAccrualEnabled || incoming.autoAccrualEnabled),
+    lastReconciledDate,
+    reconciledDates
+  });
+}
+
+function mergeRecentSearchesLists(existing, incoming) {
+  const combined = [
+    ...(Array.isArray(existing) ? existing : []),
+    ...(Array.isArray(incoming) ? incoming : [])
+  ];
+  return normalizeRecentSearchesList(combined);
+}
+
+function capturePreRestoreSnapshot(now = new Date()) {
+  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  const entries = {};
+  if (typeof localStorage !== "undefined") {
+    for (const key of BACKUP_ALLOWED_KEYS) {
+      try {
+        entries[key] = localStorage.getItem(key);
+      } catch {
+        entries[key] = null;
+      }
+    }
+  }
+  const snapshot = {
+    savedAt: refNow.toISOString(),
+    entries
+  };
+  lastRestoreRollbackSnapshot = snapshot;
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      sessionStorage.setItem(BACKUP_ROLLBACK_SESSION_KEY, JSON.stringify(snapshot));
+    } catch {}
+  }
+  return snapshot;
+}
+
+function readPreRestoreSnapshot() {
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      const raw = sessionStorage.getItem(BACKUP_ROLLBACK_SESSION_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && parsed.entries && typeof parsed.entries === "object") {
+          return parsed;
+        }
+      }
+    } catch {}
+  }
+  return lastRestoreRollbackSnapshot;
+}
+
+function restorePreRestoreSnapshot() {
+  const snapshot = readPreRestoreSnapshot();
+  if (!snapshot || !snapshot.entries || typeof localStorage === "undefined") return false;
+  for (const key of BACKUP_ALLOWED_KEYS) {
+    const prevVal = Object.prototype.hasOwnProperty.call(snapshot.entries, key) ? snapshot.entries[key] : null;
+    try {
+      if (prevVal === null || prevVal === undefined) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, String(prevVal));
+      }
+    } catch {}
+  }
+  lastRestoreRollbackSnapshot = null;
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      sessionStorage.removeItem(BACKUP_ROLLBACK_SESSION_KEY);
+    } catch {}
+  }
+  rehydrateAppStateAfterImport();
+  return true;
+}
+
 function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   if (!validated || !validated.data || typeof validated.data !== "object") {
     throw new Error("لا توجد بيانات صالحة للاستعادة.");
   }
   const restoreMode = mode === "replace" ? "replace" : "merge";
   const incoming = validated.data;
+
+  capturePreRestoreSnapshot(now);
 
   if (restoreMode === "replace") {
     for (const key of BACKUP_ALLOWED_KEYS) {
@@ -988,6 +1212,12 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
         } else if (key === "mafatih_worship_history") {
           const existing = readLocalJsonForMerge(key, {});
           localStorage.setItem(key, JSON.stringify(mergeWorshipHistories(existing, val, now)));
+        } else if (key === QADA_LEDGER_KEY) {
+          const existing = readLocalJsonForMerge(key, null);
+          localStorage.setItem(key, JSON.stringify(mergeQadaLedgers(existing, val, now)));
+        } else if (key === RECENT_SEARCHES_KEY) {
+          const existing = readLocalJsonForMerge(key, []);
+          localStorage.setItem(key, JSON.stringify(mergeRecentSearchesLists(existing, val)));
         } else if (key === "mafatih_bookmarks") {
           const existing = readLocalJsonForMerge(key, []);
           const merged = Array.from(new Set([
@@ -1060,6 +1290,23 @@ function rehydrateAppStateAfterImport() {
   } catch {}
   if (typeof readCalcSettings === "function") state.calcSettings = readCalcSettings();
   if (typeof loadAlertPrefs === "function") state.alertPrefs = loadAlertPrefs();
+  if (typeof loadTimerFilters === "function") state.timerFilters = loadTimerFilters();
+  try {
+    const rawRecent = typeof localStorage !== "undefined" ? localStorage.getItem(RECENT_SEARCHES_KEY) : null;
+    state.recentSearches = rawRecent ? normalizeRecentSearchesList(JSON.parse(rawRecent)) : [];
+  } catch {
+    state.recentSearches = [];
+  }
+  if (typeof lazyHooks.loadQadaLedger === "function") {
+    lazyHooks.loadQadaLedger();
+  } else {
+    try {
+      const rawQada = typeof localStorage !== "undefined" ? localStorage.getItem(QADA_LEDGER_KEY) : null;
+      state.qadaLedger = normalizeQadaLedger(rawQada ? JSON.parse(rawQada) : null);
+    } catch {
+      state.qadaLedger = normalizeQadaLedger(null);
+    }
+  }
   if (typeof loadReaderPrefs === "function") loadReaderPrefs();
   if (typeof loadHijriDate === "function") loadHijriDate();
   if (typeof loadProgressStore === "function") loadProgressStore();
@@ -1067,15 +1314,16 @@ function rehydrateAppStateAfterImport() {
   if (typeof loadWorshipHistory === "function") loadWorshipHistory();
   if (typeof loadTasbihState === "function") loadTasbihState();
 
-  if (typeof renderWorshipTimes === "function") renderWorshipTimes();
-  if (typeof syncLocationUI === "function") syncLocationUI();
-  if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI();
-  if (typeof renderTasbihUI === "function") renderTasbihUI();
-  if (state.activeTab === "tracker" && typeof renderTrackerTab === "function") renderTrackerTab();
-  if (state.activeTab === "library" && typeof renderLibraryTab === "function") renderLibraryTab();
-  if (state.activeTab === "calendar") {
-    if (typeof renderCalendar === "function") renderCalendar();
-    if (typeof renderDayOccasions === "function") renderDayOccasions();
+  try { if (typeof renderWorshipTimes === "function") renderWorshipTimes(); } catch {}
+  try { if (typeof syncLocationUI === "function") syncLocationUI(); } catch {}
+  try { if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI(); } catch {}
+  try { if (typeof renderTasbihUI === "function") renderTasbihUI(); } catch {}
+  const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
+  try { if ((state.activeTab === "tracker" || activePage === "tracker") && typeof renderTrackerTab === "function") renderTrackerTab(); } catch {}
+  try { if ((state.activeTab === "library" || activePage === "library") && typeof renderLibraryTab === "function") renderLibraryTab(); } catch {}
+  if (state.activeTab === "calendar" || activePage === "calendar") {
+    try { if (typeof renderCalendar === "function") renderCalendar(); } catch {}
+    try { if (typeof renderDayOccasions === "function") renderDayOccasions(); } catch {}
   }
 }
 
@@ -1311,7 +1559,7 @@ function openBackupModal(triggerEl = null, options = {}) {
             <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
             <span class="pop-badge">${currentKeysCount} عنصر</span>
           </div>
-          <p class="backup-sec-note">يشمل سجل المتابعة (${currentWorshipDays} يوماً)، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
+          <p class="backup-sec-note">يشمل سجل المتابعة (${currentWorshipDays} يوماً)، سجل القضاء، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupShareBtn">
               ${ic(canShare ? "share" : "download", "s16")}
@@ -1319,7 +1567,7 @@ function openBackupModal(triggerEl = null, options = {}) {
             </button>
             <button type="button" class="btn outlined sl" id="backupDownloadBtn">
               ${ic("download", "s16")}
-              <span>تنزيل ملف JSON</span>
+              <span>تنزيل ملف النسخة</span>
             </button>
           </div>
         </div>
@@ -1329,12 +1577,12 @@ function openBackupModal(triggerEl = null, options = {}) {
             <span>رمز النسخ الاحتياطي المحمول</span>
           </div>
           <p class="backup-sec-note">أنشئ رمزاً نصياً مضغوطاً للصقه في الملاحظات أو مدير كلمات المرور ونقله بسهولة بين أجهزتك.</p>
-          <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="كلمة مرور اختيارية للتشفير (AES-GCM)...">
+          <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="كلمة مرور اختيارية لحماية الرمز...">
           <div class="backup-btn-row">
             <button type="button" class="btn tonal sl" id="backupGenerateCodeBtn">إنشاء رمز النسخ الاحتياطي</button>
             <button type="button" class="btn outlined sl" id="backupCopyCodeBtn" hidden>نسخ الرمز</button>
           </div>
-          <div class="backup-warn-box" id="backupCodeSizeWarn" role="status" hidden>حجم رمز النسخ الاحتياطي يتجاوز 32 كيلوبايت؛ يُفضّل استخدام مشاركة الملف أو تنزيل ملف JSON لضمان عدم اقتطاع النص.</div>
+          <div class="backup-warn-box" id="backupCodeSizeWarn" role="status" hidden>حجم رمز النسخ الاحتياطي يتجاوز 32 كيلوبايت؛ يُفضّل مشاركة الملف أو تنزيله مباشرة لضمان عدم اقتطاع النص.</div>
           <div id="backupCodeWrap" hidden>
             <div class="backup-meta-row">
               <span id="backupCodeMeta"></span>
@@ -1364,17 +1612,17 @@ function openBackupModal(triggerEl = null, options = {}) {
       <div class="backup-panel" id="backupPanelImport" role="tabpanel" aria-labelledby="backupTabImport" ${initialTab === "import" ? "" : "hidden"}>
         <div class="backup-sec">
           <div class="backup-sec-title">
-            <span>استيراد من رمز محمول أو ملف JSON</span>
+            <span>استيراد من رمز محمول أو ملف نسخة احتياطية</span>
           </div>
-          <p class="backup-sec-note">اختر ملف نسخة احتياطية (.json) أو الصق رمز النسخ الاحتياطي (AMLI1:...) لمعاينة البيانات قبل الاستعادة.</p>
+          <p class="backup-sec-note">اختر ملف نسخة احتياطية أو الصق رمز النسخ الاحتياطي لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء.</p>
           <div class="backup-btn-row">
             <label class="btn tonal sl" for="backupImportFileInput" style="cursor:pointer">
-              ${ic("download", "s16")}
-              <span>اختيار ملف JSON</span>
+              ${ic("upload", "s16")}
+              <span>اختيار ملف النسخة</span>
             </label>
             <input type="file" id="backupImportFileInput" accept=".json,application/json" hidden>
           </div>
-          <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق رمز النسخة الاحتياطية (AMLI1:...) أو محتوى JSON هنا..." aria-label="رمز النسخة الاحتياطية للاستيراد"></textarea>
+          <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق رمز النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="رمز النسخة الاحتياطية للاستيراد"></textarea>
           <input type="password" class="backup-input" id="backupImportPassphrase" autocomplete="off" placeholder="كلمة مرور فك التشفير (إذا كان الرمز مشفراً)..." hidden>
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupPreviewImportBtn">معاينة النسخة الاحتياطية</button>
@@ -1671,6 +1919,7 @@ function openBackupModal(triggerEl = null, options = {}) {
         const c = validated.counts;
         statsEl.innerHTML = `
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.worshipDays}</span><span class="backup-preview-lbl">أيام سجل المتابعة</span></div>
+          <div class="backup-preview-stat"><span class="backup-preview-val">${c.qadaRemainingTotal}</span><span class="backup-preview-lbl">متبقي سجل القضاء</span></div>
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.bookmarksCount}</span><span class="backup-preview-lbl">الأعمال المحفوظة</span></div>
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.collectionsCount}</span><span class="backup-preview-lbl">المجموعات</span></div>
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.settingsCount}</span><span class="backup-preview-lbl">الإعدادات والتفضيلات</span></div>
@@ -1697,7 +1946,20 @@ function openBackupModal(triggerEl = null, options = {}) {
         applyBackupRestore(pendingValidated, mode);
         rehydrateAppStateAfterImport();
         closeModal();
-        toast(mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح");
+        toast(
+          mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح",
+          {
+            variant: "success",
+            duration: 8000,
+            actionLabel: "تراجع",
+            onAction: () => {
+              if (restorePreRestoreSnapshot()) {
+                toast("تم التراجع عن الاستعادة وإرجاع بياناتك السابقة");
+                announceStatus("تم التراجع عن استعادة النسخة الاحتياطية");
+              }
+            }
+          }
+        );
         announceStatus("تمت استعادة النسخة الاحتياطية وتحديث البيانات");
       } catch (err) {
         showImportErr(err && err.message ? err.message : "تعذر تطبيق الاستعادة.");
@@ -1712,6 +1974,13 @@ function openBackupModal(triggerEl = null, options = {}) {
 
 // @stitch-module-footer-start
 export {
+  BACKUP_ALLOWED_KEYS,
+  BACKUP_ROLLBACK_SESSION_KEY,
+  buildBackupEnvelope,
+  validateAndNormalizeBackupEnvelope,
+  applyBackupRestore,
+  rehydrateAppStateAfterImport,
+  restorePreRestoreSnapshot,
   exportBackupToFile,
   openBackupModal
 };
