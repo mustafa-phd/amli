@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=143"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=143">
-<link rel="stylesheet" href="./assets/css/times.css?v=143">
+<script src="./assets/js/theme-boot.js?v=144"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=144">
+<link rel="stylesheet" href="./assets/css/times.css?v=144">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/day-buckets.js">
@@ -40,9 +40,7 @@
   </div>
 
   <div class="bar-actions">
-    <div class="menu-wrap" id="notifMenuWrap">
-      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
-    </div>
+    <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
     <a class="icon-btn sl" id="settingsBtn" href="settings.html?from=times" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
   </div>
 </header>
@@ -80,24 +78,10 @@
           <span>تحديد الموقع</span>
         </button>
       </div>
-      <div class="times-date-nav" id="timesDateNav" role="group" aria-label="التنقل بين أيام أوقات الصلاة">
-        <button type="button" class="times-date-step-btn sl" id="timesPrevDayBtn" aria-label="اليوم السابق" title="اليوم السابق">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-chevron_right"/></svg>
-        </button>
-        <div class="times-date-nav-center" aria-live="polite">
-          <span class="times-date-hijri" id="timesDateHijri">اليوم</span>
-          <span class="times-date-greg" id="timesDateGreg"></span>
-          <span class="times-preview-badge" id="timesPreviewBadge" hidden>معاينة يوم آخر</span>
-        </div>
-        <button type="button" class="times-date-step-btn sl" id="timesNextDayBtn" aria-label="اليوم التالي" title="اليوم التالي">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-chevron_left"/></svg>
-        </button>
-        <button type="button" class="btn tonal btn-sm sl times-today-btn" id="timesReturnTodayBtn" hidden>العودة لليوم</button>
-      </div>
       <div class="worship-options-disclosure" id="worshipOptionsDisclosure" role="region" aria-label="أعمال اختيارية وفضيلة" hidden>
         <div class="worship-options-header">
           <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
-          <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (0)</span></span>
+          <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (1)</span></span>
         </div>
         <div class="worship-options-panel" id="worshipOptionsPanel" hidden>
           <div id="timerFilterBar" class="worship-options-row timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
@@ -113,9 +97,16 @@
   </div>
 </main>
 
+<!-- FLOATING TASBIH ACTION BUTTON -->
+<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot" aria-expanded="false">
+  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+  <span class="tasbih-fab-label">مسبحة</span>
+  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+</button>
+
 <!-- BOTTOM NAVIGATION BAR / RESPONSIVE NAVIGATION RAIL -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
-  <div class="bottom-nav-inner has-tasbih-fab">
+  <div class="bottom-nav-inner">
     <a class="bottom-nav-link sl active" id="nav-times" href="index.html" aria-current="page">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg></span>
       <span class="bottom-nav-label">أوقات</span>
@@ -133,11 +124,6 @@
       <span class="bottom-nav-label">عملي</span>
       <span class="tab-badge" id="trackerTabBadge" hidden>0</span>
     </a>
-    <button type="button" class="bottom-nav-action tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot" aria-expanded="false">
-      <span class="nav-indicator tasbih-fab-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg></span>
-      <span class="bottom-nav-label tasbih-fab-label">مسبحة</span>
-      <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
-    </button>
   </div>
 </nav>
 
@@ -148,6 +134,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/times.js?v=143"></script>
+<script type="module" src="./assets/js/pages/times.js?v=144"></script>
 </body>
 </html>

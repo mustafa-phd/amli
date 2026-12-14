@@ -225,9 +225,7 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
 }
 
 /* Header Popovers */
-const HEADER_POPOVERS = [
-  { wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }
-];
+const HEADER_POPOVERS = [];
 
 function closeHeaderPopovers(exceptPanelId = null) {
   let closedTrigger = null;
@@ -293,7 +291,7 @@ function ensureNotifOffsetSection() {
 
 function syncAlertPrefsUI() {
   const prefs = normalizeAlertPrefs(typeof state !== "undefined" ? state.alertPrefs : null);
-  const containers = [$("#settingsAlertsCard"), $("#notifPopover")].filter(Boolean);
+  const containers = [$("#settingsAlertsCard")].filter(Boolean);
   containers.forEach(container => {
     if (typeof container.querySelectorAll === "function") {
       container.querySelectorAll("input[data-alert-key]").forEach(input => {
@@ -349,6 +347,7 @@ function applyNotifStatusToTarget(target, info) {
   }
   if (target.status) {
     target.status.textContent = info.statusText;
+    target.status.hidden = !info.statusText;
   }
   if (target.enableBtn) {
     target.enableBtn.hidden = !info.enableVisible;
@@ -422,11 +421,11 @@ function syncNotifBtn() {
     const perm = Notification.permission;
     if (perm === "granted") {
       iconName = "notifications_active";
-      btnAriaLabel = "الإشعارات مفعّلة — عرض الحالة";
+      btnAriaLabel = "الإشعارات مفعّلة";
       btnTitle = "الإشعارات مفعّلة";
       badgeText = "مفعّلة";
       badgeClass = "pop-badge ok";
-      statusText = "إشعارات النظام مفعّلة، وصوت الأذان والنغمات يعمل تلقائياً عند دخول كل وقت أثناء بقاء التبويب مفتوحاً.";
+      statusText = "";
       popoverDefaultLocWarnVisible = isDefaultLoc;
     } else if (perm === "denied") {
       iconName = "notifications_off";
@@ -568,7 +567,6 @@ function bindAlertToggleContainer(container) {
   });
 }
 bindAlertToggleContainer($("#settingsAlertsCard"));
-bindAlertToggleContainer($("#notifPopover"));
 const alertPreOffsetSelectEl = $("#alertPreOffsetSelect");
 if (alertPreOffsetSelectEl) {
   alertPreOffsetSelectEl.onchange = () => {
@@ -693,12 +691,26 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
 if ($("#notifBtn")) $("#notifBtn").onclick = e => {
   e.stopPropagation();
   syncNotifBtn();
-  toggleHeaderPopover("notifPopover", "notifBtn");
-};
-if ($("#notifCloseBtn")) $("#notifCloseBtn").onclick = e => {
-  e.stopPropagation();
-  closeHeaderPopovers();
-  if ($("#notifBtn")) $("#notifBtn").focus();
+  if (!("Notification" in window)) {
+    toast(
+      isIosSafariBrowser()
+        ? "أضف التطبيق إلى الشاشة الرئيسية لتفعيل إشعارات iOS."
+        : "هذا المتصفح لا يدعم إشعارات الويب.",
+      "warn"
+    );
+    return;
+  }
+  const perm = Notification.permission;
+  if (perm === "granted") {
+    if (typeof unlockAlertAudio === "function") unlockAlertAudio();
+    toast("الإشعارات مفعّلة.", "success");
+    return;
+  }
+  if (perm === "denied") {
+    toast("الإشعارات محظورة. يمكنك تفعيلها من إعدادات الموقع في المتصفح.", "warn");
+    return;
+  }
+  handleNotifEnableClick(e);
 };
 
 
@@ -4029,6 +4041,16 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
     setSvgIcon($(".ms", completeBtn), progress.done ? "check_circle-fill" : "check_circle");
     const lbl = $(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel");
     if (lbl) lbl.textContent = progress.done ? "تم الإتمام" : "إتمام الكل";
+  }
+
+  const readerCompleteBtn = $("#readerCompleteBtn");
+  if (readerCompleteBtn && container && container.id === "readerGuideBody") {
+    const done = Boolean(progress && progress.done);
+    readerCompleteBtn.setAttribute("aria-pressed", String(done));
+    readerCompleteBtn.classList.toggle("is-done", done);
+    setSvgIcon($(".ms", readerCompleteBtn), done ? "check_circle-fill" : "check_circle");
+    const rLbl = $(".reader-complete-label", readerCompleteBtn);
+    if (rLbl) rLbl.textContent = done ? "تم إكمال العمل" : "إكمال العمل";
   }
 
   $$(".acc-item[data-step-index]", container).forEach(item => {
@@ -7426,6 +7448,7 @@ Object.assign(coreHooks, {
   getAccordionItems,
   buildAccordionHtml,
   buildModalProgressBarHtml,
+  syncModalProgressUI,
   bindModalChecklistHandlers,
   setBackgroundInert,
   isAnyOverlayOpen,
@@ -7615,6 +7638,7 @@ export {
   getItemAccordionCount,
   buildAccordionHtml,
   buildModalProgressBarHtml,
+  syncModalProgressUI,
   syncProgressViews,
   bindModalChecklistHandlers,
   setBackgroundInert,

@@ -26,6 +26,9 @@ const toast = (...args) => coreHooks.toast(...args);
 const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
 const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
 const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
+const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...args);
+const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
+const syncModalProgressUI = (...args) => coreHooks.syncModalProgressUI(...args);
 const isStructuralNote = (...args) => coreHooks.isStructuralNote(...args);
 const hasArabicText = (...args) => coreHooks.hasArabicText(...args);
 const getItemDesc = (...args) => coreHooks.getItemDesc(...args);
@@ -77,6 +80,17 @@ let pendingReaderScrollState = null;
 // @stitch-chunk-end
 
 // @stitch-chunk:24
+function syncReaderCompleteButton(progress) {
+  const btn = $("#readerCompleteBtn");
+  if (!btn) return;
+  const done = Boolean(progress && progress.done);
+  btn.setAttribute("aria-pressed", String(done));
+  btn.classList.toggle("is-done", done);
+  setSvgIcon($(".ms", btn), done ? "check_circle-fill" : "check_circle");
+  const lbl = $(".reader-complete-label", btn);
+  if (lbl) lbl.textContent = done ? "تم إكمال العمل" : "إكمال العمل";
+}
+
 function syncReaderSaveButton(item) {
   const saveBtn = $("#readerSaveBtn");
   if (!saveBtn || !item) return;
@@ -616,6 +630,14 @@ function renderReaderItemContent(it, detail, dateKey) {
           </div>
         </details>`
       : "";
+    const completeBarHtml = structural
+      ? ""
+      : `<div class="reader-complete-bar">
+          <button type="button" class="reader-complete-btn sl${progress.done ? " is-done" : ""}" id="readerCompleteBtn" aria-pressed="${String(progress.done)}">
+            ${ic(progress.done ? "check_circle-fill" : "check_circle", "s20")}
+            <span class="reader-complete-label">${progress.done ? "تم إكمال العمل" : "إكمال العمل"}</span>
+          </button>
+        </div>`;
     bodyEl.innerHTML = arabicText
       ? `
         ${textBlock}
@@ -624,6 +646,7 @@ function renderReaderItemContent(it, detail, dateKey) {
         ${timingHtml}
         ${renderProvenanceHtml(merged)}
         ${prepDisclosureHtml}
+        ${completeBarHtml}
       `
       : `
         ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
@@ -632,9 +655,22 @@ function renderReaderItemContent(it, detail, dateKey) {
         ${timingHtml}
         ${renderProvenanceHtml(merged)}
         ${prepDisclosureHtml}
+        ${completeBarHtml}
       `;
     const openChecklistBtn = bodyEl.querySelector("#readerOpenChecklistBtn");
     if (openChecklistBtn) openChecklistBtn.onclick = () => openReaderGuideSheet();
+    const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
+    if (completeBtn) {
+      completeBtn.onclick = () => {
+        const res = toggleItemCompleteAll(dateKey, itemId, totalSteps);
+        syncReaderCompleteButton(res);
+        syncModalProgressUI(res, totalSteps, $("#readerGuideBody"));
+        syncProgressViews(dateKey);
+        const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
+        toast(msg);
+        announceStatus(msg);
+      };
+    }
   }
   if (typeof syncReaderSourceButton === "function") syncReaderSourceButton(merged);
 
