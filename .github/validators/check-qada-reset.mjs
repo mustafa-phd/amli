@@ -1,4 +1,5 @@
 import { isDirectExecution } from "./lib/load-data.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   QADA_LEDGER_KEY,
@@ -16,24 +17,6 @@ import {
   computeQadaCategoryProgress
 } from "../../assets/js/tracker-tasbih.js";
 
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem(k) {
-      return map.has(k) ? map.get(k) : null;
-    },
-    setItem(k, v) {
-      map.set(k, String(v));
-    },
-    removeItem(k) {
-      map.delete(k);
-    },
-    clear() {
-      map.clear();
-    }
-  };
-}
-
 function sumMap(obj) {
   return QADA_CATEGORY_IDS.reduce((acc, id) => acc + (obj?.[id] || 0), 0);
 }
@@ -46,7 +29,7 @@ export async function validateQadaReset() {
 
   const prevLocalStorage = globalThis.localStorage;
   try {
-    const ls = createMemoryStorage();
+    const ls = createMockStorage();
     globalThis.localStorage = ls;
 
     // 1. Resetting a populated ledger clears both counts and baselines, records undo snapshot, and preserves settings

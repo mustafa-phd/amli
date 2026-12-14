@@ -1,5 +1,7 @@
 import vm from "node:vm";
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import {
@@ -15,71 +17,19 @@ import {
   worshipCache
 } from "../../assets/js/worship-engine.js";
 
-function createMockElement(id = "") {
-  const attrs = new Map();
-  return {
-    id,
-    hidden: false,
-    className: "",
-    title: "",
-    textContent: "",
-    innerHTML: "",
-    value: "",
-    checked: false,
-    dataset: {},
-    style: { setProperty() {}, getPropertyValue() { return ""; } },
-    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    hasAttribute(k) { return attrs.has(k); },
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    appendChild() {}
-  };
-}
-
 function createMockDom() {
-  const byId = new Map();
-  const make = id => {
-    const el = createMockElement(id);
-    byId.set(id, el);
-    return el;
-  };
-  [
-    "notifBtn", "notifIcon", "notifStateBadge", "notifStatusText",
-    "notifRecoverySteps", "notifDefaultLocWarn", "notifEnableBtn",
-    "adhanBanner", "adhanBannerText", "adhanBannerPlayBtn",
-    "adhanStopBtn", "adhanBannerCloseBtn", "snack", "snackMsg"
-  ].forEach(make);
-  byId.get("adhanBanner").hidden = true;
-  return {
-    byId,
-    doc: {
-      readyState: "loading",
-      addEventListener() {},
-      removeEventListener() {},
-      body: { dataset: { page: "times" }, appendChild() {} },
-      getElementById(id) { return byId.get(id) || null; },
-      querySelector(sel) {
-        if (typeof sel === "string" && sel.startsWith("#")) return byId.get(sel.slice(1)) || null;
-        return null;
-      },
-      querySelectorAll() { return []; },
-      createElement(tag) { return createMockElement(tag); }
-    }
-  };
-}
-
-function createMockStorage() {
-  const map = new Map();
-  return {
-    map,
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
+  const dom = createMockDocument({
+    page: "times",
+    elements: [
+      "notifBtn", "notifIcon", "notifStateBadge", "notifStatusText",
+      "notifRecoverySteps", "notifDefaultLocWarn", "notifEnableBtn",
+      ["adhanBanner", "div", { hidden: true }],
+      "adhanBannerText", "adhanBannerPlayBtn",
+      "adhanStopBtn", "adhanBannerCloseBtn", "snack", "snackMsg"
+    ]
+  });
+  dom.doc.readyState = "loading";
+  return dom;
 }
 
 function extractSwPruneHelpers() {

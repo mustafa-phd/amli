@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks, HIJRI_OFFSET_KEY, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
@@ -7,59 +9,6 @@ import {
   setHijriOffset,
   dismissToast
 } from "../../assets/js/core-app.js";
-
-function createMockElement(id = "", tagName = "DIV") {
-  const attrs = new Map();
-  const classes = new Set();
-  const dataset = {};
-  return {
-    id,
-    tagName,
-    hidden: false,
-    disabled: false,
-    textContent: "",
-    innerHTML: "",
-    value: "",
-    title: "",
-    className: "",
-    dataset,
-    style: {},
-    classList: {
-      add(...ns) { ns.forEach(n => classes.add(n)); },
-      remove(...ns) { ns.forEach(n => classes.delete(n)); },
-      toggle(n, force) {
-        if (force === undefined) {
-          if (classes.has(n)) classes.delete(n);
-          else classes.add(n);
-        } else if (force) {
-          classes.add(n);
-        } else {
-          classes.delete(n);
-        }
-      },
-      contains(n) { return classes.has(n); }
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    contains() { return false; },
-    focus() {},
-    blur() {},
-    select() {}
-  };
-}
-
-function createMockStorage() {
-  const store = new Map();
-  return {
-    getItem(k) { return store.has(k) ? store.get(k) : null; },
-    setItem(k, v) { store.set(k, String(v)); },
-    removeItem(k) { store.delete(k); },
-    clear() { store.clear(); }
-  };
-}
 
 export async function validateV150HijriSettings() {
   const errors = [];
@@ -273,42 +222,41 @@ export async function validateV150HijriSettings() {
     const mockLS = createMockStorage();
     globalThis.localStorage = mockLS;
 
-    const elMap = new Map();
-    const makeEl = (id, tag = "DIV") => {
-      const el = createMockElement(id, tag);
-      elMap.set(`#${id}`, el);
-      return el;
-    };
-    const dlgTitle = makeEl("dlgTitle", "H2");
-    const dlgBody = makeEl("dlgBody", "DIV");
-    const modalRoot = makeEl("modalRoot", "DIV");
-    makeEl("snack", "DIV");
-    makeEl("snackMsg", "SPAN");
-    makeEl("snackIcon", "SVG");
-    makeEl("snackActionBtn", "BUTTON");
-    makeEl("a11yStatus", "DIV");
-    makeEl("hijriOffsetBtn", "BUTTON");
-    makeEl("hijriDateLabel", "SPAN");
-    makeEl("hijriOffsetBadge", "SPAN");
-    const previewDateEl = makeEl("hijriDlgPreviewDate", "DIV");
-    makeEl("hijriDlgPreviewGreg", "DIV");
-    const previewBadgeEl = makeEl("hijriDlgPreviewBadge", "SPAN");
-    const decBtn = makeEl("hijriCustomDecBtn", "BUTTON");
-    const incBtn = makeEl("hijriCustomIncBtn", "BUTTON");
-    const inputEl = makeEl("hijriCustomOffsetInput", "INPUT");
-    const resetBtn = makeEl("hijriDlgResetBtn", "BUTTON");
-    const applyBtn = makeEl("hijriDlgApplyBtn", "BUTTON");
+    const { doc, byId, bySelector: elMap } = createMockDocument({
+      elements: [
+        ["dlgTitle", "h2"],
+        ["dlgBody", "div"],
+        ["modalRoot", "div"],
+        ["snack", "div"],
+        ["snackMsg", "span"],
+        ["snackIcon", "svg"],
+        ["snackActionBtn", "button"],
+        ["a11yStatus", "div"],
+        ["hijriOffsetBtn", "button"],
+        ["hijriDateLabel", "span"],
+        ["hijriOffsetBadge", "span"],
+        ["hijriDlgPreviewDate", "div"],
+        ["hijriDlgPreviewGreg", "div"],
+        ["hijriDlgPreviewBadge", "span"],
+        ["hijriCustomDecBtn", "button"],
+        ["hijriCustomIncBtn", "button"],
+        ["hijriCustomOffsetInput", "input"],
+        ["hijriDlgResetBtn", "button"],
+        ["hijriDlgApplyBtn", "button"]
+      ]
+    });
+    const dlgTitle = byId.get("dlgTitle");
+    const dlgBody = byId.get("dlgBody");
+    const modalRoot = byId.get("modalRoot");
+    const previewDateEl = byId.get("hijriDlgPreviewDate");
+    const previewBadgeEl = byId.get("hijriDlgPreviewBadge");
+    const decBtn = byId.get("hijriCustomDecBtn");
+    const incBtn = byId.get("hijriCustomIncBtn");
+    const inputEl = byId.get("hijriCustomOffsetInput");
+    const resetBtn = byId.get("hijriDlgResetBtn");
+    const applyBtn = byId.get("hijriDlgApplyBtn");
 
-    globalThis.document = {
-      activeElement: null,
-      body: createMockElement("body", "BODY"),
-      querySelector(sel) {
-        return elMap.get(sel) || null;
-      },
-      querySelectorAll() {
-        return [];
-      }
-    };
+    globalThis.document = doc;
 
     state.hijriOffset = 0;
     openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));

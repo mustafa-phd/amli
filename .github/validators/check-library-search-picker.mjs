@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   DEFAULT_COLLECTION_ID,
@@ -17,197 +19,60 @@ import {
   filterLibraryItems
 } from "../../assets/js/pages/library.js";
 
-function createMemoryStorage() {
-  const map = new Map();
-  let writes = 0;
-  return {
-    map,
-    resetWriteCount() { writes = 0; },
-    getWriteCount() { return writes; },
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); writes++; },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
-}
-
-function createMockElement(tagName, id = "") {
-  const classes = new Set();
-  const attrs = new Map();
-  const children = [];
-  let _innerHTML = "";
-  const el = {
-    tagName: String(tagName || "div").toUpperCase(),
-    id,
-    type: "",
-    hidden: false,
-    disabled: false,
-    inert: false,
-    value: "",
-    textContent: "",
-    dataset: {},
-    style: {},
-    onclick: null,
-    oninput: null,
-    focusCalls: 0,
-    children,
-    get className() { return Array.from(classes).join(" "); },
-    set className(val) {
-      classes.clear();
-      String(val || "").split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
-    },
-    get innerHTML() { return _innerHTML; },
-    set innerHTML(val) {
-      _innerHTML = String(val || "");
-      children.length = 0;
-    },
-    classList: {
-      add(...cls) { cls.forEach(c => c && classes.add(c)); },
-      remove(...cls) { cls.forEach(c => classes.delete(c)); },
-      toggle(c, force) {
-        if (force === undefined) {
-          if (classes.has(c)) { classes.delete(c); return false; }
-          classes.add(c); return true;
-        }
-        if (force) classes.add(c);
-        else classes.delete(c);
-        return Boolean(force);
-      },
-      contains(c) { return classes.has(c); }
-    },
-    setAttribute(k, v) {
-      attrs.set(k, String(v));
-      if (k === "id") el.id = String(v);
-    },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    hasAttribute(k) { return attrs.has(k); },
-    appendChild(child) {
-      if (!child) return child;
-      if (child.__isFragment) {
-        child.children.forEach(c => children.push(c));
-        child.children.length = 0;
-      } else {
-        children.push(child);
-      }
-      return child;
-    },
-    focus() { el.focusCalls++; },
-    click() { if (typeof el.onclick === "function") el.onclick(); },
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector(sel) {
-      if (sel === ".lib-picker-item-check") return createMockElement("span");
-      const all = el.querySelectorAll(sel);
-      return all[0] || null;
-    },
-    querySelectorAll(sel) {
-      const out = [];
-      const walk = node => {
-        for (const c of node.children || []) {
-          if (sel.startsWith(".") && c.classList && c.classList.contains(sel.slice(1))) out.push(c);
-          else if (sel.startsWith("#") && c.id === sel.slice(1)) out.push(c);
-          walk(c);
-        }
-      };
-      walk(el);
-      return out;
-    }
-  };
-  return el;
-}
-
 function createMockLibraryDom() {
-  const byId = new Map();
-  const make = (id, tag = "div") => {
-    const el = createMockElement(tag, id);
-    byId.set(id, el);
-    return el;
-  };
-  make("libraryTotalCount", "span");
-  make("libraryQuickAddBtn", "button");
-  make("libraryCollectionBar", "div");
-  make("libraryCollectionManage", "div").hidden = true;
-  make("librarySearchInput", "input");
-  make("librarySearchClearBtn", "button").hidden = true;
-  make("libraryCollectionGrid", "div");
-  make("modalRoot", "div").hidden = true;
-  make("modalDialog", "div");
-  make("dlgTitle", "h3");
-  make("dlgBody", "div");
-  make("dlgCloseBtn", "button");
-  make("dlgSourceBtn", "button").hidden = true;
-  make("dlgSourcePopover", "div").hidden = true;
-  make("notifPopover", "div").hidden = true;
-  make("notifBtn", "button");
-  make("readerView", "div").hidden = true;
-  make("snack", "div").hidden = true;
-  make("snackIcon", "svg");
-  make("snackMsg", "span");
-  make("snackActionBtn", "button").hidden = true;
-  make("a11yStatus", "div");
-  // Dynamic modal / empty-state elements queried by ID after innerHTML assignment
-  const dynamicIds = [
-    "libPickerSearchInput",
-    "libPickerSearchClearBtn",
-    "libPickerSelectedCount",
-    "libPickerList",
-    "libPickerFooter",
-    "libPickerCount",
-    "libPickerMoreBtn",
-    "libPickerDoneBtn",
-    "libraryAddDeedsBtn",
-    "libraryRenameColBtn",
-    "libraryDeleteColBtn",
-    "libraryEmptyAddDeedsBtn",
-    "libraryEmptyShowAllBtn",
-    "libraryEmptyNewColBtn",
-    "librarySearchResetBtn",
-    "librarySearchPickerBtn"
-  ];
-  const dynamicEls = new Map();
-
-  const findInTree = (root, id) => {
-    for (const c of root.children || []) {
-      if (c.id === id) return c;
-      const found = findInTree(c, id);
-      if (found) return found;
-    }
-    return null;
-  };
-
-  const doc = {
-    activeElement: null,
-    body: { dataset: { page: "library" }, style: {} },
-    querySelector(sel) {
-      if (typeof sel !== "string" || !sel.startsWith("#")) return null;
-      const id = sel.slice(1);
-      if (byId.has(id)) return byId.get(id);
-      const fromBar = findInTree(byId.get("libraryCollectionBar"), id);
-      if (fromBar) return fromBar;
-      if (dynamicIds.includes(id)) {
-        const htmlContainers = [
-          byId.get("dlgBody").innerHTML,
-          byId.get("libraryCollectionManage").innerHTML,
-          byId.get("libraryCollectionGrid").innerHTML
-        ].join("\n");
-        if (htmlContainers.includes(`id="${id}"`)) {
-          if (!dynamicEls.has(id)) dynamicEls.set(id, createMockElement("div", id));
-          return dynamicEls.get(id);
-        }
+  return createMockDocument({
+    page: "library",
+    elements: [
+      ["libraryTotalCount", "span"],
+      ["libraryQuickAddBtn", "button"],
+      ["libraryCollectionBar", "div"],
+      ["libraryCollectionManage", "div", { hidden: true }],
+      ["librarySearchInput", "input"],
+      ["librarySearchClearBtn", "button", { hidden: true }],
+      ["libraryCollectionGrid", "div"],
+      ["modalRoot", "div", { hidden: true }],
+      ["modalDialog", "div"],
+      ["dlgTitle", "h3"],
+      ["dlgBody", "div"],
+      ["dlgCloseBtn", "button"],
+      ["dlgSourceBtn", "button", { hidden: true }],
+      ["dlgSourcePopover", "div", { hidden: true }],
+      ["notifPopover", "div", { hidden: true }],
+      ["notifBtn", "button"],
+      ["readerView", "div", { hidden: true }],
+      ["snack", "div", { hidden: true }],
+      ["snackIcon", "svg"],
+      ["snackMsg", "span"],
+      ["snackActionBtn", "button", { hidden: true }],
+      ["a11yStatus", "div"]
+    ],
+    treeRoots: ["libraryCollectionBar"],
+    dynamicIds: [
+      "libPickerSearchInput",
+      "libPickerSearchClearBtn",
+      "libPickerSelectedCount",
+      "libPickerList",
+      "libPickerFooter",
+      "libPickerCount",
+      "libPickerMoreBtn",
+      "libPickerDoneBtn",
+      "libraryAddDeedsBtn",
+      "libraryRenameColBtn",
+      "libraryDeleteColBtn",
+      "libraryEmptyAddDeedsBtn",
+      "libraryEmptyShowAllBtn",
+      "libraryEmptyNewColBtn",
+      "librarySearchResetBtn",
+      "librarySearchPickerBtn"
+    ],
+    dynamicContainers: ["dlgBody", "libraryCollectionManage", "libraryCollectionGrid"],
+    elementOptions: {
+      querySelector(_el, sel) {
+        if (sel === ".lib-picker-item-check") return createMockElement("span");
+        return undefined;
       }
-      return null;
-    },
-    querySelectorAll() { return []; },
-    createElement(tag) { return createMockElement(tag); },
-    createDocumentFragment() {
-      return {
-        __isFragment: true,
-        children: [],
-        appendChild(c) { this.children.push(c); return c; }
-      };
     }
-  };
-  return { byId, dynamicEls, doc };
+  });
 }
 
 export async function validateLibrarySearchPicker() {
@@ -271,7 +136,7 @@ export async function validateLibrarySearchPicker() {
   };
 
   try {
-    const ls = createMemoryStorage();
+    const ls = createMockStorage();
     const { byId, dynamicEls, doc } = createMockLibraryDom();
     const rafQueue = [];
     globalThis.localStorage = ls;

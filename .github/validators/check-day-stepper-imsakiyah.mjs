@@ -1,214 +1,53 @@
 import { performance } from "node:perf_hooks";
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state, coreHooks } from "../../assets/js/state.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";
 
-function createMockElement(tagName, id = "") {
-  const classes = new Set();
-  const attrs = new Map();
-  const children = [];
-  let _innerHTML = "";
-  let _textContent = "";
-  const el = {
-    tagName: String(tagName || "DIV").toUpperCase(),
-    nodeType: 1,
-    id,
-    hidden: false,
-    disabled: false,
-    inert: false,
-    tabIndex: 0,
-    value: "",
-    checked: false,
-    dataset: {},
-    style: {},
-    children,
-    parentNode: null,
-    onclick: null,
-    onchange: null,
-    oninput: null,
-    classList: {
-      add(...cls) { cls.forEach(c => c && classes.add(c)); },
-      remove(...cls) { cls.forEach(c => classes.delete(c)); },
-      toggle(c, force) {
-        if (force === undefined) {
-          if (classes.has(c)) { classes.delete(c); return false; }
-          classes.add(c); return true;
-        }
-        if (force) classes.add(c);
-        else classes.delete(c);
-        return Boolean(force);
-      },
-      contains(c) { return classes.has(c); }
-    },
-    setAttribute(name, val) {
-      attrs.set(name, String(val));
-      if (name === "class") {
-        classes.clear();
-        String(val).split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
-      }
-    },
-    getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
-    removeAttribute(name) { attrs.delete(name); },
-    hasAttribute(name) { return attrs.has(name); },
-    addEventListener() {},
-    removeEventListener() {},
-    focus() {},
-    remove() {
-      if (el.parentNode && Array.isArray(el.parentNode.children)) {
-        const idx = el.parentNode.children.indexOf(el);
-        if (idx !== -1) el.parentNode.children.splice(idx, 1);
-      }
-      el.parentNode = null;
-    },
-    appendChild(child) {
-      if (child.parentNode && child.parentNode !== el && typeof child.remove === "function") {
-        child.remove();
-      }
-      children.push(child);
-      child.parentNode = el;
-      return child;
-    },
-    insertBefore(child, ref) {
-      if (child.parentNode && typeof child.remove === "function") child.remove();
-      const idx = ref ? children.indexOf(ref) : -1;
-      if (idx === -1) children.push(child);
-      else children.splice(idx, 0, child);
-      child.parentNode = el;
-      return child;
-    },
-    insertAdjacentElement(pos, target) {
-      if (pos === "afterend" && el.parentNode && Array.isArray(el.parentNode.children)) {
-        if (target.parentNode && typeof target.remove === "function") target.remove();
-        const idx = el.parentNode.children.indexOf(el);
-        if (idx !== -1) {
-          el.parentNode.children.splice(idx + 1, 0, target);
-          target.parentNode = el.parentNode;
-        }
-      }
-      return target;
-    },
-    insertAdjacentHTML() {},
-    contains(node) {
-      if (node === el) return true;
-      for (const ch of children) {
-        if (ch && typeof ch.contains === "function" && ch.contains(node)) return true;
-      }
-      return false;
-    },
-    querySelector(sel) {
-      return el.querySelectorAll(sel)[0] || null;
-    },
-    querySelectorAll(sel) {
-      const out = [];
-      const walk = node => {
-        if (!node || !Array.isArray(node.children)) return;
-        for (const ch of node.children) {
-          if (matchesSimpleSelector(ch, sel)) out.push(ch);
-          walk(ch);
-        }
-      };
-      walk(el);
-      return out;
-    },
-    get childElementCount() { return children.length; },
-    get lastElementChild() { return children[children.length - 1] || null; },
-    get firstChild() { return children[0] || null; },
-    get previousElementSibling() {
-      if (!el.parentNode || !Array.isArray(el.parentNode.children)) return null;
-      const idx = el.parentNode.children.indexOf(el);
-      return idx > 0 ? el.parentNode.children[idx - 1] : null;
-    },
-    get isConnected() { return Boolean(el.parentNode); },
-    get innerHTML() { return _innerHTML; },
-    set innerHTML(val) {
-      _innerHTML = String(val ?? "");
-      children.length = 0;
-    },
-    get textContent() { return _textContent; },
-    set textContent(val) { _textContent = String(val ?? ""); }
-  };
-  Object.defineProperty(el, "className", {
-    get() { return Array.from(classes).join(" "); },
-    set(v) {
-      classes.clear();
-      String(v || "").split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
-    }
-  });
-  return el;
-}
-
-function matchesSimpleSelector(el, sel) {
-  if (!el || el.nodeType !== 1 || typeof sel !== "string") return false;
-  const s = sel.trim();
-  if (s.startsWith("#")) return el.id === s.slice(1);
-  if (s === ".w-card-wrap[data-station-id]") return el.classList.contains("w-card-wrap") && Boolean(el.dataset.stationId);
-  if (s === ".w-card-wrap[data-item-id]") return el.classList.contains("w-card-wrap") && Boolean(el.dataset.itemId);
-  if (s === ".prayer-group[data-prayer-group]") return el.classList.contains("prayer-group") && Boolean(el.dataset.prayerGroup);
-  if (s.startsWith(":scope > ")) {
-    const rest = s.slice(9).trim();
-    return matchesSimpleSelector(el, rest);
-  }
-  if (s.includes("[data-slot=")) {
-    const m = s.match(/data-slot="([^"]+)"/);
-    return Boolean(m && el.classList.contains("prayer-group-acts") && el.dataset.slot === m[1]);
-  }
-  if (s.startsWith(".")) {
-    const cls = s.slice(1).split(/[\s[.#:]/)[0];
-    return el.classList.contains(cls);
-  }
-  return false;
-}
-
 function createMockTimesDom() {
-  const byId = new Map();
-  const make = (tag, id) => {
-    const el = createMockElement(tag, id);
-    byId.set(id, el);
-    return el;
-  };
-  const ids = [
-    ["appBar", "header"],
-    ["hijriDateLabel", "span"],
-    ["hijriOffsetBadge", "span"],
-    ["dailySummaryBar", "div"],
-    ["dailyProgressCount", "span"],
-    ["stickyClockBar", "div"],
-    ["stickyClockMainBtn", "button"],
-    ["stickyClockIcon", "svg"],
-    ["stickyClockLabel", "span"],
-    ["stickyClockName", "span"],
-    ["stickyClockCd", "span"],
-    ["heroClockWrap", "div"],
-    ["dailyUntimedWrap", "div"],
-    ["timesDateNav", "div"],
-    ["timesPrevDayBtn", "button"],
-    ["timesDateHijri", "span"],
-    ["timesDateGreg", "span"],
-    ["timesPreviewBadge", "span"],
-    ["timesNextDayBtn", "button"],
-    ["timesReturnTodayBtn", "button"],
-    ["worshipOptionsDisclosure", "div"],
-    ["worshipOptionsPanel", "div"],
-    ["timerFilterBar", "div"],
-    ["worshipSections", "div"],
-    ["modalRoot", "div"],
-    ["modalDialog", "div"],
-    ["dlgTitle", "h3"],
-    ["dlgBody", "div"],
-    ["dlgCloseBtn", "button"],
-    ["dlgSourceBtn", "button"],
-    ["snack", "div"],
-    ["snackIcon", "svg"],
-    ["snackMsg", "span"],
-    ["snackActionBtn", "button"],
-    ["a11yStatus", "div"]
-  ];
-  for (const [id, tag] of ids) make(tag, id);
-  byId.get("timesPreviewBadge").hidden = true;
-  byId.get("timesReturnTodayBtn").hidden = true;
-  byId.get("modalRoot").hidden = true;
+  const { doc, byId, make } = createMockDocument({
+    page: "times",
+    elements: [
+      ["appBar", "header"],
+      ["hijriDateLabel", "span"],
+      ["hijriOffsetBadge", "span"],
+      ["dailySummaryBar", "div"],
+      ["dailyProgressCount", "span"],
+      ["stickyClockBar", "div"],
+      ["stickyClockMainBtn", "button"],
+      ["stickyClockIcon", "svg"],
+      ["stickyClockLabel", "span"],
+      ["stickyClockName", "span"],
+      ["stickyClockCd", "span"],
+      ["heroClockWrap", "div"],
+      ["dailyUntimedWrap", "div"],
+      ["timesDateNav", "div"],
+      ["timesPrevDayBtn", "button"],
+      ["timesDateHijri", "span"],
+      ["timesDateGreg", "span"],
+      ["timesPreviewBadge", "span", { hidden: true }],
+      ["timesNextDayBtn", "button"],
+      ["timesReturnTodayBtn", "button", { hidden: true }],
+      ["worshipOptionsDisclosure", "div"],
+      ["worshipOptionsPanel", "div"],
+      ["timerFilterBar", "div"],
+      ["worshipSections", "div"],
+      ["modalRoot", "div", { hidden: true }],
+      ["modalDialog", "div"],
+      ["dlgTitle", "h3"],
+      ["dlgBody", "div"],
+      ["dlgCloseBtn", "button"],
+      ["dlgSourceBtn", "button"],
+      ["snack", "div"],
+      ["snackIcon", "svg"],
+      ["snackMsg", "span"],
+      ["snackActionBtn", "button"],
+      ["a11yStatus", "div"]
+    ]
+  });
 
   const heroChildIds = [
     ["locationPillBtn", "button"],
@@ -242,47 +81,7 @@ function createMockTimesDom() {
   const origHeroContains = heroWrap.contains.bind(heroWrap);
   heroWrap.contains = node => (node && heroMap.has(node.id)) || origHeroContains(node);
 
-  const doc = {
-    hidden: false,
-    activeElement: null,
-    body: { dataset: { page: "times" }, appendChild() {} },
-    getElementById(id) { return byId.get(id) || null; },
-    querySelector(sel) {
-      if (typeof sel === "string" && sel.startsWith("#")) {
-        const spaceIdx = sel.indexOf(" ");
-        if (spaceIdx === -1) return byId.get(sel.slice(1)) || null;
-        const root = byId.get(sel.slice(1, spaceIdx));
-        return root ? root.querySelector(sel.slice(spaceIdx + 1)) : null;
-      }
-      return null;
-    },
-    querySelectorAll(sel) {
-      if (typeof sel === "string" && sel.startsWith("#")) {
-        const spaceIdx = sel.indexOf(" ");
-        if (spaceIdx === -1) {
-          const el = byId.get(sel.slice(1));
-          return el ? [el] : [];
-        }
-        const root = byId.get(sel.slice(1, spaceIdx));
-        return root ? root.querySelectorAll(sel.slice(spaceIdx + 1)) : [];
-      }
-      return [];
-    },
-    createElement(tag) { return createMockElement(tag); },
-    createTextNode(txt) { return { nodeType: 3, nodeValue: String(txt ?? "") }; },
-    addEventListener() {}
-  };
   return { doc, byId };
-}
-
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
 }
 
 export async function validateDayStepperImsakiyah() {
@@ -309,6 +108,7 @@ export async function validateDayStepperImsakiyah() {
   let nextTimerId = 1;
   const activeTimers = new Set();
   try {
+    await import("../../assets/js/pages/times.js");
     globalThis.setTimeout = () => {
       const id = nextTimerId++;
       activeTimers.add(id);
@@ -327,7 +127,7 @@ export async function validateDayStepperImsakiyah() {
       if (activeTimers.has(id)) activeTimers.delete(id);
       else origClearInterval(id);
     };
-    const ls = createMemoryStorage();
+    const ls = createMockStorage();
     globalThis.localStorage = ls;
     const { doc, byId } = createMockTimesDom();
     globalThis.document = doc;
@@ -349,7 +149,6 @@ export async function validateDayStepperImsakiyah() {
     state.hijri = computeAutoHijriDate(new Date(), 0, "Asia/Baghdad");
     state.progress = {};
 
-    await import("../../assets/js/pages/times.js");
     fetchCalls = 0;
 
     assert(typeof coreHooks.stepPreviewDate === "function", "coreHooks.stepPreviewDate must be registered");

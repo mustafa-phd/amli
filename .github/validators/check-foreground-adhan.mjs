@@ -1,4 +1,6 @@
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
@@ -15,79 +17,24 @@ import {
   handleAdhanBannerPlayClick
 } from "../../assets/js/core-app.js";
 
-function createMockElement(id = "") {
-  const attrs = new Map();
-  return {
-    id,
-    hidden: false,
-    className: "",
-    title: "",
-    textContent: "",
-    innerHTML: "",
-    value: "",
-    checked: false,
-    dataset: {},
-    onclick: null,
-    onchange: null,
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    hasAttribute(k) { return attrs.has(k); },
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    appendChild() {}
-  };
-}
-
 function createMockDom() {
-  const byId = new Map();
-  const make = id => {
-    const el = createMockElement(id);
-    byId.set(id, el);
-    return el;
-  };
-  make("notifBtn");
-  make("notifIcon");
-  make("notifStateBadge");
-  make("notifStatusText");
-  const steps = make("notifRecoverySteps");
-  steps.hidden = true;
-  const defaultLocWarn = make("notifDefaultLocWarn");
-  defaultLocWarn.hidden = true;
-  const enableBtn = make("notifEnableBtn");
-  enableBtn.hidden = true;
-  const banner = make("adhanBanner");
-  banner.hidden = true;
-  make("adhanBannerText");
-  const playBtn = make("adhanBannerPlayBtn");
-  playBtn.hidden = true;
-  make("adhanStopBtn");
-  make("adhanBannerCloseBtn");
-
-  return {
-    byId,
-    doc: {
-      body: { dataset: { page: "times" }, appendChild() {} },
-      getElementById(id) { return byId.get(id) || null; },
-      querySelector(sel) {
-        if (typeof sel === "string" && sel.startsWith("#")) return byId.get(sel.slice(1)) || null;
-        return null;
-      },
-      querySelectorAll() { return []; },
-      createElement(tag) { return createMockElement(tag); }
-    }
-  };
-}
-
-function createMockStorage() {
-  const map = new Map();
-  return {
-    map,
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
-  };
+  return createMockDocument({
+    page: "times",
+    elements: [
+      "notifBtn",
+      "notifIcon",
+      "notifStateBadge",
+      "notifStatusText",
+      ["notifRecoverySteps", "div", { hidden: true }],
+      ["notifDefaultLocWarn", "div", { hidden: true }],
+      ["notifEnableBtn", "div", { hidden: true }],
+      ["adhanBanner", "div", { hidden: true }],
+      "adhanBannerText",
+      ["adhanBannerPlayBtn", "div", { hidden: true }],
+      "adhanStopBtn",
+      "adhanBannerCloseBtn"
+    ]
+  });
 }
 
 function createMockCaches(hitUrl = true) {
