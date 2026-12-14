@@ -1114,9 +1114,11 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
   } else {
     const boundary = getSunsetBoundaryTime(pt);
     const sunsetRolled = Boolean(boundary && ref >= boundary);
-    const rollover = sunsetRolled ? 1 : 0;
+    const prevBoundary = getSunsetBoundaryTime(prevPt);
+    const isBeforePrevSunset = !sunsetRolled && Boolean(prevBoundary && ref < prevBoundary);
+    const rollover = sunsetRolled ? 1 : (isBeforePrevSunset ? -1 : 0);
     const hasFajr = Boolean(pt && pt.fajr && typeof pt.fajr.getTime === "function" && !Number.isNaN(pt.fajr.getTime()));
-    const isPreFajr = !sunsetRolled && hasFajr && ref < pt.fajr;
+    const isPreFajr = !sunsetRolled && !isBeforePrevSunset && hasFajr && ref < pt.fajr;
     const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
     const civilDate = TzDate.getCivilDate(ref, activeTz);
     const shiftedCivilDate = TzDate.shiftCivilDate(civilDate, rollover);
@@ -1125,7 +1127,10 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
     let nightStart = null;
     let nightEnd = null;
     if (isPreFajr) {
-      nightStart = getSunsetBoundaryTime(prevPt) || (boundary ? new Date(boundary.getTime() - 86400000) : null);
+      nightStart = prevBoundary || (boundary ? new Date(boundary.getTime() - 86400000) : null);
+      nightEnd = hasFajr ? pt.fajr : null;
+    } else if (isBeforePrevSunset) {
+      nightStart = prevBoundary;
       nightEnd = hasFajr ? pt.fajr : null;
     } else {
       nightStart = boundary;
@@ -1653,6 +1658,27 @@ function shiftHijriWorshipHistoryKeys(history, delta) {
     if (merged) out[targetKey] = merged;
   });
   return out;
+}
+
+function shiftQadaLedgerDates(ledger, delta) {
+  const norm = normalizeQadaLedger(ledger);
+  if (!delta) return norm;
+  const validKeyFn = typeof isValidHijriDateKey === "function"
+    ? isValidHijriDateKey
+    : (k => /^\d{4}-\d{2}-\d{2}$/.test(String(k || "")) && Number(String(k).slice(0, 4)) < 1900);
+  const shiftKey = key => {
+    if (!key || !validKeyFn(key)) return "";
+    return addHijriDateKeyDays(key, delta) || "";
+  };
+  const shiftedLast = shiftKey(norm.lastReconciledDate);
+  const shiftedDates = (Array.isArray(norm.reconciledDates) ? norm.reconciledDates : [])
+    .map(shiftKey)
+    .filter(Boolean);
+  return normalizeQadaLedger({
+    ...norm,
+    lastReconciledDate: shiftedLast,
+    reconciledDates: shiftedDates
+  });
 }
 
 function pruneWorshipHistory(history, now) {
@@ -2366,6 +2392,18 @@ function setHijriOffset(offset) {
       state.worshipHistory = shiftHijriWorshipHistoryKeys(state.worshipHistory, delta);
       if (typeof saveWorshipHistory === "function") saveWorshipHistory(undefined, { forcePrune: true });
     }
+    try {
+      const rawQadaStr = safeGetStorageItem(QADA_LEDGER_KEY);
+      const parsedQada = rawQadaStr ? JSON.parse(rawQadaStr) : null;
+      const sourceLedger = parsedQada && typeof parsedQada === "object"
+        ? normalizeQadaLedger(parsedQada)
+        : (state.qadaLedger ? normalizeQadaLedger(state.qadaLedger) : null);
+      if (sourceLedger && (sourceLedger.lastReconciledDate || (Array.isArray(sourceLedger.reconciledDates) && sourceLedger.reconciledDates.length > 0))) {
+        const shiftedLedger = shiftQadaLedgerDates(sourceLedger, delta);
+        state.qadaLedger = shiftedLedger;
+        localStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(shiftedLedger));
+      }
+    } catch {}
   } else if (typeof loadWorshipHistory === "function") {
     loadWorshipHistory();
   }
@@ -6888,7 +6926,7 @@ const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
   [READER_FONT_SIZE_KEY]: "readerPrefs",
   [LOCATION_STORAGE_KEY]: "location",
   [LOCATION_SETTINGS_KEY]: "location",
-  [getCalcSettingsKey()]: "calcSettings",
+  [CALC_SETTINGS_KEY]: "calcSettings",
   [HIJRI_OFFSET_KEY]: "hijriOffset",
   mafatih_alert_prefs_v1: "alertPrefs",
   [TIMER_FILTERS_STORAGE_KEY]: "timerFilters",
@@ -6986,6 +7024,44 @@ function flushCrossTabSyncDomains() {
   let needQiblaUI = false;
   let needAlertPrefsUI = false;
   let needReaderSaveBtn = false;
+
+  const syncCrossTabRollover = () => {
+    const now = new Date();
+    const prevHijriKey = state.hijri ? getHijriDateKey(state.hijri) : "";
+    const prevViewKey = state.viewHijri ? getHijriDateKey(state.viewHijri) : "";
+    const prevSelectedKey = state.selectedDay ? getHijriDateKey(state.selectedDay) : "";
+    const dayCtx = getIslamicDayContext(now);
+    const nextHijri = (dayCtx && dayCtx.hijriDate)
+      ? dayCtx.hijriDate
+      : addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+    const nextHijriKey = nextHijri ? getHijriDateKey(nextHijri) : "";
+    if (nextHijri && nextHijriKey && nextHijriKey !== prevHijriKey) {
+      state.hijri = { ...nextHijri };
+      if (!prevViewKey || prevViewKey === prevHijriKey) {
+        state.viewHijri = { ...nextHijri };
+      }
+      if (!prevSelectedKey || prevSelectedKey === prevHijriKey) {
+        state.selectedDay = { ...nextHijri };
+      }
+      if (!state.trackerSelectedDateKey || state.trackerSelectedDateKey === prevHijriKey) {
+        state.trackerSelectedDateKey = null;
+      }
+      if (typeof dayMatchCache !== "undefined" && dayMatchCache) dayMatchCache.clear();
+      syncHijriDisplay();
+      if (isTimesPage) needWorshipTimes = true;
+      if (isTrackerPage) needTrackerTab = true;
+      else state.dirtyTabs.tracker = true;
+      if (isLibraryPage) needLibraryTab = true;
+      else state.dirtyTabs.library = true;
+      if (isCalendarPage) {
+        needCalendar = true;
+        needDayOccasions = true;
+      } else {
+        state.dirtyTabs.calendar = true;
+      }
+    }
+    if (activePageConfig) scheduleNextSunsetRollover(now);
+  };
 
   for (const domain of domains) {
     try {
@@ -7088,6 +7164,7 @@ function flushCrossTabSyncDomains() {
             needCalendar = true;
             needDayOccasions = true;
           }
+          syncCrossTabRollover();
           break;
         }
         case "calcSettings": {
@@ -7096,6 +7173,7 @@ function flushCrossTabSyncDomains() {
           needLocationUI = true;
           if (isTimesPage) needWorshipTimes = true;
           if (isTrackerPage) needTrackerTab = true;
+          syncCrossTabRollover();
           break;
         }
         case "hijriOffset": {

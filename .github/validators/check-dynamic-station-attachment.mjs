@@ -306,15 +306,132 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push("Ghuroob transition did not invalidate getWorshipCacheKey");
     }
 
-    // 5. Verify v143+ cache bust lockstep across sw.js and all 5 HTML pages
+    // 5. Daylight hours 5 & 6 (IDs 453, 454) map to morning_deeds before Dhuhr
+    const t1030 = new Date("2026-06-21T07:30:00Z"); // 10:30 Baghdad (before Dhuhr ~12:04)
+    const stations1030 = buildWorshipStations(t1030);
+    const entry1030ById = new Map(stations1030.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [453, 454]) {
+      const st = entry1030ById.get(id);
+      if (!st || st.parentStationId !== "morning_deeds") {
+        errors.push(`10:30 day_hour ID ${id}: expected 'morning_deeds', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+
+    // 6. Early parent reassignment for bayn deeds (fajr..fajr+22m) & bedtime deeds (midnight-25m..midnight) + cache key invalidation
+    const fajrMs = ctx1400.baseTimes.pt.fajr.getTime();
+    const beforeBayn = new Date(fajrMs + 10 * 60000);
+    const afterBayn = new Date(fajrMs + 25 * 60000);
+    if (getWorshipCacheKey(beforeBayn) === getWorshipCacheKey(afterBayn)) {
+      errors.push("Crossing fajr + 22m (bayn start) did not invalidate getWorshipCacheKey");
+    }
+    const stationsBeforeBayn = buildWorshipStations(beforeBayn);
+    const coreBeforeBayn = worshipCache.coreStations || [];
+    const entryBeforeBayn = new Map(stationsBeforeBayn.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    const st410Early = entryBeforeBayn.get(410);
+    if (st410Early && beforeBayn >= st410Early.time && beforeBayn <= st410Early.endTime) {
+      const parentCore = getStationById(coreBeforeBayn, st410Early.parentStationId);
+      if (!parentCore || beforeBayn < parentCore.time || beforeBayn > parentCore.endTime) {
+        errors.push(`Early bayn ID 410 at fajr+10m attached to inactive station ${JSON.stringify(st410Early.parentStationId)}`);
+      }
+    }
+
+    const midMs = ctx1400.baseTimes.sunnah.middleOfTheNight.getTime();
+    const beforeBedtime = new Date(midMs - 30 * 60000);
+    const inBedtime = new Date(midMs - 10 * 60000);
+    if (getWorshipCacheKey(beforeBedtime) === getWorshipCacheKey(inBedtime)) {
+      errors.push("Crossing middleOfTheNight - 25m did not invalidate getWorshipCacheKey");
+    }
+
+    // 7. Twilight ghuroob & all 11 sunset->maghrib deeds stay active at 19:20 (after sunset, before Maghrib) and roll to next day at 20:00 & 02:00
+    const SUNSET_MAGHRIB_11 = [441, 550, 9, 391, 392, 396, 447, 448, 554, 556, 557];
+    const core1920 = worshipCache.coreStations || [];
+    const ghuroob1920 = getStationById(core1920, "ghuroob");
+    if (!ghuroob1920 || !(t1920 >= ghuroob1920.time && t1920 <= ghuroob1920.endTime)) {
+      errors.push("19:20 (after sunset, before Maghrib): ghuroob core station must stay active until eveningPt.maghrib");
+    }
+    for (const id of SUNSET_MAGHRIB_11) {
+      const st = entry1920ById.get(id);
+      if (!st || !(t1920 >= st.time && t1920 <= st.endTime) || st.parentStationId !== "ghuroob") {
+        errors.push(`19:20 sunset->maghrib ID ${id}: expected active window attached to ghuroob, got parent=${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    const t2000 = new Date("2026-06-21T17:00:00Z"); // 20:00 Baghdad (after Maghrib ~19:35)
+    const stations2000 = buildWorshipStations(t2000);
+    const entry2000ById = new Map(stations2000.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [441, 550]) {
+      const st = entry2000ById.get(id);
+      const durMins = st ? Math.round((st.endTime.getTime() - st.time.getTime()) / 60000) : -1;
+      if (!st || TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) !== "2026-06-22" || durMins === 30) {
+        errors.push(`20:00 sunset->maghrib ID ${id}: expected paired next-day astronomical window, got date=${st && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ)} dur=${durMins}m`);
+      }
+    }
+
+    // 8. Maghrib->Isha deeds (IDs 106, 181, 552) keep positive duration under showIshaOpt=false and invalidate at astronomical Isha
+    const maghribPlus5 = new Date(ctx1400.baseTimes.pt.maghrib.getTime() + 5 * 60000);
+    const ishaPlus5 = new Date(ctx1400.baseTimes.pt.isha.getTime() + 5 * 60000);
+    const ctxMag5 = buildContextForTimestamp(maghribPlus5);
+    for (const id of [106, 181, 552]) {
+      const item = byId.get(id);
+      if (!item) continue;
+      const isEveOcc = id === 106 || id === 181;
+      const { resolvedWindow, parentStationId } = resolveDeedStationDirect(item, ctxMag5, isEveOcc);
+      const durMs = resolvedWindow ? (resolvedWindow.end.getTime() - resolvedWindow.start.getTime()) : 0;
+      if (!resolvedWindow || durMs <= 0 || resolvedWindow.end.getTime() !== ctxMag5.scheduleCtx.eveningPt.isha.getTime()) {
+        errors.push(`Maghrib+5m showIshaOpt=false ID ${id}: expected positive maghrib->isha window ending at astronomical isha, got durMs=${durMs}`);
+      }
+      if (parentStationId !== "maghrib") {
+        errors.push(`Maghrib+5m ID ${id}: expected parentStationId 'maghrib', got ${JSON.stringify(parentStationId)}`);
+      }
+    }
+    const bucketBeforeIsha = PrayerTiming.getPrayerPeriodBucket(maghribPlus5, ctx1400.baseTimes, { showAsrFadila: false, showIshaOpt: false });
+    const bucketAfterIsha = PrayerTiming.getPrayerPeriodBucket(ishaPlus5, ctx1400.baseTimes, { showAsrFadila: false, showIshaOpt: false });
+    if (bucketBeforeIsha === bucketAfterIsha) {
+      errors.push(`Astronomical Isha transition under showIshaOpt=false did not change getPrayerPeriodBucket (both ${bucketBeforeIsha})`);
+    }
+    if (getWorshipCacheKey(maghribPlus5) === getWorshipCacheKey(ishaPlus5)) {
+      errors.push("Astronomical Isha transition under showIshaOpt=false did not invalidate getWorshipCacheKey");
+    }
+
+    // 9. Runtime execution_window precedence guard (sub-day daily items 405-407 timed; generic full-day 462-468 untimed; pre-midnight layl -> isha)
+    for (const id of [405, 406, 407]) {
+      const st = entry1400ById.get(id);
+      if (!st || st.scheduleMode !== "timed" || st.untimed) {
+        errors.push(`Runtime execution_window precedence: daily sub-day ID ${id} should resolve as timed`);
+      }
+    }
+    for (const id of [462, 463, 464, 465, 466, 467, 468]) {
+      const st = entry1400ById.get(id);
+      if (!st || !st.untimed || st.parentStationId !== "anytime_daily") {
+        errors.push(`Runtime execution_window precedence: generic full-day ID ${id} must remain untimed (anytime_daily)`);
+      }
+    }
+    const preMidFakeItem = {
+      id: 9999,
+      title: "دعاء قبل النوم",
+      main: "أعمال الليل",
+      type: "أدعية",
+      schedule_mode: "timed",
+      schedule_anchor: "layl",
+      execution_window: { recurrence: "daily", start_anchor: "isha", end_anchor: "midnight", start_offset_mins: 10, end_offset_mins: 0 }
+    };
+    const preMidParent = WorshipSchedule.resolveParentStationId(preMidFakeItem, "timed", "layl", { isTalisman: false, isAntiSihr: false }, false, false, {
+      resolvedWindow: { start: ctx1400.baseTimes.pt.isha, end: ctx1400.baseTimes.sunnah.middleOfTheNight, startAnchor: "isha", endAnchor: "midnight" },
+      coreStations: ctx1400.coreStations,
+      now: t1400
+    });
+    if (preMidParent !== "isha") {
+      errors.push(`Pre-midnight window ending at midnight with legacy anchor 'layl': expected 'isha', got ${JSON.stringify(preMidParent)}`);
+    }
+
+    // 10. Verify v157+ cache bust lockstep across sw.js and all 5 HTML pages
     const swSrc = readText("sw.js");
     const cacheMatch = swSrc.match(/const CACHE_NAME = ['"]mafatih-m3-v(\d+)['"]/);
     if (!cacheMatch) {
       errors.push("sw.js missing CACHE_NAME mafatih-m3-vN");
     } else {
       const ver = Number(cacheMatch[1]);
-      if (ver < 143) {
-        errors.push(`sw.js CACHE_NAME version must be >= 143, got v${ver}`);
+      if (ver < 157) {
+        errors.push(`sw.js CACHE_NAME version must be >= 157, got v${ver}`);
       }
       const pages = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
       for (const page of pages) {
