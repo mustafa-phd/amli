@@ -869,6 +869,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .source-pop-path span{font-weight:700;color:var(--c-on-surface)}
 .source-pop-empty{margin:0;font:500 0.7813rem/1.6 var(--f);color:var(--c-on-surface-variant);text-align:center;padding:8px 0}
 @media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
   .sw-row,.w-card-wrap,.lib-card-wrap,.card,.btn,.icon-btn,.chip,.cal-cell,.dialog,.source-info-btn,.source-popover,.sticky-clock-bar{animation:none!important;transition:none!important}
   .sticky-clock-bar{transform:none!important}
 }

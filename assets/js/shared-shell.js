@@ -321,10 +321,281 @@ function ensureModalRoot() {
   return document.getElementById("modalRoot");
 }
 
+const BOTTOM_NAV_DOCK_MAX_WIDTH = 839;
+const RAPID_KEYBOARD_NAV_MS = 250;
+const POINTER_SUPPRESS_MS = 500;
+const FOCUS_NAV_KEYS = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown"
+]);
+const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #catModalRoot";
+
+const chromeSyncState = {
+  initialized: false,
+  resizeObserver: null,
+  mutationObserver: null
+};
+
+const focusGuardState = {
+  initialized: false,
+  lastInputWasKeyboard: false,
+  lastKeyboardEventAt: 0,
+  lastPointerEventAt: 0,
+  isRapidKeyboardNav: false
+};
+
+function getNowMs() {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+function isElementRendered(el) {
+  if (!el || typeof window === "undefined" || typeof window.getComputedStyle !== "function") return false;
+  const style = window.getComputedStyle(el);
+  return style.display !== "none" && style.visibility !== "hidden";
+}
+
+function isBottomNavDocked(bottomNav) {
+  if (!bottomNav || typeof window === "undefined") return false;
+  if (window.innerWidth > BOTTOM_NAV_DOCK_MAX_WIDTH) return false;
+  return isElementRendered(bottomNav);
+}
+
+export function syncChromeHeights() {
+  if (typeof document === "undefined" || !document.documentElement) {
+    return { appBarH: 56, stickyClockH: 0, bottomNavH: 0 };
+  }
+  const root = document.documentElement;
+  const appBar = document.getElementById("appBar");
+  const stickyClockBar = document.getElementById("stickyClockBar");
+  const bottomNav = document.getElementById("bottomNav");
+
+  let appBarH = 56;
+  if (appBar && isElementRendered(appBar)) {
+    appBarH = Math.max(48, Math.round(appBar.getBoundingClientRect().height || appBar.offsetHeight || 56));
+  }
+  root.style.setProperty("--app-bar-h", `${appBarH}px`);
+
+  let stickyClockH = 0;
+  if (stickyClockBar && stickyClockBar.classList.contains("is-visible") && isElementRendered(stickyClockBar)) {
+    stickyClockH = Math.max(0, Math.round(stickyClockBar.getBoundingClientRect().height || stickyClockBar.offsetHeight || 0));
+  }
+  root.style.setProperty("--sticky-clock-h", `${stickyClockH}px`);
+
+  let bottomNavH = 0;
+  if (isBottomNavDocked(bottomNav)) {
+    bottomNavH = Math.max(0, Math.round(bottomNav.getBoundingClientRect().height || bottomNav.offsetHeight || 64));
+  }
+  root.style.setProperty("--bottom-nav-h", `${bottomNavH}px`);
+
+  return { appBarH, stickyClockH, bottomNavH };
+}
+
+function initChromeHeightSync() {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  syncChromeHeights();
+  if (chromeSyncState.initialized) return;
+  chromeSyncState.initialized = true;
+
+  window.addEventListener("resize", syncChromeHeights, { passive: true });
+
+  const appBar = document.getElementById("appBar");
+  const stickyClockBar = document.getElementById("stickyClockBar");
+  const bottomNav = document.getElementById("bottomNav");
+
+  if (typeof ResizeObserver === "function") {
+    chromeSyncState.resizeObserver = new ResizeObserver(() => {
+      syncChromeHeights();
+    });
+    if (appBar) chromeSyncState.resizeObserver.observe(appBar);
+    if (stickyClockBar) chromeSyncState.resizeObserver.observe(stickyClockBar);
+    if (bottomNav) chromeSyncState.resizeObserver.observe(bottomNav);
+  }
+
+  if (stickyClockBar && typeof MutationObserver === "function") {
+    chromeSyncState.mutationObserver = new MutationObserver(() => {
+      syncChromeHeights();
+    });
+    chromeSyncState.mutationObserver.observe(stickyClockBar, {
+      attributes: true,
+      attributeFilter: ["class"]
+    });
+  }
+
+  if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+    document.fonts.ready.then(() => syncChromeHeights()).catch(() => {});
+  }
+}
+
+function matchesFocusVisible(el) {
+  if (!el || typeof el.matches !== "function") return false;
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
+function readFocusSafeGap() {
+  if (typeof document === "undefined" || typeof window === "undefined" || typeof window.getComputedStyle !== "function") {
+    return 16;
+  }
+  const raw = window.getComputedStyle(document.documentElement).getPropertyValue("--focus-safe-gap");
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 16;
+}
+
+function getFocusedTargetBounds(target) {
+  const rect = target.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
+  let top = rect.top;
+  let bottom = rect.bottom;
+  const swWrap = typeof target.closest === "function" ? target.closest(".sw") : null;
+  if (swWrap) {
+    const swRect = swWrap.getBoundingClientRect();
+    if (swRect.width > 0 || swRect.height > 0) {
+      top = Math.min(top, swRect.top);
+      bottom = Math.max(bottom, swRect.bottom);
+    }
+  }
+  return { top, bottom, height: bottom - top };
+}
+
+function getObstacleBounds() {
+  const viewportHeight = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
+  let topBound = 0;
+
+  const appBar = document.getElementById("appBar");
+  let appBarBottom = 0;
+  if (appBar && isElementRendered(appBar)) {
+    const r = appBar.getBoundingClientRect();
+    if (r.height > 0) {
+      appBarBottom = Math.max(0, r.bottom);
+      topBound = Math.max(topBound, appBarBottom);
+    }
+  }
+
+  const stickyClockBar = document.getElementById("stickyClockBar");
+  if (stickyClockBar && stickyClockBar.classList.contains("is-visible") && isElementRendered(stickyClockBar)) {
+    const r = stickyClockBar.getBoundingClientRect();
+    const h = stickyClockBar.offsetHeight || r.height || 0;
+    if (h > 0) {
+      topBound = Math.max(topBound, r.bottom, appBarBottom + h);
+    }
+  }
+
+  let bottomBound = viewportHeight;
+  const bottomNav = document.getElementById("bottomNav");
+  if (isBottomNavDocked(bottomNav)) {
+    const r = bottomNav.getBoundingClientRect();
+    if (r.height > 0 && r.top > 0 && r.top < viewportHeight) {
+      bottomBound = Math.min(bottomBound, r.top);
+    }
+  }
+
+  return { topBound, bottomBound };
+}
+
+function scrollWindowVertical(deltaY, useInstant) {
+  if (typeof window === "undefined" || typeof window.scrollBy !== "function") return;
+  if (useInstant) {
+    const root = document.documentElement;
+    const prevScrollBehavior = root ? root.style.scrollBehavior : "";
+    if (root) root.style.scrollBehavior = "auto";
+    try {
+      window.scrollBy({ top: deltaY, behavior: "auto" });
+    } finally {
+      if (root) root.style.scrollBehavior = prevScrollBehavior;
+    }
+    return;
+  }
+  window.scrollBy({ top: deltaY, behavior: "smooth" });
+}
+
+function ensureFocusedElementClear(target) {
+  if (!target || typeof Element === "undefined" || !(target instanceof Element)) return;
+  if (target.closest(IGNORED_FOCUS_CONTAINERS)) return;
+  if (!target.closest("main.wrap")) return;
+
+  const bounds = getFocusedTargetBounds(target);
+  if (!bounds) return;
+
+  const { topBound, bottomBound } = getObstacleBounds();
+  const safeGap = readFocusSafeGap();
+  const safeTop = topBound + safeGap;
+  const safeBottom = bottomBound - safeGap;
+  if (safeBottom <= safeTop) return;
+
+  let deltaY = 0;
+  if (bounds.top < safeTop) {
+    deltaY = bounds.top - safeTop;
+  } else if (bounds.bottom > safeBottom) {
+    deltaY = bounds.bottom - safeBottom;
+  }
+
+  if (Math.abs(deltaY) <= 1) return;
+
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const useInstant = prefersReducedMotion || focusGuardState.isRapidKeyboardNav;
+  scrollWindowVertical(deltaY, useInstant);
+}
+
+function initFocusScrollGuard() {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  if (focusGuardState.initialized) return;
+  focusGuardState.initialized = true;
+
+  const markPointerInput = () => {
+    focusGuardState.lastInputWasKeyboard = false;
+    focusGuardState.isRapidKeyboardNav = false;
+    focusGuardState.lastPointerEventAt = getNowMs();
+  };
+
+  document.addEventListener("pointerdown", markPointerInput, { capture: true, passive: true });
+  document.addEventListener("mousedown", markPointerInput, { capture: true, passive: true });
+  document.addEventListener("touchstart", markPointerInput, { capture: true, passive: true });
+
+  document.addEventListener("keydown", e => {
+    if (!e || !FOCUS_NAV_KEYS.has(e.key)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const now = getNowMs();
+    focusGuardState.isRapidKeyboardNav =
+      focusGuardState.lastKeyboardEventAt > 0 && now - focusGuardState.lastKeyboardEventAt < RAPID_KEYBOARD_NAV_MS;
+    focusGuardState.lastKeyboardEventAt = now;
+    focusGuardState.lastInputWasKeyboard = true;
+  }, true);
+
+  document.addEventListener("focusin", e => {
+    const target = e && e.target;
+    if (!target || typeof Element === "undefined" || !(target instanceof Element)) return;
+    const now = getNowMs();
+    const isRecentPointer =
+      !focusGuardState.lastInputWasKeyboard &&
+      focusGuardState.lastPointerEventAt > 0 &&
+      now - focusGuardState.lastPointerEventAt < POINTER_SUPPRESS_MS;
+    if (isRecentPointer) return;
+    if (!focusGuardState.lastInputWasKeyboard && !matchesFocusVisible(target)) return;
+    ensureFocusedElementClear(target);
+  }, true);
+}
+
 export function ensureSharedShell() {
   ensureSvgSprite();
   ensureNotifPopover();
   ensureModalRoot();
+  initChromeHeightSync();
+  initFocusScrollGuard();
 }
 
 export function ensureReaderOverlay() {
