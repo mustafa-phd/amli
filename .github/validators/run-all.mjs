@@ -23,6 +23,7 @@ import { validateSettingsAlertsCalc } from "./check-settings-alerts-calc.mjs";
 import { validateTrackerQadaZeroState } from "./check-tracker-qada-zero-state.mjs";
 import { validateLibrarySearchPicker } from "./check-library-search-picker.mjs";
 import { validateMobileCalendarJump } from "./check-mobile-calendar-jump.mjs";
+import { validateDynamicStationAttachment } from "./check-dynamic-station-attachment.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -47,7 +48,8 @@ const VALIDATORS = [
   { id: "settings-alerts-calc", fn: validateSettingsAlertsCalc },
   { id: "tracker-qada-zero-state", fn: validateTrackerQadaZeroState },
   { id: "library-search-picker", fn: validateLibrarySearchPicker },
-  { id: "mobile-calendar-jump", fn: validateMobileCalendarJump }
+  { id: "mobile-calendar-jump", fn: validateMobileCalendarJump },
+  { id: "dynamic-station-attachment", fn: validateDynamicStationAttachment }
 ];
 
 function parseOnlyArg(argv) {

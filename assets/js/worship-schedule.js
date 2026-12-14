@@ -711,7 +711,53 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   }
 }
 
-function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false) {
+const DYNAMIC_RESOLVED_ANCHOR_MAP = {
+  fajr: "fajr",
+  sunrise: "sunrise",
+  dhuhr: "dhuhr",
+  asr: "asr",
+  sunset: "sunset",
+  maghrib: "maghrib",
+  isha: "isha",
+  midnight: "layl",
+  last_third: "sahar"
+};
+
+function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
+  if (!resolvedWindow || !Array.isArray(coreStations) || !Number.isFinite(nowMs)) return null;
+  const winStartMs = getValidTimeMs(resolvedWindow.start);
+  const winEndMs = getValidTimeMs(resolvedWindow.end);
+  if (!Number.isFinite(winStartMs) || !Number.isFinite(winEndMs)) return null;
+
+  let activePrayerId = null;
+  let activeOtherId = null;
+  let earliestUpcomingId = null;
+  let earliestUpcomingStart = Infinity;
+
+  for (let i = 0; i < coreStations.length; i++) {
+    const st = coreStations[i];
+    if (!st || !st.id) continue;
+    const stStartMs = getValidTimeMs(st.time);
+    const stEndMs = getValidTimeMs(st.endTime);
+    if (!Number.isFinite(stStartMs) || !Number.isFinite(stEndMs)) continue;
+    if (!(stStartMs < winEndMs && stEndMs > winStartMs)) continue;
+
+    if (nowMs >= stStartMs && nowMs <= stEndMs) {
+      if (st.category === "prayer") {
+        if (!activePrayerId) activePrayerId = st.id;
+      } else if (!activeOtherId) {
+        activeOtherId = st.id;
+      }
+    } else if (nowMs < stStartMs && stStartMs < earliestUpcomingStart) {
+      earliestUpcomingStart = stStartMs;
+      earliestUpcomingId = st.id;
+    }
+  }
+
+  return activePrayerId || activeOtherId || earliestUpcomingId || null;
+}
+
+function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false, options = null) {
   if (effectiveMode !== "timed") return "anytime_daily";
   if ((classified && (classified.isTalisman || classified.isAntiSihr)) && effectiveAnchor === "sahar") {
     return "anytime_daily";
@@ -719,13 +765,37 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   const titleNorm = it && typeof it._normTitle === "string" ? it._normTitle : normArSafe(it && it.title);
   const mainNorm = it && typeof it._normMain === "string" ? it._normMain : normArSafe(it && it.main);
   const ew = it && it.execution_window;
-  if (isMatchedAsEve || (ew && ew.is_eve === true)) {
+  const opts = options && typeof options === "object" ? options : null;
+  const resolvedWindow = opts && opts.resolvedWindow && typeof opts.resolvedWindow === "object" ? opts.resolvedWindow : null;
+  const coreStations = opts && Array.isArray(opts.coreStations) ? opts.coreStations : null;
+  const nowMs = opts && opts.now != null ? getValidTimeMs(opts.now) : NaN;
+
+  const hasDynamicTrigger = Boolean(
+    resolvedWindow &&
+    typeof resolvedWindow.trigger === "string" &&
+    DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.trigger]
+  );
+
+  if (!hasDynamicTrigger && (isMatchedAsEve || (ew && ew.is_eve === true))) {
     if ((ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr") || effectiveAnchor === "sahar") {
       return "sahar";
     }
     return "eve_deeds";
   }
-  switch (effectiveAnchor) {
+
+  let anchorToMap = effectiveAnchor;
+  if (hasDynamicTrigger) {
+    anchorToMap = DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.trigger];
+  } else if (resolvedWindow && typeof resolvedWindow.startAnchor === "string") {
+    if (resolvedWindow.startAnchor === "sunset" && resolvedWindow.endAnchor === "next_fajr") {
+      anchorToMap = "eve_deeds";
+    } else if (DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor]) {
+      anchorToMap = DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor];
+    }
+  }
+
+  let stationId;
+  switch (anchorToMap) {
     case "fajr":
       if (
         !titleNorm.includes("تعقيب صلاه الصبح") &&
@@ -737,36 +807,67 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
           mainNorm.includes("بين الطلوعين")
         )
       ) {
-        return "bayn";
+        stationId = "bayn";
+      } else {
+        stationId = "subh";
       }
-      return "subh";
+      break;
     case "sunrise":
-      return showShuruq ? "shuruq" : "morning_deeds";
+      stationId = showShuruq ? "shuruq" : "morning_deeds";
+      break;
     case "day_hour": {
       const hr = ew && Number.isInteger(ew.day_hour) ? ew.day_hour : 1;
-      if (hr <= 4) return "morning_deeds";
-      if (hr <= 8) return "dhuhr";
-      return "asr";
+      if (hr <= 4) stationId = "morning_deeds";
+      else if (hr <= 8) stationId = "dhuhr";
+      else stationId = "asr";
+      break;
     }
     case "dhuhr":
-      return "dhuhr";
+      stationId = "dhuhr";
+      break;
     case "asr":
-      return "asr";
+      stationId = "asr";
+      break;
     case "sunset":
-      return "ghuroob";
+      stationId = "ghuroob";
+      break;
     case "maghrib":
-      return "maghrib";
+      stationId = "maghrib";
+      break;
     case "isha":
-      return "isha";
+      stationId = "isha";
+      break;
     case "eve_deeds":
-      return "eve_deeds";
+      stationId = "eve_deeds";
+      break;
     case "layl":
-      return "layl";
+      stationId = "layl";
+      break;
     case "sahar":
-      return "sahar";
+      stationId = "sahar";
+      break;
     default:
-      return "anytime_daily";
+      stationId = "anytime_daily";
+      break;
   }
+
+  if (resolvedWindow && coreStations && Number.isFinite(nowMs) && stationId !== "anytime_daily") {
+    const winStartMs = getValidTimeMs(resolvedWindow.start);
+    const winEndMs = getValidTimeMs(resolvedWindow.end);
+    const isWindowActive = Number.isFinite(winStartMs) && Number.isFinite(winEndMs) && nowMs >= winStartMs && nowMs <= winEndMs;
+    if (isWindowActive) {
+      const mappedStation = coreStations.find(st => st && st.id === stationId);
+      const mappedEndMs = mappedStation ? getValidTimeMs(mappedStation.endTime) : NaN;
+      if (mappedStation && Number.isFinite(mappedEndMs) && nowMs > mappedEndMs) {
+        const overlappingId = findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs);
+        if (overlappingId) {
+          stationId = overlappingId;
+        }
+      }
+    }
+  }
+
+  return stationId;
 }
 
 function getValidTimeMs(value) {

@@ -224,19 +224,22 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 
   const candidates = [];
   for (let i = 0; i < triggers.length; i++) {
-    const base = prayerWindows[triggers[i]];
-    if (!base) continue;
+    const trigger = triggers[i];
+    const base = prayerWindows[trigger];
+    if (!base || !base.start || Number.isNaN(base.start.getTime())) continue;
     if (pos === "before") {
       const s = addMins(base.start, startOff < 0 ? startOff : -5);
       const e = addMins(base.start, endOff > 0 ? endOff : 5);
-      candidates.push({ start: s, end: e });
+      candidates.push({ start: s, end: e, trigger, startAnchor: trigger });
     } else {
       const s = addMins(base.start, startOff);
       const e = addMins(base.end, endOff);
-      candidates.push({ start: s, end: e >= s ? e : addMins(s, 30) });
+      candidates.push({ start: s, end: e >= s ? e : addMins(s, 30), trigger, startAnchor: trigger });
     }
   }
   if (!candidates.length) return null;
+
+  candidates.sort((a, b) => a.start.getTime() - b.start.getTime());
 
   for (let i = 0; i < candidates.length; i++) {
     if (now >= candidates[i].start && now <= candidates[i].end) return candidates[i];
@@ -306,9 +309,16 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     for (let i = 0; i < effectivePool.length; i++) {
       const w = effectivePool[i];
       if (!w || !w.start_anchor || !w.end_anchor) continue;
-      candidates.push(resolveWindowSpec(w));
+      const specWin = resolveWindowSpec(w);
+      if (!specWin || !specWin.start || Number.isNaN(specWin.start.getTime())) continue;
+      candidates.push({
+        ...specWin,
+        startAnchor: w.start_anchor,
+        endAnchor: w.end_anchor
+      });
     }
     if (candidates.length > 0) {
+      candidates.sort((a, b) => a.start.getTime() - b.start.getTime());
       for (let i = 0; i < candidates.length; i++) {
         if (now >= candidates[i].start && now <= candidates[i].end) return candidates[i];
       }
@@ -481,8 +491,8 @@ function partitionNocturnalItems(items) {
   return WorshipSchedule.partitionNocturnalItems(items);
 }
 
-function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false) {
-  return WorshipSchedule.resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve);
+function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false, options = null) {
+  return WorshipSchedule.resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve, options);
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -674,7 +684,11 @@ function buildWorshipStations(now = new Date()) {
     const isSaharEve = Boolean(ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr");
     let parentStationId = isSaharEve
       ? "sahar"
-      : resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve);
+      : resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve, {
+          resolvedWindow,
+          coreStations: base,
+          now
+        });
     if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
       parentStationId = "anytime_daily";
     }
@@ -883,6 +897,7 @@ export {
   worshipCache,
   getCachedBaseTimes,
   getWorshipCacheKey,
+  resolveExecutionWindow,
   classifyWorshipItem,
   buildWorshipStations,
   getStationTotalSteps
