@@ -217,7 +217,7 @@ function updateQiblaCompassVisuals() {
   qiblaRuntime.wasAligned = aligned;
 
   if (modePill && isLive) {
-    modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "بوصلة حية — وجّه السهم نحو الكعبة";
+    modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "وجّه السهم نحو الكعبة";
     modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
   }
 }
@@ -271,7 +271,7 @@ function setQiblaSensorMode(mode, noticeText = "") {
   }
   if (modePill) {
     if (mode === "live") {
-      modePill.textContent = "بوصلة حية — وجّه الجهاز نحو الرمز";
+      modePill.textContent = "وجّه الجهاز نحو الرمز";
       modePill.className = "qibla-align-pill is-live";
     } else if (mode === "ios-permission") {
       modePill.textContent = "زاوية ثابتة — بانتظار إذن المستشعر";

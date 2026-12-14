@@ -2170,11 +2170,6 @@ function openHijriAdjustModal(triggerEl = null) {
   resetSharedModalState("hijriDialogOpen");
 
   let draftOffset = state.hijriOffset;
-  const presets = [
-    { value: -1, tag: "-1", label: "تأخير يوم" },
-    { value: 0, tag: "", label: "افتراضي" },
-    { value: 1, tag: "+1", label: "تقديم يوم" }
-  ];
 
   $("#dlgTitle").textContent = "التاريخ الهجري";
   $("#dlgBody").innerHTML = `
@@ -2186,26 +2181,6 @@ function openHijriAdjustModal(triggerEl = null) {
         </div>
         <div class="hijri-dlg-preview-date" id="hijriDlgPreviewDate"></div>
         <div class="hijri-dlg-preview-sub" id="hijriDlgPreviewGreg"></div>
-      </div>
-
-      <div class="hijri-dlg-meta">
-        <div class="hijri-dlg-row">
-          <span class="hijri-dlg-row-label">التاريخ الافتراضي (بدون إزاحة)</span>
-          <span class="hijri-dlg-row-val" id="hijriDlgAutoDate"></span>
-        </div>
-        <div class="hijri-dlg-row">
-          <span class="hijri-dlg-row-label">الإزاحة المفعّلة حالياً</span>
-          <span class="hijri-dlg-row-val" id="hijriDlgCurrentOffset"></span>
-        </div>
-      </div>
-
-      <div class="hijri-preset-grid" role="group" aria-label="خيارات التاريخ الهجري السريعة">
-        ${presets.map(p => `
-          <button type="button" class="hijri-preset-btn sl" data-hijri-preset="${p.value}" aria-pressed="${String(draftOffset === p.value)}">
-            ${p.tag ? `<span class="hijri-preset-tag">${p.tag}</span>` : ""}
-            <span class="hijri-preset-lbl${p.tag ? "" : " hijri-preset-lbl-only"}">${p.label}</span>
-          </button>
-        `).join("")}
       </div>
 
       <div class="hijri-custom-box">
@@ -2246,8 +2221,6 @@ function openHijriAdjustModal(triggerEl = null) {
     const previewDate = addHijriDays(autoDate, draftOffset);
     const gregDate = dayCtx.shiftedGreg;
 
-    const autoEl = $("#hijriDlgAutoDate");
-    const curEl = $("#hijriDlgCurrentOffset");
     const prevDateEl = $("#hijriDlgPreviewDate");
     const prevGregEl = $("#hijriDlgPreviewGreg");
     const prevBadgeEl = $("#hijriDlgPreviewBadge");
@@ -2256,12 +2229,6 @@ function openHijriAdjustModal(triggerEl = null) {
     const incBtn = $("#hijriCustomIncBtn");
     const resetBtn = $("#hijriDlgResetBtn");
 
-    if (autoEl) autoEl.textContent = formatHijriDateAr(autoDate);
-    if (curEl) {
-      curEl.textContent = state.hijriOffset === 0
-        ? "افتراضي"
-        : `${formatHijriOffsetTag(state.hijriOffset)} يوم`;
-    }
     if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
     if (prevGregEl) {
       const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
@@ -2276,21 +2243,7 @@ function openHijriAdjustModal(triggerEl = null) {
     if (decBtn) decBtn.disabled = draftOffset <= HIJRI_OFFSET_MIN;
     if (incBtn) incBtn.disabled = draftOffset >= HIJRI_OFFSET_MAX;
     if (resetBtn) resetBtn.disabled = state.hijriOffset === 0 && draftOffset === 0;
-
-    $$("#hijriAdjustDialog [data-hijri-preset]").forEach(btn => {
-      const val = Number.parseInt(btn.dataset.hijriPreset, 10);
-      btn.setAttribute("aria-pressed", String(val === draftOffset));
-    });
   };
-
-  $$("#hijriAdjustDialog [data-hijri-preset]").forEach(btn => {
-    btn.onclick = () => {
-      const val = normalizeHijriOffset(btn.dataset.hijriPreset);
-      draftOffset = val;
-      setHijriOffset(val);
-      renderPreview();
-    };
-  });
 
   const decBtn = $("#hijriCustomDecBtn");
   const incBtn = $("#hijriCustomIncBtn");

@@ -78,11 +78,32 @@ export async function validateV150HijriSettings() {
     "Hijri settings modal heading must be renamed to 'التاريخ الهجري' and old heading removed"
   );
   assert(
+    !coreAppSrc.includes("التاريخ الافتراضي") &&
+    !coreAppSrc.includes("بدون إزاحة") &&
+    !coreAppSrc.includes("الإزاحة المفعّلة حالياً") &&
+    !coreAppSrc.includes("hijriDlgAutoDate") &&
+    !coreAppSrc.includes("hijriDlgCurrentOffset") &&
+    !coreAppSrc.includes("hijri-dlg-meta") &&
+    !settingsHtml.includes("التاريخ الافتراضي") &&
+    !settingsJs.includes("التاريخ الافتراضي") &&
+    !baseCss.includes(".hijri-dlg-meta") &&
+    !baseCss.includes(".hijri-dlg-row") &&
+    !settingsCss.includes(".hijri-dlg-meta"),
+    "Hijri default/current-offset summary section ('التاريخ الافتراضي (بدون إزاحة)', 'الإزاحة المفعّلة حالياً', #hijriDlgAutoDate, #hijriDlgCurrentOffset, and .hijri-dlg-meta/.hijri-dlg-row* CSS) must be removed completely"
+  );
+  assert(
     !coreAppSrc.includes("ضبط سريع لرؤية الهلال") &&
+    !coreAppSrc.includes("hijri-preset-grid") &&
+    !coreAppSrc.includes("hijri-preset-btn") &&
+    !coreAppSrc.includes("data-hijri-preset") &&
     !settingsHtml.includes("ضبط سريع لرؤية الهلال") &&
     !settingsJs.includes("ضبط سريع لرؤية الهلال") &&
-    !baseCss.includes(".hijri-dlg-sec-title"),
-    "Quick-adjust subtext 'ضبط سريع لرؤية الهلال' and dead .hijri-dlg-sec-title CSS must be removed"
+    !baseCss.includes(".hijri-dlg-sec-title") &&
+    !baseCss.includes(".hijri-preset-grid") &&
+    !baseCss.includes(".hijri-preset-btn") &&
+    !baseCss.includes(".hijri-preset-tag") &&
+    !baseCss.includes(".hijri-preset-lbl"),
+    "Entire quick-adjust preset section ('ضبط سريع لرؤية الهلال', .hijri-preset-grid, data-hijri-preset, and dead .hijri-preset-* CSS) must be removed"
   );
   assert(
     !coreAppSrc.includes("إزاحة مخصصة بالأيام") &&
@@ -159,8 +180,6 @@ export async function validateV150HijriSettings() {
     makeEl("hijriDateLabel", "SPAN");
     makeEl("hijriOffsetBadge", "SPAN");
     makeEl("hijriBarResetBtn", "BUTTON");
-    makeEl("hijriDlgAutoDate", "SPAN");
-    const curOffsetEl = makeEl("hijriDlgCurrentOffset", "SPAN");
     const previewDateEl = makeEl("hijriDlgPreviewDate", "DIV");
     makeEl("hijriDlgPreviewGreg", "DIV");
     const previewBadgeEl = makeEl("hijriDlgPreviewBadge", "SPAN");
@@ -170,38 +189,13 @@ export async function validateV150HijriSettings() {
     const resetBtn = makeEl("hijriDlgResetBtn", "BUTTON");
     const applyBtn = makeEl("hijriDlgApplyBtn", "BUTTON");
 
-    let presetBtns = [];
-    const parsePresetsFromHtml = html => {
-      const btns = [];
-      const re = /<button[^>]*data-hijri-preset="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g;
-      let m;
-      while ((m = re.exec(html)) !== null) {
-        const btn = createMockElement("", "BUTTON");
-        btn.dataset.hijriPreset = m[1];
-        btn.innerHTML = m[2];
-        const pressedMatch = m[0].match(/aria-pressed="([^"]+)"/);
-        if (pressedMatch) btn.setAttribute("aria-pressed", pressedMatch[1]);
-        btns.push(btn);
-      }
-      return btns;
-    };
-
-    Object.defineProperty(dlgBody, "innerHTML", {
-      get() { return this._html || ""; },
-      set(val) {
-        this._html = String(val);
-        presetBtns = parsePresetsFromHtml(this._html);
-      }
-    });
-
     globalThis.document = {
       activeElement: null,
       body: createMockElement("body", "BODY"),
       querySelector(sel) {
         return elMap.get(sel) || null;
       },
-      querySelectorAll(sel) {
-        if (sel === "#hijriAdjustDialog [data-hijri-preset]") return presetBtns;
+      querySelectorAll() {
         return [];
       }
     };
@@ -210,50 +204,26 @@ export async function validateV150HijriSettings() {
     openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
 
     assert(dlgTitle.textContent === "التاريخ الهجري", `Modal title must be 'التاريخ الهجري' (got '${dlgTitle.textContent}')`);
+    assert(!dlgBody.innerHTML.includes("التاريخ الافتراضي"), "Rendered modal must not include 'التاريخ الافتراضي'");
+    assert(!dlgBody.innerHTML.includes("بدون إزاحة"), "Rendered modal must not include 'بدون إزاحة'");
+    assert(!dlgBody.innerHTML.includes("الإزاحة المفعّلة حالياً"), "Rendered modal must not include 'الإزاحة المفعّلة حالياً'");
+    assert(!dlgBody.innerHTML.includes("hijriDlgAutoDate") && !dlgBody.innerHTML.includes("hijriDlgCurrentOffset"), "Rendered modal must not include removed offset summary DOM IDs");
+    assert(!dlgBody.innerHTML.includes("hijri-dlg-meta"), "Rendered modal must not include .hijri-dlg-meta section");
     assert(!dlgBody.innerHTML.includes("ضبط سريع لرؤية الهلال"), "Rendered modal must not include 'ضبط سريع لرؤية الهلال'");
+    assert(!dlgBody.innerHTML.includes("hijri-preset-grid") && !dlgBody.innerHTML.includes("data-hijri-preset"), "Rendered modal must not include quick preset buttons row");
     assert(!dlgBody.innerHTML.includes("hijri-dlg-note"), "Rendered modal must not include .hijri-dlg-note banner");
     assert(dlgBody.innerHTML.includes("تعديل التاريخ بالأيام"), "Rendered modal must include 'تعديل التاريخ بالأيام'");
-
-    // Presets must strictly be -1, 0, +1 (no -2 or +2)
-    const presetValues = presetBtns.map(b => Number.parseInt(b.dataset.hijriPreset, 10));
-    assert(
-      presetValues.length === 3 &&
-      presetValues[0] === -1 &&
-      presetValues[1] === 0 &&
-      presetValues[2] === 1,
-      `Quick offset presets must be strictly [-1, 0, 1] (got ${JSON.stringify(presetValues)})`
-    );
-
-    // Center preset button must say "افتراضي" with no "0" and no "تلقائي"
-    const centerBtn = presetBtns.find(b => b.dataset.hijriPreset === "0");
-    assert(
-      centerBtn &&
-      centerBtn.innerHTML.includes("افتراضي") &&
-      !centerBtn.innerHTML.includes("تلقائي") &&
-      !centerBtn.innerHTML.includes("hijri-preset-tag") &&
-      !/>0</.test(centerBtn.innerHTML),
-      "Center preset button must show 'افتراضي' with no '0' or 'تلقائي'"
-    );
-    assert(centerBtn?.getAttribute("aria-pressed") === "true", "Center preset button must be pressed when offset is 0");
-    assert(previewBadgeEl.textContent === "افتراضي" && curOffsetEl.textContent === "افتراضي", "Status badges must show 'افتراضي' at offset 0");
+    assert(previewBadgeEl.textContent === "افتراضي", "Preview badge must show 'افتراضي' at offset 0");
 
     // Step freely beyond ±2 via decBtn / incBtn
     for (let i = 0; i < 5; i++) decBtn.onclick();
     assert(inputEl.value === "-5", `Stepping down 5 times from 0 must reach -5 (got '${inputEl.value}')`);
     assert(!decBtn.disabled, "Decrement button must remain enabled at -5");
-    assert(
-      presetBtns.every(b => b.getAttribute("aria-pressed") === "false"),
-      "All quick preset buttons must be deselected when custom offset is -5"
-    );
 
     // Typing arbitrary positive offset (+14)
     inputEl.value = "14";
     inputEl.oninput();
     assert(previewBadgeEl.textContent === "+14 يوم", `Preview badge must reflect +14 يوم (got '${previewBadgeEl.textContent}')`);
-    assert(
-      presetBtns.every(b => b.getAttribute("aria-pressed") === "false"),
-      "All quick preset buttons must be deselected when custom offset is +14"
-    );
 
     // Apply custom offset +14 and verify persistence
     applyBtn.onclick();
@@ -261,15 +231,9 @@ export async function validateV150HijriSettings() {
     assert(mockLS.getItem(HIJRI_OFFSET_KEY) === "14", `localStorage ${HIJRI_OFFSET_KEY} must persist '14'`);
     assert(previewDateEl.textContent.length > 0, "Preview date must be populated");
 
-    // Re-selecting a preset (+1) highlights +1 and persists 1
-    const plusOneBtn = presetBtns.find(b => b.dataset.hijriPreset === "1");
-    plusOneBtn.onclick();
-    assert(state.hijriOffset === 1, `Clicking +1 preset must set state.hijriOffset=1 (got ${state.hijriOffset})`);
-    assert(plusOneBtn.getAttribute("aria-pressed") === "true", "+1 preset must be pressed after clicking it");
-
-    // Resetting to 0 via setHijriOffset
-    setHijriOffset(0);
-    assert(state.hijriOffset === 0 && mockLS.getItem(HIJRI_OFFSET_KEY) === "0", "Resetting Hijri offset must restore 0");
+    // Resetting to 0 via modal reset button
+    resetBtn.onclick();
+    assert(state.hijriOffset === 0 && mockLS.getItem(HIJRI_OFFSET_KEY) === "0", "Resetting Hijri offset via #hijriDlgResetBtn must restore 0");
   } finally {
     dismissToast();
     if (origDoc === undefined) delete globalThis.document;
@@ -284,25 +248,25 @@ export async function validateV150HijriSettings() {
     Object.assign(coreHooks, origRenderHooks);
   }
 
-  // 3. Cache version lockstep v150+
+  // 3. Cache version lockstep v152+
   const swSrc = readText("sw.js");
   const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 150, `sw.js CACHE_NAME must be mafatih-m3-v150 or newer (got ${cacheVer})`);
-  assert(!swSrc.includes("?v=149"), "sw.js must not contain stale ?v=149");
+  assert(cacheVer >= 152, `sw.js CACHE_NAME must be mafatih-m3-v152 or newer (got ${cacheVer})`);
+  assert(!swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=151 or ?v=149");
   const expectedQuery = `?v=${cacheVer}`;
   for (const htmlFile of htmlFiles) {
     const htmlSrc = readText(htmlFile);
     assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
     assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    assert(!htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=149`);
+    assert(!htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=151 or ?v=149`);
   }
 
   return {
     name: "v150-hijri-settings",
     ok: errors.length === 0,
     errors,
-    summary: `Hijri modal heading 'التاريخ الهجري', removed quick-adjust subtext & note banner, [-1, افتراضي, +1] presets (no '0'), free integer day offsets ('تعديل التاريخ بالأيام'), and v${cacheVer} lockstep verified`
+    summary: `Hijri modal heading 'التاريخ الهجري', removed offset summary & quick preset grid (+ dead CSS/JS), free integer day offsets ('تعديل التاريخ بالأيام'), and v${cacheVer} lockstep verified`
   };
 }
 
