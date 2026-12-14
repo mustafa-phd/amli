@@ -240,8 +240,4 @@ const TzDate = {
   shiftCalendarDate
 };
 
-if (typeof globalThis !== "undefined") {
-  globalThis.TzDate = TzDate;
-}
-
 export default TzDate;

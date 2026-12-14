@@ -28,25 +28,16 @@ function addMins(d, m) { return WorshipSchedule.addMins(d, m); }
 
 function shiftCalendarDateLocal(date, deltaDays, tzOverride) {
   const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
-  if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.shiftCalendarDate === "function") {
-    return PrayerTiming.shiftCalendarDate(date, deltaDays, tz);
-  }
-  return TzDate.shiftCalendarDate(date, deltaDays, tz);
+  return PrayerTiming.shiftCalendarDate(date, deltaDays, tz);
 }
 
 function buildCalcParameters(coords, settings) {
   const s = normalizeCalcSettings(settings);
-  if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.buildCalcParameters === "function") {
-    return PrayerTiming.buildCalcParameters(coords, s, typeof AstroEngine !== "undefined" ? AstroEngine : undefined);
-  }
-  return AstroEngine.buildParameters(coords, s);
+  return PrayerTiming.buildCalcParameters(coords, s, AstroEngine);
 }
 
 function computeAstronomicalNight(nightStart, nightEnd) {
-  if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.computeNightBoundaries === "function") {
-    return PrayerTiming.computeNightBoundaries(nightStart, nightEnd);
-  }
-  return AstroEngine.computeNightBoundaries(nightStart, nightEnd);
+  return PrayerTiming.computeNightBoundaries(nightStart, nightEnd);
 }
 
 function getBaseTimes(now, settingsOverride, tzOverride) {
@@ -65,18 +56,11 @@ function getBaseTimes(now, settingsOverride, tzOverride) {
     };
   }
   const params = buildCalcParameters(coords, activeSettings);
-  if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.computePrayerTimes === "function") {
-    return PrayerTiming.computePrayerTimes(coords, now, activeSettings, {
-      engine: typeof AstroEngine !== "undefined" ? AstroEngine : undefined,
-      params,
-      timeZone
-    });
-  }
-  const schedule = AstroEngine.computeDaySchedule(coords, now, params, timeZone ? { timeZone } : undefined);
-  return {
-    ...schedule,
-    prevSunnah: schedule.ongoingNight
-  };
+  return PrayerTiming.computePrayerTimes(coords, now, activeSettings, {
+    engine: AstroEngine,
+    params,
+    timeZone
+  });
 }
 
 const worshipCache = {
@@ -157,31 +141,11 @@ function getCachedBaseTimes(now) {
 }
 
 function getPrayerPeriodBucket(now, baseTimes, ongoingSunnah = null) {
-  if (typeof PrayerTiming !== "undefined" && typeof PrayerTiming.getPrayerPeriodBucket === "function") {
-    return PrayerTiming.getPrayerPeriodBucket(now, baseTimes, {
-      showAsrFadila: state.showAsrFadila,
-      showIshaOpt: state.showIshaOpt,
-      ongoingSunnah: ongoingSunnah || (baseTimes && (baseTimes.ongoingNight || baseTimes.prevSunnah)) || null
-    });
-  }
-  const { pt, sunnah, ongoingNight, prevSunnah } = baseTimes;
-  const effectiveOngoing = ongoingSunnah || ongoingNight || prevSunnah;
-  const asrStart = state.showAsrFadila ? pt.asr : pt.dhuhr;
-  const ishaStart = state.showIshaOpt ? pt.isha : pt.maghrib;
-  if (now < pt.fajr) {
-    if (effectiveOngoing && effectiveOngoing.lastThirdOfTheNight && !Number.isNaN(effectiveOngoing.lastThirdOfTheNight.getTime()) && now >= effectiveOngoing.lastThirdOfTheNight) return -1;
-    if (effectiveOngoing && effectiveOngoing.middleOfTheNight && !Number.isNaN(effectiveOngoing.middleOfTheNight.getTime()) && now >= effectiveOngoing.middleOfTheNight) return -2;
-    return 0;
-  }
-  if (now < pt.sunrise) return 1;
-  if (now < pt.dhuhr) return 2;
-  if (now < asrStart) return 3;
-  if (now < pt.sunset) return 4;
-  if (now < pt.maghrib) return 5;
-  if (now < ishaStart) return 6;
-  if (now < sunnah.middleOfTheNight) return 7;
-  if (sunnah.lastThirdOfTheNight && now < sunnah.lastThirdOfTheNight) return 8;
-  return 9;
+  return PrayerTiming.getPrayerPeriodBucket(now, baseTimes, {
+    showAsrFadila: state.showAsrFadila,
+    showIshaOpt: state.showIshaOpt,
+    ongoingSunnah: ongoingSunnah || (baseTimes && (baseTimes.ongoingNight || baseTimes.prevSunnah)) || null
+  });
 }
 
 function getWorshipCacheKey(now = new Date()) {
@@ -761,11 +725,7 @@ function buildWorshipStations(now = new Date()) {
   const activeMLen = activeOccHijri && typeof monthLen === "function"
     ? monthLen(activeOccHijri.year, activeOccHijri.month)
     : 30;
-  const useBuckets = Boolean(
-    state.hijriDayBuckets &&
-    typeof WorshipSchedule !== "undefined" &&
-    typeof WorshipSchedule.lookupDayBucketIds === "function"
-  );
+  const useBuckets = Boolean(state.hijriDayBuckets);
 
   if (useBuckets) {
     const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
@@ -914,7 +874,8 @@ Object.assign(coreHooks, {
   getCachedBaseTimes,
   invalidateWorshipCache,
   buildWorshipStations,
-  getStationTotalSteps
+  getStationTotalSteps,
+  resolveIslamicDayContext: WorshipSchedule.resolveIslamicDayContext
 });
 
 export {

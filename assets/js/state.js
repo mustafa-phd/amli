@@ -387,9 +387,6 @@ const TIMER_FILTER_DEFS = [
 ];
 
 function normalizeTimerFilters(raw) {
-  if (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function") {
-    return WorshipSchedule.normalizeTimerFilters(raw);
-  }
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : true;
   const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : true;
