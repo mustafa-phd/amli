@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=118"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=118">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=118">
+<script src="./assets/js/theme-boot.js?v=119"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=119">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=119">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/worship-engine.js">
@@ -45,7 +45,7 @@
   <div class="shell-main" id="shellMain">
     <section id="tab-tracker" aria-label="عملي">
       <div class="tracker-page-head">
-        <h2 class="tracker-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>عملي</h2>
+        <h2 class="tracker-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-task_alt"/></svg>عملي</h2>
       </div>
       <div class="tracker-stack">
         <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل العمل">
@@ -300,7 +300,7 @@
 
 <!-- BOTTOM NAVIGATION BAR -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
-  <div class="bottom-nav-inner">
+  <div class="bottom-nav-inner has-tasbih-fab">
     <a class="bottom-nav-link sl" id="nav-times" href="index.html">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg></span>
       <span class="bottom-nav-label">أوقات</span>
@@ -314,10 +314,15 @@
       <span class="bottom-nav-label">محفوظاتي</span>
     </a>
     <a class="bottom-nav-link sl active" id="nav-tracker" aria-current="page" href="tracker.html">
-      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-tasbih"/><use class="ic-fill" href="#ic-tasbih"/></svg></span>
+      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-task_alt"/><use class="ic-fill" href="#ic-task_alt"/></svg></span>
       <span class="bottom-nav-label">عملي</span>
       <span class="tab-badge" id="trackerTabBadge" hidden>0</span>
     </a>
+    <button type="button" class="bottom-nav-action tasbih-fab sl" id="tasbihFab" aria-label="الانتقال إلى مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-controls="trackerTasbihCard">
+      <span class="nav-indicator tasbih-fab-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg></span>
+      <span class="bottom-nav-label tasbih-fab-label">مسبحة</span>
+      <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+    </button>
   </div>
 </nav>
 
@@ -328,6 +333,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=118"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=119"></script>
 </body>
 </html>

@@ -307,6 +307,10 @@ function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
     renderTasbihUI();
   }
   const root = $("#tasbihModalRoot");
+  if (!root) {
+    openTasbihInTracker(presetId);
+    return;
+  }
   if (root.hidden) {
     tasbihTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#tasbihFab"));
   }
@@ -336,7 +340,15 @@ function closeTasbihModal() {
   if (target && target.isConnected) target.focus({ preventScroll: true });
 }
 
-if ($("#tasbihFab")) $("#tasbihFab").onclick = () => openTasbihModal({ triggerEl: $("#tasbihFab") });
+if ($("#tasbihFab")) {
+  $("#tasbihFab").onclick = () => {
+    if (document.body?.dataset?.page === "tracker" || state.activeTab === "tracker") {
+      openTasbihInTracker();
+    } else {
+      openTasbihModal({ triggerEl: $("#tasbihFab") });
+    }
+  };
+}
 if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
 if ($("#tasbihModalScrim")) $("#tasbihModalScrim").onclick = closeTasbihModal;
 if ($("#tasbihTapBtn")) $("#tasbihTapBtn").onclick = () => tapTasbih();
@@ -357,6 +369,7 @@ if ($("#trackerTasbihHapticToggle")) {
 }
 
 function openTasbihInTracker(presetId) {
+  closeHeaderPopovers();
   closeModal();
   if (presetId && TASBIH_PRESETS[presetId]) {
     const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
@@ -369,10 +382,20 @@ function openTasbihInTracker(presetId) {
   renderTasbihUI();
   const card = $("#trackerTasbihCard");
   if (card && typeof card.scrollIntoView === "function") {
-    card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "start" });
   }
   const tapBtn = $("#trackerTasbihTapBtn");
-  if (tapBtn) tapBtn.focus();
+  if (tapBtn) {
+    try {
+      tapBtn.focus({ preventScroll: true });
+    } catch {
+      tapBtn.focus();
+    }
+  }
 }
 
 // @stitch-chunk-end

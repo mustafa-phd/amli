@@ -3732,7 +3732,7 @@ let modalTriggerEl = null;
 function syncTasbihFabVisibility() {
   const fab = $("#tasbihFab");
   if (!fab) return;
-  fab.hidden = state.activeTab === "tracker";
+  fab.hidden = false;
 }
 
 function setBackgroundInert(isInert) {
@@ -6239,7 +6239,13 @@ function bootPage(pageConfig = {}) {
       $("#qiblaBtn").onclick = () => openQiblaDialog({ triggerEl: $("#qiblaBtn") });
     }
     if ($("#tasbihFab")) {
-      $("#tasbihFab").onclick = () => openTasbihModal({ triggerEl: $("#tasbihFab") });
+      $("#tasbihFab").onclick = () => {
+        if (pageConfig.pageId === "tracker" || document.body?.dataset?.page === "tracker" || state.activeTab === "tracker") {
+          openTasbihInTracker();
+        } else {
+          openTasbihModal({ triggerEl: $("#tasbihFab") });
+        }
+      };
     }
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", runInit, { once: true });
