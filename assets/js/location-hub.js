@@ -879,7 +879,7 @@ function renderLocationDialogLists() {
           <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
           <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
         </span>
-        <span style="display:inline-flex;align-items:center;gap:6px;flex:none">
+        <span class="loc-item-end">
           ${active ? ic("check", "s16") : ""}
         </span>
       `,
@@ -963,8 +963,8 @@ function renderRemoteSearchResults(results) {
         <span class="loc-item-city">${escapeHtml(place.cityAr)}</span>
         <span class="loc-item-country">${escapeHtml(place.contextAr || place.countryAr || "")}</span>
       </span>
-      <span style="display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none">
-        <span style="display:inline-flex;align-items:center;gap:4px">
+      <span class="loc-remote-meta">
+        <span class="loc-remote-coords-row">
           <span class="loc-coords-ltr" dir="ltr">${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}</span>
           ${active ? ic("check", "s16") : ""}
         </span>
@@ -1391,7 +1391,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
         </div>
 
         <div id="calcCustomAnglesSection"${current.method === "Other" ? "" : " hidden"}>
-          <div class="calc-sec-sub" style="margin-bottom:6px">أدخل زوايا الشفق بالدرجات (من 0 إلى 30 درجة؛ 0 للمغرب يعني الغروب الفلكي).</div>
+          <div class="calc-sec-sub calc-custom-angles-hint">أدخل زوايا الشفق بالدرجات (من 0 إلى 30 درجة؛ 0 للمغرب يعني الغروب الفلكي).</div>
           <div class="calc-angles-grid">
             <div class="calc-field">
               <label for="calcFajrAngle">زاوية الفجر</label>

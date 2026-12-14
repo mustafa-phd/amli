@@ -757,7 +757,7 @@ function renderDayOccasions() {
     if (metaEl) metaEl.hidden = true;
     if (loadMoreBtn) loadMoreBtn.hidden = true;
     if (!occs.length) {
-      box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
+      box.innerHTML = `<p class="cal-occ-empty">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
       return;
     }
     const nightItems = eveItems;
@@ -801,7 +801,7 @@ function renderDayOccasions() {
       metaEl.hidden = false;
     }
     if (loadMoreBtn) loadMoreBtn.hidden = true;
-    box.innerHTML = `<p style="font:400 12px/18px var(--f);color:var(--c-on-surface-variant);grid-column:1/-1">لا توجد نتائج مطابقة.</p>`;
+    box.innerHTML = `<p class="cal-occ-empty">لا توجد نتائج مطابقة.</p>`;
     announceStatus("لا توجد نتائج مطابقة في التقويم");
     return;
   }

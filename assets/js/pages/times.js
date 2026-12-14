@@ -1259,7 +1259,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
     toggleBtn.innerHTML = `
       <span class="anytime-shelf-toggle-main">
         ${ic("auto_awesome", "s20")}
-        <span style="min-width:0">
+        <span class="anytime-shelf-text">
           <div class="anytime-shelf-title">أعمال اليوم</div>
           <div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>
         </span>

@@ -3486,7 +3486,7 @@ const ADHAN_STATION_LABELS = Object.freeze({
 async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
   const prefs = getEffectiveAlertPrefs();
   if (prefs.soundMode === "off") return { played: false, reason: "muted" };
-  const stationName = stationNameOverride || ADHAN_STATION_LABELS[prayerId] || "";
+  const stationName = stationNameOverride || (typeof prayerId === "string" && Object.hasOwn(ADHAN_STATION_LABELS, prayerId) ? ADHAN_STATION_LABELS[prayerId] : "");
   if (isAdhanClipMode(prefs.soundMode)) {
     return playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationId: prayerId, stationName });
   }
@@ -3778,7 +3778,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
     ? `<span class="card-bm-icon" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
     : "";
   el.innerHTML = `
-    <div style="min-width:0;width:100%">
+    <div class="lib-card-body">
       <div class="lib-title">${it.title}</div>
       <div class="lib-card-foot">
         <div class="lib-meta">${metaText}</div>

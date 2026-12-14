@@ -581,7 +581,10 @@ if (typeof addEventListener === "function") addEventListener("pointerdown", e =>
   host.setAttribute("aria-hidden", "true");
   const w = document.createElement("span");
   w.className = "rp";
-  w.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px`;
+  w.style.width = `${d}px`;
+  w.style.height = `${d}px`;
+  w.style.left = `${x - d / 2}px`;
+  w.style.top = `${y - d / 2}px`;
   host.appendChild(w);
   h.appendChild(host);
   const t0 = performance.now();
@@ -656,7 +659,9 @@ const STATION_TASBIH_PRESETS = {
 };
 
 function getTasbihPreset(presetId = state.tasbih.presetId) {
-  return TASBIH_PRESETS[presetId] || TASBIH_PRESETS.zahra;
+  return typeof presetId === "string" && Object.hasOwn(TASBIH_PRESETS, presetId)
+    ? TASBIH_PRESETS[presetId]
+    : TASBIH_PRESETS.zahra;
 }
 
 function getTasbihStageInfo(tasbih = state.tasbih) {
@@ -680,7 +685,7 @@ function getTasbihStageInfo(tasbih = state.tasbih) {
 function normalizeTasbihState(raw) {
   const fallback = { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true };
   if (!raw || typeof raw !== "object") return fallback;
-  const presetId = TASBIH_PRESETS[raw.presetId] ? raw.presetId : "zahra";
+  const presetId = typeof raw.presetId === "string" && Object.hasOwn(TASBIH_PRESETS, raw.presetId) ? raw.presetId : "zahra";
   const preset = TASBIH_PRESETS[presetId];
   const customTarget = Number.isInteger(raw.customTarget) && raw.customTarget > 0 && raw.customTarget <= 10000
     ? raw.customTarget
@@ -833,10 +838,12 @@ function syncTasbihFabBadge() {
 
 // @stitch-chunk:12
 function buildTasbihLaunchButtonsHtml(stationId) {
-  const presetIds = STATION_TASBIH_PRESETS[stationId];
+  const presetIds = typeof stationId === "string" && Object.hasOwn(STATION_TASBIH_PRESETS, stationId)
+    ? STATION_TASBIH_PRESETS[stationId]
+    : null;
   if (!presetIds || !presetIds.length) return "";
   return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
-    const p = TASBIH_PRESETS[pid];
+    const p = typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? TASBIH_PRESETS[pid] : null;
     if (!p) return "";
     return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${p.id}" aria-label="${p.launchLabel}">${ic("tasbih", "s16")}<span>${p.launchLabel}</span></button>`;
   }).join("") + `</div>`;

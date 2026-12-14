@@ -86,7 +86,7 @@ const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 
 // @stitch-chunk:11
 function selectTasbihPreset(presetId, { forceReset = true } = {}) {
-  if (!TASBIH_PRESETS[presetId]) return;
+  if (typeof presetId !== "string" || !Object.hasOwn(TASBIH_PRESETS, presetId)) return;
   const samePreset = state.tasbih.presetId === presetId;
   if (!samePreset || forceReset || state.tasbih.completed) {
     const latest = readTasbihStateFromStorage();
@@ -266,6 +266,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 
   if (needsPresetRebuild) {
     presetList.innerHTML = TASBIH_PRESET_ORDER.map(pid => {
+      if (typeof pid !== "string" || !Object.hasOwn(TASBIH_PRESETS, pid)) return "";
       const p = TASBIH_PRESETS[pid];
       const active = p.id === preset.id;
       const presetAria = buildAccessibleButtonLabel([p.name, p.shortTag], "اختيار صيغة التسبيح");
@@ -392,7 +393,7 @@ let tasbihTriggerEl = null;
 function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
   closeHeaderPopovers();
   dismissToast();
-  if (presetId && TASBIH_PRESETS[presetId]) {
+  if (typeof presetId === "string" && Object.hasOwn(TASBIH_PRESETS, presetId)) {
     const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
     selectTasbihPreset(presetId, { forceReset: shouldReset });
   } else {
@@ -463,7 +464,7 @@ if ($("#trackerTasbihHapticToggle")) {
 function openTasbihInTracker(presetId) {
   closeHeaderPopovers();
   closeModal();
-  if (presetId && TASBIH_PRESETS[presetId]) {
+  if (typeof presetId === "string" && Object.hasOwn(TASBIH_PRESETS, presetId)) {
     const shouldReset = state.tasbih.presetId !== presetId || state.tasbih.completed;
     selectTasbihPreset(presetId, { forceReset: shouldReset });
   }
@@ -1632,9 +1633,24 @@ function validateQadaCategoryMapStrict(mapObj, fieldLabelAr) {
   return { ok: true, map: cloneQadaMap(mapObj) };
 }
 
+const QADA_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+const QADA_IMPORT_SIZE_LIMIT_ERROR = "حجم ملف النسخة الاحتياطية يتجاوز الحد الأقصى المسموح به (2 ميجابايت). لم يتم تعديل بياناتك.";
+
+function exceedsQadaImportLimit(rawInput) {
+  if (typeof rawInput !== "string") return false;
+  if (rawInput.length > QADA_IMPORT_MAX_BYTES) return true;
+  if (typeof TextEncoder === "function" && rawInput.length * 4 > QADA_IMPORT_MAX_BYTES) {
+    return new TextEncoder().encode(rawInput).byteLength > QADA_IMPORT_MAX_BYTES;
+  }
+  return false;
+}
+
 function validateQadaLedgerImport(rawInput) {
   let parsed = rawInput;
   if (typeof rawInput === "string") {
+    if (exceedsQadaImportLimit(rawInput)) {
+      return { ok: false, error: QADA_IMPORT_SIZE_LIMIT_ERROR };
+    }
     try {
       parsed = JSON.parse(rawInput);
     } catch {
@@ -1945,13 +1961,21 @@ function renderTrackerQada(now = new Date()) {
             </div>
             <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%">
               <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="تقدم ${cat.plannerLabel}">
-                <div class="qada-progress-fill" style="width:${prog.percent}%"></div>
+                <div class="qada-progress-fill" data-qada-pct="${prog.percent}"></div>
               </div>
               <span class="qada-progress-pct">${prog.percent}%</span>
             </div>
           </div>
         `;
       }).join("");
+      if (typeof list.querySelectorAll === "function") {
+        list.querySelectorAll(".qada-progress-fill[data-qada-pct]").forEach(fill => {
+          const pct = Number(fill.getAttribute("data-qada-pct"));
+          if (Number.isFinite(pct) && fill.style) {
+            fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+          }
+        });
+      }
     }
   }
 
@@ -2232,6 +2256,17 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const errBox = $("#qadaImportError");
+    const confirmBox = $("#qadaImportConfirmBox");
+    if (typeof file.size === "number" && file.size > QADA_IMPORT_MAX_BYTES) {
+      pendingQadaImportRaw = null;
+      if (confirmBox) confirmBox.hidden = true;
+      if (errBox) {
+        errBox.textContent = QADA_IMPORT_SIZE_LIMIT_ERROR;
+        errBox.hidden = false;
+      }
+      announceStatus(QADA_IMPORT_SIZE_LIMIT_ERROR);
+      return;
+    }
     try {
       const text = typeof file.text === "function"
         ? await file.text()
@@ -2244,6 +2279,7 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
       const validation = validateQadaLedgerImport(text);
       if (!validation.ok) {
         pendingQadaImportRaw = null;
+        if (confirmBox) confirmBox.hidden = true;
         if (errBox) {
           errBox.textContent = validation.error;
           errBox.hidden = false;
@@ -2253,7 +2289,6 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
       }
       if (errBox) errBox.hidden = true;
       const currentTotal = getQadaTotalCount(ensureQadaLedger());
-      const confirmBox = $("#qadaImportConfirmBox");
       if (currentTotal > 0 && confirmBox) {
         pendingQadaImportRaw = text;
         const incomingTotal = getQadaTotalCount(validation.ledger);
@@ -2338,6 +2373,7 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  QADA_IMPORT_MAX_BYTES,
   openTasbihModal,
   closeTasbihModal,
   openTasbihInTracker,

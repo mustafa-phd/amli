@@ -11,6 +11,7 @@ import {
   getHijriDateKey
 } from "../../assets/js/core-app.js";
 import {
+  QADA_IMPORT_MAX_BYTES,
   loadQadaLedger,
   renderTrackerQada,
   openQadaModal,
@@ -222,6 +223,25 @@ export async function validateTrackerQadaZeroState() {
       `Qada import error for "${label}" must contain zero English/schema identifiers, got: ${res.error}`
     );
   }
+
+  // 3b. Import size-limit regression tests
+  const validJsonStr = JSON.stringify(makeValidBackup());
+  const validRes = validateQadaLedgerImport(validJsonStr);
+  assert(validRes.ok === true, `Normal Qada export string must pass validation, got: ${validRes.error || ""}`);
+
+  const oversizedStr = validJsonStr + " ".repeat(QADA_IMPORT_MAX_BYTES + 16);
+  const oversizedRes = validateQadaLedgerImport(oversizedStr);
+  assert(oversizedRes.ok === false, "Oversized Qada import string must be rejected before JSON.parse");
+  assert(typeof oversizedRes.error === "string" && oversizedRes.error.length > 0, "Oversized Qada import must return a non-empty Arabic error");
+  assert(!/[A-Za-z_]/.test(oversizedRes.error), `Oversized Qada import error must contain zero Latin chars, got: ${oversizedRes.error}`);
+
+  const trackerTasbihSrc = readText("assets/js/tracker-tasbih.js");
+  const idxFileSizeGuard = trackerTasbihSrc.indexOf("file.size > QADA_IMPORT_MAX_BYTES");
+  const idxFileTextRead = trackerTasbihSrc.indexOf("await file.text()");
+  assert(
+    idxFileSizeGuard > 0 && idxFileTextRead > idxFileSizeGuard,
+    "#qadaImportInput change handler must check file.size > QADA_IMPORT_MAX_BYTES before calling file.text()"
+  );
 
   // Verify Arabic category labels appear for missing categories
   const missingSubh = (() => { const m = { ...makeValidBackup().counts }; delete m.subh; return m; })();
