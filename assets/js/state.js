@@ -50,11 +50,139 @@ const WORSHIP_HISTORY_MAX_DAYS = 90;
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 const QADA_LEDGER_KEY = "mafatih_qada_ledger";
 const QADA_CATEGORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha", "ayat", "fasting"];
+const QADA_CATEGORY_SET = new Set(QADA_CATEGORY_IDS);
 const QADA_RECENT_LOG_MAX = 20;
+const QADA_MAX_RECONCILED_DATES = 120;
 const QADA_DAILY_PACE_MIN = 1;
 const QADA_DAILY_PACE_MAX = 5;
 const QADA_MAX_COUNT = 1000000;
 const QADA_AUTO_ACCRUAL_MAX_DAYS = 7;
+const RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
+const RECENT_SEARCHES_MAX_ITEMS = 8;
+
+function isPlainQadaObject(val) {
+  return Boolean(val && typeof val === "object" && !Array.isArray(val));
+}
+
+function isSafeQadaInt(val) {
+  return typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= QADA_MAX_COUNT;
+}
+
+function clampQadaInt(val, max = QADA_MAX_COUNT) {
+  if (val === "" || val === null || val === undefined || typeof val === "boolean") return 0;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(max, Math.floor(num));
+}
+
+function cloneQadaMap(src) {
+  const out = {};
+  for (const cat of QADA_CATEGORY_IDS) {
+    const n = src && typeof src[cat] === "number" && Number.isInteger(src[cat]) && src[cat] >= 0 ? src[cat] : 0;
+    out[cat] = Math.min(QADA_MAX_COUNT, n);
+  }
+  return out;
+}
+
+function createDefaultQadaLedger() {
+  const counts = {};
+  const baselines = {};
+  for (const id of QADA_CATEGORY_IDS) {
+    counts[id] = 0;
+    baselines[id] = 0;
+  }
+  return {
+    counts,
+    baselines,
+    dailyPace: 1,
+    recentLog: [],
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: []
+  };
+}
+
+function isQadaValidHijriKey(key) {
+  if (typeof coreHooks.isValidHijriDateKey === "function") return coreHooks.isValidHijriDateKey(key);
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(key || "")) && Number(String(key).slice(0, 4)) < 1900;
+}
+
+function sanitizeQadaLogEntry(entry) {
+  if (!isPlainQadaObject(entry)) return null;
+  const type = typeof entry.type === "string" ? entry.type : "step";
+  const out = {
+    type,
+    at: typeof entry.at === "string" ? entry.at : new Date().toISOString(),
+    prevCounts: cloneQadaMap(entry.prevCounts),
+    prevBaselines: cloneQadaMap(entry.prevBaselines),
+    prevDailyPace: (typeof entry.prevDailyPace === "number" && Number.isInteger(entry.prevDailyPace) && entry.prevDailyPace >= QADA_DAILY_PACE_MIN && entry.prevDailyPace <= QADA_DAILY_PACE_MAX)
+      ? entry.prevDailyPace
+      : 1
+  };
+  if (typeof entry.category === "string" && QADA_CATEGORY_SET.has(entry.category)) {
+    out.category = entry.category;
+  }
+  if (typeof entry.delta === "number" && Number.isInteger(entry.delta)) {
+    out.delta = entry.delta;
+  }
+  if (typeof entry.prayerDays === "number" && Number.isInteger(entry.prayerDays) && entry.prayerDays >= 0) {
+    out.prayerDays = entry.prayerDays;
+  }
+  if (typeof entry.fastingDays === "number" && Number.isInteger(entry.fastingDays) && entry.fastingDays >= 0) {
+    out.fastingDays = entry.fastingDays;
+  }
+  return out;
+}
+
+function normalizeQadaLedger(raw) {
+  const base = createDefaultQadaLedger();
+  if (!isPlainQadaObject(raw)) return base;
+  const srcCounts = isPlainQadaObject(raw.counts) ? raw.counts : raw;
+  const srcBaselines = isPlainQadaObject(raw.baselines) ? raw.baselines : null;
+  for (const id of QADA_CATEGORY_IDS) {
+    base.counts[id] = clampQadaInt(srcCounts[id]);
+    base.baselines[id] = srcBaselines ? clampQadaInt(srcBaselines[id]) : 0;
+  }
+  if (typeof raw.dailyPace === "number" && Number.isInteger(raw.dailyPace) && raw.dailyPace >= QADA_DAILY_PACE_MIN && raw.dailyPace <= QADA_DAILY_PACE_MAX) {
+    base.dailyPace = raw.dailyPace;
+  }
+  if (Array.isArray(raw.recentLog)) {
+    base.recentLog = raw.recentLog.map(sanitizeQadaLogEntry).filter(Boolean).slice(-QADA_RECENT_LOG_MAX);
+  }
+  base.autoAccrualEnabled = raw.autoAccrualEnabled === true;
+  base.lastReconciledDate = isQadaValidHijriKey(raw.lastReconciledDate) ? String(raw.lastReconciledDate) : "";
+  const recSet = new Set();
+  if (Array.isArray(raw.reconciledDates)) {
+    raw.reconciledDates.forEach(k => {
+      if (isQadaValidHijriKey(k)) recSet.add(String(k));
+    });
+  }
+  if (base.lastReconciledDate) recSet.add(base.lastReconciledDate);
+  base.reconciledDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
+  if (base.reconciledDates.length && (!base.lastReconciledDate || base.reconciledDates[base.reconciledDates.length - 1] > base.lastReconciledDate)) {
+    base.lastReconciledDate = base.reconciledDates[base.reconciledDates.length - 1];
+  }
+  return base;
+}
+
+function getQadaTotals(ledger = state.qadaLedger) {
+  const norm = normalizeQadaLedger(ledger);
+  const dailyPrayersTotal = OBLIGATORY_PRAYER_IDS.reduce((sum, id) => sum + (norm.counts[id] || 0), 0);
+  const ayatTotal = norm.counts.ayat || 0;
+  const prayersTotal = dailyPrayersTotal + ayatTotal;
+  const fastingTotal = norm.counts.fasting || 0;
+  return {
+    dailyPrayersTotal,
+    ayatTotal,
+    prayersTotal,
+    fastingTotal,
+    grandTotal: prayersTotal + fastingTotal
+  };
+}
+
+function getQadaTotalCount(ledger = state.qadaLedger) {
+  return getQadaTotals(ledger).grandTotal;
+}
 const TASBIH_STATE_KEY = "mafatih_tasbih_state";
 const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
 const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
@@ -258,15 +386,11 @@ const TIMER_FILTER_DEFS = [
   { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false }
 ];
 
-function loadTimerFilters() {
-  let raw = null;
-  try {
-    raw = JSON.parse(localStorage.getItem(TIMER_FILTERS_STORAGE_KEY) || "null");
-  } catch {}
+function normalizeTimerFilters(raw) {
   if (typeof WorshipSchedule !== "undefined" && typeof WorshipSchedule.normalizeTimerFilters === "function") {
     return WorshipSchedule.normalizeTimerFilters(raw);
   }
-  const src = raw && typeof raw === "object" ? raw : {};
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : true;
   const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : true;
   return {
@@ -277,6 +401,14 @@ function loadTimerFilters() {
     adhkar: typeof src.adhkar === "boolean" ? src.adhkar : true,
     nightPrayerBeforeNawafil: typeof src.nightPrayerBeforeNawafil === "boolean" ? src.nightPrayerBeforeNawafil : (nawafil ? true : nightPrayerRaw)
   };
+}
+
+function loadTimerFilters() {
+  let raw = null;
+  try {
+    raw = JSON.parse((typeof localStorage !== "undefined" ? localStorage.getItem(TIMER_FILTERS_STORAGE_KEY) : null) || "null");
+  } catch {}
+  return normalizeTimerFilters(raw);
 }
 
 function saveTimerFilters(filters) {
@@ -716,11 +848,25 @@ export {
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
   QADA_CATEGORY_IDS,
+  QADA_CATEGORY_SET,
   QADA_RECENT_LOG_MAX,
+  QADA_MAX_RECONCILED_DATES,
   QADA_DAILY_PACE_MIN,
   QADA_DAILY_PACE_MAX,
   QADA_MAX_COUNT,
   QADA_AUTO_ACCRUAL_MAX_DAYS,
+  RECENT_SEARCHES_KEY,
+  RECENT_SEARCHES_MAX_ITEMS,
+  isPlainQadaObject,
+  isSafeQadaInt,
+  clampQadaInt,
+  cloneQadaMap,
+  createDefaultQadaLedger,
+  isQadaValidHijriKey,
+  sanitizeQadaLogEntry,
+  normalizeQadaLedger,
+  getQadaTotals,
+  getQadaTotalCount,
   TASBIH_STATE_KEY,
   HIJRI_OFFSET_KEY,
   LEGACY_HIJRI_OVERRIDE_KEY,
@@ -768,7 +914,10 @@ export {
   parseSavedLocationRecord,
   readSavedLocation,
   WORSHIP_TOGGLES,
+  TIMER_FILTERS_STORAGE_KEY,
   TIMER_FILTER_DEFS,
+  normalizeTimerFilters,
+  loadTimerFilters,
   saveTimerFilters,
   state,
   $,

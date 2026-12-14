@@ -13,6 +13,7 @@ import { validateAstroEngine } from "./check-astro-engine.mjs";
 import { validateHydrationPerf } from "./check-hydration-perf.mjs";
 import { validateBodySearchPerf } from "./check-body-search-perf.mjs";
 import { validateTasbihTapPerf } from "./check-tasbih-tap-perf.mjs";
+import { validateBackupUnified } from "./check-backup-unified.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -27,7 +28,8 @@ const VALIDATORS = [
   { id: "astro-engine", fn: validateAstroEngine },
   { id: "hydration-perf", fn: validateHydrationPerf },
   { id: "body-search-perf", fn: validateBodySearchPerf },
-  { id: "tasbih-tap-perf", fn: validateTasbihTapPerf }
+  { id: "tasbih-tap-perf", fn: validateTasbihTapPerf },
+  { id: "backup-unified", fn: validateBackupUnified }
 ];
 
 function parseOnlyArg(argv) {
