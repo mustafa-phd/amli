@@ -1,5 +1,5 @@
 import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
-import { deriveAnnualLabelAr } from "./build-timing-catalog.mjs";
+import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-timing-catalog.mjs";
 
 const VALID_RECURRENCES = new Set(["anytime", "daily", "weekly", "annual", "monthly"]);
 const VALID_PHASES = new Set(["day", "night", "both"]);
@@ -195,6 +195,18 @@ export function validateTimingWindows(datasets) {
         }
       } catch (err) {
         errors.push(`ID ${idStr}: failed to derive annual label_ar: ${err.message}`);
+      }
+    }
+
+    // Embedded annual timing labels in guide.performance must match execution_window.label_ar
+    if (item.guide && typeof item.guide.performance === "string") {
+      const embeddedSpans = extractEmbeddedAnnualTimingSpans(item.guide.performance);
+      for (const span of embeddedSpans) {
+        if (span.unclosed) {
+          errors.push(`ID ${idStr}: unclosed embedded annual timing label in guide.performance: ${JSON.stringify(span.label)}`);
+        } else if (span.label !== w.label_ar) {
+          errors.push(`ID ${idStr}: guide.performance embedded timing label ${JSON.stringify(span.label)} diverges from execution_window.label_ar ${JSON.stringify(w.label_ar)}`);
+        }
       }
     }
   }
