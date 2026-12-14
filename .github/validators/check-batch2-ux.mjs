@@ -321,10 +321,10 @@ export async function validateBatch2Ux() {
     assert(typeof coreHooks.getFastingDayInfo === "function", "coreHooks.getFastingDayInfo must be registered");
     const getFast = coreHooks.getFastingDayInfo;
 
-    // Ramadan 1..30 obligatory
+    // Ramadan 1..30 obligatory (no 'واجب' badge text in v147)
     for (let d = 1; d <= 30; d++) {
       const info = getFast({ month: 9, day: d, dow: d % 7, daysInMonth: 30 });
-      assert(info && info.type === "obligatory" && info.badge === "واجب", `Ramadan day ${d} must be obligatory fasting`);
+      assert(info && info.type === "obligatory" && !info.badge && !info.occasion, `Ramadan day ${d} must be obligatory fasting without a 'واجب' badge`);
     }
 
     // Prohibited / discouraged days NEVER marked as fasting even on Monday (1) or Thursday (4)

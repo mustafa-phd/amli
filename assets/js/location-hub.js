@@ -639,6 +639,22 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
     syncLocationUI();
     return Promise.resolve(null);
   }
+  const hasExactSavedCoords = Boolean(
+    state.location &&
+    (state.location.source === "gps" || state.location.source === "manual") &&
+    isValidCoords(state.location.lat, state.location.lng)
+  );
+  if (hasExactSavedCoords) {
+    state.gpsLoading = false;
+    syncLocationUI();
+    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+      showLocationDialogGpsError(gpsErrorMsg);
+    } else if (manual && !fromDialog) {
+      openLocationModal(options.triggerEl || null);
+      showLocationDialogGpsError(gpsErrorMsg);
+    }
+    return Promise.resolve(null);
+  }
   state.gpsLoading = true;
   syncLocationUI();
   return detectLocationByIp().then(ipLoc => {
@@ -1176,7 +1192,7 @@ function openLocationModal(triggerEl, options = {}) {
         <div class="loc-details-meta">
           <span class="loc-details-row">
             <span class="loc-details-label">الإحداثيات:</span>
-            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)}</span>
+            <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${Number(loc.lat).toFixed(loc.source === "gps" ? 6 : 4)}, ${Number(loc.lng).toFixed(loc.source === "gps" ? 6 : 4)}</span>
           </span>
           <span class="loc-details-row">
             <span class="loc-details-label">المنطقة الزمنية:</span>
@@ -1205,11 +1221,11 @@ function openLocationModal(triggerEl, options = {}) {
         <div class="loc-field-grid">
           <div class="loc-field">
             <label for="locLatInput">خط العرض (Latitude)</label>
-            <input type="text" inputmode="decimal" dir="ltr" class="loc-input" id="locLatInput" value="${Number(loc.lat).toFixed(4)}" placeholder="33.3152" autocomplete="off">
+            <input type="text" inputmode="decimal" dir="ltr" class="loc-input" id="locLatInput" value="${Number(loc.lat).toFixed(loc.source === "gps" || loc.source === "manual" ? 6 : 4)}" placeholder="33.3152" autocomplete="off">
           </div>
           <div class="loc-field">
             <label for="locLngInput">خط الطول (Longitude)</label>
-            <input type="text" inputmode="decimal" dir="ltr" class="loc-input" id="locLngInput" value="${Number(loc.lng).toFixed(4)}" placeholder="44.3661" autocomplete="off">
+            <input type="text" inputmode="decimal" dir="ltr" class="loc-input" id="locLngInput" value="${Number(loc.lng).toFixed(loc.source === "gps" || loc.source === "manual" ? 6 : 4)}" placeholder="44.3661" autocomplete="off">
           </div>
         </div>
         <div class="loc-field">

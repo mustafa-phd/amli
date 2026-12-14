@@ -131,9 +131,9 @@ export async function validateSettingsAlertsCalc() {
   for (const id of [
     "settingsAlertsCard",
     "settingsNotifStateBadge",
-    "settingsNotifStatusText",
-    "settingsNotifAudioNote",
     "settingsNotifEnableBtn",
+    "settingsNotifDisableBtn",
+    "notifDisableBtn",
     "settingsNotifDefaultLocWarn",
     "settingsNotifPickCityBtn",
     "settingsNotifRecoverySteps",
@@ -156,6 +156,8 @@ export async function validateSettingsAlertsCalc() {
   ]) {
     assert(settingsHtml.includes(`id="${id}"`), `settings.html must include #${id}`);
   }
+  assert(!settingsHtml.includes('id="settingsNotifStatusText"'), "settings.html must NOT include removed #settingsNotifStatusText");
+  assert(!settingsHtml.includes('id="settingsNotifAudioNote"'), "settings.html must NOT include removed #settingsNotifAudioNote");
 
   // Lazy-loading guardrail on settings.html & settings.js
   for (const lazyMod of ["location-hub.js", "astro-engine.js", "prayer-timing.js"]) {

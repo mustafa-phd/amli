@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=146"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=146">
-<link rel="stylesheet" href="./assets/css/settings.css?v=146">
+<script src="./assets/js/theme-boot.js?v=147"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=147">
+<link rel="stylesheet" href="./assets/css/settings.css?v=147">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 </head>
@@ -34,6 +34,7 @@
 
   <div class="bar-actions">
     <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
+    <button type="button" class="icon-btn sl" id="notifDisableBtn" aria-label="تعطيل الإشعارات" title="تعطيل الإشعارات" aria-pressed="false"><svg class="ms s20" id="notifDisableIcon" aria-hidden="true"><use href="#ic-notifications_off"/></svg></button>
     <a class="icon-btn sl active" id="settingsBtn" href="index.html" aria-current="page" aria-label="العودة من الإعدادات" title="العودة إلى أوقات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
   </div>
 </header>
@@ -138,13 +139,16 @@
           <span class="pop-badge" id="settingsNotifStateBadge" aria-live="polite">غير مفعّلة</span>
         </div>
 
-        <p class="pop-note settings-alerts-status" id="settingsNotifStatusText" role="status" aria-live="polite"></p>
-        <p class="notif-audio-note" id="settingsNotifAudioNote">صوت الأذان والنغمات يعمل أثناء بقاء هذا التبويب مفتوحاً حتى دون إذن إشعارات النظام؛ أما إشعارات الخلفية فتتطلب إذن الإشعارات وتستخدم صوت النظام.</p>
-
-        <button type="button" class="btn btn-primary sl pop-action" id="settingsNotifEnableBtn" hidden>
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg>
-          <span>تفعيل الإشعارات</span>
-        </button>
+        <div class="notif-actions-row">
+          <button type="button" class="btn btn-primary sl pop-action" id="settingsNotifEnableBtn" hidden>
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg>
+            <span>تفعيل الإشعارات</span>
+          </button>
+          <button type="button" class="btn outlined sl pop-action" id="settingsNotifDisableBtn" aria-pressed="false">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_off"/></svg>
+            <span>تعطيل الإشعارات</span>
+          </button>
+        </div>
 
         <div class="pop-warn-box" id="settingsNotifDefaultLocWarn" role="status" hidden>
           <p class="pop-warn-text" id="settingsNotifDefaultLocText">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p>
@@ -270,6 +274,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=146"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=147"></script>
 </body>
 </html>

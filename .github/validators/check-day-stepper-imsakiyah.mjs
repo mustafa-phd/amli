@@ -397,27 +397,36 @@ export async function validateDayStepperImsakiyah() {
       "state.stations must remain anchored to real today while previewing a future date"
     );
 
-    // 4. Completion checkboxes must be disabled in preview mode and must NOT mutate progress
+    // 4. Outer worship cards must NOT render .card-check-btn (completion is modal-only) and preview cards must be marked .is-preview
     const previewChecks = byId.get("worshipSections").querySelectorAll(".card-check-btn");
-    assert(previewChecks.length > 0, "Preview mode must render prayer cards with check buttons");
-    const allDisabled = previewChecks.every(btn => btn.disabled === true && btn.getAttribute("aria-disabled") === "true");
-    assert(allDisabled, "All completion checkboxes must be disabled in preview mode");
-    const progressBeforeClick = JSON.stringify(state.progress);
-    if (previewChecks[0] && typeof previewChecks[0].onclick === "function") {
-      previewChecks[0].onclick({ stopPropagation() {} });
-    }
+    assert(previewChecks.length === 0, "Outer worship cards must not render .card-check-btn (completion is inside modal only)");
+    const previewWraps = byId.get("worshipSections").querySelectorAll(".w-card-wrap");
+    assert(previewWraps.length > 0, "Preview mode must render prayer cards");
     assert(
-      JSON.stringify(state.progress) === progressBeforeClick,
-      "Clicking a disabled checkbox in preview mode must not mutate today's progress"
+      previewWraps.every(wrap => wrap.classList.contains("is-preview")),
+      "All worship cards must have .is-preview class in preview mode"
+    );
+    const previewBadges = byId.get("worshipSections").querySelectorAll(".w-time-badge");
+    const badgeHasSeconds = b => {
+      const txt = [b.textContent || "", ...(b.children || []).map(c => c.nodeValue || c.textContent || "")].join(" ");
+      return /\d{1,2}:\d{2}:\d{2}/.test(txt);
+    };
+    assert(
+      previewBadges.length > 0 && previewBadges.every(badgeHasSeconds),
+      "Worship card time badges must display time with seconds (HH:MM:SS)"
     );
 
-    // 5. Return to Today restores live mode & re-enables checkboxes
+    // 5. Return to Today restores live mode & clears .is-preview
     coreHooks.resetPreviewDate();
     assert(coreHooks.getPreviewDateState().offsetDays === 0, "resetPreviewDate must restore offsetDays to 0");
     assert(byId.get("timesReturnTodayBtn").hidden === true, "Return to Today button must hide after reset");
     const liveChecks = byId.get("worshipSections").querySelectorAll(".card-check-btn");
-    const allEnabled = liveChecks.length > 0 && liveChecks.every(btn => btn.disabled === false && btn.getAttribute("aria-disabled") === null);
-    assert(allEnabled, "Completion checkboxes must be re-enabled when returning to today");
+    assert(liveChecks.length === 0, "Live worship cards must also keep completion inside modal only (0 outer .card-check-btn)");
+    const liveWraps = byId.get("worshipSections").querySelectorAll(".w-card-wrap");
+    assert(
+      liveWraps.length > 0 && liveWraps.every(wrap => !wrap.classList.contains("is-preview")),
+      "Returning to today must clear .is-preview from worship cards"
+    );
 
     // 6. DST-safe date shifting via PrayerTiming.shiftCalendarDate
     const preDst = TzDate.civilDateToZonedNoon({ year: 2026, month: 3, day: 7 }, "America/New_York");
