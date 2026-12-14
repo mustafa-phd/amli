@@ -145,6 +145,9 @@ function getBackupFilename(now = new Date()) {
 }
 
 function buildBackupEnvelope(now = new Date()) {
+  if (typeof coreHooks.flushPendingTasbihPersistence === "function") {
+    coreHooks.flushPendingTasbihPersistence(now);
+  }
   const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
   const data = {};
   if (typeof localStorage !== "undefined") {

@@ -66,6 +66,7 @@ import {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
+  flushTasbihStateSave,
   loadTasbihState,
   syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
@@ -1488,12 +1489,63 @@ function pruneWorshipHistory(history, now) {
   return toPlainObject(cleaned);
 }
 
-function saveWorshipHistory(now) {
-  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
-  state.worshipHistory = pruneWorshipHistory(state.worshipHistory, now);
+const WORSHIP_HISTORY_SAVE_DEBOUNCE_MS = 1200;
+let worshipHistorySaveTimerId = null;
+let worshipHistoryDirty = false;
+let worshipHistoryPendingNow = undefined;
+let lastWorshipHistoryPruneDayKey = "";
+
+function writeWorshipHistoryNow() {
   try {
     localStorage.setItem(getWorshipHistoryKey(), JSON.stringify(state.worshipHistory));
   } catch {}
+}
+
+function saveWorshipHistory(now, { forcePrune = false } = {}) {
+  if (worshipHistorySaveTimerId !== null) {
+    clearTimeout(worshipHistorySaveTimerId);
+    worshipHistorySaveTimerId = null;
+  }
+  worshipHistoryDirty = false;
+  worshipHistoryPendingNow = undefined;
+  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+  const todayKey = getIslamicDayKey(now);
+  if (forcePrune || !lastWorshipHistoryPruneDayKey || (todayKey && todayKey !== lastWorshipHistoryPruneDayKey)) {
+    state.worshipHistory = pruneWorshipHistory(state.worshipHistory, now);
+    if (todayKey) lastWorshipHistoryPruneDayKey = todayKey;
+  }
+  writeWorshipHistoryNow();
+}
+
+function scheduleWorshipHistorySave(now) {
+  worshipHistoryDirty = true;
+  worshipHistoryPendingNow = now;
+  if (worshipHistorySaveTimerId !== null) {
+    clearTimeout(worshipHistorySaveTimerId);
+  }
+  worshipHistorySaveTimerId = setTimeout(() => {
+    worshipHistorySaveTimerId = null;
+    flushWorshipHistorySave();
+  }, WORSHIP_HISTORY_SAVE_DEBOUNCE_MS);
+}
+
+function flushWorshipHistorySave(now) {
+  if (worshipHistorySaveTimerId !== null) {
+    clearTimeout(worshipHistorySaveTimerId);
+    worshipHistorySaveTimerId = null;
+  }
+  if (!worshipHistoryDirty) return false;
+  const targetNow = now !== undefined ? now : worshipHistoryPendingNow;
+  worshipHistoryDirty = false;
+  worshipHistoryPendingNow = undefined;
+  saveWorshipHistory(targetNow);
+  return true;
+}
+
+function flushPendingTasbihPersistence(now) {
+  const flushedTasbih = typeof flushTasbihStateSave === "function" ? flushTasbihStateSave() : false;
+  const flushedHistory = flushWorshipHistorySave(now);
+  return flushedTasbih || flushedHistory;
 }
 
 function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
@@ -1564,6 +1616,8 @@ function loadWorshipHistory(now) {
   });
 
   state.worshipHistory = pruneWorshipHistory(merged, now);
+  const loadedDayKey = getIslamicDayKey(now);
+  if (loadedDayKey) lastWorshipHistoryPruneDayKey = loadedDayKey;
   saveWorshipHistory(now);
 
   keysToRemove.forEach(storageKey => {
@@ -1596,7 +1650,18 @@ function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
   saveWorshipHistory(now);
 }
 
-function recordWorshipDhikr(delta = 1, completedSession = false, now) {
+function getTodayWorshipDhikrStats(history = state.worshipHistory, now) {
+  const safeHist = history && typeof history === "object" ? history : {};
+  const todayKey = getIslamicDayKey(now);
+  const todayEntry = (todayKey && safeHist[todayKey]) || null;
+  return {
+    todayKey,
+    todayDhikrTotal: Number(todayEntry?.dhikrTotal) || 0,
+    todayTasbihSessions: Number(todayEntry?.tasbihSessions) || 0
+  };
+}
+
+function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = false } = {}) {
   const dateKey = getIslamicDayKey(now);
   if (!dateKey) return { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
@@ -1611,7 +1676,11 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now) {
   if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0) {
     delete state.worshipHistory[dateKey];
   }
-  saveWorshipHistory(now);
+  if (completedSession || flush) {
+    saveWorshipHistory(now);
+  } else {
+    scheduleWorshipHistorySave(now);
+  }
   return day;
 }
 
@@ -1674,6 +1743,13 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
 }
 
 function resetWorshipHistory() {
+  if (worshipHistorySaveTimerId !== null) {
+    clearTimeout(worshipHistorySaveTimerId);
+    worshipHistorySaveTimerId = null;
+  }
+  worshipHistoryDirty = false;
+  worshipHistoryPendingNow = undefined;
+  lastWorshipHistoryPruneDayKey = "";
   state.worshipHistory = {};
   state.dailyLog = {};
   state.progress = {};
@@ -2075,10 +2151,11 @@ function setHijriOffset(offset) {
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   // Re-key canonical Hijri-keyed worshipHistory store by delta so historical streaks and today's completions remain aligned
+  flushWorshipHistorySave();
   if (delta !== 0) {
     if (typeof shiftHijriWorshipHistoryKeys === "function" && state.worshipHistory) {
       state.worshipHistory = shiftHijriWorshipHistoryKeys(state.worshipHistory, delta);
-      if (typeof saveWorshipHistory === "function") saveWorshipHistory();
+      if (typeof saveWorshipHistory === "function") saveWorshipHistory(undefined, { forcePrune: true });
     }
   } else if (typeof loadWorshipHistory === "function") {
     loadWorshipHistory();
@@ -2130,6 +2207,7 @@ function syncHijriRollover(now = new Date()) {
   ) {
     return false;
   }
+  flushPendingTasbihPersistence();
   const prevHijri = state.hijri;
   const wasViewingTodayMonth = Boolean(
     state.viewHijri &&
@@ -6473,12 +6551,16 @@ function bootPage(pageConfig = {}) {
           acquireReaderWakeLock();
         }
       } else {
+        flushPendingTasbihPersistence();
         if (typeof pageConfig.onHidden === "function") pageConfig.onHidden();
         pauseReaderAutoScroll("hidden");
         releaseReaderWakeLock();
       }
     });
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("pagehide", () => {
+        flushPendingTasbihPersistence();
+      });
       window.addEventListener("pageshow", event => {
         syncHijriRollover();
         if ((event && event.persisted) || sunsetRolloverTimerId === null) {
@@ -6696,7 +6778,11 @@ Object.assign(coreHooks, {
   getCompletionAriaLabel,
   buildAccessibleButtonLabel,
   getIslamicDayKey,
+  getTodayWorshipDhikrStats,
   recordWorshipDhikr,
+  scheduleWorshipHistorySave,
+  flushWorshipHistorySave,
+  flushPendingTasbihPersistence,
   getWorshipDayObligatoryCount,
   computeWorshipStreaks,
   resetWorshipHistory,
@@ -6904,6 +6990,16 @@ export {
   PRAYER_ADJUSTMENT_FIELDS,
   renderTrackerChecklist,
   renderTrackerTab,
-  loadTrackerTasbihModule
+  loadTrackerTasbihModule,
+  getTodayWorshipDhikrStats,
+  recordWorshipDhikr,
+  scheduleWorshipHistorySave,
+  flushWorshipHistorySave,
+  flushPendingTasbihPersistence,
+  pruneWorshipHistory,
+  saveWorshipHistory,
+  loadWorshipHistory,
+  computeWorshipStreaks,
+  resetWorshipHistory
 };
 

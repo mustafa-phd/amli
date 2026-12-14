@@ -559,10 +559,45 @@ function normalizeTasbihState(raw) {
   return { presetId, stage, count, completed, customTarget, haptic };
 }
 
-function saveTasbihState() {
+const TASBIH_STATE_SAVE_DEBOUNCE_MS = 1200;
+let tasbihStateSaveTimerId = null;
+let tasbihStateDirty = false;
+
+function writeTasbihStateNow() {
   try {
     localStorage.setItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
   } catch {}
+}
+
+function saveTasbihState() {
+  if (tasbihStateSaveTimerId !== null) {
+    clearTimeout(tasbihStateSaveTimerId);
+    tasbihStateSaveTimerId = null;
+  }
+  tasbihStateDirty = false;
+  writeTasbihStateNow();
+}
+
+function scheduleTasbihStateSave() {
+  tasbihStateDirty = true;
+  if (tasbihStateSaveTimerId !== null) {
+    clearTimeout(tasbihStateSaveTimerId);
+  }
+  tasbihStateSaveTimerId = setTimeout(() => {
+    tasbihStateSaveTimerId = null;
+    flushTasbihStateSave();
+  }, TASBIH_STATE_SAVE_DEBOUNCE_MS);
+}
+
+function flushTasbihStateSave() {
+  if (tasbihStateSaveTimerId !== null) {
+    clearTimeout(tasbihStateSaveTimerId);
+    tasbihStateSaveTimerId = null;
+  }
+  if (!tasbihStateDirty) return false;
+  tasbihStateDirty = false;
+  writeTasbihStateNow();
+  return true;
 }
 
 function loadTasbihState() {
@@ -686,6 +721,7 @@ export {
   QADA_DAILY_PACE_MAX,
   QADA_MAX_COUNT,
   QADA_AUTO_ACCRUAL_MAX_DAYS,
+  TASBIH_STATE_KEY,
   HIJRI_OFFSET_KEY,
   LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN,
@@ -745,6 +781,8 @@ export {
   TASBIH_PRESET_ORDER,
   getTasbihStageInfo,
   saveTasbihState,
+  scheduleTasbihStateSave,
+  flushTasbihStateSave,
   loadTasbihState,
   vibrateTasbih,
   setTasbihHaptic,
