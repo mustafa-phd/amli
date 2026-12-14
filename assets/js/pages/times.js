@@ -1598,7 +1598,7 @@ function saveFiredAlerts(firedMap, todayKey) {
 }
 
 function showPrayerNotification(title, options) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return;
   if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
     navigator.serviceWorker.getRegistration().then(reg => {
       if (reg && reg.active && typeof reg.showNotification === "function") {

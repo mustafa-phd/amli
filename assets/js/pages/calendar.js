@@ -2034,6 +2034,56 @@ if ($("#globalSearchLoadMoreBtn")) {
   };
 }
 
+function prefersReducedMotion() {
+  return Boolean(
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function jumpToHijriCalendar(event = null) {
+  if (event && typeof event.preventDefault === "function") event.preventDefault();
+  const target = $("#tab-calendar");
+  if (!target) return false;
+  const behavior = prefersReducedMotion() ? "auto" : "smooth";
+  if (typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ behavior, block: "start" });
+  }
+  const focusTarget = $("#calMonthTitle") || $("#calPrev") || target;
+  if (focusTarget && typeof focusTarget.focus === "function") {
+    if (focusTarget === target && !focusTarget.hasAttribute?.("tabindex")) {
+      focusTarget.setAttribute?.("tabindex", "-1");
+    }
+    focusTarget.focus({ preventScroll: true });
+  }
+  announceStatus("تم الانتقال إلى التقويم الهجري");
+  return true;
+}
+
+function jumpBackToSearch(event = null) {
+  if (event && typeof event.preventDefault === "function") event.preventDefault();
+  const target = $("#tab-search");
+  if (!target) return false;
+  const behavior = prefersReducedMotion() ? "auto" : "smooth";
+  if (typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ behavior, block: "start" });
+  }
+  const focusTarget = $("#globalSearchInput") || target;
+  if (focusTarget && typeof focusTarget.focus === "function") {
+    focusTarget.focus({ preventScroll: true });
+  }
+  announceStatus("تمت العودة إلى البحث");
+  return true;
+}
+
+if ($("#calendarJumpBtn")) {
+  $("#calendarJumpBtn").addEventListener("click", jumpToHijriCalendar);
+}
+if ($("#calendarBackToSearchBtn")) {
+  $("#calendarBackToSearchBtn").addEventListener("click", jumpBackToSearch);
+}
+
 function renderCalendarPage() {
   state.recentSearches = loadRecentSearches();
   renderCalendar();
@@ -2048,7 +2098,9 @@ Object.assign(coreHooks, {
   renderCalendarPage,
   debouncedRenderDayOccasions,
   closeCatModal,
-  openGlobalSearchModal
+  openGlobalSearchModal,
+  jumpToHijriCalendar,
+  jumpBackToSearch
 });
 
 bootPage({
