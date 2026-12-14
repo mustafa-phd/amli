@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=131"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=131">
-<link rel="stylesheet" href="./assets/css/times.css?v=131">
+<script src="./assets/js/theme-boot.js?v=132"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=132">
+<link rel="stylesheet" href="./assets/css/times.css?v=132">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/worship-engine.js">
@@ -79,6 +79,20 @@
           <span>تحديد الموقع</span>
         </button>
       </div>
+      <div class="times-date-nav" id="timesDateNav" role="group" aria-label="التنقل بين أيام أوقات الصلاة">
+        <button type="button" class="times-date-step-btn sl" id="timesPrevDayBtn" aria-label="اليوم السابق" title="اليوم السابق">
+          <svg class="ms s20" aria-hidden="true"><use href="#ic-chevron_right"/></svg>
+        </button>
+        <div class="times-date-nav-center" aria-live="polite">
+          <span class="times-date-hijri" id="timesDateHijri">اليوم</span>
+          <span class="times-date-greg" id="timesDateGreg"></span>
+          <span class="times-preview-badge" id="timesPreviewBadge" hidden>معاينة يوم آخر</span>
+        </div>
+        <button type="button" class="times-date-step-btn sl" id="timesNextDayBtn" aria-label="اليوم التالي" title="اليوم التالي">
+          <svg class="ms s20" aria-hidden="true"><use href="#ic-chevron_left"/></svg>
+        </button>
+        <button type="button" class="btn tonal btn-sm sl times-today-btn" id="timesReturnTodayBtn" hidden>العودة لليوم</button>
+      </div>
       <div class="worship-options-disclosure" id="worshipOptionsDisclosure" role="region" aria-label="أعمال اختيارية وفضيلة" hidden>
         <div class="worship-options-header">
           <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
@@ -133,6 +147,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/times.js?v=131"></script>
+<script type="module" src="./assets/js/pages/times.js?v=132"></script>
 </body>
 </html>
