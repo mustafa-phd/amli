@@ -35,6 +35,8 @@ import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   getTasbihStageInfo,
+  readTasbihStateFromStorage,
+  markTasbihDirtyFields,
   saveTasbihState,
   scheduleTasbihStateSave,
   flushTasbihStateSave,
@@ -100,14 +102,16 @@ function selectTasbihPreset(presetId, { forceReset = true } = {}) {
   if (!TASBIH_PRESETS[presetId]) return;
   const samePreset = state.tasbih.presetId === presetId;
   if (!samePreset || forceReset || state.tasbih.completed) {
+    const latest = readTasbihStateFromStorage();
     state.tasbih = {
       presetId,
       stage: 0,
       count: 0,
       completed: false,
-      customTarget: state.tasbih.customTarget,
-      haptic: state.tasbih.haptic !== false
+      customTarget: latest ? latest.customTarget : state.tasbih.customTarget,
+      haptic: latest ? latest.haptic !== false : state.tasbih.haptic !== false
     };
+    markTasbihDirtyFields("counter");
     saveTasbihState();
   } else {
     flushTasbihStateSave();
@@ -118,6 +122,10 @@ function selectTasbihPreset(presetId, { forceReset = true } = {}) {
 }
 
 function setTasbihCustomTarget(rawVal) {
+  const latest = readTasbihStateFromStorage();
+  if (latest) {
+    state.tasbih = { ...latest, ...state.tasbih, haptic: latest.haptic };
+  }
   const str = String(rawVal ?? "").trim();
   if (!str) {
     state.tasbih.customTarget = null;
@@ -130,6 +138,7 @@ function setTasbihCustomTarget(rawVal) {
       state.tasbih.completed = state.tasbih.presetId === "custom" && state.tasbih.count >= clamped;
     }
   }
+  markTasbihDirtyFields("customTarget");
   saveTasbihState();
   flushWorshipHistorySave();
   renderTasbihUI();
@@ -169,6 +178,7 @@ function tapTasbih() {
   if (typeof recordWorshipDhikr === "function") {
     recordWorshipDhikr(1, event === "complete", undefined, { flush: shouldFlush });
   }
+  markTasbihDirtyFields("counter");
   if (shouldFlush) {
     saveTasbihState();
   } else {
@@ -206,6 +216,7 @@ function undoTasbih() {
   if (typeof recordWorshipDhikr === "function") {
     recordWorshipDhikr(-1, false, undefined, { flush: shouldFlush });
   }
+  markTasbihDirtyFields("counter");
   if (shouldFlush) {
     saveTasbihState();
   } else {
@@ -222,9 +233,15 @@ function undoTasbih() {
 }
 
 function resetTasbih() {
+  const latest = readTasbihStateFromStorage();
+  if (latest) {
+    state.tasbih.haptic = latest.haptic;
+    state.tasbih.customTarget = latest.customTarget;
+  }
   state.tasbih.stage = 0;
   state.tasbih.count = 0;
   state.tasbih.completed = false;
+  markTasbihDirtyFields("counter");
   saveTasbihState();
   flushWorshipHistorySave();
   syncTasbihFabBadge();
@@ -524,6 +541,19 @@ function ensureQadaLedger() {
   return state.qadaLedger;
 }
 
+function reloadQadaLedgerFromStorage() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(QADA_LEDGER_KEY);
+      if (raw !== null) {
+        state.qadaLedger = normalizeQadaLedger(JSON.parse(raw));
+        return state.qadaLedger;
+      }
+    }
+  } catch {}
+  return ensureQadaLedger();
+}
+
 function pushQadaRecentLog(ledger, entry) {
   if (!Array.isArray(ledger.recentLog)) ledger.recentLog = [];
   ledger.recentLog.push(entry);
@@ -599,7 +629,7 @@ function applyQadaAmounts(ledger, { prayerDays = 0, fastingDays = 0, mode = "add
 function adjustQadaCategory(category, delta, now = new Date()) {
   if (!QADA_CATEGORY_SET.has(category)) return false;
   if (typeof delta !== "number" || !Number.isInteger(delta) || delta === 0) return false;
-  const ledger = ensureQadaLedger();
+  const ledger = reloadQadaLedgerFromStorage();
   const prevVal = ledger.counts[category] || 0;
   const nextVal = clampQadaInt(prevVal + delta);
   if (nextVal === prevVal) return false;
@@ -619,7 +649,7 @@ function adjustQadaCategory(category, delta, now = new Date()) {
 }
 
 function logQadaDay(now = new Date()) {
-  const ledger = ensureQadaLedger();
+  const ledger = reloadQadaLedgerFromStorage();
   const anyRemaining = OBLIGATORY_PRAYER_IDS.some(id => (ledger.counts[id] || 0) > 0);
   if (!anyRemaining) return false;
 
@@ -722,7 +752,7 @@ function applyQadaDurationCalculation(input = {}, now = new Date()) {
   const calc = computeQadaDurationCalculation(input);
   if (!calc.ok) return { ok: false, error: calc.error, calc };
 
-  const ledger = ensureQadaLedger();
+  const ledger = reloadQadaLedgerFromStorage();
   let nextPace = ledger.dailyPace;
   if (input && input.dailyPace !== undefined && input.dailyPace !== null) {
     const p = Number(input.dailyPace);
@@ -750,7 +780,7 @@ function applyQadaDurationCalculation(input = {}, now = new Date()) {
 }
 
 function resetQadaLedger(now = new Date()) {
-  const current = ensureQadaLedger();
+  const current = reloadQadaLedgerFromStorage();
   const total = getQadaTotalCount(current);
   let baselineTotal = 0;
   for (const id of QADA_CATEGORY_IDS) {
@@ -769,7 +799,7 @@ function resetQadaLedger(now = new Date()) {
 }
 
 function setQadaAutoAccrualEnabled(enabled) {
-  const current = ensureQadaLedger();
+  const current = reloadQadaLedgerFromStorage();
   current.autoAccrualEnabled = Boolean(enabled);
   saveQadaLedger();
   return state.qadaLedger.autoAccrualEnabled;
@@ -822,7 +852,7 @@ function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qa
 }
 
 function reconcilePendingQadaAccrual(action, history = state.worshipHistory, now) {
-  const current = ensureQadaLedger();
+  const current = reloadQadaLedgerFromStorage();
   const pending = getPendingQadaAccrual(history, current, now);
   if (!pending.items.length) {
     return { applied: 0, dates: [], action };
@@ -1401,14 +1431,14 @@ function computeQadaProjection(ledgerInput, now = new Date()) {
 function setQadaDailyPace(pace) {
   const num = Number(pace);
   if (!Number.isInteger(num) || num < QADA_DAILY_PACE_MIN || num > QADA_DAILY_PACE_MAX) return false;
-  const ledger = ensureQadaLedger();
+  const ledger = reloadQadaLedgerFromStorage();
   ledger.dailyPace = num;
   saveQadaLedger();
   return true;
 }
 
 function undoQadaAction() {
-  const ledger = ensureQadaLedger();
+  const ledger = reloadQadaLedgerFromStorage();
   if (!Array.isArray(ledger.recentLog) || ledger.recentLog.length === 0) return null;
   const last = ledger.recentLog.pop();
   ledger.counts = cloneQadaMap(last.prevCounts);
@@ -1550,7 +1580,7 @@ function validateQadaLedgerImport(rawInput) {
 function importQadaLedgerJson(rawInput, now = new Date()) {
   const result = validateQadaLedgerImport(rawInput);
   if (!result.ok) return result;
-  const prevLedger = ensureQadaLedger();
+  const prevLedger = reloadQadaLedgerFromStorage();
   recordQadaUndoSnapshot(prevLedger, { type: "import" }, now);
   const snapshotEntry = prevLedger.recentLog[prevLedger.recentLog.length - 1];
   const nextLedger = normalizeQadaLedger(result.ledger);
@@ -2048,6 +2078,7 @@ Object.assign(lazyHooks, {
   closeTasbihModal,
   loadQadaLedger,
   renderTrackerChecklist,
+  renderTrackerQada,
 });
 
 export {

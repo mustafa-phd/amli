@@ -23,6 +23,9 @@ import {
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
+  QADA_LEDGER_KEY,
+  normalizeQadaLedger,
+  TASBIH_STATE_KEY,
   HIJRI_OFFSET_KEY,
   LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN,
@@ -39,6 +42,7 @@ import {
   ADHAN_CLIPS,
   isAdhanClipMode,
   normalizeAlertPrefs,
+  loadAlertPrefs,
   saveAlertPrefs,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
@@ -57,9 +61,13 @@ import {
   DEFAULT_LOCATION,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
+  readOnlineGeocodingEnabled,
   isValidCoords,
+  readSavedLocation,
   WORSHIP_TOGGLES,
+  TIMER_FILTERS_STORAGE_KEY,
   TIMER_FILTER_DEFS,
+  loadTimerFilters,
   saveTimerFilters,
   state,
   ic,
@@ -171,15 +179,17 @@ function toast(msg, variantOrOptions = "success") {
 }
 
 /* Theme & High-Contrast Mode */
-function applyTheme(t) {
+function applyTheme(t, persist = true) {
   const mode = t === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", mode);
   if ($("#themeMeta")) $("#themeMeta").content = mode === "dark" ? "#0F1512" : "#F5FBF8";
   const settingsToggle = $("#settingsThemeToggle");
   if (settingsToggle) settingsToggle.checked = mode === "dark";
-  try { localStorage.setItem("mafatih_theme", mode); } catch {}
+  if (persist) {
+    try { localStorage.setItem("mafatih_theme", mode); } catch {}
+  }
 }
-if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyTheme(localStorage.getItem("mafatih_theme") || "light");
+if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyTheme(localStorage.getItem("mafatih_theme") || "light", false);
 
 const contrastMQ = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-contrast: more)");
 function isHighContrastActive() {
@@ -1494,10 +1504,64 @@ let worshipHistorySaveTimerId = null;
 let worshipHistoryDirty = false;
 let worshipHistoryPendingNow = undefined;
 let lastWorshipHistoryPruneDayKey = "";
+let lastWrittenWorshipHistoryRaw = null;
+const pendingWorshipDhikrDeltas = new Map();
+
+function syncObjectInPlace(target, source) {
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(source, key)) {
+      delete target[key];
+    }
+  }
+  for (const key of Object.keys(source)) {
+    if (isSafeObjectKey(key)) {
+      target[key] = source[key];
+    }
+  }
+  return target;
+}
+
+function readWorshipHistoryFromStorage() {
+  let parsed = {};
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const raw = localStorage.getItem(getWorshipHistoryKey());
+    parsed = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) parsed = {};
+  } catch {
+    parsed = {};
+  }
+  return migrateLegacyWorshipHistoryKeys(parsed);
+}
+
+function applyPendingWorshipDhikrDeltas(targetHistory, { consume = false } = {}) {
+  if (!pendingWorshipDhikrDeltas.size) return false;
+  let applied = false;
+  for (const [dateKey, pending] of pendingWorshipDhikrDeltas.entries()) {
+    if (!dateKey || !pending) continue;
+    const dhikrDelta = Number(pending.dhikrDelta) || 0;
+    const sessionDelta = Number(pending.sessionDelta) || 0;
+    if (dhikrDelta === 0 && sessionDelta === 0) continue;
+    if (!targetHistory[dateKey]) {
+      targetHistory[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+    }
+    const day = targetHistory[dateKey];
+    day.dhikrTotal = Math.max(0, (Number(day.dhikrTotal) || 0) + dhikrDelta);
+    day.tasbihSessions = Math.max(0, (Number(day.tasbihSessions) || 0) + sessionDelta);
+    if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0) {
+      delete targetHistory[dateKey];
+    }
+    applied = true;
+  }
+  if (consume) pendingWorshipDhikrDeltas.clear();
+  return applied;
+}
 
 function writeWorshipHistoryNow() {
   try {
-    localStorage.setItem(getWorshipHistoryKey(), JSON.stringify(state.worshipHistory));
+    const serialized = JSON.stringify(state.worshipHistory);
+    localStorage.setItem(getWorshipHistoryKey(), serialized);
+    lastWrittenWorshipHistoryRaw = serialized;
   } catch {}
 }
 
@@ -1534,10 +1598,21 @@ function flushWorshipHistorySave(now) {
     clearTimeout(worshipHistorySaveTimerId);
     worshipHistorySaveTimerId = null;
   }
-  if (!worshipHistoryDirty) return false;
+  if (!worshipHistoryDirty && pendingWorshipDhikrDeltas.size === 0) return false;
   const targetNow = now !== undefined ? now : worshipHistoryPendingNow;
   worshipHistoryDirty = false;
   worshipHistoryPendingNow = undefined;
+  if (pendingWorshipDhikrDeltas.size > 0) {
+    const currentRaw = safeGetStorageItem(getWorshipHistoryKey());
+    if (currentRaw !== lastWrittenWorshipHistoryRaw) {
+      const latest = readWorshipHistoryFromStorage();
+      applyPendingWorshipDhikrDeltas(latest, { consume: true });
+      if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+      syncObjectInPlace(state.worshipHistory, latest);
+    } else {
+      pendingWorshipDhikrDeltas.clear();
+    }
+  }
   saveWorshipHistory(targetNow);
   return true;
 }
@@ -1629,24 +1704,27 @@ function loadWorshipHistory(now) {
 
 function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
   if (!dateKey || !stationId) return;
-  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+  const latest = readWorshipHistoryFromStorage();
+  applyPendingWorshipDhikrDeltas(latest, { consume: true });
   if (!recordOrNull) {
-    if (state.worshipHistory[dateKey]?.stations) {
-      delete state.worshipHistory[dateKey].stations[stationId];
-      const day = state.worshipHistory[dateKey];
+    if (latest[dateKey]?.stations) {
+      delete latest[dateKey].stations[stationId];
+      const day = latest[dateKey];
       if (Object.keys(day.stations).length === 0 && !day.dhikrTotal && !day.tasbihSessions) {
-        delete state.worshipHistory[dateKey];
+        delete latest[dateKey];
       }
     }
   } else {
-    if (!state.worshipHistory[dateKey]) {
-      state.worshipHistory[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+    if (!latest[dateKey]) {
+      latest[dateKey] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
     }
-    state.worshipHistory[dateKey].stations[stationId] = {
+    latest[dateKey].stations[stationId] = {
       done: Boolean(recordOrNull.done),
       steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
     };
   }
+  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+  syncObjectInPlace(state.worshipHistory, latest);
   saveWorshipHistory(now);
 }
 
@@ -1676,11 +1754,17 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = 
   if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0) {
     delete state.worshipHistory[dateKey];
   }
+  const pending = pendingWorshipDhikrDeltas.get(dateKey) || { dhikrDelta: 0, sessionDelta: 0 };
+  pending.dhikrDelta += delta;
+  if (completedSession) pending.sessionDelta += 1;
+  pendingWorshipDhikrDeltas.set(dateKey, pending);
+
   if (completedSession || flush) {
-    saveWorshipHistory(now);
-  } else {
-    scheduleWorshipHistorySave(now);
+    worshipHistoryDirty = true;
+    flushWorshipHistorySave(now);
+    return state.worshipHistory[dateKey] || { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
   }
+  scheduleWorshipHistorySave(now);
   return day;
 }
 
@@ -1750,6 +1834,8 @@ function resetWorshipHistory() {
   worshipHistoryDirty = false;
   worshipHistoryPendingNow = undefined;
   lastWorshipHistoryPruneDayKey = "";
+  lastWrittenWorshipHistoryRaw = null;
+  pendingWorshipDhikrDeltas.clear();
   state.worshipHistory = {};
   state.dailyLog = {};
   state.progress = {};
@@ -5075,16 +5161,59 @@ function normalizeCollectionsStore(raw, legacyBookmarks = []) {
   return [favCol, ...out];
 }
 
-function syncBookmarksFromCollections() {
+function syncBookmarksFromCollections(persist = true) {
   const fav = state.collections.find(c => c.id === DEFAULT_COLLECTION_ID);
   state.bookmarks = fav ? [...fav.items] : [];
+  if (persist) {
+    try {
+      localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
+    } catch {}
+  }
+}
+
+function readCollectionsFromStorage() {
+  let legacyBookmarks = [];
+  let savedCollections = null;
+  let hasStored = false;
   try {
-    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
-  } catch {}
+    if (typeof localStorage !== "undefined") {
+      const rawBm = localStorage.getItem(BOOKMARKS_KEY);
+      if (rawBm !== null) {
+        hasStored = true;
+        if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
+      }
+    }
+  } catch {
+    legacyBookmarks = [];
+  }
+  try {
+    if (typeof localStorage !== "undefined") {
+      const rawCols = localStorage.getItem(COLLECTIONS_KEY);
+      if (rawCols !== null) {
+        hasStored = true;
+        if (rawCols) savedCollections = JSON.parse(rawCols);
+      }
+    }
+  } catch {
+    savedCollections = null;
+  }
+  return {
+    hasStored,
+    collections: normalizeCollectionsStore(savedCollections, legacyBookmarks)
+  };
+}
+
+function reloadCollectionsFromStorage({ force = false } = {}) {
+  const { hasStored, collections } = readCollectionsFromStorage();
+  if (hasStored || force || !Array.isArray(state.collections) || !state.collections.length) {
+    state.collections = collections;
+    syncBookmarksFromCollections(false);
+  }
+  return state.collections;
 }
 
 function saveCollectionsStore() {
-  syncBookmarksFromCollections();
+  syncBookmarksFromCollections(true);
   try {
     localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(state.collections));
   } catch {}
@@ -5103,6 +5232,7 @@ function isItemInAnyCollection(itemId) {
 function createCollection(rawName) {
   const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
   if (!name) return { ok: false, reason: "empty" };
+  reloadCollectionsFromStorage();
   const exists = state.collections.some(c => c.name.trim() === name);
   if (exists) return { ok: false, reason: "duplicate" };
   const col = {
@@ -5118,6 +5248,7 @@ function createCollection(rawName) {
 }
 
 function renameCollection(colId, rawName) {
+  reloadCollectionsFromStorage();
   const col = state.collections.find(c => c.id === colId);
   if (!col) return { ok: false, reason: "not_found" };
   if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "default" };
@@ -5132,6 +5263,7 @@ function renameCollection(colId, rawName) {
 }
 
 function deleteCollection(colId) {
+  reloadCollectionsFromStorage();
   const idx = state.collections.findIndex(c => c.id === colId);
   if (idx === -1) return { ok: false, reason: "not_found" };
   const col = state.collections[idx];
@@ -5149,6 +5281,7 @@ function deleteCollection(colId) {
 }
 
 function toggleItemInCollection(colId, itemId) {
+  reloadCollectionsFromStorage();
   const col = state.collections.find(c => c.id === colId);
   const num = Number(itemId);
   if (!col || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
@@ -5215,6 +5348,29 @@ function pruneReadingProgressMap(map, maxItems = READING_PROGRESS_MAX_ITEMS) {
   return toPlainObject(pruned);
 }
 
+function readReadingProgressFromStorage() {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const rawProg = localStorage.getItem(READING_PROGRESS_KEY);
+    return rawProg ? pruneReadingProgressMap(JSON.parse(rawProg)) : {};
+  } catch {
+    return {};
+  }
+}
+
+function readRecentReadsFromStorage() {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const rawRec = localStorage.getItem(RECENT_READS_KEY);
+    const parsedRec = rawRec ? JSON.parse(rawRec) : [];
+    return Array.isArray(parsedRec)
+      ? parsedRec.filter(r => r && Number.isInteger(Number(r.id)) && Number(r.id) > 0).slice(0, RECENT_READS_MAX_ITEMS)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 function saveReadingProgressStore() {
   state.readingProgress = pruneReadingProgressMap(state.readingProgress, READING_PROGRESS_MAX_ITEMS);
   try {
@@ -5228,6 +5384,7 @@ function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
   if (Number(textLength) <= READING_PROGRESS_MIN_CHARS) return false;
   const clamped = Math.max(0, Math.min(1, Number(ratio)));
   if (!Number.isFinite(clamped)) return false;
+  state.readingProgress = readReadingProgressFromStorage();
   if (clamped < 0.02) {
     if (state.readingProgress[String(num)]) {
       delete state.readingProgress[String(num)];
@@ -5255,7 +5412,8 @@ function getSavedReadingProgress(itemId) {
 function recordRecentRead(itemId, nowMs = Date.now()) {
   const num = Number(itemId);
   if (!Number.isInteger(num) || num <= 0) return;
-  const filtered = (state.recentReads || []).filter(r => r && Number(r.id) !== num);
+  const latest = readRecentReadsFromStorage();
+  const filtered = latest.filter(r => r && Number(r.id) !== num);
   filtered.unshift({ id: num, updatedAt: nowMs });
   state.recentReads = filtered.slice(0, RECENT_READS_MAX_ITEMS);
   try {
@@ -6508,6 +6666,384 @@ function scheduleNextSunsetRollover(now = new Date()) {
   return sunsetRolloverTimerId;
 }
 
+/* ─── Cross-Tab Storage Sync & Visibility Catch-Up ─── */
+const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
+  mafatih_theme: "theme",
+  mafatih_contrast: "contrast",
+  [WORSHIP_HISTORY_KEY]: "worshipHistory",
+  [QADA_LEDGER_KEY]: "qadaLedger",
+  [TASBIH_STATE_KEY]: "tasbih",
+  [BOOKMARKS_KEY]: "collections",
+  [COLLECTIONS_KEY]: "collections",
+  [READING_PROGRESS_KEY]: "readingProgress",
+  [RECENT_READS_KEY]: "recentReads",
+  [READER_PREFS_KEY]: "readerPrefs",
+  [READER_FONT_SIZE_KEY]: "readerPrefs",
+  [LOCATION_STORAGE_KEY]: "location",
+  [LOCATION_SETTINGS_KEY]: "location",
+  [getCalcSettingsKey()]: "calcSettings",
+  [HIJRI_OFFSET_KEY]: "hijriOffset",
+  mafatih_alert_prefs_v1: "alertPrefs",
+  [TIMER_FILTERS_STORAGE_KEY]: "timerFilters",
+  mafatih_shuruq: "worshipToggles",
+  mafatih_asr_fadila: "worshipToggles",
+  mafatih_isha_opt: "worshipToggles"
+});
+const SYNCED_STORAGE_KEYS = Object.freeze(Object.keys(SYNCED_STORAGE_KEY_DOMAINS));
+const ALL_SYNC_DOMAINS = Object.freeze(Array.from(new Set(Object.values(SYNCED_STORAGE_KEY_DOMAINS))));
+
+const observedStorageRaw = new Map();
+const pendingSyncDomains = new Set();
+let crossTabSyncRafId = null;
+let crossTabSyncTimerId = null;
+let crossTabStorageListenerBound = false;
+
+function safeGetStorageItem(key) {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function captureObservedStorageSnapshot(keys = SYNCED_STORAGE_KEYS) {
+  for (const key of keys) {
+    observedStorageRaw.set(key, safeGetStorageItem(key));
+  }
+}
+
+function rehydrateReaderPrefsFromStorage() {
+  let savedFont = READER_FONT_DEFAULT;
+  let savedLh = READER_LINE_HEIGHT_DEFAULT;
+  let savedSepia = false;
+  let savedKeepAwake = READER_KEEP_AWAKE_DEFAULT;
+  let savedAutoScrollSpeed = READER_AUTO_SCROLL_SPEED_DEFAULT;
+  try {
+    const rawPrefs = safeGetStorageItem(READER_PREFS_KEY);
+    if (rawPrefs) {
+      const parsed = JSON.parse(rawPrefs);
+      if (parsed && typeof parsed === "object") {
+        if (parsed.fontSize != null) savedFont = clampReaderFontSize(parsed.fontSize);
+        if (parsed.lineHeight != null) savedLh = normalizeReaderLineHeight(parsed.lineHeight);
+        if (typeof parsed.sepia === "boolean") savedSepia = parsed.sepia;
+        if (typeof parsed.keepAwake === "boolean") savedKeepAwake = parsed.keepAwake;
+        if (parsed.autoScrollSpeed != null) savedAutoScrollSpeed = normalizeReaderAutoScrollSpeed(parsed.autoScrollSpeed);
+      }
+    } else {
+      const rawFont = safeGetStorageItem(READER_FONT_SIZE_KEY);
+      if (rawFont !== null && rawFont !== "") {
+        savedFont = clampReaderFontSize(Number(rawFont));
+      }
+    }
+  } catch {}
+  applyReaderPrefs({
+    fontSize: savedFont,
+    lineHeight: savedLh,
+    sepia: savedSepia,
+    keepAwake: savedKeepAwake,
+    autoScrollSpeed: savedAutoScrollSpeed
+  }, false);
+}
+
+function flushCrossTabSyncDomains() {
+  if (crossTabSyncRafId !== null) {
+    if (typeof cancelAnimationFrame === "function") {
+      try { cancelAnimationFrame(crossTabSyncRafId); } catch {}
+    }
+    crossTabSyncRafId = null;
+  }
+  if (crossTabSyncTimerId !== null) {
+    clearTimeout(crossTabSyncTimerId);
+    crossTabSyncTimerId = null;
+  }
+  if (!pendingSyncDomains.size) return [];
+  const domains = Array.from(pendingSyncDomains);
+  pendingSyncDomains.clear();
+
+  const activePage = (typeof document !== "undefined" && document.body?.dataset?.page) || state.activeTab || "";
+  const isTimesPage = activePage === "times" || state.renderedTabs.times;
+  const isTrackerPage = activePage === "tracker" || state.renderedTabs.tracker;
+  const isLibraryPage = activePage === "library" || state.renderedTabs.library;
+  const isCalendarPage = activePage === "calendar" || state.renderedTabs.calendar;
+
+  let needWorshipTimes = false;
+  let needWorshipProgress = false;
+  let needTrackerTab = false;
+  let needTrackerQada = false;
+  let needTasbihUI = false;
+  let needLibraryTab = false;
+  let needCalendar = false;
+  let needDayOccasions = false;
+  let needLocationUI = false;
+  let needQiblaUI = false;
+  let needAlertPrefsUI = false;
+  let needReaderSaveBtn = false;
+
+  for (const domain of domains) {
+    try {
+      switch (domain) {
+        case "theme": {
+          applyTheme(safeGetStorageItem("mafatih_theme") || "light", false);
+          break;
+        }
+        case "contrast": {
+          applyContrast(safeGetStorageItem("mafatih_contrast"), false);
+          break;
+        }
+        case "worshipHistory": {
+          const fresh = readWorshipHistoryFromStorage();
+          lastWrittenWorshipHistoryRaw = safeGetStorageItem(getWorshipHistoryKey());
+          applyPendingWorshipDhikrDeltas(fresh, { consume: false });
+          if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+          syncObjectInPlace(state.worshipHistory, fresh);
+          needWorshipProgress = true;
+          if (isTimesPage) needWorshipTimes = true;
+          if (isTrackerPage) needTrackerTab = true;
+          else state.dirtyTabs.tracker = true;
+          if (isLibraryPage) needLibraryTab = true;
+          else state.dirtyTabs.library = true;
+          if (isCalendarPage) {
+            needCalendar = true;
+            needDayOccasions = true;
+          } else {
+            state.dirtyTabs.calendar = true;
+          }
+          break;
+        }
+        case "qadaLedger": {
+          if (typeof lazyHooks.loadQadaLedger === "function") {
+            lazyHooks.loadQadaLedger();
+          } else {
+            try {
+              const rawQada = safeGetStorageItem(QADA_LEDGER_KEY);
+              state.qadaLedger = normalizeQadaLedger(rawQada ? JSON.parse(rawQada) : null);
+            } catch {
+              state.qadaLedger = normalizeQadaLedger(null);
+            }
+          }
+          if (isTrackerPage) needTrackerQada = true;
+          else state.dirtyTabs.tracker = true;
+          break;
+        }
+        case "tasbih": {
+          loadTasbihState();
+          const modalRoot = $("#tasbihModalRoot");
+          if (isTrackerPage || (modalRoot && !modalRoot.hidden)) {
+            needTasbihUI = true;
+          }
+          break;
+        }
+        case "collections": {
+          reloadCollectionsFromStorage({ force: true });
+          if (isLibraryPage) needLibraryTab = true;
+          else state.dirtyTabs.library = true;
+          if (isCalendarPage) needDayOccasions = true;
+          else state.dirtyTabs.calendar = true;
+          if (state.activeReader && state.activeReader.item) needReaderSaveBtn = true;
+          break;
+        }
+        case "readingProgress": {
+          state.readingProgress = readReadingProgressFromStorage();
+          if (isLibraryPage) needLibraryTab = true;
+          else state.dirtyTabs.library = true;
+          break;
+        }
+        case "recentReads": {
+          state.recentReads = readRecentReadsFromStorage();
+          if (isLibraryPage) needLibraryTab = true;
+          else state.dirtyTabs.library = true;
+          break;
+        }
+        case "readerPrefs": {
+          rehydrateReaderPrefsFromStorage();
+          break;
+        }
+        case "location": {
+          const loc = readSavedLocation();
+          state.location = {
+            lat: loc.lat,
+            lng: loc.lng,
+            cityAr: loc.cityAr,
+            countryAr: loc.countryAr,
+            tz: loc.tz || "",
+            source: loc.source
+          };
+          state.coords = { lat: loc.lat, lng: loc.lng };
+          state.coordsSource = loc.source;
+          state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
+          invalidateWorshipCache();
+          needLocationUI = true;
+          needQiblaUI = true;
+          if (isTimesPage) needWorshipTimes = true;
+          if (isTrackerPage) needTrackerTab = true;
+          if (isCalendarPage) {
+            needCalendar = true;
+            needDayOccasions = true;
+          }
+          break;
+        }
+        case "calcSettings": {
+          state.calcSettings = readCalcSettings();
+          invalidateWorshipCache();
+          needLocationUI = true;
+          if (isTimesPage) needWorshipTimes = true;
+          if (isTrackerPage) needTrackerTab = true;
+          break;
+        }
+        case "hijriOffset": {
+          const now = new Date();
+          state.hijriOffset = readHijriOffset();
+          state.hijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+          state.viewHijri = { ...state.hijri };
+          state.selectedDay = { ...state.hijri };
+          syncHijriDisplay();
+          if (activePageConfig) scheduleNextSunsetRollover(now);
+          if (isTimesPage) needWorshipTimes = true;
+          if (isTrackerPage) needTrackerTab = true;
+          if (isLibraryPage) needLibraryTab = true;
+          if (isCalendarPage) {
+            needCalendar = true;
+            needDayOccasions = true;
+          }
+          break;
+        }
+        case "alertPrefs": {
+          state.alertPrefs = loadAlertPrefs();
+          needAlertPrefsUI = true;
+          break;
+        }
+        case "timerFilters": {
+          state.timerFilters = loadTimerFilters();
+          if (isTimesPage) needWorshipTimes = true;
+          break;
+        }
+        case "worshipToggles": {
+          WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
+            const val = safeGetStorageItem(storageKey) === "1";
+            state[stateKey] = val;
+            const el = $(selector);
+            if (el) el.checked = val;
+          });
+          if (isTimesPage) needWorshipTimes = true;
+          break;
+        }
+      }
+    } catch {}
+  }
+
+  // Coalesced UI refresh pass (each active view renders at most once per animation frame)
+  if (needLocationUI) {
+    try { syncLocationUI(); } catch {}
+  }
+  if (needQiblaUI) {
+    try { refreshQiblaLocationUI(); } catch {}
+  }
+  if (needAlertPrefsUI) {
+    try { if (typeof coreHooks.syncAlertPrefsUI === "function") coreHooks.syncAlertPrefsUI(); } catch {}
+  }
+  if (needWorshipTimes) {
+    try { renderWorshipTimes(); } catch {}
+  } else if (needWorshipProgress) {
+    try { refreshWorshipProgressUI(); } catch {}
+  }
+  if (needTrackerTab) {
+    try { renderTrackerTab(); } catch {}
+  } else {
+    if (needTrackerQada) {
+      try {
+        if (typeof lazyHooks.renderTrackerQada === "function") lazyHooks.renderTrackerQada();
+        else renderTrackerTab();
+      } catch {}
+    }
+    if (needTasbihUI) {
+      try { renderTasbihUI(); } catch {}
+    }
+  }
+  if (needLibraryTab) {
+    try { renderLibraryTab(); } catch {}
+  }
+  if (needCalendar) {
+    try { renderCalendar(); } catch {}
+  }
+  if (needDayOccasions) {
+    try { renderDayOccasions(); } catch {}
+    try {
+      if (domains.includes("collections")) {
+        if (typeof coreHooks.renderSearchCategories === "function") coreHooks.renderSearchCategories();
+        if ($("#globalSearchGrid") && typeof coreHooks.renderGlobalSearchResults === "function") {
+          coreHooks.renderGlobalSearchResults({ announce: false });
+        }
+      }
+    } catch {}
+  }
+  if (needReaderSaveBtn && state.activeReader && state.activeReader.item) {
+    try { syncReaderSaveButton(state.activeReader.item); } catch {}
+  }
+
+  return domains;
+}
+
+function scheduleCrossTabSyncFlush() {
+  if (crossTabSyncRafId !== null || crossTabSyncTimerId !== null) return;
+  const run = () => {
+    flushCrossTabSyncDomains();
+  };
+  const isHidden = typeof document !== "undefined" && Boolean(document.hidden);
+  if (!isHidden && typeof requestAnimationFrame === "function") {
+    crossTabSyncRafId = requestAnimationFrame(run);
+    // Safety net for background/occluded windows where browsers throttle rAF
+    crossTabSyncTimerId = setTimeout(run, 100);
+  } else {
+    crossTabSyncTimerId = setTimeout(run, 0);
+  }
+}
+
+function handleCrossTabStorageEvent(event) {
+  if (!event) return false;
+  try {
+    if (event.storageArea && typeof localStorage !== "undefined" && event.storageArea !== localStorage) {
+      return false;
+    }
+  } catch {}
+  if (event.key === null) {
+    captureObservedStorageSnapshot();
+    for (const domain of ALL_SYNC_DOMAINS) {
+      pendingSyncDomains.add(domain);
+    }
+    scheduleCrossTabSyncFlush();
+    return true;
+  }
+  const domain = Object.prototype.hasOwnProperty.call(SYNCED_STORAGE_KEY_DOMAINS, event.key)
+    ? SYNCED_STORAGE_KEY_DOMAINS[event.key]
+    : null;
+  if (!domain) return false;
+  observedStorageRaw.set(event.key, safeGetStorageItem(event.key));
+  pendingSyncDomains.add(domain);
+  scheduleCrossTabSyncFlush();
+  return true;
+}
+
+function reconcileStorageChangesOnVisible() {
+  const changedDomains = [];
+  for (const key of SYNCED_STORAGE_KEYS) {
+    const prevRaw = observedStorageRaw.has(key) ? observedStorageRaw.get(key) : null;
+    const nextRaw = safeGetStorageItem(key);
+    if (nextRaw !== prevRaw) {
+      observedStorageRaw.set(key, nextRaw);
+      const domain = SYNCED_STORAGE_KEY_DOMAINS[key];
+      if (domain) {
+        pendingSyncDomains.add(domain);
+        if (!changedDomains.includes(domain)) changedDomains.push(domain);
+      }
+    }
+  }
+  if (pendingSyncDomains.size > 0) {
+    scheduleCrossTabSyncFlush();
+  }
+  return changedDomains;
+}
+
 function bootPage(pageConfig = {}) {
   activePageConfig = pageConfig;
   const runInit = () => {
@@ -6540,9 +7076,15 @@ function bootPage(pageConfig = {}) {
     if (typeof pageConfig.onAfterBoot === "function") {
       pageConfig.onAfterBoot();
     }
+    captureObservedStorageSnapshot();
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function" && !crossTabStorageListenerBound) {
+      crossTabStorageListenerBound = true;
+      window.addEventListener("storage", handleCrossTabStorageEvent);
+    }
     scheduleNextSunsetRollover();
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
+        reconcileStorageChangesOnVisible();
         syncHijriRollover();
         scheduleNextSunsetRollover();
         if (typeof pageConfig.onVisible === "function") pageConfig.onVisible();
@@ -6552,6 +7094,7 @@ function bootPage(pageConfig = {}) {
         }
       } else {
         flushPendingTasbihPersistence();
+        captureObservedStorageSnapshot();
         if (typeof pageConfig.onHidden === "function") pageConfig.onHidden();
         pauseReaderAutoScroll("hidden");
         releaseReaderWakeLock();
@@ -6562,6 +7105,9 @@ function bootPage(pageConfig = {}) {
         flushPendingTasbihPersistence();
       });
       window.addEventListener("pageshow", event => {
+        if (event && event.persisted) {
+          reconcileStorageChangesOnVisible();
+        }
         syncHijriRollover();
         if ((event && event.persisted) || sunsetRolloverTimerId === null) {
           scheduleNextSunsetRollover();
@@ -7000,6 +7546,12 @@ export {
   saveWorshipHistory,
   loadWorshipHistory,
   computeWorshipStreaks,
-  resetWorshipHistory
+  resetWorshipHistory,
+  syncStationToWorshipHistory,
+  SYNCED_STORAGE_KEYS,
+  captureObservedStorageSnapshot,
+  handleCrossTabStorageEvent,
+  reconcileStorageChangesOnVisible,
+  flushCrossTabSyncDomains
 };
 

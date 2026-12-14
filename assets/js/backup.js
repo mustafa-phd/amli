@@ -1252,7 +1252,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
 function rehydrateAppStateAfterImport() {
   try {
     if (typeof applyTheme === "function") {
-      applyTheme(localStorage.getItem("mafatih_theme") || "light");
+      applyTheme(localStorage.getItem("mafatih_theme") || "light", false);
     }
   } catch {}
   try {
