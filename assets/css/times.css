@@ -54,9 +54,8 @@
 /* Worship Cards with Top-Left Inline Check Toggle */
 .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
 .two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}
-.w-card-wrap{position:relative;display:flex;align-items:flex-start;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));min-width:0;overflow:hidden;transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph),background .2s var(--m-emph)}
+.w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));min-width:0;overflow:hidden;transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph),background .2s var(--m-emph)}
 @media (hover:hover){.w-card-wrap:hover{box-shadow:var(--md-sys-elevation-level1)}}
-.w-card-wrap{flex-direction:column;align-items:stretch}
 .w-card-wrap.drawer-open{grid-column:1 / -1}
 .w-card-main{position:relative;display:flex;align-items:flex-start;flex:1;min-width:0}
 .w-card-wrap.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary)}
@@ -206,18 +205,9 @@
   .shell-sidebar .hero-clock{padding:18px 20px;gap:12px;border-radius:22px;margin-bottom:0}
 }
 
-/* Inline Day Stepper on Prayer Times */
-.times-date-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;margin:0 0 14px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
-.times-date-nav.is-preview{background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-low));border-color:color-mix(in srgb,var(--c-primary) 50%,var(--c-outline-variant))}
+/* Imsakiyah Month Stepper Buttons */
 .times-date-step-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);cursor:pointer;flex:none;--sl:var(--c-primary);transition:background .15s,border-color .15s}
 .times-date-step-btn:focus-visible{outline:var(--focus-ring-width,2px) solid var(--c-primary);outline-offset:2px}
-.times-date-nav-center{flex:1 1 130px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
-.times-date-hijri{font:700 0.8125rem/1.45 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
-.times-date-greg{font:500 0.6875rem/1.4 var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
-.times-preview-badge{display:inline-flex;align-items:center;justify-content:center;padding:2px 9px;margin-top:2px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 0.625rem/1.4 var(--f);white-space:nowrap}
-.times-preview-badge[hidden]{display:none}
-.times-today-btn{min-height:44px;padding:0 12px;font-size:0.7188rem;white-space:nowrap;flex:none}
-.times-today-btn[hidden]{display:none}
 
 .dlg-preview-note{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.7188rem/1.45 var(--f)}
 
@@ -294,6 +284,5 @@ html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;
   .imsakiyah-table tbody tr.is-fasting-recommended{background:#e6f7f5!important}
   .imsakiyah-table tbody tr.is-fasting-recommended td.imsakiyah-day-cell{box-shadow:inset -4px 0 0 #0f766e!important}
   .imsakiyah-fast-badge{border:1px solid #333!important;color:#000!important;background:#fff!important;font-size:7pt!important;padding:0 4px!important}
-  .imsakiyah-fast-reason{color:#222!important;font-size:7pt!important}
   .imsakiyah-table tbody tr.is-today{background:#e6f2ee!important;font-weight:700!important}
 }

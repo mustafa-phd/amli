@@ -17,7 +17,6 @@ import {
   dismissToast,
   getHijriDateKey,
   formatHijriDateAr,
-  computeWorshipStreaks,
   resetWorshipHistory,
   setHijriOffset,
   saveWorshipHistory
@@ -25,12 +24,10 @@ import {
 import "../../assets/js/worship-engine.js";
 import {
   loadQadaLedger,
-  renderTrackerTab,
   renderTrackerChecklist,
   renderTrackerHistory,
   renderTrackerQada,
   getPendingQadaAccrual,
-  resolveTrackerDateContext,
   selectTrackerDate,
   stepTrackerDate,
   bindTrackerDateNavHandlers

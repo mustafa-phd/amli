@@ -3,7 +3,7 @@ import { isDirectExecution, readText } from "./lib/load-data.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state, coreHooks } from "../../assets/js/state.js";
-import { computeAutoHijriDate, addHijriDays, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";
+import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";
 
 function createMockElement(tagName, id = "") {
   const classes = new Set();

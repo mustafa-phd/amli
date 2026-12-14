@@ -11,8 +11,6 @@ import {
   isIosSafariBrowser,
   playAlertChime,
   playAdhanClip,
-  showAdhanBanner,
-  hideAdhanBanner,
   stopAdhanPlayback,
   handleAdhanBannerPlayClick
 } from "../../assets/js/core-app.js";

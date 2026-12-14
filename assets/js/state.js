@@ -900,7 +900,6 @@ export {
   isSafeQadaInt,
   clampQadaInt,
   cloneQadaMap,
-  createDefaultQadaLedger,
   isQadaValidHijriKey,
   sanitizeQadaLogEntry,
   normalizeQadaLedger,
@@ -978,7 +977,6 @@ export {
   setTasbihHaptic,
   syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
-  DANGEROUS_OBJECT_KEYS,
   isSafeObjectKey,
   toPlainObject,
   copyTextFallback
