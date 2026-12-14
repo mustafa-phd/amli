@@ -2374,7 +2374,6 @@ Object.assign(coreHooks, {
   checkStationNotifications,
   scheduleNextStationAlert,
   syncScheduleToServiceWorker,
-  openStationModal,
   stepPreviewDate,
   resetPreviewDate,
   getPreviewDateState,
