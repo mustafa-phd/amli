@@ -6,6 +6,7 @@ import { validateScheduleBuckets } from "./check-schedule-buckets.mjs";
 import { validateCitations } from "./check-citations.mjs";
 import { validateTimingWindows } from "./check-timing-windows.mjs";
 import { validateOrthography } from "./check-orthography.mjs";
+import { validateRitualGuides } from "./check-ritual-guides.mjs";
 import { validateOrphans } from "./check-orphans.mjs";
 import { validateEsmImports } from "./check-esm-imports.mjs";
 import { validateSecurityHeaders } from "./check-security-headers.mjs";
@@ -38,6 +39,7 @@ const VALIDATORS = [
   { id: "citations", fn: validateCitations },
   { id: "timing-windows", fn: validateTimingWindows },
   { id: "orthography", fn: validateOrthography },
+  { id: "ritual-guides", fn: validateRitualGuides },
   { id: "orphans", fn: validateOrphans },
   { id: "esm-imports", fn: validateEsmImports },
   { id: "security-headers", fn: validateSecurityHeaders },
