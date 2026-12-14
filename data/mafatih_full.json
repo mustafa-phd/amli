@@ -389,6 +389,20 @@
       "end_anchor": "sunrise",
       "start_offset_mins": 0,
       "end_offset_mins": 35,
+      "windows": [
+        {
+          "start_anchor": "sunrise",
+          "end_anchor": "sunrise",
+          "start_offset_mins": 0,
+          "end_offset_mins": 35
+        },
+        {
+          "start_anchor": "sunset",
+          "end_anchor": "maghrib",
+          "start_offset_mins": -12,
+          "end_offset_mins": 0
+        }
+      ],
       "label_ar": "يومي • عند طلوع الشمس وعند غروبها"
     },
     "schedule_mode": "timed",
@@ -4937,13 +4951,15 @@
     "temporal": "سنوي / أشهر محددة",
     "subtemporal": "رجب",
     "guide": {
-      "performance": "قراءة «دعاء «يَا مَنْ أَرْجُوهُ لِكُلِّ خَيْرٍ» في أيام رجب» (سنوي • طوال أيام شهر رجب) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
+      "performance": "قراءة «دعاء «يَا مَنْ أَرْجُوهُ لِكُلِّ خَيْرٍ» في أيام رجب» (سنوي • طوال أيام وليالي شهر رجب) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
       "niyyah": "التوجه إلى الله تعالى بحضور قلب بنية قراءة «دعاء «يَا مَنْ أَرْجُوهُ لِكُلِّ خَيْرٍ» في أيام رجب» قربةً إلى الله تعالى."
     },
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 7
+        "month": 7,
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "verified",
@@ -4964,12 +4980,38 @@
       "recurrence": "annual",
       "hijri_month": 7,
       "all_month": true,
+      "phase": "both",
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "include_eve": true,
+      "prayer_triggers": [
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
+      ],
+      "trigger_position": "after",
+      "start_anchor": "fajr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "سنوي • طوال أيام شهر رجب"
+      "windows": [
+        {
+          "phase": "night",
+          "start_anchor": "sunset",
+          "end_anchor": "next_fajr",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        },
+        {
+          "phase": "day",
+          "start_anchor": "fajr",
+          "end_anchor": "sunset",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        }
+      ],
+      "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
     },
     "requires_wudu": false,
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الباب الثاني: أعمال السنة (الأعمال المشتركة لشهر رجب) لفضله المأثور عن أهل البيت عليهم السلام."
@@ -5074,11 +5116,21 @@
         5
       ],
       "weekday_occurrence": 1,
+      "phase": "night",
       "is_eve": true,
-      "start_anchor": "sunset",
-      "end_anchor": "next_fajr",
+      "start_anchor": "maghrib",
+      "end_anchor": "isha",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
+      "windows": [
+        {
+          "phase": "night",
+          "start_anchor": "maghrib",
+          "end_anchor": "isha",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        }
+      ],
       "label_ar": "سنوي • أول ليلة جمعة من شهر رجب (ليلة الرغائب)"
     },
     "requires_wudu": false,
@@ -5450,7 +5502,7 @@
       "hijri_month": 7,
       "hijri_day": 15,
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "start_anchor": "dhuhr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
@@ -5810,7 +5862,7 @@
       "hijri_month": 8,
       "all_month": true,
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "start_anchor": "dhuhr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
@@ -6390,13 +6442,15 @@
     "temporal": "سنوي / أشهر محددة",
     "subtemporal": "رمضان",
     "guide": {
-      "performance": "قراءة «دعاء بعد كل فريضة في شهر رمضان (اللهم ارزقني حج بيتك الحرام)» (سنوي • طوال أيام شهر رمضان) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
+      "performance": "قراءة «دعاء بعد كل فريضة في شهر رمضان (اللهم ارزقني حج بيتك الحرام)» (سنوي • طوال أيام وليالي شهر رمضان) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
       "niyyah": "التوجه إلى الله تعالى بحضور قلب بنية قراءة «دعاء بعد كل فريضة في شهر رمضان (اللهم ارزقني حج بيتك الحرام)» قربةً إلى الله تعالى."
     },
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6417,12 +6471,38 @@
       "recurrence": "annual",
       "hijri_month": 9,
       "all_month": true,
+      "phase": "both",
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "include_eve": true,
+      "prayer_triggers": [
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
+      ],
+      "trigger_position": "after",
+      "start_anchor": "fajr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "سنوي • طوال أيام شهر رمضان"
+      "windows": [
+        {
+          "phase": "night",
+          "start_anchor": "sunset",
+          "end_anchor": "next_fajr",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        },
+        {
+          "phase": "day",
+          "start_anchor": "fajr",
+          "end_anchor": "sunset",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        }
+      ],
+      "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
     },
     "requires_wudu": false,
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الباب الثاني: أعمال السنة (في الأعمال المشتركة لشهر رمضان) لفضله المأثور عن أهل البيت عليهم السلام."
@@ -6440,13 +6520,15 @@
     "temporal": "سنوي / أشهر محددة",
     "subtemporal": "رمضان",
     "guide": {
-      "performance": "قراءة «دعاء عقب الصلوات الفرائض في شهر رمضان (يا علي يا عظيم)» (سنوي • طوال أيام شهر رمضان) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
+      "performance": "قراءة «دعاء عقب الصلوات الفرائض في شهر رمضان (يا علي يا عظيم)» (سنوي • طوال أيام وليالي شهر رمضان) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
       "niyyah": "التوجه إلى الله تعالى بحضور قلب بنية قراءة «دعاء عقب الصلوات الفرائض في شهر رمضان (يا علي يا عظيم)» قربةً إلى الله تعالى."
     },
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6467,12 +6549,38 @@
       "recurrence": "annual",
       "hijri_month": 9,
       "all_month": true,
+      "phase": "both",
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "include_eve": true,
+      "prayer_triggers": [
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
+      ],
+      "trigger_position": "after",
+      "start_anchor": "fajr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "سنوي • طوال أيام شهر رمضان"
+      "windows": [
+        {
+          "phase": "night",
+          "start_anchor": "sunset",
+          "end_anchor": "next_fajr",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        },
+        {
+          "phase": "day",
+          "start_anchor": "fajr",
+          "end_anchor": "sunset",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        }
+      ],
+      "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
     },
     "requires_wudu": false,
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الباب الثاني: أعمال السنة (في الأعمال المشتركة لشهر رمضان) لفضله المأثور عن أهل البيت عليهم السلام."
@@ -6490,13 +6598,15 @@
     "temporal": "سنوي / أشهر محددة",
     "subtemporal": "رمضان",
     "guide": {
-      "performance": "قراءة «دعاء بعد كل صلاة واجبة في شهر رمضان (اللهم أدخل على أهل القبور السرور)» (سنوي • طوال أيام شهر رمضان) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
+      "performance": "قراءة «دعاء بعد كل صلاة واجبة في شهر رمضان (اللهم أدخل على أهل القبور السرور)» (سنوي • طوال أيام وليالي شهر رمضان) بتدبر وتضرع وحضور قلب مع التوسل إلى الله تعالى بالقبول.",
       "niyyah": "التوجه إلى الله تعالى بحضور قلب بنية قراءة «دعاء بعد كل صلاة واجبة في شهر رمضان (اللهم أدخل على أهل القبور السرور)» قربةً إلى الله تعالى."
     },
     "calendar_rules": [
       {
         "type": "hijri_month",
-        "month": 9
+        "month": 9,
+        "is_eve": false,
+        "include_eve": true
       }
     ],
     "verification_status": "verified",
@@ -6517,12 +6627,38 @@
       "recurrence": "annual",
       "hijri_month": 9,
       "all_month": true,
+      "phase": "both",
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "include_eve": true,
+      "prayer_triggers": [
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
+      ],
+      "trigger_position": "after",
+      "start_anchor": "fajr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "سنوي • طوال أيام شهر رمضان"
+      "windows": [
+        {
+          "phase": "night",
+          "start_anchor": "sunset",
+          "end_anchor": "next_fajr",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        },
+        {
+          "phase": "day",
+          "start_anchor": "fajr",
+          "end_anchor": "sunset",
+          "start_offset_mins": 0,
+          "end_offset_mins": 0
+        }
+      ],
+      "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
     },
     "requires_wudu": false,
     "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الباب الثاني: أعمال السنة (في الأعمال المشتركة لشهر رمضان) لفضله المأثور عن أهل البيت عليهم السلام."
@@ -7396,9 +7532,14 @@
       "recurrence": "annual",
       "hijri_month": 9,
       "hijri_day": 1,
+      "phase": "night",
       "is_eve": true,
-      "start_anchor": "sunset",
-      "end_anchor": "next_fajr",
+      "prayer_triggers": [
+        "maghrib"
+      ],
+      "trigger_position": "after",
+      "start_anchor": "maghrib",
+      "end_anchor": "isha",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
       "label_ar": "سنوي • ليلة ١ رمضان"
@@ -9156,7 +9297,7 @@
         "end": 9
       },
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "start_anchor": "asr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
@@ -9585,7 +9726,7 @@
       "hijri_month": 12,
       "hijri_day": 9,
       "is_eve": false,
-      "start_anchor": "sunrise",
+      "start_anchor": "dhuhr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
@@ -20016,7 +20157,11 @@
     "execution_window": {
       "recurrence": "daily",
       "prayer_triggers": [
-        "fajr"
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
       ],
       "trigger_position": "after",
       "start_anchor": "fajr",
@@ -20064,7 +20209,11 @@
     "execution_window": {
       "recurrence": "daily",
       "prayer_triggers": [
-        "fajr"
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
       ],
       "trigger_position": "after",
       "start_anchor": "fajr",
@@ -20112,7 +20261,11 @@
     "execution_window": {
       "recurrence": "daily",
       "prayer_triggers": [
-        "fajr"
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
       ],
       "trigger_position": "after",
       "start_anchor": "fajr",
@@ -20160,7 +20313,11 @@
     "execution_window": {
       "recurrence": "daily",
       "prayer_triggers": [
-        "fajr"
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
       ],
       "trigger_position": "after",
       "start_anchor": "fajr",
@@ -29298,8 +29455,8 @@
     "about": "بيان الفضائل والثواب المأثور: فضيلة سورة التوحيد بعد الفريضة.",
     "arabic_text": "فضيلة سورة التوحيد بعد الفريضة:\nعن الإمام الصادق عليه السلام أن من قرأ سورة «قُلْ هُوَ اللَّهُ أَحَدٌ» بعد كل صلاة فريضة (مرة أو عشر مرات أو إحدى عشرة مرة) زوّجه الله من الحور العين، وغفر له ذنوبه، وكان في أمان الله وحفظه، وهي من أحب الأذكار في التعقيبات اليومية.",
     "type": "فضائل وثواب وخواص",
-    "temporal": "بدون تاريخ أو وقت محدد",
-    "subtemporal": "غير مؤقتة بتقويم",
+    "temporal": "يومي / أوقات اليوم",
+    "subtemporal": "يومي وأوقات اليوم",
     "guide": {
       "performance": "قراءة وتدبر ما ورد في «فضيلة سورة التوحيد بعد الفريضة» من مفاتيح الجنان (باب «ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات»)، والعمل بالتوجيهات والأذكار المأثورة المذكورة في النص، مع تكرار الذكر عشر مرات كما ورد في النص.",
       "niyyah": "استحضار نية التعلّم والعمل بما ورد في «فضيلة سورة التوحيد بعد الفريضة» طلباً لرضا الله تعالى."
@@ -29319,11 +29476,25 @@
     "entry_kind": "practice",
     "content_status": "complete",
     "execution_window": {
-      "recurrence": "anytime",
-      "label_ar": "في أي وقت دون تقيد بزمان محدد"
+      "recurrence": "daily",
+      "prayer_triggers": [
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha"
+      ],
+      "trigger_position": "after",
+      "start_anchor": "fajr",
+      "end_anchor": "sunrise",
+      "start_offset_mins": 10,
+      "end_offset_mins": 0,
+      "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
     },
     "requires_wudu": false,
-    "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الملحقات ٢: الباقيات الصالحات (ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات) لفضله المأثور عن أهل البيت عليهم السلام."
+    "fadila": "أورده الشيخ عباس القمي في كتاب مفاتيح الجنان ضمن الملحقات ٢: الباقيات الصالحات (ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات) لفضله المأثور عن أهل البيت عليهم السلام.",
+    "schedule_mode": "timed",
+    "schedule_anchor": "fajr"
   },
   {
     "id": 668,

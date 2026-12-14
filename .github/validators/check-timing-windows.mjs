@@ -17,10 +17,39 @@ const VALID_ANCHORS = new Set([
   "day_hour"
 ]);
 const VALID_PRAYER_TRIGGERS = new Set(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
+const ALL_OBLIGATORY_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 const VALID_TRIGGER_POSITIONS = new Set(["before", "after"]);
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 const NIGHT_WORDING_RE = /(?:وليالي|وليلة|ليالي|ليلة|أسحار|سحر)/;
 const DAY_WORDING_RE = /(?:أيام|يوم|نهار)/;
+
+// Semantic timing guard patterns & canonical IDs (scoped to entry_kind === "practice")
+const POST_OBLIGATORY_PRAYER_RE = /(?:بعد|عقب)\s+(?:كل\s+)?(?:صلاة\s+(?:مفروضة|واجبة)|الصلوات\s+الفرائض|(?:ال)?فريضة|الفرائض)/;
+const CANONICAL_POST_PRAYER_IDS = new Set([104]);
+const SUNRISE_WORDING_RE = /(?:طلوع\s+الشمس|الشروق|الطلوعين)/;
+const SUNSET_WORDING_RE = /(?:غروب\s*ها|غروب\s+الشمس|الغروب)/;
+const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء|عند\s+الزوال|زوال\s+الشمس|عصر\s+يوم|بعد\s+صلاة\s+(?:الظهر|العصر|الفجر|الصبح|العشاء))/;
+const AFTER_MAGHRIB_TITLE_RE = /بعد\s+صلاة\s+المغرب/;
+const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 182, 190]);
+
+function isMultiDayAnnualOrMonthly(w) {
+  if (w.recurrence === "monthly") return true;
+  if (w.recurrence !== "annual") return false;
+  if (w.all_month === true) return true;
+  if (w.hijri_day_range && Number.isInteger(w.hijri_day_range.start) && Number.isInteger(w.hijri_day_range.end)) {
+    return w.hijri_day_range.end > w.hijri_day_range.start;
+  }
+  if (Array.isArray(w.hijri_days) && w.hijri_days.length > 1) return true;
+  if (Array.isArray(w.dates) && w.dates.length > 1) return true;
+  return false;
+}
+
+function isGenericSpan(startAnchor, endAnchor) {
+  return (
+    (startAnchor === "sunrise" && endAnchor === "sunset") ||
+    (startAnchor === "sunset" && endAnchor === "next_fajr")
+  );
+}
 
 function validateSubWindow(idStr, idx, sw, errors) {
   if (!sw || typeof sw !== "object" || Array.isArray(sw)) {
@@ -206,6 +235,93 @@ export function validateTimingWindows(datasets) {
           errors.push(`ID ${idStr}: unclosed embedded annual timing label in guide.performance: ${JSON.stringify(span.label)}`);
         } else if (span.label !== w.label_ar) {
           errors.push(`ID ${idStr}: guide.performance embedded timing label ${JSON.stringify(span.label)} diverges from execution_window.label_ar ${JSON.stringify(w.label_ar)}`);
+        }
+      }
+    }
+
+    // Scoped semantic timing invariants for publishable practices
+    if (item.entry_kind === "practice") {
+      const title = typeof item.title === "string" ? item.title : "";
+      const labelAr = typeof w.label_ar === "string" ? w.label_ar : "";
+      const combinedTimingText = `${title} ${labelAr}`;
+
+      // 1. Post-obligatory-prayer invariant
+      const isPostObligatoryPrayer =
+        POST_OBLIGATORY_PRAYER_RE.test(title) ||
+        POST_OBLIGATORY_PRAYER_RE.test(labelAr) ||
+        CANONICAL_POST_PRAYER_IDS.has(item.id);
+      if (isPostObligatoryPrayer) {
+        if (w.recurrence === "anytime") {
+          errors.push(`ID ${idStr}: post-obligatory-prayer practice cannot use recurrence='anytime'`);
+        }
+        const triggers = Array.isArray(w.prayer_triggers) ? w.prayer_triggers : [];
+        const missingTriggers = ALL_OBLIGATORY_PRAYERS.filter(p => !triggers.includes(p));
+        if (missingTriggers.length > 0) {
+          errors.push(
+            `ID ${idStr}: post-obligatory-prayer practice must declare all five prayer_triggers (missing: ${missingTriggers.join(", ")})`
+          );
+        }
+        if (w.trigger_position !== "after") {
+          errors.push(
+            `ID ${idStr}: post-obligatory-prayer practice requires trigger_position='after' (got ${JSON.stringify(w.trigger_position)})`
+          );
+        }
+        if (isMultiDayAnnualOrMonthly(w)) {
+          if (w.include_eve !== true) {
+            errors.push(`ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires include_eve=true`);
+          }
+          if (w.phase !== "both") {
+            errors.push(`ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires phase='both' (got ${JSON.stringify(w.phase)})`);
+          }
+          const hasNightWindow = Array.isArray(w.windows) && w.windows.some(sw => sw && sw.phase === "night");
+          const hasDayWindow = Array.isArray(w.windows) && w.windows.some(sw => sw && sw.phase === "day");
+          if (!hasNightWindow || !hasDayWindow) {
+            errors.push(`ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires dual phase-tagged windows[] ('night' and 'day')`);
+          }
+        }
+      }
+
+      // 2. Daily sunrise-sunset invariant
+      if (
+        w.recurrence === "daily" &&
+        SUNRISE_WORDING_RE.test(combinedTimingText) &&
+        SUNSET_WORDING_RE.test(combinedTimingText)
+      ) {
+        const subWindows = Array.isArray(w.windows) ? w.windows : [];
+        const hasSunriseAnchor = subWindows.some(
+          sw => sw && (sw.start_anchor === "sunrise" || sw.end_anchor === "sunrise")
+        );
+        const hasSunsetAnchor = subWindows.some(
+          sw => sw && (sw.start_anchor === "sunset" || sw.end_anchor === "sunset")
+        );
+        if (!hasSunriseAnchor || !hasSunsetAnchor) {
+          errors.push(
+            `ID ${idStr}: daily sunrise-and-sunset practice must provide windows[] containing both a sunrise anchor and a sunset anchor`
+          );
+        }
+      }
+
+      // 3. Annual prayer-anchored invariant
+      if (
+        w.recurrence === "annual" &&
+        (ANNUAL_PRAYER_WINDOW_TITLE_RE.test(title) || CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS.has(item.id))
+      ) {
+        const hasSpecificPrayerTriggers = Array.isArray(w.prayer_triggers) && w.prayer_triggers.length > 0;
+        const hasSpecificSubWindow =
+          Array.isArray(w.windows) &&
+          w.windows.some(sw => sw && sw.start_anchor && sw.end_anchor && !isGenericSpan(sw.start_anchor, sw.end_anchor));
+        if (isGenericSpan(w.start_anchor, w.end_anchor) && !hasSpecificPrayerTriggers && !hasSpecificSubWindow) {
+          errors.push(
+            `ID ${idStr}: annual prayer-anchored practice cannot rely on generic ${w.start_anchor}->${w.end_anchor} span without specific prayer anchors or prayer_triggers`
+          );
+        }
+        if (AFTER_MAGHRIB_TITLE_RE.test(title)) {
+          const triggers = Array.isArray(w.prayer_triggers) ? w.prayer_triggers : [];
+          if (!triggers.includes("maghrib") || w.trigger_position !== "after") {
+            errors.push(
+              `ID ${idStr}: annual post-Maghrib practice must declare prayer_triggers including 'maghrib' with trigger_position='after'`
+            );
+          }
         }
       }
     }

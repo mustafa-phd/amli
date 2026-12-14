@@ -85,6 +85,20 @@
     "end_anchor": "sunrise",
     "start_offset_mins": 0,
     "end_offset_mins": 35,
+    "windows": [
+      {
+        "start_anchor": "sunrise",
+        "end_anchor": "sunrise",
+        "start_offset_mins": 0,
+        "end_offset_mins": 35
+      },
+      {
+        "start_anchor": "sunset",
+        "end_anchor": "maghrib",
+        "start_offset_mins": -12,
+        "end_offset_mins": 0
+      }
+    ],
     "label_ar": "يومي • عند طلوع الشمس وعند غروبها"
   },
   "10": {
@@ -935,12 +949,38 @@
     "recurrence": "annual",
     "hijri_month": 7,
     "all_month": true,
+    "phase": "both",
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "include_eve": true,
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر رجب"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • طوال أيام وليالي شهر رجب"
   },
   "105": {
     "recurrence": "annual",
@@ -961,11 +1001,21 @@
       5
     ],
     "weekday_occurrence": 1,
+    "phase": "night",
     "is_eve": true,
-    "start_anchor": "sunset",
-    "end_anchor": "next_fajr",
+    "start_anchor": "maghrib",
+    "end_anchor": "isha",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "maghrib",
+        "end_anchor": "isha",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
     "label_ar": "سنوي • أول ليلة جمعة من شهر رجب (ليلة الرغائب)"
   },
   "107": {
@@ -1039,7 +1089,7 @@
     "hijri_month": 7,
     "hijri_day": 15,
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "start_anchor": "dhuhr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1116,7 +1166,7 @@
     "hijri_month": 8,
     "all_month": true,
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "start_anchor": "dhuhr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1262,34 +1312,112 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "phase": "both",
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "include_eve": true,
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر رمضان"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "132": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "phase": "both",
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "include_eve": true,
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر رمضان"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "133": {
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "phase": "both",
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "include_eve": true,
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر رمضان"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان"
   },
   "134": {
     "recurrence": "annual",
@@ -1474,9 +1602,14 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "hijri_day": 1,
+    "phase": "night",
     "is_eve": true,
-    "start_anchor": "sunset",
-    "end_anchor": "next_fajr",
+    "prayer_triggers": [
+      "maghrib"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "maghrib",
+    "end_anchor": "isha",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
     "label_ar": "سنوي • ليلة ١ رمضان"
@@ -1870,7 +2003,7 @@
       "end": 9
     },
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "start_anchor": "asr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -1964,7 +2097,7 @@
     "hijri_month": 12,
     "hijri_day": 9,
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "start_anchor": "dhuhr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
@@ -3811,7 +3944,11 @@
   "435": {
     "recurrence": "daily",
     "prayer_triggers": [
-      "fajr"
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
     ],
     "trigger_position": "after",
     "start_anchor": "fajr",
@@ -3823,7 +3960,11 @@
   "436": {
     "recurrence": "daily",
     "prayer_triggers": [
-      "fajr"
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
     ],
     "trigger_position": "after",
     "start_anchor": "fajr",
@@ -3835,7 +3976,11 @@
   "437": {
     "recurrence": "daily",
     "prayer_triggers": [
-      "fajr"
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
     ],
     "trigger_position": "after",
     "start_anchor": "fajr",
@@ -3847,7 +3992,11 @@
   "438": {
     "recurrence": "daily",
     "prayer_triggers": [
-      "fajr"
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
     ],
     "trigger_position": "after",
     "start_anchor": "fajr",
@@ -5174,8 +5323,20 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "667": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
   },
   "668": {
     "recurrence": "anytime",
