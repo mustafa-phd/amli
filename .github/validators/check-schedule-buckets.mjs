@@ -42,7 +42,7 @@ export function validateScheduleBuckets(datasets) {
   const fullById = new Map(full.map(item => [String(item.id), item]));
   const expected = createEmptyBuckets();
 
-  // Explicit rule: structural_note entries (such as ID 197) are intentionally
+  // Explicit rule: structural_note entries (such as IDs 2, 216, 402) are intentionally
   // excluded from hijri_day_buckets.json because runtime lookup filters to
   // displayable practices (entry_kind === "practice").
   const excludedStructuralNotes = [];
@@ -173,6 +173,12 @@ export function validateScheduleBuckets(datasets) {
   }
   if (schedule["143"] !== undefined || hasInBucket("hijri_month", "9", "eve_after_sunset", 143)) {
     errors.push("ID 143 (duplicate Dua Abi Hamzah): must not be scheduled in calendar_schedule.json or hijri_month['9'].eve_after_sunset");
+  }
+  if (!hasInBucket("hijri_month", "2", "daytime", 197)) {
+    errors.push("ID 197 (Safar supplication): must be indexed in hijri_month['2'].daytime");
+  }
+  if (schedule["402"] !== undefined || actualBucketIds.has(402)) {
+    errors.push("ID 402 (structural_note): must be excluded from calendar_schedule.json and hijri_day_buckets.json");
   }
 
   const noteSuffix = excludedStructuralNotes.length

@@ -27,11 +27,11 @@ const EDGE_PUNCT_RE = /^[«»"'()\[\]{}،.؛:؟!*\-–—]+|[«»"'()\[\]{}،.؛
 const VALID_LA_PREFIX_WORDS = new Set([
   // Valid Arabic root words starting with لا / ولا
   "لائحة", "لائذ", "لائم", "لابتيها", "لاجئا", "لاحظتها", "لاحق", "لاحقون",
-  "لاذ", "لامة", "ولاء", "ولائي", "ولاة", "ولاحظته", "ولادة", "ولادته",
+  "لاذ", "لامة", "لاعبين", "ولاء", "ولائي", "ولاة", "ولاحظته", "ولادة", "ولادته",
   "ولادتها", "ولايتك", "ولايتكم",
   // Valid classical prepositional لِـ or emphatic لَـ + alif (hamza omitted in Mafatih script)
-  "لابتداء", "لابي", "لات", "لاجابتي", "لاحد", "لاحمده", "لاداء", "لادم",
-  "لارتاب", "لاسباب", "لاسعافك", "لاشرف", "لاعدائك", "لاعدائكم", "لاغلبن",
+  "لابتداء", "لابي", "لات", "لاجابتي", "لاجتنبته", "لاحد", "لاحمده", "لاداء", "لادم",
+  "لارتاب", "لاسباب", "لاستماعك", "لاسعافك", "لاشرف", "لاعدائك", "لاعدائكم", "لاغلبن",
   "لالقيت", "لامارة", "لامتك", "لامر", "لامرئ", "لامرك", "لامركم", "لامره",
   "لان", "لانابتي", "لاناتك", "لانتهاز", "لانعامك", "لانك", "لانها", "لاهلها", "لاولي",
   "لاوليآئك", "لاوليائك", "لاوليائكم", "لايات", "لاية", "لايوب",
@@ -42,7 +42,8 @@ const VALID_LA_PREFIX_WORDS = new Set([
 const VALID_ALLAH_TOKEN_RE = /^(?:و|ب|ت|ف|ك|أ|ا|فو|وب|وك|أف|فب)?اللهم?$/;
 // Non-divine-name Arabic words whose diacritic-stripped form happens to contain "الله"
 const VALID_ALLAH_SUBSTRING_WORDS = new Set([
-  "اللهيف" // اللَّهيفِ (the distressed/grieved)
+  "اللهيف", // اللَّهيفِ (the distressed/grieved)
+  "اللهف"   // اللَّهفِ (sorrow/grief)
 ]);
 
 // Split final hamza preceded by whitespace (e.g., "شَيْي ءٍ", "بِالْمَجيي ءِ"),
@@ -72,21 +73,23 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   // Prefix + آل / آله
   "وآل", "وآله", "وآلكما", "وآلهما", "بآل", "وبآل", "لآل", "ولآل",
   // Prefix + آية / آيات / آي
-  "وآية", "وآيات", "بآية", "الآية", "الآيتين", "الآيات", "والآيات", "وآياتك", "لآياتك", "بآياتك", "الآي",
+  "وآية", "وآيات", "بآية", "الآية", "والآية", "الآيتين", "الآيات", "والآيات", "وآياتك", "وبآياتك", "لآياتك", "بآياتك", "بآيات", "بآياتنا", "لآيات", "وآيتك", "الآي",
   // Prefix + آخرة / آخر
-  "الآخرة", "والآخرة", "وآخرة", "وآخرتي", "وآخر", "وآخره", "وآخرهم", "الآخرين", "والآخرين", "والآخرون", "الآخر", "والآخر",
+  "الآخرة", "والآخرة", "وآخرة", "وآخرتي", "وآخر", "وآخره", "وآخرهم", "وآخركم", "الآخرين", "والآخرين", "والآخرون", "الآخر", "والآخر",
   // Prefix + آلام / آداب / آلاء / آفات
   "الآلام", "والآلام", "للآلام",
   "بالآداب", "والآداب", "وآداب", "لآداب", "الآداب",
-  "الآلاء", "والآلاء", "بآلائك", "ولآلائك", "وآلائك",
+  "الآلاء", "والآلاء", "وآلاء", "بآلائك", "ولآلائك", "وآلائك",
   "الآفات", "والآفات", "وآفات", "وآفة", "بآفات", "بالآفات",
   // Prefix + true initial-madda stems
-  "وآتنا", "وآتيت", "وآتيته", "وآتيتما",
-  "وآمن", "وآمنت", "الآمنين", "فآمنا", "والآمن", "الآمن",
-  "لآدم", "كآدم",
-  "وآثارها", "والآثار", "الآثار",
+  "وآتنا", "وآتيت", "وآتيته", "وآتيتما", "وآتيتم", "وآتيناهم", "فآت",
+  "وآمن", "وآمنت", "وآمنا", "وآمنكم", "فآمني", "الآمنين", "فآمنا", "والآمن", "الآمن",
+  "لآدم", "كآدم", "الآدميين",
+  "وآثارها", "وآثاركم", "والآثار", "الآثار", "بالآثار",
   "الآحاد",
-  "الآملين", "وآملكم", "الآمال", "وآمالي",
+  "الآملين", "وآملكم", "الآمال", "والآمال", "وآمالي",
+  "الآيسين",
+  "الآبدين",
   "والآصال", "الآصال",
   "الآفاق",
   "وآواني", "وآوني",
@@ -94,10 +97,11 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "وآذاني",
   "وآجلا",
   "وآنس", "وآنسنا",
+  "وآنفه",
   "الآثام", "والآثام",
   "الآصار",
   "الآلهة",
-  "وآبائي", "وآبائنا", "آبائنا", "آبائك", "آبائه",
+  "وآبائي", "وآبائنا", "آبائنا", "آبائك", "آبائه", "الآباء", "بآبائنا",
   "فآب",
   "الآزفة",
   "والآمر",
@@ -106,12 +110,42 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "للثآليل", "الثآليل",
   "المآثم", "مآثم",
   "مآبي", "المآب", "مآب",
+  "ومآربي",
+  "ورآني",
   "ظمآن", "الظمآن",
   "مرآة", "المرآة"
 ]);
 
 // Explicit truncation / omission markers forbidden in complete practices
 const TRUNCATION_MARKER_RE = /\.\.\.|…|إلى\s*آخره|الى\s*آخره|إلى\s*اخره|الى\s*اخره|(?:^|[\s،.(«])(?:إلخ|الخ)(?=$|[\s،.)»])/;
+
+// Dangling recitation prompt endings indicating mid-prayer cutoff
+const DANGLING_PROMPT_ENDING_RE = /(?:ثم\s+تقول|ثم\s+قل|وتقول|تقول)\s*:\s*$/;
+
+// Broken Persian-stripping line-break remnants (e.g. stripped بگویید leaving "يد" or ":")
+const PERSIAN_STRIPPING_REMNANT_RE = /ثم قل:\s*\n\s*(?:يد|:)/;
+
+// Curated minimum-length baselines for canonical long-form practices to prevent silent truncation regressions
+const CANONICAL_MIN_TEXT_LENGTH = new Map([
+  [53, 5000],   // دعاء السمات
+  [77, 10000],  // المناجاة الخمس عشرة
+  [113, 5000],  // عمل أم داود
+  [136, 5000],  // دعاء الافتتاح
+  [142, 15000], // دعاء أبي حمزة الثمالي
+  [143, 15000], // دعاء أبي حمزة الثمالي في أسحار شهر رمضان
+  [190, 15000], // دعاء الإمام الحسين عليه السلام في يوم عرفة
+  [241, 3700],  // أعمال دكة القضاء وبيت الطشت
+  [253, 3000],  // الزيارة المطلقة للإمام الحسين عليه السلام
+  [261, 5000],  // زيارة الإمام الحسين عليه السلام في عيد الفطر وعيد الأضحى
+  [263, 3500],  // زيارة الإمام الحسين عليه السلام في يوم عاشوراء
+  [299, 3500],  // زيارة آل يس
+  [304, 8000],  // دعاء الندبة
+  [309, 8000],  // الزيارة الجامعة الكبيرة
+  [386, 6000],  // دعاء مكارم الأخلاق
+  [388, 6000],  // سورة الروم
+  [389, 2500],  // سورة الدخان
+  [390, 4000]   // حديث الكساء الشريف
+]);
 
 function stripArabicDiacritics(str) {
   return str.replace(ARABIC_DIACRITICS_RE, "");
@@ -185,6 +219,25 @@ function checkCompletePracticeArabicText(id, text, errors) {
   const truncMatch = text.match(TRUNCATION_MARKER_RE);
   if (truncMatch) {
     errors.push(`${location}: contains truncation marker '${truncMatch[0].trim()}'`);
+  }
+
+  // 1b. Dangling recitation prompt endings
+  const trimmedText = text.trim();
+  const danglingMatch = trimmedText.match(DANGLING_PROMPT_ENDING_RE);
+  if (danglingMatch) {
+    errors.push(`${location}: ends with dangling recitation prompt '${danglingMatch[0].trim()}'`);
+  }
+
+  // 1c. Broken Persian-stripping remnants
+  const remnantMatch = text.match(PERSIAN_STRIPPING_REMNANT_RE);
+  if (remnantMatch) {
+    errors.push(`${location}: contains broken Persian-stripping fragment '${remnantMatch[0].replace(/\n/g, "\\n")}'`);
+  }
+
+  // 1d. Canonical long-form minimum-length baseline
+  const minLen = CANONICAL_MIN_TEXT_LENGTH.get(id);
+  if (minLen !== undefined && trimmedText.length < minLen) {
+    errors.push(`${location}: canonical text truncated (${trimmedText.length} < ${minLen} chars)`);
   }
 
   // 2. Split final hamzas

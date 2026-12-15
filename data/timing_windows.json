@@ -2300,8 +2300,15 @@
     "label_ar": "سنوي • ليلة ويوم ١٠ محرم"
   },
   "197": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "annual",
+    "hijri_month": 2,
+    "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • طوال أيام شهر صفر"
   },
   "198": {
     "recurrence": "annual",
