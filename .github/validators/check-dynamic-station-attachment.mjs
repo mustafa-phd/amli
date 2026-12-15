@@ -532,6 +532,38 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`worshipCache.revision must increment on rebuild (${revBefore} -> ${revAfterBuild})`);
     }
 
+    // 13. ID 182 (1–9 Dhu al-Hijjah) dual after-Fajr & before-Maghrib attachment + virtue reference_notes (391, 396–400, 429) exclusion
+    const item182 = byId.get(182);
+    if (!item182) {
+      errors.push("Missing required deed ID 182 in data/mafatih_full.json");
+    } else {
+      const ctxMorning182 = buildContextForTimestamp(afterBayn);
+      const morning182 = resolveDeedStationDirect(item182, ctxMorning182, false);
+      if (
+        !morning182.resolvedWindow ||
+        morning182.resolvedWindow.startAnchor !== "fajr" ||
+        morning182.resolvedWindow.endAnchor !== "sunrise" ||
+        morning182.parentStationId !== "subh"
+      ) {
+        errors.push(`ID 182 morning (fajr+25m): expected fajr->sunrise attached to 'subh', got window=${morning182.resolvedWindow?.startAnchor}->${morning182.resolvedWindow?.endAnchor} parent=${JSON.stringify(morning182.parentStationId)}`);
+      }
+      const ctxGhuroob182 = buildContextForTimestamp(t1905);
+      const ghuroob182 = resolveDeedStationDirect(item182, ctxGhuroob182, false);
+      if (
+        !ghuroob182.resolvedWindow ||
+        ghuroob182.resolvedWindow.startAnchor !== "sunset" ||
+        ghuroob182.resolvedWindow.endAnchor !== "maghrib" ||
+        ghuroob182.parentStationId !== "ghuroob"
+      ) {
+        errors.push(`ID 182 Ghuroob (19:05): expected sunset->maghrib attached to 'ghuroob', got window=${ghuroob182.resolvedWindow?.startAnchor}->${ghuroob182.resolvedWindow?.endAnchor} parent=${JSON.stringify(ghuroob182.parentStationId)}`);
+      }
+    }
+    for (const refVirtueId of [391, 396, 397, 398, 399, 400, 429]) {
+      if (entry1400ById.has(refVirtueId) || entry1905ById.has(refVirtueId) || entry1920ById.has(refVirtueId)) {
+        errors.push(`Virtue reference_note ID ${refVirtueId}: must not appear in scheduled worship stations`);
+      }
+    }
+
     }
   );
 
