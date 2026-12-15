@@ -218,8 +218,12 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
       <div class="reader-sheet-body">
         <div class="col-pick-list" id="readerCollectionList"></div>
         <form class="col-new-form" id="readerNewColForm">
-          <input type="text" class="col-new-input" id="readerNewColInput" placeholder="إنشاء مجموعة جديدة..." maxlength="40" aria-label="اسم المجموعة الجديدة">
-          <button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button>
+          <label class="col-new-label" for="readerNewColInput">إنشاء مجموعة جديدة</label>
+          <div class="col-new-row">
+            <input type="text" class="col-new-input" id="readerNewColInput" placeholder="اسم المجموعة الجديدة..." maxlength="40">
+            <button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button>
+          </div>
+          <p class="col-new-error" id="readerNewColError" role="alert" hidden></p>
         </form>
       </div>
     </div>
@@ -971,6 +975,20 @@ function toggleReaderAutoScroll() {
 }
 
 /* Full-Screen Reader UI Lifecycle */
+function syncReciteDockClearance() {
+  const rv = $("#readerView");
+  const dock = $("#readerReciteDock");
+  if (!rv || !rv.style || typeof rv.style.setProperty !== "function") return;
+  if (!dock || dock.hidden || typeof dock.getBoundingClientRect !== "function") {
+    rv.style.removeProperty("--reader-dock-clearance");
+    return;
+  }
+  const h = Math.ceil(dock.getBoundingClientRect().height || 0);
+  if (h > 0) {
+    rv.style.setProperty("--reader-dock-clearance", `${h + 28}px`);
+  }
+}
+
 function syncReciteDockUI() {
   const dock = $("#readerReciteDock");
   const dockBtn = $("#readerReciteDockBtn");
@@ -981,6 +999,7 @@ function syncReciteDockUI() {
     if (isOpen) rv.setAttribute("data-recite-dock", "open");
     else rv.removeAttribute("data-recite-dock");
   }
+  syncReciteDockClearance();
 
   const reducedMotion = prefersReducedMotion();
   const playBtn = $("#readerAutoScrollToggleBtn");
@@ -1112,6 +1131,10 @@ function renderReaderCounterUI() {
   if (rv && rv.dataset) rv.dataset.counterOpen = readerCounterState.open ? "1" : "0";
 
   if (targetsEl) {
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    const focusedTarget = activeEl && targetsEl.contains(activeEl) && activeEl.dataset
+      ? activeEl.dataset.counterTarget
+      : null;
     const chips = readerCounterState.detectedTargets.map(n => {
       const pressed = readerCounterState.target === n;
       return `<button type="button" class="reader-counter-chip sl" data-counter-target="${n}" aria-pressed="${String(pressed)}">${n}×</button>`;
@@ -1119,6 +1142,14 @@ function renderReaderCounterUI() {
     const freePressed = readerCounterState.target === null;
     chips.push(`<button type="button" class="reader-counter-chip sl" data-counter-target="0" aria-pressed="${String(freePressed)}">مفتوح</button>`);
     targetsEl.innerHTML = chips.join("");
+    if (focusedTarget !== null) {
+      const nextChip = targetsEl.querySelector(`[data-counter-target="${focusedTarget}"]`)
+        || targetsEl.querySelector(".reader-counter-chip")
+        || tapBtn;
+      if (nextChip && typeof nextChip.focus === "function") {
+        nextChip.focus({ preventScroll: true });
+      }
+    }
   }
 
   const target = readerCounterState.target;
@@ -1130,8 +1161,16 @@ function renderReaderCounterUI() {
     tapBtn.classList.toggle("is-complete", completed);
     tapBtn.setAttribute("aria-label", target ? `${count} من ${target}، عداد التكرار` : `${count} مفتوح، عداد التكرار`);
   }
-  if (undoBtn) undoBtn.disabled = count <= 0;
-  if (resetBtn) resetBtn.disabled = count <= 0;
+  const shouldDisable = count <= 0;
+  if (shouldDisable && typeof document !== "undefined") {
+    const ae = document.activeElement;
+    if ((ae === undoBtn || ae === resetBtn) && tapBtn && typeof tapBtn.focus === "function") {
+      tapBtn.focus({ preventScroll: true });
+    }
+  }
+  if (undoBtn) undoBtn.disabled = shouldDisable;
+  if (resetBtn) resetBtn.disabled = shouldDisable;
+  syncReciteDockClearance();
 }
 
 function resetReaderCounterForItem(itemId, text = "") {
@@ -1227,6 +1266,7 @@ function syncReaderHeaderHeight() {
   const barH = bar && !bar.hidden ? Math.ceil(bar.getBoundingClientRect().height) : 0;
   const h = Math.ceil(hdr.getBoundingClientRect().height) + barH;
   if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
+  syncReciteDockClearance();
 }
 
 function toggleReaderTypoPopover() {
@@ -1305,6 +1345,24 @@ function renderReaderCollectionSheetList() {
   });
 }
 
+function setReaderNewColError(msg = "") {
+  const errEl = $("#readerNewColError");
+  const input = $("#readerNewColInput");
+  if (errEl) {
+    errEl.textContent = msg;
+    errEl.hidden = !msg;
+  }
+  if (input) {
+    if (msg) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", "readerNewColError");
+    } else {
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+    }
+  }
+}
+
 function openReaderCollectionSheet() {
   const sheet = $("#readerCollectionSheet");
   if (!sheet || !state.activeReader || !state.activeReader.item) return;
@@ -1313,6 +1371,7 @@ function openReaderCollectionSheet() {
   closeReaderGuideSheet(false);
   closeReaderReciteDock(false);
   pauseReaderAutoScroll();
+  setReaderNewColError("");
   readerSheetTriggerEl = $("#readerSaveBtn");
   renderReaderCollectionSheetList();
   sheet.hidden = false;
@@ -1323,6 +1382,7 @@ function openReaderCollectionSheet() {
 function closeReaderCollectionSheet(restoreFocus = true) {
   const sheet = $("#readerCollectionSheet");
   if (!sheet || sheet.hidden) return;
+  setReaderNewColError("");
   sheet.hidden = true;
   const target = readerSheetTriggerEl || $("#readerSaveBtn");
   readerSheetTriggerEl = null;
@@ -1886,6 +1946,9 @@ if ($("#readerGuideScrim")) $("#readerGuideScrim").onclick = () => closeReaderGu
 if ($("#readerCollectionCloseBtn")) $("#readerCollectionCloseBtn").onclick = () => closeReaderCollectionSheet(true);
 if ($("#readerCollectionScrim")) $("#readerCollectionScrim").onclick = () => closeReaderCollectionSheet(true);
 
+if ($("#readerNewColInput")) {
+  $("#readerNewColInput").oninput = () => setReaderNewColError("");
+}
 if ($("#readerNewColForm")) {
   $("#readerNewColForm").onsubmit = e => {
     e.preventDefault();
@@ -1893,9 +1956,13 @@ if ($("#readerNewColForm")) {
     const name = input ? input.value : "";
     const res = createCollection(name);
     if (!res.ok) {
-      toast(res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة");
+      const msg = res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة";
+      setReaderNewColError(msg);
+      toast(msg);
+      if (input && typeof input.focus === "function") input.focus();
       return;
     }
+    setReaderNewColError("");
     if (input) input.value = "";
     const activeItem = state.activeReader && state.activeReader.item;
     if (activeItem) {

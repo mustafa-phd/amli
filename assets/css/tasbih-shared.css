@@ -14,11 +14,12 @@
 .tasbih-dropdown-item[aria-selected="true"] .tasbih-dropdown-check{opacity:1;color:var(--c-primary)}
 @media (prefers-reduced-motion:reduce){.tasbih-dropdown-menu{animation:none}.tasbih-select-chev{transition:none}}
 .tasbih-saved-list{display:flex;flex-wrap:wrap;gap:6px}
-.tasbih-saved-chip{display:inline-flex;align-items:stretch;border-radius:12px;border:1px solid var(--c-outline-variant);background:var(--c-sc-lowest);overflow:hidden;max-width:100%}
+.tasbih-saved-chip{display:inline-flex;align-items:stretch;border-radius:12px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));background:var(--c-sc-lowest);overflow:hidden;max-width:100%}
 .tasbih-saved-chip.is-active{border-color:var(--c-primary);background:var(--c-primary-container)}
 .tasbih-saved-select{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;background:transparent;color:var(--c-on-surface);font:600 0.7188rem/1.4 var(--f);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tasbih-saved-chip.is-active .tasbih-saved-select{color:var(--c-on-primary-container)}
 .tasbih-saved-edit,.tasbih-saved-del{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;color:var(--c-on-surface-variant);border-inline-start:1px solid color-mix(in srgb,var(--c-outline-variant) 60%,transparent)}
+.tasbih-saved-select:focus-visible,.tasbih-saved-edit:focus-visible,.tasbih-saved-del:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
 .tasbih-new-round-btn{min-height:44px;padding:0 12px;gap:6px;white-space:nowrap;flex:none}
 @media (max-width:400px){
   .tasbih-dropdown-trigger{padding:6px 12px}

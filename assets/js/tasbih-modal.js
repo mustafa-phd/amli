@@ -121,12 +121,13 @@ const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="
     <form class="dlg-body tasbih-submodal-body" id="tasbihCustomForm">
       <div class="tasbih-custom-field-group">
         <label for="tasbihCustomLabelInput">اسم الذكر:</label>
-        <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر المخصص" autocomplete="off">
+        <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" autocomplete="off">
       </div>
       <div class="tasbih-custom-target-group">
         <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر المخصص">
+        <input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح">
       </div>
+      <p class="tasbih-custom-error" id="tasbihCustomError" role="alert" hidden></p>
       <div class="tasbih-submodal-actions">
         <button type="button" class="btn outlined sl" id="tasbihCustomCancelBtn">إلغاء</button>
         <button type="submit" class="btn btn-primary sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
@@ -278,8 +279,27 @@ function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
   return true;
 }
 
+function setTasbihCustomFormError(msg = "") {
+  const errEl = $("#tasbihCustomError");
+  const labelEl = $("#tasbihCustomLabelInput");
+  if (errEl) {
+    errEl.textContent = msg;
+    errEl.hidden = !msg;
+  }
+  if (labelEl) {
+    if (msg) {
+      labelEl.setAttribute("aria-invalid", "true");
+      labelEl.setAttribute("aria-describedby", "tasbihCustomError");
+    } else {
+      labelEl.removeAttribute("aria-invalid");
+      labelEl.removeAttribute("aria-describedby");
+    }
+  }
+}
+
 function closeTasbihCustomModal({ restoreFocus = true } = {}) {
   editingCustomPresetId = null;
+  setTasbihCustomFormError("");
   const root = $("#tasbihCustomModalRoot");
   if (root && !root.hidden) {
     root.hidden = true;
@@ -318,6 +338,7 @@ function openTasbihCustomModal({ editPresetId = null, triggerEl = null } = {}) {
   if (saveLabelEl) saveLabelEl.textContent = found ? "حفظ التعديل" : "حفظ الذكر";
   if (labelInput) labelInput.value = found ? found.label : "";
   if (targetInput) targetInput.value = found && found.target ? String(found.target) : "";
+  setTasbihCustomFormError("");
 
   tasbihCustomTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const tasbihRoot = $("#tasbihModalRoot");
@@ -898,7 +919,11 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   }
 
   if (undoBtn) {
-    undoBtn.disabled = totalCount === 0 && !state.tasbih.completed;
+    const shouldDisable = totalCount === 0 && !state.tasbih.completed;
+    if (shouldDisable && typeof document !== "undefined" && document.activeElement === undoBtn && tapBtn && typeof tapBtn.focus === "function") {
+      tapBtn.focus({ preventScroll: true });
+    }
+    undoBtn.disabled = shouldDisable;
   }
 
   if (prefix === "tasbih") {
@@ -1052,6 +1077,10 @@ function bindTasbihSubModalControls() {
   const customCancelBtn = $("#tasbihCustomCancelBtn");
   if (customCancelBtn) customCancelBtn.onclick = () => closeTasbihCustomModal({ restoreFocus: true });
   const customForm = $("#tasbihCustomForm");
+  const customLabelInput = $("#tasbihCustomLabelInput");
+  if (customLabelInput) {
+    customLabelInput.oninput = () => setTasbihCustomFormError("");
+  }
   if (customForm) {
     customForm.onsubmit = e => {
       e.preventDefault();
@@ -1066,9 +1095,16 @@ function bindTasbihSubModalControls() {
         ? updateTasbihCustomPreset(editingCustomPresetId, payload)
         : saveTasbihCustomPreset(payload);
       if (res && res.ok) {
+        setTasbihCustomFormError("");
         closeTasbihCustomModal({ restoreFocus: true });
-      } else if (labelEl && typeof labelEl.focus === "function") {
-        labelEl.focus();
+      } else {
+        const msg = res && res.reason === "limit_reached"
+          ? `وصلت للحد الأقصى للأذكار المحفوظة (${TASBIH_CUSTOM_PRESETS_MAX})`
+          : "يرجى كتابة اسم الذكر قبل الحفظ";
+        setTasbihCustomFormError(msg);
+        if (labelEl && typeof labelEl.focus === "function") {
+          labelEl.focus();
+        }
       }
     };
   }

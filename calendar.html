@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=188"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=188">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=188">
-<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=188">
+<script src="./assets/js/theme-boot.js?v=189"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=189">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=189">
+<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=189">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -113,22 +113,31 @@
           <div class="cal-conv-block" id="convH2GBlock">
             <div class="cal-conv-label">هجري إلى ميلادي</div>
             <div class="cal-conv-row">
-              <input type="number" class="cal-conv-input cal-conv-day" id="convHijriDay" min="1" max="30" step="1" value="1" inputmode="numeric" aria-label="اليوم الهجري">
-              <select class="cal-conv-select" id="convHijriMonth" aria-label="الشهر الهجري">
-                <option value="1">محرم</option>
-                <option value="2">صفر</option>
-                <option value="3">ربيع الأول</option>
-                <option value="4">ربيع الثاني</option>
-                <option value="5">جمادى الأولى</option>
-                <option value="6">جمادى الآخرة</option>
-                <option value="7">رجب</option>
-                <option value="8">شعبان</option>
-                <option value="9">رمضان</option>
-                <option value="10">شوال</option>
-                <option value="11">ذو القعدة</option>
-                <option value="12">ذو الحجة</option>
-              </select>
-              <input type="number" class="cal-conv-input cal-conv-year" id="convHijriYear" min="1300" max="1600" step="1" value="1448" inputmode="numeric" aria-label="السنة الهجرية">
+              <div class="cal-conv-field">
+                <label class="cal-conv-field-label" for="convHijriDay">اليوم</label>
+                <input type="number" class="cal-conv-input cal-conv-day" id="convHijriDay" min="1" max="30" step="1" value="1" inputmode="numeric">
+              </div>
+              <div class="cal-conv-field cal-conv-field--grow">
+                <label class="cal-conv-field-label" for="convHijriMonth">الشهر</label>
+                <select class="cal-conv-select" id="convHijriMonth">
+                  <option value="1">محرم</option>
+                  <option value="2">صفر</option>
+                  <option value="3">ربيع الأول</option>
+                  <option value="4">ربيع الثاني</option>
+                  <option value="5">جمادى الأولى</option>
+                  <option value="6">جمادى الآخرة</option>
+                  <option value="7">رجب</option>
+                  <option value="8">شعبان</option>
+                  <option value="9">رمضان</option>
+                  <option value="10">شوال</option>
+                  <option value="11">ذو القعدة</option>
+                  <option value="12">ذو الحجة</option>
+                </select>
+              </div>
+              <div class="cal-conv-field">
+                <label class="cal-conv-field-label" for="convHijriYear">السنة</label>
+                <input type="number" class="cal-conv-input cal-conv-year" id="convHijriYear" min="1300" max="1600" step="1" value="1448" inputmode="numeric">
+              </div>
             </div>
             <div class="cal-conv-actions">
               <button type="button" class="btn tonal sl" id="convH2GBtn">تحويل</button>
@@ -139,7 +148,10 @@
           <div class="cal-conv-block" id="convG2HBlock">
             <div class="cal-conv-label">ميلادي إلى هجري</div>
             <div class="cal-conv-row">
-              <input type="date" class="cal-conv-input cal-conv-date" id="convGregInput" aria-label="التاريخ الميلادي">
+              <div class="cal-conv-field cal-conv-field--date">
+                <label class="cal-conv-field-label" for="convGregInput">التاريخ الميلادي</label>
+                <input type="date" class="cal-conv-input cal-conv-date" id="convGregInput">
+              </div>
             </div>
             <div class="cal-conv-actions">
               <button type="button" class="btn tonal sl" id="convG2HBtn">تحويل</button>
@@ -285,6 +297,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=188"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=189"></script>
 </body>
 </html>
