@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v186';
+const CACHE_NAME = 'mafatih-m3-v187';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v12';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=186',
+  './assets/js/theme-boot.js?v=187',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -24,23 +24,23 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=186',
-  './assets/css/overlays.css?v=186',
-  './assets/css/tasbih-shared.css?v=186',
-  './assets/css/typography-controls.css?v=186',
-  './assets/css/times.css?v=186',
-  './assets/css/calendar.css?v=186',
-  './assets/css/library.css?v=186',
-  './assets/css/tracker.css?v=186',
-  './assets/css/settings.css?v=186',
+  './assets/css/base.css?v=187',
+  './assets/css/overlays.css?v=187',
+  './assets/css/tasbih-shared.css?v=187',
+  './assets/css/typography-controls.css?v=187',
+  './assets/css/times.css?v=187',
+  './assets/css/calendar.css?v=187',
+  './assets/css/library.css?v=187',
+  './assets/css/tracker.css?v=187',
+  './assets/css/settings.css?v=187',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=186',
-  './assets/js/pages/calendar.js?v=186',
-  './assets/js/pages/library.js?v=186',
-  './assets/js/pages/tracker.js?v=186',
-  './assets/js/pages/settings.js?v=186',
+  './assets/js/pages/times.js?v=187',
+  './assets/js/pages/calendar.js?v=187',
+  './assets/js/pages/library.js?v=187',
+  './assets/js/pages/tracker.js?v=187',
+  './assets/js/pages/settings.js?v=187',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -52,13 +52,13 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=186',
+  './assets/js/timetable-export.js?v=187',
   './assets/js/imsakiyah-modal.js',
   './assets/js/cross-tab-sync.js',
   './assets/js/notif-ui.js',
   './assets/js/deed-modal.js',
   './assets/js/collections-prefs.js',
-  './assets/js/alert-sync.js?v=186',
+  './assets/js/alert-sync.js?v=187',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -157,7 +157,8 @@ async function precacheAssets(cache, urls) {
 
     const existing = await cache.match(url);
     if (existing && existing.ok) return;
-    const res = await fetch(url, { cache: 'default' });
+    const cacheMode = url.includes('?v=') ? 'default' : 'no-cache';
+    const res = await fetch(url, { cache: cacheMode });
     if (!res || !res.ok || res.status !== 200) {
       throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
     }
@@ -317,7 +318,7 @@ self.addEventListener('fetch', e => {
 
     e.respondWith(
       caches.open(staticCacheName).then(cache =>
-        cache.match(cacheKey).then(hit => hit || (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : null)).then(async cached => {
+        cache.match(cacheKey).then(async cached => {
           if (cached) {
             return cached.redirected ? sanitizeResponse(cached) : cached;
           }
@@ -330,7 +331,10 @@ self.addEventListener('fetch', e => {
               return clean;
             }
             return res;
-          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+          }).catch(() =>
+            (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : Promise.resolve(null))
+              .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }))
+          );
         })
       )
     );

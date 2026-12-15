@@ -1,6 +1,6 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import WorshipSchedule from "../worship-schedule.js";
-import { getCachedChromeHeights, scheduleChromeHeightSync } from "../shared-shell.js";
+import * as SharedShell from "../shared-shell.js";
 import {
   $,
   $$,
@@ -176,7 +176,7 @@ function syncStickyClockVisibility() {
     else bar.setAttribute("inert", "");
     const btn = $("#stickyClockMainBtn", bar);
     if (btn) btn.tabIndex = shouldShow ? 0 : -1;
-    scheduleChromeHeightSync();
+    SharedShell.scheduleChromeHeightSync();
   }
 }
 
@@ -185,7 +185,9 @@ function initStickyClockObserver() {
   const heroWrap = $("#heroClockWrap");
   if (!bar || !heroWrap) return;
 
-  const { appBarH } = getCachedChromeHeights();
+  const { appBarH } = typeof SharedShell.getCachedChromeHeights === "function"
+    ? SharedShell.getCachedChromeHeights()
+    : SharedShell.syncChromeHeights();
   stickyClockState.appBarH = appBarH;
   stickyClockState.lastVisible = null;
 
@@ -205,7 +207,7 @@ function initStickyClockObserver() {
   if (!stickyClockState.initialized && typeof window !== "undefined") {
     stickyClockState.initialized = true;
     const onResize = () => {
-      scheduleChromeHeightSync();
+      SharedShell.scheduleChromeHeightSync();
       syncStickyClockVisibility();
     };
     window.addEventListener("resize", onResize, { passive: true });
