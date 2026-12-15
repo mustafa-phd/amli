@@ -58,12 +58,35 @@ function isMultiDayAnnualOrMonthly(w) {
   if (w.recurrence === "monthly") return true;
   if (w.recurrence !== "annual") return false;
   if (w.all_month === true) return true;
+  if (w.solar_range && typeof w.solar_range === "object") {
+    return w.solar_range.start_month !== w.solar_range.end_month || w.solar_range.start_day !== w.solar_range.end_day;
+  }
   if (w.hijri_day_range && Number.isInteger(w.hijri_day_range.start) && Number.isInteger(w.hijri_day_range.end)) {
     return w.hijri_day_range.end > w.hijri_day_range.start;
   }
   if (Array.isArray(w.hijri_days) && w.hijri_days.length > 1) return true;
   if (Array.isArray(w.dates) && w.dates.length > 1) return true;
   return false;
+}
+
+function validateSolarRange(idStr, label, sr, errors) {
+  if (!sr || typeof sr !== "object" || Array.isArray(sr)) {
+    errors.push(`ID ${idStr}: ${label} must be an object`);
+    return;
+  }
+  const { start_month, start_day, end_month, end_day } = sr;
+  if (!Number.isInteger(start_month) || start_month < 1 || start_month > 12) {
+    errors.push(`ID ${idStr}: ${label}.start_month must be an integer 1..12 (got ${JSON.stringify(start_month)})`);
+  }
+  if (!Number.isInteger(start_day) || start_day < 1 || start_day > 31) {
+    errors.push(`ID ${idStr}: ${label}.start_day must be an integer 1..31 (got ${JSON.stringify(start_day)})`);
+  }
+  if (!Number.isInteger(end_month) || end_month < 1 || end_month > 12) {
+    errors.push(`ID ${idStr}: ${label}.end_month must be an integer 1..12 (got ${JSON.stringify(end_month)})`);
+  }
+  if (!Number.isInteger(end_day) || end_day < 1 || end_day > 31) {
+    errors.push(`ID ${idStr}: ${label}.end_day must be an integer 1..31 (got ${JSON.stringify(end_day)})`);
+  }
 }
 
 function isGenericSpan(startAnchor, endAnchor) {
@@ -213,6 +236,17 @@ export function validateTimingWindows(datasets) {
     }
     if (w.trigger_position !== undefined && !VALID_TRIGGER_POSITIONS.has(w.trigger_position)) {
       errors.push(`ID ${idStr}: invalid trigger_position ${JSON.stringify(w.trigger_position)}`);
+    }
+
+    if (w.solar_range !== undefined) {
+      validateSolarRange(idStr, "solar_range", w.solar_range, errors);
+    }
+    if (Array.isArray(w.dates)) {
+      for (let i = 0; i < w.dates.length; i++) {
+        if (w.dates[i] && w.dates[i].solar_range !== undefined) {
+          validateSolarRange(idStr, `dates[${i}].solar_range`, w.dates[i].solar_range, errors);
+        }
+      }
     }
 
     if (w.windows !== undefined) {
@@ -486,6 +520,19 @@ export function validateTimingWindows(datasets) {
   const ew150 = timing["150"];
   if (!ew150 || !ew150.label_ar.includes("بعد صلاة المغرب")) {
     errors.push(`ID 150: annual post-Maghrib label_ar must include "(بعد صلاة المغرب)" (got ${JSON.stringify(ew150?.label_ar)})`);
+  }
+  const ew211 = timing["211"];
+  if (
+    !ew211 ||
+    ew211.recurrence !== "annual" ||
+    ew211.solar_month !== 4 ||
+    ew211.solar_range?.start_month !== 4 ||
+    ew211.solar_range?.start_day !== 14 ||
+    ew211.solar_range?.end_month !== 5 ||
+    ew211.solar_range?.end_day !== 13 ||
+    ew211.label_ar !== "سنوي • شهر نيسان الرومي (14 نيسان – 13 أيار بالتقويم الشمسي)"
+  ) {
+    errors.push(`ID 211 (Nisan water): must have annual solar_month=4, solar_range 4-14..5-13, and curated label_ar (got ${JSON.stringify(ew211)})`);
   }
 
   return {

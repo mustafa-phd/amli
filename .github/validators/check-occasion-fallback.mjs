@@ -72,6 +72,41 @@ export function validateOccasionFallback(datasets) {
         hijri: { year: 1448, month: 5, day: 1 },
         now: new Date("2026-10-12T07:00:00Z"), // 10:00+03:00 daytime
         expectMinCount: 1
+      },
+      {
+        label: "Solar before Nisan (4-10)",
+        hijri: { year: 1447, month: 10, day: 22 },
+        now: new Date("2026-04-10T07:00:00Z"), // 10:00+03:00 daytime
+        expectMinCount: 0,
+        expectExcludeIds: [211]
+      },
+      {
+        label: "Solar Nisan start (4-14)",
+        hijri: { year: 1447, month: 10, day: 26 },
+        now: new Date("2026-04-14T07:00:00Z"), // 10:00+03:00 daytime
+        expectMinCount: 1,
+        expectIncludeIds: [211]
+      },
+      {
+        label: "Solar Nisan end (5-13)",
+        hijri: { year: 1447, month: 11, day: 25 },
+        now: new Date("2026-05-13T07:00:00Z"), // 10:00+03:00 daytime
+        expectMinCount: 1,
+        expectIncludeIds: [211]
+      },
+      {
+        label: "Solar after Nisan (5-14)",
+        hijri: { year: 1447, month: 11, day: 26 },
+        now: new Date("2026-05-14T07:00:00Z"), // 10:00+03:00 daytime
+        expectMinCount: 0,
+        expectExcludeIds: [211]
+      },
+      {
+        label: "Solar Nowruz (3-21)",
+        hijri: { year: 1448, month: 10, day: 12 },
+        now: new Date("2027-03-21T07:00:00Z"), // 10:00+03:00 daytime
+        expectMinCount: 1,
+        expectIncludeIds: [210]
       }
     ];
 
@@ -116,6 +151,16 @@ export function validateOccasionFallback(datasets) {
         idsFallbackNoSched.size >= sc.expectMinCount,
         `${sc.label} fallback (null schedule) surfaced too few items (${idsFallbackNoSched.size})`
       );
+      for (const reqId of sc.expectIncludeIds || []) {
+        assert(idsBucketed.has(reqId), `${sc.label} bucketed mode must include ID ${reqId}`);
+        assert(idsFallbackWithSched.has(reqId), `${sc.label} fallback (with schedule) must include ID ${reqId}`);
+        assert(idsFallbackNoSched.has(reqId), `${sc.label} fallback (null schedule) must include ID ${reqId}`);
+      }
+      for (const excId of sc.expectExcludeIds || []) {
+        assert(!idsBucketed.has(excId), `${sc.label} bucketed mode must exclude ID ${excId}`);
+        assert(!idsFallbackWithSched.has(excId), `${sc.label} fallback (with schedule) must exclude ID ${excId}`);
+        assert(!idsFallbackNoSched.has(excId), `${sc.label} fallback (null schedule) must exclude ID ${excId}`);
+      }
     }
 
     // Cache key invalidation when state.calendarSchedule loads while state.hijriDayBuckets is null

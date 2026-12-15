@@ -200,9 +200,25 @@ export async function validateBatch5bParity() {
   const nowruzOcc = preNowruzHijri
     ? hijriTools.getUpcomingAnnualOccasions({ year: preNowruzHijri.year, month: preNowruzHijri.month, day: preNowruzHijri.day }, realBuckets, realById, realOccOpts(8))
     : [];
+  const nowruzMatches = nowruzOcc.filter(o => o.itemIds.includes(210));
   assert(
-    nowruzOcc.some(o => o.itemIds.includes(210)),
-    "getUpcomingAnnualOccasions must include Nowruz (ID 210) from solar_date"
+    nowruzMatches.length === 1,
+    `getUpcomingAnnualOccasions must include Nowruz (ID 210) exactly once from solar_date (got ${nowruzMatches.length})`
+  );
+
+  // 4b2. Nisan water (ID 211, solar_range 4-14..5-13) must not emit duplicate or standalone upcoming occasion entries
+  const preNisanHijri = hijriTools.convertGregorianIsoToHijri("2026-04-10", {
+    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
+    hijriOffset: 0,
+    hijriMonths: HIJRI_MONTHS_AR
+  });
+  const nisanWindowOcc = preNisanHijri
+    ? hijriTools.getUpcomingAnnualOccasions({ year: preNisanHijri.year, month: preNisanHijri.month, day: preNisanHijri.day }, realBuckets, realById, realOccOpts(15))
+    : [];
+  const nisanEntries = nisanWindowOcc.filter(o => o.itemIds.includes(211));
+  assert(
+    nisanEntries.length === 0,
+    `getUpcomingAnnualOccasions must not emit Nisan solar_range (ID 211) as upcoming occasion entries (got ${nisanEntries.length})`
   );
 
   // 4c. Canonical titles for 15 Shaban, 19/21/23 Ramadan, Arafah (12-9), and Eid al-Adha (12-10)

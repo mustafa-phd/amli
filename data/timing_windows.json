@@ -2431,6 +2431,12 @@
   "211": {
     "recurrence": "annual",
     "solar_month": 4,
+    "solar_range": {
+      "start_month": 4,
+      "start_day": 14,
+      "end_month": 5,
+      "end_day": 13
+    },
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
