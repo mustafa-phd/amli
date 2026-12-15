@@ -9,6 +9,7 @@ import {
   buildUpcomingOccasionsIcs,
   downloadOrShareExportFile
 } from "../../assets/js/timetable-export.js";
+import { getUpcomingAnnualOccasions } from "../../assets/js/hijri-tools.js";
 
 export async function validateTimetableExport() {
   const { errors, assert } = createAssert();
@@ -59,11 +60,36 @@ export async function validateTimetableExport() {
   }
 
   const occIcs = buildUpcomingOccasionsIcs([
-    { year: 1447, month: 12, day: 18, primaryTitle: "عيد الغدير الأغر", dateLabel: "18 ذو الحجة", gregDate: new Date(2026, 5, 4), count: 3 }
+    { year: 1447, month: 12, day: 18, primaryTitle: "عيد الغدير الأغر", dateLabel: "18 ذو الحجة", gregDate: new Date(2026, 5, 4), count: 3 },
+    { year: 1447, month: 9, day: 23, primaryTitle: "ليلة القدر الثالثة والعشرين", dateLabel: "23 رمضان", gregDate: new Date(2026, 2, 13), isEveOnly: true, count: 8 }
   ]);
   assert(occIcs.startsWith("BEGIN:VCALENDAR\r\n") && occIcs.endsWith("END:VCALENDAR\r\n"), "Occasions ICS must start with BEGIN:VCALENDAR and end with END:VCALENDAR CRLF");
   assert(occIcs.includes("VERSION:2.0\r\n") && occIcs.includes("METHOD:PUBLISH\r\n"), "Occasions ICS must include VERSION:2.0 and METHOD:PUBLISH");
   assert(occIcs.includes("BEGIN:VEVENT\r\n") && occIcs.includes("DTSTART;VALUE=DATE:20260604\r\n") && occIcs.includes("DTEND;VALUE=DATE:20260605\r\n") && occIcs.includes("END:VEVENT\r\n"), "Occasions ICS must emit all-day DATE VEVENT");
+  assert(occIcs.includes("DTSTART;VALUE=DATE:20260312\r\n") && occIcs.includes("DTEND;VALUE=DATE:20260313\r\n"), "Nocturnal-only eve occasions must export on preceding Gregorian sunset eve date");
+
+  const fakeDataById = new Map([
+    [211, { id: 211, title: "خواص ماء نيسان", type: "أعمال ومناسك" }],
+    [164, { id: 164, title: "دعاء الليلة الثالثة والعشرين من رمضان", type: "أدعية" }]
+  ]);
+  const fakeBuckets = {
+    hijri: { "9-23": { eve_after_sunset: [164], daytime: [] } },
+    solar_range: { "4-14..5-13": { eve_after_sunset: [], daytime: [211] } }
+  };
+  const upcomingSolar = getUpcomingAnnualOccasions(
+    { year: 1447, month: 9, day: 20 },
+    fakeBuckets,
+    fakeDataById,
+    {
+      limit: 6,
+      hijriToGregorianFn: (y, m, d) => new Date(2026, 2, 10 + (d - 20)),
+      gregorianKeyToHijriKeyFn: iso => (iso === "2026-04-14" ? "1447-10-26" : "1447-9-20")
+    }
+  );
+  const qadrOcc = upcomingSolar.find(o => o.month === 9 && o.day === 23);
+  const nisanOcc = upcomingSolar.find(o => o.itemIds.includes(211));
+  assert(Boolean(qadrOcc && qadrOcc.isEveOnly === true), "getUpcomingAnnualOccasions must mark eve-only occasions with isEveOnly=true");
+  assert(Boolean(nisanOcc && nisanOcc.month === 10 && nisanOcc.day === 26), "getUpcomingAnnualOccasions must include solar_range buckets (Nisan water 4-14..5-13)");
 
   return {
     name: "timetable-export",

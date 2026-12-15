@@ -227,8 +227,8 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=177";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=177";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=178";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=178";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -1266,7 +1266,10 @@ function getSunsetRollover(now = new Date()) {
       ? coreHooks.getBaseTimes(ref)
       : getSharedSunsetBoundaries(ref));
   const boundary = pickValidSunset(baseTimes);
-  return boundary && ref >= boundary ? 1 : 0;
+  if (boundary && ref >= boundary) return 1;
+  const prevBoundary = baseTimes && TzDate.isValidDateObj(baseTimes.prevSunset) ? baseTimes.prevSunset : null;
+  if (prevBoundary && ref < prevBoundary) return -1;
+  return 0;
 }
 
 function getIslamicDayContext(now = new Date(), timesOverride = null) {
@@ -2264,7 +2267,7 @@ function readHijriOffset() {
 }
 
 function computeAutoHijriDate(now = new Date(), rolloverOverride = null, timeZoneOverride) {
-  const afterSunset = rolloverOverride === 0 || rolloverOverride === 1
+  const afterSunset = rolloverOverride === -1 || rolloverOverride === 0 || rolloverOverride === 1
     ? rolloverOverride
     : getSunsetRollover(now);
   const tz = timeZoneOverride !== undefined ? timeZoneOverride : getActiveTimeZone();
@@ -2522,6 +2525,9 @@ function syncHijriRollover(now = new Date()) {
   loadProgressStore();
 
   syncTabsAfterHijriChange({ includeTimes: true, allowUndefinedCalendar: true });
+  if (state.activeTab !== "times") {
+    triggerBackgroundAlertSync({ now, force: true });
+  }
 
   return true;
 }
@@ -5724,8 +5730,12 @@ function scheduleNextSunsetRollover(now = new Date()) {
   const delayMs = Math.max(1000, Math.min(nextSunset.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));
   sunsetRolloverTimerId = setTimeout(() => {
     sunsetRolloverTimerId = null;
-    syncHijriRollover(new Date());
-    scheduleNextSunsetRollover(new Date());
+    const rollNow = new Date();
+    const rolled = syncHijriRollover(rollNow);
+    if (!rolled && state.activeTab !== "times") {
+      triggerBackgroundAlertSync({ now: rollNow, force: true });
+    }
+    scheduleNextSunsetRollover(rollNow);
   }, delayMs);
   return sunsetRolloverTimerId;
 }
@@ -6309,8 +6319,6 @@ function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
   const sw = typeof navigator !== "undefined" && navigator.serviceWorker;
   if (!sw || typeof Notification === "undefined" || Notification.permission !== "granted") return null;
   const ref = now instanceof Date ? now : new Date(now);
-  const core = (state.stations || []).filter(s => s && s.isCore);
-  if (core.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, core, force);
   if (getEffectiveAlertPrefs().enabled === false) {
     const tz = getActiveTimeZone(), dayKey = TzDate.getCivilDateKey(ref, tz);
     const schedule = { dayKey, validDayKeys: [dayKey], timezone: tz, preAlertMinutes: 0, catchupMs: ALERT_CATCHUP_MS, updatedAt: ref.getTime(), stations: [] };
@@ -6318,6 +6326,12 @@ function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
     try { (sw.ready?.then ? sw.ready : sw.getRegistration?.())?.then(post).catch(() => {}) || post(null); } catch {}
     return schedule;
   }
+  const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function" ? coreHooks.isWorshipCacheValid(ref) : false;
+  let core = cacheFresh ? (state.stations || []).filter(s => s && s.isCore) : [];
+  if (!core.length && typeof coreHooks.buildWorshipStations === "function") {
+    core = (coreHooks.buildWorshipStations(ref) || []).filter(s => s && s.isCore);
+  }
+  if (core.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, core, force);
   return loadAlertSyncModule().then(m => m.syncAlertScheduleFromState({ now: ref, force })).catch(() => null);
 }
 

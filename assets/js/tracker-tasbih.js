@@ -2114,11 +2114,14 @@ function renderTrackerChecklist(now) {
   }
 
   const seenMafatihIds = new Set();
-  const mafatihDeeds = stations.filter(st => {
+  const rawMafatihDeeds = stations.filter(st => {
     if (st.isCore || obligatorySet.has(st.id) || seenMafatihIds.has(st.id)) return false;
     seenMafatihIds.add(st.id);
     return true;
   });
+  const mafatihDeeds = typeof coreHooks.sortDrawerDeeds === "function"
+    ? coreHooks.sortDrawerDeeds(refNow, rawMafatihDeeds)
+    : rawMafatihDeeds;
   renderTrackerMafatihList(hijriKey, mafatihDeeds);
 }
 

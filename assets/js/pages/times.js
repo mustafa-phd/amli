@@ -71,6 +71,7 @@ import {
 } from "../core-app.js";
 import {
   worshipCache,
+  getBaseTimes,
   getCachedBaseTimes,
   isWorshipCacheValid,
   buildWorshipStations,
@@ -2040,16 +2041,81 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   return result;
 }
 
+function buildNextDayAlertStations(now, prefs) {
+  if (!prefs || prefs.enabled === false) return [];
+  const tz = getActiveTimeZone();
+  const nextDay = TzDate.shiftCalendarDate(now, 1, tz);
+  const nextBase = getBaseTimes(nextDay, undefined, tz);
+  if (!nextBase || !nextBase.pt || !nextBase.sunnah) return [];
+  const nextCore = WorshipSchedule.buildCoreWorshipStations({
+    dayPt: nextBase.pt,
+    eveningPt: nextBase.pt,
+    eveningSunnah: nextBase.sunnah,
+    ongoingSunnah: nextBase.ongoingNight || nextBase.prevSunnah || null,
+    prevSunset: nextBase.prevSunset || null,
+    nextFajr: nextBase.nextFajr || null,
+    now: nextDay,
+    isAfterSunset: false,
+    isPreFajr: false,
+    showShuruq: Boolean(state.showShuruq),
+    showAsrFadila: Boolean(state.showAsrFadila),
+    showIshaOpt: Boolean(state.showIshaOpt)
+  });
+  const nextSpecials = WorshipSchedule.buildAlertSpecialStations(nextBase.pt, nextBase.sunnah, null, false);
+  const byId = new Map();
+  nextCore.forEach(st => {
+    if (!st || !st.id || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    const prefKey = getStationAlertPrefKey(st.id);
+    if (!prefKey || !prefs[prefKey]) return;
+    if (!byId.has(st.id)) byId.set(st.id, st);
+  });
+  if (prefs.shuruq && !byId.has("shuruq") && nextSpecials.shuruq && nextSpecials.shuruq.time) {
+    byId.set("shuruq", nextSpecials.shuruq);
+  }
+  if (prefs.imsak && !byId.has("imsak") && nextSpecials.imsak && nextSpecials.imsak.time) {
+    byId.set("imsak", nextSpecials.imsak);
+  }
+  if (prefs.midnight && !byId.has("midnight") && nextSpecials.midnight && nextSpecials.midnight.time) {
+    byId.set("midnight", nextSpecials.midnight);
+  }
+  const baseStations = [...byId.values()];
+  const result = [...baseStations];
+  const preMins = Number(prefs.preAlertMinutes) || 0;
+  if (preMins > 0) {
+    baseStations.forEach(st => {
+      if (!st || !st.id || EXTRA_ALERT_STATION_IDS.has(st.id)) return;
+      if (!st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+      result.push({
+        id: `${st.id}-pre-${preMins}`,
+        baseStationId: st.id,
+        isPreAlert: true,
+        preAlertMinutes: preMins,
+        name: st.name,
+        time: new Date(st.time.getTime() - preMins * 60 * 1000),
+        targetTime: st.time
+      });
+    });
+  }
+  return result;
+}
+
 function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
-  const validDayKeys = getValidFiredAlertDayKeys(dayKey);
+  const validDayKeySet = new Set(getValidFiredAlertDayKeys(dayKey));
   const prefs = getEffectiveAlertPrefs();
-  const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
+  const currentAlerts = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
+  const nextDayAlerts = (prefs.enabled !== false && currentAlerts.length > 0) ? buildNextDayAlertStations(now, prefs) : [];
+  const combinedAlerts = nextDayAlerts.length ? [...currentAlerts, ...nextDayAlerts] : currentAlerts;
+  const seenTags = new Set();
   const items = [];
-  alertStations.forEach(st => {
+  combinedAlerts.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
+    const tag = `${stationDayKey}-${st.id}`;
+    if (seenTags.has(tag)) return;
+    seenTags.add(tag);
+    validDayKeySet.add(stationDayKey);
     if (st.isPreAlert) {
       const targetFmt = fmtTime(st.targetTime || st.time);
       items.push({
@@ -2062,7 +2128,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
         timeMs: st.time.getTime(),
         formattedTime: targetFmt,
-        tag: `${stationDayKey}-${st.id}`
+        tag
       });
     } else {
       items.push({
@@ -2070,13 +2136,14 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         name: st.name,
         timeMs: st.time.getTime(),
         formattedTime: fmtTime(st.time),
-        tag: `${stationDayKey}-${st.id}`
+        tag
       });
     }
   });
+  items.sort((a, b) => a.timeMs - b.timeMs);
   return {
     dayKey,
-    validDayKeys,
+    validDayKeys: Array.from(validDayKeySet),
     timezone,
     preAlertMinutes: prefs.preAlertMinutes,
     catchupMs: ALERT_CATCHUP_MS,

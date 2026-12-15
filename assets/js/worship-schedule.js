@@ -769,6 +769,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
   if (!Number.isFinite(winStartMs) || !Number.isFinite(winEndMs)) return null;
 
   let activePrayerId = null;
+  let activePrayerStartMs = -Infinity;
   let activeOtherId = null;
   let earliestUpcomingId = null;
   let earliestUpcomingStart = Infinity;
@@ -783,7 +784,10 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
 
     if (nowMs >= stStartMs && nowMs <= stEndMs) {
       if (st.category === "prayer") {
-        if (!activePrayerId) activePrayerId = st.id;
+        if (!activePrayerId || stStartMs > activePrayerStartMs) {
+          activePrayerId = st.id;
+          activePrayerStartMs = stStartMs;
+        }
       } else if (!activeOtherId) {
         activeOtherId = st.id;
       }
@@ -815,6 +819,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
     DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.trigger]
   );
 
+  let anchorToMap = effectiveAnchor;
   if (!hasDynamicTrigger && (isMatchedAsEve || (ew && ew.is_eve === true))) {
     const isExplicitMaghribToIsha = Boolean(
       (resolvedWindow && resolvedWindow.startAnchor === "maghrib" && resolvedWindow.endAnchor === "isha") ||
@@ -824,13 +829,11 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       return "maghrib";
     }
     if ((ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr") || effectiveAnchor === "sahar") {
-      return "sahar";
+      anchorToMap = "sahar";
+    } else {
+      return "eve_deeds";
     }
-    return "eve_deeds";
-  }
-
-  let anchorToMap = effectiveAnchor;
-  if (hasDynamicTrigger) {
+  } else if (hasDynamicTrigger) {
     anchorToMap = DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.trigger];
   } else if (resolvedWindow && typeof resolvedWindow.startAnchor === "string") {
     if (resolvedWindow.startAnchor === "sunset" && resolvedWindow.endAnchor === "next_fajr") {

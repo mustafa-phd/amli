@@ -109,12 +109,14 @@ function getCachedBaseTimes(now) {
   const pt = baseTimes && baseTimes.pt;
   const boundary = pickValidSunset(pt);
   const isAfterSunset = Boolean(boundary && now >= boundary);
-  const isPreFajr = !isAfterSunset && Boolean(pt && TzDate.isValidDateObj(pt.fajr) && now < pt.fajr);
+  const prevBoundary = baseTimes && TzDate.isValidDateObj(baseTimes.prevSunset) ? baseTimes.prevSunset : null;
+  const isBeforePrevSunset = !isAfterSunset && Boolean(prevBoundary && now < prevBoundary);
+  const isPreFajr = !isAfterSunset && !isBeforePrevSunset && Boolean(pt && TzDate.isValidDateObj(pt.fajr) && now < pt.fajr);
   if (isAfterSunset && !worshipCache.nextBaseTimes) {
     const nextDay = shiftCalendarDateLocal(now, 1);
     worshipCache.nextBaseTimes = getBaseTimes(nextDay);
   }
-  if (isPreFajr && !worshipCache.prevBaseTimes) {
+  if ((isPreFajr || isBeforePrevSunset) && !worshipCache.prevBaseTimes) {
     const prevDay = shiftCalendarDateLocal(now, -1);
     worshipCache.prevBaseTimes = getBaseTimes(prevDay);
   }
@@ -129,11 +131,13 @@ function getCachedBaseTimes(now) {
       : null))
     : null;
   const offset = (Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0;
-  const autoHijri = computeAutoHijriDate(now, isAfterSunset ? 1 : 0);
+  const rollover = isAfterSunset ? 1 : (isBeforePrevSunset ? -1 : 0);
+  const autoHijri = computeAutoHijriDate(now, rollover);
   const hijriKey = autoHijri
     ? getHijriDateKey(addHijriDays(autoHijri, offset))
     : ((state.hijri) ? getHijriDateKey(state.hijri) : "");
-  const scheduleKey = `${hijriKey || baseKey}|${baseKey}|${isAfterSunset ? "post-sunset" : "pre-sunset"}`;
+  const phaseTag = isAfterSunset ? "post-sunset" : (isBeforePrevSunset ? "pre-prev-sunset" : "pre-sunset");
+  const scheduleKey = `${hijriKey || baseKey}|${baseKey}|${phaseTag}`;
   return {
     baseKey: scheduleKey,
     hijriKey,
@@ -142,6 +146,7 @@ function getCachedBaseTimes(now) {
     prevBaseTimes: worshipCache.prevBaseTimes,
     ongoingSunnah,
     isAfterSunset,
+    isBeforePrevSunset,
     isPreFajr
   };
 }
@@ -292,9 +297,15 @@ function resolvePrayerTriggerWindow(ew, ctx) {
     }
   }
 
+  let activeCandidate = null;
   for (let i = 0; i < candidates.length; i++) {
-    if (now >= candidates[i].start && now <= candidates[i].end) return candidates[i];
+    if (now >= candidates[i].start && now <= candidates[i].end) {
+      if (!activeCandidate || candidates[i].start.getTime() > activeCandidate.start.getTime()) {
+        activeCandidate = candidates[i];
+      }
+    }
   }
+  if (activeCandidate) return activeCandidate;
   for (let i = 0; i < candidates.length; i++) {
     if (now < candidates[i].start) return candidates[i];
   }
@@ -814,14 +825,11 @@ function buildWorshipStations(now = new Date()) {
       return;
     }
 
-    const isSaharEve = Boolean(ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr");
-    let parentStationId = isSaharEve
-      ? "sahar"
-      : resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve, {
-          resolvedWindow,
-          coreStations: base,
-          now
-        });
+    let parentStationId = resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, state.showShuruq, matchedAsEve, {
+      resolvedWindow,
+      coreStations: base,
+      now
+    });
     if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
       parentStationId = "anytime_daily";
     }
@@ -1029,12 +1037,13 @@ function buildWorshipStations(now = new Date()) {
   for (const [stationId, deeds] of groupedMafatih.entries()) {
     groupedMafatih.set(stationId, WorshipSchedule.sortDrawerDeeds(now, deeds));
   }
+  const sortedMafatihTimed = WorshipSchedule.sortDrawerDeeds(now, mafatihTimed);
   mafatihUntimed.sort(WorshipSchedule.compareDeedsBySpecificity);
 
   if (isPreFajr && ongoingNight && ongoingNight.middleOfTheNight && !Number.isNaN(ongoingNight.middleOfTheNight.getTime())) {
     collectBoundary(ongoingNight.middleOfTheNight, ALERT_CATCHUP_MS + 1);
   }
-  const stations = [...base, ...mafatihTimed, ...mafatihUntimed];
+  const stations = [...base, ...sortedMafatihTimed, ...mafatihUntimed];
   worshipCache.key = cacheKey;
   worshipCache.validFromMs = validFromMs;
   worshipCache.nextTransitionMs = nextTransitionMs;
@@ -1060,8 +1069,10 @@ Object.assign(coreHooks, {
   getBaseTimes,
   getCachedBaseTimes,
   invalidateWorshipCache,
+  isWorshipCacheValid,
   buildWorshipStations,
   getStationTotalSteps,
+  sortDrawerDeeds: WorshipSchedule.sortDrawerDeeds,
   resolveIslamicDayContext: WorshipSchedule.resolveIslamicDayContext
 });
 

@@ -242,6 +242,9 @@ export function getNextSunsetBoundary(now = new Date(), coords = null, calcSetti
   const ref = TzDate.toSafeDate(now);
   const today = getSunsetBoundaries(ref, coords, calcSettings, timeZone);
   if (!today) return null;
+  if (TzDate.isValidDateObj(today.prevSunset) && today.prevSunset.getTime() > ref.getTime()) {
+    return today.prevSunset;
+  }
   if (TzDate.isValidDateObj(today.sunset) && today.sunset.getTime() > ref.getTime()) {
     return today.sunset;
   }

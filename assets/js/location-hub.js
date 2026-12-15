@@ -1311,7 +1311,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
         <div class="calc-field">
           <label for="calcHighLatSelect">قاعدة خطوط العرض العليا</label>
           <select class="calc-select" id="calcHighLatSelect">${highLatOptionsHtml}</select>
-          <span class="calc-sec-sub">تُستخدم لمعالجة استمرار الشفق في المناطق الواقعة فوق خط عرض 48°.</span>
+          <span class="calc-sec-sub">تُستخدم عند استمرار الشفق الفلكي في خطوط العرض العليا؛ يحافظ الوضع التلقائي على الشفق الفلكي الصحيح ويلجأ لمنتصف الليل عند تعذره.</span>
         </div>
         <div class="calc-field">
           <label for="calcMadhabSelect">مذهب حساب وقت العصر</label>

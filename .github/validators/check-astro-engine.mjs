@@ -1,6 +1,7 @@
 import { runCli } from "./lib/load-data.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
+import SunsetBoundary from "../../assets/js/sunset-boundary.js";
 import TzDate from "../../assets/js/tz-date.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
@@ -96,10 +97,13 @@ export function validateAstroEngine() {
       const dayBase = Date.UTC(civil.year, civil.month - 1, civil.day);
       const fajrTod = (s.pt.fajr.getTime() - dayBase) / MS_MIN;
       const ishaTod = (s.pt.isha.getTime() - dayBase) / MS_MIN;
-      if (prevFajrTod !== null && Math.abs(fajrTod - prevFajrTod) > 15) {
+      // Under MiddleOfTheNight, finite astronomical twilight is preserved until cosH reaches -1,
+      // which has a natural ~16-35m acos slope on the single white-night onset/end day, while
+      // guarding against any discontinuous >40m (e.g. +146.6m) fallback jump.
+      if (prevFajrTod !== null && Math.abs(fajrTod - prevFajrTod) > 40) {
         errors.push(`${w.name} ${civil.year}-${civil.month}-${civil.day}: Fajr jumped ${(fajrTod - prevFajrTod).toFixed(1)} min overnight`);
       }
-      if (prevIshaTod !== null && Math.abs(ishaTod - prevIshaTod) > 15) {
+      if (prevIshaTod !== null && Math.abs(ishaTod - prevIshaTod) > 40) {
         errors.push(`${w.name} ${civil.year}-${civil.month}-${civil.day}: Isha jumped ${(ishaTod - prevIshaTod).toFixed(1)} min overnight`);
       }
       prevFajrTod = fajrTod;
@@ -501,6 +505,79 @@ export function validateAstroEngine() {
   const collapsedBounds = PrayerTiming.computeNightBoundaries(new Date("2026-12-15T14:00:00Z"), new Date("2026-12-15T12:00:00Z"));
   if (Number.isNaN(collapsedBounds.middleOfTheNight.getTime()) || collapsedBounds.middleOfTheNight.getTime() !== Date.parse("2026-12-15T14:00:00Z")) {
     errors.push("PrayerTiming.computeNightBoundaries must return valid collapsed Date at sunset for inverted valid Dates");
+  }
+
+  // 16. Nordic summer Maghrib 4.5-deg preservation & finite astronomical Fajr preservation above 48 deg
+  const nordicMaghribCities = [
+    { name: "Stockholm", lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm" },
+    { name: "Oslo", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo" },
+    { name: "Helsinki", lat: 60.1699, lng: 24.9384, tz: "Europe/Helsinki" }
+  ];
+  for (const city of nordicMaghribCities) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: city.lat, lng: city.lng },
+      summerSolstice,
+      { method: "Jafari", highLatitudeRule: "recommended" },
+      { timeZone: city.tz }
+    );
+    const expectedMagH = AstroEngine.solveAltitudeUtcHours(2026, 6, 21, city.lat, city.lng, -4.5, false);
+    const expectedMagMs = Math.trunc(solsticeDayStartMs + expectedMagH * 3600000);
+    if (!Number.isFinite(expectedMagH) || Math.abs(s.pt.maghrib.getTime() - expectedMagMs) > 1000) {
+      errors.push(`${city.name} 2026-06-21 Jafari 4.5-deg Maghrib not preserved: expected ${expectedMagMs}ms, got ${s.pt.maghrib.getTime()}ms`);
+    }
+  }
+  const springFiniteCities = [
+    { name: "Paris", lat: 48.8566, lng: 2.3522, tz: "Europe/Paris" },
+    { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
+    { name: "Berlin", lat: 52.52, lng: 13.405, tz: "Europe/Berlin" }
+  ];
+  const may15StartMs = Date.UTC(2026, 4, 15);
+  for (const city of springFiniteCities) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: city.lat, lng: city.lng },
+      { year: 2026, month: 5, day: 15 },
+      { method: "Jafari", highLatitudeRule: "recommended" },
+      { timeZone: city.tz }
+    );
+    const expectedFajrH = AstroEngine.solveAltitudeUtcHours(2026, 5, 15, city.lat, city.lng, -16, true);
+    const expectedFajrMs = Math.trunc(may15StartMs + expectedFajrH * 3600000);
+    if (!Number.isFinite(expectedFajrH) || Math.abs(s.pt.fajr.getTime() - expectedFajrMs) > 1000) {
+      errors.push(`${city.name} 2026-05-15 finite 16-deg Fajr overridden: expected ${expectedFajrMs}ms, got ${s.pt.fajr.getTime()}ms`);
+    }
+  }
+
+  // 17. Polar-circle (Tromso) and 55-deg MoonsightingCommittee continuity (no >60m jump)
+  checks++;
+  let prevTromso = null;
+  for (let d = 0; d < 365; d++) {
+    const dt = new Date(Date.UTC(2026, 0, 1 + d));
+    const civil = { year: dt.getUTCFullYear(), month: dt.getUTCMonth() + 1, day: dt.getUTCDate() };
+    const s = AstroEngine.computeDaySchedule({ lat: 69.6492, lng: 18.9553 }, civil, { method: "Jafari" }, { timeZone: "Europe/Oslo" });
+    const base = Date.UTC(civil.year, civil.month - 1, civil.day);
+    const cur = ["fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha"].map(k => (s.pt[k].getTime() - base) / MS_MIN);
+    if (prevTromso) {
+      for (let idx = 0; idx < cur.length; idx++) {
+        if (Math.abs(cur[idx] - prevTromso[idx]) > 60) {
+          errors.push(`Tromso ${civil.year}-${civil.month}-${civil.day}: prayer[${idx}] jumped ${(cur[idx] - prevTromso[idx]).toFixed(1)} min`);
+        }
+      }
+    }
+    prevTromso = cur;
+  }
+  checks++;
+  const ms54 = AstroEngine.computeDaySchedule({ lat: 54.99, lng: 0 }, summerSolstice, { method: "MoonsightingCommittee" }, { timeZone: "Europe/London" });
+  const ms55 = AstroEngine.computeDaySchedule({ lat: 55.01, lng: 0 }, summerSolstice, { method: "MoonsightingCommittee" }, { timeZone: "Europe/London" });
+  if (Math.abs(ms55.pt.fajr.getTime() - ms54.pt.fajr.getTime()) > MS_MIN || Math.abs(ms55.pt.isha.getTime() - ms54.pt.isha.getTime()) > MS_MIN) {
+    errors.push(`MoonsightingCommittee 55-deg boundary jump: fajrDiff=${((ms55.pt.fajr - ms54.pt.fajr) / MS_MIN).toFixed(2)}m ishaDiff=${((ms55.pt.isha - ms54.pt.isha) / MS_MIN).toFixed(2)}m`);
+  }
+
+  // 18. Post-midnight sunset getNextSunsetBoundary returns imminent prevSunset instead of skipping 24h
+  checks++;
+  const nextReykSunset = SunsetBoundary.getNextSunsetBoundary(beforePostMidSunset, reykCoords, null, "Atlantic/Reykjavik");
+  if (!nextReykSunset || Math.abs(nextReykSunset.getTime() - reykJune21.pt.sunset.getTime()) > 1000) {
+    errors.push(`Reykjavik getNextSunsetBoundary at 00:02Z must return imminent prevSunset (${reykJune21.pt.sunset.toISOString()}), got ${nextReykSunset?.toISOString()}`);
   }
 
   return {
