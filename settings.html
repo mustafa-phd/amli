@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=169"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=169">
-<link rel="stylesheet" href="./assets/css/settings.css?v=169">
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=169">
+<script src="./assets/js/theme-boot.js?v=170"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=170">
+<link rel="stylesheet" href="./assets/css/settings.css?v=170">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=170">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -121,6 +121,34 @@
             <span class="settings-row-sub">إظهار أو إخفاء التشكيل في النصوص العربية داخل القارئ</span>
           </div>
           <span class="sw"><input type="checkbox" id="settingsTashkeelToggle" checked aria-label="عرض التشكيل والحركات في النص"><span class="thumb"></span></span>
+        </label>
+      </section>
+
+      <section class="card settings-card" id="settingsTasbihCard" aria-labelledby="settingsTasbihTitle">
+        <h3 class="settings-card-title" id="settingsTasbihTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-tasbih"/></svg>مسبحة</h3>
+
+        <label class="settings-row" for="settingsTasbihHapticToggle">
+          <div class="settings-row-info">
+            <span class="settings-row-label">الاهتزاز</span>
+            <span class="settings-row-sub">تفعيل الاهتزاز الخفيف عند كل تسبيحة وإتمام المرحلة</span>
+          </div>
+          <span class="sw"><input type="checkbox" id="settingsTasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
+        </label>
+
+        <label class="settings-row" for="settingsTasbihSoundToggle">
+          <div class="settings-row-info">
+            <span class="settings-row-label">الصوت</span>
+            <span class="settings-row-sub">تفعيل صوت النقرات الهادئ عند التسبيح</span>
+          </div>
+          <span class="sw"><input type="checkbox" id="settingsTasbihSoundToggle" aria-label="تفعيل صوت النقرات عند التسبيح"><span class="thumb"></span></span>
+        </label>
+
+        <label class="settings-row" for="settingsTasbihFullTapToggle">
+          <div class="settings-row-info">
+            <span class="settings-row-label">لمس الشاشة</span>
+            <span class="settings-row-sub">التسبيح باللمس في أي مكان داخل نافذة المسبحة</span>
+          </div>
+          <span class="sw"><input type="checkbox" id="settingsTasbihFullTapToggle" aria-label="تفعيل التسبيح بلمس كامل الشاشة"><span class="thumb"></span></span>
         </label>
       </section>
 
@@ -373,6 +401,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=169"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=170"></script>
 </body>
 </html>

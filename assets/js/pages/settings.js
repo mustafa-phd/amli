@@ -8,7 +8,10 @@ import {
   READER_LINE_HEIGHT_DEFAULT,
   state,
   announceStatus,
-  formatArCount
+  formatArCount,
+  setTasbihHaptic,
+  setTasbihSound,
+  setTasbihFullAreaTap
 } from "../state.js";
 import {
   bootPage,
@@ -165,6 +168,31 @@ if ($("#settingsTashkeelToggle")) {
   $("#settingsTashkeelToggle").onchange = e => {
     const on = applyReaderTashkeel(e.target.checked, true);
     announceStatus(on ? "تم تفعيل عرض التشكيل والحركات" : "تم إخفاء التشكيل والحركات");
+  };
+}
+function syncSettingsTasbihControls() {
+  const hapticEl = $("#settingsTasbihHapticToggle");
+  const soundEl = $("#settingsTasbihSoundToggle");
+  const fullTapEl = $("#settingsTasbihFullTapToggle");
+  if (hapticEl) hapticEl.checked = state.tasbih?.haptic !== false;
+  if (soundEl) soundEl.checked = state.tasbih?.sound === true;
+  if (fullTapEl) fullTapEl.checked = state.tasbih?.fullAreaTap === true;
+}
+if ($("#settingsTasbihHapticToggle")) {
+  $("#settingsTasbihHapticToggle").onchange = e => {
+    const on = setTasbihHaptic(e.target.checked);
+    announceStatus(on ? "تم تفعيل الاهتزاز عند التسبيح" : "تم إيقاف الاهتزاز عند التسبيح");
+  };
+}
+if ($("#settingsTasbihSoundToggle")) {
+  $("#settingsTasbihSoundToggle").onchange = e => {
+    const on = setTasbihSound(e.target.checked);
+    announceStatus(on ? "تم تفعيل صوت التسبيح" : "تم إيقاف صوت التسبيح");
+  };
+}
+if ($("#settingsTasbihFullTapToggle")) {
+  $("#settingsTasbihFullTapToggle").onchange = e => {
+    setTasbihFullAreaTap(e.target.checked);
   };
 }
 if ($("#settingsResetDisplayBtn")) {
@@ -419,7 +447,8 @@ Object.assign(coreHooks, {
   renderOfflineLibraryCard,
   refreshOfflinePackStatus,
   focusSettingsAlertsCard,
-  focusOfflineLibraryCard
+  focusOfflineLibraryCard,
+  syncSettingsTasbihControls
 });
 
 bootPage({
@@ -428,6 +457,7 @@ bootPage({
   onRender() {
     syncSettingsReturnLinks();
     syncSettingsCalcSummary();
+    syncSettingsTasbihControls();
     syncNotifBtn();
     renderOfflineLibraryCard();
     if (!state.offlinePack.downloading) {

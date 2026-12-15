@@ -65,7 +65,6 @@ import {
   syncLocationUI,
   getEffectiveAlertPrefs,
   showPrayerNotification,
-  loadTimetableExportModule,
   playAlertChime,
   playAdhanClip,
   renderTrackerChecklist
@@ -371,18 +370,6 @@ function renderMonthlyTimetableBody() {
           ${ic("nights_stay", "s18")}
           <span>إمساكية رمضان ${ramadanYear}\u00A0هـ</span>
         </button>
-        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahIcsBtn">
-          ${ic("calendar_month", "s18")}
-          <span>تصدير ICS</span>
-        </button>
-        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahCsvBtn">
-          ${ic("download", "s18")}
-          <span>تصدير CSV</span>
-        </button>
-        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahShareBtn">
-          ${ic("share", "s18")}
-          <span>مشاركة النص</span>
-        </button>
         <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
           ${ic("print", "s18")}
           <span>طباعة الإمساكية</span>
@@ -419,9 +406,6 @@ function renderMonthlyTimetableBody() {
       const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
       const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
       const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
-      const icsBtn = $("#imsakiyahIcsBtn", dlgBody);
-      const csvBtn = $("#imsakiyahCsvBtn", dlgBody);
-      const shareBtn = $("#imsakiyahShareBtn", dlgBody);
       const printBtn = $("#imsakiyahPrintBtn", dlgBody);
       const scrollShell = $("#imsakiyahScrollShell", dlgBody);
       const tableWrap = $("#imsakiyahTableWrap", dlgBody);
@@ -468,83 +452,6 @@ function renderMonthlyTimetableBody() {
           state.activeModal.month = 9;
           renderMonthlyTimetableBody();
           announceStatus(`عرض إمساكية رمضان ${ramadanYear} هـ`);
-        };
-      }
-      const buildExportMeta = () => ({
-        cityLabel,
-        methodLabel,
-        tzLabel,
-        timeZone,
-        formatTime: d => fmtTime(d)
-      });
-      if (icsBtn) {
-        icsBtn.onclick = async () => {
-          try {
-            const mod = await loadTimetableExportModule();
-            const ics = mod.buildMonthlyTimetableIcs(tableData, buildExportMeta());
-            const res = await mod.downloadOrShareExportFile(
-              ics,
-              `amli-imsakiyah-${tableData.year}-${String(tableData.month).padStart(2, "0")}.ics`,
-              "text/calendar;charset=utf-8",
-              `إمساكية ${tableData.monthName} ${tableData.year} هـ`
-            );
-            if (res && res.ok) {
-              const msg = res.method === "share" ? "تمت مشاركة ملف الإمساكية ICS" : "تم تنزيل ملف الإمساكية بصيغة ICS";
-              toast("check_circle", msg);
-              announceStatus(msg);
-            } else if (!res || !res.cancelled) {
-              toast("error", "تعذر تصدير ملف ICS");
-              announceStatus("تعذر تصدير ملف ICS");
-            }
-          } catch {
-            toast("error", "تعذر تصدير ملف ICS");
-            announceStatus("تعذر تصدير ملف ICS");
-          }
-        };
-      }
-      if (csvBtn) {
-        csvBtn.onclick = async () => {
-          try {
-            const mod = await loadTimetableExportModule();
-            const csv = mod.buildMonthlyTimetableCsv(tableData, buildExportMeta());
-            const res = await mod.downloadOrShareExportFile(
-              csv,
-              `amli-imsakiyah-${tableData.year}-${String(tableData.month).padStart(2, "0")}.csv`,
-              "text/csv;charset=utf-8",
-              `إمساكية ${tableData.monthName} ${tableData.year} هـ`
-            );
-            if (res && res.ok) {
-              const msg = res.method === "share" ? "تمت مشاركة جدول الإمساكية CSV" : "تم تنزيل جدول الإمساكية بصيغة CSV";
-              toast("check_circle", msg);
-              announceStatus(msg);
-            } else if (!res || !res.cancelled) {
-              toast("error", "تعذر تصدير ملف CSV");
-              announceStatus("تعذر تصدير ملف CSV");
-            }
-          } catch {
-            toast("error", "تعذر تصدير ملف CSV");
-            announceStatus("تعذر تصدير ملف CSV");
-          }
-        };
-      }
-      if (shareBtn) {
-        shareBtn.onclick = async () => {
-          try {
-            const mod = await loadTimetableExportModule();
-            const text = mod.buildMonthlyTimetableShareText(tableData, buildExportMeta());
-            const res = await mod.shareOrCopyTimetableText(text, `إمساكية ${tableData.monthName} ${tableData.year} هـ`);
-            if (res && res.ok) {
-              const msg = res.method === "share" ? "تمت مشاركة نص الإمساكية" : "تم نسخ نص الإمساكية إلى الحافظة";
-              toast("check_circle", msg);
-              announceStatus(msg);
-            } else if (!res || !res.cancelled) {
-              toast("error", "تعذر مشاركة أو نسخ الإمساكية");
-              announceStatus("تعذر مشاركة أو نسخ الإمساكية");
-            }
-          } catch {
-            toast("error", "تعذر مشاركة أو نسخ الإمساكية");
-            announceStatus("تعذر مشاركة أو نسخ الإمساكية");
-          }
         };
       }
       if (printBtn) {

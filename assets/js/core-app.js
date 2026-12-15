@@ -221,7 +221,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=169";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=170";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -2940,8 +2940,6 @@ const CALC_SETTINGS_KEY = "mafatih_calc_settings";
 const CALC_SETTINGS_VERSION = 1;
 const CALC_ANGLE_MIN = 0;
 const CALC_ANGLE_MAX = 30;
-const CALC_OFFSET_MIN = -60;
-const CALC_OFFSET_MAX = 60;
 
 const CALC_METHODS = [
   { id: "Jafari", labelAr: "الجعفري (الافتراضي)", shortAr: "الجعفري", anglesHint: "الفجر 16° · المغرب 4.5° · العشاء 14°" },
@@ -2978,7 +2976,8 @@ const PRAYER_ADJUSTMENT_FIELDS = [
   { key: "dhuhr", labelAr: "الظهر" },
   { key: "asr", labelAr: "العصر" },
   { key: "maghrib", labelAr: "المغرب" },
-  { key: "isha", labelAr: "العشاء" }
+  { key: "isha", labelAr: "العشاء" },
+  { key: "nightPrayer", labelAr: "صلاة الليل" }
 ];
 
 const DEFAULT_CALC_SETTINGS = {
@@ -2987,7 +2986,7 @@ const DEFAULT_CALC_SETTINGS = {
   customAngles: { fajr: 16, maghrib: 4.5, isha: 14 },
   highLatitudeRule: "recommended",
   madhab: "Shafi",
-  adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }
+  adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 }
 };
 
 function cloneDefaultCalcSettings() {
@@ -6322,7 +6321,7 @@ function flushCrossTabSyncDomains() {
       } catch {}
     }
     if (needTasbihUI) {
-      try { renderTasbihUI(); } catch {}
+      try { renderTasbihUI(); coreHooks.syncSettingsTasbihControls?.(); } catch {}
     }
   }
   if (needLibraryTab) {
@@ -6335,10 +6334,8 @@ function flushCrossTabSyncDomains() {
     try { renderDayOccasions(); } catch {}
     try {
       if (domains.includes("collections")) {
-        if (typeof coreHooks.renderSearchCategories === "function") coreHooks.renderSearchCategories();
-        if ($("#globalSearchGrid") && typeof coreHooks.renderGlobalSearchResults === "function") {
-          coreHooks.renderGlobalSearchResults({ announce: false });
-        }
+        coreHooks.renderSearchCategories?.();
+        if ($("#globalSearchGrid")) coreHooks.renderGlobalSearchResults?.({ announce: false });
       }
     } catch {}
   }
@@ -6901,8 +6898,6 @@ Object.assign(coreHooks, {
   CALC_SETTINGS_VERSION,
   CALC_ANGLE_MIN,
   CALC_ANGLE_MAX,
-  CALC_OFFSET_MIN,
-  CALC_OFFSET_MAX,
   CALC_METHODS,
   HIGH_LATITUDE_RULES,
   ASR_MADHABS,

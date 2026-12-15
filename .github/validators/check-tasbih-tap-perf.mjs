@@ -28,12 +28,12 @@ function parseMinimalChildren(html) {
   const children = [];
   if (!html) return children;
 
-  const presetRe = /<button[^>]*class="([^"]*tasbih-preset-btn[^"]*)"[^>]*data-tasbih-preset="([^"]+)"[^>]*aria-pressed="([^"]+)"[^>]*>/g;
+  const optRe = /<option[^>]*value="([^"]+)"[^>]*>([^<]*)<\/option>/g;
   let m;
-  while ((m = presetRe.exec(html)) !== null) {
-    const el = createMockElement("button", "", { classes: m[1].split(/\s+/) });
-    el.dataset.tasbihPreset = m[2];
-    el.setAttribute("aria-pressed", m[3]);
+  while ((m = optRe.exec(html)) !== null) {
+    const el = createMockElement("option");
+    el.value = m[1];
+    el.textContent = m[2];
     children.push(el);
   }
   if (children.length > 0) return children;
@@ -63,7 +63,8 @@ function buildMockDom() {
   const elements = [];
   for (const prefix of ["tasbih", "trackerTasbih"]) {
     elements.push(
-      `${prefix}PresetList`,
+      [`${prefix}PresetSelect`, "select"],
+      [`${prefix}AddCustomBtn`, "button"],
       `${prefix}Stages`,
       `${prefix}CustomRow`,
       [`${prefix}CustomTargetInput`, "input"],
@@ -73,11 +74,11 @@ function buildMockDom() {
       [`${prefix}TapBtn`, "button"],
       [`${prefix}CountMain`, "span"],
       [`${prefix}CountSub`, "span"],
-      [`${prefix}TapHint`, "span"],
       `${prefix}TotalLine`,
       [`${prefix}RingFill`, "circle"],
       [`${prefix}UndoBtn`, "button"],
-      [`${prefix}HapticToggle`, "input"],
+      [`${prefix}ResetBtn`, "button"],
+      `${prefix}ResetConfirmBox`,
       [`${prefix}DailyTotal`, "span"]
     );
   }
@@ -170,12 +171,12 @@ export function validateTasbihTapPerf() {
     renderTrackerHistory();
     renderTasbihUI({ forceRebuild: true });
 
-    const presetList = byId.get("trackerTasbihPresetList");
+    const presetSelect = byId.get("trackerTasbihPresetSelect");
     const stagesEl = byId.get("trackerTasbihStages");
     const historyGrid = byId.get("trackerHistoryGrid");
 
-    if (presetList.childElementCount !== 4) {
-      errors.push(`Initial render expected 4 preset buttons, got ${presetList.childElementCount}`);
+    if (presetSelect.childElementCount !== 4) {
+      errors.push(`Initial render expected 4 preset options, got ${presetSelect.childElementCount}`);
     }
     if (stagesEl.childElementCount !== 3) {
       errors.push(`Initial render expected 3 Zahra stage pills, got ${stagesEl.childElementCount}`);
@@ -185,10 +186,10 @@ export function validateTasbihTapPerf() {
     }
 
     // Reset counters before measuring rapid tap burst
-    presetList.innerHTMLWrites = 0;
+    presetSelect.innerHTMLWrites = 0;
     stagesEl.innerHTMLWrites = 0;
     historyGrid.innerHTMLWrites = 0;
-    byId.get("tasbihPresetList").innerHTMLWrites = 0;
+    byId.get("tasbihPresetSelect").innerHTMLWrites = 0;
     byId.get("tasbihStages").innerHTMLWrites = 0;
     mockStorage.resetWriteCounts();
     streakScanCalls = 0;
@@ -215,8 +216,8 @@ export function validateTasbihTapPerf() {
     if (stage0Num !== "25/34") {
       errors.push(`Expected stage 0 pill '25/34', got '${stage0Num}'`);
     }
-    if (presetList.innerHTMLWrites !== 0 || byId.get("tasbihPresetList").innerHTMLWrites !== 0) {
-      errors.push(`Rapid taps rebuilt presetList via innerHTML (${presetList.innerHTMLWrites}/${byId.get("tasbihPresetList").innerHTMLWrites} writes)`);
+    if (presetSelect.innerHTMLWrites !== 0 || byId.get("tasbihPresetSelect").innerHTMLWrites !== 0) {
+      errors.push(`Rapid taps rebuilt presetSelect via innerHTML (${presetSelect.innerHTMLWrites}/${byId.get("tasbihPresetSelect").innerHTMLWrites} writes)`);
     }
     if (stagesEl.innerHTMLWrites !== 0 || byId.get("tasbihStages").innerHTMLWrites !== 0) {
       errors.push(`Rapid taps rebuilt stagesEl via innerHTML (${stagesEl.innerHTMLWrites}/${byId.get("tasbihStages").innerHTMLWrites} writes)`);
@@ -245,7 +246,7 @@ export function validateTasbihTapPerf() {
     if (stageResult?.event !== "stage" || state.tasbih.stage !== 1 || state.tasbih.count !== 0) {
       errors.push(`Stage transition failed at tap 34: event=${stageResult?.event}, stage=${state.tasbih.stage}, count=${state.tasbih.count}`);
     }
-    if (stagesEl.innerHTMLWrites !== 0 || historyGrid.innerHTMLWrites !== 0 || presetList.innerHTMLWrites !== 0) {
+    if (stagesEl.innerHTMLWrites !== 0 || historyGrid.innerHTMLWrites !== 0 || presetSelect.innerHTMLWrites !== 0) {
       errors.push("Stage transition triggered full innerHTML rebuild instead of in-place update");
     }
     if (!stagesEl.children[0]?.classList.contains("done") || !stagesEl.children[1]?.classList.contains("active")) {

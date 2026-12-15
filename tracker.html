@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=169"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=169">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=169">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=169">
+<script src="./assets/js/theme-boot.js?v=170"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=170">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=170">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=170">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -103,27 +103,28 @@
             <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-tasbih"/></svg>مسبحة الذكر والتسبيح</h2>
             <div class="tracker-tasbih-head-tools">
               <span class="tracker-pill" id="trackerTasbihDailyTotal">تسبيح اليوم: 0</span>
-              <label class="tracker-haptic-chip">
-                <span>اهتزاز</span>
-                <span class="sw"><input type="checkbox" id="trackerTasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
-              </label>
-              <label class="tracker-haptic-chip">
-                <span>صوت</span>
-                <span class="sw"><input type="checkbox" id="trackerTasbihSoundToggle" aria-label="تفعيل صوت النقرات عند التسبيح"><span class="thumb"></span></span>
-              </label>
             </div>
           </div>
-          <div class="tasbih-presets" id="trackerTasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح في المتابعة"></div>
+          <div class="tasbih-preset-bar">
+            <div class="tasbih-select-wrap">
+              <select class="tasbih-preset-select" id="trackerTasbihPresetSelect" aria-label="اختيار صيغة التسبيح في المتابعة"></select>
+              <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+            </div>
+            <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="trackerTasbihAddCustomBtn" aria-expanded="false" aria-controls="trackerTasbihCustomRow">
+              <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+              <span>إضافة ذكر</span>
+            </button>
+          </div>
           <div class="tasbih-saved-list" id="trackerTasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
           <div class="tasbih-stages" id="trackerTasbihStages" hidden></div>
           <div class="tasbih-custom-row tasbih-custom-editor" id="trackerTasbihCustomRow" hidden>
             <div class="tasbih-custom-field-group">
               <label for="trackerTasbihCustomLabelInput">اسم الذكر:</label>
-              <input type="text" class="tasbih-custom-name-input" id="trackerTasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر الحر في مساحة التسبيح">
+              <input type="text" class="tasbih-custom-name-input" id="trackerTasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر المخصص في مساحة التسبيح">
             </div>
             <div class="tasbih-custom-target-group">
               <label for="trackerTasbihCustomTargetInput">الهدف الاختياري:</label>
-              <input type="number" id="trackerTasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر في مساحة التسبيح">
+              <input type="number" id="trackerTasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر المخصص في مساحة التسبيح">
               <button type="button" class="btn tonal sl tasbih-custom-save-btn" id="trackerTasbihCustomSaveBtn">
                 <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
                 <span>حفظ الذكر</span>
@@ -142,14 +143,13 @@
           </div>
           <div class="tasbih-tap-wrap">
             <div class="tasbih-dhikr-label" id="trackerTasbihDhikrLabel">الله أكبر</div>
-            <button type="button" class="tasbih-tap-btn sl" id="trackerTasbihTapBtn" aria-label="اضغط للتسبيح">
+            <button type="button" class="tasbih-tap-btn sl" id="trackerTasbihTapBtn" aria-label="عداد التسبيح">
               <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
                 <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
                 <circle class="tasbih-ring-fill" id="trackerTasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
               </svg>
               <span class="tasbih-count-main" id="trackerTasbihCountMain">0</span>
               <span class="tasbih-count-sub" id="trackerTasbihCountSub">من 34</span>
-              <span class="tasbih-tap-hint" id="trackerTasbihTapHint">اضغط للتسبيح</span>
             </button>
             <div class="tasbih-total-line" id="trackerTasbihTotalLine" hidden></div>
           </div>
@@ -158,10 +158,17 @@
               <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
               <span>تراجع</span>
             </button>
-            <button type="button" class="btn outlined sl" id="trackerTasbihResetBtn" aria-label="إعادة تصفير عداد التسبيح">
+            <button type="button" class="btn outlined sl" id="trackerTasbihResetBtn" aria-label="إعادة تصفير عداد التسبيح" aria-expanded="false" aria-controls="trackerTasbihResetConfirmBox">
               <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
               <span>تصفير</span>
             </button>
+          </div>
+          <div class="tasbih-reset-confirm" id="trackerTasbihResetConfirmBox" role="region" aria-label="تأكيد تصفير عداد التسبيح" hidden>
+            <span class="tasbih-reset-confirm-text">هل تريد تصفير عداد التسبيح الحالي؟</span>
+            <div class="tasbih-reset-confirm-actions">
+              <button type="button" class="btn btn-danger btn-sm sl" id="trackerTasbihResetConfirmBtn">تأكيد تصفير</button>
+              <button type="button" class="btn outlined btn-sm sl" id="trackerTasbihResetCancelBtn">إلغاء</button>
+            </div>
           </div>
         </section>
 
@@ -418,6 +425,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=169"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=170"></script>
 </body>
 </html>

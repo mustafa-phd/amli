@@ -25,7 +25,7 @@ import {
   hideAndMoveFocus,
   bindTablistKeyboard
 } from "./state.js";
-const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_OFFSET_MIN, CALC_OFFSET_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache, debouncedRenderDayOccasions } = coreHooks;
+const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache, debouncedRenderDayOccasions } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
 const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
 const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);
@@ -1167,7 +1167,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
         </div>
         <div class="calc-stepper">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="-1" aria-label="إنقاص ${f.labelAr} دقيقة واحدة">−</button>
-          <input type="number" class="calc-input" id="calcOffset_${f.key}" data-offset-key="${f.key}" min="${CALC_OFFSET_MIN}" max="${CALC_OFFSET_MAX}" step="1" inputmode="numeric" value="${val}" aria-label="تعديل وقت ${f.labelAr} بالدقائق">
+          <input type="number" class="calc-input" id="calcOffset_${f.key}" data-offset-key="${f.key}" step="1" inputmode="numeric" value="${val}" aria-label="تعديل وقت ${f.labelAr} بالدقائق">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="1" aria-label="زيادة ${f.labelAr} دقيقة واحدة">+</button>
         </div>
       </div>
@@ -1252,7 +1252,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
       <div class="calc-section">
         <div class="calc-sec-head">
           <span class="calc-sec-title">التعديل اليدوي بالدقائق</span>
-          <span class="calc-sec-sub">من −60 إلى +60 دقيقة</span>
         </div>
         <div class="calc-offsets-grid">${offsetsHtml}</div>
       </div>
@@ -1328,11 +1327,11 @@ function openCalcSettingsModal(triggerEl, options = {}) {
       const rawVal = item.el ? item.el.value : "0";
       if (strict && rawVal.trim() !== "") {
         const parsed = parseCalcNumber(rawVal);
-        if (!Number.isFinite(parsed) || parsed < CALC_OFFSET_MIN || parsed > CALC_OFFSET_MAX) {
+        if (!Number.isFinite(parsed)) {
           return {
             ok: false,
             badEl: item.el,
-            error: `يجب أن يكون تعديل ${item.labelAr} بين ${CALC_OFFSET_MIN} و+${CALC_OFFSET_MAX} دقيقة.`
+            error: `يرجى إدخال قيمة رقمية صحيحة لتعديل ${item.labelAr}.`
           };
         }
       }

@@ -199,7 +199,8 @@ function buildParameters(coords, options = {}) {
       dhuhr: Number.isFinite(adj.dhuhr) ? adj.dhuhr : 0,
       asr: Number.isFinite(adj.asr) ? adj.asr : 0,
       maghrib: Number.isFinite(adj.maghrib) ? adj.maghrib : 0,
-      isha: Number.isFinite(adj.isha) ? adj.isha : 0
+      isha: Number.isFinite(adj.isha) ? adj.isha : 0,
+      nightPrayer: Number.isFinite(adj.nightPrayer) ? adj.nightPrayer : 0
     }
   };
 }
@@ -362,7 +363,10 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
   const nextPt = computeSingleDay(lat, lng, nextCal.getUTCFullYear(), nextCal.getUTCMonth() + 1, nextCal.getUTCDate(), params);
   const prevPt = computeSingleDay(lat, lng, prevCal.getUTCFullYear(), prevCal.getUTCMonth() + 1, prevCal.getUTCDate(), params);
 
+  const nightPrayerOffsetMs = ((params.adjustments && Number.isFinite(params.adjustments.nightPrayer)) ? params.adjustments.nightPrayer : 0) * MS_MIN;
   const sunnah = computeNightBoundaries(pt.sunset, nextPt.fajr);
+  sunnah.nightPrayer = new Date(sunnah.middleOfTheNight.getTime() + nightPrayerOffsetMs);
+  pt.nightPrayer = sunnah.nightPrayer;
   const sunsetMs = pt.sunset.getTime();
   const midMs = sunnah.middleOfTheNight.getTime();
   if (midMs > sunsetMs) {
@@ -379,10 +383,13 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
     }
   }
 
+  const ongoingNight = computeNightBoundaries(prevPt.sunset, pt.fajr);
+  ongoingNight.nightPrayer = new Date(ongoingNight.middleOfTheNight.getTime() + nightPrayerOffsetMs);
+
   return {
     pt,
     sunnah,
-    ongoingNight: computeNightBoundaries(prevPt.sunset, pt.fajr),
+    ongoingNight,
     nextFajr: nextPt.fajr,
     prevSunset: prevPt.sunset
   };

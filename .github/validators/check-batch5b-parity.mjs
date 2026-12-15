@@ -75,18 +75,19 @@ export async function validateBatch5bParity() {
     "state.js must support customPresets, customLabel, and Web Audio playTasbihSound"
   );
   assert(
-    shellJs.includes('id="tasbihSoundToggle"') &&
+    settingsHtml.includes('id="settingsTasbihSoundToggle"') &&
+    settingsPageJs.includes("setTasbihSound") &&
     shellJs.includes('id="tasbihSavedList"') &&
     shellJs.includes('id="tasbihCustomLabelInput"') &&
     shellJs.includes('id="tasbihCustomSaveBtn"'),
-    "shared-shell.js must render Tasbih sound toggle and custom adhkar controls"
+    "settings.html/settings.js must render Tasbih sound toggle and shared-shell.js must render custom adhkar controls"
   );
   assert(
-    trackerHtml.includes('id="trackerTasbihSoundToggle"') &&
+    trackerHtml.includes('id="trackerTasbihPresetSelect"') &&
     trackerHtml.includes('id="trackerTasbihSavedList"') &&
     trackerHtml.includes('id="trackerTasbihCustomLabelInput"') &&
     trackerHtml.includes('id="trackerTasbihCustomSaveBtn"'),
-    "tracker.html must provide inline Tasbih sound toggle and custom adhkar parity"
+    "tracker.html must provide inline Tasbih dropdown and custom adhkar parity"
   );
   assert(
     trackerTasbihJs.includes("saveTasbihCustomPreset") && trackerTasbihJs.includes("deleteTasbihCustomPreset"),

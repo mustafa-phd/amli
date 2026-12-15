@@ -5,7 +5,9 @@
  */
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
-import { state, TASBIH_STATE_KEY, normalizeTasbihState } from "../../assets/js/state.js";
+import { state, TASBIH_STATE_KEY, TASBIH_PRESETS, normalizeTasbihState, getTasbihStageInfo } from "../../assets/js/state.js";
+import { normalizeCalcSettings } from "../../assets/js/sunset-boundary.js";
+import AstroEngine from "../../assets/js/astro-engine.js";
 import "../../assets/js/core-app.js";
 import {
   saveTasbihCustomPreset,
@@ -24,15 +26,30 @@ export async function validateTasbihRoundEdit() {
 
   const shellJs = readText("assets/js/shared-shell.js");
   const trackerHtml = readText("tracker.html");
+  const settingsHtml = readText("settings.html");
+  const settingsJs = readText("assets/js/pages/settings.js");
+  const locationHubJs = readText("assets/js/location-hub.js");
   const coreJs = readText("assets/js/core-app.js");
   const tasbihJs = readText("assets/js/tracker-tasbih.js");
 
   assert(shellJs.includes('id="tasbihNewRoundBtn"'), "shared-shell.js must render #tasbihNewRoundBtn");
-  assert(shellJs.includes('id="tasbihFullTapToggle"'), "shared-shell.js must render #tasbihFullTapToggle");
-  assert(trackerHtml.includes('id="trackerTasbihNewRoundBtn"'), "tracker.html must render #trackerTasbihNewRoundBtn");
+  assert(shellJs.includes('id="tasbihPresetSelect"') && shellJs.includes('id="tasbihResetConfirmBtn"'), "shared-shell.js must render #tasbihPresetSelect dropdown and #tasbihResetConfirmBtn");
+  assert(!shellJs.includes("اضغط للتسبيح") && !trackerHtml.includes("اضغط للتسبيح"), "Tasbih UI must not contain 'اضغط للتسبيح'");
+  assert(
+    settingsHtml.includes('id="settingsTasbihCard"') &&
+    settingsHtml.includes('id="settingsTasbihHapticToggle"') &&
+    settingsHtml.includes('id="settingsTasbihSoundToggle"') &&
+    settingsHtml.includes('id="settingsTasbihFullTapToggle"') &&
+    settingsJs.includes("setTasbihFullAreaTap"),
+    "settings.html & settings.js must host Tasbih haptic, sound, and full-area tap toggles"
+  );
+  assert(!shellJs.includes('id="tasbihFullTapToggle"') && !shellJs.includes('id="tasbihHapticToggle"') && !shellJs.includes('id="tasbihSoundToggle"'), "Tasbih modal must not render toggles moved to settings.html");
+  assert(trackerHtml.includes('id="trackerTasbihNewRoundBtn"') && trackerHtml.includes('id="trackerTasbihPresetSelect"') && trackerHtml.includes('id="trackerTasbihResetConfirmBtn"'), "tracker.html must render new round, dropdown, and reset confirmation");
   assert(coreJs.includes('e.code === "Space"') && coreJs.includes("lazyHooks.tapTasbih"), "core-app.js must bind guarded Space-key to lazyHooks.tapTasbih");
   assert(tasbihJs.includes("tasbih-saved-edit") && tasbihJs.includes("updateTasbihCustomPreset"), "tracker-tasbih.js must render .tasbih-saved-edit and implement updateTasbihCustomPreset");
   assert(!tasbihJs.includes('$("#tasbihModalScrim").onclick'), "Tasbih scrim click must remain locked");
+  assert(!locationHubJs.includes("من −60 إلى +60 دقيقة") && coreJs.includes('key: "nightPrayer"'), "Manual offsets must remove ±60 hint and include nightPrayer");
+  assert(TASBIH_PRESETS.custom?.name === "الذكر الحر", "TASBIH_PRESETS.custom must be named الذكر الحر");
 
   const prevStorage = globalThis.localStorage;
   const storage = createMockStorage();
@@ -74,9 +91,29 @@ export async function validateTasbihRoundEdit() {
     setTasbihFullAreaTap(false);
     assert(state.tasbih.fullAreaTap === false, "setTasbihFullAreaTap(false) must disable fullAreaTap");
 
-    // 5. tapTasbih increments after new round
+    // 5. tapTasbih increments after new round and count persists across dhikr switches
     const res = tapTasbih();
     assert(res && state.tasbih.count === 1, "tapTasbih must increment count after startNewTasbihRound");
+    for (let i = 0; i < 4; i++) tapTasbih();
+    assert(state.tasbih.count === 5, "Expected count 5 before switching preset");
+    selectTasbihPreset("afw300");
+    assert(state.tasbih.presetId === "afw300" && getTasbihStageInfo(state.tasbih).totalCount === 5, "Switching dhikr must preserve tasbih count");
+    selectTasbihPreset("custom");
+    assert(state.tasbih.presetId === "custom" && getTasbihStageInfo(state.tasbih).totalCount === 5, "Switching to free dhikr must preserve tasbih count");
+
+    // 6. Unbounded manual minute offsets and Salat al-Layl offset
+    const calcNorm = normalizeCalcSettings({ adjustments: { fajr: 95, maghrib: -85, nightPrayer: 25 } });
+    assert(
+      calcNorm.adjustments.fajr === 95 &&
+      calcNorm.adjustments.maghrib === -85 &&
+      calcNorm.adjustments.nightPrayer === 25,
+      "normalizeCalcSettings must allow offsets beyond ±60 and preserve nightPrayer"
+    );
+    const loc = { lat: 31.9996, lng: 44.3267, tz: "Asia/Baghdad" };
+    const baseSched = AstroEngine.computeDaySchedule(loc, new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), normalizeCalcSettings({}), "Asia/Baghdad");
+    const shiftedSched = AstroEngine.computeDaySchedule(loc, new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), normalizeCalcSettings({ adjustments: { nightPrayer: 25 } }), "Asia/Baghdad");
+    const diffMin = Math.round((shiftedSched.sunnah.nightPrayer.getTime() - baseSched.sunnah.nightPrayer.getTime()) / 60000);
+    assert(diffMin === 25, `nightPrayer adjustment must shift Salat al-Layl by +25 min, got ${diffMin}`);
   } finally {
     if (prevStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = prevStorage;
