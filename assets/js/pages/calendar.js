@@ -16,6 +16,8 @@ import {
 } from "../state.js";
 import {
   bootPage,
+  toast,
+  loadTimetableExportModule,
   dayMatchCache,
   itemDetailCache,
   bodySearchIndexCache,
@@ -1940,6 +1942,37 @@ function renderUpcomingOccasionsCard() {
     isPublishableFn: isPublishablePractice,
     hijriMonths: HIJRI_MONTHS
   });
+  const exportBtn = $("#upcomingOccExportIcsBtn");
+  if (exportBtn) {
+    exportBtn.disabled = !upcoming.length;
+    exportBtn.onclick = async () => {
+      if (!upcoming.length) return;
+      try {
+        const mod = await loadTimetableExportModule();
+        const ics = mod.buildUpcomingOccasionsIcs(upcoming, {
+          hijriToGregorian,
+          calName: "المناسبات الدينية القادمة - مفاتيح الجنان"
+        });
+        const res = await mod.downloadOrShareExportFile(
+          ics,
+          `amli-occasions-${state.hijri?.year || "hijri"}.ics`,
+          "text/calendar;charset=utf-8",
+          "المناسبات الدينية القادمة"
+        );
+        if (res && res.ok) {
+          const msg = res.method === "share" ? "تمت مشاركة ملف المناسبات" : "تم تصدير المناسبات القادمة بصيغة ICS";
+          toast("check_circle", msg);
+          announceStatus(msg);
+        } else if (!res || !res.cancelled) {
+          toast("error", "تعذر تصدير ملف التقويم");
+          announceStatus("تعذر تصدير ملف التقويم");
+        }
+      } catch {
+        toast("error", "تعذر تصدير ملف التقويم");
+        announceStatus("تعذر تصدير ملف التقويم");
+      }
+    };
+  }
   list.textContent = "";
   if (!upcoming.length) {
     list.innerHTML = `<p class="cal-occ-empty">لا توجد مناسبات قادمة متاحة حالياً.</p>`;

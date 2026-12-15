@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=166"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=166">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=166">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=166">
+<script src="./assets/js/theme-boot.js?v=167"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=167">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=167">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=167">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -74,8 +74,17 @@
             </div>
           </div>
           <div class="history-grid" id="trackerHistoryGrid" aria-label="سجل إتمام الفرائض"></div>
+          <div class="tracker-excused-row" id="trackerExcusedPauseRow">
+            <label class="tracker-excused-toggle-label" for="trackerExcusedPauseToggle">
+              <span class="tracker-excused-toggle-copy">
+                <strong>إيقاف مؤقت للعذر الشرعي</strong>
+                <span class="pop-note">يحفظ السلسلة ويوقف احتساب الفوائت التلقائي أثناء العذر</span>
+              </span>
+              <span class="sw"><input type="checkbox" id="trackerExcusedPauseToggle" aria-label="تفعيل الإيقاف المؤقت للعذر الشرعي"><span class="thumb"></span></span>
+            </label>
+          </div>
           <div class="history-footer">
-            <span class="pop-note" id="trackerHistoryHint">السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس.</span>
+            <span class="pop-note" id="trackerHistoryHint">السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس، وتُحفظ دون انقطاع خلال أيام العذر.</span>
             <button type="button" class="btn outlined btn-sm sl" id="trackerResetAskBtn">تصفير السجل</button>
           </div>
           <div class="history-reset-confirm" id="trackerResetConfirmBox" role="region" aria-label="تأكيد تصفير السجل" hidden>
@@ -126,6 +135,10 @@
               <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
               <span id="trackerTasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
             </span>
+            <button type="button" class="btn btn-primary btn-sm sl tasbih-new-round-btn" id="trackerTasbihNewRoundBtn">
+              <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
+              <span>جولة جديدة</span>
+            </button>
           </div>
           <div class="tasbih-tap-wrap">
             <div class="tasbih-dhikr-label" id="trackerTasbihDhikrLabel">الله أكبر</div>
@@ -169,6 +182,16 @@
               <svg class="ms s20" aria-hidden="true"><use href="#ic-chevron_left"/></svg>
             </button>
             <button type="button" class="btn tonal btn-sm sl tracker-today-btn" id="trackerReturnTodayBtn" hidden>العودة لليوم</button>
+          </div>
+          <div class="tracker-day-excused-bar" id="trackerDayExcusedBar">
+            <button type="button" class="btn outlined btn-sm sl tracker-day-excused-btn" id="trackerDayExcusedBtn" aria-pressed="false">
+              <svg class="ms s16" aria-hidden="true"><use href="#ic-info"/></svg>
+              <span id="trackerDayExcusedLabel">تحديد هذا اليوم كيوم عذر</span>
+            </button>
+          </div>
+          <div class="tracker-excused-banner" id="trackerExcusedBanner" role="status" hidden>
+            <svg class="ms s18" aria-hidden="true"><use href="#ic-info"/></svg>
+            <p class="tracker-excused-banner-text">هذا اليوم مُسجَّل كيوم عذر شرعي؛ السلسلة محفوظة ولا تُضاف فوائت صلاة تلقائياً. تنبيه فقهي: يسقط قضاء الصلوات اليومية في أيام العذر، أما أيام صيام شهر رمضان فتُقضى ويمكنك تسجيلها يدوياً في سجل القضاء أدناه.</p>
           </div>
           <div class="tracker-prayer-grid" id="trackerObligatoryGrid" role="group" aria-label="الصلوات الخمس الواجبة"></div>
           <details class="tracker-nawafil-details" id="trackerNawafilDetails">
@@ -395,6 +418,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=166"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=167"></script>
 </body>
 </html>

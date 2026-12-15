@@ -7,7 +7,9 @@ import {
   lazyHooks,
   ADHAN_CLIPS,
   ADHAN_AUDIO_CACHE,
-  isAdhanClipMode
+  isAdhanClipMode,
+  resolveStationSoundMode,
+  getReferencedAdhanClipIds
 } from "./state.js";
 
 let alertAudioCtx = null;
@@ -128,17 +130,34 @@ async function isAdhanClipCached(clipId) {
   }
 }
 
-async function pruneUnusedAdhanCache(keepClipId) {
+async function pruneUnusedAdhanCache(keepClipIds) {
   if (typeof caches === "undefined" || typeof caches.open !== "function") return 0;
   try {
     const cache = await caches.open(ADHAN_AUDIO_CACHE);
     if (!cache || typeof cache.keys !== "function" || typeof cache.delete !== "function") return 0;
-    const keepUrl = keepClipId ? resolveAdhanClipUrl(keepClipId) : null;
+    const keepUrls = new Set();
+    if (keepClipIds === undefined) {
+      const activeIds = getReferencedAdhanClipIds(
+        typeof coreHooks.getEffectiveAlertPrefs === "function" ? coreHooks.getEffectiveAlertPrefs() : null
+      );
+      for (const id of activeIds) {
+        const u = resolveAdhanClipUrl(id);
+        if (u) keepUrls.add(u);
+      }
+    } else if (typeof keepClipIds === "string" && keepClipIds) {
+      const u = resolveAdhanClipUrl(keepClipIds);
+      if (u) keepUrls.add(u);
+    } else if (keepClipIds && (Array.isArray(keepClipIds) || keepClipIds instanceof Set)) {
+      for (const id of keepClipIds) {
+        const u = resolveAdhanClipUrl(id);
+        if (u) keepUrls.add(u);
+      }
+    }
     const keys = await cache.keys();
     let deleted = 0;
     for (const req of keys) {
       const reqUrl = typeof req === "string" ? req : (req && req.url ? req.url : "");
-      if (!keepUrl || reqUrl !== keepUrl) {
+      if (!keepUrls.has(reqUrl)) {
         const ok = await cache.delete(req);
         if (ok) deleted++;
       }
@@ -154,16 +173,20 @@ async function cacheAdhanClip(clipId) {
   if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
   try {
     const cache = await caches.open(ADHAN_AUDIO_CACHE);
+    const keepSet = getReferencedAdhanClipIds(
+      typeof coreHooks.getEffectiveAlertPrefs === "function" ? coreHooks.getEffectiveAlertPrefs() : null
+    );
+    keepSet.add(clipId);
     const existing = await cache.match(resolved);
     if (existing) {
-      await pruneUnusedAdhanCache(clipId);
+      await pruneUnusedAdhanCache(keepSet);
       return true;
     }
     if (typeof fetch !== "function") return false;
     const res = await fetch(resolved);
     if (!res || !res.ok || res.status !== 200) return false;
     await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
-    await pruneUnusedAdhanCache(clipId);
+    await pruneUnusedAdhanCache(keepSet);
     return true;
   } catch {
     return false;
@@ -339,12 +362,13 @@ const ADHAN_STATION_LABELS = Object.freeze({
 
 async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
   const prefs = coreHooks.getEffectiveAlertPrefs();
-  if (prefs.soundMode === "off") return { played: false, reason: "muted" };
+  const resolvedMode = resolveStationSoundMode(prayerId, prefs);
+  if (resolvedMode === "off") return { played: false, reason: "muted" };
   const stationName = stationNameOverride || (typeof prayerId === "string" && Object.hasOwn(ADHAN_STATION_LABELS, prayerId) ? ADHAN_STATION_LABELS[prayerId] : "");
-  if (isAdhanClipMode(prefs.soundMode)) {
-    return playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationId: prayerId, stationName });
+  if (isAdhanClipMode(resolvedMode)) {
+    return playAdhanClip(resolvedMode, { fromUserGesture: true, stationId: prayerId, stationName });
   }
-  const played = playAlertChime(prefs.soundMode, { fromUserGesture: true });
+  const played = playAlertChime(resolvedMode, { fromUserGesture: true, stationName });
   return { played, reason: played ? "chime" : "blocked" };
 }
 

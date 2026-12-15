@@ -177,6 +177,7 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
 .gs-temporal-badge.is-anytime{background:var(--c-sc-high);color:var(--c-on-surface-variant);border-color:var(--hc-border-c,var(--c-outline-variant))}
 .gs-more-wrap{text-align:center;margin-top:4px}
 .gs-empty{font:400 0.75rem/1.5 var(--f);color:var(--c-on-surface-variant);grid-column:1/-1;margin:8px 0;text-align:center}
+.cal-upcoming-export-btn{min-height:44px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 @media (max-width:520px){
   .gs-grid{grid-template-columns:1fr}
 }

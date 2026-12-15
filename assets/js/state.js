@@ -123,7 +123,29 @@ const DAILY_LOG_KEY = "mafatih_daily_log";
 const DAILY_LOG_MAX_DAYS = 7;
 const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
 const WORSHIP_HISTORY_MAX_DAYS = 90;
+const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+
+function readExcusedPauseActive() {
+  try {
+    if (typeof localStorage === "undefined") return false;
+    return localStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === "1"
+      || localStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveExcusedPauseActive(active) {
+  const on = Boolean(active);
+  try {
+    if (typeof localStorage !== "undefined") {
+      if (on) localStorage.setItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+      else localStorage.removeItem(EXCUSED_PAUSE_ACTIVE_KEY);
+    }
+  } catch {}
+  return on;
+}
 const QADA_LEDGER_KEY = "mafatih_qada_ledger";
 const QADA_CATEGORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha", "ayat", "fasting"];
 const QADA_CATEGORY_SET = new Set(QADA_CATEGORY_IDS);
@@ -279,6 +301,8 @@ const ADHAN_CLIPS = Object.freeze({
   adhan_hijaz: Object.freeze({ id: "adhan_hijaz", label: "أذان الحجاز (مقام الحجاز)", url: "./assets/audio/adhan-hijaz.mp3" }),
   adhan_mashhad: Object.freeze({ id: "adhan_mashhad", label: "أذان مشهد (مقام الصبا)", url: "./assets/audio/adhan-mashhad.mp3" })
 });
+const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
+const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const DEFAULT_ALERT_PREFS = Object.freeze({
   enabled: true,
   fajr: true,
@@ -291,7 +315,8 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   midnight: false,
   extraStations: false,
   preAlertMinutes: 0,
-  soundMode: "soft"
+  soundMode: "soft",
+  stationSoundModes: Object.freeze({})
 });
 const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
 const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
@@ -300,11 +325,54 @@ function isAdhanClipMode(mode) {
   return Boolean(mode && Object.prototype.hasOwnProperty.call(ADHAN_CLIPS, mode));
 }
 
+function normalizeStationSoundModes(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const key of OBLIGATORY_ALERT_SOUND_KEYS) {
+    const val = raw[key];
+    if (typeof val === "string" && VALID_ALERT_SOUND_MODES.has(val)) {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function resolveStationSoundMode(stationId, prefs, { isPreAlert = false } = {}) {
+  const effective = normalizeAlertPrefs(prefs);
+  if (isPreAlert) {
+    if (effective.soundMode === "off") return "off";
+    return isAdhanClipMode(effective.soundMode) ? "soft" : effective.soundMode;
+  }
+  const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
+  const canonicalId = rawId === "subh" ? "fajr" : rawId;
+  if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
+    const override = effective.stationSoundModes && effective.stationSoundModes[canonicalId];
+    return override && VALID_ALERT_SOUND_MODES.has(override) ? override : effective.soundMode;
+  }
+  // Non-prayer stations (shuruq, imsak, midnight, extra stations): clamp Adhan clips to soft chime
+  if (effective.soundMode === "off") return "off";
+  return isAdhanClipMode(effective.soundMode) ? "soft" : effective.soundMode;
+}
+
+function getReferencedAdhanClipIds(prefs) {
+  const effective = normalizeAlertPrefs(prefs);
+  const ids = new Set();
+  if (isAdhanClipMode(effective.soundMode)) ids.add(effective.soundMode);
+  if (effective.stationSoundModes) {
+    for (const key of OBLIGATORY_ALERT_SOUND_KEYS) {
+      const mode = effective.stationSoundModes[key];
+      if (isAdhanClipMode(mode)) ids.add(mode);
+    }
+  }
+  return ids;
+}
+
 function normalizeAlertPrefs(raw) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
   const rawPreMins = Number(src.preAlertMinutes);
   const preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
+  const stationSoundModes = normalizeStationSoundModes(src.stationSoundModes);
   return {
     enabled: typeof src.enabled === "boolean" ? src.enabled : DEFAULT_ALERT_PREFS.enabled,
     fajr: typeof src.fajr === "boolean" ? src.fajr : DEFAULT_ALERT_PREFS.fajr,
@@ -317,7 +385,8 @@ function normalizeAlertPrefs(raw) {
     midnight: typeof src.midnight === "boolean" ? src.midnight : DEFAULT_ALERT_PREFS.midnight,
     extraStations: typeof src.extraStations === "boolean" ? src.extraStations : DEFAULT_ALERT_PREFS.extraStations,
     preAlertMinutes,
-    soundMode
+    soundMode,
+    stationSoundModes
   };
 }
 
@@ -854,6 +923,7 @@ function normalizeTasbihState(raw) {
     customTarget: null,
     haptic: true,
     sound: false,
+    fullAreaTap: false,
     customLabel: "",
     customPresets: []
   };
@@ -875,7 +945,8 @@ function normalizeTasbihState(raw) {
   const completed = Boolean(raw.completed && maxStageTarget && stage === preset.stages.length - 1 && count >= maxStageTarget);
   const haptic = raw.haptic !== false;
   const sound = raw.sound === true;
-  return { presetId, stage, count, completed, customTarget, haptic, sound, customLabel, customPresets };
+  const fullAreaTap = raw.fullAreaTap === true;
+  return { presetId, stage, count, completed, customTarget, haptic, sound, fullAreaTap, customLabel, customPresets };
 }
 
 const TASBIH_STATE_SAVE_DEBOUNCE_MS = 1200;
@@ -1220,10 +1291,16 @@ export {
   ADHAN_AUDIO_CACHE,
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
+  OBLIGATORY_ALERT_SOUND_KEYS,
   isAdhanClipMode,
+  resolveStationSoundMode,
+  getReferencedAdhanClipIds,
   normalizeAlertPrefs,
   loadAlertPrefs,
   saveAlertPrefs,
+  EXCUSED_PAUSE_ACTIVE_KEY,
+  readExcusedPauseActive,
+  saveExcusedPauseActive,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
   READER_FONT_MAX,

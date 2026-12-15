@@ -160,7 +160,21 @@
 .tasbih-saved-chip.is-active{border-color:var(--c-primary);background:var(--c-primary-container)}
 .tasbih-saved-select{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;background:transparent;color:var(--c-on-surface);font:600 0.7188rem/1.4 var(--f);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tasbih-saved-chip.is-active .tasbih-saved-select{color:var(--c-on-primary-container)}
-.tasbih-saved-del{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;color:var(--c-on-surface-variant);border-inline-start:1px solid color-mix(in srgb,var(--c-outline-variant) 60%,transparent)}
+.tasbih-saved-edit,.tasbih-saved-del{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;color:var(--c-on-surface-variant);border-inline-start:1px solid color-mix(in srgb,var(--c-outline-variant) 60%,transparent)}
+.tasbih-new-round-btn{min-height:44px;padding:0 12px;gap:6px;white-space:nowrap;flex:none}
+.history-cell.is-excused{background:color-mix(in srgb,var(--c-tertiary-container,var(--c-secondary-container)) 52%,var(--c-sc-lowest));border:1px dashed var(--c-outline);color:var(--c-on-surface)}
+.history-cell.is-excused .history-count-lbl{direction:rtl;color:var(--c-primary);font-weight:700}
+.tracker-excused-row{padding:8px 12px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant)}
+.tracker-excused-toggle-label{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer}
+.tracker-excused-toggle-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.tracker-excused-toggle-copy strong{font:700 0.75rem/1.45 var(--f);color:var(--c-on-surface)}
+.tracker-day-excused-bar{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+.tracker-day-excused-btn{min-height:44px;padding:0 12px;gap:6px;font-size:0.7188rem}
+.tracker-day-excused-btn[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
+.tracker-excused-banner{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-lowest));border:1px dashed var(--c-primary);color:var(--c-on-surface)}
+.tracker-excused-banner[hidden]{display:none}
+.tracker-excused-banner .ms{flex:none;margin-top:2px;color:var(--c-primary)}
+.tracker-excused-banner-text{margin:0;font:500 0.7188rem/1.6 var(--f);color:var(--c-on-surface)}
 
 @media (max-width:400px){
   .tracker-prayer-grid{gap:4px}

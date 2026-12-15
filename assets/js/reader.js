@@ -17,7 +17,9 @@ import {
   setSvgIcon,
   announceStatus,
   formatArCount,
-  copyTextFallback
+  copyTextFallback,
+  vibrateTasbih,
+  playTasbihSound
 } from "./state.js";
 
 ensureReaderOverlay();
@@ -72,6 +74,8 @@ const isWakeLockSupported = (...args) => coreHooks.isWakeLockSupported(...args);
 const applyReaderKeepAwake = (...args) => coreHooks.applyReaderKeepAwake(...args);
 const applyReaderAutoScrollSpeed = (...args) => coreHooks.applyReaderAutoScrollSpeed(...args);
 const stepReaderAutoScrollSpeed = (...args) => coreHooks.stepReaderAutoScrollSpeed(...args);
+const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr?.(...args);
+const openTasbihModal = (...args) => coreHooks.openTasbihModal?.(...args);
 // @stitch-module-header-end
 
 // @stitch-chunk:22
@@ -656,8 +660,149 @@ function openReaderReciteDock() {
   syncReciteDockUI();
 }
 
+const readerCounterState = {
+  open: false,
+  itemId: null,
+  count: 0,
+  target: null,
+  detectedTargets: []
+};
+
+function extractArabicRepetitionTargets(text) {
+  if (typeof text !== "string" || !text.trim()) return [];
+  const normalized = text
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660));
+
+  const found = [];
+  const pushTarget = n => {
+    if (!Number.isInteger(n) || n < 2 || n > 1000) return;
+    if (!found.includes(n)) found.push(n);
+  };
+
+  const numRegex = /(?:^|[^\d])(\d{1,4})\s*(?:مره|مرات)|(?:يكرر|تكرر|اقرا|تقول|قل)\s*(\d{1,4})(?!\d)/g;
+  let m;
+  while ((m = numRegex.exec(normalized)) !== null) {
+    const raw = m[1] || m[2];
+    if (raw) pushTarget(Number.parseInt(raw, 10));
+    if (found.length >= 3) return found;
+  }
+
+  const wordPatterns = [
+    { re: /(?:مائه|مئه)\s*(?:مره|مرات)?/, val: 100 },
+    { re: /(?:سبعين|سبعون)\s*(?:مره|مرات)/, val: 70 },
+    { re: /(?:اربعين|اربعون)\s*(?:مره|مرات)/, val: 40 },
+    { re: /(?:اربعا|اربع)\s*وثلاثين/, val: 34 },
+    { re: /(?:ثلاثا|ثلاث)\s*وثلاثين/, val: 33 },
+    { re: /(?:عشر\s*مرات|عشرا|عشره\s*مرات)/, val: 10 },
+    { re: /(?:سبع\s*مرات|سبعا)/, val: 7 },
+    { re: /(?:ثلاث\s*مرات|ثلاثا)/, val: 3 }
+  ];
+  for (const { re, val } of wordPatterns) {
+    if (re.test(normalized)) {
+      pushTarget(val);
+      if (found.length >= 3) break;
+    }
+  }
+  return found.slice(0, 3);
+}
+
+function renderReaderCounterUI() {
+  const strip = $("#readerCounterStrip");
+  const btn = $("#readerCounterBtn");
+  const rv = $("#readerView");
+  const targetsEl = $("#readerCounterTargets");
+  const tapBtn = $("#readerCounterTapBtn");
+  const valEl = $("#readerCounterVal");
+  const goalEl = $("#readerCounterGoal");
+  const undoBtn = $("#readerCounterUndoBtn");
+  const resetBtn = $("#readerCounterResetBtn");
+
+  if (strip) strip.hidden = !readerCounterState.open;
+  if (btn) btn.setAttribute("aria-expanded", String(readerCounterState.open));
+  if (rv && rv.dataset) rv.dataset.counterOpen = readerCounterState.open ? "1" : "0";
+
+  if (targetsEl) {
+    const chips = readerCounterState.detectedTargets.map(n => {
+      const pressed = readerCounterState.target === n;
+      return `<button type="button" class="reader-counter-chip sl" data-counter-target="${n}" aria-pressed="${String(pressed)}">${n}×</button>`;
+    });
+    const freePressed = readerCounterState.target === null;
+    chips.push(`<button type="button" class="reader-counter-chip sl" data-counter-target="0" aria-pressed="${String(freePressed)}">مفتوح</button>`);
+    targetsEl.innerHTML = chips.join("");
+  }
+
+  const target = readerCounterState.target;
+  const count = readerCounterState.count;
+  const completed = Boolean(target && count >= target);
+  if (valEl) valEl.textContent = String(count);
+  if (goalEl) goalEl.textContent = target ? `من ${target}` : "مفتوح";
+  if (tapBtn) {
+    tapBtn.classList.toggle("is-complete", completed);
+    tapBtn.setAttribute("aria-label", target ? `عداد التكرار: ${count} من ${target}` : `عداد التكرار: ${count}`);
+  }
+  if (undoBtn) undoBtn.disabled = count <= 0;
+  if (resetBtn) resetBtn.disabled = count <= 0;
+}
+
+function resetReaderCounterForItem(itemId, text = "") {
+  const detected = extractArabicRepetitionTargets(text);
+  readerCounterState.detectedTargets = detected;
+  if (readerCounterState.itemId !== itemId) {
+    readerCounterState.itemId = itemId;
+    readerCounterState.count = 0;
+    readerCounterState.target = detected.length ? detected[0] : null;
+    readerCounterState.open = false;
+  } else if (readerCounterState.target && !detected.includes(readerCounterState.target)) {
+    readerCounterState.target = detected.length ? detected[0] : null;
+  }
+  renderReaderCounterUI();
+}
+
+function toggleReaderCounterStrip() {
+  const dock = $("#readerReciteDock");
+  readerCounterState.open = !readerCounterState.open;
+  if (readerCounterState.open && dock && dock.hidden) {
+    openReaderReciteDock();
+  }
+  renderReaderCounterUI();
+  announceStatus(readerCounterState.open ? "تم فتح عداد التكرار السريع" : "تم إغلاق عداد التكرار السريع");
+}
+
+function tapReaderCounter() {
+  const target = readerCounterState.target;
+  if (target && readerCounterState.count >= target) return;
+  readerCounterState.count += 1;
+  const completed = Boolean(target && readerCounterState.count >= target);
+  vibrateTasbih(completed ? "complete" : "tap");
+  playTasbihSound(completed ? "complete" : "tap");
+  recordWorshipDhikr(1, completed, undefined, { flush: completed });
+  if (completed) {
+    announceStatus(`تم إتمام ${target} تكرارات`);
+  }
+  renderReaderCounterUI();
+}
+
+function undoReaderCounter() {
+  if (readerCounterState.count <= 0) return;
+  readerCounterState.count -= 1;
+  recordWorshipDhikr(-1, false, undefined, { flush: false });
+  renderReaderCounterUI();
+}
+
+function resetReaderCounter() {
+  if (readerCounterState.count <= 0) return;
+  readerCounterState.count = 0;
+  renderReaderCounterUI();
+  announceStatus("تم تصفير عداد التكرار");
+}
+
 function closeReaderReciteDock(restoreFocus = false) {
   pauseReaderAutoScroll();
+  readerCounterState.open = false;
+  renderReaderCounterUI();
   const dock = $("#readerReciteDock");
   const btn = $("#readerReciteDockBtn");
   if (!dock || dock.hidden) {
@@ -1002,6 +1147,7 @@ function renderReaderItemContent(it, detail, dateKey) {
   resetReaderProgressUI();
   scheduleReaderProgressUI();
   showResumeChipIfEligible(merged);
+  resetReaderCounterForItem(merged.id, `${merged.title || ""}\n${desc || ""}\n${arabicText || ""}`);
 }
 
 async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = {}) {
@@ -1138,6 +1284,12 @@ function closeReader({ fromPopstate = false } = {}) {
   rv.hidden = true;
   rv.inert = false;
   state.activeReader = null;
+  readerCounterState.open = false;
+  readerCounterState.itemId = null;
+  readerCounterState.count = 0;
+  readerCounterState.target = null;
+  readerCounterState.detectedTargets = [];
+  renderReaderCounterUI();
 
   const shouldPopHistory = !fromPopstate && state.readerHistoryPushed;
   state.readerHistoryPushed = false;
@@ -1208,6 +1360,31 @@ if ($("#readerSaveBtn")) $("#readerSaveBtn").onclick = () => openReaderCollectio
 if ($("#readerShareBtn")) $("#readerShareBtn").onclick = () => shareActiveItem();
 if ($("#readerGuideBtn")) $("#readerGuideBtn").onclick = () => openReaderGuideSheet();
 if ($("#readerReciteDockBtn")) $("#readerReciteDockBtn").onclick = () => toggleReaderReciteDock();
+if ($("#readerCounterBtn")) $("#readerCounterBtn").onclick = () => toggleReaderCounterStrip();
+if ($("#readerCounterTapBtn")) $("#readerCounterTapBtn").onclick = () => tapReaderCounter();
+if ($("#readerCounterUndoBtn")) $("#readerCounterUndoBtn").onclick = () => undoReaderCounter();
+if ($("#readerCounterResetBtn")) $("#readerCounterResetBtn").onclick = () => resetReaderCounter();
+if ($("#readerFullTasbihBtn")) {
+  $("#readerFullTasbihBtn").onclick = () => {
+    pauseReaderAutoScroll();
+    openTasbihModal({ triggerEl: $("#readerFullTasbihBtn") });
+  };
+}
+if ($("#readerCounterTargets")) {
+  $("#readerCounterTargets").addEventListener("click", e => {
+    const chip = e.target && typeof e.target.closest === "function"
+      ? e.target.closest("[data-counter-target]")
+      : null;
+    if (!chip) return;
+    const raw = Number.parseInt(chip.getAttribute("data-counter-target") || "0", 10);
+    readerCounterState.target = Number.isInteger(raw) && raw > 0 ? raw : null;
+    if (readerCounterState.target && readerCounterState.count > readerCounterState.target) {
+      readerCounterState.count = readerCounterState.target;
+    }
+    renderReaderCounterUI();
+    announceStatus(readerCounterState.target ? `تم ضبط الهدف على ${readerCounterState.target}` : "تم اختيار العد المفتوح");
+  });
+}
 if ($("#readerReciteDockCloseBtn")) $("#readerReciteDockCloseBtn").onclick = () => closeReaderReciteDock(true);
 if ($("#readerAutoScrollToggleBtn")) $("#readerAutoScrollToggleBtn").onclick = () => toggleReaderAutoScroll();
 if ($("#readerSpeedDecBtn")) $("#readerSpeedDecBtn").onclick = () => stepReaderAutoScrollSpeed(-1);
@@ -1364,6 +1541,7 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  extractArabicRepetitionTargets,
   renderReaderItemContent,
   openItemReader
 };

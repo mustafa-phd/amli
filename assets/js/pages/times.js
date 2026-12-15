@@ -22,6 +22,8 @@ import {
   setSvgIcon,
   announceStatus,
   isAdhanClipMode,
+  resolveStationSoundMode,
+  OBLIGATORY_ALERT_SOUND_KEYS,
   formatArCount,
   normalizeUiDigits
 } from "../state.js";
@@ -62,6 +64,8 @@ import {
   autoDetectLocationByIpIfUnset,
   syncLocationUI,
   getEffectiveAlertPrefs,
+  showPrayerNotification,
+  loadTimetableExportModule,
   playAlertChime,
   playAdhanClip,
   renderTrackerChecklist
@@ -362,6 +366,18 @@ function renderMonthlyTimetableBody() {
           ${ic("nights_stay", "s18")}
           <span>إمساكية رمضان ${ramadanYear}\u00A0هـ</span>
         </button>
+        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahIcsBtn">
+          ${ic("calendar_month", "s18")}
+          <span>تصدير ICS</span>
+        </button>
+        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahCsvBtn">
+          ${ic("download", "s18")}
+          <span>تصدير CSV</span>
+        </button>
+        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahShareBtn">
+          ${ic("share", "s18")}
+          <span>مشاركة النص</span>
+        </button>
         <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
           ${ic("print", "s18")}
           <span>طباعة الإمساكية</span>
@@ -397,6 +413,9 @@ function renderMonthlyTimetableBody() {
       const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
       const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
       const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
+      const icsBtn = $("#imsakiyahIcsBtn", dlgBody);
+      const csvBtn = $("#imsakiyahCsvBtn", dlgBody);
+      const shareBtn = $("#imsakiyahShareBtn", dlgBody);
       const printBtn = $("#imsakiyahPrintBtn", dlgBody);
       const scrollShell = $("#imsakiyahScrollShell", dlgBody);
       const tableWrap = $("#imsakiyahTableWrap", dlgBody);
@@ -443,6 +462,83 @@ function renderMonthlyTimetableBody() {
           state.activeModal.month = 9;
           renderMonthlyTimetableBody();
           announceStatus(`عرض إمساكية رمضان ${ramadanYear} هـ`);
+        };
+      }
+      const buildExportMeta = () => ({
+        cityLabel,
+        methodLabel,
+        tzLabel,
+        timeZone,
+        formatTime: d => fmtTime(d)
+      });
+      if (icsBtn) {
+        icsBtn.onclick = async () => {
+          try {
+            const mod = await loadTimetableExportModule();
+            const ics = mod.buildMonthlyTimetableIcs(tableData, buildExportMeta());
+            const res = await mod.downloadOrShareExportFile(
+              ics,
+              `amli-imsakiyah-${tableData.year}-${String(tableData.month).padStart(2, "0")}.ics`,
+              "text/calendar;charset=utf-8",
+              `إمساكية ${tableData.monthName} ${tableData.year} هـ`
+            );
+            if (res && res.ok) {
+              const msg = res.method === "share" ? "تمت مشاركة ملف الإمساكية ICS" : "تم تنزيل ملف الإمساكية بصيغة ICS";
+              toast("check_circle", msg);
+              announceStatus(msg);
+            } else if (!res || !res.cancelled) {
+              toast("error", "تعذر تصدير ملف ICS");
+              announceStatus("تعذر تصدير ملف ICS");
+            }
+          } catch {
+            toast("error", "تعذر تصدير ملف ICS");
+            announceStatus("تعذر تصدير ملف ICS");
+          }
+        };
+      }
+      if (csvBtn) {
+        csvBtn.onclick = async () => {
+          try {
+            const mod = await loadTimetableExportModule();
+            const csv = mod.buildMonthlyTimetableCsv(tableData, buildExportMeta());
+            const res = await mod.downloadOrShareExportFile(
+              csv,
+              `amli-imsakiyah-${tableData.year}-${String(tableData.month).padStart(2, "0")}.csv`,
+              "text/csv;charset=utf-8",
+              `إمساكية ${tableData.monthName} ${tableData.year} هـ`
+            );
+            if (res && res.ok) {
+              const msg = res.method === "share" ? "تمت مشاركة جدول الإمساكية CSV" : "تم تنزيل جدول الإمساكية بصيغة CSV";
+              toast("check_circle", msg);
+              announceStatus(msg);
+            } else if (!res || !res.cancelled) {
+              toast("error", "تعذر تصدير ملف CSV");
+              announceStatus("تعذر تصدير ملف CSV");
+            }
+          } catch {
+            toast("error", "تعذر تصدير ملف CSV");
+            announceStatus("تعذر تصدير ملف CSV");
+          }
+        };
+      }
+      if (shareBtn) {
+        shareBtn.onclick = async () => {
+          try {
+            const mod = await loadTimetableExportModule();
+            const text = mod.buildMonthlyTimetableShareText(tableData, buildExportMeta());
+            const res = await mod.shareOrCopyTimetableText(text, `إمساكية ${tableData.monthName} ${tableData.year} هـ`);
+            if (res && res.ok) {
+              const msg = res.method === "share" ? "تمت مشاركة نص الإمساكية" : "تم نسخ نص الإمساكية إلى الحافظة";
+              toast("check_circle", msg);
+              announceStatus(msg);
+            } else if (!res || !res.cancelled) {
+              toast("error", "تعذر مشاركة أو نسخ الإمساكية");
+              announceStatus("تعذر مشاركة أو نسخ الإمساكية");
+            }
+          } catch {
+            toast("error", "تعذر مشاركة أو نسخ الإمساكية");
+            announceStatus("تعذر مشاركة أو نسخ الإمساكية");
+          }
         };
       }
       if (printBtn) {
@@ -1887,21 +1983,7 @@ function saveFiredAlerts(firedMap, todayKey) {
   } catch {}
 }
 
-function showPrayerNotification(title, options) {
-  if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return;
-  if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
-    navigator.serviceWorker.getRegistration().then(reg => {
-      if (reg && reg.active && typeof reg.showNotification === "function") {
-        return reg.showNotification(title, options);
-      }
-      new Notification(title, options);
-    }).catch(() => {
-      try { new Notification(title, options); } catch {}
-    });
-    return;
-  }
-  try { new Notification(title, options); } catch {}
-}
+const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
 
 const MAX_STATION_TIMEOUT_MS = 2147483647;
 const SW_PERIODIC_SYNC_TAG = "prayer-alerts-sync";
@@ -2208,13 +2290,16 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
         });
       } else {
         firedMainStation = st;
+        const clickUrl = OBLIGATORY_CLICK_ADHAN_SET.has(st.id)
+          ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
+          : "./index.html";
         showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
           body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
           icon: "./assets/icons/icon-192.png",
           tag: fk,
           dir: "rtl",
           lang: "ar",
-          data: { url: `./index.html?playAdhan=${encodeURIComponent(st.id)}`, stationId: st.id, stationName: st.name, isPreAlert: false }
+          data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert: false }
         });
       }
       if (typeof notifyServiceWorkerAlertFired === "function") {
@@ -2224,25 +2309,24 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
   });
   if (changed) {
     const prefs = typeof getEffectiveAlertPrefs === "function" ? getEffectiveAlertPrefs() : null;
-    const soundMode = prefs ? prefs.soundMode : "soft";
-    if (soundMode !== "off") {
-      const isAdhan = Boolean(prefs && typeof isAdhanClipMode === "function" && isAdhanClipMode(soundMode));
+    const targetStation = firedMainStation || firedPreAlertStation;
+    const resolvedMode = resolveStationSoundMode(
+      targetStation ? targetStation.id : "",
+      prefs,
+      { isPreAlert: Boolean(!firedMainStation && firedPreAlert) }
+    );
+    if (resolvedMode !== "off") {
+      const isAdhan = Boolean(typeof isAdhanClipMode === "function" && isAdhanClipMode(resolvedMode));
       if (firedMainStation && isAdhan && typeof playAdhanClip === "function") {
         Promise.resolve(
-          playAdhanClip(soundMode, {
+          playAdhanClip(resolvedMode, {
             fromUserGesture: false,
             stationId: firedMainStation.id,
             stationName: firedMainStation.name
           })
         ).catch(() => {});
-      } else if (firedPreAlert && isAdhan && typeof playAlertChime === "function") {
-        playAlertChime("soft", {
-          fromUserGesture: false,
-          stationName: firedPreAlertStation ? firedPreAlertStation.name : ""
-        });
       } else if (typeof playAlertChime === "function") {
-        const targetStation = firedMainStation || firedPreAlertStation;
-        playAlertChime(undefined, {
+        playAlertChime(resolvedMode, {
           fromUserGesture: false,
           stationName: targetStation ? targetStation.name : ""
         });

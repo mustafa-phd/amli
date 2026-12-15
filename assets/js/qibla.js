@@ -46,11 +46,47 @@ function shortestAngleDelta(fromDeg, toDeg) {
   return ((to - from + 540) % 360) - 180;
 }
 
-function computeQiblaBearing(lat, lng) {
+const QIBLA_TARGETS = Object.freeze([
+  Object.freeze({ id: "kaaba", shortAr: "الكعبة", labelAr: "الكعبة المشرفة", directionLabelAr: "اتجاه القبلة", lat: 21.4225241, lng: 39.8261818 }),
+  Object.freeze({ id: "karbala", shortAr: "كربلاء", labelAr: "كربلاء المقدسة", directionLabelAr: "اتجاه كربلاء المقدسة", lat: 32.61603, lng: 44.03239 }),
+  Object.freeze({ id: "najaf", shortAr: "النجف", labelAr: "النجف الأشرف", directionLabelAr: "اتجاه النجف الأشرف", lat: 31.99596, lng: 44.31454 }),
+  Object.freeze({ id: "kadhimiyya", shortAr: "الكاظمية", labelAr: "الكاظمية المقدسة", directionLabelAr: "اتجاه الكاظمية المقدسة", lat: 33.37995, lng: 44.33790 }),
+  Object.freeze({ id: "madinah", shortAr: "المدينة", labelAr: "المدينة المنورة", directionLabelAr: "اتجاه المدينة المنورة", lat: 24.46721, lng: 39.61115 }),
+  Object.freeze({ id: "zainab", shortAr: "السيدة زينب", labelAr: "مقام السيدة زينب", directionLabelAr: "اتجاه مقام السيدة زينب", lat: 33.44432, lng: 36.34139 }),
+  Object.freeze({ id: "mashhad", shortAr: "مشهد", labelAr: "مشهد المقدسة", directionLabelAr: "اتجاه مشهد المقدسة", lat: 36.28804, lng: 59.61574 })
+]);
+const QIBLA_TARGET_MAP = new Map(QIBLA_TARGETS.map(t => [t.id, t]));
+
+function getQiblaTarget(targetId) {
+  return QIBLA_TARGET_MAP.get(targetId) || QIBLA_TARGETS[0];
+}
+
+function computeTargetBearing(lat, lng, targetId = "kaaba") {
   const latNum = Number(lat);
   const lngNum = Number(lng);
   if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
-  return normalizeAngle(AstroEngine.computeQibla(latNum, lngNum));
+  const target = getQiblaTarget(targetId);
+  if (target.id === "kaaba") return normalizeAngle(AstroEngine.computeQibla(latNum, lngNum));
+  return normalizeAngle(AstroEngine.computeBearing(latNum, lngNum, target.lat, target.lng));
+}
+
+function computeTargetDistanceKm(lat, lng, targetId = "kaaba") {
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
+  const target = getQiblaTarget(targetId);
+  return Math.max(0, AstroEngine.computeDistanceKm(latNum, lngNum, target.lat, target.lng));
+}
+
+function formatDistanceKmText(km) {
+  const val = Number(km);
+  if (!Number.isFinite(val) || val < 0) return "";
+  const rounded = val < 10 ? Number(val.toFixed(1)) : Math.round(val);
+  return `${rounded.toLocaleString("en-US")} كم`;
+}
+
+function computeQiblaBearing(lat, lng) {
+  return computeTargetBearing(lat, lng, "kaaba");
 }
 
 function getArabicCardinalDirection(deg) {
@@ -134,7 +170,9 @@ function needsIosOrientationPermission() {
 const qiblaRuntime = {
   active: false,
   mode: "static",
+  targetId: "kaaba",
   bearing: 0,
+  distanceKm: 0,
   targetHeading: null,
   smoothedHeading: null,
   wasAligned: false,
@@ -274,10 +312,15 @@ function updateQiblaCompassVisuals() {
   const aligned = isLive && isQiblaAligned(activeHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
   if (wrap) wrap.classList.toggle("is-aligned", aligned);
 
+  const activeTarget = getQiblaTarget(qiblaRuntime.targetId);
+  const isKaaba = activeTarget.id === "kaaba";
+  const alignedText = isKaaba ? "أنت متجه نحو القبلة" : `أنت متجه نحو ${activeTarget.labelAr}`;
+  const guideText = isKaaba ? "وجّه السهم نحو الكعبة" : `وجّه السهم نحو ${activeTarget.labelAr}`;
+
   if (aligned && !qiblaRuntime.wasAligned) {
     vibrateQiblaAligned();
     if (typeof announceStatus === "function") {
-      announceStatus("أنت متجه نحو القبلة");
+      announceStatus(alignedText);
     }
   }
   qiblaRuntime.wasAligned = aligned;
@@ -285,8 +328,8 @@ function updateQiblaCompassVisuals() {
   if (modePill && isLive) {
     const hasCalWarn = Boolean(qiblaRuntime.calibrationWarning);
     modePill.textContent = aligned
-      ? "أنت متجه نحو القبلة"
-      : (hasCalWarn ? "يُفضّل معايرة البوصلة (حركة 8)" : "وجّه السهم نحو الكعبة");
+      ? alignedText
+      : (hasCalWarn ? "يُفضّل معايرة البوصلة (حركة 8)" : guideText);
     modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : (hasCalWarn ? "is-warning" : "is-live"));
   }
 }
@@ -518,22 +561,52 @@ function requestIosQiblaPermission() {
   }
 }
 
+function selectQiblaTarget(targetId) {
+  const target = getQiblaTarget(targetId);
+  qiblaRuntime.targetId = target.id;
+  qiblaRuntime.wasAligned = false;
+  refreshQiblaLocationUI();
+  const degText = formatQiblaDegreeText(qiblaRuntime.bearing);
+  const distText = formatDistanceKmText(qiblaRuntime.distanceKm);
+  if (typeof announceStatus === "function") {
+    announceStatus(`${target.directionLabelAr} بزاوية ${degText}، المسافة ${distText}`);
+  }
+  return target;
+}
+
 function refreshQiblaLocationUI() {
-  const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
+  const target = getQiblaTarget(qiblaRuntime.targetId);
+  const bearing = computeTargetBearing(state.coords.lat, state.coords.lng, target.id);
+  const distanceKm = computeTargetDistanceKm(state.coords.lat, state.coords.lng, target.id);
   const cardinal = getArabicCardinalDirection(bearing);
+  const distText = formatDistanceKmText(distanceKm);
   qiblaRuntime.bearing = bearing;
+  qiblaRuntime.distanceKm = distanceKm;
 
   const degEl = $("#qiblaDegreeVal");
   const cardEl = $("#qiblaCardinalVal");
+  const distEl = $("#qiblaDistanceVal");
+  const metricLabelEl = $("#qiblaTargetMetricLabel");
   const svgEl = $("#qiblaCompassSvg");
+  const targetBar = $("#qiblaTargetBar");
 
+  if (metricLabelEl) metricLabelEl.textContent = target.directionLabelAr;
   if (degEl) {
     degEl.textContent = formatQiblaDegreeText(bearing);
     degEl.dataset.bearingExact = bearing.toFixed(2);
   }
   if (cardEl) cardEl.textContent = cardinal;
+  if (distEl) {
+    distEl.textContent = distText;
+    distEl.dataset.distanceKm = String(Math.round(distanceKm));
+  }
   if (svgEl) {
-    svgEl.setAttribute("aria-label", `بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}`);
+    svgEl.setAttribute("aria-label", `بوصلة ${target.directionLabelAr} بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}، المسافة ${distText}`);
+  }
+  if (targetBar && typeof targetBar.querySelectorAll === "function") {
+    targetBar.querySelectorAll(".qibla-target-chip").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.qiblaTarget === target.id));
+    });
   }
 
   updateQiblaCompassVisuals();
@@ -544,18 +617,28 @@ function refreshQiblaLocationUI() {
 // @stitch-chunk:16
 function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
   resetSharedModalState("qiblaDialogOpen");
+  qiblaRuntime.targetId = "kaaba";
 
-  const bearing = computeQiblaBearing(state.coords.lat, state.coords.lng);
+  const target = getQiblaTarget("kaaba");
+  const bearing = computeTargetBearing(state.coords.lat, state.coords.lng, target.id);
+  const distanceKm = computeTargetDistanceKm(state.coords.lat, state.coords.lng, target.id);
   const cardinal = getArabicCardinalDirection(bearing);
   const degText = formatQiblaDegreeText(bearing);
+  const distText = formatDistanceKmText(distanceKm);
   qiblaRuntime.bearing = bearing;
+  qiblaRuntime.distanceKm = distanceKm;
   qiblaRuntime.wasAligned = false;
+
+  const targetChipsHtml = QIBLA_TARGETS.map(t =>
+    `<button type="button" class="qibla-target-chip sl" data-qibla-target="${t.id}" aria-pressed="${String(t.id === target.id)}">${t.shortAr}</button>`
+  ).join("");
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
   $("#dlgBody").innerHTML = `<div class="qibla-shell" id="qiblaDialogShell">
+<div class="qibla-target-bar" id="qiblaTargetBar" role="group" aria-label="اختيار وجهة البوصلة">${targetChipsHtml}</div>
 <div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static">
 <div class="qibla-svg-stage">
-<svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="بوصلة اتجاه القبلة بزاوية ${degText} ${cardinal}">
+<svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="بوصلة ${target.directionLabelAr} بزاوية ${degText} ${cardinal}، المسافة ${distText}">
 <circle class="qibla-ring-outer" cx="150" cy="150" r="104"/>
 <circle class="qibla-ring-inner" cx="150" cy="150" r="66"/>
 <g class="qibla-dial-group" id="qiblaDialGroup" data-heading="" transform="rotate(0 150 150)">
@@ -588,9 +671,10 @@ ${buildQiblaDialTicksSvg()}
 </div>
 <div class="qibla-metrics-grid">
 <div class="qibla-metric-card is-qibla">
-<span class="qibla-metric-label">اتجاه القبلة</span>
+<span class="qibla-metric-label" id="qiblaTargetMetricLabel">${target.directionLabelAr}</span>
 <span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact="${bearing.toFixed(2)}">${degText}</span>
 <span class="qibla-cardinal-val" id="qiblaCardinalVal">${cardinal}</span>
+<span class="qibla-distance-val" id="qiblaDistanceVal" data-distance-km="${Math.round(distanceKm)}">${distText}</span>
 </div>
 <div class="qibla-metric-card is-heading" id="qiblaHeadingCard" hidden>
 <span class="qibla-metric-label">اتجاهك الحالي</span>
@@ -605,6 +689,17 @@ ${buildQiblaDialTicksSvg()}
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
 <div class="qibla-cta-bar" id="qiblaCtaBar" hidden></div>
 </div>`;
+
+  const targetBar = $("#qiblaTargetBar");
+  if (targetBar) {
+    targetBar.onclick = e => {
+      const btn = e && e.target && typeof e.target.closest === "function"
+        ? e.target.closest(".qibla-target-chip")
+        : null;
+      if (!btn || !btn.dataset.qiblaTarget) return;
+      selectQiblaTarget(btn.dataset.qiblaTarget);
+    };
+  }
 
   refreshQiblaLocationUI();
 
@@ -626,6 +721,12 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  QIBLA_TARGETS,
+  getQiblaTarget,
+  computeTargetBearing,
+  computeTargetDistanceKm,
+  selectQiblaTarget,
+  qiblaRuntime,
   openQiblaDialog
 };
 // @stitch-module-footer-end

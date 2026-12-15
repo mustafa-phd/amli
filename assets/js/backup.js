@@ -106,6 +106,7 @@ const BACKUP_ALLOWED_KEYS = Object.freeze([
   "mafatih_progress_v1",
   "mafatih_daily_log",
   "mafatih_worship_history",
+  "mafatih_excused_pause_active",
   "mafatih_qada_ledger",
   "mafatih_tasbih_state",
   "mafatih_timer_filters_v1",
@@ -798,9 +799,9 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     const v = String(rawVal).trim();
     return v === "high" || v === "normal" ? v : undefined;
   }
-  if (key === "mafatih_shuruq" || key === "mafatih_asr_fadila" || key === "mafatih_isha_opt") {
+  if (key === "mafatih_shuruq" || key === "mafatih_asr_fadila" || key === "mafatih_isha_opt" || key === "mafatih_excused_pause_active") {
     const v = String(rawVal).trim();
-    return v === "1" || v === "0" ? v : undefined;
+    return v === "1" || v === "0" || v === "true" || v === "false" ? (v === "1" || v === "true" ? "1" : "0") : undefined;
   }
   return undefined;
 }
