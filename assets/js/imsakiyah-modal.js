@@ -12,6 +12,7 @@ import {
   ic,
   announceStatus,
   formatArCount,
+  normalizeUiDigits,
   lazyHooks
 } from "./state.js";
 import {
@@ -229,11 +230,11 @@ function formatImsakiyahTimezoneAr(tz) {
   try {
     let fmtLong = tzFmtLongCache.get(tz);
     if (!fmtLong) {
-      fmtLong = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "long" });
+      fmtLong = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "long", numberingSystem: "latn" });
       tzFmtLongCache.set(tz, fmtLong);
     }
     const parts = fmtLong.formatToParts(new Date());
-    const tzPart = parts.find(p => p.type === "timeZoneName")?.value?.trim() || "";
+    const tzPart = normalizeUiDigits(parts.find(p => p.type === "timeZoneName")?.value?.trim() || "");
     if (tzPart && /[\u0600-\u06FF]/.test(tzPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(tzPart)) {
       label = tzPart;
       tzLabelCache.set(tz, label);
@@ -243,11 +244,11 @@ function formatImsakiyahTimezoneAr(tz) {
   try {
     let fmtOffset = tzFmtOffsetCache.get(tz);
     if (!fmtOffset) {
-      fmtOffset = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "shortOffset" });
+      fmtOffset = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "shortOffset", numberingSystem: "latn" });
       tzFmtOffsetCache.set(tz, fmtOffset);
     }
     const parts = fmtOffset.formatToParts(new Date());
-    const offPart = parts.find(p => p.type === "timeZoneName")?.value?.trim() || "";
+    const offPart = normalizeUiDigits(parts.find(p => p.type === "timeZoneName")?.value?.trim() || "");
     if (offPart) {
       label = offPart;
       tzLabelCache.set(tz, label);

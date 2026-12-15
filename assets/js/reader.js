@@ -53,7 +53,7 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
       <button type="button" class="icon-btn sl" id="readerCounterBtn" aria-expanded="false" aria-controls="readerCounterStrip" aria-label="عداد التكرار داخل القارئ" title="عداد التكرار">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
       </button>
-      <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
+      <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
       </button>
       <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden>
@@ -1286,7 +1286,10 @@ function renderReaderItemContent(it, detail, dateKey) {
 
   const bodyEl = $("#readerBody");
   if (bodyEl) {
-    const prepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu });
+    const rawPrepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu });
+    const prepItems = afterZiyarahHtml
+      ? rawPrepItems.filter(p => p && p.title !== "دعاء ما بعد الزيارة والوداع")
+      : rawPrepItems;
     const prepDisclosureHtml = (!nonActionable && prepItems.length > 0)
       ? `<details class="prep-disclosure" id="readerPrepDisclosure"${arabicText ? "" : " open"}>
           <summary>

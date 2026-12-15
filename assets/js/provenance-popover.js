@@ -51,9 +51,13 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
     c && typeof c === "object" && c.narrator_specificity === "compiler"
   ));
   if (allCompilerOnly) return "";
+  const sourcesMap = tierOrOptions && typeof tierOrOptions === "object" && tierOrOptions.sourcesById
+    ? tierOrOptions.sourcesById
+    : null;
   const hasPaginatedCitation = citations.some(c => (
     c
     && typeof c === "object"
+    && resolveCitationSourceTier(c, sourcesMap) === "primary"
     && Number.isInteger(c.page)
     && c.page >= 1
   ));
@@ -103,7 +107,7 @@ function resolveItemCitations(itemOrId, options = {}) {
     ? citationsMap[String(id)]
     : null;
 
-  const catalogItem = !item && hasState && state.dataById instanceof Map && Number.isInteger(Number(id))
+  const catalogItem = !item && state && state.dataById instanceof Map && Number.isInteger(Number(id))
     ? state.dataById.get(Number(id))
     : null;
   const resolvedItem = item || catalogItem;
@@ -319,6 +323,17 @@ function renderActSourcePopoverHtml(entry, options = {}) {
     }
   }
 
+  const popoverTier = resolved.verification_tier || coreHooks.getVerificationTier(
+    resolved.verification_status,
+    citations,
+    Boolean(item && item.entry_kind === "structural_note")
+  );
+  const tierContextNoticeHtml = popoverTier === "structural_note"
+    ? `<p class="source-pop-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`
+    : (popoverTier === "mafatih_only" || resolved.verification_status === "mafatih_only"
+      ? `<p class="source-pop-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`
+      : "");
+
   const parts = [];
   if (citations.length > 0) {
     parts.push(`<ul class="source-pop-list">${citations.map(c => {
@@ -342,15 +357,17 @@ function renderActSourcePopoverHtml(entry, options = {}) {
       const tierPillHtml = renderSourceTierPillHtml(resolveCitationSourceTier(c));
       return `<li class="source-pop-item"><div class="source-pop-book"><span>${escapeHtml(bookTitle)}</span>${tierPillHtml}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${noteText ? `<div class="source-pop-note">${escapeHtml(noteText)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
-    const popoverTier = resolved.verification_tier || coreHooks.getVerificationTier(
-      resolved.verification_status,
-      citations,
-      Boolean(item && item.entry_kind === "structural_note")
-    );
+    if (tierContextNoticeHtml) {
+      parts.push(tierContextNoticeHtml);
+    }
     const pendingNoticeText = getCitationPendingNoticeText(citations, popoverTier);
     if (pendingNoticeText) {
       parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`);
     }
+  } else if (tierContextNoticeHtml) {
+    parts.push(tierContextNoticeHtml);
+  } else if (item && (popoverTier === "pending_review" || resolved.verification_status !== "verified")) {
+    parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>التخريج الحديثي التفصيلي قيد المراجعة والتوثيق.</span></p>`);
   }
   if (directSource) {
     parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
@@ -365,7 +382,7 @@ function renderActSourcePopoverHtml(entry, options = {}) {
     parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
   }
 
-  const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: false });
+  const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: Boolean(item) });
   const hasVerifiedMeta = parts.length > 0;
   const contentHtml = hasVerifiedMeta
     ? parts.join("")

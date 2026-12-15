@@ -47,6 +47,7 @@ import {
   escapeHtml,
   isPublishablePractice,
   isDiscoverableEntry,
+  resolveCanonicalItem,
   comparePendingOrder,
   hasValidArabicString,
   hasArabicText,
@@ -178,9 +179,14 @@ function getDayMatches(y, m, d) {
     );
     const resolveIds = ids => {
       const out = [];
+      const seenLocal = new Set();
       for (let i = 0; i < ids.length; i++) {
-        const it = byId.get(ids[i]);
-        if (isPublishablePractice(it)) out.push(it);
+        const raw = byId.get(ids[i]);
+        const it = resolveCanonicalItem(raw) || raw;
+        if (isPublishablePractice(it) && !seenLocal.has(it.id)) {
+          seenLocal.add(it.id);
+          out.push(it);
+        }
       }
       return out.sort(comparePendingOrder);
     };
@@ -1018,6 +1024,21 @@ function extractDetailBodyText(detail) {
   }
   if (typeof detail.guide === "string" && detail.guide.trim()) {
     parts.push(detail.guide.trim());
+  } else if (detail.guide && typeof detail.guide === "object") {
+    const pushGuideVal = val => {
+      if (typeof val === "string" && val.trim()) {
+        parts.push(val.trim());
+      } else if (Array.isArray(val)) {
+        for (let i = 0; i < val.length; i++) pushGuideVal(val[i]);
+      } else if (val && typeof val === "object") {
+        const keys = Object.keys(val);
+        for (let i = 0; i < keys.length; i++) pushGuideVal(val[keys[i]]);
+      }
+    };
+    pushGuideVal(detail.guide);
+  }
+  if (typeof detail.after_ziyarah === "string" && detail.after_ziyarah.trim()) {
+    parts.push(detail.after_ziyarah.trim());
   }
   if (Array.isArray(detail.steps)) {
     detail.steps.forEach(st => {
@@ -1499,7 +1520,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   if (loadMoreBtn) {
     const remaining = combined.length - visible.length;
     if (remaining > 0) {
-      loadMoreBtn.textContent = `عرض المزيد (${remaining} متبقٍ)`;
+      loadMoreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
       loadMoreBtn.hidden = false;
     } else {
       hideAndMoveFocus(loadMoreBtn, $("#globalSearchInput"));

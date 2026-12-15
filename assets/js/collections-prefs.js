@@ -198,13 +198,25 @@ function stepReaderFontSize(delta) {
   return next;
 }
 
+function resolveCanonicalNumericId(itemId) {
+  const num = Number(itemId);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  if (typeof coreHooks.resolveCanonicalItem === "function") {
+    const resolved = coreHooks.resolveCanonicalItem(num);
+    if (resolved && Number.isInteger(Number(resolved.id)) && Number(resolved.id) > 0) {
+      return Number(resolved.id);
+    }
+  }
+  return num;
+}
+
 function normalizeBookmarksList(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   const out = [];
   for (const v of raw) {
-    const num = Number(v);
-    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
+    const num = resolveCanonicalNumericId(v);
+    if (num !== null && !seen.has(num)) {
       seen.add(num);
       out.push(num);
     }
@@ -314,9 +326,12 @@ function saveCollectionsStore() {
 }
 
 function getItemCollectionIds(itemId) {
-  const num = Number(itemId);
-  if (!Number.isInteger(num)) return [];
-  return (state.collections || []).filter(c => c.items.includes(num)).map(c => c.id);
+  const rawNum = Number(itemId);
+  const canonNum = resolveCanonicalNumericId(itemId);
+  if (canonNum === null) return [];
+  return (state.collections || [])
+    .filter(c => c.items.includes(canonNum) || (Number.isInteger(rawNum) && rawNum !== canonNum && c.items.includes(rawNum)) || c.items.some(id => resolveCanonicalNumericId(id) === canonNum))
+    .map(c => c.id);
 }
 
 function isItemInAnyCollection(itemId) {
@@ -377,20 +392,25 @@ function deleteCollection(colId) {
 function toggleItemInCollection(colId, itemId) {
   reloadCollectionsFromStorage();
   const col = state.collections.find(c => c.id === colId);
-  const num = Number(itemId);
-  if (!col || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
-  const idx = col.items.indexOf(num);
+  const num = resolveCanonicalNumericId(itemId);
+  if (!col || num === null) return { ok: false, saved: false };
+  const matchingIndices = [];
+  for (let i = 0; i < col.items.length; i++) {
+    if (resolveCanonicalNumericId(col.items[i]) === num) matchingIndices.push(i);
+  }
   let saved;
-  if (idx === -1) {
+  if (matchingIndices.length === 0) {
     col.items.push(num);
     saved = true;
   } else {
-    col.items.splice(idx, 1);
+    for (let i = matchingIndices.length - 1; i >= 0; i--) {
+      col.items.splice(matchingIndices[i], 1);
+    }
     saved = false;
   }
   saveCollectionsStore();
   markCollectionsViewsDirty();
-  if (state.activeReader && state.activeReader.item && Number(state.activeReader.item.id) === num) {
+  if (state.activeReader && state.activeReader.item && resolveCanonicalNumericId(state.activeReader.item.id) === num) {
     syncReaderSaveButton(state.activeReader.item);
   }
   return { ok: true, saved, collection: col };

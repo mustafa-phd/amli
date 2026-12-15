@@ -208,8 +208,8 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=181";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=181";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=182";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=182";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -901,26 +901,36 @@ function loadProgressStore(now) {
 }
 
 function getItemProgress(dateKey, itemId) {
-  return getProgressRecord(dateKey, itemId);
+  const canonId = resolveCanonicalItemId(itemId);
+  const rec = getProgressRecord(dateKey, canonId);
+  if (canonId !== itemId && !rec.done && (!Array.isArray(rec.steps) || rec.steps.length === 0)) {
+    const legacyRec = getProgressRecord(dateKey, itemId);
+    if (legacyRec.done || (Array.isArray(legacyRec.steps) && legacyRec.steps.length > 0)) {
+      return legacyRec;
+    }
+  }
+  return rec;
 }
 
 function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
-  return setProgressStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now);
+  const canonId = resolveCanonicalItemId(itemId);
+  return setProgressStepChecked(dateKey, canonId, stepIndex, checked, totalSteps, now);
 }
 
 function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
-  return toggleProgressCompleteAll(dateKey, itemId, totalSteps, now);
+  const canonId = resolveCanonicalItemId(itemId);
+  return toggleProgressCompleteAll(dateKey, canonId, totalSteps, now);
 }
 
 function getDateCompletedCount(dateKey, isCanonical = false) {
   const key = isCanonical ? dateKey : resolveCanonicalProgressDateKey(dateKey);
   const stations = key && state.worshipHistory?.[key]?.stations;
   if (!stations || typeof stations !== "object") return 0;
-  let count = 0;
+  const seen = new Set();
   Object.keys(stations).forEach(k => {
-    if (stations[k] && stations[k].done) count++;
+    if (stations[k] && stations[k].done) seen.add(resolveCanonicalItemId(k));
   });
-  return count;
+  return seen.size;
 }
 
 function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = null) {
@@ -2343,6 +2353,23 @@ function resolveCanonicalItem(itemOrId) {
     current = target;
   }
   return current;
+}
+
+function resolveCanonicalItemId(itemId) {
+  if (typeof itemId === "string") {
+    const m = /^m-(\d+)$/.exec(itemId);
+    if (m) {
+      const resolved = resolveCanonicalItem(Number(m[1]));
+      if (resolved && Number.isInteger(Number(resolved.id))) return "m-" + Number(resolved.id);
+    }
+    return itemId;
+  }
+  const num = Number(itemId);
+  if (Number.isInteger(num) && num > 0) {
+    const resolved = resolveCanonicalItem(num);
+    if (resolved && Number.isInteger(Number(resolved.id))) return Number(resolved.id);
+  }
+  return itemId;
 }
 
 function isPendingTextPractice(it) {
@@ -4800,6 +4827,7 @@ Object.assign(coreHooks, {
   getCanonicalShelf,
   loadCatalogInBackground,
   resolveCanonicalItem,
+  resolveCanonicalItemId,
   hasArabicText,
   getItemDesc,
   getItemSteps,
@@ -4954,6 +4982,7 @@ export {
   isPendingTextPractice,
   isDiscoverableEntry,
   resolveCanonicalItem,
+  resolveCanonicalItemId,
   comparePendingOrder,
   hasValidArabicString,
   hasArabicText,

@@ -400,12 +400,36 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
     else if (statusOrResolved === "verified") tier = "source_linked";
   }
 
+  const citations = statusOrResolved && typeof statusOrResolved === "object" && Array.isArray(statusOrResolved.citations)
+    ? statusOrResolved.citations.filter(c => c && typeof c === "object")
+    : [];
+  const hasNamedPrimaryNarrator = citations.some(c => (
+    getCitationSourceTier(c) === "primary"
+    && c.narrator_specificity === "specific"
+    && typeof c.narrator === "string"
+    && c.narrator.trim().length > 0
+  ));
+  const secondaryCitations = citations.filter(c => getCitationSourceTier(c) === "secondary");
+  const isGenericSecondaryOnly = Boolean(
+    tier === "secondary_linked"
+    && secondaryCitations.length > 0
+    && secondaryCitations.every(c => c.narrator_specificity === "generic_umbrella")
+  );
+
   const badge = (cls, t, title, icon, label) =>
     `<span class="verify-badge ${cls}" data-verify-tier="${t}"${itemIdAttr} title="${title}">${icon ? ic(icon, "s14") : ""}${label}</span>`;
 
   if (tier === "page_verified") return badge("is-verified", tier, "موثّق من المصادر الأولية برقم الصفحة والراوي المحدّد", "task_alt", "موثّق بالصفحة");
-  if (tier === "source_linked") return badge("is-source-linked", tier, "مرتبط بمصدر أولي براوٍ محدّد — توثيق رقم الصفحة قيد الاستكمال", "menu_book", full ? "مرتبط بمصدر أولي" : "مرتبط بمصدر");
+  if (tier === "source_linked") {
+    const srcTitle = hasNamedPrimaryNarrator
+      ? "مرتبط بمصدر أولي براوٍ محدّد — توثيق رقم الصفحة قيد الاستكمال"
+      : "مرتبط بمصدر أولي — توثيق رقم الصفحة قيد الاستكمال";
+    return badge("is-source-linked", tier, srcTitle, "menu_book", full ? "مرتبط بمصدر أولي" : "مرتبط بمصدر");
+  }
   if (tier === "secondary_verified") return badge("is-secondary-verified", tier, "موثّق برقم الصفحة من موسوعة أو مصدر ثانوي متأخر", "task_alt", full ? "موثّق من مصدر ثانوي" : "مصدر ثانوي موثّق");
+  if (isGenericSecondaryOnly) {
+    return badge("is-umbrella-linked", "umbrella_linked", "إحالة عامة إلى مصدر ثانوي متأخر — توثيق الراوي المحدّد ورقم الصفحة أو المصدر الأولي قيد الاستكمال", "menu_book", full ? "إحالة عامة لمصدر ثانوي" : "إحالة عامة");
+  }
   if (tier === "secondary_linked") return badge("is-secondary-linked", tier, "مرتبط بمصدر ثانوي متأخر — توثيق رقم الصفحة أو المصدر الأولي قيد الاستكمال", "menu_book", full ? "مرتبط بمصدر ثانوي" : "مصدر ثانوي");
   if (tier === "umbrella_linked") return badge("is-umbrella-linked", tier, "إحالة عامة إلى كتاب حديثي أولي — توثيق الراوي المحدّد ورقم الصفحة قيد الاستكمال", "menu_book", full ? "إحالة عامة لكتاب أولي" : "إحالة عامة");
   if (tier === "mafatih_only") return badge("is-mafatih", tier, "من متن مفاتيح الجنان", "", full ? "من متن مفاتيح الجنان" : "متن المفاتيح");
