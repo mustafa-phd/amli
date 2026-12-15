@@ -368,10 +368,6 @@ html[data-contrast="high"] .reader-view[data-reader-surface="sepia"]{--reader-bo
 
 /* Interactive Qibla Compass Dialog */
 .qibla-shell{display:flex;flex-direction:column;gap:12px}
-.qibla-target-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.qibla-target-chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:6px 12px;border-radius:999px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface-variant);font:600 0.75rem/1.35 var(--f);cursor:pointer;transition:background .15s,border-color .15s,color .15s}
-.qibla-target-chip[aria-pressed="true"]{background:var(--c-primary-container);border-color:var(--c-primary);color:var(--c-on-primary-container)}
-.qibla-distance-val{font:600 0.6875rem/1.4 var(--f);color:var(--c-on-surface-subtle);direction:rtl}
 .qibla-compass-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px 12px;border-radius:18px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));transition:border-color .2s var(--m-emph),background .2s var(--m-emph),box-shadow .2s var(--m-emph)}
 .qibla-compass-wrap.is-aligned{border:2px solid var(--c-primary);background:color-mix(in srgb,var(--c-primary-container) 40%,var(--c-sc-low));box-shadow:0 0 0 3px color-mix(in srgb,var(--c-primary) 18%,transparent)}
 .qibla-svg-stage{position:relative;width:min(264px,76vw);aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
