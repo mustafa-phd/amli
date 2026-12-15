@@ -63,22 +63,49 @@ const RAW_SEPARATOR_RE = /[#*]/;
 const SUKUN_AS_HAMZA_RE = /لاْ/;
 
 // Common split devotional words (diacritic-insensitive patterns on raw text)
-const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام))(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
+const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام)|[إا]نْ?شاء[\u064B-\u065F]*\s+الل[\u064B-\u065F\u0651]*ه[\u064B-\u065F]*|مَذْؤ\s+ماً|فَياسَوْ\s+اَتاهُ)(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
 
 // Common fused devotional tokens (checked against diacritic-stripped tokens)
-const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين)/;
+const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم)/;
+
+// Stray manuscript square brackets forbidden in clean Arabic devotional text
+const STRAY_BRACKET_RE = /\[|\]/;
+
+// Mid-word ta marbuta corruption (e.g. عَلَواحدةُمْ, وَمُحِبّواحدةُمْ)
+const MID_WORD_TA_MARBUTA_RE = /ة[\u0621-\u064A]/;
+
+// Known ه/ة typos (diacritic-stripped)
+const TA_MARBUTA_AS_HA_TYPO_RE = /^(?:الشهاده|والكعبه|الكعبه)$/;
+
+// Classical Arabic allowlist of valid mid-word اء tokens (diacritic-stripped)
+const ALLOWED_MID_WORD_ALIF_HAMZA = new Set([
+  "قراءة", "وقراءة", "القراءة", "بالقراءة", "بقراءة", "قراءته", "قراءتها", "قراءتهما", "وقراءتها",
+  "براءة", "البراءة", "بالبراءة", "والبراءة", "وبالبراءة",
+  "دعاءه", "ودعاءه", "ودعاءنا", "ضياءه", "وإساءتي", "قضاءه", "أوداءه", "وأحباءه", "وأخلاءه",
+  "العشاءين", "دماءهم", "رجاءك", "رجاءاه", "لقاءك", "جاءت", "جاءك", "جاءوك", "لجاءهم",
+  "وجاءتهم", "فجاءوهم", "جاءهم", "وجاءهم", "شاءه", "أساءوا", "أهواءهم",
+  "وانبياءه", "وأنبياءه", "وخلفاءك", "وأولياءك", "أولياءك", "وأولياءه", "أعداءك",
+  "ثناءكم", "أسماءكم", "يتساءلون", "تفاءلت", "غطاءك", "بكلاءتك", "تكاءدني"
+]);
+
+// Classical Arabic allowlist of valid words starting with يا/ويا/فيا (diacritic-stripped)
+const ALLOWED_YA_PREFIX_WORDS = new Set([
+  "ياسين", "يابس", "ويابس", "ياسر", "ياقوت", "يابن",
+  "ياتي", "ياتكم", "ياتيه", "ياملون", "ويامن", "وياوي",
+  "فيافي", "فياض", "فياضا"
+]);
 
 // Verified classical Arabic allowlist of valid mid-word Alif Madda (diacritic-stripped)
 const ALLOWED_MID_WORD_MADDA = new Set([
   // Prefix + آل / آله
   "وآل", "وآله", "وآلكما", "وآلهما", "بآل", "وبآل", "لآل", "ولآل",
   // Prefix + آية / آيات / آي
-  "وآية", "وآيات", "بآية", "الآية", "والآية", "الآيتين", "الآيات", "والآيات", "وآياتك", "وبآياتك", "لآياتك", "بآياتك", "بآيات", "بآياتنا", "لآيات", "وآيتك", "الآي",
+  "وآية", "وآيات", "بآية", "الآية", "والآية", "الآيتين", "الآيات", "والآيات", "وآياتك", "وبآياتك", "لآياتك", "بآياتك", "بآيات", "بآياتنا", "لآيات", "وآيتك", "وآياته", "الآي",
   // Prefix + آخرة / آخر
   "الآخرة", "والآخرة", "وآخرة", "وآخرتي", "وآخر", "وآخره", "وآخرهم", "وآخركم", "الآخرين", "والآخرين", "والآخرون", "الآخر", "والآخر",
   // Prefix + آلام / آداب / آلاء / آفات
   "الآلام", "والآلام", "للآلام",
-  "بالآداب", "والآداب", "وآداب", "لآداب", "الآداب",
+  "بالآداب", "والآداب", "وآداب", "وآدابه", "وآدابها", "وآدابهما", "لآداب", "الآداب",
   "الآلاء", "والآلاء", "وآلاء", "بآلائك", "ولآلائك", "وآلائك",
   "الآفات", "والآفات", "وآفات", "وآفة", "بآفات", "بالآفات",
   // Prefix + true initial-madda stems
@@ -106,11 +133,11 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "الآزفة",
   "والآمر",
   // Root-internal true hamza+alif -> آ
-  "القرآن", "بالقرآن", "والقرآن", "وبالقرآن", "قرآنه", "قرآن",
+  "القرآن", "بالقرآن", "والقرآن", "وبالقرآن", "قرآنه", "قرآن", "القرآنية",
   "للثآليل", "الثآليل",
   "المآثم", "مآثم",
   "مآبي", "المآب", "مآب",
-  "ومآربي",
+  "ومآربي", "المآرب",
   "ورآني",
   "ظمآن", "الظمآن",
   "مرآة", "المرآة"
@@ -196,6 +223,10 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
     errors.push(`${location}: contains split devotional word '${splitMatch[0].trim()}'`);
   }
 
+  if (STRAY_BRACKET_RE.test(text)) {
+    errors.push(`${location}: contains stray manuscript bracket '[' or ']'`);
+  }
+
   for (const rawTok of text.split(/[\s«»"'()\[\]{}،.؛:؟!*\-–—#]+/)) {
     if (!rawTok) continue;
     const tok = rawTok.replace(EDGE_PUNCT_RE, "");
@@ -204,6 +235,22 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
 
     if (clean.indexOf("آ") > 0 && !ALLOWED_MID_WORD_MADDA.has(clean)) {
       errors.push(`${location}: contains non-allowlisted mid-word Alif Madda '${tok}'`);
+    }
+
+    if (/اء[\u0621-\u064A]/.test(clean) && !ALLOWED_MID_WORD_ALIF_HAMZA.has(clean)) {
+      errors.push(`${location}: contains mid-word اء hamza corruption '${tok}'`);
+    }
+
+    if (/^(?:[وف])?يا[\u0621-\u064A]{2,}/.test(clean) && !ALLOWED_YA_PREFIX_WORDS.has(clean)) {
+      errors.push(`${location}: contains fused يا vocative '${tok}'`);
+    }
+
+    if (MID_WORD_TA_MARBUTA_RE.test(clean)) {
+      errors.push(`${location}: contains mid-word ta marbuta corruption '${tok}'`);
+    }
+
+    if (TA_MARBUTA_AS_HA_TYPO_RE.test(clean)) {
+      errors.push(`${location}: contains ه/ة typo '${tok}'`);
     }
 
     if (FUSED_DEVOTIONAL_TOKEN_RE.test(clean)) {
@@ -372,6 +419,20 @@ export function validateOrthography(datasets) {
   }
 
   // 2. Check other runtime JSON datasets
+  const citations = datasets?.citations ?? readJson("data/citations_by_id.json");
+  walkJsonStrings("data/citations_by_id.json", citations, errors);
+  for (const [idStr, entry] of Object.entries(citations || {})) {
+    if (!entry || !Array.isArray(entry.citations)) continue;
+    for (let i = 0; i < entry.citations.length; i++) {
+      const c = entry.citations[i];
+      if (!c || typeof c !== "object") continue;
+      for (const field of ["narrator", "section", "volume_page", "note"]) {
+        if (typeof c[field] === "string") {
+          checkArabicOrthographyField(`data/citations_by_id.json ID ${idStr}.citations[${i}].${field}`, c[field], errors);
+        }
+      }
+    }
+  }
   walkJsonStrings("data/sources_catalog.json", sources, errors);
   walkJsonStrings("data/timing_windows.json", timing, errors);
   walkJsonStrings("data/hijri_months.json", readJson("data/hijri_months.json"), errors);
@@ -388,7 +449,7 @@ export function validateOrthography(datasets) {
     name: "orthography",
     ok: errors.length === 0,
     errors,
-    summary: `${full.length} devotional records, 5 runtime JSONs, and ${HTML_PAGES.length} HTML pages clean of Persian/editorial/placeholder defects`
+    summary: `${full.length} devotional records, 6 runtime JSONs (including citations_by_id.json), and ${HTML_PAGES.length} HTML pages clean of Persian/editorial/placeholder/orthography defects`
   };
 }
 

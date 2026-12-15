@@ -81,6 +81,17 @@ function validateSubWindow(idStr, idx, sw, errors) {
   if (sw.end_offset_mins !== undefined && !Number.isFinite(sw.end_offset_mins)) {
     errors.push(`ID ${idStr} windows[${idx}]: non-finite end_offset_mins`);
   }
+  if (sw.weekdays !== undefined) {
+    if (!Array.isArray(sw.weekdays) || sw.weekdays.length === 0) {
+      errors.push(`ID ${idStr} windows[${idx}]: weekdays must be a non-empty array when present`);
+    } else {
+      for (const d of sw.weekdays) {
+        if (!Number.isInteger(d) || d < 0 || d > 6) {
+          errors.push(`ID ${idStr} windows[${idx}]: invalid weekday ${JSON.stringify(d)}`);
+        }
+      }
+    }
+  }
 }
 
 export function validateTimingWindows(datasets) {
@@ -174,8 +185,17 @@ export function validateTimingWindows(datasets) {
       }
     }
 
-    // Cross-check is_eve / include_eve flags against calendar_schedule.json
+    // Cross-check is_eve / include_eve flags and schedule parity against calendar_schedule.json
     const schedRules = schedule?.[idStr];
+    if (
+      item.entry_kind === "practice" &&
+      item.schedule_mode !== "excluded" &&
+      (w.recurrence === "annual" || w.recurrence === "monthly" || w.recurrence === "weekly")
+    ) {
+      if (!Array.isArray(schedRules) || schedRules.length === 0) {
+        errors.push(`ID ${idStr}: non-excluded ${w.recurrence} practice in timing_windows.json lacks a matching entry in data/calendar_schedule.json`);
+      }
+    }
     if (Array.isArray(schedRules) && schedRules.length > 0) {
       const schedIsEve = schedRules.some(r => r.is_eve === true);
       const schedIncEve = schedRules.some(r => r.include_eve === true);
@@ -184,6 +204,16 @@ export function validateTimingWindows(datasets) {
       }
       if (Boolean(w.include_eve) !== schedIncEve) {
         errors.push(`ID ${idStr}: timing_windows.include_eve (${Boolean(w.include_eve)}) diverges from calendar_schedule.json (${schedIncEve})`);
+      }
+      const hasWeekdayRule = schedRules.some(r => r && r.type === "weekday");
+      if (hasWeekdayRule) {
+        const hasWeekdayTimingMeta =
+          w.recurrence === "weekly" ||
+          (Array.isArray(w.weekdays) && w.weekdays.length > 0) ||
+          (Array.isArray(w.windows) && w.windows.some(sw => sw && Array.isArray(sw.weekdays) && sw.weekdays.length > 0));
+        if (!hasWeekdayTimingMeta) {
+          errors.push(`ID ${idStr}: calendar_schedule.json contains a weekday rule but timing_windows.json lacks matching weekday timing metadata`);
+        }
       }
     }
 

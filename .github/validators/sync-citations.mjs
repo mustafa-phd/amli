@@ -2,6 +2,26 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
 import { REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
+export function hasPageVerifiedCitation(citations) {
+  if (!Array.isArray(citations) || citations.length === 0) return false;
+  return citations.some(c => (
+    c
+    && typeof c === "object"
+    && c.narrator_specificity === "specific"
+    && Number.isInteger(c.page)
+    && c.page >= 1
+  ));
+}
+
+export function computeVerificationTier(status, citations, isStructuralIntro = false) {
+  if (isStructuralIntro) return "structural_note";
+  if (status === "verified") {
+    return hasPageVerifiedCitation(citations) ? "page_verified" : "source_linked";
+  }
+  if (status === "mafatih_only") return "mafatih_only";
+  return "pending_review";
+}
+
 function expandCitation(citation, sourceById, idStr, index) {
   const src = sourceById.get(citation?.source_id);
   if (!src) {
@@ -9,8 +29,10 @@ function expandCitation(citation, sourceById, idStr, index) {
   }
 
   const expanded = {
+    source_id: citation.source_id,
     primary_book: src.book_title,
     author: src.author,
+    edition: src.edition,
     narrator: citation.narrator,
     narrator_specificity: citation.narrator_specificity,
     section: citation.section
@@ -66,20 +88,28 @@ export function syncCitations() {
     }
 
     const expandedCitations = entry.citations.map((c, idx) => expandCitation(c, sourceById, idStr, idx));
+    const computedTier = computeVerificationTier(
+      entry.verification_status,
+      expandedCitations,
+      item.entry_kind === "structural_note"
+    );
 
     const prevStatus = item.verification_status;
+    const prevTier = item.verification_tier;
     const prevCitationsJson = JSON.stringify(item.citations ?? []);
     const nextCitationsJson = JSON.stringify(expandedCitations);
 
-    if (prevStatus !== entry.verification_status || prevCitationsJson !== nextCitationsJson) {
+    if (prevStatus !== entry.verification_status || prevTier !== computedTier || prevCitationsJson !== nextCitationsJson) {
       item.verification_status = entry.verification_status;
+      item.verification_tier = computedTier;
       item.citations = expandedCitations;
       updatedFullCount++;
     }
 
     const idxItem = indexById.get(id);
-    if (idxItem && idxItem.verification_status !== entry.verification_status) {
+    if (idxItem && (idxItem.verification_status !== entry.verification_status || idxItem.verification_tier !== computedTier)) {
       idxItem.verification_status = entry.verification_status;
+      idxItem.verification_tier = computedTier;
       updatedIndexCount++;
     }
 

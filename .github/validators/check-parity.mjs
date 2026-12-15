@@ -15,6 +15,7 @@ const INDEX_PARITY_FIELDS = [
   "schedule_anchor",
   "hero_eligible",
   "verification_status",
+  "verification_tier",
   "entry_kind",
   "content_status",
   "requires_wudu"
