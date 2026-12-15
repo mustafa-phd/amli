@@ -1,7 +1,9 @@
 import { runCli, readJson } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
+import AstroEngine from "../../assets/js/astro-engine.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import { state } from "../../assets/js/state.js";
 import {
   buildWorshipStations,
@@ -141,6 +143,43 @@ export function validateScheduleOrdering(datasets) {
       assert(idx164 < firstRamadan.idx && idx173 < firstRamadan.idx,
         `23 Ramadan eve_deeds must place m-164 (${idx164}) and m-173 (${idx173}) ahead of ${firstRamadan.id} (${firstRamadan.idx})`);
     }
+
+    // 5. Pre-Fajr ongoingNight.nightPrayer preservation across 23:59 -> 00:00 local time
+    const najafCoords = { lat: 32.0, lng: 44.336 };
+    for (const off of [60, 210, -30, 0]) {
+      const prev2359 = new Date("2026-12-15T20:59:00Z"); // 23:59 Baghdad
+      const next0000 = new Date("2026-12-15T21:00:00Z"); // 00:00 Baghdad (2026-12-16)
+      const prevSched = AstroEngine.computeDaySchedule(najafCoords, prev2359, { method: "Jafari", adjustments: { nightPrayer: off } }, { timeZone: "Asia/Baghdad" });
+      const nextSched = AstroEngine.computeDaySchedule(najafCoords, next0000, { method: "Jafari", adjustments: { nightPrayer: off } }, { timeZone: "Asia/Baghdad" });
+      const ctx2359 = WorshipSchedule.resolveScheduleTimeContext({ now: prev2359, baseTimes: prevSched, nextBaseTimes: nextSched });
+      const ctx0000 = WorshipSchedule.resolveScheduleTimeContext({ now: next0000, baseTimes: nextSched, prevBaseTimes: prevSched, ongoingSunnah: { middleOfTheNight: nextSched.ongoingNight.middleOfTheNight } });
+      const layl2359 = WorshipSchedule.buildCoreWorshipStations({ ...ctx2359 }).find(s => s.id === "layl");
+      const layl0000 = WorshipSchedule.buildCoreWorshipStations({ ...ctx0000 }).find(s => s.id === "layl");
+      assert(layl2359 && layl0000 && layl2359.time.getTime() === layl0000.time.getTime(),
+        `Pre-Fajr nightPrayer offset=${off}: layl jumped across 00:00 (${layl2359?.time?.toISOString()} -> ${layl0000?.time?.toISOString()})`);
+    }
+
+    // 6. Shuruq opt-in visibility under default filters (nawafil=false) & Dhuhr clamp in buildAlertSpecialStations
+    const shuruqCore = WorshipSchedule.buildCoreWorshipStations({
+      ...WorshipSchedule.resolveScheduleTimeContext({ now: fridayDayNow, baseTimes: AstroEngine.computeDaySchedule(najafCoords, fridayDayNow, { method: "Jafari" }, { timeZone: "Asia/Baghdad" }) }),
+      showShuruq: true
+    });
+    const filteredShuruq = WorshipSchedule.filterWorshipSchedule(shuruqCore, null, [], WorshipSchedule.DEFAULT_TIMER_FILTERS);
+    assert(filteredShuruq.coreStations.some(s => s.id === "shuruq"), "shuruq must stay visible under DEFAULT_TIMER_FILTERS when showShuruq=true");
+    const tightSunrise = new Date("2026-12-15T06:50:00Z");
+    const tightDhuhr = new Date("2026-12-15T06:55:00Z");
+    const specialsClamped = WorshipSchedule.buildAlertSpecialStations(
+      { fajr: new Date("2026-12-15T05:00:00Z"), sunrise: tightSunrise, dhuhr: tightDhuhr },
+      { middleOfTheNight: new Date("2026-12-15T20:00:00Z") }
+    );
+    assert(specialsClamped.shuruq.time.getTime() === tightDhuhr.getTime(), "buildAlertSpecialStations must clamp shuruq to dayPt.dhuhr");
+
+    // 7. Backward-compatible solar_range runtime matching & tier-4 specificity
+    const synthBuckets = { solar_range: [{ start_month: 12, start_day: 25, end_month: 1, end_day: 5, daytime: [999], eve_after_sunset: [999] }] };
+    assert(lookupDayBucketIds(synthBuckets, 7, 1, 30, 1, 1, 2).dayIds.includes(999), "lookupDayBucketIds must match year-wrapping solar_range");
+    assert(!lookupDayBucketIds(synthBuckets, 7, 1, 30, 1, 2, 2).dayIds.includes(999), "lookupDayBucketIds must not match outside solar_range");
+    const rangeTier = WorshipSchedule.getDeedSpecificityTier({ rawItem: { id: 999, execution_window: { recurrence: "annual", solar_range: { start_month: 3, start_day: 21, end_month: 4, end_day: 20 } } } });
+    assert(rangeTier === 4, `solar_range deed must have specificity tier 4 (got ${rangeTier})`);
     }
   );
 

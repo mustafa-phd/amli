@@ -326,14 +326,50 @@ function computeSingleDay(lat, lng, year, month, day, params) {
 
 function computeNightBoundaries(sunset, nextFajr) {
   const startMs = sunset.getTime();
-  const endMs = nextFajr.getTime();
-  const spanMs = Math.max(0, endMs - startMs);
+  const rawEndMs = nextFajr.getTime();
+  if (rawEndMs <= startMs) {
+    return {
+      start: new Date(startMs),
+      end: new Date(startMs),
+      middleOfTheNight: new Date(startMs),
+      lastThirdOfTheNight: new Date(startMs)
+    };
+  }
+  const spanMs = rawEndMs - startMs;
   return {
     start: new Date(startMs),
-    end: new Date(endMs),
+    end: new Date(rawEndMs),
     middleOfTheNight: new Date(startMs + spanMs / 2),
-    lastThirdOfTheNight: new Date(endMs - spanMs / 3)
+    lastThirdOfTheNight: new Date(rawEndMs - spanMs / 3)
   };
+}
+
+function floorDayAfterPrevSunset(dayPt, prevSunset) {
+  if (!dayPt || !prevSunset) return;
+  const prevSunsetMs = prevSunset.getTime();
+  const daySunsetMs = dayPt.sunset.getTime();
+  if (!Number.isFinite(prevSunsetMs) || !Number.isFinite(daySunsetMs)) return;
+  const minFajrMs = prevSunsetMs < daySunsetMs ? Math.min(daySunsetMs, prevSunsetMs + 1000) : daySunsetMs;
+  let fajrMs = dayPt.fajr.getTime();
+  if (fajrMs < minFajrMs) {
+    fajrMs = minFajrMs;
+    dayPt.fajr = new Date(fajrMs);
+  }
+  let sunriseMs = dayPt.sunrise.getTime();
+  if (sunriseMs < fajrMs) {
+    sunriseMs = Math.min(daySunsetMs, fajrMs);
+    dayPt.sunrise = new Date(sunriseMs);
+  }
+  let dhuhrMs = dayPt.dhuhr.getTime();
+  if (dhuhrMs < sunriseMs) {
+    dhuhrMs = Math.min(daySunsetMs, sunriseMs);
+    dayPt.dhuhr = new Date(dhuhrMs);
+  }
+  let asrMs = dayPt.asr.getTime();
+  if (asrMs < dhuhrMs) {
+    asrMs = Math.min(daySunsetMs, dhuhrMs);
+    dayPt.asr = new Date(asrMs);
+  }
 }
 
 function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
@@ -363,11 +399,16 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
   const nextPt = computeSingleDay(lat, lng, nextCal.getUTCFullYear(), nextCal.getUTCMonth() + 1, nextCal.getUTCDate(), params);
   const prevPt = computeSingleDay(lat, lng, prevCal.getUTCFullYear(), prevCal.getUTCMonth() + 1, prevCal.getUTCDate(), params);
 
+  floorDayAfterPrevSunset(pt, prevPt.sunset);
+  floorDayAfterPrevSunset(nextPt, pt.sunset);
+
   const nightPrayerOffsetMs = ((params.adjustments && Number.isFinite(params.adjustments.nightPrayer)) ? params.adjustments.nightPrayer : 0) * MS_MIN;
   const sunnah = computeNightBoundaries(pt.sunset, nextPt.fajr);
-  sunnah.nightPrayer = new Date(sunnah.middleOfTheNight.getTime() + nightPrayerOffsetMs);
-  pt.nightPrayer = sunnah.nightPrayer;
   const sunsetMs = pt.sunset.getTime();
+  const nextFajrMs = nextPt.fajr.getTime();
+  const clampedNightPrayerMs = Math.min(nextFajrMs, Math.max(sunsetMs, sunnah.middleOfTheNight.getTime() + nightPrayerOffsetMs));
+  sunnah.nightPrayer = new Date(clampedNightPrayerMs);
+  pt.nightPrayer = sunnah.nightPrayer;
   const midMs = sunnah.middleOfTheNight.getTime();
   if (midMs > sunsetMs) {
     if (pt.isha.getTime() >= midMs) {
@@ -381,10 +422,16 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
     } else if (pt.maghrib.getTime() > pt.isha.getTime()) {
       pt.maghrib = new Date(pt.isha.getTime());
     }
+  } else {
+    pt.maghrib = new Date(sunsetMs);
+    pt.isha = new Date(sunsetMs);
   }
 
   const ongoingNight = computeNightBoundaries(prevPt.sunset, pt.fajr);
-  ongoingNight.nightPrayer = new Date(ongoingNight.middleOfTheNight.getTime() + nightPrayerOffsetMs);
+  const prevSunsetMs = prevPt.sunset.getTime();
+  const fajrMs = pt.fajr.getTime();
+  const clampedOngoingNightPrayerMs = Math.min(fajrMs, Math.max(prevSunsetMs, ongoingNight.middleOfTheNight.getTime() + nightPrayerOffsetMs));
+  ongoingNight.nightPrayer = new Date(clampedOngoingNightPrayerMs);
 
   return {
     pt,

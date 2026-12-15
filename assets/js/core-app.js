@@ -54,6 +54,7 @@ import {
   normalizeAlertPrefs,
   loadAlertPrefs,
   saveAlertPrefs,
+  ALERT_CATCHUP_MS,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
   READER_FONT_MAX,
@@ -104,9 +105,9 @@ const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes?.(...args);
 const refreshWorshipProgressUI = (...args) => coreHooks.refreshWorshipProgressUI?.(...args);
 const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
 const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
-const syncScheduleToServiceWorker = (...args) => coreHooks.syncScheduleToServiceWorker?.(...args);
 const renderCalendar = (...args) => coreHooks.renderCalendar?.(...args);
 const renderDayOccasions = (...args) => coreHooks.renderDayOccasions?.(...args);
+const refreshCalendarTools = (...args) => coreHooks.refreshCalendarTools?.(...args);
 const renderLibraryTab = (...args) => coreHooks.renderLibraryTab?.(...args);
 const renderOfflineLibraryCard = (...args) => coreHooks.renderOfflineLibraryCard?.(...args);
 const refreshOfflinePackStatus = (...args) => coreHooks.refreshOfflinePackStatus?.(...args);
@@ -226,8 +227,8 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=174";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=174";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=175";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=175";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -644,7 +645,7 @@ function handleNotifDisableClick(e) {
   const now = new Date();
   const coreStations = (state.stations || []).filter(s => s.isCore);
   if (typeof scheduleNextStationAlert === "function") scheduleNextStationAlert(now, coreStations);
-  if (typeof syncScheduleToServiceWorker === "function") syncScheduleToServiceWorker(now, coreStations, true);
+  triggerBackgroundAlertSync({ now, force: true });
   closeHeaderPopovers();
   syncNotifBtn();
   toast("تم تعطيل الإشعارات.", "info");
@@ -679,8 +680,8 @@ async function handleNotifEnableClick(e) {
     if (coreStations.length) {
       checkStationNotifications(now, coreStations);
       scheduleNextStationAlert(now, coreStations);
-      syncScheduleToServiceWorker(now, coreStations, true);
     }
+    triggerBackgroundAlertSync({ now, force: true });
     toast("تم تفعيل الإشعارات.", "success");
     announceStatus("تم تفعيل الإشعارات");
     return;
@@ -719,8 +720,8 @@ async function handleNotifEnableClick(e) {
     if (coreStations.length) {
       checkStationNotifications(now, coreStations);
       scheduleNextStationAlert(now, coreStations);
-      syncScheduleToServiceWorker(now, coreStations, true);
     }
+    triggerBackgroundAlertSync({ now, force: true });
   } else if (p === "denied") {
     toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
   } else {
@@ -752,12 +753,8 @@ function bindAlertToggleContainer(container) {
       }
       const now = new Date();
       const coreStations = (state.stations || []).filter(s => s.isCore);
-      if (coreStations.length) {
-        scheduleNextStationAlert(now, coreStations);
-        if (typeof window !== "undefined" && ("Notification" in window) && Notification.permission === "granted") {
-          syncScheduleToServiceWorker(now, coreStations, true);
-        }
-      }
+      if (coreStations.length) scheduleNextStationAlert(now, coreStations);
+      triggerBackgroundAlertSync({ now, force: true });
     };
   });
 }
@@ -771,12 +768,8 @@ if (alertPreOffsetSelectEl) {
     if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
     const now = new Date();
     const coreStations = (state.stations || []).filter(s => s.isCore);
-    if (coreStations.length) {
-      scheduleNextStationAlert(now, coreStations);
-      if (typeof window !== "undefined" && ("Notification" in window) && Notification.permission === "granted") {
-        syncScheduleToServiceWorker(now, coreStations, true);
-      }
-    }
+    if (coreStations.length) scheduleNextStationAlert(now, coreStations);
+    triggerBackgroundAlertSync({ now, force: true });
   };
 }
 const alertSoundSelectEl = $("#alertSoundSelect");
@@ -2430,6 +2423,7 @@ async function loadHijriMonthsTable() {
       syncHijriDisplay();
       renderCalendar();
       renderDayOccasions();
+      refreshCalendarTools();
     }
     return result.applied;
   } catch {
@@ -2487,6 +2481,7 @@ function setHijriOffset(offset) {
   if (state.activeTab === "calendar") {
     if (typeof renderCalendar === "function") renderCalendar();
     if (typeof renderDayOccasions === "function") renderDayOccasions();
+    refreshCalendarTools();
     state.renderedTabs.calendar = true;
     state.dirtyTabs.calendar = false;
   } else {
@@ -2553,6 +2548,7 @@ function syncHijriRollover(now = new Date()) {
   if (activeTab === "calendar" || activeTab === undefined) {
     if (typeof renderCalendar === "function") renderCalendar();
     if (typeof renderDayOccasions === "function") renderDayOccasions();
+    refreshCalendarTools();
     state.renderedTabs.calendar = true;
     state.dirtyTabs.calendar = false;
   } else {
@@ -3224,8 +3220,10 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 
   loadProgressStore();
   renderWorshipTimes();
+  triggerBackgroundAlertSync({ force: true });
   renderCalendar();
   renderDayOccasions();
+  refreshCalendarTools();
   state.renderedTabs.calendar = true;
   state.dirtyTabs.calendar = !state.dataLoaded;
 
@@ -6116,6 +6114,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       if (isCalendarPage) {
         flags.needCalendar = true;
         flags.needDayOccasions = true;
+        flags.needCalendarTools = true;
       }
       syncCrossTabRollover();
       break;
@@ -6144,6 +6143,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       if (isCalendarPage) {
         flags.needCalendar = true;
         flags.needDayOccasions = true;
+        flags.needCalendarTools = true;
       }
       break;
     }
@@ -6220,6 +6220,9 @@ function applyCrossTabUiRefresh(flags, domains) {
       }
     } catch {}
   }
+  if (flags.needCalendarTools) {
+    try { refreshCalendarTools(); } catch {}
+  }
   if (flags.needReaderSaveBtn && state.activeReader && state.activeReader.item) {
     try { syncReaderSaveButton(state.activeReader.item); } catch {}
   }
@@ -6255,6 +6258,7 @@ function flushCrossTabSyncDomains() {
     needLibraryTab: false,
     needCalendar: false,
     needDayOccasions: false,
+    needCalendarTools: false,
     needLocationUI: false,
     needQiblaUI: false,
     needAlertPrefsUI: false,
@@ -6292,6 +6296,7 @@ function flushCrossTabSyncDomains() {
       if (isCalendarPage) {
         flags.needCalendar = true;
         flags.needDayOccasions = true;
+        flags.needCalendarTools = true;
       } else {
         state.dirtyTabs.calendar = true;
       }
@@ -6500,6 +6505,23 @@ function loadAdhanAudioModule() { return _loadLazyModule("adhan-audio", () => im
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => import("./offline-details.js")); }
 function loadProvenancePopoverModule() { return _loadLazyOverlayModule("provenance-popover", () => import("./provenance-popover.js")); }
 function loadTimetableExportModule() { return _loadLazyModule("timetable-export", () => import("./timetable-export.js")); }
+function loadAlertSyncModule() { return _loadLazyModule("alert-sync", () => import("./alert-sync.js")); }
+
+function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
+  const sw = typeof navigator !== "undefined" && navigator.serviceWorker;
+  if (!sw || typeof Notification === "undefined" || Notification.permission !== "granted") return null;
+  const ref = now instanceof Date ? now : new Date(now);
+  const core = (state.stations || []).filter(s => s && s.isCore);
+  if (core.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, core, force);
+  if (getEffectiveAlertPrefs().enabled === false) {
+    const tz = getActiveTimeZone(), dayKey = TzDate.getCivilDateKey(ref, tz);
+    const schedule = { dayKey, validDayKeys: [dayKey], timezone: tz, preAlertMinutes: 0, catchupMs: ALERT_CATCHUP_MS, updatedAt: ref.getTime(), stations: [] };
+    const post = r => { try { (r?.active || sw.controller)?.postMessage?.({ type: "SYNC_PRAYER_SCHEDULE", schedule }); } catch {} };
+    try { (sw.ready?.then ? sw.ready : sw.getRegistration?.())?.then(post).catch(() => {}) || post(null); } catch {}
+    return schedule;
+  }
+  return loadAlertSyncModule().then(m => m.syncAlertScheduleFromState({ now: ref, force })).catch(() => null);
+}
 
 async function openHijriAdjustModal(triggerEl = null) {
   const mod = await loadHijriModalModule();
@@ -6853,6 +6875,7 @@ for (const k of [
   "renderWorshipTimes",
   "renderCalendar",
   "renderDayOccasions",
+  "refreshCalendarTools",
   "renderLibraryTab",
   "renderOfflineLibraryCard",
   "refreshOfflinePackStatus",
@@ -6860,6 +6883,7 @@ for (const k of [
 ]) {
   if (typeof coreHooks[k] !== "function") coreHooks[k] = _noop;
 }
+coreHooks.triggerBackgroundAlertSync = triggerBackgroundAlertSync;
 if (!coreHooks.debouncedRenderDayOccasions) {
   coreHooks.debouncedRenderDayOccasions = { cancel: _noop };
 }
@@ -6960,6 +6984,7 @@ export {
   getCalcMethodMeta,
   applyCalcSettingsUpdate,
   getEffectiveAlertPrefs,
+  triggerBackgroundAlertSync,
   isIosSafariBrowser,
   playAlertChime,
   playAdhanClip,

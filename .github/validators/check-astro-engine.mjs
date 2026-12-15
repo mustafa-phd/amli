@@ -470,6 +470,39 @@ export function validateAstroEngine() {
     }
   }
 
+  // 15. Chronological night invariants under extreme unbounded manual offsets
+  checks++;
+  const najafDec = { year: 2026, month: 12, day: 15 };
+  const najafLoc = { lat: 32.0, lng: 44.336 };
+  const negNight = AstroEngine.computeDaySchedule(najafLoc, najafDec, { method: "Jafari", adjustments: { nightPrayer: -600 } }, { timeZone: "Asia/Baghdad" });
+  if (negNight.pt.nightPrayer.getTime() !== negNight.pt.sunset.getTime()) {
+    errors.push(`nightPrayer=-600 must clamp to sunset (${negNight.pt.sunset.toISOString()}), got ${negNight.pt.nightPrayer.toISOString()}`);
+  }
+  const posNight = AstroEngine.computeDaySchedule(najafLoc, najafDec, { method: "Jafari", adjustments: { nightPrayer: 600 } }, { timeZone: "Asia/Baghdad" });
+  if (posNight.pt.nightPrayer.getTime() !== posNight.nextFajr.getTime()) {
+    errors.push(`nightPrayer=+600 must clamp to nextFajr (${posNight.nextFajr.toISOString()}), got ${posNight.pt.nightPrayer.toISOString()}`);
+  }
+  const posNightCore = WorshipSchedule.buildCoreWorshipStations({
+    ...WorshipSchedule.resolveScheduleTimeContext({ now: new Date("2026-12-15T18:00:00Z"), baseTimes: posNight })
+  });
+  const saharPos = posNightCore.find(s => s.id === "sahar");
+  if (!saharPos || Math.round((saharPos.endTime.getTime() - saharPos.time.getTime()) / 60000) !== 45) {
+    errors.push("nightPrayer=+600 must preserve 45-minute Sahar window");
+  }
+  const extremeFajr = AstroEngine.computeDaySchedule(najafLoc, najafDec, { method: "Jafari", adjustments: { fajr: -800, maghrib: 600, isha: 600 } }, { timeZone: "Asia/Baghdad" });
+  if (
+    !(extremeFajr.pt.sunset < extremeFajr.sunnah.middleOfTheNight &&
+      extremeFajr.sunnah.middleOfTheNight < extremeFajr.sunnah.lastThirdOfTheNight &&
+      extremeFajr.sunnah.lastThirdOfTheNight < extremeFajr.nextFajr) ||
+    !(extremeFajr.pt.sunset <= extremeFajr.pt.maghrib && extremeFajr.pt.maghrib <= extremeFajr.pt.isha && extremeFajr.pt.isha < extremeFajr.sunnah.middleOfTheNight)
+  ) {
+    errors.push("Extreme fajr=-800 + maghrib/isha=+600 violated chronological night invariants");
+  }
+  const collapsedBounds = PrayerTiming.computeNightBoundaries(new Date("2026-12-15T14:00:00Z"), new Date("2026-12-15T12:00:00Z"));
+  if (Number.isNaN(collapsedBounds.middleOfTheNight.getTime()) || collapsedBounds.middleOfTheNight.getTime() !== Date.parse("2026-12-15T14:00:00Z")) {
+    errors.push("PrayerTiming.computeNightBoundaries must return valid collapsed Date at sunset for inverted valid Dates");
+  }
+
   return {
     name: "astro-engine",
     ok: errors.length === 0,

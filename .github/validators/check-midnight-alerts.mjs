@@ -1,5 +1,5 @@
 import vm from "node:vm";
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, repoPath } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -268,6 +268,21 @@ export async function validateMidnightAlerts() {
     assert(pruned["2026-06-21-dhuhr"] === true, "sw.js pruneFiredMap must preserve today tag 2026-06-21-dhuhr");
     assert(pruned["2026-06-22-subh"] === true, "sw.js pruneFiredMap must preserve tomorrow tag 2026-06-22-subh");
     assert(!pruned["2026-06-23-subh"], "sw.js pruneFiredMap should drop +2-day tag 2026-06-23-subh");
+
+    // 5. Lazy alert-sync.js background sync from empty state.stations, disable fast-path, and sw.js firedCacheQueue
+    const { syncAlertScheduleFromState } = await import(repoPath("assets/js/alert-sync.js"));
+    const { triggerBackgroundAlertSync } = await import(repoPath("assets/js/core-app.js"));
+    state.stations = [];
+    const lazyPayload = syncAlertScheduleFromState({ now: baghdadEvening, force: true });
+    assert(lazyPayload && Array.isArray(lazyPayload.stations) && lazyPayload.stations.length > 0, "alert-sync.js syncAlertScheduleFromState must build stations when state.stations is empty");
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: false });
+    const prevSyncHook = coreHooks.syncScheduleToServiceWorker;
+    coreHooks.syncScheduleToServiceWorker = undefined;
+    const disabledPayload = triggerBackgroundAlertSync({ now: baghdadEvening, force: true });
+    coreHooks.syncScheduleToServiceWorker = prevSyncHook;
+    assert(disabledPayload && Array.isArray(disabledPayload.stations) && disabledPayload.stations.length === 0, "triggerBackgroundAlertSync must fast-path empty stations: [] when alerts are disabled");
+    const swSrcText = readText("sw.js");
+    assert(swSrcText.includes("let firedCacheQueue = Promise.resolve()") && swSrcText.includes("enqueueFiredCacheOp") && swSrcText.includes("Array.isArray(data.tags)"), "sw.js must serialize ALERT_FIRED_KEY updates via firedCacheQueue and accept data.tags array");
     }
   );
 

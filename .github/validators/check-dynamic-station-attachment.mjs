@@ -6,6 +6,7 @@ import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { state } from "../../assets/js/state.js";
 import {
   getWorshipCacheKey,
+  isWorshipCacheValid,
   resolveExecutionWindow,
   classifyWorshipItem,
   buildWorshipStations,
@@ -466,6 +467,64 @@ export function validateDynamicStationAttachment(datasets) {
     const id304OnShawwal1 = shawwal1Stations.find(s => s.rawItem && s.rawItem.id === 304);
     if (!id304OnShawwal1 || !id304OnShawwal1.isOccasion || WorshipSchedule.getDeedSpecificityTier(id304OnShawwal1) !== 1) {
       errors.push(`1 Shawwal ID 304: expected isOccasion=true tier=1, got occ=${id304OnShawwal1?.isOccasion} tier=${id304OnShawwal1 && WorshipSchedule.getDeedSpecificityTier(id304OnShawwal1)}`);
+    }
+
+    // 11. Explicit end_anchor in resolvePrayerTriggerWindow (Maghrib->Isha & Dhuhr->Asr) + astronomical Asr bucket split
+    state.showAsrFadila = false;
+    state.showIshaOpt = false;
+    const dhuhrPlus5 = new Date(ctx1400.baseTimes.pt.dhuhr.getTime() + 5 * 60000);
+    const asrPlus5 = new Date(ctx1400.baseTimes.pt.asr.getTime() + 5 * 60000);
+    const ctxDhuhr5 = buildContextForTimestamp(dhuhrPlus5);
+    for (const id of [150, 6, 442, 542]) {
+      const item = byId.get(id);
+      if (!item) continue;
+      const { resolvedWindow } = resolveDeedStationDirect(item, ctxMag5, id === 150);
+      if (!resolvedWindow || resolvedWindow.end.getTime() !== ctxMag5.scheduleCtx.eveningPt.isha.getTime()) {
+        errors.push(`Prayer trigger end_anchor='isha' ID ${id}: expected end at astronomical Isha, got ${resolvedWindow?.end?.toISOString()}`);
+      }
+    }
+    for (const id of [4, 439, 573]) {
+      const item = byId.get(id);
+      if (!item) continue;
+      const { resolvedWindow } = resolveDeedStationDirect(item, ctxDhuhr5, false);
+      if (!resolvedWindow || resolvedWindow.end.getTime() !== ctxDhuhr5.scheduleCtx.dayPt.asr.getTime()) {
+        errors.push(`Prayer trigger end_anchor='asr' ID ${id}: expected end at astronomical Asr, got ${resolvedWindow?.end?.toISOString()}`);
+      }
+    }
+    for (const id of [3, 104]) {
+      const item = byId.get(id);
+      if (!item) continue;
+      const { resolvedWindow } = resolveDeedStationDirect(item, ctxDhuhr5, false);
+      if (!resolvedWindow || resolvedWindow.end.getTime() !== ctxDhuhr5.scheduleCtx.dayPt.sunset.getTime()) {
+        errors.push(`Five-prayer trigger ID ${id} at Dhuhr: expected sunset end, got ${resolvedWindow?.end?.toISOString()}`);
+      }
+    }
+    const bucketBeforeAsr = PrayerTiming.getPrayerPeriodBucket(dhuhrPlus5, ctx1400.baseTimes, { showAsrFadila: false, showIshaOpt: false });
+    const bucketAfterAsr = PrayerTiming.getPrayerPeriodBucket(asrPlus5, ctx1400.baseTimes, { showAsrFadila: false, showIshaOpt: false });
+    if (bucketBeforeAsr === bucketAfterAsr) {
+      errors.push(`Astronomical Asr transition under showAsrFadila=false did not change getPrayerPeriodBucket (both ${bucketBeforeAsr})`);
+    }
+
+    // 12. Exact next-transition expiry in worshipCache (isWorshipCacheValid & backward clock jump)
+    worshipCache.key = "";
+    worshipCache.stations = null;
+    const revBefore = worshipCache.revision || 0;
+    buildWorshipStations(dhuhrPlus5);
+    if (!isWorshipCacheValid(dhuhrPlus5)) {
+      errors.push("isWorshipCacheValid must return true immediately after buildWorshipStations");
+    }
+    if (!Number.isFinite(worshipCache.nextTransitionMs) || worshipCache.nextTransitionMs <= dhuhrPlus5.getTime()) {
+      errors.push(`worshipCache.nextTransitionMs must be a finite future boundary (got ${worshipCache.nextTransitionMs})`);
+    }
+    if (isWorshipCacheValid(new Date(worshipCache.nextTransitionMs))) {
+      errors.push("isWorshipCacheValid must return false at exact nextTransitionMs boundary");
+    }
+    if (Number.isFinite(worshipCache.validFromMs) && isWorshipCacheValid(new Date(worshipCache.validFromMs - 1))) {
+      errors.push("isWorshipCacheValid must return false when clock steps backward before validFromMs");
+    }
+    const revAfterBuild = worshipCache.revision;
+    if (!(revAfterBuild > revBefore)) {
+      errors.push(`worshipCache.revision must increment on rebuild (${revBefore} -> ${revAfterBuild})`);
     }
 
     }

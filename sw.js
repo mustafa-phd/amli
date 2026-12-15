@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v174';
+const CACHE_NAME = 'mafatih-m3-v175';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v8';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=174',
+  './assets/js/theme-boot.js?v=175',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -24,22 +24,22 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=174',
-  './assets/css/overlays.css?v=174',
-  './assets/css/tasbih-shared.css?v=174',
-  './assets/css/times.css?v=174',
-  './assets/css/calendar.css?v=174',
-  './assets/css/library.css?v=174',
-  './assets/css/tracker.css?v=174',
-  './assets/css/settings.css?v=174',
+  './assets/css/base.css?v=175',
+  './assets/css/overlays.css?v=175',
+  './assets/css/tasbih-shared.css?v=175',
+  './assets/css/times.css?v=175',
+  './assets/css/calendar.css?v=175',
+  './assets/css/library.css?v=175',
+  './assets/css/tracker.css?v=175',
+  './assets/css/settings.css?v=175',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=174',
-  './assets/js/pages/calendar.js?v=174',
-  './assets/js/pages/library.js?v=174',
-  './assets/js/pages/tracker.js?v=174',
-  './assets/js/pages/settings.js?v=174',
+  './assets/js/pages/times.js?v=175',
+  './assets/js/pages/calendar.js?v=175',
+  './assets/js/pages/library.js?v=175',
+  './assets/js/pages/tracker.js?v=175',
+  './assets/js/pages/settings.js?v=175',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -50,7 +50,8 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=174',
+  './assets/js/timetable-export.js?v=175',
+  './assets/js/alert-sync.js?v=175',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -417,59 +418,69 @@ function pruneFiredMap(fired, dayKeyOrKeys) {
   return out;
 }
 
-async function checkScheduledAlertsInSw(nowMs = Date.now()) {
-  const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
-  if (!schedule || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
-  const catchupMs = Number.isFinite(schedule.catchupMs) && schedule.catchupMs > 0
-    ? schedule.catchupMs
-    : DEFAULT_ALERT_CATCHUP_MS;
-  const validKeySet = new Set(expandValidDayKeys(schedule.dayKey));
-  if (Array.isArray(schedule.validDayKeys)) {
-    for (const k of schedule.validDayKeys) {
-      if (typeof k === 'string' && k.trim()) validKeySet.add(k.trim());
-    }
-  }
-  for (const st of schedule.stations) {
-    const m = st && typeof st.tag === 'string' ? /^(\d{4}-\d{2}-\d{2})-/.exec(st.tag) : null;
-    if (m) validKeySet.add(m[1]);
-  }
-  const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
-  let firedCount = 0;
+let firedCacheQueue = Promise.resolve();
 
-  for (const st of schedule.stations) {
-    if (!st || typeof st.timeMs !== 'number' || Number.isNaN(st.timeMs) || !st.tag) continue;
-    const elapsed = nowMs - st.timeMs;
-    if (elapsed >= 0 && elapsed <= catchupMs && !fired[st.tag]) {
-      fired[st.tag] = true;
-      firedCount++;
-      if (self.registration && typeof self.registration.showNotification === 'function') {
-        const isPreAlert = Boolean(st.isPreAlert);
-        const title = isPreAlert
-          ? (st.title || `مفاتيح الجنان — تذكير قبل ${st.name}`)
-          : `مفاتيح الجنان — ${st.name}`;
-        const body = isPreAlert
-          ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
-          : `حان الآن وقت ${st.name} (${st.formattedTime})`;
-        const isAdhanStation = !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(st.id);
-        const clickUrl = isAdhanStation
-          ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
-          : './index.html';
-        await self.registration.showNotification(title, {
-          body,
-          icon: './assets/icons/icon-192.png',
-          tag: st.tag,
-          dir: 'rtl',
-          lang: 'ar',
-          data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert }
-        });
+function enqueueFiredCacheOp(task) {
+  const next = firedCacheQueue.then(task, task);
+  firedCacheQueue = next.then(() => {}, () => {});
+  return next;
+}
+
+async function checkScheduledAlertsInSw(nowMs = Date.now()) {
+  return enqueueFiredCacheOp(async () => {
+    const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
+    if (!schedule || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
+    const catchupMs = Number.isFinite(schedule.catchupMs) && schedule.catchupMs > 0
+      ? schedule.catchupMs
+      : DEFAULT_ALERT_CATCHUP_MS;
+    const validKeySet = new Set(expandValidDayKeys(schedule.dayKey));
+    if (Array.isArray(schedule.validDayKeys)) {
+      for (const k of schedule.validDayKeys) {
+        if (typeof k === 'string' && k.trim()) validKeySet.add(k.trim());
       }
     }
-  }
+    for (const st of schedule.stations) {
+      const m = st && typeof st.tag === 'string' ? /^(\d{4}-\d{2}-\d{2})-/.exec(st.tag) : null;
+      if (m) validKeySet.add(m[1]);
+    }
+    const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
+    let firedCount = 0;
 
-  if (firedCount > 0) {
-    await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-  }
-  return firedCount;
+    for (const st of schedule.stations) {
+      if (!st || typeof st.timeMs !== 'number' || Number.isNaN(st.timeMs) || !st.tag) continue;
+      const elapsed = nowMs - st.timeMs;
+      if (elapsed >= 0 && elapsed <= catchupMs && !fired[st.tag]) {
+        fired[st.tag] = true;
+        firedCount++;
+        if (self.registration && typeof self.registration.showNotification === 'function') {
+          const isPreAlert = Boolean(st.isPreAlert);
+          const title = isPreAlert
+            ? (st.title || `مفاتيح الجنان — تذكير قبل ${st.name}`)
+            : `مفاتيح الجنان — ${st.name}`;
+          const body = isPreAlert
+            ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
+            : `حان الآن وقت ${st.name} (${st.formattedTime})`;
+          const isAdhanStation = !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(st.id);
+          const clickUrl = isAdhanStation
+            ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
+            : './index.html';
+          await self.registration.showNotification(title, {
+            body,
+            icon: './assets/icons/icon-192.png',
+            tag: st.tag,
+            dir: 'rtl',
+            lang: 'ar',
+            data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert }
+          });
+        }
+      }
+    }
+
+    if (firedCount > 0) {
+      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+    }
+    return firedCount;
+  });
 }
 
 self.addEventListener('message', e => {
@@ -478,16 +489,28 @@ self.addEventListener('message', e => {
   if (data.type === 'SYNC_PRAYER_SCHEDULE' && data.schedule && Array.isArray(data.schedule.stations)) {
     const work = writeAlertCacheJson(ALERT_SCHEDULE_KEY, data.schedule);
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
-  } else if (data.type === 'MARK_PRAYER_FIRED' && data.tag) {
-    const work = (async () => {
+  } else if (data.type === 'MARK_PRAYER_FIRED' && (data.tag || (Array.isArray(data.tags) && data.tags.length))) {
+    const incomingTags = [];
+    if (Array.isArray(data.tags)) {
+      for (const t of data.tags) {
+        if (typeof t === 'string' && t) incomingTags.push(t);
+      }
+    }
+    if (typeof data.tag === 'string' && data.tag && !incomingTags.includes(data.tag)) {
+      incomingTags.push(data.tag);
+    }
+    if (!incomingTags.length) return;
+    const work = enqueueFiredCacheOp(async () => {
       const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
       const validKeys = new Set(expandValidDayKeys(data.validDayKeys || data.dayKey));
-      const tagDate = /^(\d{4}-\d{2}-\d{2})-/.exec(String(data.tag));
-      if (tagDate) validKeys.add(tagDate[1]);
+      for (const t of incomingTags) {
+        const tagDate = /^(\d{4}-\d{2}-\d{2})-/.exec(t);
+        if (tagDate) validKeys.add(tagDate[1]);
+      }
       const fired = pruneFiredMap(existing, validKeys);
-      fired[data.tag] = true;
+      for (const t of incomingTags) fired[t] = true;
       await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-    })();
+    });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   }
 });

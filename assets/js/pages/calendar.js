@@ -1,4 +1,5 @@
 // Page entry module: Global Search & Hijri Calendar (calendar.html).
+import TzDate from "../tz-date.js";
 import { preserveFocusAcrossRender } from "../shared-shell.js";
 import {
   $,
@@ -30,6 +31,7 @@ import {
   gregorianKeyToHijriKey,
   diffHijriDays,
   getHijriDateKey,
+  getActiveTimeZone,
   syncHijriRollover,
   getDateCompletedCount,
   buildAccessibleButtonLabel,
@@ -69,7 +71,6 @@ import {
   clampHijriYear,
   clampHijriMonth,
   clampHijriDay,
-  formatIsoDateLocal,
   convertHijriToGregorianDate,
   convertGregorianIsoToHijri,
   getUpcomingAnnualOccasions
@@ -546,6 +547,7 @@ if ($("#calTodayBtn")) {
     state.calSearchLimit = 20;
     renderCalendar();
     renderDayOccasions();
+    refreshCalendarTools();
   };
 }
 
@@ -1866,8 +1868,12 @@ function syncConverterDefaults() {
     if (hMonth && !hMonth.dataset.userEdited) hMonth.value = String(src.month);
     if (hYear && !hYear.dataset.userEdited) hYear.value = String(src.year);
   }
-  if (gInput && !gInput.value) {
-    gInput.value = formatIsoDateLocal(new Date());
+  if (gInput && !gInput.dataset.userEdited) {
+    gInput.value = TzDate.getCivilDateKey(new Date(), getActiveTimeZone());
+  }
+  const g2hRes = $("#convG2HResult");
+  if (g2hRes && !g2hRes.hidden) {
+    runGregorianToHijriConversion();
   }
 }
 
@@ -2025,6 +2031,12 @@ if ($("#calYearSelect")) {
   const el = $(sel);
   if (el) el.addEventListener("input", () => { el.dataset.userEdited = "1"; });
 });
+const convGregInputEl = $("#convGregInput");
+if (convGregInputEl) {
+  const markGregEdited = () => { convGregInputEl.dataset.userEdited = "1"; };
+  convGregInputEl.addEventListener("input", markGregEdited);
+  convGregInputEl.addEventListener("change", markGregEdited);
+}
 if ($("#convH2GBtn")) {
   $("#convH2GBtn").onclick = () => { runHijriToGregorianConversion(); };
 }
@@ -2044,12 +2056,16 @@ if ($("#convG2HJumpBtn")) {
   };
 }
 
+function refreshCalendarTools() {
+  syncConverterDefaults();
+  renderUpcomingOccasionsCard();
+}
+
 function renderCalendarPage() {
   state.recentSearches = loadRecentSearches();
   renderCalendar();
   renderDayOccasions();
-  syncConverterDefaults();
-  renderUpcomingOccasionsCard();
+  refreshCalendarTools();
   renderSearchCategories();
   renderGlobalSearchResults({ announce: false });
 }
@@ -2057,6 +2073,7 @@ function renderCalendarPage() {
 Object.assign(coreHooks, {
   renderCalendar,
   renderDayOccasions,
+  refreshCalendarTools,
   renderCalendarPage,
   debouncedRenderDayOccasions,
   closeCatModal,

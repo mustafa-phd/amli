@@ -24,7 +24,8 @@ const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/js/pages/calendar.js",
   "./assets/js/pages/library.js",
   "./assets/js/pages/tracker.js",
-  "./assets/js/pages/settings.js"
+  "./assets/js/pages/settings.js",
+  "./assets/js/alert-sync.js"
 ];
 
 const HTML_PAGES = [
