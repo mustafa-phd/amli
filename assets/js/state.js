@@ -1334,6 +1334,38 @@ function prefersReducedMotion() {
   }
 }
 
+function getRequiredDetailBuckets(items = state.data) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const buckets = new Set();
+  for (const it of items) {
+    if (!it || typeof it !== "object") continue;
+    const id = Number(it.id);
+    if (Number.isFinite(id) && id >= 0) {
+      buckets.add(Math.floor(id / 50));
+    }
+  }
+  return Array.from(buckets).sort((a, b) => a - b);
+}
+
+function indexSourcesCatalog(catalog) {
+  const map = new Map();
+  if (Array.isArray(catalog)) {
+    for (const src of catalog) {
+      if (src && typeof src === "object" && typeof src.source_id === "string" && src.source_id.trim()) {
+        map.set(src.source_id.trim(), src);
+      }
+    }
+  } else if (catalog && typeof catalog === "object") {
+    for (const [key, src] of Object.entries(catalog)) {
+      if (src && typeof src === "object") {
+        const sid = typeof src.source_id === "string" && src.source_id.trim() ? src.source_id.trim() : key;
+        if (sid) map.set(sid, { source_id: sid, ...src });
+      }
+    }
+  }
+  return map;
+}
+
 export {
   HIJRI_CONFIG,
   HIJRI_MONTHS,
@@ -1470,5 +1502,7 @@ export {
   copyTextFallback,
   isIosDevice,
   isIosSafariBrowser,
-  prefersReducedMotion
+  prefersReducedMotion,
+  getRequiredDetailBuckets,
+  indexSourcesCatalog
 };

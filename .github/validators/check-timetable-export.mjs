@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 /**
- * Batch 9 Deliverable 3 Validator: Lazy Timetable .ics / .csv / text export.
+ * Batch 9 Deliverable 3 Validator: Lazy Calendar occasions .ics export.
  */
 import { runCli, readText } from "./lib/load-data.mjs";
 import {
   escapeIcsText,
   foldIcsLine,
-  buildMonthlyTimetableIcs,
-  buildMonthlyTimetableCsv,
-  buildMonthlyTimetableShareText,
-  buildUpcomingOccasionsIcs
+  buildUpcomingOccasionsIcs,
+  downloadOrShareExportFile
 } from "../../assets/js/timetable-export.js";
 
 export async function validateTimetableExport() {
@@ -23,6 +21,17 @@ export async function validateTimetableExport() {
   const timesJs = readText("assets/js/pages/times.js");
   const calendarJs = readText("assets/js/pages/calendar.js");
   const calendarHtml = readText("calendar.html");
+  const exportJs = readText("assets/js/timetable-export.js");
+
+  assert(
+    !exportJs.includes("buildMonthlyTimetableIcs") &&
+    !exportJs.includes("buildMonthlyTimetableCsv") &&
+    !exportJs.includes("buildMonthlyTimetableShareText") &&
+    !exportJs.includes("shareOrCopyTimetableText") &&
+    !exportJs.includes("copyTextFallback"),
+    "timetable-export.js must NOT retain removed monthly Imsakiyah export helpers or unused copyTextFallback import"
+  );
+  assert(typeof downloadOrShareExportFile === "function", "timetable-export.js must export downloadOrShareExportFile");
 
   const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const swVer = swVerMatch ? swVerMatch[1] : "";
@@ -52,47 +61,17 @@ export async function validateTimetableExport() {
     assert(Buffer.byteLength(seg, "utf8") <= 75, `Folded ICS line exceeded 75 octets: ${Buffer.byteLength(seg, "utf8")}`);
   }
 
-  const tableData = {
-    monthName: "رمضان",
-    month: 9,
-    year: 1447,
-    rows: [
-      {
-        hijriDay: 1,
-        civil: { year: 2026, month: 2, day: 19 },
-        imsak: new Date(Date.UTC(2026, 1, 19, 2, 10, 0)),
-        fajr: new Date(Date.UTC(2026, 1, 19, 2, 20, 0)),
-        sunrise: new Date(Date.UTC(2026, 1, 19, 3, 45, 0)),
-        dhuhr: new Date(Date.UTC(2026, 1, 19, 9, 15, 0)),
-        maghrib: new Date(Date.UTC(2026, 1, 19, 14, 55, 0)),
-        midnight: new Date(Date.UTC(2026, 1, 19, 20, 35, 0)),
-        fasting: { type: "obligatory" }
-      }
-    ]
-  };
-  const meta = { cityLabel: "النجف الأشرف", methodLabel: "معهد ليفا - قم", timeZone: "Asia/Baghdad" };
-
-  const ics = buildMonthlyTimetableIcs(tableData, meta);
-  assert(ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.endsWith("END:VCALENDAR\r\n"), "ICS must start with BEGIN:VCALENDAR and end with END:VCALENDAR CRLF");
-  assert(ics.includes("VERSION:2.0\r\n") && ics.includes("BEGIN:VEVENT\r\n") && ics.includes("DTSTART;VALUE=DATE:20260219\r\n") && ics.includes("END:VEVENT\r\n"), "ICS must contain valid VEVENT blocks");
-  assert(ics.includes("METHOD:PUBLISH\r\n"), "ICS must include METHOD:PUBLISH");
-
-  const csv = buildMonthlyTimetableCsv(tableData, meta);
-  assert(csv.startsWith("\uFEFF"), "CSV must start with UTF-8 BOM for Arabic Excel compatibility");
-  assert(csv.includes("صيام شهر رمضان") && csv.includes("2026-02-19"), "CSV must include row data");
-
-  const shareText = buildMonthlyTimetableShareText(tableData, meta);
-  assert(shareText.includes("رمضان") && shareText.includes("النجف الأشرف") && shareText.includes("فجر"), "Share text must include header and prayer times");
-
   const occIcs = buildUpcomingOccasionsIcs([
     { year: 1447, month: 12, day: 18, primaryTitle: "عيد الغدير الأغر", dateLabel: "18 ذو الحجة", gregDate: new Date(2026, 5, 4), count: 3 }
   ]);
-  assert(occIcs.includes("BEGIN:VCALENDAR\r\n") && occIcs.includes("DTSTART;VALUE=DATE:20260604\r\n") && occIcs.includes("DTEND;VALUE=DATE:20260605\r\n"), "Occasions ICS must emit all-day DATE VEVENT");
+  assert(occIcs.startsWith("BEGIN:VCALENDAR\r\n") && occIcs.endsWith("END:VCALENDAR\r\n"), "Occasions ICS must start with BEGIN:VCALENDAR and end with END:VCALENDAR CRLF");
+  assert(occIcs.includes("VERSION:2.0\r\n") && occIcs.includes("METHOD:PUBLISH\r\n"), "Occasions ICS must include VERSION:2.0 and METHOD:PUBLISH");
+  assert(occIcs.includes("BEGIN:VEVENT\r\n") && occIcs.includes("DTSTART;VALUE=DATE:20260604\r\n") && occIcs.includes("DTEND;VALUE=DATE:20260605\r\n") && occIcs.includes("END:VEVENT\r\n"), "Occasions ICS must emit all-day DATE VEVENT");
 
   return {
     name: "timetable-export",
     ok: errors.length === 0,
-    summary: "Lazy timetable-export.js (.ics RFC 5545 folding/escaping, UTF-8 BOM .csv, share text, occasions .ics, SW precache) verified",
+    summary: "Lazy timetable-export.js (RFC 5545 folding/escaping, Calendar occasions .ics, SW precache, dead monthly exports removed) verified",
     errors
   };
 }

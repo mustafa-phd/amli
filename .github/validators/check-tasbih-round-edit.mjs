@@ -40,6 +40,19 @@ export async function validateTasbihRoundEdit() {
   const locationHubJs = readText("assets/js/location-hub.js");
   const coreJs = readText("assets/js/core-app.js");
   const tasbihJs = readText("assets/js/tracker-tasbih.js");
+  const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
+  const overlaysCss = readText("assets/css/overlays.css");
+  const trackerCss = readText("assets/css/tracker.css");
+
+  assert(
+    tasbihSharedCss.includes(".tasbih-dropdown-trigger{") &&
+    tasbihSharedCss.includes(".tasbih-saved-select{") &&
+    !overlaysCss.includes(".tasbih-dropdown-trigger") &&
+    !overlaysCss.includes(".tasbih-saved-select") &&
+    !trackerCss.includes(".tasbih-dropdown-trigger") &&
+    !trackerCss.includes(".tasbih-saved-select"),
+    "assets/css/tasbih-shared.css must be the single source of truth for .tasbih-dropdown-trigger and .tasbih-saved-select (removed from overlays.css and tracker.css)"
+  );
 
   assert(shellJs.includes('id="tasbihNewRoundBtn"'), "shared-shell.js must render #tasbihNewRoundBtn");
   assert(

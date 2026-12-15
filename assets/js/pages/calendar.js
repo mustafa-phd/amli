@@ -13,7 +13,8 @@ import {
   announceStatus,
   hideAndMoveFocus,
   formatArCount,
-  normalizeUiDigits
+  normalizeUiDigits,
+  prefersReducedMotion
 } from "../state.js";
 import {
   bootPage,
@@ -1772,14 +1773,6 @@ if ($("#globalSearchLoadMoreBtn")) {
     }
     renderGlobalSearchResults({ announce: true });
   };
-}
-
-function prefersReducedMotion() {
-  return Boolean(
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
 }
 
 function jumpToHijriCalendar(event = null) {

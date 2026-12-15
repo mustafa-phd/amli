@@ -1,5 +1,6 @@
 // Shared shell ES module: canonical 61-symbol SVG sprite and overlay injector.
 // Single source of truth for #notifPopover, #modalRoot, #readerView, and #tasbihModalRoot.
+import { prefersReducedMotion } from "./state.js";
 
 const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" aria-hidden="true">
 <symbol id="ic-accessibility_new" viewBox="0 -960 960 960"><path d="M423.5-743.5Q400-767 400-800t23.5-56.5Q447-880 480-880t56.5 23.5Q560-833 560-800t-23.5 56.5Q513-720 480-720t-56.5-23.5ZM360-80v-520q-60-5-122-15t-118-25l20-80q78 21 166 30.5t174 9.5q86 0 174-9.5T820-720l20 80q-56 15-118 25t-122 15v520h-80v-240h-80v240h-80Z"/></symbol>
@@ -646,11 +647,7 @@ function ensureFocusedElementClear(target) {
 
   if (Math.abs(deltaY) <= 1) return;
 
-  const prefersReducedMotion =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const useInstant = prefersReducedMotion || focusGuardState.isRapidKeyboardNav;
+  const useInstant = prefersReducedMotion() || focusGuardState.isRapidKeyboardNav;
   scrollWindowVertical(deltaY, useInstant);
 }
 

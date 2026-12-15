@@ -1,26 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, and source popover builders (extracted from core-app.js)
 
-import { $, state, ic, coreHooks, lazyHooks, normalizeUiDigits } from "./state.js";
-
-function indexSourcesCatalog(catalog) {
-  const map = new Map();
-  if (Array.isArray(catalog)) {
-    for (const src of catalog) {
-      if (src && typeof src === "object" && typeof src.source_id === "string" && src.source_id.trim()) {
-        map.set(src.source_id.trim(), src);
-      }
-    }
-  } else if (catalog && typeof catalog === "object") {
-    for (const [key, src] of Object.entries(catalog)) {
-      if (src && typeof src === "object") {
-        const sid = typeof src.source_id === "string" && src.source_id.trim() ? src.source_id.trim() : key;
-        if (sid) map.set(sid, { source_id: sid, ...src });
-      }
-    }
-  }
-  return map;
-}
+import { $, state, ic, coreHooks, lazyHooks, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
 
 function formatCitationVolumePage(citation) {
   if (!citation || typeof citation !== "object") return "";

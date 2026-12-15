@@ -1,6 +1,5 @@
 // Lazy ES module: timetable-export
-// Pure client-side RFC 5545 (.ics), UTF-8 BOM (.csv), and Arabic text export for Imsakiyah & Hijri occasions.
-import { copyTextFallback } from "./state.js";
+// Pure client-side RFC 5545 (.ics) export for Hijri occasions.
 
 const ICS_CRLF = "\r\n";
 
@@ -78,29 +77,6 @@ function formatIcsUtcStamp(date = new Date()) {
   );
 }
 
-function defaultFormatTime(date, timeZone) {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "--:--";
-  try {
-    const opts = { hour: "2-digit", minute: "2-digit", hour12: true };
-    if (timeZone) opts.timeZone = timeZone;
-    return new Intl.DateTimeFormat("ar", opts).format(date);
-  } catch {
-    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-  }
-}
-
-function formatRowFastingLabel(fasting) {
-  if (!fasting || typeof fasting !== "object") return "";
-  if (fasting.type === "obligatory") return "صيام شهر رمضان";
-  if (fasting.reason) return `صيام مستحب (${fasting.reason})`;
-  return "صيام مستحب";
-}
-
-function escapeCsvCell(value) {
-  const str = String(value ?? "");
-  return `"${str.replace(/"/g, '""')}"`;
-}
-
 function buildIcsCalendar(calName, events, now = new Date()) {
   const dtstamp = formatIcsUtcStamp(now);
   const lines = [
@@ -130,125 +106,6 @@ function buildIcsCalendar(calName, events, now = new Date()) {
 
   lines.push("END:VCALENDAR");
   return lines.map(foldIcsLine).join(ICS_CRLF) + ICS_CRLF;
-}
-
-function buildMonthlyTimetableIcs(tableData, meta = {}) {
-  const rows = tableData && Array.isArray(tableData.rows) ? tableData.rows : [];
-  const monthName = (tableData && tableData.monthName) || "";
-  const year = (tableData && tableData.year) || "";
-  const month = (tableData && tableData.month) || "";
-  const cityLabel = meta.cityLabel || "";
-  const methodLabel = meta.methodLabel || "";
-  const timeZone = meta.timeZone || "";
-  const fmt = typeof meta.formatTime === "function"
-    ? d => meta.formatTime(d)
-    : d => defaultFormatTime(d, timeZone);
-
-  const calName = `إمساكية ${monthName} ${year} هـ${cityLabel ? ` - ${cityLabel}` : ""}`;
-  const events = [];
-
-  for (const row of rows) {
-    if (!row || !row.civil) continue;
-    const { year: gy, month: gm, day: gd } = row.civil;
-    const nextCivil = addOneCivilDay(gy, gm, gd);
-    const fastingLabel = formatRowFastingLabel(row.fasting);
-    const descParts = [
-      `التاريخ الهجري: ${row.hijriDay} ${monthName} ${year} هـ`,
-      `الإمساك: ${fmt(row.imsak)}`,
-      `الفجر: ${fmt(row.fajr)}`,
-      `الشروق: ${fmt(row.sunrise)}`,
-      `الظهر: ${fmt(row.dhuhr)}`,
-      `المغرب: ${fmt(row.maghrib)}`,
-      `منتصف الليل: ${fmt(row.midnight)}`
-    ];
-    if (fastingLabel) descParts.push(`الصيام: ${fastingLabel}`);
-    if (methodLabel) descParts.push(`طريقة الحساب: ${methodLabel}`);
-
-    events.push({
-      uid: `amli-imsakiyah-${year}-${pad2(month)}-${pad2(row.hijriDay)}@amli.app`,
-      dtStart: formatIcsDateValue(gy, gm, gd),
-      dtEnd: formatIcsDateValue(nextCivil.year, nextCivil.month, nextCivil.day),
-      summary: `إمساكية ${row.hijriDay} ${monthName}${fastingLabel ? ` - ${fastingLabel}` : ""}`,
-      description: descParts.join("\n"),
-      location: cityLabel
-    });
-  }
-
-  return buildIcsCalendar(calName, events, meta.now);
-}
-
-function buildMonthlyTimetableCsv(tableData, meta = {}) {
-  const rows = tableData && Array.isArray(tableData.rows) ? tableData.rows : [];
-  const monthName = (tableData && tableData.monthName) || "";
-  const year = (tableData && tableData.year) || "";
-  const timeZone = meta.timeZone || "";
-  const fmt = typeof meta.formatTime === "function"
-    ? d => meta.formatTime(d)
-    : d => defaultFormatTime(d, timeZone);
-
-  const headers = [
-    "اليوم الهجري",
-    "التاريخ الميلادي",
-    "الإمساك",
-    "الفجر",
-    "الشروق",
-    "الظهر",
-    "المغرب",
-    "منتصف الليل",
-    "الصيام"
-  ];
-  const lines = [headers.map(escapeCsvCell).join(",")];
-
-  for (const row of rows) {
-    if (!row) continue;
-    const hijriLabel = `${row.hijriDay} ${monthName} ${year} هـ`;
-    const gregLabel = row.civil
-      ? `${row.civil.year}-${pad2(row.civil.month)}-${pad2(row.civil.day)}`
-      : "";
-    const cells = [
-      hijriLabel,
-      gregLabel,
-      fmt(row.imsak),
-      fmt(row.fajr),
-      fmt(row.sunrise),
-      fmt(row.dhuhr),
-      fmt(row.maghrib),
-      fmt(row.midnight),
-      formatRowFastingLabel(row.fasting)
-    ];
-    lines.push(cells.map(escapeCsvCell).join(","));
-  }
-
-  return "\uFEFF" + lines.join(ICS_CRLF) + ICS_CRLF;
-}
-
-function buildMonthlyTimetableShareText(tableData, meta = {}) {
-  const rows = tableData && Array.isArray(tableData.rows) ? tableData.rows : [];
-  const monthName = (tableData && tableData.monthName) || "";
-  const year = (tableData && tableData.year) || "";
-  const cityLabel = meta.cityLabel || "";
-  const methodLabel = meta.methodLabel || "";
-  const tzLabel = meta.tzLabel || meta.timeZone || "";
-  const timeZone = meta.timeZone || "";
-  const fmt = typeof meta.formatTime === "function"
-    ? d => meta.formatTime(d)
-    : d => defaultFormatTime(d, timeZone);
-
-  const headerLines = [
-    `إمساكية شهر ${monthName} ${year} هـ`,
-    cityLabel ? `المدينة: ${cityLabel}` : "",
-    methodLabel ? `طريقة الحساب: ${methodLabel}` : "",
-    tzLabel ? `المنطقة الزمنية: ${tzLabel}` : "",
-    ""
-  ].filter((line, idx, arr) => line !== "" || idx === arr.length - 1);
-
-  const bodyLines = rows.map(row => {
-    const fastingLabel = formatRowFastingLabel(row.fasting);
-    const suffix = fastingLabel ? ` [${fastingLabel}]` : "";
-    return `${row.hijriDay} ${monthName}: إمساك ${fmt(row.imsak)} | فجر ${fmt(row.fajr)} | شروق ${fmt(row.sunrise)} | ظهر ${fmt(row.dhuhr)} | مغرب ${fmt(row.maghrib)} | منتصف الليل ${fmt(row.midnight)}${suffix}`;
-  });
-
-  return [...headerLines, ...bodyLines].join("\n");
 }
 
 function buildUpcomingOccasionsIcs(occasions, meta = {}) {
@@ -346,44 +203,9 @@ async function downloadOrShareExportFile(content, filename, mimeType, title = ""
   }
 }
 
-async function shareOrCopyTimetableText(text, title = "") {
-  const payload = String(text ?? "");
-  if (!payload) return { ok: false, reason: "empty" };
-
-  if (typeof navigator !== "undefined" && navigator && typeof navigator.share === "function") {
-    try {
-      await navigator.share({ title: title || "إمساكية الشهر", text: payload });
-      return { ok: true, method: "share" };
-    } catch (err) {
-      if (err && err.name === "AbortError") {
-        return { ok: false, cancelled: true, reason: "cancelled" };
-      }
-    }
-  }
-
-  if (
-    typeof navigator !== "undefined" &&
-    navigator &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.writeText === "function"
-  ) {
-    try {
-      await navigator.clipboard.writeText(payload);
-      return { ok: true, method: "clipboard" };
-    } catch {}
-  }
-
-  const copied = copyTextFallback(payload);
-  return copied ? { ok: true, method: "clipboard" } : { ok: false, reason: "copy-failed" };
-}
-
 export {
   escapeIcsText,
   foldIcsLine,
-  buildMonthlyTimetableIcs,
-  buildMonthlyTimetableCsv,
-  buildMonthlyTimetableShareText,
   buildUpcomingOccasionsIcs,
-  downloadOrShareExportFile,
-  shareOrCopyTimetableText
+  downloadOrShareExportFile
 };

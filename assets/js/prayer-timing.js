@@ -1,14 +1,6 @@
 import AstroEngine from "./astro-engine.js";
 import TzDate from "./tz-date.js";
-import { normalizeCalcSettings } from "./sunset-boundary.js";
-
-const DEFAULT_TIMING_SETTINGS = Object.freeze({
-  method: "Jafari",
-  customAngles: Object.freeze({ fajr: 16, maghrib: 4.5, isha: 14 }),
-  highLatitudeRule: "recommended",
-  madhab: "Shafi",
-  adjustments: Object.freeze({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 })
-});
+import { DEFAULT_CALC_SETTINGS, normalizeCalcSettings } from "./sunset-boundary.js";
 
 function resolveEngine(engineLib) {
   const lib = engineLib || AstroEngine;
@@ -102,7 +94,7 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
 }
 
 const PrayerTiming = {
-  DEFAULT_TIMING_SETTINGS,
+  DEFAULT_TIMING_SETTINGS: DEFAULT_CALC_SETTINGS,
   shiftCalendarDate,
   buildCalcParameters,
   computeNightBoundaries,
