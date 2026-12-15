@@ -7,6 +7,9 @@ const TRIGRAM_CONTAINMENT_THRESHOLD = 0.85;
 const COMPOSITE_CHILD_CONTAINMENT_THRESHOLD = 0.90;
 const COMPOSITE_MIN_CHILDREN = 3;
 
+// Explicitly reviewed multi-part anthologies that intentionally contain standalone child practices
+const REVIEWED_ANTHOLOGY_IDS = new Set([77]);
+
 // Explicitly reviewed distinct practice pairs that share an embedded formula or opening
 // without being canonical duplicates (keyed as "<minId>-<maxId>").
 const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
@@ -72,11 +75,10 @@ export function validateDuplicates(datasets) {
   const { full } = datasets ?? loadCoreDatasets();
   const byId = new Map(full.map(item => [item.id, item]));
 
-  // 1. Regression locks for curated Wave 8 canonical duplicate links
+  // 1. Regression locks for curated Wave 8/10 canonical duplicate links
   const expectedCanonicalLinks = [
     [555, 447],
-    [565, 642],
-    [77, 78]
+    [565, 642]
   ];
   for (const [dupId, canonId] of expectedCanonicalLinks) {
     const item = byId.get(dupId);
@@ -84,6 +86,24 @@ export function validateDuplicates(datasets) {
       Boolean(item) && item.canonical_id === canonId && item.schedule_mode === "excluded",
       `ID ${dupId}: expected canonical_id=${canonId} with schedule_mode='excluded' (got canonical_id=${JSON.stringify(item?.canonical_id)}, schedule_mode=${JSON.stringify(item?.schedule_mode)})`
     );
+  }
+  const item77 = byId.get(77);
+  assert(
+    Boolean(item77) && item77.canonical_id === undefined && item77.schedule_mode !== "excluded",
+    `ID 77 (المناجاة الخمس عشرة): must remain a standalone anthology without canonical_id or schedule_mode='excluded' (got canonical_id=${JSON.stringify(item77?.canonical_id)}, schedule_mode=${JSON.stringify(item77?.schedule_mode)})`
+  );
+  // Reject any lossy canonical_id redirect where source text is more than 2x the target text
+  for (const item of full) {
+    if (item.canonical_id === undefined) continue;
+    const target = byId.get(item.canonical_id);
+    if (!target) continue;
+    const srcLen = typeof item.arabic_text === "string" ? item.arabic_text.length : 0;
+    const tgtLen = typeof target.arabic_text === "string" ? target.arabic_text.length : 0;
+    if (tgtLen > 0 && srcLen > 2 * tgtLen) {
+      errors.push(
+        `Lossy canonical_id link on ID ${item.id} -> ${item.canonical_id}: source arabic_text.length (${srcLen}) > 2 * target.arabic_text.length (${tgtLen})`
+      );
+    }
   }
   const item432 = byId.get(432);
   const item475 = byId.get(475);
@@ -117,7 +137,9 @@ export function validateDuplicates(datasets) {
       const triCont = setContainment(shorter.trigrams, longer.trigrams);
 
       const pairKey = `${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`;
-      const isReviewedException = REVIEWED_OVERLAP_EXCEPTIONS.has(pairKey);
+      const isReviewedException =
+        REVIEWED_OVERLAP_EXCEPTIONS.has(pairKey) ||
+        REVIEWED_ANTHOLOGY_IDS.has(longer.id);
 
       if (isExactSubstr || (tokCont >= TOKEN_CONTAINMENT_THRESHOLD && triCont >= TRIGRAM_CONTAINMENT_THRESHOLD)) {
         if (isReviewedException) {

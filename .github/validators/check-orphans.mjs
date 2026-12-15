@@ -8,6 +8,12 @@ export const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
   "data/timing_windows.json"
 ]);
 
+// Staged runtime data files pre-generated in Wave 10 PR A2 ahead of Lane 2 Batch 28
+// runtime adoption (deployed to edge, not in .assetsignore).
+export const STAGED_RUNTIME_DATA_FILES = new Set(
+  Array.from({ length: 15 }, (_, i) => `data/citations/chunk_${i}.json`)
+);
+
 export function validateOrphans() {
   const errors = [];
 
@@ -64,7 +70,7 @@ export function validateOrphans() {
       }
       continue;
     }
-    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel)) {
+    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel) || STAGED_RUNTIME_DATA_FILES.has(rel)) {
       continue;
     }
     if (!referenced.has(rel)) {
@@ -76,7 +82,7 @@ export function validateOrphans() {
     name: "orphans",
     ok: errors.length === 0,
     errors,
-    summary: `${allDataFiles.length} data/ files checked (${chunkCount} chunks, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source files, 0 orphans)`
+    summary: `${allDataFiles.length} data/ files checked (${chunkCount} chunks, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source files, ${STAGED_RUNTIME_DATA_FILES.size} staged runtime files, 0 orphans)`
   };
 }
 

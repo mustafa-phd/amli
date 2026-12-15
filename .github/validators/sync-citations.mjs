@@ -1,6 +1,6 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
-import { REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
+import { REQUIRED_CITATION_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
 const SECONDARY_SOURCE_IDS = new Set([
   "bihar_al_anwar",
@@ -117,6 +117,11 @@ export function syncCitations() {
   let updatedChunkRecords = 0;
   let updatedIndexCount = 0;
 
+  const citationChunkMap = new Map();
+  for (let i = 0; i < REQUIRED_CITATION_CHUNK_FILES.length; i++) {
+    citationChunkMap.set(i, {});
+  }
+
   for (const item of full) {
     const id = item.id;
     const idStr = String(id);
@@ -127,6 +132,12 @@ export function syncCitations() {
     if (!Array.isArray(entry.citations)) {
       throw new Error(`ID ${idStr}: citations_by_id.json entry missing citations array`);
     }
+
+    const chunkNum = Math.floor(id / 50);
+    if (!citationChunkMap.has(chunkNum)) {
+      citationChunkMap.set(chunkNum, {});
+    }
+    citationChunkMap.get(chunkNum)[idStr] = entry;
 
     const expandedCitations = entry.citations.map((c, idx) => expandCitation(c, sourceById, idStr, idx));
     const computedTier = computeVerificationTier(
@@ -155,7 +166,6 @@ export function syncCitations() {
       updatedIndexCount++;
     }
 
-    const chunkNum = Math.floor(id / 50);
     const chunkEntry = chunkDataByNum.get(chunkNum);
     if (!chunkEntry || !chunkEntry.data[idStr]) {
       throw new Error(`ID ${idStr}: missing from data/details/chunk_${chunkNum}.json`);
@@ -181,7 +191,26 @@ export function syncCitations() {
     writeFileSync(repoPath(rel), JSON.stringify(data), "utf8");
   }
 
-  const discoveredChunks = chunkFiles.map(rel => rel.slice("data/".length));
+  mkdirSync(repoPath("data/citations"), { recursive: true });
+  let updatedCitationChunks = 0;
+  const citationChunkNums = Array.from(citationChunkMap.keys()).sort((a, b) => a - b);
+  for (const chunkNum of citationChunkNums) {
+    const rel = `data/citations/chunk_${chunkNum}.json`;
+    const abs = repoPath(rel);
+    const nextRaw = JSON.stringify(citationChunkMap.get(chunkNum));
+    const prevRaw = existsSync(abs) ? readFileSync(abs, "utf8") : "";
+    if (nextRaw !== prevRaw) {
+      writeFileSync(abs, nextRaw, "utf8");
+      updatedCitationChunks++;
+    }
+  }
+
+  const discoveredDetailChunks = chunkFiles.map(rel => rel.slice("data/".length));
+  const discoveredCitationChunks = walkFiles("data/citations")
+    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
+    .map(rel => rel.slice("data/".length))
+    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const discoveredChunks = [...discoveredDetailChunks, ...discoveredCitationChunks];
   const { fileCount: manifestFiles, updated: manifestUpdated } = rebuildCatalogManifest({
     manifest,
     requiredFiles: REQUIRED_MANIFEST_FILES,
@@ -195,6 +224,8 @@ export function syncCitations() {
     updatedIndexCount,
     updatedChunkRecords,
     dirtyChunkCount: dirtyChunks.size,
+    citationChunkCount: citationChunkNums.length,
+    updatedCitationChunks,
     manifestFiles,
     manifestUpdated
   };
@@ -207,6 +238,7 @@ if (isDirectExecution(import.meta.url)) {
     `mafatih_full.json (${summary.updatedFullCount} updated), ` +
     `mafatih_index.json (${summary.updatedIndexCount} updated), ` +
     `details chunks (${summary.updatedChunkRecords} records across ${summary.dirtyChunkCount} chunk(s)), ` +
+    `citation chunks (${summary.citationChunkCount} total, ${summary.updatedCitationChunks} updated), ` +
     `catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes${summary.manifestUpdated ? ", updated" : ", unchanged"})`
   );
 }

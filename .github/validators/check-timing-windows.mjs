@@ -530,19 +530,24 @@ export function validateTimingWindows(datasets) {
 
   // Canonical occasion schedule & trigger-aware label regression checks
   const ew51 = timing["51"];
-  if (!ew51 || ew51.is_eve !== true || !ew51.label_ar.includes("ليلة الجمعة") || !ew51.label_ar.includes("شعبان")) {
-    errors.push(`ID 51 (Dua Kumayl): label_ar must name both Friday eve and 15 Sha'ban eve (got ${JSON.stringify(ew51?.label_ar)})`);
+  const has51Shaban15 = Array.isArray(ew51?.dates) && ew51.dates.some(d => d && d.hijri_month === 8 && d.hijri_day === 15);
+  if (!ew51 || ew51.is_eve !== true || !ew51.label_ar.includes("ليلة الجمعة") || !ew51.label_ar.includes("شعبان") || !has51Shaban15) {
+    errors.push(`ID 51 (Dua Kumayl): label_ar must name Friday eve & 15 Sha'ban eve and execution_window.dates must include 8-15 (got ${JSON.stringify(ew51)})`);
   }
   const ew304 = timing["304"];
+  const has304Dates = Array.isArray(ew304?.dates) &&
+    ew304.dates.some(d => d && d.hijri_month === 10 && d.hijri_day === 1) &&
+    ew304.dates.some(d => d && d.hijri_month === 12 && Array.isArray(d.hijri_days) && d.hijri_days.includes(10) && d.hijri_days.includes(18));
   if (
     !ew304 ||
     ew304.is_eve !== false ||
     !ew304.label_ar.includes("الجمعة") ||
     !ew304.label_ar.includes("الفطر") ||
     !ew304.label_ar.includes("الأضحى") ||
-    !ew304.label_ar.includes("الغدير")
+    !ew304.label_ar.includes("الغدير") ||
+    !has304Dates
   ) {
-    errors.push(`ID 304 (Dua al-Nudbah): label_ar must name Friday and the three Eids (got ${JSON.stringify(ew304?.label_ar)})`);
+    errors.push(`ID 304 (Dua al-Nudbah): label_ar must name Friday & the three Eids and execution_window.dates must include 10-1, 12-10, 12-18 (got ${JSON.stringify(ew304)})`);
   }
   const ew52 = timing["52"];
   if (!ew52 || ew52.recurrence !== "daily" || !Array.isArray(ew52.windows) || ew52.windows.length < 2) {
@@ -594,12 +599,12 @@ export function validateTimingWindows(datasets) {
   const ew211 = timing["211"];
   if (
     !item211 ||
-    item211.entry_kind !== "reference_note" ||
+    item211.entry_kind !== "practice" ||
     item211.calendar_rules !== undefined ||
     !ew211 ||
     ew211.recurrence !== "anytime"
   ) {
-    errors.push(`ID 211 (Nisan water virtue essay): must be entry_kind="reference_note" with no calendar_rules and recurrence="anytime" (got kind=${JSON.stringify(item211?.entry_kind)}, ew=${JSON.stringify(ew211)})`);
+    errors.push(`ID 211 (Nisan water practice): must be entry_kind="practice" with no calendar_rules and recurrence="anytime" (got kind=${JSON.stringify(item211?.entry_kind)}, ew=${JSON.stringify(ew211)})`);
   }
 
   // Targeted regression checks for ID 182 (1–9 Dhu al-Hijjah dual after-Fajr & before-Maghrib windows)
@@ -631,7 +636,7 @@ export function validateTimingWindows(datasets) {
   if (ANNUAL_PRAYER_WINDOW_TITLE_RE.test(fullById.get("182")?.title || "")) {
     errors.push("ID 182 title ('إلى عصر يوم عرفة') must not match ANNUAL_PRAYER_WINDOW_TITLE_RE");
   }
-  for (const refVirtueId of [39, 391, 396, 397, 398, 399, 400, 412, 425, 429]) {
+  for (const refVirtueId of [39, 391, 396, 397, 398, 399, 400, 412, 425]) {
     const refItem = fullById.get(String(refVirtueId));
     const refEw = timing[String(refVirtueId)];
     if (
@@ -740,6 +745,47 @@ export function validateTimingWindows(datasets) {
     errors.push(
       `ID 143 (duplicate Dua Abi Hamzah): must remain schedule_mode='excluded', canonical_id=142, no calendar_rules, with Ramadan Sahar timing parity matching ID 142 (got temporal=${JSON.stringify(item143?.temporal)}, subtemporal=${JSON.stringify(item143?.subtemporal)}, mode=${JSON.stringify(item143?.schedule_mode)}, canonical_id=${JSON.stringify(item143?.canonical_id)}, ew=${JSON.stringify(ew143)})`
     );
+  }
+
+  // Wave 10 PR A2: Regression guards for 7 reclassified timed practices (95, 419, 420, 445, 466, 468, 577)
+  const ew95 = timing["95"];
+  if (!ew95 || ew95.recurrence !== "annual" || ew95.hijri_month !== 7 || ew95.all_month !== true || ew95.is_eve !== false) {
+    errors.push(`ID 95 (Rajab virtue/practice): expected annual all-month Rajab (hijri_month=7), got ${JSON.stringify(ew95)}`);
+  }
+  for (const postId of ["419", "420", "577"]) {
+    const it = fullById.get(postId);
+    const ew = timing[postId];
+    const hasAll5 = Array.isArray(ew?.prayer_triggers) && ALL_OBLIGATORY_PRAYERS.every(p => ew.prayer_triggers.includes(p));
+    if (!it || it.schedule_mode !== "timed" || !ew || ew.recurrence !== "daily" || !hasAll5 || ew.trigger_position !== "after") {
+      errors.push(`ID ${postId}: expected daily timed all-5-prayers post-prayer schedule (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`);
+    }
+  }
+  const item445 = fullById.get("445");
+  const ew445 = timing["445"];
+  if (
+    !item445 ||
+    item445.schedule_mode !== "timed" ||
+    item445.schedule_anchor !== "layl" ||
+    !ew445 ||
+    ew445.recurrence !== "daily" ||
+    ew445.start_anchor !== "midnight" ||
+    ew445.end_anchor !== "next_fajr"
+  ) {
+    errors.push(`ID 445 (Salat al-Layl): expected daily timed layl midnight->next_fajr (got mode=${JSON.stringify(item445?.schedule_mode)}, anchor=${JSON.stringify(item445?.schedule_anchor)}, ew=${JSON.stringify(ew445)})`);
+  }
+  for (const dailyAnyId of ["466", "468"]) {
+    const it = fullById.get(dailyAnyId);
+    const ew = timing[dailyAnyId];
+    if (
+      !it ||
+      it.schedule_mode !== "anytime" ||
+      !ew ||
+      ew.recurrence !== "daily" ||
+      ew.start_anchor !== "fajr" ||
+      ew.end_anchor !== "sunset"
+    ) {
+      errors.push(`ID ${dailyAnyId}: expected daily anytime fajr->sunset (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`);
+    }
   }
 
   return {

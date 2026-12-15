@@ -81,14 +81,14 @@ export function validateOccasionFallback(datasets) {
         expectExcludeIds: [211]
       },
       {
-        label: "Solar Nisan start (4-14, ID 211 reference_note excluded)",
+        label: "Solar Nisan start (4-14, ID 211 anytime practice excluded)",
         hijri: { year: 1447, month: 10, day: 26 },
         now: new Date("2026-04-14T07:00:00Z"), // 10:00+03:00 daytime
         expectMinCount: 0,
         expectExcludeIds: [211]
       },
       {
-        label: "Solar Nisan end (5-13, ID 211 reference_note excluded)",
+        label: "Solar Nisan end (5-13, ID 211 anytime practice excluded)",
         hijri: { year: 1447, month: 11, day: 25 },
         now: new Date("2026-05-13T07:00:00Z"), // 10:00+03:00 daytime
         expectMinCount: 0,
@@ -181,6 +181,38 @@ export function validateOccasionFallback(datasets) {
       Boolean(item120 && hasDateSpecificOccasion([item120], 1448, 8, 15, 29, 6, 1, 22, null)),
       "hasDateSpecificOccasion(null schedule) must recognize ID 120 on 15 Shaban via ew.eve_dates"
     );
+
+    // Full-year Hijri 1448 null-schedule fallback parity for weekly+annual IDs 51 (8-15) and 304 (10-1, 12-10, 12-18)
+    const item51 = full.find(x => x.id === 51);
+    const item304 = full.find(x => x.id === 304);
+    for (let m = 1; m <= 12; m++) {
+      const mLen = m % 2 === 1 ? 30 : 29;
+      for (let d = 1; d <= mLen; d++) {
+        const dow = (m * 3 + d) % 7; // deterministic synthetic dow
+        const expected51 = hasDateSpecificOccasion([item51], 1448, m, d, mLen, dow, 1, 1, schedule);
+        const actual51 = hasDateSpecificOccasion([item51], 1448, m, d, mLen, dow, 1, 1, null);
+        assert(
+          expected51 === actual51,
+          `ID 51 full-year 1448 (${m}-${d}) null-schedule parity mismatch: schedule=${expected51}, null=${actual51}`
+        );
+        const expected304 = hasDateSpecificOccasion([item304], 1448, m, d, mLen, dow, 1, 1, schedule);
+        const actual304 = hasDateSpecificOccasion([item304], 1448, m, d, mLen, dow, 1, 1, null);
+        assert(
+          expected304 === actual304,
+          `ID 304 full-year 1448 (${m}-${d}) null-schedule parity mismatch: schedule=${expected304}, null=${actual304}`
+        );
+      }
+    }
+    assert(
+      hasDateSpecificOccasion([item51], 1448, 8, 15, 29, 6, 1, 22, null),
+      "ID 51 (Dua Kumayl) null-schedule fallback must match 15 Sha'ban (8-15)"
+    );
+    for (const [m, d] of [[10, 1], [12, 10], [12, 18]]) {
+      assert(
+        hasDateSpecificOccasion([item304], 1448, m, d, 29, 2, 3, 9, null),
+        `ID 304 (Dua al-Nudbah) null-schedule fallback must match Eid date (${m}-${d})`
+      );
+    }
 
     // Cache key invalidation when state.calendarSchedule loads while state.hijriDayBuckets is null
     const cacheNow = new Date("2026-06-25T07:00:00Z");

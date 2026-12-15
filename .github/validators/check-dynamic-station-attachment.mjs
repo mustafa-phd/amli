@@ -558,7 +558,7 @@ export function validateDynamicStationAttachment(datasets) {
         errors.push(`ID 182 Ghuroob (19:05): expected sunset->maghrib attached to 'ghuroob', got window=${ghuroob182.resolvedWindow?.startAnchor}->${ghuroob182.resolvedWindow?.endAnchor} parent=${JSON.stringify(ghuroob182.parentStationId)}`);
       }
     }
-    for (const refVirtueId of [39, 391, 396, 397, 398, 399, 400, 412, 425, 429]) {
+    for (const refVirtueId of [39, 391, 396, 397, 398, 399, 400, 412, 425]) {
       if (entry1400ById.has(refVirtueId) || entry1905ById.has(refVirtueId) || entry1920ById.has(refVirtueId)) {
         errors.push(`Virtue reference_note ID ${refVirtueId}: must not appear in scheduled worship stations`);
       }

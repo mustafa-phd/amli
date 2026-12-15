@@ -351,6 +351,12 @@
       "is_eve": true
     }
   ],
+  "95": [
+    {
+      "type": "hijri_month",
+      "month": 7
+    }
+  ],
   "96": [
     {
       "type": "hijri_month",

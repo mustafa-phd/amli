@@ -613,7 +613,13 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "أسبوعي وسنوي • ليلة الجمعة وليلة النصف من شعبان (من الغروب حتى الفجر)"
+    "label_ar": "أسبوعي وسنوي • ليلة الجمعة وليلة النصف من شعبان (من الغروب حتى الفجر)",
+    "dates": [
+      {
+        "hijri_month": 8,
+        "hijri_day": 15
+      }
+    ]
   },
   "52": {
     "recurrence": "daily",
@@ -864,8 +870,15 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "95": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "annual",
+    "hijri_month": 7,
+    "all_month": true,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • طوال أيام شهر رجب"
   },
   "96": {
     "recurrence": "annual",
@@ -3027,7 +3040,20 @@
     "end_anchor": "dhuhr",
     "start_offset_mins": 15,
     "end_offset_mins": 0,
-    "label_ar": "أسبوعي وسنوي • صباح يوم الجمعة وأعياد الفطر والأضحى والغدير (بعد طلوع الشمس حتى الظهر)"
+    "label_ar": "أسبوعي وسنوي • صباح يوم الجمعة وأعياد الفطر والأضحى والغدير (بعد طلوع الشمس حتى الظهر)",
+    "dates": [
+      {
+        "hijri_month": 10,
+        "hijri_day": 1
+      },
+      {
+        "hijri_month": 12,
+        "hijri_days": [
+          10,
+          18
+        ]
+      }
+    ]
   },
   "305": {
     "recurrence": "daily",
@@ -3199,7 +3225,7 @@
   },
   "344": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند رؤية الجنازة"
   },
   "345": {
     "recurrence": "anytime",
@@ -3303,7 +3329,7 @@
   },
   "368": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل لقضاء حاجة"
   },
   "369": {
     "recurrence": "anytime",
@@ -3682,12 +3708,36 @@
     "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
   },
   "419": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
   },
   "420": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 10,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
   },
   "421": {
     "recurrence": "daily",
@@ -3966,8 +4016,12 @@
     "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
   },
   "445": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "start_anchor": "midnight",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
   },
   "446": {
     "recurrence": "daily",
@@ -4184,8 +4238,12 @@
     "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
   },
   "466": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
   },
   "467": {
     "recurrence": "daily",
@@ -4196,8 +4254,12 @@
     "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
   },
   "468": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 20,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في أي وقت من اليوم (من الفجر حتى الغروب)"
   },
   "469": {
     "recurrence": "anytime",
@@ -4508,7 +4570,7 @@
   },
   "534": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت (عند النوم وبعد الطعام)"
+    "label_ar": "عند النوم وبعد الطعام"
   },
   "535": {
     "recurrence": "anytime",
@@ -4569,7 +4631,7 @@
   },
   "547": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت (عند الخروج أو عند النوم)"
+    "label_ar": "عند الخروج أو عند النوم"
   },
   "548": {
     "recurrence": "anytime",
@@ -4741,35 +4803,35 @@
   },
   "563": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "564": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "565": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "566": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "567": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "568": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "569": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "570": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "571": {
     "recurrence": "daily",
@@ -4852,8 +4914,20 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "577": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • يُقرأ في سجدة الصلوات المفروضة"
   },
   "578": {
     "recurrence": "daily",
@@ -5101,7 +5175,7 @@
   },
   "638": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "في قنوت الصلاة"
   },
   "639": {
     "recurrence": "anytime",
@@ -5117,7 +5191,7 @@
   },
   "642": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند الخروج من المنزل"
   },
   "643": {
     "recurrence": "anytime",
@@ -5237,7 +5311,7 @@
   },
   "672": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "قبل النوم"
   },
   "673": {
     "recurrence": "anytime",
@@ -5245,7 +5319,7 @@
   },
   "674": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "قبل النوم"
   },
   "675": {
     "recurrence": "daily",
@@ -5257,7 +5331,7 @@
   },
   "676": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "قبل المطالعة"
   },
   "677": {
     "recurrence": "anytime",
@@ -5273,7 +5347,7 @@
   },
   "680": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند رؤية أهل البلاء"
   },
   "681": {
     "recurrence": "anytime",
@@ -5281,7 +5355,7 @@
   },
   "682": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند ذبح العقيقة"
   },
   "683": {
     "recurrence": "anytime",
@@ -5309,7 +5383,7 @@
   },
   "689": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند رؤية المشركين وأهل الكتاب"
   },
   "690": {
     "recurrence": "anytime",
@@ -5353,7 +5427,7 @@
   },
   "699": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "عند النظر إلى خاتم العقيق"
   },
   "700": {
     "recurrence": "anytime",
