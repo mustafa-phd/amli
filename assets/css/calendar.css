@@ -7,7 +7,8 @@
 .cal-head .btn{margin-top:4px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .cal-dow{text-align:center;font:600 0.625rem/1.25 var(--f);color:var(--c-on-surface-variant);padding:2px 0;min-width:0;overflow-wrap:anywhere}
-.cal-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:4px 2px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent);color:var(--c-on-surface);gap:1px;min-width:0;--sl:var(--c-on-surface);transition:background .18s var(--m-emph),border-color .18s var(--m-emph),transform .18s var(--m-spring)}
+.cal-grid .cal-dow{overflow-wrap:normal;word-break:keep-all;white-space:nowrap;font-size:clamp(9px,2.7vw,11px);line-height:1.35}
+.cal-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:4px 2px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));color:var(--c-on-surface);gap:1px;min-width:0;--sl:var(--c-on-surface);transition:background .18s var(--m-emph),border-color .18s var(--m-emph),transform .18s var(--m-spring)}
 .cal-cell:active:not(.empty){transform:scale(.95)}
 .cal-cell.empty{background:transparent;border-color:transparent;pointer-events:none}
 .cal-cell.today{border:2px solid var(--c-primary);background:var(--c-primary-container);color:var(--c-on-primary-container)}
@@ -30,10 +31,10 @@
 .cal-occ-group-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:20px;padding:2px 7px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.6563rem/1.333 var(--f);flex:none}
 
 /* Compact Single-Row Filter Toolbar (All Viewports) */
-.other-filter-bar{display:flex;align-items:center;gap:6px;min-height:48px;padding:2px 6px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:8px;overflow:hidden}
+.other-filter-bar{display:flex;align-items:center;gap:6px;min-height:48px;padding:2px 6px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));margin-bottom:8px;overflow:clip;overflow-clip-margin:6px}
 .ofb-trigger{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:44px;padding:4px 11px;border-radius:22px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 0.7188rem/1.391 var(--f);white-space:nowrap;--sl:var(--c-on-primary-container)}
 .ofb-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;min-height:18px;padding:2px 5px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 0.625rem/1.4 var(--f);direction:ltr}
-.ofb-pills{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap}
+.ofb-pills{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;padding-block:4px;margin-block:-4px;scrollbar-width:none;white-space:nowrap}
 .ofb-pills::-webkit-scrollbar{display:none}
 .ofb-empty-label{font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:2px}
 .ofb-pill{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-height:44px;padding:0 11px 0 8px;border-radius:22px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 0.6875rem/1.364 var(--f);white-space:nowrap;--sl:var(--c-on-secondary-container)}
@@ -54,6 +55,7 @@
 .cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--c-on-surface);font:500 0.75rem/1.5 var(--f);text-align:right;--sl:var(--c-on-surface);transition:background .15s,color .15s,border-color .15s}
 .cat-item:hover{background:var(--c-sc-high)}
 .cat-item[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:color-mix(in srgb,var(--c-primary) 30%,transparent);font-weight:700;--sl:var(--c-on-secondary-container)}
+.cat-item:focus-visible,.recent-query-chip:focus-visible,.recent-query-remove:focus-visible,.cal-tools-summary:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
 .cat-item-label{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
 .cat-item-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cat-item-check{flex:none;opacity:0;color:var(--c-primary)}
@@ -134,7 +136,7 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
 .gs-body-status{margin:0;font:500 0.6875rem/1.455 var(--f);color:var(--c-primary)}
 .gs-body-status-link{color:var(--c-primary);font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .cal-picker-row{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;flex-wrap:wrap}
-.cal-picker-select{min-height:44px;padding:4px 10px;border-radius:10px;border:1px solid var(--c-control-border);background:var(--c-sc-lowest);color:var(--c-on-surface);font:600 0.75rem/1.4 var(--f);cursor:pointer}
+.cal-picker-select{min-height:44px;padding:4px 10px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--c-control-border);background:var(--c-sc-lowest);color:var(--c-on-surface);font:600 0.75rem/1.4 var(--f);cursor:pointer}
 .cal-year-select{direction:ltr;min-width:78px;text-align:center}
 .cal-tools-card{padding:0!important;overflow:hidden}
 .cal-tools-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 12px;list-style:none;cursor:pointer;font:700 0.7813rem/1.4 var(--f);color:var(--c-primary)}
@@ -146,12 +148,16 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
 .cal-conv-block{display:flex;flex-direction:column;gap:8px;padding-top:10px}
 .cal-conv-block+.cal-conv-block{border-top:1px dashed color-mix(in srgb,var(--c-outline-variant) 65%,transparent)}
 .cal-conv-label{font:700 0.7188rem/1.4 var(--f);color:var(--c-on-surface-variant)}
-.cal-conv-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.cal-conv-input,.cal-conv-select{min-height:44px;padding:6px 8px;border-radius:10px;border:1px solid var(--c-control-border);background:var(--c-sc-lowest);color:var(--c-on-surface);font:600 0.7813rem/1.4 var(--f)}
+.cal-conv-row{display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap}
+.cal-conv-field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal-conv-field--grow{flex:1 1 110px}
+.cal-conv-field--date{flex:1 1 160px}
+.cal-conv-field-label{font:600 0.6563rem/1.35 var(--f);color:var(--c-on-surface-variant)}
+.cal-conv-input,.cal-conv-select{min-height:44px;padding:6px 8px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--c-control-border);background:var(--c-sc-lowest);color:var(--c-on-surface);font:600 0.7813rem/1.4 var(--f)}
 .cal-conv-day{width:64px;direction:ltr;text-align:center}
-.cal-conv-select{flex:1 1 110px;min-width:0}
+.cal-conv-select{width:100%;min-width:0}
 .cal-conv-year{width:84px;direction:ltr;text-align:center}
-.cal-conv-date{flex:1 1 160px;min-width:0;direction:ltr}
+.cal-conv-date{width:100%;min-width:0;direction:ltr}
 .cal-conv-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cal-conv-actions .btn{min-height:44px;flex:1 1 auto;justify-content:center}
 .cal-conv-result{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 0.75rem/1.5 var(--f)}
@@ -187,6 +193,12 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
   .cal-secondary-widget .card,#tab-calendar .card{padding:12px 3px}
   .cal-grid{gap:2px}
 }
+@media (max-width:360px){
+  .cal-secondary-widget{margin-inline:-10px;padding:8px 2px;border-inline:0;border-radius:0}
+  .cal-secondary-widget .card,#tab-calendar .card{padding:10px 1px;border-inline:0;border-radius:0}
+  .cal-grid{gap:1px}
+  .cal-cell{min-height:46px;padding:3px 1px;border-radius:8px}
+}
 @media (min-width:1024px){
   .cal-jump-btn,.cal-back-search-btn{display:none}
   body[data-page="calendar"] .wrap{display:grid;grid-template-columns:384px minmax(0,1fr);gap:26px;align-items:start}
@@ -204,3 +216,11 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
   .cat-modal-root{align-items:center;padding:10px}
   .cat-dialog{border-radius:24px}
 }
+.verify-badge{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-height:20px;padding:1px 7px;border-radius:999px;font:600 0.625rem/1.4 var(--f);white-space:nowrap}
+.verify-badge.is-verified{background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent)}
+.verify-badge.is-source-linked{background:var(--c-tertiary-container);color:var(--c-on-tertiary-container);border:1px solid color-mix(in srgb,var(--c-on-tertiary-container) 28%,transparent)}
+.verify-badge.is-secondary-verified,.verify-badge.is-secondary-linked{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-secondary) 35%,transparent)}
+.verify-badge.is-umbrella-linked{background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px dashed color-mix(in srgb,var(--c-outline) 55%,transparent)}
+.verify-badge.is-mafatih{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-outline) 30%,transparent)}
+.verify-badge.is-structural,.verify-badge.is-pending{background:var(--c-surface-variant);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline) 35%,transparent)}
+.card-prog-foot .verify-badge{white-space:normal;text-align:right;border-radius:12px;padding:2px 6px;gap:2px;line-height:1.35;min-width:0}

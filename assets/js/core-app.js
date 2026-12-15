@@ -208,9 +208,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=188";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=188";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=188";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=189";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=189";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=189";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 

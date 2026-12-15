@@ -1212,7 +1212,7 @@ function renderWorshipSections(now, stations) {
 
     let head = existingHeads.get(g.mode);
     if (!head) {
-      head = document.createElement("div");
+      head = document.createElement("h2");
       head.className = "sec-title";
       head.dataset.sectionHead = g.mode;
     }

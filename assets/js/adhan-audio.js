@@ -278,11 +278,26 @@ function showAdhanBanner(text, opts = {}) {
   }
   if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
   banner.hidden = false;
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.dataset.adhanBanner = "open";
+    if (typeof banner.getBoundingClientRect === "function") {
+      const h = Math.ceil(banner.getBoundingClientRect().height || 0);
+      if (h > 0 && document.documentElement.style && typeof document.documentElement.style.setProperty === "function") {
+        document.documentElement.style.setProperty("--adhan-banner-h", `${h + 12}px`);
+      }
+    }
+  }
 }
 
 function hideAdhanBanner() {
   const banner = $("#adhanBanner");
   if (banner) banner.hidden = true;
+  if (typeof document !== "undefined" && document.documentElement) {
+    delete document.documentElement.dataset.adhanBanner;
+    if (document.documentElement.style && typeof document.documentElement.style.removeProperty === "function") {
+      document.documentElement.style.removeProperty("--adhan-banner-h");
+    }
+  }
 }
 
 function stopAdhanPlayback() {

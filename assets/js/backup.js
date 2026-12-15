@@ -1598,7 +1598,10 @@ function openBackupModal(triggerEl = null, options = {}) {
             <span>رمز النسخ الاحتياطي المحمول</span>
           </div>
           <p class="backup-sec-note">أنشئ رمزاً نصياً مضغوطاً للصقه في الملاحظات أو مدير كلمات المرور ونقله بسهولة بين أجهزتك.</p>
-          <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="كلمة مرور اختيارية لحماية الرمز...">
+          <div class="backup-field">
+            <label class="backup-field-label" for="backupExportPassphrase">كلمة مرور التشفير (اختيارية)</label>
+            <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="أدخل كلمة مرور لحماية الرمز...">
+          </div>
           <div class="backup-btn-row">
             <button type="button" class="btn tonal sl" id="backupGenerateCodeBtn">إنشاء رمز النسخ الاحتياطي</button>
             <button type="button" class="btn outlined sl" id="backupCopyCodeBtn" hidden>نسخ الرمز</button>
@@ -1636,15 +1639,18 @@ function openBackupModal(triggerEl = null, options = {}) {
             <span>استيراد من رمز محمول أو ملف نسخة احتياطية</span>
           </div>
           <p class="backup-sec-note">اختر ملف نسخة احتياطية أو الصق رمز النسخ الاحتياطي لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء.</p>
-          <div class="backup-btn-row">
+          <div class="backup-btn-row backup-file-picker">
+            <input type="file" class="sr-only backup-file-input" id="backupImportFileInput" accept=".json,application/json">
             <label class="btn tonal sl backup-file-label" for="backupImportFileInput">
               ${ic("upload", "s16")}
               <span>اختيار ملف النسخة</span>
             </label>
-            <input type="file" id="backupImportFileInput" accept=".json,application/json" hidden>
           </div>
           <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق رمز النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="رمز النسخة الاحتياطية للاستيراد"></textarea>
-          <input type="password" class="backup-input" id="backupImportPassphrase" autocomplete="off" placeholder="كلمة مرور فك التشفير (إذا كان الرمز مشفراً)..." hidden>
+          <div class="backup-field" id="backupImportPassphraseWrap" hidden>
+            <label class="backup-field-label" for="backupImportPassphrase">كلمة مرور فك التشفير</label>
+            <input type="password" class="backup-input" id="backupImportPassphrase" autocomplete="off" placeholder="أدخل كلمة مرور فك التشفير..." hidden>
+          </div>
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupPreviewImportBtn">معاينة النسخة الاحتياطية</button>
           </div>
@@ -1872,6 +1878,7 @@ function openBackupModal(triggerEl = null, options = {}) {
 
   const codeInput = $("#backupImportCodeInput");
   const pwdInputImport = $("#backupImportPassphrase");
+  const pwdWrapImport = $("#backupImportPassphraseWrap");
   const fileInput = $("#backupImportFileInput");
   const previewBox = $("#backupImportPreview");
 
@@ -1880,6 +1887,7 @@ function openBackupModal(triggerEl = null, options = {}) {
     const compact = codeInput.value.replace(/\s+/g, "");
     const isEnc = compact.startsWith(BACKUP_PREFIX_ENC);
     pwdInputImport.hidden = !isEnc;
+    if (pwdWrapImport) pwdWrapImport.hidden = !isEnc;
   }
 
   if (codeInput) {
