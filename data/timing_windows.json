@@ -3485,26 +3485,26 @@
   "405": {
     "recurrence": "daily",
     "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": -10,
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
+    "label_ar": "يومي • طوال اليوم"
   },
   "406": {
     "recurrence": "daily",
     "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": -10,
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
+    "label_ar": "يومي • طوال اليوم"
   },
   "407": {
     "recurrence": "daily",
     "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": -10,
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • عند الاستيقاظ والتهيؤ لصلاة الفجر وما بين الطلوعين"
+    "label_ar": "يومي • طوال اليوم"
   },
   "408": {
     "recurrence": "daily",
@@ -4621,12 +4621,8 @@
     "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
   },
   "555": {
-    "recurrence": "daily",
-    "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 0,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "556": {
     "recurrence": "daily",

@@ -33,9 +33,6 @@ const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بي�
 const AFTER_MAGHRIB_TITLE_RE = /بعد\s+صلاة\s+المغرب/;
 const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 190]);
 
-// Untimed daily preparation entries intentionally kept on the untimed daily shelf
-const UNTIMED_DAILY_ANYTIME_ALLOWLIST = new Set([405, 406, 407]);
-
 // Strict temporal <-> execution_window.recurrence mapping
 const TEMPORAL_TO_RECURRENCE = new Map([
   ["بدون تاريخ أو وقت محدد", "anytime"],
@@ -182,6 +179,8 @@ export function validateTimingWindows(datasets) {
           errors.push(`ID ${idStr}: duplicate entry requires_wudu (${item.requires_wudu}) diverges from canonical ID ${item.canonical_id} (${target.requires_wudu})`);
         }
       }
+    } else if (item.schedule_mode === "excluded") {
+      errors.push(`ID ${idStr}: schedule_mode='excluded' requires a valid canonical_id (non-duplicate entries must not be excluded)`);
     }
 
     if (w.phase !== undefined && !VALID_PHASES.has(w.phase)) {
@@ -304,7 +303,6 @@ export function validateTimingWindows(datasets) {
       const hasPrayerTriggers = Array.isArray(w.prayer_triggers) && w.prayer_triggers.length > 0;
       const hasSubWindows = Array.isArray(w.windows) && w.windows.length > 0;
       const hasSpecificSubDayWindow =
-        !UNTIMED_DAILY_ANYTIME_ALLOWLIST.has(item.id) &&
         !isGenericDailyFullDaySpan(w.start_anchor, w.end_anchor);
       if (hasPrayerTriggers || hasSubWindows || hasSpecificSubDayWindow) {
         errors.push(
