@@ -1,6 +1,6 @@
 // Lazy ES module: tracker-tasbih
 
-import { ensureTasbihOverlay, ensureTasbihSubModals, preserveFocusAcrossRender } from "./shared-shell.js";
+import { insertBeforeAnchorOrBody, preserveFocusAcrossRender } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -50,6 +50,126 @@ import {
   formatGregorianDateAr,
   prefersReducedMotion
 } from "./state.js";
+
+const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
+  <div class="m-scrim" id="tasbihModalScrim"></div>
+  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
+      <div class="dlg-actions tasbih-dlg-actions">
+        <span class="tracker-pill tasbih-header-daily" id="tasbihDailyTotal">تسبيح اليوم: 0</span>
+        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="dlg-body" id="tasbihDlgBody">
+      <div class="tasbih-preset-bar">
+        <div class="tasbih-select-wrap" id="tasbihSelectWrap">
+          <button type="button" class="tasbih-dropdown-trigger sl" id="tasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="tasbihPresetMenu">
+            <span class="tasbih-dropdown-label" id="tasbihPresetLabel">تسبيح الزهراء</span>
+            <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+          </button>
+          <div class="tasbih-dropdown-menu" id="tasbihPresetMenu" role="listbox" aria-label="صيغ التسبيح" hidden></div>
+        </div>
+        <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+          <span>إضافة ذكر</span>
+        </button>
+      </div>
+      <div class="tasbih-saved-list" id="tasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
+      <div class="tasbih-stages" id="tasbihStages" hidden></div>
+      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
+        <span class="tasbih-complete-text">
+          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
+          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
+        </span>
+        <button type="button" class="btn btn-primary btn-sm sl tasbih-new-round-btn" id="tasbihNewRoundBtn">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
+          <span>جولة جديدة</span>
+        </button>
+      </div>
+      <div class="tasbih-tap-wrap">
+        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
+        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="عداد التسبيح">
+          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
+            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
+            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
+          </svg>
+          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
+          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
+        </button>
+        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
+      </div>
+      <div class="tasbih-actions">
+        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+          <span>تراجع</span>
+        </button>
+        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
+          <span>تصفير</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="tasbihResetModalRoot" hidden>
+  <div class="m-scrim" id="tasbihResetModalScrim"></div>
+  <div class="dialog tasbih-submodal-dialog" id="tasbihResetModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihResetDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="tasbihResetDlgTitle">تأكيد تصفير العداد</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="tasbihResetDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <div class="dlg-body tasbih-submodal-body">
+      <p class="tasbih-reset-confirm-text" id="tasbihResetConfirmText">هل تريد تصفير عداد التسبيح الحالي؟</p>
+      <div class="tasbih-submodal-actions">
+        <button type="button" class="btn outlined sl" id="tasbihResetCancelBtn">إلغاء</button>
+        <button type="button" class="btn btn-danger sl" id="tasbihResetConfirmBtn">تأكيد تصفير</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-root tasbih-submodal-root" id="tasbihCustomModalRoot" hidden>
+  <div class="m-scrim" id="tasbihCustomModalScrim"></div>
+  <div class="dialog tasbih-submodal-dialog" id="tasbihCustomModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihCustomDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="tasbihCustomDlgTitle">إضافة ذكر مخصص</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="tasbihCustomDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <form class="dlg-body tasbih-submodal-body" id="tasbihCustomForm">
+      <div class="tasbih-custom-field-group">
+        <label for="tasbihCustomLabelInput">اسم الذكر:</label>
+        <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر المخصص" autocomplete="off">
+      </div>
+      <div class="tasbih-custom-target-group">
+        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
+        <input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر المخصص">
+      </div>
+      <div class="tasbih-submodal-actions">
+        <button type="button" class="btn outlined sl" id="tasbihCustomCancelBtn">إلغاء</button>
+        <button type="submit" class="btn btn-primary sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+          <span id="tasbihCustomSaveLabel">حفظ الذكر</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>`;
+
+
+function ensureTasbihSubModals() {
+  if (typeof document === "undefined" || document.getElementById("tasbihResetModalRoot")) return;
+  insertBeforeAnchorOrBody(TASBIH_SUBMODALS_HTML);
+}
+
+function ensureTasbihOverlay() {
+  if (typeof document === "undefined" || document.getElementById("tasbihModalRoot")) return;
+  insertBeforeAnchorOrBody(TASBIH_MODAL_HTML);
+}
 
 ensureTasbihOverlay();
 
@@ -1660,6 +1780,20 @@ function ensureTrackerMafatihShell() {
       renderTrackerChecklist();
     };
   }
+  details.addEventListener("toggle", () => {
+    if (!details.open) return;
+    if (!state.dataLoaded || !state.calendarSchedule || !state.hijriDayBuckets) {
+      const listEl = $("#trackerMafatihList");
+      if (listEl && !listEl.children.length) {
+        listEl.innerHTML = '<p class="tracker-mafatih-empty">جارٍ تحميل أعمال مفاتيح الجنان...</p>';
+      }
+      if (typeof coreHooks.loadCatalogInBackground === "function") {
+        coreHooks.loadCatalogInBackground({ index: true, schedule: true, buckets: true })
+          .then(() => renderTrackerChecklist())
+          .catch(() => renderTrackerChecklist());
+      }
+    }
+  });
 }
 
 function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
@@ -1676,8 +1810,11 @@ function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
   mafatihDeeds.forEach(st => {
     if (getItemProgress(hijriKey, st.id).done) mafDone++;
   });
+  const catalogPending = !state.dataLoaded && mafatihDeeds.length === 0;
   if (summaryEl) {
-    summaryEl.textContent = `أعمال مفاتيح الجنان (${mafDone}/${mafatihDeeds.length})`;
+    summaryEl.textContent = catalogPending
+      ? "أعمال مفاتيح الجنان"
+      : `أعمال مفاتيح الجنان (${mafDone}/${mafatihDeeds.length})`;
   }
 
   const rawQuery = typeof state.trackerMafatihQuery === "string" ? state.trackerMafatihQuery : "";
@@ -1706,7 +1843,9 @@ function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
   if (shown.length === 0) {
     const empty = document.createElement("p");
     empty.className = "tracker-mafatih-empty";
-    empty.textContent = tokens.length ? "لا توجد أعمال مطابقة للبحث." : "لا توجد أعمال متاحة حالياً.";
+    empty.textContent = catalogPending
+      ? "جارٍ تحميل أعمال مفاتيح الجنان..."
+      : (tokens.length ? "لا توجد أعمال مطابقة للبحث." : "لا توجد أعمال متاحة حالياً.");
     listEl.appendChild(empty);
   } else {
     shown.forEach(st => {

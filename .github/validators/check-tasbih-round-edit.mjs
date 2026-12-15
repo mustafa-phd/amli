@@ -51,15 +51,15 @@ export async function validateTasbihRoundEdit() {
     "assets/css/tasbih-shared.css must be the single source of truth for .tasbih-dropdown-trigger and .tasbih-saved-select (removed from overlays.css and tracker.css)"
   );
 
-  assert(shellJs.includes('id="tasbihNewRoundBtn"'), "shared-shell.js must render #tasbihNewRoundBtn");
+  assert(tasbihJs.includes('id="tasbihNewRoundBtn"'), "tracker-tasbih.js must render #tasbihNewRoundBtn");
   assert(
-    shellJs.includes('id="tasbihPresetSelect"') &&
-    shellJs.includes('id="tasbihPresetMenu"') &&
-    shellJs.includes('id="tasbihResetModalRoot"') &&
-    shellJs.includes('id="tasbihResetConfirmBtn"') &&
-    shellJs.includes('id="tasbihCustomModalRoot"') &&
-    shellJs.includes('id="tasbihCustomForm"'),
-    "shared-shell.js must render M3 dropdown (#tasbihPresetSelect/#tasbihPresetMenu) and popup modals (#tasbihResetModalRoot, #tasbihCustomModalRoot)"
+    tasbihJs.includes('id="tasbihPresetSelect"') &&
+    tasbihJs.includes('id="tasbihPresetMenu"') &&
+    tasbihJs.includes('id="tasbihResetModalRoot"') &&
+    tasbihJs.includes('id="tasbihResetConfirmBtn"') &&
+    tasbihJs.includes('id="tasbihCustomModalRoot"') &&
+    tasbihJs.includes('id="tasbihCustomForm"'),
+    "tracker-tasbih.js must render M3 dropdown (#tasbihPresetSelect/#tasbihPresetMenu) and popup modals (#tasbihResetModalRoot, #tasbihCustomModalRoot)"
   );
   assert(
     !shellJs.includes('id="tasbihResetConfirmBox"') &&

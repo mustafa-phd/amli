@@ -44,6 +44,7 @@ import {
   debounce,
   escapeHtml,
   isPublishablePractice,
+  isDiscoverableEntry,
   comparePendingOrder,
   hasValidArabicString,
   hasArabicText,
@@ -121,7 +122,7 @@ function getGlobalSearchMatches(
   const matches = [];
   for (let i = 0; i < state.data.length; i++) {
     const it = state.data[i];
-    if (!isPublishablePractice(it)) continue;
+    if (!isDiscoverableEntry(it)) continue;
     if (tf === "saved") {
       if (!isItemInAnyCollection(it.id)) continue;
     } else if (tf !== "all" && getItemTemporalCategory(it) !== tf) {
@@ -529,7 +530,7 @@ function getSearchCategories() {
   const items = Array.isArray(state.data) ? state.data : [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    if (!isPublishablePractice(it)) continue;
+    if (!isDiscoverableEntry(it)) continue;
     total++;
     if (isItemInAnyCollection(it.id)) savedCount++;
     const shelf = getCanonicalShelf(it);
@@ -557,7 +558,7 @@ function getSearchTypesWithLiveCounts(selectedCategory = state.globalSearchCateg
   const items = Array.isArray(state.data) ? state.data : [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    if (!isPublishablePractice(it)) continue;
+    if (!isDiscoverableEntry(it)) continue;
     const t = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
     baseTotals.set(t, (baseTotals.get(t) || 0) + 1);
   }
@@ -919,6 +920,8 @@ let bodySearchScanToken = 0;
 let activeBodyMatchesById = new Map();
 let activeBodyScanQueryNorm = "";
 let activeBodyScanComplete = false;
+let activeBodyScanInFlight = false;
+let activeBodyScanMetaMatches = [];
 
 function loadRecentSearches() {
   try {
@@ -1243,9 +1246,9 @@ function extractHighlightedSnippet(rawText, tokens, maxLen = 140, normText = "")
 
 function scheduleIdleSlice(cb) {
   if (typeof requestIdleCallback === "function") {
-    return requestIdleCallback(() => cb(), { timeout: 60 });
+    return requestIdleCallback(deadline => cb(deadline), { timeout: 60 });
   }
-  return setTimeout(cb, 0);
+  return setTimeout(() => cb(null), 0);
 }
 
 async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken, onProgress) {
@@ -1253,7 +1256,7 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
   if (Array.isArray(state.data)) {
     for (let i = 0; i < state.data.length; i++) {
       const it = state.data[i];
-      if (isPublishablePractice(it)) byId.set(String(it.id), it);
+      if (isDiscoverableEntry(it)) byId.set(String(it.id), it);
     }
   }
   const candidateKeySet = new Set();
@@ -1289,6 +1292,7 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
   const hasItemDetailCache = typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function";
 
   let cursor = 0;
+  let sliceDeadline = null;
   while (cursor < totalCached) {
     if (scanToken !== bodySearchScanToken) {
       return { cancelled: true, totalScanned: cursor, matches };
@@ -1321,8 +1325,13 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     }
 
     let foundNew = false;
+    let processedInBatch = 0;
     for (let i = 0; i < batch.length; i++) {
+      if (i > 0 && sliceDeadline && typeof sliceDeadline.timeRemaining === "function" && !sliceDeadline.didTimeout && sliceDeadline.timeRemaining() <= 2) {
+        break;
+      }
       const key = batch[i];
+      processedInBatch++;
       const it = byId.get(key);
       if (!it) continue;
       let indexed = hasBodyIndexCache ? bodySearchIndexCache.get(key) : null;
@@ -1348,12 +1357,12 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       });
       foundNew = true;
     }
-    cursor += batch.length;
+    cursor += processedInBatch;
     if (typeof onProgress === "function" && (foundNew || cursor >= totalCached)) {
       onProgress({ done: cursor >= totalCached, scanned: cursor, total: totalCached, matches });
     }
     if (cursor < totalCached) {
-      await new Promise(resolve => scheduleIdleSlice(resolve));
+      sliceDeadline = await new Promise(resolve => scheduleIdleSlice(resolve));
       if (scanToken !== bodySearchScanToken) {
         return { cancelled: true, totalScanned: cursor, matches };
       }
@@ -1394,6 +1403,7 @@ function toggleBodyTextSearch(forceState = null) {
   activeBodyMatchesById = new Map();
   activeBodyScanQueryNorm = "";
   activeBodyScanComplete = false;
+  activeBodyScanInFlight = false;
   renderGlobalSearchResults({ announce: true });
 }
 
@@ -1446,7 +1456,7 @@ function buildCombinedSearchEntries(metaMatches, qNorm) {
 
   if (useBodyMatches) {
     activeBodyMatchesById.forEach((hit, id) => {
-      if (metaIds.has(id) || !hit || !hit.item || !isPublishablePractice(hit.item)) return;
+      if (metaIds.has(id) || !hit || !hit.item || !isDiscoverableEntry(hit.item)) return;
       if (tf === "saved") {
         if (!isItemInAnyCollection(hit.item.id)) return;
       } else if (tf !== "all" && getItemTemporalCategory(hit.item) !== tf) {
@@ -1595,6 +1605,7 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     activeBodyMatchesById = new Map();
     activeBodyScanQueryNorm = "";
     activeBodyScanComplete = false;
+    activeBodyScanInFlight = false;
     updateBodySearchStatusUi("");
     showRecentQueriesTray();
   } else {
@@ -1603,16 +1614,23 @@ function renderGlobalSearchResults({ announce = false } = {}) {
       activeBodyMatchesById = new Map();
       activeBodyScanQueryNorm = qNorm;
       activeBodyScanComplete = false;
+      activeBodyScanInFlight = false;
     }
   }
 
   const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType);
+  activeBodyScanMetaMatches = metaMatches;
   renderGlobalSearchResultsDom(metaMatches, { announce });
 
   if (!state.bodyTextSearchEnabled || !qNorm) {
     bodySearchScanToken++;
     activeBodyScanComplete = false;
+    activeBodyScanInFlight = false;
     updateBodySearchStatusUi("");
+    return;
+  }
+
+  if (qNorm === activeBodyScanQueryNorm && (activeBodyScanComplete || activeBodyScanInFlight)) {
     return;
   }
 
@@ -1621,12 +1639,14 @@ function renderGlobalSearchResults({ announce = false } = {}) {
   const metaIds = new Set(metaMatches.map(it => it.id));
   const scanToken = ++bodySearchScanToken;
   activeBodyScanComplete = false;
+  activeBodyScanInFlight = true;
   updateBodySearchStatusUi("جارٍ البحث في النصوص المحفوظة محلياً...");
   scanCachedDetailsForBodyMatches(tokens, metaIds, scanToken, progress => {
     if (scanToken !== bodySearchScanToken) return;
     activeBodyMatchesById = progress.matches;
     if (progress.total === 0) {
       activeBodyScanComplete = true;
+      activeBodyScanInFlight = false;
       updateBodySearchStatusUi(
         "لا توجد نصوص محفوظة محلياً بعد — افتح أي عمل أو ",
         { href: "settings.html?from=calendar#offlineLibraryCard", label: "حمّل مكتبة القراءة دون إنترنت" }
@@ -1635,18 +1655,20 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     }
     if (progress.done) {
       activeBodyScanComplete = true;
+      activeBodyScanInFlight = false;
     }
-    const nextVisibleSig = getVisibleSliceSignature(metaMatches, qNorm);
+    const currentMeta = activeBodyScanMetaMatches || metaMatches;
+    const nextVisibleSig = getVisibleSliceSignature(currentMeta, qNorm);
     if (progress.done || nextVisibleSig !== lastVisibleSig) {
       lastVisibleSig = nextVisibleSig;
-      renderGlobalSearchResultsDom(metaMatches, { announce: progress.done });
+      renderGlobalSearchResultsDom(currentMeta, { announce: progress.done });
     }
     if (progress.done) {
-      const publishableCount = state.data.filter(isPublishablePractice).length;
+      const discoverableCount = state.data.filter(isDiscoverableEntry).length;
       const textCountForms = { one: "نص واحد", two: "نصين", few: "نصوص", many: "نصاً", other: "نص" };
-      if (publishableCount > 0 && progress.total < publishableCount) {
+      if (discoverableCount > 0 && progress.total < discoverableCount) {
         updateBodySearchStatusUi(
-          `تم فحص ${progress.total} من أصل ${formatArCount(publishableCount, textCountForms)} محفوظ محلياً — `,
+          `تم فحص ${progress.total} من أصل ${formatArCount(discoverableCount, textCountForms)} محفوظ محلياً — `,
           { href: "settings.html?from=calendar#offlineLibraryCard", label: "استكمال تحميل المكتبة" }
         );
       } else {
@@ -1657,6 +1679,7 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     }
   }).catch(() => {
     if (scanToken !== bodySearchScanToken) return;
+    activeBodyScanInFlight = false;
     updateBodySearchStatusUi("");
   });
 }
@@ -1715,6 +1738,7 @@ if ($("#clearGlobalSearch")) {
     activeBodyMatchesById = new Map();
     activeBodyScanQueryNorm = "";
     activeBodyScanComplete = false;
+    activeBodyScanInFlight = false;
     if ($("#globalSearchInput")) $("#globalSearchInput").value = "";
     state.globalSearch = "";
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;

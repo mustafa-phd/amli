@@ -287,8 +287,8 @@ function renderOfflineLibraryCard() {
   }
 }
 
-async function refreshOfflinePackStatus() {
-  if (!state.dataLoaded && !state.catalogManifest) {
+async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
+  if (fetchManifest && !state.dataLoaded && !state.catalogManifest) {
     const manifest = await loadCatalogManifest().catch(() => null);
     if (manifest) state.catalogManifest = manifest;
   }
@@ -371,7 +371,7 @@ if ($("#offlinePackReverifyBtn")) {
     if (state.offlinePack.downloading) return;
     state.offlinePack.cancelled = false;
     state.offlinePack.error = false;
-    await refreshOfflinePackStatus();
+    await refreshOfflinePackStatus({ fetchManifest: true });
     toast("تم التحقق من حزم القراءة دون إنترنت");
     announceStatus("تم التحقق من حالة حزم القراءة دون إنترنت");
   };

@@ -67,10 +67,10 @@ export async function validateBatch5bParity() {
   assert(
     settingsHtml.includes('id="settingsTasbihSoundToggle"') &&
     settingsPageJs.includes("setTasbihSound") &&
-    shellJs.includes('id="tasbihSavedList"') &&
-    shellJs.includes('id="tasbihCustomLabelInput"') &&
-    shellJs.includes('id="tasbihCustomSaveBtn"'),
-    "settings.html/settings.js must render Tasbih sound toggle and shared-shell.js must render custom adhkar controls"
+    trackerTasbihJs.includes('id="tasbihSavedList"') &&
+    trackerTasbihJs.includes('id="tasbihCustomLabelInput"') &&
+    trackerTasbihJs.includes('id="tasbihCustomSaveBtn"'),
+    "settings.html/settings.js must render Tasbih sound toggle and tracker-tasbih.js must render custom adhkar controls"
   );
   assert(
     trackerHtml.includes('id="trackerTasbihPresetSelect"') &&
@@ -91,12 +91,12 @@ export async function validateBatch5bParity() {
 
   // 3. Reader search, live GPU progress bar, tashkeel toggle & copy
   assert(
-    shellJs.includes('id="readerSearchBtn"') &&
-    shellJs.includes('id="readerSearchBar"') &&
-    shellJs.includes('id="readerProgressBar"') &&
-    shellJs.includes('id="readerProgressPct"') &&
-    shellJs.includes('id="readerTashkeelToggle"'),
-    "shared-shell.js must render reader search bar, progress bar/pct, and tashkeel toggle"
+    readerJs.includes('id="readerSearchBtn"') &&
+    readerJs.includes('id="readerSearchBar"') &&
+    readerJs.includes('id="readerProgressBar"') &&
+    readerJs.includes('id="readerProgressPct"') &&
+    readerJs.includes('id="readerTashkeelToggle"'),
+    "reader.js must render reader search bar, progress bar/pct, and tashkeel toggle"
   );
   assert(
     settingsHtml.includes('id="settingsTashkeelToggle"') && settingsPageJs.includes("applyReaderTashkeel"),
@@ -293,8 +293,8 @@ export async function validateBatch5bParity() {
   );
   assert(
     offlineDetailsJs.includes("async function clearOfflineLibraryPack()") &&
-    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v8"'),
-    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v8"
+    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v9"'),
+    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v9"
   );
   assert(
     settingsHtml.includes('id="offlinePackCancelBtn"') &&
@@ -325,7 +325,7 @@ export async function validateBatch5bParity() {
   );
 
   // 8. DETAIL_CACHE_NAME preservation (lockstep ?v= checks live in check-cache-bust.mjs)
-  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v8';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v8");
+  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v9';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v9");
 
   return {
     name: "batch5b-parity",

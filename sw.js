@@ -1,6 +1,6 @@
-const CACHE_NAME = 'mafatih-m3-v176';
+const CACHE_NAME = 'mafatih-m3-v177';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v8';
+const DETAIL_CACHE_NAME = 'mafatih-details-v9';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=176',
+  './assets/js/theme-boot.js?v=177',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -24,22 +24,22 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=176',
-  './assets/css/overlays.css?v=176',
-  './assets/css/tasbih-shared.css?v=176',
-  './assets/css/times.css?v=176',
-  './assets/css/calendar.css?v=176',
-  './assets/css/library.css?v=176',
-  './assets/css/tracker.css?v=176',
-  './assets/css/settings.css?v=176',
+  './assets/css/base.css?v=177',
+  './assets/css/overlays.css?v=177',
+  './assets/css/tasbih-shared.css?v=177',
+  './assets/css/times.css?v=177',
+  './assets/css/calendar.css?v=177',
+  './assets/css/library.css?v=177',
+  './assets/css/tracker.css?v=177',
+  './assets/css/settings.css?v=177',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=176',
-  './assets/js/pages/calendar.js?v=176',
-  './assets/js/pages/library.js?v=176',
-  './assets/js/pages/tracker.js?v=176',
-  './assets/js/pages/settings.js?v=176',
+  './assets/js/pages/times.js?v=177',
+  './assets/js/pages/calendar.js?v=177',
+  './assets/js/pages/library.js?v=177',
+  './assets/js/pages/tracker.js?v=177',
+  './assets/js/pages/settings.js?v=177',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -50,8 +50,8 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=176',
-  './assets/js/alert-sync.js?v=176',
+  './assets/js/timetable-export.js?v=177',
+  './assets/js/alert-sync.js?v=177',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -215,53 +215,60 @@ self.addEventListener('fetch', e => {
   const isDataRequest = url.pathname.includes('/data/');
   const isDetailRequest = url.pathname.includes('/data/details/');
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
-  const cachePromise = caches.open(targetCacheName);
 
-  const networkFirstWithCache = () =>
+  const scheduleCachePut = (cacheOrPromise, key, response) => {
+    const copy = response.clone();
+    const write = Promise.resolve(cacheOrPromise)
+      .then(c => c.put(key, copy))
+      .catch(() => {});
+    if (typeof e.waitUntil === 'function') e.waitUntil(write);
+  };
+
+  const networkFirstWithCache = (cacheName = targetCacheName) =>
     fetch(e.request).then(async res => {
       if (res && res.ok && res.status === 200) {
         const clean = await sanitizeResponse(res);
         if (!clean.redirected) {
-          const copy = clean.clone();
-          await cachePromise.then(c => c.put(e.request.url, copy)).catch(() => {});
+          scheduleCachePut(caches.open(cacheName), e.request.url, clean);
         }
         return clean;
       }
       return res;
     }).catch(() =>
-      caches.match(e.request.url).then(async cached => {
+      caches.open(cacheName).then(c => c.match(e.request.url)).then(async cached => {
         if (cached) return sanitizeResponse(cached);
         return new Response('', { status: 503, statusText: 'Offline' });
       })
     );
 
   if (isConditional) {
-    e.respondWith(networkFirstWithCache());
+    e.respondWith(networkFirstWithCache(targetCacheName));
     return;
   }
 
   if (isDataRequest) {
     const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
     if (forceRefresh) {
-      e.respondWith(networkFirstWithCache());
+      e.respondWith(networkFirstWithCache(targetCacheName));
       return;
     }
 
     e.respondWith(
-      caches.match(e.request).then(async cached => {
-        if (cached) return sanitizeResponse(cached);
-        return fetch(e.request).then(async res => {
-          if (res && res.ok && res.status === 200) {
-            const clean = await sanitizeResponse(res);
-            if (!clean.redirected) {
-              const copy = clean.clone();
-              await cachePromise.then(c => c.put(e.request, copy)).catch(() => {});
+      caches.open(targetCacheName).then(cache =>
+        cache.match(e.request).then(async cached => {
+          if (cached) return sanitizeResponse(cached);
+          return fetch(e.request).then(async res => {
+            if (res && res.ok && res.status === 200) {
+              const clean = await sanitizeResponse(res);
+              if (!clean.redirected) {
+                scheduleCachePut(cache, e.request, clean);
+              }
+              return clean;
             }
-            return clean;
-          }
-          return res;
-        }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
-      })
+            return res;
+          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+        })
+      )
     );
     return;
   }
@@ -287,43 +294,44 @@ self.addEventListener('fetch', e => {
     url.pathname.includes('/assets/fonts/') ||
     url.pathname.includes('/assets/icons/');
   const isImmutableAsset = isImmutableStaticAsset(url.pathname);
-  const staticCachePromise = isImmutableAsset ? caches.open(STATIC_IMMUTABLE_CACHE) : cachePromise;
+  const staticCacheName = isImmutableAsset ? STATIC_IMMUTABLE_CACHE : CACHE_NAME;
   const cacheKey = matchedHtmlKey || (e.request.mode === 'navigate' ? './index.html' : e.request);
 
   if (isStaticAsset || (!isNavDoc && !isManifest)) {
     const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
     if (forceRefresh) {
-      e.respondWith(networkFirstWithCache());
+      e.respondWith(networkFirstWithCache(staticCacheName));
       return;
     }
 
     e.respondWith(
-      caches.match(cacheKey).then(async cached => {
-        if (cached) {
-          return cached.redirected ? sanitizeResponse(cached) : cached;
-        }
-        return fetch(e.request).then(async res => {
-          if (res && res.ok && res.status === 200) {
-            const clean = await sanitizeResponse(res);
-            if (!clean.redirected) {
-              const copy = clean.clone();
-              await staticCachePromise.then(c => c.put(cacheKey, copy)).catch(() => {});
-            }
-            return clean;
+      caches.open(staticCacheName).then(cache =>
+        cache.match(cacheKey).then(async cached => {
+          if (cached) {
+            return cached.redirected ? sanitizeResponse(cached) : cached;
           }
-          return res;
-        }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
-      })
+          return fetch(e.request).then(async res => {
+            if (res && res.ok && res.status === 200) {
+              const clean = await sanitizeResponse(res);
+              if (!clean.redirected) {
+                scheduleCachePut(cache, cacheKey, clean);
+              }
+              return clean;
+            }
+            return res;
+          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+        })
+      )
     );
     return;
   }
 
+  const navCachePromise = caches.open(CACHE_NAME);
   const networkPromise = fetch(e.request).then(async res => {
     if (res && res.ok && res.status === 200) {
       const clean = await sanitizeResponse(res);
       if (!clean.redirected) {
-        const copy = clean.clone();
-        await cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {});
+        scheduleCachePut(navCachePromise, cacheKey, clean);
       }
       return clean;
     }
@@ -331,19 +339,21 @@ self.addEventListener('fetch', e => {
   });
 
   e.respondWith(
-    caches.match(cacheKey).then(async cached => {
-      if (cached) {
-        return cached.redirected ? sanitizeResponse(cached) : cached;
-      }
-      return networkPromise.catch(() => {
-        if (isNavDoc) {
-          return caches.match(matchedHtmlKey || './index.html')
-            .then(fallback => fallback || caches.match('./index.html'))
-            .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }));
+    navCachePromise.then(cache =>
+      cache.match(cacheKey).then(async cached => {
+        if (cached) {
+          return cached.redirected ? sanitizeResponse(cached) : cached;
         }
-        return new Response('', { status: 503, statusText: 'Offline' });
-      });
-    })
+        return networkPromise.catch(() => {
+          if (isNavDoc) {
+            return cache.match(matchedHtmlKey || './index.html')
+              .then(fallback => fallback || cache.match('./index.html'))
+              .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }));
+          }
+          return new Response('', { status: 503, statusText: 'Offline' });
+        });
+      })
+    )
   );
 
   e.waitUntil(networkPromise.catch(() => {}));

@@ -3,7 +3,7 @@ import TzDate from "../tz-date.js";
 import AstroEngine from "../astro-engine.js";
 import PrayerTiming from "../prayer-timing.js";
 import WorshipSchedule from "../worship-schedule.js";
-import { preserveFocusAcrossRender, syncChromeHeights } from "../shared-shell.js";
+import { preserveFocusAcrossRender, syncChromeHeights, scheduleChromeHeightSync } from "../shared-shell.js";
 import {
   $,
   $$,
@@ -306,10 +306,19 @@ function bindMonthlyTimetableHandlers(dlgBody, { ramadanYear }) {
 
   const syncImsakiyahScrollCue = () => {
     if (!scrollShell || !tableWrap) return;
-    const overflowPx = (tableWrap.scrollWidth || 0) - (tableWrap.clientWidth || 0);
-    const hasMoreEnd = overflowPx > 2 && (Math.abs(tableWrap.scrollLeft || 0) < overflowPx - 2);
-    scrollShell.dataset.overflowEnd = String(hasMoreEnd);
-    if (scrollHint) scrollHint.hidden = !hasMoreEnd;
+    // Batch layout reads before DOM writes
+    const scrollW = tableWrap.scrollWidth || 0;
+    const clientW = tableWrap.clientWidth || 0;
+    const scrollL = Math.abs(tableWrap.scrollLeft || 0);
+    const overflowPx = scrollW - clientW;
+    const hasMoreEnd = overflowPx > 2 && (scrollL < overflowPx - 2);
+    const nextOverflowAttr = String(hasMoreEnd);
+    if (scrollShell.dataset.overflowEnd !== nextOverflowAttr) {
+      scrollShell.dataset.overflowEnd = nextOverflowAttr;
+    }
+    if (scrollHint && scrollHint.hidden !== !hasMoreEnd) {
+      scrollHint.hidden = !hasMoreEnd;
+    }
   };
   if (tableWrap && typeof tableWrap.addEventListener === "function") {
     tableWrap.addEventListener("scroll", syncImsakiyahScrollCue, { passive: true });
@@ -603,6 +612,8 @@ function mountHeroClock(heroWrap) {
 const stickyClockState = {
   initialized: false,
   heroOutOfView: false,
+  lastVisible: null,
+  appBarH: 56,
   observer: null,
   mq: null
 };
@@ -612,14 +623,17 @@ function syncStickyClockVisibility() {
   if (!bar) return;
   const isCompactViewport = stickyClockState.mq ? stickyClockState.mq.matches : (typeof window !== "undefined" ? window.innerWidth < 1024 : true);
   const shouldShow = Boolean(isCompactViewport && stickyClockState.heroOutOfView);
-  bar.classList.toggle("is-visible", shouldShow);
-  bar.setAttribute("aria-hidden", shouldShow ? "false" : "true");
-  if ("inert" in bar) bar.inert = !shouldShow;
-  else if (shouldShow) bar.removeAttribute("inert");
-  else bar.setAttribute("inert", "");
-  const btn = $("#stickyClockMainBtn", bar);
-  if (btn) btn.tabIndex = shouldShow ? 0 : -1;
-  syncChromeHeights();
+  if (stickyClockState.lastVisible !== shouldShow) {
+    stickyClockState.lastVisible = shouldShow;
+    bar.classList.toggle("is-visible", shouldShow);
+    bar.setAttribute("aria-hidden", shouldShow ? "false" : "true");
+    if ("inert" in bar) bar.inert = !shouldShow;
+    else if (shouldShow) bar.removeAttribute("inert");
+    else bar.setAttribute("inert", "");
+    const btn = $("#stickyClockMainBtn", bar);
+    if (btn) btn.tabIndex = shouldShow ? 0 : -1;
+    scheduleChromeHeightSync();
+  }
 }
 
 function initStickyClockObserver() {
@@ -628,6 +642,8 @@ function initStickyClockObserver() {
   if (!bar || !heroWrap) return;
 
   const { appBarH } = syncChromeHeights();
+  stickyClockState.appBarH = appBarH;
+  stickyClockState.lastVisible = null;
 
   if (stickyClockState.observer) {
     stickyClockState.observer.disconnect();
@@ -645,6 +661,7 @@ function initStickyClockObserver() {
   if (!stickyClockState.initialized && typeof window !== "undefined") {
     stickyClockState.initialized = true;
     const onResize = () => {
+      scheduleChromeHeightSync();
       syncStickyClockVisibility();
     };
     window.addEventListener("resize", onResize, { passive: true });
@@ -655,7 +672,7 @@ function initStickyClockObserver() {
       entries => {
         const entry = entries && entries[0];
         if (!entry) return;
-        const { appBarH: barHeight } = syncChromeHeights();
+        const barHeight = stickyClockState.appBarH || 56;
         stickyClockState.heroOutOfView = !entry.isIntersecting && entry.boundingClientRect.bottom <= barHeight + 4;
         syncStickyClockVisibility();
       },
