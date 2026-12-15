@@ -1,4 +1,5 @@
 import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 // Audited prayer/wudu-prescribing practices that must require wudu
 const REQUIRED_WUDU_PRACTICE_IDS = [
@@ -123,11 +124,54 @@ export function validateRitualGuides(datasets) {
     }
   }
 
+  // 7. Verify Salat al-Watirah seated posture (no standing phrases in watira steps)
+  const STANDING_PHRASE_RE = /الوقوف|واقفاً|القيام/;
+  const seatedSteps = WorshipSchedule.buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true);
+  for (const step of seatedSteps) {
+    if (STANDING_PHRASE_RE.test(step.text || "")) {
+      errors.push(`Salat al-Watirah seated step '${step.title}' must not contain standing phrases (${step.text})`);
+    }
+  }
+  const standingSteps = WorshipSchedule.buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true);
+  if (!STANDING_PHRASE_RE.test(standingSteps[0]?.text || "")) {
+    errors.push("buildPrayerSteps2Rak default (seated=false) must preserve standing posture");
+  }
+  const baseDate = new Date("2026-06-15T18:00:00Z");
+  const mockPt = {
+    fajr: new Date("2026-06-15T03:30:00Z"),
+    sunrise: new Date("2026-06-15T05:00:00Z"),
+    dhuhr: new Date("2026-06-15T12:00:00Z"),
+    asr: new Date("2026-06-15T15:30:00Z"),
+    sunset: new Date("2026-06-15T19:00:00Z"),
+    maghrib: new Date("2026-06-15T19:15:00Z"),
+    isha: new Date("2026-06-15T20:15:00Z")
+  };
+  const mockSunnah = {
+    middleOfTheNight: new Date("2026-06-15T23:15:00Z"),
+    lastThirdOfTheNight: new Date("2026-06-16T01:00:00Z")
+  };
+  const coreStations = WorshipSchedule.buildCoreWorshipStations({
+    pt: mockPt,
+    sunnah: mockSunnah,
+    nextFajr: new Date("2026-06-16T03:30:00Z"),
+    now: baseDate
+  });
+  const watiraStation = coreStations.find(s => s.id === "watira");
+  if (!watiraStation || !Array.isArray(watiraStation.steps) || watiraStation.steps.length < 3) {
+    errors.push("buildCoreWorshipStations must include watira station with seated steps");
+  } else {
+    for (const step of watiraStation.steps) {
+      if (STANDING_PHRASE_RE.test(step.text || "")) {
+        errors.push(`watira station step '${step.title}' must omit standing phrases`);
+      }
+    }
+  }
+
   return {
     name: "ritual-guides",
     ok: errors.length === 0,
     errors,
-    summary: `${REQUIRED_WUDU_PRACTICE_IDS.length} rak'ah wudu flags, 0 meta-template guides, and ${practiceCount} non-stub practice entries verified`
+    summary: `${REQUIRED_WUDU_PRACTICE_IDS.length} rak'ah wudu flags, 0 meta-template guides, Salat al-Watirah seated posture, and ${practiceCount} non-stub practice entries verified`
   };
 }
 

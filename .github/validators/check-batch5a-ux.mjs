@@ -157,7 +157,7 @@ export async function validateBatch5aUx() {
   const swMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const cacheVer = swMatch ? Number(swMatch[1]) : 0;
   assert(cacheVer >= 162, `sw.js CACHE_NAME must be mafatih-m3-v162 or newer (got ${cacheVer})`);
-  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v6'"), "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v6'");
+  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v7'"), "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v7'");
   assert(swJs.includes("STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'");
   assert(coreAppJs.includes(`overlays.css?v=${cacheVer}`), `core-app.js must load overlays.css?v=${cacheVer}`);
   for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {

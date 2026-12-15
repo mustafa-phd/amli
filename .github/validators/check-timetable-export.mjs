@@ -24,7 +24,9 @@ export async function validateTimetableExport() {
   const calendarJs = readText("assets/js/pages/calendar.js");
   const calendarHtml = readText("calendar.html");
 
-  assert(swJs.includes("./assets/js/timetable-export.js?v=167"), "sw.js CORE_ASSETS must precache ./assets/js/timetable-export.js?v=167");
+  const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  const swVer = swVerMatch ? swVerMatch[1] : "";
+  assert(Boolean(swVer) && swJs.includes(`./assets/js/timetable-export.js?v=${swVer}`), `sw.js CORE_ASSETS must precache ./assets/js/timetable-export.js?v=${swVer}`);
   assert(coreJs.includes("loadTimetableExportModule"), "core-app.js must export lazy loadTimetableExportModule");
   assert(timesJs.includes("imsakiyahIcsBtn") && timesJs.includes("imsakiyahCsvBtn") && timesJs.includes("imsakiyahShareBtn"), "times.js must wire Imsakiyah export buttons");
   assert(calendarHtml.includes('id="upcomingOccExportIcsBtn"') && calendarJs.includes("upcomingOccExportIcsBtn"), "calendar.html & calendar.js must wire #upcomingOccExportIcsBtn");

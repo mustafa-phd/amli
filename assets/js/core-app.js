@@ -84,6 +84,7 @@ import {
   buildTasbihLaunchButtonsHtml,
   isSafeObjectKey,
   toPlainObject,
+  formatArCount,
   normalizeUiDigits
 } from "./state.js";
 
@@ -220,7 +221,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=167";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=168";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -2402,7 +2403,7 @@ function syncHijriDisplay() {
       ? [dateText, formatHijriOffsetTag(state.hijriOffset)]
       : [dateText];
     const contextSuffix = state.hijriOffset !== 0
-      ? `التاريخ الهجري — إزاحة ${formatHijriOffsetTag(state.hijriOffset)} يوم`
+      ? `التاريخ الهجري — إزاحة ${state.hijriOffset > 0 ? "+" : "−"}${formatArCount(Math.abs(state.hijriOffset), { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })}`
       : "التاريخ الهجري — افتراضي";
     btn.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, contextSuffix));
   }
@@ -3137,7 +3138,7 @@ function getCanonicalShelf(it) {
   }
   if (
     book === "الباب الثالث: الزيارات" ||
-    book === "الخاتمة ١: زيارة الأنبياء والمؤمنين" ||
+    normalizeUiDigits(book) === "الخاتمة 1: زيارة الأنبياء والمؤمنين" ||
     type === "زيارات وإذن دخول ووداع"
   ) {
     return "الزيارات";
@@ -3469,11 +3470,11 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const pendingPill = isPendingTextPractice(it)
     ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
     : "";
-  const resolvedCitations = typeof lazyHooks.resolveItemCitations === "function"
+  const resolvedCitations = (state.citationsLoaded && typeof lazyHooks.resolveItemCitations === "function")
     ? lazyHooks.resolveItemCitations(it)
     : {
       verification_status: it.verification_status,
-      verification_tier: getVerificationTier(it.verification_status, it.citations, it && it.entry_kind === "structural_note"),
+      verification_tier: (typeof it.verification_tier === "string" && it.verification_tier) || getVerificationTier(it.verification_status, it.citations, it && it.entry_kind === "structural_note"),
       citations: Array.isArray(it.citations) ? it.citations : []
     };
   const verifyPill = renderVerificationBadgeHtml(resolvedCitations, { variant: "compact", itemId: it.id });
@@ -3491,9 +3492,9 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
     : "";
   el.innerHTML = `
     <div class="lib-card-body">
-      <div class="lib-title">${it.title}</div>
+      <div class="lib-title">${normalizeUiDigits(it.title)}</div>
       <div class="lib-card-foot">
-        <div class="lib-meta">${metaText}</div>
+        <div class="lib-meta">${normalizeUiDigits(metaText)}</div>
         ${bmIconHtml}
       </div>
     </div>
@@ -3614,7 +3615,7 @@ const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
   "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم.",
   "الطهارة والوضوء، ثم قراءة نص الحرز أو العوذة بيقين وتوكل على الله تعالى للحفظ والتحصين.",
   "الجلوس في موضع هادئ أو بعد صلاة ركعتين، وقراءة فقرات المناجاة بتأمل وتضرع وانقطاع إلى الله تعالى.",
-  "تكبير الله ثلاثاً، ثم تسبيح السيدة الزهراء عليها السلام (٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)، ثم قراءة نص التعقيب المأثور.",
+  "تكبير الله ثلاثاً، ثم تسبيح السيدة الزهراء عليها السلام (34 الله أكبر، 33 الحمد لله، 33 سبحان الله)، ثم قراءة نص التعقيب المأثور.",
   "استحضار عظمة الله تعالى وترديد التسبيحات والتهليلات بالعدد الوارد مع التدبر.",
   "الوضوء واستقبال القبلة، ثم قراءة الدعاء الوارد والتوسل قبل الأخذ بالاستخارة وفق الكيفية المذكورة في النص."
 ]);
@@ -3630,7 +3631,7 @@ function isDefaultGuideClosing(text) {
 }
 
 function isBoilerplateGuidePerformance(text) {
-  return typeof text === "string" && BOILERPLATE_GUIDE_PERFORMANCES.has(text.trim());
+  return typeof text === "string" && BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim());
 }
 
 function getItemSteps(it) {

@@ -8,7 +8,8 @@ import {
   coreHooks,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
-  formatGregorianDateAr
+  formatGregorianDateAr,
+  formatArCount
 } from "./state.js";
 
 function openHijriAdjustModal(triggerEl = null) {
@@ -73,7 +74,19 @@ function openHijriAdjustModal(triggerEl = null) {
       prevGregEl.textContent = `${formatGregorianDateAr(gregDate, { weekday: true, utc: true })}${sunsetNote}`;
     }
     if (prevBadgeEl) {
-      prevBadgeEl.textContent = draftOffset === 0 ? "افتراضي" : `${coreHooks.formatHijriOffsetTag(draftOffset)} يوم`;
+      if (draftOffset === 0) {
+        prevBadgeEl.textContent = "افتراضي";
+      } else {
+        const sign = draftOffset > 0 ? "+" : "−";
+        const daysLabel = formatArCount(Math.abs(draftOffset), {
+          one: "يوم واحد",
+          two: "يومين",
+          few: "أيام",
+          many: "يوماً",
+          other: "يوم"
+        });
+        prevBadgeEl.textContent = `${sign}${daysLabel}`;
+      }
     }
     if (inputEl && document.activeElement !== inputEl) {
       inputEl.value = String(draftOffset);

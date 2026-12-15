@@ -6,7 +6,8 @@ import {
   state,
   ic,
   announceStatus,
-  formatArCount
+  formatArCount,
+  normalizeUiDigits
 } from "../state.js";
 import {
   bootPage,
@@ -214,17 +215,18 @@ function renderCollectionDeedPickerList() {
     row.setAttribute("role", "checkbox");
     row.setAttribute("aria-checked", String(isSaved));
     row.dataset.itemId = String(itemId);
+    const displayTitle = normalizeUiDigits(it.title || "");
     row.setAttribute(
       "aria-label",
       isSaved
-        ? `إزالة «${it.title}» من «${targetCol.name}»`
-        : `إضافة «${it.title}» إلى «${targetCol.name}»`
+        ? `إزالة «${displayTitle}» من «${targetCol.name}»`
+        : `إضافة «${displayTitle}» إلى «${targetCol.name}»`
     );
     row.innerHTML = `
       <span class="lib-picker-item-check" aria-hidden="true">${ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
       <span class="lib-picker-item-body">
-        <span class="lib-picker-item-title">${escapeHtml(it.title || "")}</span>
-        <span class="lib-picker-item-meta">${escapeHtml(metaText)}</span>
+        <span class="lib-picker-item-title">${escapeHtml(displayTitle)}</span>
+        <span class="lib-picker-item-meta">${escapeHtml(normalizeUiDigits(metaText))}</span>
       </span>
     `;
     row.onclick = () => {

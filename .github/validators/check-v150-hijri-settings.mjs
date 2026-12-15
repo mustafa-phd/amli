@@ -301,7 +301,7 @@ export async function validateV150HijriSettings() {
     // Typing arbitrary positive offset (+14)
     inputEl.value = "14";
     inputEl.oninput();
-    assert(previewBadgeEl.textContent === "+14 يوم", `Preview badge must reflect +14 يوم (got '${previewBadgeEl.textContent}')`);
+    assert(previewBadgeEl.textContent === "+14 يوماً", `Preview badge must reflect +14 يوماً (got '${previewBadgeEl.textContent}')`);
 
     // Apply custom offset +14 and verify persistence
     applyBtn.onclick();
@@ -323,7 +323,7 @@ export async function validateV150HijriSettings() {
 
     await openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
     assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Re-opened Hijri modal must be open");
-    assert(inputEl.value === "14" && previewBadgeEl.textContent === "+14 يوم", "Re-opened modal must reflect persisted +14 offset");
+    assert(inputEl.value === "14" && previewBadgeEl.textContent === "+14 يوماً", "Re-opened modal must reflect persisted +14 offset");
     globalThis.document.activeElement = resetBtn;
     resetBtn.onclick();
     assert(state.hijriOffset === 0 && mockLS.getItem(HIJRI_OFFSET_KEY) === "0", "Resetting Hijri offset via #hijriDlgResetBtn must restore 0");
@@ -335,7 +335,7 @@ export async function validateV150HijriSettings() {
 
     // Step draft to -3 without applying, focus inputEl (simulating open mobile keyboard), then click 'إعادة ضبط': must blur inputEl and keep modal open
     for (let i = 0; i < 3; i++) decBtn.onclick();
-    assert(inputEl.value === "-3" && previewBadgeEl.textContent === "-3 يوم", "Stepping draft to -3 before reset must update input and preview");
+    assert(inputEl.value === "-3" && previewBadgeEl.textContent === "−3 أيام", "Stepping draft to -3 before reset must update input and preview");
     globalThis.document.activeElement = inputEl;
     resetBtn.onclick();
     assert(inputBlurCalls === 1, `Clicking #hijriDlgResetBtn while #hijriCustomOffsetInput is focused must blur it (got ${inputBlurCalls})`);

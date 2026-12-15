@@ -337,12 +337,16 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     if (resolved) return resolved;
   }
   if (Array.isArray(ew.windows) && ew.windows.length > 0) {
-    const hasPhaseTagged = ew.windows.some(w => w && (w.phase === "night" || w.phase === "day"));
+    const dowFiltered = Number.isInteger(ctx.islamicDow)
+      ? ew.windows.filter(w => !w || !Array.isArray(w.weekdays) || w.weekdays.length === 0 || w.weekdays.includes(ctx.islamicDow))
+      : ew.windows;
+    const baseWindows = dowFiltered.length > 0 ? dowFiltered : ew.windows;
+    const hasPhaseTagged = baseWindows.some(w => w && (w.phase === "night" || w.phase === "day"));
     const targetPhase = isMatchedAsEve ? "night" : solarPhase;
     const pool = hasPhaseTagged
-      ? ew.windows.filter(w => w && w.phase === targetPhase)
-      : ew.windows;
-    const effectivePool = pool.length > 0 ? pool : ew.windows;
+      ? baseWindows.filter(w => w && w.phase === targetPhase)
+      : baseWindows;
+    const effectivePool = pool.length > 0 ? pool : baseWindows;
     const candidates = [];
     for (let i = 0; i < effectivePool.length; i++) {
       const w = effectivePool[i];
@@ -813,7 +817,17 @@ function buildWorshipStations(now = new Date()) {
       if (!isPublishablePractice(it)) continue;
       seenMafatihIds.add(id);
       const itemEw = it.execution_window;
-      const isWeeklyMatch = Boolean((itemEw && itemEw.recurrence === "weekly") || it.temporal === "أسبوعي / أيام الأسبوع");
+      const schedRules = state.calendarSchedule && state.calendarSchedule[String(it.id)];
+      const hasWeekdayRule = Array.isArray(schedRules) && schedRules.some(r => r && r.type === "weekday");
+      const hasWeekdaySubWindow = Boolean(
+        itemEw && Array.isArray(itemEw.windows) && itemEw.windows.some(w => w && Array.isArray(w.weekdays) && w.weekdays.length > 0)
+      );
+      const isWeeklyMatch = Boolean(
+        (itemEw && itemEw.recurrence === "weekly") ||
+        it.temporal === "أسبوعي / أيام الأسبوع" ||
+        hasWeekdayRule ||
+        hasWeekdaySubWindow
+      );
       pushMafatihEntry(it, isNocturnal, isWeeklyMatch, !isWeeklyMatch);
     }
     const dailySource = (Array.isArray(state.dailyItems) && state.dailyItems.length > 0 && state.dataById instanceof Map && state.dataById.size === state.data.length)
@@ -854,7 +868,14 @@ function buildWorshipStations(now = new Date()) {
       for (let i = 0; i < activeItems.length; i++) {
         const it = activeItems[i];
         seenMafatihIds.add(it.id);
-        pushMafatihEntry(it, isNocturnal, false, true);
+        const schedRules = schedMap && schedMap[String(it.id)];
+        const hasWeekdayRule = Array.isArray(schedRules) && schedRules.some(r => r && r.type === "weekday");
+        const hasWeekdaySubWindow = Boolean(
+          it.execution_window && Array.isArray(it.execution_window.windows) &&
+          it.execution_window.windows.some(w => w && Array.isArray(w.weekdays) && w.weekdays.length > 0)
+        );
+        const isWeeklyItem = hasWeekdayRule || hasWeekdaySubWindow;
+        pushMafatihEntry(it, isNocturnal, isWeeklyItem, !isWeeklyItem);
       }
     }
 

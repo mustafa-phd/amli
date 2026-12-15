@@ -127,7 +127,19 @@ function resolveIslamicDayContext(options = {}) {
   return SunsetBoundary.resolveIslamicDayContext(options);
 }
 
-function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true) {
+function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true, seated = false) {
+  if (seated) {
+    return [
+      {
+        title: "الركعة الأولى",
+        text: `الجلوس متجهاً للقبلة، تكبيرة الإحرام «الله أكبر»، ثم قراءة سورة الفاتحة، ثم ${qiraah1}، ثم الانحناء للركوع جالساً (سبحان ربي العظيم وبحمده)، ثم الاعتدال جالساً، ثم السجدة الأولى (سبحان ربي الأعلى وبحمده)، ثم الجلوس بين السجدتين، ثم السجدة الثانية، ثم الجلوس للركعة الثانية.`
+      },
+      {
+        title: "الركعة الثانية والتشهد والتسليم",
+        text: `قراءة سورة الفاتحة، ثم ${qiraah2}، ${hasQunut ? "ثم رفع اليدين للقنوت والدعاء قبل الركوع، " : ""}ثم الانحناء للركوع جالساً والاعتدال، ثم السجدة الأولى فالجلوس فالسجدة الثانية، ثم الجلوس لقراءة التشهد («أشهد أن لا إله إلا الله...») ثم التسليم («السلام عليك أيها النبي... السلام علينا... السلام عليكم ورحمة الله وبركاته»).`
+      }
+    ];
+  }
   return [
     {
       title: "الركعة الأولى",
@@ -613,7 +625,7 @@ function buildCoreWorshipStations({
       endTime: endOfNight,
       steps: [
         { title: "الجلوس والنية", text: "الجلوس متجهاً للقبلة بعد تعقيب العشاء بنية صلاة الوتيرة ركعتين من جلوس قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true),
+        ...buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true),
         { title: "الختام", text: "الاستغفار والدعاء قبل النوم." }
       ]
     },

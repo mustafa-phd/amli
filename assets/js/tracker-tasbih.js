@@ -376,7 +376,14 @@ function tapTasbih() {
       vibrateTasbih("stage");
       playTasbihSound("stage");
       const nextStage = info.preset.stages[state.tasbih.stage];
-      announceStatus(`الانتقال إلى ${nextStage.label} (${nextStage.target} مرة)`);
+      const targetLabel = formatArCount(nextStage.target, {
+        one: "مرة واحدة",
+        two: "مرتين",
+        few: "مرات",
+        many: "مرة",
+        other: "مرة"
+      });
+      announceStatus(`الانتقال إلى ${nextStage.label} (${targetLabel})`);
     } else {
       state.tasbih.count = info.target;
       state.tasbih.completed = true;
