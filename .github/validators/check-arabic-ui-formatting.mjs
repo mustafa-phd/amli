@@ -54,8 +54,9 @@ export async function validateArabicUiFormatting() {
   assert(!/\bمتبقي\b|\(\$\{remaining\}\s+متبقي\)/.test(libraryJs), "assets/js/pages/library.js must not contain un-tanwined 'متبقي'");
 
   const coreAppJs = readText("assets/js/core-app.js");
-  assert(coreAppJs.includes("جارٍ العمل على توثيق"), "assets/js/core-app.js must use tanwin 'جارٍ العمل على توثيق'");
-  assert(!coreAppJs.includes("جاري العمل على توثيق"), "assets/js/core-app.js must not contain un-tanwined 'جاري العمل على توثيق'");
+  const provenanceJs = readText("assets/js/provenance-popover.js");
+  assert(provenanceJs.includes("جارٍ العمل على توثيق"), "assets/js/provenance-popover.js must use tanwin 'جارٍ العمل على توثيق'");
+  assert(!provenanceJs.includes("جاري العمل على توثيق") && !coreAppJs.includes("جاري العمل على توثيق"), "provenance-popover.js and core-app.js must not contain un-tanwined 'جاري العمل على توثيق'");
 
   // 4. Timing badge digit normalization wiring
   assert(

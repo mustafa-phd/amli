@@ -77,10 +77,6 @@ import {
 } from "./state.js";
 
 const dayMatchCache = new Map();
-let alertAudioCtx = null;
-let activeAdhanAudio = null;
-let activeAdhanBlobUrl = null;
-let activeAdhanClipId = null;
 
 // Page-scoped hook dispatchers (overridden by owning page modules)
 const getBaseTimes = (...args) => coreHooks.getBaseTimes?.(...args);
@@ -215,9 +211,62 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=161";
+let _overlaysCssLoaded = false;
+let _overlaysCssPromise = null;
+
+function ensureOverlaysCss() {
+  if (_overlaysCssLoaded) return Promise.resolve(true);
+  if (typeof document === "undefined" || !document.head || typeof document.createElement !== "function") {
+    _overlaysCssLoaded = true;
+    return Promise.resolve(true);
+  }
+  if (_overlaysCssPromise) return _overlaysCssPromise;
+  const existing = typeof document.querySelector === "function"
+    ? document.querySelector('link[data-overlays-css="1"]')
+    : null;
+  if (existing && existing.sheet) {
+    _overlaysCssLoaded = true;
+    return Promise.resolve(true);
+  }
+  _overlaysCssPromise = new Promise(resolve => {
+    const link = existing || document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = OVERLAYS_CSS_HREF;
+    link.dataset.overlaysCss = "1";
+    const onLoad = () => {
+      _overlaysCssLoaded = true;
+      resolve(true);
+    };
+    const onError = () => {
+      _overlaysCssPromise = null;
+      resolve(false);
+    };
+    if (typeof link.addEventListener === "function") {
+      link.addEventListener("load", onLoad, { once: true });
+      link.addEventListener("error", onError, { once: true });
+    } else {
+      _overlaysCssLoaded = true;
+      resolve(true);
+      return;
+    }
+    if (!existing) {
+      document.head.appendChild(link);
+    }
+  });
+  return _overlaysCssPromise;
+}
+
 if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    const registerSw = () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    };
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(registerSw, { timeout: 2000 });
+    } else {
+      setTimeout(registerSw, 2000);
+    }
   });
 }
 
@@ -248,10 +297,22 @@ function toggleHeaderPopover(panelId, triggerId, onOpen) {
   if (!panel || !trigger) return false;
   const willOpen = panel.hidden;
   closeHeaderPopovers(willOpen ? panelId : null);
-  if (willOpen && onOpen) onOpen();
-  panel.hidden = !willOpen;
-  trigger.setAttribute("aria-expanded", String(willOpen));
-  return willOpen;
+  if (!willOpen) {
+    panel.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    return false;
+  }
+  const reveal = () => {
+    if (onOpen) onOpen();
+    panel.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+  };
+  if (_overlaysCssLoaded || typeof document === "undefined" || !document.head || typeof document.createElement !== "function") {
+    reveal();
+  } else {
+    ensureOverlaysCss().then(reveal);
+  }
+  return true;
 }
 
 if (typeof document !== "undefined") document.addEventListener("click", e => {
@@ -2187,146 +2248,7 @@ function formatHijriDateAr(h) {
   return `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year}`;
 }
 
-function openHijriAdjustModal(triggerEl = null) {
-  resetSharedModalState("hijriDialogOpen");
-
-  let draftOffset = state.hijriOffset;
-
-  $("#dlgTitle").textContent = "التاريخ الهجري";
-  $("#dlgBody").innerHTML = `
-    <div class="hijri-dlg-stack" id="hijriAdjustDialog">
-      <div class="hijri-dlg-preview" id="hijriDlgPreview" aria-live="polite">
-        <div class="hijri-dlg-preview-head">
-          <span>المعاينة الحية للتاريخ الهجري</span>
-          <span id="hijriDlgPreviewBadge"></span>
-        </div>
-        <div class="hijri-dlg-preview-date" id="hijriDlgPreviewDate"></div>
-        <div class="hijri-dlg-preview-sub" id="hijriDlgPreviewGreg"></div>
-      </div>
-
-      <div class="hijri-custom-box">
-        <div class="hijri-custom-head">
-          <label for="hijriCustomOffsetInput">تعديل التاريخ بالأيام</label>
-        </div>
-        <div class="calc-stepper">
-          <button type="button" class="calc-step-btn sl" id="hijriCustomDecBtn" aria-label="تأخير يوم واحد">−</button>
-          <input type="number" class="calc-input" id="hijriCustomOffsetInput" step="1" inputmode="numeric" value="${draftOffset}" aria-label="تعديل التاريخ بالأيام">
-          <button type="button" class="calc-step-btn sl" id="hijriCustomIncBtn" aria-label="تقديم يوم واحد">+</button>
-        </div>
-      </div>
-
-      <div class="hijri-dlg-actions">
-        <button type="button" class="btn outlined sl" id="hijriDlgResetBtn">
-          ${ic("refresh", "s18")}
-          <span>إعادة ضبط</span>
-        </button>
-        <button type="button" class="btn sl" id="hijriDlgApplyBtn">
-          ${ic("check", "s18")}
-          <span>تطبيق الإزاحة</span>
-        </button>
-      </div>
-    </div>
-  `;
-
-  const renderPreview = () => {
-    const now = new Date();
-    const dayCtx = getIslamicDayContext(now);
-    const autoDate = dayCtx.autoHijri || computeAutoHijriDate(now);
-    const previewDate = addHijriDays(autoDate, draftOffset);
-    const gregDate = dayCtx.shiftedGreg;
-
-    const prevDateEl = $("#hijriDlgPreviewDate");
-    const prevGregEl = $("#hijriDlgPreviewGreg");
-    const prevBadgeEl = $("#hijriDlgPreviewBadge");
-    const inputEl = $("#hijriCustomOffsetInput");
-    const decBtn = $("#hijriCustomDecBtn");
-    const incBtn = $("#hijriCustomIncBtn");
-    const resetBtn = $("#hijriDlgResetBtn");
-
-    if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
-    if (prevGregEl) {
-      const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
-      prevGregEl.textContent = `${formatGregorianDateAr(gregDate, { weekday: true, utc: true })}${sunsetNote}`;
-    }
-    if (prevBadgeEl) {
-      prevBadgeEl.textContent = draftOffset === 0 ? "افتراضي" : `${formatHijriOffsetTag(draftOffset)} يوم`;
-    }
-    if (inputEl && document.activeElement !== inputEl) {
-      inputEl.value = String(draftOffset);
-    }
-    if (decBtn) decBtn.disabled = draftOffset <= HIJRI_OFFSET_MIN;
-    if (incBtn) incBtn.disabled = draftOffset >= HIJRI_OFFSET_MAX;
-    if (resetBtn) resetBtn.disabled = state.hijriOffset === 0 && draftOffset === 0;
-  };
-
-  const decBtn = $("#hijriCustomDecBtn");
-  const incBtn = $("#hijriCustomIncBtn");
-  const inputEl = $("#hijriCustomOffsetInput");
-  const resetBtn = $("#hijriDlgResetBtn");
-  const applyBtn = $("#hijriDlgApplyBtn");
-
-  if (decBtn) {
-    decBtn.onclick = () => {
-      draftOffset = Math.max(HIJRI_OFFSET_MIN, draftOffset - 1);
-      if (inputEl) inputEl.value = String(draftOffset);
-      renderPreview();
-    };
-  }
-  if (incBtn) {
-    incBtn.onclick = () => {
-      draftOffset = Math.min(HIJRI_OFFSET_MAX, draftOffset + 1);
-      if (inputEl) inputEl.value = String(draftOffset);
-      renderPreview();
-    };
-  }
-  if (inputEl) {
-    inputEl.oninput = () => {
-      const raw = inputEl.value.trim();
-      if (!/^[+-]?\d+$/.test(raw)) return;
-      const parsed = Number.parseInt(raw, 10);
-      if (Number.isInteger(parsed)) {
-        draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, parsed));
-        renderPreview();
-      }
-    };
-    inputEl.onblur = () => {
-      inputEl.value = String(draftOffset);
-    };
-  }
-  if (resetBtn) {
-    resetBtn.onclick = () => {
-      draftOffset = 0;
-      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-      const dlgEl = $("#hijriAdjustDialog");
-      if (inputEl && activeEl === inputEl && typeof inputEl.blur === "function") {
-        inputEl.blur();
-      } else if (
-        activeEl &&
-        dlgEl &&
-        typeof dlgEl.contains === "function" &&
-        dlgEl.contains(activeEl) &&
-        /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || "") &&
-        typeof activeEl.blur === "function"
-      ) {
-        activeEl.blur();
-      }
-      if (inputEl) inputEl.value = "0";
-      setHijriOffset(0);
-      renderPreview();
-    };
-  }
-  if (applyBtn) {
-    applyBtn.onclick = () => {
-      if (draftOffset !== state.hijriOffset) {
-        setHijriOffset(draftOffset);
-      }
-      closeModal();
-    };
-  }
-
-  renderPreview();
-  showModal(triggerEl || $("#hijriOffsetBtn"));
-}
+// openHijriAdjustModal extracted to lazy module assets/js/hijri-modal.js
 
 async function loadHijriMonthsTable() {
   try {
@@ -3195,342 +3117,7 @@ function getTemporalBadgeLabel(it) {
 }
 
 
-function getOrCreateAlertAudioContext() {
-  try {
-    const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
-      || (typeof globalThis !== "undefined" && globalThis.AudioContext);
-    if (!AudioCtx) return null;
-    if (!alertAudioCtx || alertAudioCtx.state === "closed") {
-      alertAudioCtx = new AudioCtx();
-    }
-    return alertAudioCtx;
-  } catch {
-    return null;
-  }
-}
-
-function unlockAlertAudio() {
-  try {
-    const ctx = getOrCreateAlertAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-      Promise.resolve(ctx.resume()).catch(() => {});
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function playAlertChime(modeOverride, opts = {}) {
-  const prefs = getEffectiveAlertPrefs();
-  const mode = modeOverride || prefs.soundMode;
-  if (mode === "off") return false;
-  try {
-    const ctx = getOrCreateAlertAudioContext();
-    if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") return false;
-    if (ctx.state === "suspended") {
-      if (opts && opts.fromUserGesture && typeof ctx.resume === "function") {
-        Promise.resolve(ctx.resume()).catch(() => {});
-      } else {
-        if (typeof showAdhanBanner === "function") {
-          const label = opts && opts.stationName ? `تنبيه ${opts.stationName}` : "تنبيه وقت الصلاة";
-          showAdhanBanner(`اضغط لتشغيل ${label}`, {
-            needsGesture: true,
-            clipId: mode,
-            stationName: (opts && opts.stationName) || ""
-          });
-        }
-        return false;
-      }
-    }
-    const baseTime = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
-    const notes = mode === "tonal"
-      ? [
-          { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
-          { freq: 622.25, start: 0.28, dur: 0.34, gain: 0.13, type: "sine" },
-          { freq: 739.99, start: 0.58, dur: 0.44, gain: 0.14, type: "triangle" },
-          { freq: 783.99, start: 0.96, dur: 0.42, gain: 0.13, type: "sine" },
-          { freq: 587.33, start: 1.32, dur: 0.55, gain: 0.12, type: "sine" }
-        ]
-      : [
-          { freq: 523.25, start: 0.0, dur: 0.42, gain: 0.12, type: "sine" },
-          { freq: 659.25, start: 0.22, dur: 0.46, gain: 0.11, type: "sine" },
-          { freq: 783.99, start: 0.46, dur: 0.62, gain: 0.10, type: "triangle" }
-        ];
-    notes.forEach(n => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = n.type;
-      if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
-        osc.frequency.setValueAtTime(n.freq, baseTime + n.start);
-      }
-      if (gain.gain && typeof gain.gain.setValueAtTime === "function") {
-        gain.gain.setValueAtTime(0.0001, baseTime + n.start);
-        if (typeof gain.gain.linearRampToValueAtTime === "function") {
-          gain.gain.linearRampToValueAtTime(n.gain, baseTime + n.start + 0.03);
-        }
-        if (typeof gain.gain.exponentialRampToValueAtTime === "function") {
-          gain.gain.exponentialRampToValueAtTime(0.0001, baseTime + n.start + n.dur);
-        }
-      }
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(baseTime + n.start);
-      osc.stop(baseTime + n.start + n.dur + 0.02);
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-
-function resolveAdhanClipUrl(clipId) {
-  const clip = typeof ADHAN_CLIPS !== "undefined" && ADHAN_CLIPS ? ADHAN_CLIPS[clipId] : null;
-  if (!clip || !clip.url) return null;
-  try {
-    const base = (typeof window !== "undefined" && window.location && window.location.href)
-      ? window.location.href
-      : "https://amli.local/";
-    return new URL(clip.url, base).href;
-  } catch {
-    return clip.url;
-  }
-}
-
-async function isAdhanClipCached(clipId) {
-  const resolved = resolveAdhanClipUrl(clipId);
-  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
-  try {
-    const cache = await caches.open(ADHAN_AUDIO_CACHE);
-    const match = await cache.match(resolved);
-    return Boolean(match);
-  } catch {
-    return false;
-  }
-}
-
-async function pruneUnusedAdhanCache(keepClipId) {
-  if (typeof caches === "undefined" || typeof caches.open !== "function") return 0;
-  try {
-    const cache = await caches.open(ADHAN_AUDIO_CACHE);
-    if (!cache || typeof cache.keys !== "function" || typeof cache.delete !== "function") return 0;
-    const keepUrl = keepClipId ? resolveAdhanClipUrl(keepClipId) : null;
-    const keys = await cache.keys();
-    let deleted = 0;
-    for (const req of keys) {
-      const reqUrl = typeof req === "string" ? req : (req && req.url ? req.url : "");
-      if (!keepUrl || reqUrl !== keepUrl) {
-        const ok = await cache.delete(req);
-        if (ok) deleted++;
-      }
-    }
-    return deleted;
-  } catch {
-    return 0;
-  }
-}
-
-async function cacheAdhanClip(clipId) {
-  const resolved = resolveAdhanClipUrl(clipId);
-  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
-  try {
-    const cache = await caches.open(ADHAN_AUDIO_CACHE);
-    const existing = await cache.match(resolved);
-    if (existing) {
-      await pruneUnusedAdhanCache(clipId);
-      return true;
-    }
-    if (typeof fetch !== "function") return false;
-    const res = await fetch(resolved);
-    if (!res || !res.ok || res.status !== 200) return false;
-    await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
-    await pruneUnusedAdhanCache(clipId);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function getCachedAdhanBlobUrl(clipId, opts = {}) {
-  const allowNetwork = opts.allowNetwork !== false;
-  const resolved = resolveAdhanClipUrl(clipId);
-  if (!resolved) return { url: null, cached: false };
-  if (typeof caches !== "undefined" && typeof caches.open === "function") {
-    try {
-      const cache = await caches.open(ADHAN_AUDIO_CACHE);
-      let res = await cache.match(resolved);
-      if (!res && allowNetwork) {
-        const ok = await cacheAdhanClip(clipId);
-        if (ok) res = await cache.match(resolved);
-      }
-      if (res && typeof res.blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-        const blob = await res.blob();
-        return { url: URL.createObjectURL(blob), cached: true, isBlob: true };
-      }
-      if (res) {
-        return { url: resolved, cached: true, isBlob: false };
-      }
-    } catch {}
-  }
-  return { url: null, cached: false };
-}
-
-function handleAdhanBannerPlayClick(playBtn) {
-  if (!playBtn) return;
-  const soundMode = playBtn.dataset.clipId || getEffectiveAlertPrefs().soundMode;
-  const label = playBtn.dataset.stationName || "";
-  if (isAdhanClipMode(soundMode)) {
-    playAdhanClip(soundMode, { fromUserGesture: true, stationName: label });
-  } else if (soundMode && soundMode !== "off") {
-    if (typeof unlockAlertAudio === "function") unlockAlertAudio();
-    playAlertChime(soundMode, { fromUserGesture: true, stationName: label });
-    hideAdhanBanner();
-  } else {
-    hideAdhanBanner();
-  }
-}
-
-function ensureAdhanBanner() {
-  if (typeof $ !== "function") return null;
-  let banner = $("#adhanBanner");
-  if (banner || typeof document === "undefined" || !document.body) return banner;
-  banner = document.createElement("div");
-  banner.className = "adhan-banner";
-  banner.id = "adhanBanner";
-  banner.setAttribute("role", "status");
-  banner.setAttribute("aria-live", "polite");
-  banner.hidden = true;
-  banner.innerHTML =
-    '<div class="adhan-banner-info">' +
-      '<svg class="ms s18" aria-hidden="true"><use href="#ic-mosque"/></svg>' +
-      '<span class="adhan-banner-text" id="adhanBannerText">الأذان</span>' +
-    '</div>' +
-    '<div class="adhan-banner-actions">' +
-      '<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>تشغيل</span></button>' +
-      '<button type="button" class="btn tonal sl adhan-banner-btn" id="adhanStopBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_off"/></svg><span>إيقاف</span></button>' +
-      '<button type="button" class="icon-btn sl adhan-banner-close" id="adhanBannerCloseBtn" aria-label="إغلاق شريط الأذان"><svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg></button>' +
-    '</div>';
-  document.body.appendChild(banner);
-  const stopBtn = $("#adhanStopBtn");
-  if (stopBtn) stopBtn.onclick = () => stopAdhanPlayback();
-  const closeBtn = $("#adhanBannerCloseBtn");
-  if (closeBtn) closeBtn.onclick = () => stopAdhanPlayback();
-  const playBtn = $("#adhanBannerPlayBtn");
-  if (playBtn) {
-    playBtn.onclick = () => handleAdhanBannerPlayClick(playBtn);
-  }
-  return banner;
-}
-
-function showAdhanBanner(text, opts = {}) {
-  const banner = ensureAdhanBanner();
-  if (!banner || typeof $ !== "function") return;
-  const textEl = $("#adhanBannerText");
-  const playBtn = $("#adhanBannerPlayBtn");
-  const stopBtn = $("#adhanStopBtn");
-  if (textEl) textEl.textContent = text || "الأذان";
-  if (playBtn) {
-    playBtn.hidden = !opts.needsGesture;
-    playBtn.dataset.clipId = opts.clipId || "";
-    playBtn.dataset.stationName = opts.stationName || "";
-  }
-  if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
-  banner.hidden = false;
-}
-
-function hideAdhanBanner() {
-  if (typeof $ !== "function") return;
-  const banner = $("#adhanBanner");
-  if (banner) banner.hidden = true;
-}
-
-function stopAdhanPlayback() {
-  try {
-    if (activeAdhanAudio) {
-      if (typeof activeAdhanAudio.pause === "function") activeAdhanAudio.pause();
-      try { activeAdhanAudio.currentTime = 0; } catch {}
-      activeAdhanAudio.onended = null;
-      activeAdhanAudio.onerror = null;
-      activeAdhanAudio = null;
-    }
-    if (activeAdhanBlobUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-      URL.revokeObjectURL(activeAdhanBlobUrl);
-    }
-  } catch {}
-  activeAdhanBlobUrl = null;
-  activeAdhanClipId = null;
-  hideAdhanBanner();
-}
-
-async function playAdhanClip(clipIdOverride, opts = {}) {
-  const prefs = getEffectiveAlertPrefs();
-  const clipId = clipIdOverride || prefs.soundMode;
-  if (!isAdhanClipMode(clipId)) return { played: false, cached: false, reason: "invalid" };
-  const clip = ADHAN_CLIPS[clipId];
-  const label = opts.stationName ? `الأذان — ${opts.stationName}` : clip.label;
-
-  stopAdhanPlayback();
-
-  const allowNetwork = opts.allowNetwork !== false;
-  const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId, { allowNetwork });
-  if (!url) {
-    hideAdhanBanner();
-    return { played: false, cached: false, reason: "unavailable" };
-  }
-
-  const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
-  if (typeof AudioCtor !== "function") {
-    if (isBlob && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-      URL.revokeObjectURL(url);
-    }
-    return { played: false, cached, reason: "no-audio-api" };
-  }
-
-  try {
-    const audio = new AudioCtor(url);
-    activeAdhanAudio = audio;
-    activeAdhanBlobUrl = isBlob ? url : null;
-    activeAdhanClipId = clipId;
-    audio.onended = () => {
-      if (activeAdhanAudio === audio) stopAdhanPlayback();
-    };
-    audio.onerror = () => {
-      if (activeAdhanAudio === audio) stopAdhanPlayback();
-    };
-    showAdhanBanner(label, { needsGesture: false, clipId, stationName: opts.stationName || clip.label });
-    const playResult = typeof audio.play === "function" ? audio.play() : null;
-    await Promise.resolve(playResult);
-    return { played: true, cached };
-  } catch {
-    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName: opts.stationName || clip.label });
-    return { played: false, cached, reason: "autoplay-blocked" };
-  }
-}
-
-const ADHAN_STATION_LABELS = Object.freeze({
-  subh: "صلاة الصبح",
-  shuruq: "صلاة الشروق",
-  dhuhr: "صلاة الظهر",
-  asr: "صلاة العصر",
-  maghrib: "صلاة المغرب",
-  isha: "صلاة العشاء",
-  imsak: "الإمساك",
-  midnight: "منتصف الليل الشرعي"
-});
-
-async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
-  const prefs = getEffectiveAlertPrefs();
-  if (prefs.soundMode === "off") return { played: false, reason: "muted" };
-  const stationName = stationNameOverride || (typeof prayerId === "string" && Object.hasOwn(ADHAN_STATION_LABELS, prayerId) ? ADHAN_STATION_LABELS[prayerId] : "");
-  if (isAdhanClipMode(prefs.soundMode)) {
-    return playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationId: prayerId, stationName });
-  }
-  const played = playAlertChime(prefs.soundMode, { fromUserGesture: true });
-  return { played, reason: played ? "chime" : "blocked" };
-}
-
+// Alert chime, Adhan audio playback, banner UI & audio cache extracted to lazy module assets/js/adhan-audio.js
 
 /* Prayer Calculation Settings Summary & Material 3 Dialog */
 function resetCalcHubGuard() {
@@ -3794,8 +3381,8 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const pendingPill = isPendingTextPractice(it)
     ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
     : "";
-  const resolvedCitations = typeof resolveItemCitations === "function"
-    ? resolveItemCitations(it)
+  const resolvedCitations = typeof lazyHooks.resolveItemCitations === "function"
+    ? lazyHooks.resolveItemCitations(it)
     : {
       verification_status: it.verification_status,
       verification_tier: getVerificationTier(it.verification_status, it.citations, it && it.entry_kind === "structural_note"),
@@ -3871,8 +3458,6 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
 /* Accordion & Modal Checklist Builders */
 const itemDetailCache = new Map();
 const bodySearchIndexCache = new Map();
-const detailChunkCache = new Map();
-const detailChunkInflight = new Map();
 
 function getMergedItem(it) {
   const cached = itemDetailCache.get(it.id);
@@ -4267,15 +3852,22 @@ function showModal(triggerEl, options = {}) {
   if (root) {
     root.classList.toggle("modal-root--sheet", Boolean(options.sheet));
   }
-  if (root.hidden) {
-    modalTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  if (root && root.hidden) {
+    modalTriggerEl = triggerEl || (typeof HTMLElement !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
   }
-  const rv = $("#readerView");
-  if (rv && !rv.hidden) rv.inert = true;
-  setBackgroundInert(true);
-  root.hidden = false;
-  const focusTarget = $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog");
-  if (focusTarget) focusTarget.focus();
+  const reveal = () => {
+    const rv = $("#readerView");
+    if (rv && !rv.hidden) rv.inert = true;
+    setBackgroundInert(true);
+    if (root) root.hidden = false;
+    const focusTarget = $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog");
+    if (focusTarget) focusTarget.focus();
+  };
+  if (_overlaysCssLoaded || typeof document === "undefined" || !document.head || typeof document.createElement !== "function") {
+    reveal();
+  } else {
+    ensureOverlaysCss().then(reveal);
+  }
 }
 
 
@@ -4329,257 +3921,7 @@ function getRequiredDetailBuckets(items = state.data) {
   return Array.from(buckets).sort((a, b) => a - b);
 }
 
-function getDetailChunkManifestKey(bucket) {
-  return `details/chunk_${bucket}.json`;
-}
-
-function loadDetailChunk(bucket, options = {}) {
-  const chunkFile = getDetailChunkManifestKey(bucket);
-  const stale = typeof isManifestFileStale === "function" && isManifestFileStale(chunkFile);
-  const forceRefresh = Boolean((options && options.forceRefresh) || stale);
-  if (!forceRefresh && detailChunkCache.has(bucket)) {
-    return Promise.resolve(detailChunkCache.get(bucket));
-  }
-  const existing = detailChunkInflight.get(bucket);
-  if (existing && (!forceRefresh || existing.forceRefresh)) {
-    return existing.promise;
-  }
-  const fetchOpts = forceRefresh ? { cache: "reload" } : undefined;
-  const req = (fetchOpts
-    ? fetch(`./data/details/chunk_${bucket}.json`, fetchOpts)
-    : fetch(`./data/details/chunk_${bucket}.json`))
-    .then(res => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    })
-    .then(async chunk => {
-      detailChunkCache.set(bucket, chunk);
-      if (typeof writeChunkToIdb === "function") {
-        const written = await writeChunkToIdb(chunk).catch(() => false);
-        if (written && typeof recordManifestFileHash === "function") {
-          recordManifestFileHash(chunkFile);
-        }
-      }
-      if (detailChunkInflight.get(bucket)?.promise === req) {
-        detailChunkInflight.delete(bucket);
-      }
-      return chunk;
-    })
-    .catch(err => {
-      if (detailChunkInflight.get(bucket)?.promise === req) {
-        detailChunkInflight.delete(bucket);
-      }
-      throw err;
-    });
-  detailChunkInflight.set(bucket, { promise: req, forceRefresh });
-  return req;
-}
-
-async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
-  const cached = new Set();
-  if (!Array.isArray(buckets) || !buckets.length) return cached;
-
-  const bucketItems = new Map();
-  if (Array.isArray(state.data)) {
-    for (const it of state.data) {
-      if (!it || typeof it !== "object") continue;
-      const id = Number(it.id);
-      if (!Number.isFinite(id) || id < 0) continue;
-      const b = Math.floor(id / 50);
-      if (!bucketItems.has(b)) bucketItems.set(b, []);
-      bucketItems.get(b).push(String(id));
-    }
-  }
-
-  let idbKeySet = null;
-  let idbBucketCounts = null;
-  if (typeof readCachedDetailKeysFromIdb === "function") {
-    try {
-      const keys = await readCachedDetailKeysFromIdb();
-      if (Array.isArray(keys) && keys.length) {
-        idbKeySet = new Set(keys.map(String));
-        if (bucketItems.size === 0) {
-          idbBucketCounts = new Map();
-          for (const k of idbKeySet) {
-            const num = Number(k);
-            if (!Number.isFinite(num) || num < 0) continue;
-            const b = Math.floor(num / 50);
-            idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
-          }
-        }
-      }
-    } catch {}
-  }
-
-  const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.match === "function";
-
-  await Promise.all(buckets.map(async bucket => {
-    if (typeof isManifestFileStale === "function" && isManifestFileStale(getDetailChunkManifestKey(bucket))) {
-      return;
-    }
-    if (detailChunkCache.has(bucket)) {
-      cached.add(bucket);
-      return;
-    }
-    if (idbKeySet) {
-      const expectedIds = bucketItems.get(bucket);
-      if (expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) {
-        cached.add(bucket);
-        return;
-      }
-      if (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0) {
-        cached.add(bucket);
-        return;
-      }
-    }
-    if (hasCachesApi) {
-      try {
-        const rel = `./data/details/chunk_${bucket}.json`;
-        const match = await caches.match(rel);
-        if (match && match.ok) {
-          cached.add(bucket);
-        }
-      } catch {}
-    }
-  }));
-
-  return cached;
-}
-
-async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
-  const buckets = getRequiredDetailBuckets();
-  const total = buckets.length;
-  const cachedSet = await getCachedDetailBuckets(buckets);
-
-  if (state.offlinePack) {
-    state.offlinePack.totalBuckets = total;
-    state.offlinePack.cachedBuckets = new Set(cachedSet);
-    state.offlinePack.probed = true;
-  }
-
-  if (!total) {
-    if (typeof onProgress === "function") {
-      onProgress({ completed: 0, total: 0, downloaded: 0, failed: 0, bucket: null });
-    }
-    return { total: 0, completed: 0, downloaded: 0, failed: [], aborted: false, complete: true };
-  }
-
-  const missing = buckets.filter(b => !cachedSet.has(b));
-  let downloaded = 0;
-  const failed = [];
-  let aborted = false;
-
-  if (typeof onProgress === "function") {
-    onProgress({ completed: cachedSet.size, total, downloaded, failed: 0, bucket: null });
-  }
-
-  if (!missing.length) {
-    if (typeof ensureCitationsLoaded === "function") {
-      await ensureCitationsLoaded().catch(() => null);
-    }
-    return { total, completed: cachedSet.size, downloaded: 0, failed: [], aborted: false, complete: true };
-  }
-
-  const CONCURRENCY = 3;
-  let nextIdx = 0;
-
-  async function worker() {
-    while (nextIdx < missing.length) {
-      if (signal && signal.aborted) {
-        aborted = true;
-        return;
-      }
-      const bucket = missing[nextIdx++];
-      try {
-        await loadDetailChunk(bucket);
-        cachedSet.add(bucket);
-        downloaded++;
-        if (state.offlinePack) {
-          state.offlinePack.cachedBuckets.add(bucket);
-        }
-      } catch {
-        failed.push(bucket);
-      }
-      if (typeof onProgress === "function") {
-        onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
-      }
-    }
-  }
-
-  const citationsPromise = typeof ensureCitationsLoaded === "function"
-    ? ensureCitationsLoaded().catch(() => null)
-    : Promise.resolve(null);
-  const workerCount = Math.min(CONCURRENCY, missing.length);
-  await Promise.all([
-    ...Array.from({ length: workerCount }, () => worker()),
-    citationsPromise
-  ]);
-
-  const complete = !aborted && failed.length === 0 && cachedSet.size === total;
-  return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
-}
-
-function refreshActiveReaderWithDetail(itemId, detail) {
-  if (!detail || !state.activeReader || !state.activeReader.item) return;
-  const numId = Number(itemId);
-  if (Number(state.activeReader.item.id) !== numId) return;
-  const rv = typeof $ === "function" ? $("#readerView") : null;
-  if (!rv || rv.hidden) return;
-  const baseItem = (state.dataById && state.dataById.get(numId)) || state.activeReader.item;
-  const dateKey = state.activeReader.dateKey || getHijriDateKey(state.hijri);
-  if (typeof loadReaderModule === "function") {
-    loadReaderModule()
-      .then(mod => {
-        if (!mod || typeof mod.renderReaderItemContent !== "function") return;
-        if (!state.activeReader || !state.activeReader.item || Number(state.activeReader.item.id) !== numId) return;
-        const currentRv = typeof $ === "function" ? $("#readerView") : null;
-        if (!currentRv || currentRv.hidden) return;
-        mod.renderReaderItemContent(baseItem, detail, dateKey);
-      })
-      .catch(() => {});
-  }
-}
-
-async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
-  if (signal && signal.aborted) {
-    const abortErr = new Error("Aborted");
-    abortErr.name = "AbortError";
-    throw abortErr;
-  }
-  const bucket = Math.floor(itemId / 50);
-  const chunk = await loadDetailChunk(bucket, options);
-  const detail = chunk && chunk[String(itemId)];
-  if (!detail) throw new Error("Detail not found");
-  return detail;
-}
-
-async function fetchItemDetail(itemId, signal) {
-  if (signal && signal.aborted) {
-    const abortErr = new Error("Aborted");
-    abortErr.name = "AbortError";
-    throw abortErr;
-  }
-  const bucket = Math.floor(itemId / 50);
-  const chunkStale = typeof isManifestFileStale === "function" && isManifestFileStale(getDetailChunkManifestKey(bucket));
-  const netOpts = chunkStale ? { forceRefresh: true } : undefined;
-  const cached = await readDetailFromIdb(itemId);
-  if (cached) {
-    if (chunkStale) {
-      fetchItemDetailFromNetwork(itemId, undefined, { forceRefresh: true })
-        .then(fresh => {
-          if (!fresh) return;
-          itemDetailCache.set(itemId, fresh);
-          if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
-            refreshActiveReaderWithDetail(itemId, fresh);
-          }
-        })
-        .catch(() => {});
-    }
-    return cached;
-  }
-  const detail = await fetchItemDetailFromNetwork(itemId, signal, netOpts);
-  return detail;
-}
+// On-demand detail chunk loader and offline pack downloader extracted to lazy module assets/js/offline-details.js
 
 function hasPageVerifiedCitation(citations) {
   if (!Array.isArray(citations) || citations.length === 0) return false;
@@ -4601,47 +3943,7 @@ function getVerificationTier(status, citations, isStructuralIntro = false) {
   return "pending_review";
 }
 
-function getCitationPendingNoticeText(citations, tierOrOptions = null) {
-  if (!Array.isArray(citations) || citations.length === 0) return "";
-  let tier = "";
-  let status = "";
-  let isStructuralIntro = false;
-  if (typeof tierOrOptions === "string") {
-    tier = tierOrOptions;
-  } else if (tierOrOptions && typeof tierOrOptions === "object") {
-    tier = tierOrOptions.verification_tier || tierOrOptions.tier || "";
-    status = tierOrOptions.verification_status || tierOrOptions.status || "";
-    isStructuralIntro = Boolean(tierOrOptions.is_structural_note || tierOrOptions.isStructuralIntro);
-  }
-  if (tier === "mafatih_only" || tier === "structural_note" || status === "mafatih_only" || isStructuralIntro) {
-    return "";
-  }
-  const allCompilerOnly = citations.every(c => (
-    c && typeof c === "object" && c.narrator_specificity === "compiler"
-  ));
-  if (allCompilerOnly) return "";
-  const hasMissingVolumePage = citations.some(c => (
-    !c
-    || typeof c !== "object"
-    || !formatCitationVolumePage(c)
-    || !(Number.isInteger(c.page) && c.page >= 1)
-  ));
-  const hasGenericNarrator = citations.some(c => (
-    c
-    && typeof c === "object"
-    && c.narrator_specificity === "generic_umbrella"
-  ));
-  if (hasMissingVolumePage && hasGenericNarrator) {
-    return "توثيق رقم الصفحة الدقيقة والراوي المحدّد من الطبعة المعتمدة قيد الاستكمال.";
-  }
-  if (hasMissingVolumePage) {
-    return "توثيق رقم الجزء والصفحة الدقيقة من الطبعة المعتمدة قيد الاستكمال.";
-  }
-  if (hasGenericNarrator) {
-    return "توثيق اسم الراوي المحدّد في السند قيد الاستكمال.";
-  }
-  return "";
-}
+// getCitationPendingNoticeText extracted to lazy module assets/js/provenance-popover.js
 
 function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   const opts = options && typeof options === "object" ? options : {};
@@ -4709,187 +4011,17 @@ function indexSourcesCatalog(catalog) {
   return map;
 }
 
-function formatCitationVolumePage(citation) {
-  if (!citation || typeof citation !== "object") return "";
-  const parts = [];
-  if (Number.isInteger(citation.volume) && citation.volume >= 1) {
-    parts.push(`ج ${citation.volume}`);
-  }
-  if (Number.isInteger(citation.page) && citation.page >= 1) {
-    parts.push(`ص ${citation.page}`);
-  }
-  return parts.join("، ");
-}
+// Provenance, citations, and source popover builders extracted to lazy module assets/js/provenance-popover.js
 
-function resolveItemCitations(itemOrId, options = {}) {
-  const item = itemOrId && typeof itemOrId === "object" ? itemOrId : null;
-  const id = item ? item.id : itemOrId;
-  const hasState = typeof state !== "undefined" && state;
-  const citationsMap = options.citationsById !== undefined
-    ? options.citationsById
-    : (hasState ? state.citationsById : null);
-  const rawSources = options.sourcesById !== undefined
-    ? options.sourcesById
-    : (hasState ? state.sourcesById : null);
-  const sourcesMap = rawSources && typeof rawSources.get === "function"
-    ? rawSources
-    : (rawSources && typeof rawSources === "object" ? indexSourcesCatalog(rawSources) : null);
-
-  const entry = citationsMap && typeof citationsMap === "object" && id !== undefined && id !== null
-    ? citationsMap[String(id)]
-    : null;
-
-  const catalogItem = !item && hasState && state.dataById instanceof Map && Number.isInteger(Number(id))
-    ? state.dataById.get(Number(id))
-    : null;
-  const resolvedItem = item || catalogItem;
-  const isStructuralIntro = Boolean(resolvedItem && resolvedItem.entry_kind === "structural_note");
-
-  const status = (entry && typeof entry.verification_status === "string" && entry.verification_status)
-    || (resolvedItem && typeof resolvedItem.verification_status === "string" && resolvedItem.verification_status)
-    || "pending_review";
-
-  if (entry && Array.isArray(entry.citations) && sourcesMap && sourcesMap.size > 0) {
-    const resolved = [];
-    for (const ref of entry.citations) {
-      if (!ref || typeof ref !== "object") continue;
-      const src = typeof ref.source_id === "string" ? sourcesMap.get(ref.source_id) : null;
-      if (!src) continue;
-      resolved.push({
-        source_id: src.source_id,
-        book_title: src.book_title || "",
-        primary_book: src.book_title || "",
-        author: src.author || "",
-        edition: src.edition || "",
-        narrator: ref.narrator || "",
-        narrator_specificity: ref.narrator_specificity || "",
-        section: typeof ref.section === "string" ? ref.section : "",
-        volume: Number.isInteger(ref.volume) ? ref.volume : null,
-        page: Number.isInteger(ref.page) ? ref.page : null,
-        volume_page: ref.volume_page || "",
-        note: ref.note || ""
-      });
-    }
-    return {
-      verification_status: status,
-      verification_tier: getVerificationTier(status, resolved, isStructuralIntro),
-      citations: resolved,
-      fromCatalog: true
-    };
-  }
-
-  const fallbackCitations = resolvedItem && Array.isArray(resolvedItem.citations)
-    ? resolvedItem.citations.map(c => ({
-      source_id: c.source_id || "",
-      book_title: c.book_title || c.primary_book || "",
-      primary_book: c.primary_book || c.book_title || "",
-      author: c.author || "",
-      edition: c.edition || "",
-      narrator: c.narrator || "",
-      narrator_specificity: c.narrator_specificity || "",
-      section: typeof c.section === "string" ? c.section : "",
-      volume: Number.isInteger(c.volume) ? c.volume : null,
-      page: Number.isInteger(c.page) ? c.page : null,
-      volume_page: c.volume_page || "",
-      note: c.note || ""
-    }))
-    : [];
-
-  return {
-    verification_status: status,
-    verification_tier: getVerificationTier(status, fallbackCitations, isStructuralIntro),
-    citations: fallbackCitations,
-    fromCatalog: false
-  };
-}
-
-function renderProvenanceHtml(item, options = {}) {
-  const resolved = resolveItemCitations(item, options);
-  const status = resolved.verification_status || "pending_review";
-  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
-  const isStructuralIntro = item && item.entry_kind === "structural_note";
-  const primarySourceNote = typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
-  const pathParts = [];
-  for (const seg of [item.book, item.part, item.main]) {
-    const clean = typeof seg === "string" ? seg.trim() : "";
-    if (clean && !pathParts.includes(clean)) {
-      pathParts.push(clean);
-    }
-  }
-
-  const tier = resolved.verification_tier || getVerificationTier(status, citations, isStructuralIntro);
-  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
-  const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations, tier) : "";
-  const pendingNoticeHtml = pendingNoticeText
-    ? `<p class="prov-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`
-    : "";
-
-  const tierContextNoticeHtml = tier === "structural_note"
-    ? `<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`
-    : (tier === "mafatih_only"
-      ? `<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`
-      : "");
-
-  const primaryNoteHtml = primarySourceNote
-    ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
-    : "";
-
-  let bodyHtml = "";
-  if (citations.length > 0) {
-    bodyHtml = `<ul class="prov-list">${citations.map(c => {
-      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
-      const vpNum = formatCitationVolumePage(c);
-      const hasStructuredLoc = Boolean(sectionText || vpNum);
-      const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
-      return `
-      <li class="prov-item">
-        <div class="prov-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>
-        <dl class="prov-meta">
-          <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(c.author || "")}</dd></div>
-          ${c.edition ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(c.edition)}</dd></div>` : ""}
-          ${c.narrator ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(c.narrator)}</dd></div>` : ""}
-          ${sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${escapeHtml(sectionText)}</dd></div>` : ""}
-          ${vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${escapeHtml(vpNum)}</dd></div>` : ""}
-          ${!hasStructuredLoc && c.volume_page ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(c.volume_page)}</dd></div>` : ""}
-        </dl>
-        ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
-      </li>
-    `;
-    }).join("")}</ul>${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
-  } else if (isStructuralIntro) {
-    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`;
-  } else if (status === "mafatih_only") {
-    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`;
-  } else if (primaryNoteHtml) {
-    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">التخريج الحديثي التفصيلي قيد المراجعة والتوثيق؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
-  } else {
-    bodyHtml = `<p class="prov-notice">جارٍ العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
-  }
-
-  const pathHtml = pathParts.length
-    ? `<div class="prov-path"><span class="prov-path-label">موضعه في مفاتيح الجنان:</span><span class="prov-path-val">${pathParts.map(p => escapeHtml(p)).join(" › ")}</span></div>`
-    : "";
-
-  return `
-    <section class="prov-box" aria-label="المصدر والتخريج">
-      <div class="prov-head">
-        <h3 class="prov-title">${ic("menu_book-fill", "s16")}المصدر والتخريج</h3>
-        ${badgeHtml}
-      </div>
-      ${bodyHtml}
-      ${pathHtml}
-    </section>
-  `;
-}
-
-function hasActSourceMetadata(entry, options = {}) {
+function hasActSourceMetadataLight(entry) {
   const item = entry && typeof entry === "object" ? entry : null;
   if (!item) return false;
-  const resolved = typeof resolveItemCitations === "function"
-    ? resolveItemCitations(item, options)
-    : { verification_status: "pending_review", citations: [] };
-  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
-  if (citations.length > 0) return true;
+  if (typeof lazyHooks.hasActSourceMetadata === "function") return lazyHooks.hasActSourceMetadata(item);
+  if (Array.isArray(item.citations) && item.citations.length > 0) return true;
+  if (state.citationsById && item.id != null) {
+    const rec = state.citationsById[String(item.id)];
+    if (rec && Array.isArray(rec.citations) && rec.citations.length > 0) return true;
+  }
   if (typeof item.source === "string" && item.source.trim()) return true;
   if (typeof item.reference === "string" && item.reference.trim()) return true;
   if (typeof item.primary_source_note === "string" && item.primary_source_note.trim()) return true;
@@ -4900,152 +4032,25 @@ function hasActSourceMetadata(entry, options = {}) {
 }
 
 function syncDlgSourceButton(entry, options = {}) {
+  if (typeof lazyHooks.syncDlgSourceButton === "function") {
+    return lazyHooks.syncDlgSourceButton(entry, options);
+  }
   const btn = $("#dlgSourceBtn");
-  const hasSource = hasActSourceMetadata(entry, options);
+  const hasSource = hasActSourceMetadataLight(entry);
   if (btn) btn.hidden = !hasSource;
   if (!hasSource) closeDlgSourcePopover(false);
   return hasSource;
 }
 
 function syncReaderSourceButton(entry, options = {}) {
+  if (typeof lazyHooks.syncReaderSourceButton === "function") {
+    return lazyHooks.syncReaderSourceButton(entry, options);
+  }
   const btn = $("#readerSourceBtn");
-  const hasSource = hasActSourceMetadata(entry, options);
+  const hasSource = hasActSourceMetadataLight(entry);
   if (btn) btn.hidden = !hasSource;
   if (!hasSource) closeReaderSourcePopover(false);
   return hasSource;
-}
-
-function renderActSourcePopoverHtml(entry, options = {}) {
-  const item = entry && typeof entry === "object" ? entry : null;
-  const resolved = item && typeof resolveItemCitations === "function"
-    ? resolveItemCitations(item, options)
-    : { verification_status: "pending_review", citations: [] };
-  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
-  const directSource = item && typeof item.source === "string" ? item.source.trim() : "";
-  const directRef = item && typeof item.reference === "string" ? item.reference.trim() : "";
-  const primaryNote = item && typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
-
-  const pathParts = [];
-  if (item) {
-    for (const seg of [item.book, item.part, item.main]) {
-      const clean = typeof seg === "string" ? seg.trim() : "";
-      if (clean && !pathParts.includes(clean)) pathParts.push(clean);
-    }
-  }
-
-  const parts = [];
-  if (citations.length > 0) {
-    parts.push(`<ul class="source-pop-list">${citations.map(c => {
-      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
-      const vpNum = formatCitationVolumePage(c);
-      const hasStructuredLoc = Boolean(sectionText || vpNum);
-      const details = [
-        c.author ? `المؤلف: ${escapeHtml(c.author)}` : "",
-        c.edition ? `الطبعة: ${escapeHtml(c.edition)}` : "",
-        c.narrator ? `الراوي: ${escapeHtml(c.narrator)}` : "",
-        sectionText ? `الباب: ${escapeHtml(sectionText)}` : "",
-        vpNum ? `الموضع: ${escapeHtml(vpNum)}` : "",
-        !hasStructuredLoc && c.volume_page ? `الموضع: ${escapeHtml(c.volume_page)}` : ""
-      ].filter(Boolean).join(" • ");
-      return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${c.note ? `<div class="source-pop-note">${escapeHtml(c.note)}</div>` : ""}</li>`;
-    }).join("")}</ul>`);
-    const popoverTier = resolved.verification_tier || getVerificationTier(
-      resolved.verification_status,
-      citations,
-      Boolean(item && item.entry_kind === "structural_note")
-    );
-    const pendingNoticeText = getCitationPendingNoticeText(citations, popoverTier);
-    if (pendingNoticeText) {
-      parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`);
-    }
-  }
-  if (directSource) {
-    parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
-  }
-  if (directRef && directRef !== directSource) {
-    parts.push(`<p class="source-pop-line">${escapeHtml(directRef)}</p>`);
-  }
-  if (primaryNote) {
-    parts.push(`<p class="source-pop-note">${escapeHtml(primaryNote)}</p>`);
-  }
-  if (pathParts.length > 0) {
-    parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
-  }
-
-  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: false });
-  const hasVerifiedMeta = parts.length > 0;
-  const contentHtml = hasVerifiedMeta
-    ? parts.join("")
-    : `<p class="source-pop-empty">المصدر غير محدد</p>`;
-
-  return `
-    <div class="source-pop-head">
-      <span class="source-pop-title">${ic("menu_book-fill", "s16")}مصدر العمل</span>
-      ${badgeHtml}
-    </div>
-    <div class="source-pop-body">${contentHtml}</div>
-  `;
-}
-
-function closeDlgSourcePopover(restoreFocus = false) {
-  const pop = $("#dlgSourcePopover");
-  const btn = $("#dlgSourceBtn");
-  if (pop) pop.hidden = true;
-  if (btn) {
-    btn.setAttribute("aria-expanded", "false");
-    if (restoreFocus && !btn.hidden) btn.focus();
-  }
-}
-
-function toggleDlgSourcePopover() {
-  const pop = $("#dlgSourcePopover");
-  const btn = $("#dlgSourceBtn");
-  if (!pop || !btn || btn.hidden) return;
-  const willOpen = pop.hidden;
-  if (willOpen) {
-    const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
-    pop.innerHTML = renderActSourcePopoverHtml(entry);
-    if (!state.citationsLoaded && typeof ensureCitationsLoaded === "function") {
-      ensureCitationsLoaded().catch(() => null);
-    }
-  }
-  pop.hidden = !willOpen;
-  btn.setAttribute("aria-expanded", String(willOpen));
-}
-
-function closeReaderSourcePopover(restoreFocus = false) {
-  const pop = $("#readerSourcePopover");
-  const btn = $("#readerSourceBtn");
-  if (pop) pop.hidden = true;
-  if (btn) {
-    btn.setAttribute("aria-expanded", "false");
-    if (restoreFocus && !btn.hidden) btn.focus();
-  }
-}
-
-function toggleReaderSourcePopover() {
-  const pop = $("#readerSourcePopover");
-  const btn = $("#readerSourceBtn");
-  if (!pop || !btn || btn.hidden) return;
-  const willOpen = pop.hidden;
-  closeReaderTypoPopover(false);
-  closeReaderGuideSheet(false);
-  closeReaderCollectionSheet(false);
-  if (willOpen) {
-    const rv = $("#readerView");
-    const hdr = $("#readerHeader");
-    if (rv && hdr) {
-      const h = Math.ceil(hdr.getBoundingClientRect().height);
-      if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
-    }
-    const entry = state.activeReader ? state.activeReader.item : null;
-    pop.innerHTML = renderActSourcePopoverHtml(entry);
-    if (!state.citationsLoaded && typeof ensureCitationsLoaded === "function") {
-      ensureCitationsLoaded().catch(() => null);
-    }
-  }
-  pop.hidden = !willOpen;
-  btn.setAttribute("aria-expanded", String(willOpen));
 }
 
 const RECURRENCE_LABELS_AR = {
@@ -6550,125 +5555,7 @@ async function loadHijriDayBuckets(options = {}) {
   return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
 }
 
-async function loadSourcesCatalog(options = {}) {
-  try {
-    const forceRefresh = Boolean(options && options.forceRefresh);
-    const res = forceRefresh
-      ? await fetch("./data/sources_catalog.json", { cache: "reload" })
-      : await fetch("./data/sources_catalog.json");
-    if (res.ok) {
-      const parsed = await res.json();
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {}
-  return null;
-}
-
-async function loadCitationsById(options = {}) {
-  try {
-    const forceRefresh = Boolean(options && options.forceRefresh);
-    const res = forceRefresh
-      ? await fetch("./data/citations_by_id.json", { cache: "reload" })
-      : await fetch("./data/citations_by_id.json");
-    if (res.ok) {
-      const parsed = await res.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
-    }
-  } catch {}
-  return null;
-}
-
-function refreshActiveProvenanceSection() {
-  if (state.activeReader && state.activeReader.item) {
-    const rv = $("#readerView");
-    const bodyEl = $("#readerBody");
-    if (rv && !rv.hidden && bodyEl && typeof bodyEl.querySelector === "function") {
-      const provEl = bodyEl.querySelector(".prov-box");
-      if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeReader.item);
-    }
-    const readerSourcePop = $("#readerSourcePopover");
-    if (readerSourcePop && !readerSourcePop.hidden) {
-      readerSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeReader.item);
-    }
-  }
-  if (state.activeModal && (state.activeModal.item || state.activeModal.station)) {
-    const modalEntry = state.activeModal.item || state.activeModal.station;
-    if (state.activeModal.item) {
-      const modalRoot = $("#modalRoot");
-      const dlgBody = $("#dlgBody");
-      if (modalRoot && !modalRoot.hidden && dlgBody && typeof dlgBody.querySelector === "function") {
-        const provEl = dlgBody.querySelector(".prov-box");
-        if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeModal.item);
-      }
-    }
-    const dlgSourcePop = $("#dlgSourcePopover");
-    if (dlgSourcePop && !dlgSourcePop.hidden) {
-      dlgSourcePop.innerHTML = renderActSourcePopoverHtml(modalEntry);
-    }
-  }
-  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
-    document.querySelectorAll(".verify-badge[data-verify-item-id]").forEach(el => {
-      const numId = Number(el.getAttribute("data-verify-item-id"));
-      const item = Number.isInteger(numId)
-        ? (state.dataById instanceof Map ? state.dataById.get(numId) : state.data.find(x => x && Number(x.id) === numId))
-        : null;
-      if (!item) return;
-      const nextHtml = renderVerificationBadgeHtml(resolveItemCitations(item), { variant: "compact", itemId: item.id });
-      if (nextHtml) {
-        el.outerHTML = nextHtml;
-      } else {
-        el.remove();
-      }
-    });
-  }
-}
-
-function ensureCitationsLoaded() {
-  const sourcesStale = typeof isManifestFileStale === "function" && isManifestFileStale("sources_catalog.json");
-  const citationsStale = typeof isManifestFileStale === "function" && isManifestFileStale("citations_by_id.json");
-  if (state.citationsLoaded && !sourcesStale && !citationsStale) {
-    return Promise.resolve({
-      sourcesCatalog: state.sourcesCatalog,
-      sourcesById: state.sourcesById,
-      citationsById: state.citationsById
-    });
-  }
-  if (state.citationsPromise) return state.citationsPromise;
-  state.citationsPromise = Promise.all([
-    sourcesStale ? loadSourcesCatalog({ forceRefresh: true }) : loadSourcesCatalog(),
-    citationsStale ? loadCitationsById({ forceRefresh: true }) : loadCitationsById()
-  ]).then(([sourcesCatalog, citationsById]) => {
-    const validSources = Array.isArray(sourcesCatalog) ? sourcesCatalog : [];
-    const validCitations = citationsById && typeof citationsById === "object" && !Array.isArray(citationsById)
-      ? citationsById
-      : null;
-    if (validSources.length > 0 && validCitations) {
-      state.sourcesCatalog = validSources;
-      state.sourcesById = indexSourcesCatalog(validSources);
-      state.citationsById = validCitations;
-      state.citationsLoaded = true;
-      if (typeof recordManifestFileHash === "function") {
-        recordManifestFileHash("sources_catalog.json");
-        recordManifestFileHash("citations_by_id.json");
-      }
-      refreshActiveProvenanceSection();
-    }
-    state.citationsPromise = null;
-    return {
-      sourcesCatalog: state.sourcesCatalog,
-      sourcesById: state.sourcesById,
-      citationsById: state.citationsById
-    };
-  }).catch(() => {
-    state.citationsPromise = null;
-    return {
-      sourcesCatalog: state.sourcesCatalog,
-      sourcesById: state.sourcesById,
-      citationsById: state.citationsById
-    };
-  });
-  return state.citationsPromise;
-}
+// Citations catalog loader & provenance refresh extracted to lazy module assets/js/provenance-popover.js
 
 function mergeTimingWindows(items, timingMap) {
   if (!Array.isArray(items)) return [];
@@ -6863,8 +5750,7 @@ function loadCatalogInBackground(catalogNeeds) {
       }
 
       for (const bucket of staleBuckets) {
-        detailChunkCache.delete(bucket);
-        detailChunkInflight.delete(bucket);
+        lazyHooks.invalidateDetailChunk?.(bucket);
         if (state.offlinePack && state.offlinePack.cachedBuckets) {
           state.offlinePack.cachedBuckets.delete(bucket);
         }
@@ -6887,7 +5773,7 @@ function loadCatalogInBackground(catalogNeeds) {
             .then(fresh => {
               if (!fresh) return;
               itemDetailCache.set(activeId, fresh);
-              refreshActiveReaderWithDetail(activeId, fresh);
+              lazyHooks.refreshActiveReaderWithDetail?.(activeId, fresh);
             })
             .catch(() => {});
         }
@@ -7510,6 +6396,11 @@ function bootPage(pageConfig = {}) {
     if (typeof pageConfig.onAfterBoot === "function") {
       pageConfig.onAfterBoot();
     }
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(() => { ensureOverlaysCss(); }, { timeout: 1500 });
+    } else if (typeof setTimeout === "function") {
+      setTimeout(() => { ensureOverlaysCss(); }, 300);
+    }
     captureObservedStorageSnapshot();
     if (typeof window !== "undefined" && typeof window.addEventListener === "function" && !crossTabStorageListenerBound) {
       crossTabStorageListenerBound = true;
@@ -7587,12 +6478,161 @@ function _loadLazyModule(key, importer) {
   return _lazyModulePromises[key];
 }
 
-function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.js")); }
+function loadLocationHubModule() { return _loadLazyModule("location-hub", () => Promise.all([import("./location-hub.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
 function loadLocationIpModule() { return _loadLazyModule("location-ip", () => import("./location-ip.js")); }
-function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.js")); }
-function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.js")); }
-function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.js")); }
-function loadBackupModule() { return _loadLazyModule("backup", () => import("./backup.js")); }
+function loadQiblaModule() { return _loadLazyModule("qibla", () => Promise.all([import("./qibla.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
+function loadReaderModule() { return _loadLazyModule("reader", () => Promise.all([import("./reader.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
+function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => Promise.all([import("./tracker-tasbih.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
+function loadBackupModule() { return _loadLazyModule("backup", () => Promise.all([import("./backup.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
+function loadHijriModalModule() { return _loadLazyModule("hijri-modal", () => Promise.all([import("./hijri-modal.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
+function loadAdhanAudioModule() { return _loadLazyModule("adhan-audio", () => import("./adhan-audio.js")); }
+function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => import("./offline-details.js")); }
+function loadProvenancePopoverModule() { return _loadLazyModule("provenance-popover", () => Promise.all([import("./provenance-popover.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
+
+async function openHijriAdjustModal(triggerEl = null) {
+  const mod = await loadHijriModalModule();
+  return mod.openHijriAdjustModal(triggerEl);
+}
+
+function unlockAlertAudio() {
+  if (typeof lazyHooks.unlockAlertAudio === "function") return lazyHooks.unlockAlertAudio();
+  loadAdhanAudioModule().then(mod => mod.unlockAlertAudio()).catch(() => {});
+  return true;
+}
+function playAlertChime(modeOverride, opts = {}) {
+  if (typeof lazyHooks.playAlertChime === "function") return lazyHooks.playAlertChime(modeOverride, opts);
+  const prefs = getEffectiveAlertPrefs();
+  if ((modeOverride || prefs.soundMode) === "off") return false;
+  loadAdhanAudioModule().then(mod => mod.playAlertChime(modeOverride, opts)).catch(() => {});
+  return true;
+}
+async function playAdhanClip(clipIdOverride, opts = {}) {
+  const mod = await loadAdhanAudioModule();
+  return mod.playAdhanClip(clipIdOverride, opts);
+}
+async function isAdhanClipCached(clipId) {
+  const mod = await loadAdhanAudioModule();
+  return mod.isAdhanClipCached(clipId);
+}
+async function cacheAdhanClip(clipId) {
+  const mod = await loadAdhanAudioModule();
+  return mod.cacheAdhanClip(clipId);
+}
+async function pruneUnusedAdhanCache(keepClipId) {
+  const mod = await loadAdhanAudioModule();
+  return mod.pruneUnusedAdhanCache(keepClipId);
+}
+async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
+  const mod = await loadAdhanAudioModule();
+  return mod.handlePlayAdhanTrigger(prayerId, stationNameOverride);
+}
+function showAdhanBanner(text, opts = {}) {
+  if (typeof lazyHooks.showAdhanBanner === "function") return lazyHooks.showAdhanBanner(text, opts);
+  loadAdhanAudioModule().then(mod => mod.showAdhanBanner(text, opts)).catch(() => {});
+}
+function hideAdhanBanner() { return lazyHooks.hideAdhanBanner?.(); }
+function stopAdhanPlayback() { return lazyHooks.stopAdhanPlayback?.(); }
+function handleAdhanBannerPlayClick(playBtn) {
+  if (typeof lazyHooks.handleAdhanBannerPlayClick === "function") return lazyHooks.handleAdhanBannerPlayClick(playBtn);
+  loadAdhanAudioModule().then(mod => mod.handleAdhanBannerPlayClick(playBtn)).catch(() => {});
+}
+
+async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
+  if (typeof lazyHooks.getCachedDetailBuckets === "function") {
+    return lazyHooks.getCachedDetailBuckets(buckets);
+  }
+  const cached = new Set();
+  if (!Array.isArray(buckets) || !buckets.length) return cached;
+
+  const bucketItems = new Map();
+  if (Array.isArray(state.data)) {
+    for (const it of state.data) {
+      if (!it || typeof it !== "object") continue;
+      const id = Number(it.id);
+      if (!Number.isFinite(id) || id < 0) continue;
+      const b = Math.floor(id / 50);
+      if (!bucketItems.has(b)) bucketItems.set(b, []);
+      bucketItems.get(b).push(String(id));
+    }
+  }
+
+  let idbKeySet = null;
+  let idbBucketCounts = null;
+  try {
+    const keys = await readCachedDetailKeysFromIdb();
+    if (Array.isArray(keys) && keys.length) {
+      idbKeySet = new Set(keys.map(String));
+      if (bucketItems.size === 0) {
+        idbBucketCounts = new Map();
+        for (const k of idbKeySet) {
+          const num = Number(k);
+          if (!Number.isFinite(num) || num < 0) continue;
+          const b = Math.floor(num / 50);
+          idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
+        }
+      }
+    }
+  } catch {}
+
+  const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.match === "function";
+  await Promise.all(buckets.map(async bucket => {
+    if (isManifestFileStale(`details/chunk_${bucket}.json`)) return;
+    if (idbKeySet) {
+      const expectedIds = bucketItems.get(bucket);
+      if (expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) {
+        cached.add(bucket);
+        return;
+      }
+      if (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0) {
+        cached.add(bucket);
+        return;
+      }
+    }
+    if (hasCachesApi) {
+      try {
+        const match = await caches.match(`./data/details/chunk_${bucket}.json`);
+        if (match && match.ok) cached.add(bucket);
+      } catch {}
+    }
+  }));
+  return cached;
+}
+async function downloadOfflineLibraryPack(opts = {}) {
+  const mod = await loadOfflineDetailsModule();
+  return mod.downloadOfflineLibraryPack(opts);
+}
+async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
+  const mod = await loadOfflineDetailsModule();
+  return mod.fetchItemDetailFromNetwork(itemId, signal, options);
+}
+async function fetchItemDetail(itemId, signal) {
+  const mod = await loadOfflineDetailsModule();
+  return mod.fetchItemDetail(itemId, signal);
+}
+
+function getCitationPendingNoticeText(citations, tierOrOptions = null) {
+  return lazyHooks.getCitationPendingNoticeText ? lazyHooks.getCitationPendingNoticeText(citations, tierOrOptions) : "";
+}
+function renderProvenanceHtml(item, options = {}) {
+  return lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(item, options) : "";
+}
+function renderActSourcePopoverHtml(entry, options = {}) {
+  return lazyHooks.renderActSourcePopoverHtml ? lazyHooks.renderActSourcePopoverHtml(entry, options) : "";
+}
+function closeDlgSourcePopover(restoreFocus = false) { return lazyHooks.closeDlgSourcePopover?.(restoreFocus); }
+function closeReaderSourcePopover(restoreFocus = false) { return lazyHooks.closeReaderSourcePopover?.(restoreFocus); }
+async function toggleDlgSourcePopover() {
+  const mod = await loadProvenancePopoverModule();
+  return mod.toggleDlgSourcePopover();
+}
+async function toggleReaderSourcePopover() {
+  const mod = await loadProvenancePopoverModule();
+  return mod.toggleReaderSourcePopover();
+}
+async function ensureCitationsLoaded() {
+  const mod = await loadProvenancePopoverModule();
+  return mod.ensureCitationsLoaded();
+}
 
 async function openLocationCalcHub(triggerEl, initialTab = "location") {
   const mod = await loadLocationHubModule();
@@ -7646,7 +6686,7 @@ function stopQiblaCompass() { return lazyHooks.stopQiblaCompass?.(); }
 function refreshQiblaLocationUI() { return lazyHooks.refreshQiblaLocationUI?.(); }
 
 async function openItemReader(it, opts = {}) {
-  const mod = await loadReaderModule();
+  const [mod] = await Promise.all([loadReaderModule(), loadProvenancePopoverModule()]);
   return mod.openItemReader(it, opts);
 }
 function syncReaderSaveButton(item) { return lazyHooks.syncReaderSaveButton?.(item); }
@@ -7827,7 +6867,20 @@ Object.assign(coreHooks, {
   applyReaderKeepAwake,
   applyReaderAutoScrollSpeed,
   stepReaderAutoScrollSpeed,
-  exportBackupToFile
+  exportBackupToFile,
+  getIslamicDayContext,
+  computeAutoHijriDate,
+  formatHijriOffsetTag,
+  setHijriOffset,
+  getEffectiveAlertPrefs,
+  writeChunkToIdb,
+  readCachedDetailKeysFromIdb,
+  readDetailFromIdb,
+  loadReaderModule,
+  hasPageVerifiedCitation,
+  getVerificationTier,
+  renderVerificationBadgeHtml,
+  ensureOverlaysCss
 });
 
 // Safe no-op defaults for page-scoped hooks (overridden by owning page modules)

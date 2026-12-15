@@ -1,0 +1,262 @@
+import { existsSync, statSync } from "node:fs";
+import { posix, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import { REPO_ROOT, readText, walkFiles, isDirectExecution } from "./lib/load-data.mjs";
+
+const LAZY_ONLY_MODULES = new Set([
+  "./assets/js/location-hub.js",
+  "./assets/js/location-ip.js",
+  "./assets/js/qibla.js",
+  "./assets/js/reader.js",
+  "./assets/js/backup.js",
+  "./assets/js/hijri-modal.js",
+  "./assets/js/adhan-audio.js",
+  "./assets/js/offline-details.js",
+  "./assets/js/provenance-popover.js"
+]);
+
+function extractStaticImports(relFile) {
+  const src = readText(relFile);
+  // Strip block and line comments to avoid matching commented-out imports
+  const stripped = src
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+  const deps = new Set();
+  const addSpec = spec => {
+    if (!spec || !spec.endsWith(".js")) return;
+    deps.add(posix.normalize(posix.join(posix.dirname(relFile), spec)));
+  };
+  // 1. Side-effect imports: import "./x.js";
+  const sideEffectRe = /(?:^|[\n;])\s*import\s+["'](\.[^"']+)["']/g;
+  let m;
+  while ((m = sideEffectRe.exec(stripped)) !== null) {
+    addSpec(m[1]);
+  }
+  // 2. Named / default / namespace imports: import ... from "./x.js";
+  const fromRe = /(?:^|[\n;])\s*import\s+(?!\()[^;'"\n]*(?:\{[\s\S]*?\}[^;'"\n]*)?\bfrom\s+["'](\.[^"']+)["']/g;
+  while ((m = fromRe.exec(stripped)) !== null) {
+    addSpec(m[1]);
+  }
+  return Array.from(deps);
+}
+
+function computeTransitiveStaticGraph(entryRelFile) {
+  const visited = new Set();
+  const stack = [entryRelFile];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    for (const dep of extractStaticImports(cur)) {
+      if (!visited.has(dep)) stack.push(dep);
+    }
+  }
+  return visited;
+}
+
+function parseUnicodeRange(rangeStr) {
+  const ranges = [];
+  for (const part of rangeStr.split(",")) {
+    const token = part.trim();
+    const m = /^U\+([0-9A-Fa-f]+)(?:-([0-9A-Fa-f]+))?$/.exec(token);
+    if (!m) continue;
+    const start = Number.parseInt(m[1], 16);
+    const end = m[2] ? Number.parseInt(m[2], 16) : start;
+    ranges.push([start, end]);
+  }
+  return ranges;
+}
+
+function codepointInRanges(cp, ranges) {
+  for (const [lo, hi] of ranges) {
+    if (cp >= lo && cp <= hi) return true;
+  }
+  return false;
+}
+
+export async function validatePerfBatch4b() {
+  const errors = [];
+  const assert = (cond, msg) => {
+    if (!cond) errors.push(msg);
+  };
+
+  const swJs = readText("sw.js");
+  const coreJs = readText("assets/js/core-app.js");
+  const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
+
+  const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
+  const cacheVer = cacheMatch ? Number(cacheMatch[1]) : 0;
+  assert(cacheVer >= 161, `sw.js CACHE_NAME must be >= mafatih-m3-v161 (got v${cacheVer})`);
+  const expectedQuery = `?v=${cacheVer}`;
+
+  // 1. Lazy subsystem extraction (c54f4bd8)
+  const newLazyModules = [
+    "assets/js/hijri-modal.js",
+    "assets/js/adhan-audio.js",
+    "assets/js/offline-details.js",
+    "assets/js/provenance-popover.js"
+  ];
+  for (const modPath of newLazyModules) {
+    assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted lazy module ${modPath}`);
+    assert(swJs.includes(`'./${modPath}'`), `sw.js CORE_ASSETS must precache ./${modPath}`);
+  }
+  assert(
+    coreJs.includes('import("./hijri-modal.js")') &&
+    coreJs.includes('import("./adhan-audio.js")') &&
+    coreJs.includes('import("./offline-details.js")') &&
+    coreJs.includes('import("./provenance-popover.js")'),
+    "core-app.js must dynamically import all 4 extracted lazy modules via _loadLazyModule"
+  );
+  const coreBytes = Buffer.byteLength(coreJs, "utf8");
+  assert(coreBytes < 275000, `assets/js/core-app.js raw size (${coreBytes} B) must stay below 275,000 B after lazy extraction`);
+
+  // 2. Deferred overlays CSS split (cccb1797)
+  const baseCssBytes = Buffer.byteLength(baseCss, "utf8");
+  const baseCssGzip = gzipSync(Buffer.from(baseCss, "utf8"), { level: 9 }).length;
+  const overlaysCssBytes = Buffer.byteLength(overlaysCss, "utf8");
+  assert(baseCssBytes < 45000, `assets/css/base.css raw size (${baseCssBytes} B) must stay below 45,000 B`);
+  assert(baseCssGzip < 8500, `assets/css/base.css gzip-9 size (${baseCssGzip} B) must stay below 8,500 B`);
+  assert(overlaysCssBytes > 40000, `assets/css/overlays.css (${overlaysCssBytes} B) must contain extracted modal/overlay rules`);
+  assert(baseCss.includes(".tasbih-fab{") && baseCss.includes(".tasbih-tap-btn{"), "base.css must retain .tasbih-* rules for inline tracker workspace and FAB");
+  assert(!baseCss.includes(".modal-root{") && overlaysCss.includes(".modal-root{"), "modal-root rules must live in overlays.css, not base.css");
+  assert(
+    coreJs.includes(`const OVERLAYS_CSS_HREF = "./assets/css/overlays.css${expectedQuery}"`) &&
+    coreJs.includes("function ensureOverlaysCss()"),
+    `core-app.js must define ensureOverlaysCss() pointing to ./assets/css/overlays.css${expectedQuery}`
+  );
+  assert(swJs.includes(`'./assets/css/overlays.css${expectedQuery}'`), `sw.js CORE_ASSETS must precache ./assets/css/overlays.css${expectedQuery}`);
+
+  // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
+  const pageEntries = [
+    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 11 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 8 },
+    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 7 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 12 },
+    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 7 }
+  ];
+
+  for (const { html, entry, expectedCount } of pageEntries) {
+    const htmlSrc = readText(html);
+    assert(!htmlSrc.includes("overlays.css"), `${html} must not include render-blocking overlays.css link`);
+    const graph = computeTransitiveStaticGraph(entry);
+    const expectedHrefs = new Set(
+      Array.from(graph, rel => (rel === entry ? `./${rel}${expectedQuery}` : `./${rel}`))
+    );
+
+    const actualHrefs = [];
+    const re = /<link\s+rel="modulepreload"\s+href="([^"]+)"\s*>/g;
+    let m;
+    while ((m = re.exec(htmlSrc)) !== null) {
+      actualHrefs.push(m[1]);
+    }
+    const actualSet = new Set(actualHrefs);
+    assert(actualSet.size === actualHrefs.length, `${html} contains duplicate modulepreload hrefs`);
+    assert(
+      actualSet.size === expectedCount && graph.size === expectedCount,
+      `${html} must preload ${expectedCount} static modules (got ${actualSet.size} tags, ${graph.size} graph nodes)`
+    );
+
+    for (const href of expectedHrefs) {
+      assert(actualSet.has(href), `${html} missing <link rel="modulepreload" href="${href}">`);
+    }
+    for (const href of actualSet) {
+      assert(expectedHrefs.has(href), `${html} has extra/non-static modulepreload href="${href}"`);
+      const bare = href.split("?")[0];
+      assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
+    }
+    if (html === "calendar.html" || html === "library.html" || html === "settings.html") {
+      assert(!actualSet.has("./assets/js/worship-schedule.js"), `${html} must never preload worship-schedule.js`);
+    }
+    if (html === "settings.html") {
+      assert(!actualSet.has("./assets/js/tracker-tasbih.js"), "settings.html must never preload tracker-tasbih.js");
+    }
+  }
+
+  // 4. SW immutable cache, HTTP cache reuse, clean HTML precache, bounded concurrency, deferred registration (4cfe8388)
+  assert(swJs.includes("const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"), "sw.js must define STATIC_IMMUTABLE_CACHE");
+  assert(swJs.includes("k !== STATIC_IMMUTABLE_CACHE"), "sw.js activate cleanup must whitelist STATIC_IMMUTABLE_CACHE");
+  assert(!swJs.includes("'./assets/js/theme-boot.js',"), "sw.js CORE_ASSETS must remove duplicate unversioned theme-boot.js");
+  assert(swJs.includes(`'./assets/js/theme-boot.js${expectedQuery}'`), `sw.js CORE_ASSETS must keep ./assets/js/theme-boot.js${expectedQuery}`);
+  const precacheFnMatch = swJs.match(/async function precacheAssets[\s\S]*?\n\}/);
+  const precacheFn = precacheFnMatch ? precacheFnMatch[0] : "";
+  assert(precacheFn.length > 0 && !precacheFn.includes("cache: 'reload'"), "sw.js precacheAssets must not use unconditional { cache: 'reload' }");
+  assert(precacheFn.includes("cache: 'default'") && precacheFn.includes("cache: 'no-cache'"), "sw.js precacheAssets must use 'default' for versioned/immutable assets and 'no-cache' for unversioned assets");
+  assert(precacheFn.includes("HTML_CLEAN_ROUTES") && swJs.includes("'./index.html': './'"), "sw.js precacheAssets must fetch canonical clean HTML routes to avoid HTTP 307 redirects");
+  assert(/const PRECACHE_CONCURRENCY\s*=\s*[456];/.test(swJs), "sw.js must bound precacheAssets concurrency to 4-6");
+  assert(
+    /window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?requestIdleCallback\([\s\S]*?timeout:\s*2000[\s\S]*?navigator\.serviceWorker\.register\("sw\.js"\)/.test(coreJs) ||
+    /const registerSw\s*=\s*\(\)\s*=>\s*\{\s*navigator\.serviceWorker\.register\("sw\.js"\)/.test(coreJs),
+    "core-app.js must defer navigator.serviceWorker.register('sw.js') to requestIdleCallback with 2000ms fallback after window.load"
+  );
+
+  // 5. Merged & clamped Noto Kufi Arabic WOFF2 subset (80b9e83d)
+  const coreFontPath = resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-core.woff2");
+  assert(existsSync(coreFontPath), "assets/fonts/noto-kufi-arabic-core.woff2 must exist");
+  assert(!existsSync(resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-arabic.woff2")), "Legacy noto-kufi-arabic-arabic.woff2 must be removed");
+  assert(!existsSync(resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-latin.woff2")), "Legacy noto-kufi-arabic-latin.woff2 must be removed");
+  const coreFontBytes = existsSync(coreFontPath) ? statSync(coreFontPath).size : 0;
+  assert(coreFontBytes > 10000 && coreFontBytes < 65000, `noto-kufi-arabic-core.woff2 size (${coreFontBytes} B) must be between 10 KB and 65 KB`);
+
+  const fontFaceMatches = baseCss.match(/@font-face\{[^}]+\}/g) || [];
+  assert(fontFaceMatches.length === 1, `base.css must declare exactly 1 @font-face rule (got ${fontFaceMatches.length})`);
+  const fontFaceRule = fontFaceMatches[0] || "";
+  assert(fontFaceRule.includes('../fonts/noto-kufi-arabic-core.woff2'), "base.css @font-face must reference ../fonts/noto-kufi-arabic-core.woff2");
+  const urMatch = fontFaceRule.match(/unicode-range:([^;}\n]+)/);
+  const unicodeRanges = urMatch ? parseUnicodeRange(urMatch[1]) : [];
+  assert(unicodeRanges.length > 0, "base.css @font-face must declare unicode-range");
+
+  for (const { html } of pageEntries) {
+    const htmlSrc = readText(html);
+    assert(
+      htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'),
+      `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`
+    );
+    assert(!htmlSrc.includes("noto-kufi-arabic-arabic.woff2") && !htmlSrc.includes("noto-kufi-arabic-latin.woff2"), `${html} must not reference legacy font files`);
+  }
+  assert(
+    swJs.includes("'./assets/fonts/noto-kufi-arabic-core.woff2'") &&
+    !swJs.includes("noto-kufi-arabic-arabic.woff2") &&
+    !swJs.includes("noto-kufi-arabic-latin.woff2"),
+    "sw.js CORE_ASSETS must reference only ./assets/fonts/noto-kufi-arabic-core.woff2"
+  );
+
+  // Verify every non-control, non-box-drawing codepoint in HTML, JS, and data/*.json falls within declared unicode-range
+  const filesToScan = [
+    "index.html",
+    "calendar.html",
+    "library.html",
+    "tracker.html",
+    "settings.html",
+    ...walkFiles("assets/js").filter(f => f.endsWith(".js")),
+    ...walkFiles("data").filter(f => f.endsWith(".json"))
+  ];
+  const uncovered = new Set();
+  for (const rel of filesToScan) {
+    const text = readText(rel);
+    for (const ch of text) {
+      const cp = ch.codePointAt(0);
+      if (cp < 0x20 || cp === 0x2500) continue; // control chars & JS comment box-drawing divider
+      if (!codepointInRanges(cp, unicodeRanges)) {
+        uncovered.add(`U+${cp.toString(16).toUpperCase().padStart(4, "0")}`);
+      }
+    }
+  }
+  assert(uncovered.size === 0, `Codepoints outside declared @font-face unicode-range: ${Array.from(uncovered).join(", ")}`);
+
+  return {
+    name: "perf-batch-4b",
+    ok: errors.length === 0,
+    errors,
+    summary: `Lazy subsystems (core-app ${(coreBytes / 1024).toFixed(1)}KB), overlays.css split (base.css ${(baseCssBytes / 1024).toFixed(1)}KB raw / ${(baseCssGzip / 1024).toFixed(1)}KB gz), 5-page modulepreload parity, SW immutable cache & clean routes, merged WOFF2 (${(coreFontBytes / 1024).toFixed(1)}KB, 0 uncovered codepoints), and v${cacheVer} lockstep verified`
+  };
+}
+
+if (isDirectExecution(import.meta.url)) {
+  const res = await validatePerfBatch4b();
+  if (!res.ok) {
+    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
+    process.exit(1);
+  }
+  console.log(`[PASS] ${res.name}: ${res.summary}`);
+}

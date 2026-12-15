@@ -1,4 +1,5 @@
-const CACHE_NAME = 'mafatih-m3-v160';
+const CACHE_NAME = 'mafatih-m3-v161';
+const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v6';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
@@ -6,14 +7,14 @@ const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
+const PRECACHE_CONCURRENCY = 5;
 const CORE_ASSETS = [
   './index.html',
   './calendar.html',
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=160',
-  './assets/js/theme-boot.js',
+  './assets/js/theme-boot.js?v=161',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -21,36 +22,47 @@ const CORE_ASSETS = [
   './assets/js/day-buckets.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=160',
-  './assets/css/times.css?v=160',
-  './assets/css/calendar.css?v=160',
-  './assets/css/library.css?v=160',
-  './assets/css/tracker.css?v=160',
-  './assets/css/settings.css?v=160',
+  './assets/css/base.css?v=161',
+  './assets/css/overlays.css?v=161',
+  './assets/css/times.css?v=161',
+  './assets/css/calendar.css?v=161',
+  './assets/css/library.css?v=161',
+  './assets/css/tracker.css?v=161',
+  './assets/css/settings.css?v=161',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=160',
-  './assets/js/pages/calendar.js?v=160',
-  './assets/js/pages/library.js?v=160',
-  './assets/js/pages/tracker.js?v=160',
-  './assets/js/pages/settings.js?v=160',
+  './assets/js/pages/times.js?v=161',
+  './assets/js/pages/calendar.js?v=161',
+  './assets/js/pages/library.js?v=161',
+  './assets/js/pages/tracker.js?v=161',
+  './assets/js/pages/settings.js?v=161',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
   './assets/js/qibla.js',
   './assets/js/tracker-tasbih.js',
   './assets/js/backup.js',
+  './assets/js/hijri-modal.js',
+  './assets/js/adhan-audio.js',
+  './assets/js/offline-details.js',
+  './assets/js/provenance-popover.js',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/icon-512-maskable.png',
-  './assets/fonts/noto-kufi-arabic-arabic.woff2',
-  './assets/fonts/noto-kufi-arabic-latin.woff2',
+  './assets/fonts/noto-kufi-arabic-core.woff2',
   './data/mafatih_index.json',
   './data/calendar_schedule.json',
   './data/hijri_day_buckets.json'
 ];
+const HTML_CLEAN_ROUTES = {
+  './index.html': './',
+  './calendar.html': './calendar',
+  './library.html': './library',
+  './tracker.html': './tracker',
+  './settings.html': './settings'
+};
 const HTML_PAGES = [
   './index.html',
   './calendar.html',
@@ -89,10 +101,37 @@ async function sanitizeResponse(res) {
   });
 }
 
+function isImmutableStaticAsset(urlOrPath) {
+  return (
+    (urlOrPath.includes('/assets/fonts/') && urlOrPath.endsWith('.woff2')) ||
+    (urlOrPath.includes('/assets/icons/') && urlOrPath.endsWith('.png'))
+  );
+}
+
 async function precacheAssets(cache, urls) {
-  await Promise.all(
-    urls.map(async url => {
-      const res = await fetch(url, { cache: 'reload' });
+  const immutableCache = await caches.open(STATIC_IMMUTABLE_CACHE);
+  let nextIdx = 0;
+
+  async function precacheOne(url) {
+    if (isImmutableStaticAsset(url)) {
+      const existing = await immutableCache.match(url);
+      if (existing && existing.ok) return;
+      const res = await fetch(url, { cache: 'default' });
+      if (!res || !res.ok || res.status !== 200) {
+        throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
+      }
+      const clean = await sanitizeResponse(res);
+      if (!clean.redirected) {
+        await immutableCache.put(url, clean);
+      }
+      return;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(HTML_CLEAN_ROUTES, url)) {
+      let res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'no-cache' });
+      if (!res || res.status === 404) {
+        res = await fetch(url, { cache: 'no-cache' });
+      }
       if (!res || !res.ok || res.status !== 200) {
         throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
       }
@@ -100,8 +139,29 @@ async function precacheAssets(cache, urls) {
       if (!clean.redirected) {
         await cache.put(url, clean);
       }
-    })
-  );
+      return;
+    }
+
+    const cacheMode = url.includes('?v=') ? 'default' : 'no-cache';
+    const res = await fetch(url, { cache: cacheMode });
+    if (!res || !res.ok || res.status !== 200) {
+      throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
+    }
+    const clean = await sanitizeResponse(res);
+    if (!clean.redirected) {
+      await cache.put(url, clean);
+    }
+  }
+
+  async function worker() {
+    while (nextIdx < urls.length) {
+      const url = urls[nextIdx++];
+      await precacheOne(url);
+    }
+  }
+
+  const workerCount = Math.min(PRECACHE_CONCURRENCY, urls.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
 }
 
 self.addEventListener('install', e => {
@@ -114,7 +174,13 @@ self.addEventListener('activate', e => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter(k => k !== CACHE_NAME && k !== DETAIL_CACHE_NAME && k !== ALERT_SCHEDULE_CACHE && k !== AUDIO_CACHE_NAME)
+        .filter(k =>
+          k !== CACHE_NAME &&
+          k !== STATIC_IMMUTABLE_CACHE &&
+          k !== DETAIL_CACHE_NAME &&
+          k !== ALERT_SCHEDULE_CACHE &&
+          k !== AUDIO_CACHE_NAME
+        )
         .map(k => caches.delete(k))
     );
     await self.clients.claim();
@@ -215,6 +281,8 @@ self.addEventListener('fetch', e => {
     url.pathname.includes('/assets/js/') ||
     url.pathname.includes('/assets/fonts/') ||
     url.pathname.includes('/assets/icons/');
+  const isImmutableAsset = isImmutableStaticAsset(url.pathname);
+  const staticCachePromise = isImmutableAsset ? caches.open(STATIC_IMMUTABLE_CACHE) : cachePromise;
   const cacheKey = matchedHtmlKey || (e.request.mode === 'navigate' ? './index.html' : e.request);
 
   if (isStaticAsset || (!isNavDoc && !isManifest)) {
@@ -234,7 +302,7 @@ self.addEventListener('fetch', e => {
             const clean = await sanitizeResponse(res);
             if (!clean.redirected) {
               const copy = clean.clone();
-              await cachePromise.then(c => c.put(cacheKey, copy)).catch(() => {});
+              await staticCachePromise.then(c => c.put(cacheKey, copy)).catch(() => {});
             }
             return clean;
           }

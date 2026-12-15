@@ -23,6 +23,7 @@ export async function validateV149Fixes() {
   const locHubSrc = readText("assets/js/location-hub.js");
   const settingsJsSrc = readText("assets/js/pages/settings.js");
   const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
 
   // 1. Static checks: #notifBtn + #notifPopover (no enable button; manage + disable side-by-side)
   for (const rel of htmlFiles) {
@@ -47,8 +48,8 @@ export async function validateV149Fixes() {
     "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row"
   );
   assert(
-    baseCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"),
-    "base.css must lay out .notif-actions-row on a single horizontal row"
+    overlaysCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"),
+    "overlays.css must lay out .notif-actions-row on a single horizontal row"
   );
   assert(
     settingsJsSrc.includes("#settingsAlertsCard") && settingsJsSrc.includes("#prayerAlerts"),
@@ -61,7 +62,8 @@ export async function validateV149Fixes() {
     ["assets/js/pages/settings.js", settingsJsSrc],
     ["settings.html", readText("settings.html")],
     ["index.html", readText("index.html")],
-    ["assets/css/base.css", baseCss]
+    ["assets/css/base.css", baseCss],
+    ["assets/css/overlays.css", overlaysCss]
   ]) {
     assert(
       !src.includes("تفاصيل الموقع والخصوصية") &&
@@ -72,8 +74,9 @@ export async function validateV149Fixes() {
     );
   }
   assert(
-    !baseCss.includes(".loc-privacy-notice") && !baseCss.includes(".loc-details-body"),
-    "base.css must remove dead .loc-privacy-* and .loc-details-* rules"
+    !baseCss.includes(".loc-privacy-notice") && !baseCss.includes(".loc-details-body") &&
+    !overlaysCss.includes(".loc-privacy-notice") && !overlaysCss.includes(".loc-details-body"),
+    "base.css and overlays.css must remove dead .loc-privacy-* and .loc-details-* rules"
   );
   const locMetaBlockMatch = locHubSrc.match(/<div class="loc-current-meta">[\s\S]*?<\/div>/);
   const locMetaBlock = locMetaBlockMatch ? locMetaBlockMatch[0] : "";

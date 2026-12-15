@@ -10,6 +10,8 @@ export async function validatePerfBatch4a() {
   const worshipScheduleJs = readText("assets/js/worship-schedule.js");
   const timesJs = readText("assets/js/pages/times.js");
   const coreJs = readText("assets/js/core-app.js");
+  const provenanceJs = readText("assets/js/provenance-popover.js");
+  const offlineDetailsJs = readText("assets/js/offline-details.js");
   const calendarJs = readText("assets/js/pages/calendar.js");
   const libraryJs = readText("assets/js/pages/library.js");
   const trackerJs = readText("assets/js/pages/tracker.js");
@@ -74,12 +76,12 @@ export async function validatePerfBatch4a() {
     "core-app.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()"
   );
   assert(
-    /function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/.test(coreJs),
-    "core-app.js toggleDlgSourcePopover must lazily trigger ensureCitationsLoaded()"
+    /function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/.test(provenanceJs),
+    "provenance-popover.js toggleDlgSourcePopover must lazily trigger ensureCitationsLoaded()"
   );
   assert(
-    /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/.test(coreJs),
-    "core-app.js refreshActiveProvenanceSection must refresh #dlgSourcePopover for both items and stations"
+    /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/.test(provenanceJs),
+    "provenance-popover.js refreshActiveProvenanceSection must refresh #dlgSourcePopover for both items and stations"
   );
   assert(
     /loadCatalogInBackground\(pageConfig\.catalogNeeds\)/.test(coreJs) &&
@@ -131,8 +133,8 @@ export async function validatePerfBatch4a() {
 
   // 4. Detail cache staleness gating & in-memory manifest hashes (467f6453)
   assert(
-    /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/.test(coreJs),
-    "core-app.js fetchItemDetail must return cached immediately without network fetch when chunkStale is false"
+    /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/.test(offlineDetailsJs),
+    "offline-details.js fetchItemDetail must return cached immediately without network fetch when chunkStale is false"
   );
   assert(
     /function isManifestFileStale[\s\S]*?state\.manifestHashes/.test(coreJs) &&
@@ -171,12 +173,15 @@ export async function validatePerfBatch4a() {
     "times.css must reserve min-width on #dailySummaryBar and times.js must set explicit 16px dimensions on svg#miniClockIcon"
   );
 
-  // 6. Lockstep cache bump v160
-  assert(swJs.includes("CACHE_NAME = 'mafatih-m3-v160'"), "sw.js CACHE_NAME must be mafatih-m3-v160");
+  // 6. Lockstep cache bump >= v160
+  const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
+  const cacheVer = cacheMatch ? Number(cacheMatch[1]) : 0;
+  assert(cacheVer >= 160, `sw.js CACHE_NAME must be >= mafatih-m3-v160 (got v${cacheVer})`);
+  const expectedQuery = `?v=${cacheVer}`;
   for (const f of ["sw.js", "index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
     const txt = readText(f);
     assert(!txt.includes("?v=159"), `${f} must not retain stale ?v=159`);
-    assert(txt.includes("?v=160"), `${f} must reference ?v=160`);
+    assert(txt.includes(expectedQuery), `${f} must reference ${expectedQuery}`);
   }
 
   return {
