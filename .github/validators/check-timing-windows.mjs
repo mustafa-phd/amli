@@ -28,9 +28,9 @@ const POST_OBLIGATORY_PRAYER_RE = /(?:بعد|عقب)\s+(?:كل\s+)?(?:صلاة\s
 const CANONICAL_POST_PRAYER_IDS = new Set([104]);
 const SUNRISE_WORDING_RE = /(?:طلوع\s+الشمس|الشروق|الطلوعين)/;
 const SUNSET_WORDING_RE = /(?:غروب\s*ها|غروب\s+الشمس|الغروب)/;
-const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء|عند\s+الزوال|زوال\s+الشمس|عصر\s+يوم|بعد\s+صلاة\s+(?:الظهر|العصر|الفجر|الصبح|العشاء))/;
+const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء|عند\s+الزوال|زوال\s+الشمس|(?<!إلى\s+)عصر\s+يوم|بعد\s+صلاة\s+(?:الظهر|العصر|الفجر|الصبح|العشاء))/;
 const AFTER_MAGHRIB_TITLE_RE = /بعد\s+صلاة\s+المغرب/;
-const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 182, 190]);
+const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 190]);
 
 // Untimed daily preparation entries intentionally kept on the untimed daily shelf
 const UNTIMED_DAILY_ANYTIME_ALLOWLIST = new Set([405, 406, 407]);
@@ -542,6 +542,53 @@ export function validateTimingWindows(datasets) {
     ew211.recurrence !== "anytime"
   ) {
     errors.push(`ID 211 (Nisan water virtue essay): must be entry_kind="reference_note" with no calendar_rules and recurrence="anytime" (got kind=${JSON.stringify(item211?.entry_kind)}, ew=${JSON.stringify(ew211)})`);
+  }
+
+  // Targeted regression checks for ID 182 (1–9 Dhu al-Hijjah dual after-Fajr & before-Maghrib windows)
+  // and virtue essays IDs 391, 396–400, 429 (reclassified to reference_note / anytime in Wave 5)
+  const ew182 = timing["182"];
+  const w182 = Array.isArray(ew182?.windows) ? ew182.windows : [];
+  const has182FajrWin = w182.some(
+    sw => sw && sw.start_anchor === "fajr" && sw.end_anchor === "sunrise" && sw.start_offset_mins === 15 && sw.end_offset_mins === 0
+  );
+  const has182PreMaghribWin = w182.some(
+    sw => sw && sw.start_anchor === "sunset" && sw.end_anchor === "maghrib" && sw.start_offset_mins === -15 && sw.end_offset_mins === 0
+  );
+  if (
+    !ew182 ||
+    ew182.recurrence !== "annual" ||
+    ew182.hijri_month !== 12 ||
+    ew182.hijri_day_range?.start !== 1 ||
+    ew182.hijri_day_range?.end !== 9 ||
+    ew182.is_eve !== false ||
+    ew182.start_anchor !== "fajr" ||
+    ew182.end_anchor !== "sunset" ||
+    ew182.label_ar !== "سنوي • من 1 إلى 9 ذي الحجة" ||
+    w182.length !== 2 ||
+    !has182FajrWin ||
+    !has182PreMaghribWin
+  ) {
+    errors.push(`ID 182 (1-9 Dhu al-Hijjah Imam al-Sadiq dua): expected fajr->sunset with dual after-Fajr (+15m) & before-Maghrib (-15m) windows (got ${JSON.stringify(ew182)})`);
+  }
+  if (ANNUAL_PRAYER_WINDOW_TITLE_RE.test(fullById.get("182")?.title || "")) {
+    errors.push("ID 182 title ('إلى عصر يوم عرفة') must not match ANNUAL_PRAYER_WINDOW_TITLE_RE");
+  }
+  for (const refVirtueId of [391, 396, 397, 398, 399, 400, 429]) {
+    const refItem = fullById.get(String(refVirtueId));
+    const refEw = timing[String(refVirtueId)];
+    if (
+      !refItem ||
+      refItem.entry_kind !== "reference_note" ||
+      !refEw ||
+      refEw.recurrence !== "anytime" ||
+      refEw.prayer_triggers !== undefined ||
+      refEw.trigger_position !== undefined ||
+      refEw.windows !== undefined
+    ) {
+      errors.push(
+        `ID ${refVirtueId} (virtue reference_note): must remain entry_kind="reference_note" with recurrence="anytime" and no narrow windows or prayer_triggers (got kind=${JSON.stringify(refItem?.entry_kind)}, ew=${JSON.stringify(refEw)})`
+      );
+    }
   }
 
   return {

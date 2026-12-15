@@ -10051,10 +10051,24 @@
         "end": 9
       },
       "is_eve": false,
-      "start_anchor": "asr",
+      "start_anchor": "fajr",
       "end_anchor": "sunset",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
+      "windows": [
+        {
+          "start_anchor": "fajr",
+          "end_anchor": "sunrise",
+          "start_offset_mins": 15,
+          "end_offset_mins": 0
+        },
+        {
+          "start_anchor": "sunset",
+          "end_anchor": "maghrib",
+          "start_offset_mins": -15,
+          "end_offset_mins": 0
+        }
+      ],
       "label_ar": "سنوي • من 1 إلى 9 ذي الحجة"
     },
     "requires_wudu": false,
