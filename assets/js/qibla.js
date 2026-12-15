@@ -76,14 +76,6 @@ function getScreenOrientationAngle() {
   ) {
     return normalizeAngle(screen.orientation.angle);
   }
-  if (
-    typeof window !== "undefined" &&
-    window &&
-    typeof window.orientation === "number" &&
-    Number.isFinite(window.orientation)
-  ) {
-    return normalizeAngle(window.orientation);
-  }
   return 0;
 }
 
@@ -260,7 +252,6 @@ function stopQiblaCompass() {
     ) {
       screen.orientation.removeEventListener("change", qiblaRuntime.onScreenChange);
     }
-    window.removeEventListener("orientationchange", qiblaRuntime.onScreenChange);
     qiblaRuntime.onScreenChange = null;
   }
   qiblaRuntime.targetHeading = null;
@@ -495,7 +486,6 @@ function attachQiblaOrientationListeners() {
   ) {
     screen.orientation.addEventListener("change", qiblaRuntime.onScreenChange);
   }
-  window.addEventListener("orientationchange", qiblaRuntime.onScreenChange);
 
   setQiblaSensorMode("waiting", "");
   qiblaRuntime.sensorTimeoutId = setTimeout(() => {

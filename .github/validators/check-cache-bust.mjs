@@ -14,6 +14,7 @@ const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/js/theme-boot.js",
   "./assets/css/base.css",
   "./assets/css/overlays.css",
+  "./assets/css/tasbih-shared.css",
   "./assets/css/times.css",
   "./assets/css/calendar.css",
   "./assets/css/library.css",
@@ -51,8 +52,8 @@ export function validateCacheBust() {
   const expectedQuery = `?v=${cacheVer}`;
 
   assert(
-    swSrc.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v7'"),
-    "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v7'"
+    swSrc.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v8'"),
+    "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v8'"
   );
   assert(
     swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"),

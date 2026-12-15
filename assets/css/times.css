@@ -241,7 +241,7 @@ html[data-theme="dark"] .imsakiyah-legend-swatch.is-recommended{background:color
 .imsakiyah-scroll-shell[data-overflow-end="true"]::after{content:"";position:absolute;top:1px;bottom:24px;inset-inline-end:1px;width:28px;pointer-events:none;border-radius:0 0 0 13px;background:linear-gradient(to left,transparent,color-mix(in srgb,var(--c-sc-lowest) 92%,transparent));z-index:4}
 .imsakiyah-scroll-hint{font:500 0.6563rem/1.4 var(--f);color:var(--c-on-surface-variant);text-align:center;padding:0 4px}
 .imsakiyah-scroll-hint[hidden]{display:none}
-.imsakiyah-table-wrap{width:100%;max-height:min(55dvh,420px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:14px;border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);background:var(--c-sc-lowest)}
+.imsakiyah-table-wrap{width:100%;max-height:min(55dvh,420px);overflow:auto;overscroll-behavior:contain;border-radius:14px;border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);background:var(--c-sc-lowest)}
 .imsakiyah-table-wrap:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,var(--c-primary));outline-offset:var(--focus-ring-offset,2px);box-shadow:0 0 0 var(--focus-ring-offset,2px) var(--focus-ring-inner,var(--c-surface))}
 .imsakiyah-table{width:100%;border-collapse:separate;border-spacing:0;font:500 0.7188rem/1.45 var(--f);text-align:center;font-variant-numeric:tabular-nums;min-width:540px}
 .imsakiyah-table thead th{position:sticky;top:0;z-index:1;padding:9px 6px;background:var(--c-sc);color:var(--c-on-surface);font-weight:700;border-bottom:1px solid var(--c-outline-variant);white-space:nowrap}

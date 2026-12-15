@@ -303,11 +303,11 @@ export async function validateBatch3Ux(datasets) {
     `Wudu step must appear right after النهوض والاستعداد and before النية (got: ${titles.join(" -> ")})`
   );
 
-  // 10. Cache lockstep: v159+ and mafatih-details-v7
+  // 10. Cache lockstep: v159+ and mafatih-details-v8
   const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
   const swVer = swVerMatch ? Number(swVerMatch[1]) : 0;
   assert(swVer >= 159, `sw.js CACHE_NAME must be mafatih-m3-v159 or newer (got v${swVer})`);
-  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v7'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v7");
+  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v8'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v8");
   const expectedQuery = `?v=${swVer}`;
   for (const f of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "sw.js"]) {
     const txt = readText(f);
@@ -319,7 +319,7 @@ export async function validateBatch3Ux(datasets) {
     name: "batch3-ux",
     ok: errors.length === 0,
     errors,
-    summary: `Preview modal, Tasbih undo & controls, Reader lifecycle, Arabic Gregorian helpers & RTL CSS, semantic buttons/errors, CSS boundary, tablist keyboard & focus, sticky Imsakiyah/mobile heatmap/384px calendar, tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked), Wudu ordering, and v${swVer}/details-v7 lockstep verified`
+    summary: `Preview modal, Tasbih undo & controls, Reader lifecycle, Arabic Gregorian helpers & RTL CSS, semantic buttons/errors, CSS boundary, tablist keyboard & focus, sticky Imsakiyah/mobile heatmap/384px calendar, tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked), Wudu ordering, and v${swVer}/details-v8 lockstep verified`
   };
 }
 

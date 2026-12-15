@@ -48,6 +48,8 @@ export async function validateQiblaTargets() {
   assert(qiblaJs.includes('"وجّه السهم نحو الكعبة"'), "qibla.js must preserve exact Kaaba live prompt copy");
   assert(qiblaJs.includes('"أنت متجه نحو القبلة"'), "qibla.js must preserve exact Kaaba aligned copy");
   assert(!qiblaJs.includes("بوصلة حية"), "qibla.js must NOT include 'بوصلة حية' prefix");
+  assert(!qiblaJs.includes("window.orientation"), "qibla.js must NOT use deprecated window.orientation");
+  assert(!qiblaJs.includes("orientationchange"), "qibla.js must NOT attach deprecated window orientationchange listener");
 
   // 2. Bearing parity: computeQiblaBearing === AstroEngine.computeQibla
   const amaraLat = 31.8359;
@@ -109,7 +111,7 @@ export async function validateQiblaTargets() {
   withMockEnv(
     {
       globalKeys: [
-        "document", "window", "DeviceOrientationEvent",
+        "document", "window", "screen", "DeviceOrientationEvent",
         "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"
       ],
       state: ["coords", "qiblaDialogOpen"],
@@ -119,10 +121,11 @@ export async function validateQiblaTargets() {
       }
     },
     () => {
+    let rafCb = null;
     globalThis.setTimeout = () => 1;
     globalThis.clearTimeout = () => {};
-    globalThis.requestAnimationFrame = () => 1;
-    globalThis.cancelAnimationFrame = () => {};
+    globalThis.requestAnimationFrame = fn => { rafCb = fn; return 1; };
+    globalThis.cancelAnimationFrame = () => { rafCb = null; };
     globalThis.DeviceOrientationEvent = function DeviceOrientationEvent() {};
 
     const { doc, byId } = createMockDocument({
@@ -146,6 +149,23 @@ export async function validateQiblaTargets() {
         listeners.get(type)?.delete(fn);
       }
     };
+    const screenListeners = new Set();
+    let mockScreenAngle = 0;
+    let screenAngleReads = 0;
+    globalThis.screen = {
+      orientation: {
+        get angle() {
+          screenAngleReads++;
+          return mockScreenAngle;
+        },
+        addEventListener(type, fn) {
+          if (type === "change") screenListeners.add(fn);
+        },
+        removeEventListener(type, fn) {
+          if (type === "change") screenListeners.delete(fn);
+        }
+      }
+    };
     globalThis.document = doc;
     coreHooks.resetSharedModalState = key => { state.qiblaDialogOpen = key === "qiblaDialogOpen"; };
     coreHooks.showModal = () => { byId.get("modalRoot").hidden = false; };
@@ -153,6 +173,8 @@ export async function validateQiblaTargets() {
 
     openQiblaDialog();
     assert(!byId.get("dlgBody").innerHTML.includes("qiblaTargetBar"), "Rendered Qibla dialog must NOT include #qiblaTargetBar");
+    assert(!listeners.has("orientationchange"), "openQiblaDialog must NOT register deprecated window orientationchange listener");
+    assert(screenListeners.size === 1, "openQiblaDialog must register exactly one screen.orientation change listener");
 
     // Fire relative event first — must be ignored (stay waiting, NOT live!)
     const onRel = Array.from(listeners.get("deviceorientation"))[0];
@@ -180,7 +202,24 @@ export async function validateQiblaTargets() {
       byId.get("qiblaHeadingVal").textContent === "214.0°",
       `Subsequent relative event must NOT alter heading (got '${byId.get("qiblaHeadingVal").textContent}')`
     );
+
+    // Screen orientation change updates screenAngle once per event via standard screen.orientation API
+    const readsBeforeChange = screenAngleReads;
+    mockScreenAngle = 90;
+    for (const fn of screenListeners) fn();
+    assert(
+      screenAngleReads > readsBeforeChange,
+      "screen.orientation change event must read updated screen.orientation.angle"
+    );
+    onAbs({ absolute: true, alpha: 90, beta: 0, gamma: 0 });
+    if (typeof rafCb === "function") rafCb();
+    assert(
+      byId.get("qiblaHeadingVal").textContent !== "214.0°",
+      `screen.orientation change event must update compass heading (still '${byId.get("qiblaHeadingVal").textContent}')`
+    );
+
     lazyHooks.stopQiblaCompass?.();
+    assert(screenListeners.size === 0, "stopQiblaCompass must remove screen.orientation change listener");
     }
   );
 

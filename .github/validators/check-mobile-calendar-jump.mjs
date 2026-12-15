@@ -4,7 +4,7 @@ import { runCli, readText, repoPath } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 
 function loadJumpHelpers(calendarJsSource, { queryMap, reducedMotion, announcements }) {
-  const startIdx = calendarJsSource.indexOf("function prefersReducedMotion()");
+  const startIdx = calendarJsSource.indexOf("function jumpToHijriCalendar(");
   const endIdx = calendarJsSource.indexOf("function renderCalendarPage()");
   if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
     throw new Error("Could not locate mobile calendar jump helpers in assets/js/pages/calendar.js");
@@ -13,9 +13,7 @@ function loadJumpHelpers(calendarJsSource, { queryMap, reducedMotion, announceme
   const sandbox = {
     $: sel => queryMap.get(sel) || null,
     announceStatus: msg => announcements.push(msg),
-    window: {
-      matchMedia: () => ({ matches: Boolean(reducedMotion) })
-    }
+    prefersReducedMotion: () => Boolean(reducedMotion)
   };
   vm.createContext(sandbox);
   vm.runInContext(
@@ -106,7 +104,10 @@ export async function validateMobileCalendarJump() {
   // 4. JS wiring & runtime behavior checks (smooth vs reduced-motion + focus transfer)
   assert(calendarJs.includes('$("#calendarJumpBtn")'), "assets/js/pages/calendar.js must wire #calendarJumpBtn");
   assert(calendarJs.includes('$("#calendarBackToSearchBtn")'), "assets/js/pages/calendar.js must wire #calendarBackToSearchBtn");
-  assert(calendarJs.includes("prefers-reduced-motion: reduce"), "assets/js/pages/calendar.js must respect prefers-reduced-motion: reduce");
+  assert(
+    /prefers-reduced-motion:\s*reduce/.test(readText("assets/js/state.js")) && /prefersReducedMotion\(\)/.test(calendarJs),
+    "assets/js/pages/calendar.js must respect prefers-reduced-motion via state.js prefersReducedMotion()"
+  );
 
   const { byId, bySelector: queryMap } = createMockDocument({
     elements: [

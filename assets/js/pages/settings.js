@@ -11,7 +11,8 @@ import {
   formatArCount,
   setTasbihHaptic,
   setTasbihSound,
-  setTasbihFullAreaTap
+  setTasbihFullAreaTap,
+  prefersReducedMotion
 } from "../state.js";
 import {
   bootPage,
@@ -80,11 +81,8 @@ function focusSettingsAlertsCard({ updateHash = false } = {}) {
       window.history.replaceState(null, "", "#settingsAlertsCard");
     } catch {}
   }
-  const reducedMotion = typeof window !== "undefined"
-    && typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (typeof card.scrollIntoView === "function") {
-    card.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }
   card.classList.remove("is-highlighted");
   if (alertsHighlightTimer) clearTimeout(alertsHighlightTimer);
@@ -109,11 +107,8 @@ function focusOfflineLibraryCard({ updateHash = false } = {}) {
       window.history.replaceState(null, "", "#offlineLibraryCard");
     } catch {}
   }
-  const reducedMotion = typeof window !== "undefined"
-    && typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (typeof card.scrollIntoView === "function") {
-    card.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }
   card.classList.remove("is-highlighted");
   if (offlineHighlightTimer) clearTimeout(offlineHighlightTimer);

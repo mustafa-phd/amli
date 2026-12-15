@@ -1,6 +1,7 @@
 // Core shared ES module: Shell, Theme/Font Prefs, Hijri Header, Progress/History, IDB Catalog Store & Lazy Overlay Loaders.
 import TzDate, { isValidDateObj } from "./tz-date.js";
 import {
+  DEFAULT_CALC_SETTINGS,
   parseCalcNumber,
   clampAngle,
   clampOffset,
@@ -87,7 +88,9 @@ import {
   formatArCount,
   normalizeUiDigits,
   isIosDevice,
-  isIosSafariBrowser
+  isIosSafariBrowser,
+  getRequiredDetailBuckets,
+  indexSourcesCatalog
 } from "./state.js";
 
 const dayMatchCache = new Map();
@@ -223,9 +226,29 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=173";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=174";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=174";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
+
+function loadStylesheetOnce(href, selector, dataKey) {
+  const existing = typeof document.querySelector === "function" ? document.querySelector(selector) : null;
+  if (existing && (existing.sheet || !dataKey)) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const link = existing || document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    if (dataKey && link.dataset) link.dataset[dataKey] = "1";
+    if (typeof link.addEventListener !== "function") {
+      if (!existing) document.head.appendChild(link);
+      resolve(true);
+      return;
+    }
+    link.addEventListener("load", () => resolve(true), { once: true });
+    link.addEventListener("error", () => resolve(false), { once: true });
+    if (!existing) document.head.appendChild(link);
+  });
+}
 
 function ensureOverlaysCss() {
   if (_overlaysCssLoaded) return Promise.resolve(true);
@@ -234,37 +257,14 @@ function ensureOverlaysCss() {
     return Promise.resolve(true);
   }
   if (_overlaysCssPromise) return _overlaysCssPromise;
-  const existing = typeof document.querySelector === "function"
-    ? document.querySelector('link[data-overlays-css="1"]')
-    : null;
-  if (existing && existing.sheet) {
-    _overlaysCssLoaded = true;
-    return Promise.resolve(true);
-  }
-  _overlaysCssPromise = new Promise(resolve => {
-    const link = existing || document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = OVERLAYS_CSS_HREF;
-    link.dataset.overlaysCss = "1";
-    const onLoad = () => {
-      _overlaysCssLoaded = true;
-      resolve(true);
-    };
-    const onError = () => {
-      _overlaysCssPromise = null;
-      resolve(false);
-    };
-    if (typeof link.addEventListener === "function") {
-      link.addEventListener("load", onLoad, { once: true });
-      link.addEventListener("error", onError, { once: true });
-    } else {
-      _overlaysCssLoaded = true;
-      resolve(true);
-      return;
-    }
-    if (!existing) {
-      document.head.appendChild(link);
-    }
+  _overlaysCssPromise = Promise.all([
+    loadStylesheetOnce(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss"),
+    loadStylesheetOnce(TASBIH_SHARED_CSS_HREF, 'link[href^="./assets/css/tasbih-shared.css"]', "")
+  ]).then(results => {
+    const ok = results.every(Boolean);
+    if (ok) _overlaysCssLoaded = true;
+    else _overlaysCssPromise = null;
+    return ok;
   });
   return _overlaysCssPromise;
 }
@@ -2960,15 +2960,6 @@ const PRAYER_ADJUSTMENT_FIELDS = [
   { key: "nightPrayer", labelAr: "صلاة الليل" }
 ];
 
-const DEFAULT_CALC_SETTINGS = {
-  version: CALC_SETTINGS_VERSION,
-  method: "Jafari",
-  customAngles: { fajr: 16, maghrib: 4.5, isha: 14 },
-  highLatitudeRule: "recommended",
-  madhab: "Shafi",
-  adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 }
-};
-
 function cloneDefaultCalcSettings() {
   return {
     version: CALC_SETTINGS_VERSION,
@@ -3960,19 +3951,6 @@ function resetSharedModalState(activeDialogFlag = null) {
   }
 }
 
-function getRequiredDetailBuckets(items = state.data) {
-  if (!Array.isArray(items) || !items.length) return [];
-  const buckets = new Set();
-  for (const it of items) {
-    if (!it || typeof it !== "object") continue;
-    const id = Number(it.id);
-    if (Number.isFinite(id) && id >= 0) {
-      buckets.add(Math.floor(id / 50));
-    }
-  }
-  return Array.from(buckets).sort((a, b) => a - b);
-}
-
 // On-demand detail chunk loader and offline pack downloader extracted to lazy module assets/js/offline-details.js
 
 const SECONDARY_SOURCE_IDS = new Set([
@@ -4079,25 +4057,6 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   if (tier === "structural_note") return badge("is-structural", tier, "مقدمة تحريرية من متن مفاتيح الجنان", "", "مقدمة تحريرية");
   if (showPending) return badge("is-pending", "pending_review", "قيد المراجعة والتوثيق", "", "قيد المراجعة والتوثيق");
   return "";
-}
-
-function indexSourcesCatalog(catalog) {
-  const map = new Map();
-  if (Array.isArray(catalog)) {
-    for (const src of catalog) {
-      if (src && typeof src === "object" && typeof src.source_id === "string" && src.source_id.trim()) {
-        map.set(src.source_id.trim(), src);
-      }
-    }
-  } else if (catalog && typeof catalog === "object") {
-    for (const [key, src] of Object.entries(catalog)) {
-      if (src && typeof src === "object") {
-        const sid = typeof src.source_id === "string" && src.source_id.trim() ? src.source_id.trim() : key;
-        if (sid) map.set(sid, { source_id: sid, ...src });
-      }
-    }
-  }
-  return map;
 }
 
 // Provenance, citations, and source popover builders extracted to lazy module assets/js/provenance-popover.js

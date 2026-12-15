@@ -262,8 +262,8 @@ export async function validateBatch5bParity() {
   );
   assert(
     offlineDetailsJs.includes("async function clearOfflineLibraryPack()") &&
-    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v7"'),
-    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v7"
+    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v8"'),
+    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v8"
   );
   assert(
     settingsHtml.includes('id="offlinePackCancelBtn"') &&
@@ -294,7 +294,7 @@ export async function validateBatch5bParity() {
   );
 
   // 8. DETAIL_CACHE_NAME preservation (lockstep ?v= checks live in check-cache-bust.mjs)
-  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v7';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v7");
+  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v8';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v8");
 
   return {
     name: "batch5b-parity",
