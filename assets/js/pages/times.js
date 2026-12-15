@@ -119,12 +119,25 @@ function getPreviewDateContext(now = new Date()) {
   return { isPreview, offsetDays, targetDate, civil, hijri, tz };
 }
 
+let lastTimesDateNavKey = null;
+
 function renderTimesDateNav(now = new Date()) {
   const nav = $("#timesDateNav");
   if (!nav) return;
+  const tz = getActiveTimeZone();
+  const civilKey = TzDate.getCivilDateKey(now, tz);
+  const hijriKey = state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
+    ? `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`
+    : "";
+  const navKey = `${civilKey}|${hijriKey}|${state.hijriOffset || 0}|${previewDateState.offsetDays}|${tz}`;
+  const hijriLabel = $("#timesDateHijri");
+  if (navKey === lastTimesDateNavKey && hijriLabel && hijriLabel.textContent) {
+    return;
+  }
+  lastTimesDateNavKey = navKey;
+
   const ctx = getPreviewDateContext(now);
   const dowName = DOW_NAMES[ctx.civil.dow] || "";
-  const hijriLabel = $("#timesDateHijri");
   const gregLabel = $("#timesDateGreg");
   const previewBadge = $("#timesPreviewBadge");
   const returnBtn = $("#timesReturnTodayBtn");
@@ -578,6 +591,9 @@ const worshipRenderState = {
   bigKey: null,
   smallKey: null,
   sectionsSignature: null,
+  sectionsFastGuard: null,
+  filterBarSignature: null,
+  toggleSummarySignature: null,
   heroRefs: null,
   anytimeShelfOpen: null,
   openDrawers: new Set()
@@ -589,30 +605,30 @@ function mountHeroClock(heroWrap) {
       <div class="hero-meta-row">
         <div class="hero-meta-pills">
           <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+            <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-location_on"/></svg>
             <span class="loc-pill-text" id="locationPillText"></span>
-            <svg class="ms s16 loc-pill-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+            <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
           </button>
         </div>
         <div class="hero-meta-actions">
           <button type="button" class="hero-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
+            <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
             <span>الإمساكية الشهرية</span>
           </button>
           <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
-            <svg class="ms s20" aria-hidden="true"><use href="#ic-explore"/></svg>
+            <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="#ic-explore"/></svg>
           </button>
         </div>
       </div>
       <button type="button" class="hc-top sl" id="bigClockCard">
         <div>
-          <div class="hc-label"><svg class="ms s16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
+          <div class="hc-label"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
           <div class="hc-name" id="bigClockName"></div>
         </div>
         <div class="hc-cd" id="bigClockCd"></div>
       </button>
       <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><svg class="ms s16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText"></span></span>
+        <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText"></span></span>
         <span class="mc-cd" id="miniClockCd"></span>
       </button>
     </div>
@@ -743,6 +759,11 @@ function renderTimerFilterBar() {
   if (!bar) return;
   const f = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
   state.timerFilters = f;
+  const filterBarSig = `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}`;
+  if (bar._chipRefs && worshipRenderState.filterBarSignature === filterBarSig) {
+    if (typeof syncWorshipToggleSummary === "function") syncWorshipToggleSummary();
+    return;
+  }
 
   if (!bar._chipRefs) {
     bar.innerHTML = "";
@@ -805,6 +826,7 @@ function renderTimerFilterBar() {
       entry.input.removeAttribute("aria-disabled");
     }
   });
+  worshipRenderState.filterBarSignature = filterBarSig;
   if (typeof syncWorshipToggleSummary === "function") syncWorshipToggleSummary();
 }
 
@@ -1083,9 +1105,11 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
 
   if (refs.footEl.innerHTML !== footHtml) refs.footEl.innerHTML = footHtml;
 
-  // Contextual Mafatih acts accordion for this core station
-  if (attachedDeeds.length > 0) {
-    const isDrawerOpen = worshipRenderState.openDrawers.has(st.id);
+  // Contextual Mafatih acts accordion for this core station (or pass-1 stable shell before hydration)
+  const PASS1_DRAWER_STATION_IDS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
+  const showDrawerShell = !isPreview && !state.dataLoaded && Boolean(st && st.isCore !== false && PASS1_DRAWER_STATION_IDS.has(st.id));
+  if (attachedDeeds.length > 0 || showDrawerShell) {
+    const isDrawerOpen = !showDrawerShell && worshipRenderState.openDrawers.has(st.id);
     if (!refs.drawerToggleBtn) {
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
@@ -1111,6 +1135,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
 
       toggleBtn.onclick = e => {
         if (e) e.stopPropagation();
+        if (toggleBtn.disabled) return;
         const sid = toggleBtn.dataset.drawerStation;
         const willOpen = !worshipRenderState.openDrawers.has(sid);
         if (willOpen) worshipRenderState.openDrawers.add(sid);
@@ -1132,14 +1157,16 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       refs.drawerSig = "";
     }
 
-    const countStr = String(attachedDeeds.length);
-    if (refs.drawerCountEl.textContent !== countStr) {
+    const isLoadingShell = showDrawerShell && attachedDeeds.length === 0;
+    refs.drawerToggleBtn.disabled = isLoadingShell;
+    refs.drawerToggleBtn.classList.toggle("is-loading", isLoadingShell);
+    const countStr = isLoadingShell ? "…" : String(attachedDeeds.length);
+    if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
       refs.drawerCountEl.textContent = countStr;
     }
-    const toggleAriaLabel = buildAccessibleButtonLabel(
-      ["أعمال مفاتيح", countStr],
-      st && st.name ? `لوقت ${st.name}` : ""
-    );
+    const toggleAriaLabel = isLoadingShell
+      ? buildAccessibleButtonLabel(["أعمال مفاتيح", "جارٍ التحميل"], st && st.name ? `لوقت ${st.name}` : "")
+      : buildAccessibleButtonLabel(["أعمال مفاتيح", countStr], st && st.name ? `لوقت ${st.name}` : "");
     if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
       refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
     }
@@ -1147,12 +1174,14 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     refs.drawerToggleBtn.setAttribute("aria-expanded", String(isDrawerOpen));
     refs.drawerPanel.hidden = !isDrawerOpen;
 
-    const drawerSig = attachedDeeds.map(d => d.id).join(",");
-    if (isDrawerOpen && refs.drawerSig !== drawerSig) {
-      populateDrawerList(refs.drawerList, attachedDeeds, refs.drawerToggleBtn);
-      refs.drawerSig = drawerSig;
-    } else if (!isDrawerOpen && refs.drawerSig !== drawerSig) {
-      refs.drawerSig = "";
+    if (!isLoadingShell) {
+      const drawerSig = attachedDeeds.map(d => d.id).join(",");
+      if (isDrawerOpen && refs.drawerSig !== drawerSig) {
+        populateDrawerList(refs.drawerList, attachedDeeds, refs.drawerToggleBtn);
+        refs.drawerSig = drawerSig;
+      } else if (!isDrawerOpen && refs.drawerSig !== drawerSig) {
+        refs.drawerSig = "";
+      }
     }
   } else if (refs.drawerToggleBtn) {
     wrap.classList.remove("drawer-open");
@@ -1241,7 +1270,7 @@ function isDesktopViewport() {
   return typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth >= 1024;
 }
 
-function syncAnytimeShelf(existingShelf, anytimeDeeds) {
+function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {
   let shelf = existingShelf;
   if (!shelf || !shelf._refs) {
     shelf = document.createElement("section");
@@ -1278,6 +1307,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
     panel.appendChild(grid);
 
     toggleBtn.onclick = () => {
+      if (toggleBtn.disabled) return;
       const currentOpen = worshipRenderState.anytimeShelfOpen === null
         ? isDesktopViewport()
         : Boolean(worshipRenderState.anytimeShelfOpen);
@@ -1300,9 +1330,13 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
   }
 
   const refs = shelf._refs;
-  const isOpen = worshipRenderState.anytimeShelfOpen === null
-    ? isDesktopViewport()
-    : Boolean(worshipRenderState.anytimeShelfOpen);
+  refs.toggleBtn.disabled = Boolean(isLoadingShell);
+  shelf.classList.toggle("is-loading", Boolean(isLoadingShell));
+  const isOpen = isLoadingShell
+    ? false
+    : (worshipRenderState.anytimeShelfOpen === null
+      ? isDesktopViewport()
+      : Boolean(worshipRenderState.anytimeShelfOpen));
   if (refs.toggleBtn.getAttribute("aria-expanded") !== String(isOpen)) {
     refs.toggleBtn.setAttribute("aria-expanded", String(isOpen));
   }
@@ -1310,46 +1344,50 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
     refs.panel.hidden = !isOpen;
   }
   shelf.classList.toggle("is-open", isOpen);
-  const badgeText = formatArCount(anytimeDeeds.length, {
-    one: "عمل واحد",
-    two: "عملان",
-    few: "أعمال",
-    many: "عملاً",
-    other: "عمل"
-  });
-  if (refs.countEl.textContent !== badgeText) {
+  const badgeText = isLoadingShell
+    ? "…"
+    : formatArCount(anytimeDeeds.length, {
+      one: "عمل واحد",
+      two: "عملان",
+      few: "أعمال",
+      many: "عملاً",
+      other: "عمل"
+    });
+  if (refs.countEl && refs.countEl.textContent !== badgeText) {
     refs.countEl.textContent = badgeText;
   }
 
-  const deedSig = anytimeDeeds.map(d => d.id).join(",");
+  const deedSig = isLoadingShell ? "__loading__" : anytimeDeeds.map(d => d.id).join(",");
   if (refs.deedSig !== deedSig) {
     refs.grid.innerHTML = "";
-    anytimeDeeds.forEach(deed => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "shelf-deed-btn sl";
-      btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
-      const titleEl = document.createElement("span");
-      titleEl.className = "shelf-deed-title";
-      titleEl.textContent = deed.name || "";
-      const metaEl = document.createElement("span");
-      metaEl.className = "shelf-deed-meta";
-      const pillEl = document.createElement("span");
-      pillEl.className = "shelf-deed-pill";
-      pillEl.textContent = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
-      metaEl.appendChild(pillEl);
-      if (deed.kind) {
-        const kindEl = document.createElement("span");
-        kindEl.textContent = deed.kind;
-        metaEl.appendChild(kindEl);
-      }
-      btn.appendChild(titleEl);
-      btn.appendChild(metaEl);
-      btn.onclick = () => {
-        if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
-      };
-      refs.grid.appendChild(btn);
-    });
+    if (!isLoadingShell) {
+      anytimeDeeds.forEach(deed => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "shelf-deed-btn sl";
+        btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
+        const titleEl = document.createElement("span");
+        titleEl.className = "shelf-deed-title";
+        titleEl.textContent = deed.name || "";
+        const metaEl = document.createElement("span");
+        metaEl.className = "shelf-deed-meta";
+        const pillEl = document.createElement("span");
+        pillEl.className = "shelf-deed-pill";
+        pillEl.textContent = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
+        metaEl.appendChild(pillEl);
+        if (deed.kind) {
+          const kindEl = document.createElement("span");
+          kindEl.textContent = deed.kind;
+          metaEl.appendChild(kindEl);
+        }
+        btn.appendChild(titleEl);
+        btn.appendChild(metaEl);
+        btn.onclick = () => {
+          if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
+        };
+        refs.grid.appendChild(btn);
+      });
+    }
     refs.deedSig = deedSig;
   }
 
@@ -1359,18 +1397,49 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds) {
 function renderDailyUntimedSidebar(anytimeDeeds) {
   const wrap = $("#dailyUntimedWrap");
   if (!wrap) return;
-  if (!Array.isArray(anytimeDeeds) || anytimeDeeds.length === 0) {
+  const hasDeeds = Array.isArray(anytimeDeeds) && anytimeDeeds.length > 0;
+  const isLoadingShell = !hasDeeds && !state.dataLoaded;
+  if (!hasDeeds && !isLoadingShell) {
     wrap.hidden = true;
     wrap.innerHTML = "";
     return;
   }
   const existingShelf = wrap.querySelector(".anytime-shelf");
-  const shelf = syncAnytimeShelf(existingShelf, anytimeDeeds);
+  const shelf = syncAnytimeShelf(existingShelf, hasDeeds ? anytimeDeeds : [], { isLoadingShell });
   if (shelf.parentNode !== wrap) {
     wrap.innerHTML = "";
     wrap.appendChild(shelf);
   }
   wrap.hidden = false;
+}
+
+function computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih) {
+  let nextBoundary = Infinity;
+  const inspect = st => {
+    if (!st || st.untimed || st.scheduleMode === "anytime") return;
+    const startMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
+    if (!Number.isFinite(startMs)) return;
+    const endRaw = st.endTime && typeof st.endTime.getTime === "function" ? st.endTime.getTime() : NaN;
+    const endMs = Number.isFinite(endRaw) ? endRaw : startMs;
+    if (nowMs < startMs && startMs < nextBoundary) {
+      nextBoundary = startMs;
+    } else if (nowMs <= endMs) {
+      const endTransition = endMs + 1;
+      if (endTransition > nowMs && endTransition < nextBoundary) {
+        nextBoundary = endTransition;
+      }
+    }
+  };
+  if (Array.isArray(coreStations)) {
+    for (let i = 0; i < coreStations.length; i++) inspect(coreStations[i]);
+  }
+  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
+    groupedMafatih.forEach(list => {
+      if (!Array.isArray(list)) return;
+      for (let i = 0; i < list.length; i++) inspect(list[i]);
+    });
+  }
+  return nextBoundary;
 }
 
 function renderWorshipSections(now, stations, options = {}) {
@@ -1379,6 +1448,7 @@ function renderWorshipSections(now, stations, options = {}) {
 
   const isPreview = Boolean(options && options.isPreview);
   const previewHijri = options && options.previewHijri ? options.previewHijri : null;
+  const nowMs = now && typeof now.getTime === "function" ? now.getTime() : Date.now();
 
   const rawCoreStations = isPreview
     ? (Array.isArray(stations) ? stations.filter(s => s && s.isCore !== false) : [])
@@ -1389,6 +1459,34 @@ function renderWorshipSections(now, stations, options = {}) {
     : (worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily")));
 
   const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
+  const filterSig = filters
+    ? `${filters.nightPrayer ? 1 : 0}${filters.nawafil ? 1 : 0}${filters.taqibat ? 1 : 0}${filters.adhkar ? 1 : 0}`
+    : "1111";
+  const dateKey = isPreview
+    ? (getHijriDateKey(previewHijri) || TzDate.getCivilDateKey(now, getActiveTimeZone()))
+    : (getHijriDateKey(state.hijri) || getIslamicDayKey(now));
+  const dataLoadedFlag = Boolean(state.dataLoaded);
+
+  const fastGuard = worshipRenderState.sectionsFastGuard;
+  if (
+    !isPreview &&
+    fastGuard &&
+    worshipRenderState.sectionsSignature !== null &&
+    container.childElementCount > 0 &&
+    fastGuard.worshipKey === worshipCache.key &&
+    fastGuard.filterSig === filterSig &&
+    fastGuard.dateKey === dateKey &&
+    fastGuard.dataLoaded === dataLoadedFlag &&
+    fastGuard.coreRef === rawCoreStations &&
+    fastGuard.groupedRef === rawGroupedMafatih &&
+    fastGuard.anytimeRef === rawAnytimeDeeds &&
+    nowMs >= fastGuard.lastNowMs &&
+    nowMs < fastGuard.nextBoundaryMs
+  ) {
+    fastGuard.lastNowMs = nowMs;
+    return;
+  }
+
   const filtered = WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters);
 
   const coreStations = filtered.coreStations;
@@ -1405,26 +1503,37 @@ function renderWorshipSections(now, stations, options = {}) {
   const { activeNow, upcoming, endedFixed } = isPreview
     ? { activeNow: [], upcoming: coreStations, endedFixed: [] }
     : partitionStations(now, coreStations);
-  const dateKey = isPreview
-    ? (getHijriDateKey(previewHijri) || TzDate.getCivilDateKey(now, getActiveTimeZone()))
-    : (getHijriDateKey(state.hijri) || getIslamicDayKey(now));
-  const filterSig = filters
-    ? `${filters.nightPrayer ? 1 : 0}${filters.nawafil ? 1 : 0}${filters.taqibat ? 1 : 0}${filters.adhkar ? 1 : 0}`
-    : "1111";
   const groupSig = list => list.map(st => {
     const deedIds = (sortedGroupedMafatih.get(st.id) || []).map(d => (d && d.id != null ? String(d.id) : "")).join(";");
-    return `${st.id}@${st.time ? fmtTimeWithSeconds(st.time) : "anytime"}|${st.name}|${deedIds}`;
+    const timeMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : "anytime";
+    return `${st.id}@${timeMs}|${st.name}|${deedIds}`;
   }).join(",");
   const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
-  const nextSignature = `${isPreview ? "prev:" : "live:"}${dateKey}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
+  const nextSignature = `${isPreview ? "prev:" : "live:"}${dateKey}|dl:${dataLoadedFlag ? 1 : 0}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
 
   const untimedWrap = !isPreview ? $("#dailyUntimedWrap") : null;
+  const expectUntimedVisible = anytimeDeeds.length > 0 || !dataLoadedFlag;
   const untimedNeedsSync = Boolean(
     untimedWrap && (
-      (anytimeDeeds.length > 0 && (untimedWrap.hidden || !untimedWrap.querySelector(".anytime-shelf"))) ||
-      (anytimeDeeds.length === 0 && !untimedWrap.hidden)
+      (expectUntimedVisible && (untimedWrap.hidden || !untimedWrap.querySelector(".anytime-shelf"))) ||
+      (!expectUntimedVisible && !untimedWrap.hidden)
     )
   );
+  if (!isPreview) {
+    worshipRenderState.sectionsFastGuard = {
+      worshipKey: worshipCache.key,
+      filterSig,
+      dateKey,
+      dataLoaded: dataLoadedFlag,
+      coreRef: rawCoreStations,
+      groupedRef: rawGroupedMafatih,
+      anytimeRef: rawAnytimeDeeds,
+      lastNowMs: nowMs,
+      nextBoundaryMs: computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih)
+    };
+  } else {
+    worshipRenderState.sectionsFastGuard = null;
+  }
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0 && !untimedNeedsSync) {
     return;
   }
@@ -1730,6 +1839,13 @@ const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * 60 * 1000;
 let nextStationAlertTimer = null;
 let nextStationAlertTargetMs = null;
 let lastSwScheduleSig = null;
+let lastSwSchedulePayload = null;
+const alertStationsCache = {
+  key: null,
+  stationsRef: null,
+  specialsRef: null,
+  result: []
+};
 
 const EXTRA_ALERT_STATION_IDS = new Set([
   "fajr", "nafila_fajr", "bayn", "morning_deeds", "nafila_dhuhr", "nafila_asr",
@@ -1772,9 +1888,24 @@ function getAlertSpecialStations(now) {
   return {};
 }
 
+function serializeAlertPrefsForCache(prefs) {
+  if (!prefs || typeof prefs !== "object") return "none";
+  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.extraStations ? 1 : 0}`;
+}
+
 function buildAlertStations(now, stations, alertPrefsOverride) {
   const prefs = getEffectiveAlertPrefs(alertPrefsOverride);
   if (prefs.enabled === false) return [];
+  const specials = getAlertSpecialStations(now);
+  const cacheKey = `${worshipCache.key || ""}|${serializeAlertPrefsForCache(prefs)}`;
+  if (
+    alertStationsCache.key === cacheKey &&
+    alertStationsCache.stationsRef === stations &&
+    alertStationsCache.specialsRef === specials
+  ) {
+    return alertStationsCache.result;
+  }
+
   const byId = new Map();
   (stations || []).forEach(st => {
     if (!st || !st.id || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
@@ -1783,7 +1914,6 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     if (!byId.has(st.id)) byId.set(st.id, st);
   });
 
-  const specials = getAlertSpecialStations(now);
   if (prefs.shuruq && !byId.has("shuruq") && specials.shuruq && specials.shuruq.time) {
     byId.set("shuruq", specials.shuruq);
   }
@@ -1813,15 +1943,20 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     });
   }
 
-  return result.sort((a, b) => a.time.getTime() - b.time.getTime());
+  result.sort((a, b) => a.time.getTime() - b.time.getTime());
+  alertStationsCache.key = cacheKey;
+  alertStationsCache.stationsRef = stations;
+  alertStationsCache.specialsRef = specials;
+  alertStationsCache.result = result;
+  return result;
 }
 
-function buildSwSchedulePayload(now, stations) {
+function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const validDayKeys = getValidFiredAlertDayKeys(dayKey);
   const prefs = getEffectiveAlertPrefs();
-  const alertStations = buildAlertStations(now, stations);
+  const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
   const items = [];
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
@@ -1882,13 +2017,23 @@ function notifyServiceWorkerAlertFired(tag, dayKey, validDayKeys = null) {
   } catch {}
 }
 
-function syncScheduleToServiceWorker(now, stations, force = false) {
+function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlertStations = null) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
   if (!("Notification" in window) || Notification.permission !== "granted") return null;
-  const payload = buildSwSchedulePayload(now, stations);
-  const sig = `${payload.dayKey}|${payload.timezone}|${payload.preAlertMinutes || 0}|${payload.stations.map(s => `${s.id}:${s.timeMs}:${s.formattedTime}:${s.name}:${s.isPreAlert ? 1 : 0}`).join(",")}`;
-  if (!force && sig === lastSwScheduleSig) return payload;
-  lastSwScheduleSig = sig;
+  const timezone = getActiveTimeZone();
+  const dayKey = TzDate.getCivilDateKey(now, timezone);
+  const prefs = getEffectiveAlertPrefs();
+  const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
+  const preSig = `${dayKey}|${timezone}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
+    const t = st && st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
+    return `${st.id}:${t}:${st.name}:${st.isPreAlert ? 1 : 0}`;
+  }).join(",")}`;
+  if (!force && preSig === lastSwScheduleSig && lastSwSchedulePayload) {
+    return lastSwSchedulePayload;
+  }
+  const payload = buildSwSchedulePayload(now, stations, alertStations);
+  lastSwScheduleSig = preSig;
+  lastSwSchedulePayload = payload;
 
   const postToReg = reg => {
     if (!reg) return;
@@ -1922,9 +2067,9 @@ function syncScheduleToServiceWorker(now, stations, force = false) {
   return payload;
 }
 
-function scheduleNextStationAlert(now, stations) {
+function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   const nowMs = now.getTime();
-  const alertStations = buildAlertStations(now, stations);
+  const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
   let nextStation = null;
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
@@ -1960,11 +2105,13 @@ function scheduleNextStationAlert(now, stations) {
   return { id: nextStation.id, time: targetMs, delay };
 }
 
-function checkStationNotifications(now, stations) {
+function checkStationNotifications(now, stations, prebuiltAlertStations = null) {
   const timezone = getActiveTimeZone();
   const keyPrefix = TzDate.getCivilDateKey(now, timezone);
   const validDayKeys = getValidFiredAlertDayKeys(keyPrefix);
-  const alertStations = typeof buildAlertStations === "function" ? buildAlertStations(now, stations) : (stations || []);
+  const alertStations = Array.isArray(prebuiltAlertStations)
+    ? prebuiltAlertStations
+    : (typeof buildAlertStations === "function" ? buildAlertStations(now, stations) : (stations || []));
   let changed = false;
   let firedMainStation = null;
   let firedPreAlert = false;
@@ -2042,9 +2189,10 @@ function renderWorshipTimes() {
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   updateHeroClock(now, coreStations);
   renderActiveDaySections(now);
-  checkStationNotifications(now, coreStations);
-  scheduleNextStationAlert(now, coreStations);
-  syncScheduleToServiceWorker(now, coreStations);
+  const alertStations = buildAlertStations(now, coreStations);
+  checkStationNotifications(now, coreStations, alertStations);
+  scheduleNextStationAlert(now, coreStations, alertStations);
+  syncScheduleToServiceWorker(now, coreStations, false, alertStations);
   if (state.activeModal && state.activeModal.isMonthlyTimetable && $("#modalRoot") && !$("#modalRoot").hidden) {
     renderMonthlyTimetableBody();
   }
@@ -2069,8 +2217,9 @@ function tickWorshipClock() {
     renderTimesDateNav(now);
     renderWorshipSections(now, state.stations, { isPreview: false });
   }
-  checkStationNotifications(now, coreStations);
-  scheduleNextStationAlert(now, coreStations);
+  const alertStations = buildAlertStations(now, coreStations);
+  checkStationNotifications(now, coreStations, alertStations);
+  scheduleNextStationAlert(now, coreStations, alertStations);
 }
 
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
@@ -2137,6 +2286,11 @@ function syncWorshipToggleSummary() {
   );
   const toggleCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
   const activeCount = filterCount + toggleCount;
+  const summarySig = `${activeCount}|${Boolean(worshipOptionsToggleEl)}`;
+  if (worshipRenderState.toggleSummarySignature === summarySig) {
+    return;
+  }
+  worshipRenderState.toggleSummarySignature = summarySig;
 
   const badge = $("#worshipToggleCountBadge");
   if (badge) {
@@ -2273,6 +2427,7 @@ Object.assign(coreHooks, {
 
 bootPage({
   pageId: "times",
+  catalogNeeds: { index: true, schedule: true, buckets: true },
   onBeforeRender() {
     state.firedToday = loadFiredAlerts(TzDate.getCivilDateKey(new Date(), getActiveTimeZone()));
   },
@@ -2282,6 +2437,7 @@ bootPage({
   },
   onCatalogHydrated() {
     worshipRenderState.sectionsSignature = null;
+    worshipRenderState.sectionsFastGuard = null;
     renderWorshipTimes();
   },
   onAfterBoot() {

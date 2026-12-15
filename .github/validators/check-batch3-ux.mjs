@@ -307,20 +307,23 @@ export async function validateBatch3Ux(datasets) {
     `Wudu step must appear right after النهوض والاستعداد and before النية (got: ${titles.join(" -> ")})`
   );
 
-  // 10. Cache lockstep: v159 and mafatih-details-v6
-  assert(swJs.includes("CACHE_NAME = 'mafatih-m3-v159'"), "sw.js CACHE_NAME must be mafatih-m3-v159");
+  // 10. Cache lockstep: v159+ and mafatih-details-v6
+  const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
+  const swVer = swVerMatch ? Number(swVerMatch[1]) : 0;
+  assert(swVer >= 159, `sw.js CACHE_NAME must be mafatih-m3-v159 or newer (got v${swVer})`);
   assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v6'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v6");
+  const expectedQuery = `?v=${swVer}`;
   for (const f of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "sw.js"]) {
     const txt = readText(f);
     assert(!txt.includes("?v=158"), `${f} must not retain stale ?v=158 query string`);
-    assert(txt.includes("?v=159"), `${f} must reference ?v=159`);
+    assert(txt.includes(expectedQuery), `${f} must reference ${expectedQuery}`);
   }
 
   return {
     name: "batch3-ux",
     ok: errors.length === 0,
     errors,
-    summary: `Preview modal, Tasbih undo & controls, Reader lifecycle, Arabic Gregorian helpers & RTL CSS, semantic buttons/errors, CSS boundary, tablist keyboard & focus, sticky Imsakiyah/mobile heatmap/384px calendar, tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked), Wudu ordering, and v159/details-v6 lockstep verified`
+    summary: `Preview modal, Tasbih undo & controls, Reader lifecycle, Arabic Gregorian helpers & RTL CSS, semantic buttons/errors, CSS boundary, tablist keyboard & focus, sticky Imsakiyah/mobile heatmap/384px calendar, tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked), Wudu ordering, and v${swVer}/details-v6 lockstep verified`
   };
 }
 

@@ -4392,11 +4392,21 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
   }
 
   let idbKeySet = null;
+  let idbBucketCounts = null;
   if (typeof readCachedDetailKeysFromIdb === "function") {
     try {
       const keys = await readCachedDetailKeysFromIdb();
       if (Array.isArray(keys) && keys.length) {
         idbKeySet = new Set(keys.map(String));
+        if (bucketItems.size === 0) {
+          idbBucketCounts = new Map();
+          for (const k of idbKeySet) {
+            const num = Number(k);
+            if (!Number.isFinite(num) || num < 0) continue;
+            const b = Math.floor(num / 50);
+            idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
+          }
+        }
       }
     } catch {}
   }
@@ -4414,6 +4424,10 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
     if (idbKeySet) {
       const expectedIds = bucketItems.get(bucket);
       if (expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) {
+        cached.add(bucket);
+        return;
+      }
+      if (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0) {
         cached.add(bucket);
         return;
       }
@@ -4550,15 +4564,17 @@ async function fetchItemDetail(itemId, signal) {
   const netOpts = chunkStale ? { forceRefresh: true } : undefined;
   const cached = await readDetailFromIdb(itemId);
   if (cached) {
-    fetchItemDetailFromNetwork(itemId, undefined, netOpts)
-      .then(fresh => {
-        if (!fresh) return;
-        itemDetailCache.set(itemId, fresh);
-        if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
-          refreshActiveReaderWithDetail(itemId, fresh);
-        }
-      })
-      .catch(() => {});
+    if (chunkStale) {
+      fetchItemDetailFromNetwork(itemId, undefined, { forceRefresh: true })
+        .then(fresh => {
+          if (!fresh) return;
+          itemDetailCache.set(itemId, fresh);
+          if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
+            refreshActiveReaderWithDetail(itemId, fresh);
+          }
+        })
+        .catch(() => {});
+    }
     return cached;
   }
   const detail = await fetchItemDetailFromNetwork(itemId, signal, netOpts);
@@ -4989,6 +5005,9 @@ function toggleDlgSourcePopover() {
   if (willOpen) {
     const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
     pop.innerHTML = renderActSourcePopoverHtml(entry);
+    if (!state.citationsLoaded && typeof ensureCitationsLoaded === "function") {
+      ensureCitationsLoaded().catch(() => null);
+    }
   }
   pop.hidden = !willOpen;
   btn.setAttribute("aria-expanded", String(willOpen));
@@ -5021,6 +5040,9 @@ function toggleReaderSourcePopover() {
     }
     const entry = state.activeReader ? state.activeReader.item : null;
     pop.innerHTML = renderActSourcePopoverHtml(entry);
+    if (!state.citationsLoaded && typeof ensureCitationsLoaded === "function") {
+      ensureCitationsLoaded().catch(() => null);
+    }
   }
   pop.hidden = !willOpen;
   btn.setAttribute("aria-expanded", String(willOpen));
@@ -6066,27 +6088,43 @@ async function writeCatalogToIdb(bundle) {
   return new Promise(resolve => {
     try {
       const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readwrite");
-      const payload = {
-        schemaVersion: MAFATIH_IDB_SCHEMA_VERSION,
-        updatedAt: Date.now(),
-        data: bundle.data,
-        calendarSchedule: bundle.calendarSchedule || null,
-        hijriDayBuckets: bundle.hijriDayBuckets || null,
-        timingWindows: bundle.timingWindows || null,
-        sourcesCatalog: Array.isArray(bundle.sourcesCatalog) ? bundle.sourcesCatalog : [],
-        citationsById: bundle.citationsById || null,
-        dataMode: bundle.dataMode || "static",
-        etag: typeof bundle.etag === "string" && bundle.etag ? bundle.etag : null,
-        lastModified: typeof bundle.lastModified === "string" && bundle.lastModified ? bundle.lastModified : null,
-        scheduleEtag: typeof bundle.scheduleEtag === "string" && bundle.scheduleEtag ? bundle.scheduleEtag : null,
-        scheduleLastModified: typeof bundle.scheduleLastModified === "string" && bundle.scheduleLastModified ? bundle.scheduleLastModified : null,
-        bucketsEtag: typeof bundle.bucketsEtag === "string" && bundle.bucketsEtag ? bundle.bucketsEtag : null,
-        bucketsLastModified: typeof bundle.bucketsLastModified === "string" && bundle.bucketsLastModified ? bundle.bucketsLastModified : null,
-        manifestHashes: bundle.manifestHashes && typeof bundle.manifestHashes === "object" && !Array.isArray(bundle.manifestHashes)
-          ? { ...bundle.manifestHashes }
-          : null
+      const store = tx.objectStore(MAFATIH_IDB_CATALOG_STORE);
+      const putMerged = existing => {
+        const prev = existing && typeof existing === "object" && !Array.isArray(existing) ? existing : null;
+        const nextManifestHashes = {
+          ...(prev && prev.manifestHashes && typeof prev.manifestHashes === "object" && !Array.isArray(prev.manifestHashes) ? prev.manifestHashes : {}),
+          ...(bundle.manifestHashes && typeof bundle.manifestHashes === "object" && !Array.isArray(bundle.manifestHashes) ? bundle.manifestHashes : {})
+        };
+        const payload = {
+          schemaVersion: MAFATIH_IDB_SCHEMA_VERSION,
+          updatedAt: Date.now(),
+          data: bundle.data,
+          calendarSchedule: bundle.calendarSchedule || (prev && prev.calendarSchedule) || null,
+          hijriDayBuckets: bundle.hijriDayBuckets || (prev && prev.hijriDayBuckets) || null,
+          timingWindows: bundle.timingWindows || (prev && prev.timingWindows) || null,
+          sourcesCatalog: Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length
+            ? bundle.sourcesCatalog
+            : (prev && Array.isArray(prev.sourcesCatalog) ? prev.sourcesCatalog : []),
+          citationsById: bundle.citationsById || (prev && prev.citationsById) || null,
+          dataMode: bundle.dataMode || (prev && prev.dataMode) || "static",
+          etag: (typeof bundle.etag === "string" && bundle.etag) || (prev && prev.etag) || null,
+          lastModified: (typeof bundle.lastModified === "string" && bundle.lastModified) || (prev && prev.lastModified) || null,
+          scheduleEtag: (typeof bundle.scheduleEtag === "string" && bundle.scheduleEtag) || (prev && prev.scheduleEtag) || null,
+          scheduleLastModified: (typeof bundle.scheduleLastModified === "string" && bundle.scheduleLastModified) || (prev && prev.scheduleLastModified) || null,
+          bucketsEtag: (typeof bundle.bucketsEtag === "string" && bundle.bucketsEtag) || (prev && prev.bucketsEtag) || null,
+          bucketsLastModified: (typeof bundle.bucketsLastModified === "string" && bundle.bucketsLastModified) || (prev && prev.bucketsLastModified) || null,
+          manifestHashes: Object.keys(nextManifestHashes).length ? nextManifestHashes : null
+        };
+        store.put(payload, MAFATIH_IDB_CATALOG_KEY);
       };
-      tx.objectStore(MAFATIH_IDB_CATALOG_STORE).put(payload, MAFATIH_IDB_CATALOG_KEY);
+      const isPartial = !bundle.calendarSchedule || !bundle.hijriDayBuckets;
+      if (isPartial && typeof store.get === "function") {
+        const req = store.get(MAFATIH_IDB_CATALOG_KEY);
+        req.onsuccess = () => putMerged(req.result);
+        req.onerror = () => putMerged(null);
+      } else {
+        putMerged(null);
+      }
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
@@ -6261,12 +6299,16 @@ function hydrateCatalogState(bundle) {
     const ew = it && it.execution_window;
     return ew ? ew.recurrence === "daily" : (it && it.temporal === "يومي / أوقات اليوم");
   });
-  state.calendarSchedule = bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" && !Array.isArray(bundle.calendarSchedule)
-    ? bundle.calendarSchedule
-    : null;
-  state.hijriDayBuckets = bundle.hijriDayBuckets && typeof bundle.hijriDayBuckets === "object" && !Array.isArray(bundle.hijriDayBuckets)
-    ? bundle.hijriDayBuckets
-    : null;
+  if (bundle.calendarSchedule && typeof bundle.calendarSchedule === "object" && !Array.isArray(bundle.calendarSchedule)) {
+    state.calendarSchedule = bundle.calendarSchedule;
+  } else if (!state.calendarSchedule) {
+    state.calendarSchedule = null;
+  }
+  if (bundle.hijriDayBuckets && typeof bundle.hijriDayBuckets === "object" && !Array.isArray(bundle.hijriDayBuckets)) {
+    state.hijriDayBuckets = bundle.hijriDayBuckets;
+  } else if (!state.hijriDayBuckets) {
+    state.hijriDayBuckets = null;
+  }
   if (Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length > 0) {
     state.sourcesCatalog = bundle.sourcesCatalog;
     state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
@@ -6295,9 +6337,6 @@ function hydrateCatalogState(bundle) {
   state.dirtyTabs.tracker = true;
   if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker" || state.activeTab === "settings") {
     ensureTabRendered(state.activeTab);
-  }
-  if (!state.citationsLoaded && typeof ensureCitationsLoaded === "function") {
-    ensureCitationsLoaded().catch(() => null);
   }
   return state.data;
 }
@@ -6333,11 +6372,29 @@ function saveStoredManifestHashes(hashes) {
   } catch {}
 }
 
+let manifestHashesHydratedFromStorage = false;
+
+function ensureManifestHashesHydrated() {
+  if (manifestHashesHydratedFromStorage) return;
+  manifestHashesHydratedFromStorage = true;
+  const stored = readStoredManifestHashes();
+  if (!state.manifestHashes || typeof state.manifestHashes !== "object") {
+    state.manifestHashes = { ...stored };
+  } else {
+    state.manifestHashes = { ...stored, ...state.manifestHashes };
+  }
+}
+
 function isManifestFileStale(filename) {
   const remoteHash = getManifestFileHash(state.catalogManifest, filename);
   if (!remoteHash) return false;
-  const stored = readStoredManifestHashes();
-  const localHash = (state.manifestHashes && state.manifestHashes[filename]) || stored[filename] || null;
+  let localHash = state.manifestHashes && typeof state.manifestHashes === "object"
+    ? (state.manifestHashes[filename] || null)
+    : null;
+  if (!localHash && !manifestHashesHydratedFromStorage) {
+    ensureManifestHashesHydrated();
+    localHash = state.manifestHashes[filename] || null;
+  }
   return Boolean(localHash && localHash !== remoteHash);
 }
 
@@ -6345,8 +6402,15 @@ function recordManifestFileHash(filename) {
   const remoteHash = getManifestFileHash(state.catalogManifest, filename);
   if (!remoteHash) return;
   if (!state.manifestHashes || typeof state.manifestHashes !== "object") state.manifestHashes = {};
+  if (manifestHashesHydratedFromStorage && state.manifestHashes[filename] === remoteHash) {
+    return;
+  }
   state.manifestHashes[filename] = remoteHash;
   const stored = readStoredManifestHashes();
+  manifestHashesHydratedFromStorage = true;
+  if (stored[filename] === remoteHash) {
+    return;
+  }
   stored[filename] = remoteHash;
   saveStoredManifestHashes(stored);
 }
@@ -6527,16 +6591,19 @@ function refreshActiveProvenanceSection() {
       readerSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeReader.item);
     }
   }
-  if (state.activeModal && state.activeModal.item) {
-    const modalRoot = $("#modalRoot");
-    const dlgBody = $("#dlgBody");
-    if (modalRoot && !modalRoot.hidden && dlgBody && typeof dlgBody.querySelector === "function") {
-      const provEl = dlgBody.querySelector(".prov-box");
-      if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeModal.item);
+  if (state.activeModal && (state.activeModal.item || state.activeModal.station)) {
+    const modalEntry = state.activeModal.item || state.activeModal.station;
+    if (state.activeModal.item) {
+      const modalRoot = $("#modalRoot");
+      const dlgBody = $("#dlgBody");
+      if (modalRoot && !modalRoot.hidden && dlgBody && typeof dlgBody.querySelector === "function") {
+        const provEl = dlgBody.querySelector(".prov-box");
+        if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeModal.item);
+      }
     }
     const dlgSourcePop = $("#dlgSourcePopover");
     if (dlgSourcePop && !dlgSourcePop.hidden) {
-      dlgSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeModal.item);
+      dlgSourcePop.innerHTML = renderActSourcePopoverHtml(modalEntry);
     }
   }
   if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
@@ -6618,8 +6685,31 @@ function mergeTimingWindows(items, timingMap) {
   });
 }
 
-function loadCatalogInBackground() {
-  if (state.dataLoaded) return Promise.resolve(state.data);
+function normalizeCatalogNeeds(catalogNeeds) {
+  if (catalogNeeds === false) {
+    return { index: false, schedule: false, buckets: false };
+  }
+  if (!catalogNeeds || typeof catalogNeeds !== "object") {
+    return { index: true, schedule: true, buckets: true };
+  }
+  return {
+    index: catalogNeeds.index !== false,
+    schedule: Boolean(catalogNeeds.schedule),
+    buckets: Boolean(catalogNeeds.buckets)
+  };
+}
+
+function loadCatalogInBackground(catalogNeeds) {
+  const needs = normalizeCatalogNeeds(catalogNeeds);
+  if (!needs.index && !needs.schedule && !needs.buckets) {
+    return Promise.resolve(state.data || []);
+  }
+  const hasNeededIndex = !needs.index || state.dataLoaded;
+  const hasNeededSchedule = !needs.schedule || Boolean(state.calendarSchedule);
+  const hasNeededBuckets = !needs.buckets || Boolean(state.hijriDayBuckets);
+  if (hasNeededIndex && hasNeededSchedule && hasNeededBuckets) {
+    return Promise.resolve(state.data);
+  }
   if (state.dataPromise) return state.dataPromise;
 
   state.dataError = null;
@@ -6646,11 +6736,15 @@ function loadCatalogInBackground() {
       ? loadCatalogManifest().catch(() => null)
       : Promise.resolve(null);
     return Promise.all([
-      loadCatalogIndex({ withMeta: true }),
-      loadCalendarSchedule({ withMeta: true }),
-      typeof loadHijriDayBuckets === "function"
+      needs.index
+        ? loadCatalogIndex({ withMeta: true })
+        : Promise.resolve({ notModified: true, data: state.data || [], etag: null, lastModified: null, dataMode: state.dataMode || "static" }),
+      needs.schedule
+        ? loadCalendarSchedule({ withMeta: true })
+        : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
+      needs.buckets && typeof loadHijriDayBuckets === "function"
         ? loadHijriDayBuckets({ withMeta: true })
-        : Promise.resolve({ notModified: false, data: null, etag: null, lastModified: null })
+        : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null })
     ]).then(([indexRes, scheduleRes, bucketsRes]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
       const scheduleMeta = normalizeScheduleMeta(scheduleRes);
@@ -6803,9 +6897,9 @@ function loadCatalogInBackground() {
     const remoteIndexHash = hashOf(manifest, "mafatih_index.json");
     const remoteScheduleHash = hashOf(manifest, "calendar_schedule.json");
     const remoteBucketsHash = hashOf(manifest, "hijri_day_buckets.json");
-    const needIndex = !remoteIndexHash || storedHashes["mafatih_index.json"] !== remoteIndexHash;
-    const needSchedule = !remoteScheduleHash || storedHashes["calendar_schedule.json"] !== remoteScheduleHash || !cached.calendarSchedule;
-    const needBuckets = typeof loadHijriDayBuckets === "function" &&
+    const needIndex = needs.index && (!remoteIndexHash || storedHashes["mafatih_index.json"] !== remoteIndexHash);
+    const needSchedule = needs.schedule && (!remoteScheduleHash || storedHashes["calendar_schedule.json"] !== remoteScheduleHash || !cached.calendarSchedule);
+    const needBuckets = needs.buckets && typeof loadHijriDayBuckets === "function" &&
       Boolean(remoteBucketsHash) &&
       (storedHashes["hijri_day_buckets.json"] !== remoteBucketsHash || !cached.hijriDayBuckets);
 
@@ -6843,13 +6937,13 @@ function loadCatalogInBackground() {
       ...seededChunkHashes,
       ...latestLsHashes
     };
-    if (remoteIndexHash && (!needIndex || hasFreshIndex)) {
+    if (remoteIndexHash && ((!needIndex && cached.data && cached.data.length > 0) || hasFreshIndex)) {
       nextHashes["mafatih_index.json"] = remoteIndexHash;
     }
-    if (remoteScheduleHash && (!needSchedule || hasFreshSchedule)) {
+    if (remoteScheduleHash && ((needs.schedule && !needSchedule && cached.calendarSchedule) || hasFreshSchedule)) {
       nextHashes["calendar_schedule.json"] = remoteScheduleHash;
     }
-    if (remoteBucketsHash && (!needBuckets || hasFreshBuckets)) {
+    if (remoteBucketsHash && ((needs.buckets && !needBuckets && cached.hijriDayBuckets) || hasFreshBuckets)) {
       nextHashes["hijri_day_buckets.json"] = remoteBucketsHash;
     }
     state.manifestHashes = { ...(state.manifestHashes || {}), ...nextHashes };
@@ -6879,6 +6973,7 @@ function loadCatalogInBackground() {
         hydrateCatalogState(cached);
         state.dataSource = "idb";
         const storedLsOnHydrate = typeof readStoredManifestHashes === "function" ? readStoredManifestHashes() : {};
+        manifestHashesHydratedFromStorage = true;
         state.manifestHashes = {
           ...(cached.manifestHashes && typeof cached.manifestHashes === "object" && !Array.isArray(cached.manifestHashes)
             ? cached.manifestHashes
@@ -6892,12 +6987,14 @@ function loadCatalogInBackground() {
             hydrateCatalogState(fresh);
           })
           .catch(() => {});
+        state.dataPromise = null;
         return state.data;
       }
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
         state.dataSource = "network";
         writeCatalogToIdb(fresh);
+        state.dataPromise = null;
         return state.data;
       });
     })
@@ -6975,7 +7072,8 @@ const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
   [TIMER_FILTERS_STORAGE_KEY]: "timerFilters",
   mafatih_shuruq: "worshipToggles",
   mafatih_asr_fadila: "worshipToggles",
-  mafatih_isha_opt: "worshipToggles"
+  mafatih_isha_opt: "worshipToggles",
+  [MAFATIH_MANIFEST_HASHES_KEY]: "manifestHashes"
 });
 const SYNCED_STORAGE_KEYS = Object.freeze(Object.keys(SYNCED_STORAGE_KEY_DOMAINS));
 const ALL_SYNC_DOMAINS = Object.freeze(Array.from(new Set(Object.values(SYNCED_STORAGE_KEY_DOMAINS))));
@@ -7257,6 +7355,12 @@ function flushCrossTabSyncDomains() {
           if (isTimesPage) needWorshipTimes = true;
           break;
         }
+        case "manifestHashes": {
+          const stored = readStoredManifestHashes();
+          manifestHashesHydratedFromStorage = true;
+          state.manifestHashes = { ...stored };
+          break;
+        }
       }
     } catch {}
   }
@@ -7387,7 +7491,7 @@ function bootPage(pageConfig = {}) {
     state.calcSettings = readCalcSettings();
     loadReaderPrefs();
     loadHijriDate();
-    loadCatalogInBackground();
+    loadCatalogInBackground(pageConfig.catalogNeeds);
     loadWorshipHistory();
     if (typeof loadQadaLedger === "function") loadQadaLedger();
     loadTasbihState();
@@ -7484,6 +7588,7 @@ function _loadLazyModule(key, importer) {
 }
 
 function loadLocationHubModule() { return _loadLazyModule("location-hub", () => import("./location-hub.js")); }
+function loadLocationIpModule() { return _loadLazyModule("location-ip", () => import("./location-ip.js")); }
 function loadQiblaModule() { return _loadLazyModule("qibla", () => import("./qibla.js")); }
 function loadReaderModule() { return _loadLazyModule("reader", () => import("./reader.js")); }
 function loadTrackerTasbihModule() { return _loadLazyModule("tracker-tasbih", () => import("./tracker-tasbih.js")); }
@@ -7512,7 +7617,7 @@ async function requestGPS(manual = false, options = {}) {
 function autoDetectLocationByIpIfUnset(options = {}) {
   if (!state.location || state.location.source !== "default") return Promise.resolve(null);
   if (state.onlineGeocodingEnabled === false) return Promise.resolve(null);
-  return loadLocationHubModule().then(mod => mod.autoDetectLocationByIpIfUnset(options));
+  return loadLocationIpModule().then(mod => mod.autoDetectLocationByIpIfUnset(options));
 }
 function cancelPendingNominatimSearch() { return lazyHooks.cancelPendingNominatimSearch?.(); }
 function clearActiveCalcDraftReader() { return lazyHooks.clearActiveCalcDraftReader?.(); }
@@ -7860,6 +7965,8 @@ export {
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
+  loadCatalogInBackground,
+  loadCatalogManifest,
   readCachedDetailKeysFromIdb,
   readDetailFromIdb,
   readDetailsBatchFromIdb,

@@ -1120,33 +1120,25 @@ function extractDetailBodyText(detail) {
   return parts.join(" ");
 }
 
-function extractHighlightedSnippet(rawText, tokens, maxLen = 140) {
-  const src = String(rawText || "").replace(/\s+/g, " ").trim();
-  if (!src) return "";
-  const normChars = [];
-  const normToRaw = [];
-  let prevSpace = false;
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (/[\u064B-\u065F\u0670\u0640]/.test(ch)) continue;
-    let mapped = ch;
-    if (/[أإآٱ]/.test(ch)) mapped = "ا";
-    else if (/[ىی]/.test(ch)) mapped = "ي";
-    else if (ch === "ک") mapped = "ك";
-    else if (ch === "ة") mapped = "ه";
-    else mapped = ch.toLowerCase();
-    if (/\s/.test(mapped)) {
-      if (prevSpace || normChars.length === 0) continue;
-      prevSpace = true;
-      normChars.push(" ");
-      normToRaw.push(i);
-    } else {
-      prevSpace = false;
-      normChars.push(mapped);
-      normToRaw.push(i);
-    }
-  }
-  const normStr = normChars.join("");
+function isArabicDiacriticCode(code) {
+  return (code >= 0x064B && code <= 0x065F) || code === 0x0670 || code === 0x0640;
+}
+
+function isSnippetWhitespaceCode(code) {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11 || code === 0xA0 || code === 0xFEFF || (code >= 0x2000 && code <= 0x200A);
+}
+
+function normalizeSnippetCharCode(code, ch) {
+  if (code === 0x0623 || code === 0x0625 || code === 0x0622 || code === 0x0671) return "ا";
+  if (code === 0x0649 || code === 0x06CC) return "ي";
+  if (code === 0x06A9) return "ك";
+  if (code === 0x0629) return "ه";
+  if (code >= 65 && code <= 90) return String.fromCharCode(code + 32);
+  if (code > 127) return ch.toLowerCase();
+  return ch;
+}
+
+function findSnippetMatchInNorm(normStr, tokens) {
   const fullPhrase = Array.isArray(tokens) ? tokens.join(" ").trim() : "";
   let matchIdx = fullPhrase ? normStr.indexOf(fullPhrase) : -1;
   let matchLen = fullPhrase.length;
@@ -1160,14 +1152,90 @@ function extractHighlightedSnippet(rawText, tokens, maxLen = 140) {
       }
     }
   }
-  if (matchIdx === -1) {
-    const fallback = src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src;
-    return escapeHtml(fallback);
+  return { matchIdx, matchLen };
+}
+
+function mapNormRangeToRawEarlyExit(src, matchIdx, lastNormIdx) {
+  let normPos = 0;
+  let prevSpace = false;
+  let rawMatchStart = -1;
+  let rawMatchEnd = -1;
+  for (let i = 0; i < src.length; i++) {
+    const code = src.charCodeAt(i);
+    if (isArabicDiacriticCode(code)) continue;
+    if (isSnippetWhitespaceCode(code)) {
+      if (prevSpace || normPos === 0) continue;
+      prevSpace = true;
+      if (normPos === matchIdx) rawMatchStart = i;
+      if (normPos === lastNormIdx) {
+        rawMatchEnd = i + 1;
+        break;
+      }
+      normPos++;
+    } else {
+      prevSpace = false;
+      if (normPos === matchIdx) rawMatchStart = i;
+      if (normPos === lastNormIdx) {
+        rawMatchEnd = i + 1;
+        break;
+      }
+      normPos++;
+    }
   }
-  const rawMatchStart = normToRaw[matchIdx];
-  const lastNormIdx = Math.min(normToRaw.length - 1, matchIdx + Math.max(1, matchLen) - 1);
-  let rawMatchEnd = normToRaw[lastNormIdx] + 1;
-  while (rawMatchEnd < src.length && /[\u064B-\u065F\u0670\u0640]/.test(src[rawMatchEnd])) {
+  return { rawMatchStart, rawMatchEnd };
+}
+
+function extractHighlightedSnippet(rawText, tokens, maxLen = 140, normText = "") {
+  const src = String(rawText || "").replace(/\s+/g, " ").trim();
+  if (!src) return "";
+
+  let rawMatchStart = -1;
+  let rawMatchEnd = -1;
+
+  if (typeof normText === "string" && normText.length > 0) {
+    const { matchIdx, matchLen } = findSnippetMatchInNorm(normText, tokens);
+    if (matchIdx === -1) {
+      const fallback = src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src;
+      return escapeHtml(fallback);
+    }
+    const lastNormIdx = Math.min(normText.length - 1, matchIdx + Math.max(1, matchLen) - 1);
+    const mapped = mapNormRangeToRawEarlyExit(src, matchIdx, lastNormIdx);
+    if (mapped.rawMatchStart !== -1 && mapped.rawMatchEnd !== -1) {
+      rawMatchStart = mapped.rawMatchStart;
+      rawMatchEnd = mapped.rawMatchEnd;
+    }
+  }
+
+  if (rawMatchStart === -1 || rawMatchEnd === -1) {
+    const normChars = [];
+    const normToRaw = [];
+    let prevSpace = false;
+    for (let i = 0; i < src.length; i++) {
+      const code = src.charCodeAt(i);
+      if (isArabicDiacriticCode(code)) continue;
+      if (isSnippetWhitespaceCode(code)) {
+        if (prevSpace || normChars.length === 0) continue;
+        prevSpace = true;
+        normChars.push(" ");
+        normToRaw.push(i);
+      } else {
+        prevSpace = false;
+        normChars.push(normalizeSnippetCharCode(code, src[i]));
+        normToRaw.push(i);
+      }
+    }
+    const normStr = normChars.join("");
+    const { matchIdx, matchLen } = findSnippetMatchInNorm(normStr, tokens);
+    if (matchIdx === -1) {
+      const fallback = src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src;
+      return escapeHtml(fallback);
+    }
+    rawMatchStart = normToRaw[matchIdx];
+    const lastNormIdx = Math.min(normToRaw.length - 1, matchIdx + Math.max(1, matchLen) - 1);
+    rawMatchEnd = normToRaw[lastNormIdx] + 1;
+  }
+
+  while (rawMatchEnd < src.length && isArabicDiacriticCode(src.charCodeAt(rawMatchEnd))) {
     rawMatchEnd++;
   }
   const contextPad = Math.max(24, Math.floor((maxLen - (rawMatchEnd - rawMatchStart)) / 2));
@@ -1289,6 +1357,7 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       matches.set(it.id, {
         item: it,
         rawBody: indexed.rawBody,
+        normBody: indexed.normBody,
         snippetHtml: null,
         snippetQueryNorm: "",
         bodyOnly: !metaMatchedIds.has(it.id)
@@ -1481,7 +1550,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
     let snippetHtml = "";
     if (hit) {
       if (hit.snippetHtml === null || hit.snippetHtml === undefined || hit.snippetQueryNorm !== qNorm) {
-        hit.snippetHtml = hit.rawBody ? extractHighlightedSnippet(hit.rawBody, tokens) : "";
+        hit.snippetHtml = hit.rawBody ? extractHighlightedSnippet(hit.rawBody, tokens, 140, hit.normBody) : "";
         hit.snippetQueryNorm = qNorm;
       }
       snippetHtml = hit.snippetHtml;
@@ -1738,6 +1807,7 @@ Object.assign(coreHooks, {
 
 bootPage({
   pageId: "calendar",
+  catalogNeeds: { index: true, schedule: true, buckets: true },
   onBeforeRender() {
     state.recentSearches = loadRecentSearches();
   },
