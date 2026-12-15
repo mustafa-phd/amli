@@ -264,6 +264,7 @@ function ensureAdhanBanner() {
 }
 
 function showAdhanBanner(text, opts = {}) {
+  coreHooks.ensureOverlaysCss?.();
   const banner = ensureAdhanBanner();
   if (!banner) return;
   const textEl = $("#adhanBannerText");

@@ -208,9 +208,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=184";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=184";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=184";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=185";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=185";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=185";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -4585,7 +4585,7 @@ function loadTasbihModalModule() { return _loadLazyOverlayModule("tasbih-modal",
 function loadTrackerTasbihModule() { return _loadLazyOverlayModule("tracker-tasbih", () => import("./tracker-tasbih.js")); }
 function loadBackupModule() { return _loadLazyOverlayModule("backup", () => import("./backup.js")); }
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => import("./hijri-modal.js")); }
-function loadAdhanAudioModule() { return _loadLazyModule("adhan-audio", () => import("./adhan-audio.js")); }
+function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => import("./offline-details.js")); }
 function loadProvenancePopoverModule() { return _loadLazyOverlayModule("provenance-popover", () => import("./provenance-popover.js")); }
 function loadTimetableExportModule() { return _loadLazyModule("timetable-export", () => import("./timetable-export.js")); }
@@ -4832,6 +4832,14 @@ Object.assign(coreHooks, {
   syncLocationUI,
   migrateLegacyLocationIfNeeded,
   fmtTime,
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHODS,
+  HIGH_LATITUDE_RULES,
+  ASR_MADHABS,
+  PRAYER_ADJUSTMENT_FIELDS,
+  DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings,
   parseCalcNumber,
   clampAngle,

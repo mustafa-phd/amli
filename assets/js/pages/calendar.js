@@ -1987,14 +1987,14 @@ function renderUpcomingOccasionsCard() {
         );
         if (res && res.ok) {
           const msg = res.method === "share" ? "تمت مشاركة ملف المناسبات" : "تم تصدير المناسبات القادمة بصيغة ICS";
-          toast("check_circle", msg);
+          toast(msg, "success");
           announceStatus(msg);
         } else if (!res || !res.cancelled) {
-          toast("error", "تعذر تصدير ملف التقويم");
+          toast("تعذر تصدير ملف التقويم", "error");
           announceStatus("تعذر تصدير ملف التقويم");
         }
       } catch {
-        toast("error", "تعذر تصدير ملف التقويم");
+        toast("تعذر تصدير ملف التقويم", "error");
         announceStatus("تعذر تصدير ملف التقويم");
       }
     };

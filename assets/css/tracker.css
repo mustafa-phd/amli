@@ -1,4 +1,4 @@
-.tracker-page-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.tracker-page-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .tracker-page-title{margin:0;display:inline-flex;align-items:center;gap:8px;font:var(--md-sys-typescale-title-medium);color:var(--c-primary)}
 
 /* Worship Tracker & Dedicated Tasbih Tab (#tab-tracker) */
@@ -98,7 +98,7 @@
 .qada-step-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 8px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:700 0.875rem/1 var(--f);direction:ltr;--sl:var(--c-primary)}
 .qada-step-btn:disabled{opacity:.42;cursor:not-allowed}
 .qada-step-btn.is-dec,.qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 40%,transparent)}
-.qada-count-input{min-height:44px;min-width:56px;max-width:86px;width:64px;padding:4px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
+.qada-count-input{min-height:44px;min-width:5.25rem;width:5.75rem;max-width:100%;padding:4px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
 .qada-count-input:focus{border-color:var(--c-primary)}
 .qada-count-input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);border-color:var(--c-primary)}
 .qada-progress-wrap{display:flex;align-items:center;gap:8px}
@@ -153,7 +153,7 @@
 @media (max-width:400px){
   .tracker-prayer-grid{gap:4px}
   .tracker-prayer-btn{padding:6px 2px;min-height:60px}
-  .tracker-prayer-name{font-size:0.625rem}
+  .tracker-prayer-name{font-size:0.625rem;white-space:normal;overflow-wrap:anywhere}
   .tracker-nawafil-list{grid-template-columns:1fr}
   .history-grid{gap:3px;overflow-x:auto;padding-bottom:2px}
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -163,6 +163,8 @@
   .qada-stat-projection{grid-column:1 / -1}
   .qada-mode-group{grid-template-columns:1fr}
   .qada-est-grid{grid-template-columns:1fr}
+  .qada-stepper{flex-wrap:wrap;justify-content:flex-end}
+  .qada-accrual-toggle-row,.tracker-excused-toggle-label{flex-wrap:wrap}
 }
 @media (max-width:380px){
   .history-grid:not(.is-30){grid-template-columns:repeat(4,minmax(0,1fr));overflow-x:visible}
