@@ -18,7 +18,8 @@ const INDEX_PARITY_FIELDS = [
   "verification_tier",
   "entry_kind",
   "content_status",
-  "requires_wudu"
+  "requires_wudu",
+  "canonical_id"
 ];
 
 const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];

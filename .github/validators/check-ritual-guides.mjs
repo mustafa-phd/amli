@@ -4,17 +4,32 @@ import WorshipSchedule from "../../assets/js/worship-schedule.js";
 // Audited prayer/wudu-prescribing practices that must require wudu
 const REQUIRED_WUDU_PRACTICE_IDS = [
   76, 106, 109, 111, 113, 116, 117, 119, 122, 123, 125,
-  126, 130, 137, 143, 156, 157, 158, 159, 180, 187,
-  192, 195, 198, 201, 207, 212, 219, 240, 246, 248,
-  364, 379, 688
+  126, 130, 137, 156, 157, 158, 159, 180, 187,
+  192, 195, 198, 201, 207, 219, 240, 246,
+  364, 685, 686, 687, 688
 ];
 
-// Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, or overview of Istikharah types)
-const RAKAH_MENTION_ONLY_IDS = new Set([239, 266, 348, 478, 665]);
+// Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, travel/ziyarah etiquette, or overview of Istikharah types)
+const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 248, 266, 348, 379, 478, 665]);
 
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 
 const RAKAH_PRESCRIPTION_RE = /(?:صلاة\s+(?:ركعتين|ركعتي|أربع|ست|عشر|اثنتي|مئة|الألف|الليلة|الليالي|أول\s+الشهر|سلمان)|يُ?صلّ?ي\s+(?:فيه\s+|في\s+أسحار[^.\n]*?)?(?:ركعتين|ركعات|إحدى\s+عشرة\s+ركعة|اثنتي\s+عشرة\s+ركعة|الظهر\s+والعصر)|ركعتان\s+يقرأ|قنوت\s+صلاة\s+الوتر|بأن\s+يتوضأ\s+ويستقبل\s+القبلة)/;
+
+// Mandatory wudu / rak'ah instructions in guide.performance (checked after stripping quoted «...» titles)
+const GUIDE_MANDATORY_WUDU_OR_PRAYER_RE = /(?:ركعتي\s+الزيارة|(?:^|[،؛.\s])(?:الوضوء|توضأ|يتوضأ)(?:\s|$|[،؛.]))/;
+const GUIDE_OPTIONAL_WUDU_RE = /يُ?ستحب\s+(?:الاستعداد\s+بالطهارة\s+و)?الوضوء/;
+const POST_TASLIM_DUA_GUIDE_RE = /بعد\s+التسليم\s+يُ?قرأ\s+الدعاء/;
+const SUPPLICATION_BODY_MARKER_RE = /(?:اللهم|ربنا|رب\s+[\u0621-\u064A]|يا\s+[\u0621-\u064A]|اسالك|أسألك|ادعوك|أدعوك|اعوذ|أعوذ)/;
+
+// High-signal title topics that must align with at least one topical keyword in arabic_text
+const TITLE_TOPIC_GUARDS = [
+  { titleRe: /آداب\s+الزيارة/, bodyRe: /(?:الزيارة|زيارة|الزائر|المشهد|الحرم|القبر|السلام\s+عليك)/, label: "زيارة" },
+  { titleRe: /^صلاة\s+/, bodyRe: /(?:صلاة|ركع|الفاتحة|التشهد|التسليم|القنوت|السجود|الركوع|التكبير|سبحان|اللهم|الهي|يا\s+|رب|لا\s+حول|استغفر|الحمد\s+لله|اعوذ|أعوذ|بسم\s+الله)/, label: "صلاة" },
+  { titleRe: /العقيقة|عقيقة/, bodyRe: /(?:العقيقة|عقيقة|المولود|الذبح|الشاة)/, label: "عقيقة" },
+  { titleRe: /الجنازة|جنازة/, bodyRe: /(?:الجنازة|جنازة|الميت|القبر|السرير|تشييع|الموت|القبور)/, label: "جنازة" },
+  { titleRe: /اللحية|لحية/, bodyRe: /(?:اللحية|لحية|الشارب|حلق)/, label: "لحية" }
+];
 
 const MIN_PRACTICE_ARABIC_TEXT_LEN = 55;
 const NESTED_GUILLEMET_RE = /«[^»]*«/;
@@ -77,7 +92,7 @@ export function validateRitualGuides(datasets) {
         errors.push(`ID ${id} (${item.title}): practice arabic_text too short (${text.length} < ${MIN_PRACTICE_ARABIC_TEXT_LEN} chars)`);
       }
 
-      // 5. Catch any unflagged prayer/wudu-prescribing practice
+      // 5. Catch any unflagged prayer/wudu-prescribing practice in arabic_text
       const cleanText = text.replace(ARABIC_DIACRITICS_RE, "");
       if (
         item.requires_wudu !== true &&
@@ -86,6 +101,35 @@ export function validateRitualGuides(datasets) {
         (RAKAH_PRESCRIPTION_RE.test(text) || RAKAH_PRESCRIPTION_RE.test(cleanText))
       ) {
         errors.push(`ID ${id} (${item.title}): prescribes prayer or wudu in arabic_text but requires_wudu !== true`);
+      }
+
+      // 5b. Bidirectional consistency between requires_wudu and guide.performance (ignoring quoted «...» titles)
+      const perfWithoutQuotes = perf.replace(/«[^»]*»/g, "");
+      const hasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(perfWithoutQuotes) && !perfWithoutQuotes.includes("ركعتي الزيارة");
+      if (
+        item.requires_wudu !== true &&
+        !hasOptionalWuduOnly &&
+        GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(perfWithoutQuotes)
+      ) {
+        errors.push(`ID ${id} (${item.title}): guide.performance instructs wudu or ziyarah rak'ahs without optional phrasing while requires_wudu !== true`);
+      }
+
+      // 5c. Reject ركعتي الزيارة on farewell (وداع) or narrative arrival (قدوم) titles
+      const cleanTitle = (item.title || "").replace(ARABIC_DIACRITICS_RE, "");
+      if (/(?:وداع|قدوم)/.test(cleanTitle) && perf.includes("ركعتي الزيارة")) {
+        errors.push(`ID ${id} (${item.title}): farewell/arrival entry must not prescribe 'ركعتي الزيارة' in guide.performance`);
+      }
+
+      // 5d. Reject post-taslim supplication instruction when arabic_text lacks a supplication
+      if (POST_TASLIM_DUA_GUIDE_RE.test(perf) && !SUPPLICATION_BODY_MARKER_RE.test(cleanText)) {
+        errors.push(`ID ${id} (${item.title}): guide.performance instructs post-taslim supplication but arabic_text lacks supplication text`);
+      }
+
+      // 5e. Deterministic title-to-text topic alignment check for high-signal topics
+      for (const guard of TITLE_TOPIC_GUARDS) {
+        if (guard.titleRe.test(cleanTitle) && !guard.bodyRe.test(cleanText)) {
+          errors.push(`ID ${id} (${item.title}): title topic '${guard.label}' is not reflected in arabic_text`);
+        }
       }
     }
   }
@@ -121,6 +165,14 @@ export function validateRitualGuides(datasets) {
   if (item478) {
     if ((item478.arabic_text || "").trim().length < 200) {
       errors.push("ID 478: arabic_text must be remediated beyond stub length (>= 200 chars)");
+    }
+  }
+
+  const item505 = fullById.get(505);
+  if (item505) {
+    const perf505 = item505.guide?.performance || "";
+    if (!perf505.includes("وركعتان يوم الخميس") || !perf505.includes("وأربع ركعات يوم الجمعة")) {
+      errors.push("ID 505: guide.performance must match arabic_text weekday rak'ah counts (2 on Thursday, 4 on Friday)");
     }
   }
 

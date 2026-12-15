@@ -82,14 +82,6 @@
       ]
     }
   ],
-  "20": [
-    {
-      "type": "weekday",
-      "days_of_week": [
-        5
-      ]
-    }
-  ],
   "21": [
     {
       "type": "weekday",

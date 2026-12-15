@@ -14,8 +14,14 @@ const BROKEN_PHRASING_TOKENS = [
   "معروف إلى",
   "اميرالمؤ منين",
   "ساير أعمال",
-  "صلوات ركعتية (نماز)"
+  "صلوات ركعتية (نماز)",
+  "الحرمات المطهرة",
+  "أعمال ليلة ويوم شهر ربيع الأول",
+  "في «في "
 ];
+
+// Eastern Arabic (٠-٩) and Persian (۰-۹) digits forbidden in JSON datasets and HTML UI
+const EASTERN_ARABIC_DIGIT_RE = /[\u0660-\u0669\u06F0-\u06F9]/;
 
 // Raw editorial markup tokens banned in PR #198
 const EDITORIAL_TOKENS = ["++[", "((منه ))]"];
@@ -55,8 +61,15 @@ const SPLIT_FINAL_HAMZA_RE = /(\S+)\s+(ء[\u064B-\u065F\u0670]*)(?=\s|$|[،.؛:�
 // Space immediately before an Arabic combining diacritic
 const SPACE_BEFORE_DIACRITIC_RE = /\s[\u064B-\u065F\u0670]/;
 
-// Conflicting double vowel diacritics on the same base letter (two vowel marks in a row, or vowel + shadda + vowel)
-const DOUBLE_VOWEL_DIACRITIC_RE = /[\u064B-\u0650\u0652]{2,}|[\u064B-\u0650\u0652]\u0651[\u064B-\u0650\u0652]/;
+// Conflicting double vowel diacritics or consecutive shadda marks on the same base letter
+const DOUBLE_VOWEL_DIACRITIC_RE = /[\u064B-\u0650\u0652]{2,}|[\u064B-\u0650\u0652]\u0651[\u064B-\u0650\u0652]|\u0651{2,}/;
+
+// Literal regex backreferences, stray ASCII angle brackets, and mid-word ASCII digits
+const DOLLAR_BACKREF_RE = /\$\d+/;
+const STRAY_ANGLE_BRACKET_RE = /[<>]/;
+const MID_WORD_ASCII_DIGIT_RE = /[\u0621-\u064A][\u064B-\u065F]*\d+[\u0621-\u064A]/;
+const MID_WORD_TANWIN_RE = /[\u064B-\u064D][\u0621-\u064A]/;
+const TRAILING_TANWIN_ALIF_RE = /\u064B[\u0627\u0649]$/;
 
 // Raw editorial separator markers forbidden in devotional texts and guides
 const RAW_SEPARATOR_RE = /[#*]/;
@@ -65,10 +78,10 @@ const RAW_SEPARATOR_RE = /[#*]/;
 const SUKUN_AS_HAMZA_RE = /لاْ/;
 
 // Common split devotional words (diacritic-insensitive patterns on raw text)
-const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام)|[إا]نْ?شاء[\u064B-\u065F]*\s+الل[\u064B-\u065F\u0651]*ه[\u064B-\u065F]*|مَذْؤ\s+ماً|فَياسَوْ\s+اَتاهُ)(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
+const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام)|[إا]نْ?شاء[\u064B-\u065F]*\s+الل[\u064B-\u065F\u0651]*ه[\u064B-\u065F]*|مَذْؤ\s+ماً|فَياسَوْ\s+اَتاهُ|ق[\u064B-\u065F]*\s+آئِ?ما[\u064B-\u065F]*|لا[\u064B-\u065F]*\s+يا\s+تٍ|لا[\u064B-\u065F]*\s+وُ?لي[\u064B-\u065F]*|و?دانيا[\u064B-\u065F]*\s+ل[\u064B-\u065F]*|دُ?نيا[\u064B-\u065F]*\s+ي[\u064B-\u065F]*|مَ?ري[\u064B-\u065F]*\s+ئاً?|الإِ?\s+له[\u064B-\u065F]*)(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
 
 // Common fused devotional tokens (checked against diacritic-stripped tokens)
-const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم)/;
+const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم|ماهو|بمافي|حمدلي|الإصرو|^(?:و)?مالا$)/;
 
 // Stray manuscript square brackets forbidden in clean Arabic devotional text
 const STRAY_BRACKET_RE = /\[|\]/;
@@ -104,7 +117,7 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   // Prefix + آية / آيات / آي
   "وآية", "وآيات", "بآية", "الآية", "والآية", "الآيتين", "الآيات", "والآيات", "وآياتك", "وبآياتك", "لآياتك", "بآياتك", "بآيات", "بآياتنا", "لآيات", "وآيتك", "وآياته", "الآي",
   // Prefix + آخرة / آخر
-  "الآخرة", "والآخرة", "وآخرة", "وآخرتي", "وآخر", "وآخره", "وآخرهم", "وآخركم", "الآخرين", "والآخرين", "والآخرون", "الآخر", "والآخر",
+  "الآخرة", "والآخرة", "وآخرة", "وآخرتي", "وآخر", "وآخره", "وآخرها", "وآخرهم", "وآخركم", "الآخرين", "والآخرين", "والآخرون", "الآخر", "والآخر",
   // Prefix + آلام / آداب / آلاء / آفات
   "الآلام", "والآلام", "للآلام",
   "بالآداب", "والآداب", "وآداب", "وآدابه", "وآدابها", "وآدابهما", "لآداب", "الآداب",
@@ -145,35 +158,44 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "مرآة", "المرآة"
 ]);
 
-// Explicit truncation / omission markers forbidden in complete practices
-const TRUNCATION_MARKER_RE = /\.\.\.|…|إلى\s*آخره|الى\s*آخره|إلى\s*اخره|الى\s*اخره|(?:^|[\s،.(«])(?:إلخ|الخ)(?=$|[\s،.)»])/;
+// Explicit truncation / omission markers and unresolved cross-references forbidden in complete practices
+const TRUNCATION_MARKER_RE = /\.\.\.|…|(?:إلى|الى)\s*(?:آخره|اخره|آخر\s+(?:الدعاء|الزيارة|السورة|الحديث|الخبر))|وقد\s+تقدّم\s+(?:وصفها|ذكرها|ذكره|بيانه|بيانها)|(?:^|[\s،.(«])(?:إلخ|الخ)(?=$|[\s،.)»])/;
 
-// Dangling recitation prompt endings indicating mid-prayer cutoff
-const DANGLING_PROMPT_ENDING_RE = /(?:ثم\s+تقول|ثم\s+قل|وتقول|تقول)\s*:\s*$/;
+// Dangling recitation prompt endings, mid-vocative cutoffs, and trailing poem/quote introductions
+const DANGLING_PROMPT_ENDING_RE = /(?:(?:ثم\s+تقول|ثم\s+قل|وتقول|تقول)\s*:|(?:^|\s)يا|(?:بقُولِهِ|بقوله)(?:\s+مُ?شيراً?\s+(?:إلى|الى)[^:\n«»]*)?)\s*$/;
 
 // Broken Persian-stripping line-break remnants (e.g. stripped بگویید leaving "يد" or ":")
 const PERSIAN_STRIPPING_REMNANT_RE = /ثم قل:\s*\n\s*(?:يد|:)/;
 
-// Curated minimum-length baselines for canonical long-form practices to prevent silent truncation regressions
+// Curated minimum-length baselines for canonical and remediated practices to prevent silent truncation regressions
 const CANONICAL_MIN_TEXT_LENGTH = new Map([
-  [53, 5000],   // دعاء السمات
+  [27, 500],    // صلاة الإمام محمد الباقر عليه السلام
+  [35, 2600],   // صلاة جعفر الطيار عليه السلام
+  [53, 7500],   // دعاء السمات
   [77, 10000],  // المناجاة الخمس عشرة
   [113, 5000],  // عمل أم داود
+  [129, 500],   // فضيلة شهر رمضان المبارك
   [136, 5000],  // دعاء الافتتاح
   [142, 15000], // دعاء أبي حمزة الثمالي
   [143, 15000], // دعاء أبي حمزة الثمالي في أسحار شهر رمضان
   [190, 15000], // دعاء الإمام الحسين عليه السلام في يوم عرفة
+  [191, 700],   // أعمال ليلة ويوم عيد الأضحى
+  [213, 700],   // آداب الزيارة
+  [237, 400],   // في اتحاد النبي وعلي عليهما السلام
   [241, 3700],  // أعمال دكة القضاء وبيت الطشت
   [253, 3000],  // الزيارة المطلقة للإمام الحسين عليه السلام
   [261, 5000],  // زيارة الإمام الحسين عليه السلام في عيد الفطر وعيد الأضحى
   [263, 3500],  // زيارة الإمام الحسين عليه السلام في يوم عاشوراء
   [299, 3500],  // زيارة آل يس
-  [304, 8000],  // دعاء الندبة
+  [304, 12000], // دعاء الندبة
   [309, 8000],  // الزيارة الجامعة الكبيرة
+  [343, 600],   // تشييع الجنازة
   [386, 6000],  // دعاء مكارم الأخلاق
   [388, 6000],  // سورة الروم
   [389, 2500],  // سورة الدخان
-  [390, 4000]   // حديث الكساء الشريف
+  [390, 4000],  // حديث الكساء الشريف
+  [683, 500],   // في بيان أحكام العقيقة
+  [691, 400]    // في ذم حلق اللحية
 ]);
 
 function stripArabicDiacritics(str) {
@@ -192,6 +214,18 @@ function hasUnbalancedParentheses(str) {
   return depth !== 0;
 }
 
+function hasUnbalancedGuillemets(str) {
+  let depth = 0;
+  for (let i = 0; i < str.length; i++) {
+    if (str[i] === "«") depth++;
+    else if (str[i] === "»") {
+      depth--;
+      if (depth < 0) return true;
+    }
+  }
+  return depth !== 0;
+}
+
 function checkArabicOrthographyField(location, text, errors, { checkRawSeparators = false } = {}) {
   if (typeof text !== "string" || !text) return;
 
@@ -202,7 +236,22 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
 
   const dvMatch = text.match(DOUBLE_VOWEL_DIACRITIC_RE);
   if (dvMatch) {
-    errors.push(`${location}: contains conflicting double vowel diacritics '${dvMatch[0]}'`);
+    errors.push(`${location}: contains conflicting double vowel/shadda diacritics '${dvMatch[0]}'`);
+  }
+
+  const backrefMatch = text.match(DOLLAR_BACKREF_RE);
+  if (backrefMatch) {
+    errors.push(`${location}: contains literal regex backreference '${backrefMatch[0]}'`);
+  }
+
+  const angleMatch = text.match(STRAY_ANGLE_BRACKET_RE);
+  if (angleMatch) {
+    errors.push(`${location}: contains stray angle bracket '${angleMatch[0]}'`);
+  }
+
+  const midDigitMatch = text.match(MID_WORD_ASCII_DIGIT_RE);
+  if (midDigitMatch) {
+    errors.push(`${location}: contains mid-word ASCII digit '${midDigitMatch[0]}'`);
   }
 
   if (checkRawSeparators) {
@@ -214,6 +263,10 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
 
   if (hasUnbalancedParentheses(text)) {
     errors.push(`${location}: contains unbalanced parentheses`);
+  }
+
+  if (hasUnbalancedGuillemets(text)) {
+    errors.push(`${location}: contains unbalanced guillemets («/»)`);
   }
 
   if (SUKUN_AS_HAMZA_RE.test(text)) {
@@ -257,6 +310,10 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
 
     if (FUSED_DEVOTIONAL_TOKEN_RE.test(clean)) {
       errors.push(`${location}: contains fused devotional word '${tok}'`);
+    }
+
+    if (MID_WORD_TANWIN_RE.test(tok) && !TRAILING_TANWIN_ALIF_RE.test(tok)) {
+      errors.push(`${location}: contains mid-word tanwin (likely fused words) '${tok}'`);
     }
   }
 }
@@ -356,6 +413,12 @@ function checkString(location, text, errors, options = {}) {
   for (const token of EDITORIAL_TOKENS) {
     if (text.includes(token)) {
       errors.push(`${location}: contains raw editorial markup '${token}'`);
+    }
+  }
+  if (!options.skipEasternDigits) {
+    const digitMatch = text.match(EASTERN_ARABIC_DIGIT_RE);
+    if (digitMatch) {
+      errors.push(`${location}: contains Eastern Arabic/Persian digit '${digitMatch[0]}' (use Western 0-9)`);
     }
   }
 }
@@ -470,10 +533,10 @@ export function validateOrthography(datasets) {
       const line = lines[idx];
       if (!ARABIC_LETTER_RE.test(line)) continue;
       if (JS_NORMALIZER_LINE_RE.test(line)) continue;
-      checkString(`${jsRelPath}:${idx + 1}`, line, errors);
+      checkString(`${jsRelPath}:${idx + 1}`, line, errors, { skipEasternDigits: true });
       // Also catch Eastern Arabic digits in UI JS copy (excluding normalizeUiDigits regex itself)
-      if (/[\u0660-\u0669]/.test(line) && !/\\u0660|\[٠-٩\]|٠-٩/.test(line)) {
-        errors.push(`${jsRelPath}:${idx + 1}: contains Eastern Arabic digit in JS UI copy`);
+      if (EASTERN_ARABIC_DIGIT_RE.test(line) && !/\\u0660|\\u06F0|\[٠-٩\]|٠-٩|۰-۹/.test(line)) {
+        errors.push(`${jsRelPath}:${idx + 1}: contains Eastern Arabic/Persian digit in JS UI copy`);
       }
     }
   }

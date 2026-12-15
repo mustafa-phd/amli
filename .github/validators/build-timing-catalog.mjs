@@ -63,11 +63,15 @@ const INDEX_FIELDS = [
   "verification_tier",
   "entry_kind",
   "content_status",
-  "requires_wudu"
+  "requires_wudu",
+  "canonical_id"
 ];
 
 export function toArabicDigits(value) {
-  return String(value).replace(/\d/g, d => ARABIC_DIGITS[Number(d)]);
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
 }
 
 function isSaharWindow(ew) {
@@ -91,13 +95,13 @@ function isCuratedPhaseConsistentLabel(ew, existingLabel) {
     return existingLabel === "سنوي • أول ليلة جمعة من شهر رجب (ليلة الرغائب)";
   }
   if (ew.include_eve === true && ew.hijri_month === 7 && ew.hijri_day === 27) {
-    return existingLabel === "سنوي • ليلة ويوم المبعث النبوي (٢٧ رجب)";
+    return existingLabel === "سنوي • ليلة ويوم المبعث النبوي (27 رجب)";
   }
   if (ew.is_eve === true && ew.hijri_month === 9 && ew.hijri_day === 23) {
-    return existingLabel === "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)";
+    return existingLabel === "سنوي • ليلة 23 من شهر رمضان المبارك (ليلة القدر)";
   }
   if (ew.solar_month === 4 && ew.solar_day === undefined) {
-    return existingLabel === "سنوي • شهر نيسان الرومي (١٤ نيسان – ١٣ أيار بالتقويم الشمسي)";
+    return existingLabel === "سنوي • شهر نيسان الرومي (14 نيسان – 13 أيار بالتقويم الشمسي)";
   }
   return false;
 }
