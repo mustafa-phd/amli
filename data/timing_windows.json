@@ -1168,12 +1168,35 @@
     "recurrence": "annual",
     "hijri_month": 8,
     "all_month": true,
+    "phase": "both",
     "is_eve": false,
+    "eve_dates": [
+      {
+        "hijri_month": 8,
+        "hijri_day": 15
+      }
+    ],
     "start_anchor": "dhuhr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر شعبان"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "dhuhr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • طوال أيام شهر شعبان وليلة 15 شعبان"
   },
   "121": {
     "recurrence": "annual",
@@ -1562,8 +1585,16 @@
     "label_ar": "سنوي • أسحار شهر رمضان (من الثلث الأخير حتى الفجر)"
   },
   "143": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "annual",
+    "hijri_month": 9,
+    "all_month": true,
+    "phase": "night",
+    "is_eve": true,
+    "start_anchor": "last_third",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • أسحار شهر رمضان (من الثلث الأخير حتى الفجر)"
   },
   "144": {
     "recurrence": "annual",

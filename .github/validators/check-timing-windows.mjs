@@ -259,6 +259,24 @@ export function validateTimingWindows(datasets) {
       }
     }
 
+    if (w.eve_dates !== undefined) {
+      if (!Array.isArray(w.eve_dates) || w.eve_dates.length === 0) {
+        errors.push(`ID ${idStr}: eve_dates must be a non-empty array when present`);
+      } else {
+        for (let i = 0; i < w.eve_dates.length; i++) {
+          const spec = w.eve_dates[i];
+          const validMonth = spec && Number.isInteger(spec.hijri_month) && spec.hijri_month >= 1 && spec.hijri_month <= 12;
+          const validDay = spec && (spec.hijri_last_day === true || (Number.isInteger(spec.hijri_day) && spec.hijri_day >= 1 && spec.hijri_day <= 30));
+          if (!validMonth || !validDay) {
+            errors.push(`ID ${idStr}: eve_dates[${i}] must specify valid hijri_month (1..12) and hijri_day (1..30) or hijri_last_day=true (got ${JSON.stringify(spec)})`);
+          }
+        }
+      }
+      if (w.phase !== "both") {
+        errors.push(`ID ${idStr}: eve_dates requires phase='both' (got ${JSON.stringify(w.phase)})`);
+      }
+    }
+
     // Cross-check is_eve / include_eve flags and schedule parity against calendar_schedule.json
     const schedRules = schedule?.[idStr];
     if (
@@ -272,12 +290,30 @@ export function validateTimingWindows(datasets) {
     }
     if (Array.isArray(schedRules) && schedRules.length > 0) {
       const schedIsEve = schedRules.some(r => r.is_eve === true);
+      const schedHasDayOnly = schedRules.some(r => r.is_eve !== true && r.include_eve !== true);
       const schedIncEve = schedRules.some(r => r.include_eve === true);
-      if (Boolean(w.is_eve) !== schedIsEve) {
-        errors.push(`ID ${idStr}: timing_windows.is_eve (${Boolean(w.is_eve)}) diverges from calendar_schedule.json (${schedIsEve})`);
-      }
-      if (Boolean(w.include_eve) !== schedIncEve) {
-        errors.push(`ID ${idStr}: timing_windows.include_eve (${Boolean(w.include_eve)}) diverges from calendar_schedule.json (${schedIncEve})`);
+      const isMixedPhaseSchedule =
+        w.phase === "both" &&
+        w.is_eve !== true &&
+        w.include_eve !== true &&
+        schedIsEve &&
+        schedHasDayOnly &&
+        !schedIncEve;
+
+      if (isMixedPhaseSchedule) {
+        if (!Array.isArray(w.eve_dates) || w.eve_dates.length === 0) {
+          errors.push(`ID ${idStr}: mixed-phase schedule (phase='both' with daytime and is_eve=true rules) requires non-empty eve_dates[]`);
+        }
+      } else {
+        if (Boolean(w.is_eve) !== schedIsEve) {
+          errors.push(`ID ${idStr}: timing_windows.is_eve (${Boolean(w.is_eve)}) diverges from calendar_schedule.json (${schedIsEve})`);
+        }
+        if (Boolean(w.include_eve) !== schedIncEve) {
+          errors.push(`ID ${idStr}: timing_windows.include_eve (${Boolean(w.include_eve)}) diverges from calendar_schedule.json (${schedIncEve})`);
+        }
+        if (Array.isArray(w.eve_dates) && w.eve_dates.length > 0) {
+          errors.push(`ID ${idStr}: timing_windows.eve_dates requires mixed-phase calendar_schedule.json rules (both daytime and is_eve=true rules)`);
+        }
       }
       const hasWeekdayRule = schedRules.some(r => r && r.type === "weekday");
       if (hasWeekdayRule) {
@@ -311,9 +347,13 @@ export function validateTimingWindows(datasets) {
       }
     }
     if (item.schedule_mode === "excluded" && w.recurrence !== "anytime") {
-      errors.push(
-        `ID ${idStr}: schedule_mode='excluded' must use execution_window.recurrence='anytime' (got ${JSON.stringify(w.recurrence)})`
-      );
+      const canonicalTiming = item.canonical_id !== undefined ? timing[String(item.canonical_id)] : null;
+      const matchesCanonicalTiming = Boolean(canonicalTiming) && JSON.stringify(w) === JSON.stringify(canonicalTiming);
+      if (!matchesCanonicalTiming) {
+        errors.push(
+          `ID ${idStr}: schedule_mode='excluded' with non-'anytime' execution_window must match canonical ID ${JSON.stringify(item.canonical_id)} timing_windows entry (got ${JSON.stringify(w.recurrence)})`
+        );
+      }
     }
     if (item.schedule_anchor === "layl" && w.end_anchor === "midnight") {
       errors.push(
@@ -344,8 +384,12 @@ export function validateTimingWindows(datasets) {
     if (w.recurrence === "annual" && typeof w.label_ar === "string") {
       const isEve = w.is_eve === true;
       const incEve = w.include_eve === true;
-      if (!isEve && !incEve && NIGHT_WORDING_RE.test(w.label_ar)) {
+      const hasMixedEveDates = w.phase === "both" && Array.isArray(w.eve_dates) && w.eve_dates.length > 0;
+      if (!isEve && !incEve && !hasMixedEveDates && NIGHT_WORDING_RE.test(w.label_ar)) {
         errors.push(`ID ${idStr}: daytime-only annual label_ar contains nocturnal wording: ${JSON.stringify(w.label_ar)}`);
+      }
+      if (hasMixedEveDates && (!NIGHT_WORDING_RE.test(w.label_ar) || !DAY_WORDING_RE.test(w.label_ar))) {
+        errors.push(`ID ${idStr}: mixed-phase annual label_ar must mention both daytime and eve wording: ${JSON.stringify(w.label_ar)}`);
       }
       if (isEve && DAY_WORDING_RE.test(w.label_ar)) {
         errors.push(`ID ${idStr}: eve-only annual label_ar contains daytime wording: ${JSON.stringify(w.label_ar)}`);
@@ -641,6 +685,60 @@ export function validateTimingWindows(datasets) {
   ) {
     errors.push(
       `ID 121 (Al-Munajat al-Sha'baniyyah): expected annual all-month Sha'ban with include_eve=true, phase='both', and dual night/day windows (got ${JSON.stringify(ew121)})`
+    );
+  }
+
+  // Wave 9 canonical regression checks:
+  // ID 120 (Shaban Salawat): all Shaban days (dhuhr->sunset) + 15 Shaban eve (sunset->next_fajr), without include_eve
+  const ew120 = timing["120"];
+  const w120 = Array.isArray(ew120?.windows) ? ew120.windows : [];
+  const has120Night = w120.some(sw => sw && sw.phase === "night" && sw.start_anchor === "sunset" && sw.end_anchor === "next_fajr");
+  const has120Day = w120.some(sw => sw && sw.phase === "day" && sw.start_anchor === "dhuhr" && sw.end_anchor === "sunset");
+  const has120EveDate15 = Array.isArray(ew120?.eve_dates) && ew120.eve_dates.some(d => d && d.hijri_month === 8 && d.hijri_day === 15);
+  const sched120 = Array.isArray(schedule?.["120"]) ? schedule["120"] : [];
+  const has120MonthRule = sched120.some(r => r && r.type === "hijri_month" && r.month === 8 && r.is_eve !== true && r.include_eve !== true);
+  const has120Eve15Rule = sched120.some(r => r && r.type === "hijri_date" && r.month === 8 && Array.isArray(r.days) && r.days.includes(15) && r.is_eve === true);
+  if (
+    !ew120 ||
+    ew120.recurrence !== "annual" ||
+    ew120.hijri_month !== 8 ||
+    ew120.all_month !== true ||
+    ew120.phase !== "both" ||
+    ew120.is_eve !== false ||
+    ew120.include_eve === true ||
+    !has120EveDate15 ||
+    !has120Night ||
+    !has120Day ||
+    ew120.label_ar !== "سنوي • طوال أيام شهر شعبان وليلة 15 شعبان" ||
+    !has120MonthRule ||
+    !has120Eve15Rule
+  ) {
+    errors.push(
+      `ID 120 (Shaban Salawat): expected mixed-phase annual Sha'ban (all-month daytime dhuhr->sunset + 15 Sha'ban eve sunset->next_fajr, is_eve=false, no include_eve) (got ew=${JSON.stringify(ew120)}, rules=${JSON.stringify(sched120)})`
+    );
+  }
+
+  // ID 143 (duplicate Dua Abi Hamzah): excluded canonical duplicate preserving Ramadan Sahar timing parity with ID 142
+  const item143 = fullById.get("143");
+  const ew142 = timing["142"];
+  const ew143 = timing["143"];
+  if (
+    !item143 ||
+    item143.schedule_mode !== "excluded" ||
+    item143.canonical_id !== 142 ||
+    item143.calendar_rules !== undefined ||
+    item143.temporal !== "سنوي / أشهر محددة" ||
+    item143.subtemporal !== "رمضان" ||
+    schedule?.["143"] !== undefined ||
+    !ew142 ||
+    !ew143 ||
+    ew143.recurrence !== "annual" ||
+    ew143.start_anchor !== "last_third" ||
+    ew143.end_anchor !== "next_fajr" ||
+    JSON.stringify(ew143) !== JSON.stringify(ew142)
+  ) {
+    errors.push(
+      `ID 143 (duplicate Dua Abi Hamzah): must remain schedule_mode='excluded', canonical_id=142, no calendar_rules, with Ramadan Sahar timing parity matching ID 142 (got temporal=${JSON.stringify(item143?.temporal)}, subtemporal=${JSON.stringify(item143?.subtemporal)}, mode=${JSON.stringify(item143?.schedule_mode)}, canonical_id=${JSON.stringify(item143?.canonical_id)}, ew=${JSON.stringify(ew143)})`
     );
   }
 

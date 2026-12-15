@@ -180,6 +180,27 @@ export function validateScheduleOrdering(datasets) {
     assert(!lookupDayBucketIds(synthBuckets, 7, 1, 30, 1, 2, 2).dayIds.includes(999), "lookupDayBucketIds must not match outside solar_range");
     const rangeTier = WorshipSchedule.getDeedSpecificityTier({ rawItem: { id: 999, execution_window: { recurrence: "annual", solar_range: { start_month: 3, start_day: 21, end_month: 4, end_day: 20 } } } });
     assert(rangeTier === 4, `solar_range deed must have specificity tier 4 (got ${rangeTier})`);
+    // 8. 15 Sha'ban eve (1448-08-15, Baghdad 2027-01-22T15:30:00Z) vs non-15 Sha'ban eve:
+    //    ID 120 (Shaban Salawat) appears in eve_deeds on 15 Sha'ban eve and stays absent on other Sha'ban eves
+    const shaban15EveNow = new Date("2027-01-22T15:30:00Z"); // 18:30+03:00 (after sunset on 14 Sha'ban -> 15 Sha'ban eve)
+    state.hijri = { year: 1448, month: 8, day: 15 };
+    worshipCache.key = "";
+    const shaban15Stations = buildWorshipStations(shaban15EveNow);
+    const shaban15EveDeeds = shaban15Stations.filter(st => st.rawItem && st.parentStationId === "eve_deeds");
+    assert(
+      indexOfId(shaban15EveDeeds, "m-120") !== -1,
+      "15 Sha'ban eve (1448-08-15) eve_deeds must include ID 120 (m-120 Shaban Salawat)"
+    );
+
+    const shaban14EveNow = new Date("2027-01-21T15:30:00Z"); // 18:30+03:00 (after sunset on 13 Sha'ban -> 14 Sha'ban eve)
+    state.hijri = { year: 1448, month: 8, day: 14 };
+    worshipCache.key = "";
+    const shaban14Stations = buildWorshipStations(shaban14EveNow);
+    const shaban14EveDeeds = shaban14Stations.filter(st => st.rawItem && st.parentStationId === "eve_deeds");
+    assert(
+      indexOfId(shaban14EveDeeds, "m-120") === -1,
+      "Non-15 Sha'ban eve (1448-08-14) eve_deeds must not include ID 120 (m-120 Shaban Salawat)"
+    );
     }
   );
 

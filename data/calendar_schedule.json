@@ -533,6 +533,14 @@
     {
       "type": "hijri_month",
       "month": 8
+    },
+    {
+      "type": "hijri_date",
+      "month": 8,
+      "days": [
+        15
+      ],
+      "is_eve": true
     }
   ],
   "121": [
