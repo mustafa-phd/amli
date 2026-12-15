@@ -208,9 +208,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=183";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=183";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=183";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=184";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=184";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=184";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -506,26 +506,14 @@ function createIntlUmmAlQuraEngine() {
   const MAX_SEARCH_STEPS = 40;
   const monthStartCache = new Map();
   const monthLenCache = new Map();
+  const utcDayCache = new Map();
+  const UTC_DAY_CACHE_MAX = 256;
 
+  let initialized = false;
   let formatter = null;
-  try {
-    if (typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function") {
-      const candidate = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        timeZone: "UTC"
-      });
-      const resolved = typeof candidate.resolvedOptions === "function" ? candidate.resolvedOptions() : null;
-      if (resolved && resolved.calendar === "islamic-umalqura" && typeof candidate.formatToParts === "function") {
-        formatter = candidate;
-      }
-    }
-  } catch {
-    formatter = null;
-  }
+  let supportedFlag = false;
 
-  function formatUtcDay(utcDay) {
+  function formatUtcDayRaw(utcDay) {
     if (!formatter) return null;
     try {
       const parts = formatter.formatToParts(new Date(utcDay * 86400000 + 43200000));
@@ -551,17 +539,55 @@ function createIntlUmmAlQuraEngine() {
     }
   }
 
-  const probe = formatter ? formatUtcDay(Math.floor(Date.UTC(2026, 11, 10) / 86400000)) : null;
-  const supported = Boolean(probe);
+  function ensureInitialized() {
+    if (initialized) return;
+    initialized = true;
+    try {
+      if (typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function") {
+        const candidate = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+          year: "numeric",
+          month: "numeric",
+          day: "numeric",
+          timeZone: "UTC"
+        });
+        const resolved = typeof candidate.resolvedOptions === "function" ? candidate.resolvedOptions() : null;
+        if (resolved && resolved.calendar === "islamic-umalqura" && typeof candidate.formatToParts === "function") {
+          formatter = candidate;
+        }
+      }
+    } catch {
+      formatter = null;
+    }
+    const probeUtcDay = Math.floor(Date.UTC(2026, 11, 10) / 86400000);
+    const probe = formatter ? formatUtcDayRaw(probeUtcDay) : null;
+    if (probe) {
+      utcDayCache.set(probeUtcDay, probe);
+    }
+    supportedFlag = Boolean(probe);
+  }
+
+  function formatUtcDay(utcDay) {
+    ensureInitialized();
+    if (!supportedFlag) return null;
+    if (utcDayCache.has(utcDay)) return utcDayCache.get(utcDay);
+    const res = formatUtcDayRaw(utcDay);
+    if (utcDayCache.size >= UTC_DAY_CACHE_MAX) {
+      utcDayCache.clear();
+    }
+    utcDayCache.set(utcDay, res);
+    return res;
+  }
 
   function fromGregorian(gy, gm, gd) {
-    if (!supported) return null;
+    ensureInitialized();
+    if (!supportedFlag) return null;
     const utcDay = Math.floor(Date.UTC(gy, gm - 1, gd) / 86400000);
     return formatUtcDay(utcDay);
   }
 
   function getMonthStartUtcDay(y, m) {
-    if (!supported || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
+    ensureInitialized();
+    if (!supportedFlag || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
     const key = `${y}-${m}`;
     if (monthStartCache.has(key)) return monthStartCache.get(key);
 
@@ -593,7 +619,8 @@ function createIntlUmmAlQuraEngine() {
   }
 
   function getMonthLength(y, m) {
-    if (!supported || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
+    ensureInitialized();
+    if (!supportedFlag || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
     const key = `${y}-${m}`;
     if (monthLenCache.has(key)) return monthLenCache.get(key);
 
@@ -616,20 +643,33 @@ function createIntlUmmAlQuraEngine() {
   }
 
   return {
-    supported,
-    engine: supported ? "islamic-umalqura" : "tabular",
+    get supported() {
+      ensureInitialized();
+      return supportedFlag;
+    },
+    get engine() {
+      ensureInitialized();
+      return supportedFlag ? "islamic-umalqura" : "tabular";
+    },
     fromGregorian,
     getMonthStartUtcDay,
     getMonthLength,
     clearCaches() {
       monthStartCache.clear();
       monthLenCache.clear();
+      utcDayCache.clear();
     }
   };
 }
 
 const HIJRI_INTL = createIntlUmmAlQuraEngine();
-HIJRI_CONFIG.calendarEngine = HIJRI_INTL.engine;
+Object.defineProperty(HIJRI_CONFIG, "calendarEngine", {
+  get() {
+    return HIJRI_INTL.engine;
+  },
+  enumerable: true,
+  configurable: true
+});
 
 function utcDayToLocalDate(utcDay) {
   const d = new Date(utcDay * 86400000);

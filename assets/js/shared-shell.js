@@ -167,6 +167,25 @@ function isBottomNavDocked(bottomNav) {
   return isElementRendered(bottomNav);
 }
 
+function measureRenderedHeight(el, fallback) {
+  if (!el) return 0;
+  const rectH = typeof el.getBoundingClientRect === "function" ? (el.getBoundingClientRect().height || 0) : 0;
+  const h = Math.round(rectH || el.offsetHeight || 0);
+  if (h > 0) return h;
+  return isElementRendered(el) ? fallback : 0;
+}
+
+export function getCachedChromeHeights() {
+  if (chromeSyncState.lastAppBarH !== null) {
+    return {
+      appBarH: chromeSyncState.lastAppBarH,
+      stickyClockH: chromeSyncState.lastStickyClockH || 0,
+      bottomNavH: chromeSyncState.lastBottomNavH || 0
+    };
+  }
+  return syncChromeHeights();
+}
+
 export function syncChromeHeights() {
   if (typeof document === "undefined" || !document.documentElement) {
     return { appBarH: 56, stickyClockH: 0, bottomNavH: 0 };
@@ -178,18 +197,19 @@ export function syncChromeHeights() {
 
   // Batch all DOM geometry reads before style writes to prevent forced reflow thrashing.
   let appBarH = 56;
-  if (appBar && isElementRendered(appBar)) {
-    appBarH = Math.max(48, Math.round(appBar.getBoundingClientRect().height || appBar.offsetHeight || 56));
+  if (appBar) {
+    const measuredAppBarH = measureRenderedHeight(appBar, 56);
+    if (measuredAppBarH > 0) appBarH = Math.max(48, measuredAppBarH);
   }
 
   let stickyClockH = 0;
-  if (stickyClockBar && stickyClockBar.classList.contains("is-visible") && isElementRendered(stickyClockBar)) {
-    stickyClockH = Math.max(0, Math.round(stickyClockBar.getBoundingClientRect().height || stickyClockBar.offsetHeight || 0));
+  if (stickyClockBar && stickyClockBar.classList.contains("is-visible")) {
+    stickyClockH = Math.max(0, measureRenderedHeight(stickyClockBar, 0));
   }
 
   let bottomNavH = 0;
-  if (isBottomNavDocked(bottomNav)) {
-    bottomNavH = Math.max(0, Math.round(bottomNav.getBoundingClientRect().height || bottomNav.offsetHeight || 64));
+  if (bottomNav && typeof window !== "undefined" && window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH) {
+    bottomNavH = Math.max(0, measureRenderedHeight(bottomNav, 64));
   }
 
   if (chromeSyncState.lastAppBarH !== appBarH) {

@@ -625,6 +625,32 @@ const ARABIC_SHORT_DOW = ["أحد", "إثنين", "ثلاثاء", "أربعاء"
 
 const TRACKER_MAFATIH_PAGE_SIZE = 15;
 
+let lastTrackerMafatihContext = null;
+
+function refreshTrackerMafatihOnly() {
+  if (lastTrackerMafatihContext) {
+    renderTrackerMafatihList(lastTrackerMafatihContext.hijriKey, lastTrackerMafatihContext.deeds);
+  } else {
+    renderTrackerChecklist();
+  }
+}
+
+function syncQadaAccrualBannerOnly(now = new Date()) {
+  const ledger = ensureQadaLedger();
+  const pending = getPendingQadaAccrual(state.worshipHistory, ledger, now);
+  const banner = $("#qadaAccrualBanner");
+  const summaryEl = $("#qadaAccrualSummary");
+  if (banner) {
+    if (pending.items.length > 0) {
+      if (summaryEl) summaryEl.textContent = formatQadaPendingSummary(pending);
+      banner.hidden = false;
+    } else {
+      if (summaryEl) summaryEl.textContent = "";
+      banner.hidden = true;
+    }
+  }
+}
+
 function ensureTrackerMafatihShell() {
   const details = $("#trackerMafatihDetails");
   if (!details || details.dataset.hydrated === "1") return;
@@ -654,7 +680,7 @@ function ensureTrackerMafatihShell() {
     searchInput.oninput = e => {
       state.trackerMafatihQuery = e.target.value || "";
       state.trackerMafatihLimit = TRACKER_MAFATIH_PAGE_SIZE;
-      renderTrackerChecklist();
+      refreshTrackerMafatihOnly();
     };
   }
   const clearBtn = $("#trackerMafatihClearBtn");
@@ -667,7 +693,7 @@ function ensureTrackerMafatihShell() {
         input.value = "";
         input.focus();
       }
-      renderTrackerChecklist();
+      refreshTrackerMafatihOnly();
       announceStatus("تم مسح بحث أعمال مفاتيح الجنان");
     };
   }
@@ -675,7 +701,7 @@ function ensureTrackerMafatihShell() {
   if (moreBtn) {
     moreBtn.onclick = () => {
       state.trackerMafatihLimit = (Number(state.trackerMafatihLimit) || TRACKER_MAFATIH_PAGE_SIZE) + TRACKER_MAFATIH_PAGE_SIZE;
-      renderTrackerChecklist();
+      refreshTrackerMafatihOnly();
     };
   }
   details.addEventListener("toggle", () => {
@@ -967,9 +993,35 @@ function renderTrackerChecklist(now) {
     `;
     btn.onclick = () => {
       const res = toggleItemCompleteAll(hijriKey, pid, totalSteps);
-      syncProgressViews(hijriKey);
+      const isDone = Boolean(res && res.done);
+      btn.setAttribute("aria-pressed", String(isDone));
+      btn.setAttribute(
+        "aria-label",
+        buildAccessibleButtonLabel(
+          timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
+          isDone ? "إلغاء الإكمال" : "تحديد كمكتمل"
+        )
+      );
+      const iconWrap = btn.querySelector ? btn.querySelector(".tracker-prayer-icon") : null;
+      if (iconWrap) {
+        iconWrap.innerHTML = ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s20");
+      }
+      if (obBadge) {
+        let doneCount = 0;
+        for (let k = 0; k < OBLIGATORY_PRAYER_IDS.length; k++) {
+          if (getItemProgress(hijriKey, OBLIGATORY_PRAYER_IDS[k]).done) doneCount++;
+        }
+        obBadge.textContent = `${doneCount}/5 فرائض`;
+        obBadge.classList.toggle("complete", doneCount >= 5);
+      }
+      renderTrackerHistory(refNow);
+      syncQadaAccrualBannerOnly(refNow);
+      const todayKey = getHijriDateKey(state.hijri);
+      if (hijriKey === todayKey) {
+        coreHooks.refreshWorshipProgressUI?.();
+      }
       const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
-      const msg = res.done ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`;
+      const msg = isDone ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`;
       toast(msg);
       announceStatus(msg);
     };
@@ -999,8 +1051,22 @@ function renderTrackerChecklist(now) {
       btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
       btn.onclick = () => {
         const res = toggleItemCompleteAll(hijriKey, st.id, totalSteps);
-        syncProgressViews(hijriKey);
-        const msg = res.done ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
+        const isDone = Boolean(res && res.done);
+        btn.setAttribute("aria-pressed", String(isDone));
+        btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, isDone, st.name));
+        btn.innerHTML = `<span>${st.name}</span>${ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
+        if (nafSummary) {
+          let doneCount = 0;
+          for (let k = 0; k < nawafil.length; k++) {
+            if (getItemProgress(hijriKey, nawafil[k].id).done) doneCount++;
+          }
+          nafSummary.textContent = `النوافل والأعمال اليومية (${doneCount}/${nawafil.length})`;
+        }
+        const todayKey = getHijriDateKey(state.hijri);
+        if (hijriKey === todayKey) {
+          coreHooks.refreshWorshipProgressUI?.();
+        }
+        const msg = isDone ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
         toast(msg);
         announceStatus(msg);
       };
@@ -1020,6 +1086,7 @@ function renderTrackerChecklist(now) {
   const mafatihDeeds = typeof coreHooks.sortDrawerDeeds === "function"
     ? coreHooks.sortDrawerDeeds(refNow, rawMafatihDeeds)
     : rawMafatihDeeds;
+  lastTrackerMafatihContext = { hijriKey, deeds: mafatihDeeds };
   renderTrackerMafatihList(hijriKey, mafatihDeeds);
 }
 
@@ -1667,44 +1734,80 @@ function renderTrackerQada(now = new Date()) {
     if (isZeroState) {
       list.innerHTML = "";
     } else {
-      list.innerHTML = QADA_CATEGORIES.map(cat => {
-        const rem = ledger.counts[cat.id] || 0;
-        const base = ledger.baselines[cat.id] || 0;
-        const prog = computeQadaCategoryProgress(rem, base);
-        const metaText = base > 0
-          ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
-          : "لا يوجد رصيد مسجل بعد";
-        const decAria = escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`));
-        const incAria = escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`));
-        return `
-          <div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
-            <div class="qada-row-top">
-              <div class="qada-row-info">
-                <span class="qada-row-name">${cat.plannerLabel}</span>
-                <span class="qada-row-meta">${metaText}</span>
-              </div>
-              <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
-                <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${decAria}"${rem <= 0 ? " disabled" : ""}>−1</button>
-                <input type="number" class="qada-count-input" data-qada-input="${cat.id}" min="0" max="${QADA_MAX_COUNT}" step="1" inputmode="numeric" value="${rem}" aria-label="عدد ${escapeHtml(cat.plannerLabel)} المتبقي">
-                <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${incAria}">+1</button>
-              </div>
-            </div>
-            <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%">
-              <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="تقدم ${cat.plannerLabel}">
-                <div class="qada-progress-fill" data-qada-pct="${prog.percent}"></div>
-              </div>
-              <span class="qada-progress-pct">${prog.percent}%</span>
-            </div>
-          </div>
-        `;
-      }).join("");
-      if (typeof list.querySelectorAll === "function") {
-        list.querySelectorAll(".qada-progress-fill[data-qada-pct]").forEach(fill => {
-          const pct = Number(fill.getAttribute("data-qada-pct"));
-          if (Number.isFinite(pct) && fill.style) {
-            fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      const existingRows = typeof list.querySelectorAll === "function"
+        ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]")
+        : null;
+      if (existingRows && existingRows.length === QADA_CATEGORIES.length) {
+        const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+        for (let i = 0; i < QADA_CATEGORIES.length; i++) {
+          const cat = QADA_CATEGORIES[i];
+          const row = existingRows[i];
+          if (!row || row.getAttribute("data-qada-cat") !== cat.id) continue;
+          const rem = ledger.counts[cat.id] || 0;
+          const base = ledger.baselines[cat.id] || 0;
+          const prog = computeQadaCategoryProgress(rem, base);
+          const metaEl = row.querySelector(".qada-row-meta");
+          if (metaEl) {
+            metaEl.textContent = base > 0
+              ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
+              : "لا يوجد رصيد مسجل بعد";
           }
-        });
+          const decBtn = row.querySelector(".qada-step-btn.is-dec");
+          if (decBtn) decBtn.disabled = rem <= 0;
+          const inp = row.querySelector(".qada-count-input");
+          if (inp && inp !== activeEl) inp.value = String(rem);
+          const wrap = row.querySelector(".qada-progress-wrap");
+          if (wrap) wrap.setAttribute("aria-label", `نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%`);
+          const track = row.querySelector(".qada-progress-track");
+          if (track) track.setAttribute("aria-valuenow", String(prog.percent));
+          const fill = row.querySelector(".qada-progress-fill");
+          if (fill) {
+            fill.setAttribute("data-qada-pct", String(prog.percent));
+            if (fill.style) fill.style.width = `${Math.max(0, Math.min(100, prog.percent))}%`;
+          }
+          const pctSpan = row.querySelector(".qada-progress-pct");
+          if (pctSpan) pctSpan.textContent = `${prog.percent}%`;
+        }
+      } else {
+        list.innerHTML = QADA_CATEGORIES.map(cat => {
+          const rem = ledger.counts[cat.id] || 0;
+          const base = ledger.baselines[cat.id] || 0;
+          const prog = computeQadaCategoryProgress(rem, base);
+          const metaText = base > 0
+            ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
+            : "لا يوجد رصيد مسجل بعد";
+          const decAria = escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`));
+          const incAria = escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`));
+          return `
+            <div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
+              <div class="qada-row-top">
+                <div class="qada-row-info">
+                  <span class="qada-row-name">${cat.plannerLabel}</span>
+                  <span class="qada-row-meta">${metaText}</span>
+                </div>
+                <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
+                  <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${decAria}"${rem <= 0 ? " disabled" : ""}>−1</button>
+                  <input type="number" class="qada-count-input" data-qada-input="${cat.id}" min="0" max="${QADA_MAX_COUNT}" step="1" inputmode="numeric" value="${rem}" aria-label="عدد ${escapeHtml(cat.plannerLabel)} المتبقي">
+                  <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${incAria}">+1</button>
+                </div>
+              </div>
+              <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%">
+                <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="تقدم ${cat.plannerLabel}">
+                  <div class="qada-progress-fill" data-qada-pct="${prog.percent}"></div>
+                </div>
+                <span class="qada-progress-pct">${prog.percent}%</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+        if (typeof list.querySelectorAll === "function") {
+          list.querySelectorAll(".qada-progress-fill[data-qada-pct]").forEach(fill => {
+            const pct = Number(fill.getAttribute("data-qada-pct"));
+            if (Number.isFinite(pct) && fill.style) {
+              fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+            }
+          });
+        }
       }
     }
   }

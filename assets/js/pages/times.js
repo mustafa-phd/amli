@@ -1,6 +1,6 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import WorshipSchedule from "../worship-schedule.js";
-import { syncChromeHeights, scheduleChromeHeightSync } from "../shared-shell.js";
+import { getCachedChromeHeights, scheduleChromeHeightSync } from "../shared-shell.js";
 import {
   $,
   $$,
@@ -185,7 +185,7 @@ function initStickyClockObserver() {
   const heroWrap = $("#heroClockWrap");
   if (!bar || !heroWrap) return;
 
-  const { appBarH } = syncChromeHeights();
+  const { appBarH } = getCachedChromeHeights();
   stickyClockState.appBarH = appBarH;
   stickyClockState.lastVisible = null;
 
@@ -1430,8 +1430,16 @@ function refreshWorshipProgressUI() {
 
 let deferredAlertSyncScheduled = false;
 
+function shouldEagerLoadAlertSync() {
+  const prefs = state.alertPrefs || {};
+  const hasSound = Boolean(prefs.soundMode && prefs.soundMode !== "off");
+  const hasNotifGrant = typeof Notification !== "undefined" && Notification.permission === "granted";
+  return hasNotifGrant || hasSound;
+}
+
 function scheduleDeferredAlertSync() {
   if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
+  if (!shouldEagerLoadAlertSync()) return;
   deferredAlertSyncScheduled = true;
   const run = () => {
     loadAlertSyncModule()

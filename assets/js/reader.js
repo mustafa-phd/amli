@@ -386,10 +386,66 @@ function buildNormalizedSearchMap(text) {
   return res;
 }
 
+let cachedStrippedRaw = "";
+let cachedStrippedText = "";
+let cachedSegmentsSource = "";
+let cachedSegmentsList = [];
+
 function getDisplayedReaderArabic(item) {
   const raw = item && hasArabicText(item) ? item.arabic_text.trim() : "";
   if (!raw) return "";
-  return state.readerShowTashkeel === false ? stripArabicTashkeel(raw) : raw;
+  if (state.readerShowTashkeel === false) {
+    if (cachedStrippedRaw !== raw) {
+      cachedStrippedRaw = raw;
+      cachedStrippedText = stripArabicTashkeel(raw);
+    }
+    return cachedStrippedText;
+  }
+  return raw;
+}
+
+const READER_SEG_MAX_CHARS = 700;
+
+function splitReaderArabicSegments(text) {
+  if (!text) return [];
+  if (cachedSegmentsSource === text) return cachedSegmentsList;
+  const paragraphs = text.split(/\n{2,}/);
+  const segs = [];
+  for (let p = 0; p < paragraphs.length; p++) {
+    const para = paragraphs[p];
+    if (!para) continue;
+    if (para.length <= READER_SEG_MAX_CHARS) {
+      segs.push(para);
+      continue;
+    }
+    const lines = para.split("\n");
+    let buf = "";
+    for (let l = 0; l < lines.length; l++) {
+      const line = lines[l];
+      if (!buf) {
+        buf = line;
+      } else if (buf.length + 1 + line.length <= READER_SEG_MAX_CHARS) {
+        buf += "\n" + line;
+      } else {
+        segs.push(buf);
+        buf = line;
+      }
+    }
+    if (buf) segs.push(buf);
+  }
+  cachedSegmentsSource = text;
+  cachedSegmentsList = segs;
+  return segs;
+}
+
+function renderReaderArabicSegmentsHtml(text) {
+  const segs = splitReaderArabicSegments(text);
+  if (segs.length <= 1) return escapeHtml(text);
+  let html = "";
+  for (let i = 0; i < segs.length; i++) {
+    html += `<p class="arabic-seg" data-seg-idx="${i}">${escapeHtml(segs[i])}</p>`;
+  }
+  return html;
 }
 
 function resetReaderProgressUI() {
@@ -506,13 +562,77 @@ function applyReaderSearchHighlight(rawQuery, { scroll = true, forceRender = fal
     syncReaderSearchControls();
     return;
   }
+  const segs = splitReaderArabicSegments(displayed);
+  const segEls = typeof box.querySelectorAll === "function" ? box.querySelectorAll(":scope > p.arabic-seg") : null;
+  const useSegments = segs.length > 1 && segEls && segEls.length === segs.length;
   const normQ = normalizeSearchQuery(rawQuery);
   if (!normQ || !displayed) {
     if (readerSearchHighlighted || forceRender) {
-      box.innerHTML = escapeHtml(displayed);
+      if (useSegments) {
+        for (let i = 0; i < segs.length; i++) {
+          const el = segEls[i];
+          if (forceRender || el.dataset.hasMark === "1") {
+            el.textContent = segs[i];
+            delete el.dataset.hasMark;
+          }
+        }
+      } else {
+        box.innerHTML = renderReaderArabicSegmentsHtml(displayed);
+      }
       readerSearchHighlighted = false;
     }
     syncReaderSearchControls();
+    return;
+  }
+  if (useSegments) {
+    const ranges = [];
+    let matchIdx = 0;
+    for (let s = 0; s < segs.length; s++) {
+      const segText = segs[s];
+      const segEl = segEls[s];
+      const segRanges = [];
+      if (matchIdx < READER_SEARCH_MAX_MATCHES) {
+        const { norm, map } = buildNormalizedSearchMap(segText);
+        let pos = 0;
+        while (pos <= norm.length - normQ.length && matchIdx < READER_SEARCH_MAX_MATCHES) {
+          const found = norm.indexOf(normQ, pos);
+          if (found === -1) break;
+          const startIdx = map[found];
+          let endIdx = map[found + normQ.length - 1] + 1;
+          while (endIdx < segText.length && isArabicDiacriticCode(segText.charCodeAt(endIdx))) {
+            endIdx++;
+          }
+          segRanges.push([startIdx, endIdx, matchIdx]);
+          ranges.push([startIdx, endIdx]);
+          matchIdx++;
+          pos = found + normQ.length;
+        }
+      }
+      if (segRanges.length > 0) {
+        let html = "";
+        let cursor = 0;
+        for (let r = 0; r < segRanges.length; r++) {
+          const [start, end, mIdx] = segRanges[r];
+          if (start > cursor) html += escapeHtml(segText.slice(cursor, start));
+          html += `<mark class="reader-match" data-match-idx="${mIdx}">${escapeHtml(segText.slice(start, end))}</mark>`;
+          cursor = end;
+        }
+        if (cursor < segText.length) html += escapeHtml(segText.slice(cursor));
+        segEl.innerHTML = html;
+        segEl.dataset.hasMark = "1";
+      } else if (forceRender || segEl.dataset.hasMark === "1") {
+        segEl.textContent = segText;
+        delete segEl.dataset.hasMark;
+      }
+    }
+    if (!ranges.length) {
+      readerSearchHighlighted = false;
+      syncReaderSearchControls();
+      return;
+    }
+    readerSearchHighlighted = true;
+    readerSearchMatches = ranges;
+    jumpToReaderSearchMatch(0, { scroll });
     return;
   }
   const { norm, map } = buildNormalizedSearchMap(displayed);
@@ -531,7 +651,7 @@ function applyReaderSearchHighlight(rawQuery, { scroll = true, forceRender = fal
   }
   if (!ranges.length) {
     if (readerSearchHighlighted || forceRender) {
-      box.innerHTML = escapeHtml(displayed);
+      box.innerHTML = renderReaderArabicSegmentsHtml(displayed);
       readerSearchHighlighted = false;
     }
     syncReaderSearchControls();
@@ -593,7 +713,7 @@ function refreshReaderTextDisplay() {
   if (!item || !box) return;
   const scroller = $("#readerScroll");
   let savedRatio = 0;
-  if (scroller) {
+  if (scroller && scroller.scrollTop > 0) {
     const maxBefore = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     if (maxBefore > 0) savedRatio = scroller.scrollTop / maxBefore;
   }
@@ -601,8 +721,15 @@ function refreshReaderTextDisplay() {
   const activeQuery = input && !$("#readerSearchBar")?.hidden ? input.value : "";
   applyReaderSearchHighlight(activeQuery, { scroll: false, forceRender: true });
   if (scroller && savedRatio > 0) {
-    const maxAfter = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-    scroller.scrollTop = Math.round(savedRatio * maxAfter);
+    const restoreScroll = () => {
+      const maxAfter = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      scroller.scrollTop = Math.round(savedRatio * maxAfter);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(restoreScroll);
+    } else {
+      restoreScroll();
+    }
   }
   scheduleReaderProgressUI();
 }
@@ -1268,7 +1395,7 @@ function renderReaderItemContent(it, detail, dateKey) {
             ${ic("content_copy", "s18")}<span>نسخ النص</span>
           </button>
         </div>
-        <div class="arabic-box" id="readerArabicBox">${escapeHtml(displayedArabic)}</div>
+        <div class="arabic-box" id="readerArabicBox">${renderReaderArabicSegmentsHtml(displayedArabic)}</div>
       </div>`
     : (nonActionable
       ? ""

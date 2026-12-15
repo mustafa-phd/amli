@@ -136,6 +136,10 @@ function resolvePickerTargetCollection(col = null) {
   return cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0] || null;
 }
 
+const LIBRARY_GRID_PAGE_SIZE = 30;
+let libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
+let librarySearchDebounceTimer = null;
+
 function bindLibrarySearchControls() {
   const input = $("#librarySearchInput");
   const clearBtn = $("#librarySearchClearBtn");
@@ -146,13 +150,29 @@ function bindLibrarySearchControls() {
     if (input.dataset) input.dataset.libSearchBound = "1";
     input.oninput = e => {
       librarySearchQuery = e && e.target ? String(e.target.value || "") : "";
-      renderLibraryTab();
+      libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
+      const clr = $("#librarySearchClearBtn");
+      if (clr) clr.hidden = !librarySearchQuery.trim();
+      if (typeof window !== "undefined") {
+        if (librarySearchDebounceTimer !== null) clearTimeout(librarySearchDebounceTimer);
+        librarySearchDebounceTimer = setTimeout(() => {
+          librarySearchDebounceTimer = null;
+          renderLibraryTab({ gridOnly: true });
+        }, 120);
+      } else {
+        renderLibraryTab({ gridOnly: true });
+      }
     };
   }
   if (clearBtn) {
     clearBtn.onclick = () => {
+      if (librarySearchDebounceTimer !== null) {
+        clearTimeout(librarySearchDebounceTimer);
+        librarySearchDebounceTimer = null;
+      }
+      libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
       setLibrarySearchQuery("");
-      renderLibraryTab();
+      renderLibraryTab({ gridOnly: true });
       const searchEl = $("#librarySearchInput");
       if (searchEl) searchEl.focus();
       announceStatus("تم مسح البحث في محفوظاتي");
@@ -638,7 +658,8 @@ function bindCollectionBarOverflow(colBar) {
   }
 }
 
-function renderLibraryTab() {
+function renderLibraryTab(options = {}) {
+  const gridOnly = Boolean(options && options.gridOnly);
   const grid = $("#libraryCollectionGrid");
   const totalCountEl = $("#libraryTotalCount");
   const colBar = $("#libraryCollectionBar");
@@ -648,6 +669,10 @@ function renderLibraryTab() {
   const searchInput = $("#librarySearchInput");
   const searchClearBtn = $("#librarySearchClearBtn");
   if (!grid) return;
+
+  if (!gridOnly) {
+    libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
+  }
 
   bindLibrarySearchControls();
 
@@ -697,7 +722,7 @@ function renderLibraryTab() {
   }
   const allValidIds = countIdsForDisplay(allUniqueIds);
 
-  if (colBar) {
+  if (!gridOnly && colBar) {
     colBar.innerHTML = "";
     const barFrag = document.createDocumentFragment();
     let activeChip = null;
@@ -744,7 +769,7 @@ function renderLibraryTab() {
     updateCollectionBarOverflow(colBar);
   }
 
-  if (colManage) {
+  if (!gridOnly && colManage) {
     const isCustomSelected = Boolean(selectedCol && !selectedCol.isDefault && selectedCol.id !== DEFAULT_COLLECTION_ID);
     if (isCustomSelected) {
       colManage.hidden = false;
@@ -885,7 +910,14 @@ function renderLibraryTab() {
 
   const sortedGroups = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "ar"));
   const frag = document.createDocumentFragment();
+  let remainingBudget = Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit);
+  let renderedCount = 0;
   sortedGroups.forEach(([typeName, groupItems]) => {
+    if (remainingBudget <= 0) return;
+    const slice = groupItems.length <= remainingBudget ? groupItems : groupItems.slice(0, remainingBudget);
+    remainingBudget -= slice.length;
+    renderedCount += slice.length;
+
     const groupEl = document.createElement("div");
     groupEl.className = "lib-type-group";
 
@@ -896,7 +928,7 @@ function renderLibraryTab() {
 
     const groupGrid = document.createElement("div");
     groupGrid.className = "two-col-grid";
-    groupItems.forEach(it => {
+    slice.forEach(it => {
       const removeLabel = selectedCol
         ? `إزالة «${it.title}» من «${selectedCol.name}»`
         : `إزالة «${it.title}» من المحفوظات`;
@@ -909,6 +941,22 @@ function renderLibraryTab() {
 
     frag.appendChild(groupEl);
   });
+  if (renderedCount < filteredItems.length) {
+    const remaining = filteredItems.length - renderedCount;
+    const moreWrap = document.createElement("div");
+    moreWrap.className = "lib-picker-footer";
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.id = "libraryLoadMoreBtn";
+    moreBtn.className = "btn tonal lib-picker-more-btn sl";
+    moreBtn.textContent = `عرض المزيد (${remaining})`;
+    moreBtn.onclick = () => {
+      libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
+      renderLibraryTab({ gridOnly: true });
+    };
+    moreWrap.appendChild(moreBtn);
+    frag.appendChild(moreWrap);
+  }
   grid.appendChild(frag);
   refreshOpenDeedPicker();
 }

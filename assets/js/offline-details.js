@@ -3,7 +3,7 @@
 
 import { $, state, coreHooks, lazyHooks, getRequiredDetailBuckets } from "./state.js";
 
-const DETAIL_CACHE_NAME = "mafatih-details-v10";
+const DETAIL_CACHE_NAME = "mafatih-details-v11";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
 

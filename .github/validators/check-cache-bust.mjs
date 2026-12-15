@@ -50,8 +50,8 @@ export function validateCacheBust() {
   const expectedQuery = `?v=${cacheVer}`;
 
   assert(
-    swSrc.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v10'"),
-    "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v10'"
+    swSrc.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v11'"),
+    "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v11'"
   );
   assert(
     swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"),

@@ -673,12 +673,91 @@ function buildFilterSheetOption({ label, count, active, disabled, iconName, face
   return b;
 }
 
+function computeFilterSheetSnapshot(draftType = "all", draftCategory = "all") {
+  const items = Array.isArray(state.data) ? state.data : [];
+  const qNorm = normArSearch(state.globalSearch || "");
+  const tokens = qNorm ? qNorm.split(" ") : [];
+  const baseTemporal = state.globalSearchTemporal === "saved" ? "all" : (state.globalSearchTemporal || "all");
+
+  const baseTypeTotals = new Map();
+  const baseCatTotals = new Map();
+  const liveTypeCounts = new Map();
+  const liveCatCounts = new Map();
+  let totalTypeMatches = 0;
+  let totalCatMatches = 0;
+  let totalSavedCatMatches = 0;
+  let combinedCount = 0;
+
+  const targetCatTemporal = draftCategory === "saved" ? "saved" : baseTemporal;
+  const targetCatFilter = draftCategory === "saved" ? "all" : draftCategory;
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!isDiscoverableEntry(it)) continue;
+
+    const itemType = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
+    const shelf = getCanonicalShelf(it);
+    baseTypeTotals.set(itemType, (baseTypeTotals.get(itemType) || 0) + 1);
+    baseCatTotals.set(shelf, (baseCatTotals.get(shelf) || 0) + 1);
+
+    if (tokens.length) {
+      const hay = it._normSearchAll || `${it._normTitle || normArSearch(it.title)} ${it._normAbout || normArSearch(it.about)} ${it._normMain || normArSearch(it.main)} ${it._normSub || normArSearch(it.sub)} ${it._normType || normArSearch(it.type)}`;
+      if (!matchesAllTokens(hay, tokens)) continue;
+    }
+
+    const isSaved = isItemInAnyCollection(it.id);
+    const passesBaseTemporal = baseTemporal === "all" || getItemTemporalCategory(it) === baseTemporal;
+    const passesTargetCatTemporal = targetCatTemporal === "saved" ? isSaved : passesBaseTemporal;
+    const passesTargetCat = targetCatFilter === "all" || targetCatFilter === "الكل" || shelf === targetCatFilter;
+    const passesDraftType = draftType === "all" || itemType === draftType;
+
+    if (passesTargetCatTemporal && passesTargetCat) {
+      totalTypeMatches++;
+      liveTypeCounts.set(itemType, (liveTypeCounts.get(itemType) || 0) + 1);
+      if (passesDraftType) combinedCount++;
+    }
+
+    if (passesDraftType) {
+      if (passesBaseTemporal) {
+        totalCatMatches++;
+        liveCatCounts.set(shelf, (liveCatCounts.get(shelf) || 0) + 1);
+      }
+      if (isSaved) {
+        totalSavedCatMatches++;
+      }
+    }
+  }
+
+  const orderedTypes = Array.from(baseTypeTotals.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
+    .map(([type]) => ({ type, label: type, count: liveTypeCounts.get(type) || 0 }));
+  const types = [{ type: "all", label: "الكل", count: totalTypeMatches }, ...orderedTypes];
+
+  const orderedCats = Array.from(baseCatTotals.entries())
+    .sort((a, b) => {
+      const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
+      const pb = CANONICAL_SHELF_ORDER.indexOf(b[0]);
+      if (pa !== -1 && pb !== -1) return pa - pb;
+      if (pa !== -1) return -1;
+      if (pb !== -1) return 1;
+      return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
+    })
+    .map(([tag]) => ({ tag, value: tag, count: liveCatCounts.get(tag) || 0 }));
+
+  const cats = [
+    { tag: "الكل", value: "all", count: totalCatMatches },
+    { tag: "محفوظاتي", value: "saved", count: totalSavedCatMatches, isSaved: true },
+    ...orderedCats
+  ];
+
+  return { types, cats, combinedCount };
+}
+
 function renderFilterSheetOptions() {
   const sheetDialog = $("#catModalDialog") || $("#catModalRoot");
   const typeList = $("#filterTypeList");
   const occList = $("#mobileCatList");
-  const types = getSearchTypesWithLiveCounts(filterSheetDraft.category);
-  const cats = getSearchCategoriesWithLiveCounts(filterSheetDraft.type);
+  const { types, cats, combinedCount } = computeFilterSheetSnapshot(filterSheetDraft.type, filterSheetDraft.category);
   const wasResetFocused = typeof document !== "undefined" && document.activeElement === $("#filterResetBtn");
 
   runWithFocusPreserved(
@@ -729,16 +808,6 @@ function renderFilterSheetOptions() {
         });
       }
 
-      const draftTemporal = filterSheetDraft.category === "saved"
-        ? "saved"
-        : (state.globalSearchTemporal === "saved" ? "all" : (state.globalSearchTemporal || "all"));
-      const draftCat = filterSheetDraft.category === "saved" ? "all" : filterSheetDraft.category;
-      const combinedCount = getGlobalSearchMatches(
-        state.globalSearch,
-        draftTemporal,
-        filterSheetDraft.type,
-        draftCat
-      ).length;
       const applyBtn = $("#filterApplyBtn");
       if (applyBtn) {
         applyBtn.textContent = `عرض النتائج (${combinedCount})`;
@@ -1268,45 +1337,64 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     }
 
     let foundNew = false;
-    let processedInBatch = 0;
-    for (let i = 0; i < batch.length; i++) {
-      if (i > 0 && sliceDeadline && typeof sliceDeadline.timeRemaining === "function" && !sliceDeadline.didTimeout && sliceDeadline.timeRemaining() <= 2) {
-        break;
-      }
-      const key = batch[i];
-      processedInBatch++;
-      const it = byId.get(key);
-      if (!it) {
-        prefetchedDetails.delete(key);
-        continue;
-      }
-      let indexed = hasBodyIndexCache ? bodySearchIndexCache.get(key) : null;
-      if (!indexed) {
-        const detail = memDetails.get(key) || prefetchedDetails.get(key) || null;
-        prefetchedDetails.delete(key);
-        if (!detail) continue;
-        const rawBody = extractDetailBodyText(detail);
-        const normBody = rawBody ? normArSearch(rawBody) : "";
-        indexed = { rawBody, normBody };
-        if (hasBodyIndexCache) {
-          bodySearchIndexCache.set(key, indexed);
+    const BODY_SEARCH_SLICE_BUDGET_MS = 10;
+    const getNowMs = () => (typeof performance !== "undefined" && typeof performance.now === "function")
+      ? performance.now()
+      : (typeof Date !== "undefined" ? Date.now() : 0);
+    let batchIdx = 0;
+    while (batchIdx < batch.length) {
+      const sliceStartMs = getNowMs();
+      let processedInSlice = 0;
+      while (batchIdx < batch.length) {
+        if (processedInSlice > 0) {
+          if (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS) {
+            break;
+          }
+          if (sliceDeadline && typeof sliceDeadline.timeRemaining === "function" && !sliceDeadline.didTimeout && sliceDeadline.timeRemaining() <= 2) {
+            break;
+          }
         }
-      } else {
-        prefetchedDetails.delete(key);
+        const key = batch[batchIdx++];
+        processedInSlice++;
+        const it = byId.get(key);
+        if (!it) {
+          prefetchedDetails.delete(key);
+          continue;
+        }
+        let indexed = hasBodyIndexCache ? bodySearchIndexCache.get(key) : null;
+        if (!indexed) {
+          const detail = memDetails.get(key) || prefetchedDetails.get(key) || null;
+          prefetchedDetails.delete(key);
+          if (!detail) continue;
+          const rawBody = extractDetailBodyText(detail);
+          const normBody = rawBody ? normArSearch(rawBody) : "";
+          indexed = { rawBody, normBody };
+          if (hasBodyIndexCache) {
+            bodySearchIndexCache.set(key, indexed);
+          }
+        } else {
+          prefetchedDetails.delete(key);
+        }
+        if (!indexed.rawBody) continue;
+        if (!matchesAllTokens(indexed.normBody, tokens)) continue;
+        matches.set(it.id, {
+          item: it,
+          rawBody: indexed.rawBody,
+          normBody: indexed.normBody,
+          snippetHtml: null,
+          snippetQueryNorm: "",
+          bodyOnly: !metaMatchedIds.has(it.id)
+        });
+        foundNew = true;
       }
-      if (!indexed.rawBody) continue;
-      if (!matchesAllTokens(indexed.normBody, tokens)) continue;
-      matches.set(it.id, {
-        item: it,
-        rawBody: indexed.rawBody,
-        normBody: indexed.normBody,
-        snippetHtml: null,
-        snippetQueryNorm: "",
-        bodyOnly: !metaMatchedIds.has(it.id)
-      });
-      foundNew = true;
+      cursor += processedInSlice;
+      if (batchIdx < batch.length) {
+        sliceDeadline = await new Promise(resolve => scheduleIdleSlice(resolve));
+        if (scanToken !== bodySearchScanToken) {
+          return { cancelled: true, totalScanned: cursor, matches };
+        }
+      }
     }
-    cursor += processedInBatch;
     if (typeof onProgress === "function" && (foundNew || cursor >= totalCached)) {
       onProgress({ done: cursor >= totalCached, scanned: cursor, total: totalCached, matches });
     }

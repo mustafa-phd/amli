@@ -161,9 +161,13 @@ function getPrayerPeriodBucket(now, baseTimes, ongoingSunnah = null) {
 }
 
 function getWorshipCacheKey(now = new Date()) {
-  const { baseKey, baseTimes, ongoingSunnah, isPreFajr } = getCachedBaseTimes(now);
+  const { baseKey, baseTimes, prevBaseTimes, nextBaseTimes, ongoingSunnah, isPreFajr } = getCachedBaseTimes(now);
   const periodBucket = getPrayerPeriodBucket(now, baseTimes, ongoingSunnah);
-  const dayCtx = getIslamicDayContext(now);
+  const dayCtx = getIslamicDayContext(now, {
+    pt: baseTimes && baseTimes.pt,
+    prevPt: prevBaseTimes && prevBaseTimes.pt,
+    nextPt: nextBaseTimes && nextBaseTimes.pt
+  });
   const hijriTag = (dayCtx && dayCtx.hijriKey) || "";
   const hijriKey = state && state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
     ? `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`

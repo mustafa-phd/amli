@@ -1,13 +1,13 @@
-const CACHE_NAME = 'mafatih-m3-v183';
+const CACHE_NAME = 'mafatih-m3-v184';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v10';
+const DETAIL_CACHE_NAME = 'mafatih-details-v11';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
-const PRECACHE_CONCURRENCY = 5;
+const PRECACHE_CONCURRENCY = 4;
 const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
 const CORE_ASSETS = [
   './index.html',
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=183',
+  './assets/js/theme-boot.js?v=184',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -24,23 +24,23 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=183',
-  './assets/css/overlays.css?v=183',
-  './assets/css/tasbih-shared.css?v=183',
-  './assets/css/typography-controls.css?v=183',
-  './assets/css/times.css?v=183',
-  './assets/css/calendar.css?v=183',
-  './assets/css/library.css?v=183',
-  './assets/css/tracker.css?v=183',
-  './assets/css/settings.css?v=183',
+  './assets/css/base.css?v=184',
+  './assets/css/overlays.css?v=184',
+  './assets/css/tasbih-shared.css?v=184',
+  './assets/css/typography-controls.css?v=184',
+  './assets/css/times.css?v=184',
+  './assets/css/calendar.css?v=184',
+  './assets/css/library.css?v=184',
+  './assets/css/tracker.css?v=184',
+  './assets/css/settings.css?v=184',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=183',
-  './assets/js/pages/calendar.js?v=183',
-  './assets/js/pages/library.js?v=183',
-  './assets/js/pages/tracker.js?v=183',
-  './assets/js/pages/settings.js?v=183',
+  './assets/js/pages/times.js?v=184',
+  './assets/js/pages/calendar.js?v=184',
+  './assets/js/pages/library.js?v=184',
+  './assets/js/pages/tracker.js?v=184',
+  './assets/js/pages/settings.js?v=184',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -52,13 +52,13 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=183',
+  './assets/js/timetable-export.js?v=184',
   './assets/js/imsakiyah-modal.js',
   './assets/js/cross-tab-sync.js',
   './assets/js/notif-ui.js',
   './assets/js/deed-modal.js',
   './assets/js/collections-prefs.js',
-  './assets/js/alert-sync.js?v=183',
+  './assets/js/alert-sync.js?v=184',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -155,8 +155,9 @@ async function precacheAssets(cache, urls) {
       return;
     }
 
-    const cacheMode = url.includes('?v=') ? 'default' : 'no-cache';
-    const res = await fetch(url, { cache: cacheMode });
+    const existing = await cache.match(url);
+    if (existing && existing.ok) return;
+    const res = await fetch(url, { cache: 'default' });
     if (!res || !res.ok || res.status !== 200) {
       throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
     }
@@ -243,7 +244,9 @@ self.addEventListener('fetch', e => {
       }
       return res;
     }).catch(() =>
-      caches.open(cacheName).then(c => c.match(e.request.url)).then(async cached => {
+      caches.open(cacheName).then(c =>
+        c.match(e.request.url).then(hit => hit || c.match(e.request.url, { ignoreSearch: true }))
+      ).then(async cached => {
         if (cached) return sanitizeResponse(cached);
         return new Response('', { status: 503, statusText: 'Offline' });
       })
@@ -314,7 +317,7 @@ self.addEventListener('fetch', e => {
 
     e.respondWith(
       caches.open(staticCacheName).then(cache =>
-        cache.match(cacheKey).then(async cached => {
+        cache.match(cacheKey).then(hit => hit || (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : null)).then(async cached => {
           if (cached) {
             return cached.redirected ? sanitizeResponse(cached) : cached;
           }
