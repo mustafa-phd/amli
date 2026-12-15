@@ -69,39 +69,44 @@ const worshipRenderState = {
 };
 
 function mountHeroClock(heroWrap) {
-  heroWrap.innerHTML = `
-    <div class="hero-clock">
-      <div class="hero-meta-row">
-        <div class="hero-meta-pills">
-          <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
-            <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-location_on"/></svg>
-            <span class="loc-pill-text" id="locationPillText"></span>
-            <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-          </button>
+  if (!$("#bigClockCard", heroWrap) || !$("#miniClockBtn", heroWrap) || !$("#locationPillBtn", heroWrap)) {
+    heroWrap.innerHTML = `
+      <div class="hero-clock">
+        <div class="hero-meta-row">
+          <div class="hero-meta-pills">
+            <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+              <span class="loc-pill-text" id="locationPillText"></span>
+              <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+            </button>
+          </div>
+          <div class="hero-meta-actions">
+            <button type="button" class="hero-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
+              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
+              <span>الإمساكية الشهرية</span>
+            </button>
+            <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
+              <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="#ic-explore"/></svg>
+            </button>
+          </div>
         </div>
-        <div class="hero-meta-actions">
-          <button type="button" class="hero-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
-            <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
-            <span>الإمساكية الشهرية</span>
-          </button>
-          <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
-            <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="#ic-explore"/></svg>
-          </button>
-        </div>
+        <button type="button" class="hc-top sl" id="bigClockCard">
+          <div>
+            <div class="hc-label"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
+            <div class="hc-name" id="bigClockName"></div>
+          </div>
+          <div class="hc-cd" id="bigClockCd"></div>
+        </button>
+        <button type="button" class="mini-clock sl" id="miniClockBtn">
+          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText"></span></span>
+          <span class="mc-cd" id="miniClockCd"></span>
+        </button>
       </div>
-      <button type="button" class="hc-top sl" id="bigClockCard">
-        <div>
-          <div class="hc-label"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
-          <div class="hc-name" id="bigClockName"></div>
-        </div>
-        <div class="hc-cd" id="bigClockCd"></div>
-      </button>
-      <button type="button" class="mini-clock sl" id="miniClockBtn">
-        <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText"></span></span>
-        <span class="mc-cd" id="miniClockCd"></span>
-      </button>
-    </div>
-  `;
+    `;
+  } else {
+    const shell = $(".hero-clock[data-static-shell]", heroWrap);
+    if (shell && shell.dataset) delete shell.dataset.staticShell;
+  }
   const locPill = $("#locationPillBtn", heroWrap);
   const timetableBtn = $("#monthlyTimetableBtn", heroWrap);
   const qiblaBtn = $("#qiblaBtn", heroWrap);

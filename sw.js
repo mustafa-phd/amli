@@ -1,6 +1,6 @@
-const CACHE_NAME = 'mafatih-m3-v190';
+const CACHE_NAME = 'mafatih-m3-v191';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v12';
+const DETAIL_CACHE_NAME = 'mafatih-details-v13';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=190',
+  './assets/js/theme-boot.js?v=191',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -24,23 +24,23 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=190',
-  './assets/css/overlays.css?v=190',
-  './assets/css/tasbih-shared.css?v=190',
-  './assets/css/typography-controls.css?v=190',
-  './assets/css/times.css?v=190',
-  './assets/css/calendar.css?v=190',
-  './assets/css/library.css?v=190',
-  './assets/css/tracker.css?v=190',
-  './assets/css/settings.css?v=190',
+  './assets/css/base.css?v=191',
+  './assets/css/overlays.css?v=191',
+  './assets/css/tasbih-shared.css?v=191',
+  './assets/css/typography-controls.css?v=191',
+  './assets/css/times.css?v=191',
+  './assets/css/calendar.css?v=191',
+  './assets/css/library.css?v=191',
+  './assets/css/tracker.css?v=191',
+  './assets/css/settings.css?v=191',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=190',
-  './assets/js/pages/calendar.js?v=190',
-  './assets/js/pages/library.js?v=190',
-  './assets/js/pages/tracker.js?v=190',
-  './assets/js/pages/settings.js?v=190',
+  './assets/js/pages/times.js?v=191',
+  './assets/js/pages/calendar.js?v=191',
+  './assets/js/pages/library.js?v=191',
+  './assets/js/pages/tracker.js?v=191',
+  './assets/js/pages/settings.js?v=191',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -52,13 +52,13 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=190',
+  './assets/js/timetable-export.js?v=191',
   './assets/js/imsakiyah-modal.js',
   './assets/js/cross-tab-sync.js',
   './assets/js/notif-ui.js',
   './assets/js/deed-modal.js',
   './assets/js/collections-prefs.js',
-  './assets/js/alert-sync.js?v=190',
+  './assets/js/alert-sync.js?v=191',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -223,7 +223,7 @@ self.addEventListener('fetch', e => {
 
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
   const isDataRequest = url.pathname.includes('/data/');
-  const isDetailRequest = url.pathname.includes('/data/details/');
+  const isDetailRequest = url.pathname.includes('/data/details/') || url.pathname.includes('/data/citations/');
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
 
   const scheduleCachePut = (cacheOrPromise, key, response) => {

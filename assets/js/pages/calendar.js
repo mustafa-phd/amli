@@ -624,6 +624,7 @@ function buildFilterSheetOption({ label, count, active, disabled, iconName, face
   b.className = "filter-opt sl";
   b.dataset.facet = facet;
   b.dataset.value = value;
+  b.dataset.iconName = iconName || "";
   b.setAttribute("aria-pressed", String(active));
   if (disabled) {
     b.disabled = true;
@@ -633,6 +634,52 @@ function buildFilterSheetOption({ label, count, active, disabled, iconName, face
   b.innerHTML = `${iconHtml}<span class="filter-opt-text">${label}</span><span class="filter-opt-count">${count}</span>`;
   b.onclick = onSelect;
   return b;
+}
+
+function syncFilterSheetOptionList(container, items, facet) {
+  if (!container) return;
+  const existing = container.children ? Array.from(container.children) : [];
+  const canReuse = existing.length === items.length && existing.every((el, idx) => (
+    el && el.dataset && el.dataset.facet === facet && el.dataset.value === items[idx].value
+  ));
+  if (canReuse) {
+    for (let i = 0; i < items.length; i++) {
+      const btn = existing[i];
+      const opt = items[i];
+      const nextPressed = String(opt.active);
+      if (btn.getAttribute("aria-pressed") !== nextPressed) {
+        btn.setAttribute("aria-pressed", nextPressed);
+      }
+      if (btn.disabled !== opt.disabled) {
+        btn.disabled = opt.disabled;
+      }
+      if (opt.disabled) {
+        btn.setAttribute("aria-disabled", "true");
+      } else {
+        btn.removeAttribute("aria-disabled");
+      }
+      const nextIcon = opt.iconName || "";
+      if ((btn.dataset.iconName || "") !== nextIcon) {
+        btn.dataset.iconName = nextIcon;
+        const iconHtml = nextIcon ? ic(nextIcon, "s16") : "";
+        btn.innerHTML = `${iconHtml}<span class="filter-opt-text">${opt.label}</span><span class="filter-opt-count">${opt.count}</span>`;
+      } else {
+        const countEl = typeof btn.querySelector === "function" ? btn.querySelector(".filter-opt-count") : null;
+        const nextCount = String(opt.count);
+        if (countEl && countEl.textContent !== nextCount) {
+          countEl.textContent = nextCount;
+        }
+      }
+      btn.onclick = opt.onSelect;
+    }
+    return;
+  }
+  container.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < items.length; i++) {
+    frag.appendChild(buildFilterSheetOption({ ...items[i], facet }));
+  }
+  container.appendChild(frag);
 }
 
 function computeFilterSheetSnapshot(draftType = "all", draftCategory = "all") {
@@ -663,7 +710,9 @@ function computeFilterSheetSnapshot(draftType = "all", draftCategory = "all") {
     baseCatTotals.set(shelf, (baseCatTotals.get(shelf) || 0) + 1);
 
     if (tokens.length) {
-      const hay = it._normSearchAll || `${it._normTitle || normArSearch(it.title)} ${it._normAbout || normArSearch(it.about)} ${it._normMain || normArSearch(it.main)} ${it._normSub || normArSearch(it.sub)} ${it._normType || normArSearch(it.type)}`;
+      const hay = typeof it._sGlobal === "string"
+        ? it._sGlobal
+        : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${it.temporal || ""} ${shelf}`);
       if (!matchesAllTokens(hay, tokens)) continue;
     }
 
@@ -726,48 +775,46 @@ function renderFilterSheetOptions() {
     sheetDialog,
     () => {
       if (typeList) {
-        typeList.innerHTML = "";
-        types.forEach(({ type, label, count }) => {
+        const typeOpts = types.map(({ type, label, count }) => {
           const active = filterSheetDraft.type === type;
           const disabled = type !== "all" && !active && count === 0;
-          typeList.appendChild(buildFilterSheetOption({
+          return {
             label,
             count,
             active,
             disabled,
             iconName: active ? "check" : "",
-            facet: "type",
             value: type,
             onSelect: () => {
               filterSheetDraft.type = type;
               renderFilterSheetOptions();
             }
-          }));
+          };
         });
+        syncFilterSheetOptionList(typeList, typeOpts, "type");
       }
 
       if (occList) {
-        occList.innerHTML = "";
-        cats.forEach(({ tag, value, count, isSaved }) => {
+        const catOpts = cats.map(({ tag, value, count, isSaved }) => {
           const active = filterSheetDraft.category === value;
           const disabled = value !== "all" && !isSaved && !active && count === 0;
           const iconName = isSaved
             ? (active ? "bookmark-fill" : "bookmark")
             : (active ? "check" : "");
-          occList.appendChild(buildFilterSheetOption({
+          return {
             label: tag,
             count,
             active,
             disabled,
             iconName,
-            facet: "category",
             value,
             onSelect: () => {
               filterSheetDraft.category = value;
               renderFilterSheetOptions();
             }
-          }));
+          };
         });
+        syncFilterSheetOptionList(occList, catOpts, "category");
       }
 
       const applyBtn = $("#filterApplyBtn");
@@ -1211,6 +1258,8 @@ function scheduleIdleSlice(cb) {
   return setTimeout(() => cb(null), 0);
 }
 
+let cachedBodySearchIdbKeys = null;
+
 async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken, onProgress) {
   const byId = new Map();
   if (Array.isArray(state.data)) {
@@ -1219,20 +1268,44 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       if (isDiscoverableEntry(it)) byId.set(String(it.id), it);
     }
   }
+  const hasBodyIndexCache = typeof bodySearchIndexCache !== "undefined" && bodySearchIndexCache && typeof bodySearchIndexCache.get === "function";
+  const hasItemDetailCache = typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function";
   const candidateKeySet = new Set();
-  if (typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.keys === "function") {
+  if (hasItemDetailCache && typeof itemDetailCache.keys === "function") {
     for (const k of itemDetailCache.keys()) {
       const sk = String(k);
       if (byId.has(sk)) candidateKeySet.add(sk);
     }
   }
-  const idbKeys = await readCachedDetailKeysFromIdb();
-  if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
+  const warmIndexReady = Boolean(
+    hasBodyIndexCache &&
+    cachedBodySearchIdbKeys &&
+    cachedBodySearchIdbKeys.length > 0 &&
+    bodySearchIndexCache.size >= cachedBodySearchIdbKeys.length
+  );
+  let idbKeys;
+  if (warmIndexReady) {
+    await Promise.resolve();
+    if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
+    idbKeys = cachedBodySearchIdbKeys;
+  } else {
+    idbKeys = await readCachedDetailKeysFromIdb();
+    if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
+    const discoverableKeys = [];
+    if (Array.isArray(idbKeys)) {
+      for (let i = 0; i < idbKeys.length; i++) {
+        const sk = String(idbKeys[i]);
+        if (byId.has(sk)) discoverableKeys.push(sk);
+      }
+    }
+    cachedBodySearchIdbKeys = discoverableKeys;
+    idbKeys = discoverableKeys;
+  }
   for (let i = 0; i < idbKeys.length; i++) {
     const sk = String(idbKeys[i]);
     if (byId.has(sk)) candidateKeySet.add(sk);
   }
-  if (typeof bodySearchIndexCache !== "undefined" && bodySearchIndexCache && typeof bodySearchIndexCache.keys === "function") {
+  if (hasBodyIndexCache && typeof bodySearchIndexCache.keys === "function") {
     for (const k of bodySearchIndexCache.keys()) {
       const sk = String(k);
       if (byId.has(sk)) candidateKeySet.add(sk);
@@ -1246,11 +1319,14 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     return { cancelled: false, totalScanned: 0, matches };
   }
 
-  const hasBodyIndexCache = typeof bodySearchIndexCache !== "undefined" && bodySearchIndexCache && typeof bodySearchIndexCache.get === "function";
-  const hasItemDetailCache = typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function";
+  const BODY_SEARCH_SLICE_BUDGET_MS = 10;
+  const getNowMs = () => (typeof performance !== "undefined" && typeof performance.now === "function")
+    ? performance.now()
+    : (typeof Date !== "undefined" ? Date.now() : 0);
 
   let cursor = 0;
   let sliceDeadline = null;
+  let sliceStartMs = getNowMs();
   const prefetchedDetails = new Map();
   while (cursor < totalCached) {
     if (scanToken !== bodySearchScanToken) {
@@ -1276,7 +1352,8 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       }
     }
 
-    if (missingKeys.length > 0) {
+    const didIdbBatchRead = missingKeys.length > 0;
+    if (didIdbBatchRead) {
       const idbDetails = await readDetailsBatchFromIdb(missingKeys);
       if (scanToken !== bodySearchScanToken) {
         return { cancelled: true, totalScanned: cursor, matches };
@@ -1285,16 +1362,12 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
         const key = missingKeys[i];
         prefetchedDetails.set(key, idbDetails.get(key) || null);
       }
+      sliceStartMs = getNowMs();
     }
 
     let foundNew = false;
-    const BODY_SEARCH_SLICE_BUDGET_MS = 10;
-    const getNowMs = () => (typeof performance !== "undefined" && typeof performance.now === "function")
-      ? performance.now()
-      : (typeof Date !== "undefined" ? Date.now() : 0);
     let batchIdx = 0;
     while (batchIdx < batch.length) {
-      const sliceStartMs = getNowMs();
       let processedInSlice = 0;
       while (batchIdx < batch.length) {
         if (processedInSlice > 0) {
@@ -1344,16 +1417,19 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
         if (scanToken !== bodySearchScanToken) {
           return { cancelled: true, totalScanned: cursor, matches };
         }
+        sliceStartMs = getNowMs();
       }
     }
-    if (typeof onProgress === "function" && (foundNew || cursor >= totalCached)) {
-      onProgress({ done: cursor >= totalCached, scanned: cursor, total: totalCached, matches });
+    const isDone = cursor >= totalCached;
+    if (typeof onProgress === "function" && (isDone || (foundNew && (didIdbBatchRead || (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS))))) {
+      onProgress({ done: isDone, scanned: cursor, total: totalCached, matches });
     }
-    if (cursor < totalCached) {
+    if (!isDone && (didIdbBatchRead || (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS))) {
       sliceDeadline = await new Promise(resolve => scheduleIdleSlice(resolve));
       if (scanToken !== bodySearchScanToken) {
         return { cancelled: true, totalScanned: cursor, matches };
       }
+      sliceStartMs = getNowMs();
     }
   }
   return { cancelled: false, totalScanned: totalCached, matches };
