@@ -10,8 +10,6 @@ import TzDate from "./tz-date.js";
 const CALC_SETTINGS_VERSION = 1;
 const CALC_ANGLE_MIN = 0;
 const CALC_ANGLE_MAX = 30;
-const CALC_OFFSET_MIN = -60;
-const CALC_OFFSET_MAX = 60;
 
 const VALID_CALC_METHOD_IDS = new Set([
   "Jafari",
@@ -43,7 +41,7 @@ export const DEFAULT_CALC_SETTINGS = Object.freeze({
   customAngles: Object.freeze({ fajr: 16, maghrib: 4.5, isha: 14 }),
   highLatitudeRule: "recommended",
   madhab: "Shafi",
-  adjustments: Object.freeze({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 })
+  adjustments: Object.freeze({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 })
 });
 
 export const DEFAULT_BOUNDARY_CALC_SETTINGS = DEFAULT_CALC_SETTINGS;
@@ -85,7 +83,7 @@ export function clampOffset(raw) {
   const num = parseCalcNumber(raw);
   if (!Number.isFinite(num)) return 0;
   const rounded = Math.round(num);
-  return Math.min(CALC_OFFSET_MAX, Math.max(CALC_OFFSET_MIN, rounded));
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function normalizeCalcSettings(raw) {
@@ -123,7 +121,8 @@ export function normalizeCalcSettings(raw) {
     dhuhr: clampOffset(rawAdj.dhuhr),
     asr: clampOffset(rawAdj.asr),
     maghrib: clampOffset(rawAdj.maghrib),
-    isha: clampOffset(rawAdj.isha)
+    isha: clampOffset(rawAdj.isha),
+    nightPrayer: clampOffset(rawAdj.nightPrayer)
   };
 
   return {
@@ -142,7 +141,7 @@ export function serializeCalcSettingsKey(settings) {
   const s = normalizeCalcSettings(settings);
   const a = s.adjustments;
   const ang = s.customAngles;
-  return `${s.method}|${ang.fajr},${ang.maghrib},${ang.isha}|${s.highLatitudeRule}|${s.madhab}|${a.fajr},${a.sunrise},${a.dhuhr},${a.asr},${a.maghrib},${a.isha}`;
+  return `${s.method}|${ang.fajr},${ang.maghrib},${ang.isha}|${s.highLatitudeRule}|${s.madhab}|${a.fajr},${a.sunrise},${a.dhuhr},${a.asr},${a.maghrib},${a.isha},${a.nightPrayer}`;
 }
 
 export function pickValidSunset(baseOrPt) {

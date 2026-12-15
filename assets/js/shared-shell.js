@@ -291,37 +291,32 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
   <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
-      <div class="dlg-actions">
+      <div class="dlg-actions tasbih-dlg-actions">
+        <span class="tracker-pill tasbih-header-daily" id="tasbihDailyTotal">تسبيح اليوم: 0</span>
         <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
     <div class="dlg-body" id="tasbihDlgBody">
-      <div class="tracker-tasbih-head-tools tasbih-modal-tools">
-        <span class="tracker-pill" id="tasbihDailyTotal">تسبيح اليوم: 0</span>
-        <label class="tracker-haptic-chip">
-          <span>اهتزاز</span>
-          <span class="sw"><input type="checkbox" id="tasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
-        </label>
-        <label class="tracker-haptic-chip">
-          <span>صوت</span>
-          <span class="sw"><input type="checkbox" id="tasbihSoundToggle" aria-label="تفعيل صوت النقرات عند التسبيح"><span class="thumb"></span></span>
-        </label>
-        <label class="tracker-haptic-chip">
-          <span>لمس الشاشة</span>
-          <span class="sw"><input type="checkbox" id="tasbihFullTapToggle" aria-label="تفعيل التسبيح بلمس كامل مساحة النافذة"><span class="thumb"></span></span>
-        </label>
+      <div class="tasbih-preset-bar">
+        <div class="tasbih-select-wrap">
+          <select class="tasbih-preset-select" id="tasbihPresetSelect" aria-label="اختيار صيغة التسبيح"></select>
+          <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+        </div>
+        <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="tasbihAddCustomBtn" aria-expanded="false" aria-controls="tasbihCustomRow">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+          <span>إضافة ذكر</span>
+        </button>
       </div>
-      <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
       <div class="tasbih-saved-list" id="tasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
       <div class="tasbih-stages" id="tasbihStages" hidden></div>
       <div class="tasbih-custom-row tasbih-custom-editor" id="tasbihCustomRow" hidden>
         <div class="tasbih-custom-field-group">
           <label for="tasbihCustomLabelInput">اسم الذكر:</label>
-          <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر الحر">
+          <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر المخصص">
         </div>
         <div class="tasbih-custom-target-group">
           <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-          <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
+          <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر المخصص">
           <button type="button" class="btn tonal sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
             <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
             <span>حفظ الذكر</span>
@@ -340,14 +335,13 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
       </div>
       <div class="tasbih-tap-wrap">
         <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
-        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="اضغط للتسبيح">
+        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="عداد التسبيح">
           <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
             <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
             <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
           </svg>
           <span class="tasbih-count-main" id="tasbihCountMain">0</span>
           <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
-          <span class="tasbih-tap-hint" id="tasbihTapHint">اضغط للتسبيح</span>
         </button>
         <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
       </div>
@@ -356,10 +350,17 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
           <span>تراجع</span>
         </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد">
+        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-expanded="false" aria-controls="tasbihResetConfirmBox">
           <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
           <span>تصفير</span>
         </button>
+      </div>
+      <div class="tasbih-reset-confirm" id="tasbihResetConfirmBox" role="region" aria-label="تأكيد تصفير عداد التسبيح" hidden>
+        <span class="tasbih-reset-confirm-text">هل تريد تصفير عداد التسبيح الحالي؟</span>
+        <div class="tasbih-reset-confirm-actions">
+          <button type="button" class="btn btn-danger btn-sm sl" id="tasbihResetConfirmBtn">تأكيد تصفير</button>
+          <button type="button" class="btn outlined btn-sm sl" id="tasbihResetCancelBtn">إلغاء</button>
+        </div>
       </div>
     </div>
   </div>

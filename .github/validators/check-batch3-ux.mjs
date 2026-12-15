@@ -38,6 +38,8 @@ export async function validateBatch3Ux(datasets) {
   const trackerCss = readText("assets/css/tracker.css");
   const calendarCss = readText("assets/css/calendar.css");
   const trackerHtml = readText("tracker.html");
+  const settingsHtml = readText("settings.html");
+  const settingsJs = readText("assets/js/pages/settings.js");
   const swJs = readText("sw.js");
 
   // 1. Preview mode station modal controls
@@ -57,12 +59,12 @@ export async function validateBatch3Ux(datasets) {
 
   // 2. Tasbih reset undo, active preset guard, modal controls, toast null-guard, and Reader lifecycle
   assert(
-    sharedShellJs.includes('id="tasbihDailyTotal"') && sharedShellJs.includes('id="tasbihHapticToggle"'),
-    "shared-shell.js TASBIH_MODAL_HTML must include #tasbihDailyTotal and #tasbihHapticToggle"
+    sharedShellJs.includes('id="tasbihDailyTotal"') && settingsHtml.includes('id="settingsTasbihHapticToggle"'),
+    "shared-shell.js must include #tasbihDailyTotal and settings.html must include #settingsTasbihHapticToggle"
   );
   assert(
     /selectTasbihPreset\([^,]+,\s*\{\s*forceReset:\s*false\s*\}\)/.test(trackerTasbihJs),
-    "tracker-tasbih.js preset button click must pass { forceReset: false }"
+    "tracker-tasbih.js preset selection must pass { forceReset: false }"
   );
   assert(
     trackerTasbihJs.includes("function restoreTasbihSnapshot(") &&
@@ -70,8 +72,8 @@ export async function validateBatch3Ux(datasets) {
     "tracker-tasbih.js must provide undo snackbar via restoreTasbihSnapshot"
   );
   assert(
-    trackerTasbihJs.includes('$("#tasbihHapticToggle")') || trackerTasbihJs.includes('getElementById("tasbihHapticToggle")'),
-    "tracker-tasbih.js must bind #tasbihHapticToggle"
+    settingsJs.includes('$("#settingsTasbihHapticToggle")') || settingsJs.includes('getElementById("settingsTasbihHapticToggle")'),
+    "settings.js must bind #settingsTasbihHapticToggle"
   );
   // Runtime check: toast() must safely no-op without throwing when #snack is absent
   {

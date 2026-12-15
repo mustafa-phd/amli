@@ -683,7 +683,7 @@ const state = {
   trackerSelectedDateKey: null,
   trackerMafatihQuery: "",
   trackerMafatihLimit: 15,
-  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true, sound: false, customLabel: "", customPresets: [] },
+  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true, sound: false, fullAreaTap: false, customLabel: "", customPresets: [] },
   stations: [],
   stationsDayKey: "",
   activeModal: null
@@ -823,11 +823,11 @@ const TASBIH_PRESETS = {
   },
   custom: {
     id: "custom",
-    name: "ذكر حر",
+    name: "الذكر الحر",
     shortTag: "حر",
     launchLabel: "فتح الذكر الحر",
     stages: [
-      { label: "ذكر حر", target: null }
+      { label: "الذكر الحر", target: null }
     ],
     completeMsg: "تقبل الله! بلغت الهدف المحدد للذكر"
   }
@@ -981,6 +981,9 @@ function writeTasbihStateNow() {
       if (!tasbihLocalDirtyFields.has("sound")) {
         state.tasbih.sound = latest.sound;
       }
+      if (!tasbihLocalDirtyFields.has("fullAreaTap")) {
+        state.tasbih.fullAreaTap = latest.fullAreaTap;
+      }
       if (!tasbihLocalDirtyFields.has("customTarget")) {
         state.tasbih.customTarget = latest.customTarget;
       }
@@ -1121,7 +1124,9 @@ function setTasbihSound(enabled) {
   }
   markTasbihDirtyFields("sound");
   saveTasbihState();
+  coreHooks.syncSettingsTasbihControls?.();
   renderTasbihUI();
+  return state.tasbih.sound;
 }
 
 function setTasbihHaptic(enabled) {
@@ -1132,7 +1137,23 @@ function setTasbihHaptic(enabled) {
   state.tasbih.haptic = Boolean(enabled);
   markTasbihDirtyFields("haptic");
   saveTasbihState();
+  coreHooks.syncSettingsTasbihControls?.();
   renderTasbihUI();
+  return state.tasbih.haptic;
+}
+
+function setTasbihFullAreaTap(enabled) {
+  if (!tasbihStateDirty) {
+    const latest = readTasbihStateFromStorage();
+    if (latest) state.tasbih = latest;
+  }
+  state.tasbih.fullAreaTap = Boolean(enabled);
+  markTasbihDirtyFields("fullAreaTap");
+  saveTasbihState();
+  coreHooks.syncSettingsTasbihControls?.();
+  renderTasbihUI();
+  announceStatus(state.tasbih.fullAreaTap ? "تم تفعيل التسبيح بلمس كامل النافذة" : "تم إيقاف التسبيح بلمس كامل النافذة");
+  return state.tasbih.fullAreaTap;
 }
 
 function syncTasbihFabBadge() {
@@ -1361,6 +1382,7 @@ export {
   playTasbihSound,
   setTasbihSound,
   setTasbihHaptic,
+  setTasbihFullAreaTap,
   syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
   isSafeObjectKey,

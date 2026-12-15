@@ -360,7 +360,13 @@ function buildCoreWorshipStations({
     ? ghuroobEnd
     : ghuroobStartRaw;
   const laylEnd = isPreFajr ? effectiveDayPt.fajr : effectiveNextFajr;
-  const laylStartRaw = isPreFajr ? ongoingMidnight : effectiveEveningSunnah.middleOfTheNight;
+  const ongoingLayl = (isPreFajr && effectiveOngoingSunnah && isValidDate(effectiveOngoingSunnah.nightPrayer))
+    ? effectiveOngoingSunnah.nightPrayer
+    : ongoingMidnight;
+  const eveningLayl = (effectiveEveningSunnah && isValidDate(effectiveEveningSunnah.nightPrayer))
+    ? effectiveEveningSunnah.nightPrayer
+    : effectiveEveningSunnah.middleOfTheNight;
+  const laylStartRaw = isPreFajr ? ongoingLayl : eveningLayl;
   const laylStart = (isValidDate(laylStartRaw) && isValidDate(laylEnd) && laylStartRaw.getTime() > laylEnd.getTime())
     ? laylEnd
     : laylStartRaw;

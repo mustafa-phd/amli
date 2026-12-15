@@ -286,14 +286,14 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .tasbih-dialog{max-width:440px}
 .tracker-pill{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:0 9px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.6875rem/1.455 var(--f);white-space:nowrap}
 .tracker-pill.complete{background:var(--c-primary);color:var(--c-on-primary)}
-.tracker-tasbih-head-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.tasbih-modal-tools{justify-content:space-between}
-.tracker-haptic-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:22px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface);cursor:pointer}
-.tasbih-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.tasbih-preset-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:6px 10px;border-radius:12px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 0.6875rem/1.455 var(--f);text-align:right;--sl:var(--c-on-surface)}
-.tasbih-preset-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
+.tasbih-dlg-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.tasbih-header-daily{font-size:0.6563rem;padding:0 8px}
+.tasbih-preset-bar{display:flex;align-items:center;gap:8px}
+.tasbih-select-wrap{position:relative;flex:1 1 auto;min-width:0}
+.tasbih-preset-select{width:100%;min-height:44px;padding:8px 12px 8px 34px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-control-border);font:600 0.7813rem/1.4 var(--f);appearance:none;-webkit-appearance:none;cursor:pointer}
+.tasbih-select-chev{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--c-on-surface-variant)}
+.tasbih-add-custom-btn{min-height:44px;padding:0 12px;gap:4px;white-space:nowrap;flex:none}
 .tasbih-preset-tag{font:700 0.625rem/1.4 var(--f);color:var(--c-on-surface-variant);direction:ltr;white-space:nowrap}
-.tasbih-preset-btn[aria-pressed="true"] .tasbih-preset-tag{color:var(--c-on-primary-container)}
 .tasbih-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .tasbih-stage-pill{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border-radius:10px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface-variant);font:600 0.625rem/1.5 var(--f);text-align:center}
 .tasbih-stage-pill.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
@@ -314,13 +314,15 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .tasbih-count-main{font:700 2.375rem/1.158 var(--f);direction:ltr;position:relative;z-index:1}
 .tasbih-count-sub{font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface-variant);direction:rtl;unicode-bidi:isolate;position:relative;z-index:1}
 .tasbih-tap-btn.is-complete .tasbih-count-sub{color:var(--c-on-primary-container)}
-.tasbih-tap-hint{font:500 0.625rem/1.4 var(--f);color:var(--c-on-surface-subtle);position:relative;z-index:1}
-.tasbih-tap-btn.is-complete .tasbih-tap-hint{color:var(--c-on-primary-container)}
 .tasbih-total-line{font:600 0.6875rem/1.455 var(--f);color:var(--c-primary);text-align:center}
 .tasbih-complete-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid var(--c-primary);font:600 0.75rem/1.5 var(--f)}
 .tasbih-complete-text{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .tasbih-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tasbih-actions .btn{min-height:44px;width:100%}
+.tasbih-reset-confirm{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:600 0.7188rem/1.5 var(--f);color:var(--c-on-surface)}
+.tasbih-reset-confirm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tasbih-reset-confirm-actions .btn{min-height:44px}
+.tracker-tasbih-workspace.is-full-tap{cursor:pointer;touch-action:manipulation;user-select:none}
 .tasbih-launch-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--c-outline-variant) 65%,transparent)}
 .tasbih-launch-btn{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 12px;border-radius:22px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 0.6875rem/1.455 var(--f);--sl:var(--c-on-secondary-container)}
 
