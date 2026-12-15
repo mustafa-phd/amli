@@ -154,6 +154,10 @@ export function validateDynamicStationAttachment(datasets) {
         showShuruq: false,
         showAsrFadila: false,
         showIshaOpt: false
+      },
+      stateKeys: ["hijri"],
+      cleanup() {
+        worshipCache.key = "";
       }
     },
     () => {
@@ -417,6 +421,51 @@ export function validateDynamicStationAttachment(datasets) {
     });
     if (preMidParent !== "isha") {
       errors.push(`Pre-midnight window ending at midnight with legacy anchor 'layl': expected 'isha', got ${JSON.stringify(preMidParent)}`);
+    }
+
+    // 10. Weekly eve nocturnal windows (IDs 17, 394) and dual weekly/annual match-origin (IDs 51, 304)
+    const fridayEveNow = new Date("2026-12-17T15:30:00Z"); // Thursday 18:30 Baghdad (after sunset -> Friday Eve)
+    state.hijri = { year: 1448, month: 7, day: 8 };
+    worshipCache.key = "";
+    const fridayEveStations = buildWorshipStations(fridayEveNow);
+    const fridayEveById = new Map(fridayEveStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [17, 394]) {
+      const st = fridayEveById.get(id);
+      const durMs = st && st.time && st.endTime ? (st.endTime.getTime() - st.time.getTime()) : 0;
+      if (!st || st.untimed || st.parentStationId !== "eve_deeds" || durMs <= 0) {
+        errors.push(`Friday Eve weekly nocturnal ID ${id}: expected timed eve_deeds window, got untimed=${st?.untimed} parent=${JSON.stringify(st?.parentStationId)} durMs=${durMs}`);
+      }
+    }
+    const id51OnOrdFri = fridayEveById.get(51);
+    if (!id51OnOrdFri || !id51OnOrdFri.isWeekly || id51OnOrdFri.isOccasion || WorshipSchedule.getDeedSpecificityTier(id51OnOrdFri) !== 3) {
+      errors.push(`Ordinary Friday Eve ID 51: expected isWeekly=true isOccasion=false tier=3, got weekly=${id51OnOrdFri?.isWeekly} occ=${id51OnOrdFri?.isOccasion} tier=${id51OnOrdFri && WorshipSchedule.getDeedSpecificityTier(id51OnOrdFri)}`);
+    }
+
+    const shaban15EveNow = new Date("2027-01-22T16:30:00Z"); // Friday 19:30 Baghdad (after sunset -> Saturday Eve, 15 Sha'ban 1448 Eve)
+    state.hijri = { year: 1448, month: 8, day: 15 };
+    worshipCache.key = "";
+    const shaban15Stations = buildWorshipStations(shaban15EveNow);
+    const id51OnShaban15 = shaban15Stations.find(s => s.rawItem && s.rawItem.id === 51);
+    if (!id51OnShaban15 || !id51OnShaban15.isOccasion || WorshipSchedule.getDeedSpecificityTier(id51OnShaban15) !== 1) {
+      errors.push(`15 Sha'ban Eve ID 51: expected isOccasion=true tier=1, got occ=${id51OnShaban15?.isOccasion} tier=${id51OnShaban15 && WorshipSchedule.getDeedSpecificityTier(id51OnShaban15)}`);
+    }
+
+    const ordFridayDayNow = new Date("2026-12-18T07:00:00Z"); // Friday 10:00 Baghdad
+    state.hijri = { year: 1448, month: 7, day: 8 };
+    worshipCache.key = "";
+    const ordFridayStations = buildWorshipStations(ordFridayDayNow);
+    const id304OnOrdFri = ordFridayStations.find(s => s.rawItem && s.rawItem.id === 304);
+    if (!id304OnOrdFri || !id304OnOrdFri.isWeekly || id304OnOrdFri.isOccasion || WorshipSchedule.getDeedSpecificityTier(id304OnOrdFri) !== 3) {
+      errors.push(`Ordinary Friday ID 304: expected isWeekly=true isOccasion=false tier=3, got weekly=${id304OnOrdFri?.isWeekly} occ=${id304OnOrdFri?.isOccasion} tier=${id304OnOrdFri && WorshipSchedule.getDeedSpecificityTier(id304OnOrdFri)}`);
+    }
+
+    const shawwal1DayNow = new Date("2027-03-09T07:00:00Z"); // Tuesday 10:00 Baghdad (non-Friday -> 1 Shawwal 1448)
+    state.hijri = { year: 1448, month: 10, day: 1 };
+    worshipCache.key = "";
+    const shawwal1Stations = buildWorshipStations(shawwal1DayNow);
+    const id304OnShawwal1 = shawwal1Stations.find(s => s.rawItem && s.rawItem.id === 304);
+    if (!id304OnShawwal1 || !id304OnShawwal1.isOccasion || WorshipSchedule.getDeedSpecificityTier(id304OnShawwal1) !== 1) {
+      errors.push(`1 Shawwal ID 304: expected isOccasion=true tier=1, got occ=${id304OnShawwal1?.isOccasion} tier=${id304OnShawwal1 && WorshipSchedule.getDeedSpecificityTier(id304OnShawwal1)}`);
     }
 
     }
