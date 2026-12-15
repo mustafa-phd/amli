@@ -18,6 +18,7 @@ import {
   applyReaderFontSize,
   applyReaderLineHeight,
   applyReaderSepia,
+  applyReaderTashkeel,
   applyReaderPrefs,
   stepReaderFontSize,
   openBackupModal,
@@ -29,6 +30,7 @@ import {
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
+  clearOfflineLibraryPack,
   loadCatalogInBackground,
   loadCatalogManifest
 } from "../core-app.js";
@@ -95,13 +97,42 @@ function focusSettingsAlertsCard({ updateHash = false } = {}) {
   }, 2200);
 }
 
+let offlineHighlightTimer = null;
+function focusOfflineLibraryCard({ updateHash = false } = {}) {
+  const card = $("#offlineLibraryCard");
+  if (!card) return;
+  if (updateHash && typeof window !== "undefined" && window.location && window.location.hash !== "#offlineLibraryCard") {
+    try {
+      window.history.replaceState(null, "", "#offlineLibraryCard");
+    } catch {}
+  }
+  const reducedMotion = typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (typeof card.scrollIntoView === "function") {
+    card.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  }
+  card.classList.remove("is-highlighted");
+  if (offlineHighlightTimer) clearTimeout(offlineHighlightTimer);
+  void card.offsetWidth;
+  card.classList.add("is-highlighted");
+  if (typeof card.focus === "function") {
+    try { card.focus({ preventScroll: true }); } catch {}
+  }
+  announceStatus("تم الانتقال إلى بطاقة القراءة دون إنترنت");
+  offlineHighlightTimer = setTimeout(() => {
+    card.classList.remove("is-highlighted");
+    offlineHighlightTimer = null;
+  }, 2200);
+}
+
 function handleSettingsAlertsHash() {
-  if (
-    typeof window !== "undefined" &&
-    window.location &&
-    (window.location.hash === "#settingsAlertsCard" || window.location.hash === "#prayerAlerts")
-  ) {
+  if (typeof window === "undefined" || !window.location) return;
+  const hash = window.location.hash;
+  if (hash === "#settingsAlertsCard" || hash === "#prayerAlerts") {
     focusSettingsAlertsCard();
+  } else if (hash === "#offlineLibraryCard") {
+    focusOfflineLibraryCard();
   }
 }
 
@@ -130,11 +161,17 @@ if ($("#settingsSepiaToggle")) {
     announceStatus(on ? "تم تفعيل خلفية القراءة الدافئة" : "تم إيقاف خلفية القراءة الدافئة");
   };
 }
+if ($("#settingsTashkeelToggle")) {
+  $("#settingsTashkeelToggle").onchange = e => {
+    const on = applyReaderTashkeel(e.target.checked, true);
+    announceStatus(on ? "تم تفعيل عرض التشكيل والحركات" : "تم إخفاء التشكيل والحركات");
+  };
+}
 if ($("#settingsResetDisplayBtn")) {
   $("#settingsResetDisplayBtn").onclick = () => {
     applyTheme("light");
     applyContrast("normal", true);
-    applyReaderPrefs({ fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false }, true);
+    applyReaderPrefs({ fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true }, true);
     toast("تمت إعادة ضبط إعدادات المظهر والخط");
     announceStatus("تمت إعادة ضبط إعدادات المظهر والخط");
   };
@@ -173,6 +210,9 @@ function renderOfflineLibraryCard() {
   const btn = $("#offlinePackDownloadBtn");
   const btnLabel = $("#offlinePackBtnLabel");
   const badge = $("#offlinePackReadyBadge");
+  const cancelBtn = $("#offlinePackCancelBtn");
+  const reverifyBtn = $("#offlinePackReverifyBtn");
+  const clearBtn = $("#offlinePackClearBtn");
   const statusEl = $("#offlinePackStatusText");
   const progWrap = $("#offlinePackProgressWrap");
   const progBar = $("#offlinePackProgressBar");
@@ -198,10 +238,21 @@ function renderOfflineLibraryCard() {
     btn.hidden = isReady;
     btn.disabled = Boolean(pack.downloading);
   }
+  if (cancelBtn) {
+    cancelBtn.hidden = !pack.downloading;
+  }
+  if (reverifyBtn) {
+    reverifyBtn.hidden = Boolean(pack.downloading) || !pack.probed || cachedCount === 0;
+  }
+  if (clearBtn) {
+    clearBtn.hidden = Boolean(pack.downloading) || cachedCount === 0;
+  }
   if (btnLabel) {
     if (pack.downloading) {
       btnLabel.textContent = `جارٍ التحميل (${cachedCount}/${total})...`;
-    } else if (pack.error && cachedCount > 0) {
+    } else if ((pack.error || pack.cancelled) && cachedCount > 0) {
+      btnLabel.textContent = `استئناف التحميل (${cachedCount}/${total})`;
+    } else if (cachedCount > 0 && cachedCount < total) {
       btnLabel.textContent = `استئناف التحميل (${cachedCount}/${total})`;
     } else {
       btnLabel.textContent = "تحميل المكتبة (~1.3 م.ب)";
@@ -217,6 +268,9 @@ function renderOfflineLibraryCard() {
     } else if (pack.downloading) {
       const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
       statusEl.textContent = `جارٍ تنزيل حزم القراءة دون إنترنت: ${cachedCount} من ${totalText} (~1.3 م.ب)...`;
+    } else if (pack.cancelled) {
+      const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
+      statusEl.textContent = `تم إيقاف التحميل مؤقتاً عند ${cachedCount} من ${totalText}. يمكنك الاستئناف في أي وقت.`;
     } else if (pack.error) {
       const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
       statusEl.textContent = `توقف التحميل عند ${cachedCount} من ${totalText}. أعد المحاولة للاستئناف عند توفر الاتصال.`;
@@ -251,6 +305,9 @@ if ($("#offlinePackDownloadBtn")) {
     }
     state.offlinePack.downloading = true;
     state.offlinePack.error = false;
+    state.offlinePack.cancelled = false;
+    const confirmBox = $("#offlinePackClearConfirmBox");
+    if (confirmBox) confirmBox.hidden = true;
     const controller = new AbortController();
     state.offlinePack.abortController = controller;
     renderOfflineLibraryCard();
@@ -266,11 +323,17 @@ if ($("#offlinePackDownloadBtn")) {
       state.offlinePack.abortController = null;
       if (res.complete) {
         state.offlinePack.error = false;
+        state.offlinePack.cancelled = false;
         renderOfflineLibraryCard();
         toast("أصبحت المكتبة كاملة جاهزة للقراءة دون إنترنت");
         announceStatus("تم تحميل جميع حزم المكتبة للقراءة دون إنترنت");
+      } else if (res.aborted) {
+        state.offlinePack.error = false;
+        state.offlinePack.cancelled = true;
+        renderOfflineLibraryCard();
       } else {
         state.offlinePack.error = res.failed.length > 0;
+        state.offlinePack.cancelled = false;
         renderOfflineLibraryCard();
         if (res.failed.length > 0) {
           toast("تعذر إكمال بعض الحزم. يمكنك الاستئناف لاحقاً");
@@ -285,6 +348,64 @@ if ($("#offlinePackDownloadBtn")) {
     }
   };
 }
+if ($("#offlinePackCancelBtn")) {
+  $("#offlinePackCancelBtn").onclick = () => {
+    if (!state.offlinePack.downloading) return;
+    state.offlinePack.cancelled = true;
+    state.offlinePack.error = false;
+    if (state.offlinePack.abortController) {
+      try { state.offlinePack.abortController.abort(); } catch {}
+    }
+    toast("تم إيقاف تحميل المكتبة مؤقتاً");
+    announceStatus("تم إيقاف تحميل المكتبة مؤقتاً");
+  };
+}
+if ($("#offlinePackReverifyBtn")) {
+  $("#offlinePackReverifyBtn").onclick = async () => {
+    if (state.offlinePack.downloading) return;
+    state.offlinePack.cancelled = false;
+    state.offlinePack.error = false;
+    await refreshOfflinePackStatus();
+    toast("تم التحقق من حزم القراءة دون إنترنت");
+    announceStatus("تم التحقق من حالة حزم القراءة دون إنترنت");
+  };
+}
+if ($("#offlinePackClearBtn")) {
+  $("#offlinePackClearBtn").onclick = () => {
+    const box = $("#offlinePackClearConfirmBox");
+    const txt = $("#offlinePackClearConfirmText");
+    if (!box) return;
+    const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+    if (txt) {
+      txt.textContent = isOffline
+        ? "تنبيه: أنت غير متصل بالإنترنت حالياً! سيؤدي مسح الذاكرة المؤقتة إلى تعذر قراءة النصوص حتى عودة الاتصال. هل تريد المتابعة؟"
+        : "سيؤدي هذا إلى مسح حزم النصوص المحفوظة للقراءة دون إنترنت من جهازك، ويمكنك إعادة تحميلها لاحقاً. هل تريد المتابعة؟";
+    }
+    box.hidden = false;
+    const cancelBtn = $("#offlinePackClearCancelBtn");
+    if (cancelBtn) cancelBtn.focus();
+  };
+}
+if ($("#offlinePackClearCancelBtn")) {
+  $("#offlinePackClearCancelBtn").onclick = () => {
+    const box = $("#offlinePackClearConfirmBox");
+    if (box) box.hidden = true;
+    const clearBtn = $("#offlinePackClearBtn");
+    if (clearBtn && !clearBtn.hidden) clearBtn.focus();
+  };
+}
+if ($("#offlinePackClearConfirmBtn")) {
+  $("#offlinePackClearConfirmBtn").onclick = async () => {
+    const box = $("#offlinePackClearConfirmBox");
+    if (box) box.hidden = true;
+    state.offlinePack.cancelled = false;
+    state.offlinePack.error = false;
+    await clearOfflineLibraryPack();
+    renderOfflineLibraryCard();
+    toast("تم مسح الذاكرة المؤقتة للمكتبة");
+    announceStatus("تم مسح الذاكرة المؤقتة لحزم القراءة دون إنترنت");
+  };
+}
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("online", () => {
     if (state.dataLoaded && !state.offlinePack.downloading) {
@@ -297,7 +418,8 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 Object.assign(coreHooks, {
   renderOfflineLibraryCard,
   refreshOfflinePackStatus,
-  focusSettingsAlertsCard
+  focusSettingsAlertsCard,
+  focusOfflineLibraryCard
 });
 
 bootPage({

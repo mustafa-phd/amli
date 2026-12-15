@@ -508,13 +508,34 @@ function normalizeTasbihBackupValue(raw) {
   const obj = parseJsonValueIfString(raw);
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
   const presets = typeof TASBIH_PRESETS === "object" && TASBIH_PRESETS ? TASBIH_PRESETS : null;
-  const presetId = typeof obj.presetId === "string" && (!presets || Object.hasOwn(presets, obj.presetId)) ? obj.presetId : "zahra";
+  const customPresets = [];
+  if (Array.isArray(obj.customPresets)) {
+    const seen = new Set();
+    for (let i = 0; i < obj.customPresets.length && customPresets.length < 20; i++) {
+      const item = obj.customPresets[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const label = typeof item.label === "string" ? item.label.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+      if (!label) continue;
+      const target = Number.isInteger(item.target) && item.target >= 1 && item.target <= 10000 ? item.target : null;
+      const rawId = typeof item.id === "string" ? item.id.trim() : "";
+      const id = /^custom:[a-z0-9_-]{1,40}$/i.test(rawId) ? rawId : `custom:dhikr_${customPresets.length + 1}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      customPresets.push({ id, label, target });
+    }
+  }
+  const isSavedCustom = typeof obj.presetId === "string" && customPresets.some(p => p.id === obj.presetId);
+  const presetId = typeof obj.presetId === "string" && (!presets || Object.hasOwn(presets, obj.presetId) || isSavedCustom)
+    ? obj.presetId
+    : "zahra";
   const stage = Number.isInteger(obj.stage) && obj.stage >= 0 ? obj.stage : 0;
   const count = Number.isInteger(obj.count) && obj.count >= 0 ? obj.count : 0;
   const completed = Boolean(obj.completed);
   const customTarget = Number.isInteger(obj.customTarget) && obj.customTarget > 0 && obj.customTarget <= 10000 ? obj.customTarget : null;
   const haptic = typeof obj.haptic === "boolean" ? obj.haptic : true;
-  return { presetId, stage, count, completed, customTarget, haptic };
+  const sound = obj.sound === true;
+  const customLabel = typeof obj.customLabel === "string" ? obj.customLabel.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+  return { presetId, stage, count, completed, customTarget, haptic, sound, customLabel, customPresets };
 }
 
 function normalizeLocationSettingsBackupValue(raw) {
@@ -694,7 +715,9 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     const lineHeight = typeof normalizeReaderLineHeight === "function"
       ? normalizeReaderLineHeight(obj.lineHeight ?? 2.15)
       : ([1.8, 2.15, 2.5].includes(Number(obj.lineHeight)) ? Number(obj.lineHeight) : 2.15);
-    return { fontSize, lineHeight, sepia: Boolean(obj.sepia) };
+    const out = { fontSize, lineHeight, sepia: Boolean(obj.sepia) };
+    if (typeof obj.showTashkeel === "boolean") out.showTashkeel = obj.showTashkeel;
+    return out;
   }
   if (key === "mafatih_bookmarks") {
     const arr = parseJsonValueIfString(rawVal);

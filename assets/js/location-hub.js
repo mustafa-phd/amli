@@ -367,24 +367,49 @@ function ensureCitiesLoaded() {
   return state.citiesPromise;
 }
 
-function showLocationDialogGpsError(msg) {
-  const ipEl = $("#locIpStatus");
-  if (ipEl) ipEl.hidden = true;
+function showLocationDialogGpsError(msg, { denied = false } = {}) {
   const errEl = $("#locGpsError");
   const searchInput = $("#locSearchInput");
   if (errEl) {
-    errEl.textContent = msg;
+    errEl.textContent = "";
+    const msgP = document.createElement("p");
+    msgP.className = "loc-gps-error-msg";
+    msgP.textContent = msg;
+    errEl.appendChild(msgP);
+    if (denied) {
+      const steps = document.createElement("ol");
+      steps.className = "loc-gps-steps";
+      [
+        "اضغط أيقونة القفل أو إعدادات الموقع بجانب شريط العنوان في المتصفح واختر «السماح» للموقع الجغرافي.",
+        "على أجهزة iOS: افتح الإعدادات > الخصوصية والأمن > خدمات الموقع > Safari ثم فعّل «أثناء استخدام التطبيق».",
+        "بعد تفعيل الإذن، اضغط «إعادة محاولة GPS» أدناه أو اختر مدينتك مباشرة من القائمة."
+      ].forEach(stepText => {
+        const li = document.createElement("li");
+        li.textContent = stepText;
+        steps.appendChild(li);
+      });
+      errEl.appendChild(steps);
+    }
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.id = "locGpsRetryBtn";
+    retryBtn.className = "btn tonal sl loc-gps-retry-btn";
+    retryBtn.innerHTML = `${ic("my_location", "s16")}<span>إعادة محاولة GPS</span>`;
+    retryBtn.onclick = () => requestGPS(true, { fromDialog: true });
+    errEl.appendChild(retryBtn);
     errEl.hidden = false;
   }
-  if (searchInput) {
+  if (searchInput && !denied) {
     searchInput.focus();
   }
   announceStatus(msg);
 }
 
-function showLocationDialogIpStatus(msg) {
-  const errEl = $("#locGpsError");
-  if (errEl) errEl.hidden = true;
+function showLocationDialogIpStatus(msg, { preserveGpsError = false } = {}) {
+  if (!preserveGpsError) {
+    const errEl = $("#locGpsError");
+    if (errEl) errEl.hidden = true;
+  }
   const ipEl = $("#locIpStatus");
   if (ipEl) {
     ipEl.textContent = msg;
@@ -393,7 +418,7 @@ function showLocationDialogIpStatus(msg) {
   announceStatus(msg);
 }
 
-function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErrorMsg) {
+function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErrorMsg, { denied = false } = {}) {
   if (!manual && !fromDialog) {
     state.gpsLoading = false;
     syncLocationUI();
@@ -408,10 +433,10 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
     state.gpsLoading = false;
     syncLocationUI();
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(gpsErrorMsg);
+      showLocationDialogGpsError(gpsErrorMsg, { denied });
     } else if (manual && !fromDialog) {
       openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(gpsErrorMsg);
+      showLocationDialogGpsError(gpsErrorMsg, { denied });
     }
     return Promise.resolve(null);
   }
@@ -425,7 +450,12 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
       const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
       if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
         if (typeof renderLocationDialogLists === "function") renderLocationDialogLists();
-        showLocationDialogIpStatus(statusMsg);
+        if (denied) {
+          showLocationDialogGpsError(gpsErrorMsg, { denied: true });
+          showLocationDialogIpStatus(statusMsg, { preserveGpsError: true });
+        } else {
+          showLocationDialogIpStatus(statusMsg);
+        }
       }
       if (typeof toast === "function") toast(`تم تحديد الموقع التقريبي عبر IP: ${cityLabel}`);
       announceStatus(statusMsg);
@@ -433,20 +463,20 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
     }
     syncLocationUI();
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(gpsErrorMsg);
+      showLocationDialogGpsError(gpsErrorMsg, { denied });
     } else if (manual && !fromDialog) {
       openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(gpsErrorMsg);
+      showLocationDialogGpsError(gpsErrorMsg, { denied });
     }
     return null;
   }).catch(() => {
     state.gpsLoading = false;
     syncLocationUI();
     if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(gpsErrorMsg);
+      showLocationDialogGpsError(gpsErrorMsg, { denied });
     } else if (manual && !fromDialog) {
       openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(gpsErrorMsg);
+      showLocationDialogGpsError(gpsErrorMsg, { denied });
     }
     return null;
   });
@@ -519,11 +549,11 @@ function requestGPS(manual = false, options = {}) {
       }
     });
   }, err => {
-    const denied = err && err.code === 1;
+    const denied = Boolean(err && err.code === 1);
     const msg = denied
-      ? "تم رفض إذن الموقع الجغرافي. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً."
+      ? "تم رفض إذن الموقع الجغرافي. ابحث عن مدينتك من القائمة أدناه أو اتبع الخطوات لإعادة التفعيل."
       : "تعذر تحديد موقعك عبر GPS حالياً. ابحث عن مدينتك من القائمة أدناه أو أدخل الإحداثيات يدوياً.";
-    handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
+    handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg, { denied });
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 }
 
@@ -596,12 +626,40 @@ function renderLocationDialogLists() {
   const qNorm = normArSearch(query);
 
   if (!qNorm) {
-    if (resultsSection) resultsSection.hidden = true;
-    listWrap.innerHTML = "";
-    listWrap.hidden = true;
+    const catalog = getOfflineCitiesCatalog();
+    const featured = catalog.filter(c => c && c.featured === true);
+    const fallbackList = featured.length ? featured : catalog.slice(0, 12);
     if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
     if (remoteLoading) remoteLoading.hidden = true;
     if (cityStatus) { cityStatus.textContent = ""; cityStatus.hidden = true; }
+    if (fallbackList.length) {
+      if (resultsSection) resultsSection.hidden = false;
+      if (resultsLabel) resultsLabel.textContent = "المدن الشائعة";
+      listWrap.innerHTML = "";
+      listWrap.hidden = false;
+      fallbackList.forEach(city => {
+        const active = isCitySelected(city);
+        const li = createLocationListItem({
+          active,
+          dataset: { cityId: city.id, featured: "true" },
+          innerHTML: `
+          <span class="loc-item-main">
+            <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
+            <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
+          </span>
+          <span class="loc-item-end">
+            ${active ? ic("check", "s16") : ""}
+          </span>
+        `,
+          onClick: () => selectCatalogCity(city)
+        });
+        listWrap.appendChild(li);
+      });
+    } else {
+      if (resultsSection) resultsSection.hidden = true;
+      listWrap.innerHTML = "";
+      listWrap.hidden = true;
+    }
     return;
   }
 

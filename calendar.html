@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=162"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=162">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=162">
-<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=162">
+<script src="./assets/js/theme-boot.js?v=163"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=163">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=163">
+<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=163">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -20,6 +20,7 @@
 <link rel="modulepreload" href="./assets/js/sunset-boundary.js">
 <link rel="modulepreload" href="./assets/js/astro-engine.js">
 <link rel="modulepreload" href="./assets/js/day-buckets.js">
+<link rel="modulepreload" href="./assets/js/hijri-tools.js">
 </head>
 <body data-page="calendar">
 
@@ -66,6 +67,23 @@
           <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_right"/></svg></button>
           <div class="cal-head-center">
             <h3 class="cal-month-title" id="calMonthTitle" tabindex="-1" aria-live="polite">رجب 1448</h3>
+            <div class="cal-picker-row">
+              <select class="cal-picker-select" id="calMonthSelect" aria-label="اختيار الشهر الهجري">
+                <option value="1">محرم</option>
+                <option value="2">صفر</option>
+                <option value="3">ربيع الأول</option>
+                <option value="4">ربيع الثاني</option>
+                <option value="5">جمادى الأولى</option>
+                <option value="6">جمادى الآخرة</option>
+                <option value="7" selected>رجب</option>
+                <option value="8">شعبان</option>
+                <option value="9">رمضان</option>
+                <option value="10">شوال</option>
+                <option value="11">ذو القعدة</option>
+                <option value="12">ذو الحجة</option>
+              </select>
+              <select class="cal-picker-select cal-year-select" id="calYearSelect" aria-label="اختيار السنة الهجرية"></select>
+            </div>
             <div class="cal-greg-span" id="calGregSpan"></div>
             <button type="button" class="btn tonal sl" id="calTodayBtn">اليوم</button>
           </div>
@@ -81,6 +99,59 @@
         </div>
         <div id="dayOccList" class="cal-occ-list"></div>
         <button type="button" class="btn outlined sl cal-load-more" id="loadMoreCalBtn" hidden>عرض المزيد</button>
+      </div>
+
+      <details class="card cal-tools-card" id="hijriConverterCard">
+        <summary class="cal-tools-summary">
+          <span class="cal-tools-title"><svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>محوّل التاريخ الهجري والميلادي</span>
+          <svg class="ms s18 cal-tools-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+        </summary>
+        <div class="cal-tools-body">
+          <div class="cal-conv-block" id="convH2GBlock">
+            <div class="cal-conv-label">هجري إلى ميلادي</div>
+            <div class="cal-conv-row">
+              <input type="number" class="cal-conv-input cal-conv-day" id="convHijriDay" min="1" max="30" step="1" value="1" inputmode="numeric" aria-label="اليوم الهجري">
+              <select class="cal-conv-select" id="convHijriMonth" aria-label="الشهر الهجري">
+                <option value="1">محرم</option>
+                <option value="2">صفر</option>
+                <option value="3">ربيع الأول</option>
+                <option value="4">ربيع الثاني</option>
+                <option value="5">جمادى الأولى</option>
+                <option value="6">جمادى الآخرة</option>
+                <option value="7">رجب</option>
+                <option value="8">شعبان</option>
+                <option value="9">رمضان</option>
+                <option value="10">شوال</option>
+                <option value="11">ذو القعدة</option>
+                <option value="12">ذو الحجة</option>
+              </select>
+              <input type="number" class="cal-conv-input cal-conv-year" id="convHijriYear" min="1300" max="1600" step="1" value="1448" inputmode="numeric" aria-label="السنة الهجرية">
+            </div>
+            <div class="cal-conv-actions">
+              <button type="button" class="btn tonal sl" id="convH2GBtn">تحويل</button>
+              <button type="button" class="btn outlined sl" id="convH2GJumpBtn">عرض في التقويم</button>
+            </div>
+            <p class="cal-conv-result" id="convH2GResult" role="status" aria-live="polite" hidden></p>
+          </div>
+          <div class="cal-conv-block" id="convG2HBlock">
+            <div class="cal-conv-label">ميلادي إلى هجري</div>
+            <div class="cal-conv-row">
+              <input type="date" class="cal-conv-input cal-conv-date" id="convGregInput" aria-label="التاريخ الميلادي">
+            </div>
+            <div class="cal-conv-actions">
+              <button type="button" class="btn tonal sl" id="convG2HBtn">تحويل</button>
+              <button type="button" class="btn outlined sl" id="convG2HJumpBtn" hidden>عرض في التقويم</button>
+            </div>
+            <p class="cal-conv-result" id="convG2HResult" role="status" aria-live="polite" hidden></p>
+          </div>
+        </div>
+      </details>
+
+      <div class="card cal-upcoming-card" id="upcomingOccasionsCard">
+        <div class="cal-occ-head">
+          <h3 class="cal-occ-title" id="upcomingOccTitle">المناسبات القادمة</h3>
+        </div>
+        <div class="cal-upcoming-list" id="upcomingOccList"></div>
       </div>
     </section>
   </aside>
@@ -207,6 +278,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=162"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=163"></script>
 </body>
 </html>

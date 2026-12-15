@@ -103,6 +103,8 @@
 .qada-step-btn:disabled{opacity:.42;cursor:not-allowed}
 .qada-step-btn.is-dec,.qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:color-mix(in srgb,var(--c-primary) 40%,transparent)}
 .qada-count-val{min-width:44px;text-align:center;font:700 0.875rem/1.429 var(--f);color:var(--c-primary);direction:ltr}
+.qada-count-input{min-height:44px;min-width:56px;max-width:86px;width:64px;padding:4px 6px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
+.qada-count-input:focus{border-color:var(--c-primary);outline:none}
 .qada-progress-wrap{display:flex;align-items:center;gap:8px}
 .qada-progress-track{flex:1;height:7px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
 .qada-progress-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .2s var(--m-emph)}
@@ -147,6 +149,18 @@
 .qada-accrual-toggle-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;cursor:pointer}
 .qada-accrual-toggle-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .qada-accrual-toggle-copy strong{font:700 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
+
+/* Custom Adhkar Editor & Saved Chips (#trackerTasbihCard) */
+.tasbih-custom-editor{flex-direction:column;align-items:stretch;gap:8px}
+.tasbih-custom-field-group,.tasbih-custom-target-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tasbih-custom-name-input{flex:1 1 160px;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-control-border);font:600 0.7813rem/1.4 var(--f);direction:rtl;text-align:right}
+.tasbih-custom-save-btn{min-height:44px;padding:0 12px;white-space:nowrap}
+.tasbih-saved-list{display:flex;flex-wrap:wrap;gap:6px}
+.tasbih-saved-chip{display:inline-flex;align-items:stretch;border-radius:12px;border:1px solid var(--c-outline-variant);background:var(--c-sc-lowest);overflow:hidden;max-width:100%}
+.tasbih-saved-chip.is-active{border-color:var(--c-primary);background:var(--c-primary-container)}
+.tasbih-saved-select{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;background:transparent;color:var(--c-on-surface);font:600 0.7188rem/1.4 var(--f);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tasbih-saved-chip.is-active .tasbih-saved-select{color:var(--c-on-primary-container)}
+.tasbih-saved-del{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;color:var(--c-on-surface-variant);border-inline-start:1px solid color-mix(in srgb,var(--c-outline-variant) 60%,transparent)}
 
 @media (max-width:400px){
   .tracker-prayer-grid{gap:4px}

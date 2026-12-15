@@ -18,6 +18,8 @@ const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" ari
 <symbol id="ic-history" viewBox="0 -960 960 960"><path d="M480-120q-138 0-240.5-91.5T122-440h82q14 104 92.5 172T480-200q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h110v80H120v-240h80v94q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm112-192L440-464v-216h80v184l128 128-56 56Z"/></symbol>
 <symbol id="ic-hourglass_top" viewBox="0 -960 960 960"><path d="M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM160-80v-80h80v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-80v-80h640v80h-80v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h80v80H160Z"/></symbol>
 <symbol id="ic-keyboard_arrow_down" viewBox="0 -960 960 960"><path d="M480-344 240-584l56-56 184 184 184-184 56 56-240 240Z"/></symbol>
+<symbol id="ic-keyboard_arrow_up" viewBox="0 -960 960 960"><path d="M480-528 296-344l-56-56 240-240 240 240-56 56-184-184Z"/></symbol>
+<symbol id="ic-content_copy" viewBox="0 -960 960 960"><path d="M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z"/></symbol>
 <symbol id="ic-location_on" viewBox="0 -960 960 960"><path d="M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 294q122-112 181-203.5T720-552q0-109-69.5-178.5T480-800q-101 0-170.5 69.5T240-552q0 71 59 162.5T480-186Zm0 106Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Zm0-480Z"/></symbol>
 <symbol id="ic-menu_book" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454ZM260-320q47 0 91.5 10.5T440-278v-394q-41-24-87-36t-93-12q-36 0-71.5 7T120-692v396q35-12 69.5-18t70.5-6Zm260 42q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q46-24 96-36t102-12q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 102 12t96 36q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59ZM280-494Z"/></symbol>
 <symbol id="ic-menu_book-fill" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454Zm-40 176q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q47-23 96.5-35.5T260-800q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 101.5 12.5T898-752q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59Z"/></symbol>
@@ -90,8 +92,12 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
         <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
       </button>
       <h2 class="reader-title" id="readerTitle"></h2>
+      <span class="reader-progress-pct" id="readerProgressPct" aria-live="off" hidden>0%</span>
     </div>
     <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
+      <button type="button" class="icon-btn sl" id="readerSearchBtn" aria-expanded="false" aria-controls="readerSearchBar" aria-label="البحث داخل النص" title="البحث داخل النص">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg>
+      </button>
       <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
       </button>
@@ -111,7 +117,29 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
         <svg class="ms s20" aria-hidden="true"><use href="#ic-info"/></svg>
       </button>
     </div>
+    <div class="reader-progress-track" id="readerProgressBar" role="progressbar" aria-label="تقدم القراءة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+      <div class="reader-progress-fill" id="readerProgressFill"></div>
+    </div>
   </header>
+
+  <div class="reader-search-bar" id="readerSearchBar" role="search" aria-label="البحث داخل النص" hidden>
+    <div class="reader-search-input-wrap">
+      <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+      <input type="search" id="readerSearchInput" placeholder="ابحث داخل النص (بدون تشكيل)..." aria-label="البحث داخل النص" autocomplete="off">
+      <span class="reader-search-count" id="readerSearchCount" role="status" aria-live="polite"></span>
+    </div>
+    <div class="reader-search-nav">
+      <button type="button" class="icon-btn sl" id="readerSearchPrevBtn" aria-label="النتيجة السابقة" title="السابق" disabled>
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-keyboard_arrow_up"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerSearchNextBtn" aria-label="النتيجة التالية" title="التالي" disabled>
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerSearchCloseBtn" aria-label="إغلاق شريط البحث" title="إغلاق">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg>
+      </button>
+    </div>
+  </div>
 
   <div class="source-popover reader-source-popover" id="readerSourcePopover" role="region" aria-label="مصدر العمل" hidden></div>
 
@@ -141,6 +169,10 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
     <label class="typo-sepia-row">
       <span>خلفية دافئة للقراءة (سيبيا)</span>
       <span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
+    </label>
+    <label class="typo-toggle-row">
+      <span>عرض التشكيل والحركات</span>
+      <span class="sw"><input type="checkbox" id="readerTashkeelToggle" checked aria-label="عرض التشكيل والحركات في النص"><span class="thumb"></span></span>
     </label>
     <div class="typo-row">
       <div class="typo-row-head">
@@ -248,12 +280,27 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           <span>اهتزاز</span>
           <span class="sw"><input type="checkbox" id="tasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
         </label>
+        <label class="tracker-haptic-chip">
+          <span>صوت</span>
+          <span class="sw"><input type="checkbox" id="tasbihSoundToggle" aria-label="تفعيل صوت النقرات عند التسبيح"><span class="thumb"></span></span>
+        </label>
       </div>
       <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
+      <div class="tasbih-saved-list" id="tasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
       <div class="tasbih-stages" id="tasbihStages" hidden></div>
-      <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>
-        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
+      <div class="tasbih-custom-row tasbih-custom-editor" id="tasbihCustomRow" hidden>
+        <div class="tasbih-custom-field-group">
+          <label for="tasbihCustomLabelInput">اسم الذكر:</label>
+          <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر الحر">
+        </div>
+        <div class="tasbih-custom-target-group">
+          <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
+          <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر">
+          <button type="button" class="btn tonal sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
+            <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+            <span>حفظ الذكر</span>
+          </button>
+        </div>
       </div>
       <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
         <span class="tasbih-complete-text">
