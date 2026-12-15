@@ -3,18 +3,20 @@ import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 // Audited prayer/wudu-prescribing practices that must require wudu
 const REQUIRED_WUDU_PRACTICE_IDS = [
-  76, 106, 109, 111, 113, 116, 117, 119, 122, 123, 125,
-  126, 130, 137, 156, 157, 158, 159, 180, 187,
-  192, 195, 198, 201, 207, 219, 240, 246,
-  364, 685, 686, 687, 688
+  19, 76, 106, 109, 111, 113, 116, 117, 119, 122, 123, 125,
+  126, 130, 137, 156, 157, 158, 159, 180, 187, 191,
+  192, 195, 198, 201, 207, 219, 240, 246, 248,
+  364, 480, 577, 578, 638, 674, 685, 686, 687, 688
 ];
 
 // Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, travel/ziyarah etiquette, or overview of Istikharah types)
 const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 266, 348, 379, 478, 665]);
 
-// Wave 8 audited classification regression locks
-const AUDITED_PRACTICE_IDS = [95, 226, 269, 282, 419, 420, 445, 466, 468, 671];
-const AUDITED_REFERENCE_NOTE_IDS = [221, 248, 290, 310, 332, 333, 494, 679, 690];
+// Wave 8 & Wave 10 audited classification regression locks
+const AUDITED_PRACTICE_IDS = [95, 211, 226, 248, 269, 282, 419, 420, 427, 429, 445, 466, 468, 671, 683];
+const AUDITED_REFERENCE_NOTE_IDS = [221, 233, 290, 310, 327, 332, 333, 494, 679, 690];
+const OCCASION_BOUND_TITLE_RE = /(?:عند\s+الخروج|عند\s+رؤية|عند\s+النظر|قبل\s+المطالعة|في\s+المنام|في\s+سجدة|قنوت\s+|دعاء\s+العقيقة|لقرقرة\s+البطن|للأمان\s+من\s+اللصوص)/;
+const CONTRADICTORY_ANYTIME_CLAUSE = "في أي وقت دون تقيد بزمان محدد";
 const DIRECT_SUPPLICATION_OPENING_RE = /^(?:اللهم|الهي|إلهي|يا\s+[\u0621-\u064A]|سبحان\s+[\u0621-\u064A]|اشهد\s+ان|أشهد\s+أن|ربنا|رب\s+[\u0621-\u064A]|اعوذ\s+بالله|أعوذ\s+بالله)/;
 const WEEKLY_AFTER_ZIYARAH_IDS = [40, 41, 42, 44, 45, 46, 48, 49];
 const RAW_WEEKDAY_SPLICE_RE = /في\s+ختام\s+يوم\s+(?:السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة)/;
@@ -99,6 +101,27 @@ export function validateRitualGuides(datasets) {
       errors.push(`ID ${id}: guide.performance contains truncated/dangling clause '${truncGuideMatch[0].trim()}'`);
     }
 
+    // 3b2. Reject tautological باب «TITLE» repeating the entry's own title in guide.performance
+    const rawTitle = (item.title || "").trim();
+    if (rawTitle) {
+      for (const babMatch of perf.matchAll(/باب\s*«([^»]+)»/g)) {
+        if (babMatch[1].trim() === rawTitle) {
+          errors.push(`ID ${id} (${item.title}): guide.performance contains tautological chapter reference باب «${rawTitle}»`);
+        }
+      }
+    }
+
+    // 3b3. Reject after_ziyarah on farewell (وداع) or narrative arrival (قدوم) titles
+    const itemCleanTitle = (item.title || "").replace(ARABIC_DIACRITICS_RE, "");
+    if (item.after_ziyarah !== undefined && /(?:وداع|قدوم)/.test(itemCleanTitle)) {
+      errors.push(`ID ${id} (${item.title}): farewell/narrative arrival entry must not have after_ziyarah`);
+    }
+
+    // 3b4. Reject contradictory anytime clause on occasion-bound titles in guide.performance
+    if (OCCASION_BOUND_TITLE_RE.test(itemCleanTitle) && perf.includes(CONTRADICTORY_ANYTIME_CLAUSE)) {
+      errors.push(`ID ${id} (${item.title}): occasion-bound entry must not contain contradictory '${CONTRADICTORY_ANYTIME_CLAUSE}' in guide.performance`);
+    }
+
     // 3c. Flag reference_note entries whose arabic_text opens with direct supplication invocations
     if (item.entry_kind === "reference_note") {
       const cleanOpening = text.replace(ARABIC_DIACRITICS_RE, "").trim();
@@ -126,7 +149,7 @@ export function validateRitualGuides(datasets) {
         errors.push(`ID ${id} (${item.title}): prescribes prayer or wudu in arabic_text but requires_wudu !== true`);
       }
 
-      // 5b. Bidirectional consistency between requires_wudu and guide.performance (ignoring quoted «...» titles)
+      // 5b. Bidirectional consistency between requires_wudu and guide.performance / guide.niyyah (ignoring quoted «...» titles)
       const perfWithoutQuotes = perf.replace(/«[^»]*»/g, "");
       const hasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(perfWithoutQuotes) && !perfWithoutQuotes.includes("ركعتي الزيارة");
       if (
@@ -135,6 +158,15 @@ export function validateRitualGuides(datasets) {
         GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(perfWithoutQuotes)
       ) {
         errors.push(`ID ${id} (${item.title}): guide.performance instructs wudu or ziyarah rak'ahs without optional phrasing while requires_wudu !== true`);
+      }
+      const niyyahWithoutQuotes = niyyah.replace(/«[^»]*»/g, "");
+      const niyyahHasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(niyyahWithoutQuotes) && !niyyahWithoutQuotes.includes("ركعتي الزيارة");
+      if (
+        item.requires_wudu !== true &&
+        !niyyahHasOptionalWuduOnly &&
+        GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(niyyahWithoutQuotes)
+      ) {
+        errors.push(`ID ${id} (${item.title}): guide.niyyah instructs wudu without optional phrasing while requires_wudu !== true`);
       }
 
       // 5c. Reject ركعتي الزيارة on farewell (وداع) or narrative arrival (قدوم) titles
@@ -249,6 +281,33 @@ export function validateRitualGuides(datasets) {
     errors.push(`ID 381: guide.performance must omit contradictory anytime clause and specify recitation after Imam al-Jawad ziyarah prayer (got ${JSON.stringify(perf381)})`);
   }
 
+  // 6c2. Wave 10 PR A2 Salat al-Mayyit (ID 342) fiqh & guide regression guard
+  const item342 = fullById.get(342);
+  if (!item342) {
+    errors.push("ID 342 (صلاة الميت): missing from data/mafatih_full.json");
+  } else {
+    if (item342.type !== "آداب وأحكام") {
+      errors.push(`ID 342: expected type='آداب وأحكام' (got ${JSON.stringify(item342.type)})`);
+    }
+    if (item342.requires_wudu !== false) {
+      errors.push(`ID 342: Salat al-Mayyit must have requires_wudu=false (got ${JSON.stringify(item342.requires_wudu)})`);
+    }
+    const about342 = item342.about || "";
+    if (!about342.includes("كفائي") || !about342.includes("خمس تكبيرات") || !about342.includes("ركوع")) {
+      errors.push(`ID 342: about must state collective obligation (واجب كفائي) of 5 takbirat with no ruku'/sujud (got ${JSON.stringify(about342)})`);
+    }
+    const niyyah342 = item342.guide?.niyyah || "";
+    if (!niyyah342.includes("يُستحب الوضوء")) {
+      errors.push(`ID 342: guide.niyyah must note wudu is recommended (يُستحب الوضوء) rather than required (got ${JSON.stringify(niyyah342)})`);
+    }
+    if (item342.guide?.waking !== undefined) {
+      errors.push("ID 342: guide must not contain morning-waking boilerplate (guide.waking)");
+    }
+    if ((item342.guide?.closing || "").includes("سجدة الشكر")) {
+      errors.push("ID 342: guide.closing must not contain سجدة الشكر boilerplate");
+    }
+  }
+
   // 6d. Wave 10 PR A1 flagship structural completeness guards & editorial-fingerprint monotonic ratchet
   const item63 = fullById.get(63);
   if (item63) {
@@ -284,8 +343,9 @@ export function validateRitualGuides(datasets) {
     }
   }
 
-  // Monotonic ratchet: cap remaining modern-punctuated editorial-fingerprint practice entries (dropped from 217 -> 204 in Wave 10 PR A1)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 204;
+  // Monotonic ratchet: cap remaining modern-punctuated editorial-fingerprint practice entries
+  // (dropped from 217 -> 204 in Wave 10 PR A1; +1 net from Wave 10 PR A2 reclassifying 5 reference_note -> practice and 2 practice -> reference_note)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 205;
   let editorialFingerprintCount = 0;
   for (const item of full) {
     if (item.entry_kind !== "practice") continue;

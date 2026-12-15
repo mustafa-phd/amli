@@ -6,6 +6,11 @@ export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
   (_, i) => `details/chunk_${i}.json`
 );
 
+export const REQUIRED_CITATION_CHUNK_FILES = Array.from(
+  { length: 15 },
+  (_, i) => `citations/chunk_${i}.json`
+);
+
 export const REQUIRED_MANIFEST_FILES = [
   "mafatih_index.json",
   "mafatih_home_index.json",
@@ -15,7 +20,8 @@ export const REQUIRED_MANIFEST_FILES = [
   "citations_by_id.json",
   "cities.json",
   "hijri_months.json",
-  ...REQUIRED_DETAIL_CHUNK_FILES
+  ...REQUIRED_DETAIL_CHUNK_FILES,
+  ...REQUIRED_CITATION_CHUNK_FILES
 ];
 
 const HEX32_RE = /^[0-9a-f]{32}$/;
@@ -39,10 +45,13 @@ export function validateManifest(datasets) {
     return { name: "manifest", ok: false, errors, summary: "missing files object" };
   }
 
-  const discoveredChunks = walkFiles("data/details")
+  const discoveredDetailChunks = walkFiles("data/details")
     .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
     .map(rel => rel.slice("data/".length));
-  const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredChunks]));
+  const discoveredCitationChunks = walkFiles("data/citations")
+    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
+    .map(rel => rel.slice("data/".length));
+  const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredDetailChunks, ...discoveredCitationChunks]));
 
   for (const required of requiredFiles) {
     if (!(required in files)) {

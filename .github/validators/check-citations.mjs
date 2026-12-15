@@ -1,9 +1,6 @@
-import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets, readJson } from "./lib/load-data.mjs";
 import { computeVerificationTier } from "./sync-citations.mjs";
-import { coreHooks } from "../../assets/js/state.js";
-import "../../assets/js/core-app.js";
-
-const getVerificationTier = coreHooks.getVerificationTier;
+import { getVerificationTier } from "../../assets/js/deed-modal.js";
 
 const VALID_VERIFICATION_STATUSES = new Set([
   "verified",
@@ -49,21 +46,23 @@ const EDITORIAL_INTRO_IDS = new Set([2, 216, 402]);
 const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 
 // Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 477;
+// Wave 10 PR A2: +2 generic_umbrella from reclassifying misclassified compiler/book narrators on IDs 179 & 333
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 479;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
 export const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
 export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 573;
 
-// Book-context patterns for cataloged primary classical sources used by the prose-to-citation gap validator
-const PRIMARY_BOOK_PATTERNS = [
+// Book-context patterns for all 24 non-compiler classical sources in data/sources_catalog.json
+// plus unambiguous author-level attribution patterns used by the prose-to-citation gap validator
+const PROSE_BOOK_PATTERNS = [
   { id: "al_kafi", re: /(?:الكليني\s+في\s+الكافي|في\s+كتاب\s+الكافي|في\s+الكافي(?=$|[\s«»"()،.:؛])|عن\s+الكافي(?=$|[\s«»"()،.:؛]))/ },
   { id: "misbah_al_mutahajjid", re: /مصباح\s+المتهجد/ },
   { id: "iqbal_al_amal", re: /اقبال\s+الاعمال|في\s+الاقبال(?=$|[\s«»"()،.:؛])/ },
   { id: "man_la_yahduruhu_al_faqih", re: /من\s+لا\s+يحضره\s+الفقيه/ },
   { id: "al_balad_al_amin", re: /البلد\s+الامين/ },
   { id: "kamil_al_ziyarat", re: /كامل\s+الزيارات/ },
-  { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام/ },
+  { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام|في\s+التهذيب(?=$|[\s«»"()،.:؛])/ },
   { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح/ },
   { id: "al_sahifa_al_sajjadiyya", re: /الصحيفه\s+السجاديه/ },
   { id: "jamal_al_usbu", re: /جمال\s+الاسبوع/ },
@@ -74,7 +73,20 @@ const PRIMARY_BOOK_PATTERNS = [
   { id: "makarim_al_akhlaq", re: /(?:في\s+|كتاب\s+|الطبرسي\s+في\s+)مكارم\s+الاخلاق/ },
   { id: "thawab_al_amal", re: /ثواب\s+الاعمال/ },
   { id: "tibb_al_aimma", re: /طب\s+الائمه/ },
-  { id: "al_aman_min_akhtar_al_asfar", re: /الامان\s+من\s+اخطار/ }
+  { id: "al_aman_min_akhtar_al_asfar", re: /الامان\s+من\s+اخطار/ },
+  { id: "bihar_al_anwar", re: /(?:بحار\s+الانوار|(?:المجلسي|روي|اورده|نقل|في\s+كتاب)\s+في\s+البحار(?=$|[\s«»"()،.:؛]))/ },
+  { id: "zad_al_maad", re: /زاد\s+المعاد/ },
+  { id: "tuhfat_al_zair", re: /تحفه\s+الزائر/ },
+  { id: "wasail_al_shia", re: /وسائل\s+الشيعه/ },
+  { id: "al_sahifa_al_alawiyya", re: /الصحيفه\s+العلويه/ },
+  { id: "awalim_al_ulum", re: /عوالم\s+العلوم/ }
+];
+
+// Unambiguous author-level prose attributions where any of the author's cataloged books satisfies the link
+const PROSE_AUTHOR_PATTERNS = [
+  { label: "المجلسي", re: /(?:روي|اورده|نقل|تبعه)\s+(?:العلامه\s+)?المجلسي/, acceptedIds: ["bihar_al_anwar", "zad_al_maad", "tuhfat_al_zair"] },
+  { label: "ابن طاووس", re: /(?:قال|رواه|اورده|نقل)\s+(?:السيد\s+)?ابن\s+طاووس/, acceptedIds: ["iqbal_al_amal", "jamal_al_usbu", "muhaj_al_daawat", "misbah_al_zair", "al_aman_min_akhtar_al_asfar"] },
+  { label: "الكفعمي", re: /(?:قال|رواه|اورده)\s+(?:الشيخ\s+)?الكفعمي/, acceptedIds: ["al_balad_al_amin", "al_misbah_kafami"] }
 ];
 
 // All 24 non-compiler books scanned inside citations[].note regardless of whether a primary source is already linked
@@ -117,8 +129,8 @@ function normalizeArabicForSourceScan(text) {
     .replace(/ة/g, "ه");
 }
 
-// Unnamed manuscript / vague book attributions that must not be tagged narrator_specificity: "specific"
-const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة)/;
+// Unnamed manuscript / vague book / compiler-only attributions that must not be tagged narrator_specificity: "specific"
+const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة|منقول\s+عن\s+(?:السيد|الشيخ|العلامة)[^،.]+في\s+|مروي\s+في\s+مواعظ)/;
 
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 const DIRECT_ATTRIBUTION_TITLE_PREFIX_RE = /^(?:دعاء|صلاة|حرز|حجاب|تعويذ|مناجاة|عوذة|تسبيح|توسل|استغاثة|قنوت|استخارة|خطبة|وصية)\s+/;
@@ -263,16 +275,27 @@ export function validateCitations(datasets) {
     }
     const fadilaNorm = normalizeArabicForSourceScan(item.fadila || "");
     const bodyNorm = item.entry_kind === "practice" ? normalizeArabicForSourceScan(item.arabic_text || "") : "";
+    const aboutNorm = normalizeArabicForSourceScan(item.about || "");
+    const afterZiyarahNorm = normalizeArabicForSourceScan(item.after_ziyarah || "");
+    const primaryNoteNorm = normalizeArabicForSourceScan(item.primary_source_note || "");
+    const proseCorpus = [fadilaNorm, bodyNorm, aboutNorm, afterZiyarahNorm, primaryNoteNorm].filter(Boolean).join(" ");
     const noteNorm = normalizeArabicForSourceScan(byIdCits.map(c => c?.note || "").join(" "));
-    let hasProseOmittedPrimary = false;
-    for (const pat of PRIMARY_BOOK_PATTERNS) {
+    let hasProseOmittedBook = false;
+    for (const pat of PROSE_BOOK_PATTERNS) {
       if (existingSourceIds.has(pat.id)) continue;
-      if (pat.re.test(fadilaNorm) || pat.re.test(bodyNorm) || (!hasPrimarySource && pat.re.test(noteNorm))) {
-        hasProseOmittedPrimary = true;
-        break;
+      if (pat.re.test(proseCorpus) || (!hasPrimarySource && pat.re.test(noteNorm))) {
+        hasProseOmittedBook = true;
+        errors.push(`ID ${idStr}: prose mentions cataloged book '${pat.id}' without a matching structured citation`);
       }
     }
-    if (hasProseOmittedPrimary) {
+    for (const apat of PROSE_AUTHOR_PATTERNS) {
+      if (apat.acceptedIds.some(sid => existingSourceIds.has(sid))) continue;
+      if (apat.re.test(proseCorpus)) {
+        hasProseOmittedBook = true;
+        errors.push(`ID ${idStr}: prose attributes work to '${apat.label}' without a matching structured citation`);
+      }
+    }
+    if (hasProseOmittedBook) {
       proseOmittedPrimaryCount++;
     }
 
@@ -376,6 +399,27 @@ export function validateCitations(datasets) {
   for (const idStr of Object.keys(citations)) {
     if (!fullById.has(idStr)) {
       errors.push(`ID ${idStr}: present in data/citations_by_id.json but missing from data/mafatih_full.json`);
+    }
+  }
+
+  // Verify sharded citation chunks data/citations/chunk_0.json..chunk_14.json match citations_by_id.json
+  const shardedChunks = new Map();
+  for (let i = 0; i < 15; i++) {
+    try {
+      shardedChunks.set(i, readJson(`data/citations/chunk_${i}.json`));
+    } catch (err) {
+      errors.push(`Sharded citation chunk data/citations/chunk_${i}.json error: ${err.message}`);
+    }
+  }
+  for (const item of full) {
+    const idStr = String(item.id);
+    const chunkNum = Math.floor(item.id / 50);
+    const chunkObj = shardedChunks.get(chunkNum);
+    if (!chunkObj) continue;
+    if (!(idStr in chunkObj)) {
+      errors.push(`ID ${idStr}: missing from data/citations/chunk_${chunkNum}.json`);
+    } else if (JSON.stringify(chunkObj[idStr]) !== JSON.stringify(citations[idStr])) {
+      errors.push(`ID ${idStr}: sharded citation record in data/citations/chunk_${chunkNum}.json diverges from data/citations_by_id.json`);
     }
   }
 

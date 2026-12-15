@@ -668,10 +668,15 @@ export function runBuild() {
     );
   }
 
-  const discoveredChunks = walkFiles("data/details")
+  const discoveredDetailChunks = walkFiles("data/details")
     .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
     .map(rel => rel.slice("data/".length))
     .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const discoveredCitationChunks = walkFiles("data/citations")
+    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
+    .map(rel => rel.slice("data/".length))
+    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const discoveredChunks = [...discoveredDetailChunks, ...discoveredCitationChunks];
   const { fileCount: manifestFiles } = rebuildCatalogManifest({
     manifest,
     requiredFiles: REQUIRED_MANIFEST_FILES,
