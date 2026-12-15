@@ -76,7 +76,7 @@
 .w-card-wrap.active-now .w-drawer-toggle{border-top-color:color-mix(in srgb,var(--c-on-primary-container) 22%,transparent);background:color-mix(in srgb,var(--c-surface) 22%,transparent);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
 .w-card-wrap.ended-fixed .w-drawer-toggle{color:var(--c-on-surface-variant)}
 .w-drawer-toggle-main{display:inline-flex;align-items:center;gap:5px;min-width:0}
-.w-drawer-toggle-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-drawer-toggle-label{white-space:normal;overflow-wrap:anywhere}
 .w-drawer-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;min-height:18px;padding:2px 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.625rem/1.4 var(--f);flex:none}
 .w-card-wrap.active-now .w-drawer-count{background:var(--c-surface);color:var(--c-on-surface)}
 .w-drawer-chev{flex:none;transition:transform .2s var(--m-emph)}
@@ -154,16 +154,15 @@
 .prayer-group>.w-card-wrap.is-obligatory-prayer.ended-fixed{background:var(--c-sc-lowest);border-inline-start:4px solid var(--c-outline)}
 @media (hover:hover){.prayer-group>.w-card-wrap.is-obligatory-prayer:hover{box-shadow:none}}
 .w-card-wrap.is-obligatory-prayer .w-name{font:700 0.9063rem/1.517 var(--f)}
-.prayer-group-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;background:color-mix(in srgb,var(--c-sc) 58%,var(--c-sc-low))}
+.prayer-group-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:10px;padding:12px;background:color-mix(in srgb,var(--c-sc) 58%,var(--c-sc-low))}
 .prayer-group-acts:has(>.w-card-wrap:only-child){grid-template-columns:minmax(0,1fr)}
 .prayer-group-acts.prayer-group-pre{border-bottom:1px solid color-mix(in srgb,var(--c-outline-variant) 58%,transparent)}
 .prayer-group-acts.prayer-group-post{border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 58%,transparent)}
 .prayer-group-acts .w-card-wrap{border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-lowest)}
 .prayer-group-acts .w-card-wrap.active-now{background:var(--c-primary-container)}
 .prayer-group-acts .w-card-wrap.is-done:not(.active-now){background:color-mix(in srgb,var(--c-secondary-container) 48%,var(--c-sc-lowest))}
-@media (max-width:359px){.prayer-group-acts{grid-template-columns:minmax(0,1fr)}}
-@media (min-width:520px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}}
-@media (min-width:1024px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;padding:14px}}
+@media (min-width:520px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}}
+@media (min-width:1024px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,13.75rem),1fr));gap:12px;padding:14px}}
 .worship-group-divider{grid-column:1 / -1;width:100%;height:1px;border:0;background:color-mix(in srgb,var(--c-outline-variant) 65%,transparent);margin:16px 0}
 
 
@@ -226,7 +225,7 @@
 .imsakiyah-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .imsakiyah-month-title{flex:1 1 auto;text-align:center;font:700 0.9375rem/1.4 var(--f);color:var(--c-on-surface);margin:0}
 .imsakiyah-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.imsakiyah-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;font:600 0.75rem/1.4 var(--f);flex:1 1 150px;white-space:nowrap}
+.imsakiyah-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 14px;border-radius:999px;font:600 0.75rem/1.4 var(--f);flex:1 1 12.5rem;white-space:normal;text-align:center}
 .imsakiyah-action-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary)}
 .imsakiyah-fast-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent);font:500 0.6875rem/1.5 var(--f);color:var(--c-on-surface-variant)}
 .imsakiyah-legend-item{display:inline-flex;align-items:center;gap:6px;min-width:0}

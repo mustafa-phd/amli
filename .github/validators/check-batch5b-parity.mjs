@@ -40,6 +40,7 @@ export async function validateBatch5bParity() {
   const settingsPageJs = readText("assets/js/pages/settings.js");
   const backupJs = readText("assets/js/backup.js");
   const overlaysCss = readText("assets/css/overlays.css");
+  const trackerCss = readText("assets/css/tracker.css");
   const calendarHtml = readText("calendar.html");
   const trackerHtml = readText("tracker.html");
   const settingsHtml = readText("settings.html");
@@ -181,6 +182,10 @@ export async function validateBatch5bParity() {
     trackerTasbihJs.includes('class="qada-count-input"') &&
     trackerTasbihJs.includes("ledger.counts.ayat = safeAyat"),
     "tracker-tasbih.js must implement direct Qada numeric inputs, setQadaCategoryCount, and full 7-category set overwrite"
+  );
+  assert(
+    !/\.qada-count-input:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/.test(trackerCss),
+    "assets/css/tracker.css must not suppress focus outline (outline:none) on .qada-count-input:focus or :focus-visible"
   );
 
   // 6. Offline library pack lifecycle & actionable body-search status

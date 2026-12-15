@@ -25,6 +25,7 @@ function createMockLibraryDom() {
     elements: [
       ["libraryTotalCount", "span"],
       ["libraryQuickAddBtn", "button"],
+      ["libraryNewColBtn", "button"],
       ["libraryCollectionBar", "div"],
       ["libraryCollectionManage", "div", { hidden: true }],
       ["librarySearchInput", "input"],
@@ -108,6 +109,21 @@ export async function validateLibrarySearchPicker() {
   assert(libraryHtml.includes('id="librarySearchInput"') && /<input[^>]*type="search"[^>]*id="librarySearchInput"/.test(libraryHtml), "library.html must include RTL type='search' #librarySearchInput");
   assert(libraryHtml.includes('id="librarySearchClearBtn"'), "library.html must include #librarySearchClearBtn");
   assert(libraryHtml.includes('id="libraryQuickAddBtn"'), "library.html must include #libraryQuickAddBtn");
+  assert(
+    /<div class="lib-head-actions">[\s\S]*?id="libraryNewColBtn"[\s\S]*?<\/div>/.test(libraryHtml),
+    "library.html must place static #libraryNewColBtn inside .lib-head-actions"
+  );
+  assert(
+    !libraryJs.includes('addBtn.id = "libraryNewColBtn"'),
+    "assets/js/pages/library.js must bind static #libraryNewColBtn instead of appending it inside #libraryCollectionBar"
+  );
+  assert(
+    libraryCss.includes(".lib-col-bar.is-overflow-start") &&
+    libraryCss.includes(".lib-col-bar.is-overflow-end") &&
+    libraryCss.includes("mask-image:") &&
+    !libraryCss.includes(".lib-col-add-btn"),
+    "assets/css/library.css must define RTL mask-image overflow fades on .lib-col-bar and remove unused .lib-col-add-btn"
+  );
 
   // Wiring checks in library.js
   for (const sym of ["normArSearch", "matchesAllTokens", "showModal", "resetSharedModalState", "toggleItemInCollection"]) {
@@ -192,9 +208,36 @@ export async function validateLibrarySearchPicker() {
     // 2a. Initial render groups saved items by act type (3 distinct types)
     renderLibraryTab();
     const grid = byId.get("libraryCollectionGrid");
+    const colBar = byId.get("libraryCollectionBar");
+    const newColBtn = byId.get("libraryNewColBtn");
     assert(byId.get("libraryTotalCount").textContent === "3", `Expected total count 3, got ${byId.get("libraryTotalCount").textContent}`);
     assert(grid.children.length === 3 && grid.children.every(c => c.classList.contains("lib-type-group")), "Saved items must remain grouped by act type (.lib-type-group)");
     assert(byId.get("librarySearchClearBtn").hidden === true, "Clear button must be hidden when search query is empty");
+    assert(
+      colBar.children.length === 3 && colBar.children.every(c => c.id !== "libraryNewColBtn"),
+      `#libraryCollectionBar must render only collection chips (expected 3, got ${colBar.children.length})`
+    );
+    assert(typeof newColBtn.onclick === "function", "Static #libraryNewColBtn must be wired to openCreateCollectionModal");
+    colBar.scrollWidth = 520;
+    colBar.clientWidth = 280;
+    colBar.scrollLeft = 0;
+    renderLibraryTab();
+    assert(
+      !colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
+      "#libraryCollectionBar must toggle .is-overflow-end when overflowing at scrollLeft=0"
+    );
+    colBar.scrollLeft = -120;
+    for (const fn of (colBar.listeners.get("scroll") || [])) fn();
+    assert(
+      colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
+      "#libraryCollectionBar must toggle both overflow fade classes while scrolled mid-bar in RTL"
+    );
+    colBar.scrollLeft = -240;
+    for (const fn of (colBar.listeners.get("scroll") || [])) fn();
+    assert(
+      colBar.classList.contains("is-overflow-start") && !colBar.classList.contains("is-overflow-end"),
+      "#libraryCollectionBar must toggle only .is-overflow-start when scrolled to the trailing edge in RTL"
+    );
 
     // 2b. Inline Arabic-normalized search (unvocalized + taa marbuta variant)
     const filteredDirect = filterLibraryItems(sampleItems.slice(0, 3), "زياره عاشوراء");
