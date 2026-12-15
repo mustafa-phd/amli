@@ -163,13 +163,17 @@ export async function validateBatch3Ux(datasets) {
   const timesCssNoPrint = timesCss.replace(/@media print\{[\s\S]*$/m, "");
   assert(!timesCssNoPrint.includes(".snack"), "times.css must not contain non-print .snack rules (moved to base.css)");
   assert(!timesCssNoPrint.includes(".adhan-banner"), "times.css must not contain non-print .adhan-banner rules (moved to base.css)");
-  assert(!timesCss.includes("@supports selector(:has(*))"), "times.css must not contain shared @supports selector(:has(*)) rules (moved to base.css)");
+  assert(
+    !timesCss.includes("@supports selector(:has(*))") &&
+    !timesCss.includes(".hijri-bar:has(:focus-visible)"),
+    "times.css must not contain shared :has(:focus-visible) focus-ring rules (moved to base.css)"
+  );
   assert(!timesCss.includes("forced-colors:active"), "times.css must not contain shared forced-colors rules (moved to base.css/calendar.css)");
   assert(
     baseCss.includes(".adhan-banner{bottom:calc(24px") &&
-    baseCss.includes("@supports selector(:has(*))") &&
+    baseCss.includes(".hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color)") &&
     baseCss.includes("@media (forced-colors:active)"),
-    "base.css must own desktop .snack/.adhan-banner offset, @supports selector(:has(*)), and shared forced-colors rules"
+    "base.css must own desktop .snack/.adhan-banner offset, :has(:focus-visible) focus-ring rules, and shared forced-colors rules"
   );
   assert(
     /@media\s*\(forced-colors:active\)[\s\S]*\.cal-cell\s+\.occ-dot/.test(calendarCss),
