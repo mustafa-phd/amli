@@ -14,6 +14,7 @@ import {
   debounce,
   escapeHtml,
   isPublishablePractice,
+  isDiscoverableEntry,
   comparePendingOrder,
   hasValidArabicString,
   hasArabicText,
@@ -257,6 +258,7 @@ function loadCalendarSearchHarness({ items, allDetailsById }) {
     formatArCount,
     normalizeUiDigits,
     isPublishablePractice,
+    isDiscoverableEntry,
     comparePendingOrder,
     hasValidArabicString,
     hasArabicText,
@@ -424,7 +426,7 @@ export async function validateBodySearchPerf(datasets) {
     const metaIds = new Set(metaMatches.map(it => it.id));
     const byId = new Map();
     for (const it of items) {
-      if (isPublishablePractice(it)) byId.set(String(it.id), it);
+      if (isDiscoverableEntry(it)) byId.set(String(it.id), it);
     }
     const bodyMatches = new Map();
     for (const [key, detail] of allDetailsById.entries()) {

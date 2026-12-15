@@ -72,7 +72,6 @@ import {
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
   readOnlineGeocodingEnabled,
-  isValidCoords,
   readSavedLocation,
   WORSHIP_TOGGLES,
   TIMER_FILTERS_STORAGE_KEY,
@@ -228,8 +227,8 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=176";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=176";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=177";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=177";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -1894,8 +1893,14 @@ function applyPendingWorshipDhikrDeltas(targetHistory, { consume = false } = {})
 
 function writeWorshipHistoryNow() {
   try {
+    const key = getWorshipHistoryKey();
     const serialized = JSON.stringify(state.worshipHistory);
-    localStorage.setItem(getWorshipHistoryKey(), serialized);
+    if (serialized === lastWrittenWorshipHistoryRaw) return;
+    if (localStorage.getItem(key) === serialized) {
+      lastWrittenWorshipHistoryRaw = serialized;
+      return;
+    }
+    localStorage.setItem(key, serialized);
     lastWrittenWorshipHistoryRaw = serialized;
   } catch {}
 }
@@ -1991,9 +1996,10 @@ function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
 
 function loadWorshipHistory(now) {
   let parsed = {};
+  let initialRaw = null;
   try {
-    const raw = localStorage.getItem(getWorshipHistoryKey());
-    parsed = raw ? JSON.parse(raw) : {};
+    initialRaw = localStorage.getItem(getWorshipHistoryKey());
+    parsed = initialRaw ? JSON.parse(initialRaw) : {};
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) parsed = {};
   } catch {
     parsed = {};
@@ -2028,7 +2034,12 @@ function loadWorshipHistory(now) {
     setWorshipDayExcused(loadedDayKey, true, now);
   }
   if (loadedDayKey) lastWorshipHistoryPruneDayKey = loadedDayKey;
-  saveWorshipHistory(now);
+  const nextRaw = JSON.stringify(state.worshipHistory);
+  if (initialRaw === nextRaw) {
+    lastWrittenWorshipHistoryRaw = initialRaw;
+  } else if (initialRaw !== null || keysToRemove.length > 0 || Object.keys(state.worshipHistory).length > 0) {
+    saveWorshipHistory(now);
+  }
 
   keysToRemove.forEach(storageKey => {
     try {
@@ -2515,113 +2526,6 @@ function syncHijriRollover(now = new Date()) {
   return true;
 }
 
-/* Offline City Catalog, Geolocation & Location Picker Dialog */
-function parseCoordinateInput(raw) {
-  const str = String(raw ?? "")
-    .trim()
-    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, ".")
-    .replace(/،/g, ".");
-  if (!str) return NaN;
-  const num = Number(str);
-  return Number.isFinite(num) ? num : NaN;
-}
-
-function validateManualCoords(latRaw, lngRaw) {
-  const lat = parseCoordinateInput(latRaw);
-  const lng = parseCoordinateInput(lngRaw);
-  if (!Number.isFinite(lat)) {
-    return { ok: false, field: "lat", error: "يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين -90 و 90)." };
-  }
-  if (lat < -90 || lat > 90) {
-    return { ok: false, field: "lat", error: "خط العرض خارج النطاق المسموح به (يجب أن يكون بين -90 و 90)." };
-  }
-  if (!Number.isFinite(lng)) {
-    return { ok: false, field: "lng", error: "يرجى إدخال قيمة رقمية صحيحة لخط الطول (بين -180 و 180)." };
-  }
-  if (lng < -180 || lng > 180) {
-    return { ok: false, field: "lng", error: "خط الطول خارج النطاق المسموح به (يجب أن يكون بين -180 و 180)." };
-  }
-  return { ok: true, lat, lng, field: null, error: "" };
-}
-
-function haversineKm(lat1, lng1, lat2, lng2) {
-  const toRad = d => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function findNearestCity(lat, lng, cities = state.cities) {
-  if (!Array.isArray(cities) || !cities.length || !isValidCoords(lat, lng)) return null;
-  let best = null;
-  let bestDist = Infinity;
-  for (let i = 0; i < cities.length; i++) {
-    const c = cities[i];
-    if (!c || !isValidCoords(c.lat, c.lng)) continue;
-    const d = haversineKm(lat, lng, c.lat, c.lng);
-    if (d < bestDist) {
-      bestDist = d;
-      best = c;
-    }
-  }
-  return best ? { city: best, distanceKm: bestDist } : null;
-}
-
-function indexCitiesCatalog(rawCities) {
-  if (!Array.isArray(rawCities)) return [];
-  const out = [];
-  for (let i = 0; i < rawCities.length; i++) {
-    const c = rawCities[i];
-    if (!c || typeof c.cityAr !== "string" || !isValidCoords(c.lat, c.lng)) continue;
-    const aliases = Array.isArray(c.aliases) ? c.aliases.filter(a => typeof a === "string") : [];
-    const countryAr = typeof c.countryAr === "string" ? c.countryAr : "";
-    out.push({
-      id: typeof c.id === "string" && c.id ? c.id : `city_${i}`,
-      cityAr: c.cityAr.trim(),
-      countryAr: countryAr.trim(),
-      aliases,
-      lat: c.lat,
-      lng: c.lng,
-      tz: typeof c.tz === "string" ? c.tz.trim() : "",
-      featured: Boolean(c.featured),
-      _cityNorm: normArSearch(c.cityAr),
-      _aliasesNorm: aliases.map(a => normArSearch(a)),
-      _search: normArSearch([c.cityAr, countryAr, ...aliases].join(" "))
-    });
-  }
-  return out;
-}
-
-function filterCities(cities, query) {
-  if (!Array.isArray(cities)) return [];
-  const q = normArSearch(query);
-  if (!q) return cities;
-  const tokens = q.split(" ").filter(Boolean);
-  const scored = [];
-  for (let i = 0; i < cities.length; i++) {
-    const c = cities[i];
-    const searchHay = c._search !== undefined
-      ? c._search
-      : normArSearch([c.cityAr, c.countryAr, ...(c.aliases || [])].join(" "));
-    if (!matchesAllTokens(searchHay, tokens)) continue;
-    const cityNorm = c._cityNorm !== undefined ? c._cityNorm : normArSearch(c.cityAr);
-    const aliasesNorm = c._aliasesNorm !== undefined
-      ? c._aliasesNorm
-      : (c.aliases || []).map(a => normArSearch(a));
-    let rank = 2;
-    if (cityNorm === q || aliasesNorm.includes(q)) rank = 0;
-    else if (cityNorm.startsWith(q) || aliasesNorm.some(a => a.startsWith(q))) rank = 1;
-    scored.push({ city: c, rank, idx: i });
-  }
-  scored.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
-  return scored.map(s => s.city);
-}
-
 function getLocationPillText(loc = state.location) {
   if (!loc || loc.source === "default") {
     return `${(loc && loc.cityAr) || DEFAULT_LOCATION.cityAr} (افتراضي)`;
@@ -2762,7 +2666,9 @@ function syncLocationUI() {
 function migrateLegacyLocationIfNeeded() {
   if (!state.locationNeedsMigration || !state.cities.length) return false;
   const prevTz = state.location.tz || "";
-  const nearest = findNearestCity(state.location.lat, state.location.lng, state.cities);
+  const nearest = typeof lazyHooks.findNearestCity === "function"
+    ? lazyHooks.findNearestCity(state.location.lat, state.location.lng, state.cities)
+    : null;
   if (nearest && nearest.city) {
     state.location.cityAr = nearest.city.cityAr;
     state.location.countryAr = nearest.city.countryAr || "";
@@ -2997,6 +2903,17 @@ function comparePendingOrder(a, b) {
 
 function isStructuralNote(it) {
   return Boolean(it && it.entry_kind === "structural_note");
+}
+
+function isReferenceNote(it) {
+  return Boolean(it && it.entry_kind === "reference_note");
+}
+
+function isDiscoverableEntry(it) {
+  return Boolean(
+    isPublishablePractice(it) ||
+    (isReferenceNote(it) && it.content_status === "complete" && it.canonical_id == null)
+  );
 }
 
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
@@ -3345,8 +3262,9 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const itemId = "m-" + it.id;
   const resolveDateObj = () => dateObj || state.hijri;
   const dateKey = getHijriDateKey(resolveDateObj());
-  const totalSteps = getItemAccordionCount(it);
-  const prog = getItemProgress(dateKey, itemId);
+  const nonActionable = isStructuralNote(it) || isReferenceNote(it);
+  const totalSteps = nonActionable ? 0 : getItemAccordionCount(it);
+  const prog = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
 
   const wrap = document.createElement("div");
   wrap.className = "lib-card-wrap" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
@@ -3382,6 +3300,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const bmIconHtml = bookmarked
     ? `<span class="card-bm-icon" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
     : "";
+  const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps);
   el.innerHTML = `
     <div class="lib-card-body">
       <div class="lib-title">${normalizeUiDigits(it.title)}</div>
@@ -3390,9 +3309,33 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
         ${bmIconHtml}
       </div>
     </div>
-    <div class="card-prog-foot">${pendingPill}${verifyPill}${temporalPill}${statusPill}${renderProgressBadgeHtml(dateKey, itemId, totalSteps)}</div>
+    <div class="card-prog-foot">${pendingPill}${verifyPill}${temporalPill}${statusPill}${progBadgeHtml}</div>
   `;
   el.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: el });
+
+  wrap.appendChild(el);
+  if (nonActionable) {
+    if (options && typeof options.onRemove === "function") {
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "lib-card-actions";
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "card-remove-btn sl";
+      const removeLabel = typeof options.removeLabel === "string" && options.removeLabel.trim()
+        ? options.removeLabel.trim()
+        : `إزالة «${it.title}» من المحفوظات`;
+      removeBtn.setAttribute("aria-label", removeLabel);
+      removeBtn.title = removeLabel;
+      removeBtn.innerHTML = ic("close", "s18");
+      removeBtn.onclick = e => {
+        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+        options.onRemove(it, removeBtn);
+      };
+      actionsWrap.appendChild(removeBtn);
+      wrap.appendChild(actionsWrap);
+    }
+    return wrap;
+  }
 
   const chkBtn = document.createElement("button");
   chkBtn.type = "button";
@@ -3409,7 +3352,6 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
     announceStatus(msg);
   };
 
-  wrap.appendChild(el);
   if (options && typeof options.onRemove === "function") {
     const actionsWrap = document.createElement("div");
     actionsWrap.className = "lib-card-actions";
@@ -3523,12 +3465,18 @@ function isDefaultGuideClosing(text) {
 }
 
 function isBoilerplateGuidePerformance(text) {
-  return typeof text === "string" && BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim());
+  if (typeof text !== "string") return false;
+  if (BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())) return true;
+  const normalized = normalizeUiDigits(text).trim();
+  for (const bp of BOILERPLATE_GUIDE_PERFORMANCES) {
+    if (normalized.endsWith(bp)) return true;
+  }
+  return false;
 }
 
 function getItemSteps(it) {
   const merged = getMergedItem(it);
-  if (isStructuralNote(merged)) return [];
+  if (isStructuralNote(merged) || isReferenceNote(merged)) return [];
   const g = merged.guide || {};
   const isPrayer = shouldIncludeWuduForItem(merged);
   const steps = [];
@@ -3607,7 +3555,7 @@ function getAccordionItems(steps, opts = {}) {
 }
 
 function getItemAccordionCount(it) {
-  if (isStructuralNote(it)) return 0;
+  if (isStructuralNote(it) || isReferenceNote(it)) return 0;
   return getAccordionItems(getItemSteps(it), { includeWudu: shouldIncludeWuduForItem(it) }).length;
 }
 
@@ -4022,55 +3970,6 @@ function syncReaderSourceButton(entry, options = {}) {
   return syncSourceButtonLight("syncReaderSourceButton", "#readerSourceBtn", closeReaderSourcePopover, entry, options);
 }
 
-const RECURRENCE_LABELS_AR = {
-  daily: "يومي",
-  weekly: "أسبوعي",
-  monthly: "شهري",
-  annual: "سنوي",
-  anytime: "في كل وقت"
-};
-
-function renderTimingSummaryHtml(item) {
-  const sidecarEw = (state.timingWindows && item && item.id != null)
-    ? state.timingWindows[String(item.id)]
-    : null;
-  const ew = (item && item.execution_window) || sidecarEw || null;
-  const recLabel = (ew && RECURRENCE_LABELS_AR[ew.recurrence]) || (item.temporal || "توقيت العمل");
-  const mainLabel = normalizeUiDigits(
-    (ew && ew.label_ar && ew.label_ar.trim())
-      || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
-      || "في أي وقت"
-  );
-  const scopeParts = [];
-  if (item.temporal && item.temporal.trim()) scopeParts.push(item.temporal.trim());
-  if (item.subtemporal && item.subtemporal.trim() && item.subtemporal.trim() !== item.temporal) {
-    scopeParts.push(item.subtemporal.trim());
-  }
-  const shelfLabel = getCanonicalShelf(item);
-  const mainText = item && typeof item.main === "string" && item.main.trim() && item.main.trim() !== "عام"
-    ? item.main.trim()
-    : "";
-  const facetLabel = mainText && mainText !== shelfLabel
-    ? `${shelfLabel} — ${mainText}`
-    : shelfLabel;
-
-  return `
-    <section class="timing-box" aria-label="وقت العمل وتكراره">
-      <div class="timing-head">
-        <h3 class="timing-title">${ic("schedule", "s16")}وقت العمل وتكراره</h3>
-        <span class="timing-pill">${escapeHtml(recLabel)}</span>
-      </div>
-      <p class="timing-label">${escapeHtml(mainLabel)}</p>
-      ${(scopeParts.length || facetLabel) ? `
-        <div class="timing-meta">
-          ${scopeParts.length ? `<span>${escapeHtml(scopeParts.join(" — "))}</span>` : ""}
-          ${facetLabel ? `<span class="timing-when">${ic("menu_book", "s14")}القسم: ${escapeHtml(facetLabel)}</span>` : ""}
-        </div>
-      ` : ""}
-    </section>
-  `;
-}
-
 function renderOptionalWuduHtml(panelId = "dlgOptWuduPanel") {
   return `
     <div class="wudu-opt-box">
@@ -4450,7 +4349,10 @@ function syncBookmarksFromCollections(persist = true) {
   state.bookmarks = fav ? [...fav.items] : [];
   if (persist) {
     try {
-      localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
+      const serialized = JSON.stringify(state.bookmarks);
+      if (localStorage.getItem(BOOKMARKS_KEY) !== serialized) {
+        localStorage.setItem(BOOKMARKS_KEY, serialized);
+      }
     } catch {}
   }
 }
@@ -4709,7 +4611,7 @@ function recordRecentRead(itemId, nowMs = Date.now()) {
 function loadReaderPrefs() {
   rehydrateReaderPrefsFromStorage();
   state.collections = readCollectionsFromStorage().collections;
-  syncBookmarksFromCollections();
+  syncBookmarksFromCollections(false);
   state.readingProgress = readReadingProgressFromStorage();
   state.recentReads = readRecentReadsFromStorage();
 }
@@ -5555,22 +5457,28 @@ function loadCatalogInBackground(catalogNeeds) {
         bucketsLastModified: bucketsMeta.lastModified || null,
         manifestHashes: null
       };
-      // Do not block initial UI hydration on the uncached catalog_manifest.json fetch.
+      // Do not block initial UI hydration on the uncached catalog_manifest.json fetch,
+      // and persist the cold bundle to IDB only once after manifest hashes settle.
       manifestPromise.then(manifest => {
-        if (!manifest) return;
-        state.catalogManifest = manifest;
-        const manifestHashes = {};
-        const idxHash = hashOf(manifest, "mafatih_index.json");
-        const calHash = hashOf(manifest, "calendar_schedule.json");
-        const bucketsHash = hashOf(manifest, "hijri_day_buckets.json");
-        if (idxHash && data.length > 0) manifestHashes["mafatih_index.json"] = idxHash;
-        if (calHash && calendarSchedule) manifestHashes["calendar_schedule.json"] = calHash;
-        if (bucketsHash && hijriDayBuckets) manifestHashes["hijri_day_buckets.json"] = bucketsHash;
-        if (Object.keys(manifestHashes).length) {
-          state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
-          writeCatalogToIdb({ ...bundle, manifestHashes });
+        if (manifest) {
+          state.catalogManifest = manifest;
+          const manifestHashes = {};
+          const idxHash = hashOf(manifest, "mafatih_index.json");
+          const calHash = hashOf(manifest, "calendar_schedule.json");
+          const bucketsHash = hashOf(manifest, "hijri_day_buckets.json");
+          if (idxHash && data.length > 0) manifestHashes["mafatih_index.json"] = idxHash;
+          if (calHash && calendarSchedule) manifestHashes["calendar_schedule.json"] = calHash;
+          if (bucketsHash && hijriDayBuckets) manifestHashes["hijri_day_buckets.json"] = bucketsHash;
+          if (Object.keys(manifestHashes).length) {
+            state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
+            writeCatalogToIdb({ ...bundle, manifestHashes });
+            return;
+          }
         }
-      }).catch(() => {});
+        writeCatalogToIdb(bundle);
+      }).catch(() => {
+        writeCatalogToIdb(bundle);
+      });
       return bundle;
     });
   };
@@ -5766,7 +5674,6 @@ function loadCatalogInBackground(catalogNeeds) {
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
         state.dataSource = "network";
-        writeCatalogToIdb(fresh);
         state.dataPromise = null;
         return state.data;
       });
@@ -6304,11 +6211,6 @@ function bootPage(pageConfig = {}) {
     if (typeof pageConfig.onAfterBoot === "function") {
       pageConfig.onAfterBoot();
     }
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(() => { ensureOverlaysCss(); }, { timeout: 1500 });
-    } else if (typeof setTimeout === "function") {
-      setTimeout(() => { ensureOverlaysCss(); }, 300);
-    }
     captureObservedStorageSnapshot();
     if (typeof window !== "undefined" && typeof window.addEventListener === "function" && !crossTabStorageListenerBound) {
       crossTabStorageListenerBound = true;
@@ -6621,10 +6523,6 @@ Object.assign(coreHooks, {
   ensureOverlaysCss,
   loadProgressStore,
   loadHijriDate,
-  validateManualCoords,
-  findNearestCity,
-  indexCitiesCatalog,
-  filterCities,
   getLocationPillText,
   getLocationSourceLabel,
   formatApproxCoords,
@@ -6654,6 +6552,10 @@ Object.assign(coreHooks, {
   getHijriDateKey,
   getItemProgress,
   isStructuralNote,
+  isReferenceNote,
+  isDiscoverableEntry,
+  getCanonicalShelf,
+  loadCatalogInBackground,
   resolveCanonicalItem,
   hasArabicText,
   getItemDesc,
@@ -6669,7 +6571,6 @@ Object.assign(coreHooks, {
   cancelModalRequest,
   fetchItemDetail,
   renderProvenanceHtml,
-  renderTimingSummaryHtml,
   renderOptionalWuduHtml,
   bindOptionalWuduHandlers,
   syncTypographyControlsUI,
@@ -6838,6 +6739,8 @@ export {
   debounce,
   escapeHtml,
   isPublishablePractice,
+  isReferenceNote,
+  isDiscoverableEntry,
   resolveCanonicalItem,
   comparePendingOrder,
   hasValidArabicString,

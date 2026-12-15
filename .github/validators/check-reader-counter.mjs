@@ -23,7 +23,7 @@ export async function validateReaderCounter() {
     "readerCounterResetBtn",
     "readerFullTasbihBtn"
   ]) {
-    assert(shellJs.includes(`id="${id}"`), `shared-shell.js must include #${id}`);
+    assert(readerJs.includes(`id="${id}"`), `reader.js must include #${id}`);
   }
   assert(!shellJs.includes("\u221E") && !readerJs.includes("\u221E"), "Reader counter must use Arabic 'مفتوح' rather than disallowed U+221E infinity symbol");
   assert(readerJs.includes("vibrateTasbih") && readerJs.includes("playTasbihSound") && readerJs.includes("recordWorshipDhikr"), "reader.js must reuse vibrateTasbih, playTasbihSound, and recordWorshipDhikr");

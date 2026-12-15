@@ -86,317 +86,7 @@ const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
   </div>
 </div>`;
 
-const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog" aria-modal="true" aria-labelledby="readerTitle" tabindex="-1" hidden>
-  <header class="reader-header" id="readerHeader">
-    <div class="reader-head-main">
-      <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
-      </button>
-      <h2 class="reader-title" id="readerTitle"></h2>
-      <span class="reader-progress-pct" id="readerProgressPct" aria-live="off" hidden>0%</span>
-    </div>
-    <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
-      <button type="button" class="icon-btn sl" id="readerSearchBtn" aria-expanded="false" aria-controls="readerSearchBar" aria-label="البحث داخل النص" title="البحث داخل النص">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والوضوء" title="التحضير والوضوء">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerReciteDockBtn" aria-expanded="false" aria-controls="readerReciteDock" aria-label="شريط التلاوة والتمرير التلقائي" title="التمرير التلقائي وإبقاء الشاشة">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-play_circle"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerCounterBtn" aria-expanded="false" aria-controls="readerCounterStrip" aria-label="عداد التكرار داخل القارئ" title="عداد التكرار">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden>
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-info"/></svg>
-      </button>
-    </div>
-    <div class="reader-progress-track" id="readerProgressBar" role="progressbar" aria-label="تقدم القراءة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
-      <div class="reader-progress-fill" id="readerProgressFill"></div>
-    </div>
-  </header>
-
-  <div class="reader-search-bar" id="readerSearchBar" role="search" aria-label="البحث داخل النص" hidden>
-    <div class="reader-search-input-wrap">
-      <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
-      <input type="search" id="readerSearchInput" placeholder="ابحث داخل النص (بدون تشكيل)..." aria-label="البحث داخل النص" autocomplete="off">
-      <span class="reader-search-count" id="readerSearchCount" role="status" aria-live="polite"></span>
-    </div>
-    <div class="reader-search-nav">
-      <button type="button" class="icon-btn sl" id="readerSearchPrevBtn" aria-label="النتيجة السابقة" title="السابق" disabled>
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-keyboard_arrow_up"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerSearchNextBtn" aria-label="النتيجة التالية" title="التالي" disabled>
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-      </button>
-      <button type="button" class="icon-btn sl" id="readerSearchCloseBtn" aria-label="إغلاق شريط البحث" title="إغلاق">
-        <svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg>
-      </button>
-    </div>
-  </div>
-
-  <div class="source-popover reader-source-popover" id="readerSourcePopover" role="region" aria-label="مصدر العمل" tabindex="0" hidden></div>
-
-  <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
-    <div class="typo-row">
-      <div class="typo-row-head">
-        <span>حجم الخط</span>
-        <span class="typo-val" id="readerFontSizeVal">17px</span>
-      </div>
-      <div class="typo-size-controls">
-        <button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
-        <input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
-        <button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
-      </div>
-    </div>
-    <div class="typo-row">
-      <div class="typo-row-head">
-        <span>تباعد الأسطر</span>
-        <span class="typo-val" id="readerLineHeightVal">2.15</span>
-      </div>
-      <div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
-        <button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
-        <button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
-        <button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
-      </div>
-    </div>
-    <label class="typo-sepia-row">
-      <span>خلفية دافئة للقراءة (سيبيا)</span>
-      <span class="sw"><input type="checkbox" id="readerSepiaToggle"><span class="thumb"></span></span>
-    </label>
-    <label class="typo-toggle-row">
-      <span>عرض التشكيل والحركات</span>
-      <span class="sw"><input type="checkbox" id="readerTashkeelToggle" checked><span class="thumb"></span></span>
-    </label>
-    <div class="typo-row">
-      <div class="typo-row-head">
-        <span>سرعة التمرير التلقائي</span>
-        <span class="typo-val" id="readerAutoScrollSpeedVal">متوسط</span>
-      </div>
-      <div class="typo-seg" id="readerAutoScrollSpeedGroup" role="group" aria-label="سرعة التمرير التلقائي">
-        <button type="button" class="typo-seg-btn sl" data-speed="16" aria-pressed="false">بطيء</button>
-        <button type="button" class="typo-seg-btn sl" data-speed="28" aria-pressed="true">متوسط</button>
-        <button type="button" class="typo-seg-btn sl" data-speed="44" aria-pressed="false">سريع</button>
-      </div>
-    </div>
-    <label class="typo-toggle-row" id="readerKeepAwakeRow">
-      <span>إبقاء الشاشة مضاءة أثناء القراءة</span>
-      <span class="sw"><input type="checkbox" id="readerKeepAwakeToggle" checked><span class="thumb"></span></span>
-    </label>
-  </div>
-
-  <div class="reader-scroll" id="readerScroll">
-    <div class="reader-canvas">
-      <div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
-        <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
-          <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
-        </button>
-        <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
-        </button>
-      </div>
-      <div id="readerBody" class="reader-body"></div>
-    </div>
-  </div>
-
-  <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
-    <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
-  </button>
-
-  <div class="reader-recite-dock" id="readerReciteDock" role="region" aria-label="أدوات التلاوة والتمرير التلقائي" hidden>
-    <button type="button" class="recite-dock-btn recite-play-btn sl" id="readerAutoScrollToggleBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="تشغيل التمرير التلقائي">
-      <svg class="ms s20" aria-hidden="true"><use href="#ic-play_arrow"/></svg>
-      <span class="recite-play-label" id="readerAutoScrollLabel">تمرير</span>
-    </button>
-    <div class="recite-speed-group" role="group" aria-label="سرعة التمرير التلقائي">
-      <button type="button" class="recite-step-btn sl" id="readerSpeedDecBtn" aria-label="تقليل سرعة التمرير" title="أبطأ">
-        <svg class="ms s18" aria-hidden="true"><use href="#ic-remove"/></svg>
-      </button>
-      <span class="recite-speed-val" id="readerSpeedVal" aria-live="polite">2×</span>
-      <button type="button" class="recite-step-btn sl" id="readerSpeedIncBtn" aria-label="زيادة سرعة التمرير" title="أسرع">
-        <svg class="ms s18" aria-hidden="true"><use href="#ic-add"/></svg>
-      </button>
-    </div>
-    <button type="button" class="recite-dock-btn recite-awake-btn sl" id="readerKeepAwakeBtn" aria-pressed="true" aria-label="إبقاء الشاشة مضاءة" title="إبقاء الشاشة مضاءة">
-      <svg class="ms s18" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>
-      <span class="recite-awake-label" id="readerKeepAwakeLabel">الشاشة</span>
-    </button>
-    <button type="button" class="recite-close-btn sl" id="readerReciteDockCloseBtn" aria-label="إغلاق شريط التلاوة" title="إخفاء الشريط">
-      <svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg>
-    </button>
-    <div class="reader-counter-strip" id="readerCounterStrip" role="region" aria-label="عداد التكرار السريع" hidden>
-      <div class="reader-counter-targets" id="readerCounterTargets" role="group" aria-label="العدد المستهدف للتكرار"></div>
-      <div class="reader-counter-controls">
-        <button type="button" class="btn btn-primary sl reader-counter-tap" id="readerCounterTapBtn" aria-label="0 مفتوح، عداد التكرار">
-          <span class="reader-counter-val" id="readerCounterVal">0</span>
-          <span class="reader-counter-goal" id="readerCounterGoal">مفتوح</span>
-        </button>
-        <button type="button" class="recite-step-btn sl" id="readerCounterUndoBtn" aria-label="تراجع عن آخر عدة" title="تراجع" disabled>
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-        </button>
-        <button type="button" class="recite-step-btn sl" id="readerCounterResetBtn" aria-label="تصفير عداد التكرار" title="تصفير" disabled>
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-        </button>
-        <button type="button" class="btn tonal sl reader-full-tasbih-btn" id="readerFullTasbihBtn" aria-label="فتح المسبحة الكاملة">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-tasbih"/></svg>
-          <span>المسبحة</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <div class="reader-sheet-root" id="readerGuideSheet" hidden>
-    <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
-    <div class="reader-sheet" id="readerGuideDialog" role="dialog" aria-modal="true" aria-labelledby="readerGuideTitle" tabindex="-1">
-      <div class="reader-sheet-handle" aria-hidden="true"></div>
-      <div class="reader-sheet-head">
-        <h3 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-water_drop"/></svg>إرشادات التحضير والوضوء</h3>
-        <button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-      <div class="reader-sheet-body" id="readerGuideBody"></div>
-    </div>
-  </div>
-
-  <div class="reader-sheet-root" id="readerCollectionSheet" hidden>
-    <div class="reader-sheet-scrim" id="readerCollectionScrim"></div>
-    <div class="reader-sheet" id="readerCollectionDialog" role="dialog" aria-modal="true" aria-labelledby="readerCollectionTitle" tabindex="-1">
-      <div class="reader-sheet-handle" aria-hidden="true"></div>
-      <div class="reader-sheet-head">
-        <h3 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>حفظ في مجموعة</h3>
-        <button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-      <div class="reader-sheet-body">
-        <div class="col-pick-list" id="readerCollectionList"></div>
-        <form class="col-new-form" id="readerNewColForm">
-          <input type="text" class="col-new-input" id="readerNewColInput" placeholder="إنشاء مجموعة جديدة..." maxlength="40" aria-label="اسم المجموعة الجديدة">
-          <button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button>
-        </form>
-      </div>
-    </div>
-  </div>
-</div>`;
-
-const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
-  <div class="m-scrim" id="tasbihModalScrim"></div>
-  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
-      <div class="dlg-actions tasbih-dlg-actions">
-        <span class="tracker-pill tasbih-header-daily" id="tasbihDailyTotal">تسبيح اليوم: 0</span>
-        <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body" id="tasbihDlgBody">
-      <div class="tasbih-preset-bar">
-        <div class="tasbih-select-wrap" id="tasbihSelectWrap">
-          <button type="button" class="tasbih-dropdown-trigger sl" id="tasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="tasbihPresetMenu">
-            <span class="tasbih-dropdown-label" id="tasbihPresetLabel">تسبيح الزهراء</span>
-            <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-          </button>
-          <div class="tasbih-dropdown-menu" id="tasbihPresetMenu" role="listbox" aria-label="صيغ التسبيح" hidden></div>
-        </div>
-        <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
-          <span>إضافة ذكر</span>
-        </button>
-      </div>
-      <div class="tasbih-saved-list" id="tasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
-      <div class="tasbih-stages" id="tasbihStages" hidden></div>
-      <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
-        <span class="tasbih-complete-text">
-          <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
-          <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
-        </span>
-        <button type="button" class="btn btn-primary btn-sm sl tasbih-new-round-btn" id="tasbihNewRoundBtn">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
-          <span>جولة جديدة</span>
-        </button>
-      </div>
-      <div class="tasbih-tap-wrap">
-        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
-        <button type="button" class="tasbih-tap-btn sl" id="tasbihTapBtn" aria-label="عداد التسبيح">
-          <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
-            <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
-            <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
-          </svg>
-          <span class="tasbih-count-main" id="tasbihCountMain">0</span>
-          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
-        </button>
-        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
-      </div>
-      <div class="tasbih-actions">
-        <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-          <span>تراجع</span>
-        </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-          <span>تصفير</span>
-        </button>
-      </div>
-    </div>
-  </div>
-</div>`;
-
-const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="tasbihResetModalRoot" hidden>
-  <div class="m-scrim" id="tasbihResetModalScrim"></div>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihResetModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihResetDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihResetDlgTitle">تأكيد تصفير العداد</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihResetDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body tasbih-submodal-body">
-      <p class="tasbih-reset-confirm-text" id="tasbihResetConfirmText">هل تريد تصفير عداد التسبيح الحالي؟</p>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="tasbihResetCancelBtn">إلغاء</button>
-        <button type="button" class="btn btn-danger sl" id="tasbihResetConfirmBtn">تأكيد تصفير</button>
-      </div>
-    </div>
-  </div>
-</div>
-<div class="modal-root tasbih-submodal-root" id="tasbihCustomModalRoot" hidden>
-  <div class="m-scrim" id="tasbihCustomModalScrim"></div>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihCustomModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihCustomDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihCustomDlgTitle">إضافة ذكر مخصص</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihCustomDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <form class="dlg-body tasbih-submodal-body" id="tasbihCustomForm">
-      <div class="tasbih-custom-field-group">
-        <label for="tasbihCustomLabelInput">اسم الذكر:</label>
-        <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر المخصص" autocomplete="off">
-      </div>
-      <div class="tasbih-custom-target-group">
-        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر المخصص">
-      </div>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="tasbihCustomCancelBtn">إلغاء</button>
-        <button type="submit" class="btn btn-primary sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
-          <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
-          <span id="tasbihCustomSaveLabel">حفظ الذكر</span>
-        </button>
-      </div>
-    </form>
-  </div>
-</div>`;
-
-function insertBeforeAnchorOrBody(html, anchorIds = []) {
+export function insertBeforeAnchorOrBody(html, anchorIds = []) {
   if (typeof document === "undefined" || !document.body) return;
   for (const id of anchorIds) {
     const anchor = document.getElementById(id);
@@ -444,7 +134,11 @@ const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRo
 const chromeSyncState = {
   initialized: false,
   resizeObserver: null,
-  mutationObserver: null
+  mutationObserver: null,
+  rafId: null,
+  lastAppBarH: null,
+  lastStickyClockH: null,
+  lastBottomNavH: null
 };
 
 const focusGuardState = {
@@ -482,25 +176,48 @@ export function syncChromeHeights() {
   const stickyClockBar = document.getElementById("stickyClockBar");
   const bottomNav = document.getElementById("bottomNav");
 
+  // Batch all DOM geometry reads before style writes to prevent forced reflow thrashing.
   let appBarH = 56;
   if (appBar && isElementRendered(appBar)) {
     appBarH = Math.max(48, Math.round(appBar.getBoundingClientRect().height || appBar.offsetHeight || 56));
   }
-  root.style.setProperty("--app-bar-h", `${appBarH}px`);
 
   let stickyClockH = 0;
   if (stickyClockBar && stickyClockBar.classList.contains("is-visible") && isElementRendered(stickyClockBar)) {
     stickyClockH = Math.max(0, Math.round(stickyClockBar.getBoundingClientRect().height || stickyClockBar.offsetHeight || 0));
   }
-  root.style.setProperty("--sticky-clock-h", `${stickyClockH}px`);
 
   let bottomNavH = 0;
   if (isBottomNavDocked(bottomNav)) {
     bottomNavH = Math.max(0, Math.round(bottomNav.getBoundingClientRect().height || bottomNav.offsetHeight || 64));
   }
-  root.style.setProperty("--bottom-nav-h", `${bottomNavH}px`);
+
+  if (chromeSyncState.lastAppBarH !== appBarH) {
+    chromeSyncState.lastAppBarH = appBarH;
+    root.style.setProperty("--app-bar-h", `${appBarH}px`);
+  }
+  if (chromeSyncState.lastStickyClockH !== stickyClockH) {
+    chromeSyncState.lastStickyClockH = stickyClockH;
+    root.style.setProperty("--sticky-clock-h", `${stickyClockH}px`);
+  }
+  if (chromeSyncState.lastBottomNavH !== bottomNavH) {
+    chromeSyncState.lastBottomNavH = bottomNavH;
+    root.style.setProperty("--bottom-nav-h", `${bottomNavH}px`);
+  }
 
   return { appBarH, stickyClockH, bottomNavH };
+}
+
+export function scheduleChromeHeightSync() {
+  if (typeof requestAnimationFrame !== "function") {
+    syncChromeHeights();
+    return;
+  }
+  if (chromeSyncState.rafId !== null) return;
+  chromeSyncState.rafId = requestAnimationFrame(() => {
+    chromeSyncState.rafId = null;
+    syncChromeHeights();
+  });
 }
 
 function initChromeHeightSync() {
@@ -509,7 +226,7 @@ function initChromeHeightSync() {
   if (chromeSyncState.initialized) return;
   chromeSyncState.initialized = true;
 
-  window.addEventListener("resize", syncChromeHeights, { passive: true });
+  window.addEventListener("resize", scheduleChromeHeightSync, { passive: true });
 
   const appBar = document.getElementById("appBar");
   const stickyClockBar = document.getElementById("stickyClockBar");
@@ -517,7 +234,7 @@ function initChromeHeightSync() {
 
   if (typeof ResizeObserver === "function") {
     chromeSyncState.resizeObserver = new ResizeObserver(() => {
-      syncChromeHeights();
+      scheduleChromeHeightSync();
     });
     if (appBar) chromeSyncState.resizeObserver.observe(appBar);
     if (stickyClockBar) chromeSyncState.resizeObserver.observe(stickyClockBar);
@@ -526,7 +243,7 @@ function initChromeHeightSync() {
 
   if (stickyClockBar && typeof MutationObserver === "function") {
     chromeSyncState.mutationObserver = new MutationObserver(() => {
-      syncChromeHeights();
+      scheduleChromeHeightSync();
     });
     chromeSyncState.mutationObserver.observe(stickyClockBar, {
       attributes: true,
@@ -535,7 +252,7 @@ function initChromeHeightSync() {
   }
 
   if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
-    document.fonts.ready.then(() => syncChromeHeights()).catch(() => {});
+    document.fonts.ready.then(() => scheduleChromeHeightSync()).catch(() => {});
   }
 }
 
@@ -795,41 +512,4 @@ export function ensureSharedShell() {
   ensureModalRoot();
   initChromeHeightSync();
   initFocusScrollGuard();
-}
-
-export function ensureReaderOverlay() {
-  if (typeof document === "undefined" || !document.body) return null;
-  const existing = document.getElementById("readerView");
-  if (existing) return existing;
-  insertBeforeAnchorOrBody(READER_VIEW_HTML, ["modalRoot", "catModalRoot", "bottomNav"]);
-  return document.getElementById("readerView");
-}
-
-export function ensureTasbihSubModals() {
-  if (typeof document === "undefined" || !document.body) return null;
-  if (!document.getElementById("tasbihResetModalRoot") || !document.getElementById("tasbihCustomModalRoot")) {
-    insertBeforeAnchorOrBody(TASBIH_SUBMODALS_HTML, ["bottomNav"]);
-  }
-  return {
-    resetRoot: document.getElementById("tasbihResetModalRoot"),
-    customRoot: document.getElementById("tasbihCustomModalRoot")
-  };
-}
-
-export function ensureTasbihOverlay() {
-  if (typeof document === "undefined" || !document.body) return null;
-  ensureTasbihSubModals();
-  if (document.body.dataset && document.body.dataset.page === "tracker") return null;
-  let root = document.getElementById("tasbihModalRoot");
-  if (!root) {
-    insertBeforeAnchorOrBody(TASBIH_MODAL_HTML, ["tasbihResetModalRoot", "bottomNav"]);
-    root = document.getElementById("tasbihModalRoot");
-  }
-  if (root) {
-    const fab = document.getElementById("tasbihFab");
-    if (fab && fab.getAttribute("aria-controls") !== "tasbihModalRoot") {
-      fab.setAttribute("aria-controls", "tasbihModalRoot");
-    }
-  }
-  return root;
 }

@@ -4,6 +4,7 @@ import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
 import {
   OFFLINE_FALLBACK_CITIES,
+  findNearestCity,
   formatCoordFallbackLabel,
   isValidIanaTimeZone,
   resolveTimezoneForCoords,
@@ -28,10 +29,7 @@ const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIG
 const toast = (...args) => coreHooks.toast(...args);
 const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
 const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);
-const validateManualCoords = (...args) => coreHooks.validateManualCoords(...args);
-const findNearestCity = (...args) => coreHooks.findNearestCity(...args);
-const indexCitiesCatalog = (...args) => coreHooks.indexCitiesCatalog(...args);
-const filterCities = (...args) => coreHooks.filterCities(...args);
+const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
 const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
 const getLocationSourceLabel = (...args) => coreHooks.getLocationSourceLabel(...args);
 const formatApproxCoords = (lat, lng) => {
@@ -80,6 +78,86 @@ const closeModal = (...args) => coreHooks.closeModal(...args);
 const isManifestFileStale = (...args) => coreHooks.isManifestFileStale(...args);
 const recordManifestFileHash = (...args) => coreHooks.recordManifestFileHash(...args);
 
+
+function parseCoordinateInput(raw) {
+  const str = String(raw ?? "")
+    .trim()
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, ".")
+    .replace(/،/g, ".");
+  if (!str) return NaN;
+  const num = Number(str);
+  return Number.isFinite(num) ? num : NaN;
+}
+
+function validateManualCoords(latRaw, lngRaw) {
+  const lat = parseCoordinateInput(latRaw);
+  const lng = parseCoordinateInput(lngRaw);
+  if (!Number.isFinite(lat)) {
+    return { ok: false, field: "lat", error: "يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين -90 و 90)." };
+  }
+  if (lat < -90 || lat > 90) {
+    return { ok: false, field: "lat", error: "خط العرض خارج النطاق المسموح به (يجب أن يكون بين -90 و 90)." };
+  }
+  if (!Number.isFinite(lng)) {
+    return { ok: false, field: "lng", error: "يرجى إدخال قيمة رقمية صحيحة لخط الطول (بين -180 و 180)." };
+  }
+  if (lng < -180 || lng > 180) {
+    return { ok: false, field: "lng", error: "خط الطول خارج النطاق المسموح به (يجب أن يكون بين -180 و 180)." };
+  }
+  return { ok: true, lat, lng, field: null, error: "" };
+}
+
+function indexCitiesCatalog(rawCities) {
+  if (!Array.isArray(rawCities)) return [];
+  const out = [];
+  for (let i = 0; i < rawCities.length; i++) {
+    const c = rawCities[i];
+    if (!c || typeof c.cityAr !== "string" || !isValidCoords(c.lat, c.lng)) continue;
+    const aliases = Array.isArray(c.aliases) ? c.aliases.filter(a => typeof a === "string") : [];
+    const countryAr = typeof c.countryAr === "string" ? c.countryAr : "";
+    out.push({
+      id: typeof c.id === "string" && c.id ? c.id : `city_${i}`,
+      cityAr: c.cityAr.trim(),
+      countryAr: countryAr.trim(),
+      aliases,
+      lat: c.lat,
+      lng: c.lng,
+      tz: typeof c.tz === "string" ? c.tz.trim() : "",
+      featured: Boolean(c.featured),
+      _cityNorm: normArSearch(c.cityAr),
+      _aliasesNorm: aliases.map(a => normArSearch(a)),
+      _search: normArSearch([c.cityAr, countryAr, ...aliases].join(" "))
+    });
+  }
+  return out;
+}
+
+function filterCities(cities, query) {
+  if (!Array.isArray(cities)) return [];
+  const q = normArSearch(query);
+  if (!q) return cities;
+  const tokens = q.split(" ").filter(Boolean);
+  const scored = [];
+  for (let i = 0; i < cities.length; i++) {
+    const c = cities[i];
+    const searchHay = c._search !== undefined
+      ? c._search
+      : normArSearch([c.cityAr, c.countryAr, ...(c.aliases || [])].join(" "));
+    if (!matchesAllTokens(searchHay, tokens)) continue;
+    const cityNorm = c._cityNorm !== undefined ? c._cityNorm : normArSearch(c.cityAr);
+    const aliasesNorm = c._aliasesNorm !== undefined
+      ? c._aliasesNorm
+      : (c.aliases || []).map(a => normArSearch(a));
+    let rank = 2;
+    if (cityNorm === q || aliasesNorm.includes(q)) rank = 0;
+    else if (cityNorm.startsWith(q) || aliasesNorm.some(a => a.startsWith(q))) rank = 1;
+    scored.push({ city: c, rank, idx: i });
+  }
+  scored.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+  return scored.map(s => s.city);
+}
 
 const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
 const NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";

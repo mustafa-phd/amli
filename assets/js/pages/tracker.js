@@ -19,7 +19,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 
 bootPage({
   pageId: "tracker",
-  catalogNeeds: { index: true, schedule: true, buckets: true },
+  catalogNeeds: { index: false, schedule: false, buckets: false },
   onBeforeRender() {
     loadQadaLedger();
   },

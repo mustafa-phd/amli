@@ -1,6 +1,6 @@
 // Lazy ES module: reader
 
-import { ensureReaderOverlay } from "./shared-shell.js";
+import { insertBeforeAnchorOrBody } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -23,6 +23,213 @@ import {
   prefersReducedMotion
 } from "./state.js";
 
+const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog" aria-modal="true" aria-labelledby="readerTitle" tabindex="-1" hidden>
+  <header class="reader-header" id="readerHeader">
+    <div class="reader-head-main">
+      <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
+      </button>
+      <h2 class="reader-title" id="readerTitle"></h2>
+      <span class="reader-progress-pct" id="readerProgressPct" aria-live="off" hidden>0%</span>
+    </div>
+    <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
+      <button type="button" class="icon-btn sl" id="readerSearchBtn" aria-expanded="false" aria-controls="readerSearchBar" aria-label="البحث داخل النص" title="البحث داخل النص">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة أو نسخ النص" title="مشاركة أو نسخ">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والوضوء" title="التحضير والوضوء">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerReciteDockBtn" aria-expanded="false" aria-controls="readerReciteDock" aria-label="شريط التلاوة والتمرير التلقائي" title="التمرير التلقائي وإبقاء الشاشة">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-play_circle"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerCounterBtn" aria-expanded="false" aria-controls="readerCounterStrip" aria-label="عداد التكرار داخل القارئ" title="عداد التكرار">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl source-info-btn" id="readerSourceBtn" aria-expanded="false" aria-controls="readerSourcePopover" aria-label="مصدر العمل" title="مصدر العمل" hidden>
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-info"/></svg>
+      </button>
+    </div>
+    <div class="reader-progress-track" id="readerProgressBar" role="progressbar" aria-label="تقدم القراءة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+      <div class="reader-progress-fill" id="readerProgressFill"></div>
+    </div>
+  </header>
+
+  <div class="reader-search-bar" id="readerSearchBar" role="search" aria-label="البحث داخل النص" hidden>
+    <div class="reader-search-input-wrap">
+      <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+      <input type="search" id="readerSearchInput" placeholder="ابحث داخل النص (بدون تشكيل)..." aria-label="البحث داخل النص" autocomplete="off">
+      <span class="reader-search-count" id="readerSearchCount" role="status" aria-live="polite"></span>
+    </div>
+    <div class="reader-search-nav">
+      <button type="button" class="icon-btn sl" id="readerSearchPrevBtn" aria-label="النتيجة السابقة" title="السابق" disabled>
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-keyboard_arrow_up"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerSearchNextBtn" aria-label="النتيجة التالية" title="التالي" disabled>
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerSearchCloseBtn" aria-label="إغلاق شريط البحث" title="إغلاق">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="source-popover reader-source-popover" id="readerSourcePopover" role="region" aria-label="مصدر العمل" tabindex="0" hidden></div>
+
+  <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
+    <div class="typo-row">
+      <div class="typo-row-head">
+        <span>حجم الخط</span>
+        <span class="typo-val" id="readerFontSizeVal">17px</span>
+      </div>
+      <div class="typo-size-controls">
+        <button type="button" class="typo-step-btn sl" id="readerFontDecBtn" aria-label="تصغير الخط">−</button>
+        <input type="range" id="readerFontRange" min="14" max="30" step="1" value="17" aria-label="شريط حجم الخط">
+        <button type="button" class="typo-step-btn sl" id="readerFontIncBtn" aria-label="تكبير الخط">+</button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <div class="typo-row-head">
+        <span>تباعد الأسطر</span>
+        <span class="typo-val" id="readerLineHeightVal">2.15</span>
+      </div>
+      <div class="typo-seg" id="readerLineHeightGroup" role="group" aria-label="تباعد الأسطر">
+        <button type="button" class="typo-seg-btn sl" data-lh="1.8" aria-pressed="false">مدمج</button>
+        <button type="button" class="typo-seg-btn sl" data-lh="2.15" aria-pressed="true">مريح</button>
+        <button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
+      </div>
+    </div>
+    <label class="typo-sepia-row">
+      <span>خلفية دافئة للقراءة (سيبيا)</span>
+      <span class="sw"><input type="checkbox" id="readerSepiaToggle"><span class="thumb"></span></span>
+    </label>
+    <label class="typo-toggle-row">
+      <span>عرض التشكيل والحركات</span>
+      <span class="sw"><input type="checkbox" id="readerTashkeelToggle" checked><span class="thumb"></span></span>
+    </label>
+    <div class="typo-row">
+      <div class="typo-row-head">
+        <span>سرعة التمرير التلقائي</span>
+        <span class="typo-val" id="readerAutoScrollSpeedVal">متوسط</span>
+      </div>
+      <div class="typo-seg" id="readerAutoScrollSpeedGroup" role="group" aria-label="سرعة التمرير التلقائي">
+        <button type="button" class="typo-seg-btn sl" data-speed="16" aria-pressed="false">بطيء</button>
+        <button type="button" class="typo-seg-btn sl" data-speed="28" aria-pressed="true">متوسط</button>
+        <button type="button" class="typo-seg-btn sl" data-speed="44" aria-pressed="false">سريع</button>
+      </div>
+    </div>
+    <label class="typo-toggle-row" id="readerKeepAwakeRow">
+      <span>إبقاء الشاشة مضاءة أثناء القراءة</span>
+      <span class="sw"><input type="checkbox" id="readerKeepAwakeToggle" checked><span class="thumb"></span></span>
+    </label>
+  </div>
+
+  <div class="reader-scroll" id="readerScroll">
+    <div class="reader-canvas">
+      <div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
+        <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
+          <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
+        </button>
+        <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
+        </button>
+      </div>
+      <div id="readerBody" class="reader-body"></div>
+    </div>
+  </div>
+
+  <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
+    <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
+  </button>
+
+  <div class="reader-recite-dock" id="readerReciteDock" role="region" aria-label="أدوات التلاوة والتمرير التلقائي" hidden>
+    <button type="button" class="recite-dock-btn recite-play-btn sl" id="readerAutoScrollToggleBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="تشغيل التمرير التلقائي">
+      <svg class="ms s20" aria-hidden="true"><use href="#ic-play_arrow"/></svg>
+      <span class="recite-play-label" id="readerAutoScrollLabel">تمرير</span>
+    </button>
+    <div class="recite-speed-group" role="group" aria-label="سرعة التمرير التلقائي">
+      <button type="button" class="recite-step-btn sl" id="readerSpeedDecBtn" aria-label="تقليل سرعة التمرير" title="أبطأ">
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-remove"/></svg>
+      </button>
+      <span class="recite-speed-val" id="readerSpeedVal" aria-live="polite">2×</span>
+      <button type="button" class="recite-step-btn sl" id="readerSpeedIncBtn" aria-label="زيادة سرعة التمرير" title="أسرع">
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-add"/></svg>
+      </button>
+    </div>
+    <button type="button" class="recite-dock-btn recite-awake-btn sl" id="readerKeepAwakeBtn" aria-pressed="true" aria-label="إبقاء الشاشة مضاءة" title="إبقاء الشاشة مضاءة">
+      <svg class="ms s18" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>
+      <span class="recite-awake-label" id="readerKeepAwakeLabel">الشاشة</span>
+    </button>
+    <button type="button" class="recite-close-btn sl" id="readerReciteDockCloseBtn" aria-label="إغلاق شريط التلاوة" title="إخفاء الشريط">
+      <svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg>
+    </button>
+    <div class="reader-counter-strip" id="readerCounterStrip" role="region" aria-label="عداد التكرار السريع" hidden>
+      <div class="reader-counter-targets" id="readerCounterTargets" role="group" aria-label="العدد المستهدف للتكرار"></div>
+      <div class="reader-counter-controls">
+        <button type="button" class="btn btn-primary sl reader-counter-tap" id="readerCounterTapBtn" aria-label="0 مفتوح، عداد التكرار">
+          <span class="reader-counter-val" id="readerCounterVal">0</span>
+          <span class="reader-counter-goal" id="readerCounterGoal">مفتوح</span>
+        </button>
+        <button type="button" class="recite-step-btn sl" id="readerCounterUndoBtn" aria-label="تراجع عن آخر عدة" title="تراجع" disabled>
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+        </button>
+        <button type="button" class="recite-step-btn sl" id="readerCounterResetBtn" aria-label="تصفير عداد التكرار" title="تصفير" disabled>
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
+        </button>
+        <button type="button" class="btn tonal sl reader-full-tasbih-btn" id="readerFullTasbihBtn" aria-label="فتح المسبحة الكاملة">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+          <span>المسبحة</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="reader-sheet-root" id="readerGuideSheet" hidden>
+    <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
+    <div class="reader-sheet" id="readerGuideDialog" role="dialog" aria-modal="true" aria-labelledby="readerGuideTitle" tabindex="-1">
+      <div class="reader-sheet-handle" aria-hidden="true"></div>
+      <div class="reader-sheet-head">
+        <h3 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-water_drop"/></svg>إرشادات التحضير والوضوء</h3>
+        <button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="reader-sheet-body" id="readerGuideBody"></div>
+    </div>
+  </div>
+
+  <div class="reader-sheet-root" id="readerCollectionSheet" hidden>
+    <div class="reader-sheet-scrim" id="readerCollectionScrim"></div>
+    <div class="reader-sheet" id="readerCollectionDialog" role="dialog" aria-modal="true" aria-labelledby="readerCollectionTitle" tabindex="-1">
+      <div class="reader-sheet-handle" aria-hidden="true"></div>
+      <div class="reader-sheet-head">
+        <h3 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>حفظ في مجموعة</h3>
+        <button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="reader-sheet-body">
+        <div class="col-pick-list" id="readerCollectionList"></div>
+        <form class="col-new-form" id="readerNewColForm">
+          <input type="text" class="col-new-input" id="readerNewColInput" placeholder="إنشاء مجموعة جديدة..." maxlength="40" aria-label="اسم المجموعة الجديدة">
+          <button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+
+function ensureReaderOverlay() {
+  if (typeof document === "undefined" || document.getElementById("readerView")) return;
+  insertBeforeAnchorOrBody(READER_VIEW_HTML);
+}
+
 ensureReaderOverlay();
 
 const { itemDetailCache } = coreHooks;
@@ -34,6 +241,8 @@ const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...ar
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
 const syncModalProgressUI = (...args) => coreHooks.syncModalProgressUI(...args);
 const isStructuralNote = (...args) => coreHooks.isStructuralNote(...args);
+const isReferenceNote = (...args) => coreHooks.isReferenceNote(...args);
+const getCanonicalShelf = (...args) => coreHooks.getCanonicalShelf(...args);
 const hasArabicText = (...args) => coreHooks.hasArabicText(...args);
 const getItemDesc = (...args) => coreHooks.getItemDesc(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
@@ -48,7 +257,6 @@ const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
 const cancelModalRequest = (...args) => coreHooks.cancelModalRequest(...args);
 const fetchItemDetail = (...args) => coreHooks.fetchItemDetail(...args);
 const renderProvenanceHtml = (...args) => coreHooks.renderProvenanceHtml(...args);
-const renderTimingSummaryHtml = (...args) => coreHooks.renderTimingSummaryHtml(...args);
 const renderOptionalWuduHtml = (...args) => coreHooks.renderOptionalWuduHtml(...args);
 const bindOptionalWuduHandlers = (...args) => coreHooks.bindOptionalWuduHandlers(...args);
 const syncTypographyControlsUI = (...args) => coreHooks.syncTypographyControlsUI(...args);
@@ -78,6 +286,55 @@ const stepReaderAutoScrollSpeed = (...args) => coreHooks.stepReaderAutoScrollSpe
 const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr?.(...args);
 const openTasbihModal = (...args) => coreHooks.openTasbihModal?.(...args);
 
+const RECURRENCE_LABELS_AR = {
+  daily: "يومي",
+  weekly: "أسبوعي",
+  monthly: "شهري",
+  annual: "سنوي",
+  anytime: "في كل وقت"
+};
+
+function renderTimingSummaryHtml(item) {
+  const sidecarEw = (state.timingWindows && item && item.id != null)
+    ? state.timingWindows[String(item.id)]
+    : null;
+  const ew = (item && item.execution_window) || sidecarEw || null;
+  const recLabel = (ew && RECURRENCE_LABELS_AR[ew.recurrence]) || (item.temporal || "توقيت العمل");
+  const mainLabel = normalizeUiDigits(
+    (ew && ew.label_ar && ew.label_ar.trim())
+      || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
+      || "في أي وقت"
+  );
+  const scopeParts = [];
+  if (item.temporal && item.temporal.trim()) scopeParts.push(item.temporal.trim());
+  if (item.subtemporal && item.subtemporal.trim() && item.subtemporal.trim() !== item.temporal) {
+    scopeParts.push(item.subtemporal.trim());
+  }
+  const shelfLabel = getCanonicalShelf(item);
+  const mainText = item && typeof item.main === "string" && item.main.trim() && item.main.trim() !== "عام"
+    ? item.main.trim()
+    : "";
+  const facetLabel = mainText && mainText !== shelfLabel
+    ? `${shelfLabel} — ${mainText}`
+    : shelfLabel;
+
+  return `
+    <section class="timing-box" aria-label="وقت العمل وتكراره">
+      <div class="timing-head">
+        <h3 class="timing-title">${ic("schedule", "s16")}وقت العمل وتكراره</h3>
+        <span class="timing-pill">${escapeHtml(recLabel)}</span>
+      </div>
+      <p class="timing-label">${escapeHtml(mainLabel)}</p>
+      ${(scopeParts.length || facetLabel) ? `
+        <div class="timing-meta">
+          ${scopeParts.length ? `<span>${escapeHtml(scopeParts.join(" — "))}</span>` : ""}
+          ${facetLabel ? `<span class="timing-when">${ic("menu_book", "s14")}القسم: ${escapeHtml(facetLabel)}</span>` : ""}
+        </div>
+      ` : ""}
+    </section>
+  `;
+}
+
 let readerTriggerEl = null;
 let readerSheetTriggerEl = null;
 let readerScrollSaveTimer = null;
@@ -86,18 +343,26 @@ let readerProgressRafId = null;
 let readerSearchTimer = null;
 let readerSearchMatches = [];
 let readerSearchIdx = -1;
+let readerSearchHighlighted = false;
+let cachedSearchMapText = null;
+let cachedSearchMapResult = null;
 const READER_SEARCH_MAX_MATCHES = 500;
 
 function stripArabicTashkeel(text) {
   return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
 }
 
+function isDiacriticOrTatweelCode(code) {
+  return (code >= 0x064B && code <= 0x065F) || code === 0x0670 || code === 0x0640;
+}
+
 function normalizeCharForSearch(ch) {
-  if (/[\u064B-\u065F\u0670\u0640]/.test(ch)) return "";
-  if (/[أإآٱ]/.test(ch)) return "ا";
-  if (ch === "ى" || ch === "ئ") return "ي";
-  if (ch === "ؤ") return "و";
-  if (ch === "ة") return "ه";
+  const code = ch.charCodeAt(0);
+  if (isDiacriticOrTatweelCode(code)) return "";
+  if (code === 0x0623 || code === 0x0625 || code === 0x0622 || code === 0x0671) return "ا";
+  if (code === 0x0649 || code === 0x0626) return "ي";
+  if (code === 0x0624) return "و";
+  if (code === 0x0629) return "ه";
   return ch.toLowerCase();
 }
 
@@ -109,16 +374,22 @@ function normalizeSearchQuery(query) {
 }
 
 function buildNormalizedSearchMap(text) {
-  let norm = "";
+  if (text === cachedSearchMapText && cachedSearchMapResult) {
+    return cachedSearchMapResult;
+  }
+  const normChars = [];
   const map = [];
   for (let i = 0; i < text.length; i++) {
     const mapped = normalizeCharForSearch(text[i]);
     for (let j = 0; j < mapped.length; j++) {
-      norm += mapped[j];
+      normChars.push(mapped[j]);
       map.push(i);
     }
   }
-  return { norm, map };
+  const res = { norm: normChars.join(""), map };
+  cachedSearchMapText = text;
+  cachedSearchMapResult = res;
+  return res;
 }
 
 function getDisplayedReaderArabic(item) {
@@ -230,19 +501,23 @@ function jumpToReaderSearchMatch(idx, { scroll = true } = {}) {
   syncReaderSearchControls();
 }
 
-function applyReaderSearchHighlight(rawQuery, { scroll = true } = {}) {
+function applyReaderSearchHighlight(rawQuery, { scroll = true, forceRender = false } = {}) {
   const box = $("#readerArabicBox");
   const item = state.activeReader && state.activeReader.item;
   const displayed = getDisplayedReaderArabic(item);
   readerSearchMatches = [];
   readerSearchIdx = -1;
   if (!box) {
+    readerSearchHighlighted = false;
     syncReaderSearchControls();
     return;
   }
   const normQ = normalizeSearchQuery(rawQuery);
   if (!normQ || !displayed) {
-    box.innerHTML = escapeHtml(displayed);
+    if (readerSearchHighlighted || forceRender) {
+      box.innerHTML = escapeHtml(displayed);
+      readerSearchHighlighted = false;
+    }
     syncReaderSearchControls();
     return;
   }
@@ -254,14 +529,17 @@ function applyReaderSearchHighlight(rawQuery, { scroll = true } = {}) {
     if (found === -1) break;
     const startIdx = map[found];
     let endIdx = map[found + normQ.length - 1] + 1;
-    while (endIdx < displayed.length && /[\u064B-\u065F\u0670\u0640]/.test(displayed[endIdx])) {
+    while (endIdx < displayed.length && isDiacriticOrTatweelCode(displayed.charCodeAt(endIdx))) {
       endIdx++;
     }
     ranges.push([startIdx, endIdx]);
     pos = found + normQ.length;
   }
   if (!ranges.length) {
-    box.innerHTML = escapeHtml(displayed);
+    if (readerSearchHighlighted || forceRender) {
+      box.innerHTML = escapeHtml(displayed);
+      readerSearchHighlighted = false;
+    }
     syncReaderSearchControls();
     return;
   }
@@ -275,6 +553,7 @@ function applyReaderSearchHighlight(rawQuery, { scroll = true } = {}) {
   }
   if (cursor < displayed.length) html += escapeHtml(displayed.slice(cursor));
   box.innerHTML = html;
+  readerSearchHighlighted = true;
   readerSearchMatches = ranges;
   jumpToReaderSearchMatch(0, { scroll });
 }
@@ -326,7 +605,7 @@ function refreshReaderTextDisplay() {
   }
   const input = $("#readerSearchInput");
   const activeQuery = input && !$("#readerSearchBar")?.hidden ? input.value : "";
-  applyReaderSearchHighlight(activeQuery, { scroll: false });
+  applyReaderSearchHighlight(activeQuery, { scroll: false, forceRender: true });
   if (scroller && savedRatio > 0) {
     const maxAfter = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     scroller.scrollTop = Math.round(savedRatio * maxAfter);
@@ -519,11 +798,15 @@ function stepReaderAutoScroll(ts) {
   const wholePx = Math.floor(readerAutoScrollCarry);
   if (wholePx >= 1) {
     readerAutoScrollCarry -= wholePx;
-    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-    const nextTop = Math.min(maxScroll, scroller.scrollTop + wholePx);
-    scroller.scrollTop = nextTop;
-    if (nextTop >= maxScroll - 1) {
-      scroller.scrollTop = maxScroll;
+    // Batch layout reads before scrollTop write
+    const scrollHeight = scroller.scrollHeight;
+    const clientHeight = scroller.clientHeight;
+    const currentTop = scroller.scrollTop;
+    const maxScroll = Math.max(0, scrollHeight - clientHeight);
+    const nextTop = Math.min(maxScroll, currentTop + wholePx);
+    const reachedBottom = nextTop >= maxScroll - 1;
+    scroller.scrollTop = reachedBottom ? maxScroll : nextTop;
+    if (reachedBottom) {
       stopReaderAutoScroll({ reachedEnd: true, reason: "bottom" });
       return;
     }
@@ -982,7 +1265,7 @@ function renderReaderItemContent(it, detail, dateKey) {
   const afterZiyarahHtml = afterZiyarahText
     ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h4 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h4><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
     : "";
-  const structural = isStructuralNote(merged);
+  const nonActionable = isStructuralNote(merged) || isReferenceNote(merged);
 
   const textBlock = arabicText
     ? `<div class="reader-arabic-wrap">
@@ -993,23 +1276,24 @@ function renderReaderItemContent(it, detail, dateKey) {
         </div>
         <div class="arabic-box" id="readerArabicBox">${escapeHtml(displayedArabic)}</div>
       </div>`
-    : (structural
+    : (nonActionable
       ? ""
       : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`);
 
-  const steps = structural ? [] : getItemSteps(merged);
-  const includeWudu = !structural && shouldIncludeWuduForItem(merged);
-  const totalSteps = structural ? 0 : getAccordionItems(steps, { includeWudu }).length;
-  const progress = structural ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
+  const steps = nonActionable ? [] : getItemSteps(merged);
+  const includeWudu = !nonActionable && shouldIncludeWuduForItem(merged);
+  const totalSteps = nonActionable ? 0 : getAccordionItems(steps, { includeWudu }).length;
+  const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
   const textLength = getItemReadingTextLength(merged);
 
   const readerCtx = { dateKey, itemId, title: it.title, item: merged, totalSteps, textLength };
   state.activeReader = readerCtx;
+  readerSearchHighlighted = false;
 
   const bodyEl = $("#readerBody");
   if (bodyEl) {
-    const prepItems = structural ? [] : getAccordionItems(steps, { includeWudu });
-    const prepDisclosureHtml = (!structural && prepItems.length > 0)
+    const prepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu });
+    const prepDisclosureHtml = (!nonActionable && prepItems.length > 0)
       ? `<details class="prep-disclosure" id="readerPrepDisclosure"${arabicText ? "" : " open"}>
           <summary>
             <span class="prep-disclosure-title">${ic(includeWudu ? "water_drop" : "menu_book", "s18")}آداب وكيفية الأداء</span>
@@ -1021,7 +1305,7 @@ function renderReaderItemContent(it, detail, dateKey) {
           </div>
         </details>`
       : "";
-    const completeBarHtml = structural
+    const completeBarHtml = nonActionable
       ? ""
       : `<div class="reader-complete-bar" id="readerCompleteBar">
           <div class="reader-complete-meta">
@@ -1094,7 +1378,7 @@ function renderReaderItemContent(it, detail, dateKey) {
   const guideIcon = includeWudu ? "water_drop" : "menu_book";
   const guideLabel = includeWudu ? "إرشادات التحضير والوضوء" : "إرشادات التحضير والأداء";
   if (guideBtn) {
-    guideBtn.hidden = structural;
+    guideBtn.hidden = nonActionable;
     guideBtn.setAttribute("aria-label", guideLabel);
     guideBtn.setAttribute("title", includeWudu ? "التحضير والوضوء" : "التحضير والأداء");
     setSvgIcon($(".ms", guideBtn), guideIcon);
@@ -1103,7 +1387,7 @@ function renderReaderItemContent(it, detail, dateKey) {
     guideTitle.innerHTML = `${ic(guideIcon, "s18")}${guideLabel}`;
   }
   if (guideBody) {
-    if (structural) {
+    if (nonActionable) {
       guideBody.innerHTML = "";
     } else {
       const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("readerOptWuduPanel");
@@ -1302,15 +1586,21 @@ if (typeof window !== "undefined") window.addEventListener("popstate", () => {
 if ($("#readerScroll")) {
   $("#readerScroll").addEventListener("scroll", () => {
     const scroller = $("#readerScroll");
-    if (scroller.scrollTop > 24) hideResumeChip();
-    const scrollTopBtn = $("#readerScrollTopBtn");
-    if (scrollTopBtn) scrollTopBtn.hidden = scroller.scrollTop <= 300;
-    scheduleReaderProgressUI();
+    // Batch all DOM geometry reads before any DOM writes
+    const scrollTop = scroller.scrollTop;
     const ctx = state.activeReader;
-    if (!ctx || !ctx.item || ctx.textLength <= READING_PROGRESS_MIN_CHARS) return;
-    const maxScroll = scroller.scrollHeight - scroller.clientHeight;
-    if (maxScroll <= 20) return;
-    const ratio = Math.max(0, Math.min(1, scroller.scrollTop / maxScroll));
+    const trackProgress = Boolean(ctx && ctx.item && ctx.textLength > READING_PROGRESS_MIN_CHARS);
+    const maxScroll = trackProgress ? (scroller.scrollHeight - scroller.clientHeight) : 0;
+
+    if (scrollTop > 24) hideResumeChip();
+    const scrollTopBtn = $("#readerScrollTopBtn");
+    const shouldHideTopBtn = scrollTop <= 300;
+    if (scrollTopBtn && scrollTopBtn.hidden !== shouldHideTopBtn) {
+      scrollTopBtn.hidden = shouldHideTopBtn;
+    }
+    scheduleReaderProgressUI();
+    if (!trackProgress || maxScroll <= 20) return;
+    const ratio = Math.max(0, Math.min(1, scrollTop / maxScroll));
     pendingReaderScrollState = {
       itemId: ctx.item.id,
       ratio,

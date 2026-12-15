@@ -1,6 +1,7 @@
 // Lazy ES module: location-ip (IP geolocation and shared location helpers)
 import {
   coreHooks,
+  lazyHooks,
   DEFAULT_LOCATION,
   LOCATION_STORAGE_KEY,
   IP_GEOLOCATION_ENDPOINT,
@@ -17,7 +18,6 @@ import {
 const toast = (...args) => coreHooks.toast(...args);
 const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
 const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);
-const findNearestCity = (...args) => coreHooks.findNearestCity(...args);
 const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
 const persistLocation = (...args) => coreHooks.persistLocation(...args);
 const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
@@ -80,6 +80,34 @@ const OFFLINE_FALLBACK_CITIES = [
   { id: "newyork", cityAr: "نيويورك", countryAr: "الولايات المتحدة", aliases: ["New York", "NYC"], lat: 40.7128, lng: -74.0060, tz: "America/New_York" },
   { id: "sydney", cityAr: "سيدني", countryAr: "أستراليا", aliases: ["Sydney", "Australia"], lat: -33.8688, lng: 151.2093, tz: "Australia/Sydney" }
 ];
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function findNearestCity(lat, lng, cities = state.cities) {
+  if (!Array.isArray(cities) || !cities.length || !isValidCoords(lat, lng)) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < cities.length; i++) {
+    const c = cities[i];
+    if (!c || !isValidCoords(c.lat, c.lng)) continue;
+    const d = haversineKm(lat, lng, c.lat, c.lng);
+    if (d < bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return best ? { city: best, distanceKm: bestDist } : null;
+}
+
+lazyHooks.findNearestCity = findNearestCity;
 
 function formatCoordFallbackLabel(lat, lng) {
   if (!isValidCoords(lat, lng)) return "موقعك الحالي";
@@ -288,6 +316,8 @@ function autoDetectLocationByIpIfUnset(options = {}) {
 
 export {
   OFFLINE_FALLBACK_CITIES,
+  haversineKm,
+  findNearestCity,
   formatCoordFallbackLabel,
   isValidIanaTimeZone,
   resolveTimezoneForCoords,

@@ -26,8 +26,10 @@ import {
   normArSearch,
   matchesAllTokens,
   titleMatchRank,
+  debounce,
   getCanonicalShelf,
-  isPublishablePractice,
+  isDiscoverableEntry,
+  loadCatalogInBackground,
   resolveCanonicalItem
 } from "../core-app.js";
 
@@ -35,6 +37,8 @@ const DEED_PICKER_PAGE_SIZE = 15;
 let librarySearchQuery = "";
 let librarySearchEventsBound = false;
 let activePickerState = null;
+const librarySearchFieldCache = new WeakMap();
+const schedulePickerSearchRender = debounce(() => renderCollectionDeedPickerList(), 100);
 
 function getLibrarySearchQuery() {
   return librarySearchQuery;
@@ -57,8 +61,10 @@ function getSearchTokens(rawQuery) {
   return norm ? norm.split(" ").filter(Boolean) : [];
 }
 
-function getItemSearchHaystack(it) {
-  if (!it || typeof it !== "object") return "";
+function getLibrarySearchFields(it) {
+  if (!it || typeof it !== "object") return { hay: "", titleNorm: "" };
+  const cached = librarySearchFieldCache.get(it);
+  if (cached) return cached;
   const precomputed = typeof it._sGlobal === "string"
     ? it._sGlobal
     : (typeof it._sOther === "string" ? it._sOther : "");
@@ -66,21 +72,31 @@ function getItemSearchHaystack(it) {
   if (typeof it.type === "string" && it.type.trim()) extraParts.push(it.type);
   if (typeof it.subtitle === "string" && it.subtitle.trim()) extraParts.push(it.subtitle);
   if (typeof it.category === "string" && it.category.trim()) extraParts.push(it.category);
+  let hay;
   if (precomputed) {
     const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
-    return extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
+    hay = extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
+  } else {
+    const shelf = getCanonicalShelf(it);
+    hay = normArSearch([
+      it.title || "",
+      it.about || "",
+      it.main || "",
+      it.type || "",
+      it.subtitle || "",
+      it.category || "",
+      shelf || "",
+      it.temporal || ""
+    ].join(" "));
   }
-  const shelf = getCanonicalShelf(it);
-  return normArSearch([
-    it.title || "",
-    it.about || "",
-    it.main || "",
-    it.type || "",
-    it.subtitle || "",
-    it.category || "",
-    shelf || "",
-    it.temporal || ""
-  ].join(" "));
+  const titleNorm = typeof it._sTitle === "string" ? it._sTitle : normArSearch(it.title || "");
+  const entry = { hay, titleNorm };
+  librarySearchFieldCache.set(it, entry);
+  return entry;
+}
+
+function getItemSearchHaystack(it) {
+  return getLibrarySearchFields(it).hay;
 }
 
 function filterLibraryItems(items, rawQuery) {
@@ -92,7 +108,7 @@ function filterLibraryItems(items, rawQuery) {
 
 function getPickerCatalogItems() {
   if (!Array.isArray(state.data) || !state.data.length) return [];
-  return state.data.filter(it => it && Number.isInteger(Number(it.id)) && Number(it.id) > 0 && isPublishablePractice(it));
+  return state.data.filter(it => it && Number.isInteger(Number(it.id)) && Number(it.id) > 0 && isDiscoverableEntry(it));
 }
 
 function resolvePickerTargetCollection(col = null) {
@@ -184,8 +200,8 @@ function renderCollectionDeedPickerList() {
 
   if (tokens.length) {
     filtered.sort((a, b) => {
-      const aTitle = typeof a._sTitle === "string" ? a._sTitle : normArSearch(a.title);
-      const bTitle = typeof b._sTitle === "string" ? b._sTitle : normArSearch(b.title);
+      const aTitle = getLibrarySearchFields(a).titleNorm;
+      const bTitle = getLibrarySearchFields(b).titleNorm;
       return titleMatchRank(bTitle, tokens) - titleMatchRank(aTitle, tokens);
     });
   }
@@ -343,12 +359,18 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       if (!activePickerState) return;
       activePickerState.query = e && e.target ? String(e.target.value || "") : "";
       activePickerState.limit = DEED_PICKER_PAGE_SIZE;
-      renderCollectionDeedPickerList();
+      if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
+      if (typeof window !== "undefined") {
+        schedulePickerSearchRender();
+      } else {
+        renderCollectionDeedPickerList();
+      }
     };
   }
   if (clearBtn) {
     clearBtn.onclick = () => {
       if (!activePickerState) return;
+      schedulePickerSearchRender.cancel();
       activePickerState.query = "";
       activePickerState.limit = DEED_PICKER_PAGE_SIZE;
       if (searchInput) {
@@ -368,9 +390,18 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   }
   if (doneBtn) {
     doneBtn.onclick = () => {
+      schedulePickerSearchRender.cancel();
       activePickerState = null;
       closeModal();
     };
+  }
+
+  if (!state.dataLoaded) {
+    loadCatalogInBackground({ index: true, schedule: false, buckets: false })
+      .then(() => {
+        if (activePickerState) renderCollectionDeedPickerList();
+      })
+      .catch(() => {});
   }
 
   renderCollectionDeedPickerList();
@@ -729,12 +760,13 @@ function renderLibraryTab() {
   const activeIds = selectedCol ? (Array.isArray(selectedCol.items) ? selectedCol.items : []) : allUniqueIds;
   if (totalCountEl) totalCountEl.textContent = String(countIdsForDisplay(activeIds).length);
 
-  if (!state.dataLoaded) {
+  if (activeIds.length > 0 && !state.dataLoaded) {
+    loadCatalogInBackground({ index: true, schedule: false, buckets: false });
     renderDataPending(grid);
     return;
   }
 
-  const items = activeIds.map(id => getCatalogItemById(id)).filter(Boolean);
+  const items = activeIds.length > 0 ? activeIds.map(id => getCatalogItemById(id)).filter(Boolean) : [];
   const trimmedQuery = librarySearchQuery.trim();
   const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
   if (totalCountEl) totalCountEl.textContent = String(trimmedQuery ? filteredItems.length : items.length);
@@ -877,7 +909,7 @@ Object.assign(coreHooks, {
 if (typeof document !== "undefined") {
   bootPage({
     pageId: "library",
-    catalogNeeds: { index: true, schedule: false, buckets: false },
+    catalogNeeds: { index: false, schedule: false, buckets: false },
     onRender() {
       renderLibraryTab();
       state.renderedTabs.library = true;

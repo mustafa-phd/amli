@@ -56,9 +56,10 @@ export async function validateArabicUiFormatting() {
   assert(!provenanceJs.includes("جاري العمل على توثيق") && !coreAppJs.includes("جاري العمل على توثيق"), "provenance-popover.js and core-app.js must not contain un-tanwined 'جاري العمل على توثيق'");
 
   // 4. Timing badge & rendered field digit normalization wiring
+  const readerJs = readText("assets/js/reader.js");
   assert(
-    coreAppJs.includes("normalizeUiDigits") && /const mainLabel = normalizeUiDigits\(/.test(coreAppJs),
-    "assets/js/core-app.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
+    readerJs.includes("normalizeUiDigits") && /const mainLabel = normalizeUiDigits\(/.test(readerJs),
+    "assets/js/reader.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
   );
   assert(
     !coreAppJs.includes("(٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)") &&
