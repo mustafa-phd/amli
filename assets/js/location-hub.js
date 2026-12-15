@@ -25,10 +25,8 @@ import {
   hideAndMoveFocus,
   bindTablistKeyboard
 } from "./state.js";
-const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache } = coreHooks;
+const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
-const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
-const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);
 const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
 const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
 const getLocationSourceLabel = (...args) => coreHooks.getLocationSourceLabel(...args);
@@ -69,8 +67,6 @@ const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
 const handleCalcDirtyNavigationAttempt = (...args) => coreHooks.handleCalcDirtyNavigationAttempt(...args);
 const applyCalcSettingsUpdate = (...args) => coreHooks.applyCalcSettingsUpdate(...args);
 const normArSearch = (...args) => coreHooks.normArSearch(...args);
-const renderCalendar = (...args) => coreHooks.renderCalendar(...args);
-const renderDayOccasions = (...args) => coreHooks.renderDayOccasions(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const showModal = (...args) => coreHooks.showModal(...args);
 const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
@@ -80,15 +76,7 @@ const recordManifestFileHash = (...args) => coreHooks.recordManifestFileHash(...
 
 
 function parseCoordinateInput(raw) {
-  const str = String(raw ?? "")
-    .trim()
-    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, ".")
-    .replace(/،/g, ".");
-  if (!str) return NaN;
-  const num = Number(str);
-  return Number.isFinite(num) ? num : NaN;
+  return parseCalcNumber(raw);
 }
 
 function validateManualCoords(latRaw, lngRaw) {

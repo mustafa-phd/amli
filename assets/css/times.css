@@ -196,13 +196,13 @@
 
 /* Responsive Times Page Overrides */
 @media (max-width:639px){
-  .hero-clock{padding:16px 18px;gap:10px;border-radius:18px;margin-bottom:16px}
+  .hero-clock{border-radius:18px;margin-bottom:16px}
   .hero-meta-row{gap:6px}
   .worship-options-disclosure{margin-bottom:14px}
   .sec-title{margin:20px 0 12px}
 }
 @media (max-width:400px){
-  .worship-options-header{padding:8px 12px;gap:6px;white-space:nowrap}
+  .worship-options-header{padding:8px 12px;gap:6px}
   .wo-toggle-badge{padding:0 7px;font-size:0.6563rem}
 }
 @media (min-width:1024px){

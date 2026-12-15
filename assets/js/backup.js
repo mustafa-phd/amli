@@ -4,6 +4,11 @@ import {
   $,
   coreHooks,
   lazyHooks,
+  PROGRESS_KEY,
+  DAILY_LOG_KEY,
+  WORSHIP_HISTORY_KEY,
+  EXCUSED_PAUSE_ACTIVE_KEY,
+  HIJRI_OFFSET_KEY,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
   PROGRESS_MAX_DAYS,
@@ -11,8 +16,24 @@ import {
   QADA_CATEGORY_IDS,
   QADA_RECENT_LOG_MAX,
   QADA_MAX_RECONCILED_DATES,
+  TASBIH_STATE_KEY,
   RECENT_SEARCHES_KEY,
-  RECENT_SEARCHES_MAX_ITEMS,
+  normalizeRecentSearchesList,
+  READER_FONT_SIZE_KEY,
+  READER_PREFS_KEY,
+  BOOKMARKS_KEY,
+  COLLECTIONS_KEY,
+  READING_PROGRESS_KEY,
+  RECENT_READS_KEY,
+  ALERT_PREFS_KEY,
+  LOCATION_STORAGE_KEY,
+  LOCATION_SETTINGS_KEY,
+  CALC_SETTINGS_KEY,
+  THEME_KEY,
+  CONTRAST_KEY,
+  SHURUQ_TOGGLE_KEY,
+  ASR_FADILA_TOGGLE_KEY,
+  ISHA_OPT_TOGGLE_KEY,
   isPlainQadaObject,
   cloneQadaMap,
   normalizeQadaLedger,
@@ -23,9 +44,8 @@ import {
   normalizeAlertPrefs,
   loadAlertPrefs,
   RECENT_READS_MAX_ITEMS,
-  readOnlineGeocodingEnabled,
   parseSavedLocationRecord,
-  readSavedLocation,
+  hydrateSavedLocationState,
   WORSHIP_TOGGLES,
   state,
   ic,
@@ -101,66 +121,66 @@ const BACKUP_ROLLBACK_SESSION_KEY = "mafatih_backup_rollback_v1";
 let lastRestoreRollbackSnapshot = null;
 
 const BACKUP_ALLOWED_KEYS = Object.freeze([
-  "mafatih_progress_v1",
-  "mafatih_daily_log",
-  "mafatih_worship_history",
-  "mafatih_excused_pause_active",
-  "mafatih_qada_ledger",
-  "mafatih_tasbih_state",
-  "mafatih_timer_filters_v1",
-  "mafatih_recent_searches_v1",
-  "mafatih_hijri_offset",
-  "mafatih_reader_font_size",
-  "mafatih_reader_prefs",
-  "mafatih_bookmarks",
-  "mafatih_collections",
-  "mafatih_reading_progress",
-  "mafatih_recent_reads",
-  "mafatih_alert_prefs_v1",
-  "mafatih_location",
-  "mafatih_location_settings",
-  "mafatih_calc_settings",
-  "mafatih_theme",
-  "mafatih_contrast",
-  "mafatih_shuruq",
-  "mafatih_asr_fadila",
-  "mafatih_isha_opt"
+  PROGRESS_KEY,
+  DAILY_LOG_KEY,
+  WORSHIP_HISTORY_KEY,
+  EXCUSED_PAUSE_ACTIVE_KEY, // "mafatih_excused_pause_active"
+  QADA_LEDGER_KEY,
+  TASBIH_STATE_KEY,
+  TIMER_FILTERS_STORAGE_KEY,
+  RECENT_SEARCHES_KEY,
+  HIJRI_OFFSET_KEY,
+  READER_FONT_SIZE_KEY,
+  READER_PREFS_KEY,
+  BOOKMARKS_KEY,
+  COLLECTIONS_KEY,
+  READING_PROGRESS_KEY,
+  RECENT_READS_KEY,
+  ALERT_PREFS_KEY,
+  LOCATION_STORAGE_KEY,
+  LOCATION_SETTINGS_KEY,
+  CALC_SETTINGS_KEY,
+  THEME_KEY,
+  CONTRAST_KEY,
+  SHURUQ_TOGGLE_KEY,
+  ASR_FADILA_TOGGLE_KEY,
+  ISHA_OPT_TOGGLE_KEY
 ]);
 
 const BACKUP_ALLOWED_KEY_SET = new Set(BACKUP_ALLOWED_KEYS);
 const BACKUP_JSON_KEY_SET = new Set([
-  "mafatih_progress_v1",
-  "mafatih_daily_log",
-  "mafatih_worship_history",
-  "mafatih_qada_ledger",
-  "mafatih_tasbih_state",
-  "mafatih_timer_filters_v1",
-  "mafatih_recent_searches_v1",
-  "mafatih_reader_prefs",
-  "mafatih_bookmarks",
-  "mafatih_collections",
-  "mafatih_reading_progress",
-  "mafatih_recent_reads",
-  "mafatih_alert_prefs_v1",
-  "mafatih_location",
-  "mafatih_location_settings",
-  "mafatih_calc_settings"
+  PROGRESS_KEY,
+  DAILY_LOG_KEY,
+  WORSHIP_HISTORY_KEY,
+  QADA_LEDGER_KEY,
+  TASBIH_STATE_KEY,
+  TIMER_FILTERS_STORAGE_KEY,
+  RECENT_SEARCHES_KEY,
+  READER_PREFS_KEY,
+  BOOKMARKS_KEY,
+  COLLECTIONS_KEY,
+  READING_PROGRESS_KEY,
+  RECENT_READS_KEY,
+  ALERT_PREFS_KEY,
+  LOCATION_STORAGE_KEY,
+  LOCATION_SETTINGS_KEY,
+  CALC_SETTINGS_KEY
 ]);
 
 const BACKUP_SETTINGS_KEY_SET = new Set([
-  "mafatih_timer_filters_v1",
-  "mafatih_hijri_offset",
-  "mafatih_reader_font_size",
-  "mafatih_reader_prefs",
-  "mafatih_alert_prefs_v1",
-  "mafatih_location",
-  "mafatih_location_settings",
-  "mafatih_calc_settings",
-  "mafatih_theme",
-  "mafatih_contrast",
-  "mafatih_shuruq",
-  "mafatih_asr_fadila",
-  "mafatih_isha_opt"
+  TIMER_FILTERS_STORAGE_KEY,
+  HIJRI_OFFSET_KEY,
+  READER_FONT_SIZE_KEY,
+  READER_PREFS_KEY,
+  ALERT_PREFS_KEY,
+  LOCATION_STORAGE_KEY,
+  LOCATION_SETTINGS_KEY,
+  CALC_SETTINGS_KEY,
+  THEME_KEY,
+  CONTRAST_KEY,
+  SHURUQ_TOGGLE_KEY,
+  ASR_FADILA_TOGGLE_KEY,
+  ISHA_OPT_TOGGLE_KEY
 ]);
 
 function getBackupFilename(now = new Date()) {
@@ -625,24 +645,6 @@ function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
   return toPlainObject(cleaned);
 }
 
-function normalizeRecentSearchesList(rawArr) {
-  if (!Array.isArray(rawArr)) return [];
-  const normFn = typeof coreHooks.normArSearch === "function"
-    ? coreHooks.normArSearch
-    : s => String(s || "").trim().toLowerCase();
-  const seen = new Set();
-  const out = [];
-  for (let i = 0; i < rawArr.length; i++) {
-    const q = typeof rawArr[i] === "string" ? rawArr[i].trim() : "";
-    const norm = normFn(q);
-    if (!q || !norm || seen.has(norm)) continue;
-    seen.add(norm);
-    out.push(q);
-    if (out.length >= RECENT_SEARCHES_MAX_ITEMS) break;
-  }
-  return out;
-}
-
 function normalizeTimerFiltersBackupValue(raw) {
   const obj = parseJsonValueIfString(raw);
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
@@ -666,18 +668,18 @@ function isStandaloneQadaPayload(obj) {
 function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (!BACKUP_ALLOWED_KEY_SET.has(key) || rawVal === null || rawVal === undefined) return undefined;
 
-  if (key === "mafatih_progress_v1") {
+  if (key === PROGRESS_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
     return pruneProgressStore(obj);
   }
-  if (key === "mafatih_daily_log") {
+  if (key === DAILY_LOG_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
     const migrated = migrateLegacyDailyLogKeys(obj);
     return pruneDailyLog(migrated, now);
   }
-  if (key === "mafatih_worship_history") {
+  if (key === WORSHIP_HISTORY_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
     const migrated = migrateLegacyWorshipHistoryKeys(obj);
@@ -688,7 +690,7 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     if (!isPlainQadaObject(obj)) return undefined;
     return normalizeQadaLedger(obj);
   }
-  if (key === "mafatih_tasbih_state") {
+  if (key === TASBIH_STATE_KEY) {
     const norm = normalizeTasbihBackupValue(rawVal);
     return norm || undefined;
   }
@@ -700,21 +702,19 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     if (!Array.isArray(arr)) return undefined;
     return normalizeRecentSearchesList(arr);
   }
-  if (key === "mafatih_hijri_offset") {
+  if (key === HIJRI_OFFSET_KEY) {
     const num = Number(rawVal);
     if (!Number.isFinite(num)) return undefined;
-    const min = typeof HIJRI_OFFSET_MIN === "number" ? HIJRI_OFFSET_MIN : -36500;
-    const max = typeof HIJRI_OFFSET_MAX === "number" ? HIJRI_OFFSET_MAX : 36500;
-    const clamped = Math.max(min, Math.min(max, Math.round(num)));
+    const clamped = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(num)));
     return String(clamped);
   }
-  if (key === "mafatih_reader_font_size") {
+  if (key === READER_FONT_SIZE_KEY) {
     const num = Number(rawVal);
     if (!Number.isFinite(num)) return undefined;
     const clamped = clampReaderFontSize(num);
     return String(clamped);
   }
-  if (key === "mafatih_reader_prefs") {
+  if (key === READER_PREFS_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
     const fontSize = clampReaderFontSize(obj.fontSize ?? 17);
@@ -723,25 +723,25 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     if (typeof obj.showTashkeel === "boolean") out.showTashkeel = obj.showTashkeel;
     return out;
   }
-  if (key === "mafatih_bookmarks") {
+  if (key === BOOKMARKS_KEY) {
     const arr = parseJsonValueIfString(rawVal);
     if (!Array.isArray(arr)) return undefined;
     return normalizeBookmarksList(arr);
   }
-  if (key === "mafatih_collections") {
+  if (key === COLLECTIONS_KEY) {
     const arr = parseJsonValueIfString(rawVal);
     if (!Array.isArray(arr)) return undefined;
     return normalizeCollectionsStore(arr, []);
   }
-  if (key === "mafatih_reading_progress") {
+  if (key === READING_PROGRESS_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
     return pruneReadingProgressMap(obj);
   }
-  if (key === "mafatih_recent_reads") {
+  if (key === RECENT_READS_KEY) {
     const arr = parseJsonValueIfString(rawVal);
     if (!Array.isArray(arr)) return undefined;
-    const maxItems = typeof RECENT_READS_MAX_ITEMS === "number" ? RECENT_READS_MAX_ITEMS : 24;
+    const maxItems = RECENT_READS_MAX_ITEMS;
     const seen = new Set();
     const cleaned = [];
     for (const r of arr) {
@@ -757,46 +757,43 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     }
     return cleaned;
   }
-  if (key === "mafatih_alert_prefs_v1") {
+  if (key === ALERT_PREFS_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
     return normalizeAlertPrefs(obj);
   }
-  if (key === "mafatih_location") {
+  if (key === LOCATION_STORAGE_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    if (typeof parseSavedLocationRecord === "function") {
-      const rec = parseSavedLocationRecord(obj, obj.source);
-      if (!rec) return undefined;
-      return {
-        lat: rec.lat,
-        lng: rec.lng,
-        cityAr: rec.cityAr,
-        countryAr: rec.countryAr,
-        tz: rec.tz,
-        source: rec.source
-      };
-    }
-    return obj;
+    const rec = parseSavedLocationRecord(obj, obj.source);
+    if (!rec) return undefined;
+    return {
+      lat: rec.lat,
+      lng: rec.lng,
+      cityAr: rec.cityAr,
+      countryAr: rec.countryAr,
+      tz: rec.tz,
+      source: rec.source
+    };
   }
-  if (key === "mafatih_location_settings") {
+  if (key === LOCATION_SETTINGS_KEY) {
     const norm = normalizeLocationSettingsBackupValue(rawVal);
     return norm || undefined;
   }
-  if (key === "mafatih_calc_settings") {
+  if (key === CALC_SETTINGS_KEY) {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
     return normalizeCalcSettings(obj);
   }
-  if (key === "mafatih_theme") {
+  if (key === THEME_KEY) {
     const v = String(rawVal).trim();
     return v === "dark" || v === "light" ? v : undefined;
   }
-  if (key === "mafatih_contrast") {
+  if (key === CONTRAST_KEY) {
     const v = String(rawVal).trim();
     return v === "high" || v === "normal" ? v : undefined;
   }
-  if (key === "mafatih_shuruq" || key === "mafatih_asr_fadila" || key === "mafatih_isha_opt" || key === "mafatih_excused_pause_active") {
+  if (key === SHURUQ_TOGGLE_KEY || key === ASR_FADILA_TOGGLE_KEY || key === ISHA_OPT_TOGGLE_KEY || key === EXCUSED_PAUSE_ACTIVE_KEY) {
     const v = String(rawVal).trim();
     return v === "1" || v === "0" || v === "true" || v === "false" ? (v === "1" || v === "true" ? "1" : "0") : undefined;
   }
@@ -1240,13 +1237,13 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
     for (const key of Object.keys(incoming)) {
       const val = incoming[key];
       try {
-        if (key === "mafatih_progress_v1") {
+        if (key === PROGRESS_KEY) {
           const existing = readLocalJsonForMerge(key, {});
           localStorage.setItem(key, JSON.stringify(mergeProgressStores(existing, val)));
-        } else if (key === "mafatih_daily_log") {
+        } else if (key === DAILY_LOG_KEY) {
           const existing = readLocalJsonForMerge(key, {});
           localStorage.setItem(key, JSON.stringify(mergeDailyLogs(existing, val, now)));
-        } else if (key === "mafatih_worship_history") {
+        } else if (key === WORSHIP_HISTORY_KEY) {
           const existing = readLocalJsonForMerge(key, {});
           localStorage.setItem(key, JSON.stringify(mergeWorshipHistories(existing, val, now)));
         } else if (key === QADA_LEDGER_KEY) {
@@ -1255,20 +1252,20 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
         } else if (key === RECENT_SEARCHES_KEY) {
           const existing = readLocalJsonForMerge(key, []);
           localStorage.setItem(key, JSON.stringify(mergeRecentSearchesLists(existing, val)));
-        } else if (key === "mafatih_bookmarks") {
+        } else if (key === BOOKMARKS_KEY) {
           const existing = readLocalJsonForMerge(key, []);
           const merged = Array.from(new Set([
             ...(Array.isArray(existing) ? existing.map(Number).filter(n => Number.isInteger(n) && n > 0) : []),
             ...(Array.isArray(val) ? val.map(Number).filter(n => Number.isInteger(n) && n > 0) : [])
           ]));
           localStorage.setItem(key, JSON.stringify(merged));
-        } else if (key === "mafatih_collections") {
+        } else if (key === COLLECTIONS_KEY) {
           const existing = readLocalJsonForMerge(key, []);
           localStorage.setItem(key, JSON.stringify(mergeCollectionsLists(existing, val)));
-        } else if (key === "mafatih_reading_progress") {
+        } else if (key === READING_PROGRESS_KEY) {
           const existing = readLocalJsonForMerge(key, {});
           localStorage.setItem(key, JSON.stringify(mergeReadingProgressMaps(existing, val)));
-        } else if (key === "mafatih_recent_reads") {
+        } else if (key === RECENT_READS_KEY) {
           const existing = readLocalJsonForMerge(key, []);
           localStorage.setItem(key, JSON.stringify(mergeRecentReadsLists(existing, val)));
         } else if (BACKUP_JSON_KEY_SET.has(key)) {
@@ -1288,10 +1285,10 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
 
 function rehydrateAppStateAfterImport() {
   try {
-    applyTheme(localStorage.getItem("mafatih_theme") || "light", false);
+    applyTheme(localStorage.getItem(THEME_KEY) || "light", false);
   } catch {}
   try {
-    applyContrast(localStorage.getItem("mafatih_contrast"), false);
+    applyContrast(localStorage.getItem(CONTRAST_KEY), false);
   } catch {}
   try {
     WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
@@ -1302,17 +1299,7 @@ function rehydrateAppStateAfterImport() {
     });
   } catch {}
   try {
-    const loc = readSavedLocation();
-    state.location = {
-      lat: loc.lat,
-      lng: loc.lng,
-      cityAr: loc.cityAr,
-      countryAr: loc.countryAr,
-      tz: loc.tz || "",
-      source: loc.source
-    };
-    state.coords = { lat: loc.lat, lng: loc.lng };
-    state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
+    hydrateSavedLocationState();
   } catch {}
   state.calcSettings = readCalcSettings();
   state.alertPrefs = loadAlertPrefs();

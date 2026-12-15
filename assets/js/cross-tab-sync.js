@@ -5,10 +5,11 @@ import {
   coreHooks,
   lazyHooks,
   QADA_LEDGER_KEY,
+  THEME_KEY,
+  CONTRAST_KEY,
   WORSHIP_TOGGLES,
   normalizeQadaLedger,
-  readSavedLocation,
-  readOnlineGeocodingEnabled,
+  hydrateSavedLocationState,
   loadAlertPrefs,
   loadTasbihState,
   loadTimerFilters
@@ -55,11 +56,11 @@ function rehydrateCrossTabDomain(domain, ctx) {
   const { isTimesPage, isTrackerPage, isLibraryPage, isCalendarPage, flags, syncCrossTabRollover } = ctx;
   switch (domain) {
     case "theme": {
-      applyTheme(safeGetStorageItem("mafatih_theme") || "light", false);
+      applyTheme(safeGetStorageItem(THEME_KEY) || "light", false);
       break;
     }
     case "contrast": {
-      applyContrast(safeGetStorageItem("mafatih_contrast"), false);
+      applyContrast(safeGetStorageItem(CONTRAST_KEY), false);
       break;
     }
     case "worshipHistory": {
@@ -121,17 +122,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       break;
     }
     case "location": {
-      const loc = readSavedLocation();
-      state.location = {
-        lat: loc.lat,
-        lng: loc.lng,
-        cityAr: loc.cityAr,
-        countryAr: loc.countryAr,
-        tz: loc.tz || "",
-        source: loc.source
-      };
-      state.coords = { lat: loc.lat, lng: loc.lng };
-      state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
+      hydrateSavedLocationState();
       invalidateWorshipCache();
       flags.needLocationUI = true;
       flags.needQiblaUI = true;
@@ -417,7 +408,6 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  rehydrateReaderPrefsFromStorage,
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible
 };

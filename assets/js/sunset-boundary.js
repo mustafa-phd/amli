@@ -4,36 +4,28 @@
  * Provides a single cached source of truth for today's sunset, Fajr,
  * previous sunset, and next Fajr across all five static pages.
  */
-import AstroEngine from "./astro-engine.js";
+import AstroEngine, {
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHOD_IDS,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS
+} from "./astro-engine.js";
 import TzDate from "./tz-date.js";
 
-const CALC_SETTINGS_VERSION = 1;
-const CALC_ANGLE_MIN = 0;
-const CALC_ANGLE_MAX = 30;
+export {
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHOD_IDS,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS
+};
 
-const VALID_CALC_METHOD_IDS = new Set([
-  "Jafari",
-  "Tehran",
-  "MuslimWorldLeague",
-  "Egyptian",
-  "Karachi",
-  "UmmAlQura",
-  "Dubai",
-  "MoonsightingCommittee",
-  "NorthAmerica",
-  "Kuwait",
-  "Qatar",
-  "Singapore",
-  "Turkey",
-  "Other"
-]);
-const VALID_HIGH_LAT_RULES = new Set([
-  "recommended",
-  "MiddleOfTheNight",
-  "SeventhOfTheNight",
-  "TwilightAngle"
-]);
-const VALID_ASR_MADHABS = new Set(["Shafi", "Hanafi"]);
+const VALID_CALC_METHOD_IDS = new Set(CALC_METHOD_IDS);
+const VALID_HIGH_LAT_RULES = new Set(HIGH_LATITUDE_RULE_IDS);
+const VALID_ASR_MADHABS = new Set(ASR_MADHAB_IDS);
 
 export const DEFAULT_CALC_SETTINGS = Object.freeze({
   version: CALC_SETTINGS_VERSION,
@@ -43,6 +35,17 @@ export const DEFAULT_CALC_SETTINGS = Object.freeze({
   madhab: "Shafi",
   adjustments: Object.freeze({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 })
 });
+
+export function cloneDefaultCalcSettings() {
+  return {
+    version: CALC_SETTINGS_VERSION,
+    method: DEFAULT_CALC_SETTINGS.method,
+    customAngles: { ...DEFAULT_CALC_SETTINGS.customAngles },
+    highLatitudeRule: DEFAULT_CALC_SETTINGS.highLatitudeRule,
+    madhab: DEFAULT_CALC_SETTINGS.madhab,
+    adjustments: { ...DEFAULT_CALC_SETTINGS.adjustments }
+  };
+}
 
 const MAX_CACHE_ENTRIES = 16;
 const boundaryCache = new Map();
@@ -85,14 +88,7 @@ export function clampOffset(raw) {
 }
 
 export function normalizeCalcSettings(raw) {
-  const def = {
-    version: CALC_SETTINGS_VERSION,
-    method: DEFAULT_CALC_SETTINGS.method,
-    customAngles: { ...DEFAULT_CALC_SETTINGS.customAngles },
-    highLatitudeRule: DEFAULT_CALC_SETTINGS.highLatitudeRule,
-    madhab: DEFAULT_CALC_SETTINGS.madhab,
-    adjustments: { ...DEFAULT_CALC_SETTINGS.adjustments }
-  };
+  const def = cloneDefaultCalcSettings();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return def;
 
   const method = typeof raw.method === "string" && VALID_CALC_METHOD_IDS.has(raw.method)
@@ -262,7 +258,14 @@ export function invalidateSunsetBoundaryCache() {
 }
 
 const SunsetBoundary = {
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHOD_IDS,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS,
   DEFAULT_CALC_SETTINGS,
+  cloneDefaultCalcSettings,
   parseCalcNumber,
   clampAngle,
   clampOffset,

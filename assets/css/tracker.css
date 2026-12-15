@@ -159,7 +159,7 @@
   .tracker-nawafil-list{grid-template-columns:1fr}
   .history-grid{gap:3px;overflow-x:auto;padding-bottom:2px}
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
-  .history-cell{min-height:54px;min-width:44px;padding:4px 1px}
+  .history-cell{min-height:54px;padding:4px 1px}
   .tracker-today-btn{width:100%;justify-content:center}
   .qada-overview-row{grid-template-columns:repeat(2,minmax(0,1fr))}
   .qada-stat-projection{grid-column:1 / -1}

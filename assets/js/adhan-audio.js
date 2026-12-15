@@ -389,8 +389,6 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
 Object.assign(lazyHooks, {
   unlockAlertAudio,
   playAlertChime,
-  showAdhanBanner,
-  hideAdhanBanner,
   stopAdhanPlayback,
   handleAdhanBannerPlayClick
 });
@@ -402,8 +400,6 @@ export {
   pruneUnusedAdhanCache,
   cacheAdhanClip,
   handleAdhanBannerPlayClick,
-  showAdhanBanner,
-  hideAdhanBanner,
   stopAdhanPlayback,
   playAdhanClip,
   handlePlayAdhanTrigger

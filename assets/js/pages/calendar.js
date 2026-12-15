@@ -6,6 +6,9 @@ import {
   coreHooks,
   HIJRI_MONTHS,
   DOW_NAMES,
+  RECENT_SEARCHES_KEY,
+  RECENT_SEARCHES_MAX_ITEMS,
+  normalizeRecentSearchesList,
   formatGregorianDateAr,
   formatGregorianMonthAr,
   formatGregorianMonthYearAr,
@@ -484,47 +487,6 @@ function getSearchCategories() {
   ];
 }
 
-function getSearchTypesWithLiveCounts(selectedCategory = state.globalSearchCategory || "all") {
-  const baseTotals = new Map();
-  const items = Array.isArray(state.data) ? state.data : [];
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!isDiscoverableEntry(it)) continue;
-    const t = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
-    baseTotals.set(t, (baseTotals.get(t) || 0) + 1);
-  }
-  const effectiveTemporal = selectedCategory === "saved" ? "saved" : (state.globalSearchTemporal || "all");
-  const effectiveCat = selectedCategory === "saved" ? "all" : selectedCategory;
-  const matching = getGlobalSearchMatches(state.globalSearch, effectiveTemporal, "all", effectiveCat);
-  const liveCounts = new Map();
-  for (let i = 0; i < matching.length; i++) {
-    const it = matching[i];
-    const t = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "غير مصنف";
-    liveCounts.set(t, (liveCounts.get(t) || 0) + 1);
-  }
-  const orderedTypes = Array.from(baseTotals.entries())
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
-    .map(([type]) => ({ type, count: liveCounts.get(type) || 0 }));
-  return [{ type: "all", label: "الكل", count: matching.length }, ...orderedTypes.map(x => ({ type: x.type, label: x.type, count: x.count }))];
-}
-
-function getSearchCategoriesWithLiveCounts(selectedType = state.globalSearchType || "all") {
-  const baseCats = getSearchCategories();
-  const baseTemporal = state.globalSearchTemporal === "saved" ? "all" : (state.globalSearchTemporal || "all");
-  const matching = getGlobalSearchMatches(state.globalSearch, baseTemporal, selectedType, "all");
-  const liveCounts = new Map();
-  for (let i = 0; i < matching.length; i++) {
-    const shelf = getCanonicalShelf(matching[i]);
-    liveCounts.set(shelf, (liveCounts.get(shelf) || 0) + 1);
-  }
-  const savedMatching = getGlobalSearchMatches(state.globalSearch, "saved", selectedType, "all");
-  return baseCats.map(entry => {
-    if (entry.value === "all") return { ...entry, count: matching.length };
-    if (entry.isSaved) return { ...entry, count: savedMatching.length };
-    return { ...entry, count: liveCounts.get(entry.value) || 0 };
-  });
-}
-
 function selectSearchCategory(value, fromMobileModal = false) {
   debouncedRenderGlobalSearch.cancel();
   if (value === "saved") {
@@ -913,8 +875,8 @@ if ($("#filterApplyBtn")) {
   $("#filterApplyBtn").onclick = () => applyFilterSheet();
 }
 
-const MAFATIH_RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
-const MAX_RECENT_SEARCHES = 8;
+const MAFATIH_RECENT_SEARCHES_KEY = typeof RECENT_SEARCHES_KEY === "string" ? RECENT_SEARCHES_KEY : "mafatih_recent_searches_v1";
+const MAX_RECENT_SEARCHES = typeof RECENT_SEARCHES_MAX_ITEMS === "number" ? RECENT_SEARCHES_MAX_ITEMS : 8;
 const BODY_SEARCH_CHUNK_SIZE = 120;
 let bodySearchScanToken = 0;
 let activeBodyMatchesById = new Map();
@@ -929,18 +891,7 @@ function loadRecentSearches() {
     const raw = localStorage.getItem(MAFATIH_RECENT_SEARCHES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const seen = new Set();
-    const out = [];
-    for (let i = 0; i < parsed.length; i++) {
-      const q = typeof parsed[i] === "string" ? parsed[i].trim() : "";
-      const norm = normArSearch(q);
-      if (!q || !norm || seen.has(norm)) continue;
-      seen.add(norm);
-      out.push(q);
-      if (out.length >= MAX_RECENT_SEARCHES) break;
-    }
-    return out;
+    return normalizeRecentSearchesList(parsed, normArSearch);
   } catch {
     return [];
   }

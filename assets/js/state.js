@@ -154,6 +154,34 @@ const QADA_MAX_COUNT = 1000000;
 const QADA_AUTO_ACCRUAL_MAX_DAYS = 7;
 const RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
 const RECENT_SEARCHES_MAX_ITEMS = 8;
+const THEME_KEY = "mafatih_theme";
+const CONTRAST_KEY = "mafatih_contrast";
+const CALC_SETTINGS_KEY = "mafatih_calc_settings";
+const LEGACY_COORDS_KEY = "mafatih_coords";
+const LEGACY_COORDS_SOURCE_KEY = "mafatih_coords_source";
+const SHURUQ_TOGGLE_KEY = "mafatih_shuruq";
+const ASR_FADILA_TOGGLE_KEY = "mafatih_asr_fadila";
+const ISHA_OPT_TOGGLE_KEY = "mafatih_isha_opt";
+
+function normalizeRecentSearchesList(rawArr, normFn = null) {
+  if (!Array.isArray(rawArr)) return [];
+  const normalize = typeof normFn === "function"
+    ? normFn
+    : (typeof coreHooks.normArSearch === "function"
+        ? coreHooks.normArSearch
+        : s => String(s || "").trim().toLowerCase());
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < rawArr.length; i++) {
+    const q = typeof rawArr[i] === "string" ? rawArr[i].trim() : "";
+    const norm = normalize(q);
+    if (!q || !norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(q);
+    if (out.length >= RECENT_SEARCHES_MAX_ITEMS) break;
+  }
+  return out;
+}
 
 function isPlainQadaObject(val) {
   return Boolean(val && typeof val === "object" && !Array.isArray(val));
@@ -487,7 +515,7 @@ function parseSavedLocationRecord(parsed, fallbackSource) {
   };
 }
 
-function readSavedLocation() {
+function readSavedLocationRecord({ migrateLegacy = false } = {}) {
   try {
     const unified = readUnifiedLocationSettingsRaw();
     if (unified) {
@@ -500,27 +528,48 @@ function readSavedLocation() {
       const recNew = parseSavedLocationRecord(parsedNew, "gps");
       if (recNew) return recNew;
     }
-    const rawLegacy = (typeof localStorage !== "undefined" ? localStorage.getItem("mafatih_coords") : null);
+    const rawLegacy = (typeof localStorage !== "undefined" ? localStorage.getItem(LEGACY_COORDS_KEY) : null);
     if (rawLegacy) {
       const parsedLegacy = JSON.parse(rawLegacy);
-      const legacySource = (typeof localStorage !== "undefined" ? localStorage.getItem("mafatih_coords_source") : null) || "gps";
+      const legacySource = (typeof localStorage !== "undefined" ? localStorage.getItem(LEGACY_COORDS_SOURCE_KEY) : null) || "gps";
       const recLegacy = parseSavedLocationRecord(parsedLegacy, legacySource);
       if (recLegacy) {
-        try {
-          localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify({
-            lat: recLegacy.lat,
-            lng: recLegacy.lng,
-            cityAr: recLegacy.cityAr,
-            countryAr: recLegacy.countryAr,
-            tz: recLegacy.tz,
-            source: recLegacy.source
-          }));
-        } catch {}
+        if (migrateLegacy) {
+          try {
+            localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify({
+              lat: recLegacy.lat,
+              lng: recLegacy.lng,
+              cityAr: recLegacy.cityAr,
+              countryAr: recLegacy.countryAr,
+              tz: recLegacy.tz,
+              source: recLegacy.source
+            }));
+          } catch {}
+        }
         return recLegacy;
       }
     }
   } catch {}
-  return { ...DEFAULT_LOCATION, needsMigration: false };
+  return null;
+}
+
+function readSavedLocation() {
+  return readSavedLocationRecord({ migrateLegacy: true }) || { ...DEFAULT_LOCATION, needsMigration: false };
+}
+
+function hydrateSavedLocationState(loc = readSavedLocation()) {
+  const next = loc || readSavedLocation();
+  state.location = {
+    lat: next.lat,
+    lng: next.lng,
+    cityAr: next.cityAr,
+    countryAr: next.countryAr,
+    tz: next.tz || "",
+    source: next.source
+  };
+  state.coords = { lat: next.lat, lng: next.lng };
+  state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
+  return state.location;
 }
 
 const INITIAL_LOCATION = readSavedLocation();
@@ -568,9 +617,9 @@ function saveTimerFilters(filters) {
 }
 
 const WORSHIP_TOGGLES = [
-  { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: "mafatih_shuruq" },
-  { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: "mafatih_asr_fadila" },
-  { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: "mafatih_isha_opt" }
+  { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: SHURUQ_TOGGLE_KEY },
+  { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: ASR_FADILA_TOGGLE_KEY },
+  { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: ISHA_OPT_TOGGLE_KEY }
 ];
 const state = {
   data: [],
@@ -657,7 +706,6 @@ const state = {
   activeReader: null,
   readerHistoryPushed: false,
   activeTab: "times",
-  progress: {},
   dailyLog: {},
   worshipHistory: {},
   qadaLedger: {
@@ -1422,6 +1470,15 @@ export {
   QADA_AUTO_ACCRUAL_MAX_DAYS,
   RECENT_SEARCHES_KEY,
   RECENT_SEARCHES_MAX_ITEMS,
+  normalizeRecentSearchesList,
+  THEME_KEY,
+  CONTRAST_KEY,
+  CALC_SETTINGS_KEY,
+  LEGACY_COORDS_KEY,
+  LEGACY_COORDS_SOURCE_KEY,
+  SHURUQ_TOGGLE_KEY,
+  ASR_FADILA_TOGGLE_KEY,
+  ISHA_OPT_TOGGLE_KEY,
   isPlainQadaObject,
   isSafeQadaInt,
   clampQadaInt,
@@ -1443,6 +1500,7 @@ export {
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
   FIRED_ALERTS_KEY,
+  ALERT_PREFS_KEY,
   ADHAN_AUDIO_CACHE,
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
@@ -1482,7 +1540,9 @@ export {
   readOnlineGeocodingEnabled,
   isValidCoords,
   parseSavedLocationRecord,
+  readSavedLocationRecord,
   readSavedLocation,
+  hydrateSavedLocationState,
   WORSHIP_TOGGLES,
   TIMER_FILTERS_STORAGE_KEY,
   TIMER_FILTER_DEFS,
