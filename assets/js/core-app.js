@@ -208,9 +208,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=187";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=187";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=187";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=188";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=188";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=188";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -2612,6 +2612,11 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 
   loadProgressStore();
   renderWorshipTimes();
+  if (state.renderedTabs.tracker) {
+    renderTrackerTab();
+  } else {
+    state.dirtyTabs.tracker = true;
+  }
   triggerBackgroundAlertSync({ force: true });
   renderCalendar();
   renderDayOccasions();
@@ -4077,13 +4082,13 @@ function loadCatalogInBackground(catalogNeeds) {
     const manifestPromise = loadCatalogManifest().catch(() => null);
     return Promise.all([
       needs.index
-        ? loadCatalogIndex({ withMeta: true, homeIndex: useHomeIndex })
+        ? loadCatalogIndex({ withMeta: true, homeIndex: useHomeIndex, forceRefresh: true })
         : Promise.resolve({ notModified: true, data: state.data || [], etag: null, lastModified: null, dataMode: state.dataMode || "static" }),
       needs.schedule
-        ? loadCalendarSchedule({ withMeta: true })
+        ? loadCalendarSchedule({ withMeta: true, forceRefresh: true })
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
       needs.buckets
-        ? loadHijriDayBuckets({ withMeta: true })
+        ? loadHijriDayBuckets({ withMeta: true, forceRefresh: true })
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null })
     ]).then(([indexRes, scheduleRes, bucketsRes]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
@@ -4733,7 +4738,7 @@ async function toggleReaderSourcePopover() {
   return mod.toggleReaderSourcePopover();
 }
 async function ensureCitationsLoaded() {
-  const mod = await loadProvenancePopoverModule();
+  const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]);
   return mod.ensureCitationsLoaded();
 }
 

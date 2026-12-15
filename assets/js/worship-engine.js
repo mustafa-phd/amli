@@ -765,7 +765,7 @@ function buildWorshipStations(now = new Date()) {
         ew &&
         (ew.include_eve === true || ew.phase === "both") &&
         hasNightSubWindow &&
-        daySubWindows.some(w => w.start_anchor === "sunrise" && w.end_anchor === "sunset")
+        daySubWindows.some(w => (w.start_anchor === "sunrise" || w.start_anchor === "fajr") && w.end_anchor === "sunset")
       );
       if (matchedAsEve) {
         effectiveMode = "timed";

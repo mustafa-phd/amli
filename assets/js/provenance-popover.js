@@ -580,19 +580,13 @@ function ensureCitationsLoaded() {
       }
       refreshActiveProvenanceSection();
     }
-    state.citationsPromise = null;
     return {
       sourcesCatalog: state.sourcesCatalog,
       sourcesById: state.sourcesById,
       citationsById: state.citationsById
     };
-  }).catch(() => {
+  }).finally(() => {
     state.citationsPromise = null;
-    return {
-      sourcesCatalog: state.sourcesCatalog,
-      sourcesById: state.sourcesById,
-      citationsById: state.citationsById
-    };
   });
   return state.citationsPromise;
 }
