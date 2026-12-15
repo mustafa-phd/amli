@@ -166,6 +166,37 @@ export async function validateMobileCalendarJump() {
   );
   assert(announcements.includes("تمت العودة إلى البحث"), "jumpBackToSearch() must announce status");
 
+  // 4. WCAG 1.4.4 Resize Text (200%) CSS regression assertions for 7-column Hijri calendar grid
+  assert(
+    /\.cal-grid\{[^}]*grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/.test(calendarCss),
+    "assets/css/calendar.css .cal-grid must use grid-template-columns:repeat(7,minmax(0,1fr)) to prevent 200% text overflow"
+  );
+  assert(
+    /\.cal-dow\{[^}]*min-width:0[^}]*overflow-wrap:anywhere/.test(calendarCss),
+    "assets/css/calendar.css .cal-dow must set min-width:0 and overflow-wrap:anywhere"
+  );
+  assert(
+    /\.cal-head-center\{[^}]*min-width:0/.test(calendarCss),
+    "assets/css/calendar.css .cal-head-center must set min-width:0 so month titles wrap cleanly"
+  );
+  const gNumRule = calendarCss.match(/\.cal-cell \.g-num\{([^}]*)\}/)?.[1] || "";
+  assert(
+    gNumRule.includes("overflow-wrap:anywhere") &&
+    !gNumRule.includes("white-space:nowrap") &&
+    !gNumRule.includes("text-overflow:ellipsis"),
+    "assets/css/calendar.css .cal-cell .g-num must wrap via overflow-wrap:anywhere without white-space:nowrap or text-overflow:ellipsis"
+  );
+  assert(
+    /\.cal-prog\{[^}]*max-width:100%[^}]*overflow-wrap:anywhere/.test(calendarCss),
+    "assets/css/calendar.css .cal-prog must set max-width:100% and overflow-wrap:anywhere"
+  );
+  const baseCalCellMinH = Number(calendarCss.match(/\.cal-cell\{[^}]*min-height:(\d+)px/)?.[1] || 0);
+  const mobileCalCellMinH = Number(calendarCss.match(/@media\s*\(max-width:640px\)\{\.cal-cell\{min-height:(\d+)px\}\}/)?.[1] || 0);
+  assert(
+    baseCalCellMinH >= 44 && mobileCalCellMinH >= 44,
+    `assets/css/calendar.css .cal-cell must preserve >=44px touch target height (got base=${baseCalCellMinH}px, mobile=${mobileCalCellMinH}px)`
+  );
+
   return {
     ok: errors.length === 0,
     name: "mobile-calendar-jump",

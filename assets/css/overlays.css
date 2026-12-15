@@ -42,7 +42,7 @@
 .notif-toggle-full{width:100%}
 .notif-sound-row{display:flex;align-items:center;gap:6px}
 .notif-select-wrap{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0}
-.notif-sound-select{width:100%;flex:1 1 auto;min-width:0;min-height:44px;appearance:none;-webkit-appearance:none;padding-block:8px;padding-inline-start:12px;padding-inline-end:36px;border-radius:10px;background-color:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:500 0.6875rem/1.455 var(--f);cursor:pointer}
+.notif-sound-select{width:100%;flex:1 1 auto;min-width:0;min-height:44px;appearance:none;-webkit-appearance:none;padding-block:8px;padding-inline-start:12px;padding-inline-end:36px;border-radius:10px;background-color:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));font:500 0.6875rem/1.455 var(--f);cursor:pointer}
 .notif-select-chev{position:absolute;inset-inline-end:12px;pointer-events:none;color:var(--c-on-surface-variant)}
 .notif-preview-btn{flex:none;min-height:44px;padding:0 10px;font-size:0.6875rem;display:inline-flex;align-items:center;gap:4px}
 .notif-cache-status{margin:0;font:500 0.6563rem/1.524 var(--f);color:var(--c-primary)}
@@ -119,7 +119,7 @@
 .reader-view{position:fixed;inset:0;z-index:75;display:flex;flex-direction:column;background:var(--c-surface);color:var(--c-on-surface);--reader-bg:var(--c-surface);--reader-header-bg:var(--c-sc);--reader-card-bg:var(--c-sc-lowest);--reader-subtle-bg:var(--c-sc-low);--reader-border:var(--c-outline-variant);--reader-text:var(--c-on-surface);--reader-muted:var(--c-on-surface-variant)}
 .reader-view[data-reader-surface="sepia"]{background:#F6EFE0;color:#2C2217;--reader-bg:#F6EFE0;--reader-header-bg:#EFE5D0;--reader-card-bg:#FBF6EA;--reader-subtle-bg:#EDE2CC;--reader-border:#D2C3A7;--reader-text:#2C2217;--reader-muted:#5C4D3B;--c-surface:#F6EFE0;--c-on-surface:#2C2217;--c-on-surface-variant:#5C4D3B;--c-on-surface-subtle:#6E5D49;--c-sc-lowest:#FBF6EA;--c-sc-low:#EDE2CC;--c-sc:#EFE5D0;--c-sc-high:#E5D8BD;--c-outline-variant:#D2C3A7}
 html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#211B14;color:#EFE4D2;--reader-bg:#211B14;--reader-header-bg:#2A2219;--reader-card-bg:#272017;--reader-subtle-bg:#2E261C;--reader-border:#4B3F30;--reader-text:#EFE4D2;--reader-muted:#C5B69F;--c-surface:#211B14;--c-on-surface:#EFE4D2;--c-on-surface-variant:#C5B69F;--c-on-surface-subtle:#AA9B85;--c-sc-lowest:#272017;--c-sc-low:#2E261C;--c-sc:#2A2219;--c-sc-high:#362D21;--c-outline-variant:#4B3F30}
-.reader-header{position:sticky;top:0;z-index:4;width:100%;max-width:740px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:56px;padding:6px 14px;background:var(--reader-header-bg);border-bottom:1px solid var(--reader-border);flex:none}
+.reader-header{position:sticky;top:0;z-index:4;width:100%;max-width:740px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;row-gap:4px;column-gap:6px;min-height:56px;padding:6px 14px;background:var(--reader-header-bg);border-bottom:1px solid var(--reader-border);flex:none}
 @media (min-width:741px){.reader-header{border-inline:1px solid var(--reader-border);border-radius:0 0 var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large)}}
 .reader-head-main{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
 .reader-title{font:700 0.875rem/1.429 var(--f);color:var(--reader-text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -192,7 +192,7 @@ html[data-theme="dark"] .reader-view[data-reader-surface="sepia"]{background:#21
 .lib-btn-sm{min-height:44px;padding:0 12px;font-size:0.6875rem}
 
 @media (max-width:639px){
-  .reader-header{flex-wrap:wrap;row-gap:4px;column-gap:6px;padding:6px 10px 4px;min-height:0}
+  .reader-header{row-gap:4px;column-gap:6px;padding:6px 10px 4px;min-height:0}
   .reader-head-main{flex:1 0 100%;width:100%}
   .reader-title{line-height:1.571;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .reader-toolbar{flex:1 0 100%;width:100%;justify-content:space-between;gap:4px}

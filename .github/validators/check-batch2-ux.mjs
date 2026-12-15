@@ -154,6 +154,11 @@ export async function validateBatch2Ux() {
     lazyHooks.stopQiblaCompass?.();
 
     // 2b. Qibla iOS permission granted automatically on open gesture
+    const setNav = value => Object.defineProperty(globalThis, "navigator", { configurable: true, value });
+    setNav({
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+      maxTouchPoints: 5
+    });
     let iosReqCalls = 0;
     globalThis.DeviceOrientationEvent = {
       requestPermission() {
@@ -187,6 +192,34 @@ export async function validateBatch2Ux() {
       "Rejected iOS requestPermission must show minimal #qiblaPermissionBtn fallback"
     );
     lazyHooks.stopQiblaCompass?.();
+
+    // 2c2. Non-iOS Chromium exposing DeviceOrientationEvent.requestPermission returning "denied"
+    // must skip iOS permission flow, avoid ios-denied mode, and keep #qiblaCtaBar hidden
+    setNav({
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+      maxTouchPoints: 0
+    });
+    let nonIosReqCalls = 0;
+    globalThis.DeviceOrientationEvent = {
+      requestPermission() {
+        nonIosReqCalls++;
+        return Promise.resolve("denied");
+      }
+    };
+    qiblaMod.openQiblaDialog();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert(
+      nonIosReqCalls === 0,
+      `Non-iOS Chromium must NOT call DeviceOrientationEvent.requestPermission() (called ${nonIosReqCalls} times)`
+    );
+    assert(
+      byId.get("qiblaCompassWrap").dataset.mode !== "ios-denied" &&
+      byId.get("qiblaCtaBar").hidden === true,
+      `Non-iOS Chromium must avoid ios-denied mode and keep #qiblaCtaBar hidden (mode=${byId.get("qiblaCompassWrap").dataset.mode}, ctaHidden=${byId.get("qiblaCtaBar").hidden})`
+    );
+    lazyHooks.stopQiblaCompass?.();
+    setNav(origNav);
 
     // 2d. Exact GPS coordinates preserved end-to-end (never snapped to Amarah city center 31.8356, 47.1449)
     const EXACT_LAT = 31.891234;
