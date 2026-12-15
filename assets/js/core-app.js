@@ -221,7 +221,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=168";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=169";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
