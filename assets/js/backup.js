@@ -1567,16 +1567,16 @@ function openBackupModal(triggerEl = null, options = {}) {
       <div class="backup-panel" id="backupPanelExport" role="tabpanel" aria-labelledby="backupTabExport" ${initialTab === "export" ? "" : "hidden"}>
         <div class="backup-sec">
           <div class="backup-sec-title">
-            <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
+            <span>${canShare ? "مشاركة أو تنزيل ملف النسخة الاحتياطية" : "تنزيل ملف النسخة الاحتياطية"}</span>
             <span class="pop-badge">${formatArCount(currentKeysCount, { one: "عنصر واحد", two: "عنصران", few: "عناصر", many: "عنصراً", other: "عنصر" })}</span>
           </div>
           <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-btn-row">
-            <button type="button" class="btn btn-primary sl" id="backupShareBtn">
-              ${ic(canShare ? "share" : "download", "s16")}
-              <span>${canShare ? "مشاركة النسخة الاحتياطية" : "مشاركة / تنزيل النسخة الاحتياطية"}</span>
-            </button>
-            <button type="button" class="btn outlined sl" id="backupDownloadBtn">
+            ${canShare ? `<button type="button" class="btn btn-primary sl" id="backupShareBtn">
+              ${ic("share", "s16")}
+              <span>مشاركة النسخة الاحتياطية</span>
+            </button>` : ""}
+            <button type="button" class="btn ${canShare ? "outlined" : "btn-primary"} sl" id="backupDownloadBtn">
               ${ic("download", "s16")}
               <span>تنزيل ملف النسخة</span>
             </button>

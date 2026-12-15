@@ -38,6 +38,7 @@ import { validateArabicUiFormatting } from "./check-arabic-ui-formatting.mjs";
 import { validateBatch3Ux } from "./check-batch3-ux.mjs";
 import { validatePerfBatch4a } from "./check-perf-batch-4a.mjs";
 import { validatePerfBatch4b } from "./check-perf-batch-4b.mjs";
+import { validateBatch5aUx } from "./check-batch5a-ux.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -77,7 +78,8 @@ const VALIDATORS = [
   { id: "arabic-ui-formatting", fn: validateArabicUiFormatting },
   { id: "batch3-ux", fn: validateBatch3Ux },
   { id: "perf-batch-4a", fn: validatePerfBatch4a },
-  { id: "perf-batch-4b", fn: validatePerfBatch4b }
+  { id: "perf-batch-4b", fn: validatePerfBatch4b },
+  { id: "batch5a-ux", fn: validateBatch5aUx }
 ];
 
 function parseOnlyArg(argv) {
