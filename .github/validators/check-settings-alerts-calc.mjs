@@ -99,6 +99,27 @@ export async function validateSettingsAlertsCalc() {
   }
   assert(!settingsHtml.includes('id="settingsNotifStatusText"'), "settings.html must NOT include removed #settingsNotifStatusText");
   assert(!settingsHtml.includes('id="settingsNotifAudioNote"'), "settings.html must NOT include removed #settingsNotifAudioNote");
+  const alertsCardStart = settingsHtml.indexOf('id="settingsAlertsCard"');
+  const alertsCardEnd = settingsHtml.indexOf("</section>", alertsCardStart);
+  const alertsCardHtml = alertsCardStart >= 0 && alertsCardEnd > alertsCardStart ? settingsHtml.slice(alertsCardStart, alertsCardEnd) : "";
+  const swMatches = alertsCardHtml.match(/class="sw"/g) || [];
+  assert(swMatches.length === 9, `#settingsAlertsCard must render 9 M3 .sw switches (found ${swMatches.length})`);
+  assert(
+    alertsCardHtml.includes('class="notif-select-wrap"') &&
+    (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&
+    (alertsCardHtml.match(/href="#ic-expand_more"/g) || []).length >= 2,
+    "#settingsAlertsCard must wrap both selects in .notif-select-wrap with #ic-expand_more chevrons"
+  );
+  const settingsCss = readText("assets/css/settings.css");
+  assert(
+    settingsCss.includes(".notif-select-wrap") && settingsCss.includes("padding-inline-end:36px"),
+    "settings.css must style .notif-select-wrap and RTL padding-inline-end:36px on .notif-sound-select"
+  );
+  const coreAppJs = readText("assets/js/core-app.js");
+  assert(
+    /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(coreAppJs),
+    "core-app.js bindAlertToggleContainer must use closest?.('label') for M3 .sw markup"
+  );
 
   // Lazy-loading guardrail on settings.html & settings.js
   for (const lazyMod of ["location-hub.js", "prayer-timing.js"]) {

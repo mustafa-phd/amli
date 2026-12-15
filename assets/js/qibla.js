@@ -177,6 +177,7 @@ function updateQiblaCompassVisuals() {
   const pointerGroup = $("#qiblaPointerGroup");
   const kaabaMarker = $("#qiblaKaabaMarker");
   const kaabaDegLabel = $("#qiblaKaabaDegLabel");
+  const headingCard = $("#qiblaHeadingCard");
   const headingValEl = $("#qiblaHeadingVal");
   const headingCardEl = $("#qiblaHeadingCardinal");
   const modePill = $("#qiblaModePill");
@@ -191,7 +192,7 @@ function updateQiblaCompassVisuals() {
   }
   if (dialGroup) {
     dialGroup.setAttribute("transform", `rotate(${dialAngle.toFixed(2)} 150 150)`);
-    dialGroup.dataset.heading = activeHeading.toFixed(1);
+    dialGroup.dataset.heading = isLive ? activeHeading.toFixed(1) : "";
   }
   if (kaabaMarker) {
     const counterAngle = -(bearing + dialAngle);
@@ -200,12 +201,15 @@ function updateQiblaCompassVisuals() {
   if (kaabaDegLabel) {
     kaabaDegLabel.textContent = formatQiblaDegreeText(bearing);
   }
+  if (headingCard) {
+    headingCard.hidden = !isLive;
+  }
   if (headingValEl) {
-    headingValEl.textContent = formatQiblaDegreeText(activeHeading);
-    headingValEl.dataset.headingExact = activeHeading.toFixed(2);
+    headingValEl.textContent = isLive ? formatQiblaDegreeText(activeHeading) : "--";
+    headingValEl.dataset.headingExact = isLive ? activeHeading.toFixed(2) : "";
   }
   if (headingCardEl) {
-    headingCardEl.textContent = getArabicCardinalDirection(activeHeading);
+    headingCardEl.textContent = isLive ? getArabicCardinalDirection(activeHeading) : "";
   }
 
   const aligned = isLive && isQiblaAligned(activeHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
@@ -472,7 +476,7 @@ function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
 <svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="بوصلة اتجاه القبلة بزاوية ${degText} ${cardinal}">
 <circle class="qibla-ring-outer" cx="150" cy="150" r="104"/>
 <circle class="qibla-ring-inner" cx="150" cy="150" r="66"/>
-<g class="qibla-dial-group" id="qiblaDialGroup" data-heading="0.0" transform="rotate(0 150 150)">
+<g class="qibla-dial-group" id="qiblaDialGroup" data-heading="" transform="rotate(0 150 150)">
 ${buildQiblaDialTicksSvg()}
 <text class="qibla-cardinal qibla-cardinal-n" x="150" y="78">شمال</text>
 <text class="qibla-cardinal" x="222" y="150">شرق</text>
@@ -506,10 +510,10 @@ ${buildQiblaDialTicksSvg()}
 <span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact="${bearing.toFixed(2)}">${degText}</span>
 <span class="qibla-cardinal-val" id="qiblaCardinalVal">${cardinal}</span>
 </div>
-<div class="qibla-metric-card is-heading">
+<div class="qibla-metric-card is-heading" id="qiblaHeadingCard" hidden>
 <span class="qibla-metric-label">اتجاهك الحالي</span>
-<span class="qibla-heading-val" id="qiblaHeadingVal" data-heading-exact="0.00">0.0°</span>
-<span class="qibla-heading-cardinal" id="qiblaHeadingCardinal">الشمال</span>
+<span class="qibla-heading-val" id="qiblaHeadingVal" data-heading-exact="">--</span>
+<span class="qibla-heading-cardinal" id="qiblaHeadingCardinal"></span>
 </div>
 </div>
 <div class="qibla-status-row">

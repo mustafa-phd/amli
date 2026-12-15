@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=161"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=161">
-<link rel="stylesheet" href="./assets/css/settings.css?v=161">
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=161">
+<script src="./assets/js/theme-boot.js?v=162"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=162">
+<link rel="stylesheet" href="./assets/css/settings.css?v=162">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=162">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -161,41 +161,47 @@
           </button>
         </div>
 
-        <ol class="pop-steps" id="settingsNotifRecoverySteps" hidden></ol>
+        <ol class="pop-steps" id="settingsNotifRecoverySteps" tabindex="-1" hidden></ol>
 
         <div class="notif-section" id="settingsNotifPrayersSection">
           <span class="notif-section-title">تنبيهات الصلوات والأوقات</span>
           <div class="notif-grid" role="group" aria-label="تخصيص تنبيهات الصلوات">
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span>صلاة الصبح</span></label>
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span>الشروق</span></label>
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span>الظهر</span></label>
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span>العصر</span></label>
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span>المغرب</span></label>
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span>العشاء</span></label>
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span>الإمساك</span></label>
-            <label class="notif-toggle"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span>منتصف الليل</span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">صلاة الصبح</span><span class="sw"><input type="checkbox" id="alertToggleFajr" data-alert-key="fajr"><span class="thumb"></span></span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">الشروق</span><span class="sw"><input type="checkbox" id="alertToggleShuruq" data-alert-key="shuruq"><span class="thumb"></span></span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">الظهر</span><span class="sw"><input type="checkbox" id="alertToggleDhuhr" data-alert-key="dhuhr"><span class="thumb"></span></span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">العصر</span><span class="sw"><input type="checkbox" id="alertToggleAsr" data-alert-key="asr"><span class="thumb"></span></span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">المغرب</span><span class="sw"><input type="checkbox" id="alertToggleMaghrib" data-alert-key="maghrib"><span class="thumb"></span></span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">العشاء</span><span class="sw"><input type="checkbox" id="alertToggleIsha" data-alert-key="isha"><span class="thumb"></span></span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">الإمساك</span><span class="sw"><input type="checkbox" id="alertToggleImsak" data-alert-key="imsak"><span class="thumb"></span></span></label>
+            <label class="notif-toggle"><span class="notif-toggle-label">منتصف الليل</span><span class="sw"><input type="checkbox" id="alertToggleMidnight" data-alert-key="midnight"><span class="thumb"></span></span></label>
           </div>
-          <label class="notif-toggle notif-toggle-full"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span>تنبيهات النوافل والمحطات الإضافية</span></label>
+          <label class="notif-toggle notif-toggle-full"><span class="notif-toggle-label">تنبيهات النوافل والمحطات الإضافية</span><span class="sw"><input type="checkbox" id="alertExtraStations" data-alert-key="extraStations"><span class="thumb"></span></span></label>
         </div>
 
         <div class="notif-section" id="notifOffsetSection">
           <label class="notif-section-title" for="alertPreOffsetSelect">التذكير قبل دخول الوقت</label>
-          <select class="notif-sound-select" id="alertPreOffsetSelect">
-            <option value="0">عند دخول الوقت فقط</option>
-            <option value="5">قبل 5 دقائق</option>
-            <option value="10">قبل 10 دقائق</option>
-            <option value="15">قبل 15 دقيقة</option>
-          </select>
+          <div class="notif-select-wrap">
+            <select class="notif-sound-select" id="alertPreOffsetSelect">
+              <option value="0">عند دخول الوقت فقط</option>
+              <option value="5">قبل 5 دقائق</option>
+              <option value="10">قبل 10 دقائق</option>
+              <option value="15">قبل 15 دقيقة</option>
+            </select>
+            <svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+          </div>
         </div>
 
         <div class="notif-section" id="notifSoundSection">
           <label class="notif-section-title" for="alertSoundSelect">صوت التنبيه والأذان</label>
           <div class="notif-sound-row">
-            <select class="notif-sound-select" id="alertSoundSelect">
-              <option value="off">صامت</option>
-              <option value="soft">نغمة هادئة</option>
-              <option value="tonal">نداء نغمي</option>
-            </select>
+            <div class="notif-select-wrap">
+              <select class="notif-sound-select" id="alertSoundSelect">
+                <option value="off">صامت</option>
+                <option value="soft">نغمة هادئة</option>
+                <option value="tonal">نداء نغمي</option>
+              </select>
+              <svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+            </div>
             <button type="button" class="btn sl notif-preview-btn" id="alertSoundPreviewBtn">
               <svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg>
               <span>معاينة</span>
@@ -277,6 +283,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=161"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=162"></script>
 </body>
 </html>

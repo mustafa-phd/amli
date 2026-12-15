@@ -211,7 +211,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=161";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=162";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -339,12 +339,15 @@ function ensureNotifOffsetSection() {
   sec.id = "notifOffsetSection";
   sec.innerHTML =
     '<label class="notif-section-title" for="alertPreOffsetSelect">التذكير قبل دخول الوقت</label>' +
-    '<select class="notif-sound-select" id="alertPreOffsetSelect">' +
-      '<option value="0">عند دخول الوقت فقط</option>' +
-      '<option value="5">قبل 5 دقائق</option>' +
-      '<option value="10">قبل 10 دقائق</option>' +
-      '<option value="15">قبل 15 دقيقة</option>' +
-    '</select>';
+    '<div class="notif-select-wrap">' +
+      '<select class="notif-sound-select" id="alertPreOffsetSelect">' +
+        '<option value="0">عند دخول الوقت فقط</option>' +
+        '<option value="5">قبل 5 دقائق</option>' +
+        '<option value="10">قبل 10 دقائق</option>' +
+        '<option value="15">قبل 15 دقيقة</option>' +
+      '</select>' +
+      '<svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>' +
+    '</div>';
   soundSec.parentNode.insertBefore(sec, soundSec);
   return $("#alertPreOffsetSelect");
 }
@@ -473,11 +476,20 @@ function syncNotifBtn() {
   let stepsHtml = "";
   let stepsVisible = false;
 
+  const isPermissionDenied = hasNotificationApi && Notification.permission === "denied";
+  const deniedStepsHtml = isPermissionDenied
+    ? [
+        "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
+        "افتح قسم «الأذونات» أو «إعدادات الموقع» ثم غيّر خيار «الإشعارات» إلى «سماح».",
+        "أعد تحميل الصفحة لتبدأ إشعارات النظام بالعمل تلقائياً."
+      ].map(s => `<li>${s}</li>`).join("")
+    : "";
+
   if (!alertsEnabled) {
     iconName = "notifications";
-    btnAriaLabel = "تفعيل الإشعارات";
-    btnTitle = "تفعيل الإشعارات";
-    badgeText = "معطّلة";
+    btnAriaLabel = isPermissionDenied ? "الإشعارات محظورة — عرض خطوات التفعيل" : "تفعيل الإشعارات";
+    btnTitle = isPermissionDenied ? "الإشعارات محظورة" : "تفعيل الإشعارات";
+    badgeText = isPermissionDenied ? "محظورة" : "معطّلة";
     badgeClass = "pop-badge warn";
     enableVisible = true;
   } else if (!hasNotificationApi) {
@@ -512,11 +524,7 @@ function syncNotifBtn() {
       btnTitle = "الإشعارات محظورة";
       badgeText = "محظورة";
       badgeClass = "pop-badge warn";
-      stepsHtml = [
-        "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
-        "افتح قسم «الأذونات» أو «إعدادات الموقع» ثم غيّر خيار «الإشعارات» إلى «سماح».",
-        "أعد تحميل الصفحة لتبدأ إشعارات النظام بالعمل تلقائياً."
-      ].map(s => `<li>${s}</li>`).join("");
+      stepsHtml = deniedStepsHtml;
       stepsVisible = true;
     } else {
       iconName = "notifications";
@@ -554,6 +562,8 @@ function syncNotifBtn() {
   });
   applyNotifStatusToTarget(settingsTarget, {
     ...baseInfo,
+    stepsHtml: isPermissionDenied ? deniedStepsHtml : stepsHtml,
+    stepsVisible: isPermissionDenied ? true : stepsVisible,
     defaultLocWarnVisible: isDefaultLoc
   });
 }
@@ -642,6 +652,21 @@ async function handleNotifEnableClick(e) {
   }
   if (Notification.permission === "denied") {
     syncNotifBtn();
+    const blockedMsg = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
+    toast(blockedMsg, "warn");
+    announceStatus(blockedMsg);
+    const stepsEl = $("#settingsNotifRecoverySteps") || $("#notifRecoverySteps");
+    if (stepsEl && !stepsEl.hidden) {
+      if (typeof stepsEl.setAttribute === "function" && !(typeof stepsEl.hasAttribute === "function" && stepsEl.hasAttribute("tabindex"))) {
+        stepsEl.setAttribute("tabindex", "-1");
+      }
+      if (typeof stepsEl.scrollIntoView === "function") {
+        try { stepsEl.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+      }
+      if (typeof stepsEl.focus === "function") {
+        try { stepsEl.focus({ preventScroll: true }); } catch {}
+      }
+    }
     return;
   }
   const p = await Notification.requestPermission();
@@ -686,7 +711,7 @@ function bindAlertToggleContainer(container) {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
       state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), [key]: input.checked });
-      const labelText = input.parentElement?.textContent?.trim() || "";
+      const labelText = (input.closest?.("label") || input.parentElement)?.textContent?.trim() || "";
       if (labelText) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
       }
@@ -825,6 +850,24 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
 })();
 async function handleNotifBtnClick(e) {
   if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  const isDenied = typeof window !== "undefined" && ("Notification" in window) && Notification.permission === "denied";
+  if (isDenied) {
+    closeHeaderPopovers();
+    syncNotifBtn();
+    const curPage = (typeof document !== "undefined" && document.body?.dataset?.page) || "times";
+    if (curPage === "settings" && $("#settingsAlertsCard")) {
+      if (typeof coreHooks.focusSettingsAlertsCard === "function") {
+        coreHooks.focusSettingsAlertsCard({ updateHash: true });
+      }
+      await handleNotifEnableClick(e);
+      return;
+    }
+    const targetUrl = `settings.html?from=${encodeURIComponent(curPage)}#settingsAlertsCard`;
+    if (typeof window !== "undefined" && window.location) {
+      window.location.href = targetUrl;
+    }
+    return;
+  }
   if (!isNotificationsEnabledForPopover()) {
     closeHeaderPopovers();
     await handleNotifEnableClick(e);

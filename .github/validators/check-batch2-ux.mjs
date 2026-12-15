@@ -93,10 +93,10 @@ export async function validateBatch2Ux() {
       page: "times",
       elements: [
         "modalRoot", "dlgTitle", "dlgBody", "qiblaCompassWrap", "qiblaDialGroup",
-        "qiblaPointerGroup", "qiblaKaabaMarker", "qiblaKaabaDegLabel", "qiblaHeadingVal",
-        "qiblaHeadingCardinal", "qiblaModePill", "qiblaNoticeBox", "qiblaNoticeText",
-        "qiblaCtaBar", "qiblaDegreeVal", "qiblaCardinalVal", "qiblaCompassSvg",
-        "snack", "snackIcon", "snackMsg", "snackActionBtn", "a11yStatus"
+        "qiblaPointerGroup", "qiblaKaabaMarker", "qiblaKaabaDegLabel", "qiblaHeadingCard",
+        "qiblaHeadingVal", "qiblaHeadingCardinal", "qiblaModePill", "qiblaNoticeBox",
+        "qiblaNoticeText", "qiblaCtaBar", "qiblaDegreeVal", "qiblaCardinalVal",
+        "qiblaCompassSvg", "snack", "snackIcon", "snackMsg", "snackActionBtn", "a11yStatus"
       ],
       elementOptions: {
         onInnerHTML(el, html) {
@@ -144,6 +144,7 @@ export async function validateBatch2Ux() {
       "Qibla modal must automatically attach orientation listeners on open without pressing a Live button"
     );
     assert(byId.get("qiblaCtaBar").hidden === true, "Qibla CTA bar must stay hidden on non-iOS browsers");
+    assert(byId.get("qiblaHeadingCard").hidden === true, "Qibla heading card must stay hidden before live sensor heading arrives");
 
     // Simulate incoming sensor heading
     const onAbs = Array.from(listeners.get("deviceorientationabsolute"))[0];
@@ -151,6 +152,10 @@ export async function validateBatch2Ux() {
     assert(
       byId.get("qiblaCompassWrap").dataset.mode === "live",
       `Qibla compass must enter live mode automatically on sensor event (got ${byId.get("qiblaCompassWrap").dataset.mode})`
+    );
+    assert(
+      byId.get("qiblaHeadingCard").hidden === false && byId.get("qiblaHeadingVal").textContent !== "—",
+      "Qibla heading card must become visible with live heading in live mode"
     );
     assert(
       !byId.get("qiblaModePill").textContent.includes("بوصلة حية") &&

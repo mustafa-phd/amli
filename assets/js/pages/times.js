@@ -28,6 +28,8 @@ import {
 } from "../state.js";
 import {
   bootPage,
+  toast,
+  normArSearch,
   fmtTime,
   fmtTimeWithSeconds,
   fmtCountdown,
@@ -387,6 +389,25 @@ function computeMonthlyTimetable({
   };
 }
 
+function formatImsakiyahTimezoneAr(tz) {
+  if (!tz) return "التوقيت المحلي";
+  try {
+    const fmtLong = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "long" });
+    const parts = fmtLong.formatToParts(new Date());
+    const tzPart = parts.find(p => p.type === "timeZoneName")?.value?.trim() || "";
+    if (tzPart && /[\u0600-\u06FF]/.test(tzPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(tzPart)) {
+      return tzPart;
+    }
+  } catch {}
+  try {
+    const fmtOffset = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "shortOffset" });
+    const parts = fmtOffset.formatToParts(new Date());
+    const offPart = parts.find(p => p.type === "timeZoneName")?.value?.trim() || "";
+    if (offPart) return offPart;
+  } catch {}
+  return "التوقيت المحلي";
+}
+
 function renderMonthlyTimetableBody() {
   if (!state.activeModal || !state.activeModal.isMonthlyTimetable) return;
   const dlgBody = $("#dlgBody");
@@ -396,7 +417,8 @@ function renderMonthlyTimetableBody() {
   const todayHijri = getTodayHijriForDisplay(now);
   const { year, month } = state.activeModal;
   const tz = getActiveTimeZone();
-  const displayTz = tz || (typeof Intl !== "undefined" ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "التوقيت المحلي") : "التوقيت المحلي");
+  const displayTz = tz || (typeof Intl !== "undefined" ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "") : "");
+  const displayTzLabel = formatImsakiyahTimezoneAr(displayTz);
   const cityBase = (state.location && (state.location.cityAr || state.location.label || state.location.name)) || "العمارة";
   const cityName = (state.location && state.location.cityAr && state.location.countryAr)
     ? `${state.location.cityAr}، ${state.location.countryAr}`
@@ -431,13 +453,18 @@ function renderMonthlyTimetableBody() {
     const fastingAttr = row.fasting ? ` data-fasting="${row.fasting.type}"` : "";
     const dowShort = DOW_NAMES[row.civil.dow] || "";
     const dayLabel = `${row.hijriDay} ${dowShort}`;
+    const isWeeklyOnlyFast = Boolean(row.fasting && row.fasting.type === "recommended" && !row.fasting.occasion);
+    const weeklyCueHtml = isWeeklyOnlyFast
+      ? `<span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span class="sr-only">يوم صيام</span>`
+      : "";
+    const todayPillHtml = row.isToday ? '<span class="imsakiyah-today-badge">اليوم</span>' : "";
     let fastingHtml = "";
     if (row.fasting && row.fasting.type === "recommended" && row.fasting.occasion) {
       const occasionText = row.fasting.occasion;
       fastingHtml = `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(occasionText)}">${escapeHtml(occasionText)}</span></div>`;
     }
     return `<tr${classAttr}${currentAttr}${fastingAttr}>
-      <td class="imsakiyah-day-cell"><div class="imsakiyah-day-main">${escapeHtml(dayLabel)}</div>${fastingHtml}</td>
+      <td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>${escapeHtml(dayLabel)}</span>${weeklyCueHtml}${todayPillHtml}</div>${fastingHtml}</td>
       <td>${escapeHtml(formatGregorianShortAr(row.civil))}</td>
       <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.imsak))}</td>
       <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.fajr))}</td>
@@ -456,6 +483,19 @@ function renderMonthlyTimetableBody() {
     many: "يوم صيام",
     other: "يوم صيام"
   });
+  const legendItemsHtml = [
+    obligatoryCount > 0
+      ? `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span><span>أيام رمضان</span></span>`
+      : "",
+    recommendedCount > 0
+      ? `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span><span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span>أيام الصيام</span></span>`
+      : ""
+  ].filter(Boolean).join("");
+
+  if (state.activeModal._imsakiyahRo) {
+    try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
+    state.activeModal._imsakiyahRo = null;
+  }
 
   preserveFocusAcrossRender(
     dlgBody,
@@ -465,7 +505,7 @@ function renderMonthlyTimetableBody() {
       <div class="imsakiyah-meta" id="imsakiyahMeta">
         <span class="imsakiyah-meta-item">المدينة: <strong>${escapeHtml(cityName)}</strong></span>
         <span class="imsakiyah-meta-item">طريقة الحساب: <strong>${escapeHtml(methodLabel)}</strong></span>
-        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong dir="ltr">${escapeHtml(displayTz)}</strong></span>
+        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong>${escapeHtml(displayTzLabel)}</strong></span>
       </div>
       <div class="imsakiyah-nav" role="group" aria-label="التنقل بين الأشهر الهجرية">
         <button type="button" class="times-date-step-btn sl" id="imsakiyahPrevMonthBtn" aria-label="الشهر الهجري السابق" title="الشهر السابق">
@@ -479,40 +519,36 @@ function renderMonthlyTimetableBody() {
       <div class="imsakiyah-actions">
         <button type="button" class="btn tonal sl imsakiyah-action-btn" id="imsakiyahRamadanBtn" aria-pressed="${String(isRamadanView)}">
           ${ic("nights_stay", "s18")}
-          <span>إمساكية رمضان ${ramadanYear} هـ</span>
+          <span>إمساكية رمضان ${ramadanYear}\u00A0هـ</span>
         </button>
         <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
-          ${ic("calendar_month", "s18")}
+          ${ic("print", "s18")}
           <span>طباعة الإمساكية</span>
         </button>
       </div>
       <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">
-        <span class="imsakiyah-legend-item">
-          <span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span>
-          <span>أيام رمضان</span>
-        </span>
-        <span class="imsakiyah-legend-item">
-          <span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span>
-          <span>أيام الصيام</span>
-        </span>
+        ${legendItemsHtml}
         <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
       </div>
-      <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(`جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
-        <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
-          <thead>
-            <tr>
-              <th scope="col">اليوم</th>
-              <th scope="col">الميلادي</th>
-              <th scope="col">الإمساك</th>
-              <th scope="col">الفجر</th>
-              <th scope="col">الشروق</th>
-              <th scope="col">الظهر</th>
-              <th scope="col">المغرب</th>
-              <th scope="col">منتصف الليل</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
+      <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
+        <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(`جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`)}" id="imsakiyahTableWrap">
+          <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
+            <thead>
+              <tr>
+                <th scope="col">اليوم</th>
+                <th scope="col">الميلادي</th>
+                <th scope="col">الإمساك</th>
+                <th scope="col">الفجر</th>
+                <th scope="col">الشروق</th>
+                <th scope="col">الظهر</th>
+                <th scope="col">المغرب</th>
+                <th scope="col">منتصف الليل</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div class="imsakiyah-scroll-hint" id="imsakiyahScrollHint" aria-hidden="true" hidden>مرّر أفقياً لباقي الأوقات</div>
       </div>
     </div>
   `;
@@ -521,6 +557,26 @@ function renderMonthlyTimetableBody() {
       const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
       const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
       const printBtn = $("#imsakiyahPrintBtn", dlgBody);
+      const scrollShell = $("#imsakiyahScrollShell", dlgBody);
+      const tableWrap = $("#imsakiyahTableWrap", dlgBody);
+      const scrollHint = $("#imsakiyahScrollHint", dlgBody);
+
+      const syncImsakiyahScrollCue = () => {
+        if (!scrollShell || !tableWrap) return;
+        const overflowPx = (tableWrap.scrollWidth || 0) - (tableWrap.clientWidth || 0);
+        const hasMoreEnd = overflowPx > 2 && (Math.abs(tableWrap.scrollLeft || 0) < overflowPx - 2);
+        scrollShell.dataset.overflowEnd = String(hasMoreEnd);
+        if (scrollHint) scrollHint.hidden = !hasMoreEnd;
+      };
+      if (tableWrap && typeof tableWrap.addEventListener === "function") {
+        tableWrap.addEventListener("scroll", syncImsakiyahScrollCue, { passive: true });
+      }
+      if (typeof ResizeObserver === "function" && tableWrap) {
+        const ro = new ResizeObserver(syncImsakiyahScrollCue);
+        ro.observe(tableWrap);
+        state.activeModal._imsakiyahRo = ro;
+      }
+      syncImsakiyahScrollCue();
 
       const shiftMonth = delta => {
         let nextMonth = state.activeModal.month + delta;
@@ -596,7 +652,8 @@ const worshipRenderState = {
   toggleSummarySignature: null,
   heroRefs: null,
   anytimeShelfOpen: null,
-  openDrawers: new Set()
+  openDrawers: new Set(),
+  drawerFilters: new Map()
 };
 
 function mountHeroClock(heroWrap) {
@@ -816,7 +873,7 @@ function renderTimerFilterBar() {
     const isEnabled = def.key === "obligatory" ? true : Boolean(f[def.key]);
     const isLocked = WorshipSchedule.isTimerFilterLocked(f, def.key);
     entry.input.checked = isEnabled;
-    entry.input.disabled = isLocked;
+    entry.input.disabled = false;
     entry.row.classList.toggle("is-active", isEnabled);
     entry.row.classList.toggle("is-locked", isLocked);
     entry.row.classList.toggle("is-disabled", isLocked);
@@ -825,7 +882,15 @@ function renderTimerFilterBar() {
     } else {
       entry.input.removeAttribute("aria-disabled");
     }
+    if (def.key === "nightPrayer") {
+      if (f.nawafil) entry.input.setAttribute("aria-describedby", "timerFilterHint");
+      else entry.input.removeAttribute("aria-describedby");
+    }
   });
+  const filterHintEl = $("#timerFilterHint");
+  if (filterHintEl) {
+    filterHintEl.hidden = !Boolean(f.nawafil);
+  }
   worshipRenderState.filterBarSignature = filterBarSig;
   if (typeof syncWorshipToggleSummary === "function") syncWorshipToggleSummary();
 }
@@ -837,6 +902,7 @@ function handleTimerFilterToggle(key) {
     const msg = key === "obligatory"
       ? "الأعمال الفريضة مفعّلة دائماً ولا يمكن تعطيلها"
       : "صلاة الليل مقفلة بالتفعيل أثناء تفعيل النوافل";
+    toast(msg, "info");
     announceStatus(msg);
     return;
   }
@@ -1144,7 +1210,11 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
         toggleBtn.setAttribute("aria-expanded", String(willOpen));
         panel.hidden = !willOpen;
         if (willOpen && wrap._meta) {
-          populateDrawerList(list, wrap._meta.attachedDeeds, toggleBtn);
+          populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, {
+            dateKey: wrap._meta.dateKey,
+            isPreview: wrap._meta.isPreview,
+            stationId: sid
+          });
         }
       };
 
@@ -1160,13 +1230,19 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     const isLoadingShell = showDrawerShell && attachedDeeds.length === 0;
     refs.drawerToggleBtn.disabled = isLoadingShell;
     refs.drawerToggleBtn.classList.toggle("is-loading", isLoadingShell);
-    const countStr = isLoadingShell ? "…" : String(attachedDeeds.length);
+    const completedDrawerCount = isLoadingShell ? 0 : countCompletedDrawerDeeds(attachedDeeds, dateKey, isPreview);
+    const countStr = isLoadingShell
+      ? "…"
+      : (completedDrawerCount > 0 ? `${completedDrawerCount}/${attachedDeeds.length}` : String(attachedDeeds.length));
     if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
       refs.drawerCountEl.textContent = countStr;
     }
     const toggleAriaLabel = isLoadingShell
       ? buildAccessibleButtonLabel(["أعمال مفاتيح", "جارٍ التحميل"], st && st.name ? `لوقت ${st.name}` : "")
-      : buildAccessibleButtonLabel(["أعمال مفاتيح", countStr], st && st.name ? `لوقت ${st.name}` : "");
+      : buildAccessibleButtonLabel(
+          ["أعمال مفاتيح", completedDrawerCount > 0 ? `${completedDrawerCount} من ${attachedDeeds.length} مكتمل` : countStr],
+          st && st.name ? `لوقت ${st.name}` : ""
+        );
     if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
       refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
     }
@@ -1175,9 +1251,13 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     refs.drawerPanel.hidden = !isDrawerOpen;
 
     if (!isLoadingShell) {
-      const drawerSig = attachedDeeds.map(d => d.id).join(",");
+      const drawerSig = `${dateKey}|${isPreview ? 1 : 0}|${completedDrawerCount}|${attachedDeeds.map(d => d.id).join(",")}`;
       if (isDrawerOpen && refs.drawerSig !== drawerSig) {
-        populateDrawerList(refs.drawerList, attachedDeeds, refs.drawerToggleBtn);
+        populateDrawerList(refs.drawerPanel, refs.drawerList, attachedDeeds, refs.drawerToggleBtn, {
+          dateKey,
+          isPreview,
+          stationId: st.id
+        });
         refs.drawerSig = drawerSig;
       } else if (!isDrawerOpen && refs.drawerSig !== drawerSig) {
         refs.drawerSig = "";
@@ -1197,17 +1277,151 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   return wrap;
 }
 
-function populateDrawerList(listEl, attachedDeeds, triggerBtn) {
+function getDrawerDeedId(deed) {
+  if (!deed) return "";
+  if (deed.id != null && String(deed.id)) return String(deed.id);
+  if (deed.rawItem && deed.rawItem.id != null) return `m-${deed.rawItem.id}`;
+  return "";
+}
+
+function countCompletedDrawerDeeds(attachedDeeds, dateKey, isPreview) {
+  if (isPreview || !Array.isArray(attachedDeeds) || !attachedDeeds.length) return 0;
+  let doneCount = 0;
+  for (let i = 0; i < attachedDeeds.length; i++) {
+    const id = getDrawerDeedId(attachedDeeds[i]);
+    if (id && getItemProgress(dateKey, id).done) doneCount++;
+  }
+  return doneCount;
+}
+
+function getDrawerFilterState(stationId) {
+  const sid = String(stationId || "");
+  if (!worshipRenderState.drawerFilters.has(sid)) {
+    worshipRenderState.drawerFilters.set(sid, { query: "", remainingOnly: false });
+  }
+  return worshipRenderState.drawerFilters.get(sid);
+}
+
+function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(), isPreview = false, stationId = "" } = {}) {
   if (!listEl) return;
-  const deeds = WorshipSchedule.sortDrawerDeeds(new Date(), Array.isArray(attachedDeeds) ? attachedDeeds : []);
+  const allDeeds = WorshipSchedule.sortDrawerDeeds(new Date(), Array.isArray(attachedDeeds) ? attachedDeeds : []);
+  const filterState = getDrawerFilterState(stationId);
+  const showToolbar = allDeeds.length >= 6 && panelEl;
+
+  if (panelEl) {
+    let toolbar = panelEl.querySelector(".w-drawer-toolbar");
+    if (showToolbar) {
+      if (!toolbar) {
+        toolbar = document.createElement("div");
+        toolbar.className = "w-drawer-toolbar";
+        toolbar.innerHTML = `
+          <div class="sbar w-drawer-search">
+            ${ic("search", "s16")}
+            <input type="search" class="w-drawer-search-input" placeholder="ابحث في أعمال هذا الوقت..." aria-label="البحث في أعمال مفاتيح">
+            <button type="button" class="icon-btn sl w-drawer-clear-btn" aria-label="مسح البحث" title="مسح" hidden>${ic("close", "s16")}</button>
+          </div>
+          <button type="button" class="chip sl w-drawer-filter-chip" aria-pressed="false">المتبقي فقط</button>
+        `;
+        panelEl.insertBefore(toolbar, listEl);
+      }
+      const searchInput = toolbar.querySelector(".w-drawer-search-input");
+      const clearBtn = toolbar.querySelector(".w-drawer-clear-btn");
+      const remChip = toolbar.querySelector(".w-drawer-filter-chip");
+      if (searchInput && searchInput.value !== filterState.query) {
+        searchInput.value = filterState.query;
+      }
+      if (clearBtn) clearBtn.hidden = !filterState.query;
+      if (remChip) {
+        remChip.hidden = Boolean(isPreview);
+        const isRem = !isPreview && Boolean(filterState.remainingOnly);
+        remChip.setAttribute("aria-pressed", String(isRem));
+        remChip.classList.toggle("active", isRem);
+      }
+      if (searchInput) {
+        searchInput.oninput = e => {
+          filterState.query = e.target.value || "";
+          if (clearBtn) clearBtn.hidden = !filterState.query;
+          populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, isPreview, stationId });
+        };
+      }
+      if (clearBtn) {
+        clearBtn.onclick = e => {
+          if (e) e.stopPropagation();
+          filterState.query = "";
+          if (searchInput) {
+            searchInput.value = "";
+            searchInput.focus();
+          }
+          clearBtn.hidden = true;
+          populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, isPreview, stationId });
+        };
+      }
+      if (remChip) {
+        remChip.onclick = e => {
+          if (e) e.stopPropagation();
+          filterState.remainingOnly = !filterState.remainingOnly;
+          populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, isPreview, stationId });
+        };
+      }
+    } else if (toolbar) {
+      toolbar.remove();
+    }
+  }
+
+  const normQuery = showToolbar && filterState.query ? normArSearch(filterState.query) : "";
+  const remainingOnly = showToolbar && !isPreview && Boolean(filterState.remainingOnly);
+
+  const visibleDeeds = allDeeds.filter(deed => {
+    const deedId = getDrawerDeedId(deed);
+    const done = !isPreview && deedId ? getItemProgress(dateKey, deedId).done : false;
+    if (remainingOnly && done) return false;
+    if (normQuery) {
+      const hay = normArSearch(`${deed.name || ""} ${formatDeedDrawerMeta(deed)}`);
+      if (!hay.includes(normQuery)) return false;
+    }
+    return true;
+  });
+
   listEl.innerHTML = "";
-  deeds.forEach(deed => {
+  if (visibleDeeds.length === 0) {
+    const emptyLi = document.createElement("li");
+    emptyLi.className = "w-drawer-empty";
+    emptyLi.setAttribute("role", "status");
+    const msgSpan = document.createElement("span");
+    msgSpan.textContent = normQuery
+      ? "لا توجد أعمال مطابقة للبحث."
+      : "أتممت جميع أعمال هذا الوقت.";
+    emptyLi.appendChild(msgSpan);
+    if (normQuery || remainingOnly) {
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "btn tonal sl btn-sm w-drawer-reset-btn";
+      resetBtn.textContent = "إظهار الكل";
+      resetBtn.onclick = e => {
+        if (e) e.stopPropagation();
+        filterState.query = "";
+        filterState.remainingOnly = false;
+        populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, isPreview, stationId });
+      };
+      emptyLi.appendChild(resetBtn);
+    }
+    listEl.appendChild(emptyLi);
+    return;
+  }
+
+  visibleDeeds.forEach(deed => {
+    const deedId = getDrawerDeedId(deed);
+    const done = !isPreview && deedId ? getItemProgress(dateKey, deedId).done : false;
     const row = document.createElement("li");
     row.className = "w-drawer-item-row";
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "w-drawer-item sl";
+    btn.className = done ? "w-drawer-item sl is-done" : "w-drawer-item sl";
+    btn.dataset.itemId = deedId;
     btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
+    if (done) {
+      btn.setAttribute("aria-label", `${deed.name || ""} — مكتمل`);
+    }
     const body = document.createElement("span");
     body.className = "w-drawer-item-body";
     const titleEl = document.createElement("span");
@@ -1218,6 +1432,9 @@ function populateDrawerList(listEl, attachedDeeds, triggerBtn) {
     metaEl.textContent = formatDeedDrawerMeta(deed);
     body.appendChild(titleEl);
     body.appendChild(metaEl);
+    if (done) {
+      btn.insertAdjacentHTML("beforeend", ic("check_circle-fill", "s16 w-drawer-item-done-ic"));
+    }
     btn.appendChild(body);
     btn.insertAdjacentHTML("beforeend", ic("chevron_left", "s18 w-drawer-item-chev"));
     btn.onclick = e => {
@@ -1777,6 +1994,51 @@ function refreshWorshipProgressUI() {
         const isEnded = wrap.classList.contains("ended-fixed");
         foot.innerHTML = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
       }
+    }
+    const meta = wrap._meta;
+    const refs = wrap._refs;
+    if (meta && Array.isArray(meta.attachedDeeds) && meta.attachedDeeds.length > 0 && refs && refs.drawerToggleBtn) {
+      const completedDrawerCount = countCompletedDrawerDeeds(meta.attachedDeeds, dateKey, false);
+      const countStr = completedDrawerCount > 0
+        ? `${completedDrawerCount}/${meta.attachedDeeds.length}`
+        : String(meta.attachedDeeds.length);
+      if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
+        refs.drawerCountEl.textContent = countStr;
+      }
+      const toggleAriaLabel = buildAccessibleButtonLabel(
+        ["أعمال مفاتيح", completedDrawerCount > 0 ? `${completedDrawerCount} من ${meta.attachedDeeds.length} مكتمل` : countStr],
+        meta.st && meta.st.name ? `لوقت ${meta.st.name}` : ""
+      );
+      if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
+        refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
+      }
+      const sid = meta.st ? meta.st.id : itemId;
+      if (worshipRenderState.openDrawers.has(sid) && refs.drawerList) {
+        const filterState = getDrawerFilterState(sid);
+        if (filterState.remainingOnly) {
+          populateDrawerList(refs.drawerPanel, refs.drawerList, meta.attachedDeeds, refs.drawerToggleBtn, {
+            dateKey,
+            isPreview: false,
+            stationId: sid
+          });
+        } else {
+          refs.drawerList.querySelectorAll(".w-drawer-item[data-item-id]").forEach(btn => {
+            const dId = btn.dataset.itemId;
+            const dDone = dId ? getItemProgress(dateKey, dId).done : false;
+            btn.classList.toggle("is-done", dDone);
+            const titleText = btn.querySelector(".w-drawer-item-title")?.textContent || "";
+            if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
+            else btn.removeAttribute("aria-label");
+            const existingIc = btn.querySelector(".w-drawer-item-done-ic");
+            if (dDone && !existingIc) {
+              btn.insertAdjacentHTML("afterbegin", ic("check_circle-fill", "s16 w-drawer-item-done-ic"));
+            } else if (!dDone && existingIc) {
+              existingIc.remove();
+            }
+          });
+        }
+      }
+      refs.drawerSig = `${dateKey}|0|${completedDrawerCount}|${meta.attachedDeeds.map(d => d.id).join(",")}`;
     }
   });
 }

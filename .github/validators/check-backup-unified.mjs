@@ -346,6 +346,10 @@ export async function validateBackupUnified() {
     assert(!modalSrc.includes("AES-GCM"), "Backup modal copy must not contain AES-GCM jargon");
     assert(!modalSrc.includes("AMLI1:..."), "Backup modal copy must not contain AMLI1:... jargon");
     assert(!modalSrc.includes("ملف JSON"), "Backup modal copy must not contain raw JSON jargon");
+    assert(backupSrc.includes("function canShareBackupFile("), "backup.js must define canShareBackupFile() for Share capability gating");
+    assert(modalSrc.includes("const canShare = canShareBackupFile()"), "openBackupModal must gate #backupShareBtn on canShareBackupFile()");
+    assert(modalSrc.includes('canShare ? "outlined" : "btn-primary"'), "openBackupModal must promote #backupDownloadBtn to btn-primary when Share is unavailable");
+    assert(!modalSrc.includes("مشاركة / تنزيل النسخة الاحتياطية"), "openBackupModal must remove ambiguous 'مشاركة / تنزيل النسخة الاحتياطية' heading");
   } finally {
     if (prevLocalStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = prevLocalStorage;
