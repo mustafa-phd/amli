@@ -12,7 +12,8 @@ import {
   ic,
   announceStatus,
   hideAndMoveFocus,
-  formatArCount
+  formatArCount,
+  normalizeUiDigits
 } from "../state.js";
 import {
   bootPage,
@@ -1450,12 +1451,12 @@ function createGlobalSearchCard(it, snippetHtml = "") {
 
   btn.innerHTML = `
     <div class="gs-card-head">
-      <div class="lib-title">${escapeHtml(it.title || "")}</div>
-      <span class="gs-temporal-badge is-${cat}">${escapeHtml(temporalLabel)}</span>
+      <div class="lib-title">${escapeHtml(normalizeUiDigits(it.title || ""))}</div>
+      <span class="gs-temporal-badge is-${cat}">${escapeHtml(normalizeUiDigits(temporalLabel))}</span>
     </div>
     ${snippetHtml ? `<p class="gs-snippet">${snippetHtml}</p>` : ""}
     <div class="lib-card-foot">
-      <div class="lib-meta">${escapeHtml(metaText)}</div>
+      <div class="lib-meta">${escapeHtml(normalizeUiDigits(metaText))}</div>
     </div>
   `;
   btn.onclick = () => {
@@ -1676,13 +1677,14 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     }
     if (progress.done) {
       const publishableCount = state.data.filter(isPublishablePractice).length;
+      const textCountForms = { one: "نص واحد", two: "نصين", few: "نصوص", many: "نصاً", other: "نص" };
       if (publishableCount > 0 && progress.total < publishableCount) {
         updateBodySearchStatusUi(
-          `تم فحص ${progress.total} من أصل ${publishableCount} نصاً محفوظاً محلياً — `,
+          `تم فحص ${progress.total} من أصل ${formatArCount(publishableCount, textCountForms)} محفوظ محلياً — `,
           { href: "settings.html?from=calendar#offlineLibraryCard", label: "استكمال تحميل المكتبة" }
         );
       } else {
-        updateBodySearchStatusUi(`تم فحص ${progress.total} نصاً محفوظاً محلياً`);
+        updateBodySearchStatusUi(`تم فحص ${formatArCount(progress.total, textCountForms)} محفوظ محلياً`);
       }
     } else {
       updateBodySearchStatusUi(`جارٍ فحص النصوص المحفوظة (${progress.scanned}/${progress.total})...`);
@@ -1940,7 +1942,10 @@ function renderUpcomingOccasionsCard() {
     monthLenFn: monthLen,
     diffHijriDaysFn: diffHijriDays,
     isPublishableFn: isPublishablePractice,
-    hijriMonths: HIJRI_MONTHS
+    hijriMonths: HIJRI_MONTHS,
+    hijriToGregorianFn: hijriToGregorian,
+    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
+    hijriOffset: state.hijriOffset
   });
   const exportBtn = $("#upcomingOccExportIcsBtn");
   if (exportBtn) {
@@ -1993,8 +1998,8 @@ function renderUpcomingOccasionsCard() {
         : `بعد ${formatArCount(occ.daysUntil, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })}`);
     btn.innerHTML = `
       <span class="cal-upcoming-main">
-        <span class="cal-upcoming-date">${escapeHtml(occ.dateLabel)}</span>
-        <span class="cal-upcoming-title">${escapeHtml(occ.primaryTitle)}</span>
+        <span class="cal-upcoming-date">${escapeHtml(normalizeUiDigits(occ.dateLabel))}</span>
+        <span class="cal-upcoming-title">${escapeHtml(normalizeUiDigits(occ.primaryTitle))}</span>
       </span>
       <span class="cal-upcoming-meta">${escapeHtml(whenText)}</span>
     `;

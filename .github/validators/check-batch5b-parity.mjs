@@ -172,6 +172,77 @@ export async function validateBatch5bParity() {
     "getUpcomingAnnualOccasions must sort chronologically and wrap past dates to next Hijri year"
   );
 
+  // Real-data regression checks for upcoming occasions: Laylat al-Ragha'ib, Nowruz, canonical titles, and Dhu al-Hijjah dedup
+  const realBuckets = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "data/hijri_day_buckets.json"), "utf8"));
+  const realIndex = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "data/mafatih_index.json"), "utf8"));
+  const realById = new Map(realIndex.map(it => [it.id, it]));
+  const HIJRI_MONTHS_AR = ["محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
+  const { hijriToGregorian, gregorianKeyToHijriKey, monthLen, diffHijriDays, isPublishablePractice } = await import(path.join(REPO_ROOT, "assets/js/core-app.js"));
+  const realOccOpts = (limit = 10) => ({
+    limit,
+    monthLenFn: monthLen,
+    diffHijriDaysFn: diffHijriDays,
+    isPublishableFn: isPublishablePractice,
+    hijriMonths: HIJRI_MONTHS_AR,
+    hijriToGregorianFn: hijriToGregorian,
+    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
+    hijriOffset: 0
+  });
+
+  // 4a. Laylat al-Ragha'ib (ID 106, 1st Thursday eve of Rajab) must appear when starting in late Jumada II
+  const raghaibOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 6, day: 28 }, realBuckets, realById, realOccOpts(8));
+  assert(
+    raghaibOcc.some(o => o.itemIds.includes(106)),
+    "getUpcomingAnnualOccasions must include Laylat al-Ragha'ib (ID 106) from hijri_month_weekday_occ"
+  );
+
+  // 4b. Nowruz (ID 210, March 21) must appear when starting shortly before March 21
+  const preNowruzHijri = hijriTools.convertGregorianIsoToHijri("2027-03-19", {
+    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
+    hijriOffset: 0,
+    hijriMonths: HIJRI_MONTHS_AR
+  });
+  const nowruzOcc = preNowruzHijri
+    ? hijriTools.getUpcomingAnnualOccasions({ year: preNowruzHijri.year, month: preNowruzHijri.month, day: preNowruzHijri.day }, realBuckets, realById, realOccOpts(8))
+    : [];
+  assert(
+    nowruzOcc.some(o => o.itemIds.includes(210)),
+    "getUpcomingAnnualOccasions must include Nowruz (ID 210) from solar_date"
+  );
+
+  // 4c. Canonical titles for 15 Shaban, 19/21/23 Ramadan, Arafah (12-9), and Eid al-Adha (12-10)
+  const shabanOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 8, day: 15 }, realBuckets, realById, realOccOpts(3));
+  assert(
+    shabanOcc[0] && shabanOcc[0].month === 8 && shabanOcc[0].day === 15 && shabanOcc[0].primaryTitle.includes("النصف من شعبان"),
+    `15 Shaban primaryTitle must be canonical observance title (got: ${shabanOcc[0]?.primaryTitle})`
+  );
+
+  const ramadanOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 9, day: 19 }, realBuckets, realById, realOccOpts(10));
+  const r19 = ramadanOcc.find(o => o.month === 9 && o.day === 19);
+  const r21 = ramadanOcc.find(o => o.month === 9 && o.day === 21);
+  const r23 = ramadanOcc.find(o => o.month === 9 && o.day === 23);
+  assert(r19 && r19.primaryTitle.includes("التاسع عشر"), `19 Ramadan primaryTitle must be canonical (got: ${r19?.primaryTitle})`);
+  assert(r21 && r21.primaryTitle.includes("الحادي والعشرين"), `21 Ramadan primaryTitle must be canonical (got: ${r21?.primaryTitle})`);
+  assert(r23 && r23.primaryTitle.includes("الثالثة والعشرين"), `23 Ramadan primaryTitle must be canonical (got: ${r23?.primaryTitle})`);
+
+  // 4d. Deduplicated Dhu al-Hijjah slots: starting before Dhu al-Hijjah must not flood 6 slots with duplicate 1-10 Dhu al-Hijjah titles
+  const dhulHijjahOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 11, day: 29 }, realBuckets, realById, realOccOpts(6));
+  const arafahEntry = dhulHijjahOcc.find(o => o.month === 12 && o.day === 9);
+  const adhaEntry = dhulHijjahOcc.find(o => o.month === 12 && o.day === 10);
+  const ghadirEntry = dhulHijjahOcc.find(o => o.month === 12 && o.day === 18);
+  assert(
+    arafahEntry && arafahEntry.primaryTitle.includes("عرفة"),
+    `Dhu al-Hijjah upcoming 6 slots must include Arafah with canonical title (got: ${JSON.stringify(dhulHijjahOcc.map(o => `${o.month}-${o.day}:${o.primaryTitle}`))})`
+  );
+  assert(
+    adhaEntry && adhaEntry.primaryTitle.includes("عيد الأضحى"),
+    `Dhu al-Hijjah upcoming 6 slots must include Eid al-Adha with canonical title (got: ${adhaEntry?.primaryTitle})`
+  );
+  assert(
+    Boolean(ghadirEntry),
+    `Dhu al-Hijjah upcoming 6 slots must collapse 1-10 range duplicates so Eid al-Ghadir (12-18) is visible`
+  );
+
   // 5. Qada direct numeric inputs & full 7-category calculator
   assert(
     trackerHtml.includes('id="qadaCalcAyatCount"'),
@@ -196,8 +267,8 @@ export async function validateBatch5bParity() {
   );
   assert(
     offlineDetailsJs.includes("async function clearOfflineLibraryPack()") &&
-    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v6"'),
-    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v6"
+    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v7"'),
+    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v7"
   );
   assert(
     settingsHtml.includes('id="offlinePackCancelBtn"') &&
@@ -228,7 +299,7 @@ export async function validateBatch5bParity() {
   );
 
   // 8. DETAIL_CACHE_NAME preservation (lockstep ?v= checks live in check-cache-bust.mjs)
-  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v6';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v6");
+  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v7';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v7");
 
   return {
     name: "batch5b-parity",

@@ -17,6 +17,7 @@ import {
   setSvgIcon,
   announceStatus,
   formatArCount,
+  normalizeUiDigits,
   copyTextFallback,
   vibrateTasbih,
   playTasbihSound
@@ -991,11 +992,11 @@ function renderReaderItemContent(it, detail, dateKey) {
     ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
     : it;
   const itemId = "m-" + it.id;
-  const desc = getItemDesc(merged);
+  const desc = normalizeUiDigits(getItemDesc(merged));
   const timingHtml = renderTimingSummaryHtml(merged);
   const arabicText = hasArabicText(merged) ? merged.arabic_text.trim() : "";
   const displayedArabic = getDisplayedReaderArabic(merged);
-  const afterZiyarahText = typeof merged.after_ziyarah === "string" ? merged.after_ziyarah.trim() : "";
+  const afterZiyarahText = typeof merged.after_ziyarah === "string" ? normalizeUiDigits(merged.after_ziyarah.trim()) : "";
   const afterZiyarahHtml = afterZiyarahText
     ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h4 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h4><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
     : "";
@@ -1033,7 +1034,7 @@ function renderReaderItemContent(it, detail, dateKey) {
             ${ic("expand_more", "s20 prep-disclosure-chev")}
           </summary>
           <div class="prep-disclosure-body">
-            ${prepItems.map(p => `<div class="prep-step"><h4 class="prep-step-title">${ic(p.icon || "menu_book", "s16")}${p.title}</h4><div class="prep-step-body">${p.body}</div></div>`).join("")}
+            ${prepItems.map(p => `<div class="prep-step"><h4 class="prep-step-title">${ic(p.icon || "menu_book", "s16")}${normalizeUiDigits(p.title)}</h4><div class="prep-step-body">${normalizeUiDigits(p.body)}</div></div>`).join("")}
             <button type="button" class="btn tonal sl" id="readerOpenChecklistBtn">${ic("task_alt", "s18")}فتح قائمة المتابعة التفاعلية</button>
           </div>
         </details>`
@@ -1170,8 +1171,8 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   }
 
   const dateKey = getHijriDateKey(dateObj || state.hijri);
-  $("#readerTitle").textContent = it.title;
-  state.activeReader = { dateKey, itemId: "m-" + it.id, title: it.title, item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
+  $("#readerTitle").textContent = normalizeUiDigits(it.title);
+  state.activeReader = { dateKey, itemId: "m-" + it.id, title: normalizeUiDigits(it.title), item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
   if (typeof syncReaderSourceButton === "function") syncReaderSourceButton(it);
   syncReaderSaveButton(it);
   syncTypographyControlsUI();
@@ -1224,7 +1225,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
     return;
   }
 
-  const desc = getItemDesc(it);
+  const desc = normalizeUiDigits(getItemDesc(it));
   const timingHtml = renderTimingSummaryHtml(it);
   $("#readerBody").innerHTML = `
     ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}

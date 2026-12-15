@@ -105,12 +105,13 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
   const d = Math.trunc(Number(day) || 0);
   if (m < 1 || m > 12 || d < 1 || d > 30) return null;
 
-  // Prohibited / discouraged days in Shia Ja'fari fiqh — never marked as fasting:
-  // 1 Shawwal (Eid al-Fitr), 10 Dhu al-Hijjah (Eid al-Adha),
-  // 11–13 Dhu al-Hijjah (Ayyam al-Tashriq), and 10 Muharram (Ashura).
+  // Unconditionally prohibited / discouraged days in Shia Ja'fari fiqh — never marked as fasting:
+  // 1 Shawwal (Eid al-Fitr), 10 Dhu al-Hijjah (Eid al-Adha), and 10 Muharram (Ashura).
+  // Note: Ayyam al-Tashriq (11–13 Dhu al-Hijjah) prohibition applies specifically to pilgrims in Mina;
+  // outside Mina, 13 Dhu al-Hijjah (Ayyam al-Bid) and Mon/Thu remain valid fasting days.
   if (
     (m === 10 && d === 1) ||
-    (m === 12 && (d === 10 || d === 11 || d === 12 || d === 13)) ||
+    (m === 12 && d === 10) ||
     (m === 1 && d === 10)
   ) {
     return null;
@@ -337,6 +338,10 @@ function renderMonthlyTimetableBody() {
       : ""
   ].filter(Boolean).join("");
 
+  const minaCaveatHtml = month === 12
+    ? `<p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note">${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>`
+    : "";
+
   if (state.activeModal._imsakiyahRo) {
     try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
     state.activeModal._imsakiyahRo = null;
@@ -387,6 +392,7 @@ function renderMonthlyTimetableBody() {
         ${legendItemsHtml}
         <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
       </div>
+      ${minaCaveatHtml}
       <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
         <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(`جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`)}" id="imsakiyahTableWrap">
           <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">

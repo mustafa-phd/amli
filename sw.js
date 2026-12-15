@@ -1,6 +1,6 @@
-const CACHE_NAME = 'mafatih-m3-v167';
+const CACHE_NAME = 'mafatih-m3-v168';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v6';
+const DETAIL_CACHE_NAME = 'mafatih-details-v7';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=167',
+  './assets/js/theme-boot.js?v=168',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -24,21 +24,21 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=167',
-  './assets/css/overlays.css?v=167',
-  './assets/css/times.css?v=167',
-  './assets/css/calendar.css?v=167',
-  './assets/css/library.css?v=167',
-  './assets/css/tracker.css?v=167',
-  './assets/css/settings.css?v=167',
+  './assets/css/base.css?v=168',
+  './assets/css/overlays.css?v=168',
+  './assets/css/times.css?v=168',
+  './assets/css/calendar.css?v=168',
+  './assets/css/library.css?v=168',
+  './assets/css/tracker.css?v=168',
+  './assets/css/settings.css?v=168',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=167',
-  './assets/js/pages/calendar.js?v=167',
-  './assets/js/pages/library.js?v=167',
-  './assets/js/pages/tracker.js?v=167',
-  './assets/js/pages/settings.js?v=167',
+  './assets/js/pages/times.js?v=168',
+  './assets/js/pages/calendar.js?v=168',
+  './assets/js/pages/library.js?v=168',
+  './assets/js/pages/tracker.js?v=168',
+  './assets/js/pages/settings.js?v=168',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -49,7 +49,7 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=167',
+  './assets/js/timetable-export.js?v=168',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',

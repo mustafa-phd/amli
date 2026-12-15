@@ -58,19 +58,35 @@ export async function validateArabicUiFormatting() {
   assert(provenanceJs.includes("جارٍ العمل على توثيق"), "assets/js/provenance-popover.js must use tanwin 'جارٍ العمل على توثيق'");
   assert(!provenanceJs.includes("جاري العمل على توثيق") && !coreAppJs.includes("جاري العمل على توثيق"), "provenance-popover.js and core-app.js must not contain un-tanwined 'جاري العمل على توثيق'");
 
-  // 4. Timing badge digit normalization wiring
+  // 4. Timing badge & rendered field digit normalization wiring
   assert(
     coreAppJs.includes("normalizeUiDigits") && /const mainLabel = normalizeUiDigits\(/.test(coreAppJs),
     "assets/js/core-app.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
+  );
+  assert(
+    !coreAppJs.includes("(٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)") &&
+    coreAppJs.includes("BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())"),
+    "assets/js/core-app.js BOILERPLATE_GUIDE_PERFORMANCES must use Western digits and normalize incoming guide.performance"
   );
   const timesJs = readText("assets/js/pages/times.js");
   assert(
     timesJs.includes("normalizeUiDigits") && timesJs.includes("normalizeUiDigits(label)"),
     "assets/js/pages/times.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
   );
+  for (const normPath of [
+    "assets/js/reader.js",
+    "assets/js/pages/calendar.js",
+    "assets/js/pages/library.js",
+    "assets/js/provenance-popover.js"
+  ]) {
+    const src = readText(normPath);
+    assert(src.includes("normalizeUiDigits("), `${normPath} must import and apply normalizeUiDigits() to rendered fields`);
+  }
 
-  // 5. Verify formatArCount adoption across all 7 UI modules
+  // 5. Verify formatArCount adoption across all 9 UI modules and zero hardcoded count regressions
   for (const modPath of [
+    "assets/js/core-app.js",
+    "assets/js/hijri-modal.js",
     "assets/js/pages/times.js",
     "assets/js/pages/calendar.js",
     "assets/js/pages/library.js",
@@ -82,6 +98,22 @@ export async function validateArabicUiFormatting() {
     const src = readText(modPath);
     assert(src.includes("formatArCount("), `${modPath} must use shared formatArCount() helper`);
   }
+  const calendarJs = readText("assets/js/pages/calendar.js");
+  const hijriModalJs = readText("assets/js/hijri-modal.js");
+  const tasbihJs = readText("assets/js/tracker-tasbih.js");
+  assert(
+    !calendarJs.includes("${publishableCount} نصاً") && !calendarJs.includes("${progress.total} نصاً"),
+    "assets/js/pages/calendar.js must not hardcode 'نصاً' for dynamic counts"
+  );
+  assert(
+    !coreAppJs.includes("${formatHijriOffsetTag(state.hijriOffset)} يوم") &&
+    !hijriModalJs.includes("${coreHooks.formatHijriOffsetTag(draftOffset)} يوم"),
+    "core-app.js and hijri-modal.js must not hardcode 'يوم' for dynamic Hijri offset counts"
+  );
+  assert(
+    !tasbihJs.includes("(${nextStage.target} مرة)"),
+    "assets/js/tracker-tasbih.js must not hardcode 'مرة' for dynamic tasbih stage target counts"
+  );
 
   // 6. Verify lockstep sw.js & 5 HTML pages cache versioning (>= v158)
   const swSrc = readText("sw.js");

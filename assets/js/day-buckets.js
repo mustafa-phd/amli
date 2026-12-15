@@ -133,6 +133,18 @@ function matchesCalendarRuleOnDate(rule, m, d, mLen, dow, gMonth, gDay) {
       }
       return true;
     case "solar_date":
+      if (
+        typeof rule.start_month === "number" &&
+        typeof rule.start_day === "number" &&
+        typeof rule.end_month === "number" &&
+        typeof rule.end_day === "number"
+      ) {
+        if (!Number.isInteger(gMonth) || !Number.isInteger(gDay)) return false;
+        const cur = gMonth * 100 + gDay;
+        const start = rule.start_month * 100 + rule.start_day;
+        const end = rule.end_month * 100 + rule.end_day;
+        return start <= end ? (cur >= start && cur <= end) : (cur >= start || cur <= end);
+      }
       if (gMonth !== rule.month) return false;
       return rule.day == null || gDay === rule.day;
     default:

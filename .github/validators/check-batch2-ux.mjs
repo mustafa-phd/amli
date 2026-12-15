@@ -292,15 +292,32 @@ export async function validateBatch2Ux() {
       assert(info && info.type === "obligatory" && !info.badge && !info.occasion, `Ramadan day ${d} must be obligatory fasting without a 'واجب' badge`);
     }
 
-    // Prohibited / discouraged days NEVER marked as fasting even on Monday (1) or Thursday (4)
+    // Unconditionally prohibited / discouraged days NEVER marked as fasting even on Monday (1) or Thursday (4)
     for (const dow of [0, 1, 4]) {
       assert(getFast({ month: 10, day: 1, dow }) === null, `1 Shawwal (Eid al-Fitr, dow=${dow}) must NOT be marked as fasting`);
       assert(getFast({ month: 12, day: 10, dow }) === null, `10 Dhu al-Hijjah (Eid al-Adha, dow=${dow}) must NOT be marked as fasting`);
-      assert(getFast({ month: 12, day: 13, dow }) === null, `13 Dhu al-Hijjah (Ayyam al-Tashriq, dow=${dow}) must NOT be marked as fasting`);
       assert(getFast({ month: 1, day: 10, dow }) === null, `10 Muharram (Ashura, dow=${dow}) must NOT be marked as fasting`);
     }
 
-    // Ayyam al-Bid (13-15 of normal months; 14-15 of Dhu al-Hijjah)
+    // Dhu al-Hijjah 11-13 (Ayyam al-Tashriq): prohibition is Mina-only, so outside Mina:
+    // 13 Dhu al-Hijjah is restored as Ayyam al-Bid, and Mon/Thu on 11-12 Dhu al-Hijjah are restored as weekly recommended.
+    const dh13 = getFast({ month: 12, day: 13, dow: 2 });
+    assert(
+      dh13 && dh13.type === "recommended" && dh13.reasons.includes("الأيام البيض"),
+      "13 Dhu al-Hijjah must be restored as recommended Ayyam al-Bid outside Mina"
+    );
+    assert(getFast({ month: 12, day: 11, dow: 1 })?.type === "recommended", "11 Dhu al-Hijjah on Monday must be recommended outside Mina");
+    assert(getFast({ month: 12, day: 12, dow: 4 })?.type === "recommended", "12 Dhu al-Hijjah on Thursday must be recommended outside Mina");
+    assert(getFast({ month: 12, day: 11, dow: 2 }) === null, "11 Dhu al-Hijjah on ordinary Tuesday must not be marked");
+
+    // Verify Mina-scoped caveat is rendered in Dhu al-Hijjah timetable
+    const timesPageSrc = readText("assets/js/pages/times.js");
+    assert(
+      timesPageSrc.includes("imsakiyahMinaNote") && timesPageSrc.includes("منى"),
+      "assets/js/pages/times.js must render a Mina-scoped caveat for 11–13 Dhu al-Hijjah when month === 12"
+    );
+
+    // Ayyam al-Bid (13-15 of all months including Dhu al-Hijjah)
     for (const d of [13, 14, 15]) {
       const r = getFast({ month: 7, day: d, dow: 2 });
       assert(r && r.type === "recommended" && r.reasons.includes("الأيام البيض"), `Rajab ${d} must be recommended Ayyam al-Bid`);

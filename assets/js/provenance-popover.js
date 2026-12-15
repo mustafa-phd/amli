@@ -1,7 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, and source popover builders (extracted from core-app.js)
 
-import { $, state, ic, coreHooks, lazyHooks } from "./state.js";
+import { $, state, ic, coreHooks, lazyHooks, normalizeUiDigits } from "./state.js";
 
 function indexSourcesCatalog(catalog) {
   const map = new Map();
@@ -150,9 +150,16 @@ function resolveItemCitations(itemOrId, options = {}) {
     }))
     : [];
 
+  const precomputedTier = resolvedItem && typeof resolvedItem.verification_tier === "string" && resolvedItem.verification_tier
+    ? resolvedItem.verification_tier
+    : "";
+  const usePrecomputedTier = Boolean(precomputedTier && (!hasState || !state.citationsLoaded || fallbackCitations.length === 0));
+
   return {
     verification_status: status,
-    verification_tier: coreHooks.getVerificationTier(status, fallbackCitations, isStructuralIntro),
+    verification_tier: usePrecomputedTier
+      ? precomputedTier
+      : coreHooks.getVerificationTier(status, fallbackCitations, isStructuralIntro),
     citations: fallbackCitations,
     fromCatalog: false
   };
@@ -164,10 +171,12 @@ function renderProvenanceHtml(item, options = {}) {
   const status = resolved.verification_status || "pending_review";
   const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
   const isStructuralIntro = item && item.entry_kind === "structural_note";
-  const primarySourceNote = typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
+  const primarySourceNote = typeof item.primary_source_note === "string"
+    ? normalizeUiDigits(item.primary_source_note.trim())
+    : "";
   const pathParts = [];
   for (const seg of [item.book, item.part, item.main]) {
-    const clean = typeof seg === "string" ? seg.trim() : "";
+    const clean = typeof seg === "string" ? normalizeUiDigits(seg.trim()) : "";
     if (clean && !pathParts.includes(clean)) {
       pathParts.push(clean);
     }
@@ -193,22 +202,28 @@ function renderProvenanceHtml(item, options = {}) {
   let bodyHtml = "";
   if (citations.length > 0) {
     bodyHtml = `<ul class="prov-list">${citations.map(c => {
-      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
+      const bookTitle = normalizeUiDigits(c.book_title || c.primary_book || "");
+      const authorText = normalizeUiDigits(c.author || "");
+      const editionText = normalizeUiDigits(c.edition || "");
+      const narratorText = normalizeUiDigits(c.narrator || "");
+      const sectionText = typeof c.section === "string" ? normalizeUiDigits(c.section.trim()) : "";
       const vpNum = formatCitationVolumePage(c);
+      const volumePageText = normalizeUiDigits(c.volume_page || "");
+      const noteText = normalizeUiDigits(c.note || "");
       const hasStructuredLoc = Boolean(sectionText || vpNum);
       const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
       return `
       <li class="prov-item">
-        <div class="prov-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>
+        <div class="prov-book">${escapeHtml(bookTitle)}</div>
         <dl class="prov-meta">
-          <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(c.author || "")}</dd></div>
-          ${c.edition ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(c.edition)}</dd></div>` : ""}
-          ${c.narrator ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(c.narrator)}</dd></div>` : ""}
+          <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(authorText)}</dd></div>
+          ${editionText ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(editionText)}</dd></div>` : ""}
+          ${narratorText ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(narratorText)}</dd></div>` : ""}
           ${sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${escapeHtml(sectionText)}</dd></div>` : ""}
           ${vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${escapeHtml(vpNum)}</dd></div>` : ""}
-          ${!hasStructuredLoc && c.volume_page ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(c.volume_page)}</dd></div>` : ""}
+          ${!hasStructuredLoc && volumePageText ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(volumePageText)}</dd></div>` : ""}
         </dl>
-        ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
+        ${noteText ? `<p class="prov-note">${escapeHtml(noteText)}</p>` : ""}
       </li>
     `;
     }).join("")}</ul>${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
@@ -276,14 +291,14 @@ function renderActSourcePopoverHtml(entry, options = {}) {
     ? resolveItemCitations(item, options)
     : { verification_status: "pending_review", citations: [] };
   const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
-  const directSource = item && typeof item.source === "string" ? item.source.trim() : "";
-  const directRef = item && typeof item.reference === "string" ? item.reference.trim() : "";
-  const primaryNote = item && typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
+  const directSource = item && typeof item.source === "string" ? normalizeUiDigits(item.source.trim()) : "";
+  const directRef = item && typeof item.reference === "string" ? normalizeUiDigits(item.reference.trim()) : "";
+  const primaryNote = item && typeof item.primary_source_note === "string" ? normalizeUiDigits(item.primary_source_note.trim()) : "";
 
   const pathParts = [];
   if (item) {
     for (const seg of [item.book, item.part, item.main]) {
-      const clean = typeof seg === "string" ? seg.trim() : "";
+      const clean = typeof seg === "string" ? normalizeUiDigits(seg.trim()) : "";
       if (clean && !pathParts.includes(clean)) pathParts.push(clean);
     }
   }
@@ -291,18 +306,24 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   const parts = [];
   if (citations.length > 0) {
     parts.push(`<ul class="source-pop-list">${citations.map(c => {
-      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
+      const bookTitle = normalizeUiDigits(c.book_title || c.primary_book || "");
+      const authorText = normalizeUiDigits(c.author || "");
+      const editionText = normalizeUiDigits(c.edition || "");
+      const narratorText = normalizeUiDigits(c.narrator || "");
+      const sectionText = typeof c.section === "string" ? normalizeUiDigits(c.section.trim()) : "";
       const vpNum = formatCitationVolumePage(c);
+      const volumePageText = normalizeUiDigits(c.volume_page || "");
+      const noteText = normalizeUiDigits(c.note || "");
       const hasStructuredLoc = Boolean(sectionText || vpNum);
       const details = [
-        c.author ? `المؤلف: ${escapeHtml(c.author)}` : "",
-        c.edition ? `الطبعة: ${escapeHtml(c.edition)}` : "",
-        c.narrator ? `الراوي: ${escapeHtml(c.narrator)}` : "",
+        authorText ? `المؤلف: ${escapeHtml(authorText)}` : "",
+        editionText ? `الطبعة: ${escapeHtml(editionText)}` : "",
+        narratorText ? `الراوي: ${escapeHtml(narratorText)}` : "",
         sectionText ? `الباب: ${escapeHtml(sectionText)}` : "",
         vpNum ? `الموضع: ${escapeHtml(vpNum)}` : "",
-        !hasStructuredLoc && c.volume_page ? `الموضع: ${escapeHtml(c.volume_page)}` : ""
+        !hasStructuredLoc && volumePageText ? `الموضع: ${escapeHtml(volumePageText)}` : ""
       ].filter(Boolean).join(" • ");
-      return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${c.note ? `<div class="source-pop-note">${escapeHtml(c.note)}</div>` : ""}</li>`;
+      return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(bookTitle)}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${noteText ? `<div class="source-pop-note">${escapeHtml(noteText)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
     const popoverTier = resolved.verification_tier || coreHooks.getVerificationTier(
       resolved.verification_status,

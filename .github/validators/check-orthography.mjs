@@ -1,4 +1,6 @@
-import { isDirectExecution, loadCoreDatasets, readJson, readText } from "./lib/load-data.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { REPO_ROOT, isDirectExecution, loadCoreDatasets, readJson, readText } from "./lib/load-data.mjs";
 
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
@@ -445,11 +447,42 @@ export function validateOrthography(datasets) {
     checkString(page, readText(page), errors);
   }
 
+  // 4. Check all runtime JS modules under assets/js/**/*.js
+  const collectJsFiles = (dir, relBase = "") => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, ent.name);
+      const relPath = relBase ? `${relBase}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        out.push(...collectJsFiles(fullPath, relPath));
+      } else if (ent.isFile() && ent.name.endsWith(".js")) {
+        out.push(relPath);
+      }
+    }
+    return out;
+  };
+  const jsFiles = collectJsFiles(path.join(REPO_ROOT, "assets/js"), "assets/js").sort();
+  // Lines that intentionally normalize Persian/Urdu characters in regex character classes (e.g., [ىی], /ک/g)
+  const JS_NORMALIZER_LINE_RE = /\.replace\(\s*\/.*[\u06A9\u06CC]/;
+  for (const jsRelPath of jsFiles) {
+    const lines = readText(jsRelPath).split(/\r?\n/);
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (!ARABIC_LETTER_RE.test(line)) continue;
+      if (JS_NORMALIZER_LINE_RE.test(line)) continue;
+      checkString(`${jsRelPath}:${idx + 1}`, line, errors);
+      // Also catch Eastern Arabic digits in UI JS copy (excluding normalizeUiDigits regex itself)
+      if (/[\u0660-\u0669]/.test(line) && !/\\u0660|\[٠-٩\]|٠-٩/.test(line)) {
+        errors.push(`${jsRelPath}:${idx + 1}: contains Eastern Arabic digit in JS UI copy`);
+      }
+    }
+  }
+
   return {
     name: "orthography",
     ok: errors.length === 0,
     errors,
-    summary: `${full.length} devotional records, 6 runtime JSONs (including citations_by_id.json), and ${HTML_PAGES.length} HTML pages clean of Persian/editorial/placeholder/orthography defects`
+    summary: `${full.length} devotional records, 6 runtime JSONs (including citations_by_id.json), ${HTML_PAGES.length} HTML pages, and ${jsFiles.length} JS modules clean of Persian/editorial/placeholder/orthography defects`
   };
 }
 
