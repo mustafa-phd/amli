@@ -7,7 +7,6 @@ import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   normalizeHijriOffset,
   openHijriAdjustModal,
-  setHijriOffset,
   dismissToast
 } from "../../assets/js/core-app.js";
 

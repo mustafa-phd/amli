@@ -1,4 +1,4 @@
-import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { runCli, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";

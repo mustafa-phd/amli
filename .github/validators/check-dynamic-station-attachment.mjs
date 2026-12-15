@@ -1,4 +1,4 @@
-import { runCli, readJson, readText } from "./lib/load-data.mjs";
+import { runCli, readJson } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
