@@ -93,7 +93,7 @@ export function validateScheduleOrdering(datasets) {
       }
     }
 
-    // Friday Eve eve_deeds drawer ordering: weekly deeds (m-17, m-18, m-51, m-394) ahead of all-Rajab (m-105), numeric ID order
+    // Friday Eve eve_deeds drawer ordering: weekly practice deeds (m-18, m-51) ahead of all-Rajab (m-105), numeric ID order (reference_notes m-17, m-394 excluded)
     const eveDeedsOnFri = fridayEveStations.filter(st => st.rawItem && st.parentStationId === "eve_deeds");
     const sortedFriEve = WorshipSchedule.sortDrawerDeeds(fridayEveNow, eveDeedsOnFri);
     const idx17 = indexOfId(sortedFriEve, "m-17");
@@ -101,11 +101,12 @@ export function validateScheduleOrdering(datasets) {
     const idx51 = indexOfId(sortedFriEve, "m-51");
     const idx394 = indexOfId(sortedFriEve, "m-394");
     const idx105 = indexOfId(sortedFriEve, "m-105");
-    assert(idx17 !== -1 && idx18 !== -1 && idx51 !== -1 && idx394 !== -1, `Friday Eve eve_deeds should contain m-17 (${idx17}), m-18 (${idx18}), m-51 (${idx51}), and m-394 (${idx394})`);
+    assert(idx17 === -1 && idx394 === -1, `Friday Eve eve_deeds must exclude reference_note virtue essays m-17 (${idx17}) and m-394 (${idx394})`);
+    assert(idx18 !== -1 && idx51 !== -1, `Friday Eve eve_deeds should contain m-18 (${idx18}) and m-51 (${idx51})`);
     assert(idx105 !== -1, `Friday Eve in Rajab eve_deeds should contain all-Rajab m-105 (${idx105})`);
-    if (idx17 !== -1 && idx18 !== -1 && idx51 !== -1 && idx394 !== -1 && idx105 !== -1) {
-      assert(idx17 < idx18 && idx18 < idx51 && idx51 < idx394, `Friday Eve eve_deeds should order numeric IDs m-17 (${idx17}) < m-18 (${idx18}) < m-51 (${idx51}) < m-394 (${idx394})`);
-      assert(idx394 < idx105, `Friday Eve eve_deeds should order weekly m-394 (${idx394}) ahead of all-Rajab m-105 (${idx105})`);
+    if (idx18 !== -1 && idx51 !== -1 && idx105 !== -1) {
+      assert(idx18 < idx51, `Friday Eve eve_deeds should order numeric IDs m-18 (${idx18}) < m-51 (${idx51})`);
+      assert(idx51 < idx105, `Friday Eve eve_deeds should order weekly m-51 (${idx51}) ahead of all-Rajab m-105 (${idx105})`);
     }
 
     // 3. Friday daytime (2026-12-18): newly active weekly/occasion deeds at index 0 of anytimeDeeds

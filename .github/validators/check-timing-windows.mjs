@@ -521,18 +521,27 @@ export function validateTimingWindows(datasets) {
   if (!ew150 || !ew150.label_ar.includes("بعد صلاة المغرب")) {
     errors.push(`ID 150: annual post-Maghrib label_ar must include "(بعد صلاة المغرب)" (got ${JSON.stringify(ew150?.label_ar)})`);
   }
+  for (const item of full) {
+    if (item.entry_kind === "reference_note") {
+      const ew = timing[String(item.id)];
+      if (!ew || ew.recurrence !== "anytime") {
+        errors.push(`ID ${item.id} (reference_note): must have execution_window.recurrence === "anytime" (got ${JSON.stringify(ew?.recurrence)})`);
+      }
+      if (item.calendar_rules !== undefined) {
+        errors.push(`ID ${item.id} (reference_note): must not have calendar_rules`);
+      }
+    }
+  }
+  const item211 = full.find(x => x.id === 211);
   const ew211 = timing["211"];
   if (
+    !item211 ||
+    item211.entry_kind !== "reference_note" ||
+    item211.calendar_rules !== undefined ||
     !ew211 ||
-    ew211.recurrence !== "annual" ||
-    ew211.solar_month !== 4 ||
-    ew211.solar_range?.start_month !== 4 ||
-    ew211.solar_range?.start_day !== 14 ||
-    ew211.solar_range?.end_month !== 5 ||
-    ew211.solar_range?.end_day !== 13 ||
-    ew211.label_ar !== "سنوي • شهر نيسان الرومي (14 نيسان – 13 أيار بالتقويم الشمسي)"
+    ew211.recurrence !== "anytime"
   ) {
-    errors.push(`ID 211 (Nisan water): must have annual solar_month=4, solar_range 4-14..5-13, and curated label_ar (got ${JSON.stringify(ew211)})`);
+    errors.push(`ID 211 (Nisan water virtue essay): must be entry_kind="reference_note" with no calendar_rules and recurrence="anytime" (got kind=${JSON.stringify(item211?.entry_kind)}, ew=${JSON.stringify(ew211)})`);
   }
 
   return {

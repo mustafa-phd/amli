@@ -16,13 +16,13 @@ import {
 const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
 const BAGHDAD_TZ = "Asia/Baghdad";
 
-const POST_PRAYER_IDS = [413, 435, 436, 437, 438, 131, 132, 133];
-const DAILY_POST_PRAYER_IDS = [413, 435, 436, 437, 438, 412];
+const POST_PRAYER_IDS = [413, 436, 437, 438, 131, 132, 133];
+const DAILY_POST_PRAYER_IDS = [413, 436, 437, 438, 412];
 const DAILY_PRE_PRAYER_IDS = [408, 409, 411];
 const BEDTIME_ISHA_IDS = [444, 558, 559, 560, 675, 696];
 const DAYTIME_DUAL_PHASE_IDS = [191, 192, 195, 196, 238];
-const MORNING_EVENING_IDS = [9, 391, 392, 396, 427, 447, 448, 552, 554, 556, 557];
-const GHUROOB_EVENING_IDS = [9, 391, 392, 396, 447, 448, 554, 556, 557];
+const MORNING_EVENING_IDS = [9, 447, 448, 552, 554, 556, 557];
+const GHUROOB_EVENING_IDS = [9, 447, 448, 554, 556, 557];
 
 function buildContextForTimestamp(now) {
   const baseTimes = PrayerTiming.computePrayerTimes(
@@ -273,7 +273,7 @@ export function validateDynamicStationAttachment(datasets) {
 
     const stations1920 = buildWorshipStations(t1920);
     const entry1920ById = new Map(stations1920.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
-    for (const id of [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS, 427, 461]) {
+    for (const id of [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS, 461]) {
       const st = entry1920ById.get(id);
       if (!st || st.parentStationId !== "maghrib") {
         errors.push(`19:20 buildWorshipStations ID ${id}: expected 'maghrib', got ${JSON.stringify(st?.parentStationId)}`);
@@ -343,8 +343,8 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push("Crossing middleOfTheNight - 25m did not invalidate getWorshipCacheKey");
     }
 
-    // 7. Twilight ghuroob & all 11 sunset->maghrib deeds stay active at 19:20 (after sunset, before Maghrib) and roll to next day at 20:00 & 02:00
-    const SUNSET_MAGHRIB_11 = [441, 550, 9, 391, 392, 396, 447, 448, 554, 556, 557];
+    // 7. Twilight ghuroob & sunset->maghrib practice deeds stay active at 19:20 (after sunset, before Maghrib) and roll to next day at 20:00 & 02:00
+    const SUNSET_MAGHRIB_11 = [441, 550, 9, 447, 448, 554, 556, 557];
     const core1920 = worshipCache.coreStations || [];
     const ghuroob1920 = getStationById(core1920, "ghuroob");
     if (!ghuroob1920 || !(t1920 >= ghuroob1920.time && t1920 <= ghuroob1920.endTime)) {
@@ -400,7 +400,7 @@ export function validateDynamicStationAttachment(datasets) {
         errors.push(`Runtime execution_window precedence: daily explicit-anytime ID ${id} must remain untimed (anytime_daily)`);
       }
     }
-    for (const id of [462, 463, 464, 465, 466, 467, 468]) {
+    for (const id of [462, 463, 464, 465, 467]) {
       const st = entry1400ById.get(id);
       if (!st || !st.untimed || st.parentStationId !== "anytime_daily") {
         errors.push(`Runtime execution_window precedence: generic full-day ID ${id} must remain untimed (anytime_daily)`);
@@ -424,17 +424,22 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`Pre-midnight window ending at midnight with legacy anchor 'layl': expected 'isha', got ${JSON.stringify(preMidParent)}`);
     }
 
-    // 10. Weekly eve nocturnal windows (IDs 17, 394) and dual weekly/annual match-origin (IDs 51, 304)
+    // 10. Weekly eve nocturnal windows (IDs 18, 51; reference_notes 17, 394 excluded) and dual weekly/annual match-origin (IDs 51, 304)
     const fridayEveNow = new Date("2026-12-17T15:30:00Z"); // Thursday 18:30 Baghdad (after sunset -> Friday Eve)
     state.hijri = { year: 1448, month: 7, day: 8 };
     worshipCache.key = "";
     const fridayEveStations = buildWorshipStations(fridayEveNow);
     const fridayEveById = new Map(fridayEveStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
-    for (const id of [17, 394]) {
+    for (const id of [18, 51]) {
       const st = fridayEveById.get(id);
       const durMs = st && st.time && st.endTime ? (st.endTime.getTime() - st.time.getTime()) : 0;
       if (!st || st.untimed || st.parentStationId !== "eve_deeds" || durMs <= 0) {
         errors.push(`Friday Eve weekly nocturnal ID ${id}: expected timed eve_deeds window, got untimed=${st?.untimed} parent=${JSON.stringify(st?.parentStationId)} durMs=${durMs}`);
+      }
+    }
+    for (const refId of [17, 394]) {
+      if (fridayEveById.has(refId)) {
+        errors.push(`Friday Eve reference_note ID ${refId}: must not appear in scheduled worship stations`);
       }
     }
     const id51OnOrdFri = fridayEveById.get(51);

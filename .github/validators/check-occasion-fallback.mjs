@@ -81,18 +81,18 @@ export function validateOccasionFallback(datasets) {
         expectExcludeIds: [211]
       },
       {
-        label: "Solar Nisan start (4-14)",
+        label: "Solar Nisan start (4-14, ID 211 reference_note excluded)",
         hijri: { year: 1447, month: 10, day: 26 },
         now: new Date("2026-04-14T07:00:00Z"), // 10:00+03:00 daytime
-        expectMinCount: 1,
-        expectIncludeIds: [211]
+        expectMinCount: 0,
+        expectExcludeIds: [211]
       },
       {
-        label: "Solar Nisan end (5-13)",
+        label: "Solar Nisan end (5-13, ID 211 reference_note excluded)",
         hijri: { year: 1447, month: 11, day: 25 },
         now: new Date("2026-05-13T07:00:00Z"), // 10:00+03:00 daytime
-        expectMinCount: 1,
-        expectIncludeIds: [211]
+        expectMinCount: 0,
+        expectExcludeIds: [211]
       },
       {
         label: "Solar after Nisan (5-14)",

@@ -2,24 +2,64 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
 import { REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
-export function hasPageVerifiedCitation(citations) {
-  if (!Array.isArray(citations) || citations.length === 0) return false;
-  return citations.some(c => (
-    c
-    && typeof c === "object"
-    && c.narrator_specificity === "specific"
-    && Number.isInteger(c.page)
-    && c.page >= 1
-  ));
+const SECONDARY_SOURCE_IDS = new Set([
+  "bihar_al_anwar",
+  "zad_al_maad",
+  "tuhfat_al_zair",
+  "wasail_al_shia",
+  "al_sahifa_al_alawiyya",
+  "awalim_al_ulum"
+]);
+const COMPILER_SOURCE_IDS = new Set(["mafatih_al_jinan", "baqiyat_al_salihat", "mafatih"]);
+
+function getCitationSourceTier(citation, sourceById = null) {
+  if (!citation || typeof citation !== "object") return "primary";
+  if (citation.source_tier === "primary" || citation.source_tier === "secondary" || citation.source_tier === "compiler") {
+    return citation.source_tier;
+  }
+  const sid = typeof citation.source_id === "string" ? citation.source_id.trim() : "";
+  if (sid && sourceById && typeof sourceById.get === "function") {
+    const src = sourceById.get(sid);
+    if (src && (src.source_tier === "primary" || src.source_tier === "secondary" || src.source_tier === "compiler")) {
+      return src.source_tier;
+    }
+  }
+  if (SECONDARY_SOURCE_IDS.has(sid)) return "secondary";
+  if (COMPILER_SOURCE_IDS.has(sid) || citation.narrator_specificity === "compiler") return "compiler";
+  return "primary";
 }
 
-export function computeVerificationTier(status, citations, isStructuralIntro = false) {
+function isSpecificPaginatedCitation(c) {
+  return Boolean(c && typeof c === "object" && c.narrator_specificity === "specific" && Number.isInteger(c.page) && c.page >= 1);
+}
+
+export function hasPageVerifiedCitation(citations, sourceById = null) {
+  if (!Array.isArray(citations) || citations.length === 0) return false;
+  return citations.some(c => getCitationSourceTier(c, sourceById) === "primary" && isSpecificPaginatedCitation(c));
+}
+
+export function computeVerificationTier(status, citations, isStructuralIntro = false, sourceById = null) {
   if (isStructuralIntro) return "structural_note";
-  if (status === "verified") {
-    return hasPageVerifiedCitation(citations) ? "page_verified" : "source_linked";
-  }
   if (status === "mafatih_only") return "mafatih_only";
-  return "pending_review";
+  if (status !== "verified") return "pending_review";
+  const list = Array.isArray(citations) ? citations.filter(c => c && typeof c === "object") : [];
+  if (list.length === 0) return "source_linked";
+  const primary = [];
+  const secondary = [];
+  for (let i = 0; i < list.length; i++) {
+    const t = getCitationSourceTier(list[i], sourceById);
+    if (t === "primary") primary.push(list[i]);
+    else if (t === "secondary") secondary.push(list[i]);
+  }
+  if (primary.length > 0) {
+    if (primary.some(isSpecificPaginatedCitation)) return "page_verified";
+    if (primary.some(c => c.narrator_specificity !== "generic_umbrella")) return "source_linked";
+    return "umbrella_linked";
+  }
+  if (secondary.length > 0) {
+    return secondary.some(isSpecificPaginatedCitation) ? "secondary_verified" : "secondary_linked";
+  }
+  return "mafatih_only";
 }
 
 function expandCitation(citation, sourceById, idStr, index) {
@@ -92,7 +132,8 @@ export function syncCitations() {
     const computedTier = computeVerificationTier(
       entry.verification_status,
       expandedCitations,
-      item.entry_kind === "structural_note"
+      item.entry_kind === "structural_note",
+      sourceById
     );
 
     const prevStatus = item.verification_status;

@@ -438,7 +438,9 @@ export function buildDerivedArtifacts(fullItems) {
       }
     }
 
-    if (Array.isArray(item.calendar_rules)) {
+    const isNonPracticeNote = item.entry_kind === "structural_note" || item.entry_kind === "reference_note";
+
+    if (!isNonPracticeNote && Array.isArray(item.calendar_rules)) {
       item.calendar_rules = item.calendar_rules.map(rule => syncRuleEveFlags(rule, ew));
       calendarSchedule[idStr] = item.calendar_rules;
     }
@@ -453,8 +455,8 @@ export function buildDerivedArtifacts(fullItems) {
     }
     mafatihIndex.push(idxRecord);
 
-    // Explicit exclusion: structural_note entries (such as IDs 2, 216, 402) are excluded from hijri_day_buckets.json
-    if (item.entry_kind === "structural_note" || !Array.isArray(item.calendar_rules)) {
+    // Explicit exclusion: structural_note and reference_note entries are excluded from hijri_day_buckets.json
+    if (isNonPracticeNote || !Array.isArray(item.calendar_rules)) {
       continue;
     }
 
