@@ -27,6 +27,8 @@ export async function validateBatch3Ux(datasets) {
   const timesJs = readText("assets/js/pages/times.js");
   const calendarJs = readText("assets/js/pages/calendar.js");
   const trackerTasbihJs = readText("assets/js/tracker-tasbih.js");
+  const tasbihModalJs = readText("assets/js/tasbih-modal.js");
+  const deedModalJs = readText("assets/js/deed-modal.js");
   const readerJs = readText("assets/js/reader.js");
   const locationHubJs = readText("assets/js/location-hub.js");
   const backupJs = readText("assets/js/backup.js");
@@ -42,8 +44,8 @@ export async function validateBatch3Ux(datasets) {
 
   // 1. Preview mode station modal controls
   assert(
-    /function\s+bindModalChecklistHandlers\(container\s*=\s*\$\("#dlgBody"\),\s*ctx\s*=\s*state\.activeModal\)[\s\S]{0,160}Boolean\(ctx\.previewMode\)/.test(coreJs),
-    "core-app.js bindModalChecklistHandlers must be preview-aware via ctx.previewMode"
+    /function\s+bindModalChecklistHandlers\(container\s*=\s*\$\("#dlgBody"\),\s*ctx\s*=\s*state\.activeModal\)[\s\S]{0,160}Boolean\(ctx\.previewMode\)/.test(deedModalJs),
+    "deed-modal.js bindModalChecklistHandlers must be preview-aware via ctx.previewMode"
   );
   assert(!timesJs.includes(".step-chk"), "times.js must not reference removed .step-chk selector");
   assert(
@@ -57,17 +59,17 @@ export async function validateBatch3Ux(datasets) {
 
   // 2. Tasbih reset undo, active preset guard, modal controls, toast null-guard, and Reader lifecycle
   assert(
-    trackerTasbihJs.includes('id="tasbihDailyTotal"') && settingsHtml.includes('id="settingsTasbihHapticToggle"'),
-    "tracker-tasbih.js must include #tasbihDailyTotal and settings.html must include #settingsTasbihHapticToggle"
+    tasbihModalJs.includes('id="tasbihDailyTotal"') && settingsHtml.includes('id="settingsTasbihHapticToggle"'),
+    "tasbih-modal.js must include #tasbihDailyTotal and settings.html must include #settingsTasbihHapticToggle"
   );
   assert(
-    /selectTasbihPreset\([^,]+,\s*\{\s*forceReset:\s*false\s*\}\)/.test(trackerTasbihJs),
-    "tracker-tasbih.js preset selection must pass { forceReset: false }"
+    /selectTasbihPreset\([^,]+,\s*\{\s*forceReset:\s*false\s*\}\)/.test(tasbihModalJs),
+    "tasbih-modal.js preset selection must pass { forceReset: false }"
   );
   assert(
-    trackerTasbihJs.includes("function restoreTasbihSnapshot(") &&
-    trackerTasbihJs.includes('actionLabel: "تراجع"'),
-    "tracker-tasbih.js must provide undo snackbar via restoreTasbihSnapshot"
+    tasbihModalJs.includes("function restoreTasbihSnapshot(") &&
+    tasbihModalJs.includes('actionLabel: "تراجع"'),
+    "tasbih-modal.js must provide undo snackbar via restoreTasbihSnapshot"
   );
   assert(
     settingsJs.includes('$("#settingsTasbihHapticToggle")') || settingsJs.includes('getElementById("settingsTasbihHapticToggle")'),
@@ -304,7 +306,7 @@ export async function validateBatch3Ux(datasets) {
   const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
   const swVer = swVerMatch ? Number(swVerMatch[1]) : 0;
   assert(swVer >= 159, `sw.js CACHE_NAME must be mafatih-m3-v159 or newer (got v${swVer})`);
-  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v9'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v9");
+  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v10'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v10");
   const expectedQuery = `?v=${swVer}`;
   for (const f of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "sw.js"]) {
     const txt = readText(f);

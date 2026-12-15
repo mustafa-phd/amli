@@ -22,9 +22,10 @@ export async function validateV146Fixes() {
   );
 
   const coreAppSrc = readText("assets/js/core-app.js");
+  const deedModalSrc = readText("assets/js/deed-modal.js");
   assert(
-    coreAppSrc.includes('id="dlgCompleteAllBtn"') && coreAppSrc.includes('"تم الإكمال"') && coreAppSrc.includes('"إكمال العمل"'),
-    "core-app.js modal progress bar must use 'إكمال العمل' / 'تم الإكمال' labels"
+    deedModalSrc.includes('id="dlgCompleteAllBtn"') && deedModalSrc.includes('"تم الإكمال"') && deedModalSrc.includes('"إكمال العمل"'),
+    "deed-modal.js modal progress bar must use 'إكمال العمل' / 'تم الإكمال' labels"
   );
 
   // 2. Card time slot displays time WITH seconds (tabular-nums) and #heroLiveClock is removed

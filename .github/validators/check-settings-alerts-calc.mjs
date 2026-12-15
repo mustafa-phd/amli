@@ -9,13 +9,12 @@ import {
   saveAlertPrefs
 } from "../../assets/js/state.js";
 import {
-  syncNotifBtn,
-  syncAlertPrefsUI,
   syncSettingsCalcSummary,
   getCalcMethodMeta,
   applyCalcSettingsUpdate,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
+import { syncNotifBtn, syncAlertPrefsUI } from "../../assets/js/notif-ui.js";
 
 function createMockDom() {
   const dom = createNotificationMockDocument({
@@ -110,8 +109,8 @@ export async function validateSettingsAlertsCalc() {
   );
   const coreAppJs = readText("assets/js/core-app.js");
   assert(
-    /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(coreAppJs),
-    "core-app.js bindAlertToggleContainer must use closest?.('label') for M3 .sw markup"
+    /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(readText("assets/js/notif-ui.js")),
+    "notif-ui.js bindAlertToggleContainer must use closest?.('label') for M3 .sw markup"
   );
 
   // Lazy-loading guardrail on settings.html & settings.js

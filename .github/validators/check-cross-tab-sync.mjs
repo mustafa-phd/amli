@@ -27,12 +27,16 @@ import {
   recordWorshipDhikr,
   flushWorshipHistorySave,
   flushPendingTasbihPersistence,
+  captureObservedStorageSnapshot
+} from "../../assets/js/core-app.js";
+import {
   toggleItemInCollection,
-  createCollection,
-  captureObservedStorageSnapshot,
+  createCollection
+} from "../../assets/js/collections-prefs.js";
+import {
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible
-} from "../../assets/js/core-app.js";
+} from "../../assets/js/cross-tab-sync.js";
 import {
   loadQadaLedger,
   adjustQadaCategory,

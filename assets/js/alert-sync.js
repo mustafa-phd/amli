@@ -1,8 +1,25 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./tz-date.js";
 import WorshipSchedule from "./worship-schedule.js";
-import { state, ALERT_CATCHUP_MS, formatArCount } from "./state.js";
-import { getActiveTimeZone, getEffectiveAlertPrefs, fmtTime } from "./core-app.js";
+import {
+  state,
+  coreHooks,
+  lazyHooks,
+  FIRED_ALERTS_KEY,
+  ALERT_CATCHUP_MS,
+  formatArCount,
+  isAdhanClipMode,
+  resolveStationSoundMode,
+  OBLIGATORY_ALERT_SOUND_KEYS
+} from "./state.js";
+import {
+  getActiveTimeZone,
+  getEffectiveAlertPrefs,
+  fmtTime,
+  showPrayerNotification,
+  playAlertChime,
+  playAdhanClip
+} from "./core-app.js";
 import { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, buildWorshipStations } from "./worship-engine.js";
 
 const SW_PERIODIC_SYNC_TAG = "prayer-alerts-sync";
@@ -336,7 +353,190 @@ function syncAlertScheduleFromState({ now = new Date(), force = false } = {}) {
   return syncScheduleToServiceWorker(ref, coreStations, force);
 }
 
+const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
+const MAX_STATION_TIMEOUT_MS = 2147483647;
+let nextStationAlertTimer = null;
+let nextStationAlertTargetMs = null;
+let firedAlertsHydratedDayKey = null;
+
+function loadFiredAlerts(todayKey) {
+  const out = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(FIRED_ALERTS_KEY) || "null");
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
+      Object.keys(raw).forEach(k => {
+        if (raw[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) out[k] = true;
+      });
+    }
+  } catch {}
+  return out;
+}
+
+function saveFiredAlerts(firedMap, todayKey) {
+  const pruned = {};
+  const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
+  Object.keys(firedMap || {}).forEach(k => {
+    if (firedMap[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) pruned[k] = true;
+  });
+  try {
+    localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(pruned));
+  } catch {}
+}
+
+function ensureFiredAlertsLoaded(now = new Date()) {
+  const keyPrefix = TzDate.getCivilDateKey(now, getActiveTimeZone());
+  if (firedAlertsHydratedDayKey !== keyPrefix) {
+    state.firedToday = loadFiredAlerts(keyPrefix);
+    firedAlertsHydratedDayKey = keyPrefix;
+  }
+}
+
+function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
+  const nowMs = now.getTime();
+  const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
+  let nextStation = null;
+  alertStations.forEach(st => {
+    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    const t = st.time.getTime();
+    if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) {
+      nextStation = st;
+    }
+  });
+
+  if (!nextStation) {
+    if (nextStationAlertTimer !== null) {
+      clearTimeout(nextStationAlertTimer);
+      nextStationAlertTimer = null;
+      nextStationAlertTargetMs = null;
+    }
+    return null;
+  }
+
+  const targetMs = nextStation.time.getTime();
+  const delay = Math.min(Math.max(0, targetMs - nowMs), MAX_STATION_TIMEOUT_MS);
+  if (nextStationAlertTimer !== null && nextStationAlertTargetMs === targetMs) {
+    return { id: nextStation.id, time: targetMs, delay };
+  }
+  if (nextStationAlertTimer !== null) {
+    clearTimeout(nextStationAlertTimer);
+  }
+  nextStationAlertTargetMs = targetMs;
+  nextStationAlertTimer = setTimeout(() => {
+    nextStationAlertTimer = null;
+    nextStationAlertTargetMs = null;
+    coreHooks.tickWorshipClock?.();
+  }, delay);
+  return { id: nextStation.id, time: targetMs, delay };
+}
+
+function checkStationNotifications(now, stations, prebuiltAlertStations = null) {
+  ensureFiredAlertsLoaded(now);
+  const timezone = getActiveTimeZone();
+  const keyPrefix = TzDate.getCivilDateKey(now, timezone);
+  const validDayKeys = getValidFiredAlertDayKeys(keyPrefix);
+  const alertStations = Array.isArray(prebuiltAlertStations)
+    ? prebuiltAlertStations
+    : buildAlertStations(now, stations);
+  let changed = false;
+  let firedMainStation = null;
+  let firedPreAlert = false;
+  let firedPreAlertStation = null;
+  const firedTags = [];
+  alertStations.forEach(st => {
+    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    const elapsed = now.getTime() - st.time.getTime();
+    const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
+    const fk = `${stationDayKey}-${st.id}`;
+    if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
+      state.firedToday[fk] = true;
+      changed = true;
+      firedTags.push(fk);
+      if (st.isPreAlert) {
+        firedPreAlert = true;
+        firedPreAlertStation = st;
+        const targetFmt = fmtTime(st.targetTime || st.time);
+        showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
+          body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
+          icon: "./assets/icons/icon-192.png",
+          tag: fk,
+          dir: "rtl",
+          lang: "ar",
+          data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
+        });
+      } else {
+        firedMainStation = st;
+        const clickUrl = OBLIGATORY_CLICK_ADHAN_SET.has(st.id)
+          ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
+          : "./index.html";
+        showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
+          body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
+          icon: "./assets/icons/icon-192.png",
+          tag: fk,
+          dir: "rtl",
+          lang: "ar",
+          data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert: false }
+        });
+      }
+    }
+  });
+  if (firedTags.length > 0) {
+    notifyServiceWorkerAlertFired(firedTags, keyPrefix, validDayKeys);
+  }
+  if (changed) {
+    const prefs = getEffectiveAlertPrefs();
+    const targetStation = firedMainStation || firedPreAlertStation;
+    const resolvedMode = resolveStationSoundMode(
+      targetStation ? targetStation.id : "",
+      prefs,
+      { isPreAlert: Boolean(!firedMainStation && firedPreAlert) }
+    );
+    if (resolvedMode !== "off") {
+      const isAdhan = Boolean(isAdhanClipMode(resolvedMode));
+      if (firedMainStation && isAdhan) {
+        Promise.resolve(
+          playAdhanClip(resolvedMode, {
+            fromUserGesture: false,
+            stationId: firedMainStation.id,
+            stationName: firedMainStation.name
+          })
+        ).catch(() => {});
+      } else {
+        playAlertChime(resolvedMode, {
+          fromUserGesture: false,
+          stationName: targetStation ? targetStation.name : ""
+        });
+      }
+    }
+    saveFiredAlerts(state.firedToday, keyPrefix);
+  }
+}
+
+function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
+  const alertStations = buildAlertStations(now, coreStations);
+  checkStationNotifications(now, coreStations, alertStations);
+  scheduleNextStationAlert(now, coreStations, alertStations);
+  if (syncSw) {
+    syncScheduleToServiceWorker(now, coreStations, false, alertStations);
+  }
+  return alertStations;
+}
+
+Object.assign(lazyHooks, {
+  loadFiredAlerts,
+  saveFiredAlerts,
+  checkStationNotifications,
+  scheduleNextStationAlert,
+  syncScheduleToServiceWorker,
+  runForegroundAlertCycle
+});
+
 export {
+  loadFiredAlerts,
+  saveFiredAlerts,
+  scheduleNextStationAlert,
+  checkStationNotifications,
+  runForegroundAlertCycle,
   getValidFiredAlertDayKeys,
   getStationAlertPrefKey,
   getAlertSpecialStations,

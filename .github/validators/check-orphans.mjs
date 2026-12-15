@@ -8,12 +8,6 @@ export const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
   "data/timing_windows.json"
 ]);
 
-// Runtime catalog files generated ahead of frontend wiring (tracked in catalog_manifest.json
-// and deployed with Cloudflare Static Assets, not excluded by .assetsignore).
-export const STAGED_RUNTIME_DATA_FILES = new Set([
-  "data/mafatih_home_index.json"
-]);
-
 export function validateOrphans() {
   const errors = [];
 
@@ -70,7 +64,7 @@ export function validateOrphans() {
       }
       continue;
     }
-    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel) || STAGED_RUNTIME_DATA_FILES.has(rel)) {
+    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel)) {
       continue;
     }
     if (!referenced.has(rel)) {

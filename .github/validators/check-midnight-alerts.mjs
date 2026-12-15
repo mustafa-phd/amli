@@ -65,6 +65,7 @@ export async function validateMidnightAlerts() {
     globalThis.clearTimeout = () => {};
 
     await import("../../assets/js/pages/times.js");
+    await import("../../assets/js/alert-sync.js");
     const checkFn = coreHooks.checkStationNotifications;
     const swSyncFn = coreHooks.syncScheduleToServiceWorker;
     assert(typeof checkFn === "function", "coreHooks.checkStationNotifications must be registered");

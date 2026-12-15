@@ -19,17 +19,11 @@ import {
   toast,
   applyTheme,
   applyContrast,
-  applyReaderFontSize,
-  applyReaderLineHeight,
-  applyReaderSepia,
-  applyReaderTashkeel,
   applyReaderPrefs,
-  stepReaderFontSize,
   openBackupModal,
   openLocationModal,
   openCalcSettingsModal,
   syncSettingsCalcSummary,
-  syncNotifBtn,
   syncSettingsReturnLinks,
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
@@ -38,6 +32,14 @@ import {
   loadCatalogInBackground,
   loadCatalogManifest
 } from "../core-app.js";
+import { syncNotifBtn } from "../notif-ui.js";
+import {
+  applyReaderFontSize,
+  applyReaderLineHeight,
+  applyReaderSepia,
+  applyReaderTashkeel,
+  stepReaderFontSize
+} from "../collections-prefs.js";
 
 if ($("#settingsThemeToggle")) {
   $("#settingsThemeToggle").onchange = e => {

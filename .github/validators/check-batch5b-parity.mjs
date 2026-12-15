@@ -23,6 +23,8 @@ export async function validateBatch5bParity() {
   const qiblaJs = readText("assets/js/qibla.js");
   const readerJs = readText("assets/js/reader.js");
   const trackerTasbihJs = readText("assets/js/tracker-tasbih.js");
+  const tasbihModalJs = readText("assets/js/tasbih-modal.js");
+  const crossTabJs = readText("assets/js/cross-tab-sync.js");
   const offlineDetailsJs = readText("assets/js/offline-details.js");
   const locationHubJs = readText("assets/js/location-hub.js");
   const hijriToolsJs = readText("assets/js/hijri-tools.js");
@@ -67,10 +69,10 @@ export async function validateBatch5bParity() {
   assert(
     settingsHtml.includes('id="settingsTasbihSoundToggle"') &&
     settingsPageJs.includes("setTasbihSound") &&
-    trackerTasbihJs.includes('id="tasbihSavedList"') &&
-    trackerTasbihJs.includes('id="tasbihCustomLabelInput"') &&
-    trackerTasbihJs.includes('id="tasbihCustomSaveBtn"'),
-    "settings.html/settings.js must render Tasbih sound toggle and tracker-tasbih.js must render custom adhkar controls"
+    tasbihModalJs.includes('id="tasbihSavedList"') &&
+    tasbihModalJs.includes('id="tasbihCustomLabelInput"') &&
+    tasbihModalJs.includes('id="tasbihCustomSaveBtn"'),
+    "settings.html/settings.js must render Tasbih sound toggle and tasbih-modal.js must render custom adhkar controls"
   );
   assert(
     trackerHtml.includes('id="trackerTasbihPresetSelect"') &&
@@ -263,7 +265,7 @@ export async function validateBatch5bParity() {
   assert(
     coreJs.includes("const refreshCalendarTools =") &&
     coreJs.includes('"refreshCalendarTools"') &&
-    coreJs.includes("needCalendarTools") &&
+    crossTabJs.includes("needCalendarTools") &&
     locationIpJs.includes("refreshCalendarTools()") &&
     backupJs.includes("refreshCalendarTools()"),
     "core-app.js, location-ip.js, and backup.js must wire refreshCalendarTools across all live refresh paths"
@@ -293,8 +295,8 @@ export async function validateBatch5bParity() {
   );
   assert(
     offlineDetailsJs.includes("async function clearOfflineLibraryPack()") &&
-    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v9"'),
-    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v9"
+    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v10"'),
+    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v10"
   );
   assert(
     settingsHtml.includes('id="offlinePackCancelBtn"') &&
@@ -325,7 +327,7 @@ export async function validateBatch5bParity() {
   );
 
   // 8. DETAIL_CACHE_NAME preservation (lockstep ?v= checks live in check-cache-bust.mjs)
-  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v9';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v9");
+  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v10';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v10");
 
   return {
     name: "batch5b-parity",

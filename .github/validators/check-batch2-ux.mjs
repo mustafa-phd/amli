@@ -9,7 +9,7 @@ export async function validateBatch2Ux() {
   const { errors, assert } = createAssert();
 
   // 1. Static checks: Tasbih scrim, Qibla no Live button / no manual rotation / no coords section, Imsakiyah CSS, v145 lockstep
-  const tasbihSrc = readText("assets/js/tracker-tasbih.js");
+  const tasbihSrc = readText("assets/js/tasbih-modal.js");
   assert(
     !/tasbihModalScrim["']?\)\s*\.onclick\s*=\s*closeTasbihModal/.test(tasbihSrc),
     "tracker-tasbih.js must NOT bind #tasbihModalScrim click to closeTasbihModal"
@@ -63,6 +63,7 @@ export async function validateBatch2Ux() {
     },
     async () => {
       await import("../../assets/js/pages/times.js");
+      await import("../../assets/js/imsakiyah-modal.js");
     let nextTimerId = 1;
     globalThis.setTimeout = () => nextTimerId++;
     globalThis.clearTimeout = () => {};
@@ -305,10 +306,10 @@ export async function validateBatch2Ux() {
     assert(getFast({ month: 12, day: 11, dow: 2 }) === null, "11 Dhu al-Hijjah on ordinary Tuesday must not be marked");
 
     // Verify Mina-scoped caveat is rendered in Dhu al-Hijjah timetable
-    const timesPageSrc = readText("assets/js/pages/times.js");
+    const imsakiyahSrc = readText("assets/js/imsakiyah-modal.js");
     assert(
-      timesPageSrc.includes("imsakiyahMinaNote") && timesPageSrc.includes("منى"),
-      "assets/js/pages/times.js must render a Mina-scoped caveat for 11–13 Dhu al-Hijjah when month === 12"
+      imsakiyahSrc.includes("imsakiyahMinaNote") && imsakiyahSrc.includes("منى"),
+      "assets/js/imsakiyah-modal.js must render a Mina-scoped caveat for 11–13 Dhu al-Hijjah when month === 12"
     );
 
     // Ayyam al-Bid (13-15 of all months including Dhu al-Hijjah)

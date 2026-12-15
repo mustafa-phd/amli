@@ -4,13 +4,15 @@ import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks } from "../../assets/js/state.js";
 import {
-  syncNotifBtn,
-  handleNotifBtnClick,
-  handleNotifDisableClick,
   formatApproxCoords,
   syncLocationUI,
   dismissToast
 } from "../../assets/js/core-app.js";
+import {
+  syncNotifBtn,
+  handleNotifBtnClick,
+  handleNotifDisableClick
+} from "../../assets/js/notif-ui.js";
 
 export async function validateV149Fixes() {
   const { errors, assert } = createAssert();

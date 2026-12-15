@@ -3,7 +3,7 @@ import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks, normalizeAlertPrefs } from "../../assets/js/state.js";
-import { syncNotifBtn, handleNotifEnableClick } from "../../assets/js/core-app.js";
+import { syncNotifBtn, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
 
 export async function validateBatch5aUx() {
   const { errors, assert } = createAssert();
@@ -16,7 +16,9 @@ export async function validateBatch5aUx() {
   const backupJs = readText("assets/js/backup.js");
   const sharedShellJs = readText("assets/js/shared-shell.js");
   const coreAppJs = readText("assets/js/core-app.js");
+  const notifUiJs = readText("assets/js/notif-ui.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
   const indexHtml = readText("index.html");
   const settingsHtml = readText("settings.html");
   const swJs = readText("sw.js");
@@ -46,13 +48,13 @@ export async function validateBatch5aUx() {
   // 3. Monthly Imsakiyah RTL & sticky polish
   assert(sharedShellJs.includes('id="ic-print"'), "shared-shell.js must define #ic-print SVG symbol");
   assert(
-    timesJs.includes('ic("print", "s18")') &&
-    timesJs.includes("imsakiyahScrollHint") &&
-    timesJs.includes("ResizeObserver") &&
-    timesJs.includes("overflowEnd") &&
-    timesJs.includes("\\u00A0هـ") &&
-    timesJs.includes("formatImsakiyahTimezoneAr"),
-    "times.js must include #ic-print on print button, horizontal scroll-fade/hint with ResizeObserver, non-breaking hijri suffix, and Arabic timezone localization"
+    imsakiyahJs.includes('ic("print", "s18")') &&
+    imsakiyahJs.includes("imsakiyahScrollHint") &&
+    imsakiyahJs.includes("ResizeObserver") &&
+    imsakiyahJs.includes("overflowEnd") &&
+    imsakiyahJs.includes("\\u00A0هـ") &&
+    imsakiyahJs.includes("formatImsakiyahTimezoneAr"),
+    "imsakiyah-modal.js must include #ic-print on print button, horizontal scroll-fade/hint with ResizeObserver, non-breaking hijri suffix, and Arabic timezone localization"
   );
   assert(
     timesCss.includes(".imsakiyah-scroll-shell") &&
@@ -82,8 +84,8 @@ export async function validateBatch5aUx() {
     "settings.css must style .notif-select-wrap with RTL padding-inline-end:36px"
   );
   assert(
-    /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(coreAppJs),
-    "core-app.js bindAlertToggleContainer must use closest?.('label')"
+    /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(notifUiJs),
+    "notif-ui.js bindAlertToggleContainer must use closest?.('label')"
   );
 
   // 6. Bounded searchable inline Mafatih accordion (Rank-1 ONLY)
@@ -106,13 +108,13 @@ export async function validateBatch5aUx() {
 
   // 7. Weekly fasting & Imsakiyah visual cues
   assert(
-    timesJs.includes('ic("dark_mode", "s14")') &&
-    timesJs.includes("يوم صيام") &&
-    timesJs.includes("imsakiyah-today-badge") &&
-    timesJs.includes("legendItemsHtml") &&
-    !timesJs.includes('"واجب"') &&
-    !timesJs.includes('"مستحب"'),
-    "times.js must render weekly crescent cue, compact 'اليوم' pill, and conditional legend without 'واجب'/'مستحب' text"
+    imsakiyahJs.includes('ic("dark_mode", "s14")') &&
+    imsakiyahJs.includes("يوم صيام") &&
+    imsakiyahJs.includes("imsakiyah-today-badge") &&
+    imsakiyahJs.includes("legendItemsHtml") &&
+    !imsakiyahJs.includes('"واجب"') &&
+    !imsakiyahJs.includes('"مستحب"'),
+    "imsakiyah-modal.js must render weekly crescent cue, compact 'اليوم' pill, and conditional legend without 'واجب'/'مستحب' text"
   );
   assert(
     timesCss.includes('html[data-theme="dark"] .imsakiyah-table tbody tr.is-today') &&
@@ -124,10 +126,10 @@ export async function validateBatch5aUx() {
   // 8. Notification blocked-permission recovery polish (preference-adapted)
   assert(sharedShellJs.includes('id="notifPopover"'), "shared-shell.js must keep #notifPopover intact");
   assert(
-    coreAppJs.includes("settings.html?from=") &&
-    coreAppJs.includes("#settingsAlertsCard") &&
-    coreAppJs.includes("الإشعارات محظورة"),
-    "core-app.js must route blocked #notifBtn clicks to settings.html?from=<page>#settingsAlertsCard and emit blocked toast"
+    notifUiJs.includes("settings.html?from=") &&
+    notifUiJs.includes("#settingsAlertsCard") &&
+    notifUiJs.includes("الإشعارات محظورة"),
+    "notif-ui.js must route blocked #notifBtn clicks to settings.html?from=<page>#settingsAlertsCard and emit blocked toast"
   );
 
   // 9. Floating #tasbihFab bottom clearance
@@ -153,7 +155,7 @@ export async function validateBatch5aUx() {
   const swMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const cacheVer = swMatch ? Number(swMatch[1]) : 0;
   assert(cacheVer >= 162, `sw.js CACHE_NAME must be mafatih-m3-v162 or newer (got ${cacheVer})`);
-  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v9'"), "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v9'");
+  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v10'"), "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v10'");
   assert(swJs.includes("STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'");
   assert(coreAppJs.includes(`overlays.css?v=${cacheVer}`), `core-app.js must load overlays.css?v=${cacheVer}`);
   for (const htmlFile of HTML_PAGES) {

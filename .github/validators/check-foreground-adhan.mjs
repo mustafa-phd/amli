@@ -10,13 +10,13 @@ import {
   saveAlertPrefs
 } from "../../assets/js/state.js";
 import {
-  syncNotifBtn,
   isIosSafariBrowser,
   playAlertChime,
   playAdhanClip,
   stopAdhanPlayback,
   handleAdhanBannerPlayClick
 } from "../../assets/js/core-app.js";
+import { syncNotifBtn } from "../../assets/js/notif-ui.js";
 
 function createMockDom() {
   return createNotificationMockDocument({ page: "times" });
@@ -58,6 +58,7 @@ export async function validateForegroundAdhan() {
     async ({ setGlobal }) => {
       const setNavigator = value => setGlobal("navigator", value);
       await import("../../assets/js/pages/times.js");
+      await import("../../assets/js/alert-sync.js");
 
     const dom = createMockDom();
     const ls = createMockStorage();
