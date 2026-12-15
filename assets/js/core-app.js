@@ -112,9 +112,6 @@ const renderLibraryTab = (...args) => coreHooks.renderLibraryTab?.(...args);
 const renderOfflineLibraryCard = (...args) => coreHooks.renderOfflineLibraryCard?.(...args);
 const refreshOfflinePackStatus = (...args) => coreHooks.refreshOfflinePackStatus?.(...args);
 const closeCatModal = (...args) => coreHooks.closeCatModal?.(...args);
-const debouncedRenderDayOccasions = {
-  cancel: () => coreHooks.debouncedRenderDayOccasions?.cancel?.()
-};
 function openGlobalSearchModal(triggerEl = null) {
   if (typeof coreHooks.openGlobalSearchModal === "function" && coreHooks.openGlobalSearchModal !== openGlobalSearchModal) {
     return coreHooks.openGlobalSearchModal(triggerEl);
@@ -227,8 +224,8 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=179";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=179";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=180";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=180";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -1411,7 +1408,7 @@ function gregorianKeyToHijriKey(gregKey, offset = null) {
   const gd = Number(m[3]);
   if (gy < 1900 || gm < 1 || gm > 12 || gd < 1 || gd > 31) return "";
   let baseHijri = null;
-  if (typeof HIJRI_INTL !== "undefined" && HIJRI_INTL && HIJRI_INTL.supported) {
+  if (HIJRI_INTL && HIJRI_INTL.supported) {
     baseHijri = HIJRI_INTL.fromGregorian(gy, gm, gd);
   }
   if (!baseHijri && HIJRI_CONFIG.anchorGregorian && HIJRI_CONFIG.anchorHijri) {
@@ -1438,13 +1435,10 @@ function resolveHijriDate(now) {
   if (state.hijri && state.hijri.year) {
     return state.hijri;
   }
-  if (typeof computeAutoHijriDate === "function") {
-    const offset = (Number.isInteger(state.hijriOffset))
-      ? state.hijriOffset
-      : 0;
-    return addHijriDays(computeAutoHijriDate(new Date()), offset);
-  }
-  return null;
+  const offset = (Number.isInteger(state.hijriOffset))
+    ? state.hijriOffset
+    : 0;
+  return addHijriDays(computeAutoHijriDate(new Date()), offset);
 }
 
 /* Unified Progress & Completion Store */
@@ -2447,8 +2441,7 @@ function setHijriOffset(offset) {
     loadWorshipHistory();
   }
   invalidateWorshipCache();
-  if (typeof dayMatchCache !== "undefined" && dayMatchCache) dayMatchCache.clear();
-  if (typeof debouncedRenderDayOccasions !== "undefined" && debouncedRenderDayOccasions) debouncedRenderDayOccasions.cancel();
+  dayMatchCache.clear();
   syncHijriDisplay();
   renderWorshipTimes();
   syncTabsAfterHijriChange({ includeTimes: false, allowUndefinedCalendar: false });
@@ -2520,7 +2513,6 @@ function syncHijriRollover(now = new Date()) {
   if (wasSelectingToday) state.selectedDay = { ...nextHijri };
   invalidateWorshipCache();
   dayMatchCache.clear();
-  debouncedRenderDayOccasions.cancel();
   syncHijriDisplay();
   loadProgressStore();
 
@@ -3070,7 +3062,6 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 
   invalidateWorshipCache();
   dayMatchCache.clear();
-  debouncedRenderDayOccasions.cancel();
 
   let hasLegacyHijriOverride = false;
   try {
@@ -3861,11 +3852,6 @@ function getCitationSourceTier(citation, sourcesById = null) {
 
 function isSpecificPaginatedCitation(c) {
   return Boolean(c && typeof c === "object" && c.narrator_specificity === "specific" && Number.isInteger(c.page) && c.page >= 1);
-}
-
-function hasPageVerifiedCitation(citations, sourcesById = null) {
-  if (!Array.isArray(citations) || citations.length === 0) return false;
-  return citations.some(c => getCitationSourceTier(c, sourcesById) === "primary" && isSpecificPaginatedCitation(c));
 }
 
 function getVerificationTier(status, citations, isStructuralIntro = false, sourcesById = null) {
@@ -5131,7 +5117,6 @@ function hydrateCatalogState(bundle) {
     ? bundle.timingWindows
     : null;
   state.timingWindows = validTiming;
-  state.timingWindowsLoaded = Boolean(validTiming);
   state.data = mergeTimingWindows(Array.isArray(bundle.data) ? bundle.data : [], validTiming);
   precomputeNormFields(state.data);
   state.dataById = new Map(state.data.map(it => [it.id, it]));
@@ -5540,17 +5525,15 @@ function loadCatalogInBackground(catalogNeeds) {
           idsToDelete.add(String(id));
         }
       }
-      if (typeof readCachedDetailKeysFromIdb === "function") {
-        try {
-          const existingKeys = await readCachedDetailKeysFromIdb();
-          for (const k of existingKeys) {
-            const id = Number(k);
-            if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
-              idsToDelete.add(String(k));
-            }
+      try {
+        const existingKeys = await readCachedDetailKeysFromIdb();
+        for (const k of existingKeys) {
+          const id = Number(k);
+          if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
+            idsToDelete.add(String(k));
           }
-        } catch {}
-      }
+        }
+      } catch {}
 
       for (const bucket of staleBuckets) {
         lazyHooks.invalidateDetailChunk?.(bucket);
@@ -6696,9 +6679,6 @@ for (const k of [
   if (typeof coreHooks[k] !== "function") coreHooks[k] = _noop;
 }
 coreHooks.triggerBackgroundAlertSync = triggerBackgroundAlertSync;
-if (!coreHooks.debouncedRenderDayOccasions) {
-  coreHooks.debouncedRenderDayOccasions = { cancel: _noop };
-}
 if (typeof coreHooks.openGlobalSearchModal !== "function") {
   coreHooks.openGlobalSearchModal = openGlobalSearchModal;
 }

@@ -582,7 +582,6 @@ const state = {
   calendarSchedule: null,
   hijriDayBuckets: null,
   timingWindows: null,
-  timingWindowsLoaded: false,
   sourcesCatalog: [],
   sourcesById: new Map(),
   citationsById: null,
@@ -638,8 +637,6 @@ const state = {
   timerFilters: loadTimerFilters(),
   firedToday: {},
   alertPrefs: loadAlertPrefs(),
-  calSearchLimit: 20,
-  calSearch: "",
   globalSearch: "",
   globalSearchTemporal: "all",
   globalSearchType: "all",
@@ -1271,11 +1268,25 @@ function formatArCount(count, forms = {}) {
   return other ? `${n} ${other}` : String(n);
 }
 
+function isArabicDiacriticCode(code) {
+  return (code >= 0x064B && code <= 0x065F) || code === 0x0670 || code === 0x0640;
+}
+
+function foldArabicCharCode(code, ch) {
+  if (code === 0x0623 || code === 0x0625 || code === 0x0622 || code === 0x0671) return "ا";
+  if (code === 0x0649 || code === 0x0626 || code === 0x06CC) return "ي";
+  if (code === 0x0624) return "و";
+  if (code === 0x06A9) return "ك";
+  if (code === 0x0629) return "ه";
+  return ch;
+}
+
 function normAr(s) {
   return (s || "")
     .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
     .replace(/[أإآٱ]/g, "ا")
-    .replace(/[ىی]/g, "ي")
+    .replace(/[ىئی]/g, "ي")
+    .replace(/ؤ/g, "و")
     .replace(/ک/g, "ك")
     .replace(/ة/g, "ه")
     .replace(/ذو القعده/g, "ذي القعده")
@@ -1491,6 +1502,8 @@ export {
   isSafeObjectKey,
   toPlainObject,
   formatArCount,
+  isArabicDiacriticCode,
+  foldArabicCharCode,
   normAr,
   normalizeUiDigits,
   copyTextFallback,

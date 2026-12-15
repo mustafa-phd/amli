@@ -16,6 +16,8 @@ import {
   setSvgIcon,
   announceStatus,
   formatArCount,
+  isArabicDiacriticCode,
+  foldArabicCharCode,
   normalizeUiDigits,
   copyTextFallback,
   vibrateTasbih,
@@ -352,18 +354,10 @@ function stripArabicTashkeel(text) {
   return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
 }
 
-function isDiacriticOrTatweelCode(code) {
-  return (code >= 0x064B && code <= 0x065F) || code === 0x0670 || code === 0x0640;
-}
-
 function normalizeCharForSearch(ch) {
   const code = ch.charCodeAt(0);
-  if (isDiacriticOrTatweelCode(code)) return "";
-  if (code === 0x0623 || code === 0x0625 || code === 0x0622 || code === 0x0671) return "ا";
-  if (code === 0x0649 || code === 0x0626) return "ي";
-  if (code === 0x0624) return "و";
-  if (code === 0x0629) return "ه";
-  return ch.toLowerCase();
+  if (isArabicDiacriticCode(code)) return "";
+  return foldArabicCharCode(code, ch).toLowerCase();
 }
 
 function normalizeSearchQuery(query) {
@@ -529,7 +523,7 @@ function applyReaderSearchHighlight(rawQuery, { scroll = true, forceRender = fal
     if (found === -1) break;
     const startIdx = map[found];
     let endIdx = map[found + normQ.length - 1] + 1;
-    while (endIdx < displayed.length && isDiacriticOrTatweelCode(displayed.charCodeAt(endIdx))) {
+    while (endIdx < displayed.length && isArabicDiacriticCode(displayed.charCodeAt(endIdx))) {
       endIdx++;
     }
     ranges.push([startIdx, endIdx]);

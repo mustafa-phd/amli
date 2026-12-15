@@ -350,10 +350,10 @@ export async function validateMidnightAlerts() {
         );
       }
     }
-    const timesSrcText = readText("assets/js/pages/times.js");
+    const alertSyncSrcText = readText("assets/js/alert-sync.js");
     assert(
-      timesSrcText.includes("worshipCache.alertSpecials && isWorshipCacheValid(now)"),
-      "pages/times.js getAlertSpecialStations must validate isWorshipCacheValid(now) before returning cached alertSpecials"
+      alertSyncSrcText.includes("worshipCache.alertSpecials && isWorshipCacheValid(now)"),
+      "alert-sync.js getAlertSpecialStations must validate isWorshipCacheValid(now) before returning cached alertSpecials"
     );
     }
   );

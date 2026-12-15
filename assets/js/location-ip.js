@@ -165,9 +165,6 @@ function applyLocationUpdate(nextLoc, options = {}) {
   if (coreHooks.dayMatchCache && typeof coreHooks.dayMatchCache.clear === "function") {
     coreHooks.dayMatchCache.clear();
   }
-  if (coreHooks.debouncedRenderDayOccasions && typeof coreHooks.debouncedRenderDayOccasions.cancel === "function") {
-    coreHooks.debouncedRenderDayOccasions.cancel();
-  }
   loadProgressStore();
   syncLocationUI();
   renderWorshipTimes();

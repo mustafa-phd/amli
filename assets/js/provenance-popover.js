@@ -584,8 +584,6 @@ Object.assign(lazyHooks, {
   renderProvenanceHtml,
   renderActSourcePopoverHtml,
   hasActSourceMetadata,
-  syncDlgSourceButton,
-  syncReaderSourceButton,
   closeDlgSourcePopover,
   closeReaderSourcePopover
 });

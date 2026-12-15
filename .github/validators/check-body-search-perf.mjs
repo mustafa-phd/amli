@@ -1,7 +1,7 @@
 import vm from "node:vm";
 import { runCli, readJson, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import { formatArCount, normalizeUiDigits } from "../../assets/js/state.js";
+import { formatArCount, normalizeUiDigits, isArabicDiacriticCode, foldArabicCharCode } from "../../assets/js/state.js";
 import {
   normAr,
   normArSearch,
@@ -249,6 +249,8 @@ function loadCalendarSearchHarness({ items, allDetailsById }) {
     bodySearchIndexCache,
     normAr,
     normArSearch,
+    isArabicDiacriticCode,
+    foldArabicCharCode,
     getItemTemporalCategory,
     getItemTemporalLabel,
     matchesAllTokens,

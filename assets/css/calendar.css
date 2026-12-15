@@ -45,8 +45,6 @@
   .ofb-pill{max-width:100%;height:auto;min-height:44px;padding-block:5px;white-space:normal}
 }
 .temporal-pill{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
-.cal-load-more{display:flex;margin:12px auto 0}
-.cal-load-more[hidden]{display:none}
 .mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:22px;padding:2px 8px;border-radius:11px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.6563rem/1.333 var(--f);white-space:nowrap}
 
 
