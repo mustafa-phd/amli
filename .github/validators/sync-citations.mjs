@@ -30,6 +30,7 @@ function expandCitation(citation, sourceById, idStr, index) {
 
   const expanded = {
     source_id: citation.source_id,
+    source_tier: src.source_tier,
     primary_book: src.book_title,
     author: src.author,
     edition: src.edition,

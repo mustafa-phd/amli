@@ -13,6 +13,12 @@ const VALID_NARRATOR_SPECIFICITIES = new Set([
   "compiler"
 ]);
 
+const VALID_SOURCE_TIERS = new Set([
+  "primary",
+  "secondary",
+  "compiler"
+]);
+
 const PHASE_A_CORE_DAILY_IDS = new Set([3, 4, 5, 6, 7, 8, 9, 50, 305, 306, 364, 365]);
 const EDITORIAL_INTRO_IDS = new Set([2, 216, 402]);
 const DAILY_TEMPORAL = "يومي / أوقات اليوم";
@@ -61,6 +67,9 @@ export function validateCitations(datasets) {
       if (typeof src[field] !== "string" || !src[field].trim()) {
         errors.push(`sources_catalog.json[${i}] (${src.source_id ?? "unknown"}): missing or empty '${field}'`);
       }
+    }
+    if (!VALID_SOURCE_TIERS.has(src.source_tier)) {
+      errors.push(`sources_catalog.json[${i}] (${src.source_id ?? "unknown"}): invalid or missing 'source_tier' ${JSON.stringify(src.source_tier)}`);
     }
     if (sourceById.has(src.source_id)) {
       errors.push(`sources_catalog.json duplicate source_id: ${src.source_id}`);
@@ -152,6 +161,9 @@ export function validateCitations(datasets) {
       }
       if (src.edition !== fc.edition) {
         errors.push(`ID ${idStr} citation[${i}]: edition mismatch (${src.edition} vs ${fc.edition})`);
+      }
+      if (src.source_tier !== fc.source_tier) {
+        errors.push(`ID ${idStr} citation[${i}]: source_tier mismatch (${src.source_tier} vs ${fc.source_tier})`);
       }
 
       // Structured citation schema validation

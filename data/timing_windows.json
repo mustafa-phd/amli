@@ -249,17 +249,8 @@
     "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
   },
   "20": {
-    "recurrence": "weekly",
-    "weekdays": [
-      5
-    ],
-    "phase": "day",
-    "is_eve": false,
-    "start_anchor": "sunrise",
-    "end_anchor": "sunset",
-    "start_offset_mins": 15,
-    "end_offset_mins": 0,
-    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "21": {
     "recurrence": "weekly",
@@ -747,7 +738,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • أيام وليالي ١٣ إلى ١٥ رمضان"
+    "label_ar": "سنوي • أيام وليالي 13 إلى 15 رمضان"
   },
   "57": {
     "recurrence": "anytime",
@@ -767,7 +758,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان"
+    "label_ar": "سنوي • ليالي 19، 21، 23 من شهر رمضان"
   },
   "59": {
     "recurrence": "anytime",
@@ -1094,7 +1085,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ رجب"
+    "label_ar": "سنوي • ليلة 1 رجب"
   },
   "108": {
     "recurrence": "annual",
@@ -1105,7 +1096,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ رجب"
+    "label_ar": "سنوي • 1 رجب"
   },
   "109": {
     "recurrence": "annual",
@@ -1116,7 +1107,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١٣ رجب"
+    "label_ar": "سنوي • ليلة 13 رجب"
   },
   "110": {
     "recurrence": "annual",
@@ -1127,7 +1118,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٣ رجب"
+    "label_ar": "سنوي • 13 رجب"
   },
   "111": {
     "recurrence": "annual",
@@ -1138,7 +1129,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١٥ رجب"
+    "label_ar": "سنوي • ليلة 15 رجب"
   },
   "112": {
     "recurrence": "annual",
@@ -1149,7 +1140,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٥ رجب"
+    "label_ar": "سنوي • 15 رجب"
   },
   "113": {
     "recurrence": "annual",
@@ -1160,7 +1151,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٥ رجب"
+    "label_ar": "سنوي • 15 رجب"
   },
   "114": {
     "recurrence": "annual",
@@ -1171,7 +1162,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٥ رجب"
+    "label_ar": "سنوي • 25 رجب"
   },
   "115": {
     "recurrence": "annual",
@@ -1182,7 +1173,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٧ رجب"
+    "label_ar": "سنوي • ليلة 27 رجب"
   },
   "116": {
     "recurrence": "annual",
@@ -1193,7 +1184,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٧ رجب"
+    "label_ar": "سنوي • 27 رجب"
   },
   "117": {
     "recurrence": "annual",
@@ -1259,7 +1250,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ شعبان"
+    "label_ar": "سنوي • ليلة 1 شعبان"
   },
   "123": {
     "recurrence": "annual",
@@ -1270,7 +1261,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ شعبان"
+    "label_ar": "سنوي • 1 شعبان"
   },
   "124": {
     "recurrence": "annual",
@@ -1281,7 +1272,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٣ شعبان"
+    "label_ar": "سنوي • 3 شعبان"
   },
   "125": {
     "recurrence": "annual",
@@ -1292,7 +1283,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١٣ شعبان"
+    "label_ar": "سنوي • ليلة 13 شعبان"
   },
   "126": {
     "recurrence": "annual",
@@ -1303,7 +1294,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١٥ شعبان"
+    "label_ar": "سنوي • ليلة 15 شعبان"
   },
   "127": {
     "recurrence": "annual",
@@ -1314,7 +1305,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٥ شعبان"
+    "label_ar": "سنوي • 15 شعبان"
   },
   "128": {
     "recurrence": "annual",
@@ -1333,7 +1324,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • آخر ليلة من شهر شعبان وليلة ١ رمضان"
+    "label_ar": "سنوي • آخر ليلة من شهر شعبان وليلة 1 رمضان"
   },
   "129": {
     "recurrence": "annual",
@@ -1590,7 +1581,7 @@
   },
   "143": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت — نسخة مكررة من دعاء أبي حمزة الثمالي (يُجدول عبر النسخة الرئيسية في أسحار شهر رمضان)"
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "144": {
     "recurrence": "annual",
@@ -1656,7 +1647,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ رمضان"
+    "label_ar": "سنوي • ليلة 1 رمضان"
   },
   "150": {
     "recurrence": "annual",
@@ -1672,7 +1663,7 @@
     "end_anchor": "isha",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ رمضان (بعد صلاة المغرب)"
+    "label_ar": "سنوي • ليلة 1 رمضان (بعد صلاة المغرب)"
   },
   "151": {
     "recurrence": "annual",
@@ -1683,7 +1674,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ رمضان"
+    "label_ar": "سنوي • ليلة 1 رمضان"
   },
   "152": {
     "recurrence": "annual",
@@ -1694,7 +1685,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ رمضان"
+    "label_ar": "سنوي • ليلة 1 رمضان"
   },
   "153": {
     "recurrence": "annual",
@@ -1705,7 +1696,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ رمضان"
+    "label_ar": "سنوي • 1 رمضان"
   },
   "154": {
     "recurrence": "annual",
@@ -1716,7 +1707,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ رمضان"
+    "label_ar": "سنوي • 1 رمضان"
   },
   "155": {
     "recurrence": "annual",
@@ -1727,7 +1718,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٦ رمضان"
+    "label_ar": "سنوي • 6 رمضان"
   },
   "156": {
     "recurrence": "annual",
@@ -1759,7 +1750,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • أيام وليالي ١٣ إلى ١٥ رمضان"
+    "label_ar": "سنوي • أيام وليالي 13 إلى 15 رمضان"
   },
   "157": {
     "recurrence": "annual",
@@ -1770,7 +1761,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١٥ رمضان"
+    "label_ar": "سنوي • ليلة 15 رمضان"
   },
   "158": {
     "recurrence": "annual",
@@ -1781,7 +1772,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١٧ رمضان"
+    "label_ar": "سنوي • ليلة 17 رمضان"
   },
   "159": {
     "recurrence": "annual",
@@ -1796,7 +1787,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان"
+    "label_ar": "سنوي • ليالي 19، 21، 23 من شهر رمضان"
   },
   "160": {
     "recurrence": "annual",
@@ -1807,7 +1798,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١٩ رمضان"
+    "label_ar": "سنوي • ليلة 19 رمضان"
   },
   "161": {
     "recurrence": "annual",
@@ -1818,7 +1809,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢١ رمضان"
+    "label_ar": "سنوي • ليلة 21 رمضان"
   },
   "162": {
     "recurrence": "annual",
@@ -1829,7 +1820,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢١ رمضان"
+    "label_ar": "سنوي • ليلة 21 رمضان"
   },
   "163": {
     "recurrence": "annual",
@@ -1840,7 +1831,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٢ رمضان"
+    "label_ar": "سنوي • ليلة 22 رمضان"
   },
   "164": {
     "recurrence": "annual",
@@ -1851,7 +1842,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٣ رمضان"
+    "label_ar": "سنوي • ليلة 23 رمضان"
   },
   "165": {
     "recurrence": "annual",
@@ -1862,7 +1853,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٤ رمضان"
+    "label_ar": "سنوي • ليلة 24 رمضان"
   },
   "166": {
     "recurrence": "annual",
@@ -1873,7 +1864,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٥ رمضان"
+    "label_ar": "سنوي • ليلة 25 رمضان"
   },
   "167": {
     "recurrence": "annual",
@@ -1884,7 +1875,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٦ رمضان"
+    "label_ar": "سنوي • ليلة 26 رمضان"
   },
   "168": {
     "recurrence": "annual",
@@ -1895,7 +1886,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٧ رمضان"
+    "label_ar": "سنوي • ليلة 27 رمضان"
   },
   "169": {
     "recurrence": "annual",
@@ -1906,7 +1897,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٨ رمضان"
+    "label_ar": "سنوي • ليلة 28 رمضان"
   },
   "170": {
     "recurrence": "annual",
@@ -1917,7 +1908,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٩ رمضان"
+    "label_ar": "سنوي • ليلة 29 رمضان"
   },
   "171": {
     "recurrence": "annual",
@@ -1928,7 +1919,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٣٠ رمضان"
+    "label_ar": "سنوي • ليلة 30 رمضان"
   },
   "172": {
     "recurrence": "annual",
@@ -1939,7 +1930,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢١ رمضان"
+    "label_ar": "سنوي • ليلة 21 رمضان"
   },
   "173": {
     "recurrence": "annual",
@@ -1950,7 +1941,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٣ رمضان"
+    "label_ar": "سنوي • ليلة 23 رمضان"
   },
   "174": {
     "recurrence": "annual",
@@ -1972,7 +1963,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٣٠ رمضان"
+    "label_ar": "سنوي • 30 رمضان"
   },
   "176": {
     "recurrence": "annual",
@@ -2005,7 +1996,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ شوال"
+    "label_ar": "سنوي • ليلة 1 شوال"
   },
   "179": {
     "recurrence": "annual",
@@ -2029,7 +2020,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٥ ذي القعدة"
+    "label_ar": "سنوي • 25 ذي القعدة"
   },
   "181": {
     "recurrence": "annual",
@@ -2053,7 +2044,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • ليالي ١ إلى ١٠ ذي الحجة (ما بين المغرب والعشاء)"
+    "label_ar": "سنوي • ليالي 1 إلى 10 ذي الحجة (ما بين المغرب والعشاء)"
   },
   "182": {
     "recurrence": "annual",
@@ -2067,7 +2058,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • من ١ إلى ٩ ذي الحجة"
+    "label_ar": "سنوي • من 1 إلى 9 ذي الحجة"
   },
   "183": {
     "recurrence": "annual",
@@ -2081,7 +2072,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • من ١ إلى ١٠ ذي الحجة"
+    "label_ar": "سنوي • من 1 إلى 10 ذي الحجة"
   },
   "184": {
     "recurrence": "annual",
@@ -2095,7 +2086,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • من ١ إلى ١٠ ذي الحجة"
+    "label_ar": "سنوي • من 1 إلى 10 ذي الحجة"
   },
   "185": {
     "recurrence": "annual",
@@ -2106,7 +2097,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ ذي الحجة"
+    "label_ar": "سنوي • 1 ذي الحجة"
   },
   "186": {
     "recurrence": "annual",
@@ -2117,7 +2108,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٩ ذي الحجة"
+    "label_ar": "سنوي • ليلة 9 ذي الحجة"
   },
   "187": {
     "recurrence": "annual",
@@ -2128,7 +2119,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذي الحجة"
+    "label_ar": "سنوي • 9 ذي الحجة"
   },
   "188": {
     "recurrence": "annual",
@@ -2139,7 +2130,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذي الحجة"
+    "label_ar": "سنوي • 9 ذي الحجة"
   },
   "189": {
     "recurrence": "annual",
@@ -2150,7 +2141,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذي الحجة"
+    "label_ar": "سنوي • 9 ذي الحجة"
   },
   "190": {
     "recurrence": "annual",
@@ -2161,7 +2152,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذي الحجة"
+    "label_ar": "سنوي • 9 ذي الحجة"
   },
   "191": {
     "recurrence": "annual",
@@ -2190,7 +2181,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • ليلة ويوم ١٠ ذي الحجة"
+    "label_ar": "سنوي • ليلة ويوم 10 ذي الحجة"
   },
   "192": {
     "recurrence": "annual",
@@ -2219,7 +2210,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • ليلة ويوم ١٨ ذي الحجة"
+    "label_ar": "سنوي • ليلة ويوم 18 ذي الحجة"
   },
   "193": {
     "recurrence": "annual",
@@ -2230,7 +2221,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٤ ذي الحجة"
+    "label_ar": "سنوي • 24 ذي الحجة"
   },
   "194": {
     "recurrence": "annual",
@@ -2270,7 +2261,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • ليلة ويوم ١ محرم"
+    "label_ar": "سنوي • ليلة ويوم 1 محرم"
   },
   "196": {
     "recurrence": "annual",
@@ -2299,7 +2290,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • ليلة ويوم ١٠ محرم"
+    "label_ar": "سنوي • ليلة ويوم 10 محرم"
   },
   "197": {
     "recurrence": "annual",
@@ -2321,7 +2312,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٠ صفر"
+    "label_ar": "سنوي • 20 صفر"
   },
   "199": {
     "recurrence": "annual",
@@ -2332,7 +2323,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٨ صفر"
+    "label_ar": "سنوي • 28 صفر"
   },
   "200": {
     "recurrence": "annual",
@@ -2343,7 +2334,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ١ ربيع الأول"
+    "label_ar": "سنوي • ليلة 1 ربيع الأول"
   },
   "201": {
     "recurrence": "annual",
@@ -2354,7 +2345,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٧ ربيع الأول"
+    "label_ar": "سنوي • 17 ربيع الأول"
   },
   "204": {
     "recurrence": "annual",
@@ -2365,7 +2356,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٣ جمادى الآخرة"
+    "label_ar": "سنوي • 3 جمادى الآخرة"
   },
   "205": {
     "recurrence": "annual",
@@ -2376,7 +2367,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٠ جمادى الآخرة"
+    "label_ar": "سنوي • 20 جمادى الآخرة"
   },
   "207": {
     "recurrence": "monthly",
@@ -2435,7 +2426,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢١ آذار (التقويم الشمسي)"
+    "label_ar": "سنوي • 21 آذار (التقويم الشمسي)"
   },
   "211": {
     "recurrence": "annual",
@@ -2445,7 +2436,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • شهر نيسان الرومي (١٤ نيسان – ١٣ أيار بالتقويم الشمسي)"
+    "label_ar": "سنوي • شهر نيسان الرومي (14 نيسان – 13 أيار بالتقويم الشمسي)"
   },
   "212": {
     "recurrence": "anytime",
@@ -2548,7 +2539,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٨ ذي الحجة"
+    "label_ar": "سنوي • 18 ذي الحجة"
   },
   "236": {
     "recurrence": "annual",
@@ -2559,7 +2550,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٧ ربيع الأول"
+    "label_ar": "سنوي • 17 ربيع الأول"
   },
   "237": {
     "recurrence": "anytime",
@@ -2592,7 +2583,7 @@
         "end_offset_mins": 0
       }
     ],
-    "label_ar": "سنوي • ليلة ويوم المبعث النبوي (٢٧ رجب)"
+    "label_ar": "سنوي • ليلة ويوم المبعث النبوي (27 رجب)"
   },
   "239": {
     "recurrence": "anytime",
@@ -2675,7 +2666,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ويوم ١ رجب",
+    "label_ar": "سنوي • ليلة ويوم 1 رجب",
     "include_eve": true,
     "phase": "both",
     "windows": [
@@ -2704,7 +2695,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ويوم ١٥ رجب",
+    "label_ar": "سنوي • ليلة ويوم 15 رجب",
     "include_eve": true,
     "phase": "both",
     "windows": [
@@ -2733,7 +2724,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ويوم ١٥ شعبان",
+    "label_ar": "سنوي • ليلة ويوم 15 شعبان",
     "include_eve": true,
     "phase": "both",
     "windows": [
@@ -2766,7 +2757,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليالي ١٩، ٢١، ٢٣ من شهر رمضان"
+    "label_ar": "سنوي • ليالي 19، 21، 23 من شهر رمضان"
   },
   "261": {
     "recurrence": "annual",
@@ -2785,7 +2776,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ويوم ١ شوال وليلة ويوم ١٠ ذي الحجة",
+    "label_ar": "سنوي • ليلة ويوم 1 شوال وليلة ويوم 10 ذي الحجة",
     "include_eve": true,
     "phase": "both",
     "windows": [
@@ -2814,7 +2805,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذي الحجة"
+    "label_ar": "سنوي • 9 ذي الحجة"
   },
   "263": {
     "recurrence": "annual",
@@ -2825,7 +2816,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٠ محرم"
+    "label_ar": "سنوي • 10 محرم"
   },
   "264": {
     "recurrence": "annual",
@@ -2836,7 +2827,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٠ محرم"
+    "label_ar": "سنوي • 10 محرم"
   },
   "265": {
     "recurrence": "annual",
@@ -2847,7 +2838,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٠ محرم"
+    "label_ar": "سنوي • 10 محرم"
   },
   "266": {
     "recurrence": "annual",
@@ -2858,7 +2849,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٠ محرم"
+    "label_ar": "سنوي • 10 محرم"
   },
   "267": {
     "recurrence": "annual",
@@ -2869,7 +2860,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٠ محرم"
+    "label_ar": "سنوي • 10 محرم"
   },
   "268": {
     "recurrence": "annual",
@@ -2880,7 +2871,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٢٠ صفر"
+    "label_ar": "سنوي • 20 صفر"
   },
   "269": {
     "recurrence": "anytime",
@@ -3357,7 +3348,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ شوال"
+    "label_ar": "سنوي • 1 شوال"
   },
   "374": {
     "recurrence": "anytime",
@@ -3412,7 +3403,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ٩ ذي الحجة"
+    "label_ar": "سنوي • 9 ذي الحجة"
   },
   "386": {
     "recurrence": "anytime",
@@ -3427,7 +3418,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
+    "label_ar": "سنوي • ليلة 23 من شهر رمضان المبارك (ليلة القدر)"
   },
   "388": {
     "recurrence": "annual",
@@ -3438,7 +3429,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
+    "label_ar": "سنوي • ليلة 23 من شهر رمضان المبارك (ليلة القدر)"
   },
   "389": {
     "recurrence": "annual",
@@ -3449,7 +3440,7 @@
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)"
+    "label_ar": "سنوي • ليلة 23 من شهر رمضان المبارك (ليلة القدر)"
   },
   "390": {
     "recurrence": "anytime",

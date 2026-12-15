@@ -35,6 +35,18 @@ const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 182, 190]);
 // Untimed daily preparation entries intentionally kept on the untimed daily shelf
 const UNTIMED_DAILY_ANYTIME_ALLOWLIST = new Set([405, 406, 407]);
 
+// Strict temporal <-> execution_window.recurrence mapping
+const TEMPORAL_TO_RECURRENCE = new Map([
+  ["بدون تاريخ أو وقت محدد", "anytime"],
+  ["يومي / أوقات اليوم", "daily"],
+  ["أسبوعي / أيام الأسبوع", "weekly"],
+  ["سنوي / أشهر محددة", "annual"],
+  ["شهري (كل شهر)", "monthly"]
+]);
+
+// Internal deduplication notes forbidden in user-facing execution_window.label_ar
+const INTERNAL_DEDUP_LABEL_RE = /(?:نسخة\s+مكررة|يُ?جدول\s+عبر)/;
+
 function isGenericDailyFullDaySpan(startAnchor, endAnchor) {
   return (
     (startAnchor === "fajr" && endAnchor === "sunset") ||
@@ -118,6 +130,34 @@ export function validateTimingWindows(datasets) {
     }
     if (typeof w.label_ar !== "string" || !ARABIC_LETTER_RE.test(w.label_ar.trim())) {
       errors.push(`ID ${idStr}: label_ar must be a non-empty Arabic string`);
+    } else if (INTERNAL_DEDUP_LABEL_RE.test(w.label_ar)) {
+      errors.push(`ID ${idStr}: label_ar must not contain internal deduplication notes (${JSON.stringify(w.label_ar)})`);
+    }
+
+    // Strict temporal vs execution_window.recurrence parity
+    const expectedRecurrence = TEMPORAL_TO_RECURRENCE.get(item.temporal);
+    if (!expectedRecurrence) {
+      errors.push(`ID ${idStr}: unrecognized temporal category ${JSON.stringify(item.temporal)}`);
+    } else if (w.recurrence !== expectedRecurrence) {
+      errors.push(`ID ${idStr}: temporal ${JSON.stringify(item.temporal)} expects recurrence='${expectedRecurrence}', got ${JSON.stringify(w.recurrence)}`);
+    }
+
+    // Canonical duplicate pointer invariants
+    if (item.canonical_id !== undefined) {
+      const target = fullById.get(String(item.canonical_id));
+      if (!target || item.canonical_id === item.id) {
+        errors.push(`ID ${idStr}: canonical_id=${JSON.stringify(item.canonical_id)} must reference another existing entry`);
+      } else {
+        if (item.schedule_mode !== "excluded") {
+          errors.push(`ID ${idStr}: duplicate entry with canonical_id=${item.canonical_id} must have schedule_mode='excluded'`);
+        }
+        if (item.calendar_rules !== undefined) {
+          errors.push(`ID ${idStr}: duplicate entry with canonical_id=${item.canonical_id} must not have calendar_rules`);
+        }
+        if (item.requires_wudu !== target.requires_wudu) {
+          errors.push(`ID ${idStr}: duplicate entry requires_wudu (${item.requires_wudu}) diverges from canonical ID ${item.canonical_id} (${target.requires_wudu})`);
+        }
+      }
     }
 
     if (w.phase !== undefined && !VALID_PHASES.has(w.phase)) {
