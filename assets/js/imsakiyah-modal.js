@@ -516,7 +516,6 @@ function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null
 
 Object.assign(lazyHooks, {
   renderMonthlyTimetableBody,
-  openMonthlyTimetableModal,
   getFastingDayInfo,
   computeMonthlyTimetable,
   getRamadanTargetYear

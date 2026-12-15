@@ -71,9 +71,6 @@ const getCompletionAriaLabel = (...args) => coreHooks.getCompletionAriaLabel(...
 const buildAccessibleButtonLabel = (...args) => coreHooks.buildAccessibleButtonLabel(...args);
 const getIslamicDayKey = (...args) => coreHooks.getIslamicDayKey(...args);
 const getTodayWorshipDhikrStats = (...args) => coreHooks.getTodayWorshipDhikrStats(...args);
-const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr(...args);
-const flushWorshipHistorySave = (...args) => coreHooks.flushWorshipHistorySave?.(...args);
-const flushPendingTasbihPersistence = (...args) => coreHooks.flushPendingTasbihPersistence?.(...args);
 const getWorshipDayObligatoryCount = (...args) => coreHooks.getWorshipDayObligatoryCount(...args);
 const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
 const setWorshipDayExcused = (...args) => Boolean(coreHooks.setWorshipDayExcused?.(...args));
@@ -88,9 +85,6 @@ const normArSearch = (...args) => coreHooks.normArSearch(...args);
 const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
-const setBackgroundInert = (...args) => coreHooks.setBackgroundInert(...args);
-const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
-const closeModal = (...args) => coreHooks.closeModal(...args);
 const exportBackupToFile = (...args) => coreHooks.exportBackupToFile(...args);
 const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 
@@ -1372,7 +1366,7 @@ const QADA_IMPORT_SIZE_LIMIT_ERROR = "حجم ملف النسخة الاحتيا�
 function exceedsQadaImportLimit(rawInput) {
   if (typeof rawInput !== "string") return false;
   if (rawInput.length > QADA_IMPORT_MAX_BYTES) return true;
-  if (typeof TextEncoder === "function" && rawInput.length * 4 > QADA_IMPORT_MAX_BYTES) {
+  if (rawInput.length * 4 > QADA_IMPORT_MAX_BYTES) {
     return new TextEncoder().encode(rawInput).byteLength > QADA_IMPORT_MAX_BYTES;
   }
   return false;

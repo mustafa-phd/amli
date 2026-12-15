@@ -435,10 +435,6 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
   return { nightItems, dayItems, items: itemsUnion, occIds, occasionNightIds, occasionDayIds };
 }
 
-export function matchDayItems(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap = null, options = {}) {
-  return matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap, options).items;
-}
-
 function matchesDateSpecificCalendarRule(rule, ew, dayCtx, eveCtx) {
   let isDateSpecific = false;
   switch (rule.type) {

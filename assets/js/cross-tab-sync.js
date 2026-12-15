@@ -131,7 +131,6 @@ function rehydrateCrossTabDomain(domain, ctx) {
         source: loc.source
       };
       state.coords = { lat: loc.lat, lng: loc.lng };
-      state.coordsSource = loc.source;
       state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
       invalidateWorshipCache();
       flags.needLocationUI = true;
@@ -414,14 +413,11 @@ function reconcileStorageChangesOnVisible() {
 
 Object.assign(lazyHooks, {
   handleCrossTabStorageEvent,
-  reconcileStorageChangesOnVisible,
-  flushCrossTabSyncDomains
+  reconcileStorageChangesOnVisible
 });
 
 export {
   rehydrateReaderPrefsFromStorage,
-  rehydrateCrossTabDomain,
-  flushCrossTabSyncDomains,
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible
 };

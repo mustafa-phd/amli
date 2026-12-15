@@ -78,14 +78,14 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .bottom-nav-link.active .ms .ic-out{display:none}
 .bottom-nav-link.active .ms .ic-fill{display:inline}
 
-.sl{position:relative;overflow:hidden;overflow:clip;cursor:pointer;user-select:none;isolation:isolate}
+.sl{position:relative;overflow:clip;cursor:pointer;user-select:none;isolation:isolate}
 .sl:disabled,.sl[aria-disabled="true"]{cursor:not-allowed}
 .sl::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sl,currentColor);opacity:0;pointer-events:none;z-index:-1;transition:opacity 15ms linear}
 @media (hover:hover){.sl:not(:disabled):not([aria-disabled="true"]):hover::before{opacity:.08}}
 .sl:focus-visible::before{opacity:.12}
 :focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .acc-toggle:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
-.rp-host{position:absolute;inset:0;border-radius:inherit;overflow:hidden;overflow:clip;pointer-events:none;z-index:-1}
+.rp-host{position:absolute;inset:0;border-radius:inherit;overflow:clip;pointer-events:none;z-index:-1}
 .rp{position:absolute;border-radius:50%;background:var(--sl,currentColor);opacity:.14;pointer-events:none;transform:scale(0);animation:rp-in .45s var(--m-emph) forwards}
 .rp.out{opacity:0;transition:opacity .3s linear}
 @keyframes rp-in{to{transform:scale(1)}}

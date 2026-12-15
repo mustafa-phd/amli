@@ -16,9 +16,11 @@ import {
   escapeHtml,
   getHijriDateKey,
   getItemProgress,
+  setStepChecked,
   toggleItemCompleteAll,
   renderProgressBadgeHtml,
   getCompletionAriaLabel,
+  getTemporalBadgeLabel,
   getCanonicalShelf,
   isStructuralNote,
   isReferenceNote,
@@ -30,7 +32,8 @@ import {
   openTasbihInTracker,
   openItemReader,
   closeDlgSourcePopover,
-  closeReaderSourcePopover
+  closeReaderSourcePopover,
+  retryLoadCatalog
 } from "./core-app.js";
 
 function renderDataPending(box) {
@@ -458,10 +461,7 @@ function hasActSourceMetadataLight(entry) {
   return false;
 }
 
-function syncSourceButtonLight(hookName, btnSelector, closeFn, entry, options = {}) {
-  if (typeof lazyHooks[hookName] === "function") {
-    return lazyHooks[hookName](entry, options);
-  }
+function syncSourceButtonLight(btnSelector, closeFn, entry) {
   const btn = $(btnSelector);
   const hasSource = hasActSourceMetadataLight(entry);
   if (btn) btn.hidden = !hasSource;
@@ -469,12 +469,12 @@ function syncSourceButtonLight(hookName, btnSelector, closeFn, entry, options = 
   return hasSource;
 }
 
-function syncDlgSourceButton(entry, options = {}) {
-  return syncSourceButtonLight("syncDlgSourceButton", "#dlgSourceBtn", closeDlgSourcePopover, entry, options);
+function syncDlgSourceButton(entry) {
+  return syncSourceButtonLight("#dlgSourceBtn", closeDlgSourcePopover, entry);
 }
 
-function syncReaderSourceButton(entry, options = {}) {
-  return syncSourceButtonLight("syncReaderSourceButton", "#readerSourceBtn", closeReaderSourcePopover, entry, options);
+function syncReaderSourceButton(entry) {
+  return syncSourceButtonLight("#readerSourceBtn", closeReaderSourcePopover, entry);
 }
 
 function renderOptionalWuduHtml(panelId = "dlgOptWuduPanel") {
@@ -510,19 +510,6 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
   return openItemReader(it, { dateObj, triggerEl });
 }
 
-Object.assign(lazyHooks, {
-  renderDataPending,
-  createLibCard,
-  buildAccordionHtml,
-  buildModalProgressBarHtml,
-  syncModalProgressUI,
-  bindModalChecklistHandlers,
-  renderOptionalWuduHtml,
-  bindOptionalWuduHandlers,
-  renderVerificationBadgeHtml,
-  openItemModal
-});
-
 Object.assign(coreHooks, {
   buildAccordionHtml,
   buildModalProgressBarHtml,
@@ -534,8 +521,7 @@ Object.assign(coreHooks, {
   getVerificationTier,
   renderVerificationBadgeHtml,
   syncDlgSourceButton,
-  syncReaderSourceButton,
-  openItemModal
+  syncReaderSourceButton
 });
 
 export {
@@ -549,8 +535,6 @@ export {
   isSpecificPaginatedCitation,
   getVerificationTier,
   renderVerificationBadgeHtml,
-  hasActSourceMetadataLight,
-  syncSourceButtonLight,
   syncDlgSourceButton,
   syncReaderSourceButton,
   renderOptionalWuduHtml,

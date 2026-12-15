@@ -548,26 +548,10 @@ hydrateCollectionsAndReadingState();
 
 Object.assign(lazyHooks, {
   syncTypographyControlsUI,
-  applyReaderFontSize,
-  applyReaderLineHeight,
-  applyReaderSepia,
-  applyReaderTashkeel,
-  applyReaderKeepAwake,
-  applyReaderAutoScrollSpeed,
-  stepReaderAutoScrollSpeed,
-  stepReaderFontSize,
   reloadCollectionsFromStorage,
   readReadingProgressFromStorage,
   readRecentReadsFromStorage,
-  getItemCollectionIds,
-  isItemInAnyCollection,
-  createCollection,
-  renameCollection,
-  deleteCollection,
-  toggleItemInCollection,
-  recordReadingProgress,
-  getSavedReadingProgress,
-  recordRecentRead
+  isItemInAnyCollection
 });
 
 Object.assign(coreHooks, {
@@ -584,11 +568,8 @@ Object.assign(coreHooks, {
   normalizeCollectionsStore,
   pruneReadingProgressMap,
   getItemReadingTextLength,
-  getItemCollectionIds,
   isItemInAnyCollection,
   createCollection,
-  renameCollection,
-  deleteCollection,
   toggleItemInCollection,
   recordReadingProgress,
   getSavedReadingProgress,
@@ -607,24 +588,18 @@ export {
   stepReaderFontSize,
   normalizeBookmarksList,
   normalizeCollectionsStore,
-  syncBookmarksFromCollections,
-  readCollectionsFromStorage,
   reloadCollectionsFromStorage,
-  saveCollectionsStore,
   getItemCollectionIds,
   isItemInAnyCollection,
   createCollection,
   renameCollection,
   deleteCollection,
   toggleItemInCollection,
-  markCollectionsViewsDirty,
   getItemReadingTextLength,
   pruneReadingProgressMap,
   readReadingProgressFromStorage,
   readRecentReadsFromStorage,
-  saveReadingProgressStore,
   recordReadingProgress,
   getSavedReadingProgress,
-  recordRecentRead,
-  hydrateCollectionsAndReadingState
+  recordRecentRead
 };

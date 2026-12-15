@@ -24,9 +24,6 @@ import {
   fmtTimeWithSeconds,
   fmtCountdown,
   escapeHtml,
-  addHijriDays,
-  computeAutoHijriDate,
-  getActiveTimeZone,
   getHijriDateKey,
   getIslamicDayKey,
   syncHijriRollover,
@@ -54,15 +51,6 @@ import {
   buildWorshipStations,
   getStationTotalSteps
 } from "../worship-engine.js";
-
-function getTodayHijriForDisplay(now = new Date()) {
-  if (state.hijri && state.hijri.year && state.hijri.month && state.hijri.day) {
-    return { year: state.hijri.year, month: state.hijri.month, day: state.hijri.day };
-  }
-  const tz = getActiveTimeZone();
-  const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
-  return addHijriDays(computeAutoHijriDate(now, null, tz), offset);
-}
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
 const worshipRenderState = {
