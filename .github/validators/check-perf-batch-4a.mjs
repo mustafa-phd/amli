@@ -58,8 +58,8 @@ export async function validatePerfBatch4a() {
   );
   assert(
     alertSyncJs.includes("alertStationsCache") &&
-    /const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/.test(timesJs),
-    "alert-sync.js and times.js must deduplicate buildAlertStations across notification, scheduling, and SW sync"
+    /const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/.test(alertSyncJs),
+    "alert-sync.js must deduplicate buildAlertStations across notification, scheduling, and SW sync"
   );
   assert(
     /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/.test(alertSyncJs),
@@ -141,12 +141,12 @@ export async function validatePerfBatch4a() {
   );
   assert(
     /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/.test(coreJs) &&
-    /case "manifestHashes":/.test(coreJs),
+    /case "manifestHashes":/.test(readText("assets/js/cross-tab-sync.js")),
     "core-app.js cross-tab storage sync must refresh state.manifestHashes on mafatih_manifest_hashes_v1 updates"
   );
 
   // 5. Home preload hints & pass-1 layout shells (5441bb4a)
-  for (const href of ["./data/mafatih_index.json", "./data/hijri_day_buckets.json", "./data/calendar_schedule.json"]) {
+  for (const href of ["./data/mafatih_home_index.json", "./data/hijri_day_buckets.json", "./data/calendar_schedule.json"]) {
     assert(
       indexHtml.includes(`<link rel="preload" href="${href}" as="fetch" crossorigin>`),
       `index.html must preload ${href} as fetch with crossorigin`

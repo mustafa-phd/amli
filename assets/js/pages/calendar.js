@@ -52,15 +52,14 @@ import {
   hasArabicText,
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
-  createLibCard,
-  renderDataPending,
-  isItemInAnyCollection,
   setBackgroundInert,
   isAnyOverlayOpen,
   openItemReader,
   readCachedDetailKeysFromIdb,
   readDetailsBatchFromIdb
 } from "../core-app.js";
+import { createLibCard, renderDataPending } from "../deed-modal.js";
+import { isItemInAnyCollection } from "../collections-prefs.js";
 import {
   lookupDayBucketIds,
   hasDateSpecificOccasionFromBuckets,
@@ -1211,6 +1210,7 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
 
   let cursor = 0;
   let sliceDeadline = null;
+  const prefetchedDetails = new Map();
   while (cursor < totalCached) {
     if (scanToken !== bodySearchScanToken) {
       return { cancelled: true, totalScanned: cursor, matches };
@@ -1223,6 +1223,7 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       const it = byId.get(key);
       if (!it) continue;
       if (hasBodyIndexCache && bodySearchIndexCache.has(key)) continue;
+      if (prefetchedDetails.has(key)) continue;
       let detail = null;
       if (hasItemDetailCache) {
         detail = itemDetailCache.get(it.id) || itemDetailCache.get(Number(key)) || itemDetailCache.get(key) || null;
@@ -1234,11 +1235,14 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       }
     }
 
-    let idbDetails = null;
     if (missingKeys.length > 0) {
-      idbDetails = await readDetailsBatchFromIdb(missingKeys);
+      const idbDetails = await readDetailsBatchFromIdb(missingKeys);
       if (scanToken !== bodySearchScanToken) {
         return { cancelled: true, totalScanned: cursor, matches };
+      }
+      for (let i = 0; i < missingKeys.length; i++) {
+        const key = missingKeys[i];
+        prefetchedDetails.set(key, idbDetails.get(key) || null);
       }
     }
 
@@ -1251,10 +1255,14 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       const key = batch[i];
       processedInBatch++;
       const it = byId.get(key);
-      if (!it) continue;
+      if (!it) {
+        prefetchedDetails.delete(key);
+        continue;
+      }
       let indexed = hasBodyIndexCache ? bodySearchIndexCache.get(key) : null;
       if (!indexed) {
-        const detail = memDetails.get(key) || (idbDetails ? idbDetails.get(key) : null) || null;
+        const detail = memDetails.get(key) || prefetchedDetails.get(key) || null;
+        prefetchedDetails.delete(key);
         if (!detail) continue;
         const rawBody = extractDetailBodyText(detail);
         const normBody = rawBody ? normArSearch(rawBody) : "";
@@ -1262,6 +1270,8 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
         if (hasBodyIndexCache) {
           bodySearchIndexCache.set(key, indexed);
         }
+      } else {
+        prefetchedDetails.delete(key);
       }
       if (!indexed.rawBody) continue;
       if (!matchesAllTokens(indexed.normBody, tokens)) continue;

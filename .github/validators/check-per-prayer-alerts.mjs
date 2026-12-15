@@ -14,7 +14,9 @@ export async function validatePerPrayerAlerts() {
 
   const settingsHtml = readText("settings.html");
   const coreJs = readText("assets/js/core-app.js");
+  const notifUiJs = readText("assets/js/notif-ui.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const alertSyncJs = readText("assets/js/alert-sync.js");
   const adhanJs = readText("assets/js/adhan-audio.js");
   const swJs = readText("sw.js");
 
@@ -23,8 +25,8 @@ export async function validatePerPrayerAlerts() {
   for (const key of ["fajr", "dhuhr", "asr", "maghrib", "isha"]) {
     assert(settingsHtml.includes(`data-station-sound="${key}"`), `settings.html must include select[data-station-sound="${key}"]`);
   }
-  assert(coreJs.includes("function showPrayerNotification") && coreJs.includes("alertTestNotifBtn"), "core-app.js must export shared showPrayerNotification and bind #alertTestNotifBtn");
-  assert(!timesJs.includes("function showPrayerNotification") && timesJs.includes("resolveStationSoundMode"), "times.js must reuse shared showPrayerNotification and resolveStationSoundMode");
+  assert(coreJs.includes("function showPrayerNotification") && notifUiJs.includes("alertTestNotifBtn"), "core-app.js must export shared showPrayerNotification and notif-ui.js must bind #alertTestNotifBtn");
+  assert(!timesJs.includes("function showPrayerNotification") && alertSyncJs.includes("resolveStationSoundMode"), "alert-sync.js must reuse shared showPrayerNotification and resolveStationSoundMode");
   assert(adhanJs.includes("getReferencedAdhanClipIds") && adhanJs.includes("resolveStationSoundMode"), "adhan-audio.js must keep multi-clip cache and use resolveStationSoundMode");
   assert(swJs.includes("OBLIGATORY_ADHAN_STATION_IDS"), "sw.js must restrict ?playAdhan= to obligatory prayer stations");
 

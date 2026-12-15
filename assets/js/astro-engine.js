@@ -513,6 +513,99 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
   };
 }
 
+function finalizeDayScheduleFromTriplet(pt, nextPt, prevPt, params) {
+  floorDayAfterPrevSunset(pt, prevPt.sunset);
+  floorDayAfterPrevSunset(nextPt, pt.sunset);
+
+  const nightPrayerOffsetMs = ((params.adjustments && Number.isFinite(params.adjustments.nightPrayer)) ? params.adjustments.nightPrayer : 0) * MS_MIN;
+  const sunnah = computeNightBoundaries(pt.sunset, nextPt.fajr);
+  const sunsetMs = pt.sunset.getTime();
+  const nextFajrMs = nextPt.fajr.getTime();
+  const clampedNightPrayerMs = Math.min(nextFajrMs, Math.max(sunsetMs, sunnah.middleOfTheNight.getTime() + nightPrayerOffsetMs));
+  sunnah.nightPrayer = new Date(clampedNightPrayerMs);
+  pt.nightPrayer = sunnah.nightPrayer;
+  const midMs = sunnah.middleOfTheNight.getTime();
+  if (midMs > sunsetMs) {
+    if (pt.isha.getTime() >= midMs) {
+      const clampedIshaMs = midMs - sunsetMs > MS_MIN
+        ? midMs - MS_MIN
+        : Math.floor((sunsetMs + midMs) / 2);
+      pt.isha = new Date(clampedIshaMs);
+    }
+    if (pt.maghrib.getTime() >= pt.isha.getTime() && pt.isha.getTime() > sunsetMs) {
+      const clampedMaghribMs = pt.isha.getTime() - sunsetMs > MS_MIN
+        ? pt.isha.getTime() - MS_MIN
+        : Math.floor((sunsetMs + pt.isha.getTime()) / 2);
+      pt.maghrib = new Date(clampedMaghribMs);
+    } else if (pt.maghrib.getTime() > pt.isha.getTime()) {
+      pt.maghrib = new Date(pt.isha.getTime());
+    }
+  } else {
+    pt.maghrib = new Date(sunsetMs);
+    pt.isha = new Date(sunsetMs);
+  }
+
+  const ongoingNight = computeNightBoundaries(prevPt.sunset, pt.fajr);
+  const prevSunsetMs = prevPt.sunset.getTime();
+  const fajrMs = pt.fajr.getTime();
+  const clampedOngoingNightPrayerMs = Math.min(fajrMs, Math.max(prevSunsetMs, ongoingNight.middleOfTheNight.getTime() + nightPrayerOffsetMs));
+  ongoingNight.nightPrayer = new Date(clampedOngoingNightPrayerMs);
+
+  return {
+    pt,
+    sunnah,
+    ongoingNight,
+    nextFajr: nextPt.fajr,
+    prevSunset: prevPt.sunset
+  };
+}
+
+function computeMonthSchedules(coords, dates, options = {}, extraOptions = null) {
+  const lat = Number(coords && (coords.latitude ?? coords.lat));
+  const lng = Number(coords && (coords.longitude ?? coords.lng));
+  const params = options && options.methodAdjustments ? options : buildParameters(coords, options);
+  const timeZone = (extraOptions && typeof extraOptions === "object"
+    ? extraOptions.timeZone
+    : (typeof extraOptions === "string" ? extraOptions : "")) || (options && options.timeZone) || "";
+
+  const singleDayCache = new Map();
+  const getSingleDayClone = (y, m, d) => {
+    const key = `${y}-${m}-${d}`;
+    let cached = singleDayCache.get(key);
+    if (!cached) {
+      cached = computeSingleDay(lat, lng, y, m, d, params);
+      singleDayCache.set(key, cached);
+    }
+    return { ...cached };
+  };
+
+  const results = new Array(dates.length);
+  for (let i = 0; i < dates.length; i++) {
+    const date = dates[i];
+    const civil = TzDate.getCivilDate(date, timeZone);
+    const Y = civil.year;
+    const M = civil.month;
+    const D = civil.day;
+
+    let dayOffset = 0;
+    if (Number.isFinite(lng)) {
+      const utcNoonMs = Date.UTC(Y, M - 1, D, 12, 0, 0);
+      const zonedNoonMs = TzDate.civilDateToZonedNoon(civil, timeZone).getTime();
+      const tzOffsetHours = (utcNoonMs - zonedNoonMs) / MS_HR;
+      dayOffset = Math.round((tzOffsetHours - lng / 15) / 24);
+    }
+
+    const baseCal = new Date(Date.UTC(Y, M - 1, D - dayOffset));
+    const nextCal = new Date(Date.UTC(Y, M - 1, D - dayOffset + 1));
+    const prevCal = new Date(Date.UTC(Y, M - 1, D - dayOffset - 1));
+    const pt = getSingleDayClone(baseCal.getUTCFullYear(), baseCal.getUTCMonth() + 1, baseCal.getUTCDate());
+    const nextPt = getSingleDayClone(nextCal.getUTCFullYear(), nextCal.getUTCMonth() + 1, nextCal.getUTCDate());
+    const prevPt = getSingleDayClone(prevCal.getUTCFullYear(), prevCal.getUTCMonth() + 1, prevCal.getUTCDate());
+    results[i] = finalizeDayScheduleFromTriplet(pt, nextPt, prevPt, params);
+  }
+  return results;
+}
+
 const EARTH_RADIUS_KM = 6371;
 
 function computeBearing(lat1, lng1, lat2, lng2) {
@@ -547,6 +640,7 @@ const AstroEngine = {
   buildParameters,
   computeNightBoundaries,
   computeDaySchedule,
+  computeMonthSchedules,
   computeBearing,
   computeQibla
 };

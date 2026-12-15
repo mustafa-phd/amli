@@ -16,13 +16,6 @@ import {
   showModal,
   closeModal,
   resetSharedModalState,
-  renderDataPending,
-  createLibCard,
-  createCollection,
-  renameCollection,
-  deleteCollection,
-  toggleItemInCollection,
-  getItemCollectionIds,
   normArSearch,
   matchesAllTokens,
   titleMatchRank,
@@ -32,6 +25,14 @@ import {
   loadCatalogInBackground,
   resolveCanonicalItem
 } from "../core-app.js";
+import { renderDataPending, createLibCard } from "../deed-modal.js";
+import {
+  createCollection,
+  renameCollection,
+  deleteCollection,
+  toggleItemInCollection,
+  getItemCollectionIds
+} from "../collections-prefs.js";
 
 const DEED_PICKER_PAGE_SIZE = 15;
 let librarySearchQuery = "";

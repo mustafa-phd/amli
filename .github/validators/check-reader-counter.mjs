@@ -11,7 +11,7 @@ export async function validateReaderCounter() {
 
   const shellJs = readText("assets/js/shared-shell.js");
   const readerJs = readText("assets/js/reader.js");
-  const tasbihJs = readText("assets/js/tracker-tasbih.js");
+  const tasbihJs = readText("assets/js/tasbih-modal.js");
   const overlaysCss = readText("assets/css/overlays.css");
 
   for (const id of [

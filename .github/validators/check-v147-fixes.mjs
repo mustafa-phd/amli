@@ -10,10 +10,10 @@ import {
   parseSavedLocationRecord
 } from "../../assets/js/state.js";
 import {
-  handleNotifDisableClick,
   fmtTimeWithSeconds,
   dismissToast
 } from "../../assets/js/core-app.js";
+import { handleNotifDisableClick } from "../../assets/js/notif-ui.js";
 
 export async function validateV147Fixes() {
   const { errors, assert } = createAssert();
@@ -94,6 +94,8 @@ export async function validateV147Fixes() {
     },
     async () => {
       await import("../../assets/js/pages/times.js");
+      await import("../../assets/js/alert-sync.js");
+      await import("../../assets/js/imsakiyah-modal.js");
       globalThis.localStorage = createMockStorage();
       globalThis.document = doc;
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, dhuhr: true, maghrib: true });
@@ -180,10 +182,11 @@ export async function validateV147Fixes() {
   );
 
   // Ensure 'واجب' and 'مستحب' badges are removed from Imsakiyah rendering & legend
-  const imsakiyahBlockStart = timesJs.indexOf("function getFastingDayInfo");
-  const imsakiyahBlockEnd = timesJs.indexOf("function openMonthlyTimetableModal");
+  const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
+  const imsakiyahBlockStart = imsakiyahJs.indexOf("function getFastingDayInfo");
+  const imsakiyahBlockEnd = imsakiyahJs.indexOf("function openMonthlyTimetableModal");
   const imsakiyahCode = imsakiyahBlockStart !== -1 && imsakiyahBlockEnd !== -1
-    ? timesJs.slice(imsakiyahBlockStart, imsakiyahBlockEnd)
+    ? imsakiyahJs.slice(imsakiyahBlockStart, imsakiyahBlockEnd)
     : "";
   assert(
     imsakiyahCode && !imsakiyahCode.includes('"واجب"') && !imsakiyahCode.includes('"مستحب"') && !imsakiyahCode.includes(">واجب<") && !imsakiyahCode.includes(">مستحب<"),

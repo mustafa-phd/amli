@@ -36,7 +36,7 @@ export async function validateTasbihRoundEdit() {
   const settingsJs = readText("assets/js/pages/settings.js");
   const locationHubJs = readText("assets/js/location-hub.js");
   const coreJs = readText("assets/js/core-app.js");
-  const tasbihJs = readText("assets/js/tracker-tasbih.js");
+  const tasbihJs = readText("assets/js/tasbih-modal.js");
   const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
   const overlaysCss = readText("assets/css/overlays.css");
   const trackerCss = readText("assets/css/tracker.css");

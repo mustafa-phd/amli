@@ -12,7 +12,9 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/hijri-modal.js",
   "./assets/js/adhan-audio.js",
   "./assets/js/offline-details.js",
-  "./assets/js/provenance-popover.js"
+  "./assets/js/provenance-popover.js",
+  "./assets/js/imsakiyah-modal.js",
+  "./assets/js/alert-sync.js"
 ]);
 
 function extractStaticImports(relFile) {
@@ -126,11 +128,11 @@ export async function validatePerfBatch4b() {
 
   // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 12 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 9 },
-    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 7 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 12 },
-    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 7 }
+    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 11 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 11 },
+    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 9 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 13 },
+    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 9 }
   ];
 
   for (const { html, entry, expectedCount } of pageEntries) {

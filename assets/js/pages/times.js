@@ -1,19 +1,12 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
-import TzDate from "../tz-date.js";
-import AstroEngine from "../astro-engine.js";
-import PrayerTiming from "../prayer-timing.js";
 import WorshipSchedule from "../worship-schedule.js";
-import { preserveFocusAcrossRender, syncChromeHeights, scheduleChromeHeightSync } from "../shared-shell.js";
+import { syncChromeHeights, scheduleChromeHeightSync } from "../shared-shell.js";
 import {
   $,
   $$,
   coreHooks,
-  HIJRI_MONTHS,
-  DOW_NAMES,
-  formatGregorianShortAr,
+  lazyHooks,
   OBLIGATORY_PRAYER_IDS,
-  FIRED_ALERTS_KEY,
-  ALERT_CATCHUP_MS,
   WORSHIP_TOGGLES,
   TIMER_FILTER_DEFS,
   saveTimerFilters,
@@ -21,9 +14,6 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
-  isAdhanClipMode,
-  resolveStationSoundMode,
-  OBLIGATORY_ALERT_SOUND_KEYS,
   formatArCount,
   normalizeUiDigits
 } from "../state.js";
@@ -31,15 +21,11 @@ import {
   bootPage,
   toast,
   normArSearch,
-  fmtTime,
   fmtTimeWithSeconds,
   fmtCountdown,
   escapeHtml,
-  monthLen,
   addHijriDays,
-  hijriToGregorian,
   computeAutoHijriDate,
-  CALC_METHODS,
   getActiveTimeZone,
   getHijriDateKey,
   getIslamicDayKey,
@@ -49,24 +35,17 @@ import {
   buildAccessibleButtonLabel,
   showModal,
   resetSharedModalState,
-  syncDlgSourceButton,
   closeDlgSourcePopover,
-  buildAccordionHtml,
-  buildModalProgressBarHtml,
-  bindModalChecklistHandlers,
-  renderOptionalWuduHtml,
-  bindOptionalWuduHandlers,
   shouldIncludeWuduForStation,
   getAccordionItems,
   openItemModal,
+  loadDeedModalModule,
   openLocationCalcHub,
   openQiblaDialog,
+  openMonthlyTimetableModal,
+  loadAlertSyncModule,
   autoDetectLocationByIpIfUnset,
   syncLocationUI,
-  getEffectiveAlertPrefs,
-  showPrayerNotification,
-  playAlertChime,
-  playAdhanClip,
   renderTrackerChecklist
 } from "../core-app.js";
 import {
@@ -75,12 +54,6 @@ import {
   buildWorshipStations,
   getStationTotalSteps
 } from "../worship-engine.js";
-import {
-  getValidFiredAlertDayKeys,
-  buildAlertStations,
-  notifyServiceWorkerAlertFired,
-  syncScheduleToServiceWorker
-} from "../alert-sync.js";
 
 function getTodayHijriForDisplay(now = new Date()) {
   if (state.hijri && state.hijri.year && state.hijri.month && state.hijri.day) {
@@ -89,428 +62,6 @@ function getTodayHijriForDisplay(now = new Date()) {
   const tz = getActiveTimeZone();
   const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
   return addHijriDays(computeAutoHijriDate(now, null, tz), offset);
-}
-
-/* Monthly Imsakiyah Timetable Helpers */
-function getRamadanTargetYear(todayHijri) {
-  const h = todayHijri && todayHijri.year && todayHijri.month
-    ? todayHijri
-    : getTodayHijriForDisplay(new Date());
-  return h.month <= 9 ? h.year : h.year + 1;
-}
-
-function getCalcMethodLabelAr(methodId) {
-  const found = Array.isArray(CALC_METHODS) ? CALC_METHODS.find(m => m.id === methodId) : null;
-  return found ? found.labelAr : (methodId || "الجعفري");
-}
-
-function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
-  const m = Math.trunc(Number(month) || 0);
-  const d = Math.trunc(Number(day) || 0);
-  if (m < 1 || m > 12 || d < 1 || d > 30) return null;
-
-  // Unconditionally prohibited / discouraged days in Shia Ja'fari fiqh — never marked as fasting:
-  // 1 Shawwal (Eid al-Fitr), 10 Dhu al-Hijjah (Eid al-Adha), and 10 Muharram (Ashura).
-  // Note: Ayyam al-Tashriq (11–13 Dhu al-Hijjah) prohibition applies specifically to pilgrims in Mina;
-  // outside Mina, 13 Dhu al-Hijjah (Ayyam al-Bid) and Mon/Thu remain valid fasting days.
-  if (
-    (m === 10 && d === 1) ||
-    (m === 12 && d === 10) ||
-    (m === 1 && d === 10)
-  ) {
-    return null;
-  }
-
-  if (m === 9) {
-    return {
-      type: "obligatory",
-      occasion: "",
-      reason: "شهر رمضان",
-      reasons: ["شهر رمضان"]
-    };
-  }
-
-  const distinctiveReasons = [];
-  const addReason = txt => {
-    if (txt && !distinctiveReasons.includes(txt)) distinctiveReasons.push(txt);
-  };
-
-  if (m === 1 && d >= 1 && d <= 9) {
-    addReason("أول تسعة من محرم");
-  } else if (m === 3 && d === 17) {
-    addReason("المولد النبوي");
-  } else if (m === 7) {
-    if (d === 1) addReason("أول رجب");
-    else if (d === 27) addReason("يوم المبعث");
-  } else if (m === 8) {
-    if (d === 1) addReason("أول شعبان");
-    else if (daysInMonth >= 29 && d >= daysInMonth - 2) addReason("أواخر شعبان");
-  } else if (m === 11 && d === 25) {
-    addReason("دحو الأرض");
-  } else if (m === 12) {
-    if (d === 9) addReason("يوم عرفة");
-    else if (d >= 1 && d <= 8) addReason("العشر من ذي الحجة");
-    else if (d === 18) addReason("عيد الغدير");
-    else if (d === 24) addReason("يوم المباهلة");
-  }
-
-  if (d === 13 || d === 14 || d === 15) {
-    addReason("الأيام البيض");
-  }
-
-  const isWeekly = dow === 1 || dow === 4;
-
-  if (!distinctiveReasons.length && !isWeekly) return null;
-
-  return {
-    type: "recommended",
-    occasion: distinctiveReasons[0] || "",
-    reason: distinctiveReasons[0] || "",
-    reasons: distinctiveReasons,
-    isWeekly
-  };
-}
-
-function computeMonthlyTimetable({
-  year,
-  month,
-  coords = state.coords,
-  calcSettings = state.calcSettings,
-  timeZone = getActiveTimeZone(),
-  todayHijri = getTodayHijriForDisplay(new Date()),
-  now = new Date()
-} = {}) {
-  const safeYear = Math.trunc(Number(year) || todayHijri.year);
-  const safeMonth = Math.max(1, Math.min(12, Math.trunc(Number(month) || todayHijri.month)));
-  const daysCount = monthLen(safeYear, safeMonth);
-  const params = PrayerTiming.buildCalcParameters(coords, calcSettings, AstroEngine);
-  const firstGreg = hijriToGregorian(safeYear, safeMonth, 1, now);
-  const firstZonedNoon = TzDate.civilDateToZonedNoon(
-    {
-      year: firstGreg.getFullYear(),
-      month: firstGreg.getMonth() + 1,
-      day: firstGreg.getDate()
-    },
-    timeZone
-  );
-
-  const rows = [];
-  for (let d = 1; d <= daysCount; d++) {
-    const dayDate = d === 1 ? firstZonedNoon : PrayerTiming.shiftCalendarDate(firstZonedNoon, d - 1, timeZone);
-    const schedule = AstroEngine.computeDaySchedule(coords, dayDate, params, timeZone ? { timeZone } : undefined);
-    const pt = schedule.pt;
-    const sunnah = schedule.sunnah;
-    const imsak = new Date(pt.fajr.getTime() - 10 * 60000);
-    const civil = TzDate.getCivilDate(dayDate, timeZone);
-    const isToday = Boolean(
-      todayHijri &&
-      todayHijri.year === safeYear &&
-      todayHijri.month === safeMonth &&
-      todayHijri.day === d
-    );
-    const fasting = getFastingDayInfo({
-      month: safeMonth,
-      day: d,
-      dow: civil.dow,
-      daysInMonth: daysCount
-    });
-    rows.push({
-      hijriDay: d,
-      hijriDate: { year: safeYear, month: safeMonth, day: d },
-      gregDate: dayDate,
-      civil,
-      isToday,
-      fasting,
-      imsak,
-      fajr: pt.fajr,
-      sunrise: pt.sunrise,
-      dhuhr: pt.dhuhr,
-      maghrib: pt.maghrib,
-      midnight: sunnah.middleOfTheNight
-    });
-  }
-
-  return {
-    year: safeYear,
-    month: safeMonth,
-    monthName: HIJRI_MONTHS[safeMonth - 1] || "",
-    daysCount,
-    rows
-  };
-}
-
-function formatImsakiyahTimezoneAr(tz) {
-  if (!tz) return "التوقيت المحلي";
-  try {
-    const fmtLong = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "long" });
-    const parts = fmtLong.formatToParts(new Date());
-    const tzPart = parts.find(p => p.type === "timeZoneName")?.value?.trim() || "";
-    if (tzPart && /[\u0600-\u06FF]/.test(tzPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(tzPart)) {
-      return tzPart;
-    }
-  } catch {}
-  try {
-    const fmtOffset = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "shortOffset" });
-    const parts = fmtOffset.formatToParts(new Date());
-    const offPart = parts.find(p => p.type === "timeZoneName")?.value?.trim() || "";
-    if (offPart) return offPart;
-  } catch {}
-  return "التوقيت المحلي";
-}
-
-function buildMonthlyTimetableRowHtml(row) {
-  const rowClasses = [];
-  if (row.isToday) rowClasses.push("is-today");
-  if (row.fasting) rowClasses.push(`is-fasting-${row.fasting.type}`);
-  const classAttr = rowClasses.length ? ` class="${rowClasses.join(" ")}"` : "";
-  const currentAttr = row.isToday ? ' aria-current="date"' : "";
-  const fastingAttr = row.fasting ? ` data-fasting="${row.fasting.type}"` : "";
-  const dowShort = DOW_NAMES[row.civil.dow] || "";
-  const dayLabel = `${row.hijriDay} ${dowShort}`;
-  const isWeeklyOnlyFast = Boolean(row.fasting && row.fasting.type === "recommended" && !row.fasting.occasion);
-  const weeklyCueHtml = isWeeklyOnlyFast
-    ? `<span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span class="sr-only">يوم صيام</span>`
-    : "";
-  const todayPillHtml = row.isToday ? '<span class="imsakiyah-today-badge">اليوم</span>' : "";
-  let fastingHtml = "";
-  if (row.fasting && row.fasting.type === "recommended" && row.fasting.occasion) {
-    const occasionText = row.fasting.occasion;
-    fastingHtml = `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(occasionText)}">${escapeHtml(occasionText)}</span></div>`;
-  }
-  return `<tr${classAttr}${currentAttr}${fastingAttr}>
-      <td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>${escapeHtml(dayLabel)}</span>${weeklyCueHtml}${todayPillHtml}</div>${fastingHtml}</td>
-      <td>${escapeHtml(formatGregorianShortAr(row.civil))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.imsak))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.fajr))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.sunrise))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.dhuhr))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.maghrib))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.midnight))}</td>
-    </tr>`;
-}
-
-function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount) {
-  return [
-    obligatoryCount > 0
-      ? `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span><span>أيام رمضان</span></span>`
-      : "",
-    recommendedCount > 0
-      ? `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span><span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span>أيام الصيام</span></span>`
-      : ""
-  ].filter(Boolean).join("");
-}
-
-function bindMonthlyTimetableHandlers(dlgBody, { ramadanYear }) {
-  const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
-  const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
-  const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
-  const printBtn = $("#imsakiyahPrintBtn", dlgBody);
-  const scrollShell = $("#imsakiyahScrollShell", dlgBody);
-  const tableWrap = $("#imsakiyahTableWrap", dlgBody);
-  const scrollHint = $("#imsakiyahScrollHint", dlgBody);
-
-  const syncImsakiyahScrollCue = () => {
-    if (!scrollShell || !tableWrap) return;
-    // Batch layout reads before DOM writes
-    const scrollW = tableWrap.scrollWidth || 0;
-    const clientW = tableWrap.clientWidth || 0;
-    const scrollL = Math.abs(tableWrap.scrollLeft || 0);
-    const overflowPx = scrollW - clientW;
-    const hasMoreEnd = overflowPx > 2 && (scrollL < overflowPx - 2);
-    const nextOverflowAttr = String(hasMoreEnd);
-    if (scrollShell.dataset.overflowEnd !== nextOverflowAttr) {
-      scrollShell.dataset.overflowEnd = nextOverflowAttr;
-    }
-    if (scrollHint && scrollHint.hidden !== !hasMoreEnd) {
-      scrollHint.hidden = !hasMoreEnd;
-    }
-  };
-  if (tableWrap && typeof tableWrap.addEventListener === "function") {
-    tableWrap.addEventListener("scroll", syncImsakiyahScrollCue, { passive: true });
-  }
-  if (typeof ResizeObserver === "function" && tableWrap) {
-    const ro = new ResizeObserver(syncImsakiyahScrollCue);
-    ro.observe(tableWrap);
-    state.activeModal._imsakiyahRo = ro;
-  }
-  syncImsakiyahScrollCue();
-
-  const shiftMonth = delta => {
-    let nextMonth = state.activeModal.month + delta;
-    let nextYear = state.activeModal.year;
-    if (nextMonth > 12) {
-      nextMonth = 1;
-      nextYear += 1;
-    } else if (nextMonth < 1) {
-      nextMonth = 12;
-      nextYear -= 1;
-    }
-    state.activeModal.year = nextYear;
-    state.activeModal.month = nextMonth;
-    renderMonthlyTimetableBody();
-    announceStatus(`عرض إمساكية ${HIJRI_MONTHS[nextMonth - 1]} ${nextYear} هـ`);
-  };
-
-  if (prevBtn) prevBtn.onclick = () => shiftMonth(-1);
-  if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
-  if (ramadanBtn) {
-    ramadanBtn.onclick = () => {
-      state.activeModal.year = ramadanYear;
-      state.activeModal.month = 9;
-      renderMonthlyTimetableBody();
-      announceStatus(`عرض إمساكية رمضان ${ramadanYear} هـ`);
-    };
-  }
-  if (printBtn) {
-    printBtn.onclick = () => {
-      if (typeof window !== "undefined" && typeof window.print === "function") {
-        window.print();
-      }
-    };
-  }
-}
-
-function renderMonthlyTimetableBody() {
-  if (!state.activeModal || !state.activeModal.isMonthlyTimetable) return;
-  const dlgBody = $("#dlgBody");
-  if (!dlgBody) return;
-
-  const now = new Date();
-  const todayHijri = getTodayHijriForDisplay(now);
-  const { year, month } = state.activeModal;
-  const tz = getActiveTimeZone();
-  const displayTz = tz || (typeof Intl !== "undefined" ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "") : "");
-  const displayTzLabel = formatImsakiyahTimezoneAr(displayTz);
-  const cityBase = (state.location && (state.location.cityAr || state.location.label || state.location.name)) || "العمارة";
-  const cityName = (state.location && state.location.cityAr && state.location.countryAr)
-    ? `${state.location.cityAr}، ${state.location.countryAr}`
-    : cityBase;
-  const methodLabel = getCalcMethodLabelAr(state.calcSettings && state.calcSettings.method);
-  const ramadanYear = getRamadanTargetYear(todayHijri);
-  const isRamadanView = month === 9 && year === ramadanYear;
-
-  const tableData = computeMonthlyTimetable({
-    year,
-    month,
-    coords: state.coords,
-    calcSettings: state.calcSettings,
-    timeZone: tz,
-    todayHijri,
-    now
-  });
-
-  let obligatoryCount = 0;
-  let recommendedCount = 0;
-  for (const row of tableData.rows) {
-    if (row.fasting && row.fasting.type === "obligatory") obligatoryCount++;
-    else if (row.fasting && row.fasting.type === "recommended") recommendedCount++;
-  }
-
-  const rowsHtml = tableData.rows.map(buildMonthlyTimetableRowHtml).join("");
-  const fastingCount = obligatoryCount > 0 ? obligatoryCount : recommendedCount;
-  const fastingSummaryText = formatArCount(fastingCount, {
-    one: "يوم صيام واحد",
-    two: "يوما صيام",
-    few: "أيام صيام",
-    many: "يوم صيام",
-    other: "يوم صيام"
-  });
-  const legendItemsHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount);
-
-  const minaCaveatHtml = month === 12
-    ? `<p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note">${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>`
-    : "";
-
-  if (state.activeModal._imsakiyahRo) {
-    try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
-    state.activeModal._imsakiyahRo = null;
-  }
-
-  preserveFocusAcrossRender(
-    dlgBody,
-    () => {
-      dlgBody.innerHTML = `
-    <div class="imsakiyah-sheet" id="imsakiyahSheet">
-      <div class="imsakiyah-meta" id="imsakiyahMeta">
-        <span class="imsakiyah-meta-item">المدينة: <strong>${escapeHtml(cityName)}</strong></span>
-        <span class="imsakiyah-meta-item">طريقة الحساب: <strong>${escapeHtml(methodLabel)}</strong></span>
-        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong>${escapeHtml(displayTzLabel)}</strong></span>
-      </div>
-      <div class="imsakiyah-nav" role="group" aria-label="التنقل بين الأشهر الهجرية">
-        <button type="button" class="times-date-step-btn sl" id="imsakiyahPrevMonthBtn" aria-label="الشهر الهجري السابق" title="الشهر السابق">
-          ${ic("chevron_right", "s20")}
-        </button>
-        <h4 class="imsakiyah-month-title" id="imsakiyahMonthLabel" aria-live="polite">${escapeHtml(`${tableData.monthName} ${tableData.year} هـ`)}</h4>
-        <button type="button" class="times-date-step-btn sl" id="imsakiyahNextMonthBtn" aria-label="الشهر الهجري التالي" title="الشهر التالي">
-          ${ic("chevron_left", "s20")}
-        </button>
-      </div>
-      <div class="imsakiyah-actions">
-        <button type="button" class="btn tonal sl imsakiyah-action-btn" id="imsakiyahRamadanBtn" aria-pressed="${String(isRamadanView)}">
-          ${ic("nights_stay", "s18")}
-          <span>إمساكية رمضان ${ramadanYear}\u00A0هـ</span>
-        </button>
-        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
-          ${ic("print", "s18")}
-          <span>طباعة الإمساكية</span>
-        </button>
-      </div>
-      <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">
-        ${legendItemsHtml}
-        <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
-      </div>
-      ${minaCaveatHtml}
-      <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
-        <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(`جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`)}" id="imsakiyahTableWrap">
-          <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
-            <thead>
-              <tr>
-                <th scope="col">اليوم</th>
-                <th scope="col">الميلادي</th>
-                <th scope="col">الإمساك</th>
-                <th scope="col">الفجر</th>
-                <th scope="col">الشروق</th>
-                <th scope="col">الظهر</th>
-                <th scope="col">المغرب</th>
-                <th scope="col">منتصف الليل</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
-        <div class="imsakiyah-scroll-hint" id="imsakiyahScrollHint" aria-hidden="true" hidden>مرّر أفقياً لباقي الأوقات</div>
-      </div>
-    </div>
-  `;
-
-      bindMonthlyTimetableHandlers(dlgBody, { ramadanYear });
-    },
-    { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
-  );
-}
-
-function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null } = {}) {
-  resetSharedModalState();
-  const todayHijri = getTodayHijriForDisplay(new Date());
-  const targetYear = Number.isInteger(year) ? year : todayHijri.year;
-  const targetMonth = Number.isInteger(month) ? month : todayHijri.month;
-
-  state.activeModal = {
-    isMonthlyTimetable: true,
-    year: targetYear,
-    month: targetMonth
-  };
-  syncDlgSourceButton(null);
-  closeDlgSourcePopover(false);
-
-  const dlgTitle = $("#dlgTitle");
-  if (dlgTitle) dlgTitle.textContent = "الإمساكية الشهرية";
-
-  renderMonthlyTimetableBody();
-
-  const modalRoot = $("#modalRoot");
-  if (modalRoot) modalRoot.classList.add("modal-root--timetable");
-  showModal(triggerEl, { sheet: true });
 }
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
@@ -1889,153 +1440,29 @@ function refreshWorshipProgressUI() {
   });
 }
 
-function loadFiredAlerts(todayKey) {
-  const out = {};
-  try {
-    const raw = JSON.parse(localStorage.getItem(FIRED_ALERTS_KEY) || "null");
-    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
-      Object.keys(raw).forEach(k => {
-        if (raw[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) out[k] = true;
+let deferredAlertSyncScheduled = false;
+
+function scheduleDeferredAlertSync() {
+  if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
+  deferredAlertSyncScheduled = true;
+  const run = () => {
+    loadAlertSyncModule()
+      .then(mod => {
+        if (!mod || typeof mod.runForegroundAlertCycle !== "function") return;
+        const now = new Date();
+        const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s && s.isCore);
+        if (coreStations.length) {
+          mod.runForegroundAlertCycle(now, coreStations, { syncSw: true });
+        }
+      })
+      .catch(() => {
+        deferredAlertSyncScheduled = false;
       });
-    }
-  } catch {}
-  return out;
-}
-
-function saveFiredAlerts(firedMap, todayKey) {
-  const pruned = {};
-  const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
-  Object.keys(firedMap || {}).forEach(k => {
-    if (firedMap[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) pruned[k] = true;
-  });
-  try {
-    localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(pruned));
-  } catch {}
-}
-
-const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
-
-const MAX_STATION_TIMEOUT_MS = 2147483647;
-let nextStationAlertTimer = null;
-let nextStationAlertTargetMs = null;
-
-function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
-  const nowMs = now.getTime();
-  const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  let nextStation = null;
-  alertStations.forEach(st => {
-    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
-    const t = st.time.getTime();
-    if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) {
-      nextStation = st;
-    }
-  });
-
-  if (!nextStation) {
-    if (nextStationAlertTimer !== null) {
-      clearTimeout(nextStationAlertTimer);
-      nextStationAlertTimer = null;
-      nextStationAlertTargetMs = null;
-    }
-    return null;
-  }
-
-  const targetMs = nextStation.time.getTime();
-  const delay = Math.min(Math.max(0, targetMs - nowMs), MAX_STATION_TIMEOUT_MS);
-  if (nextStationAlertTimer !== null && nextStationAlertTargetMs === targetMs) {
-    return { id: nextStation.id, time: targetMs, delay };
-  }
-  if (nextStationAlertTimer !== null) {
-    clearTimeout(nextStationAlertTimer);
-  }
-  nextStationAlertTargetMs = targetMs;
-  nextStationAlertTimer = setTimeout(() => {
-    nextStationAlertTimer = null;
-    nextStationAlertTargetMs = null;
-    tickWorshipClock();
-  }, delay);
-  return { id: nextStation.id, time: targetMs, delay };
-}
-
-function checkStationNotifications(now, stations, prebuiltAlertStations = null) {
-  const timezone = getActiveTimeZone();
-  const keyPrefix = TzDate.getCivilDateKey(now, timezone);
-  const validDayKeys = getValidFiredAlertDayKeys(keyPrefix);
-  const alertStations = Array.isArray(prebuiltAlertStations)
-    ? prebuiltAlertStations
-    : buildAlertStations(now, stations);
-  let changed = false;
-  let firedMainStation = null;
-  let firedPreAlert = false;
-  let firedPreAlertStation = null;
-  const firedTags = [];
-  alertStations.forEach(st => {
-    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
-    const elapsed = now.getTime() - st.time.getTime();
-    const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
-    const fk = `${stationDayKey}-${st.id}`;
-    if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
-      state.firedToday[fk] = true;
-      changed = true;
-      firedTags.push(fk);
-      if (st.isPreAlert) {
-        firedPreAlert = true;
-        firedPreAlertStation = st;
-        const targetFmt = fmtTime(st.targetTime || st.time);
-        showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
-          body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
-          icon: "./assets/icons/icon-192.png",
-          tag: fk,
-          dir: "rtl",
-          lang: "ar",
-          data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
-        });
-      } else {
-        firedMainStation = st;
-        const clickUrl = OBLIGATORY_CLICK_ADHAN_SET.has(st.id)
-          ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
-          : "./index.html";
-        showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
-          body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
-          icon: "./assets/icons/icon-192.png",
-          tag: fk,
-          dir: "rtl",
-          lang: "ar",
-          data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert: false }
-        });
-      }
-    }
-  });
-  if (firedTags.length > 0) {
-    notifyServiceWorkerAlertFired(firedTags, keyPrefix, validDayKeys);
-  }
-  if (changed) {
-    const prefs = getEffectiveAlertPrefs();
-    const targetStation = firedMainStation || firedPreAlertStation;
-    const resolvedMode = resolveStationSoundMode(
-      targetStation ? targetStation.id : "",
-      prefs,
-      { isPreAlert: Boolean(!firedMainStation && firedPreAlert) }
-    );
-    if (resolvedMode !== "off") {
-      const isAdhan = Boolean(isAdhanClipMode(resolvedMode));
-      if (firedMainStation && isAdhan) {
-        Promise.resolve(
-          playAdhanClip(resolvedMode, {
-            fromUserGesture: false,
-            stationId: firedMainStation.id,
-            stationName: firedMainStation.name
-          })
-        ).catch(() => {});
-      } else {
-        playAlertChime(resolvedMode, {
-          fromUserGesture: false,
-          stationName: targetStation ? targetStation.name : ""
-        });
-      }
-    }
-    saveFiredAlerts(state.firedToday, keyPrefix);
+  };
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(run, { timeout: 2000 });
+  } else {
+    setTimeout(run, 800);
   }
 }
 
@@ -2046,12 +1473,11 @@ function renderWorshipTimes() {
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
-  const alertStations = buildAlertStations(now, coreStations);
-  checkStationNotifications(now, coreStations, alertStations);
-  scheduleNextStationAlert(now, coreStations, alertStations);
-  syncScheduleToServiceWorker(now, coreStations, false, alertStations);
+  if (typeof lazyHooks.runForegroundAlertCycle === "function") {
+    lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: true });
+  }
   if (state.activeModal && state.activeModal.isMonthlyTimetable && $("#modalRoot") && !$("#modalRoot").hidden) {
-    renderMonthlyTimetableBody();
+    lazyHooks.renderMonthlyTimetableBody?.();
   }
   if (state.renderedTabs.tracker) {
     renderTrackerChecklist(now);
@@ -2071,9 +1497,9 @@ function tickWorshipClock() {
   const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
-  const alertStations = buildAlertStations(now, coreStations);
-  checkStationNotifications(now, coreStations, alertStations);
-  scheduleNextStationAlert(now, coreStations, alertStations);
+  if (typeof lazyHooks.runForegroundAlertCycle === "function") {
+    lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: false });
+  }
 }
 
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
@@ -2197,27 +1623,28 @@ if (worshipOptionsDisclosureEl) {
   });
 }
 
-function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
+async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
+  const dm = await loadDeedModalModule();
   resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
   const progress = getItemProgress(dateKey, st.id);
   state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
-  syncDlgSourceButton(st);
+  dm.syncDlgSourceButton(st);
   closeDlgSourcePopover(false);
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTimeWithSeconds(st.time)}`;
   const desc = st.desc || `${st.name} (${st.kind}).`;
-  const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("dlgStationOptWuduPanel");
+  const optionalWuduHtml = includeWudu ? "" : dm.renderOptionalWuduHtml("dlgStationOptWuduPanel");
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
-    ${buildModalProgressBarHtml(progress, totalSteps)}
-    ${buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })}
+    ${dm.buildModalProgressBarHtml(progress, totalSteps)}
+    ${dm.buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })}
     ${optionalWuduHtml}
   `;
-  bindModalChecklistHandlers();
-  bindOptionalWuduHandlers();
+  dm.bindModalChecklistHandlers();
+  dm.bindOptionalWuduHandlers();
   showModal(triggerEl);
 }
 
@@ -2260,21 +1687,19 @@ Object.assign(coreHooks, {
   renderWorshipTimes,
   tickWorshipClock,
   refreshWorshipProgressUI,
-  checkStationNotifications,
-  scheduleNextStationAlert,
-  syncScheduleToServiceWorker,
-  getFastingDayInfo,
-  computeMonthlyTimetable,
-  getRamadanTargetYear,
+  checkStationNotifications: (...args) => lazyHooks.checkStationNotifications?.(...args),
+  scheduleNextStationAlert: (...args) => lazyHooks.scheduleNextStationAlert?.(...args),
+  syncScheduleToServiceWorker: (...args) => lazyHooks.syncScheduleToServiceWorker?.(...args),
+  getFastingDayInfo: (...args) => lazyHooks.getFastingDayInfo?.(...args),
+  computeMonthlyTimetable: (...args) => lazyHooks.computeMonthlyTimetable?.(...args),
+  getRamadanTargetYear: (...args) => lazyHooks.getRamadanTargetYear?.(...args),
   openStationModal
 });
 
 bootPage({
   pageId: "times",
   catalogNeeds: { index: true, schedule: true, buckets: true },
-  onBeforeRender() {
-    state.firedToday = loadFiredAlerts(TzDate.getCivilDateKey(new Date(), getActiveTimeZone()));
-  },
+  onBeforeRender() {},
   onRender() {
     renderWorshipTimes();
     state.renderedTabs.times = true;
@@ -2286,6 +1711,7 @@ bootPage({
   },
   onAfterBoot() {
     startWorshipClockInterval();
+    scheduleDeferredAlertSync();
     scheduleIdleIpLocationDetect();
   },
   onVisible() {

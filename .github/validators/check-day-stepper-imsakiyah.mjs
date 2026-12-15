@@ -96,6 +96,7 @@ export async function validateDayStepperImsakiyah() {
     },
     async () => {
     await import("../../assets/js/pages/times.js");
+    await import("../../assets/js/imsakiyah-modal.js");
     globalThis.setTimeout = () => {
       const id = nextTimerId++;
       activeTimers.add(id);
@@ -249,14 +250,14 @@ export async function validateDayStepperImsakiyah() {
     // 9. Static checks: index.html (calendar stepper removed from home), times.css @media print, Imsakiyah focusability & focus preservation
     const indexHtml = readText("index.html");
     assert(!indexHtml.includes('id="timesDateNav"'), "index.html must not contain removed #timesDateNav calendar section");
-    const timesJs = readText("assets/js/pages/times.js");
+    const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
     assert(
-      timesJs.includes("preserveFocusAcrossRender") && /preserveFocusAcrossRender\(\s*dlgBody\b/.test(timesJs),
-      "assets/js/pages/times.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"
+      imsakiyahJs.includes("preserveFocusAcrossRender") && /preserveFocusAcrossRender\(\s*dlgBody\b/.test(imsakiyahJs),
+      "assets/js/imsakiyah-modal.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"
     );
     assert(
-      /<div\s+class="imsakiyah-table-wrap"\s+tabindex="0"\s+role="region"\s+aria-label="/.test(timesJs),
-      "assets/js/pages/times.js .imsakiyah-table-wrap must have tabindex=\"0\", role=\"region\", and localized aria-label"
+      /<div\s+class="imsakiyah-table-wrap"\s+tabindex="0"\s+role="region"\s+aria-label="/.test(imsakiyahJs),
+      "assets/js/imsakiyah-modal.js .imsakiyah-table-wrap must have tabindex=\"0\", role=\"region\", and localized aria-label"
     );
     const timesCss = readText("assets/css/times.css");
     assert(timesCss.includes("@media print"), "assets/css/times.css missing @media print rules");

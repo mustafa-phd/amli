@@ -8,6 +8,7 @@ export async function validateV148Fixes() {
   const timesJs = readText("assets/js/pages/times.js");
   const sharedShellSrc = readText("assets/js/shared-shell.js");
   const coreAppSrc = readText("assets/js/core-app.js");
+  const notifUiSrc = readText("assets/js/notif-ui.js");
 
   // 1. Card time slot (.w-time-badge) displays HH:MM:SS WITH NO BACKGROUND/BORDER/BOX-SHADOW
   assert(
@@ -66,7 +67,7 @@ export async function validateV148Fixes() {
   );
   assert(
     coreAppSrc.includes('{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }') &&
-    coreAppSrc.includes('toggleHeaderPopover("notifPopover", "notifBtn")'),
+    notifUiSrc.includes('toggleHeaderPopover("notifPopover", "notifBtn")'),
     "core-app.js must wire #notifBtn to toggle #notifPopover via HEADER_POPOVERS"
   );
 
