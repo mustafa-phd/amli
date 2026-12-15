@@ -28,7 +28,9 @@ import {
   syncSettingsReturnLinks,
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
-  downloadOfflineLibraryPack
+  downloadOfflineLibraryPack,
+  loadCatalogInBackground,
+  loadCatalogManifest
 } from "../core-app.js";
 
 if ($("#settingsThemeToggle")) {
@@ -141,6 +143,30 @@ if ($("#settingsOpenBackupBtn")) {
   $("#settingsOpenBackupBtn").onclick = () => openBackupModal($("#settingsOpenBackupBtn"), { initialTab: "export" });
 }
 
+const DEFAULT_DETAIL_BUCKET_COUNT = 15;
+
+function getManifestDetailBuckets(manifest = state.catalogManifest) {
+  if (!manifest || !manifest.files || typeof manifest.files !== "object") return [];
+  const buckets = [];
+  const re = /^details\/chunk_(\d+)\.json$/;
+  for (const key of Object.keys(manifest.files)) {
+    const m = re.exec(key);
+    if (m) buckets.push(Number(m[1]));
+  }
+  return buckets.sort((a, b) => a - b);
+}
+
+function getKnownDetailBuckets() {
+  const fromCatalog = getRequiredDetailBuckets();
+  if (fromCatalog.length > 0) return fromCatalog;
+  const fromManifest = getManifestDetailBuckets();
+  if (fromManifest.length > 0) return fromManifest;
+  const count = state.offlinePack && state.offlinePack.totalBuckets > 0
+    ? state.offlinePack.totalBuckets
+    : DEFAULT_DETAIL_BUCKET_COUNT;
+  return Array.from({ length: count }, (_, i) => i);
+}
+
 function renderOfflineLibraryCard() {
   const card = $("#offlineLibraryCard");
   if (!card) return;
@@ -152,11 +178,11 @@ function renderOfflineLibraryCard() {
   const progBar = $("#offlinePackProgressBar");
 
   const pack = state.offlinePack;
-  const buckets = getRequiredDetailBuckets();
-  const total = buckets.length || pack.totalBuckets || 15;
+  const buckets = getKnownDetailBuckets();
+  const total = buckets.length || pack.totalBuckets || DEFAULT_DETAIL_BUCKET_COUNT;
   const cachedCount = Math.min(total, pack.cachedBuckets ? pack.cachedBuckets.size : 0);
   const pct = total > 0 ? Math.round((cachedCount / total) * 100) : 0;
-  const isReady = state.dataLoaded && total > 0 && cachedCount >= total;
+  const isReady = pack.probed && total > 0 && cachedCount >= total;
 
   if (progWrap) {
     progWrap.setAttribute("aria-valuemax", String(total));
@@ -170,7 +196,7 @@ function renderOfflineLibraryCard() {
   }
   if (btn) {
     btn.hidden = isReady;
-    btn.disabled = !state.dataLoaded || pack.downloading;
+    btn.disabled = Boolean(pack.downloading);
   }
   if (btnLabel) {
     if (pack.downloading) {
@@ -182,10 +208,10 @@ function renderOfflineLibraryCard() {
     }
   }
   if (statusEl) {
-    if (!state.dataLoaded) {
-      statusEl.textContent = "جارٍ تحضير قائمة الأعمال...";
+    if (!pack.probed && !state.dataLoaded) {
+      statusEl.textContent = "جارٍ التحقق من الحزم المحفوظة محلياً...";
     } else if (isReady) {
-      const totalItems = Array.isArray(state.data) ? state.data.length : 696;
+      const totalItems = Array.isArray(state.data) && state.data.length > 0 ? state.data.length : 696;
       const itemsText = formatArCount(totalItems, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
       statusEl.textContent = `تم حفظ جميع الحزم (${cachedCount} من ${total} • ${itemsText}) للقراءة دون إنترنت.`;
     } else if (pack.downloading) {
@@ -202,11 +228,11 @@ function renderOfflineLibraryCard() {
 }
 
 async function refreshOfflinePackStatus() {
-  if (!state.dataLoaded) {
-    renderOfflineLibraryCard();
-    return;
+  if (!state.dataLoaded && !state.catalogManifest && typeof loadCatalogManifest === "function") {
+    const manifest = await loadCatalogManifest().catch(() => null);
+    if (manifest) state.catalogManifest = manifest;
   }
-  const buckets = getRequiredDetailBuckets();
+  const buckets = getKnownDetailBuckets();
   const cachedSet = await getCachedDetailBuckets(buckets);
   state.offlinePack.totalBuckets = buckets.length;
   state.offlinePack.cachedBuckets = new Set(cachedSet);
@@ -216,7 +242,7 @@ async function refreshOfflinePackStatus() {
 
 if ($("#offlinePackDownloadBtn")) {
   $("#offlinePackDownloadBtn").onclick = async () => {
-    if (!state.dataLoaded || state.offlinePack.downloading) return;
+    if (state.offlinePack.downloading) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       state.offlinePack.error = true;
       renderOfflineLibraryCard();
@@ -229,6 +255,9 @@ if ($("#offlinePackDownloadBtn")) {
     state.offlinePack.abortController = controller;
     renderOfflineLibraryCard();
     try {
+      if (!state.dataLoaded) {
+        await loadCatalogInBackground({ index: true, schedule: false, buckets: false });
+      }
       const res = await downloadOfflineLibraryPack({
         signal: controller.signal,
         onProgress: () => renderOfflineLibraryCard()
@@ -273,12 +302,13 @@ Object.assign(coreHooks, {
 
 bootPage({
   pageId: "settings",
+  catalogNeeds: { index: false, schedule: false, buckets: false },
   onRender() {
     syncSettingsReturnLinks();
     syncSettingsCalcSummary();
     syncNotifBtn();
     renderOfflineLibraryCard();
-    if (state.dataLoaded && !state.offlinePack.downloading) {
+    if (!state.offlinePack.downloading) {
       refreshOfflinePackStatus();
     }
   },

@@ -298,9 +298,9 @@ function loadCalendarSearchHarness({ items, allDetailsById }) {
   const api = vm.runInContext(
     `${getMatchesSlice}\n${bodySearchSlice}\n;
     const _origExtractSnippet = extractHighlightedSnippet;
-    extractHighlightedSnippet = function(rawText, tokens, maxLen) {
+    extractHighlightedSnippet = function(...args) {
       __counters.snippetCalls++;
-      return _origExtractSnippet(rawText, tokens, maxLen);
+      return _origExtractSnippet(...args);
     };
     const _origGetMeta = getGlobalSearchMatches;
     getGlobalSearchMatches = function(q, tf, typeF, catF) {
@@ -572,11 +572,33 @@ export async function validateBodySearchPerf(datasets) {
     errors.push("scanCachedDetailsForBodyMatches did not cancel when scanToken became stale");
   }
 
+  // 3. Verify 696-record parity between 3-arg scan and 4-arg cached normBody fast path
+  const parityTokens = normArSearch("اللهم").split(" ");
+  let normParityChecked = 0;
+  let normParityMismatches = 0;
+  for (const [, detail] of allDetailsById.entries()) {
+    const rawBody = api.extractDetailBodyText(detail);
+    if (!rawBody) continue;
+    const normBody = normArSearch(rawBody);
+    const baseline = api.extractHighlightedSnippet(rawBody, parityTokens, 140);
+    const fast = api.extractHighlightedSnippet(rawBody, parityTokens, 140, normBody);
+    normParityChecked++;
+    if (baseline !== fast) {
+      normParityMismatches++;
+      if (normParityMismatches <= 3) {
+        errors.push(`extractHighlightedSnippet normBody fast-path mismatch on record #${normParityChecked}`);
+      }
+    }
+  }
+  if (normParityChecked === 0) {
+    errors.push("Expected non-zero records checked for normBody snippet parity");
+  }
+
   return {
     name: "body-search-perf",
     ok: errors.length === 0,
     errors,
-    summary: `cold=${coldTx} IDB tx, warm=${warmTx} IDB tx, parity verified (${ref1.bodyMatchCount} & ${ref2.bodyMatchCount} body matches, lazy snippets <= 25)`
+    summary: `cold=${coldTx} IDB tx, warm=${warmTx} IDB tx, parity verified (${ref1.bodyMatchCount} & ${ref2.bodyMatchCount} body matches, ${normParityChecked}/${normParityChecked} normBody parity, lazy snippets <= 25)`
   };
 }
 

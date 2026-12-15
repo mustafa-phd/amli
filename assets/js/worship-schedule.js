@@ -1219,33 +1219,72 @@ function getStationFilterCategory(st) {
   return "adhkar";
 }
 
+const taqibatDeedCache = new WeakMap();
+
 function isTaqibatDeed(deed) {
   if (!deed || typeof deed !== "object") return false;
   const raw = deed.rawItem || deed;
+  const cacheKey = raw && typeof raw === "object" ? raw : deed;
+  if (taqibatDeedCache.has(cacheKey)) {
+    return taqibatDeedCache.get(cacheKey);
+  }
+  let result = false;
   const typeNorm = normArSafe(raw.type || deed.kind || "");
-  if (typeNorm.includes("تعقيب")) return true;
-  const titleNorm = raw.title
-    ? (typeof raw._normTitle === "string" ? raw._normTitle : normArSafe(raw.title))
-    : normArSafe(deed.name || "");
-  if (titleNorm.includes("تعقيب")) return true;
-  const mainNorm = typeof raw._normMain === "string" ? raw._normMain : normArSafe(raw.main || "");
-  if (mainNorm.includes("تعقيب")) return true;
-  return false;
+  if (typeNorm.includes("تعقيب")) {
+    result = true;
+  } else {
+    const titleNorm = raw.title
+      ? (typeof raw._normTitle === "string" ? raw._normTitle : normArSafe(raw.title))
+      : normArSafe(deed.name || "");
+    if (titleNorm.includes("تعقيب")) {
+      result = true;
+    } else {
+      const mainNorm = typeof raw._normMain === "string" ? raw._normMain : normArSafe(raw.main || "");
+      if (mainNorm.includes("تعقيب")) result = true;
+    }
+  }
+  taqibatDeedCache.set(cacheKey, result);
+  return result;
 }
+
+const EMPTY_ARRAY_SENTINEL = Object.freeze([]);
+const filterWorshipScheduleCache = [];
+const FILTER_SCHEDULE_CACHE_MAX = 4;
 
 function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytimeDeeds = [], filters = DEFAULT_TIMER_FILTERS) {
   const f = normalizeTimerFilters(filters);
+  const coreKey = Array.isArray(coreStations)
+    ? (coreStations.length === 0 ? EMPTY_ARRAY_SENTINEL : coreStations)
+    : EMPTY_ARRAY_SENTINEL;
+  const groupedKey = groupedMafatih && typeof groupedMafatih.forEach === "function" ? groupedMafatih : null;
+  const anytimeKey = Array.isArray(anytimeDeeds)
+    ? (anytimeDeeds.length === 0 ? EMPTY_ARRAY_SENTINEL : anytimeDeeds)
+    : EMPTY_ARRAY_SENTINEL;
+  const filterKey = `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}`;
+
+  for (let i = 0; i < filterWorshipScheduleCache.length; i++) {
+    const entry = filterWorshipScheduleCache[i];
+    if (
+      entry.coreKey === coreKey &&
+      entry.groupedKey === groupedKey &&
+      entry.anytimeKey === anytimeKey &&
+      entry.filterKey === filterKey
+    ) {
+      return entry.result;
+    }
+  }
+
   const filteredGroupedMafatih = new Map();
-  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
-    groupedMafatih.forEach((deeds, stationId) => {
+  if (groupedKey) {
+    groupedKey.forEach((deeds, stationId) => {
       if (!Array.isArray(deeds) || !deeds.length) return;
       const kept = deeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar));
       if (kept.length > 0) filteredGroupedMafatih.set(stationId, kept);
     });
   }
 
-  const visibleCoreStations = Array.isArray(coreStations)
-    ? coreStations.filter(st => {
+  const visibleCoreStations = coreKey !== EMPTY_ARRAY_SENTINEL
+    ? coreKey.filter(st => {
       if (!st) return false;
       if (st.id === "eve_deeds") {
         const eveItems = filteredGroupedMafatih.get("eve_deeds");
@@ -1257,15 +1296,21 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
     })
     : [];
 
-  const filteredAnytimeDeeds = Array.isArray(anytimeDeeds)
-    ? anytimeDeeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar))
+  const filteredAnytimeDeeds = anytimeKey !== EMPTY_ARRAY_SENTINEL
+    ? anytimeKey.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar))
     : [];
 
-  return {
+  const result = {
     coreStations: visibleCoreStations,
     groupedMafatih: filteredGroupedMafatih,
     anytimeDeeds: filteredAnytimeDeeds
   };
+
+  if (filterWorshipScheduleCache.length >= FILTER_SCHEDULE_CACHE_MAX) {
+    filterWorshipScheduleCache.shift();
+  }
+  filterWorshipScheduleCache.push({ coreKey, groupedKey, anytimeKey, filterKey, result });
+  return result;
 }
 
 function groupSectionStations(items = [], options = {}) {

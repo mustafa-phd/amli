@@ -874,6 +874,7 @@ Object.assign(coreHooks, {
 if (typeof document !== "undefined") {
   bootPage({
     pageId: "library",
+    catalogNeeds: { index: true, schedule: false, buckets: false },
     onRender() {
       renderLibraryTab();
       state.renderedTabs.library = true;

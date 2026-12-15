@@ -36,6 +36,7 @@ import { validateScheduleOrdering } from "./check-schedule-ordering.mjs";
 import { validateOccasionFallback } from "./check-occasion-fallback.mjs";
 import { validateArabicUiFormatting } from "./check-arabic-ui-formatting.mjs";
 import { validateBatch3Ux } from "./check-batch3-ux.mjs";
+import { validatePerfBatch4a } from "./check-perf-batch-4a.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -73,7 +74,8 @@ const VALIDATORS = [
   { id: "schedule-ordering", fn: validateScheduleOrdering },
   { id: "occasion-fallback", fn: validateOccasionFallback },
   { id: "arabic-ui-formatting", fn: validateArabicUiFormatting },
-  { id: "batch3-ux", fn: validateBatch3Ux }
+  { id: "batch3-ux", fn: validateBatch3Ux },
+  { id: "perf-batch-4a", fn: validatePerfBatch4a }
 ];
 
 function parseOnlyArg(argv) {
