@@ -1,10 +1,11 @@
 /**
  * Dedicated cache-bust lockstep validator.
  * Verifies that sw.js CACHE_NAME (mafatih-m3-vN) stays in lockstep with:
- *  - Every ?v=N entry in sw.js CORE_ASSETS (all 13 versioned core assets)
+ *  - Every ?v=N entry in sw.js CORE_ASSETS (all 17 versioned core assets)
  *  - Every ?v=N tag in all 5 root HTML pages (index, calendar, library, tracker, settings)
  *  - OVERLAYS_CSS_HREF in assets/js/core-app.js
- *  - Preservation of DETAIL_CACHE_NAME and STATIC_IMMUTABLE_CACHE
+ *  - Dynamic DETAIL_CACHE_NAME parity between sw.js and assets/js/offline-details.js
+ *  - Preservation of STATIC_IMMUTABLE_CACHE
  *
  * Zero hardcoded release numbers or stale version blocklists.
  */
@@ -15,6 +16,7 @@ const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/css/base.css",
   "./assets/css/overlays.css",
   "./assets/css/tasbih-shared.css",
+  "./assets/css/typography-controls.css",
   "./assets/css/times.css",
   "./assets/css/calendar.css",
   "./assets/css/library.css",
@@ -25,6 +27,7 @@ const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/js/pages/library.js",
   "./assets/js/pages/tracker.js",
   "./assets/js/pages/settings.js",
+  "./assets/js/timetable-export.js",
   "./assets/js/alert-sync.js"
 ];
 
@@ -49,16 +52,24 @@ export function validateCacheBust() {
   assert(Number.isInteger(cacheVer) && cacheVer > 0, `sw.js CACHE_NAME version must be a positive integer (got ${cacheMatch[1]})`);
   const expectedQuery = `?v=${cacheVer}`;
 
+  const detailCacheMatch = swSrc.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v(\d+)['"]/);
+  const detailCacheVer = detailCacheMatch ? Number(detailCacheMatch[1]) : 0;
   assert(
-    swSrc.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v12'"),
-    "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v12'"
+    Boolean(detailCacheMatch) && Number.isInteger(detailCacheVer) && detailCacheVer > 0,
+    `sw.js missing valid DETAIL_CACHE_NAME declaration matching mafatih-details-v<N> (got ${detailCacheMatch ? detailCacheMatch[1] : "none"})`
+  );
+  const offlineDetailsJs = readText("assets/js/offline-details.js");
+  const offlineDetailMatch = offlineDetailsJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v(\d+)['"]/);
+  assert(
+    Boolean(offlineDetailMatch) && Number(offlineDetailMatch[1]) === detailCacheVer,
+    `assets/js/offline-details.js DETAIL_CACHE_NAME (mafatih-details-v${offlineDetailMatch ? offlineDetailMatch[1] : "none"}) must match sw.js (mafatih-details-v${detailCacheVer})`
   );
   assert(
     swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"),
     "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"
   );
 
-  // 1. Verify sw.js CORE_ASSETS ?v= tags and expected 13 versioned assets
+  // 1. Verify sw.js CORE_ASSETS ?v= tags and expected 17 versioned assets
   const coreAssetsMatch = swSrc.match(/const\s+CORE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   assert(Boolean(coreAssetsMatch), "sw.js missing CORE_ASSETS array");
   let swVersionedCount = 0;
@@ -134,7 +145,7 @@ export function validateCacheBust() {
     name: "cache-bust",
     ok: errors.length === 0,
     errors,
-    summary: `mafatih-m3-v${cacheVer} lockstep verified across sw.js (${swVersionedCount} assets), 5 HTML pages (${htmlTagCount} tags), and core-app.js (${coreTagCount} tag) — ${totalTags} total ?v=${cacheVer} references`
+    summary: `mafatih-m3-v${cacheVer} lockstep verified across sw.js (${swVersionedCount} assets), 5 HTML pages (${htmlTagCount} tags), and core-app.js (${coreTagCount} tag) — ${totalTags} total ?v=${cacheVer} references; DETAIL_CACHE_NAME mafatih-details-v${detailCacheVer} synced`
   };
 }
 

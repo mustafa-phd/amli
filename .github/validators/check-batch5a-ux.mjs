@@ -1,4 +1,4 @@
-import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -15,13 +15,11 @@ export async function validateBatch5aUx() {
   const qiblaJs = readText("assets/js/qibla.js");
   const backupJs = readText("assets/js/backup.js");
   const sharedShellJs = readText("assets/js/shared-shell.js");
-  const coreAppJs = readText("assets/js/core-app.js");
   const notifUiJs = readText("assets/js/notif-ui.js");
   const timesJs = readText("assets/js/pages/times.js");
   const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
   const indexHtml = readText("index.html");
   const settingsHtml = readText("settings.html");
-  const swJs = readText("sw.js");
 
   // 1. Qibla heading & needle gating
   assert(
@@ -151,19 +149,7 @@ export async function validateBatch5aUx() {
     "times.js must use aria-disabled='true' with toast/announce feedback on locked filters, conditional #timerFilterHint, and no lock icons"
   );
 
-  // 11. Lockstep v162 cache bump
-  const swMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 162, `sw.js CACHE_NAME must be mafatih-m3-v162 or newer (got ${cacheVer})`);
-  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v12'"), "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v12'");
-  assert(swJs.includes("STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'");
-  assert(coreAppJs.includes(`overlays.css?v=${cacheVer}`), `core-app.js must load overlays.css?v=${cacheVer}`);
-  for (const htmlFile of HTML_PAGES) {
-    const html = readText(htmlFile);
-    assert(html.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-  }
-
-  // 12. Runtime verification for Deliverable 8 (blocked-permission recovery when enabled=false + denied)
+  // 11. Runtime verification for Deliverable 8 (blocked-permission recovery when enabled=false + denied)
   await withMockEnv(
     {
       globalKeys: [
@@ -253,7 +239,7 @@ export async function validateBatch5aUx() {
     name: "batch5a-ux",
     ok: errors.length === 0,
     errors,
-    summary: "All 10 Batch 5A Product Excellence deliverables, blocked-permission recovery runtime, and v162 cache lockstep verified"
+    summary: "All 10 Batch 5A Product Excellence deliverables and blocked-permission recovery runtime verified"
   };
 }
 

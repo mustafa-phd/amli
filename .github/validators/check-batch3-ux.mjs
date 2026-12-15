@@ -22,7 +22,6 @@ import {
 export async function validateBatch3Ux(datasets) {
   const { errors, assert } = createAssert();
 
-  const sharedShellJs = readText("assets/js/shared-shell.js");
   const coreJs = readText("assets/js/core-app.js");
   const timesJs = readText("assets/js/pages/times.js");
   const calendarJs = readText("assets/js/pages/calendar.js");
@@ -40,7 +39,6 @@ export async function validateBatch3Ux(datasets) {
   const trackerHtml = readText("tracker.html");
   const settingsHtml = readText("settings.html");
   const settingsJs = readText("assets/js/pages/settings.js");
-  const swJs = readText("sw.js");
 
   // 1. Preview mode station modal controls
   assert(
@@ -306,23 +304,11 @@ export async function validateBatch3Ux(datasets) {
     `Wudu step must appear right after النهوض والاستعداد and before النية (got: ${titles.join(" -> ")})`
   );
 
-  // 10. Cache lockstep: v159+ and mafatih-details-v9
-  const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
-  const swVer = swVerMatch ? Number(swVerMatch[1]) : 0;
-  assert(swVer >= 159, `sw.js CACHE_NAME must be mafatih-m3-v159 or newer (got v${swVer})`);
-  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v12'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v12");
-  const expectedQuery = `?v=${swVer}`;
-  for (const f of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "sw.js"]) {
-    const txt = readText(f);
-    assert(!txt.includes("?v=158"), `${f} must not retain stale ?v=158 query string`);
-    assert(txt.includes(expectedQuery), `${f} must reference ${expectedQuery}`);
-  }
-
   return {
     name: "batch3-ux",
     ok: errors.length === 0,
     errors,
-    summary: `Preview modal, Tasbih undo & controls, Reader lifecycle, Arabic Gregorian helpers & RTL CSS, semantic buttons/errors, CSS boundary, tablist keyboard & focus, sticky Imsakiyah/mobile heatmap/384px calendar, tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked), Wudu ordering, and v${swVer}/details-v8 lockstep verified`
+    summary: `Preview modal, Tasbih undo & controls, Reader lifecycle, Arabic Gregorian helpers & RTL CSS, semantic buttons/errors, CSS boundary, tablist keyboard & focus, sticky Imsakiyah/mobile heatmap/384px calendar, tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked), and Wudu ordering verified`
   };
 }
 
