@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import vm from "node:vm";
-import { runCli, readText, repoPath } from "./lib/load-data.mjs";
+import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 
 function loadJumpHelpers(calendarJsSource, { queryMap, reducedMotion, announcements }) {
@@ -25,8 +25,7 @@ function loadJumpHelpers(calendarJsSource, { queryMap, reducedMotion, announceme
 }
 
 export async function validateMobileCalendarJump() {
-  const errors = [];
-  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
+  const { errors, assert } = createAssert();
 
   const calendarHtml = readText("calendar.html");
   const calendarCss = readText("assets/css/calendar.css");

@@ -13,7 +13,7 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { REPO_ROOT, runCli, readText } from "./lib/load-data.mjs";
+import { REPO_ROOT, runCli, readText, createAssert } from "./lib/load-data.mjs";
 
 function parseHexColor(hex) {
   const clean = hex.trim().replace(/^#/, "");
@@ -129,10 +129,7 @@ function hasDirectOutlineVariantBorder(body) {
 }
 
 export function validateFormControlContrast() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   // 1. Verify WCAG >= 3:1 contrast of --md-sys-color-outline against surface-container-lowest & low in Light and Dark themes
   const baseCss = readText("assets/css/base.css");

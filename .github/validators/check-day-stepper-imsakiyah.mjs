@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -80,10 +80,7 @@ function createMockTimesDom() {
 }
 
 export async function validateDayStepperImsakiyah() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const origClearTimeout = globalThis.clearTimeout;
   let fetchCalls = 0;

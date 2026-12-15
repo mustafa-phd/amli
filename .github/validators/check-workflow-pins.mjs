@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const PINNED_SHA_RE = /^[^@\s]+@[0-9a-f]{40}$/;
 
@@ -73,7 +72,7 @@ export function validateWorkflowPins(workflowsDir = ".github/workflows") {
 }
 
 const isDirectRun =
-  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  process.argv[1] && resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectRun) {
   const dir = process.argv[2] || ".github/workflows";

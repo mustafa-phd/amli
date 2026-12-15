@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
+import { writeFileSync } from "node:fs";
+import { isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
 const SECONDARY_SOURCE_IDS = new Set([
@@ -182,23 +182,12 @@ export function syncCitations() {
   }
 
   const discoveredChunks = chunkFiles.map(rel => rel.slice("data/".length));
-  const manifestFileList = Array.from(
-    new Set([...REQUIRED_MANIFEST_FILES, ...discoveredChunks, ...Object.keys(manifest.files || {})])
-  );
-  const nextFiles = {};
-  for (const fname of manifestFileList) {
-    nextFiles[fname] = sha256Prefix32(repoPath("data", fname));
-  }
-  const nextManifest = {
-    version: manifest.version,
-    files: nextFiles
-  };
-  const nextManifestRaw = JSON.stringify(nextManifest);
-  const prevManifestRaw = readFileSync(repoPath("data/catalog_manifest.json"), "utf8");
-  const manifestUpdated = nextManifestRaw !== prevManifestRaw;
-  if (manifestUpdated) {
-    writeFileSync(repoPath("data/catalog_manifest.json"), nextManifestRaw, "utf8");
-  }
+  const { fileCount: manifestFiles, updated: manifestUpdated } = rebuildCatalogManifest({
+    manifest,
+    requiredFiles: REQUIRED_MANIFEST_FILES,
+    discoveredChunks,
+    writeIfChanged: true
+  });
 
   return {
     recordCount: full.length,
@@ -206,7 +195,7 @@ export function syncCitations() {
     updatedIndexCount,
     updatedChunkRecords,
     dirtyChunkCount: dirtyChunks.size,
-    manifestFiles: Object.keys(nextFiles).length,
+    manifestFiles,
     manifestUpdated
   };
 }

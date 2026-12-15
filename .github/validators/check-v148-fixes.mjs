@@ -1,17 +1,13 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
 
 export async function validateV148Fixes() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const timesCss = readText("assets/css/times.css");
   const baseCss = readText("assets/css/base.css");
   const timesJs = readText("assets/js/pages/times.js");
   const sharedShellSrc = readText("assets/js/shared-shell.js");
   const coreAppSrc = readText("assets/js/core-app.js");
-  const htmlFiles = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
 
   // 1. Card time slot (.w-time-badge) displays HH:MM:SS WITH NO BACKGROUND/BORDER/BOX-SHADOW
   assert(
@@ -42,7 +38,7 @@ export async function validateV148Fixes() {
   );
 
   // 2. Single header notification icon (#notifBtn inside #notifMenuWrap) + restored #notifPopover with both buttons on same row
-  for (const rel of htmlFiles) {
+  for (const rel of HTML_PAGES) {
     const html = readText(rel);
     assert(
       html.includes('id="notifMenuWrap"') &&

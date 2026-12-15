@@ -1,4 +1,4 @@
-import { runCli } from "./lib/load-data.mjs";
+import { runCli, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
@@ -23,10 +23,7 @@ function sumMap(obj) {
 }
 
 export async function validateQadaReset() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const ls = createMockStorage();
   withMockEnv({ globals: { localStorage: ls } }, () => {

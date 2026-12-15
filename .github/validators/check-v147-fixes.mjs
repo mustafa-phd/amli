@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -16,10 +16,7 @@ import {
 } from "../../assets/js/core-app.js";
 
 export async function validateV147Fixes() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   // 1. Remove #heroLiveClock, keep deed completion inside modal ONLY, display HH:MM:SS in card slot
   const timesJs = readText("assets/js/pages/times.js");
@@ -43,8 +40,7 @@ export async function validateV147Fixes() {
   );
 
   // 2. Notification status text removed + single #notifBtn in header wrapping #notifPopover (both buttons inside popover)
-  const htmlFiles = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
-  for (const rel of htmlFiles) {
+  for (const rel of HTML_PAGES) {
     const html = readText(rel);
     assert(
       html.includes('id="notifMenuWrap"') && html.includes('id="notifBtn"') && !html.includes('id="notifDisableBtn"'),

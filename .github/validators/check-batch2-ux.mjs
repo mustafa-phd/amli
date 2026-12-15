@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -6,10 +6,7 @@ import AstroEngine from "../../assets/js/astro-engine.js";
 import { state, coreHooks, lazyHooks, readSavedLocation } from "../../assets/js/state.js";
 
 export async function validateBatch2Ux() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   // 1. Static checks: Tasbih scrim, Qibla no Live button / no manual rotation / no coords section, Imsakiyah CSS, v145 lockstep
   const tasbihSrc = readText("assets/js/tracker-tasbih.js");

@@ -11,13 +11,10 @@
  *  7. Location modal 12 featured cities on empty search & decoupled GPS error recovery (no IP-ban)
  *  8. Lockstep v163 cache version & DETAIL_CACHE_NAME preservation
  */
-import { readJson, readText, repoPath, runCli } from "./lib/load-data.mjs";
+import { readJson, readText, repoPath, runCli, createAssert } from "./lib/load-data.mjs";
 
 export async function validateBatch5bParity() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const swJs = readText("sw.js");
   const coreJs = readText("assets/js/core-app.js");

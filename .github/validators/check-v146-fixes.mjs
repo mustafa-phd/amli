@@ -1,11 +1,8 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { fmtTimeWithSeconds } from "../../assets/js/core-app.js";
 
 export async function validateV146Fixes() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   // 1. Deed completion button visible at top inside both #readerView and #modalRoot
   const readerSrc = readText("assets/js/reader.js");
