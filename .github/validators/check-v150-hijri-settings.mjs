@@ -357,25 +357,11 @@ export async function validateV150HijriSettings() {
     Object.assign(coreHooks, origRenderHooks);
   }
 
-  // 3. Cache version lockstep v155+
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 155, `sw.js CACHE_NAME must be mafatih-m3-v155 or newer (got ${cacheVer})`);
-  assert(!swSrc.includes("?v=154") && !swSrc.includes("?v=153") && !swSrc.includes("?v=152") && !swSrc.includes("?v=151") && !swSrc.includes("?v=149"), "sw.js must not contain stale ?v=154, ?v=153, ?v=152, ?v=151, or ?v=149");
-  const expectedQuery = `?v=${cacheVer}`;
-  for (const htmlFile of htmlFiles) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
-    assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    assert(!htmlSrc.includes("?v=154") && !htmlSrc.includes("?v=153") && !htmlSrc.includes("?v=152") && !htmlSrc.includes("?v=151") && !htmlSrc.includes("?v=149"), `${htmlFile} must not contain stale ?v=154, ?v=153, ?v=152, ?v=151, or ?v=149`);
-  }
-
   return {
     name: "v150-hijri-settings",
     ok: errors.length === 0,
     errors,
-    summary: `Hijri modal ('التاريخ الهجري', 'إعادة ضبط' in-place), top-bar #hijriBarResetBtn removed, 'أعمال اليوم' rename, Nawafil/Layl OFF defaults, first-load hydration, and v${cacheVer} lockstep verified`
+    summary: "Hijri modal ('التاريخ الهجري', 'إعادة ضبط' in-place), top-bar #hijriBarResetBtn removed, 'أعمال اليوم' rename, Nawafil/Layl OFF defaults, and first-load hydration verified"
   };
 }
 

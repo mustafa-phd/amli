@@ -10,11 +10,11 @@ const VALID_TZ_CACHE = new Map();
 let localDatePartsFmt = null;
 let localDateTimePartsFmt = null;
 
-function isValidDateObj(d) {
-  return d instanceof Date && !Number.isNaN(d.getTime());
+export function isValidDateObj(d) {
+  return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
 }
 
-function toSafeDate(date) {
+export function toSafeDate(date) {
   if (isValidDateObj(date)) return date;
   if (date !== undefined && date !== null) {
     const parsed = new Date(date);
@@ -229,6 +229,8 @@ function shiftCalendarDate(date = new Date(), deltaDays = 0, timeZone = "") {
 }
 
 const TzDate = {
+  isValidDateObj,
+  toSafeDate,
   normalizeTimeZone,
   isValidTimeZone,
   formatCivilDateKey,

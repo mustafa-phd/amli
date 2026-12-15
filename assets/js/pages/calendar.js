@@ -2,7 +2,6 @@
 import { preserveFocusAcrossRender } from "../shared-shell.js";
 import {
   $,
-  $$,
   coreHooks,
   HIJRI_MONTHS,
   DOW_NAMES,

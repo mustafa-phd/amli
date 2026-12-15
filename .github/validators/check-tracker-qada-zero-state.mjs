@@ -281,23 +281,10 @@ export async function validateTrackerQadaZeroState() {
     else globalThis.localStorage = origLS;
   }
 
-  // 5. Cache bust consistency (v134+)
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 134, `sw.js CACHE_NAME must be mafatih-m3-v134 or newer (got ${cacheVer})`);
-  const prevVer = cacheVer - 1;
-  assert(!swSrc.includes(`?v=${prevVer}`), `sw.js must not contain stale ?v=${prevVer}`);
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-    assert(!htmlSrc.includes(`?v=${prevVer}`), `${htmlFile} must not contain stale ?v=${prevVer}`);
-  }
-
   return {
     ok: errors.length === 0,
     name: "tracker-qada-zero-state",
-    summary: "Card order preserved (#trackerHistoryCard first), compact Qada zero-state & focus transitions, plain Arabic Qada import errors (0 English identifiers), and v134 cache bust verified",
+    summary: "Card order preserved (#trackerHistoryCard first), compact Qada zero-state & focus transitions, and plain Arabic Qada import errors (0 English identifiers) verified",
     errors
   };
 }

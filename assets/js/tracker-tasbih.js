@@ -34,7 +34,6 @@ import {
   TASBIH_PRESET_ORDER,
   TASBIH_CUSTOM_PRESETS_MAX,
   sanitizeTasbihCustomLabel,
-  getTasbihPreset,
   getTasbihStageInfo,
   readTasbihStateFromStorage,
   markTasbihDirtyFields,

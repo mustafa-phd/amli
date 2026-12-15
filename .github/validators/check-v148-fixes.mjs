@@ -97,24 +97,11 @@ export async function validateV148Fixes() {
     "times.css must style Imsakiyah legend swatches to match obligatory (amber) vs recommended (teal) palettes"
   );
 
-  // 4. Cache version lockstep v148+
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 148, `sw.js CACHE_NAME must be mafatih-m3-v148 or newer (got ${cacheVer})`);
-  const expectedQuery = `?v=${cacheVer}`;
-  for (const htmlFile of htmlFiles) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
-    assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    assert(!htmlSrc.includes("?v=147"), `${htmlFile} must not contain stale ?v=147`);
-  }
-
   return {
     name: "v148-fixes",
     ok: errors.length === 0,
     errors,
-    summary: `Backgroundless card HH:MM:SS slot, single header #notifBtn + restored #notifPopover with side-by-side buttons, distinct amber/teal Imsakiyah accent lines, and v${cacheVer} lockstep verified`
+    summary: "Backgroundless card HH:MM:SS slot, single header #notifBtn + restored #notifPopover with side-by-side buttons, and distinct amber/teal Imsakiyah accent lines verified"
   };
 }
 

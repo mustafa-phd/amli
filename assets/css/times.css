@@ -215,8 +215,6 @@
 .times-date-step-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);cursor:pointer;flex:none;--sl:var(--c-primary);transition:background .15s,border-color .15s}
 .times-date-step-btn:focus-visible{outline:var(--focus-ring-width,2px) solid var(--c-primary);outline-offset:2px}
 
-.dlg-preview-note{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.7188rem/1.45 var(--f)}
-
 /* Monthly Imsakiyah Modal Sheet */
 @media (min-width:640px){
   .modal-root.modal-root--timetable .dialog{max-width:760px}

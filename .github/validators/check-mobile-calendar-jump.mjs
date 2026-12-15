@@ -166,23 +166,10 @@ export async function validateMobileCalendarJump() {
   );
   assert(announcements.includes("تمت العودة إلى البحث"), "jumpBackToSearch() must announce status");
 
-  // 5. Cache bust consistency (v136+)
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 136, `sw.js CACHE_NAME must be mafatih-m3-v136 or newer (got ${cacheVer})`);
-  const prevVer = cacheVer - 1;
-  assert(!swSrc.includes(`?v=${prevVer}`), `sw.js must not contain stale ?v=${prevVer}`);
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-    assert(!htmlSrc.includes(`?v=${prevVer}`), `${htmlFile} must not contain stale ?v=${prevVer}`);
-  }
-
   return {
     ok: errors.length === 0,
     name: "mobile-calendar-jump",
-    summary: "calendar.html preserves 'بحث' nav, Categories-before-Calendar order, no chip bar; mobile-only #calendarJumpBtn & #calendarBackToSearchBtn wired with reduced-motion, focus management, desktop hiding, and v136 cache bust verified",
+    summary: "calendar.html preserves 'بحث' nav, Categories-before-Calendar order, no chip bar; mobile-only #calendarJumpBtn & #calendarBackToSearchBtn wired with reduced-motion, focus management, and desktop hiding verified",
     errors
   };
 }

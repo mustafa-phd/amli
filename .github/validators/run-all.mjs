@@ -9,6 +9,7 @@ import { validateOrthography } from "./check-orthography.mjs";
 import { validateRitualGuides } from "./check-ritual-guides.mjs";
 import { validateOrphans } from "./check-orphans.mjs";
 import { validateEsmImports } from "./check-esm-imports.mjs";
+import { validateCacheBust } from "./check-cache-bust.mjs";
 import { validateSecurityHeaders } from "./check-security-headers.mjs";
 import { validateAstroEngine } from "./check-astro-engine.mjs";
 import { validateHydrationPerf } from "./check-hydration-perf.mjs";
@@ -51,6 +52,7 @@ const VALIDATORS = [
   { id: "ritual-guides", fn: validateRitualGuides },
   { id: "orphans", fn: validateOrphans },
   { id: "esm-imports", fn: validateEsmImports },
+  { id: "cache-bust", fn: validateCacheBust },
   { id: "security-headers", fn: validateSecurityHeaders },
   { id: "astro-engine", fn: validateAstroEngine },
   { id: "hydration-perf", fn: validateHydrationPerf },

@@ -1,6 +1,13 @@
 // Core shared ES module: Shell, Theme/Font Prefs, Hijri Header, Progress/History, IDB Catalog Store & Lazy Overlay Loaders.
-import TzDate from "./tz-date.js";
+import TzDate, { isValidDateObj } from "./tz-date.js";
 import {
+  parseCalcNumber,
+  clampAngle,
+  clampOffset,
+  normalizeCalcSettings,
+  serializeCalcSettingsKey,
+  pickValidSunset,
+  resolveIslamicDayContext,
   getSunsetBoundaries,
   getNextSunsetBoundary,
   invalidateSunsetBoundaryCache
@@ -14,7 +21,6 @@ import {
   sharedRefs,
   HIJRI_CONFIG,
   HIJRI_MONTHS,
-  formatGregorianDateAr,
   WUDU_STEPS,
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
@@ -36,7 +42,6 @@ import {
   COLLECTIONS_KEY,
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
-  ADHAN_AUDIO_CACHE,
   ADHAN_CLIPS,
   isAdhanClipMode,
   normalizeAlertPrefs,
@@ -79,8 +84,6 @@ import {
 const dayMatchCache = new Map();
 
 // Page-scoped hook dispatchers (overridden by owning page modules)
-const getBaseTimes = (...args) => coreHooks.getBaseTimes?.(...args);
-const getCachedBaseTimes = (...args) => coreHooks.getCachedBaseTimes?.(...args);
 const invalidateWorshipCache = (...args) => {
   invalidateSunsetBoundaryCache();
   return coreHooks.invalidateWorshipCache?.(...args);
@@ -211,7 +214,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=163";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=164";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -1153,14 +1156,6 @@ function addHijriDays(h, delta) {
   return { year, month, day };
 }
 
-function getSunsetBoundaryTime(baseTimes) {
-  const pt = baseTimes && baseTimes.pt ? baseTimes.pt : baseTimes;
-  if (!pt || typeof pt !== "object") return null;
-  if (pt.sunset && typeof pt.sunset.getTime === "function" && !Number.isNaN(pt.sunset.getTime())) return pt.sunset;
-  if (pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime())) return pt.maghrib;
-  return null;
-}
-
 function getActiveTimeZone() {
   return (typeof state !== "undefined" && state && state.location && typeof state.location.tz === "string")
     ? state.location.tz.trim()
@@ -1180,7 +1175,7 @@ function getSunsetRollover(now = new Date()) {
     : (typeof coreHooks.getBaseTimes === "function"
       ? coreHooks.getBaseTimes(ref)
       : getSharedSunsetBoundaries(ref));
-  const boundary = getSunsetBoundaryTime(baseTimes);
+  const boundary = pickValidSunset(baseTimes);
   return boundary && ref >= boundary ? 1 : 0;
 }
 
@@ -1218,50 +1213,9 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
   }
 
   const activeTz = getActiveTimeZone();
-  let phaseCtx;
-  if (typeof coreHooks.resolveIslamicDayContext === "function") {
-    phaseCtx = coreHooks.resolveIslamicDayContext({ now: ref, pt, prevPt, nextPt, timeZone: activeTz });
-  } else {
-    const boundary = getSunsetBoundaryTime(pt);
-    const sunsetRolled = Boolean(boundary && ref >= boundary);
-    const prevBoundary = getSunsetBoundaryTime(prevPt);
-    const isBeforePrevSunset = !sunsetRolled && Boolean(prevBoundary && ref < prevBoundary);
-    const rollover = sunsetRolled ? 1 : (isBeforePrevSunset ? -1 : 0);
-    const hasFajr = Boolean(pt && pt.fajr && typeof pt.fajr.getTime === "function" && !Number.isNaN(pt.fajr.getTime()));
-    const isPreFajr = !sunsetRolled && !isBeforePrevSunset && hasFajr && ref < pt.fajr;
-    const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
-    const civilDate = TzDate.getCivilDate(ref, activeTz);
-    const shiftedCivilDate = TzDate.shiftCivilDate(civilDate, rollover);
-    const shiftedGreg = TzDate.civilDateToUtcNoon(shiftedCivilDate);
-    const islamicDow = shiftedCivilDate.dow;
-    let nightStart = null;
-    let nightEnd = null;
-    if (isPreFajr) {
-      nightStart = prevBoundary || (boundary ? new Date(boundary.getTime() - 86400000) : null);
-      nightEnd = hasFajr ? pt.fajr : null;
-    } else if (isBeforePrevSunset) {
-      nightStart = prevBoundary;
-      nightEnd = hasFajr ? pt.fajr : null;
-    } else {
-      nightStart = boundary;
-      nightEnd = (nextPt && nextPt.fajr && typeof nextPt.fajr.getTime === "function" && !Number.isNaN(nextPt.fajr.getTime()))
-        ? nextPt.fajr
-        : (hasFajr ? new Date(pt.fajr.getTime() + 86400000) : null);
-    }
-    phaseCtx = {
-      islamicDow,
-      solarPhase,
-      nightStart,
-      nightEnd,
-      sunsetRolled,
-      isAfterSunset: sunsetRolled,
-      isPreFajr,
-      rollover,
-      shiftedGreg,
-      civilDate,
-      shiftedCivilDate
-    };
-  }
+  const phaseCtx = typeof coreHooks.resolveIslamicDayContext === "function"
+    ? coreHooks.resolveIslamicDayContext({ now: ref, pt, prevPt, nextPt, timeZone: activeTz })
+    : resolveIslamicDayContext({ now: ref, pt, prevPt, nextPt, timeZone: activeTz });
 
   const {
     islamicDow,
@@ -1381,10 +1335,6 @@ function gregorianKeyToHijriKey(gregKey, offset = null) {
     ? offset
     : ((typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0);
   return getHijriDateKey(effOffset ? addHijriDays(baseHijri, effOffset) : baseHijri);
-}
-
-function isValidDateObj(d) {
-  return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
 }
 
 function resolveHijriDate(now) {
@@ -2836,7 +2786,6 @@ const CALC_METHODS = [
   { id: "Turkey", labelAr: "رئاسة الشؤون الدينية التركية", shortAr: "تركيا", anglesHint: "الفجر 18° · العشاء 17°" },
   { id: "Other", labelAr: "مخصص (زوايا مخصصة)", shortAr: "مخصص", anglesHint: "تحديد زوايا الفجر والمغرب والعشاء يدوياً" }
 ];
-const VALID_CALC_METHOD_IDS = new Set(CALC_METHODS.map(m => m.id));
 
 const HIGH_LATITUDE_RULES = [
   { id: "recommended", labelAr: "تلقائي حسب خط العرض (موصى به)" },
@@ -2844,13 +2793,11 @@ const HIGH_LATITUDE_RULES = [
   { id: "SeventhOfTheNight", labelAr: "سُبع الليل" },
   { id: "TwilightAngle", labelAr: "زاوية الشفق" }
 ];
-const VALID_HIGH_LAT_RULES = new Set(HIGH_LATITUDE_RULES.map(r => r.id));
 
 const ASR_MADHABS = [
   { id: "Shafi", labelAr: "الجمهور / الشافعي (ظل المثل)" },
   { id: "Hanafi", labelAr: "الحنفي (ظل المثلين)" }
 ];
-const VALID_ASR_MADHABS = new Set(ASR_MADHABS.map(m => m.id));
 
 const PRAYER_ADJUSTMENT_FIELDS = [
   { key: "fajr", labelAr: "الفجر" },
@@ -2878,75 +2825,6 @@ function cloneDefaultCalcSettings() {
     highLatitudeRule: DEFAULT_CALC_SETTINGS.highLatitudeRule,
     madhab: DEFAULT_CALC_SETTINGS.madhab,
     adjustments: { ...DEFAULT_CALC_SETTINGS.adjustments }
-  };
-}
-
-function parseCalcNumber(raw) {
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
-  if (typeof raw !== "string") return NaN;
-  const cleaned = raw
-    .trim()
-    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[−–—]/g, "-")
-    .replace(/[٫،,]/g, ".");
-  if (!cleaned) return NaN;
-  const num = Number(cleaned);
-  return Number.isFinite(num) ? num : NaN;
-}
-
-function clampAngle(raw, fallback) {
-  const num = parseCalcNumber(raw);
-  if (!Number.isFinite(num)) return fallback;
-  const clamped = Math.min(CALC_ANGLE_MAX, Math.max(CALC_ANGLE_MIN, num));
-  return Math.round(clamped * 100) / 100;
-}
-
-function clampOffset(raw) {
-  const num = parseCalcNumber(raw);
-  if (!Number.isFinite(num)) return 0;
-  const rounded = Math.round(num);
-  return Math.min(CALC_OFFSET_MAX, Math.max(CALC_OFFSET_MIN, rounded));
-}
-
-function normalizeCalcSettings(raw) {
-  const def = cloneDefaultCalcSettings();
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return def;
-
-  const method = typeof raw.method === "string" && VALID_CALC_METHOD_IDS.has(raw.method)
-    ? raw.method
-    : def.method;
-  const highLatitudeRule = typeof raw.highLatitudeRule === "string" && VALID_HIGH_LAT_RULES.has(raw.highLatitudeRule)
-    ? raw.highLatitudeRule
-    : def.highLatitudeRule;
-  const madhab = typeof raw.madhab === "string" && VALID_ASR_MADHABS.has(raw.madhab)
-    ? raw.madhab
-    : def.madhab;
-
-  const rawAngles = raw.customAngles && typeof raw.customAngles === "object" ? raw.customAngles : {};
-  const customAngles = {
-    fajr: clampAngle(rawAngles.fajr, def.customAngles.fajr),
-    maghrib: clampAngle(rawAngles.maghrib, def.customAngles.maghrib),
-    isha: clampAngle(rawAngles.isha, def.customAngles.isha)
-  };
-
-  const rawAdj = raw.adjustments && typeof raw.adjustments === "object" ? raw.adjustments : {};
-  const adjustments = {
-    fajr: clampOffset(rawAdj.fajr),
-    sunrise: clampOffset(rawAdj.sunrise),
-    dhuhr: clampOffset(rawAdj.dhuhr),
-    asr: clampOffset(rawAdj.asr),
-    maghrib: clampOffset(rawAdj.maghrib),
-    isha: clampOffset(rawAdj.isha)
-  };
-
-  return {
-    version: CALC_SETTINGS_VERSION,
-    method,
-    customAngles,
-    highLatitudeRule,
-    madhab,
-    adjustments
   };
 }
 
@@ -3019,12 +2897,7 @@ function getCalcMethodMeta(methodId) {
   return CALC_METHODS.find(m => m.id === methodId) || CALC_METHODS[0];
 }
 
-function getCalcSettingsKey(settings) {
-  const s = normalizeCalcSettings(settings);
-  const a = s.adjustments;
-  const c = s.customAngles;
-  return `${s.method}|${c.fajr},${c.maghrib},${c.isha}|${s.highLatitudeRule}|${s.madhab}|${a.fajr},${a.sunrise},${a.dhuhr},${a.asr},${a.maghrib},${a.isha}`;
-}
+const getCalcSettingsKey = serializeCalcSettingsKey;
 
 function isCalcDraftDirty(draft, saved) {
   return getCalcSettingsKey(normalizeCalcSettings(draft)) !== getCalcSettingsKey(normalizeCalcSettings(saved));
@@ -4178,8 +4051,7 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
   return openItemReader(it, { dateObj, triggerEl });
 }
 
-function closeModal() {
-  const o = arguments[0];
+function closeModal(o) {
   if (!(o && o.force === true) && state.calcDialogOpen && typeof handleCalcDirtyCloseAttempt === "function" && handleCalcDirtyCloseAttempt(o)) return;
   resetSharedModalState();
   if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
@@ -4784,74 +4656,11 @@ function recordRecentRead(itemId, nowMs = Date.now()) {
 }
 
 function loadReaderPrefs() {
-  let savedFont = READER_FONT_DEFAULT;
-  let savedLh = READER_LINE_HEIGHT_DEFAULT;
-  let savedSepia = false;
-  let savedShowTashkeel = true;
-  let savedKeepAwake = READER_KEEP_AWAKE_DEFAULT;
-  let savedAutoScrollSpeed = READER_AUTO_SCROLL_SPEED_DEFAULT;
-  try {
-    const rawPrefs = localStorage.getItem(READER_PREFS_KEY);
-    if (rawPrefs) {
-      const parsed = JSON.parse(rawPrefs);
-      if (parsed && typeof parsed === "object") {
-        if (parsed.fontSize != null) savedFont = clampReaderFontSize(parsed.fontSize);
-        if (parsed.lineHeight != null) savedLh = normalizeReaderLineHeight(parsed.lineHeight);
-        if (typeof parsed.sepia === "boolean") savedSepia = parsed.sepia;
-        if (typeof parsed.showTashkeel === "boolean") savedShowTashkeel = parsed.showTashkeel;
-        if (typeof parsed.keepAwake === "boolean") savedKeepAwake = parsed.keepAwake;
-        if (parsed.autoScrollSpeed != null) savedAutoScrollSpeed = normalizeReaderAutoScrollSpeed(parsed.autoScrollSpeed);
-      }
-    } else {
-      const rawFont = localStorage.getItem(READER_FONT_SIZE_KEY);
-      if (rawFont !== null && rawFont !== "") {
-        savedFont = clampReaderFontSize(Number(rawFont));
-      }
-    }
-  } catch {}
-  applyReaderPrefs({
-    fontSize: savedFont,
-    lineHeight: savedLh,
-    sepia: savedSepia,
-    showTashkeel: savedShowTashkeel,
-    keepAwake: savedKeepAwake,
-    autoScrollSpeed: savedAutoScrollSpeed
-  }, false);
-
-  let legacyBookmarks = [];
-  try {
-    const rawBm = localStorage.getItem(BOOKMARKS_KEY);
-    if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
-  } catch {
-    legacyBookmarks = [];
-  }
-
-  let savedCollections = null;
-  try {
-    const rawCols = localStorage.getItem(COLLECTIONS_KEY);
-    if (rawCols) savedCollections = JSON.parse(rawCols);
-  } catch {
-    savedCollections = null;
-  }
-  state.collections = normalizeCollectionsStore(savedCollections, legacyBookmarks);
+  rehydrateReaderPrefsFromStorage();
+  state.collections = readCollectionsFromStorage().collections;
   syncBookmarksFromCollections();
-
-  try {
-    const rawProg = localStorage.getItem(READING_PROGRESS_KEY);
-    state.readingProgress = rawProg ? pruneReadingProgressMap(JSON.parse(rawProg)) : {};
-  } catch {
-    state.readingProgress = {};
-  }
-
-  try {
-    const rawRec = localStorage.getItem(RECENT_READS_KEY);
-    const parsedRec = rawRec ? JSON.parse(rawRec) : [];
-    state.recentReads = Array.isArray(parsedRec)
-      ? parsedRec.filter(r => r && Number.isInteger(Number(r.id)) && Number(r.id) > 0).slice(0, RECENT_READS_MAX_ITEMS)
-      : [];
-  } catch {
-    state.recentReads = [];
-  }
+  state.readingProgress = readReadingProgressFromStorage();
+  state.recentReads = readRecentReadsFromStorage();
 }
 
 // @stitch-chunk-end
@@ -5556,7 +5365,7 @@ async function loadCatalogIndex(options = {}) {
     : data;
 }
 
-async function loadCalendarSchedule(options = {}) {
+async function fetchConditionalJson(url, options = {}, isValid = null) {
   const withMeta = Boolean(options && options.withMeta);
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
@@ -5565,8 +5374,8 @@ async function loadCalendarSchedule(options = {}) {
     if (headers) fetchOpts.headers = headers;
     if (forceRefresh) fetchOpts.cache = "reload";
     const res = Object.keys(fetchOpts).length
-      ? await fetch("./data/calendar_schedule.json", fetchOpts)
-      : await fetch("./data/calendar_schedule.json");
+      ? await fetch(url, fetchOpts)
+      : await fetch(url);
     if (res.status === 304) {
       return withMeta
         ? {
@@ -5579,7 +5388,7 @@ async function loadCalendarSchedule(options = {}) {
     }
     if (res.ok) {
       const parsed = await res.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && (!isValid || isValid(parsed))) {
         return withMeta
           ? {
             notModified: false,
@@ -5594,42 +5403,12 @@ async function loadCalendarSchedule(options = {}) {
   return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
 }
 
+async function loadCalendarSchedule(options = {}) {
+  return fetchConditionalJson("./data/calendar_schedule.json", options);
+}
+
 async function loadHijriDayBuckets(options = {}) {
-  const withMeta = Boolean(options && options.withMeta);
-  try {
-    const forceRefresh = Boolean(options && options.forceRefresh);
-    const headers = forceRefresh ? undefined : buildConditionalHeaders(options);
-    const fetchOpts = {};
-    if (headers) fetchOpts.headers = headers;
-    if (forceRefresh) fetchOpts.cache = "reload";
-    const res = Object.keys(fetchOpts).length
-      ? await fetch("./data/hijri_day_buckets.json", fetchOpts)
-      : await fetch("./data/hijri_day_buckets.json");
-    if (res.status === 304) {
-      return withMeta
-        ? {
-          notModified: true,
-          data: null,
-          etag: (res.headers && res.headers.get("etag")) || options.etag || null,
-          lastModified: (res.headers && res.headers.get("last-modified")) || options.lastModified || null
-        }
-        : null;
-    }
-    if (res.ok) {
-      const parsed = await res.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.hijri) {
-        return withMeta
-          ? {
-            notModified: false,
-            data: parsed,
-            etag: (res.headers && res.headers.get("etag")) || null,
-            lastModified: (res.headers && res.headers.get("last-modified")) || null
-          }
-          : parsed;
-      }
-    }
-  } catch {}
-  return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
+  return fetchConditionalJson("./data/hijri_day_buckets.json", options, parsed => Boolean(parsed.hijri));
 }
 
 // Citations catalog loader & provenance refresh extracted to lazy module assets/js/provenance-popover.js
@@ -6994,20 +6773,6 @@ if (!coreHooks.debouncedRenderDayOccasions) {
 }
 if (typeof coreHooks.openGlobalSearchModal !== "function") {
   coreHooks.openGlobalSearchModal = openGlobalSearchModal;
-}
-
-if (typeof globalThis !== "undefined") {
-  globalThis.state = state;
-  globalThis.openItemModal = openItemModal;
-  globalThis.openItemReader = openItemReader;
-  globalThis.requestGPS = requestGPS;
-  globalThis.openQiblaDialog = openQiblaDialog;
-  globalThis.openLocationModal = openLocationModal;
-  globalThis.openCalcSettingsModal = openCalcSettingsModal;
-  globalThis.openBackupModal = openBackupModal;
-  globalThis.openTasbihModal = openTasbihModal;
-  globalThis.openQadaModal = openQadaModal;
-  globalThis.openGlobalSearchModal = openGlobalSearchModal;
 }
 
 export {

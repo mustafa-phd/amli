@@ -423,26 +423,6 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`Pre-midnight window ending at midnight with legacy anchor 'layl': expected 'isha', got ${JSON.stringify(preMidParent)}`);
     }
 
-    // 10. Verify v157+ cache bust lockstep across sw.js and all 5 HTML pages
-    const swSrc = readText("sw.js");
-    const cacheMatch = swSrc.match(/const CACHE_NAME = ['"]mafatih-m3-v(\d+)['"]/);
-    if (!cacheMatch) {
-      errors.push("sw.js missing CACHE_NAME mafatih-m3-vN");
-    } else {
-      const ver = Number(cacheMatch[1]);
-      if (ver < 157) {
-        errors.push(`sw.js CACHE_NAME version must be >= 157, got v${ver}`);
-      }
-      const pages = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
-      for (const page of pages) {
-        const html = readText(page);
-        for (const m of html.matchAll(/\?v=(\d+)/g)) {
-          if (Number(m[1]) !== ver) {
-            errors.push(`${page} has ?v=${m[1]} (expected ?v=${ver} matching sw.js)`);
-          }
-        }
-      }
-    }
   } finally {
     state.coords = prevCoords;
     state.cityTimeZone = prevTz;

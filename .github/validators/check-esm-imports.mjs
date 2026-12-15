@@ -352,6 +352,7 @@ function extractImports(tokens) {
   const namedImportsBySpec = new Map();
   const defaultImportsBySpec = new Map();
   const importedSpecs = [];
+  const importedBindings = [];
   const importTokenRanges = [];
 
   for (let i = 0; i < tokens.length; i++) {
@@ -364,6 +365,7 @@ function extractImports(tokens) {
     const startIdx = i;
     const named = [];
     const locals = [];
+    const bindings = [];
     let defaultImport = null;
     let j = i + 1;
 
@@ -379,6 +381,7 @@ function extractImports(tokens) {
     if (tokens[j]?.type === "ident") {
       defaultImport = { local: tokens[j].value, line: tokens[j].line };
       locals.push(tokens[j].value);
+      bindings.push({ local: tokens[j].value, line: tokens[j].line });
       j++;
       if (tokens[j]?.type === "punct" && tokens[j].value === ",") j++;
     }
@@ -387,6 +390,7 @@ function extractImports(tokens) {
     if (tokens[j]?.type === "punct" && tokens[j].value === "*") {
       if (tokens[j + 1]?.value === "as" && tokens[j + 2]?.type === "ident") {
         locals.push(tokens[j + 2].value);
+        bindings.push({ local: tokens[j + 2].value, line: tokens[j + 2].line });
         j += 3;
       }
     }
@@ -406,11 +410,13 @@ function extractImports(tokens) {
             const local = tokens[j + 2].value;
             named.push({ imported, local, line });
             locals.push(local);
+            bindings.push({ local, line });
             j += 3;
             continue;
           }
           named.push({ imported, local: imported, line });
           locals.push(imported);
+          bindings.push({ local: imported, line });
         }
         j++;
       }
@@ -422,6 +428,7 @@ function extractImports(tokens) {
       const specifier = tokens[j + 1].value;
       importedSpecs.push({ specifier, line: tokens[j + 1].line });
       for (const local of locals) importedLocals.add(local);
+      for (const b of bindings) importedBindings.push({ ...b, specifier });
       if (defaultImport) {
         if (!defaultImportsBySpec.has(specifier)) defaultImportsBySpec.set(specifier, []);
         defaultImportsBySpec.get(specifier).push(defaultImport);
@@ -435,7 +442,7 @@ function extractImports(tokens) {
     }
   }
 
-  return { importedLocals, namedImportsBySpec, defaultImportsBySpec, importedSpecs, importTokenRanges };
+  return { importedLocals, namedImportsBySpec, defaultImportsBySpec, importedSpecs, importedBindings, importTokenRanges };
 }
 
 function collectPatternBindings(tokens, idx, out) {
@@ -621,6 +628,7 @@ export function validateEsmImports() {
       namedImportsBySpec,
       defaultImportsBySpec,
       importedSpecs,
+      importedBindings,
       importTokenRanges
     } = extractImports(tokens);
     const localDecls = extractLocalDeclarations(tokens);
@@ -705,6 +713,35 @@ export function validateEsmImports() {
         errors.push(
           `${relPath}:${tok.line} references "${name}" (exported by ${Array.from(exporters).join(", ")}) without importing or declaring it`
         );
+      }
+    }
+
+    // 5. Verify every static imported binding is referenced outside import declarations
+    if (importedBindings.length > 0) {
+      const referencedIdents = new Set();
+      for (let i = 0; i < tokens.length; i++) {
+        if (isInRanges(i, importTokenRanges)) continue;
+        const tok = tokens[i];
+        if (tok.type !== "ident") continue;
+        const prev = tokens[i - 1];
+        const next = tokens[i + 1];
+        if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
+        if (
+          next?.type === "punct" &&
+          next.value === ":" &&
+          prev?.type === "punct" &&
+          (prev.value === "{" || prev.value === ",")
+        ) {
+          continue;
+        }
+        referencedIdents.add(tok.value);
+      }
+      for (const binding of importedBindings) {
+        if (!referencedIdents.has(binding.local)) {
+          errors.push(
+            `${relPath}:${binding.line} has unused static import "${binding.local}" from "${binding.specifier}"`
+          );
+        }
       }
     }
   }

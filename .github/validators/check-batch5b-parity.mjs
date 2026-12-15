@@ -222,25 +222,14 @@ export async function validateBatch5bParity() {
     "Preference check: must NOT add #locUnconfirmedBanner or disable automatic IP geolocation"
   );
 
-  // 8. Lockstep v163 cache version
-  assert(swJs.includes("const CACHE_NAME = 'mafatih-m3-v163';"), "sw.js CACHE_NAME must be mafatih-m3-v163");
+  // 8. DETAIL_CACHE_NAME preservation (lockstep ?v= checks live in check-cache-bust.mjs)
   assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v6';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v6");
-  assert(coreJs.includes('OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=163"'), "core-app.js OVERLAYS_CSS_HREF must be ?v=163");
-  for (const [name, html] of [
-    ["index.html", indexHtml],
-    ["calendar.html", calendarHtml],
-    ["library.html", libraryHtml],
-    ["tracker.html", trackerHtml],
-    ["settings.html", settingsHtml]
-  ]) {
-    assert(html.includes("?v=163") && !html.includes("?v=162"), `${name} must use lockstep ?v=163`);
-  }
 
   return {
     name: "batch5b-parity",
     ok: errors.length === 0,
     errors,
-    summary: "All 7 Batch 5B Competitor Parity deliverables (Qibla haptics/calibration/iOS recovery, custom adhkar & audio tasbih, reader search/progress/tashkeel/copy, Hijri picker/converter/upcoming occasions, Qada direct inputs & 7-cat calc, offline pack lifecycle, featured cities & GPS recovery) and v163 lockstep verified"
+    summary: "All 7 Batch 5B Competitor Parity deliverables (Qibla haptics/calibration/iOS recovery, custom adhkar & audio tasbih, reader search/progress/tashkeel/copy, Hijri picker/converter/upcoming occasions, Qada direct inputs & 7-cat calc, offline pack lifecycle, featured cities & GPS recovery) verified"
   };
 }
 

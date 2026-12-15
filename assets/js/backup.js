@@ -78,7 +78,7 @@ const renderLibraryTab = (...args) => coreHooks.renderLibraryTab(...args);
 
 // @stitch-chunk:30
 /* Portable Backup & Restore Engine */
-var BACKUP_SCHEMA_VERSION = 1;
+const BACKUP_SCHEMA_VERSION = 1;
 const BACKUP_CODE_MAX_BYTES = 32 * 1024;
 const BACKUP_IMPORT_MAX_RAW_CHARS = 2 * 1024 * 1024;
 const BACKUP_DECOMPRESSED_MAX_BYTES = 4 * 1024 * 1024;

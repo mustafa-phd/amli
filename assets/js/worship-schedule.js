@@ -1,5 +1,6 @@
 import { computeNightBoundaries } from "./prayer-timing.js";
 import TzDate from "./tz-date.js";
+import SunsetBoundary from "./sunset-boundary.js";
 import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "./day-buckets.js";
 
 function addMins(d, m) {
@@ -7,7 +8,7 @@ function addMins(d, m) {
 }
 
 function isValidDate(d) {
-  return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
+  return TzDate.isValidDateObj(d);
 }
 
 function hasValidMidnight(sunnahObj) {
@@ -15,10 +16,7 @@ function hasValidMidnight(sunnahObj) {
 }
 
 function getSunsetBoundary(pt) {
-  if (!pt || typeof pt !== "object") return null;
-  if (isValidDate(pt.sunset)) return pt.sunset;
-  if (isValidDate(pt.maghrib)) return pt.maghrib;
-  return null;
+  return SunsetBoundary.pickValidSunset(pt);
 }
 
 function resolveScheduleTimeContext({
@@ -125,48 +123,8 @@ function resolveScheduleTimeContext({
   };
 }
 
-function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt = null, nextPt = null, timeZone = "" } = {}) {
-  const ref = now instanceof Date ? now : new Date(now);
-  const boundary = getSunsetBoundary(pt);
-  const sunsetRolled = Boolean(boundary && ref >= boundary);
-  const prevBoundary = getSunsetBoundary(prevPt);
-  const isBeforePrevSunset = !sunsetRolled && Boolean(prevBoundary && ref < prevBoundary);
-  const rollover = sunsetRolled ? 1 : (isBeforePrevSunset ? -1 : 0);
-  const isPreFajr = !sunsetRolled && !isBeforePrevSunset && Boolean(pt && isValidDate(pt.fajr) && ref < pt.fajr);
-  const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
-  const civilDate = TzDate.getCivilDate(ref, timeZone);
-  const shiftedCivilDate = TzDate.shiftCivilDate(civilDate, rollover);
-  const shiftedGreg = TzDate.civilDateToUtcNoon(shiftedCivilDate);
-  const islamicDow = shiftedCivilDate.dow;
-
-  let nightStart = null;
-  let nightEnd = null;
-  if (isPreFajr) {
-    nightStart = prevBoundary || (boundary ? addMins(boundary, -1440) : null);
-    nightEnd = pt && isValidDate(pt.fajr) ? pt.fajr : null;
-  } else if (isBeforePrevSunset) {
-    nightStart = prevBoundary;
-    nightEnd = pt && isValidDate(pt.fajr) ? pt.fajr : null;
-  } else {
-    nightStart = boundary;
-    nightEnd = (nextPt && isValidDate(nextPt.fajr))
-      ? nextPt.fajr
-      : (pt && isValidDate(pt.fajr) ? addMins(pt.fajr, 1440) : null);
-  }
-
-  return {
-    islamicDow,
-    solarPhase,
-    nightStart,
-    nightEnd,
-    sunsetRolled,
-    isAfterSunset: sunsetRolled,
-    isPreFajr,
-    rollover,
-    shiftedGreg,
-    civilDate,
-    shiftedCivilDate
-  };
+function resolveIslamicDayContext(options = {}) {
+  return SunsetBoundary.resolveIslamicDayContext(options);
 }
 
 function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true) {

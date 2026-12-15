@@ -115,23 +115,11 @@ export async function validateV146Fixes() {
     "times.css must highlight recommended fasting rows with background color only"
   );
 
-  // 8. Cache version lockstep v146+
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 146, `sw.js CACHE_NAME must be mafatih-m3-v146 or newer (got ${cacheVer})`);
-  const expectedQuery = `?v=${cacheVer}`;
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
-    assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-  }
-
   return {
     name: "v146-fixes",
     ok: errors.length === 0,
     errors,
-    summary: `Modal completion top-bar, live HH:MM:SS clock (${formattedSec}), full-width active core acts, half-disabled fard toggle, clean notif button, exact GPS coords, active-style Imsakiyah fasting focus, and v${cacheVer} lockstep verified`
+    summary: `Modal completion top-bar, live HH:MM:SS clock (${formattedSec}), full-width active core acts, half-disabled fard toggle, clean notif button, exact GPS coords, and active-style Imsakiyah fasting focus verified`
   };
 }
 
