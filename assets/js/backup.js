@@ -1,5 +1,4 @@
 // Lazy ES module: backup
-// @stitch-module-header-start
 
 import {
   $,
@@ -74,9 +73,7 @@ const loadReaderPrefs = (...args) => coreHooks.loadReaderPrefs(...args);
 const renderTasbihUI = (...args) => coreHooks.renderTasbihUI(...args);
 const renderTrackerTab = (...args) => coreHooks.renderTrackerTab(...args);
 const renderLibraryTab = (...args) => coreHooks.renderLibraryTab(...args);
-// @stitch-module-header-end
 
-// @stitch-chunk:30
 /* Portable Backup & Restore Engine */
 const BACKUP_SCHEMA_VERSION = 1;
 const BACKUP_CODE_MAX_BYTES = 32 * 1024;
@@ -2022,9 +2019,7 @@ function openBackupModal(triggerEl = null, options = {}) {
   showModal(triggerEl);
 }
 /* End Portable Backup & Restore Engine */
-// @stitch-chunk-end
 
-// @stitch-module-footer-start
 export {
   BACKUP_ALLOWED_KEYS,
   BACKUP_ROLLBACK_SESSION_KEY,
@@ -2038,4 +2033,3 @@ export {
   exportBackupToFile,
   openBackupModal
 };
-// @stitch-module-footer-end

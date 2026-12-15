@@ -1,5 +1,4 @@
 // Lazy ES module: reader
-// @stitch-module-header-start
 
 import { ensureReaderOverlay } from "./shared-shell.js";
 import {
@@ -20,7 +19,8 @@ import {
   normalizeUiDigits,
   copyTextFallback,
   vibrateTasbih,
-  playTasbihSound
+  playTasbihSound,
+  prefersReducedMotion
 } from "./state.js";
 
 ensureReaderOverlay();
@@ -77,9 +77,7 @@ const applyReaderAutoScrollSpeed = (...args) => coreHooks.applyReaderAutoScrollS
 const stepReaderAutoScrollSpeed = (...args) => coreHooks.stepReaderAutoScrollSpeed(...args);
 const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr?.(...args);
 const openTasbihModal = (...args) => coreHooks.openTasbihModal?.(...args);
-// @stitch-module-header-end
 
-// @stitch-chunk:22
 let readerTriggerEl = null;
 let readerSheetTriggerEl = null;
 let readerScrollSaveTimer = null;
@@ -335,9 +333,7 @@ function refreshReaderTextDisplay() {
   }
   scheduleReaderProgressUI();
 }
-// @stitch-chunk-end
 
-// @stitch-chunk:24
 function syncReaderCompleteButton(progress) {
   const btn = $("#readerCompleteBtn");
   if (!btn) return;
@@ -369,9 +365,7 @@ function buildSharePayload(item) {
   return { title, text };
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:26
 async function shareActiveItem() {
   const item = (state.activeReader && state.activeReader.item) || (state.activeModal && state.activeModal.item);
   if (!item) return;
@@ -471,19 +465,6 @@ async function releaseReaderWakeLock() {
   }
   if (typeof syncReciteDockUI === "function") syncReciteDockUI();
 }
-
-function prefersReducedMotion() {
-  try {
-    return Boolean(
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-  } catch {
-    return false;
-  }
-}
-const isReducedMotionPreferred = prefersReducedMotion;
 
 function syncReaderAutoScrollUI() {
   if (typeof syncReciteDockUI === "function") syncReciteDockUI();
@@ -597,7 +578,7 @@ function syncReciteDockUI() {
     else rv.removeAttribute("data-recite-dock");
   }
 
-  const reducedMotion = isReducedMotionPreferred();
+  const reducedMotion = prefersReducedMotion();
   const playBtn = $("#readerAutoScrollToggleBtn");
   const playLabel = $("#readerAutoScrollLabel");
   if (playBtn) {
@@ -1523,9 +1504,7 @@ if ($("#readerView")) {
   });
 }
 
-// @stitch-chunk-end
 
-// @stitch-module-footer-start
 Object.assign(lazyHooks, {
   syncReaderSaveButton,
   closeReaderTypoPopover,
@@ -1546,4 +1525,3 @@ export {
   renderReaderItemContent,
   openItemReader
 };
-// @stitch-module-footer-end

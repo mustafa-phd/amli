@@ -1,5 +1,4 @@
 // Lazy ES module: location-hub
-// @stitch-module-header-start
 
 import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
@@ -81,9 +80,7 @@ const closeModal = (...args) => coreHooks.closeModal(...args);
 const isManifestFileStale = (...args) => coreHooks.isManifestFileStale(...args);
 const recordManifestFileHash = (...args) => coreHooks.recordManifestFileHash(...args);
 
-// @stitch-module-header-end
 
-// @stitch-chunk:02
 const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
 const NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
 const NOMINATIM_DEBOUNCE_MS = 400;
@@ -322,9 +319,7 @@ function cancelPendingNominatimSearch() {
   }
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:04
 async function loadCitiesCatalog(options = {}) {
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
@@ -1136,9 +1131,7 @@ function openLocationModal(triggerEl, options = {}) {
   ensureCitiesLoaded();
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:06
 function openCalcSettingsModal(triggerEl, options = {}) {
   resetSharedModalState("calcDialogOpen");
 
@@ -1565,9 +1558,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
 }
 
 /* Search Indexing & Calendar Caching */
-// @stitch-chunk-end
 
-// @stitch-module-footer-start
 Object.assign(lazyHooks, {
   cancelPendingNominatimSearch,
   clearActiveCalcDraftReader,
@@ -1582,4 +1573,3 @@ export {
   openCalcSettingsModal,
   autoDetectLocationByIpIfUnset
 };
-// @stitch-module-footer-end

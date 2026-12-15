@@ -1,5 +1,4 @@
 // Lazy ES module: qibla
-// @stitch-module-header-start
 import AstroEngine from "./astro-engine.js";
 import {
   $,
@@ -7,14 +6,14 @@ import {
   lazyHooks,
   state,
   ic,
-  announceStatus
+  announceStatus,
+  isIosDevice,
+  isIosSafariBrowser
 } from "./state.js";
 
 const showModal = (...args) => coreHooks.showModal(...args);
 const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
-// @stitch-module-header-end
 
-// @stitch-chunk:14
 const QIBLA_ALIGNMENT_THRESHOLD_DEG = 5;
 const QIBLA_SENSOR_TIMEOUT_MS = 1500;
 const QIBLA_HAPTIC_COOLDOWN_MS = 2500;
@@ -178,25 +177,6 @@ function isQiblaAligned(headingDeg, qiblaBearing, thresholdDeg = QIBLA_ALIGNMENT
     return false;
   }
   return Math.abs(shortestAngleDelta(headingDeg, qiblaBearing)) <= thresholdDeg;
-}
-
-function isIosDevice(uaOverride) {
-  const nav = typeof navigator !== "undefined" ? navigator : null;
-  const ua = typeof uaOverride === "string"
-    ? uaOverride
-    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
-  if (!ua) return false;
-  return /iPhone|iPad|iPod/i.test(ua)
-    || Boolean(/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints) > 1);
-}
-
-function isIosSafariBrowser(uaOverride) {
-  const nav = typeof navigator !== "undefined" ? navigator : null;
-  const ua = typeof uaOverride === "string"
-    ? uaOverride
-    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
-  if (!ua) return false;
-  return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
 
 function needsIosOrientationPermission() {
@@ -628,9 +608,7 @@ function refreshQiblaLocationUI() {
   updateQiblaCompassVisuals();
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:16
 function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
   resetSharedModalState("qiblaDialogOpen");
 
@@ -706,9 +684,7 @@ if ($("#qiblaBtn")) {
 }
 
 /* ARIA Dialog Controller (shared by #modalRoot, #catModalRoot, and #tasbihModalRoot) */
-// @stitch-chunk-end
 
-// @stitch-module-footer-start
 Object.assign(lazyHooks, {
   stopQiblaCompass,
   refreshQiblaLocationUI,
@@ -723,4 +699,3 @@ export {
   qiblaRuntime,
   openQiblaDialog
 };
-// @stitch-module-footer-end

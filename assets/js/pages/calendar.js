@@ -896,7 +896,6 @@ function applyFilterSheet() {
   announceStatus("تم تطبيق فلاتر البحث");
 }
 
-// @stitch-chunk-end
 
 function openCatModal() {
   closeHeaderPopovers();
