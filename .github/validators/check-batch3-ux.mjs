@@ -104,7 +104,7 @@ export async function validateBatch3Ux(datasets) {
     "reader.js scroll handler must dismiss #readerResumeChip when scrollTop > 24"
   );
   assert(
-    /prefers-reduced-motion:\s*reduce/.test(readerJs),
+    (/prefers-reduced-motion:\s*reduce/.test(readerJs) || (/prefers-reduced-motion:\s*reduce/.test(readText("assets/js/state.js")) && /prefersReducedMotion\(\)/.test(readerJs))),
     "reader.js must honor prefers-reduced-motion for smooth scrolling"
   );
 

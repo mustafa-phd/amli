@@ -553,11 +553,7 @@ Object.assign(lazyHooks, {
   syncDlgSourceButton,
   syncReaderSourceButton,
   closeDlgSourcePopover,
-  closeReaderSourcePopover,
-  toggleDlgSourcePopover,
-  toggleReaderSourcePopover,
-  ensureCitationsLoaded,
-  refreshActiveProvenanceSection
+  closeReaderSourcePopover
 });
 
 export {

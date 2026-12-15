@@ -1,5 +1,4 @@
 // Lazy ES module: tracker-tasbih
-// @stitch-module-header-start
 
 import { ensureTasbihOverlay, ensureTasbihSubModals, preserveFocusAcrossRender } from "./shared-shell.js";
 import {
@@ -48,7 +47,8 @@ import {
   syncTasbihFabBadge,
   isSafeObjectKey,
   formatArCount,
-  formatGregorianDateAr
+  formatGregorianDateAr,
+  prefersReducedMotion
 } from "./state.js";
 
 ensureTasbihOverlay();
@@ -93,9 +93,7 @@ const closeModal = (...args) => coreHooks.closeModal(...args);
 const exportBackupToFile = (...args) => coreHooks.exportBackupToFile(...args);
 const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 
-// @stitch-module-header-end
 
-// @stitch-chunk:11
 let editingCustomPresetId = null;
 let tasbihResetTriggerEl = null;
 let tasbihCustomTriggerEl = null;
@@ -418,14 +416,6 @@ function beginEditTasbihCustomPreset(presetId, triggerEl = null) {
   return openTasbihCustomModal({ editPresetId: found.id, triggerEl });
 }
 
-function setTasbihCustomLabel(rawVal) {
-  const clean = sanitizeTasbihCustomLabel(String(rawVal ?? ""));
-  state.tasbih.customLabel = clean;
-  markTasbihDirtyFields("customLabel");
-  scheduleTasbihStateSave();
-  renderTasbihUI();
-}
-
 function saveTasbihCustomPreset({ label, target } = {}) {
   const latest = readTasbihStateFromStorage();
   const baseProgress = {
@@ -518,32 +508,6 @@ function deleteTasbihCustomPreset(presetId) {
   toast("تم حذف الذكر المحفوظ");
   announceStatus("تم حذف الذكر المحفوظ");
   return true;
-}
-
-function setTasbihCustomTarget(rawVal) {
-  const latest = readTasbihStateFromStorage();
-  if (latest) {
-    state.tasbih = { ...latest, ...state.tasbih, haptic: latest.haptic, sound: latest.sound };
-  }
-  const str = String(rawVal ?? "").trim();
-  if (!str) {
-    state.tasbih.customTarget = null;
-    if (state.tasbih.presetId === "custom") state.tasbih.completed = false;
-  } else {
-    const num = Number.parseInt(str, 10);
-    if (Number.isInteger(num) && num > 0) {
-      const clamped = Math.min(10000, num);
-      state.tasbih.customTarget = clamped;
-      if (state.tasbih.presetId === "custom") {
-        state.tasbih.completed = state.tasbih.count >= clamped;
-      }
-    }
-  }
-  syncActivePresetProgressToMap(state.tasbih);
-  markTasbihDirtyFields("customTarget");
-  saveTasbihState();
-  flushWorshipHistorySave();
-  renderTasbihUI();
 }
 
 function tapTasbih() {
@@ -894,13 +858,9 @@ function renderTasbihUI(options = {}) {
   renderTasbihSurface("trackerTasbih", options);
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:18
 let tasbihTriggerEl = null;
-// @stitch-chunk-end
 
-// @stitch-chunk:20
 function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
   closeHeaderPopovers();
   dismissToast();
@@ -1107,11 +1067,7 @@ function openTasbihInTracker(presetId) {
   renderTasbihUI();
   const card = $("#trackerTasbihCard");
   if (card && typeof card.scrollIntoView === "function") {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    card.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "start" });
+    card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }
   const tapBtn = $("#trackerTasbihTapBtn");
   if (tapBtn) {
@@ -1123,9 +1079,7 @@ function openTasbihInTracker(presetId) {
   }
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:28
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
 const QADA_CATEGORIES = Object.freeze([
   Object.freeze({ id: "subh", shortLabel: "الصبح", modalLabel: "صلاة الصبح", plannerLabel: "صلاة الصبح", unit: "صلاة", isPrayer: true, isObligatory: true }),
@@ -3134,7 +3088,6 @@ if ($("#trackerQadaResetConfirmBtn")) {
     announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
   };
 }
-// @stitch-chunk-end
 
 function handleTasbihSubOverlayKeydown(e, handleDialogKeydown) {
   if ($("#tasbihResetModalRoot") && !$("#tasbihResetModalRoot").hidden) {
@@ -3157,14 +3110,10 @@ function handleTasbihSubOverlayKeydown(e, handleDialogKeydown) {
   return false;
 }
 
-// @stitch-module-footer-start
 Object.assign(lazyHooks, {
   renderTasbihUI,
   tapTasbih,
   closeTasbihModal,
-  closeTasbihResetConfirm: hideTasbihResetConfirm,
-  closeTasbihCustomModal,
-  closeTasbihDropdown,
   handleTasbihSubOverlayKeydown,
   loadQadaLedger,
   renderTrackerTab,
@@ -3212,10 +3161,8 @@ export {
   resetTasbih,
   startNewTasbihRound,
   selectTasbihPreset,
-  setTasbihCustomLabel,
   setTasbihFullAreaTap,
   saveTasbihCustomPreset,
   updateTasbihCustomPreset,
   deleteTasbihCustomPreset
 };
-// @stitch-module-footer-end

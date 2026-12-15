@@ -1,5 +1,4 @@
 // Shared state, constants, core DOM/a11y helpers, and hook registries (leaf ES module).
-// @stitch-module-header-start
 export const coreHooks = Object.create(null);
 export const lazyHooks = Object.create(null);
 export const sharedRefs = {
@@ -8,9 +7,7 @@ export const sharedRefs = {
   modalAbortController: null,
 };
 const renderTasbihUI = (...args) => lazyHooks.renderTasbihUI?.(...args);
-// @stitch-module-header-end
 
-// @stitch-chunk:00
 const HIJRI_CONFIG = {
   calendarEngine: "tabular",
   tableVersion: 0,
@@ -785,9 +782,7 @@ if (typeof addEventListener === "function") addEventListener("pointerdown", e =>
 
 if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar").classList.toggle("scrolled", scrollY > 4), { passive: true });
 
-// @stitch-chunk-end
 
-// @stitch-chunk:10
 const TASBIH_PRESETS = {
   zahra: {
     id: "zahra",
@@ -1244,9 +1239,7 @@ function syncTasbihFabBadge() {
   }
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:12
 function buildTasbihLaunchButtonsHtml(stationId) {
   const presetIds = typeof stationId === "string" && Object.hasOwn(STATION_TASBIH_PRESETS, stationId)
     ? STATION_TASBIH_PRESETS[stationId]
@@ -1259,9 +1252,7 @@ function buildTasbihLaunchButtonsHtml(stationId) {
   }).join("") + `</div>`;
 }
 
-// @stitch-chunk-end
 
-// @stitch-chunk:25
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function isSafeObjectKey(key) {
@@ -1311,9 +1302,38 @@ async function copyTextFallback(text) {
   return false;
 }
 
-// @stitch-chunk-end
 
-// @stitch-module-footer-start
+function isIosDevice(uaOverride) {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const ua = typeof uaOverride === "string"
+    ? uaOverride
+    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
+  if (!ua) return false;
+  return /iPhone|iPad|iPod/i.test(ua)
+    || Boolean(/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints) > 1);
+}
+
+function isIosSafariBrowser(uaOverride) {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const ua = typeof uaOverride === "string"
+    ? uaOverride
+    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
+  if (!ua) return false;
+  return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
+}
+
+function prefersReducedMotion() {
+  try {
+    return Boolean(
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  } catch {
+    return false;
+  }
+}
+
 export {
   HIJRI_CONFIG,
   HIJRI_MONTHS,
@@ -1447,6 +1467,8 @@ export {
   toPlainObject,
   formatArCount,
   normalizeUiDigits,
-  copyTextFallback
+  copyTextFallback,
+  isIosDevice,
+  isIosSafariBrowser,
+  prefersReducedMotion
 };
-// @stitch-module-footer-end
