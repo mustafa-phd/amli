@@ -184,6 +184,21 @@ export function validateScheduleBuckets(datasets) {
   if (!hasInBucket("hijri_month", "8", "eve_after_sunset", 121) || !hasInBucket("hijri_month", "8", "daytime", 121)) {
     errors.push("ID 121 (Al-Munajat al-Sha'baniyyah): must be indexed in hijri_month['8'] for both eve_after_sunset and daytime");
   }
+  if (
+    !hasInBucket("hijri", "8-15", "eve_after_sunset", 120) ||
+    !hasInBucket("hijri_month", "8", "daytime", 120) ||
+    hasInBucket("hijri_month", "8", "eve_after_sunset", 120)
+  ) {
+    errors.push("ID 120 (Shaban Salawat): must be indexed in hijri['8-15'].eve_after_sunset and hijri_month['8'].daytime, and excluded from hijri_month['8'].eve_after_sunset");
+  }
+  const shaban14Res = lookupDayBucketIds(buckets, 8, 14, 29, 4, 1, 21);
+  if (shaban14Res.eveIds.includes(120) || !shaban14Res.dayIds.includes(120)) {
+    errors.push("ID 120 (Shaban Salawat): must remain absent from non-15 Shaban eveIds (8-14) while staying in dayIds");
+  }
+  const shaban15Res = lookupDayBucketIds(buckets, 8, 15, 29, 5, 1, 22);
+  if (!shaban15Res.eveIds.includes(120) || !shaban15Res.dayIds.includes(120)) {
+    errors.push("ID 120 (Shaban Salawat): must appear in both eveIds and dayIds on 15 Shaban (8-15)");
+  }
   if (!hasInBucket("hijri_month", "9", "eve_after_sunset", 134) || !hasInBucket("hijri_month", "9", "daytime", 134)) {
     errors.push("ID 134 (Dua al-Hajj): must be indexed in hijri_month['9'] for both eve_after_sunset and daytime");
   }
