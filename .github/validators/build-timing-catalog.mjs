@@ -67,6 +67,98 @@ const INDEX_FIELDS = [
   "canonical_id"
 ];
 
+export const HOME_INDEX_FIELDS = [
+  "id",
+  "title",
+  "type",
+  "temporal",
+  "main",
+  "execution_window",
+  "schedule_mode",
+  "schedule_anchor",
+  "hero_eligible",
+  "entry_kind",
+  "content_status",
+  "requires_wudu",
+  "canonical_id"
+];
+
+export const HOME_INDEX_OMITTED_FIELDS = [
+  "about",
+  "book",
+  "subtemporal",
+  "verification_tier",
+  "verification_status",
+  "calendar_rules"
+];
+
+const DAILY_OR_WEEKLY_TEMPORALS = new Set([
+  "يومي / أوقات اليوم",
+  "أسبوعي / أيام الأسبوع"
+]);
+
+function collectBucketIds(buckets) {
+  const ids = new Set();
+  const visit = node => {
+    if (Array.isArray(node)) {
+      for (const v of node) {
+        if (typeof v === "number") ids.add(v);
+      }
+    } else if (node && typeof node === "object") {
+      for (const v of Object.values(node)) visit(v);
+    }
+  };
+  for (const [k, v] of Object.entries(buckets || {})) {
+    if (k === "version") continue;
+    visit(v);
+  }
+  return ids;
+}
+
+export function buildHomeIndex(fullItems, hijriDayBuckets) {
+  const bucketIds = collectBucketIds(hijriDayBuckets);
+  const fullById = new Map(fullItems.map(item => [item.id, item]));
+  const includedIds = new Set();
+
+  for (const item of fullItems) {
+    const ew = item.execution_window || {};
+    const isNonAnytime = ew.recurrence !== "anytime";
+    const isDailyOrWeekly = DAILY_OR_WEEKLY_TEMPORALS.has(item.temporal);
+    const hasScheduleMode = Boolean(item.schedule_mode) && item.schedule_mode !== "unscheduled";
+    const hasCalendarRules = Array.isArray(item.calendar_rules) && item.calendar_rules.length > 0;
+    const isInBuckets = bucketIds.has(item.id);
+    if (isNonAnytime || isDailyOrWeekly || hasScheduleMode || hasCalendarRules || isInBuckets) {
+      includedIds.add(item.id);
+    }
+  }
+
+  // Pull in any canonical_id targets referenced by included records (closure)
+  let added = true;
+  while (added) {
+    added = false;
+    for (const id of Array.from(includedIds)) {
+      const item = fullById.get(id);
+      if (item && Number.isInteger(item.canonical_id) && fullById.has(item.canonical_id) && !includedIds.has(item.canonical_id)) {
+        includedIds.add(item.canonical_id);
+        added = true;
+      }
+    }
+  }
+
+  const mafatihHomeIndex = [];
+  for (const item of fullItems) {
+    if (!includedIds.has(item.id)) continue;
+    const homeRecord = {};
+    for (const field of HOME_INDEX_FIELDS) {
+      if (item[field] !== undefined) {
+        homeRecord[field] = item[field];
+      }
+    }
+    mafatihHomeIndex.push(homeRecord);
+  }
+  return mafatihHomeIndex;
+}
+
 export function toArabicDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
     const code = ch.codePointAt(0);
@@ -481,10 +573,13 @@ export function buildDerivedArtifacts(fullItems) {
     solar_range: sortBucketMap(rawBuckets.solar_range)
   };
 
+  const mafatihHomeIndex = buildHomeIndex(fullItems, hijriDayBuckets);
+
   return {
     fullItems,
     timingWindows,
     mafatihIndex,
+    mafatihHomeIndex,
     calendarSchedule,
     hijriDayBuckets,
     derivedAnnualLabels,
@@ -508,6 +603,7 @@ export function buildDetailChunks(fullItems) {
     const detail = {
       arabic_text: item.arabic_text ?? ""
     };
+    if (item.about !== undefined) detail.about = item.about;
     if (item.guide !== undefined) detail.guide = item.guide;
     if (item.fadila !== undefined) detail.fadila = item.fadila;
     if (item.after_ziyarah !== undefined) detail.after_ziyarah = item.after_ziyarah;
@@ -530,6 +626,7 @@ export function runBuild() {
     fullItems,
     timingWindows,
     mafatihIndex,
+    mafatihHomeIndex,
     calendarSchedule,
     hijriDayBuckets,
     derivedAnnualLabels,
@@ -541,6 +638,7 @@ export function runBuild() {
   writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/timing_windows.json"), JSON.stringify(timingWindows, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/mafatih_index.json"), JSON.stringify(mafatihIndex), "utf8");
+  writeFileSync(repoPath("data/mafatih_home_index.json"), JSON.stringify(mafatihHomeIndex), "utf8");
   writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(calendarSchedule, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/hijri_day_buckets.json"), JSON.stringify(hijriDayBuckets), "utf8");
 
@@ -566,6 +664,7 @@ export function runBuild() {
 
   return {
     recordCount: fullItems.length,
+    homeRecordCount: mafatihHomeIndex.length,
     chunkCount: chunkNums.length,
     scheduledCount: Object.keys(calendarSchedule).length,
     derivedAnnualLabels,
@@ -578,6 +677,7 @@ if (isDirectExecution(import.meta.url)) {
   const summary = runBuild();
   console.log(
     `[BUILD OK] ${summary.recordCount} records -> timing_windows.json, mafatih_index.json, ` +
+    `mafatih_home_index.json (${summary.homeRecordCount} rows), ` +
     `${summary.chunkCount} detail chunks, calendar_schedule.json (${summary.scheduledCount} rules), ` +
     `hijri_day_buckets.json, catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
     `${summary.derivedAnnualLabels} annual label_ar updated, ` +

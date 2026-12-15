@@ -17,7 +17,7 @@ const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
 const BAGHDAD_TZ = "Asia/Baghdad";
 
 const POST_PRAYER_IDS = [413, 436, 437, 438, 131, 132, 133];
-const DAILY_POST_PRAYER_IDS = [413, 436, 437, 438, 412];
+const DAILY_POST_PRAYER_IDS = [413, 436, 437, 438];
 const DAILY_PRE_PRAYER_IDS = [408, 409, 411];
 const BEDTIME_ISHA_IDS = [444, 558, 559, 560, 675, 696];
 const DAYTIME_DUAL_PHASE_IDS = [191, 192, 195, 196, 238];
@@ -558,7 +558,7 @@ export function validateDynamicStationAttachment(datasets) {
         errors.push(`ID 182 Ghuroob (19:05): expected sunset->maghrib attached to 'ghuroob', got window=${ghuroob182.resolvedWindow?.startAnchor}->${ghuroob182.resolvedWindow?.endAnchor} parent=${JSON.stringify(ghuroob182.parentStationId)}`);
       }
     }
-    for (const refVirtueId of [391, 396, 397, 398, 399, 400, 429]) {
+    for (const refVirtueId of [39, 391, 396, 397, 398, 399, 400, 412, 425, 429]) {
       if (entry1400ById.has(refVirtueId) || entry1905ById.has(refVirtueId) || entry1920ById.has(refVirtueId)) {
         errors.push(`Virtue reference_note ID ${refVirtueId}: must not appear in scheduled worship stations`);
       }

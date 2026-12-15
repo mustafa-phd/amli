@@ -461,23 +461,8 @@
     "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
   },
   "39": {
-    "recurrence": "weekly",
-    "weekdays": [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5,
-      6
-    ],
-    "phase": "day",
-    "is_eve": false,
-    "start_anchor": "sunrise",
-    "end_anchor": "sunset",
-    "start_offset_mins": 15,
-    "end_offset_mins": 0,
-    "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "40": {
     "recurrence": "weekly",
@@ -1194,12 +1179,30 @@
     "recurrence": "annual",
     "hijri_month": 8,
     "all_month": true,
+    "phase": "both",
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "include_eve": true,
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر شعبان"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • طوال أيام وليالي شهر شعبان"
   },
   "122": {
     "recurrence": "annual",
@@ -1434,12 +1437,38 @@
     "recurrence": "annual",
     "hijri_month": 9,
     "all_month": true,
+    "phase": "both",
     "is_eve": false,
-    "start_anchor": "sunrise",
+    "include_eve": true,
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر رمضان"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "fajr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • طوال أيام وليالي شهر رمضان (بعد كل صلاة مفروضة)"
   },
   "135": {
     "recurrence": "annual",
@@ -3534,20 +3563,8 @@
     "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
   },
   "412": {
-    "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr",
-      "dhuhr",
-      "asr",
-      "maghrib",
-      "isha"
-    ],
-    "trigger_position": "after",
-    "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 10,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "413": {
     "recurrence": "daily",
@@ -3706,16 +3723,8 @@
     "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
   },
   "425": {
-    "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr"
-    ],
-    "trigger_position": "after",
-    "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 14,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "426": {
     "recurrence": "daily",
@@ -4320,8 +4329,16 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "503": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "prayer_triggers": [
+      "maghrib"
+    ],
+    "trigger_position": "after",
+    "start_anchor": "maghrib",
+    "end_anchor": "isha",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • ما بين صلاتي المغرب والعشاء"
   },
   "504": {
     "recurrence": "anytime",
