@@ -122,7 +122,7 @@
 .w-kind{font:400 0.6563rem/1.524 var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
 .w-card-wrap.active-now .w-kind{color:var(--c-on-primary-container)}
 .w-card-wrap.ended-fixed .w-kind{color:var(--c-on-surface-subtle)}
-.w-time-badge{display:inline-flex;align-items:center;gap:4px;padding:0;border-radius:0;background:transparent;border:none;box-shadow:none;font:700 0.75rem/1.4 var(--f);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;color:var(--c-primary);white-space:nowrap;flex:none}
+.w-time-badge{display:inline-flex;align-items:center;gap:4px;padding:0;border-radius:0;background:transparent;border:none;box-shadow:none;font:700 0.75rem/1.4 var(--f);font-variant-numeric:tabular-nums;direction:rtl;unicode-bidi:isolate;color:var(--c-primary);white-space:nowrap;flex:none}
 .w-card-wrap.active-now .w-time-badge{background:transparent;border:none;box-shadow:none;color:var(--c-on-primary-container)}
 .w-card-wrap.ended-fixed .w-time-badge{background:transparent;border:none;box-shadow:none;color:var(--c-muted-accent)}
 .w-card-wrap.active-now .prog-badge.partial{background:var(--c-surface);color:var(--c-on-surface)}
@@ -169,22 +169,9 @@
 }
 @media (min-width:840px){
   .sticky-clock-bar{inset-inline-start:var(--nav-rail-w);inset-inline-end:0}
-  .snack{bottom:calc(24px + env(safe-area-inset-bottom, 0px))}
-  .adhan-banner{bottom:calc(24px + env(safe-area-inset-bottom, 0px))}
 }
 @media (min-width:1024px){
   .sticky-clock-bar{display:none!important}
-}
-
-@supports selector(:has(*)){
-  .hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within{outline:none;box-shadow:none}
-  .hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
-}
-@media (forced-colors:active){
-  :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
-  :focus-visible,.hijri-bar:focus-within,.sbar:focus-within,.sw:focus-within,.hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
-  .sbar input:focus-visible,.acc-toggle:focus-visible{outline:var(--focus-ring-width) solid Highlight;outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
-  .cal-cell .occ-dot{background:CanvasText;forced-color-adjust:none}
 }
 
 
@@ -233,35 +220,37 @@
 html[data-theme="dark"] .imsakiyah-legend-swatch.is-obligatory{background:color-mix(in srgb,#f59e0b 24%,var(--c-sc-lowest));border-color:#fbbf24;box-shadow:inset -4px 0 0 #fbbf24}
 html[data-theme="dark"] .imsakiyah-legend-swatch.is-recommended{background:color-mix(in srgb,#14b8a6 22%,var(--c-sc-lowest));border-color:#2dd4bf;box-shadow:inset -4px 0 0 #2dd4bf}
 .imsakiyah-legend-count{margin-inline-start:auto;font-weight:700;color:var(--c-on-surface);white-space:nowrap}
-.imsakiyah-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:14px;border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);background:var(--c-sc-lowest)}
+.imsakiyah-table-wrap{width:100%;max-height:min(55dvh,420px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:14px;border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);background:var(--c-sc-lowest)}
 .imsakiyah-table-wrap:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,var(--c-primary));outline-offset:var(--focus-ring-offset,2px);box-shadow:0 0 0 var(--focus-ring-offset,2px) var(--focus-ring-inner,var(--c-surface))}
-.imsakiyah-table{width:100%;border-collapse:collapse;font:500 0.7188rem/1.45 var(--f);text-align:center;font-variant-numeric:tabular-nums;min-width:540px}
+.imsakiyah-table{width:100%;border-collapse:separate;border-spacing:0;font:500 0.7188rem/1.45 var(--f);text-align:center;font-variant-numeric:tabular-nums;min-width:540px}
 .imsakiyah-table thead th{position:sticky;top:0;z-index:1;padding:9px 6px;background:var(--c-sc);color:var(--c-on-surface);font-weight:700;border-bottom:1px solid var(--c-outline-variant);white-space:nowrap}
+.imsakiyah-table thead th:first-child{inset-inline-start:0;z-index:3;background:var(--c-sc)}
 .imsakiyah-table tbody td{padding:8px 6px;border-bottom:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent);color:var(--c-on-surface);white-space:nowrap}
 .imsakiyah-table tbody tr:last-child td{border-bottom:0}
-.imsakiyah-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--c-sc-low) 55%,transparent)}
+.imsakiyah-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--c-sc-low) 55%,var(--c-sc-lowest))}
+.imsakiyah-table tbody tr:nth-child(even) td.imsakiyah-day-cell{background:color-mix(in srgb,var(--c-sc-low) 55%,var(--c-sc-lowest))}
 .imsakiyah-table tbody tr.is-fasting-obligatory{background:color-mix(in srgb,#d97706 16%,var(--c-sc-lowest));font-weight:700}
 .imsakiyah-table tbody tr.is-fasting-obligatory td{border-top:1.5px solid color-mix(in srgb,#b45309 42%,transparent);border-bottom:1.5px solid color-mix(in srgb,#b45309 42%,transparent);font-weight:700}
-.imsakiyah-table tbody tr.is-fasting-obligatory td.imsakiyah-day-cell{box-shadow:inset -4px 0 0 #b45309}
+.imsakiyah-table tbody tr.is-fasting-obligatory td.imsakiyah-day-cell{background:color-mix(in srgb,#d97706 16%,var(--c-sc-lowest));box-shadow:inset -4px 0 0 #b45309}
 .imsakiyah-table tbody tr.is-fasting-recommended{background:color-mix(in srgb,#0f766e 13%,var(--c-sc-lowest));font-weight:700}
 .imsakiyah-table tbody tr.is-fasting-recommended td{border-top:1.5px solid color-mix(in srgb,#0f766e 38%,transparent);border-bottom:1.5px solid color-mix(in srgb,#0f766e 38%,transparent);font-weight:700}
-.imsakiyah-table tbody tr.is-fasting-recommended td.imsakiyah-day-cell{box-shadow:inset -4px 0 0 #0f766e}
+.imsakiyah-table tbody tr.is-fasting-recommended td.imsakiyah-day-cell{background:color-mix(in srgb,#0f766e 13%,var(--c-sc-lowest));box-shadow:inset -4px 0 0 #0f766e}
 html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-obligatory{background:color-mix(in srgb,#f59e0b 20%,var(--c-sc-lowest))}
 html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-obligatory td{border-top-color:color-mix(in srgb,#fbbf24 45%,transparent);border-bottom-color:color-mix(in srgb,#fbbf24 45%,transparent)}
-html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-obligatory td.imsakiyah-day-cell{box-shadow:inset -4px 0 0 #fbbf24}
+html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-obligatory td.imsakiyah-day-cell{background:color-mix(in srgb,#f59e0b 20%,var(--c-sc-lowest));box-shadow:inset -4px 0 0 #fbbf24}
 html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-recommended{background:color-mix(in srgb,#14b8a6 18%,var(--c-sc-lowest))}
 html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-recommended td{border-top-color:color-mix(in srgb,#2dd4bf 42%,transparent);border-bottom-color:color-mix(in srgb,#2dd4bf 42%,transparent)}
-html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-recommended td.imsakiyah-day-cell{box-shadow:inset -4px 0 0 #2dd4bf}
+html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-recommended td.imsakiyah-day-cell{background:color-mix(in srgb,#14b8a6 18%,var(--c-sc-lowest));box-shadow:inset -4px 0 0 #2dd4bf}
 .imsakiyah-table tbody tr.is-today{background:color-mix(in srgb,var(--c-primary) 22%,var(--c-primary-container));color:var(--c-on-primary-container);font-weight:700}
 .imsakiyah-table tbody tr.is-today td{color:var(--c-on-primary-container);border-top:2px solid var(--c-primary);border-bottom:2px solid var(--c-primary)}
-.imsakiyah-table tbody tr.is-today td.imsakiyah-day-cell{box-shadow:inset -5px 0 0 var(--c-primary)}
-.imsakiyah-day-cell{font-weight:700;text-align:right;padding-inline-start:12px!important}
+.imsakiyah-table tbody tr.is-today td.imsakiyah-day-cell{background:color-mix(in srgb,var(--c-primary) 22%,var(--c-primary-container));box-shadow:inset -5px 0 0 var(--c-primary)}
+.imsakiyah-day-cell{position:sticky;inset-inline-start:0;z-index:2;background:var(--c-sc-lowest);font-weight:700;text-align:right;padding-inline-start:12px!important}
 .imsakiyah-day-main{line-height:1.35}
 .imsakiyah-fast-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:3px}
 .imsakiyah-fast-badge{display:inline-flex;align-items:center;justify-content:center;padding:1px 7px;border-radius:999px;font:700 0.625rem/1.45 var(--f);white-space:nowrap}
 .imsakiyah-fast-badge.is-recommended{background:#0f766e;color:#fff}
 html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;color:#042f2e}
-.imsakiyah-time-cell{direction:ltr;unicode-bidi:isolate}
+.imsakiyah-time-cell{direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 
 /* Print Layout for Monthly Imsakiyah Sheet */
 @media print{
@@ -275,10 +264,11 @@ html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;
   #modalRoot.modal-root--timetable .dlg-body{padding:8px 0 0!important;overflow:visible!important;max-height:none!important}
   .imsakiyah-meta,.imsakiyah-fast-legend{background:#f5f5f5!important;border:1px solid #bbb!important;color:#111!important;font-size:8.5pt!important}
   .imsakiyah-month-title{font-size:13pt!important;color:#000!important;margin:4px 0!important}
-  .imsakiyah-table-wrap{overflow:visible!important;border:1px solid #000!important;border-radius:0!important}
+  .imsakiyah-table-wrap{max-height:none!important;overflow:visible!important;border:1px solid #000!important;border-radius:0!important}
   .imsakiyah-table{min-width:0!important;width:100%!important;font-size:8.5pt!important;direction:rtl!important}
   .imsakiyah-table thead{display:table-header-group!important}
   .imsakiyah-table thead th{position:static!important;background:#eaeaea!important;color:#000!important;border:1px solid #999!important;padding:5px 4px!important}
+  .imsakiyah-day-cell{position:static!important;background:inherit!important}
   .imsakiyah-table tbody td{border:1px solid #ccc!important;color:#000!important;padding:4px!important}
   .imsakiyah-table tbody tr{break-inside:avoid;page-break-inside:avoid}
   .imsakiyah-table tbody tr.is-fasting-obligatory{background:#fef3c7!important}

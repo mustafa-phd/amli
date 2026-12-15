@@ -93,6 +93,7 @@ export async function validateDayStepperImsakiyah() {
 
   const origDoc = globalThis.document;
   const origWin = globalThis.window;
+  const origHTMLElement = globalThis.HTMLElement;
   const origLS = globalThis.localStorage;
   const origFetch = globalThis.fetch;
   const origSetTimeout = globalThis.setTimeout;
@@ -132,6 +133,9 @@ export async function validateDayStepperImsakiyah() {
     globalThis.localStorage = ls;
     const { doc, byId } = createMockTimesDom();
     globalThis.document = doc;
+    if (typeof globalThis.HTMLElement === "undefined") {
+      globalThis.HTMLElement = class HTMLElement {};
+    }
     globalThis.window = {
       innerWidth: 1280,
       location: { href: "https://amli.local/index.html", search: "" },
@@ -160,6 +164,7 @@ export async function validateDayStepperImsakiyah() {
     assert(typeof coreHooks.getRamadanTargetYear === "function", "coreHooks.getRamadanTargetYear must be registered");
     assert(typeof coreHooks.renderWorshipTimes === "function", "coreHooks.renderWorshipTimes must be registered");
     assert(typeof coreHooks.tickWorshipClock === "function", "coreHooks.tickWorshipClock must be registered");
+    assert(typeof coreHooks.openStationModal === "function", "coreHooks.openStationModal must be registered");
 
     // 1. Initial live render
     coreHooks.renderWorshipTimes();
@@ -214,6 +219,24 @@ export async function validateDayStepperImsakiyah() {
       previewBadges.length > 0 && previewBadges.every(badgeHasSeconds),
       "Worship card time badges must display time with seconds (HH:MM:SS)"
     );
+
+    // 4b. Preview station modal disables .acc-check, removes .step-chk, and keeps .acc-toggle & .tasbih-launch-btn active
+    if (liveSubhDuringPreview && typeof coreHooks.openStationModal === "function") {
+      coreHooks.openStationModal(liveSubhDuringPreview, { previewMode: true });
+      const modalBody = byId.get("dlgBody");
+      const html = String(modalBody.innerHTML || "");
+      assert(!html.includes("step-chk"), "Preview station modal must not render legacy .step-chk elements");
+      const accCheckTags = html.match(/<button\b[^>]*class="[^"]*\bacc-check\b[^"]*"[^>]*>/g) || [];
+      assert(
+        accCheckTags.length > 0 && accCheckTags.every(tag => /\bdisabled\b/.test(tag) && /aria-disabled="true"/.test(tag)),
+        "Preview station modal must disable all .acc-check buttons"
+      );
+      const accToggleTags = html.match(/<button\b[^>]*class="[^"]*\bacc-toggle\b[^"]*"[^>]*>/g) || [];
+      assert(
+        accToggleTags.length > 0 && accToggleTags.every(tag => !/\bdisabled\b/.test(tag) && !/aria-disabled="true"/.test(tag)),
+        "Preview station modal must keep .acc-toggle buttons active for reading"
+      );
+    }
 
     // 5. Return to Today restores live mode & clears .is-preview
     coreHooks.resetPreviewDate();
@@ -493,6 +516,8 @@ export async function validateDayStepperImsakiyah() {
     }
     globalThis.document = origDoc;
     globalThis.window = origWin;
+    if (origHTMLElement === undefined) delete globalThis.HTMLElement;
+    else globalThis.HTMLElement = origHTMLElement;
     globalThis.localStorage = origLS;
     globalThis.fetch = origFetch;
     globalThis.setTimeout = origSetTimeout;

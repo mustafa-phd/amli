@@ -405,6 +405,7 @@ function openReaderReciteDock() {
 }
 
 function closeReaderReciteDock(restoreFocus = false) {
+  pauseReaderAutoScroll();
   const dock = $("#readerReciteDock");
   const btn = $("#readerReciteDockBtn");
   if (!dock || dock.hidden) {
@@ -522,6 +523,7 @@ function openReaderCollectionSheet() {
   const sheet = $("#readerCollectionSheet");
   if (!sheet || !state.activeReader || !state.activeReader.item) return;
   closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderReciteDock(false);
   pauseReaderAutoScroll();
@@ -579,7 +581,7 @@ function showResumeChipIfEligible(merged) {
     const scroller = $("#readerScroll");
     if (scroller) {
       const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-      scroller.scrollTo({ top: Math.round(saved.ratio * maxScroll), behavior: "smooth" });
+      scroller.scrollTo({ top: Math.round(saved.ratio * maxScroll), behavior: prefersReducedMotion() ? "auto" : "smooth" });
     }
     chip.hidden = true;
     announceStatus(`تم الانتقال إلى ${pct}% من النص`);
@@ -875,6 +877,7 @@ if (typeof window !== "undefined") window.addEventListener("popstate", () => {
 if ($("#readerScroll")) {
   $("#readerScroll").addEventListener("scroll", () => {
     const scroller = $("#readerScroll");
+    if (scroller.scrollTop > 24) hideResumeChip();
     const scrollTopBtn = $("#readerScrollTopBtn");
     if (scrollTopBtn) scrollTopBtn.hidden = scroller.scrollTop <= 300;
     const ctx = state.activeReader;
@@ -906,7 +909,7 @@ if ($("#readerScrollTopBtn")) {
   $("#readerScrollTopBtn").onclick = () => {
     pauseReaderAutoScroll("user");
     const scroller = $("#readerScroll");
-    if (scroller) scroller.scrollTo({ top: 0, behavior: "smooth" });
+    if (scroller) scroller.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
     announceStatus("العودة إلى أعلى النص");
   };
 }

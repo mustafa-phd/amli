@@ -1,5 +1,5 @@
-const CACHE_NAME = 'mafatih-m3-v158';
-const DETAIL_CACHE_NAME = 'mafatih-details-v5';
+const CACHE_NAME = 'mafatih-m3-v159';
+const DETAIL_CACHE_NAME = 'mafatih-details-v6';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
@@ -12,7 +12,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=158',
+  './assets/js/theme-boot.js?v=159',
   './assets/js/theme-boot.js',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
@@ -21,20 +21,20 @@ const CORE_ASSETS = [
   './assets/js/day-buckets.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=158',
-  './assets/css/times.css?v=158',
-  './assets/css/calendar.css?v=158',
-  './assets/css/library.css?v=158',
-  './assets/css/tracker.css?v=158',
-  './assets/css/settings.css?v=158',
+  './assets/css/base.css?v=159',
+  './assets/css/times.css?v=159',
+  './assets/css/calendar.css?v=159',
+  './assets/css/library.css?v=159',
+  './assets/css/tracker.css?v=159',
+  './assets/css/settings.css?v=159',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=158',
-  './assets/js/pages/calendar.js?v=158',
-  './assets/js/pages/library.js?v=158',
-  './assets/js/pages/tracker.js?v=158',
-  './assets/js/pages/settings.js?v=158',
+  './assets/js/pages/times.js?v=159',
+  './assets/js/pages/calendar.js?v=159',
+  './assets/js/pages/library.js?v=159',
+  './assets/js/pages/tracker.js?v=159',
+  './assets/js/pages/settings.js?v=159',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
   './assets/js/qibla.js',

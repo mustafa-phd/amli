@@ -21,7 +21,8 @@ import {
   state,
   ic,
   announceStatus,
-  hideAndMoveFocus
+  hideAndMoveFocus,
+  bindTablistKeyboard
 } from "./state.js";
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_OFFSET_MIN, CALC_OFFSET_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache, debouncedRenderDayOccasions } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
@@ -1114,6 +1115,7 @@ function requestHubLocationSwitch(triggerEl = null) {
 function bindHubTabHandlers(activeTab) {
   const locTab = $("#hubTabLocation");
   const calcTab = $("#hubTabCalc");
+  const tablist = locTab ? locTab.closest('[role="tablist"]') : (calcTab ? calcTab.closest('[role="tablist"]') : null);
   if (locTab) {
     locTab.onclick = () => {
       if (activeTab !== "location") {
@@ -1127,6 +1129,23 @@ function bindHubTabHandlers(activeTab) {
         openCalcSettingsModal(null, { keepFocusOnTab: true });
       }
     };
+  }
+  if (tablist && locTab && calcTab) {
+    bindTablistKeyboard(tablist, [locTab, calcTab], targetTab => {
+      if (targetTab === locTab) {
+        if (activeTab !== "location") {
+          requestHubLocationSwitch(locTab);
+        } else {
+          locTab.focus();
+        }
+      } else if (targetTab === calcTab) {
+        if (activeTab !== "calc") {
+          openCalcSettingsModal(null, { keepFocusOnTab: true });
+        } else {
+          calcTab.focus();
+        }
+      }
+    });
   }
 }
 

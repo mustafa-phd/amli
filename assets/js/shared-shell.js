@@ -241,6 +241,13 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
       </div>
     </div>
     <div class="dlg-body" id="tasbihDlgBody">
+      <div class="tracker-tasbih-head-tools tasbih-modal-tools">
+        <span class="tracker-pill" id="tasbihDailyTotal">تسبيح اليوم: 0</span>
+        <label class="tracker-haptic-chip">
+          <span>اهتزاز</span>
+          <span class="sw"><input type="checkbox" id="tasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
+        </label>
+      </div>
       <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
       <div class="tasbih-stages" id="tasbihStages" hidden></div>
       <div class="tasbih-custom-row" id="tasbihCustomRow" hidden>

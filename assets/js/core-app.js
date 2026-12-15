@@ -14,6 +14,7 @@ import {
   sharedRefs,
   HIJRI_CONFIG,
   HIJRI_MONTHS,
+  formatGregorianDateAr,
   WUDU_STEPS,
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
@@ -134,6 +135,9 @@ function dismissToast() {
 }
 
 function toast(msg, variantOrOptions = "success") {
+  const snack = $("#snack");
+  const snackMsg = $("#snackMsg");
+  if (!snack || !snackMsg) return;
   const opts = variantOrOptions && typeof variantOrOptions === "object"
     ? variantOrOptions
     : { variant: variantOrOptions };
@@ -143,8 +147,9 @@ function toast(msg, variantOrOptions = "success") {
     : variant === "info"
       ? "info"
       : "check_circle";
-  setSvgIcon($("#snackIcon"), iconName);
-  $("#snackMsg").textContent = msg;
+  const snackIcon = $("#snackIcon");
+  if (snackIcon) setSvgIcon(snackIcon, iconName);
+  snackMsg.textContent = msg;
   const actionBtn = $("#snackActionBtn");
   const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
   if (actionBtn) {
@@ -162,7 +167,7 @@ function toast(msg, variantOrOptions = "success") {
       actionBtn.onclick = null;
     }
   }
-  $("#snack").hidden = false;
+  snack.hidden = false;
   clearTimeout(toast._t);
   const duration = Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600);
   toast._t = setTimeout(() => { dismissToast(); }, duration);
@@ -2223,13 +2228,6 @@ function openHijriAdjustModal(triggerEl = null) {
     </div>
   `;
 
-  let gregFmt;
-  try {
-    gregFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  } catch {
-    gregFmt = new Intl.DateTimeFormat("ar-IQ", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  }
-
   const renderPreview = () => {
     const now = new Date();
     const dayCtx = getIslamicDayContext(now);
@@ -2248,7 +2246,7 @@ function openHijriAdjustModal(triggerEl = null) {
     if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
     if (prevGregEl) {
       const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
-      prevGregEl.textContent = `${gregFmt.format(gregDate)}${sunsetNote}`;
+      prevGregEl.textContent = `${formatGregorianDateAr(gregDate, { weekday: true, utc: true })}${sunsetNote}`;
     }
     if (prevBadgeEl) {
       prevBadgeEl.textContent = draftOffset === 0 ? "افتراضي" : `${formatHijriOffsetTag(draftOffset)} يوم`;
@@ -4007,7 +4005,7 @@ function shouldIncludeWuduForItem(it) {
   if (!it) return false;
   if (typeof it.requires_wudu === "boolean") return it.requires_wudu;
   const t = typeof it.type === "string" ? it.type.trim() : "";
-  return t === "صلوات ركعتية" || t === "صلوات ركعتية (نماز)";
+  return t === "صلوات ركعتية";
 }
 
 function shouldIncludeWuduForStation(st) {
@@ -4019,27 +4017,27 @@ function shouldIncludeWuduForStation(st) {
 function getAccordionItems(steps, opts = {}) {
   if (!Array.isArray(steps) || steps.length === 0) return [];
   const includeWudu = opts.includeWudu !== false;
-  if (!includeWudu) {
-    return steps.map((st, idx) => ({
-      title: st.title,
-      icon: idx === 0 ? "accessibility_new" : (idx === steps.length - 1 ? "task_alt" : "menu_book"),
-      body: `<p>${st.text}</p>`
-    }));
-  }
+  const mapped = steps.map((st, idx) => ({
+    title: st.title,
+    icon: idx === 0 ? "accessibility_new" : (idx === steps.length - 1 ? "task_alt" : "menu_book"),
+    body: `<p>${st.text}</p>`
+  }));
+  if (!includeWudu) return mapped;
   const wuduItem = {
     title: "الوضوء الكامل خطوة بخطوة",
     icon: "water_drop",
     body: `<ol>${WUDU_STEPS.map(s => `<li>${s}</li>`).join("")}</ol>`
   };
-  return [
-    { title: steps[0]?.title || "النهوض والاستعداد", icon: "accessibility_new", body: `<p>${steps[0]?.text || ""}</p>` },
-    wuduItem,
-    ...steps.slice(1).map((st, idx) => ({
-      title: st.title,
-      icon: idx === steps.length - 2 ? "task_alt" : "menu_book",
-      body: `<p>${st.text}</p>`
-    }))
-  ];
+  const wakingIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النهوض والاستعداد"));
+  let insertIdx;
+  if (wakingIdx !== -1) {
+    insertIdx = wakingIdx + 1;
+  } else {
+    const niyyahIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النية"));
+    insertIdx = niyyahIdx !== -1 ? niyyahIdx : Math.min(1, mapped.length);
+  }
+  mapped.splice(insertIdx, 0, wuduItem);
+  return mapped;
 }
 
 function getItemAccordionCount(it) {
@@ -4056,15 +4054,17 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts =
   if (!all.length) return "";
   const doneSet = new Set(progress.steps || []);
   const launchHtml = opts.stationId ? buildTasbihLaunchButtonsHtml(opts.stationId) : "";
+  const isPreview = Boolean(opts.previewMode);
   const openFirst = opts.defaultOpenFirst !== undefined ? Boolean(opts.defaultOpenFirst) : !opts.collapseByDefault;
   return `<div class="acc-list">` + all.map((a, i) => {
-    const checked = progress.done || doneSet.has(i);
+    const checked = !isPreview && (progress.done || doneSet.has(i));
     const isLastWithTasbih = Boolean(launchHtml && i === all.length - 1);
     const expanded = (openFirst && i === 0) || isLastWithTasbih;
+    const disabledAttrs = isPreview ? ` disabled aria-disabled="true"` : "";
     return `
     <div class="acc-item${expanded ? " open" : ""}${checked ? " step-done" : ""}" data-step-index="${i}">
       <div class="acc-head">
-        <button type="button" class="acc-check sl" role="checkbox" aria-checked="${checked}" aria-label="تحديد الخطوة ${i + 1}: ${a.title}" data-step-index="${i}">
+        <button type="button" class="acc-check sl" role="checkbox" aria-checked="${checked}" aria-label="تحديد الخطوة ${i + 1}: ${a.title}" data-step-index="${i}"${disabledAttrs}>
           <span class="step-box">${checked ? ic("check", "s16") : ""}</span>
         </button>
         <button type="button" class="acc-toggle sl" id="accToggle-${i}" aria-expanded="${expanded}" aria-controls="accPanel-${i}">
@@ -4153,6 +4153,7 @@ function syncProgressViews(dateKey) {
 
 function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activeModal) {
   if (!ctx || !container) return;
+  const isPreview = Boolean(ctx.previewMode);
 
   $$(".acc-toggle", container).forEach(btn => {
     btn.onclick = () => {
@@ -4163,26 +4164,36 @@ function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activ
   });
 
   $$(".acc-check", container).forEach(btn => {
-    btn.onclick = () => {
-      const stepIndex = parseInt(btn.dataset.stepIndex, 10);
-      const nextChecked = btn.getAttribute("aria-checked") !== "true";
-      const res = setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
-      syncModalProgressUI(res, ctx.totalSteps, container);
-      syncProgressViews(ctx.dateKey);
-      if (res.justCompleted) toast(`تم إتمام «${ctx.title}»`);
-    };
+    if (isPreview) {
+      btn.disabled = true;
+      btn.setAttribute("aria-disabled", "true");
+      btn.onclick = null;
+    } else {
+      btn.disabled = false;
+      btn.removeAttribute("aria-disabled");
+      btn.onclick = () => {
+        const stepIndex = parseInt(btn.dataset.stepIndex, 10);
+        const nextChecked = btn.getAttribute("aria-checked") !== "true";
+        const res = setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
+        syncModalProgressUI(res, ctx.totalSteps, container);
+        syncProgressViews(ctx.dateKey);
+        if (res.justCompleted) toast(`تم إتمام «${ctx.title}»`);
+      };
+    }
   });
 
-  const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
-  if (completeBtn) {
-    completeBtn.onclick = () => {
-      const res = toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
-      syncModalProgressUI(res, ctx.totalSteps, container);
-      syncProgressViews(ctx.dateKey);
-      const msg = res.done ? `تم إتمام «${ctx.title}»` : `تم إلغاء إتمام «${ctx.title}»`;
-      toast(msg);
-      announceStatus(msg);
-    };
+  if (!isPreview) {
+    const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
+    if (completeBtn) {
+      completeBtn.onclick = () => {
+        const res = toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
+        syncModalProgressUI(res, ctx.totalSteps, container);
+        syncProgressViews(ctx.dateKey);
+        const msg = res.done ? `تم إتمام «${ctx.title}»` : `تم إلغاء إتمام «${ctx.title}»`;
+        toast(msg);
+        announceStatus(msg);
+      };
+    }
   }
 
   $$(".tasbih-launch-btn", container).forEach(btn => {
@@ -4574,8 +4585,25 @@ function getVerificationTier(status, citations, isStructuralIntro = false) {
   return "pending_review";
 }
 
-function getCitationPendingNoticeText(citations) {
+function getCitationPendingNoticeText(citations, tierOrOptions = null) {
   if (!Array.isArray(citations) || citations.length === 0) return "";
+  let tier = "";
+  let status = "";
+  let isStructuralIntro = false;
+  if (typeof tierOrOptions === "string") {
+    tier = tierOrOptions;
+  } else if (tierOrOptions && typeof tierOrOptions === "object") {
+    tier = tierOrOptions.verification_tier || tierOrOptions.tier || "";
+    status = tierOrOptions.verification_status || tierOrOptions.status || "";
+    isStructuralIntro = Boolean(tierOrOptions.is_structural_note || tierOrOptions.isStructuralIntro);
+  }
+  if (tier === "mafatih_only" || tier === "structural_note" || status === "mafatih_only" || isStructuralIntro) {
+    return "";
+  }
+  const allCompilerOnly = citations.every(c => (
+    c && typeof c === "object" && c.narrator_specificity === "compiler"
+  ));
+  if (allCompilerOnly) return "";
   const hasMissingVolumePage = citations.some(c => (
     !c
     || typeof c !== "object"
@@ -4773,11 +4801,18 @@ function renderProvenanceHtml(item, options = {}) {
     }
   }
 
+  const tier = resolved.verification_tier || getVerificationTier(status, citations, isStructuralIntro);
   const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
-  const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations) : "";
+  const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations, tier) : "";
   const pendingNoticeHtml = pendingNoticeText
     ? `<p class="prov-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`
     : "";
+
+  const tierContextNoticeHtml = tier === "structural_note"
+    ? `<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`
+    : (tier === "mafatih_only"
+      ? `<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`
+      : "");
 
   const primaryNoteHtml = primarySourceNote
     ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
@@ -4804,7 +4839,7 @@ function renderProvenanceHtml(item, options = {}) {
         ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
       </li>
     `;
-    }).join("")}</ul>${pendingNoticeHtml}${primaryNoteHtml}`;
+    }).join("")}</ul>${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
   } else if (isStructuralIntro) {
     bodyHtml = `${primaryNoteHtml}<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`;
   } else if (status === "mafatih_only") {
@@ -4898,7 +4933,12 @@ function renderActSourcePopoverHtml(entry, options = {}) {
       ].filter(Boolean).join(" • ");
       return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${c.note ? `<div class="source-pop-note">${escapeHtml(c.note)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
-    const pendingNoticeText = getCitationPendingNoticeText(citations);
+    const popoverTier = resolved.verification_tier || getVerificationTier(
+      resolved.verification_status,
+      citations,
+      Boolean(item && item.entry_kind === "structural_note")
+    );
+    const pendingNoticeText = getCitationPendingNoticeText(citations, popoverTier);
     if (pendingNoticeText) {
       parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`);
     }
@@ -7825,6 +7865,9 @@ export {
   readDetailsBatchFromIdb,
   syncDlgSourceButton,
   closeDlgSourcePopover,
+  getCitationPendingNoticeText,
+  renderProvenanceHtml,
+  renderActSourcePopoverHtml,
   renderOptionalWuduHtml,
   bindOptionalWuduHandlers,
   applyReaderFontSize,

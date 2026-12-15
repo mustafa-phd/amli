@@ -1,10 +1,14 @@
 // Page entry module: Global Search & Hijri Calendar (calendar.html).
+import { preserveFocusAcrossRender } from "../shared-shell.js";
 import {
   $,
   $$,
   coreHooks,
   HIJRI_MONTHS,
   DOW_NAMES,
+  formatGregorianDateAr,
+  formatGregorianMonthAr,
+  formatGregorianMonthYearAr,
   state,
   ic,
   announceStatus,
@@ -57,36 +61,21 @@ import {
 
 let catModalTriggerEl = null;
 
-let CAL_GREG_FMT;
-try {
-  CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
-} catch {
-  CAL_GREG_FMT = new Intl.DateTimeFormat("ar-IQ", { day: "numeric", month: "long", year: "numeric" });
-}
-let CAL_GREG_MONTH_YEAR_FMT;
-let CAL_GREG_MONTH_FMT;
-try {
-  CAL_GREG_MONTH_YEAR_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long", year: "numeric" });
-  CAL_GREG_MONTH_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { month: "long" });
-} catch {
-  CAL_GREG_MONTH_YEAR_FMT = new Intl.DateTimeFormat("ar-IQ", { month: "long", year: "numeric" });
-  CAL_GREG_MONTH_FMT = new Intl.DateTimeFormat("ar-IQ", { month: "long" });
-}
-const CAL_GREG_USES_LATN = (() => {
-  try {
-    return CAL_GREG_FMT.resolvedOptions().numberingSystem === "latn"
-      && CAL_GREG_MONTH_YEAR_FMT.resolvedOptions().numberingSystem === "latn";
-  } catch {
-    return false;
+function runWithFocusPreserved(container, renderFn, options = {}) {
+  if (typeof preserveFocusAcrossRender === "function") {
+    preserveFocusAcrossRender(container, renderFn, options);
+  } else if (typeof renderFn === "function") {
+    renderFn();
   }
-})();
+}
+
 const calGregMonthYearCache = new Map();
 const calGregMonthCache = new Map();
 function getCachedGregMonthYear(gDate) {
   const key = gDate.getFullYear() * 12 + gDate.getMonth();
   let label = calGregMonthYearCache.get(key);
   if (label === undefined) {
-    label = CAL_GREG_MONTH_YEAR_FMT.format(gDate);
+    label = formatGregorianMonthYearAr(gDate);
     calGregMonthYearCache.set(key, label);
   }
   return label;
@@ -95,7 +84,7 @@ function getCachedGregMonth(gDate) {
   const key = gDate.getMonth();
   let label = calGregMonthCache.get(key);
   if (label === undefined) {
-    label = CAL_GREG_MONTH_FMT.format(gDate);
+    label = formatGregorianMonthAr(gDate);
     calGregMonthCache.set(key, label);
   }
   return label;
@@ -353,9 +342,7 @@ function renderCalendar() {
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
     const gNumText = `${gDate.getDate()}/${gDate.getMonth() + 1}`;
-    const gLabel = CAL_GREG_USES_LATN
-      ? `${gDate.getDate()} ${getCachedGregMonthYear(gDate)}`
-      : CAL_GREG_FMT.format(gDate);
+    const gLabel = formatGregorianDateAr(gDate);
     const isToday = year === state.hijri.year && month === state.hijri.month && d === state.hijri.day;
     const isSel = Boolean(state.selectedDay && year === state.selectedDay.year && month === state.selectedDay.month && d === state.selectedDay.day);
     const dateKey = getHijriDateKey({ year, month, day: d });
@@ -641,6 +628,7 @@ function buildCategoryButton({ tag, value, count, isSaved }, fromMobileModal) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "cat-item sl";
+  b.dataset.value = value;
   const isSavedActive = state.globalSearchTemporal === "saved";
   const activeCat = state.globalSearchCategory || "all";
   const active = isSaved
@@ -724,8 +712,18 @@ function renderSearchCategories() {
   if (!state.dataLoaded) return;
   const cats = getSearchCategories();
   if (desktopList) {
-    desktopList.innerHTML = "";
-    cats.forEach(entry => desktopList.appendChild(buildCategoryButton(entry, false)));
+    runWithFocusPreserved(
+      desktopList,
+      () => {
+        desktopList.innerHTML = "";
+        cats.forEach(entry => desktopList.appendChild(buildCategoryButton(entry, false)));
+      },
+      {
+        getFocusKey: el => (el && el.dataset && el.dataset.value) ? el.dataset.value : null,
+        resolveTarget: (val, c) => Array.from(c.querySelectorAll(".cat-item")).find(b => b.dataset.value === val) || null,
+        getFallbackTarget: c => c.querySelector(".cat-item") || null
+      }
+    );
   }
   if (desktopTotal) {
     const shelfCount = Math.max(0, cats.length - 2);
@@ -755,73 +753,113 @@ function buildFilterSheetOption({ label, count, active, disabled, iconName, face
 }
 
 function renderFilterSheetOptions() {
+  const sheetDialog = $("#catModalDialog") || $("#catModalRoot");
   const typeList = $("#filterTypeList");
   const occList = $("#mobileCatList");
   const types = getSearchTypesWithLiveCounts(filterSheetDraft.category);
   const cats = getSearchCategoriesWithLiveCounts(filterSheetDraft.type);
+  const wasResetFocused = typeof document !== "undefined" && document.activeElement === $("#filterResetBtn");
 
-  if (typeList) {
-    typeList.innerHTML = "";
-    types.forEach(({ type, label, count }) => {
-      const active = filterSheetDraft.type === type;
-      const disabled = type !== "all" && !active && count === 0;
-      typeList.appendChild(buildFilterSheetOption({
-        label,
-        count,
-        active,
-        disabled,
-        iconName: active ? "check" : "",
-        facet: "type",
-        value: type,
-        onSelect: () => {
-          filterSheetDraft.type = type;
-          renderFilterSheetOptions();
+  runWithFocusPreserved(
+    sheetDialog,
+    () => {
+      if (typeList) {
+        typeList.innerHTML = "";
+        types.forEach(({ type, label, count }) => {
+          const active = filterSheetDraft.type === type;
+          const disabled = type !== "all" && !active && count === 0;
+          typeList.appendChild(buildFilterSheetOption({
+            label,
+            count,
+            active,
+            disabled,
+            iconName: active ? "check" : "",
+            facet: "type",
+            value: type,
+            onSelect: () => {
+              filterSheetDraft.type = type;
+              renderFilterSheetOptions();
+            }
+          }));
+        });
+      }
+
+      if (occList) {
+        occList.innerHTML = "";
+        cats.forEach(({ tag, value, count, isSaved }) => {
+          const active = filterSheetDraft.category === value;
+          const disabled = value !== "all" && !isSaved && !active && count === 0;
+          const iconName = isSaved
+            ? (active ? "bookmark-fill" : "bookmark")
+            : (active ? "check" : "");
+          occList.appendChild(buildFilterSheetOption({
+            label: tag,
+            count,
+            active,
+            disabled,
+            iconName,
+            facet: "category",
+            value,
+            onSelect: () => {
+              filterSheetDraft.category = value;
+              renderFilterSheetOptions();
+            }
+          }));
+        });
+      }
+
+      const draftTemporal = filterSheetDraft.category === "saved"
+        ? "saved"
+        : (state.globalSearchTemporal === "saved" ? "all" : (state.globalSearchTemporal || "all"));
+      const draftCat = filterSheetDraft.category === "saved" ? "all" : filterSheetDraft.category;
+      const combinedCount = getGlobalSearchMatches(
+        state.globalSearch,
+        draftTemporal,
+        filterSheetDraft.type,
+        draftCat
+      ).length;
+      const applyBtn = $("#filterApplyBtn");
+      if (applyBtn) {
+        applyBtn.textContent = `عرض النتائج (${combinedCount})`;
+      }
+      const resetBtn = $("#filterResetBtn");
+      if (resetBtn) {
+        resetBtn.disabled = filterSheetDraft.type === "all" && filterSheetDraft.category === "all";
+      }
+    },
+    {
+      getFocusKey: el => {
+        if (!el) return null;
+        if (el.dataset && el.dataset.facet && el.dataset.value !== undefined) {
+          return `${el.dataset.facet}::${el.dataset.value}`;
         }
-      }));
-    });
-  }
-
-  if (occList) {
-    occList.innerHTML = "";
-    cats.forEach(({ tag, value, count, isSaved }) => {
-      const active = filterSheetDraft.category === value;
-      const disabled = value !== "all" && !isSaved && !active && count === 0;
-      const iconName = isSaved
-        ? (active ? "bookmark-fill" : "bookmark")
-        : (active ? "check" : "");
-      occList.appendChild(buildFilterSheetOption({
-        label: tag,
-        count,
-        active,
-        disabled,
-        iconName,
-        facet: "category",
-        value,
-        onSelect: () => {
-          filterSheetDraft.category = value;
-          renderFilterSheetOptions();
+        return el.id || null;
+      },
+      resolveTarget: (key, c) => {
+        if (typeof key === "string" && key.includes("::")) {
+          const idx = key.indexOf("::");
+          const facet = key.slice(0, idx);
+          const value = key.slice(idx + 2);
+          return Array.from(c.querySelectorAll(".filter-opt")).find(
+            b => b.dataset.facet === facet && b.dataset.value === value && !b.disabled
+          ) || null;
         }
-      }));
-    });
-  }
+        return null;
+      },
+      getFallbackTarget: () => $("#filterApplyBtn") || $("#catDlgCloseBtn")
+    }
+  );
 
-  const draftTemporal = filterSheetDraft.category === "saved"
-    ? "saved"
-    : (state.globalSearchTemporal === "saved" ? "all" : (state.globalSearchTemporal || "all"));
-  const draftCat = filterSheetDraft.category === "saved" ? "all" : filterSheetDraft.category;
-  const combinedCount = getGlobalSearchMatches(
-    state.globalSearch,
-    draftTemporal,
-    filterSheetDraft.type,
-    draftCat
-  ).length;
-  const applyBtn = $("#filterApplyBtn");
-  if (applyBtn) {
-    applyBtn.textContent = `عرض النتائج (${combinedCount})`;
-  }
-  const resetBtn = $("#filterResetBtn");
-  if (resetBtn) {
-    resetBtn.disabled = filterSheetDraft.type === "all" && filterSheetDraft.category === "all";
+  const resetBtnAfter = $("#filterResetBtn");
+  if (wasResetFocused && resetBtnAfter && resetBtnAfter.disabled) {
+    const applyBtnAfter = $("#filterApplyBtn");
+    if (applyBtnAfter && typeof applyBtnAfter.focus === "function") {
+      try {
+        applyBtnAfter.focus({ preventScroll: true });
+      } catch {
+        applyBtnAfter.focus();
+      }
+    }
   }
 }
 
@@ -942,11 +980,32 @@ function addRecentSearch(query) {
 function removeRecentSearch(query) {
   const norm = normArSearch(query);
   const prev = Array.isArray(state.recentSearches) ? state.recentSearches : [];
+  const removedIdx = prev.findIndex(item => normArSearch(item) === norm);
+  const listEl = $("#recentQueriesList");
+  const hadFocusInList = Boolean(
+    listEl &&
+    typeof document !== "undefined" &&
+    document.activeElement &&
+    listEl.contains(document.activeElement)
+  );
   const next = prev.filter(item => normArSearch(item) !== norm);
   state.recentSearches = next;
   saveRecentSearches(next);
   renderRecentQueriesTray();
   if (!next.length) hideRecentQueriesTray();
+  if (hadFocusInList) {
+    const remainingBtns = listEl ? Array.from(listEl.querySelectorAll(".recent-query-remove")) : [];
+    const target = remainingBtns.length
+      ? remainingBtns[Math.min(Math.max(0, removedIdx), remainingBtns.length - 1)]
+      : $("#globalSearchInput");
+    if (target && typeof target.focus === "function") {
+      try {
+        target.focus({ preventScroll: true });
+      } catch {
+        target.focus();
+      }
+    }
+  }
   if (typeof announceStatus === "function") {
     announceStatus(`تمت إزالة «${String(query || "").trim()}» من عمليات البحث الأخيرة`);
   }

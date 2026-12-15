@@ -29,7 +29,7 @@
 .tracker-prayer-icon{color:var(--c-on-surface-variant)}
 .tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-icon{color:var(--c-primary)}
 .tracker-prayer-name{font:700 0.6875rem/1.364 var(--f);white-space:nowrap}
-.tracker-prayer-time{font:500 0.5938rem/1.368 var(--f);color:var(--c-on-surface-subtle);direction:ltr}
+.tracker-prayer-time{font:500 0.5938rem/1.368 var(--f);color:var(--c-on-surface-subtle);direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 .tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-time{color:var(--c-on-primary-container);opacity:.85}
 .tracker-nawafil-details{border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);overflow:hidden}
 .tracker-nawafil-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
@@ -161,5 +161,8 @@
   .qada-stat-projection{grid-column:1 / -1}
   .qada-mode-group{grid-template-columns:1fr}
   .qada-est-grid{grid-template-columns:1fr}
+}
+@media (max-width:380px){
+  .history-grid:not(.is-30){grid-template-columns:repeat(4,minmax(0,1fr));overflow-x:visible}
 }
 
