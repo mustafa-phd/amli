@@ -212,9 +212,19 @@ export function getUpcomingAnnualOccasions(
       const d = Number(parts[1]);
       if (!Number.isInteger(m) || !Number.isInteger(d) || m < 1 || m > 12 || d < 1 || d > 30) continue;
       const isBefore = m < fromHijri.month || (m === fromHijri.month && d < fromHijri.day);
-      const targetYear = isBefore ? fromHijri.year + 1 : fromHijri.year;
-      const clampedDay = Math.min(d, getLen(targetYear, m));
-      registerDate(targetYear, m, clampedDay, bucket);
+      let targetYear = isBefore ? fromHijri.year + 1 : fromHijri.year;
+      if (d > getLen(targetYear, m)) {
+        let foundYear = null;
+        for (let offset = 1; offset <= 4; offset++) {
+          if (getLen(targetYear + offset, m) >= d) {
+            foundYear = targetYear + offset;
+            break;
+          }
+        }
+        if (foundYear === null) continue;
+        targetYear = foundYear;
+      }
+      registerDate(targetYear, m, d, bucket);
     }
   }
 
@@ -492,15 +502,19 @@ export function getUpcomingAnnualOccasions(
   results.sort((a, b) => a.daysUntil - b.daysUntil || a.month - b.month || a.day - b.day);
 
   const collapsed = [];
-  const seenMultiDayPrimaryIds = new Set();
+  const seenMultiDayItemIds = new Set();
   let prevTitle = null;
   let prevRunDaysUntil = null;
   for (let i = 0; i < results.length; i++) {
     const item = results[i];
     const primaryId = item._primaryId;
+    const allMultiDay = item.itemIds.length > 0 && item.itemIds.every(id => (itemSpanCount.get(id) || 1) > 1);
+    const hasUnseenItem = item.itemIds.some(id => !seenMultiDayItemIds.has(id));
+    if (allMultiDay && !hasUnseenItem) {
+      continue;
+    }
     if (primaryId !== null && (itemSpanCount.get(primaryId) || 1) > 1) {
-      if (seenMultiDayPrimaryIds.has(primaryId)) continue;
-      seenMultiDayPrimaryIds.add(primaryId);
+      if (seenMultiDayItemIds.has(primaryId)) continue;
     } else if (
       item.primaryTitle === prevTitle &&
       prevRunDaysUntil !== null &&
@@ -508,6 +522,10 @@ export function getUpcomingAnnualOccasions(
     ) {
       prevRunDaysUntil = item.daysUntil;
       continue;
+    }
+    for (let j = 0; j < item.itemIds.length; j++) {
+      const id = item.itemIds[j];
+      if ((itemSpanCount.get(id) || 1) > 1) seenMultiDayItemIds.add(id);
     }
     const { _primaryId, ...cleanItem } = item;
     collapsed.push(cleanItem);

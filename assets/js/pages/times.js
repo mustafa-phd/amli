@@ -1587,7 +1587,7 @@ function syncWorshipToggleSummary() {
   if (worshipOptionsToggleEl) {
     worshipOptionsToggleEl.classList.toggle("has-active-filters", activeCount > 0);
     const label = activeCount > 0
-      ? buildAccessibleButtonLabel([String(activeCount)], `تصفية الأعمال الاختيارية والفضيلة (${activeCount} مفعّل)`)
+      ? buildAccessibleButtonLabel([String(activeCount)], `تصفية الأعمال الاختيارية والفضيلة (${formatArCount(activeCount, { one: "خيار واحد مفعّل", two: "خياران مفعّلان", few: "خيارات مفعّلة", many: "خياراً مفعّلاً", other: "خيار مفعّل" })})`)
       : buildAccessibleButtonLabel([], "تصفية الأعمال الاختيارية والفضيلة");
     worshipOptionsToggleEl.setAttribute("aria-label", label);
     worshipOptionsToggleEl.title = label;

@@ -1585,7 +1585,9 @@ function renderTrackerQada(now = new Date()) {
 
   const pill = $("#qadaSummaryPill");
   if (pill) {
-    pill.textContent = proj.totalRemaining > 0 ? `${proj.totalRemaining} متبقٍ` : (proj.totalBaseline > 0 ? "مكتمل 100%" : "0 متبقٍ");
+    pill.textContent = proj.totalRemaining > 0
+      ? formatArCount(proj.totalRemaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })
+      : (proj.totalBaseline > 0 ? "مكتمل 100%" : "0 متبقٍ");
     pill.classList.toggle("complete", proj.totalBaseline > 0 && proj.totalRemaining === 0);
   }
   const totalRemEl = $("#qadaTotalRemainingVal");
@@ -1952,7 +1954,8 @@ if ($("#qadaCalcSubmitBtn")) {
       const box = $("#qadaCalcConfirmBox");
       const txt = $("#qadaCalcConfirmText");
       if (txt) {
-        txt.textContent = `تحذير: سيؤدي الاستبدال إلى الكتابة فوق الرصيد الحالي (${getQadaTotalCount(ledger)} متبقٍ) و${formatQadaCalcSummary(calc)}. هل تريد المتابعة؟`;
+        const remText = formatArCount(getQadaTotalCount(ledger), { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" });
+        txt.textContent = `تحذير: سيؤدي الاستبدال إلى الكتابة فوق الرصيد الحالي (${remText}) و${formatQadaCalcSummary(calc)}. هل تريد المتابعة؟`;
       }
       if (box) {
         box.hidden = false;
@@ -2048,7 +2051,8 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
         const incomingTotal = getQadaTotalCount(validation.ledger);
         const confirmText = $("#qadaImportConfirmText");
         if (confirmText) {
-          confirmText.textContent = `تحذير: سيؤدي الاستيراد إلى استبدال رصيدك الحالي (${currentTotal} متبقٍ) بالرصيد الوارد (${incomingTotal} متبقٍ). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
+          const remForms = { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" };
+          confirmText.textContent = `تحذير: سيؤدي الاستيراد إلى استبدال رصيدك الحالي (${formatArCount(currentTotal, remForms)}) بالرصيد الوارد (${formatArCount(incomingTotal, remForms)}). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
         }
         confirmBox.hidden = false;
         const cancelBtn = $("#qadaImportCancelBtn");

@@ -109,7 +109,17 @@ function filterLibraryItems(items, rawQuery) {
 
 function getPickerCatalogItems() {
   if (!Array.isArray(state.data) || !state.data.length) return [];
-  return state.data.filter(it => it && Number.isInteger(Number(it.id)) && Number(it.id) > 0 && isDiscoverableEntry(it));
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < state.data.length; i++) {
+    const it = state.data[i];
+    if (!it || !Number.isInteger(Number(it.id)) || Number(it.id) <= 0 || !isDiscoverableEntry(it)) continue;
+    const canon = resolveCanonicalItem(it) || it;
+    if (!canon || seen.has(canon.id)) continue;
+    seen.add(canon.id);
+    out.push(canon);
+  }
+  return out;
 }
 
 function resolvePickerTargetCollection(col = null) {
@@ -276,7 +286,7 @@ function renderCollectionDeedPickerList() {
     const remaining = filtered.length - shown.length;
     moreBtn.hidden = remaining <= 0;
     if (remaining > 0) {
-      moreBtn.textContent = `عرض المزيد (${remaining} متبقٍ)`;
+      moreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
     }
   }
 }
@@ -767,7 +777,16 @@ function renderLibraryTab() {
     return;
   }
 
-  const items = activeIds.length > 0 ? activeIds.map(id => getCatalogItemById(id)).filter(Boolean) : [];
+  const items = [];
+  if (activeIds.length > 0) {
+    const seenCanonicalIds = new Set();
+    for (let i = 0; i < activeIds.length; i++) {
+      const resolved = getCatalogItemById(activeIds[i]);
+      if (!resolved || seenCanonicalIds.has(resolved.id)) continue;
+      seenCanonicalIds.add(resolved.id);
+      items.push(resolved);
+    }
+  }
   const trimmedQuery = librarySearchQuery.trim();
   const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
   if (totalCountEl) totalCountEl.textContent = String(trimmedQuery ? filteredItems.length : items.length);

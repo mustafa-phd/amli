@@ -939,7 +939,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   if (dailyTotalPill) {
     const stats = getTodayWorshipDhikrStats(state.worshipHistory);
     dailyTotalPill.textContent = stats.todayTasbihSessions > 0
-      ? `تسبيح اليوم: ${stats.todayDhikrTotal} (${stats.todayTasbihSessions} مكتمل)`
+      ? `تسبيح اليوم: ${stats.todayDhikrTotal} (${formatArCount(stats.todayTasbihSessions, { one: "جلسة مكتملة واحدة", two: "جلستان مكتملتان", few: "جلسات مكتملة", many: "جلسة مكتملة", other: "جلسة مكتملة" })})`
       : `تسبيح اليوم: ${stats.todayDhikrTotal}`;
   }
 }
