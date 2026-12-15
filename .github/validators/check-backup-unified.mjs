@@ -331,10 +331,10 @@ export async function validateBackupUnified() {
       assert(stageInfo && stageInfo.preset && stageInfo.preset.id === "zahra", `getTasbihStageInfo must fall back to "zahra" for "${protoKey}"`);
       assert(buildTasbihLaunchButtonsHtml(protoKey) === "", `buildTasbihLaunchButtonsHtml must return "" for prototype stationId "${protoKey}"`);
     }
-    const coreAppSrc = readText("assets/js/core-app.js");
+    const adhanAudioSrc = readText("assets/js/adhan-audio.js");
     assert(
-      coreAppSrc.includes("Object.hasOwn(ADHAN_STATION_LABELS"),
-      "assets/js/core-app.js must guard ADHAN_STATION_LABELS lookup with Object.hasOwn"
+      adhanAudioSrc.includes("Object.hasOwn(ADHAN_STATION_LABELS"),
+      "assets/js/adhan-audio.js must guard ADHAN_STATION_LABELS lookup with Object.hasOwn"
     );
 
     // 9. Static checks on assets/js/backup.js

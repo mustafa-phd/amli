@@ -1,0 +1,558 @@
+// Lazy ES module: provenance-popover
+// Provenance, citations, and source popover builders (extracted from core-app.js)
+
+import { $, state, ic, coreHooks, lazyHooks } from "./state.js";
+
+function indexSourcesCatalog(catalog) {
+  const map = new Map();
+  if (Array.isArray(catalog)) {
+    for (const src of catalog) {
+      if (src && typeof src === "object" && typeof src.source_id === "string" && src.source_id.trim()) {
+        map.set(src.source_id.trim(), src);
+      }
+    }
+  } else if (catalog && typeof catalog === "object") {
+    for (const [key, src] of Object.entries(catalog)) {
+      if (src && typeof src === "object") {
+        const sid = typeof src.source_id === "string" && src.source_id.trim() ? src.source_id.trim() : key;
+        if (sid) map.set(sid, { source_id: sid, ...src });
+      }
+    }
+  }
+  return map;
+}
+
+function formatCitationVolumePage(citation) {
+  if (!citation || typeof citation !== "object") return "";
+  const parts = [];
+  if (Number.isInteger(citation.volume) && citation.volume >= 1) {
+    parts.push(`ج ${citation.volume}`);
+  }
+  if (Number.isInteger(citation.page) && citation.page >= 1) {
+    parts.push(`ص ${citation.page}`);
+  }
+  return parts.join("، ");
+}
+
+function getCitationPendingNoticeText(citations, tierOrOptions = null) {
+  if (!Array.isArray(citations) || citations.length === 0) return "";
+  let tier = "";
+  let status = "";
+  let isStructuralIntro = false;
+  if (typeof tierOrOptions === "string") {
+    tier = tierOrOptions;
+  } else if (tierOrOptions && typeof tierOrOptions === "object") {
+    tier = tierOrOptions.verification_tier || tierOrOptions.tier || "";
+    status = tierOrOptions.verification_status || tierOrOptions.status || "";
+    isStructuralIntro = Boolean(tierOrOptions.is_structural_note || tierOrOptions.isStructuralIntro);
+  }
+  if (tier === "mafatih_only" || tier === "structural_note" || status === "mafatih_only" || isStructuralIntro) {
+    return "";
+  }
+  const allCompilerOnly = citations.every(c => (
+    c && typeof c === "object" && c.narrator_specificity === "compiler"
+  ));
+  if (allCompilerOnly) return "";
+  const hasMissingVolumePage = citations.some(c => (
+    !c
+    || typeof c !== "object"
+    || !formatCitationVolumePage(c)
+    || !(Number.isInteger(c.page) && c.page >= 1)
+  ));
+  const hasGenericNarrator = citations.some(c => (
+    c
+    && typeof c === "object"
+    && c.narrator_specificity === "generic_umbrella"
+  ));
+  if (hasMissingVolumePage && hasGenericNarrator) {
+    return "توثيق رقم الصفحة الدقيقة والراوي المحدّد من الطبعة المعتمدة قيد الاستكمال.";
+  }
+  if (hasMissingVolumePage) {
+    return "توثيق رقم الجزء والصفحة الدقيقة من الطبعة المعتمدة قيد الاستكمال.";
+  }
+  if (hasGenericNarrator) {
+    return "توثيق اسم الراوي المحدّد في السند قيد الاستكمال.";
+  }
+  return "";
+}
+
+function resolveItemCitations(itemOrId, options = {}) {
+  const item = itemOrId && typeof itemOrId === "object" ? itemOrId : null;
+  const id = item ? item.id : itemOrId;
+  const hasState = typeof state !== "undefined" && state;
+  const citationsMap = options.citationsById !== undefined
+    ? options.citationsById
+    : (hasState ? state.citationsById : null);
+  const rawSources = options.sourcesById !== undefined
+    ? options.sourcesById
+    : (hasState ? state.sourcesById : null);
+  const sourcesMap = rawSources && typeof rawSources.get === "function"
+    ? rawSources
+    : (rawSources && typeof rawSources === "object" ? indexSourcesCatalog(rawSources) : null);
+
+  const entry = citationsMap && typeof citationsMap === "object" && id !== undefined && id !== null
+    ? citationsMap[String(id)]
+    : null;
+
+  const catalogItem = !item && hasState && state.dataById instanceof Map && Number.isInteger(Number(id))
+    ? state.dataById.get(Number(id))
+    : null;
+  const resolvedItem = item || catalogItem;
+  const isStructuralIntro = Boolean(resolvedItem && resolvedItem.entry_kind === "structural_note");
+
+  const status = (entry && typeof entry.verification_status === "string" && entry.verification_status)
+    || (resolvedItem && typeof resolvedItem.verification_status === "string" && resolvedItem.verification_status)
+    || "pending_review";
+
+  if (entry && Array.isArray(entry.citations) && sourcesMap && sourcesMap.size > 0) {
+    const resolved = [];
+    for (const ref of entry.citations) {
+      if (!ref || typeof ref !== "object") continue;
+      const src = typeof ref.source_id === "string" ? sourcesMap.get(ref.source_id) : null;
+      if (!src) continue;
+      resolved.push({
+        source_id: src.source_id,
+        book_title: src.book_title || "",
+        primary_book: src.book_title || "",
+        author: src.author || "",
+        edition: src.edition || "",
+        narrator: ref.narrator || "",
+        narrator_specificity: ref.narrator_specificity || "",
+        section: typeof ref.section === "string" ? ref.section : "",
+        volume: Number.isInteger(ref.volume) ? ref.volume : null,
+        page: Number.isInteger(ref.page) ? ref.page : null,
+        volume_page: ref.volume_page || "",
+        note: ref.note || ""
+      });
+    }
+    return {
+      verification_status: status,
+      verification_tier: coreHooks.getVerificationTier(status, resolved, isStructuralIntro),
+      citations: resolved,
+      fromCatalog: true
+    };
+  }
+
+  const fallbackCitations = resolvedItem && Array.isArray(resolvedItem.citations)
+    ? resolvedItem.citations.map(c => ({
+      source_id: c.source_id || "",
+      book_title: c.book_title || c.primary_book || "",
+      primary_book: c.primary_book || c.book_title || "",
+      author: c.author || "",
+      edition: c.edition || "",
+      narrator: c.narrator || "",
+      narrator_specificity: c.narrator_specificity || "",
+      section: typeof c.section === "string" ? c.section : "",
+      volume: Number.isInteger(c.volume) ? c.volume : null,
+      page: Number.isInteger(c.page) ? c.page : null,
+      volume_page: c.volume_page || "",
+      note: c.note || ""
+    }))
+    : [];
+
+  return {
+    verification_status: status,
+    verification_tier: coreHooks.getVerificationTier(status, fallbackCitations, isStructuralIntro),
+    citations: fallbackCitations,
+    fromCatalog: false
+  };
+}
+
+function renderProvenanceHtml(item, options = {}) {
+  const escapeHtml = coreHooks.escapeHtml;
+  const resolved = resolveItemCitations(item, options);
+  const status = resolved.verification_status || "pending_review";
+  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  const isStructuralIntro = item && item.entry_kind === "structural_note";
+  const primarySourceNote = typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
+  const pathParts = [];
+  for (const seg of [item.book, item.part, item.main]) {
+    const clean = typeof seg === "string" ? seg.trim() : "";
+    if (clean && !pathParts.includes(clean)) {
+      pathParts.push(clean);
+    }
+  }
+
+  const tier = resolved.verification_tier || coreHooks.getVerificationTier(status, citations, isStructuralIntro);
+  const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
+  const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations, tier) : "";
+  const pendingNoticeHtml = pendingNoticeText
+    ? `<p class="prov-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`
+    : "";
+
+  const tierContextNoticeHtml = tier === "structural_note"
+    ? `<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`
+    : (tier === "mafatih_only"
+      ? `<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`
+      : "");
+
+  const primaryNoteHtml = primarySourceNote
+    ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
+    : "";
+
+  let bodyHtml = "";
+  if (citations.length > 0) {
+    bodyHtml = `<ul class="prov-list">${citations.map(c => {
+      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
+      const vpNum = formatCitationVolumePage(c);
+      const hasStructuredLoc = Boolean(sectionText || vpNum);
+      const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
+      return `
+      <li class="prov-item">
+        <div class="prov-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>
+        <dl class="prov-meta">
+          <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(c.author || "")}</dd></div>
+          ${c.edition ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(c.edition)}</dd></div>` : ""}
+          ${c.narrator ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(c.narrator)}</dd></div>` : ""}
+          ${sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${escapeHtml(sectionText)}</dd></div>` : ""}
+          ${vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${escapeHtml(vpNum)}</dd></div>` : ""}
+          ${!hasStructuredLoc && c.volume_page ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(c.volume_page)}</dd></div>` : ""}
+        </dl>
+        ${c.note ? `<p class="prov-note">${escapeHtml(c.note)}</p>` : ""}
+      </li>
+    `;
+    }).join("")}</ul>${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
+  } else if (isStructuralIntro) {
+    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`;
+  } else if (status === "mafatih_only") {
+    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`;
+  } else if (primaryNoteHtml) {
+    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">التخريج الحديثي التفصيلي قيد المراجعة والتوثيق؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
+  } else {
+    bodyHtml = `<p class="prov-notice">جارٍ العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
+  }
+
+  const pathHtml = pathParts.length
+    ? `<div class="prov-path"><span class="prov-path-label">موضعه في مفاتيح الجنان:</span><span class="prov-path-val">${pathParts.map(p => escapeHtml(p)).join(" › ")}</span></div>`
+    : "";
+
+  return `
+    <section class="prov-box" aria-label="المصدر والتخريج">
+      <div class="prov-head">
+        <h3 class="prov-title">${ic("menu_book-fill", "s16")}المصدر والتخريج</h3>
+        ${badgeHtml}
+      </div>
+      ${bodyHtml}
+      ${pathHtml}
+    </section>
+  `;
+}
+
+function hasActSourceMetadata(entry, options = {}) {
+  const item = entry && typeof entry === "object" ? entry : null;
+  if (!item) return false;
+  const resolved = resolveItemCitations(item, options);
+  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  if (citations.length > 0) return true;
+  if (typeof item.source === "string" && item.source.trim()) return true;
+  if (typeof item.reference === "string" && item.reference.trim()) return true;
+  if (typeof item.primary_source_note === "string" && item.primary_source_note.trim()) return true;
+  for (const seg of [item.book, item.part, item.main]) {
+    if (typeof seg === "string" && seg.trim()) return true;
+  }
+  return false;
+}
+
+function syncDlgSourceButton(entry, options = {}) {
+  const btn = $("#dlgSourceBtn");
+  const hasSource = hasActSourceMetadata(entry, options);
+  if (btn) btn.hidden = !hasSource;
+  if (!hasSource) closeDlgSourcePopover(false);
+  return hasSource;
+}
+
+function syncReaderSourceButton(entry, options = {}) {
+  const btn = $("#readerSourceBtn");
+  const hasSource = hasActSourceMetadata(entry, options);
+  if (btn) btn.hidden = !hasSource;
+  if (!hasSource) closeReaderSourcePopover(false);
+  return hasSource;
+}
+
+function renderActSourcePopoverHtml(entry, options = {}) {
+  const escapeHtml = coreHooks.escapeHtml;
+  const item = entry && typeof entry === "object" ? entry : null;
+  const resolved = item
+    ? resolveItemCitations(item, options)
+    : { verification_status: "pending_review", citations: [] };
+  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  const directSource = item && typeof item.source === "string" ? item.source.trim() : "";
+  const directRef = item && typeof item.reference === "string" ? item.reference.trim() : "";
+  const primaryNote = item && typeof item.primary_source_note === "string" ? item.primary_source_note.trim() : "";
+
+  const pathParts = [];
+  if (item) {
+    for (const seg of [item.book, item.part, item.main]) {
+      const clean = typeof seg === "string" ? seg.trim() : "";
+      if (clean && !pathParts.includes(clean)) pathParts.push(clean);
+    }
+  }
+
+  const parts = [];
+  if (citations.length > 0) {
+    parts.push(`<ul class="source-pop-list">${citations.map(c => {
+      const sectionText = typeof c.section === "string" ? c.section.trim() : "";
+      const vpNum = formatCitationVolumePage(c);
+      const hasStructuredLoc = Boolean(sectionText || vpNum);
+      const details = [
+        c.author ? `المؤلف: ${escapeHtml(c.author)}` : "",
+        c.edition ? `الطبعة: ${escapeHtml(c.edition)}` : "",
+        c.narrator ? `الراوي: ${escapeHtml(c.narrator)}` : "",
+        sectionText ? `الباب: ${escapeHtml(sectionText)}` : "",
+        vpNum ? `الموضع: ${escapeHtml(vpNum)}` : "",
+        !hasStructuredLoc && c.volume_page ? `الموضع: ${escapeHtml(c.volume_page)}` : ""
+      ].filter(Boolean).join(" • ");
+      return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(c.book_title || c.primary_book || "")}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${c.note ? `<div class="source-pop-note">${escapeHtml(c.note)}</div>` : ""}</li>`;
+    }).join("")}</ul>`);
+    const popoverTier = resolved.verification_tier || coreHooks.getVerificationTier(
+      resolved.verification_status,
+      citations,
+      Boolean(item && item.entry_kind === "structural_note")
+    );
+    const pendingNoticeText = getCitationPendingNoticeText(citations, popoverTier);
+    if (pendingNoticeText) {
+      parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`);
+    }
+  }
+  if (directSource) {
+    parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
+  }
+  if (directRef && directRef !== directSource) {
+    parts.push(`<p class="source-pop-line">${escapeHtml(directRef)}</p>`);
+  }
+  if (primaryNote) {
+    parts.push(`<p class="source-pop-note">${escapeHtml(primaryNote)}</p>`);
+  }
+  if (pathParts.length > 0) {
+    parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
+  }
+
+  const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: false });
+  const hasVerifiedMeta = parts.length > 0;
+  const contentHtml = hasVerifiedMeta
+    ? parts.join("")
+    : `<p class="source-pop-empty">المصدر غير محدد</p>`;
+
+  return `
+    <div class="source-pop-head">
+      <span class="source-pop-title">${ic("menu_book-fill", "s16")}مصدر العمل</span>
+      ${badgeHtml}
+    </div>
+    <div class="source-pop-body">${contentHtml}</div>
+  `;
+}
+
+function closeDlgSourcePopover(restoreFocus = false) {
+  const pop = $("#dlgSourcePopover");
+  const btn = $("#dlgSourceBtn");
+  if (pop) pop.hidden = true;
+  if (btn) {
+    btn.setAttribute("aria-expanded", "false");
+    if (restoreFocus && !btn.hidden) btn.focus();
+  }
+}
+
+function toggleDlgSourcePopover() {
+  const pop = $("#dlgSourcePopover");
+  const btn = $("#dlgSourceBtn");
+  if (!pop || !btn || btn.hidden) return;
+  const willOpen = pop.hidden;
+  if (willOpen) {
+    const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
+    pop.innerHTML = renderActSourcePopoverHtml(entry);
+    if (!state.citationsLoaded) {
+      ensureCitationsLoaded().catch(() => null);
+    }
+  }
+  pop.hidden = !willOpen;
+  btn.setAttribute("aria-expanded", String(willOpen));
+}
+
+function closeReaderSourcePopover(restoreFocus = false) {
+  const pop = $("#readerSourcePopover");
+  const btn = $("#readerSourceBtn");
+  if (pop) pop.hidden = true;
+  if (btn) {
+    btn.setAttribute("aria-expanded", "false");
+    if (restoreFocus && !btn.hidden) btn.focus();
+  }
+}
+
+function toggleReaderSourcePopover() {
+  const pop = $("#readerSourcePopover");
+  const btn = $("#readerSourceBtn");
+  if (!pop || !btn || btn.hidden) return;
+  const willOpen = pop.hidden;
+  if (typeof lazyHooks.closeReaderTypoPopover === "function") lazyHooks.closeReaderTypoPopover(false);
+  if (typeof lazyHooks.closeReaderGuideSheet === "function") lazyHooks.closeReaderGuideSheet(false);
+  if (typeof lazyHooks.closeReaderCollectionSheet === "function") lazyHooks.closeReaderCollectionSheet(false);
+  if (willOpen) {
+    const rv = $("#readerView");
+    const hdr = $("#readerHeader");
+    if (rv && hdr) {
+      const h = Math.ceil(hdr.getBoundingClientRect().height);
+      if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
+    }
+    const entry = state.activeReader ? state.activeReader.item : null;
+    pop.innerHTML = renderActSourcePopoverHtml(entry);
+    if (!state.citationsLoaded) {
+      ensureCitationsLoaded().catch(() => null);
+    }
+  }
+  pop.hidden = !willOpen;
+  btn.setAttribute("aria-expanded", String(willOpen));
+}
+
+async function loadSourcesCatalog(options = {}) {
+  try {
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const res = forceRefresh
+      ? await fetch("./data/sources_catalog.json", { cache: "reload" })
+      : await fetch("./data/sources_catalog.json");
+    if (res.ok) {
+      const parsed = await res.json();
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+async function loadCitationsById(options = {}) {
+  try {
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const res = forceRefresh
+      ? await fetch("./data/citations_by_id.json", { cache: "reload" })
+      : await fetch("./data/citations_by_id.json");
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+function refreshActiveProvenanceSection() {
+  if (state.activeReader && state.activeReader.item) {
+    const rv = $("#readerView");
+    const bodyEl = $("#readerBody");
+    if (rv && !rv.hidden && bodyEl && typeof bodyEl.querySelector === "function") {
+      const provEl = bodyEl.querySelector(".prov-box");
+      if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeReader.item);
+    }
+    const readerSourcePop = $("#readerSourcePopover");
+    if (readerSourcePop && !readerSourcePop.hidden) {
+      readerSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeReader.item);
+    }
+  }
+  if (state.activeModal && (state.activeModal.item || state.activeModal.station)) {
+    const modalEntry = state.activeModal.item || state.activeModal.station;
+    if (state.activeModal.item) {
+      const modalRoot = $("#modalRoot");
+      const dlgBody = $("#dlgBody");
+      if (modalRoot && !modalRoot.hidden && dlgBody && typeof dlgBody.querySelector === "function") {
+        const provEl = dlgBody.querySelector(".prov-box");
+        if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeModal.item);
+      }
+    }
+    const dlgSourcePop = $("#dlgSourcePopover");
+    if (dlgSourcePop && !dlgSourcePop.hidden) {
+      dlgSourcePop.innerHTML = renderActSourcePopoverHtml(modalEntry);
+    }
+  }
+  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+    document.querySelectorAll(".verify-badge[data-verify-item-id]").forEach(el => {
+      const numId = Number(el.getAttribute("data-verify-item-id"));
+      const item = Number.isInteger(numId)
+        ? (state.dataById instanceof Map ? state.dataById.get(numId) : state.data.find(x => x && Number(x.id) === numId))
+        : null;
+      if (!item) return;
+      const nextHtml = coreHooks.renderVerificationBadgeHtml(resolveItemCitations(item), { variant: "compact", itemId: item.id });
+      if (nextHtml) {
+        el.outerHTML = nextHtml;
+      } else {
+        el.remove();
+      }
+    });
+  }
+}
+
+function ensureCitationsLoaded() {
+  const sourcesStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale("sources_catalog.json");
+  const citationsStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale("citations_by_id.json");
+  if (state.citationsLoaded && !sourcesStale && !citationsStale) {
+    return Promise.resolve({
+      sourcesCatalog: state.sourcesCatalog,
+      sourcesById: state.sourcesById,
+      citationsById: state.citationsById
+    });
+  }
+  if (state.citationsPromise) return state.citationsPromise;
+  state.citationsPromise = Promise.all([
+    sourcesStale ? loadSourcesCatalog({ forceRefresh: true }) : loadSourcesCatalog(),
+    citationsStale ? loadCitationsById({ forceRefresh: true }) : loadCitationsById()
+  ]).then(([sourcesCatalog, citationsById]) => {
+    const validSources = Array.isArray(sourcesCatalog) ? sourcesCatalog : [];
+    const validCitations = citationsById && typeof citationsById === "object" && !Array.isArray(citationsById)
+      ? citationsById
+      : null;
+    if (validSources.length > 0 && validCitations) {
+      state.sourcesCatalog = validSources;
+      state.sourcesById = indexSourcesCatalog(validSources);
+      state.citationsById = validCitations;
+      state.citationsLoaded = true;
+      if (typeof coreHooks.recordManifestFileHash === "function") {
+        coreHooks.recordManifestFileHash("sources_catalog.json");
+        coreHooks.recordManifestFileHash("citations_by_id.json");
+      }
+      refreshActiveProvenanceSection();
+    }
+    state.citationsPromise = null;
+    return {
+      sourcesCatalog: state.sourcesCatalog,
+      sourcesById: state.sourcesById,
+      citationsById: state.citationsById
+    };
+  }).catch(() => {
+    state.citationsPromise = null;
+    return {
+      sourcesCatalog: state.sourcesCatalog,
+      sourcesById: state.sourcesById,
+      citationsById: state.citationsById
+    };
+  });
+  return state.citationsPromise;
+}
+
+Object.assign(lazyHooks, {
+  resolveItemCitations,
+  getCitationPendingNoticeText,
+  renderProvenanceHtml,
+  renderActSourcePopoverHtml,
+  hasActSourceMetadata,
+  syncDlgSourceButton,
+  syncReaderSourceButton,
+  closeDlgSourcePopover,
+  closeReaderSourcePopover,
+  toggleDlgSourcePopover,
+  toggleReaderSourcePopover,
+  ensureCitationsLoaded,
+  refreshActiveProvenanceSection
+});
+
+export {
+  indexSourcesCatalog,
+  formatCitationVolumePage,
+  getCitationPendingNoticeText,
+  resolveItemCitations,
+  renderProvenanceHtml,
+  hasActSourceMetadata,
+  syncDlgSourceButton,
+  syncReaderSourceButton,
+  renderActSourcePopoverHtml,
+  closeDlgSourcePopover,
+  toggleDlgSourcePopover,
+  closeReaderSourcePopover,
+  toggleReaderSourcePopover,
+  refreshActiveProvenanceSection,
+  ensureCitationsLoaded
+};

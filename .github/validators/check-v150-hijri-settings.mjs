@@ -18,8 +18,10 @@ export async function validateV150HijriSettings() {
 
   const htmlFiles = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
   const coreAppSrc = readText("assets/js/core-app.js");
+  const hijriModalSrc = readText("assets/js/hijri-modal.js");
   const locationHubSrc = readText("assets/js/location-hub.js");
   const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
   const indexHtml = readText("index.html");
   const timesJs = readText("assets/js/pages/times.js");
   const timesCss = readText("assets/css/times.css");
@@ -29,33 +31,40 @@ export async function validateV150HijriSettings() {
 
   // 1. Static checks for all 5 Hijri date settings UI requirements
   assert(
-    coreAppSrc.includes('$("#dlgTitle").textContent = "التاريخ الهجري";') &&
+    hijriModalSrc.includes('$("#dlgTitle").textContent = "التاريخ الهجري";') &&
+    !hijriModalSrc.includes("تعديل التاريخ الهجري (رؤية الهلال)") &&
     !coreAppSrc.includes("تعديل التاريخ الهجري (رؤية الهلال)"),
     "Hijri settings modal heading must be renamed to 'التاريخ الهجري' and old heading removed"
   );
   assert(
     !coreAppSrc.includes("التاريخ الافتراضي") &&
-    !coreAppSrc.includes("بدون إزاحة") &&
-    !coreAppSrc.includes("الإزاحة المفعّلة حالياً") &&
-    !coreAppSrc.includes("hijriDlgAutoDate") &&
-    !coreAppSrc.includes("hijriDlgCurrentOffset") &&
-    !coreAppSrc.includes("hijri-dlg-meta") &&
+    !hijriModalSrc.includes("التاريخ الافتراضي") &&
+    !hijriModalSrc.includes("بدون إزاحة") &&
+    !hijriModalSrc.includes("الإزاحة المفعّلة حالياً") &&
+    !hijriModalSrc.includes("hijriDlgAutoDate") &&
+    !hijriModalSrc.includes("hijriDlgCurrentOffset") &&
+    !hijriModalSrc.includes("hijri-dlg-meta") &&
     !settingsHtml.includes("التاريخ الافتراضي") &&
     !settingsJs.includes("التاريخ الافتراضي") &&
     !baseCss.includes(".hijri-dlg-meta") &&
     !baseCss.includes(".hijri-dlg-row") &&
+    !overlaysCss.includes(".hijri-dlg-meta") &&
+    !overlaysCss.includes(".hijri-dlg-row") &&
     !settingsCss.includes(".hijri-dlg-meta"),
     "Hijri default/current-offset summary section ('التاريخ الافتراضي (بدون إزاحة)', 'الإزاحة المفعّلة حالياً', #hijriDlgAutoDate, #hijriDlgCurrentOffset, and .hijri-dlg-meta/.hijri-dlg-row* CSS) must be removed completely"
   );
   assert(
     !coreAppSrc.includes("ضبط سريع لرؤية الهلال") &&
-    !coreAppSrc.includes("hijri-preset-grid") &&
-    !coreAppSrc.includes("hijri-preset-btn") &&
-    !coreAppSrc.includes("data-hijri-preset") &&
+    !hijriModalSrc.includes("ضبط سريع لرؤية الهلال") &&
+    !hijriModalSrc.includes("hijri-preset-grid") &&
+    !hijriModalSrc.includes("hijri-preset-btn") &&
+    !hijriModalSrc.includes("data-hijri-preset") &&
     !settingsHtml.includes("ضبط سريع لرؤية الهلال") &&
     !settingsJs.includes("ضبط سريع لرؤية الهلال") &&
     !baseCss.includes(".hijri-dlg-sec-title") &&
+    !overlaysCss.includes(".hijri-dlg-sec-title") &&
     !baseCss.includes(".hijri-preset-grid") &&
+    !overlaysCss.includes(".hijri-preset-grid") &&
     !baseCss.includes(".hijri-preset-btn") &&
     !baseCss.includes(".hijri-preset-tag") &&
     !baseCss.includes(".hijri-preset-lbl"),
@@ -63,29 +72,34 @@ export async function validateV150HijriSettings() {
   );
   assert(
     !coreAppSrc.includes("إزاحة مخصصة بالأيام") &&
+    !hijriModalSrc.includes("إزاحة مخصصة بالأيام") &&
     !settingsHtml.includes("إزاحة مخصصة بالأيام") &&
     !settingsJs.includes("إزاحة مخصصة بالأيام") &&
-    coreAppSrc.includes('<label for="hijriCustomOffsetInput">تعديل التاريخ بالأيام</label>'),
+    hijriModalSrc.includes('<label for="hijriCustomOffsetInput">تعديل التاريخ بالأيام</label>'),
     "Custom day offset label must be renamed from 'إزاحة مخصصة بالأيام' to 'تعديل التاريخ بالأيام'"
   );
   assert(
     !coreAppSrc.includes("hijri-dlg-note") &&
+    !hijriModalSrc.includes("hijri-dlg-note") &&
     !baseCss.includes(".hijri-dlg-note") &&
+    !overlaysCss.includes(".hijri-dlg-note") &&
     !settingsCss.includes(".hijri-dlg-note") &&
     !coreAppSrc.includes("hijri-custom-hint") &&
-    !baseCss.includes(".hijri-custom-hint"),
+    !hijriModalSrc.includes("hijri-custom-hint") &&
+    !baseCss.includes(".hijri-custom-hint") &&
+    !overlaysCss.includes(".hijri-custom-hint"),
     "Note banner (.hijri-dlg-note) and range hint (.hijri-custom-hint) below/beside custom offset must be removed along with dead CSS"
   );
   assert(
-    coreAppSrc.includes('id="hijriCustomOffsetInput"') &&
-    !/id="hijriCustomOffsetInput"[^>]*\b(?:min|max)=/.test(coreAppSrc),
+    hijriModalSrc.includes('id="hijriCustomOffsetInput"') &&
+    !/id="hijriCustomOffsetInput"[^>]*\b(?:min|max)=/.test(hijriModalSrc),
     "#hijriCustomOffsetInput must not have min/max HTML attributes clamping day offsets"
   );
   assert(
-    coreAppSrc.includes('id="hijriDlgResetBtn"') &&
-    /id="hijriDlgResetBtn"[\s\S]{0,160}<span>إعادة ضبط<\/span>/.test(coreAppSrc) &&
-    !coreAppSrc.includes("إعادة ضبط سريع") &&
-    !coreAppSrc.includes("إعادة الضبط للافتراضي") &&
+    hijriModalSrc.includes('id="hijriDlgResetBtn"') &&
+    /id="hijriDlgResetBtn"[\s\S]{0,160}<span>إعادة ضبط<\/span>/.test(hijriModalSrc) &&
+    !hijriModalSrc.includes("إعادة ضبط سريع") &&
+    !hijriModalSrc.includes("إعادة الضبط للافتراضي") &&
     !settingsHtml.includes("إعادة ضبط سريع") &&
     !settingsJs.includes("إعادة ضبط سريع"),
     "#hijriDlgResetBtn label must be 'إعادة ضبط' only (no 'إعادة ضبط سريع' or 'إعادة الضبط للافتراضي')"
@@ -259,7 +273,7 @@ export async function validateV150HijriSettings() {
     globalThis.document = doc;
 
     state.hijriOffset = 0;
-    openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
+    await openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
 
     assert(dlgTitle.textContent === "التاريخ الهجري", `Modal title must be 'التاريخ الهجري' (got '${dlgTitle.textContent}')`);
     assert(!dlgBody.innerHTML.includes("التاريخ الافتراضي"), "Rendered modal must not include 'التاريخ الافتراضي'");
@@ -307,7 +321,7 @@ export async function validateV150HijriSettings() {
       if (typeof inputEl.onblur === "function") inputEl.onblur();
     };
 
-    openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
+    await openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
     assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Re-opened Hijri modal must be open");
     assert(inputEl.value === "14" && previewBadgeEl.textContent === "+14 يوم", "Re-opened modal must reflect persisted +14 offset");
     globalThis.document.activeElement = resetBtn;

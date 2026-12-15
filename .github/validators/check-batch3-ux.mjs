@@ -10,11 +10,13 @@ import {
 } from "../../assets/js/state.js";
 import {
   getAccordionItems,
-  getCitationPendingNoticeText,
-  renderProvenanceHtml,
-  renderActSourcePopoverHtml,
   toast
 } from "../../assets/js/core-app.js";
+import {
+  getCitationPendingNoticeText,
+  renderProvenanceHtml,
+  renderActSourcePopoverHtml
+} from "../../assets/js/provenance-popover.js";
 
 export async function validateBatch3Ux(datasets) {
   const errors = [];
@@ -31,6 +33,7 @@ export async function validateBatch3Ux(datasets) {
   const locationHubJs = readText("assets/js/location-hub.js");
   const backupJs = readText("assets/js/backup.js");
   const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
   const timesCss = readText("assets/css/times.css");
   const trackerCss = readText("assets/css/tracker.css");
   const calendarCss = readText("assets/css/calendar.css");
@@ -48,8 +51,8 @@ export async function validateBatch3Ux(datasets) {
     "times.js openHeroEntry must open station modal with { previewMode: false }"
   );
   assert(
-    /\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/.test(baseCss),
-    "base.css must style disabled .acc-check controls"
+    /\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/.test(overlaysCss),
+    "overlays.css must style disabled .acc-check controls"
   );
 
   // 2. Tasbih reset undo, active preset guard, modal controls, toast null-guard, and Reader lifecycle
@@ -126,14 +129,14 @@ export async function validateBatch3Ux(datasets) {
     assert(!/toLocaleDateString\(["']ar-IQ["']/.test(src), `${label} must use shared Gregorian helper instead of toLocaleDateString("ar-IQ")`);
     assert(!/Intl\.DateTimeFormat\(["']ar-IQ["']/.test(src), `${label} must use shared Gregorian helper instead of Intl.DateTimeFormat("ar-IQ")`);
   }
-  assert(/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/.test(baseCss), "base.css .calc-preview-time must set direction:rtl;unicode-bidi:isolate");
+  assert(/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/.test(overlaysCss), "overlays.css .calc-preview-time must set direction:rtl;unicode-bidi:isolate");
   assert(/\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/.test(baseCss), "base.css .tasbih-count-sub must set direction:rtl;unicode-bidi:isolate");
   assert(/\.w-time-badge\{[^}]*direction:rtl;unicode-bidi:isolate/.test(timesCss), "times.css .w-time-badge must set direction:rtl;unicode-bidi:isolate");
   assert(/\.imsakiyah-time-cell\{[^}]*direction:rtl;unicode-bidi:isolate/.test(timesCss), "times.css .imsakiyah-time-cell must set direction:rtl;unicode-bidi:isolate");
   assert(/\.tracker-prayer-time\{[^}]*direction:rtl;unicode-bidi:isolate/.test(trackerCss), "tracker.css .tracker-prayer-time must set direction:rtl;unicode-bidi:isolate");
   assert(
-    backupJs.includes('class="backup-mode-copy"') && baseCss.includes(".backup-mode-copy{"),
-    "backup.js and base.css must vertically stack .backup-mode-sub inside .backup-mode-copy"
+    backupJs.includes('class="backup-mode-copy"') && overlaysCss.includes(".backup-mode-copy{"),
+    "backup.js and overlays.css must vertically stack .backup-mode-sub inside .backup-mode-copy"
   );
 
   // 4. Semantic button & error states
@@ -148,10 +151,10 @@ export async function validateBatch3Ux(datasets) {
   );
   assert(
     /\.btn\.btn-danger\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/.test(baseCss) &&
-    /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/.test(baseCss) &&
-    /\.loc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/.test(baseCss) &&
-    /\.calc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/.test(baseCss),
-    "base.css must use semantic --c-error / --c-error-container tokens for danger & invalid states"
+    /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/.test(overlaysCss) &&
+    /\.loc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/.test(overlaysCss) &&
+    /\.calc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/.test(overlaysCss),
+    "base.css and overlays.css must use semantic --c-error / --c-error-container tokens for danger & invalid states"
   );
   for (const id of ["trackerResetConfirmBtn", "qadaCalcConfirmBtn", "trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
     assert(

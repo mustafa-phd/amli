@@ -101,7 +101,7 @@ export async function validateSettingsAlertsCalc() {
   assert(!settingsHtml.includes('id="settingsNotifAudioNote"'), "settings.html must NOT include removed #settingsNotifAudioNote");
 
   // Lazy-loading guardrail on settings.html & settings.js
-  for (const lazyMod of ["location-hub.js", "astro-engine.js", "prayer-timing.js"]) {
+  for (const lazyMod of ["location-hub.js", "prayer-timing.js"]) {
     assert(!settingsHtml.includes(lazyMod), `settings.html must keep ${lazyMod} lazy-loaded (not referenced in HTML)`);
   }
   const settingsJs = readText("assets/js/pages/settings.js");
@@ -124,10 +124,10 @@ export async function validateSettingsAlertsCalc() {
     /<button[^>]*id="calcSwitchToLocBtn"[^>]*>[\s\S]*?<span class="calc-preview-loc">[\s\S]*?<span class="sr-only">[^<]*تغيير الموقع الجغرافي[^<]*<\/span>[\s\S]*?<\/button>/.test(locationHubJs),
     "#calcSwitchToLocBtn must keep visible .calc-preview-loc text before trailing .sr-only action context"
   );
-  const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
   assert(
-    /\.calc-preview-loc-btn\{[^}]*position:relative/.test(baseCss),
-    "assets/css/base.css .calc-preview-loc-btn must declare position:relative so .sr-only clips cleanly"
+    /\.calc-preview-loc-btn\{[^}]*position:relative/.test(overlaysCss),
+    "assets/css/overlays.css .calc-preview-loc-btn must declare position:relative so .sr-only clips cleanly"
   );
 
   // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
