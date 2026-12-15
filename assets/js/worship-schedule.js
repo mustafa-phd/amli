@@ -15,6 +15,19 @@ function hasValidMidnight(sunnahObj) {
   return Boolean(sunnahObj && isValidDate(sunnahObj.middleOfTheNight));
 }
 
+function hasValidNightPrayer(sunnahObj) {
+  return Boolean(sunnahObj && isValidDate(sunnahObj.nightPrayer));
+}
+
+function computeShuruqStart(dayPt) {
+  if (!dayPt || !isValidDate(dayPt.sunrise)) return null;
+  const raw = addMins(dayPt.sunrise, 15);
+  if (isValidDate(dayPt.dhuhr)) {
+    return new Date(Math.min(raw.getTime(), dayPt.dhuhr.getTime()));
+  }
+  return raw;
+}
+
 function getSunsetBoundary(pt) {
   return SunsetBoundary.pickValidSunset(pt);
 }
@@ -52,10 +65,12 @@ function resolveScheduleTimeContext({
     : null;
 
   const ongoingNight = isPreFajr
-    ? (hasValidMidnight(ongoingSunnah) ? ongoingSunnah
-      : hasValidMidnight(computedOngoing) ? computedOngoing
+    ? ((hasValidMidnight(ongoingSunnah) && hasValidNightPrayer(ongoingSunnah)) ? ongoingSunnah
       : hasValidMidnight(baseTimes && baseTimes.ongoingNight) ? baseTimes.ongoingNight
       : hasValidMidnight(baseTimes && baseTimes.prevSunnah) ? baseTimes.prevSunnah
+      : hasValidMidnight(ongoingSunnah) ? ongoingSunnah
+      : hasValidMidnight(prevBaseTimes && prevBaseTimes.sunnah) ? prevBaseTimes.sunnah
+      : hasValidMidnight(computedOngoing) ? computedOngoing
       : (prevBaseTimes && prevBaseTimes.sunnah) || calendarDaySunnah)
     : ((baseTimes && (baseTimes.ongoingNight || baseTimes.prevSunnah))
       || (prevBaseTimes && prevBaseTimes.sunnah)
@@ -314,7 +329,7 @@ function buildCoreWorshipStations({
   const baynStart = fajrToSunriseMs > 22 * 60000
     ? addMins(effectiveDayPt.fajr, 22)
     : new Date(Math.min(sunriseMs, fajrMs + Math.floor(fajrToSunriseMs * 0.4)));
-  const shuruqStart = new Date(Math.min(addMins(effectiveDayPt.sunrise, 15).getTime(), effectiveDayPt.dhuhr.getTime()));
+  const shuruqStart = computeShuruqStart(effectiveDayPt);
   const shuruqEnd = new Date(Math.min(addMins(effectiveDayPt.sunrise, 60).getTime(), effectiveDayPt.dhuhr.getTime()));
 
   const maghribMs = effectiveEveningPt.maghrib.getTime();
@@ -367,14 +382,14 @@ function buildCoreWorshipStations({
     ? effectiveEveningSunnah.nightPrayer
     : effectiveEveningSunnah.middleOfTheNight;
   const laylStartRaw = isPreFajr ? ongoingLayl : eveningLayl;
-  const laylStart = (isValidDate(laylStartRaw) && isValidDate(laylEnd) && laylStartRaw.getTime() > laylEnd.getTime())
-    ? laylEnd
+  const nightFloorMs = isValidDate(eveDeedsStart) ? eveDeedsStart.getTime() : -Infinity;
+  const laylStart = (isValidDate(laylStartRaw) && isValidDate(laylEnd))
+    ? new Date(Math.min(laylEnd.getTime(), Math.max(nightFloorMs, laylStartRaw.getTime())))
     : laylStartRaw;
   const saharEnd = laylEnd;
   const saharStartRaw = addMins(saharEnd, -45);
-  const saharFloorMs = isValidDate(laylStart) ? laylStart.getTime() : -Infinity;
   const saharStart = isValidDate(saharEnd)
-    ? new Date(Math.min(saharEnd.getTime(), Math.max(saharFloorMs, saharStartRaw.getTime())))
+    ? new Date(Math.min(saharEnd.getTime(), Math.max(nightFloorMs, saharStartRaw.getTime())))
     : saharStartRaw;
 
   return [
@@ -965,8 +980,7 @@ function hasDateSpecificSpec(spec) {
     (spec.hijri_day_range && typeof spec.hijri_day_range.start === "number") ||
     spec.hijri_last_day === true ||
     typeof spec.weekday_occurrence === "number" ||
-    typeof spec.solar_day === "number" ||
-    (spec.solar_range && typeof spec.solar_range.start_month === "number" && typeof spec.solar_range.start_day === "number")
+    typeof spec.solar_day === "number"
   );
 }
 
@@ -981,13 +995,13 @@ function getDeedSpecificityTier(st) {
       if (st.isOccasion === true) return 1;
       return 3;
     }
-    if (ew.recurrence === "annual" || typeof ew.hijri_month === "number" || typeof ew.solar_month === "number") {
+    if (ew.recurrence === "annual" || typeof ew.hijri_month === "number" || typeof ew.solar_month === "number" || Boolean(ew.solar_range)) {
       if (Array.isArray(ew.dates) && ew.dates.length > 0) {
         if (ew.dates.some(hasDateSpecificSpec)) return 1;
       }
       if (hasDateSpecificSpec(ew)) return 1;
       if (Array.isArray(ew.weekdays) && ew.weekdays.length > 0) return 3;
-      if (ew.all_month === true || typeof ew.hijri_month === "number" || typeof ew.solar_month === "number") return 4;
+      if (ew.solar_range || ew.all_month === true || typeof ew.hijri_month === "number" || typeof ew.solar_month === "number") return 4;
     }
     if (hasDateSpecificSpec(ew)) return 1;
     if (Array.isArray(ew.weekdays) && ew.weekdays.length > 0) return 3;
@@ -1089,7 +1103,7 @@ function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, i
   return {
     imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
     midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: midnightTime },
-    shuruq: { id: "shuruq", name: "صلاة الشروق", time: addMins(dayPt.sunrise, 15) }
+    shuruq: { id: "shuruq", name: "صلاة الشروق", time: computeShuruqStart(dayPt) }
   };
 }
 
@@ -1120,8 +1134,7 @@ const NAWAFIL_STATION_IDS = new Set([
   "nafila_asr",
   "nafila_maghrib",
   "watira",
-  "ghufayla",
-  "shuruq"
+  "ghufayla"
 ]);
 
 const DEFAULT_TIMER_FILTERS = Object.freeze({
@@ -1193,6 +1206,7 @@ function toggleTimerFilterState(current, key) {
 function getStationFilterCategory(st) {
   if (!st || typeof st !== "object") return "adhkar";
   if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) return "obligatory";
+  if (st.id === "shuruq") return "optIn";
   if (st.id === "layl") return "nightPrayer";
   if (st.id === "eve_deeds") return "adhkar";
   if (NAWAFIL_STATION_IDS.has(st.id)) return "nawafil";
@@ -1271,7 +1285,7 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
         if (!Array.isArray(eveItems) || eveItems.length === 0) return false;
       }
       const cat = getStationFilterCategory(st);
-      if (cat === "obligatory") return true;
+      if (cat === "obligatory" || cat === "optIn") return true;
       return Boolean(f[cat]);
     })
     : [];

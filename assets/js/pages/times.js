@@ -72,7 +72,7 @@ import {
 import {
   worshipCache,
   getCachedBaseTimes,
-  getWorshipCacheKey,
+  isWorshipCacheValid,
   buildWorshipStations,
   getStationTotalSteps
 } from "../worship-engine.js";
@@ -1532,6 +1532,7 @@ function renderWorshipSections(now, stations) {
     worshipRenderState.sectionsSignature !== null &&
     container.childElementCount > 0 &&
     fastGuard.worshipKey === worshipCache.key &&
+    fastGuard.worshipRevision === worshipCache.revision &&
     fastGuard.filterSig === filterSig &&
     fastGuard.dateKey === dateKey &&
     fastGuard.dataLoaded === dataLoadedFlag &&
@@ -1577,6 +1578,7 @@ function renderWorshipSections(now, stations) {
   );
   worshipRenderState.sectionsFastGuard = {
     worshipKey: worshipCache.key,
+    worshipRevision: worshipCache.revision,
     filterSig,
     dateKey,
     dataLoaded: dataLoadedFlag,
@@ -1967,7 +1969,7 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   const prefs = getEffectiveAlertPrefs(alertPrefsOverride);
   if (prefs.enabled === false) return [];
   const specials = getAlertSpecialStations(now);
-  const cacheKey = `${worshipCache.key || ""}|${serializeAlertPrefsForCache(prefs)}`;
+  const cacheKey = `${worshipCache.key || ""}|${worshipCache.revision || 0}|${serializeAlertPrefsForCache(prefs)}`;
   if (
     alertStationsCache.key === cacheKey &&
     alertStationsCache.stationsRef === stations &&
@@ -2066,12 +2068,16 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   };
 }
 
-function notifyServiceWorkerAlertFired(tag, dayKey, validDayKeys = null) {
+function notifyServiceWorkerAlertFired(tagOrTags, dayKey, validDayKeys = null) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  const tags = Array.isArray(tagOrTags)
+    ? tagOrTags.filter(t => typeof t === "string" && t.length > 0)
+    : (typeof tagOrTags === "string" && tagOrTags.length > 0 ? [tagOrTags] : []);
+  if (!tags.length) return;
   const resolvedValidDayKeys = Array.isArray(validDayKeys) && validDayKeys.length
     ? validDayKeys
     : getValidFiredAlertDayKeys(dayKey);
-  const msg = { type: "MARK_PRAYER_FIRED", tag, dayKey, validDayKeys: resolvedValidDayKeys };
+  const msg = { type: "MARK_PRAYER_FIRED", tag: tags[0], tags, dayKey, validDayKeys: resolvedValidDayKeys };
   try {
     if (navigator.serviceWorker.controller && typeof navigator.serviceWorker.controller.postMessage === "function") {
       navigator.serviceWorker.controller.postMessage(msg);
@@ -2186,6 +2192,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
   let firedMainStation = null;
   let firedPreAlert = false;
   let firedPreAlertStation = null;
+  const firedTags = [];
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const elapsed = now.getTime() - st.time.getTime();
@@ -2194,6 +2201,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
     if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
       state.firedToday[fk] = true;
       changed = true;
+      firedTags.push(fk);
       if (st.isPreAlert) {
         firedPreAlert = true;
         firedPreAlertStation = st;
@@ -2220,11 +2228,11 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
           data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert: false }
         });
       }
-      if (typeof notifyServiceWorkerAlertFired === "function") {
-        notifyServiceWorkerAlertFired(fk, keyPrefix, validDayKeys);
-      }
     }
   });
+  if (firedTags.length > 0 && typeof notifyServiceWorkerAlertFired === "function") {
+    notifyServiceWorkerAlertFired(firedTags, keyPrefix, validDayKeys);
+  }
   if (changed) {
     const prefs = typeof getEffectiveAlertPrefs === "function" ? getEffectiveAlertPrefs() : null;
     const targetStation = firedMainStation || firedPreAlertStation;
@@ -2279,7 +2287,7 @@ function tickWorshipClock() {
   const now = new Date();
   const hijriRolled = syncHijriRollover(now);
   const dayKey = getIslamicDayKey(now);
-  if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || worshipCache.key !== getWorshipCacheKey(now)) {
+  if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || !isWorshipCacheValid(now)) {
     renderWorshipTimes();
     return;
   }

@@ -1,3 +1,17 @@
+function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
+  if (
+    !Number.isInteger(gMonth) || !Number.isInteger(gDay) ||
+    typeof startMonth !== "number" || typeof startDay !== "number" ||
+    typeof endMonth !== "number" || typeof endDay !== "number"
+  ) {
+    return false;
+  }
+  const cur = gMonth * 100 + gDay;
+  const start = startMonth * 100 + startDay;
+  const end = endMonth * 100 + endDay;
+  return start <= end ? (cur >= start && cur <= end) : (cur >= start || cur <= end);
+}
+
 function appendUniqueIds(target, seen, ids) {
   if (!Array.isArray(ids) || !ids.length) return;
   for (let i = 0; i < ids.length; i++) {
@@ -66,6 +80,32 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
   if (Number.isInteger(gMonth) && Number.isInteger(gDay)) {
     if (buckets.solar_date) collect(buckets.solar_date[`${gMonth}-${gDay}`], true, true, true);
     if (buckets.solar_month) collect(buckets.solar_month[String(gMonth)], true, true, true);
+    if (buckets.solar_range) {
+      if (Array.isArray(buckets.solar_range)) {
+        for (let i = 0; i < buckets.solar_range.length; i++) {
+          const r = buckets.solar_range[i];
+          if (r && isInSolarRange(gMonth, gDay, r.start_month, r.start_day, r.end_month, r.end_day)) {
+            collect(r, true, true, true);
+          }
+        }
+      } else if (typeof buckets.solar_range === "object") {
+        const entries = Object.entries(buckets.solar_range);
+        for (let i = 0; i < entries.length; i++) {
+          const [key, val] = entries[i];
+          if (!val || typeof val !== "object") continue;
+          if (typeof val.start_month === "number" && typeof val.start_day === "number" && typeof val.end_month === "number" && typeof val.end_day === "number") {
+            if (isInSolarRange(gMonth, gDay, val.start_month, val.start_day, val.end_month, val.end_day)) {
+              collect(val, true, true, true);
+            }
+          } else {
+            const mRange = /^(\d{1,2})-(\d{1,2})(?:\.\.|_|to)(\d{1,2})-(\d{1,2})$/.exec(key);
+            if (mRange && isInSolarRange(gMonth, gDay, Number(mRange[1]), Number(mRange[2]), Number(mRange[3]), Number(mRange[4]))) {
+              collect(val, true, true, true);
+            }
+          }
+        }
+      }
+    }
   }
 
   return { eveIds, dayIds, occasionEveIds, occasionDayIds };
@@ -142,6 +182,8 @@ function matchesCalendarRuleOnDate(rule, m, d, mLen, dow, gMonth, gDay) {
         return Math.floor((d - 1) / 7) + 1 === rule.occurrence;
       }
       return true;
+    case "solar_range":
+      return isInSolarRange(gMonth, gDay, rule.start_month, rule.start_day, rule.end_month, rule.end_day);
     case "solar_date":
       if (
         typeof rule.start_month === "number" &&
@@ -149,11 +191,7 @@ function matchesCalendarRuleOnDate(rule, m, d, mLen, dow, gMonth, gDay) {
         typeof rule.end_month === "number" &&
         typeof rule.end_day === "number"
       ) {
-        if (!Number.isInteger(gMonth) || !Number.isInteger(gDay)) return false;
-        const cur = gMonth * 100 + gDay;
-        const start = rule.start_month * 100 + rule.start_day;
-        const end = rule.end_month * 100 + rule.end_day;
-        return start <= end ? (cur >= start && cur <= end) : (cur >= start || cur <= end);
+        return isInSolarRange(gMonth, gDay, rule.start_month, rule.start_day, rule.end_month, rule.end_day);
       }
       if (gMonth !== rule.month) return false;
       return rule.day == null || gDay === rule.day;
@@ -188,11 +226,7 @@ function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
     typeof spec.solar_range.end_month === "number" &&
     typeof spec.solar_range.end_day === "number"
   ) {
-    if (!Number.isInteger(gMonth) || !Number.isInteger(gDay)) return false;
-    const cur = gMonth * 100 + gDay;
-    const start = spec.solar_range.start_month * 100 + spec.solar_range.start_day;
-    const end = spec.solar_range.end_month * 100 + spec.solar_range.end_day;
-    return start <= end ? (cur >= start && cur <= end) : (cur >= start || cur <= end);
+    return isInSolarRange(gMonth, gDay, spec.solar_range.start_month, spec.solar_range.start_day, spec.solar_range.end_month, spec.solar_range.end_day);
   }
   if (typeof spec.solar_month === "number") {
     if (gMonth !== spec.solar_month) return false;
@@ -445,7 +479,7 @@ function matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDa
     typeof spec.solar_range.end_month === "number" &&
     typeof spec.solar_range.end_day === "number"
   ) {
-    return matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay);
+    return false;
   }
   if (typeof spec.solar_month === "number") {
     return typeof spec.solar_day === "number" && gMonth === spec.solar_month && gDay === spec.solar_day;

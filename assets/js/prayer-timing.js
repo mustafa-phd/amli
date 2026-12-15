@@ -39,14 +39,6 @@ export function computeNightBoundaries(sunset, nextFajr) {
       lastThirdOfTheNight: new Date(NaN)
     };
   }
-  const sunsetMs = sunset.getTime();
-  const nightDurationMs = nextFajr.getTime() - sunsetMs;
-  if (nightDurationMs <= 0) {
-    return {
-      middleOfTheNight: new Date(NaN),
-      lastThirdOfTheNight: new Date(NaN)
-    };
-  }
   return AstroEngine.computeNightBoundaries(sunset, nextFajr);
 }
 
@@ -83,6 +75,7 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   if (now < pt.sunrise) return 1;
   if (now < pt.dhuhr) return 2;
   if (now < asrStart) return 3;
+  if (TzDate.isValidDateObj(pt.asr) && now < pt.asr) return 3.5;
   if (ghuroobStart && now < ghuroobStart) return 4;
   if (now < pt.sunset) return 4.5;
   if (now < pt.maghrib) return 5;

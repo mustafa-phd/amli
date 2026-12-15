@@ -61,6 +61,7 @@ const readCalcSettings = (...args) => coreHooks.readCalcSettings(...args);
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
 const renderCalendar = (...args) => coreHooks.renderCalendar(...args);
 const renderDayOccasions = (...args) => coreHooks.renderDayOccasions(...args);
+const refreshCalendarTools = (...args) => coreHooks.refreshCalendarTools?.(...args);
 const showModal = (...args) => coreHooks.showModal(...args);
 const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
 const closeModal = (...args) => coreHooks.closeModal(...args);
@@ -1371,6 +1372,7 @@ function rehydrateAppStateAfterImport() {
   if (typeof loadTasbihState === "function") loadTasbihState();
 
   try { if (typeof renderWorshipTimes === "function") renderWorshipTimes(); } catch {}
+  try { coreHooks.triggerBackgroundAlertSync?.({ force: true }); } catch {}
   try { if (typeof syncLocationUI === "function") syncLocationUI(); } catch {}
   try { if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI(); } catch {}
   try { if (typeof renderTasbihUI === "function") renderTasbihUI(); } catch {}
@@ -1380,6 +1382,7 @@ function rehydrateAppStateAfterImport() {
   if (state.activeTab === "calendar" || activePage === "calendar") {
     try { if (typeof renderCalendar === "function") renderCalendar(); } catch {}
     try { if (typeof renderDayOccasions === "function") renderDayOccasions(); } catch {}
+    try { if (typeof refreshCalendarTools === "function") refreshCalendarTools(); } catch {}
   }
 }
 

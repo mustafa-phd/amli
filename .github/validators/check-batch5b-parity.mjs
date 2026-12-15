@@ -238,6 +238,24 @@ export async function validateBatch5bParity() {
     `Dhu al-Hijjah upcoming 6 slots must collapse 1-10 range duplicates so Eid al-Ghadir (12-18) is visible`
   );
 
+  // 4e. Calendar refreshCalendarTools wiring & city-timezone converter defaults
+  const locationIpJs = readText("assets/js/location-ip.js");
+  assert(
+    calendarPageJs.includes("TzDate.getCivilDateKey(new Date(), getActiveTimeZone())") &&
+    calendarPageJs.includes("gInput.dataset.userEdited") &&
+    calendarPageJs.includes("function refreshCalendarTools()") &&
+    calendarPageJs.includes("refreshCalendarTools,"),
+    "pages/calendar.js must seed #convGregInput via TzDate.getCivilDateKey, track userEdited, and export refreshCalendarTools"
+  );
+  assert(
+    coreJs.includes("const refreshCalendarTools =") &&
+    coreJs.includes('"refreshCalendarTools"') &&
+    coreJs.includes("needCalendarTools") &&
+    locationIpJs.includes("refreshCalendarTools()") &&
+    backupJs.includes("refreshCalendarTools()"),
+    "core-app.js, location-ip.js, and backup.js must wire refreshCalendarTools across all live refresh paths"
+  );
+
   // 5. Qada direct numeric inputs & full 7-category calculator
   assert(
     trackerHtml.includes('id="qadaCalcAyatCount"'),
