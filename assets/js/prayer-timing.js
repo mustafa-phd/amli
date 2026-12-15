@@ -1,5 +1,6 @@
 import AstroEngine from "./astro-engine.js";
 import TzDate from "./tz-date.js";
+import { normalizeCalcSettings } from "./sunset-boundary.js";
 
 const DEFAULT_TIMING_SETTINGS = Object.freeze({
   method: "Jafari",
@@ -17,12 +18,8 @@ function resolveEngine(engineLib) {
   return lib;
 }
 
-function isValidDate(d) {
-  return d instanceof Date && !Number.isNaN(d.getTime());
-}
-
 function shiftCalendarDate(date, deltaDays, timeZone = "") {
-  const base = isValidDate(date) ? date : new Date();
+  const base = TzDate.isValidDateObj(date) ? date : new Date();
   return TzDate.shiftCalendarDate(base, deltaDays, timeZone);
 }
 
@@ -36,39 +33,15 @@ function resolveCoordinates(coordsOrLatLng) {
   throw new Error("PrayerTiming requires valid coordinates ({ latitude, longitude } or { lat, lng }).");
 }
 
-function normalizeTimingSettings(settings) {
-  const src = settings && typeof settings === "object" ? settings : DEFAULT_TIMING_SETTINGS;
-  const rawAngles = src.customAngles && typeof src.customAngles === "object" ? src.customAngles : DEFAULT_TIMING_SETTINGS.customAngles;
-  const rawAdj = src.adjustments && typeof src.adjustments === "object" ? src.adjustments : DEFAULT_TIMING_SETTINGS.adjustments;
-  return {
-    method: typeof src.method === "string" && src.method ? src.method : DEFAULT_TIMING_SETTINGS.method,
-    customAngles: {
-      fajr: Number.isFinite(Number(rawAngles.fajr)) ? Number(rawAngles.fajr) : DEFAULT_TIMING_SETTINGS.customAngles.fajr,
-      maghrib: Number.isFinite(Number(rawAngles.maghrib)) ? Number(rawAngles.maghrib) : DEFAULT_TIMING_SETTINGS.customAngles.maghrib,
-      isha: Number.isFinite(Number(rawAngles.isha)) ? Number(rawAngles.isha) : DEFAULT_TIMING_SETTINGS.customAngles.isha
-    },
-    highLatitudeRule: typeof src.highLatitudeRule === "string" && src.highLatitudeRule ? src.highLatitudeRule : DEFAULT_TIMING_SETTINGS.highLatitudeRule,
-    madhab: src.madhab === "Hanafi" ? "Hanafi" : "Shafi",
-    adjustments: {
-      fajr: Number.isFinite(Number(rawAdj.fajr)) ? Math.trunc(Number(rawAdj.fajr)) : 0,
-      sunrise: Number.isFinite(Number(rawAdj.sunrise)) ? Math.trunc(Number(rawAdj.sunrise)) : 0,
-      dhuhr: Number.isFinite(Number(rawAdj.dhuhr)) ? Math.trunc(Number(rawAdj.dhuhr)) : 0,
-      asr: Number.isFinite(Number(rawAdj.asr)) ? Math.trunc(Number(rawAdj.asr)) : 0,
-      maghrib: Number.isFinite(Number(rawAdj.maghrib)) ? Math.trunc(Number(rawAdj.maghrib)) : 0,
-      isha: Number.isFinite(Number(rawAdj.isha)) ? Math.trunc(Number(rawAdj.isha)) : 0
-    }
-  };
-}
-
 function buildCalcParameters(coordsOrLatLng, settings, engineLib) {
   const engine = resolveEngine(engineLib);
   const coords = resolveCoordinates(coordsOrLatLng);
-  const s = normalizeTimingSettings(settings);
+  const s = normalizeCalcSettings(settings);
   return engine.buildParameters(coords, s);
 }
 
 export function computeNightBoundaries(sunset, nextFajr) {
-  if (!isValidDate(sunset) || !isValidDate(nextFajr)) {
+  if (!TzDate.isValidDateObj(sunset) || !TzDate.isValidDateObj(nextFajr)) {
     return {
       middleOfTheNight: new Date(NaN),
       lastThirdOfTheNight: new Date(NaN)
@@ -104,13 +77,13 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   const ongoingSunnah = options.ongoingSunnah || (baseTimes && (baseTimes.ongoingSunnah || baseTimes.ongoingNight || baseTimes.prevSunnah)) || null;
   const asrStart = showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = showIshaOpt ? pt.isha : pt.maghrib;
-  const ghuroobStart = isValidDate(pt.sunset) ? new Date(pt.sunset.getTime() - 15 * 60000) : null;
+  const ghuroobStart = TzDate.isValidDateObj(pt.sunset) ? new Date(pt.sunset.getTime() - 15 * 60000) : null;
 
   if (now < pt.fajr) {
-    if (ongoingSunnah && isValidDate(ongoingSunnah.lastThirdOfTheNight) && now >= ongoingSunnah.lastThirdOfTheNight) {
+    if (ongoingSunnah && TzDate.isValidDateObj(ongoingSunnah.lastThirdOfTheNight) && now >= ongoingSunnah.lastThirdOfTheNight) {
       return -1;
     }
-    if (ongoingSunnah && isValidDate(ongoingSunnah.middleOfTheNight) && now >= ongoingSunnah.middleOfTheNight) {
+    if (ongoingSunnah && TzDate.isValidDateObj(ongoingSunnah.middleOfTheNight) && now >= ongoingSunnah.middleOfTheNight) {
       return -2;
     }
     return 0;
@@ -122,7 +95,7 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   if (now < pt.sunset) return 4.5;
   if (now < pt.maghrib) return 5;
   if (now < ishaStart) return 6;
-  if (isValidDate(pt.isha) && now < pt.isha) return 6.5;
+  if (TzDate.isValidDateObj(pt.isha) && now < pt.isha) return 6.5;
   if (now < sunnah.middleOfTheNight) return 7;
   if (sunnah.lastThirdOfTheNight && now < sunnah.lastThirdOfTheNight) return 8;
   return 9;

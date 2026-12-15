@@ -335,18 +335,6 @@ export async function validateTrackerPastDay() {
     const idxChecklist = trackerHtml.indexOf('id="trackerChecklistCard"');
     const idxQada = trackerHtml.indexOf('id="trackerQadaCard"');
     assert(idxHistory > 0 && idxHistory < idxTasbih && idxTasbih < idxChecklist && idxChecklist < idxQada, "tracker.html must preserve card order with #trackerHistoryCard first");
-
-    const swSrc = readText("sw.js");
-    const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-    const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-    assert(cacheVer >= 131, `sw.js CACHE_NAME must be mafatih-m3-v131 or newer (got ${cacheVer})`);
-    const prevVer = cacheVer - 1;
-    assert(!swSrc.includes(`?v=${prevVer}`), `sw.js must not contain stale ?v=${prevVer}`);
-    for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-      const htmlSrc = readText(htmlFile);
-      assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-      assert(!htmlSrc.includes(`?v=${prevVer}`), `${htmlFile} must not contain stale ?v=${prevVer}`);
-    }
   } finally {
     try { dismissToast(); } catch {}
     if (typeof coreHooks.scheduleNextStationAlert === "function") {

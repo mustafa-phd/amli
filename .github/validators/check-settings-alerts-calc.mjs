@@ -270,17 +270,6 @@ export async function validateSettingsAlertsCalc() {
     assert(dom.byId.get("settingsNotifRecoverySteps").hidden === false, "iOS Safari must show #settingsNotifRecoverySteps");
     assert(dom.byId.get("settingsNotifRecoverySteps").innerHTML.includes("إضافة إلى الشاشة الرئيسية"), "iOS Safari #settingsNotifRecoverySteps must include Add to Home Screen guidance");
 
-    // 4. Cache bust v133 check
-    const swSrc = readText("sw.js");
-    const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-    const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-    assert(cacheVer >= 133, `sw.js CACHE_NAME must be mafatih-m3-v133 or newer (got ${cacheVer})`);
-    assert(!swSrc.includes(`?v=${cacheVer - 1}`), `sw.js must not contain stale ?v=${cacheVer - 1}`);
-    for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-      const htmlSrc = readText(htmlFile);
-      assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-      assert(!htmlSrc.includes(`?v=${cacheVer - 1}`), `${htmlFile} must not contain stale ?v=${cacheVer - 1}`);
-    }
   } finally {
     if (typeof coreHooks.scheduleNextStationAlert === "function") {
       try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}

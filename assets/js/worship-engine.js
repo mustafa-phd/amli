@@ -1,7 +1,7 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
 import TzDate from "./tz-date.js";
 import AstroEngine from "./astro-engine.js";
-import { getSunsetBoundaries, invalidateSunsetBoundaryCache } from "./sunset-boundary.js";
+import { getSunsetBoundaries, invalidateSunsetBoundaryCache, pickValidSunset } from "./sunset-boundary.js";
 import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
 import { matchOccasionsForDate } from "./day-buckets.js";
@@ -102,11 +102,9 @@ function getCachedBaseTimes(now) {
   }
   const baseTimes = worshipCache.baseTimes;
   const pt = baseTimes && baseTimes.pt;
-  const boundary = pt && pt.sunset && typeof pt.sunset.getTime === "function" && !Number.isNaN(pt.sunset.getTime())
-    ? pt.sunset
-    : (pt && pt.maghrib && typeof pt.maghrib.getTime === "function" && !Number.isNaN(pt.maghrib.getTime()) ? pt.maghrib : null);
+  const boundary = pickValidSunset(pt);
   const isAfterSunset = Boolean(boundary && now >= boundary);
-  const isPreFajr = !isAfterSunset && Boolean(pt && pt.fajr && typeof pt.fajr.getTime === "function" && !Number.isNaN(pt.fajr.getTime()) && now < pt.fajr);
+  const isPreFajr = !isAfterSunset && Boolean(pt && TzDate.isValidDateObj(pt.fajr) && now < pt.fajr);
   if (isAfterSunset && !worshipCache.nextBaseTimes) {
     const nextDay = shiftCalendarDateLocal(now, 1);
     worshipCache.nextBaseTimes = getBaseTimes(nextDay);
@@ -524,14 +522,6 @@ function classifyWorshipItem(it) {
 
 function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   return WorshipSchedule.resolveClassifiedWindow(anchor, ctx, isMatchedAsEve);
-}
-
-function classifyNocturnalPractice(it) {
-  return WorshipSchedule.classifyNocturnalPractice(it);
-}
-
-function partitionNocturnalItems(items) {
-  return WorshipSchedule.partitionNocturnalItems(items);
 }
 
 function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false, options = null) {

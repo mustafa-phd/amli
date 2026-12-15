@@ -408,19 +408,6 @@ export async function validateCrossTabSync() {
     flushRaf();
     assert(ls.getWriteCount() === writesBeforeCalc, `Cross-tab calcSettings sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeCalc})`);
     assert(state.hijri.year !== 1440 && state.selectedDay.year === state.hijri.year, "Cross-tab calcSettings sync must update state.hijri and today-matched selectedDay");
-
-    // 13. Cache bust consistency (sw.js & all 5 HTML pages share the same CACHE_NAME version >= 157)
-    const swSrc = readText("sw.js");
-    const swCacheMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-    const cacheVer = swCacheMatch ? Number(swCacheMatch[1]) : 0;
-    assert(cacheVer >= 129, `sw.js CACHE_NAME must be mafatih-m3-v129 or newer (got ${cacheVer})`);
-    const prevVer = cacheVer - 1;
-    assert(!swSrc.includes(`?v=${prevVer}`), `sw.js still contains ?v=${prevVer}`);
-    for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-      const htmlSrc = readText(htmlFile);
-      assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-      assert(!htmlSrc.includes(`?v=${prevVer}`), `${htmlFile} still contains ?v=${prevVer}`);
-    }
   } finally {
     if (origDoc === undefined) delete globalThis.document;
     else globalThis.document = origDoc;

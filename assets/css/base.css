@@ -181,9 +181,6 @@ input{font:inherit;color:inherit;margin:0}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
 .sw:has(input:checked) .thumb{right:15px;width:14px;height:14px;background:var(--c-on-primary)}
 @media (max-width:480px){
-  .worship-options-panel{gap:6px}
-  .worship-options-row{gap:6px}
-  .worship-timings-row{padding-top:6px}
   .sw-row{min-height:44px;padding:5px 9px;gap:6px}
   .sw-label{font:600 0.7188rem/1.391 var(--f)}
   .sw{width:30px;height:20px;min-width:30px;min-height:20px}

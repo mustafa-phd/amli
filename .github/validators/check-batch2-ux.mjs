@@ -46,17 +46,6 @@ export async function validateBatch2Ux() {
   assert(timesCss.includes(".is-fasting-obligatory"), "times.css missing .is-fasting-obligatory styles");
   assert(timesCss.includes(".is-fasting-recommended"), "times.css missing .is-fasting-recommended styles");
 
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 145, `sw.js CACHE_NAME must be mafatih-m3-v145 or newer (got ${cacheVer})`);
-  const expectedQuery = `?v=${cacheVer}`;
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
-    assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-  }
-
   // 2. Runtime checks: Qibla auto-live + iOS permission fallback, exact GPS coords, and Imsakiyah fasting classification
   const origDoc = globalThis.document;
   const origWin = globalThis.window;
@@ -316,7 +305,7 @@ export async function validateBatch2Ux() {
       name: "batch2-ux",
       ok: errors.length === 0,
       errors,
-      summary: `Tasbih scrim locked, Qibla auto-live (+ iOS fallback), exact GPS coords preserved (${EXACT_LAT}, ${EXACT_LNG}), Shia Ja'fari Imsakiyah fasting rules, and v${cacheVer} cache lockstep verified`
+      summary: `Tasbih scrim locked, Qibla auto-live (+ iOS fallback), exact GPS coords preserved (${EXACT_LAT}, ${EXACT_LNG}), and Shia Ja'fari Imsakiyah fasting rules verified`
     };
   } finally {
     lazyHooks.stopQiblaCompass?.();

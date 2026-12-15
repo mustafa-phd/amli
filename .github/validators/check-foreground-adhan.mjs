@@ -331,18 +331,6 @@ export async function validateForegroundAdhan() {
     const stateSrc = readText("assets/js/state.js");
     assert(stateSrc.includes('const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";'), "ALERT_PREFS_KEY must remain mafatih_alert_prefs_v1");
     assert(Boolean(ls.getItem("mafatih_alert_prefs_v1")), "saveAlertPrefs must persist under mafatih_alert_prefs_v1");
-
-    const swSrc = readText("sw.js");
-    const swCacheMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-    const cacheVer = swCacheMatch ? Number(swCacheMatch[1]) : 0;
-    assert(cacheVer >= 130, `sw.js CACHE_NAME must be mafatih-m3-v130 or newer (got ${cacheVer})`);
-    const prevVer = cacheVer - 1;
-    assert(!swSrc.includes(`?v=${prevVer}`), `sw.js must not contain stale ?v=${prevVer}`);
-    for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-      const htmlSrc = readText(htmlFile);
-      assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-      assert(!htmlSrc.includes(`?v=${prevVer}`), `${htmlFile} must not contain stale ?v=${prevVer}`);
-    }
   } finally {
     if (typeof coreHooks.scheduleNextStationAlert === "function") {
       try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}

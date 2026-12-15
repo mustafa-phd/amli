@@ -9,10 +9,6 @@ import {
   isValidIanaTimeZone,
   resolveTimezoneForCoords,
   applyLocationUpdate,
-  ipGeoRuntime,
-  hasSavedLocationPreference,
-  parseIpGeolocationPayload,
-  resolveIpLocationToRecord,
   detectLocationByIp,
   autoDetectLocationByIpIfUnset
 } from "./location-ip.js";
@@ -22,8 +18,6 @@ import {
   coreHooks,
   lazyHooks,
   sharedRefs,
-  DEFAULT_LOCATION,
-  VALID_LOCATION_SOURCES,
   isValidCoords,
   state,
   ic,
@@ -47,7 +41,6 @@ const formatApproxCoords = (lat, lng) => {
   const ln = Number(lng);
   return Number.isFinite(la) && Number.isFinite(ln) ? `${la.toFixed(2)}°, ${ln.toFixed(2)}°` : "";
 };
-const writeUnifiedLocationSettings = (...args) => coreHooks.writeUnifiedLocationSettings(...args);
 const persistLocation = (...args) => coreHooks.persistLocation(...args);
 const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
 const migrateLegacyLocationIfNeeded = (...args) => coreHooks.migrateLegacyLocationIfNeeded(...args);

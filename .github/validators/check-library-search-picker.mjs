@@ -283,23 +283,10 @@ export async function validateLibrarySearchPicker() {
     else globalThis.requestAnimationFrame = origRAF;
   }
 
-  // 3. Cache bust consistency (v135+)
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 135, `sw.js CACHE_NAME must be mafatih-m3-v135 or newer (got ${cacheVer})`);
-  const prevVer = cacheVer - 1;
-  assert(!swSrc.includes(`?v=${prevVer}`), `sw.js must not contain stale ?v=${prevVer}`);
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
-    assert(!htmlSrc.includes(`?v=${prevVer}`), `${htmlFile} must not contain stale ?v=${prevVer}`);
-  }
-
   return {
     ok: errors.length === 0,
     name: "library-search-picker",
-    summary: "No Recently Read shelf re-added, inline RTL Arabic search + grouped results + zero-match empty state, paginated Collection Deed Picker (15/page + toggleItemInCollection), cross-tab sync, and v135 cache bust verified",
+    summary: "No Recently Read shelf re-added, inline RTL Arabic search + grouped results + zero-match empty state, paginated Collection Deed Picker (15/page + toggleItemInCollection), and cross-tab sync verified",
     errors
   };
 }

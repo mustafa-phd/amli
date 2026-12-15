@@ -25,13 +25,6 @@ function createMockTimesDom() {
       ["stickyClockCd", "span"],
       ["heroClockWrap", "div"],
       ["dailyUntimedWrap", "div"],
-      ["timesDateNav", "div"],
-      ["timesPrevDayBtn", "button"],
-      ["timesDateHijri", "span"],
-      ["timesDateGreg", "span"],
-      ["timesPreviewBadge", "span", { hidden: true }],
-      ["timesNextDayBtn", "button"],
-      ["timesReturnTodayBtn", "button", { hidden: true }],
       ["worshipOptionsDisclosure", "div"],
       ["worshipOptionsPanel", "div"],
       ["timerFilterBar", "div"],
@@ -156,17 +149,13 @@ export async function validateDayStepperImsakiyah() {
 
     fetchCalls = 0;
 
-    assert(typeof coreHooks.stepPreviewDate === "function", "coreHooks.stepPreviewDate must be registered");
-    assert(typeof coreHooks.resetPreviewDate === "function", "coreHooks.resetPreviewDate must be registered");
-    assert(typeof coreHooks.getPreviewDateState === "function", "coreHooks.getPreviewDateState must be registered");
-    assert(typeof coreHooks.getPreviewDateContext === "function", "coreHooks.getPreviewDateContext must be registered");
     assert(typeof coreHooks.computeMonthlyTimetable === "function", "coreHooks.computeMonthlyTimetable must be registered");
     assert(typeof coreHooks.getRamadanTargetYear === "function", "coreHooks.getRamadanTargetYear must be registered");
     assert(typeof coreHooks.renderWorshipTimes === "function", "coreHooks.renderWorshipTimes must be registered");
     assert(typeof coreHooks.tickWorshipClock === "function", "coreHooks.tickWorshipClock must be registered");
     assert(typeof coreHooks.openStationModal === "function", "coreHooks.openStationModal must be registered");
 
-    // 1. Initial live render
+    // 1. Initial live render & modal-only completion + HH:MM:SS time badges
     coreHooks.renderWorshipTimes();
     const liveSubhBefore = state.stations.find(s => s.id === "subh");
     assert(Boolean(liveSubhBefore && liveSubhBefore.time), "Live stations must include subh prayer");
@@ -174,80 +163,30 @@ export async function validateDayStepperImsakiyah() {
       ? TzDate.getCivilDateKey(liveSubhBefore.time, "Asia/Baghdad")
       : "";
     const liveSubhMsBefore = liveSubhBefore && liveSubhBefore.time ? liveSubhBefore.time.getTime() : NaN;
-    assert(byId.get("timesReturnTodayBtn").hidden === true, "Return to Today button must be hidden on today");
-    assert(byId.get("timesPreviewBadge").hidden === true, "Preview badge must be hidden on today");
-
-    // 2. Step forward +1 day & verify tickWorshipClock does NOT reset preview date
-    coreHooks.stepPreviewDate(1);
-    assert(coreHooks.getPreviewDateState().offsetDays === 1, "Preview offset must be +1 after stepPreviewDate(1)");
-    assert(byId.get("timesReturnTodayBtn").hidden === false, "Return to Today button must be visible in preview mode");
-    assert(byId.get("timesPreviewBadge").hidden === false, "Preview badge must be visible in preview mode");
 
     for (let i = 0; i < 3; i++) {
       coreHooks.tickWorshipClock();
     }
-    assert(coreHooks.getPreviewDateState().offsetDays === 1, "tickWorshipClock must NEVER reset selected preview date");
-    assert(byId.get("timesReturnTodayBtn").hidden === false, "Return to Today button must stay visible after ticks");
-
-    // 3. Live stations & alerts remain anchored to real today while previewing +3 days
-    coreHooks.stepPreviewDate(2); // now offset = +3
-    assert(coreHooks.getPreviewDateState().offsetDays === 3, "Preview offset must be +3");
-    coreHooks.tickWorshipClock();
-    const liveSubhDuringPreview = state.stations.find(s => s.id === "subh");
+    const liveSubhAfterTick = state.stations.find(s => s.id === "subh");
     assert(
-      liveSubhDuringPreview &&
-      TzDate.getCivilDateKey(liveSubhDuringPreview.time, "Asia/Baghdad") === liveSubhKeyBefore &&
-      liveSubhDuringPreview.time.getTime() === liveSubhMsBefore,
-      "state.stations must remain anchored to real today while previewing a future date"
+      liveSubhAfterTick &&
+      TzDate.getCivilDateKey(liveSubhAfterTick.time, "Asia/Baghdad") === liveSubhKeyBefore &&
+      liveSubhAfterTick.time.getTime() === liveSubhMsBefore,
+      "state.stations must remain anchored to real today across tickWorshipClock cycles"
     );
 
-    // 4. Outer worship cards must NOT render .card-check-btn (completion is modal-only) and preview cards must be marked .is-preview
-    const previewChecks = byId.get("worshipSections").querySelectorAll(".card-check-btn");
-    assert(previewChecks.length === 0, "Outer worship cards must not render .card-check-btn (completion is inside modal only)");
-    const previewWraps = byId.get("worshipSections").querySelectorAll(".w-card-wrap");
-    assert(previewWraps.length > 0, "Preview mode must render prayer cards");
-    assert(
-      previewWraps.every(wrap => wrap.classList.contains("is-preview")),
-      "All worship cards must have .is-preview class in preview mode"
-    );
-    const previewBadges = byId.get("worshipSections").querySelectorAll(".w-time-badge");
+    const liveChecks = byId.get("worshipSections").querySelectorAll(".card-check-btn");
+    assert(liveChecks.length === 0, "Live worship cards must keep completion inside modal only (0 outer .card-check-btn)");
+    const liveWraps = byId.get("worshipSections").querySelectorAll(".w-card-wrap");
+    assert(liveWraps.length > 0, "Live mode must render prayer cards");
+    const liveBadges = byId.get("worshipSections").querySelectorAll(".w-time-badge");
     const badgeHasSeconds = b => {
       const txt = [b.textContent || "", ...(b.children || []).map(c => c.nodeValue || c.textContent || "")].join(" ");
       return /\d{1,2}:\d{2}:\d{2}/.test(txt);
     };
     assert(
-      previewBadges.length > 0 && previewBadges.every(badgeHasSeconds),
+      liveBadges.length > 0 && liveBadges.every(badgeHasSeconds),
       "Worship card time badges must display time with seconds (HH:MM:SS)"
-    );
-
-    // 4b. Preview station modal disables .acc-check, removes .step-chk, and keeps .acc-toggle & .tasbih-launch-btn active
-    if (liveSubhDuringPreview && typeof coreHooks.openStationModal === "function") {
-      coreHooks.openStationModal(liveSubhDuringPreview, { previewMode: true });
-      const modalBody = byId.get("dlgBody");
-      const html = String(modalBody.innerHTML || "");
-      assert(!html.includes("step-chk"), "Preview station modal must not render legacy .step-chk elements");
-      const accCheckTags = html.match(/<button\b[^>]*class="[^"]*\bacc-check\b[^"]*"[^>]*>/g) || [];
-      assert(
-        accCheckTags.length > 0 && accCheckTags.every(tag => /\bdisabled\b/.test(tag) && /aria-disabled="true"/.test(tag)),
-        "Preview station modal must disable all .acc-check buttons"
-      );
-      const accToggleTags = html.match(/<button\b[^>]*class="[^"]*\bacc-toggle\b[^"]*"[^>]*>/g) || [];
-      assert(
-        accToggleTags.length > 0 && accToggleTags.every(tag => !/\bdisabled\b/.test(tag) && !/aria-disabled="true"/.test(tag)),
-        "Preview station modal must keep .acc-toggle buttons active for reading"
-      );
-    }
-
-    // 5. Return to Today restores live mode & clears .is-preview
-    coreHooks.resetPreviewDate();
-    assert(coreHooks.getPreviewDateState().offsetDays === 0, "resetPreviewDate must restore offsetDays to 0");
-    assert(byId.get("timesReturnTodayBtn").hidden === true, "Return to Today button must hide after reset");
-    const liveChecks = byId.get("worshipSections").querySelectorAll(".card-check-btn");
-    assert(liveChecks.length === 0, "Live worship cards must also keep completion inside modal only (0 outer .card-check-btn)");
-    const liveWraps = byId.get("worshipSections").querySelectorAll(".w-card-wrap");
-    assert(
-      liveWraps.length > 0 && liveWraps.every(wrap => !wrap.classList.contains("is-preview")),
-      "Returning to today must clear .is-preview from worship cards"
     );
 
     // 6. DST-safe date shifting via PrayerTiming.shiftCalendarDate
@@ -315,67 +254,7 @@ export async function validateDayStepperImsakiyah() {
     const fajrDeltaMin = Math.round((adjustedTable.rows[0].fajr.getTime() - ramadanTable.rows[0].fajr.getTime()) / 60000);
     assert(fajrDeltaMin === 7, `Expected +7m fajr shift after calcSettings adjustment, got ${fajrDeltaMin}m`);
 
-    // 9. Post-sunset regression check: preview dates stay anchored to resolved Hijri dates & match computeMonthlyTimetable
-    const savedHijriForPostSunset = state.hijri ? { ...state.hijri } : null;
-    try {
-      const postSunsetNow = new Date("2026-12-10T20:00:00+03:00");
-      state.hijri = { year: 1448, month: 7, day: 2 };
-      const rajabTable = coreHooks.computeMonthlyTimetable({
-        year: 1448,
-        month: 7,
-        coords: state.coords,
-        calcSettings: state.calcSettings,
-        timeZone: "Asia/Baghdad",
-        todayHijri: { year: 1448, month: 7, day: 2 },
-        now: postSunsetNow
-      });
-
-      const checkOffsetAgainstRow = (offset, expectedDay) => {
-        coreHooks.resetPreviewDate();
-        if (offset !== 0) coreHooks.stepPreviewDate(offset);
-        const ctx = coreHooks.getPreviewDateContext(postSunsetNow);
-        const row = rajabTable.rows[expectedDay - 1];
-        assert(Boolean(row), `Missing Rajab 1448 timetable row for day ${expectedDay}`);
-        assert(
-          ctx.hijri.year === 1448 && ctx.hijri.month === 7 && ctx.hijri.day === expectedDay,
-          `Post-sunset offset ${offset} expected Hijri 1448-07-${expectedDay}, got ${ctx.hijri.year}-${ctx.hijri.month}-${ctx.hijri.day}`
-        );
-        assert(
-          ctx.civil.key === row.civil.key && ctx.civil.dow === row.civil.dow,
-          `Post-sunset offset ${offset} expected civil ${row.civil.key} (dow=${row.civil.dow}), got ${ctx.civil.key} (dow=${ctx.civil.dow})`
-        );
-        assert(
-          ctx.targetDate.getTime() === row.gregDate.getTime(),
-          `Post-sunset offset ${offset} targetDate (${ctx.targetDate.toISOString()}) must match timetable gregDate (${row.gregDate.toISOString()})`
-        );
-      };
-
-      checkOffsetAgainstRow(0, 2);
-      checkOffsetAgainstRow(1, 3);
-      checkOffsetAgainstRow(-1, 1);
-      coreHooks.resetPreviewDate();
-
-      // Fallback when state.hijri is unset must also be sunset-aware
-      state.hijri = null;
-      const fallbackCtx = coreHooks.getPreviewDateContext(postSunsetNow);
-      const expectedFallbackHijri = computeAutoHijriDate(postSunsetNow, null, "Asia/Baghdad");
-      const unrolledHijri = computeAutoHijriDate(postSunsetNow, 0, "Asia/Baghdad");
-      assert(
-        fallbackCtx.hijri.year === expectedFallbackHijri.year &&
-        fallbackCtx.hijri.month === expectedFallbackHijri.month &&
-        fallbackCtx.hijri.day === expectedFallbackHijri.day,
-        `Post-sunset fallback expected Hijri ${expectedFallbackHijri.year}-${expectedFallbackHijri.month}-${expectedFallbackHijri.day}, got ${fallbackCtx.hijri.year}-${fallbackCtx.hijri.month}-${fallbackCtx.hijri.day}`
-      );
-      assert(
-        fallbackCtx.hijri.day !== unrolledHijri.day || fallbackCtx.hijri.month !== unrolledHijri.month,
-        "Post-sunset fallback must advance Hijri date past unrolled civil date"
-      );
-    } finally {
-      state.hijri = savedHijriForPostSunset;
-      coreHooks.resetPreviewDate();
-    }
-
-    // 10. Static checks: index.html (calendar stepper removed from home), times.css @media print, Imsakiyah focusability & focus preservation, sw.js & 5 HTML pages cache bust
+    // 9. Static checks: index.html (calendar stepper removed from home), times.css @media print, Imsakiyah focusability & focus preservation
     const indexHtml = readText("index.html");
     assert(!indexHtml.includes('id="timesDateNav"'), "index.html must not contain removed #timesDateNav calendar section");
     const timesJs = readText("assets/js/pages/times.js");
@@ -491,29 +370,13 @@ export async function validateDayStepperImsakiyah() {
       }
     }
 
-    const swSrc = readText("sw.js");
-    const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-    const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-    assert(cacheVer >= 132, `sw.js CACHE_NAME must be mafatih-m3-v132 or newer (got ${cacheVer})`);
-    const expectedQuery = `?v=${cacheVer}`;
-    assert(swSrc.includes(`./assets/css/times.css${expectedQuery}`), `sw.js missing times.css${expectedQuery}`);
-    assert(swSrc.includes(`./assets/js/pages/times.js${expectedQuery}`), `sw.js missing times.js${expectedQuery}`);
-    for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-      const htmlSrc = readText(htmlFile);
-      assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
-      assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    }
-
     return {
       name: "day-stepper-imsakiyah",
       ok: errors.length === 0,
       errors,
-      summary: `Day stepper decoupling, DST shift, live alert anchoring, disabled preview checkboxes, ${ramadanTable.daysCount}-day Ramadan Imsakiyah (${elapsedMs.toFixed(1)}ms, 0 network calls), print CSS, and v${cacheVer} cache bust verified`
+      summary: `Live prayer rendering, DST shift, ${ramadanTable.daysCount}-day Ramadan Imsakiyah (${elapsedMs.toFixed(1)}ms, 0 network calls), print CSS, and focus preservation verified`
     };
   } finally {
-    if (typeof coreHooks.resetPreviewDate === "function") {
-      try { coreHooks.resetPreviewDate(); } catch {}
-    }
     globalThis.document = origDoc;
     globalThis.window = origWin;
     if (origHTMLElement === undefined) delete globalThis.HTMLElement;

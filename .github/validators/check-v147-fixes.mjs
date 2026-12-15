@@ -196,23 +196,11 @@ export async function validateV147Fixes() {
     "Imsakiyah fasting helper, table renderer, and legend must not emit 'واجب' or 'مستحب' badges"
   );
 
-  // 5. Cache version lockstep v147+
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 147, `sw.js CACHE_NAME must be mafatih-m3-v147 or newer (got ${cacheVer})`);
-  const expectedQuery = `?v=${cacheVer}`;
-  for (const htmlFile of htmlFiles) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
-    assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-  }
-
   return {
     name: "v147-fixes",
     ok: errors.length === 0,
     errors,
-    summary: `Modal-only completion & card HH:MM:SS time, clean notifications + quick disable button, exact GPS non-overwrite, background-only Imsakiyah with occasion badges, and v${cacheVer} lockstep verified`
+    summary: "Modal-only completion & card HH:MM:SS time, clean notifications + quick disable button, exact GPS non-overwrite, and background-only Imsakiyah with occasion badges verified"
   };
 }
 

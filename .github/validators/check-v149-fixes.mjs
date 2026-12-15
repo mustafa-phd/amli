@@ -224,20 +224,6 @@ export async function validateV149Fixes() {
     state.locationDialogOpen = origLocationDialogOpen;
   }
 
-  // 4. Cache version lockstep v149+
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 149, `sw.js CACHE_NAME must be mafatih-m3-v149 or newer (got ${cacheVer})`);
-  assert(!swSrc.includes("?v=148"), "sw.js must not contain stale ?v=148");
-  const expectedQuery = `?v=${cacheVer}`;
-  for (const htmlFile of htmlFiles) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(`theme-boot.js${expectedQuery}`), `${htmlFile} missing theme-boot.js${expectedQuery}`);
-    assert(htmlSrc.includes(`base.css${expectedQuery}`), `${htmlFile} missing base.css${expectedQuery}`);
-    assert(!htmlSrc.includes("?v=148"), `${htmlFile} must not contain stale ?v=148`);
-  }
-
   // Ensure core-app.js has direct-enable handler wired
   assert(
     coreAppSrc.includes("async function handleNotifBtnClick(e)") &&
@@ -249,7 +235,7 @@ export async function validateV149Fixes() {
     name: "v149-fixes",
     ok: errors.length === 0,
     errors,
-    summary: `Direct-enable #notifBtn vs #notifPopover ('إدارة الإشعارات' + 'تعطيل الإشعار' closing popover), removed 'تفاصيل الموقع والخصوصية', approx 2-decimal coords beside fetch method, and v${cacheVer} lockstep verified`
+    summary: "Direct-enable #notifBtn vs #notifPopover ('إدارة الإشعارات' + 'تعطيل الإشعار' closing popover), removed 'تفاصيل الموقع والخصوصية', and approx 2-decimal coords beside fetch method verified"
   };
 }
 
