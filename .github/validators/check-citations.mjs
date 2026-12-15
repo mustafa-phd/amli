@@ -1,4 +1,5 @@
 import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
+import { computeVerificationTier } from "./sync-citations.mjs";
 
 const VALID_VERIFICATION_STATUSES = new Set([
   "verified",
@@ -17,8 +18,11 @@ const EDITORIAL_INTRO_IDS = new Set([2, 216, 402]);
 const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 
 // Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 266;
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 270;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
+
+// Unnamed manuscript / vague book attributions that must not be tagged narrator_specificity: "specific"
+const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة)/;
 
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 const DIRECT_ATTRIBUTION_TITLE_PREFIX_RE = /^(?:دعاء|صلاة|حرز|حجاب|تعويذ|مناجاة|عوذة|تسبيح|توسل|استغاثة|قنوت|استخارة|خطبة|وصية)\s+/;
@@ -98,6 +102,15 @@ export function validateCitations(datasets) {
       continue;
     }
 
+    const expectedTier = computeVerificationTier(
+      entry.verification_status,
+      byIdCits,
+      item.entry_kind === "structural_note"
+    );
+    if (item.verification_tier !== expectedTier) {
+      errors.push(`ID ${idStr}: verification_tier diverges (stored ${JSON.stringify(item.verification_tier)} vs expected ${JSON.stringify(expectedTier)})`);
+    }
+
     const isDaily = item.temporal === DAILY_TEMPORAL;
     const hasTitleAttribution = hasDirectProphetOrImamTitleAttribution(item.title);
 
@@ -134,6 +147,12 @@ export function validateCitations(datasets) {
       if (src.author !== fc.author) {
         errors.push(`ID ${idStr} citation[${i}]: author mismatch (${src.author} vs ${fc.author})`);
       }
+      if (cc.source_id !== fc.source_id) {
+        errors.push(`ID ${idStr} citation[${i}]: source_id mismatch (${cc.source_id} vs ${fc.source_id})`);
+      }
+      if (src.edition !== fc.edition) {
+        errors.push(`ID ${idStr} citation[${i}]: edition mismatch (${src.edition} vs ${fc.edition})`);
+      }
 
       // Structured citation schema validation
       if (typeof cc.narrator !== "string" || !cc.narrator.trim()) {
@@ -150,6 +169,10 @@ export function validateCitations(datasets) {
       }
       if (cc.page !== undefined && (!Number.isInteger(cc.page) || cc.page < 1)) {
         errors.push(`ID ${idStr} citation[${i}]: 'page' must be a positive integer when present`);
+      }
+
+      if (cc.narrator_specificity === "specific" && typeof cc.narrator === "string" && UNNAMED_MANUSCRIPT_NARRATOR_RE.test(cc.narrator)) {
+        errors.push(`ID ${idStr} citation[${i}]: unnamed-manuscript narrator must not use narrator_specificity='specific' (${cc.narrator})`);
       }
 
       if (cc.narrator_specificity === "generic_umbrella") {

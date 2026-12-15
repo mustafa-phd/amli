@@ -683,6 +683,15 @@
         "end_anchor": "maghrib",
         "start_offset_mins": -12,
         "end_offset_mins": 0
+      },
+      {
+        "start_anchor": "asr",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0,
+        "weekdays": [
+          5
+        ]
       }
     ],
     "label_ar": "يومي وأسبوعي • في الصباح والمساء وعصر يوم الجمعة"
@@ -1580,15 +1589,8 @@
     "label_ar": "سنوي • أسحار شهر رمضان (من الثلث الأخير حتى الفجر)"
   },
   "143": {
-    "recurrence": "annual",
-    "hijri_month": 9,
-    "all_month": true,
-    "is_eve": true,
-    "start_anchor": "last_third",
-    "end_anchor": "next_fajr",
-    "start_offset_mins": 0,
-    "end_offset_mins": 0,
-    "label_ar": "سنوي • أسحار شهر رمضان (من الثلث الأخير حتى الفجر)"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت — نسخة مكررة من دعاء أبي حمزة الثمالي (يُجدول عبر النسخة الرئيسية في أسحار شهر رمضان)"
   },
   "144": {
     "recurrence": "annual",
@@ -2443,7 +2445,7 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • شهر نيسان (التقويم الشمسي)"
+    "label_ar": "سنوي • شهر نيسان الرومي (١٤ نيسان – ١٣ أيار بالتقويم الشمسي)"
   },
   "212": {
     "recurrence": "anytime",
@@ -2673,7 +2675,25 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ رجب"
+    "label_ar": "سنوي • ليلة ويوم ١ رجب",
+    "include_eve": true,
+    "phase": "both",
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "sunrise",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ]
   },
   "258": {
     "recurrence": "annual",
@@ -2684,7 +2704,25 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٥ رجب"
+    "label_ar": "سنوي • ليلة ويوم ١٥ رجب",
+    "include_eve": true,
+    "phase": "both",
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "sunrise",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ]
   },
   "259": {
     "recurrence": "annual",
@@ -2695,7 +2733,25 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١٥ شعبان"
+    "label_ar": "سنوي • ليلة ويوم ١٥ شعبان",
+    "include_eve": true,
+    "phase": "both",
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "sunrise",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ]
   },
   "260": {
     "recurrence": "annual",
@@ -2729,7 +2785,25 @@
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ١ شوال و١٠ ذي الحجة"
+    "label_ar": "سنوي • ليلة ويوم ١ شوال وليلة ويوم ١٠ ذي الحجة",
+    "include_eve": true,
+    "phase": "both",
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "sunrise",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ]
   },
   "262": {
     "recurrence": "annual",
@@ -4527,7 +4601,7 @@
   },
   "501": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "في أي وقت (ليلة الجمعة أو غيرها)"
   },
   "502": {
     "recurrence": "anytime",
@@ -4674,7 +4748,7 @@
   },
   "534": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "في أي وقت (عند النوم وبعد الطعام)"
   },
   "535": {
     "recurrence": "anytime",
@@ -4705,8 +4779,17 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "542": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "isha",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "prayer_triggers": [
+      "fajr",
+      "maghrib"
+    ],
+    "trigger_position": "after",
+    "label_ar": "يومي • بعد صلاة الفجر والمغرب"
   },
   "543": {
     "recurrence": "anytime",
@@ -4726,7 +4809,7 @@
   },
   "547": {
     "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "label_ar": "في أي وقت (عند الخروج أو عند النوم)"
   },
   "548": {
     "recurrence": "anytime",

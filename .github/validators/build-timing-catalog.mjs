@@ -60,6 +60,7 @@ const INDEX_FIELDS = [
   "schedule_anchor",
   "hero_eligible",
   "verification_status",
+  "verification_tier",
   "entry_kind",
   "content_status",
   "requires_wudu"
@@ -94,6 +95,9 @@ function isCuratedPhaseConsistentLabel(ew, existingLabel) {
   }
   if (ew.is_eve === true && ew.hijri_month === 9 && ew.hijri_day === 23) {
     return existingLabel === "سنوي • ليلة ٢٣ من شهر رمضان المبارك (ليلة القدر)";
+  }
+  if (ew.solar_month === 4 && ew.solar_day === undefined) {
+    return existingLabel === "سنوي • شهر نيسان الرومي (١٤ نيسان – ١٣ أيار بالتقويم الشمسي)";
   }
   return false;
 }
