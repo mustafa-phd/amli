@@ -4,6 +4,7 @@
  * Space-key shortcut, and optional full-area tap mode.
  */
 import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, TASBIH_STATE_KEY, TASBIH_PRESETS, normalizeTasbihState, getTasbihStageInfo } from "../../assets/js/state.js";
 import { normalizeCalcSettings } from "../../assets/js/sunset-boundary.js";
@@ -12,10 +13,17 @@ import "../../assets/js/core-app.js";
 import {
   saveTasbihCustomPreset,
   updateTasbihCustomPreset,
+  deleteTasbihCustomPreset,
   startNewTasbihRound,
   setTasbihFullAreaTap,
   tapTasbih,
-  selectTasbihPreset
+  resetTasbih,
+  selectTasbihPreset,
+  renderTasbihUI,
+  openTasbihResetConfirm,
+  hideTasbihResetConfirm,
+  openTasbihCustomModal,
+  closeTasbihCustomModal
 } from "../../assets/js/tracker-tasbih.js";
 
 export async function validateTasbihRoundEdit() {
@@ -33,7 +41,22 @@ export async function validateTasbihRoundEdit() {
   const tasbihJs = readText("assets/js/tracker-tasbih.js");
 
   assert(shellJs.includes('id="tasbihNewRoundBtn"'), "shared-shell.js must render #tasbihNewRoundBtn");
-  assert(shellJs.includes('id="tasbihPresetSelect"') && shellJs.includes('id="tasbihResetConfirmBtn"'), "shared-shell.js must render #tasbihPresetSelect dropdown and #tasbihResetConfirmBtn");
+  assert(
+    shellJs.includes('id="tasbihPresetSelect"') &&
+    shellJs.includes('id="tasbihPresetMenu"') &&
+    shellJs.includes('id="tasbihResetModalRoot"') &&
+    shellJs.includes('id="tasbihResetConfirmBtn"') &&
+    shellJs.includes('id="tasbihCustomModalRoot"') &&
+    shellJs.includes('id="tasbihCustomForm"'),
+    "shared-shell.js must render M3 dropdown (#tasbihPresetSelect/#tasbihPresetMenu) and popup modals (#tasbihResetModalRoot, #tasbihCustomModalRoot)"
+  );
+  assert(
+    !shellJs.includes('id="tasbihResetConfirmBox"') &&
+    !shellJs.includes('id="tasbihCustomRow"') &&
+    !trackerHtml.includes('id="trackerTasbihResetConfirmBox"') &&
+    !trackerHtml.includes('id="trackerTasbihCustomRow"'),
+    "Inline reset confirmation bar and inline custom dhikr row must be removed in favor of popup modals"
+  );
   assert(!shellJs.includes("اضغط للتسبيح") && !trackerHtml.includes("اضغط للتسبيح"), "Tasbih UI must not contain 'اضغط للتسبيح'");
   assert(
     settingsHtml.includes('id="settingsTasbihCard"') &&
@@ -44,7 +67,14 @@ export async function validateTasbihRoundEdit() {
     "settings.html & settings.js must host Tasbih haptic, sound, and full-area tap toggles"
   );
   assert(!shellJs.includes('id="tasbihFullTapToggle"') && !shellJs.includes('id="tasbihHapticToggle"') && !shellJs.includes('id="tasbihSoundToggle"'), "Tasbih modal must not render toggles moved to settings.html");
-  assert(trackerHtml.includes('id="trackerTasbihNewRoundBtn"') && trackerHtml.includes('id="trackerTasbihPresetSelect"') && trackerHtml.includes('id="trackerTasbihResetConfirmBtn"'), "tracker.html must render new round, dropdown, and reset confirmation");
+  assert(
+    trackerHtml.includes('id="trackerTasbihNewRoundBtn"') &&
+    trackerHtml.includes('id="trackerTasbihPresetSelect"') &&
+    trackerHtml.includes('id="trackerTasbihPresetMenu"') &&
+    trackerHtml.includes('aria-controls="tasbihResetModalRoot"') &&
+    trackerHtml.includes('aria-controls="tasbihCustomModalRoot"'),
+    "tracker.html must render new round, M3 dropdown, and popup modal triggers"
+  );
   assert(coreJs.includes('e.code === "Space"') && coreJs.includes("lazyHooks.tapTasbih"), "core-app.js must bind guarded Space-key to lazyHooks.tapTasbih");
   assert(tasbihJs.includes("tasbih-saved-edit") && tasbihJs.includes("updateTasbihCustomPreset"), "tracker-tasbih.js must render .tasbih-saved-edit and implement updateTasbihCustomPreset");
   assert(!tasbihJs.includes('$("#tasbihModalScrim").onclick'), "Tasbih scrim click must remain locked");
@@ -91,15 +121,112 @@ export async function validateTasbihRoundEdit() {
     setTasbihFullAreaTap(false);
     assert(state.tasbih.fullAreaTap === false, "setTasbihFullAreaTap(false) must disable fullAreaTap");
 
-    // 5. tapTasbih increments after new round and count persists across dhikr switches
+    // 5. Per-dhikr count persistence: each dhikr keeps its own count independently
     const res = tapTasbih();
     assert(res && state.tasbih.count === 1, "tapTasbih must increment count after startNewTasbihRound");
     for (let i = 0; i < 4; i++) tapTasbih();
-    assert(state.tasbih.count === 5, "Expected count 5 before switching preset");
+    assert(state.tasbih.presetId === "istighfar70" && state.tasbih.count === 5, "Expected istighfar70 count 5 before switching preset");
+
+    // Switching to afw300 starts fresh at 0 (does not carry over istighfar70's 5)
     selectTasbihPreset("afw300");
-    assert(state.tasbih.presetId === "afw300" && getTasbihStageInfo(state.tasbih).totalCount === 5, "Switching dhikr must preserve tasbih count");
+    assert(state.tasbih.presetId === "afw300" && getTasbihStageInfo(state.tasbih).totalCount === 0, "Switching to afw300 must load afw300's own count (0), not carry over previous dhikr");
+    for (let i = 0; i < 3; i++) tapTasbih();
+    assert(state.tasbih.count === 3, "Expected afw300 count 3 after 3 taps");
+
+    // Switching to free dhikr (custom) starts at 0 and saves its own count
     selectTasbihPreset("custom");
-    assert(state.tasbih.presetId === "custom" && getTasbihStageInfo(state.tasbih).totalCount === 5, "Switching to free dhikr must preserve tasbih count");
+    assert(state.tasbih.presetId === "custom" && getTasbihStageInfo(state.tasbih).totalCount === 0, "Switching to custom must load custom's own count (0)");
+    tapTasbih();
+    tapTasbih();
+    assert(state.tasbih.count === 2, "Expected custom count 2 after 2 taps");
+
+    // Switching back restores each dhikr's saved count
+    selectTasbihPreset("istighfar70");
+    assert(state.tasbih.presetId === "istighfar70" && state.tasbih.count === 5, "Switching back to istighfar70 must restore saved count 5");
+    selectTasbihPreset("afw300");
+    assert(state.tasbih.presetId === "afw300" && state.tasbih.count === 3, "Switching back to afw300 must restore saved count 3");
+    selectTasbihPreset("custom");
+    assert(state.tasbih.presetId === "custom" && state.tasbih.count === 2, "Switching back to custom must restore saved count 2");
+
+    // Resetting afw300 zeroes only afw300, leaving istighfar70 and custom untouched
+    selectTasbihPreset("afw300");
+    resetTasbih();
+    assert(state.tasbih.count === 0, "resetTasbih must zero active dhikr");
+    selectTasbihPreset("istighfar70");
+    assert(state.tasbih.count === 5, "Resetting afw300 must not affect istighfar70's saved count");
+
+    // Saved custom dhikr has independent count and cleans up presetProgress on delete
+    const custom2 = saveTasbihCustomPreset({ label: "يا الله", target: 33 });
+    assert(custom2.ok && state.tasbih.count === 0, "New custom dhikr must start at count 0");
+    tapTasbih();
+    tapTasbih();
+    selectTasbihPreset("istighfar70");
+    assert(state.tasbih.count === 5, "istighfar70 count must remain 5 after creating/tapping custom dhikr");
+    selectTasbihPreset(custom2.preset.id);
+    assert(state.tasbih.count === 2, "Custom dhikr must restore its own count 2");
+    deleteTasbihCustomPreset(custom2.preset.id);
+    assert(!Object.hasOwn(state.tasbih.presetProgress || {}, custom2.preset.id), "Deleting custom dhikr must clean up its presetProgress entry");
+
+    // 5b. Runtime DOM verification: popup modals stack above #tasbihModalRoot, and dropdown options have no parenthesized counts
+    const prevDoc = globalThis.document;
+    try {
+      const { doc, byId } = createMockDocument({
+        page: "times",
+        elements: [
+          ["tasbihModalRoot", "div", { hidden: false }],
+          ["tasbihResetModalRoot", "div", { hidden: true }],
+          ["tasbihResetModalDialog", "div"],
+          ["tasbihResetConfirmText", "p"],
+          ["tasbihResetCancelBtn", "button"],
+          ["tasbihResetConfirmBtn", "button"],
+          ["tasbihCustomModalRoot", "div", { hidden: true }],
+          ["tasbihCustomModalDialog", "div"],
+          ["tasbihCustomDlgTitle", "h3"],
+          ["tasbihCustomSaveLabel", "span"],
+          ["tasbihCustomLabelInput", "input"],
+          ["tasbihCustomTargetInput", "input"],
+          ["tasbihPresetSelect", "button"],
+          ["tasbihPresetLabel", "span"],
+          ["tasbihPresetMenu", "div", { hidden: true }],
+          ["tasbihSavedList", "div", { hidden: true }],
+          ["tasbihStages", "div", { hidden: true }],
+          ["tasbihCompleteBanner", "div", { hidden: true }],
+          ["tasbihCompleteMsg", "span"],
+          ["tasbihDhikrLabel", "div"],
+          ["tasbihTapBtn", "button"],
+          ["tasbihCountMain", "span"],
+          ["tasbihCountSub", "span"],
+          ["tasbihTotalLine", "div", { hidden: true }],
+          ["tasbihRingFill", "circle"],
+          ["tasbihUndoBtn", "button"],
+          ["tasbihResetBtn", "button"],
+          ["tasbihAddCustomBtn", "button"],
+          ["tasbihDailyTotal", "span"],
+          ["a11yStatus", "div"]
+        ]
+      });
+      globalThis.document = doc;
+      renderTasbihUI({ forceRebuild: true });
+      const menuHtml = byId.get("tasbihPresetMenu").innerHTML || "";
+      assert(menuHtml.includes("تسبيح الزهراء") && menuHtml.includes("الذكر الحر"), "Dropdown menu must render preset labels");
+      assert(!menuHtml.includes("(") && !menuHtml.includes(")"), `Dropdown options must not contain parenthesized target counts, got: ${menuHtml}`);
+
+      // Opening reset popup keeps #tasbihModalRoot open and sets it inert
+      openTasbihResetConfirm("tasbih", byId.get("tasbihResetBtn"));
+      assert(byId.get("tasbihResetModalRoot").hidden === false, "openTasbihResetConfirm must open #tasbihResetModalRoot");
+      assert(byId.get("tasbihModalRoot").hidden === false && byId.get("tasbihModalRoot").inert === true, "Reset popup must stack above #tasbihModalRoot without closing it");
+      hideTasbihResetConfirm({ restoreFocus: true });
+      assert(byId.get("tasbihResetModalRoot").hidden === true && byId.get("tasbihModalRoot").inert === false, "Closing reset popup must restore #tasbihModalRoot interactivity");
+
+      // Opening add/edit custom dhikr popup stacks above #tasbihModalRoot and pre-fills on edit
+      openTasbihCustomModal({ editPresetId: origId, triggerEl: byId.get("tasbihAddCustomBtn") });
+      assert(byId.get("tasbihCustomModalRoot").hidden === false && byId.get("tasbihModalRoot").inert === true, "Custom dhikr popup must open above #tasbihModalRoot");
+      assert(byId.get("tasbihCustomLabelInput").value === "أستغفر الله العظيم" && byId.get("tasbihCustomTargetInput").value === "70", "Edit popup must pre-fill label and target");
+      closeTasbihCustomModal({ restoreFocus: true });
+      assert(byId.get("tasbihCustomModalRoot").hidden === true && byId.get("tasbihModalRoot").inert === false, "Closing custom popup must restore #tasbihModalRoot interactivity");
+    } finally {
+      globalThis.document = prevDoc;
+    }
 
     // 6. Unbounded manual minute offsets and Salat al-Layl offset
     const calcNorm = normalizeCalcSettings({ adjustments: { fajr: 95, maghrib: -85, nightPrayer: 25 } });

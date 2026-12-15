@@ -221,7 +221,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=170";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=171";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -3921,16 +3921,8 @@ function getDialogFocusables(dlg) {
 }
 
 function isAnyOverlayOpen() {
-  const rv = $("#readerView");
-  const mr = $("#modalRoot");
-  const cr = $("#catModalRoot");
-  const tr = $("#tasbihModalRoot");
-  return Boolean(
-    (rv && !rv.hidden) ||
-    (mr && !mr.hidden) ||
-    (cr && !cr.hidden) ||
-    (tr && !tr.hidden)
-  );
+  return ["#readerView", "#modalRoot", "#catModalRoot", "#tasbihModalRoot", "#tasbihResetModalRoot", "#tasbihCustomModalRoot"]
+    .some(s => { const el = $(s); return el && !el.hidden; });
 }
 
 function showModal(triggerEl, options = {}) {
@@ -4885,6 +4877,7 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
       return;
     }
   }
+  if (lazyHooks.handleTasbihSubOverlayKeydown?.(e, handleDialogKeydown)) return;
   if ($("#tasbihModalRoot") && !$("#tasbihModalRoot").hidden) {
     if ((e.code === "Space" || e.key === " ") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const ae = document.activeElement;
@@ -6784,6 +6777,7 @@ async function exportBackupToFile(now = new Date()) {
 
 Object.assign(coreHooks, {
   toast,
+  ensureOverlaysCss,
   loadProgressStore,
   loadHijriDate,
   validateManualCoords,

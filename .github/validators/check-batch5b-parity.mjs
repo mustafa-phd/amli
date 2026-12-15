@@ -84,10 +84,11 @@ export async function validateBatch5bParity() {
   );
   assert(
     trackerHtml.includes('id="trackerTasbihPresetSelect"') &&
+    trackerHtml.includes('id="trackerTasbihPresetMenu"') &&
     trackerHtml.includes('id="trackerTasbihSavedList"') &&
-    trackerHtml.includes('id="trackerTasbihCustomLabelInput"') &&
-    trackerHtml.includes('id="trackerTasbihCustomSaveBtn"'),
-    "tracker.html must provide inline Tasbih dropdown and custom adhkar parity"
+    trackerHtml.includes('id="trackerTasbihAddCustomBtn"') &&
+    trackerHtml.includes('aria-controls="tasbihCustomModalRoot"'),
+    "tracker.html must provide M3 Tasbih dropdown and custom adhkar popup parity"
   );
   assert(
     trackerTasbihJs.includes("saveTasbihCustomPreset") && trackerTasbihJs.includes("deleteTasbihCustomPreset"),

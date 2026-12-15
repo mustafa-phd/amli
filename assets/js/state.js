@@ -683,7 +683,7 @@ const state = {
   trackerSelectedDateKey: null,
   trackerMafatihQuery: "",
   trackerMafatihLimit: 15,
-  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true, sound: false, fullAreaTap: false, customLabel: "", customPresets: [] },
+  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true, sound: false, fullAreaTap: false, customLabel: "", customPresets: [], presetProgress: {} },
   stations: [],
   stationsDayKey: "",
   activeModal: null
@@ -914,6 +914,29 @@ function getTasbihStageInfo(tasbih = state.tasbih) {
   return { preset, stageIndex, stage, target, totalTarget, totalCount };
 }
 
+function normalizeTasbihPresetEntry(rawEntry, presetId, customTarget, customPresets) {
+  const preset = getTasbihPreset(presetId, { customPresets });
+  const src = rawEntry && typeof rawEntry === "object" && !Array.isArray(rawEntry) ? rawEntry : {};
+  const stage = Number.isInteger(src.stage) && src.stage >= 0 && src.stage < preset.stages.length ? src.stage : 0;
+  const maxStageTarget = presetId === "custom" ? customTarget : preset.stages[stage].target;
+  let count = Number.isInteger(src.count) && src.count >= 0 ? src.count : 0;
+  if (maxStageTarget && count > maxStageTarget) count = maxStageTarget;
+  const completed = Boolean(src.completed && maxStageTarget && stage === preset.stages.length - 1 && count >= maxStageTarget);
+  return { stage, count, completed };
+}
+
+function normalizeTasbihPresetProgress(rawMap, customTarget, customPresets) {
+  const out = {};
+  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return out;
+  const validCustomIds = new Set(Array.isArray(customPresets) ? customPresets.map(p => p && p.id).filter(Boolean) : []);
+  for (const key of Object.keys(rawMap)) {
+    if (!isSafeObjectKey(key)) continue;
+    if (!Object.hasOwn(TASBIH_PRESETS, key) && !validCustomIds.has(key)) continue;
+    out[key] = normalizeTasbihPresetEntry(rawMap[key], key, customTarget, customPresets);
+  }
+  return out;
+}
+
 function normalizeTasbihState(raw) {
   const fallback = {
     presetId: "zahra",
@@ -925,7 +948,8 @@ function normalizeTasbihState(raw) {
     sound: false,
     fullAreaTap: false,
     customLabel: "",
-    customPresets: []
+    customPresets: [],
+    presetProgress: {}
   };
   if (!raw || typeof raw !== "object") return fallback;
   const customPresets = normalizeTasbihCustomPresets(raw.customPresets);
@@ -934,19 +958,28 @@ function normalizeTasbihState(raw) {
   const presetId = typeof raw.presetId === "string" && (Object.hasOwn(TASBIH_PRESETS, raw.presetId) || isSavedCustom)
     ? raw.presetId
     : "zahra";
-  const preset = getTasbihPreset(presetId, { customPresets });
   const customTarget = Number.isInteger(raw.customTarget) && raw.customTarget > 0 && raw.customTarget <= 10000
     ? raw.customTarget
     : null;
-  const stage = Number.isInteger(raw.stage) && raw.stage >= 0 && raw.stage < preset.stages.length ? raw.stage : 0;
-  const maxStageTarget = presetId === "custom" ? customTarget : preset.stages[stage].target;
-  let count = Number.isInteger(raw.count) && raw.count >= 0 ? raw.count : 0;
-  if (maxStageTarget && count > maxStageTarget) count = maxStageTarget;
-  const completed = Boolean(raw.completed && maxStageTarget && stage === preset.stages.length - 1 && count >= maxStageTarget);
+  const activeEntry = normalizeTasbihPresetEntry(raw, presetId, customTarget, customPresets);
+  const presetProgress = normalizeTasbihPresetProgress(raw.presetProgress, customTarget, customPresets);
+  presetProgress[presetId] = { ...activeEntry };
   const haptic = raw.haptic !== false;
   const sound = raw.sound === true;
   const fullAreaTap = raw.fullAreaTap === true;
-  return { presetId, stage, count, completed, customTarget, haptic, sound, fullAreaTap, customLabel, customPresets };
+  return {
+    presetId,
+    stage: activeEntry.stage,
+    count: activeEntry.count,
+    completed: activeEntry.completed,
+    customTarget,
+    haptic,
+    sound,
+    fullAreaTap,
+    customLabel,
+    customPresets,
+    presetProgress
+  };
 }
 
 const TASBIH_STATE_SAVE_DEBOUNCE_MS = 1200;
@@ -972,6 +1005,9 @@ function markTasbihDirtyFields(...fields) {
 }
 
 function writeTasbihStateNow() {
+  if (!state.tasbih.presetProgress || typeof state.tasbih.presetProgress !== "object" || Array.isArray(state.tasbih.presetProgress)) {
+    state.tasbih.presetProgress = {};
+  }
   if (tasbihLocalDirtyFields.size > 0) {
     const latest = readTasbihStateFromStorage();
     if (latest) {
@@ -993,9 +1029,29 @@ function writeTasbihStateNow() {
       if (!tasbihLocalDirtyFields.has("customPresets")) {
         state.tasbih.customPresets = latest.customPresets;
       }
+      if (latest.presetProgress && typeof latest.presetProgress === "object") {
+        const mergedProgress = { ...latest.presetProgress, ...state.tasbih.presetProgress };
+        state.tasbih.presetProgress = normalizeTasbihPresetProgress(
+          mergedProgress,
+          state.tasbih.customTarget,
+          state.tasbih.customPresets
+        );
+      }
     }
     tasbihLocalDirtyFields.clear();
   }
+  if (typeof state.tasbih.presetId === "string" && isSafeObjectKey(state.tasbih.presetId)) {
+    state.tasbih.presetProgress[state.tasbih.presetId] = {
+      stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
+      count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
+      completed: Boolean(state.tasbih.completed)
+    };
+  }
+  state.tasbih.presetProgress = normalizeTasbihPresetProgress(
+    state.tasbih.presetProgress,
+    state.tasbih.customTarget,
+    state.tasbih.customPresets
+  );
   try {
     localStorage.setItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
   } catch {}
@@ -1369,6 +1425,8 @@ export {
   TASBIH_CUSTOM_LABEL_MAX,
   sanitizeTasbihCustomLabel,
   normalizeTasbihCustomPresets,
+  normalizeTasbihPresetEntry,
+  normalizeTasbihPresetProgress,
   normalizeTasbihState,
   getTasbihPreset,
   getTasbihStageInfo,

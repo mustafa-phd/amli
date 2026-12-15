@@ -290,19 +290,12 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .tasbih-header-daily{font-size:0.6563rem;padding:0 8px}
 .tasbih-preset-bar{display:flex;align-items:center;gap:8px}
 .tasbih-select-wrap{position:relative;flex:1 1 auto;min-width:0}
-.tasbih-preset-select{width:100%;min-height:44px;padding:8px 12px 8px 34px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-control-border);font:600 0.7813rem/1.4 var(--f);appearance:none;-webkit-appearance:none;cursor:pointer}
-.tasbih-select-chev{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--c-on-surface-variant)}
 .tasbih-add-custom-btn{min-height:44px;padding:0 12px;gap:4px;white-space:nowrap;flex:none}
-.tasbih-preset-tag{font:700 0.625rem/1.4 var(--f);color:var(--c-on-surface-variant);direction:ltr;white-space:nowrap}
 .tasbih-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .tasbih-stage-pill{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border-radius:10px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);color:var(--c-on-surface-variant);font:600 0.625rem/1.5 var(--f);text-align:center}
 .tasbih-stage-pill.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
 .tasbih-stage-pill.done{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
 .tasbih-stage-num{font:700 0.625rem/1.4 var(--f);direction:ltr}
-.tasbih-custom-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
-.tasbih-custom-row label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant);white-space:nowrap}
-.tasbih-custom-row input{flex:1;min-width:0;min-height:44px;padding:4px 10px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:1px solid var(--c-control-border);font:600 0.8125rem/1.385 var(--f);direction:ltr;text-align:center}
-.tasbih-custom-target-group input{flex:1 1 88px;min-width:min(84px,100%);max-width:100%}
 .tasbih-tap-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0}
 .tasbih-dhikr-label{font:700 1.0625rem/1.529 var(--f);color:var(--c-on-surface);text-align:center;padding:0 4px}
 .tasbih-tap-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:184px;height:184px;border-radius:50%;background:var(--c-sc-low);color:var(--c-on-surface);border:2px solid var(--c-primary);box-shadow:var(--e2);--sl:var(--c-primary);transition:transform .08s var(--m-emph),background .2s}
@@ -319,9 +312,6 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .tasbih-complete-text{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .tasbih-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tasbih-actions .btn{min-height:44px;width:100%}
-.tasbih-reset-confirm{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant);font:600 0.7188rem/1.5 var(--f);color:var(--c-on-surface)}
-.tasbih-reset-confirm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.tasbih-reset-confirm-actions .btn{min-height:44px}
 .tracker-tasbih-workspace.is-full-tap{cursor:pointer;touch-action:manipulation;user-select:none}
 .tasbih-launch-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--c-outline-variant) 65%,transparent)}
 .tasbih-launch-btn{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 12px;border-radius:22px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 0.6875rem/1.455 var(--f);--sl:var(--c-on-secondary-container)}

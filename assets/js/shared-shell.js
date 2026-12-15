@@ -298,31 +298,20 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
     </div>
     <div class="dlg-body" id="tasbihDlgBody">
       <div class="tasbih-preset-bar">
-        <div class="tasbih-select-wrap">
-          <select class="tasbih-preset-select" id="tasbihPresetSelect" aria-label="اختيار صيغة التسبيح"></select>
-          <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+        <div class="tasbih-select-wrap" id="tasbihSelectWrap">
+          <button type="button" class="tasbih-dropdown-trigger sl" id="tasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="tasbihPresetMenu" aria-label="اختيار صيغة التسبيح">
+            <span class="tasbih-dropdown-label" id="tasbihPresetLabel">تسبيح الزهراء</span>
+            <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+          </button>
+          <div class="tasbih-dropdown-menu" id="tasbihPresetMenu" role="listbox" aria-label="صيغ التسبيح" hidden></div>
         </div>
-        <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="tasbihAddCustomBtn" aria-expanded="false" aria-controls="tasbihCustomRow">
+        <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot">
           <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
           <span>إضافة ذكر</span>
         </button>
       </div>
       <div class="tasbih-saved-list" id="tasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
       <div class="tasbih-stages" id="tasbihStages" hidden></div>
-      <div class="tasbih-custom-row tasbih-custom-editor" id="tasbihCustomRow" hidden>
-        <div class="tasbih-custom-field-group">
-          <label for="tasbihCustomLabelInput">اسم الذكر:</label>
-          <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر المخصص">
-        </div>
-        <div class="tasbih-custom-target-group">
-          <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-          <input type="number" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر المخصص">
-          <button type="button" class="btn tonal sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
-            <span>حفظ الذكر</span>
-          </button>
-        </div>
-      </div>
       <div class="tasbih-complete-banner" id="tasbihCompleteBanner" role="status" aria-live="polite" hidden>
         <span class="tasbih-complete-text">
           <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
@@ -350,19 +339,59 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
           <span>تراجع</span>
         </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-expanded="false" aria-controls="tasbihResetConfirmBox">
+        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot">
           <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
           <span>تصفير</span>
         </button>
       </div>
-      <div class="tasbih-reset-confirm" id="tasbihResetConfirmBox" role="region" aria-label="تأكيد تصفير عداد التسبيح" hidden>
-        <span class="tasbih-reset-confirm-text">هل تريد تصفير عداد التسبيح الحالي؟</span>
-        <div class="tasbih-reset-confirm-actions">
-          <button type="button" class="btn btn-danger btn-sm sl" id="tasbihResetConfirmBtn">تأكيد تصفير</button>
-          <button type="button" class="btn outlined btn-sm sl" id="tasbihResetCancelBtn">إلغاء</button>
-        </div>
+    </div>
+  </div>
+</div>`;
+
+const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="tasbihResetModalRoot" hidden>
+  <div class="m-scrim" id="tasbihResetModalScrim"></div>
+  <div class="dialog tasbih-submodal-dialog" id="tasbihResetModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihResetDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="tasbihResetDlgTitle">تأكيد تصفير العداد</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="tasbihResetDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
+    <div class="dlg-body tasbih-submodal-body">
+      <p class="tasbih-reset-confirm-text" id="tasbihResetConfirmText">هل تريد تصفير عداد التسبيح الحالي؟</p>
+      <div class="tasbih-submodal-actions">
+        <button type="button" class="btn outlined sl" id="tasbihResetCancelBtn">إلغاء</button>
+        <button type="button" class="btn btn-danger sl" id="tasbihResetConfirmBtn">تأكيد تصفير</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-root tasbih-submodal-root" id="tasbihCustomModalRoot" hidden>
+  <div class="m-scrim" id="tasbihCustomModalScrim"></div>
+  <div class="dialog tasbih-submodal-dialog" id="tasbihCustomModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihCustomDlgTitle" tabindex="-1">
+    <div class="dlg-head">
+      <h3 class="dlg-title" id="tasbihCustomDlgTitle">إضافة ذكر مخصص</h3>
+      <div class="dlg-actions">
+        <button type="button" class="icon-btn sl" id="tasbihCustomDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+    </div>
+    <form class="dlg-body tasbih-submodal-body" id="tasbihCustomForm">
+      <div class="tasbih-custom-field-group">
+        <label for="tasbihCustomLabelInput">اسم الذكر:</label>
+        <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر المخصص" autocomplete="off">
+      </div>
+      <div class="tasbih-custom-target-group">
+        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
+        <input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر المخصص">
+      </div>
+      <div class="tasbih-submodal-actions">
+        <button type="button" class="btn outlined sl" id="tasbihCustomCancelBtn">إلغاء</button>
+        <button type="submit" class="btn btn-primary sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+          <span id="tasbihCustomSaveLabel">حفظ الذكر</span>
+        </button>
+      </div>
+    </form>
   </div>
 </div>`;
 
@@ -409,7 +438,7 @@ const FOCUS_NAV_KEYS = new Set([
   "PageUp",
   "PageDown"
 ]);
-const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #catModalRoot";
+const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #catModalRoot";
 
 const chromeSyncState = {
   initialized: false,
@@ -779,12 +808,24 @@ export function ensureReaderOverlay() {
   return document.getElementById("readerView");
 }
 
+export function ensureTasbihSubModals() {
+  if (typeof document === "undefined" || !document.body) return null;
+  if (!document.getElementById("tasbihResetModalRoot") || !document.getElementById("tasbihCustomModalRoot")) {
+    insertBeforeAnchorOrBody(TASBIH_SUBMODALS_HTML, ["bottomNav"]);
+  }
+  return {
+    resetRoot: document.getElementById("tasbihResetModalRoot"),
+    customRoot: document.getElementById("tasbihCustomModalRoot")
+  };
+}
+
 export function ensureTasbihOverlay() {
   if (typeof document === "undefined" || !document.body) return null;
+  ensureTasbihSubModals();
   if (document.body.dataset && document.body.dataset.page === "tracker") return null;
   let root = document.getElementById("tasbihModalRoot");
   if (!root) {
-    insertBeforeAnchorOrBody(TASBIH_MODAL_HTML, ["bottomNav"]);
+    insertBeforeAnchorOrBody(TASBIH_MODAL_HTML, ["tasbihResetModalRoot", "bottomNav"]);
     root = document.getElementById("tasbihModalRoot");
   }
   if (root) {
