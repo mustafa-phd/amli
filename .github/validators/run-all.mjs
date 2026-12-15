@@ -41,6 +41,7 @@ import { validatePerfBatch4a } from "./check-perf-batch-4a.mjs";
 import { validatePerfBatch4b } from "./check-perf-batch-4b.mjs";
 import { validateBatch5aUx } from "./check-batch5a-ux.mjs";
 import { validateBatch5bParity } from "./check-batch5b-parity.mjs";
+import { validateFormControlContrast } from "./check-form-control-contrast.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -83,7 +84,8 @@ const VALIDATORS = [
   { id: "perf-batch-4a", fn: validatePerfBatch4a },
   { id: "perf-batch-4b", fn: validatePerfBatch4b },
   { id: "batch5a-ux", fn: validateBatch5aUx },
-  { id: "batch5b-parity", fn: validateBatch5bParity }
+  { id: "batch5b-parity", fn: validateBatch5bParity },
+  { id: "form-control-contrast", fn: validateFormControlContrast }
 ];
 
 function parseOnlyArg(argv) {

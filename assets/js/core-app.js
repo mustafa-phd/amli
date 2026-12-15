@@ -214,7 +214,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=164";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=165";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -394,15 +394,23 @@ function syncAlertPrefsUI() {
   }
 }
 
+function isIosDevice(uaOverride) {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const ua = typeof uaOverride === "string"
+    ? uaOverride
+    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
+  if (!ua) return false;
+  return /iPhone|iPad|iPod/i.test(ua)
+    || Boolean(/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints) > 1);
+}
+
 function isIosSafariBrowser(uaOverride) {
   const nav = typeof navigator !== "undefined" ? navigator : null;
   const ua = typeof uaOverride === "string"
     ? uaOverride
     : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
   if (!ua) return false;
-  const isIosDevice = /iPhone|iPad|iPod/i.test(ua)
-    || (/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints) > 1);
-  return Boolean(isIosDevice && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
+  return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
 
 function applyNotifStatusToTarget(target, info) {
@@ -422,7 +430,7 @@ function applyNotifStatusToTarget(target, info) {
   if (target.disableBtn) {
     target.disableBtn.setAttribute("aria-pressed", String(Boolean(info.isDisabled)));
     target.disableBtn.title = info.isDisabled ? "الإشعارات معطّلة" : "تعطيل الإشعارات";
-    target.disableBtn.setAttribute("aria-label", info.isDisabled ? "الإشعارات معطّلة" : "تعطيل الإشعارات");
+    target.disableBtn.removeAttribute("aria-label");
   }
   if (target.defaultLocWarn) {
     target.defaultLocWarn.hidden = !info.defaultLocWarnVisible;
@@ -6530,6 +6538,7 @@ function openQiblaDialog(opts = {}) {
   let permissionPromise = opts && opts.permissionPromise ? opts.permissionPromise : null;
   if (
     !permissionPromise &&
+    isIosDevice() &&
     typeof DeviceOrientationEvent !== "undefined" &&
     typeof DeviceOrientationEvent.requestPermission === "function"
   ) {

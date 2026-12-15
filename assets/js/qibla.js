@@ -22,6 +22,7 @@ const QIBLA_ACCURACY_WARN_DEG = 25;
 const QIBLA_CALIBRATION_MAGNETIC_MSG = "دقة البوصلة منخفضة بسبب التداخل المغناطيسي — حرّك الجهاز على شكل الرقم 8 لمعايرة المستشعر.";
 const QIBLA_CALIBRATION_RELATIVE_MSG = "المستشعر يقرأ اتجاهاً نسبياً فقط — حرّك الجهاز على شكل الرقم 8 أو ابتعد عن المعادن لمعايرة البوصلة.";
 const QIBLA_IOS_DENIED_RECOVERY_MSG = "تم رفض إذن مستشعر الاتجاه. لإعادة التفعيل: افتح الإعدادات > سفاري > الوصول إلى الحركة والاتجاه، أو أعد تحميل الصفحة واضغط «إعادة محاولة تفعيل المستشعر».";
+const QIBLA_IOS_BROWSER_DENIED_MSG = "تم رفض إذن مستشعر الاتجاه في هذا المتصفح. اسمح بالوصول إلى الحركة والاتجاه من إعدادات المتصفح أو أعد تحميل الصفحة واضغط «إعادة محاولة تفعيل المستشعر».";
 const ARABIC_CARDINAL_DIRECTIONS = [
   "الشمال",
   "الشمال الشرقي",
@@ -103,8 +104,28 @@ function isQiblaAligned(headingDeg, qiblaBearing, thresholdDeg = QIBLA_ALIGNMENT
   return Math.abs(shortestAngleDelta(headingDeg, qiblaBearing)) <= thresholdDeg;
 }
 
+function isIosDevice(uaOverride) {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const ua = typeof uaOverride === "string"
+    ? uaOverride
+    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
+  if (!ua) return false;
+  return /iPhone|iPad|iPod/i.test(ua)
+    || Boolean(/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints) > 1);
+}
+
+function isIosSafariBrowser(uaOverride) {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const ua = typeof uaOverride === "string"
+    ? uaOverride
+    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
+  if (!ua) return false;
+  return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
+}
+
 function needsIosOrientationPermission() {
   return (
+    isIosDevice() &&
     typeof DeviceOrientationEvent !== "undefined" &&
     typeof DeviceOrientationEvent.requestPermission === "function"
   );
@@ -431,15 +452,18 @@ function resolveIosPermissionOutcome(outcome, { fromPromptButton = false } = {})
     }
     return;
   }
+  const deniedRecoveryMsg = isIosSafariBrowser()
+    ? QIBLA_IOS_DENIED_RECOVERY_MSG
+    : QIBLA_IOS_BROWSER_DENIED_MSG;
   if (outcome && outcome.ok && outcome.result === "denied") {
-    setQiblaSensorMode("ios-denied", QIBLA_IOS_DENIED_RECOVERY_MSG, { warning: true });
+    setQiblaSensorMode("ios-denied", deniedRecoveryMsg, { warning: true });
     if (fromPromptButton) {
       announceStatus("تم رفض إذن مستشعر الاتجاه. راجع خطوات إعادة التفعيل أو استخدم الاتجاه الثابت");
     }
     return;
   }
   if (fromPromptButton) {
-    setQiblaSensorMode("ios-denied", QIBLA_IOS_DENIED_RECOVERY_MSG, { warning: true });
+    setQiblaSensorMode("ios-denied", deniedRecoveryMsg, { warning: true });
     return;
   }
   setQiblaSensorMode(

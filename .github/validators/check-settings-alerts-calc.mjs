@@ -28,6 +28,7 @@ function createMockDom() {
       ["notifRecoverySteps", "ol", { hidden: true }],
       ["notifDefaultLocWarn", "div", { hidden: true }],
       ["notifEnableBtn", "button", { hidden: true }],
+      ["notifDisableBtn", "button"],
       // Settings inline alerts card elements
       ["settingsAlertsCard", "section"],
       ["settingsNotifStateBadge", "span"],
@@ -35,6 +36,7 @@ function createMockDom() {
       ["settingsNotifRecoverySteps", "ol", { hidden: true }],
       ["settingsNotifDefaultLocWarn", "div", { hidden: true }],
       ["settingsNotifEnableBtn", "button", { hidden: true }],
+      ["settingsNotifDisableBtn", "button"],
       ["alertPreOffsetSelect", "select"],
       ["alertSoundSelect", "select"],
       ["alertCacheStatus", "p", { hidden: true }],
@@ -249,10 +251,37 @@ export async function validateSettingsAlertsCalc() {
     assert(dom.byId.get("notifDefaultLocWarn").hidden === true, "default permission keeps compact #notifPopover default-loc warn hidden");
 
     MockNotifDefault.permission = "granted";
+    dom.byId.get("notifDisableBtn").setAttribute("aria-label", "stale-override");
+    dom.byId.get("settingsNotifDisableBtn").setAttribute("aria-label", "stale-override");
     syncNotifBtn();
     assert(dom.byId.get("settingsNotifStateBadge").textContent === "مفعّلة", "granted permission must set #settingsNotifStateBadge to مفعّلة");
     assert(dom.byId.get("settingsNotifEnableBtn").hidden === false && dom.byId.get("settingsNotifEnableBtn").getAttribute("aria-pressed") === "true", "granted permission must keep #settingsNotifEnableBtn visible with aria-pressed='true' alongside #settingsNotifDisableBtn");
     assert(dom.byId.get("notifDefaultLocWarn").hidden === false, "granted + default city must show #notifDefaultLocWarn");
+    // WCAG 2.5.3 Label in Name: disable buttons must NOT carry overriding aria-label in enabled or disabled states
+    assert(
+      dom.byId.get("notifDisableBtn").getAttribute("aria-label") === null &&
+      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-label") === null,
+      "Enabled state must remove/omit aria-label on #notifDisableBtn and #settingsNotifDisableBtn (WCAG 2.5.3 Label in Name)"
+    );
+    assert(
+      dom.byId.get("notifDisableBtn").getAttribute("aria-pressed") === "false" &&
+      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-pressed") === "false",
+      "Enabled state must set aria-pressed='false' on notification disable buttons"
+    );
+
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), enabled: false });
+    syncNotifBtn();
+    assert(
+      dom.byId.get("notifDisableBtn").getAttribute("aria-label") === null &&
+      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-label") === null,
+      "Disabled state must remove/omit aria-label on #notifDisableBtn and #settingsNotifDisableBtn (WCAG 2.5.3 Label in Name)"
+    );
+    assert(
+      dom.byId.get("notifDisableBtn").getAttribute("aria-pressed") === "true" &&
+      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-pressed") === "true",
+      "Disabled state must set aria-pressed='true' on notification disable buttons"
+    );
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), enabled: true });
 
     state.location = { cityAr: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
     syncNotifBtn();
