@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -38,8 +38,7 @@ function createMockCaches(hitUrl = true) {
 }
 
 export async function validateForegroundAdhan() {
-  const errors = [];
-  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
+  const { errors, assert } = createAssert();
   const origSetTimeout = globalThis.setTimeout;
 
   await withMockEnv(

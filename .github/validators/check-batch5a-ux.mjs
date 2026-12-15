@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -6,10 +6,7 @@ import { state, coreHooks, normalizeAlertPrefs } from "../../assets/js/state.js"
 import { syncNotifBtn, handleNotifEnableClick } from "../../assets/js/core-app.js";
 
 export async function validateBatch5aUx() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const baseCss = readText("assets/css/base.css");
   const overlaysCss = readText("assets/css/overlays.css");
@@ -161,7 +158,7 @@ export async function validateBatch5aUx() {
   assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v8'"), "sw.js must preserve DETAIL_CACHE_NAME = 'mafatih-details-v8'");
   assert(swJs.includes("STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'");
   assert(coreAppJs.includes(`overlays.css?v=${cacheVer}`), `core-app.js must load overlays.css?v=${cacheVer}`);
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
+  for (const htmlFile of HTML_PAGES) {
     const html = readText(htmlFile);
     assert(html.includes(`?v=${cacheVer}`), `${htmlFile} must reference ?v=${cacheVer}`);
   }

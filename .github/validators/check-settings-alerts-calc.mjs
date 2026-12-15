@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -58,8 +58,7 @@ function createMockDom() {
 }
 
 export async function validateSettingsAlertsCalc() {
-  const errors = [];
-  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
+  const { errors, assert } = createAssert();
 
   // 1. Static checks on settings.html
   const settingsHtml = readText("settings.html");

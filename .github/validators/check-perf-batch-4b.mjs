@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
-import { REPO_ROOT, readText, walkFiles, runCli } from "./lib/load-data.mjs";
+import { REPO_ROOT, readText, walkFiles, runCli, createAssert } from "./lib/load-data.mjs";
 
 const LAZY_ONLY_MODULES = new Set([
   "./assets/js/location-hub.js",
@@ -75,10 +75,7 @@ function codepointInRanges(cp, ranges) {
 }
 
 export async function validatePerfBatch4b() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const swJs = readText("sw.js");
   const coreJs = readText("assets/js/core-app.js");

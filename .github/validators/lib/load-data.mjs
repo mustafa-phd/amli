@@ -1,10 +1,25 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-export const REPO_ROOT = resolve(__dirname, "..", "..", "..");
+export const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
+
+export const HTML_PAGES = Object.freeze([
+  "index.html",
+  "calendar.html",
+  "library.html",
+  "tracker.html",
+  "settings.html"
+]);
+
+export function createAssert() {
+  const errors = [];
+  const assert = (cond, msg) => {
+    if (!cond) errors.push(msg);
+  };
+  return { errors, assert };
+}
 
 export function repoPath(...segments) {
   return join(REPO_ROOT, ...segments);
@@ -61,6 +76,37 @@ export function loadCoreDatasets() {
   const citations = readJson("data/citations_by_id.json");
   const manifest = readJson("data/catalog_manifest.json");
   return { full, index, schedule, buckets, timing, sources, citations, manifest };
+}
+
+export function rebuildCatalogManifest({
+  manifest,
+  requiredFiles = [],
+  discoveredChunks = [],
+  writeIfChanged = false
+}) {
+  const manifestFileList = Array.from(
+    new Set([...requiredFiles, ...discoveredChunks, ...Object.keys(manifest.files || {})])
+  );
+  const nextFiles = {};
+  for (const fname of manifestFileList) {
+    nextFiles[fname] = sha256Prefix32(repoPath("data", fname));
+  }
+  const nextManifest = {
+    version: manifest.version,
+    files: nextFiles
+  };
+  const nextManifestRaw = JSON.stringify(nextManifest);
+  const manifestPath = repoPath("data/catalog_manifest.json");
+  if (writeIfChanged) {
+    const prevManifestRaw = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
+    const updated = nextManifestRaw !== prevManifestRaw;
+    if (updated) {
+      writeFileSync(manifestPath, nextManifestRaw, "utf8");
+    }
+    return { manifest: nextManifest, fileCount: manifestFileList.length, updated };
+  }
+  writeFileSync(manifestPath, nextManifestRaw, "utf8");
+  return { manifest: nextManifest, fileCount: manifestFileList.length, updated: true };
 }
 
 export function isDirectExecution(metaUrl) {

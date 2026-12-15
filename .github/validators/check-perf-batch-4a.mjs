@@ -1,11 +1,8 @@
-import { readText, runCli } from "./lib/load-data.mjs";
+import { readText, runCli, createAssert } from "./lib/load-data.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 export async function validatePerfBatch4a() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const worshipScheduleJs = readText("assets/js/worship-schedule.js");
   const timesJs = readText("assets/js/pages/times.js");

@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import {
   GREGORIAN_MONTHS_AR,
@@ -20,10 +20,7 @@ import {
 } from "../../assets/js/provenance-popover.js";
 
 export async function validateBatch3Ux(datasets) {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const sharedShellJs = readText("assets/js/shared-shell.js");
   const coreJs = readText("assets/js/core-app.js");

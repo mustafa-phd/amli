@@ -1,5 +1,5 @@
 import vm from "node:vm";
-import { runCli, readText, repoPath } from "./lib/load-data.mjs";
+import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -38,8 +38,7 @@ function extractSwPruneHelpers() {
 }
 
 export async function validateMidnightAlerts() {
-  const errors = [];
-  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
+  const { errors, assert } = createAssert();
   const origSetTimeout = globalThis.setTimeout;
 
   await withMockEnv(

@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -78,8 +78,7 @@ function createMockLibraryDom() {
 }
 
 export async function validateLibrarySearchPicker() {
-  const errors = [];
-  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
+  const { errors, assert } = createAssert();
 
   // 1. Static preference & constraint checks
   const libraryHtml = readText("library.html");

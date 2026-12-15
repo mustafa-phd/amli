@@ -1,6 +1,4 @@
-import fs from "node:fs";
-import path from "node:path";
-import { REPO_ROOT, runCli, loadCoreDatasets, readJson, readText } from "./lib/load-data.mjs";
+import { HTML_PAGES, runCli, loadCoreDatasets, readJson, readText, walkFiles } from "./lib/load-data.mjs";
 
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
@@ -385,14 +383,6 @@ const FULL_TEXT_FIELDS = [
   "main"
 ];
 
-const HTML_PAGES = [
-  "index.html",
-  "calendar.html",
-  "library.html",
-  "tracker.html",
-  "settings.html"
-];
-
 function checkString(location, text, errors, options = {}) {
   if (typeof text !== "string" || !text) return;
   const charMatch = text.match(PERSIAN_CHAR_RE);
@@ -511,20 +501,7 @@ export function validateOrthography(datasets) {
   }
 
   // 4. Check all runtime JS modules under assets/js/**/*.js
-  const collectJsFiles = (dir, relBase = "") => {
-    const out = [];
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const fullPath = path.join(dir, ent.name);
-      const relPath = relBase ? `${relBase}/${ent.name}` : ent.name;
-      if (ent.isDirectory()) {
-        out.push(...collectJsFiles(fullPath, relPath));
-      } else if (ent.isFile() && ent.name.endsWith(".js")) {
-        out.push(relPath);
-      }
-    }
-    return out;
-  };
-  const jsFiles = collectJsFiles(path.join(REPO_ROOT, "assets/js"), "assets/js").sort();
+  const jsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js"));
   // Lines that intentionally normalize Persian/Urdu characters in regex character classes (e.g., [ىی], /ک/g)
   const JS_NORMALIZER_LINE_RE = /\.replace\(\s*\/.*[\u06A9\u06CC]/;
   for (const jsRelPath of jsFiles) {

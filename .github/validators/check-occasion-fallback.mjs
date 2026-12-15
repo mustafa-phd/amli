@@ -1,4 +1,4 @@
-import { runCli, readJson } from "./lib/load-data.mjs";
+import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state } from "../../assets/js/state.js";
@@ -29,8 +29,7 @@ function diffSets(expected, actual) {
 }
 
 export function validateOccasionFallback(datasets) {
-  const errors = [];
-  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
+  const { errors, assert } = createAssert();
 
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
   const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");

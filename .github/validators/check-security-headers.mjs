@@ -1,36 +1,12 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { runCli, readText, repoPath } from "./lib/load-data.mjs";
-
-const HTML_PAGES = [
-  "index.html",
-  "calendar.html",
-  "library.html",
-  "tracker.html",
-  "settings.html"
-];
-
-function collectJsFiles(dirRel) {
-  const results = [];
-  const absDir = repoPath(dirRel);
-  if (!existsSync(absDir)) return results;
-  for (const entry of readdirSync(absDir, { withFileTypes: true })) {
-    const rel = `${dirRel}/${entry.name}`;
-    if (entry.isDirectory()) {
-      results.push(...collectJsFiles(rel));
-    } else if (entry.isFile() && entry.name.endsWith(".js")) {
-      results.push(rel);
-    }
-  }
-  return results;
-}
+import { existsSync, readFileSync } from "node:fs";
+import { HTML_PAGES, runCli, readText, repoPath, walkFiles } from "./lib/load-data.mjs";
 
 function scanForInlineStyles(errors) {
   const inlineStyleAttrRe = /\bstyle\s*=\s*["']/i;
   const cssTextRe = /\.style\.cssText\b/;
   const setAttrStyleRe = /\bsetAttribute\s*\(\s*["']style["']/i;
 
-  const targets = [...HTML_PAGES, ...collectJsFiles("assets/js")];
+  const targets = [...HTML_PAGES, ...walkFiles("assets/js").filter(f => f.endsWith(".js"))];
   for (const relPath of targets) {
     const abs = repoPath(relPath);
     if (!existsSync(abs)) continue;

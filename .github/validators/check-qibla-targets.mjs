@@ -9,7 +9,7 @@
  *  5. iOS webkitCompassHeading non-double-compensation and negative sentinel rejection
  *  6. Shortest-path angle smoothing across 0°/360° boundary
  */
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
@@ -30,10 +30,7 @@ function angleError(a, b) {
 }
 
 export async function validateQiblaTargets() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const qiblaJs = readText("assets/js/qibla.js");
   const overlaysCss = readText("assets/css/overlays.css");

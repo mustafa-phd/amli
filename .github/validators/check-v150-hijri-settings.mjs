@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -12,12 +12,8 @@ import {
 } from "../../assets/js/core-app.js";
 
 export async function validateV150HijriSettings() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
-  const htmlFiles = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"];
   const coreAppSrc = readText("assets/js/core-app.js");
   const hijriModalSrc = readText("assets/js/hijri-modal.js");
   const locationHubSrc = readText("assets/js/location-hub.js");
@@ -138,7 +134,7 @@ export async function validateV150HijriSettings() {
 
   // 1b. v155 static & runtime checks:
   // - Top-bar Hijri reset button (#hijriBarResetBtn / .hijri-reset-inline) removed across all pages/CSS/JS
-  for (const htmlFile of htmlFiles) {
+  for (const htmlFile of HTML_PAGES) {
     const htmlSrc = readText(htmlFile);
     assert(
       !htmlSrc.includes("hijriBarResetBtn") && !htmlSrc.includes("hijri-reset-inline"),

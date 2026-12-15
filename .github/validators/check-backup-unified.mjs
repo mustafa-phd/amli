@@ -1,4 +1,4 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
@@ -32,10 +32,7 @@ import {
 } from "../../assets/js/tracker-tasbih.js";
 
 export async function validateBackupUnified() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const ls = createMockStorage();
   const ss = createMockStorage();
@@ -83,7 +80,7 @@ export async function validateBackupUnified() {
     assert(Boolean(exported.data[QADA_LEDGER_KEY]), "Exported envelope missing mafatih_qada_ledger");
     assert(Boolean(exported.data[TIMER_FILTERS_STORAGE_KEY]), "Exported envelope missing mafatih_timer_filters_v1");
     assert(Array.isArray(exported.data[RECENT_SEARCHES_KEY]), "Exported envelope missing mafatih_recent_searches_v1");
-    assert(!Object.prototype.hasOwnProperty.call(exported.data, BACKUP_ROLLBACK_SESSION_KEY), "Rollback key leaked into export");
+    assert(!Object.hasOwn(exported.data, BACKUP_ROLLBACK_SESSION_KEY), "Rollback key leaked into export");
 
     // 2. Normalization bounds check
     const oversizedDates = [];

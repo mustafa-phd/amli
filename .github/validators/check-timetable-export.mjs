@@ -2,7 +2,7 @@
 /**
  * Batch 9 Deliverable 3 Validator: Lazy Calendar occasions .ics export.
  */
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
 import {
   escapeIcsText,
   foldIcsLine,
@@ -11,10 +11,7 @@ import {
 } from "../../assets/js/timetable-export.js";
 
 export async function validateTimetableExport() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const swJs = readText("sw.js");
   const coreJs = readText("assets/js/core-app.js");
@@ -47,7 +44,7 @@ export async function validateTimetableExport() {
   assert(calendarHtml.includes('id="upcomingOccExportIcsBtn"') && calendarJs.includes("upcomingOccExportIcsBtn"), "calendar.html & calendar.js must wire #upcomingOccExportIcsBtn");
 
   // Lazy-loading guardrail: never modulepreloaded in HTML
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
+  for (const htmlFile of HTML_PAGES) {
     assert(!readText(htmlFile).includes("timetable-export.js"), `${htmlFile} must NOT statically preload timetable-export.js`);
   }
 

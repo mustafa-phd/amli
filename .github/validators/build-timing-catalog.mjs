@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
+import { isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
@@ -558,18 +558,11 @@ export function runBuild() {
     .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
     .map(rel => rel.slice("data/".length))
     .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
-  const manifestFileList = Array.from(
-    new Set([...REQUIRED_MANIFEST_FILES, ...discoveredChunks, ...Object.keys(manifest.files || {})])
-  );
-  const nextFiles = {};
-  for (const fname of manifestFileList) {
-    nextFiles[fname] = sha256Prefix32(repoPath("data", fname));
-  }
-  const nextManifest = {
-    version: manifest.version,
-    files: nextFiles
-  };
-  writeFileSync(repoPath("data/catalog_manifest.json"), JSON.stringify(nextManifest), "utf8");
+  const { fileCount: manifestFiles } = rebuildCatalogManifest({
+    manifest,
+    requiredFiles: REQUIRED_MANIFEST_FILES,
+    discoveredChunks
+  });
 
   return {
     recordCount: fullItems.length,
@@ -577,7 +570,7 @@ export function runBuild() {
     scheduledCount: Object.keys(calendarSchedule).length,
     derivedAnnualLabels,
     syncedGuideTimingLabels,
-    manifestFiles: Object.keys(nextFiles).length
+    manifestFiles
   };
 }
 

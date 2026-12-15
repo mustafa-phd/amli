@@ -8,7 +8,7 @@
  *
  * Zero hardcoded release numbers or stale version blocklists.
  */
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 
 const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/js/theme-boot.js",
@@ -37,10 +37,7 @@ const HTML_PAGES = [
 ];
 
 export function validateCacheBust() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const swSrc = readText("sw.js");
   const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);

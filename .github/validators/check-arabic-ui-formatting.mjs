@@ -1,11 +1,8 @@
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
 import { formatArCount, normalizeUiDigits } from "../../assets/js/state.js";
 
 export async function validateArabicUiFormatting() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   // 1. Unit tests for formatArCount across 0, 1, 2, 3-10, 11-99, 100+, compound mod100, negative, non-finite
   const deedForms = {
@@ -123,7 +120,7 @@ export async function validateArabicUiFormatting() {
   const expectedQuery = `?v=${cacheVer}`;
   const prevQuery = `?v=${cacheVer - 1}`;
   assert(!swSrc.includes(prevQuery), `sw.js must not contain stale ${prevQuery}`);
-  for (const htmlFile of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
+  for (const htmlFile of HTML_PAGES) {
     const htmlSrc = readText(htmlFile);
     assert(htmlSrc.includes(expectedQuery), `${htmlFile} must reference ${expectedQuery}`);
     assert(!htmlSrc.includes(prevQuery), `${htmlFile} must not contain stale ${prevQuery}`);

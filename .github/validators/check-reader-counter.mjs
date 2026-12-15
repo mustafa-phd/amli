@@ -2,15 +2,12 @@
 /**
  * Batch 9 Deliverable 2 Validator: Inline reader repetition counter pill & Tasbih bridge.
  */
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import "../../assets/js/core-app.js";
 import { extractArabicRepetitionTargets } from "../../assets/js/reader.js";
 
 export async function validateReaderCounter() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const shellJs = readText("assets/js/shared-shell.js");
   const readerJs = readText("assets/js/reader.js");

@@ -3,7 +3,7 @@
  * Batch 9 Deliverable 6 Validator: Excused-day worship pause, streak bridging,
  * Qada auto-accrual skipping, and v1 backup compatibility.
  */
-import { runCli, readText } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
@@ -32,10 +32,7 @@ function fullDayEntry() {
 }
 
 export async function validateExcusedWorshipDays() {
-  const errors = [];
-  const assert = (cond, msg) => {
-    if (!cond) errors.push(msg);
-  };
+  const { errors, assert } = createAssert();
 
   const trackerHtml = readText("tracker.html");
   const trackerCss = readText("assets/css/tracker.css");

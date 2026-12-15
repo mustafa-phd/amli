@@ -26,12 +26,12 @@ function snapshotHooks(target, spec) {
   if (!target || !spec) return saved;
   if (Array.isArray(spec)) {
     for (const key of spec) {
-      const had = Object.prototype.hasOwnProperty.call(target, key);
+      const had = Object.hasOwn(target, key);
       saved.push([key, had, target[key]]);
     }
   } else if (typeof spec === "object") {
     for (const [key, val] of Object.entries(spec)) {
-      const had = Object.prototype.hasOwnProperty.call(target, key);
+      const had = Object.hasOwn(target, key);
       saved.push([key, had, target[key]]);
       target[key] = val;
     }
