@@ -13,7 +13,7 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { REPO_ROOT, isDirectExecution, readText } from "./lib/load-data.mjs";
+import { REPO_ROOT, runCli, readText } from "./lib/load-data.mjs";
 
 function parseHexColor(hex) {
   const clean = hex.trim().replace(/^#/, "");
@@ -234,11 +234,4 @@ export function validateFormControlContrast() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateFormControlContrast();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateFormControlContrast);

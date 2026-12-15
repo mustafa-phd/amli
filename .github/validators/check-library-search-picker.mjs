@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -150,21 +151,18 @@ export async function validateLibrarySearchPicker() {
   );
 
   // 2. Runtime behavior checks
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const origRAF = globalThis.requestAnimationFrame;
-  const prevState = {
-    data: state.data,
-    dataById: state.dataById,
-    dataLoaded: state.dataLoaded,
-    collections: state.collections,
-    bookmarks: state.bookmarks,
-    activeLibraryCollectionId: state.activeLibraryCollectionId,
-    activeTab: state.activeTab,
-    renderedLibrary: state.renderedTabs.library
-  };
-
-  try {
+  withMockEnv(
+    {
+      globalKeys: ["document", "localStorage", "requestAnimationFrame"],
+      state: [
+        "data", "dataById", "dataLoaded", "collections", "bookmarks",
+        "activeLibraryCollectionId", "activeTab", "renderedTabs"
+      ],
+      cleanup() {
+        setLibrarySearchQuery("");
+      }
+    },
+    () => {
     const ls = createMockStorage();
     const { byId, dynamicEls, doc } = createMockLibraryDom();
     const rafQueue = [];
@@ -308,23 +306,8 @@ export async function validateLibrarySearchPicker() {
     while (rafQueue.length) rafQueue.shift()();
     assert(ls.getWriteCount() === 0, `Cross-tab storage sync must not write back (writes=${ls.getWriteCount()})`);
     assert(byId.get("libraryTotalCount").textContent === "3", "Cross-tab storage sync must re-render active collection count to 3");
-  } finally {
-    setLibrarySearchQuery("");
-    state.data = prevState.data;
-    state.dataById = prevState.dataById;
-    state.dataLoaded = prevState.dataLoaded;
-    state.collections = prevState.collections;
-    state.bookmarks = prevState.bookmarks;
-    state.activeLibraryCollectionId = prevState.activeLibraryCollectionId;
-    state.activeTab = prevState.activeTab;
-    state.renderedTabs.library = prevState.renderedLibrary;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    if (origRAF === undefined) delete globalThis.requestAnimationFrame;
-    else globalThis.requestAnimationFrame = origRAF;
-  }
+    }
+  );
 
   return {
     ok: errors.length === 0,
@@ -334,12 +317,4 @@ export async function validateLibrarySearchPicker() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateLibrarySearchPicker();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateLibrarySearchPicker);

@@ -1,4 +1,4 @@
-import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 // Audited prayer/wudu-prescribing practices that must require wudu
@@ -227,11 +227,4 @@ export function validateRitualGuides(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateRitualGuides();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateRitualGuides);

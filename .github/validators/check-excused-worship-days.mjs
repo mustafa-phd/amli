@@ -3,7 +3,8 @@
  * Batch 9 Deliverable 6 Validator: Excused-day worship pause, streak bridging,
  * Qada auto-accrual skipping, and v1 backup compatibility.
  */
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -48,11 +49,9 @@ export async function validateExcusedWorshipDays() {
   assert(backupJs.includes("BACKUP_SCHEMA_VERSION = 1"), "Backup schema version must remain 1");
   assert(backupJs.includes(`"${EXCUSED_PAUSE_ACTIVE_KEY}"`), "backup.js must allow mafatih_excused_pause_active");
 
-  const prevStorage = globalThis.localStorage;
   const storage = createMockStorage();
-  globalThis.localStorage = storage;
 
-  try {
+  withMockEnv({ globals: { localStorage: storage } }, () => {
     const now = new Date(2026, 2, 10, 12, 0, 0);
     const todayHijri = coreHooks.resolveHijriDate(now);
     const keyOf = offset => getHijriDateKey(addHijriDays(todayHijri, offset));
@@ -107,10 +106,7 @@ export async function validateExcusedWorshipDays() {
     assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "Enabling excused pause must mark today excused");
     setExcusedPauseActive(false);
     assert(state.excusedPauseActive === false && storage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === null, "setExcusedPauseActive(false) must clear storage key");
-  } finally {
-    if (prevStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevStorage;
-  }
+  });
 
   return {
     name: "excused-worship-days",
@@ -120,11 +116,4 @@ export async function validateExcusedWorshipDays() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateExcusedWorshipDays();
-  if (!res.ok) {
-    console.error("[FAIL] excused-worship-days:\n" + res.errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`[PASS] excused-worship-days: ${res.summary}`);
-}
+await runCli(import.meta.url, validateExcusedWorshipDays);

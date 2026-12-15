@@ -8,7 +8,7 @@
  *
  * Zero hardcoded release numbers or stale version blocklists.
  */
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 
 const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/js/theme-boot.js",
@@ -139,11 +139,4 @@ export function validateCacheBust() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateCacheBust();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateCacheBust);

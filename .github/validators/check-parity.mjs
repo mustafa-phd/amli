@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { isDirectExecution, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
 
 const INDEX_PARITY_FIELDS = [
   "title",
@@ -188,11 +188,4 @@ export function validateParity(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateParity();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateParity);

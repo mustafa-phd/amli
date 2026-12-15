@@ -1,4 +1,4 @@
-import { readText, isDirectExecution } from "./lib/load-data.mjs";
+import { readText, runCli } from "./lib/load-data.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 export async function validatePerfBatch4a() {
@@ -191,11 +191,4 @@ export async function validatePerfBatch4a() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validatePerfBatch4a();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validatePerfBatch4a);

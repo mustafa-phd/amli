@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -111,29 +112,30 @@ function buildMockDom() {
 
 export function validateTasbihTapPerf() {
   const errors = [];
-  const origDocument = globalThis.document;
-  const origLocalStorage = globalThis.localStorage;
-  const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
   const origComputeStreaks = coreHooks.computeWorshipStreaks;
-
   const { doc, byId } = buildMockDom();
   const mockStorage = createMockStorage();
   const timers = new Map();
   let nextTimerId = 1;
   let streakScanCalls = 0;
 
-  try {
-    globalThis.document = doc;
-    globalThis.localStorage = mockStorage;
-    globalThis.setTimeout = (fn, ms) => {
-      const id = nextTimerId++;
-      timers.set(id, { fn, ms });
-      return id;
-    };
-    globalThis.clearTimeout = id => {
-      timers.delete(id);
-    };
+  withMockEnv(
+    {
+      globals: {
+        document: doc,
+        localStorage: mockStorage,
+        setTimeout: (fn, ms) => {
+          const id = nextTimerId++;
+          timers.set(id, { fn, ms });
+          return id;
+        },
+        clearTimeout: id => {
+          timers.delete(id);
+        }
+      },
+      coreHooks: ["computeWorshipStreaks"]
+    },
+    () => {
 
     coreHooks.computeWorshipStreaks = (...args) => {
       streakScanCalls += 1;
@@ -316,13 +318,8 @@ export function validateTasbihTapPerf() {
     }
 
     resetWorshipHistory();
-  } finally {
-    coreHooks.computeWorshipStreaks = origComputeStreaks;
-    globalThis.document = origDocument;
-    globalThis.localStorage = origLocalStorage;
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-  }
+    }
+  );
 
   return {
     name: "tasbih-tap-perf",
@@ -332,11 +329,4 @@ export function validateTasbihTapPerf() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateTasbihTapPerf();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateTasbihTapPerf);

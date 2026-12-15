@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks } from "../../assets/js/state.js";
 import {
@@ -88,18 +89,20 @@ export async function validateV149Fixes() {
   );
 
   // 3. Runtime checks: #notifBtn direct-enable vs popover toggle + immediate popover close on disable + approx coords
-  const origWindow = globalThis.window;
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const origNotification = globalThis.Notification;
-  const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
-  const origAlertPrefs = state.alertPrefs;
-  const origStations = state.stations;
-  const origLocation = state.location;
-  const origLocationDialogOpen = state.locationDialogOpen;
-
-  try {
+  await withMockEnv(
+    {
+      globalKeys: [
+        "window", "document", "localStorage", "Notification", "setTimeout", "clearTimeout"
+      ],
+      state: ["alertPrefs", "stations", "location", "locationDialogOpen"],
+      cleanup() {
+        try { dismissToast(); } catch {}
+        if (typeof coreHooks.scheduleNextStationAlert === "function") {
+          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+        }
+      }
+    },
+    async () => {
     const { doc, byId } = createMockDocument({
       elements: [
         "notifBtn",
@@ -203,26 +206,8 @@ export async function validateV149Fixes() {
 
     // Keep unused references clean
     assert(notifIcon !== null && notifDefaultLocWarn !== null && notifRecoverySteps !== null, "Mock notification elements initialized");
-  } finally {
-    try { dismissToast(); } catch {}
-    if (typeof coreHooks.scheduleNextStationAlert === "function") {
-      try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
     }
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-    if (origWindow === undefined) delete globalThis.window;
-    else globalThis.window = origWindow;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    if (origNotification === undefined) delete globalThis.Notification;
-    else globalThis.Notification = origNotification;
-    state.alertPrefs = origAlertPrefs;
-    state.stations = origStations;
-    state.location = origLocation;
-    state.locationDialogOpen = origLocationDialogOpen;
-  }
+  );
 
   // Ensure core-app.js has direct-enable handler wired
   assert(
@@ -239,12 +224,4 @@ export async function validateV149Fixes() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateV149Fixes();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateV149Fixes);

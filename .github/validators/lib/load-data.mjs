@@ -66,3 +66,17 @@ export function loadCoreDatasets() {
 export function isDirectExecution(metaUrl) {
   return Boolean(process.argv[1]) && resolve(process.argv[1]) === fileURLToPath(metaUrl);
 }
+
+export async function runCli(metaUrl, validatorFn, options = {}) {
+  if (!isDirectExecution(metaUrl)) return;
+  const res = options.loadDatasets
+    ? await validatorFn(loadCoreDatasets())
+    : await validatorFn();
+  if (res.ok) {
+    console.log(`[PASS] ${res.name}: ${res.summary}`);
+    if (options.exitOnPass) process.exit(0);
+  } else {
+    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
+    process.exit(1);
+  }
+}

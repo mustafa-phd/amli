@@ -1,4 +1,4 @@
-import { isDirectExecution } from "./lib/load-data.mjs";
+import { runCli } from "./lib/load-data.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import TzDate from "../../assets/js/tz-date.js";
@@ -478,11 +478,4 @@ export function validateAstroEngine() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateAstroEngine();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateAstroEngine);

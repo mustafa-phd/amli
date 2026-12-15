@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
+import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -17,18 +18,9 @@ import {
 } from "../../assets/js/core-app.js";
 
 function createMockDom() {
-  const dom = createMockDocument({
+  const dom = createNotificationMockDocument({
     page: "settings",
-    elements: [
-      // Header & popover status elements
-      ["notifBtn", "button"],
-      ["notifIcon", "svg"],
-      ["notifStateBadge", "span"],
-      ["notifStatusText", "p"],
-      ["notifRecoverySteps", "ol", { hidden: true }],
-      ["notifDefaultLocWarn", "div", { hidden: true }],
-      ["notifEnableBtn", "button", { hidden: true }],
-      ["notifDisableBtn", "button"],
+    extraElements: [
       // Settings inline alerts card elements
       ["settingsAlertsCard", "section"],
       ["settingsNotifStateBadge", "span"],
@@ -162,27 +154,22 @@ export async function validateSettingsAlertsCalc() {
   }
 
   // 3. Runtime tests: live calc summary sync, inline alerts sync, and permission/location states
-  const origWindow = globalThis.window;
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const origNotification = globalThis.Notification;
-  const origNavigator = globalThis.navigator;
-  const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
-  const origCalcSettings = state.calcSettings;
-  const origAlertPrefs = state.alertPrefs;
-  const origLocation = state.location;
-
-  const setNavigator = value => {
-    Object.defineProperty(globalThis, "navigator", {
-      value,
-      configurable: true,
-      writable: true
-    });
-  };
-
-  try {
-    const dom = createMockDom();
+  await withMockEnv(
+    {
+      globalKeys: [
+        "window", "document", "localStorage", "Notification",
+        "navigator", "setTimeout", "clearTimeout"
+      ],
+      state: ["calcSettings", "alertPrefs", "location"],
+      cleanup() {
+        if (typeof coreHooks.scheduleNextStationAlert === "function") {
+          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+        }
+      }
+    },
+    ({ setGlobal }) => {
+      const setNavigator = value => setGlobal("navigator", value);
+      const dom = createMockDom();
     const ls = createMockStorage();
     globalThis.document = dom.doc;
     globalThis.localStorage = ls;
@@ -298,27 +285,8 @@ export async function validateSettingsAlertsCalc() {
     syncNotifBtn();
     assert(dom.byId.get("settingsNotifRecoverySteps").hidden === false, "iOS Safari must show #settingsNotifRecoverySteps");
     assert(dom.byId.get("settingsNotifRecoverySteps").innerHTML.includes("إضافة إلى الشاشة الرئيسية"), "iOS Safari #settingsNotifRecoverySteps must include Add to Home Screen guidance");
-
-  } finally {
-    if (typeof coreHooks.scheduleNextStationAlert === "function") {
-      try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
     }
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-    if (origWindow === undefined) delete globalThis.window;
-    else globalThis.window = origWindow;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    if (origNotification === undefined) delete globalThis.Notification;
-    else globalThis.Notification = origNotification;
-    if (origNavigator === undefined) delete globalThis.navigator;
-    else setNavigator(origNavigator);
-    state.calcSettings = origCalcSettings;
-    state.alertPrefs = origAlertPrefs;
-    state.location = origLocation;
-  }
+  );
 
   return {
     name: "settings-alerts-calc",
@@ -328,12 +296,4 @@ export async function validateSettingsAlertsCalc() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateSettingsAlertsCalc();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-    process.exit(0);
-  }
-  console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-  process.exit(1);
-}
+await runCli(import.meta.url, validateSettingsAlertsCalc, { exitOnPass: true });

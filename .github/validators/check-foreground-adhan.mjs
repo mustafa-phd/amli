@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
+import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -18,23 +19,7 @@ import {
 } from "../../assets/js/core-app.js";
 
 function createMockDom() {
-  return createMockDocument({
-    page: "times",
-    elements: [
-      "notifBtn",
-      "notifIcon",
-      "notifStateBadge",
-      "notifStatusText",
-      ["notifRecoverySteps", "div", { hidden: true }],
-      ["notifDefaultLocWarn", "div", { hidden: true }],
-      ["notifEnableBtn", "div", { hidden: true }],
-      ["adhanBanner", "div", { hidden: true }],
-      "adhanBannerText",
-      ["adhanBannerPlayBtn", "div", { hidden: true }],
-      "adhanStopBtn",
-      "adhanBannerCloseBtn"
-    ]
-  });
+  return createNotificationMockDocument({ page: "times" });
 }
 
 function createMockCaches(hitUrl = true) {
@@ -55,31 +40,25 @@ function createMockCaches(hitUrl = true) {
 export async function validateForegroundAdhan() {
   const errors = [];
   const assert = (cond, msg) => { if (!cond) errors.push(msg); };
-
-  const origWindow = globalThis.window;
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const origNotification = globalThis.Notification;
-  const origNavigator = globalThis.navigator;
-  const origAudio = globalThis.Audio;
-  const origAudioContext = globalThis.AudioContext;
-  const origCaches = globalThis.caches;
   const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
-  const origAlertPrefs = state.alertPrefs;
-  const origFiredToday = state.firedToday;
-  const origLocation = state.location;
 
-  const setNavigator = value => {
-    Object.defineProperty(globalThis, "navigator", {
-      value,
-      configurable: true,
-      writable: true
-    });
-  };
-
-  try {
-    await import("../../assets/js/pages/times.js");
+  await withMockEnv(
+    {
+      globalKeys: [
+        "window", "document", "localStorage", "Notification", "navigator",
+        "Audio", "AudioContext", "caches", "setTimeout", "clearTimeout"
+      ],
+      state: ["alertPrefs", "firedToday", "location"],
+      cleanup() {
+        if (typeof coreHooks.scheduleNextStationAlert === "function") {
+          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+        }
+        stopAdhanPlayback();
+      }
+    },
+    async ({ setGlobal }) => {
+      const setNavigator = value => setGlobal("navigator", value);
+      await import("../../assets/js/pages/times.js");
 
     const dom = createMockDom();
     const ls = createMockStorage();
@@ -331,33 +310,8 @@ export async function validateForegroundAdhan() {
     const stateSrc = readText("assets/js/state.js");
     assert(stateSrc.includes('const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";'), "ALERT_PREFS_KEY must remain mafatih_alert_prefs_v1");
     assert(Boolean(ls.getItem("mafatih_alert_prefs_v1")), "saveAlertPrefs must persist under mafatih_alert_prefs_v1");
-  } finally {
-    if (typeof coreHooks.scheduleNextStationAlert === "function") {
-      try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
     }
-    stopAdhanPlayback();
-    if (origWindow === undefined) delete globalThis.window;
-    else globalThis.window = origWindow;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    if (origNotification === undefined) delete globalThis.Notification;
-    else globalThis.Notification = origNotification;
-    if (origNavigator === undefined) delete globalThis.navigator;
-    else setNavigator(origNavigator);
-    if (origAudio === undefined) delete globalThis.Audio;
-    else globalThis.Audio = origAudio;
-    if (origAudioContext === undefined) delete globalThis.AudioContext;
-    else globalThis.AudioContext = origAudioContext;
-    if (origCaches === undefined) delete globalThis.caches;
-    else globalThis.caches = origCaches;
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-    state.alertPrefs = origAlertPrefs;
-    state.firedToday = origFiredToday;
-    state.location = origLocation;
-  }
+  );
 
   return {
     name: "foreground-adhan",
@@ -367,12 +321,4 @@ export async function validateForegroundAdhan() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateForegroundAdhan();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-    process.exit(0);
-  }
-  console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-  process.exit(1);
-}
+await runCli(import.meta.url, validateForegroundAdhan, { exitOnPass: true });

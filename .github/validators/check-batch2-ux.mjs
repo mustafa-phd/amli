@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import { state, coreHooks, lazyHooks, readSavedLocation } from "../../assets/js/state.js";
@@ -47,28 +48,24 @@ export async function validateBatch2Ux() {
   assert(timesCss.includes(".is-fasting-recommended"), "times.css missing .is-fasting-recommended styles");
 
   // 2. Runtime checks: Qibla auto-live + iOS permission fallback, exact GPS coords, and Imsakiyah fasting classification
-  const origDoc = globalThis.document;
-  const origWin = globalThis.window;
-  const origLS = globalThis.localStorage;
   const origNav = globalThis.navigator;
-  const origDOE = globalThis.DeviceOrientationEvent;
-  const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
-  const origRaf = globalThis.requestAnimationFrame;
-  const origCancelRaf = globalThis.cancelAnimationFrame;
-  const origLocation = state.location ? { ...state.location } : null;
-  const origCoords = state.coords ? { ...state.coords } : null;
-  const origCoordsSource = state.coordsSource;
-  const origCities = state.cities;
-  const origGpsLoading = state.gpsLoading;
-  const origOnlineGeo = state.onlineGeocodingEnabled;
-  const origQiblaOpen = state.qiblaDialogOpen;
-  const origNeedsMigration = state.locationNeedsMigration;
-  const origShowModal = coreHooks.showModal;
-  const origResetModal = coreHooks.resetSharedModalState;
-
-  try {
-    await import("../../assets/js/pages/times.js");
+  return await withMockEnv(
+    {
+      globalKeys: [
+        "document", "window", "localStorage", "navigator", "DeviceOrientationEvent",
+        "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"
+      ],
+      state: [
+        "location", "coords", "coordsSource", "cities", "gpsLoading",
+        "onlineGeocodingEnabled", "qiblaDialogOpen", "locationNeedsMigration"
+      ],
+      coreHooks: ["showModal", "resetSharedModalState"],
+      cleanup() {
+        lazyHooks.stopQiblaCompass?.();
+      }
+    },
+    async () => {
+      await import("../../assets/js/pages/times.js");
     let nextTimerId = 1;
     globalThis.setTimeout = () => nextTimerId++;
     globalThis.clearTimeout = () => {};
@@ -357,36 +354,8 @@ export async function validateBatch2Ux() {
       errors,
       summary: `Tasbih scrim locked, Qibla auto-live (+ iOS fallback), exact GPS coords preserved (${EXACT_LAT}, ${EXACT_LNG}), and Shia Ja'fari Imsakiyah fasting rules verified`
     };
-  } finally {
-    lazyHooks.stopQiblaCompass?.();
-    globalThis.document = origDoc;
-    globalThis.window = origWin;
-    globalThis.localStorage = origLS;
-    Object.defineProperty(globalThis, "navigator", { configurable: true, value: origNav });
-    globalThis.DeviceOrientationEvent = origDOE;
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-    globalThis.requestAnimationFrame = origRaf;
-    globalThis.cancelAnimationFrame = origCancelRaf;
-    if (origLocation) state.location = origLocation;
-    if (origCoords) state.coords = origCoords;
-    state.coordsSource = origCoordsSource;
-    state.cities = origCities;
-    state.gpsLoading = origGpsLoading;
-    state.onlineGeocodingEnabled = origOnlineGeo;
-    state.qiblaDialogOpen = origQiblaOpen;
-    state.locationNeedsMigration = origNeedsMigration;
-    coreHooks.showModal = origShowModal;
-    coreHooks.resetSharedModalState = origResetModal;
-  }
+    }
+  );
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateBatch2Ux();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateBatch2Ux);

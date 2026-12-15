@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -171,15 +172,15 @@ export async function validateTrackerQadaZeroState() {
   assert(!fastErr.ok && fastErr.error.includes("صيام شهر رمضان"), `Missing fasting error must include Arabic label 'صيام شهر رمضان', got: ${fastErr.error}`);
 
   // 4. Runtime zero-state transitions & openQadaModal focus management
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const prevStateSnap = {
-    hijri: state.hijri ? { ...state.hijri } : null,
-    worshipHistory: state.worshipHistory,
-    qadaLedger: state.qadaLedger
-  };
-
-  try {
+  await withMockEnv(
+    {
+      globalKeys: ["document", "localStorage"],
+      state: ["hijri", "worshipHistory", "qadaLedger"],
+      cleanup() {
+        try { dismissToast(); } catch {}
+      }
+    },
+    async () => {
     const ls = createMockStorage();
     globalThis.localStorage = ls;
     const { byId, doc } = createMockQadaDom();
@@ -270,16 +271,8 @@ export async function validateTrackerQadaZeroState() {
     renderTrackerQada(fixedNow);
     assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Pending auto-accruals must exit zero-state");
     assert(byId.get("qadaAccrualBanner").hidden === false, "Pending auto-accruals must show #qadaAccrualBanner");
-  } finally {
-    try { dismissToast(); } catch {}
-    state.hijri = prevStateSnap.hijri;
-    state.worshipHistory = prevStateSnap.worshipHistory;
-    state.qadaLedger = prevStateSnap.qadaLedger;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-  }
+    }
+  );
 
   return {
     ok: errors.length === 0,
@@ -289,12 +282,4 @@ export async function validateTrackerQadaZeroState() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateTrackerQadaZeroState();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateTrackerQadaZeroState);

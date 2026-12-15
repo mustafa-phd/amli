@@ -1,4 +1,5 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import {
   GREGORIAN_MONTHS_AR,
   formatGregorianMonthAr,
@@ -76,21 +77,15 @@ export async function validateBatch3Ux(datasets) {
     "settings.js must bind #settingsTasbihHapticToggle"
   );
   // Runtime check: toast() must safely no-op without throwing when #snack is absent
-  {
-    const origDoc = globalThis.document;
+  withMockEnv({ globals: { document: { querySelector: () => null, getElementById: () => null } } }, () => {
+    let threw = false;
     try {
-      globalThis.document = { querySelector: () => null, getElementById: () => null };
-      let threw = false;
-      try {
-        toast("test", { actionLabel: "تراجع", onAction: () => {} });
-      } catch {
-        threw = true;
-      }
-      assert(!threw, "toast() must safely no-op when #snack or #snackMsg is missing");
-    } finally {
-      globalThis.document = origDoc;
+      toast("test", { actionLabel: "تراجع", onAction: () => {} });
+    } catch {
+      threw = true;
     }
-  }
+    assert(!threw, "toast() must safely no-op when #snack or #snackMsg is missing");
+  });
   assert(
     /function\s+closeReaderReciteDock[\s\S]{0,300}pauseReaderAutoScroll\(\)/.test(readerJs),
     "reader.js closeReaderReciteDock must call pauseReaderAutoScroll()"
@@ -185,14 +180,12 @@ export async function validateBatch3Ux(datasets) {
   // 6. Shared tablist keyboard helper & calendar focus preservation
   assert(typeof bindTablistKeyboard === "function", "state.js must export bindTablistKeyboard");
   {
-    const origDoc = globalThis.document;
-    try {
+    const tabs = [
+      { id: "t0", getAttribute: k => (k === "aria-selected" ? "true" : null) },
+      { id: "t1", getAttribute: k => (k === "aria-selected" ? "false" : null) }
+    ];
+    withMockEnv({ globals: { document: { documentElement: { dir: "rtl" }, activeElement: tabs[0] } } }, () => {
       const handlers = new Map();
-      const tabs = [
-        { id: "t0", getAttribute: k => (k === "aria-selected" ? "true" : null) },
-        { id: "t1", getAttribute: k => (k === "aria-selected" ? "false" : null) }
-      ];
-      globalThis.document = { documentElement: { dir: "rtl" }, activeElement: tabs[0] };
       let activated = [];
       const tablist = {
         dir: "rtl",
@@ -207,9 +200,7 @@ export async function validateBatch3Ux(datasets) {
         preventDefault() { prevented = true; }
       });
       assert(prevented && activated[0] === "t1", "RTL ArrowLeft must advance to next tab and call onActivate");
-    } finally {
-      globalThis.document = origDoc;
-    }
+    });
   }
   assert(
     locationHubJs.includes("bindTablistKeyboard(") && locationHubJs.includes("requestHubLocationSwitch"),
@@ -332,13 +323,4 @@ export async function validateBatch3Ux(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const { loadCoreDatasets } = await import("./lib/load-data.mjs");
-  const res = await validateBatch3Ux(loadCoreDatasets());
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateBatch3Ux, { loadDatasets: true });

@@ -1,6 +1,7 @@
 import { performance } from "node:perf_hooks";
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
@@ -84,25 +85,19 @@ export async function validateDayStepperImsakiyah() {
     if (!cond) errors.push(msg);
   };
 
-  const origDoc = globalThis.document;
-  const origWin = globalThis.window;
-  const origHTMLElement = globalThis.HTMLElement;
-  const origLS = globalThis.localStorage;
-  const origFetch = globalThis.fetch;
-  const origSetTimeout = globalThis.setTimeout;
   const origClearTimeout = globalThis.clearTimeout;
-  const origSetInterval = globalThis.setInterval;
-  const origClearInterval = globalThis.clearInterval;
-  const origCoords = state.coords ? { ...state.coords } : null;
-  const origLocation = state.location ? { ...state.location } : null;
-  const origCalc = state.calcSettings ? JSON.parse(JSON.stringify(state.calcSettings)) : null;
-  const origHijri = state.hijri ? { ...state.hijri } : null;
-  const origProgress = state.progress ? JSON.parse(JSON.stringify(state.progress)) : {};
-
   let fetchCalls = 0;
   let nextTimerId = 1;
   const activeTimers = new Set();
-  try {
+  return await withMockEnv(
+    {
+      globalKeys: [
+        "document", "window", "HTMLElement", "localStorage", "fetch",
+        "setTimeout", "clearTimeout", "setInterval", "clearInterval"
+      ],
+      state: ["coords", "location", "calcSettings", "hijri", "progress"]
+    },
+    async () => {
     await import("../../assets/js/pages/times.js");
     globalThis.setTimeout = () => {
       const id = nextTimerId++;
@@ -376,31 +371,8 @@ export async function validateDayStepperImsakiyah() {
       errors,
       summary: `Live prayer rendering, DST shift, ${ramadanTable.daysCount}-day Ramadan Imsakiyah (${elapsedMs.toFixed(1)}ms, 0 network calls), print CSS, and focus preservation verified`
     };
-  } finally {
-    globalThis.document = origDoc;
-    globalThis.window = origWin;
-    if (origHTMLElement === undefined) delete globalThis.HTMLElement;
-    else globalThis.HTMLElement = origHTMLElement;
-    globalThis.localStorage = origLS;
-    globalThis.fetch = origFetch;
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-    globalThis.setInterval = origSetInterval;
-    globalThis.clearInterval = origClearInterval;
-    if (origCoords) state.coords = origCoords;
-    if (origLocation) state.location = origLocation;
-    if (origCalc) state.calcSettings = origCalc;
-    if (origHijri) state.hijri = origHijri;
-    state.progress = origProgress;
-  }
+    }
+  );
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateDayStepperImsakiyah();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateDayStepperImsakiyah);

@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -73,10 +74,6 @@ export async function validateV147Fixes() {
   }
 
   // Runtime test for quick disable / re-enable
-  const origLS = globalThis.localStorage;
-  const origAlertPrefs = state.alertPrefs;
-  const origStations = state.stations;
-  const origDoc = globalThis.document;
   const { doc, bySelector: mockEls } = createMockDocument({
     elements: [
       "snack",
@@ -91,10 +88,18 @@ export async function validateV147Fixes() {
       "settingsNotifStateBadge"
     ]
   });
-  try {
-    await import("../../assets/js/pages/times.js");
-    globalThis.localStorage = createMockStorage();
-    globalThis.document = doc;
+  await withMockEnv(
+    {
+      globalKeys: ["localStorage", "document"],
+      state: ["alertPrefs", "stations"],
+      cleanup() {
+        dismissToast();
+      }
+    },
+    async () => {
+      await import("../../assets/js/pages/times.js");
+      globalThis.localStorage = createMockStorage();
+      globalThis.document = doc;
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, dhuhr: true, maghrib: true });
     assert(state.alertPrefs.enabled === true, "alertPrefs.enabled must default to true");
 
@@ -117,15 +122,8 @@ export async function validateV147Fixes() {
     // Re-enable check
     state.alertPrefs = saveAlertPrefs({ ...state.alertPrefs, enabled: true });
     assert(state.alertPrefs.enabled === true, "Re-enabling alertPrefs must restore enabled: true");
-  } finally {
-    dismissToast();
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    state.alertPrefs = origAlertPrefs;
-    state.stations = origStations;
-  }
+    }
+  );
 
   // 3. Deep GPS audit: exact coordinates preserved, IP fallback never overwrites saved GPS/manual coords
   const locHubSrc = readText("assets/js/location-hub.js");
@@ -204,12 +202,4 @@ export async function validateV147Fixes() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateV147Fixes();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateV147Fixes);

@@ -1,4 +1,4 @@
-import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import { VALID_RULE_TYPES, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 
 function normBucket(b) {
@@ -193,11 +193,4 @@ export function validateScheduleBuckets(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateScheduleBuckets();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateScheduleBuckets);

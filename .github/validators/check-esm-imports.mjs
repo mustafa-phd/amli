@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { isDirectExecution, readText, walkFiles } from "./lib/load-data.mjs";
+import { runCli, readText, walkFiles } from "./lib/load-data.mjs";
 
 const OPTIONAL_HOOK_ALLOWLIST = new Map();
 
@@ -754,11 +754,4 @@ export function validateEsmImports() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateEsmImports();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateEsmImports);

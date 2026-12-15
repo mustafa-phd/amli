@@ -1,4 +1,4 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { fmtTimeWithSeconds } from "../../assets/js/core-app.js";
 
 export async function validateV146Fixes() {
@@ -123,12 +123,4 @@ export async function validateV146Fixes() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateV146Fixes();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateV146Fixes);

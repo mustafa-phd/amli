@@ -1,5 +1,5 @@
 import vm from "node:vm";
-import { isDirectExecution, readJson, readText } from "./lib/load-data.mjs";
+import { runCli, readJson, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { formatArCount, normalizeUiDigits } from "../../assets/js/state.js";
 import {
@@ -603,11 +603,4 @@ export async function validateBodySearchPerf(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateBodySearchPerf();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateBodySearchPerf);

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import vm from "node:vm";
-import { isDirectExecution, readText, repoPath } from "./lib/load-data.mjs";
+import { runCli, readText, repoPath } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 
 function loadJumpHelpers(calendarJsSource, { queryMap, reducedMotion, announcements }) {
@@ -205,12 +205,4 @@ export async function validateMobileCalendarJump() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateMobileCalendarJump();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateMobileCalendarJump);

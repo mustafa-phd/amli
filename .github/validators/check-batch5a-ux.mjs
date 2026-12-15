@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
+import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks, normalizeAlertPrefs } from "../../assets/js/state.js";
 import { syncNotifBtn, handleNotifEnableClick } from "../../assets/js/core-app.js";
@@ -166,115 +167,90 @@ export async function validateBatch5aUx() {
   }
 
   // 12. Runtime verification for Deliverable 8 (blocked-permission recovery when enabled=false + denied)
-  const origDoc = globalThis.document;
-  const origWin = globalThis.window;
-  const origLS = globalThis.localStorage;
-  const origNotif = globalThis.Notification;
-  const origNav = globalThis.navigator;
-  const origAlertPrefs = state.alertPrefs;
-  const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
-  const origRaf = globalThis.requestAnimationFrame;
+  await withMockEnv(
+    {
+      globalKeys: [
+        "document", "window", "localStorage", "Notification",
+        "navigator", "setTimeout", "clearTimeout", "requestAnimationFrame"
+      ],
+      state: ["alertPrefs"],
+      cleanup() {
+        if (typeof coreHooks.scheduleNextStationAlert === "function") {
+          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+        }
+      }
+    },
+    async ({ setGlobal }) => {
+      const ls = createMockStorage();
+      globalThis.localStorage = ls;
+      let fakeTimer = 1;
+      const queuedTimers = [];
+      globalThis.setTimeout = (fn, ms) => {
+        if (typeof fn === "function" && (ms === undefined || ms <= 50)) queuedTimers.push(fn);
+        return fakeTimer++;
+      };
+      globalThis.clearTimeout = () => {};
+      globalThis.requestAnimationFrame = fn => {
+        if (typeof fn === "function") fn();
+        return fakeTimer++;
+      };
 
-  try {
-    const ls = createMockStorage();
-    globalThis.localStorage = ls;
-    let fakeTimer = 1;
-    const queuedTimers = [];
-    globalThis.setTimeout = (fn, ms) => {
-      if (typeof fn === "function" && (ms === undefined || ms <= 50)) queuedTimers.push(fn);
-      return fakeTimer++;
-    };
-    globalThis.clearTimeout = () => {};
-    globalThis.requestAnimationFrame = fn => {
-      if (typeof fn === "function") fn();
-      return fakeTimer++;
-    };
+      const dom = createNotificationMockDocument({
+        page: "settings",
+        extraElements: [
+          ["settingsAlertsCard", "section"],
+          ["settingsNotifStateBadge", "span"],
+          ["settingsNotifRecoverySteps", "ol", { hidden: true }],
+          ["settingsNotifDefaultLocWarn", "div", { hidden: true }],
+          ["settingsNotifEnableBtn", "button", { hidden: true }],
+          ["settingsNotifDisableBtn", "button", { hidden: true }],
+          ["snack", "div"],
+          ["snackIcon", "svg"],
+          ["snackMsg", "span"],
+          ["snackActionBtn", "button", { hidden: true }],
+          ["a11yStatus", "div"]
+        ]
+      });
+      let recoveryFocused = false;
+      dom.byId.get("settingsNotifRecoverySteps").focus = () => { recoveryFocused = true; };
+      dom.byId.get("settingsNotifRecoverySteps").scrollIntoView = () => {};
+      globalThis.document = dom.doc;
 
-    const dom = createMockDocument({
-      page: "settings",
-      elements: [
-        ["notifBtn", "button"],
-        ["notifIcon", "svg"],
-        ["notifStateBadge", "span"],
-        ["notifStatusText", "p"],
-        ["notifRecoverySteps", "ol", { hidden: true }],
-        ["notifDefaultLocWarn", "div", { hidden: true }],
-        ["settingsAlertsCard", "section"],
-        ["settingsNotifStateBadge", "span"],
-        ["settingsNotifRecoverySteps", "ol", { hidden: true }],
-        ["settingsNotifDefaultLocWarn", "div", { hidden: true }],
-        ["settingsNotifEnableBtn", "button", { hidden: true }],
-        ["settingsNotifDisableBtn", "button", { hidden: true }],
-        ["snack", "div"],
-        ["snackIcon", "svg"],
-        ["snackMsg", "span"],
-        ["snackActionBtn", "button", { hidden: true }],
-        ["a11yStatus", "div"]
-      ]
-    });
-    let recoveryFocused = false;
-    dom.byId.get("settingsNotifRecoverySteps").focus = () => { recoveryFocused = true; };
-    dom.byId.get("settingsNotifRecoverySteps").scrollIntoView = () => {};
-    globalThis.document = dom.doc;
+      const MockNotifDenied = function () {};
+      MockNotifDenied.permission = "denied";
+      globalThis.Notification = MockNotifDenied;
+      globalThis.window = {
+        location: { href: "https://amli.local/settings.html" },
+        Notification: MockNotifDenied
+      };
+      setGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", maxTouchPoints: 0 });
 
-    const MockNotifDenied = function () {};
-    MockNotifDenied.permission = "denied";
-    globalThis.Notification = MockNotifDenied;
-    globalThis.window = {
-      location: { href: "https://amli.local/settings.html" },
-      Notification: MockNotifDenied
-    };
-    Object.defineProperty(globalThis, "navigator", {
-      value: { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", maxTouchPoints: 0 },
-      configurable: true,
-      writable: true
-    });
+      // Blocked + enabled=false must STILL show #settingsNotifRecoverySteps
+      state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: false };
+      syncNotifBtn();
+      assert(
+        dom.byId.get("settingsNotifRecoverySteps").hidden === false,
+        "syncNotifBtn must keep #settingsNotifRecoverySteps visible when permission === 'denied' even if alertPrefs.enabled === false"
+      );
+      assert(
+        dom.byId.get("settingsNotifStateBadge").textContent === "محظورة",
+        "syncNotifBtn must display 'محظورة' badge when permission === 'denied'"
+      );
 
-    // Blocked + enabled=false must STILL show #settingsNotifRecoverySteps
-    state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: false };
-    syncNotifBtn();
-    assert(
-      dom.byId.get("settingsNotifRecoverySteps").hidden === false,
-      "syncNotifBtn must keep #settingsNotifRecoverySteps visible when permission === 'denied' even if alertPrefs.enabled === false"
-    );
-    assert(
-      dom.byId.get("settingsNotifStateBadge").textContent === "محظورة",
-      "syncNotifBtn must display 'محظورة' badge when permission === 'denied'"
-    );
-
-    // Calling handleNotifEnableClick while denied must toast + announce + focus recovery steps
-    await handleNotifEnableClick();
-    while (queuedTimers.length) queuedTimers.shift()();
-    assert(
-      dom.byId.get("snackMsg").textContent.includes("الإشعارات محظورة"),
-      `handleNotifEnableClick while denied must emit blocked toast (got '${dom.byId.get("snackMsg").textContent}')`
-    );
-    assert(
-      dom.byId.get("a11yStatus").textContent.includes("الإشعارات محظورة"),
-      `handleNotifEnableClick while denied must announce status via #a11yStatus (got '${dom.byId.get("a11yStatus").textContent}')`
-    );
-    assert(recoveryFocused === true, "handleNotifEnableClick while denied must focus #settingsNotifRecoverySteps");
-  } finally {
-    if (typeof coreHooks.scheduleNextStationAlert === "function") {
-      try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+      // Calling handleNotifEnableClick while denied must toast + announce + focus recovery steps
+      await handleNotifEnableClick();
+      while (queuedTimers.length) queuedTimers.shift()();
+      assert(
+        dom.byId.get("snackMsg").textContent.includes("الإشعارات محظورة"),
+        `handleNotifEnableClick while denied must emit blocked toast (got '${dom.byId.get("snackMsg").textContent}')`
+      );
+      assert(
+        dom.byId.get("a11yStatus").textContent.includes("الإشعارات محظورة"),
+        `handleNotifEnableClick while denied must announce status via #a11yStatus (got '${dom.byId.get("a11yStatus").textContent}')`
+      );
+      assert(recoveryFocused === true, "handleNotifEnableClick while denied must focus #settingsNotifRecoverySteps");
     }
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-    if (origRaf === undefined) delete globalThis.requestAnimationFrame;
-    else globalThis.requestAnimationFrame = origRaf;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origWin === undefined) delete globalThis.window;
-    else globalThis.window = origWin;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    if (origNotif === undefined) delete globalThis.Notification;
-    else globalThis.Notification = origNotif;
-    if (origNav === undefined) delete globalThis.navigator;
-    else Object.defineProperty(globalThis, "navigator", { value: origNav, configurable: true, writable: true });
-    state.alertPrefs = origAlertPrefs;
-  }
+  );
 
   return {
     name: "batch5a-ux",
@@ -284,12 +260,4 @@ export async function validateBatch5aUx() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateBatch5aUx();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-    process.exit(0);
-  }
-  console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-  process.exit(1);
-}
+await runCli(import.meta.url, validateBatch5aUx, { exitOnPass: true });

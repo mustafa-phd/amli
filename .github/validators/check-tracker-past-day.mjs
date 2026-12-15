@@ -1,8 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { isDirectExecution } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   coreHooks,
@@ -34,12 +32,6 @@ import {
   stepTrackerDate,
   bindTrackerDateNavHandlers
 } from "../../assets/js/tracker-tasbih.js";
-
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-
-function readText(relPath) {
-  return fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
-}
 
 function createMockTrackerDom() {
   return createMockDocument({
@@ -89,22 +81,22 @@ export async function validateTrackerPastDay() {
     if (!cond) errors.push(msg);
   };
 
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const prevStateSnap = {
-    hijri: state.hijri ? { ...state.hijri } : null,
-    hijriOffset: state.hijriOffset,
-    worshipHistory: state.worshipHistory,
-    stations: state.stations,
-    historyRangeDays: state.historyRangeDays,
-    trackerSelectedDateKey: state.trackerSelectedDateKey,
-    renderedTabs: { ...state.renderedTabs },
-    dirtyTabs: { ...state.dirtyTabs },
-    qadaLedger: state.qadaLedger,
-    tasbih: state.tasbih ? { ...state.tasbih } : null
-  };
-
-  try {
+  await withMockEnv(
+    {
+      globalKeys: ["document", "localStorage"],
+      state: [
+        "hijri", "hijriOffset", "worshipHistory", "stations",
+        "historyRangeDays", "trackerSelectedDateKey", "renderedTabs",
+        "dirtyTabs", "qadaLedger", "tasbih"
+      ],
+      cleanup() {
+        try { dismissToast(); } catch {}
+        if (typeof coreHooks.scheduleNextStationAlert === "function") {
+          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+        }
+      }
+    },
+    async () => {
     const ls = createMockStorage();
     globalThis.localStorage = ls;
     const { doc, byId } = createMockTrackerDom();
@@ -335,26 +327,8 @@ export async function validateTrackerPastDay() {
     const idxChecklist = trackerHtml.indexOf('id="trackerChecklistCard"');
     const idxQada = trackerHtml.indexOf('id="trackerQadaCard"');
     assert(idxHistory > 0 && idxHistory < idxTasbih && idxTasbih < idxChecklist && idxChecklist < idxQada, "tracker.html must preserve card order with #trackerHistoryCard first");
-  } finally {
-    try { dismissToast(); } catch {}
-    if (typeof coreHooks.scheduleNextStationAlert === "function") {
-      try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
     }
-    state.hijri = prevStateSnap.hijri;
-    state.hijriOffset = prevStateSnap.hijriOffset;
-    state.worshipHistory = prevStateSnap.worshipHistory;
-    state.stations = prevStateSnap.stations;
-    state.historyRangeDays = prevStateSnap.historyRangeDays;
-    state.trackerSelectedDateKey = prevStateSnap.trackerSelectedDateKey;
-    state.renderedTabs = prevStateSnap.renderedTabs;
-    state.dirtyTabs = prevStateSnap.dirtyTabs;
-    state.qadaLedger = prevStateSnap.qadaLedger;
-    state.tasbih = prevStateSnap.tasbih;
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-  }
+  );
 
   return {
     ok: errors.length === 0,
@@ -364,12 +338,4 @@ export async function validateTrackerPastDay() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateTrackerPastDay();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateTrackerPastDay);
