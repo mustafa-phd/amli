@@ -602,7 +602,6 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  indexSourcesCatalog,
   getCitationPendingNoticeText,
   resolveItemCitations,
   renderProvenanceHtml,

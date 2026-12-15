@@ -60,6 +60,18 @@ const METHOD_PRESETS = Object.freeze({
   Other: mkPreset(0, 0, 0)
 });
 
+export const CALC_SETTINGS_VERSION = 1;
+export const CALC_ANGLE_MIN = 0;
+export const CALC_ANGLE_MAX = 30;
+export const CALC_METHOD_IDS = Object.freeze(Object.keys(METHOD_PRESETS));
+export const HIGH_LATITUDE_RULE_IDS = Object.freeze([
+  "recommended",
+  HighLatitudeRule.MiddleOfTheNight,
+  HighLatitudeRule.SeventhOfTheNight,
+  HighLatitudeRule.TwilightAngle
+]);
+export const ASR_MADHAB_IDS = Object.freeze(Object.keys(Madhab));
+
 function unwindAngle(deg) {
   return ((deg % 360) + 360) % 360;
 }
@@ -592,6 +604,12 @@ const AstroEngine = {
   HighLatitudeRule,
   Madhab,
   METHOD_PRESETS,
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHOD_IDS,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS,
   unwindAngle,
   julianDay,
   solarCoordinates,

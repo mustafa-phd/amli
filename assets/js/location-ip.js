@@ -3,14 +3,12 @@ import {
   coreHooks,
   lazyHooks,
   DEFAULT_LOCATION,
-  LOCATION_STORAGE_KEY,
   IP_GEOLOCATION_ENDPOINT,
   IP_GEOLOCATION_TIMEOUT_MS,
   IP_GEOLOCATION_NEAREST_KM,
   VALID_LOCATION_SOURCES,
-  readUnifiedLocationSettingsRaw,
   isValidCoords,
-  parseSavedLocationRecord,
+  readSavedLocationRecord,
   state,
   announceStatus
 } from "./state.js";
@@ -193,25 +191,8 @@ const ipGeoRuntime = {
 
 function hasSavedLocationPreference() {
   if (typeof localStorage === "undefined") return false;
-  try {
-    const unified = readUnifiedLocationSettingsRaw();
-    if (unified) {
-      const rec = parseSavedLocationRecord(unified, "gps");
-      if (rec && rec.source !== "default") return true;
-    }
-    const rawNew = localStorage.getItem(LOCATION_STORAGE_KEY);
-    if (rawNew) {
-      const rec = parseSavedLocationRecord(JSON.parse(rawNew), "gps");
-      if (rec && rec.source !== "default") return true;
-    }
-    const rawLegacy = localStorage.getItem("mafatih_coords");
-    if (rawLegacy) {
-      const legacySource = localStorage.getItem("mafatih_coords_source") || "gps";
-      const rec = parseSavedLocationRecord(JSON.parse(rawLegacy), legacySource);
-      if (rec && rec.source !== "default") return true;
-    }
-  } catch {}
-  return false;
+  const rec = readSavedLocationRecord();
+  return Boolean(rec && rec.source !== "default");
 }
 
 function parseIpGeolocationPayload(payload) {

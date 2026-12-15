@@ -1076,11 +1076,10 @@ const readerCounterState = {
 
 function extractArabicRepetitionTargets(text) {
   if (typeof text !== "string" || !text.trim()) return [];
-  const normalized = text
+  const normalized = normalizeUiDigits(text)
     .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
     .replace(/[أإآ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/ة/g, "ه");
 
   const found = [];
   const pushTarget = n => {

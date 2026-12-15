@@ -317,7 +317,6 @@ Object.assign(lazyHooks, {
 
 export {
   invalidateDetailChunk,
-  getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,

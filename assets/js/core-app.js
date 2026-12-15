@@ -1,7 +1,14 @@
 // Core shared ES module: Shell, Theme/Font Prefs, Hijri Header, Progress/History, IDB Catalog Store & Lazy Overlay Loaders.
 import TzDate, { isValidDateObj } from "./tz-date.js";
 import {
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHOD_IDS,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS,
   DEFAULT_CALC_SETTINGS,
+  cloneDefaultCalcSettings,
   parseCalcNumber,
   clampAngle,
   clampOffset,
@@ -46,6 +53,15 @@ import {
   COLLECTIONS_KEY,
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
+  ALERT_PREFS_KEY,
+  THEME_KEY,
+  CONTRAST_KEY,
+  CALC_SETTINGS_KEY,
+  LEGACY_COORDS_KEY,
+  LEGACY_COORDS_SOURCE_KEY,
+  SHURUQ_TOGGLE_KEY,
+  ASR_FADILA_TOGGLE_KEY,
+  ISHA_OPT_TOGGLE_KEY,
   normalizeAlertPrefs,
   ALERT_CATCHUP_MS,
   READER_FONT_MIN,
@@ -87,8 +103,6 @@ const invalidateWorshipCache = (...args) => {
 };
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes?.(...args);
 const refreshWorshipProgressUI = (...args) => coreHooks.refreshWorshipProgressUI?.(...args);
-const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
-const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
 const renderCalendar = (...args) => coreHooks.renderCalendar?.(...args);
 const renderDayOccasions = (...args) => coreHooks.renderDayOccasions?.(...args);
 const refreshCalendarTools = (...args) => coreHooks.refreshCalendarTools?.(...args);
@@ -174,10 +188,10 @@ function applyTheme(t, persist = true) {
   const settingsToggle = $("#settingsThemeToggle");
   if (settingsToggle) settingsToggle.checked = mode === "dark";
   if (persist) {
-    try { localStorage.setItem("mafatih_theme", mode); } catch {}
+    try { localStorage.setItem(THEME_KEY, mode); } catch {}
   }
 }
-if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyTheme(localStorage.getItem("mafatih_theme") || "light", false);
+if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyTheme(localStorage.getItem(THEME_KEY) || "light", false);
 
 const contrastMQ = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-contrast: more)");
 function isHighContrastActive() {
@@ -194,23 +208,23 @@ function syncContrastBtn() {
 function applyContrast(mode, persist = true) {
   if (mode === "high" || mode === "normal") {
     document.documentElement.setAttribute("data-contrast", mode);
-    if (persist) { try { localStorage.setItem("mafatih_contrast", mode); } catch {} }
+    if (persist) { try { localStorage.setItem(CONTRAST_KEY, mode); } catch {} }
   } else {
     document.documentElement.removeAttribute("data-contrast");
-    if (persist) { try { localStorage.removeItem("mafatih_contrast"); } catch {} }
+    if (persist) { try { localStorage.removeItem(CONTRAST_KEY); } catch {} }
   }
   syncContrastBtn();
 }
-if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem("mafatih_contrast"), false);
+if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ && contrastMQ.addEventListener) {
   contrastMQ.addEventListener("change", () => {
-    if (!localStorage.getItem("mafatih_contrast")) syncContrastBtn();
+    if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn();
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=189";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=189";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=189";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=190";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=190";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=190";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -491,10 +505,7 @@ function applyHijriMonthsTable(payload) {
 }
 
 function parseIntlDigits(raw) {
-  const ascii = String(raw ?? "")
-    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[^\d]/g, "");
+  const ascii = normalizeUiDigits(raw ?? "").replace(/[^\d]/g, "");
   if (!ascii) return NaN;
   return Number.parseInt(ascii, 10);
 }
@@ -1115,15 +1126,15 @@ function loadDailyLog(now) {
 }
 
 function getProgressKey() {
-  return typeof PROGRESS_KEY === "string" ? PROGRESS_KEY : "mafatih_progress_v1";
+  return PROGRESS_KEY;
 }
 
 function getLegacyCompletionsKey() {
-  return typeof LEGACY_COMPLETIONS_KEY === "string" ? LEGACY_COMPLETIONS_KEY : "mafatih_completions_v1";
+  return LEGACY_COMPLETIONS_KEY;
 }
 
 function getDailyLogKey() {
-  return typeof DAILY_LOG_KEY === "string" ? DAILY_LOG_KEY : "mafatih_daily_log";
+  return DAILY_LOG_KEY;
 }
 
 function resolveCanonicalProgressDateKey(dateKeyOrObj, now) {
@@ -1193,11 +1204,11 @@ function toggleProgressCompleteAll(dateKey, itemId, totalSteps, now) {
 }
 
 function getWorshipHistoryKey() {
-  return typeof WORSHIP_HISTORY_KEY === "string" ? WORSHIP_HISTORY_KEY : "mafatih_worship_history";
+  return WORSHIP_HISTORY_KEY;
 }
 
 function getWorshipHistoryMaxDays() {
-  return typeof WORSHIP_HISTORY_MAX_DAYS === "number" ? WORSHIP_HISTORY_MAX_DAYS : 90;
+  return WORSHIP_HISTORY_MAX_DAYS;
 }
 
 function getObligatoryPrayerIds() {
@@ -1739,7 +1750,6 @@ function resetWorshipHistory() {
   pendingWorshipDhikrDeltas.clear();
   state.worshipHistory = {};
   state.dailyLog = {};
-  state.progress = {};
   state.trackerSelectedDateKey = null;
   state.excusedPauseActive = false;
   try {
@@ -2072,7 +2082,7 @@ function formatApproxCoords(lat, lng) {
 
 function writeUnifiedLocationSettings(partial) {
   if (typeof localStorage === "undefined") return null;
-  const key = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
+  const key = LOCATION_SETTINGS_KEY;
   let existing = {};
   try {
     const raw = localStorage.getItem(key);
@@ -2104,8 +2114,8 @@ function persistLocation(loc) {
   try {
     const serialized = JSON.stringify(payload);
     localStorage.setItem(LOCATION_STORAGE_KEY, serialized);
-    localStorage.setItem("mafatih_coords", serialized);
-    localStorage.setItem("mafatih_coords_source", payload.source);
+    localStorage.setItem(LEGACY_COORDS_KEY, serialized);
+    localStorage.setItem(LEGACY_COORDS_SOURCE_KEY, payload.source);
   } catch {}
   const unifiedPatch = {
     ...payload,
@@ -2252,39 +2262,38 @@ function fmtCountdown(ms) {
   return `${hh}:${mm}:${ss}`;
 }
 
-const CALC_SETTINGS_KEY = "mafatih_calc_settings";
-const CALC_SETTINGS_VERSION = 1;
-const CALC_ANGLE_MIN = 0;
-const CALC_ANGLE_MAX = 30;
+const CALC_METHOD_LABELS = Object.freeze({
+  Jafari: { labelAr: "الجعفري (الافتراضي)", shortAr: "الجعفري", anglesHint: "الفجر 16° · المغرب 4.5° · العشاء 14°" },
+  Tehran: { labelAr: "معهد الجيوفيزياء بطهران", shortAr: "طهران", anglesHint: "الفجر 17.7° · المغرب 4.5° · العشاء 14°" },
+  MuslimWorldLeague: { labelAr: "رابطة العالم الإسلامي", shortAr: "رابطة العالم الإسلامي", anglesHint: "الفجر 18° · العشاء 17°" },
+  Egyptian: { labelAr: "الهيئة المصرية العامة للمساحة", shortAr: "الهيئة المصرية", anglesHint: "الفجر 19.5° · العشاء 17.5°" },
+  Karachi: { labelAr: "جامعة العلوم الإسلامية بكراتشي", shortAr: "كراتشي", anglesHint: "الفجر 18° · العشاء 18°" },
+  UmmAlQura: { labelAr: "أم القرى (مكة المكرمة)", shortAr: "أم القرى", anglesHint: "الفجر 18.5° · العشاء 90 د" },
+  Dubai: { labelAr: "دبي", shortAr: "دبي", anglesHint: "الفجر 18.2° · العشاء 18.2°" },
+  MoonsightingCommittee: { labelAr: "لجنة رؤية الهلال", shortAr: "لجنة رؤية الهلال", anglesHint: "الفجر 18° · العشاء 18°" },
+  NorthAmerica: { labelAr: "أمريكا الشمالية (ISNA)", shortAr: "أمريكا الشمالية (ISNA)", anglesHint: "الفجر 15° · العشاء 15°" },
+  Kuwait: { labelAr: "الكويت", shortAr: "الكويت", anglesHint: "الفجر 18° · العشاء 17.5°" },
+  Qatar: { labelAr: "قطر", shortAr: "قطر", anglesHint: "الفجر 18° · العشاء 90 د" },
+  Singapore: { labelAr: "سنغافورة", shortAr: "سنغافورة", anglesHint: "الفجر 20° · العشاء 18°" },
+  Turkey: { labelAr: "رئاسة الشؤون الدينية التركية", shortAr: "تركيا", anglesHint: "الفجر 18° · العشاء 17°" },
+  Other: { labelAr: "مخصص (زوايا مخصصة)", shortAr: "مخصص", anglesHint: "تحديد زوايا الفجر والمغرب والعشاء يدوياً" }
+});
 
-const CALC_METHODS = [
-  { id: "Jafari", labelAr: "الجعفري (الافتراضي)", shortAr: "الجعفري", anglesHint: "الفجر 16° · المغرب 4.5° · العشاء 14°" },
-  { id: "Tehran", labelAr: "معهد الجيوفيزياء بطهران", shortAr: "طهران", anglesHint: "الفجر 17.7° · المغرب 4.5° · العشاء 14°" },
-  { id: "MuslimWorldLeague", labelAr: "رابطة العالم الإسلامي", shortAr: "رابطة العالم الإسلامي", anglesHint: "الفجر 18° · العشاء 17°" },
-  { id: "Egyptian", labelAr: "الهيئة المصرية العامة للمساحة", shortAr: "الهيئة المصرية", anglesHint: "الفجر 19.5° · العشاء 17.5°" },
-  { id: "Karachi", labelAr: "جامعة العلوم الإسلامية بكراتشي", shortAr: "كراتشي", anglesHint: "الفجر 18° · العشاء 18°" },
-  { id: "UmmAlQura", labelAr: "أم القرى (مكة المكرمة)", shortAr: "أم القرى", anglesHint: "الفجر 18.5° · العشاء 90 د" },
-  { id: "Dubai", labelAr: "دبي", shortAr: "دبي", anglesHint: "الفجر 18.2° · العشاء 18.2°" },
-  { id: "MoonsightingCommittee", labelAr: "لجنة رؤية الهلال", shortAr: "لجنة رؤية الهلال", anglesHint: "الفجر 18° · العشاء 18°" },
-  { id: "NorthAmerica", labelAr: "أمريكا الشمالية (ISNA)", shortAr: "أمريكا الشمالية (ISNA)", anglesHint: "الفجر 15° · العشاء 15°" },
-  { id: "Kuwait", labelAr: "الكويت", shortAr: "الكويت", anglesHint: "الفجر 18° · العشاء 17.5°" },
-  { id: "Qatar", labelAr: "قطر", shortAr: "قطر", anglesHint: "الفجر 18° · العشاء 90 د" },
-  { id: "Singapore", labelAr: "سنغافورة", shortAr: "سنغافورة", anglesHint: "الفجر 20° · العشاء 18°" },
-  { id: "Turkey", labelAr: "رئاسة الشؤون الدينية التركية", shortAr: "تركيا", anglesHint: "الفجر 18° · العشاء 17°" },
-  { id: "Other", labelAr: "مخصص (زوايا مخصصة)", shortAr: "مخصص", anglesHint: "تحديد زوايا الفجر والمغرب والعشاء يدوياً" }
-];
+const HIGH_LATITUDE_RULE_LABELS = Object.freeze({
+  recommended: "تلقائي حسب خط العرض (موصى به)",
+  MiddleOfTheNight: "منتصف الليل",
+  SeventhOfTheNight: "سُبع الليل",
+  TwilightAngle: "زاوية الشفق"
+});
 
-const HIGH_LATITUDE_RULES = [
-  { id: "recommended", labelAr: "تلقائي حسب خط العرض (موصى به)" },
-  { id: "MiddleOfTheNight", labelAr: "منتصف الليل" },
-  { id: "SeventhOfTheNight", labelAr: "سُبع الليل" },
-  { id: "TwilightAngle", labelAr: "زاوية الشفق" }
-];
+const ASR_MADHAB_LABELS = Object.freeze({
+  Shafi: "الجمهور / الشافعي (ظل المثل)",
+  Hanafi: "الحنفي (ظل المثلين)"
+});
 
-const ASR_MADHABS = [
-  { id: "Shafi", labelAr: "الجمهور / الشافعي (ظل المثل)" },
-  { id: "Hanafi", labelAr: "الحنفي (ظل المثلين)" }
-];
+const CALC_METHODS = CALC_METHOD_IDS.map(id => ({ id, ...CALC_METHOD_LABELS[id] }));
+const HIGH_LATITUDE_RULES = HIGH_LATITUDE_RULE_IDS.map(id => ({ id, labelAr: HIGH_LATITUDE_RULE_LABELS[id] }));
+const ASR_MADHABS = ASR_MADHAB_IDS.map(id => ({ id, labelAr: ASR_MADHAB_LABELS[id] }));
 
 const PRAYER_ADJUSTMENT_FIELDS = [
   { key: "fajr", labelAr: "الفجر" },
@@ -2296,22 +2305,10 @@ const PRAYER_ADJUSTMENT_FIELDS = [
   { key: "nightPrayer", labelAr: "صلاة الليل" }
 ];
 
-function cloneDefaultCalcSettings() {
-  return {
-    version: CALC_SETTINGS_VERSION,
-    method: DEFAULT_CALC_SETTINGS.method,
-    customAngles: { ...DEFAULT_CALC_SETTINGS.customAngles },
-    highLatitudeRule: DEFAULT_CALC_SETTINGS.highLatitudeRule,
-    madhab: DEFAULT_CALC_SETTINGS.madhab,
-    adjustments: { ...DEFAULT_CALC_SETTINGS.adjustments }
-  };
-}
-
 function readCalcSettings() {
   if (typeof localStorage === "undefined") return cloneDefaultCalcSettings();
   try {
-    const unifiedKey = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
-    const unifiedStr = localStorage.getItem(unifiedKey);
+    const unifiedStr = localStorage.getItem(LOCATION_SETTINGS_KEY);
     if (unifiedStr) {
       const parsedUnified = JSON.parse(unifiedStr);
       if (parsedUnified && typeof parsedUnified === "object" && !Array.isArray(parsedUnified) && typeof parsedUnified.method === "string") {
@@ -2336,9 +2333,8 @@ function persistCalcSettings(settings) {
       localStorage.setItem(CALC_SETTINGS_KEY, JSON.stringify(normalized));
     } catch {}
     try {
-      const unifiedKey = typeof LOCATION_SETTINGS_KEY === "string" ? LOCATION_SETTINGS_KEY : "mafatih_location_settings";
       let existing = {};
-      const prevRaw = localStorage.getItem(unifiedKey);
+      const prevRaw = localStorage.getItem(LOCATION_SETTINGS_KEY);
       if (prevRaw) {
         const parsedPrev = JSON.parse(prevRaw);
         if (parsedPrev && typeof parsedPrev === "object" && !Array.isArray(parsedPrev)) existing = parsedPrev;
@@ -4397,8 +4393,8 @@ function scheduleNextSunsetRollover(now = new Date()) {
 
 /* ─── Cross-Tab Storage Sync & Visibility Catch-Up ─── */
 const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
-  mafatih_theme: "theme",
-  mafatih_contrast: "contrast",
+  [THEME_KEY]: "theme",
+  [CONTRAST_KEY]: "contrast",
   [WORSHIP_HISTORY_KEY]: "worshipHistory",
   [EXCUSED_PAUSE_ACTIVE_KEY]: "worshipHistory",
   [QADA_LEDGER_KEY]: "qadaLedger",
@@ -4413,11 +4409,11 @@ const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
   [LOCATION_SETTINGS_KEY]: "location",
   [CALC_SETTINGS_KEY]: "calcSettings",
   [HIJRI_OFFSET_KEY]: "hijriOffset",
-  mafatih_alert_prefs_v1: "alertPrefs",
+  [ALERT_PREFS_KEY]: "alertPrefs",
   [TIMER_FILTERS_STORAGE_KEY]: "timerFilters",
-  mafatih_shuruq: "worshipToggles",
-  mafatih_asr_fadila: "worshipToggles",
-  mafatih_isha_opt: "worshipToggles",
+  [SHURUQ_TOGGLE_KEY]: "worshipToggles",
+  [ASR_FADILA_TOGGLE_KEY]: "worshipToggles",
+  [ISHA_OPT_TOGGLE_KEY]: "worshipToggles",
   [MAFATIH_MANIFEST_HASHES_KEY]: "manifestHashes"
 });
 const SYNCED_STORAGE_KEYS = Object.freeze(Object.keys(SYNCED_STORAGE_KEY_DOMAINS));
@@ -4686,11 +4682,6 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
   const mod = await loadAdhanAudioModule();
   return mod.handlePlayAdhanTrigger(prayerId, stationNameOverride);
 }
-function showAdhanBanner(text, opts = {}) {
-  if (typeof lazyHooks.showAdhanBanner === "function") return lazyHooks.showAdhanBanner(text, opts);
-  loadAdhanAudioModule().then(mod => mod.showAdhanBanner(text, opts)).catch(() => {});
-}
-function hideAdhanBanner() { return lazyHooks.hideAdhanBanner?.(); }
 function stopAdhanPlayback() { return lazyHooks.stopAdhanPlayback?.(); }
 function handleAdhanBannerPlayClick(playBtn) {
   if (typeof lazyHooks.handleAdhanBannerPlayClick === "function") return lazyHooks.handleAdhanBannerPlayClick(playBtn);
@@ -5057,7 +5048,6 @@ export {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
   isOtherDeedsItem,
-  getItemSteps,
   shouldIncludeWuduForStation,
   getAccordionItems,
   getItemAccordionCount,
@@ -5080,7 +5070,6 @@ export {
   isWorshipDayExcused,
   setWorshipDayExcused,
   setExcusedPauseActive,
-  mergeWorshipDayEntries,
   autoDetectLocationByIpIfUnset,
   syncLocationUI,
   syncSettingsCalcSummary,
@@ -5109,7 +5098,6 @@ export {
   acquireReaderWakeLock,
   releaseReaderWakeLock,
   isStructuralNote,
-  getItemDesc,
   buildTasbihLaunchButtonsHtml,
   openTasbihInTracker,
   closeReaderSourcePopover,
@@ -5139,8 +5127,6 @@ export {
   isIosSafariBrowser,
   playAlertChime,
   playAdhanClip,
-  showAdhanBanner,
-  hideAdhanBanner,
   stopAdhanPlayback,
   handleAdhanBannerPlayClick,
   getRequiredDetailBuckets,
@@ -5167,7 +5153,6 @@ export {
   DEFAULT_CALC_SETTINGS,
   CALC_METHODS,
   renderTrackerChecklist,
-  getTodayWorshipDhikrStats,
   recordWorshipDhikr,
   flushWorshipHistorySave,
   flushPendingTasbihPersistence,
