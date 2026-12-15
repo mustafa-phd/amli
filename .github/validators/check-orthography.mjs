@@ -33,7 +33,7 @@ const EDGE_PUNCT_RE = /^[«»"'()\[\]{}،.؛:؟!*\-–—]+|[«»"'()\[\]{}،.؛
 const VALID_LA_PREFIX_WORDS = new Set([
   // Valid Arabic root words starting with لا / ولا
   "لائحة", "لائذ", "لائم", "لابتيها", "لاجئا", "لاحظتها", "لاحق", "لاحقون",
-  "لاذ", "لامة", "لاعبين", "ولاء", "ولائي", "ولاة", "ولاحظته", "ولادة", "ولادته",
+  "لاذ", "لازمة", "لامة", "لاعبين", "ولاء", "ولائي", "ولاة", "ولاحظته", "ولادة", "ولادته",
   "ولادتها", "ولايتك", "ولايتكم",
   // Valid classical prepositional لِـ or emphatic لَـ + alif (hamza omitted in Mafatih script)
   "لابتداء", "لابي", "لات", "لاجابتي", "لاجتنبته", "لاحد", "لاحمده", "لاداء", "لادم",
@@ -81,6 +81,27 @@ const INITIAL_STANDALONE_HAMZA_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])ء[\u064B-
 const MALFORMED_BARI_RE = /بَرَّئٌ/;
 const ALIF_SUKUN_RE = /ا\u0652/;
 
+// Wave 10 PR A1: Legacy Iranian diacritic & spacing defect guards
+const BARE_ALIF_SHADDA_RE = /ا[\u064B-\u0650]?\u0651/;
+const HAMZA_VOWEL_MISMATCH_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!]|(?:^|[\s«»"'()\[\]{}،.؛:؟!])[وفبكل][\u064B-\u065F]*)أ[\u0650\u064D]|إ[\u064E\u064F\u064B\u064C\u0652]|آ[\u064B-\u0652]/;
+const BROKEN_ALLAH_LIGATURE_RE = /ال\u0650ل|ا\u0650لل|ال\u0651له|لل\u0652ه|ا\u0651لله/;
+const INVALID_VOWEL_COMBO_RE = /ى[\u064E\u064F\u0650\u0651\u0652]|ة\u0651|\u0651\u0652|\u0652\u0651|[\u064B-\u0650]\u0652|\u0652[\u064B-\u0650]|لا\u064E/;
+const SEPARATED_CONJUNCTION_RE = /(?:^|[\s«(،؛:.])[وف][\u064B-\u065F]?\s+[\u0621-\u064A]/;
+
+// Definite article اَلـ (hamzat al-wasl with fatha) and allowlisted hamzat al-wasl stems with damma/kasra
+const DEFINITE_ARTICLE_FATHA_RE = /^ا\u064Eل(?:\u0652|\u0651|[\u062A\u062B\u062F\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0644\u0646][\u064B-\u0650]?\u0651)/;
+const IMPERATIVE_IRHAM_RE = /^(?:[وف][\u064B-\u065F]*)?ا\u0650?ر\u0652ح\u064Eم\u0652$/;
+const ALLOWED_WASL_DAMMA_STEMS = new Set([
+  "انصراني", "ادعوني", "ادعوا", "احكم", "اذكر", "ارزقني", "اسكن",
+  "اخرجي", "اخرجوا", "اخرج", "احرسني"
+]);
+const ALLOWED_WASL_KASRA_STEMS = new Set([
+  "اغفر", "اسمك", "اجعل", "اكفياني", "احفظاني", "امتحنك", "اختطف",
+  "ابنته", "ابنيها", "اقبل", "استنقذنا", "ارحمني", "ابن", "اشفع",
+  "اسمع", "افهم", "اسمه", "اجعلوني", "استغفار", "استمسكت", "امتن",
+  "اعتصمت", "افعل", "اكف", "اقلبني", "اكفني", "اعصمني", "استحقاقك"
+]);
+
 // Punctuation and parenthesis spacing errors in Mafatih text fields
 const PUNCT_PAREN_SPACING_RE = /\(\s+|\s+\)|«\s+|\s+»| +[،؛؟!:]|[^\s«"([،؛:؟!.\-–—]\(|\)[^\s»")\]،؛:؟!.\-–—]|:[\u0621-\u064A]/;
 
@@ -104,7 +125,10 @@ const FORBIDDEN_OMITTED_HAMZAT_AL_QAT = new Set([
   "ابا", "ابي", "ابدا", "اجمعين", "امة",
   "اوليائك", "اولياء", "انبياء", "اعداء", "اسماء", "اعمال", "اصحاب", "ابواب", "انصار", "ائمة",
   "امري", "امرك", "امره", "اموري", "ارض", "اول",
-  "اصبحت", "امسيت", "اعطى", "احاط", "امرتني", "ابقيتني", "ارواحهم"
+  "اصبحت", "امسيت", "اعطى", "احاط", "امرتني", "ابقيتني", "ارواحهم",
+  "اعطني", "امرت", "اجد", "اوجبت", "اتيتك", "ادركني", "اهمني", "اعيذ", "استغيث",
+  "اطعتك", "اقمت", "انعمت", "احذر", "اشهدك", "احصى", "اعطيت", "اعنتني",
+  "انزلت", "اعني", "اخاف", "اشرك", "ائمتي", "امي", "اقدمه"
 ]);
 
 // Common split devotional words (diacritic-insensitive patterns on raw text)
@@ -129,8 +153,9 @@ const ALLOWED_MID_WORD_ALIF_HAMZA = new Set([
   "دعاءه", "ودعاءه", "ودعاءنا", "ضياءه", "وإساءتي", "قضاءه", "أوداءه", "وأحباءه", "وأخلاءه",
   "العشاءين", "دماءهم", "رجاءك", "رجاءاه", "لقاءك", "جاءت", "جاءك", "جاءوك", "لجاءهم",
   "وجاءتهم", "فجاءوهم", "جاءهم", "وجاءهم", "شاءه", "أساءوا", "أهواءهم",
-  "وانبياءه", "وأنبياءه", "وخلفاءك", "وأولياءك", "أولياءك", "وأولياءه", "أعداءك",
-  "ثناءكم", "أسماءكم", "يتساءلون", "تفاءلت", "غطاءك", "بكلاءتك", "تكاءدني"
+  "وانبياءه", "وأنبياءه", "وخلفاءك", "وأولياءك", "أولياءك", "وأولياءه", "أعداءك", "أعداءنا",
+  "ثناءكم", "أسماءكم", "يتساءلون", "تفاءلت", "غطاءك", "بكلاءتك", "تكاءدني",
+  "ومساءلة", "بالإساءة", "ووراءكم", "عطاءك"
 ]);
 
 // Classical Arabic allowlist of valid words starting with يا/ويا/فيا (diacritic-stripped)
@@ -177,6 +202,7 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "فآب",
   "الآزفة",
   "والآمر",
+  "الآزال", "وآخى", "وآثرته",
   // Root-internal true hamza+alif -> آ
   "القرآن", "بالقرآن", "والقرآن", "وبالقرآن", "قرآنه", "قرآن", "القرآنية",
   "للثآليل", "الثآليل",
@@ -202,8 +228,12 @@ const CANONICAL_MIN_TEXT_LENGTH = new Map([
   [27, 500],    // صلاة الإمام محمد الباقر عليه السلام
   [35, 2600],   // صلاة جعفر الطيار عليه السلام
   [53, 7500],   // دعاء السمات
+  [57, 3500],   // دعاء العديلة
+  [63, 4500],   // دعاء التوسل بالأئمة عليهم السلام
   [77, 10000],  // المناجاة الخمس عشرة
+  [93, 1500],   // المناجاة المنظومة للإمام أمير المؤمنين عليه السلام
   [113, 5000],  // عمل أم داود
+  [121, 5000],  // المناجاة الشعبانية
   [129, 500],   // فضيلة شهر رمضان المبارك
   [136, 5000],  // دعاء الافتتاح
   [142, 15000], // دعاء أبي حمزة الثمالي
@@ -211,19 +241,30 @@ const CANONICAL_MIN_TEXT_LENGTH = new Map([
   [190, 15000], // دعاء الإمام الحسين عليه السلام في يوم عرفة
   [191, 700],   // أعمال ليلة ويوم عيد الأضحى
   [213, 700],   // آداب الزيارة
+  [232, 2000],  // زيارة أمين الله لأمير المؤمنين عليه السلام
+  [235, 3500],  // زيارة أمير المؤمنين عليه السلام في يوم الغدير
   [237, 400],   // في اتحاد النبي وعلي عليهما السلام
   [241, 3700],  // أعمال دكة القضاء وبيت الطشت
   [253, 3000],  // الزيارة المطلقة للإمام الحسين عليه السلام
   [261, 5000],  // زيارة الإمام الحسين عليه السلام في عيد الفطر وعيد الأضحى
+  [262, 3500],  // زيارة الإمام الحسين عليه السلام في يوم عرفة
   [263, 3500],  // زيارة الإمام الحسين عليه السلام في يوم عاشوراء
+  [264, 5500],  // دعاء بعد صلاة زيارة عاشوراء (دعاء علقمة)
+  [268, 2400],  // زيارة الأربعين
+  [286, 4000],  // كيفية زيارة الإمام الرضا عليه السلام
   [299, 3500],  // زيارة آل يس
   [304, 12000], // دعاء الندبة
   [309, 8000],  // الزيارة الجامعة الكبيرة
+  [312, 2000],  // زيارة أمين الله الجامعة للأئمة عليهم السلام
+  [329, 2500],  // زيارة السيدة المعصومة عليها السلام
   [343, 600],   // تشييع الجنازة
+  [371, 5500],  // دعاء الإمام السجاد عليه السلام في ذكر التوبة وطلبها
+  [372, 6000],  // دعاء وداع شهر رمضان المبارك
   [386, 6000],  // دعاء مكارم الأخلاق
   [388, 6000],  // سورة الروم
   [389, 2500],  // سورة الدخان
   [390, 4000],  // حديث الكساء الشريف
+  [422, 450],   // فضيلة سورة التوحيد بعد كل صلاة
   [683, 500],   // في بيان أحكام العقيقة
   [691, 400]    // في ذم حلق اللحية
 ]);
@@ -323,6 +364,26 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
     if (!isSurah && ALIF_SUKUN_RE.test(text)) {
       errors.push(`${location}: contains malformed bare alif with sukun 'اْ'`);
     }
+    const alifShaddaMatch = text.match(BARE_ALIF_SHADDA_RE);
+    if (alifShaddaMatch) {
+      errors.push(`${location}: contains bare-alif shadda artifact '${alifShaddaMatch[0]}'`);
+    }
+    const hvMatch = text.match(HAMZA_VOWEL_MISMATCH_RE);
+    if (hvMatch) {
+      errors.push(`${location}: contains hamza-vowel mismatch '${hvMatch[0].trim()}'`);
+    }
+    const allahLigMatch = text.match(BROKEN_ALLAH_LIGATURE_RE);
+    if (allahLigMatch) {
+      errors.push(`${location}: contains broken Allah ligature '${allahLigMatch[0]}'`);
+    }
+    const invalidVowelMatch = text.match(INVALID_VOWEL_COMBO_RE);
+    if (invalidVowelMatch) {
+      errors.push(`${location}: contains invalid vowel combination '${invalidVowelMatch[0]}'`);
+    }
+    const sepConjMatch = text.match(SEPARATED_CONJUNCTION_RE);
+    if (sepConjMatch) {
+      errors.push(`${location}: contains separated conjunction spacing defect '${sepConjMatch[0].trim()}'`);
+    }
   }
 
   const splitMatch = text.match(SPLIT_DEVOTIONAL_WORD_RE);
@@ -372,8 +433,26 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       const restClean = (clean.startsWith("وا") || clean.startsWith("فا")) && !clean.startsWith("وال") && !clean.startsWith("فال")
         ? clean.slice(1)
         : clean;
-      if (FORBIDDEN_OMITTED_HAMZAT_AL_QAT.has(restClean)) {
+      if (FORBIDDEN_OMITTED_HAMZAT_AL_QAT.has(restClean) && !(restClean === "ارحم" && IMPERATIVE_IRHAM_RE.test(tok))) {
         errors.push(`${location}: contains unallowlisted omitted hamzat al-qat' token '${tok}'`);
+      }
+      // Generalized unambiguous voweled bare-Alif guard (initial, post-prefix, and definite-article + bare Alif)
+      const voweledBareM = tok.match(/^((?:[وف][\u064B-\u065F]*)?[بكل][\u064B-\u065F]*|[وف][\u064B-\u065F]*)?(ا)([\u064E\u064F\u0650])(.*)$/);
+      if (voweledBareM) {
+        const [, pre = "", , vowel, rest] = voweledBareM;
+        const stemClean = stripArabicDiacritics("ا" + rest);
+        if (vowel === "\u064E") {
+          if (!(!pre && DEFINITE_ARTICLE_FATHA_RE.test("ا" + vowel + rest))) {
+            errors.push(`${location}: contains omitted hamzat al-qat' on fatha bare alif '${tok}'`);
+          }
+        } else if (vowel === "\u064F" && !ALLOWED_WASL_DAMMA_STEMS.has(stemClean)) {
+          errors.push(`${location}: contains omitted hamzat al-qat' on damma bare alif '${tok}'`);
+        } else if (vowel === "\u0650" && !ALLOWED_WASL_KASRA_STEMS.has(stemClean)) {
+          errors.push(`${location}: contains omitted hamzat al-qat' on kasra bare alif '${tok}'`);
+        }
+      }
+      if (/^(?:[وفبكل][\u064B-\u065F]*)?الا[\u064E\u064F]/.test(tok)) {
+        errors.push(`${location}: contains omitted hamzat al-qat' after definite article '${tok}'`);
       }
     }
   }

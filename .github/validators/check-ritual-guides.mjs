@@ -249,6 +249,55 @@ export function validateRitualGuides(datasets) {
     errors.push(`ID 381: guide.performance must omit contradictory anytime clause and specify recitation after Imam al-Jawad ziyarah prayer (got ${JSON.stringify(perf381)})`);
   }
 
+  // 6d. Wave 10 PR A1 flagship structural completeness guards & editorial-fingerprint monotonic ratchet
+  const item63 = fullById.get(63);
+  if (item63) {
+    const clean63 = (item63.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    const refrainMatches = clean63.match(/يا وجيه(?:ا|ة) عند الله اشفع(?:ي)? لنا عند الله/g) || [];
+    if (refrainMatches.length < 14) {
+      errors.push(`ID 63 (دعاء التوسل): must include all 14 Masumeen intercession refrains (found ${refrainMatches.length})`);
+    }
+  }
+  const item235 = fullById.get(235);
+  if (item235) {
+    const clean235 = (item235.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    if (!clean235.includes("السلام على محمد رسول الله خاتم النبيين") || !/الغدير|غدير/.test(clean235)) {
+      errors.push("ID 235 (زيارة الغدير): must contain the authentic Ghadir Ziyarah opening and Ghadir testimony");
+    }
+    if (clean235.includes("يا أمين الله في أرضه") || clean235.includes("يا امين الله في ارضه")) {
+      errors.push("ID 235 (زيارة الغدير): must not contain substituted Ziyarat Amin Allah text");
+    }
+  }
+  const item264 = fullById.get(264);
+  if (item264) {
+    const raw264 = (item264.arabic_text || "").trim();
+    const clean264 = raw264.replace(ARABIC_DIACRITICS_RE, "");
+    if (!clean264.includes("يا الله يا الله يا الله") || !clean264.includes("يا مجيب دعوة المضطرين") || raw264.length < 5500) {
+      errors.push(`ID 264 (دعاء علقمة): must have canonical opening and full length >= 5500 chars (got ${raw264.length})`);
+    }
+  }
+  const item422 = fullById.get(422);
+  if (item422) {
+    const clean422 = (item422.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    if (!clean422.includes("قل هو الله أحد") || !clean422.includes("ولم يكن له كفوا أحد")) {
+      errors.push("ID 422 (فضيلة سورة التوحيد): must contain the complete text of Surah al-Tawhid");
+    }
+  }
+
+  // Monotonic ratchet: cap remaining modern-punctuated editorial-fingerprint practice entries (dropped from 217 -> 204 in Wave 10 PR A1)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 204;
+  let editorialFingerprintCount = 0;
+  for (const item of full) {
+    if (item.entry_kind !== "practice") continue;
+    const t = typeof item.arabic_text === "string" ? item.arabic_text : "";
+    if (t.includes("،") && t.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(t)) {
+      editorialFingerprintCount++;
+    }
+  }
+  if (editorialFingerprintCount > MAX_EDITORIAL_FINGERPRINT_PRACTICES) {
+    errors.push(`Editorial-fingerprint practice count regressed (${editorialFingerprintCount} > ${MAX_EDITORIAL_FINGERPRINT_PRACTICES})`);
+  }
+
   // 7. Verify Salat al-Watirah seated posture (no standing phrases in watira steps)
   const STANDING_PHRASE_RE = /الوقوف|واقفاً|القيام/;
   const seatedSteps = WorshipSchedule.buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true);

@@ -29,7 +29,10 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
   ["8-432", "Short distress dua (432) embedded inside Fajr ta'qibat (8)"],
   ["3-432", "Short distress dua (432) embedded inside shared ta'qibat (3)"],
   ["52-432", "Short distress dua (432) embedded inside Dua al-Asharat (52)"],
-  ["149-153", "Short 1st-Ramadan dua (153) embedded inside 1st-Ramadan eve/day deeds (149)"]
+  ["149-153", "Short 1st-Ramadan dua (153) embedded inside 1st-Ramadan eve/day deeds (149)"],
+  ["232-312", "Distinct Mafatih entries for Ziyarat Amin Allah: Imam Ali in Najaf (232) vs universal Ziyarat Amin Allah for any Imam (312)"],
+  ["295-329", "Distinct Mafatih ziyarahs sharing the Prophets & Imams salutation formula: Lady Hakima (295) vs Lady Fatimah al-Ma'sumah (329)"],
+  ["566-568", "Distinct Imam al-Sadiq house-departure duas sharing the closing refuge formula (بسم الله توكلت على الله vs بسم الله آمنت بالله)"]
 ]);
 
 function normalizeArabicText(text) {
