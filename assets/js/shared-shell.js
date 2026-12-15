@@ -81,7 +81,7 @@ const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
         <button type="button" class="icon-btn sl" id="dlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
       </div>
     </div>
-    <div class="source-popover dlg-source-popover" id="dlgSourcePopover" role="region" aria-label="مصدر العمل" hidden></div>
+    <div class="source-popover dlg-source-popover" id="dlgSourcePopover" role="region" aria-label="مصدر العمل" tabindex="0" hidden></div>
     <div class="dlg-body" id="dlgBody"></div>
   </div>
 </div>`;
@@ -145,7 +145,7 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
     </div>
   </div>
 
-  <div class="source-popover reader-source-popover" id="readerSourcePopover" role="region" aria-label="مصدر العمل" hidden></div>
+  <div class="source-popover reader-source-popover" id="readerSourcePopover" role="region" aria-label="مصدر العمل" tabindex="0" hidden></div>
 
   <div class="reader-typo-popover" id="readerTypoPopover" role="region" aria-label="إعدادات الخط والمظهر" hidden>
     <div class="typo-row">
@@ -172,11 +172,11 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
     </div>
     <label class="typo-sepia-row">
       <span>خلفية دافئة للقراءة (سيبيا)</span>
-      <span class="sw"><input type="checkbox" id="readerSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
+      <span class="sw"><input type="checkbox" id="readerSepiaToggle"><span class="thumb"></span></span>
     </label>
     <label class="typo-toggle-row">
       <span>عرض التشكيل والحركات</span>
-      <span class="sw"><input type="checkbox" id="readerTashkeelToggle" checked aria-label="عرض التشكيل والحركات في النص"><span class="thumb"></span></span>
+      <span class="sw"><input type="checkbox" id="readerTashkeelToggle" checked><span class="thumb"></span></span>
     </label>
     <div class="typo-row">
       <div class="typo-row-head">
@@ -191,7 +191,7 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
     </div>
     <label class="typo-toggle-row" id="readerKeepAwakeRow">
       <span>إبقاء الشاشة مضاءة أثناء القراءة</span>
-      <span class="sw"><input type="checkbox" id="readerKeepAwakeToggle" checked aria-label="إبقاء الشاشة مضاءة أثناء القراءة"><span class="thumb"></span></span>
+      <span class="sw"><input type="checkbox" id="readerKeepAwakeToggle" checked><span class="thumb"></span></span>
     </label>
   </div>
 
@@ -215,7 +215,7 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
   </button>
 
   <div class="reader-recite-dock" id="readerReciteDock" role="region" aria-label="أدوات التلاوة والتمرير التلقائي" hidden>
-    <button type="button" class="recite-dock-btn recite-play-btn sl" id="readerAutoScrollToggleBtn" aria-pressed="false" aria-label="تشغيل التمرير التلقائي" title="تشغيل التمرير التلقائي">
+    <button type="button" class="recite-dock-btn recite-play-btn sl" id="readerAutoScrollToggleBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="تشغيل التمرير التلقائي">
       <svg class="ms s20" aria-hidden="true"><use href="#ic-play_arrow"/></svg>
       <span class="recite-play-label" id="readerAutoScrollLabel">تمرير</span>
     </button>
@@ -238,7 +238,7 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
     <div class="reader-counter-strip" id="readerCounterStrip" role="region" aria-label="عداد التكرار السريع" hidden>
       <div class="reader-counter-targets" id="readerCounterTargets" role="group" aria-label="العدد المستهدف للتكرار"></div>
       <div class="reader-counter-controls">
-        <button type="button" class="btn btn-primary sl reader-counter-tap" id="readerCounterTapBtn" aria-label="اضغط للعد">
+        <button type="button" class="btn btn-primary sl reader-counter-tap" id="readerCounterTapBtn" aria-label="0 مفتوح، عداد التكرار">
           <span class="reader-counter-val" id="readerCounterVal">0</span>
           <span class="reader-counter-goal" id="readerCounterGoal">مفتوح</span>
         </button>
@@ -300,7 +300,7 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
     <div class="dlg-body" id="tasbihDlgBody">
       <div class="tasbih-preset-bar">
         <div class="tasbih-select-wrap" id="tasbihSelectWrap">
-          <button type="button" class="tasbih-dropdown-trigger sl" id="tasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="tasbihPresetMenu" aria-label="اختيار صيغة التسبيح">
+          <button type="button" class="tasbih-dropdown-trigger sl" id="tasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="tasbihPresetMenu">
             <span class="tasbih-dropdown-label" id="tasbihPresetLabel">تسبيح الزهراء</span>
             <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
           </button>

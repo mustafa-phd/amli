@@ -72,56 +72,39 @@ if (settingsCalcMethodRowEl) {
   };
 }
 
-let alertsHighlightTimer = null;
-function focusSettingsAlertsCard({ updateHash = false } = {}) {
-  const card = $("#settingsAlertsCard");
+const cardHighlightTimers = new Map();
+function focusSettingsCard(selector, hash, statusMessage, { updateHash = false } = {}) {
+  const card = $(selector);
   if (!card) return;
-  if (updateHash && typeof window !== "undefined" && window.location && window.location.hash !== "#settingsAlertsCard") {
+  if (updateHash && typeof window !== "undefined" && window.location && window.location.hash !== hash) {
     try {
-      window.history.replaceState(null, "", "#settingsAlertsCard");
+      window.history.replaceState(null, "", hash);
     } catch {}
   }
   if (typeof card.scrollIntoView === "function") {
     card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }
   card.classList.remove("is-highlighted");
-  if (alertsHighlightTimer) clearTimeout(alertsHighlightTimer);
+  const prevTimer = cardHighlightTimers.get(selector);
+  if (prevTimer) clearTimeout(prevTimer);
   void card.offsetWidth;
   card.classList.add("is-highlighted");
   if (typeof card.focus === "function") {
     try { card.focus({ preventScroll: true }); } catch {}
   }
-  announceStatus("تم الانتقال إلى إعدادات تنبيهات الصلاة والأذان");
-  alertsHighlightTimer = setTimeout(() => {
+  announceStatus(statusMessage);
+  cardHighlightTimers.set(selector, setTimeout(() => {
     card.classList.remove("is-highlighted");
-    alertsHighlightTimer = null;
-  }, 2200);
+    cardHighlightTimers.delete(selector);
+  }, 2200));
 }
 
-let offlineHighlightTimer = null;
-function focusOfflineLibraryCard({ updateHash = false } = {}) {
-  const card = $("#offlineLibraryCard");
-  if (!card) return;
-  if (updateHash && typeof window !== "undefined" && window.location && window.location.hash !== "#offlineLibraryCard") {
-    try {
-      window.history.replaceState(null, "", "#offlineLibraryCard");
-    } catch {}
-  }
-  if (typeof card.scrollIntoView === "function") {
-    card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-  }
-  card.classList.remove("is-highlighted");
-  if (offlineHighlightTimer) clearTimeout(offlineHighlightTimer);
-  void card.offsetWidth;
-  card.classList.add("is-highlighted");
-  if (typeof card.focus === "function") {
-    try { card.focus({ preventScroll: true }); } catch {}
-  }
-  announceStatus("تم الانتقال إلى بطاقة القراءة دون إنترنت");
-  offlineHighlightTimer = setTimeout(() => {
-    card.classList.remove("is-highlighted");
-    offlineHighlightTimer = null;
-  }, 2200);
+function focusSettingsAlertsCard(opts = {}) {
+  focusSettingsCard("#settingsAlertsCard", "#settingsAlertsCard", "تم الانتقال إلى إعدادات تنبيهات الصلاة والأذان", opts);
+}
+
+function focusOfflineLibraryCard(opts = {}) {
+  focusSettingsCard("#offlineLibraryCard", "#offlineLibraryCard", "تم الانتقال إلى بطاقة القراءة دون إنترنت", opts);
 }
 
 function handleSettingsAlertsHash() {
@@ -305,7 +288,7 @@ function renderOfflineLibraryCard() {
 }
 
 async function refreshOfflinePackStatus() {
-  if (!state.dataLoaded && !state.catalogManifest && typeof loadCatalogManifest === "function") {
+  if (!state.dataLoaded && !state.catalogManifest) {
     const manifest = await loadCatalogManifest().catch(() => null);
     if (manifest) state.catalogManifest = manifest;
   }
@@ -442,7 +425,6 @@ Object.assign(coreHooks, {
   renderOfflineLibraryCard,
   refreshOfflinePackStatus,
   focusSettingsAlertsCard,
-  focusOfflineLibraryCard,
   syncSettingsTasbihControls
 });
 

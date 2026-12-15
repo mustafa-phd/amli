@@ -284,7 +284,7 @@ function openReaderSearchBar() {
   const btn = $("#readerSearchBtn");
   if (!bar) return;
   closeReaderTypoPopover(false);
-  if (typeof closeReaderSourcePopover === "function") closeReaderSourcePopover(false);
+  closeReaderSourcePopover(false);
   closeReaderReciteDock(false);
   pauseReaderAutoScroll();
   bar.hidden = false;
@@ -413,12 +413,12 @@ async function acquireReaderWakeLock() {
   if (rv && rv.hidden) return false;
   if (typeof document !== "undefined" && document.hidden) return false;
   if (!isWakeLockSupported()) {
-    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+    syncReciteDockUI();
     return false;
   }
   if (readerWakeLockSentinel && !readerWakeLockSentinel.released) {
     readerWakeLockUnavailable = false;
-    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+    syncReciteDockUI();
     return true;
   }
   const reqId = ++readerWakeLockRequestId;
@@ -431,7 +431,7 @@ async function acquireReaderWakeLock() {
       if (typeof sentinel.release === "function") {
         try { await sentinel.release(); } catch {}
       }
-      if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+      syncReciteDockUI();
       return false;
     }
     readerWakeLockSentinel = sentinel;
@@ -441,15 +441,15 @@ async function acquireReaderWakeLock() {
         if (readerWakeLockSentinel === sentinel) {
           readerWakeLockSentinel = null;
         }
-        if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+        syncReciteDockUI();
       }, { once: true });
     }
-    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+    syncReciteDockUI();
     return true;
   } catch {
     readerWakeLockSentinel = null;
     readerWakeLockUnavailable = true;
-    if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+    syncReciteDockUI();
     return false;
   }
 }
@@ -463,11 +463,11 @@ async function releaseReaderWakeLock() {
       await sentinel.release();
     } catch {}
   }
-  if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+  syncReciteDockUI();
 }
 
 function syncReaderAutoScrollUI() {
-  if (typeof syncReciteDockUI === "function") syncReciteDockUI();
+  syncReciteDockUI();
 }
 
 function stopReaderAutoScroll({ silent = false, reachedEnd = false, reason = "" } = {}) {
@@ -585,18 +585,19 @@ function syncReciteDockUI() {
     if (reducedMotion) {
       playBtn.disabled = true;
       playBtn.setAttribute("aria-pressed", "false");
-      playBtn.setAttribute("aria-label", "التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
+      playBtn.setAttribute("aria-label", "معطّل، التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
       playBtn.setAttribute("title", "التمرير التلقائي معطّل (تقليل الحركة)");
       setSvgIcon($(".ms", playBtn), "play_arrow");
       if (playLabel) playLabel.textContent = "معطّل";
     } else {
       playBtn.disabled = false;
       playBtn.setAttribute("aria-pressed", String(readerAutoScrollRunning));
-      const label = readerAutoScrollRunning ? "إيقاف التمرير التلقائي مؤقتاً" : "تشغيل التمرير التلقائي";
+      const visText = readerAutoScrollRunning ? "إيقاف" : "تمرير";
+      const label = readerAutoScrollRunning ? "إيقاف التمرير التلقائي مؤقتاً" : "تمرير، تشغيل التمرير التلقائي";
       playBtn.setAttribute("aria-label", label);
-      playBtn.setAttribute("title", label);
+      playBtn.setAttribute("title", readerAutoScrollRunning ? "إيقاف التمرير التلقائي مؤقتاً" : "تشغيل التمرير التلقائي");
       setSvgIcon($(".ms", playBtn), readerAutoScrollRunning ? "pause" : "play_arrow");
-      if (playLabel) playLabel.textContent = readerAutoScrollRunning ? "إيقاف" : "تمرير";
+      if (playLabel) playLabel.textContent = visText;
     }
   }
 
@@ -635,7 +636,7 @@ function openReaderReciteDock() {
   const dock = $("#readerReciteDock");
   if (!dock) return;
   closeReaderTypoPopover(false);
-  if (typeof closeReaderSourcePopover === "function") closeReaderSourcePopover(false);
+  closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   dock.hidden = false;
@@ -723,7 +724,7 @@ function renderReaderCounterUI() {
   if (goalEl) goalEl.textContent = target ? `من ${target}` : "مفتوح";
   if (tapBtn) {
     tapBtn.classList.toggle("is-complete", completed);
-    tapBtn.setAttribute("aria-label", target ? `عداد التكرار: ${count} من ${target}` : `عداد التكرار: ${count}`);
+    tapBtn.setAttribute("aria-label", target ? `${count} من ${target}، عداد التكرار` : `${count} مفتوح، عداد التكرار`);
   }
   if (undoBtn) undoBtn.disabled = count <= 0;
   if (resetBtn) resetBtn.disabled = count <= 0;
@@ -1085,7 +1086,7 @@ function renderReaderItemContent(it, detail, dateKey) {
       };
     }
   }
-  if (typeof syncReaderSourceButton === "function") syncReaderSourceButton(merged);
+  syncReaderSourceButton(merged);
 
   const guideBtn = $("#readerGuideBtn");
   const guideTitle = $("#readerGuideTitle");
@@ -1133,6 +1134,8 @@ function renderReaderItemContent(it, detail, dateKey) {
 }
 
 async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = {}) {
+  const resolved = typeof coreHooks.resolveCanonicalItem === "function" ? coreHooks.resolveCanonicalItem(it) : it;
+  if (resolved) it = resolved;
   const token = cancelModalRequest();
   closeHeaderPopovers();
   closeReaderTypoPopover(false);
@@ -1154,7 +1157,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   $("#readerTitle").textContent = normalizeUiDigits(it.title);
   state.activeReader = { dateKey, itemId: "m-" + it.id, title: normalizeUiDigits(it.title), item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
-  if (typeof syncReaderSourceButton === "function") syncReaderSourceButton(it);
+  syncReaderSourceButton(it);
   syncReaderSaveButton(it);
   syncTypographyControlsUI();
   hideResumeChip();
@@ -1189,7 +1192,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
 
   if (typeof ensureCitationsLoaded === "function") {
     Promise.resolve(ensureCitationsLoaded()).then(() => {
-      if (state.activeReader && state.activeReader.item && typeof syncReaderSourceButton === "function") {
+      if (state.activeReader && state.activeReader.item) {
         syncReaderSourceButton(state.activeReader.item);
       }
     }).catch(() => {});

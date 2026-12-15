@@ -34,18 +34,6 @@
 .notif-popover{width:min(312px,calc(100vw - 24px));max-height:min(76vh,420px);max-height:min(76dvh,420px);padding:0 12px 10px;gap:6px;overflow-y:auto;overscroll-behavior:contain}
 .notif-popover .pop-head{position:sticky;top:0;z-index:2;margin:0 -12px;padding:4px 12px 4px 4px;background:var(--c-sc);border-bottom:1px solid color-mix(in srgb,var(--c-outline-variant) 68%,transparent);box-shadow:0 2px 6px rgb(0 0 0/.08)}
 .notif-manage-link{text-decoration:none}
-.notif-section{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--c-outline-variant)}
-.notif-section-title{margin:0;font:700 0.6875rem/1.455 var(--f);color:var(--c-on-surface)}
-.notif-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:6px}
-.notif-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface);cursor:pointer;user-select:none}
-.notif-toggle-label{min-width:0;white-space:normal;overflow-wrap:anywhere}
-.notif-toggle-full{width:100%}
-.notif-sound-row{display:flex;align-items:center;gap:6px}
-.notif-select-wrap{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0}
-.notif-sound-select{width:100%;flex:1 1 auto;min-width:0;min-height:44px;appearance:none;padding-block:8px;padding-inline-start:12px;padding-inline-end:36px;border-radius:10px;background-color:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));font:500 0.6875rem/1.455 var(--f);cursor:pointer}
-.notif-select-chev{position:absolute;inset-inline-end:12px;pointer-events:none;color:var(--c-on-surface-variant)}
-.notif-preview-btn{flex:none;min-height:44px;padding:0 10px;font-size:0.6875rem;display:inline-flex;align-items:center;gap:4px}
-.notif-cache-status{margin:0;font:500 0.6563rem/1.524 var(--f);color:var(--c-primary)}
 
 /* M3 Dialog + Checklist Accordion */
 .modal-root{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:10px}
@@ -102,7 +90,7 @@
 .acc-check[aria-checked="true"] .step-box{background:var(--c-primary);border-color:var(--c-primary)}
 .acc-toggle{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-radius:8px;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);text-align:right;--sl:var(--c-on-surface)}
 .acc-head-l{display:flex;align-items:center;gap:6px;color:var(--c-primary);min-width:0;text-align:right}
-.acc-step-title{color:var(--c-on-surface);word-break:break-word}
+.acc-step-title{color:var(--c-on-surface);overflow-wrap:anywhere}
 .acc-item.step-done .acc-step-title{text-decoration:line-through;color:var(--c-on-surface-variant)}
 .acc-chevron{transition:transform .2s var(--m-emph);flex:none}
 .acc-item.open .acc-chevron{transform:rotate(180deg)}
@@ -494,6 +482,7 @@ html[data-contrast="high"] .reader-view[data-reader-surface="sepia"]{--reader-bo
 .source-info-btn[aria-expanded="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .source-popover{padding:16px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 45%,transparent));box-shadow:var(--md-sys-elevation-level2);display:flex;flex-direction:column;gap:10px;text-align:right;max-height:52vh;overflow-y:auto;overscroll-behavior:contain;animation:m3-pop-in .2s var(--m-emph)}
 .source-popover[hidden]{display:none}
+.source-popover:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
 @keyframes m3-pop-in{from{opacity:.85;transform:translateY(-4px) scale(.98)}}
 .dlg-source-popover{margin:10px 14px 0;flex:none}
 .reader-source-popover{position:fixed;top:calc(var(--reader-header-h,56px) + 4px);left:max(10px,calc((100vw - 740px) / 2 + 10px));z-index:6;width:min(340px,calc(100vw - 20px))}

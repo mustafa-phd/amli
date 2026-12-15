@@ -326,9 +326,7 @@ function updateQiblaCompassVisuals() {
 
   if (aligned && !qiblaRuntime.wasAligned) {
     vibrateQiblaAligned();
-    if (typeof announceStatus === "function") {
-      announceStatus("أنت متجه نحو القبلة");
-    }
+    announceStatus("أنت متجه نحو القبلة");
   }
   qiblaRuntime.wasAligned = aligned;
 
@@ -686,6 +684,5 @@ export {
   isAbsoluteOrientationEvent,
   smoothHeadingAngle,
   isQiblaAligned,
-  qiblaRuntime,
   openQiblaDialog
 };

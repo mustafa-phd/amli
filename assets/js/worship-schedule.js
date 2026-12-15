@@ -2,6 +2,7 @@ import { computeNightBoundaries } from "./prayer-timing.js";
 import TzDate from "./tz-date.js";
 import SunsetBoundary from "./sunset-boundary.js";
 import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "./day-buckets.js";
+import { normAr, normalizeTimerFilters } from "./state.js";
 
 function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
@@ -189,16 +190,7 @@ function buildPrayerSteps4Rak(loudFirstTwo) {
   ];
 }
 
-function normArSafe(s) {
-  return (s || "")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/[ىی]/g, "ي")
-    .replace(/ک/g, "ك")
-    .replace(/ة/g, "ه")
-    .replace(/ذو القعده/g, "ذي القعده")
-    .replace(/ذو الحجه/g, "ذي الحجه");
-}
+const normArSafe = normAr;
 
 const arWordRegexCache = new Map();
 
@@ -1037,8 +1029,8 @@ function compareDeedsBySpecificity(a, b) {
 }
 
 function compareStationTieBreak(a, b) {
-  const aRank = a && Object.prototype.hasOwnProperty.call(CORE_STATION_ORDER, a.id) ? CORE_STATION_ORDER[a.id] : null;
-  const bRank = b && Object.prototype.hasOwnProperty.call(CORE_STATION_ORDER, b.id) ? CORE_STATION_ORDER[b.id] : null;
+  const aRank = a && Object.hasOwn(CORE_STATION_ORDER, a.id) ? CORE_STATION_ORDER[a.id] : null;
+  const bRank = b && Object.hasOwn(CORE_STATION_ORDER, b.id) ? CORE_STATION_ORDER[b.id] : null;
   if (aRank !== null && bRank !== null) {
     if (aRank !== bRank) return aRank - bRank;
     return compareStationIds(a, b);
@@ -1145,23 +1137,6 @@ const DEFAULT_TIMER_FILTERS = Object.freeze({
   adhkar: true,
   nightPrayerBeforeNawafil: false
 });
-
-function normalizeTimerFilters(raw) {
-  const src = raw && typeof raw === "object" ? raw : {};
-  const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : DEFAULT_TIMER_FILTERS.nawafil;
-  const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : DEFAULT_TIMER_FILTERS.nightPrayer;
-  const nightPrayerBeforeNawafil = typeof src.nightPrayerBeforeNawafil === "boolean"
-    ? src.nightPrayerBeforeNawafil
-    : (nawafil ? true : nightPrayerRaw);
-  return {
-    obligatory: true,
-    nightPrayer: nawafil ? true : nightPrayerRaw,
-    nawafil,
-    taqibat: typeof src.taqibat === "boolean" ? src.taqibat : DEFAULT_TIMER_FILTERS.taqibat,
-    adhkar: typeof src.adhkar === "boolean" ? src.adhkar : DEFAULT_TIMER_FILTERS.adhkar,
-    nightPrayerBeforeNawafil
-  };
-}
 
 function isTimerFilterLocked(filters, key) {
   const f = normalizeTimerFilters(filters);
@@ -1402,5 +1377,4 @@ const WorshipSchedule = {
   hasDateSpecificOccasionFromBuckets
 };
 
-export { sortDrawerDeeds };
 export default WorshipSchedule;

@@ -361,7 +361,7 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    const schedRules = schedule && Object.prototype.hasOwnProperty.call(schedule, String(it.id))
+    const schedRules = schedule && Object.hasOwn(schedule, String(it.id))
       ? schedule[String(it.id)]
       : null;
 
@@ -530,7 +530,7 @@ export function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay,
   const { dayCtx, eveCtx } = resolveMatcherDateContext(y, m, d, mLen, dow, gMonth, gDay, options);
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    const schedRules = schedule && Object.prototype.hasOwnProperty.call(schedule, String(it.id))
+    const schedRules = schedule && Object.hasOwn(schedule, String(it.id))
       ? schedule[String(it.id)]
       : null;
     if (Array.isArray(schedRules) && schedRules.length > 0) {

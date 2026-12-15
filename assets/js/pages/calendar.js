@@ -62,7 +62,6 @@ import {
   lookupDayBucketIds,
   hasDateSpecificOccasionFromBuckets,
   matchOccasionsForDate,
-  matchDayItems,
   hasDateSpecificOccasion
 } from "../day-buckets.js";
 import {
@@ -79,11 +78,7 @@ import {
 let catModalTriggerEl = null;
 
 function runWithFocusPreserved(container, renderFn, options = {}) {
-  if (typeof preserveFocusAcrossRender === "function") {
-    preserveFocusAcrossRender(container, renderFn, options);
-  } else if (typeof renderFn === "function") {
-    renderFn();
-  }
+  preserveFocusAcrossRender(container, renderFn, options);
 }
 
 const calGregMonthYearCache = new Map();
@@ -205,37 +200,12 @@ function getDayMatches(y, m, d) {
       }
     }
     items.sort(comparePendingOrder);
-  } else if (typeof matchOccasionsForDate === "function") {
+  } else {
     const publishable = state.data.filter(isPublishablePractice);
     const matched = matchOccasionsForDate(publishable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar" });
     eveItems = matched.nightItems.slice().sort(comparePendingOrder);
     dayItems = matched.dayItems.slice().sort(comparePendingOrder);
     items = matched.items.slice().sort(comparePendingOrder);
-  } else {
-    const publishable = state.data.filter(isPublishablePractice);
-    items = matchDayItems(publishable, y, m, d, mLen, dow, gMonth, gDay, state.calendarSchedule, { mode: "calendar" })
-      .sort(comparePendingOrder);
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      const ew = it.execution_window;
-      const isEve = Boolean(ew && ew.is_eve === true);
-      const includeEve = Boolean(ew && ew.include_eve === true);
-      if (isEve) {
-        eveItems.push(it);
-      } else if (includeEve) {
-        if (ew && ew.recurrence === "weekly" && Array.isArray(ew.weekdays)) {
-          if (ew.weekdays.includes(dow)) {
-            eveItems.push(it);
-            dayItems.push(it);
-          }
-        } else {
-          eveItems.push(it);
-          dayItems.push(it);
-        }
-      } else {
-        dayItems.push(it);
-      }
-    }
   }
 
   const entry = { items, eveItems, nightItems: eveItems, dayItems, occIds: new Set(items.map(x => x.id)) };
@@ -1024,9 +994,7 @@ function removeRecentSearch(query) {
       }
     }
   }
-  if (typeof announceStatus === "function") {
-    announceStatus(`تمت إزالة «${String(query || "").trim()}» من عمليات البحث الأخيرة`);
-  }
+  announceStatus(`تمت إزالة «${String(query || "").trim()}» من عمليات البحث الأخيرة`);
   return next;
 }
 
@@ -1037,9 +1005,7 @@ function clearAllRecentSearches() {
   hideRecentQueriesTray();
   const inp = $("#globalSearchInput");
   if (inp && typeof inp.focus === "function") inp.focus();
-  if (typeof announceStatus === "function") {
-    announceStatus("تم مسح جميع عمليات البحث الأخيرة");
-  }
+  announceStatus("تم مسح جميع عمليات البحث الأخيرة");
 }
 
 function runRecentGlobalSearch(query) {
@@ -1347,7 +1313,7 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     }
 
     let idbDetails = null;
-    if (missingKeys.length > 0 && typeof readDetailsBatchFromIdb === "function") {
+    if (missingKeys.length > 0) {
       idbDetails = await readDetailsBatchFromIdb(missingKeys);
       if (scanToken !== bodySearchScanToken) {
         return { cancelled: true, totalScanned: cursor, matches };
@@ -1424,9 +1390,7 @@ function toggleBodyTextSearch(forceState = null) {
   state.bodyTextSearchEnabled = next;
   const toggleBtn = $("#bodySearchToggle");
   if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(next));
-  if (typeof announceStatus === "function") {
-    announceStatus(next ? "تم تفعيل البحث في النصوص المحفوظة" : "تم إيقاف البحث في النصوص المحفوظة");
-  }
+  announceStatus(next ? "تم تفعيل البحث في النصوص المحفوظة" : "تم إيقاف البحث في النصوص المحفوظة");
   activeBodyMatchesById = new Map();
   activeBodyScanQueryNorm = "";
   activeBodyScanComplete = false;
@@ -2077,9 +2041,7 @@ Object.assign(coreHooks, {
   renderCalendarPage,
   debouncedRenderDayOccasions,
   closeCatModal,
-  openGlobalSearchModal,
-  jumpToHijriCalendar,
-  jumpBackToSearch
+  openGlobalSearchModal
 });
 
 bootPage({

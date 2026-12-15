@@ -100,7 +100,7 @@ function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
   if (!isValidCoords(lat, lng)) return DEFAULT_LOCATION.tz;
   const catalog = Array.isArray(citiesList) && citiesList.length
     ? citiesList
-    : (typeof state !== "undefined" && state && Array.isArray(state.cities) && state.cities.length
+    : (Array.isArray(state.cities) && state.cities.length
         ? state.cities
         : OFFLINE_FALLBACK_CITIES);
   const nearest = findNearestCity(lat, lng, catalog);
@@ -204,9 +204,7 @@ function resolveIpLocationToRecord(payload, catalog = null) {
   const list = Array.isArray(catalog) && catalog.length
     ? catalog
     : (Array.isArray(state.cities) && state.cities.length ? state.cities : OFFLINE_FALLBACK_CITIES);
-  const nearest = typeof findNearestCity === "function"
-    ? findNearestCity(parsed.lat, parsed.lng, list)
-    : null;
+  const nearest = findNearestCity(parsed.lat, parsed.lng, list);
   if (nearest && nearest.city && nearest.distanceKm <= IP_GEOLOCATION_NEAREST_KM) {
     return {
       lat: parsed.lat,

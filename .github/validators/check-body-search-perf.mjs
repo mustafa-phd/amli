@@ -151,7 +151,6 @@ function loadCoreIdbHarness(mockIdb) {
       bodySearchIndexCache,
       readDetailFromIdb,
       readDetailsBatchFromIdb,
-      writeDetailToIdb,
       writeChunkToIdb,
       deleteDetailKeysFromIdb,
       readCachedDetailKeysFromIdb
@@ -377,17 +376,13 @@ export async function validateBodySearchPerf(datasets) {
     errors.push("readDetailsBatchFromIdb must return empty Map on transaction error");
   }
 
-  // Verify cache invalidation hooks on writeDetailToIdb, writeChunkToIdb, deleteDetailKeysFromIdb
+  // Verify cache invalidation hooks on writeChunkToIdb and deleteDetailKeysFromIdb
   for (const k of ["1", "2", "3", "4", "5"]) {
     idbApi.bodySearchIndexCache.set(k, { rawBody: `raw ${k}`, normBody: `raw ${k}` });
   }
-  await idbApi.writeDetailToIdb(1, { arabic_text: "تحديث ١" });
-  if (idbApi.bodySearchIndexCache.has("1") || !idbApi.bodySearchIndexCache.has("2")) {
-    errors.push("writeDetailToIdb failed to invalidate only key '1' in bodySearchIndexCache");
-  }
   await idbApi.writeChunkToIdb({ "2": { arabic_text: "تحديث ٢" }, "3": { arabic_text: "تحديث ٣" } });
-  if (idbApi.bodySearchIndexCache.has("2") || idbApi.bodySearchIndexCache.has("3") || !idbApi.bodySearchIndexCache.has("4")) {
-    errors.push("writeChunkToIdb failed to invalidate keys '2' and '3' in bodySearchIndexCache");
+  if (!idbApi.bodySearchIndexCache.has("1") || idbApi.bodySearchIndexCache.has("2") || idbApi.bodySearchIndexCache.has("3") || !idbApi.bodySearchIndexCache.has("4")) {
+    errors.push("writeChunkToIdb failed to invalidate only keys '2' and '3' in bodySearchIndexCache");
   }
   await idbApi.deleteDetailKeysFromIdb(["4"]);
   if (idbApi.bodySearchIndexCache.has("4") || !idbApi.bodySearchIndexCache.has("5")) {

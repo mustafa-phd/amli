@@ -9,6 +9,7 @@ import {
 } from "../../assets/js/core-app.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "../../assets/js/day-buckets.js";
+import { normalizeTimerFilters } from "../../assets/js/state.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 function loadWorshipScheduleInVm() {
@@ -41,7 +42,9 @@ function loadWorshipScheduleInVm() {
     TzDate: null,
     SunsetBoundary: null,
     lookupDayBucketIds,
-    hasDateSpecificOccasionFromBuckets
+    hasDateSpecificOccasionFromBuckets,
+    normAr,
+    normalizeTimerFilters
   };
   sandbox.globalThis = sandbox;
   sandbox.window = sandbox;

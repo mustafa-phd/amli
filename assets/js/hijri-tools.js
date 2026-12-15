@@ -25,7 +25,7 @@ export function clampHijriDay(year, month, day, monthLenFn) {
   return Math.max(1, Math.min(maxDay, n));
 }
 
-export function formatIsoDateLocal(dateObj) {
+function formatIsoDateLocal(dateObj) {
   if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "";
   const y = String(dateObj.getFullYear()).padStart(4, "0");
   const m = String(dateObj.getMonth() + 1).padStart(2, "0");
@@ -33,7 +33,7 @@ export function formatIsoDateLocal(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
-export function parseIsoDateKey(isoStr) {
+function parseIsoDateKey(isoStr) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoStr || "").trim());
   if (!match) return null;
   const year = Number(match[1]);

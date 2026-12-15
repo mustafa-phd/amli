@@ -81,10 +81,8 @@ export async function validateBatch5aUx() {
   assert((alertsHtml.match(/class="notif-select-wrap"/g) || []).length === 7, "#settingsAlertsCard must wrap all 7 selects in .notif-select-wrap");
   assert(
     settingsCss.includes(".notif-select-wrap") &&
-    settingsCss.includes("padding-inline-end:36px") &&
-    overlaysCss.includes(".notif-select-wrap") &&
-    overlaysCss.includes("padding-inline-end:36px"),
-    "settings.css and overlays.css must style .notif-select-wrap with RTL padding-inline-end:36px"
+    settingsCss.includes("padding-inline-end:36px"),
+    "settings.css must style .notif-select-wrap with RTL padding-inline-end:36px"
   );
   assert(
     /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(coreAppJs),

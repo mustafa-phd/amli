@@ -27,7 +27,8 @@ import {
   matchesAllTokens,
   titleMatchRank,
   getCanonicalShelf,
-  isPublishablePractice
+  isPublishablePractice,
+  resolveCanonicalItem
 } from "../core-app.js";
 
 const DEED_PICKER_PAGE_SIZE = 15;
@@ -69,7 +70,7 @@ function getItemSearchHaystack(it) {
     const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
     return extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
   }
-  const shelf = typeof getCanonicalShelf === "function" ? getCanonicalShelf(it) : "";
+  const shelf = getCanonicalShelf(it);
   return normArSearch([
     it.title || "",
     it.about || "",
@@ -204,7 +205,7 @@ function renderCollectionDeedPickerList() {
     const itemId = Number(it.id);
     const isSaved = savedSet.has(itemId);
     const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
-    const shelfName = typeof getCanonicalShelf === "function" ? getCanonicalShelf(it) : "";
+    const shelfName = getCanonicalShelf(it);
     const metaText = typeName && shelfName && typeName !== shelfName
       ? `${typeName} • ${shelfName}`
       : (typeName || shelfName || "مفاتيح الجنان");
@@ -380,29 +381,40 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
 function getCatalogItemById(id) {
   const num = Number(id);
   if (!Number.isInteger(num) || !Array.isArray(state.data)) return null;
-  if (state.dataById instanceof Map && state.dataById.has(num)) return state.dataById.get(num);
-  return state.data.find(it => it && Number(it.id) === num) || null;
+  const raw = (state.dataById instanceof Map && state.dataById.get(num))
+    || state.data.find(it => it && Number(it.id) === num)
+    || null;
+  return raw ? resolveCanonicalItem(raw) : null;
 }
 
-function openCreateCollectionModal(triggerEl = null) {
+function openCollectionNameModal({ mode = "create", col = null, triggerEl = null } = {}) {
+  const isRename = mode === "rename";
+  if (isRename && (!col || col.isDefault || col.id === DEFAULT_COLLECTION_ID)) return;
   resetSharedModalState();
   const dlgTitle = $("#dlgTitle");
   const dlgBody = $("#dlgBody");
   if (!dlgTitle || !dlgBody) return;
-  dlgTitle.textContent = "إنشاء مجموعة جديدة";
+  dlgTitle.textContent = isRename ? "إعادة تسمية المجموعة" : "إنشاء مجموعة جديدة";
+  const formId = isRename ? "libRenameColForm" : "libCreateColForm";
+  const labelText = isRename ? "الاسم الجديد للمجموعة" : "اسم المجموعة";
+  const inputExtra = isRename
+    ? `value="${escapeHtml(col.name)}"`
+    : 'placeholder="مثال: أدعية ليلة الجمعة"';
+  const submitIcon = isRename ? "check" : "add";
+  const submitLabel = isRename ? "حفظ الاسم" : "إنشاء";
   dlgBody.innerHTML = `
-    <form class="lib-col-dlg-form" id="libCreateColForm" novalidate>
-      <label class="lib-col-dlg-label" for="libColNameInput">اسم المجموعة</label>
-      <input class="col-new-input" id="libColNameInput" type="text" maxlength="40" autocomplete="off" placeholder="مثال: أدعية ليلة الجمعة" required>
+    <form class="lib-col-dlg-form" id="${formId}" novalidate>
+      <label class="lib-col-dlg-label" for="libColNameInput">${labelText}</label>
+      <input class="col-new-input" id="libColNameInput" type="text" maxlength="40" autocomplete="off" ${inputExtra} required>
       <p class="lib-col-dlg-hint">الحد الأقصى 40 حرفاً.</p>
       <div class="lib-col-dlg-error" id="libColFormError" role="alert" hidden></div>
       <div class="lib-col-dlg-actions">
         <button type="button" class="btn outlined sl" id="libColCancelBtn">إلغاء</button>
-        <button type="submit" class="btn sl" id="libColSubmitBtn">${ic("add", "s16")}<span>إنشاء</span></button>
+        <button type="submit" class="btn sl" id="libColSubmitBtn">${ic(submitIcon, "s16")}<span>${submitLabel}</span></button>
       </div>
     </form>
   `;
-  const form = $("#libCreateColForm");
+  const form = $(`#${formId}`);
   const input = $("#libColNameInput");
   const errBox = $("#libColFormError");
   const cancelBtn = $("#libColCancelBtn");
@@ -418,7 +430,8 @@ function openCreateCollectionModal(triggerEl = null) {
   if (form) {
     form.onsubmit = e => {
       e.preventDefault();
-      const res = createCollection(input ? input.value : "");
+      const val = input ? input.value : "";
+      const res = isRename ? renameCollection(col.id, val) : createCollection(val);
       if (!res.ok) {
         const errMsg = res.reason === "duplicate"
           ? "يوجد مجموعة بهذا الاسم بالفعل"
@@ -431,70 +444,15 @@ function openCreateCollectionModal(triggerEl = null) {
         if (input) input.focus();
         return;
       }
-      state.activeLibraryCollectionId = res.collection.id;
-      setLibrarySearchQuery("");
-      closeModal();
-      renderLibraryTab();
-      const okMsg = `تم إنشاء مجموعة «${res.collection.name}»`;
-      toast(okMsg);
-      announceStatus(okMsg);
-    };
-  }
-  showModal(triggerEl);
-  if (input) input.focus();
-}
-
-function openRenameCollectionModal(col, triggerEl = null) {
-  if (!col || col.isDefault || col.id === DEFAULT_COLLECTION_ID) return;
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) return;
-  dlgTitle.textContent = "إعادة تسمية المجموعة";
-  dlgBody.innerHTML = `
-    <form class="lib-col-dlg-form" id="libRenameColForm" novalidate>
-      <label class="lib-col-dlg-label" for="libColNameInput">الاسم الجديد للمجموعة</label>
-      <input class="col-new-input" id="libColNameInput" type="text" maxlength="40" autocomplete="off" value="${escapeHtml(col.name)}" required>
-      <p class="lib-col-dlg-hint">الحد الأقصى 40 حرفاً.</p>
-      <div class="lib-col-dlg-error" id="libColFormError" role="alert" hidden></div>
-      <div class="lib-col-dlg-actions">
-        <button type="button" class="btn outlined sl" id="libColCancelBtn">إلغاء</button>
-        <button type="submit" class="btn sl" id="libColSubmitBtn">${ic("check", "s16")}<span>حفظ الاسم</span></button>
-      </div>
-    </form>
-  `;
-  const form = $("#libRenameColForm");
-  const input = $("#libColNameInput");
-  const errBox = $("#libColFormError");
-  const cancelBtn = $("#libColCancelBtn");
-  if (cancelBtn) cancelBtn.onclick = () => closeModal();
-  if (input) {
-    input.oninput = () => {
-      if (errBox && !errBox.hidden) {
-        errBox.hidden = true;
-        errBox.textContent = "";
-      }
-    };
-  }
-  if (form) {
-    form.onsubmit = e => {
-      e.preventDefault();
-      const res = renameCollection(col.id, input ? input.value : "");
-      if (!res.ok) {
-        const errMsg = res.reason === "duplicate"
-          ? "يوجد مجموعة بهذا الاسم بالفعل"
-          : "أدخل اسماً للمجموعة";
-        if (errBox) {
-          errBox.textContent = errMsg;
-          errBox.hidden = false;
-        }
-        announceStatus(errMsg);
-        if (input) input.focus();
-        return;
+      if (!isRename) {
+        state.activeLibraryCollectionId = res.collection.id;
+        setLibrarySearchQuery("");
       }
       closeModal();
       renderLibraryTab();
-      const okMsg = `تمت إعادة تسمية المجموعة إلى «${res.collection.name}»`;
+      const okMsg = isRename
+        ? `تمت إعادة تسمية المجموعة إلى «${res.collection.name}»`
+        : `تم إنشاء مجموعة «${res.collection.name}»`;
       toast(okMsg);
       announceStatus(okMsg);
     };
@@ -502,8 +460,16 @@ function openRenameCollectionModal(col, triggerEl = null) {
   showModal(triggerEl);
   if (input) {
     input.focus();
-    input.select();
+    if (isRename) input.select();
   }
+}
+
+function openCreateCollectionModal(triggerEl = null) {
+  openCollectionNameModal({ mode: "create", triggerEl });
+}
+
+function openRenameCollectionModal(col, triggerEl = null) {
+  openCollectionNameModal({ mode: "rename", col, triggerEl });
 }
 
 function openDeleteCollectionModal(col, triggerEl = null) {
