@@ -30,6 +30,82 @@ const HIJRI_MONTHS = [
   "رمضان","شوال","ذو القعدة","ذو الحجة"
 ];
 const DOW_NAMES = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const GREGORIAN_MONTHS_AR = Object.freeze([
+  "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
+  "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"
+]);
+
+function resolveGregorianParts(dateOrCivil, { utc = false } = {}) {
+  if (!dateOrCivil) return null;
+  if (dateOrCivil instanceof Date) {
+    if (Number.isNaN(dateOrCivil.getTime())) return null;
+    return utc
+      ? {
+          year: dateOrCivil.getUTCFullYear(),
+          month: dateOrCivil.getUTCMonth() + 1,
+          day: dateOrCivil.getUTCDate(),
+          dow: dateOrCivil.getUTCDay()
+        }
+      : {
+          year: dateOrCivil.getFullYear(),
+          month: dateOrCivil.getMonth() + 1,
+          day: dateOrCivil.getDate(),
+          dow: dateOrCivil.getDay()
+        };
+  }
+  if (typeof dateOrCivil === "object") {
+    const year = Number(dateOrCivil.year);
+    const month = Number(dateOrCivil.month);
+    const day = Number(dateOrCivil.day);
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+    const dow = Number.isInteger(dateOrCivil.dow) ? dateOrCivil.dow : null;
+    return { year, month, day, dow };
+  }
+  return null;
+}
+
+function formatGregorianMonthAr(dateOrCivil, opts = {}) {
+  const parts = resolveGregorianParts(dateOrCivil, opts);
+  if (!parts) return "";
+  return GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
+}
+
+function formatGregorianMonthYearAr(dateOrCivil, opts = {}) {
+  const parts = resolveGregorianParts(dateOrCivil, opts);
+  if (!parts) return "";
+  const monthName = GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
+  return `${monthName} ${parts.year}`;
+}
+
+function formatGregorianShortAr(dateOrCivil, opts = {}) {
+  const parts = resolveGregorianParts(dateOrCivil, opts);
+  if (!parts) return "";
+  const monthName = GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
+  return `${parts.day} ${monthName}`;
+}
+
+function formatGregorianDateAr(dateOrCivil, opts = {}) {
+  const parts = resolveGregorianParts(dateOrCivil, opts);
+  if (!parts) return "";
+  const monthName = GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
+  const base = `${parts.day} ${monthName} ${parts.year}`;
+  if (opts && opts.weekday && Number.isInteger(parts.dow) && DOW_NAMES[parts.dow]) {
+    return `${DOW_NAMES[parts.dow]}، ${base}`;
+  }
+  return base;
+}
+
+function formatGregorianTimestampAr(dateOrIso) {
+  if (!dateOrIso) return "غير محدد";
+  const d = dateOrIso instanceof Date ? dateOrIso : new Date(dateOrIso);
+  if (Number.isNaN(d.getTime())) return "غير محدد";
+  const datePart = formatGregorianDateAr(d);
+  const hours24 = d.getHours();
+  const period = hours24 >= 12 ? "م" : "ص";
+  const hours12 = hours24 % 12 || 12;
+  const mins = String(d.getMinutes()).padStart(2, "0");
+  return `${datePart}، ${String(hours12).padStart(2, "0")}:${mins} ${period}`;
+}
 const WUDU_STEPS = [
   "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
   "غسل الوجه: غسل ما بين قصاص الشعر إلى الذقن طولاً، وما دارت عليه الإبهام والوسطى عرضاً من الأعلى إلى الأسفل.",
@@ -569,6 +645,46 @@ function hideAndMoveFocus(control, target, force = false) {
   control.hidden = true;
 }
 
+function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
+  if (!tablistEl || typeof onActivate !== "function") return;
+  const handler = e => {
+    const key = e && e.key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+    const rawTabs = typeof tabsOrGetter === "function" ? tabsOrGetter() : tabsOrGetter;
+    const tabs = Array.isArray(rawTabs) ? rawTabs.filter(Boolean) : [];
+    if (tabs.length < 2) return;
+    const currentIdx = Math.max(
+      0,
+      tabs.findIndex(t => t === document.activeElement || t.getAttribute?.("aria-selected") === "true")
+    );
+    const isRtl =
+      (typeof document !== "undefined" && document.documentElement?.dir === "rtl") ||
+      tablistEl.dir === "rtl";
+    let nextIdx = currentIdx;
+    if (key === "Home") {
+      nextIdx = 0;
+    } else if (key === "End") {
+      nextIdx = tabs.length - 1;
+    } else if (key === "ArrowLeft") {
+      nextIdx = isRtl
+        ? (currentIdx + 1) % tabs.length
+        : (currentIdx - 1 + tabs.length) % tabs.length;
+    } else if (key === "ArrowRight") {
+      nextIdx = isRtl
+        ? (currentIdx - 1 + tabs.length) % tabs.length
+        : (currentIdx + 1) % tabs.length;
+    }
+    if (typeof e.preventDefault === "function") e.preventDefault();
+    const nextTab = tabs[nextIdx];
+    if (nextTab) onActivate(nextTab, nextIdx);
+  };
+  if (typeof tablistEl.addEventListener === "function") {
+    tablistEl.addEventListener("keydown", handler);
+  } else {
+    tablistEl.onkeydown = handler;
+  }
+}
+
 /* Ripple feedback */
 if (typeof addEventListener === "function") addEventListener("pointerdown", e => {
   if (e.button > 0 || !e.target.closest) return;
@@ -908,6 +1024,12 @@ export {
   HIJRI_CONFIG,
   HIJRI_MONTHS,
   DOW_NAMES,
+  GREGORIAN_MONTHS_AR,
+  formatGregorianMonthAr,
+  formatGregorianMonthYearAr,
+  formatGregorianShortAr,
+  formatGregorianDateAr,
+  formatGregorianTimestampAr,
   WUDU_STEPS,
   PROGRESS_KEY,
   PROGRESS_MAX_DAYS,
@@ -996,6 +1118,7 @@ export {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
+  bindTablistKeyboard,
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   getTasbihStageInfo,

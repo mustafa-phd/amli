@@ -41,7 +41,8 @@ import {
   vibrateTasbih,
   setTasbihHaptic,
   syncTasbihFabBadge,
-  formatArCount
+  formatArCount,
+  formatGregorianDateAr
 } from "./state.js";
 
 ensureTasbihOverlay();
@@ -86,10 +87,38 @@ const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 // @stitch-module-header-end
 
 // @stitch-chunk:11
+function restoreTasbihSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return;
+  if (typeof snapshot.presetId !== "string" || !Object.hasOwn(TASBIH_PRESETS, snapshot.presetId)) return;
+  const latest = readTasbihStateFromStorage();
+  state.tasbih = {
+    presetId: snapshot.presetId,
+    stage: Number.isInteger(snapshot.stage) && snapshot.stage >= 0 ? snapshot.stage : 0,
+    count: Number.isInteger(snapshot.count) && snapshot.count >= 0 ? snapshot.count : 0,
+    completed: Boolean(snapshot.completed),
+    customTarget: latest ? latest.customTarget : state.tasbih.customTarget,
+    haptic: latest ? latest.haptic !== false : state.tasbih.haptic !== false
+  };
+  markTasbihDirtyFields("counter");
+  saveTasbihState();
+  syncTasbihFabBadge();
+  renderTasbihUI({ forceRebuild: true });
+  announceStatus("تمت استعادة عداد التسبيح");
+}
+
 function selectTasbihPreset(presetId, { forceReset = true } = {}) {
   if (typeof presetId !== "string" || !Object.hasOwn(TASBIH_PRESETS, presetId)) return;
   const samePreset = state.tasbih.presetId === presetId;
   if (!samePreset || forceReset || state.tasbih.completed) {
+    const hadProgress = state.tasbih.stage > 0 || state.tasbih.count > 0 || state.tasbih.completed;
+    const prevSnapshot = hadProgress
+      ? {
+          presetId: state.tasbih.presetId,
+          stage: state.tasbih.stage,
+          count: state.tasbih.count,
+          completed: Boolean(state.tasbih.completed)
+        }
+      : null;
     const latest = readTasbihStateFromStorage();
     state.tasbih = {
       presetId,
@@ -101,6 +130,13 @@ function selectTasbihPreset(presetId, { forceReset = true } = {}) {
     };
     markTasbihDirtyFields("counter");
     saveTasbihState();
+    if (!samePreset && prevSnapshot) {
+      toast("تم تغيير صيغة التسبيح", {
+        variant: "info",
+        actionLabel: "تراجع",
+        onAction: () => restoreTasbihSnapshot(prevSnapshot)
+      });
+    }
   } else {
     flushTasbihStateSave();
   }
@@ -221,6 +257,15 @@ function undoTasbih() {
 }
 
 function resetTasbih() {
+  const hadProgress = state.tasbih.stage > 0 || state.tasbih.count > 0 || state.tasbih.completed;
+  const prevSnapshot = hadProgress
+    ? {
+        presetId: state.tasbih.presetId,
+        stage: state.tasbih.stage,
+        count: state.tasbih.count,
+        completed: Boolean(state.tasbih.completed)
+      }
+    : null;
   const latest = readTasbihStateFromStorage();
   if (latest) {
     state.tasbih.haptic = latest.haptic;
@@ -235,6 +280,13 @@ function resetTasbih() {
   syncTasbihFabBadge();
   renderTasbihUI({ forceRebuild: true });
   announceStatus("تم تصفير عداد التسبيح");
+  if (prevSnapshot) {
+    toast("تم تصفير عداد التسبيح", {
+      variant: "info",
+      actionLabel: "تراجع",
+      onAction: () => restoreTasbihSnapshot(prevSnapshot)
+    });
+  }
 }
 
 function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
@@ -274,7 +326,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
       return `<button type="button" class="tasbih-preset-btn sl" data-tasbih-preset="${p.id}" aria-pressed="${active}" aria-label="${presetAria}"><span>${p.name}</span> <span class="tasbih-preset-tag">${p.shortTag}</span></button>`;
     }).join("");
     $$(".tasbih-preset-btn", presetList).forEach(btn => {
-      btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihPreset, { forceReset: true });
+      btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihPreset, { forceReset: false });
     });
     if (presetList.dataset) {
       presetList.dataset.tasbihPresetsReady = "1";
@@ -451,6 +503,9 @@ if ($("#tasbihResetBtn")) $("#tasbihResetBtn").onclick = () => resetTasbih();
 if ($("#tasbihCustomTargetInput")) {
   $("#tasbihCustomTargetInput").oninput = e => setTasbihCustomTarget(e.target.value);
 }
+if ($("#tasbihHapticToggle")) {
+  $("#tasbihHapticToggle").onchange = e => setTasbihHaptic(e.target.checked);
+}
 
 if ($("#trackerTasbihTapBtn")) $("#trackerTasbihTapBtn").onclick = () => tapTasbih();
 if ($("#trackerTasbihUndoBtn")) $("#trackerTasbihUndoBtn").onclick = () => undoTasbih();
@@ -508,10 +563,6 @@ const QADA_CATEGORIES = Object.freeze([
 const QADA_CATEGORY_BY_ID = Object.freeze(
   Object.fromEntries(QADA_CATEGORIES.map(cat => [cat.id, cat]))
 );
-const QADA_GREGORIAN_MONTHS_AR = Object.freeze([
-  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
-]);
 const QADA_ALLOWED_BACKUP_KEYS = new Set([
   "version",
   "exportedAt",
@@ -1552,8 +1603,7 @@ function computeQadaCategoryProgress(remaining, baseline) {
 
 function formatArabicGregorianDate(dateObj) {
   if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "—";
-  const monthName = QADA_GREGORIAN_MONTHS_AR[dateObj.getMonth()] || "";
-  return `${dateObj.getDate()} ${monthName} ${dateObj.getFullYear()}`;
+  return formatGregorianDateAr(dateObj) || "—";
 }
 
 function computeQadaProjection(ledgerInput, now = new Date()) {

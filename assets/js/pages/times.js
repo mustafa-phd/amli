@@ -10,6 +10,8 @@ import {
   coreHooks,
   HIJRI_MONTHS,
   DOW_NAMES,
+  formatGregorianDateAr,
+  formatGregorianShortAr,
   OBLIGATORY_PRAYER_IDS,
   FIRED_ALERTS_KEY,
   ALERT_CATCHUP_MS,
@@ -73,11 +75,6 @@ import {
   getStationTotalSteps
 } from "../worship-engine.js";
 
-const GREG_MONTHS_AR = [
-  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
-];
-
 /* Decoupled Preview Date State (independent of live tickWorshipClock & alerts) */
 const previewDateState = {
   offsetDays: 0
@@ -101,18 +98,6 @@ function getTodayHijriForDisplay(now = new Date()) {
   const tz = getActiveTimeZone();
   const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
   return addHijriDays(computeAutoHijriDate(now, null, tz), offset);
-}
-
-function formatGregorianDateAr(civil) {
-  if (!civil) return "";
-  const mName = GREG_MONTHS_AR[(civil.month || 1) - 1] || String(civil.month || "");
-  return `${civil.day} ${mName} ${civil.year}`;
-}
-
-function formatGregorianShortAr(civil) {
-  if (!civil) return "";
-  const mName = GREG_MONTHS_AR[(civil.month || 1) - 1] || String(civil.month || "");
-  return `${civil.day} ${mName}`;
 }
 
 function getPreviewDateContext(now = new Date()) {
@@ -644,7 +629,7 @@ function mountHeroClock(heroWrap) {
     if (entry.item.rawItem) {
       openItemModal(entry.item.rawItem, { dateObj: state.hijri, triggerEl });
     } else {
-      openStationModal(entry.item, { dateObj: state.hijri, triggerEl });
+      openStationModal(entry.item, { dateObj: state.hijri, triggerEl, previewMode: false });
     }
   };
 
@@ -2206,11 +2191,11 @@ if (worshipOptionsDisclosureEl) {
 
 function openStationModal(st, { dateObj = state.hijri, triggerEl = null, previewMode = false } = {}) {
   resetSharedModalState();
-  const isReadOnlyPreview = Boolean(previewMode || isPreviewMode());
+  const isReadOnlyPreview = Boolean(previewMode);
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
   const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
-  const progress = isReadOnlyPreview ? { done: false, checked: [] } : getItemProgress(dateKey, st.id);
+  const progress = isReadOnlyPreview ? { done: false, steps: [] } : getItemProgress(dateKey, st.id);
   state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps, previewMode: isReadOnlyPreview };
   syncDlgSourceButton(st);
   closeDlgSourcePopover(false);
@@ -2225,17 +2210,10 @@ function openStationModal(st, { dateObj = state.hijri, triggerEl = null, preview
     ${previewNoticeHtml}
     <p class="dlg-desc">${desc}</p>
     ${isReadOnlyPreview ? "" : buildModalProgressBarHtml(progress, totalSteps)}
-    ${buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })}
+    ${buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true, previewMode: isReadOnlyPreview })}
     ${optionalWuduHtml}
   `;
-  if (isReadOnlyPreview) {
-    $$("#dlgBody .step-chk").forEach(btn => {
-      btn.disabled = true;
-      btn.setAttribute("aria-disabled", "true");
-    });
-  } else {
-    bindModalChecklistHandlers();
-  }
+  bindModalChecklistHandlers();
   bindOptionalWuduHandlers();
   showModal(triggerEl);
 }
@@ -2289,7 +2267,8 @@ Object.assign(coreHooks, {
   getFastingDayInfo,
   computeMonthlyTimetable,
   getRamadanTargetYear,
-  openMonthlyTimetableModal
+  openMonthlyTimetableModal,
+  openStationModal
 });
 
 bootPage({

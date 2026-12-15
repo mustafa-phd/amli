@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=158"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=158">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=158">
+<script src="./assets/js/theme-boot.js?v=159"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=159">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=159">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/day-buckets.js">
@@ -75,7 +75,7 @@
             <div class="history-reset-actions">
               <button type="button" class="btn tonal btn-sm sl" id="trackerResetExportBtn"><svg class="ms s14" aria-hidden="true"><use href="#ic-download"/></svg><span>تصدير نسخة احتياطية</span></button>
               <button type="button" class="btn outlined btn-sm sl" id="trackerResetBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">خيارات النسخ</button>
-              <button type="button" class="btn btn-sm sl" id="trackerResetConfirmBtn">تأكيد المسح</button>
+              <button type="button" class="btn btn-danger btn-sm sl" id="trackerResetConfirmBtn">تأكيد المسح</button>
               <button type="button" class="btn outlined btn-sm sl" id="trackerResetCancelBtn">إلغاء</button>
             </div>
           </div>
@@ -285,7 +285,7 @@
               <div class="history-reset-confirm qada-overwrite-confirm" id="qadaCalcConfirmBox" role="region" aria-label="تأكيد استبدال رصيد القضاء" hidden>
                 <span id="qadaCalcConfirmText"></span>
                 <div class="history-reset-actions">
-                  <button type="button" class="btn btn-sm sl" id="qadaCalcConfirmBtn">تأكيد الاستبدال</button>
+                  <button type="button" class="btn btn-danger btn-sm sl" id="qadaCalcConfirmBtn">تأكيد الاستبدال</button>
                   <button type="button" class="btn outlined btn-sm sl" id="qadaCalcCancelBtn">إلغاء</button>
                 </div>
               </div>
@@ -320,14 +320,14 @@
           <div class="history-reset-confirm" id="trackerQadaResetConfirmBox" role="region" aria-label="تأكيد تصفير سجل القضاء" hidden>
             <span>هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟</span>
             <div class="history-reset-actions">
-              <button type="button" class="btn btn-sm sl" id="trackerQadaResetConfirmBtn">تأكيد التصفير</button>
+              <button type="button" class="btn btn-danger btn-sm sl" id="trackerQadaResetConfirmBtn">تأكيد التصفير</button>
               <button type="button" class="btn outlined btn-sm sl" id="trackerQadaResetCancelBtn">إلغاء</button>
             </div>
           </div>
           <div class="history-reset-confirm qada-overwrite-confirm" id="qadaImportConfirmBox" role="region" aria-label="تأكيد استيراد سجل القضاء" hidden>
             <span id="qadaImportConfirmText"></span>
             <div class="history-reset-actions">
-              <button type="button" class="btn btn-sm sl" id="qadaImportConfirmBtn">تأكيد الاستيراد</button>
+              <button type="button" class="btn btn-danger btn-sm sl" id="qadaImportConfirmBtn">تأكيد الاستيراد</button>
               <button type="button" class="btn outlined btn-sm sl" id="qadaImportCancelBtn">إلغاء</button>
             </div>
           </div>
@@ -368,6 +368,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=158"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=159"></script>
 </body>
 </html>

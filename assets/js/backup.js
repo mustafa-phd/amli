@@ -36,6 +36,7 @@ import {
   isSafeObjectKey,
   toPlainObject,
   formatArCount,
+  formatGregorianTimestampAr,
   copyTextFallback
 } from "./state.js";
 
@@ -1540,14 +1541,7 @@ async function updateLinkedBackupFile(now = new Date()) {
 }
 
 function formatBackupTimestamp(isoStr) {
-  if (!isoStr) return "غير محدد";
-  const d = new Date(isoStr);
-  if (Number.isNaN(d.getTime())) return "غير محدد";
-  try {
-    return d.toLocaleString("ar-IQ", { dateStyle: "medium", timeStyle: "short" });
-  } catch {
-    return isoStr.slice(0, 16).replace("T", " ");
-  }
+  return formatGregorianTimestampAr(isoStr);
 }
 
 function openBackupModal(triggerEl = null, options = {}) {
@@ -1656,11 +1650,11 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-mode-group" role="radiogroup" aria-label="وضع الاستعادة">
             <label class="backup-mode-opt">
               <input type="radio" name="backupRestoreMode" value="merge" checked>
-              <span>دمج مع البيانات الحالية<span class="backup-mode-sub">يحتفظ بسجلاتك ومجموعاتك الحالية ويضيف إليها بيانات النسخة الاحتياطية.</span></span>
+              <span class="backup-mode-copy"><span class="backup-mode-title">دمج مع البيانات الحالية</span><span class="backup-mode-sub">يحتفظ بسجلاتك ومجموعاتك الحالية ويضيف إليها بيانات النسخة الاحتياطية.</span></span>
             </label>
             <label class="backup-mode-opt">
               <input type="radio" name="backupRestoreMode" value="replace">
-              <span>استبدال كامل<span class="backup-mode-sub">يمسح البيانات الحالية ويستبدلها بالكامل بمحتوى النسخة الاحتياطية.</span></span>
+              <span class="backup-mode-copy"><span class="backup-mode-title">استبدال كامل</span><span class="backup-mode-sub">يمسح البيانات الحالية ويستبدلها بالكامل بمحتوى النسخة الاحتياطية.</span></span>
             </label>
           </div>
           <button type="button" class="btn btn-primary sl" id="backupConfirmRestoreBtn">تأكيد الاستعادة</button>
