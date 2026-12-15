@@ -3,6 +3,7 @@
 
 import { $, state, coreHooks, lazyHooks } from "./state.js";
 
+const DETAIL_CACHE_NAME = "mafatih-details-v6";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
 
@@ -39,8 +40,10 @@ function loadDetailChunk(bucket, options = {}) {
   if (existing && (!forceRefresh || existing.forceRefresh)) {
     return existing.promise;
   }
-  const fetchOpts = forceRefresh ? { cache: "reload" } : undefined;
-  const req = (fetchOpts
+  const fetchOpts = {};
+  if (forceRefresh) fetchOpts.cache = "reload";
+  if (options && options.signal) fetchOpts.signal = options.signal;
+  const req = (Object.keys(fetchOpts).length > 0
     ? fetch(`./data/details/chunk_${bucket}.json`, fetchOpts)
     : fetch(`./data/details/chunk_${bucket}.json`))
     .then(res => {
@@ -186,13 +189,17 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
       }
       const bucket = missing[nextIdx++];
       try {
-        await loadDetailChunk(bucket);
+        await loadDetailChunk(bucket, { signal });
         cachedSet.add(bucket);
         downloaded++;
         if (state.offlinePack) {
           state.offlinePack.cachedBuckets.add(bucket);
         }
-      } catch {
+      } catch (err) {
+        if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+          aborted = true;
+          return;
+        }
         failed.push(bucket);
       }
       if (typeof onProgress === "function") {
@@ -212,6 +219,46 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
 
   const complete = !aborted && failed.length === 0 && cachedSet.size === total;
   return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
+}
+
+async function clearOfflineLibraryPack() {
+  if (state.offlinePack && state.offlinePack.abortController) {
+    try { state.offlinePack.abortController.abort(); } catch {}
+    state.offlinePack.abortController = null;
+  }
+  detailChunkCache.clear();
+  detailChunkInflight.clear();
+  if (coreHooks.itemDetailCache && typeof coreHooks.itemDetailCache.clear === "function") {
+    coreHooks.itemDetailCache.clear();
+  }
+  if (coreHooks.bodySearchIndexCache && typeof coreHooks.bodySearchIndexCache.clear === "function") {
+    coreHooks.bodySearchIndexCache.clear();
+  }
+  let idbDeleted = 0;
+  if (
+    typeof coreHooks.readCachedDetailKeysFromIdb === "function" &&
+    typeof coreHooks.deleteDetailKeysFromIdb === "function"
+  ) {
+    try {
+      const keys = await coreHooks.readCachedDetailKeysFromIdb();
+      if (Array.isArray(keys) && keys.length > 0) {
+        idbDeleted = keys.length;
+        await coreHooks.deleteDetailKeysFromIdb(keys);
+      }
+    } catch {}
+  }
+  if (typeof caches !== "undefined" && caches && typeof caches.delete === "function") {
+    try {
+      await caches.delete(DETAIL_CACHE_NAME);
+    } catch {}
+  }
+  if (state.offlinePack) {
+    state.offlinePack.downloading = false;
+    state.offlinePack.error = false;
+    state.offlinePack.cachedBuckets = new Set();
+    state.offlinePack.probed = true;
+  }
+  return { cleared: true, idbDeleted };
 }
 
 function refreshActiveReaderWithDetail(itemId, detail) {
@@ -288,6 +335,7 @@ export {
   loadDetailChunk,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
+  clearOfflineLibraryPack,
   refreshActiveReaderWithDetail,
   fetchItemDetailFromNetwork,
   fetchItemDetail

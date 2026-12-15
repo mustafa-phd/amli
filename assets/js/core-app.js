@@ -211,7 +211,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=162";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=163";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -4262,6 +4262,7 @@ function saveReaderPrefsToStorage() {
       fontSize: state.readerFontSize,
       lineHeight: state.readerLineHeight,
       sepia: Boolean(state.readerSepia),
+      showTashkeel: state.readerShowTashkeel !== false,
       keepAwake: typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT,
       autoScrollSpeed: normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed)
     }));
@@ -4273,6 +4274,7 @@ function syncTypographyControlsUI() {
   const size = state.readerFontSize || READER_FONT_DEFAULT;
   const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
   const sepia = Boolean(state.readerSepia);
+  const showTashkeel = state.readerShowTashkeel !== false;
   const keepAwake = typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT;
   const autoScrollSpeed = normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed);
 
@@ -4294,6 +4296,8 @@ function syncTypographyControlsUI() {
 
   const sepiaToggle = $("#readerSepiaToggle");
   if (sepiaToggle) sepiaToggle.checked = sepia;
+  const tashkeelToggle = $("#readerTashkeelToggle");
+  if (tashkeelToggle) tashkeelToggle.checked = showTashkeel;
   const rv = $("#readerView");
   if (rv) {
     if (sepia) rv.setAttribute("data-reader-surface", "sepia");
@@ -4336,6 +4340,8 @@ function syncTypographyControlsUI() {
   });
   const sSepia = $("#settingsSepiaToggle");
   if (sSepia) sSepia.checked = sepia;
+  const sTashkeel = $("#settingsTashkeelToggle");
+  if (sTashkeel) sTashkeel.checked = showTashkeel;
 }
 
 function computeAppFontSizePx(readerSize) {
@@ -4378,6 +4384,18 @@ function applyReaderSepia(enabled, persist = false) {
   return state.readerSepia;
 }
 
+function applyReaderTashkeel(enabled, persist = false) {
+  const next = enabled !== false;
+  const changed = state.readerShowTashkeel !== next;
+  state.readerShowTashkeel = next;
+  if (persist) saveReaderPrefsToStorage();
+  syncTypographyControlsUI();
+  if (changed && typeof lazyHooks.refreshReaderTextDisplay === "function") {
+    lazyHooks.refreshReaderTextDisplay();
+  }
+  return state.readerShowTashkeel;
+}
+
 function applyReaderKeepAwake(enabled, persist = false) {
   state.readerKeepAwake = Boolean(enabled);
   if (persist) saveReaderPrefsToStorage();
@@ -4415,6 +4433,8 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   const fontSize = clampReaderFontSize(prefs.fontSize != null ? prefs.fontSize : state.readerFontSize);
   const lineHeight = normalizeReaderLineHeight(prefs.lineHeight != null ? prefs.lineHeight : state.readerLineHeight);
   const sepia = typeof prefs.sepia === "boolean" ? prefs.sepia : Boolean(state.readerSepia);
+  const showTashkeel = typeof prefs.showTashkeel === "boolean" ? prefs.showTashkeel : (state.readerShowTashkeel !== false);
+  const tashkeelChanged = state.readerShowTashkeel !== showTashkeel;
   const keepAwake = typeof prefs.keepAwake === "boolean"
     ? prefs.keepAwake
     : (typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT);
@@ -4424,6 +4444,7 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   state.readerFontSize = fontSize;
   state.readerLineHeight = lineHeight;
   state.readerSepia = sepia;
+  state.readerShowTashkeel = showTashkeel;
   state.readerKeepAwake = keepAwake;
   state.readerAutoScrollSpeed = autoScrollSpeed;
   if (typeof document !== "undefined" && document.documentElement) {
@@ -4434,8 +4455,11 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   }
   if (persist) saveReaderPrefsToStorage();
   syncTypographyControlsUI();
+  if (tashkeelChanged && typeof lazyHooks.refreshReaderTextDisplay === "function") {
+    lazyHooks.refreshReaderTextDisplay();
+  }
   if (typeof syncReciteDockUI === "function") syncReciteDockUI();
-  return { fontSize, lineHeight, sepia, keepAwake, autoScrollSpeed };
+  return { fontSize, lineHeight, sepia, showTashkeel, keepAwake, autoScrollSpeed };
 }
 
 function stepReaderFontSize(delta) {
@@ -4763,6 +4787,7 @@ function loadReaderPrefs() {
   let savedFont = READER_FONT_DEFAULT;
   let savedLh = READER_LINE_HEIGHT_DEFAULT;
   let savedSepia = false;
+  let savedShowTashkeel = true;
   let savedKeepAwake = READER_KEEP_AWAKE_DEFAULT;
   let savedAutoScrollSpeed = READER_AUTO_SCROLL_SPEED_DEFAULT;
   try {
@@ -4773,6 +4798,7 @@ function loadReaderPrefs() {
         if (parsed.fontSize != null) savedFont = clampReaderFontSize(parsed.fontSize);
         if (parsed.lineHeight != null) savedLh = normalizeReaderLineHeight(parsed.lineHeight);
         if (typeof parsed.sepia === "boolean") savedSepia = parsed.sepia;
+        if (typeof parsed.showTashkeel === "boolean") savedShowTashkeel = parsed.showTashkeel;
         if (typeof parsed.keepAwake === "boolean") savedKeepAwake = parsed.keepAwake;
         if (parsed.autoScrollSpeed != null) savedAutoScrollSpeed = normalizeReaderAutoScrollSpeed(parsed.autoScrollSpeed);
       }
@@ -4787,6 +4813,7 @@ function loadReaderPrefs() {
     fontSize: savedFont,
     lineHeight: savedLh,
     sepia: savedSepia,
+    showTashkeel: savedShowTashkeel,
     keepAwake: savedKeepAwake,
     autoScrollSpeed: savedAutoScrollSpeed
   }, false);
@@ -4904,8 +4931,15 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
     return;
   }
   if ($("#readerView") && !$("#readerView").hidden) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || "").toLowerCase() === "f") {
+      e.preventDefault();
+      lazyHooks.openReaderSearchBar?.();
+      return;
+    }
     handleDialogKeydown(e, $("#readerView"), () => {
-      if ($("#readerSourcePopover") && !$("#readerSourcePopover").hidden) {
+      if ($("#readerSearchBar") && !$("#readerSearchBar").hidden) {
+        lazyHooks.closeReaderSearchBar?.(true);
+      } else if ($("#readerSourcePopover") && !$("#readerSourcePopover").hidden) {
         closeReaderSourcePopover(true);
       } else if ($("#readerTypoPopover") && !$("#readerTypoPopover").hidden) {
         closeReaderTypoPopover(true);
@@ -6032,6 +6066,7 @@ function rehydrateReaderPrefsFromStorage() {
   let savedFont = READER_FONT_DEFAULT;
   let savedLh = READER_LINE_HEIGHT_DEFAULT;
   let savedSepia = false;
+  let savedShowTashkeel = true;
   let savedKeepAwake = READER_KEEP_AWAKE_DEFAULT;
   let savedAutoScrollSpeed = READER_AUTO_SCROLL_SPEED_DEFAULT;
   try {
@@ -6042,6 +6077,7 @@ function rehydrateReaderPrefsFromStorage() {
         if (parsed.fontSize != null) savedFont = clampReaderFontSize(parsed.fontSize);
         if (parsed.lineHeight != null) savedLh = normalizeReaderLineHeight(parsed.lineHeight);
         if (typeof parsed.sepia === "boolean") savedSepia = parsed.sepia;
+        if (typeof parsed.showTashkeel === "boolean") savedShowTashkeel = parsed.showTashkeel;
         if (typeof parsed.keepAwake === "boolean") savedKeepAwake = parsed.keepAwake;
         if (parsed.autoScrollSpeed != null) savedAutoScrollSpeed = normalizeReaderAutoScrollSpeed(parsed.autoScrollSpeed);
       }
@@ -6056,6 +6092,7 @@ function rehydrateReaderPrefsFromStorage() {
     fontSize: savedFont,
     lineHeight: savedLh,
     sepia: savedSepia,
+    showTashkeel: savedShowTashkeel,
     keepAwake: savedKeepAwake,
     autoScrollSpeed: savedAutoScrollSpeed
   }, false);
@@ -6644,6 +6681,10 @@ async function downloadOfflineLibraryPack(opts = {}) {
   const mod = await loadOfflineDetailsModule();
   return mod.downloadOfflineLibraryPack(opts);
 }
+async function clearOfflineLibraryPack() {
+  const mod = await loadOfflineDetailsModule();
+  return mod.clearOfflineLibraryPack();
+}
 async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
   const mod = await loadOfflineDetailsModule();
   return mod.fetchItemDetailFromNetwork(itemId, signal, options);
@@ -6836,6 +6877,7 @@ Object.assign(coreHooks, {
   applyReaderFontSize,
   applyReaderLineHeight,
   applyReaderSepia,
+  applyReaderTashkeel,
   stepReaderFontSize,
   isItemInAnyCollection,
   createCollection,
@@ -6910,6 +6952,7 @@ Object.assign(coreHooks, {
   applyReaderKeepAwake,
   applyReaderAutoScrollSpeed,
   stepReaderAutoScrollSpeed,
+  applyReaderTashkeel,
   exportBackupToFile,
   getIslamicDayContext,
   computeAutoHijriDate,
@@ -6919,6 +6962,8 @@ Object.assign(coreHooks, {
   writeChunkToIdb,
   readCachedDetailKeysFromIdb,
   readDetailFromIdb,
+  deleteDetailKeysFromIdb,
+  bodySearchIndexCache,
   loadReaderModule,
   hasPageVerifiedCitation,
   getVerificationTier,
@@ -7061,6 +7106,7 @@ export {
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
+  clearOfflineLibraryPack,
   loadCatalogInBackground,
   loadCatalogManifest,
   readCachedDetailKeysFromIdb,
@@ -7076,8 +7122,11 @@ export {
   applyReaderFontSize,
   applyReaderLineHeight,
   applyReaderSepia,
+  applyReaderTashkeel,
   applyReaderPrefs,
   stepReaderFontSize,
+  gregorianKeyToHijriKey,
+  diffHijriDays,
   createCollection,
   renameCollection,
   deleteCollection,

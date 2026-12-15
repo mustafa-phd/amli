@@ -17,6 +17,11 @@ const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...ar
 // @stitch-chunk:14
 const QIBLA_ALIGNMENT_THRESHOLD_DEG = 5;
 const QIBLA_SENSOR_TIMEOUT_MS = 1500;
+const QIBLA_HAPTIC_COOLDOWN_MS = 2500;
+const QIBLA_ACCURACY_WARN_DEG = 25;
+const QIBLA_CALIBRATION_MAGNETIC_MSG = "دقة البوصلة منخفضة بسبب التداخل المغناطيسي — حرّك الجهاز على شكل الرقم 8 لمعايرة المستشعر.";
+const QIBLA_CALIBRATION_RELATIVE_MSG = "المستشعر يقرأ اتجاهاً نسبياً فقط — حرّك الجهاز على شكل الرقم 8 أو ابتعد عن المعادن لمعايرة البوصلة.";
+const QIBLA_IOS_DENIED_RECOVERY_MSG = "تم رفض إذن مستشعر الاتجاه. لإعادة التفعيل: افتح الإعدادات > سفاري > الوصول إلى الحركة والاتجاه، أو أعد تحميل الصفحة واضغط «إعادة محاولة تفعيل المستشعر».";
 const ARABIC_CARDINAL_DIRECTIONS = [
   "الشمال",
   "الشمال الشرقي",
@@ -113,6 +118,9 @@ const qiblaRuntime = {
   smoothedHeading: null,
   wasAligned: false,
   hasAbsolute: false,
+  accuracy: null,
+  calibrationWarning: "",
+  lastHapticAt: 0,
   rafId: null,
   sensorTimeoutId: null,
   onAbsolute: null,
@@ -120,6 +128,33 @@ const qiblaRuntime = {
   onScreenChange: null,
   screenAngle: 0
 };
+
+function vibrateQiblaAligned() {
+  const now = Date.now();
+  if (now - qiblaRuntime.lastHapticAt < QIBLA_HAPTIC_COOLDOWN_MS) return false;
+  if (typeof navigator === "undefined" || !navigator || typeof navigator.vibrate !== "function") {
+    return false;
+  }
+  try {
+    const ok = navigator.vibrate(25);
+    qiblaRuntime.lastHapticAt = now;
+    return ok !== false;
+  } catch {
+    return false;
+  }
+}
+
+function getQiblaCalibrationWarning(event, isAbs) {
+  if (event && typeof event.webkitCompassAccuracy === "number" && Number.isFinite(event.webkitCompassAccuracy)) {
+    if (event.webkitCompassAccuracy < 0 || event.webkitCompassAccuracy > QIBLA_ACCURACY_WARN_DEG) {
+      return QIBLA_CALIBRATION_MAGNETIC_MSG;
+    }
+  }
+  if (!isAbs && !qiblaRuntime.hasAbsolute) {
+    return QIBLA_CALIBRATION_RELATIVE_MSG;
+  }
+  return "";
+}
 
 function stopQiblaCompass() {
   qiblaRuntime.active = false;
@@ -153,6 +188,9 @@ function stopQiblaCompass() {
   qiblaRuntime.smoothedHeading = null;
   qiblaRuntime.wasAligned = false;
   qiblaRuntime.hasAbsolute = false;
+  qiblaRuntime.accuracy = null;
+  qiblaRuntime.calibrationWarning = "";
+  qiblaRuntime.lastHapticAt = 0;
 }
 
 function buildQiblaDialTicksSvg() {
@@ -215,14 +253,20 @@ function updateQiblaCompassVisuals() {
   const aligned = isLive && isQiblaAligned(activeHeading, bearing, QIBLA_ALIGNMENT_THRESHOLD_DEG);
   if (wrap) wrap.classList.toggle("is-aligned", aligned);
 
-  if (aligned && !qiblaRuntime.wasAligned && typeof announceStatus === "function") {
-    announceStatus("أنت متجه نحو القبلة");
+  if (aligned && !qiblaRuntime.wasAligned) {
+    vibrateQiblaAligned();
+    if (typeof announceStatus === "function") {
+      announceStatus("أنت متجه نحو القبلة");
+    }
   }
   qiblaRuntime.wasAligned = aligned;
 
   if (modePill && isLive) {
-    modePill.textContent = aligned ? "أنت متجه نحو القبلة" : "وجّه السهم نحو الكعبة";
-    modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : "is-live");
+    const hasCalWarn = Boolean(qiblaRuntime.calibrationWarning);
+    modePill.textContent = aligned
+      ? "أنت متجه نحو القبلة"
+      : (hasCalWarn ? "يُفضّل معايرة البوصلة (حركة 8)" : "وجّه السهم نحو الكعبة");
+    modePill.className = "qibla-align-pill " + (aligned ? "is-aligned" : (hasCalWarn ? "is-warning" : "is-live"));
   }
 }
 
@@ -245,19 +289,33 @@ function scheduleQiblaFrame() {
   });
 }
 
-function renderQiblaPermissionFallback(ctaBar) {
+function renderQiblaPermissionFallback(ctaBar, isRetry = false) {
   if (!ctaBar) return;
-  ctaBar.innerHTML = `<button type="button" class="btn sl qibla-sensor-btn" id="qiblaPermissionBtn">${ic("explore", "s18")}<span>السماح بمستشعر البوصلة</span></button>`;
+  const label = isRetry ? "إعادة محاولة تفعيل المستشعر" : "السماح بمستشعر البوصلة";
+  ctaBar.innerHTML = `<button type="button" class="btn sl qibla-sensor-btn" id="qiblaPermissionBtn">${ic("explore", "s18")}<span>${label}</span></button>`;
   ctaBar.hidden = false;
   const permBtn = $("#qiblaPermissionBtn", ctaBar);
   if (permBtn) permBtn.onclick = () => requestIosQiblaPermission();
 }
 
-function setQiblaSensorMode(mode, noticeText = "") {
-  qiblaRuntime.mode = mode;
-  const modePill = $("#qiblaModePill");
+function syncQiblaNoticeBox(noticeText, isWarning = false) {
   const noticeBox = $("#qiblaNoticeBox");
   const noticeEl = $("#qiblaNoticeText");
+  if (!noticeBox || !noticeEl) return;
+  if (noticeText) {
+    noticeEl.textContent = noticeText;
+    noticeBox.classList.toggle("is-warning", Boolean(isWarning));
+    noticeBox.hidden = false;
+  } else {
+    noticeEl.textContent = "";
+    noticeBox.classList.remove("is-warning");
+    noticeBox.hidden = true;
+  }
+}
+
+function setQiblaSensorMode(mode, noticeText = "", { warning = false } = {}) {
+  qiblaRuntime.mode = mode;
+  const modePill = $("#qiblaModePill");
   const compassWrap = $("#qiblaCompassWrap");
 
   if (compassWrap) {
@@ -266,8 +324,8 @@ function setQiblaSensorMode(mode, noticeText = "") {
   }
   const ctaBar = $("#qiblaCtaBar");
   if (ctaBar) {
-    if (mode === "ios-permission") {
-      renderQiblaPermissionFallback(ctaBar);
+    if (mode === "ios-permission" || mode === "ios-denied") {
+      renderQiblaPermissionFallback(ctaBar, mode === "ios-denied");
     } else {
       ctaBar.innerHTML = "";
       ctaBar.hidden = true;
@@ -275,11 +333,14 @@ function setQiblaSensorMode(mode, noticeText = "") {
   }
   if (modePill) {
     if (mode === "live") {
-      modePill.textContent = "وجّه الجهاز نحو الرمز";
-      modePill.className = "qibla-align-pill is-live";
+      modePill.textContent = warning ? "يُفضّل معايرة البوصلة (حركة 8)" : "وجّه الجهاز نحو الرمز";
+      modePill.className = "qibla-align-pill " + (warning ? "is-warning" : "is-live");
     } else if (mode === "ios-permission") {
       modePill.textContent = "زاوية ثابتة — بانتظار إذن المستشعر";
       modePill.className = "qibla-align-pill";
+    } else if (mode === "ios-denied") {
+      modePill.textContent = "زاوية ثابتة — تم رفض إذن المستشعر";
+      modePill.className = "qibla-align-pill is-warning";
     } else if (mode === "waiting") {
       modePill.textContent = "جارٍ قراءة مستشعر الاتجاه...";
       modePill.className = "qibla-align-pill";
@@ -288,14 +349,7 @@ function setQiblaSensorMode(mode, noticeText = "") {
       modePill.className = "qibla-align-pill";
     }
   }
-  if (noticeBox && noticeEl) {
-    if (noticeText) {
-      noticeEl.textContent = noticeText;
-      noticeBox.hidden = false;
-    } else {
-      noticeBox.hidden = true;
-    }
-  }
+  syncQiblaNoticeBox(noticeText, warning || mode === "ios-denied");
   updateQiblaCompassVisuals();
 }
 
@@ -311,13 +365,23 @@ function handleQiblaOrientationEvent(event, isAbsoluteStream) {
   const heading = extractCompassHeading(event, qiblaRuntime.screenAngle);
   if (heading === null) return;
 
+  if (typeof event.webkitCompassAccuracy === "number" && Number.isFinite(event.webkitCompassAccuracy)) {
+    qiblaRuntime.accuracy = event.webkitCompassAccuracy;
+  }
+  const calWarning = getQiblaCalibrationWarning(event, isAbs);
+  const calChanged = calWarning !== qiblaRuntime.calibrationWarning;
+  qiblaRuntime.calibrationWarning = calWarning;
+
   if (qiblaRuntime.sensorTimeoutId !== null) {
     clearTimeout(qiblaRuntime.sensorTimeoutId);
     qiblaRuntime.sensorTimeoutId = null;
   }
   qiblaRuntime.targetHeading = heading;
   if (qiblaRuntime.mode !== "live") {
-    setQiblaSensorMode("live", "");
+    setQiblaSensorMode("live", calWarning, { warning: Boolean(calWarning) });
+  } else if (calChanged) {
+    syncQiblaNoticeBox(calWarning, Boolean(calWarning));
+    updateQiblaCompassVisuals();
   }
   if (qiblaRuntime.smoothedHeading === null) {
     qiblaRuntime.smoothedHeading = heading;
@@ -363,25 +427,19 @@ function resolveIosPermissionOutcome(outcome, { fromPromptButton = false } = {})
   if (outcome && outcome.ok && (outcome.result === "granted" || outcome.result === "prompt")) {
     attachQiblaOrientationListeners();
     if (fromPromptButton) {
-      announceStatus("تم تفعيل مستشعر البوصلة الحية");
+      announceStatus("تم تفعيل مستشعر البوصلة");
     }
     return;
   }
   if (outcome && outcome.ok && outcome.result === "denied") {
-    setQiblaSensorMode(
-      "static",
-      "تم رفض إذن مستشعر الاتجاه — يُعرض اتجاه القبلة الثابت بالنسبة للشمال الحقيقي."
-    );
+    setQiblaSensorMode("ios-denied", QIBLA_IOS_DENIED_RECOVERY_MSG, { warning: true });
     if (fromPromptButton) {
-      announceStatus("تم التبديل إلى عرض اتجاه القبلة الثابت");
+      announceStatus("تم رفض إذن مستشعر الاتجاه. راجع خطوات إعادة التفعيل أو استخدم الاتجاه الثابت");
     }
     return;
   }
   if (fromPromptButton) {
-    setQiblaSensorMode(
-      "static",
-      "تعذر تفعيل مستشعر الاتجاه — يُعرض اتجاه القبلة الثابت بالنسبة للشمال الحقيقي."
-    );
+    setQiblaSensorMode("ios-denied", QIBLA_IOS_DENIED_RECOVERY_MSG, { warning: true });
     return;
   }
   setQiblaSensorMode(

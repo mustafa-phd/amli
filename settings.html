@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=162"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=162">
-<link rel="stylesheet" href="./assets/css/settings.css?v=162">
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=162">
+<script src="./assets/js/theme-boot.js?v=163"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=163">
+<link rel="stylesheet" href="./assets/css/settings.css?v=163">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=163">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -114,9 +114,17 @@
           </div>
           <span class="sw"><input type="checkbox" id="settingsSepiaToggle" aria-label="تفعيل خلفية القراءة الدافئة"><span class="thumb"></span></span>
         </label>
+
+        <label class="settings-row" for="settingsTashkeelToggle">
+          <div class="settings-row-info">
+            <span class="settings-row-label">عرض التشكيل والحركات</span>
+            <span class="settings-row-sub">إظهار أو إخفاء التشكيل في النصوص العربية داخل القارئ</span>
+          </div>
+          <span class="sw"><input type="checkbox" id="settingsTashkeelToggle" checked aria-label="عرض التشكيل والحركات في النص"><span class="thumb"></span></span>
+        </label>
       </section>
 
-      <section class="card offline-pack-card" id="offlineLibraryCard" aria-label="القراءة دون إنترنت">
+      <section class="card offline-pack-card" id="offlineLibraryCard" aria-label="القراءة دون إنترنت" tabindex="-1">
         <div class="offline-pack-head">
           <h3 class="settings-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-download"/></svg>القراءة دون إنترنت</h3>
           <div class="offline-pack-actions">
@@ -128,11 +136,21 @@
               <svg class="ms s16" aria-hidden="true"><use href="#ic-download"/></svg>
               <span id="offlinePackBtnLabel">تحميل المكتبة (~1.3 م.ب)</span>
             </button>
+            <button type="button" class="btn outlined sl lib-btn-sm" id="offlinePackCancelBtn" hidden>إلغاء</button>
+            <button type="button" class="btn outlined sl lib-btn-sm" id="offlinePackReverifyBtn" hidden>إعادة التحقق</button>
+            <button type="button" class="btn outlined sl lib-btn-sm" id="offlinePackClearBtn" hidden>مسح الذاكرة المؤقتة</button>
           </div>
         </div>
         <p class="offline-pack-meta" id="offlinePackStatusText" role="status" aria-live="polite">جارٍ التحقق من الحزم المحفوظة...</p>
         <div class="offline-pack-progress" id="offlinePackProgressWrap" role="progressbar" aria-label="تقدم تحميل المكتبة دون إنترنت" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0">
           <div class="offline-pack-bar" id="offlinePackProgressBar"></div>
+        </div>
+        <div class="offline-pack-confirm" id="offlinePackClearConfirmBox" role="region" aria-label="تأكيد مسح المكتبة المحفوظة" hidden>
+          <p class="offline-pack-confirm-text" id="offlinePackClearConfirmText"></p>
+          <div class="offline-pack-confirm-actions">
+            <button type="button" class="btn btn-danger btn-sm sl" id="offlinePackClearConfirmBtn">تأكيد المسح</button>
+            <button type="button" class="btn outlined btn-sm sl" id="offlinePackClearCancelBtn">إلغاء</button>
+          </div>
         </div>
       </section>
 
@@ -283,6 +301,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=162"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=163"></script>
 </body>
 </html>

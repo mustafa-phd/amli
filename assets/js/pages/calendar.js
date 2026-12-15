@@ -24,6 +24,8 @@ import {
   dismissToast,
   monthLen,
   hijriToGregorian,
+  gregorianKeyToHijriKey,
+  diffHijriDays,
   getHijriDateKey,
   syncHijriRollover,
   getDateCompletedCount,
@@ -58,6 +60,17 @@ import {
   matchDayItems,
   hasDateSpecificOccasion
 } from "../day-buckets.js";
+import {
+  HIJRI_PICKER_MIN_YEAR,
+  HIJRI_PICKER_MAX_YEAR,
+  clampHijriYear,
+  clampHijriMonth,
+  clampHijriDay,
+  formatIsoDateLocal,
+  convertHijriToGregorianDate,
+  convertGregorianIsoToHijri,
+  getUpcomingAnnualOccasions
+} from "../hijri-tools.js";
 
 let catModalTriggerEl = null;
 
@@ -232,6 +245,7 @@ function renderCalendar() {
   const { year, month } = state.viewHijri;
   const monthTitle = $("#calMonthTitle");
   if (monthTitle) monthTitle.textContent = `${HIJRI_MONTHS[month - 1]} ${year}`;
+  syncCalendarPickerControls(year, month);
 
   let pool = calGridPool.get(grid);
   if (!pool || pool.headers[0]?.parentNode !== grid) {
@@ -1378,14 +1392,25 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
   return { cancelled: false, totalScanned: totalCached, matches };
 }
 
-function updateBodySearchStatusUi(text) {
+function updateBodySearchStatusUi(text, action = null) {
   const statusEl = $("#bodySearchStatus");
   if (!statusEl) return;
-  if (text) {
-    statusEl.textContent = text;
+  statusEl.textContent = "";
+  if (text || (action && action.href && action.label)) {
+    if (text) {
+      const msgSpan = document.createElement("span");
+      msgSpan.textContent = text;
+      statusEl.appendChild(msgSpan);
+    }
+    if (action && action.href && action.label) {
+      const link = document.createElement("a");
+      link.className = "gs-body-status-link";
+      link.href = action.href;
+      link.textContent = action.label;
+      statusEl.appendChild(link);
+    }
     statusEl.hidden = false;
   } else {
-    statusEl.textContent = "";
     statusEl.hidden = true;
   }
 }
@@ -1634,7 +1659,10 @@ function renderGlobalSearchResults({ announce = false } = {}) {
     activeBodyMatchesById = progress.matches;
     if (progress.total === 0) {
       activeBodyScanComplete = true;
-      updateBodySearchStatusUi("لا توجد نصوص محفوظة محلياً بعد — افتح أي عمل أو حمّل مكتبة القراءة دون إنترنت.");
+      updateBodySearchStatusUi(
+        "لا توجد نصوص محفوظة محلياً بعد — افتح أي عمل أو ",
+        { href: "settings.html?from=calendar#offlineLibraryCard", label: "حمّل مكتبة القراءة دون إنترنت" }
+      );
       return;
     }
     if (progress.done) {
@@ -1646,7 +1674,15 @@ function renderGlobalSearchResults({ announce = false } = {}) {
       renderGlobalSearchResultsDom(metaMatches, { announce: progress.done });
     }
     if (progress.done) {
-      updateBodySearchStatusUi(`تم فحص ${progress.total} نصاً محفوظاً محلياً`);
+      const publishableCount = state.data.filter(isPublishablePractice).length;
+      if (publishableCount > 0 && progress.total < publishableCount) {
+        updateBodySearchStatusUi(
+          `تم فحص ${progress.total} من أصل ${publishableCount} نصاً محفوظاً محلياً — `,
+          { href: "settings.html?from=calendar#offlineLibraryCard", label: "استكمال تحميل المكتبة" }
+        );
+      } else {
+        updateBodySearchStatusUi(`تم فحص ${progress.total} نصاً محفوظاً محلياً`);
+      }
     } else {
       updateBodySearchStatusUi(`جارٍ فحص النصوص المحفوظة (${progress.scanned}/${progress.total})...`);
     }
@@ -1786,10 +1822,205 @@ if ($("#calendarBackToSearchBtn")) {
   $("#calendarBackToSearchBtn").addEventListener("click", jumpBackToSearch);
 }
 
+let lastConvertedG2H = null;
+let calYearSelectPopulated = false;
+
+function ensureCalendarYearOptions() {
+  const yearSel = $("#calYearSelect");
+  if (!yearSel || calYearSelectPopulated) return;
+  calYearSelectPopulated = true;
+  const frag = document.createDocumentFragment();
+  for (let y = HIJRI_PICKER_MIN_YEAR; y <= HIJRI_PICKER_MAX_YEAR; y++) {
+    const opt = document.createElement("option");
+    opt.value = String(y);
+    opt.textContent = String(y);
+    frag.appendChild(opt);
+  }
+  yearSel.appendChild(frag);
+}
+
+function syncCalendarPickerControls(year, month) {
+  ensureCalendarYearOptions();
+  const monthSel = $("#calMonthSelect");
+  const yearSel = $("#calYearSelect");
+  if (monthSel) monthSel.value = String(clampHijriMonth(month));
+  if (yearSel) yearSel.value = String(clampHijriYear(year));
+}
+
+function jumpCalendarToHijriDate(year, month, day = 1) {
+  const y = clampHijriYear(year);
+  const m = clampHijriMonth(month);
+  const d = clampHijriDay(y, m, day, monthLen);
+  debouncedRenderDayOccasions.cancel();
+  state.viewHijri = { year: y, month: m };
+  state.selectedDay = { year: y, month: m, day: d };
+  state.calSearchLimit = 20;
+  renderCalendar();
+  renderDayOccasions();
+  announceStatus(`تم الانتقال إلى ${d} ${HIJRI_MONTHS[m - 1]} ${y}`);
+}
+
+function syncConverterDefaults() {
+  const hDay = $("#convHijriDay");
+  const hMonth = $("#convHijriMonth");
+  const hYear = $("#convHijriYear");
+  const gInput = $("#convGregInput");
+  const src = state.selectedDay || state.hijri;
+  if (src) {
+    if (hDay && !hDay.dataset.userEdited) hDay.value = String(src.day);
+    if (hMonth && !hMonth.dataset.userEdited) hMonth.value = String(src.month);
+    if (hYear && !hYear.dataset.userEdited) hYear.value = String(src.year);
+  }
+  if (gInput && !gInput.value) {
+    gInput.value = formatIsoDateLocal(new Date());
+  }
+}
+
+function runHijriToGregorianConversion() {
+  const hDay = $("#convHijriDay");
+  const hMonth = $("#convHijriMonth");
+  const hYear = $("#convHijriYear");
+  const resEl = $("#convH2GResult");
+  if (!hDay || !hMonth || !hYear || !resEl) return null;
+  const converted = convertHijriToGregorianDate(
+    { year: hYear.value, month: hMonth.value, day: hDay.value },
+    { hijriToGregorianFn: hijriToGregorian, monthLenFn: monthLen, formatGregorianDateArFn: formatGregorianDateAr }
+  );
+  if (!converted) {
+    resEl.textContent = "تعذر تحويل التاريخ المدخل.";
+    resEl.hidden = false;
+    return null;
+  }
+  hDay.value = String(converted.hijri.day);
+  hMonth.value = String(converted.hijri.month);
+  hYear.value = String(converted.hijri.year);
+  const dow = DOW_NAMES[converted.dayOfWeek] || "";
+  resEl.textContent = `${dow} ${converted.gregorianLabel} (${converted.isoDate})`;
+  resEl.hidden = false;
+  return converted;
+}
+
+function runGregorianToHijriConversion() {
+  const gInput = $("#convGregInput");
+  const resEl = $("#convG2HResult");
+  const jumpBtn = $("#convG2HJumpBtn");
+  if (!gInput || !resEl) return null;
+  const converted = convertGregorianIsoToHijri(gInput.value, {
+    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
+    hijriOffset: Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0,
+    hijriMonths: HIJRI_MONTHS
+  });
+  if (!converted) {
+    lastConvertedG2H = null;
+    resEl.textContent = "أدخل تاريخاً ميلادياً صالحاً.";
+    resEl.hidden = false;
+    if (jumpBtn) jumpBtn.hidden = true;
+    return null;
+  }
+  lastConvertedG2H = converted;
+  resEl.textContent = converted.hijriLabel;
+  resEl.hidden = false;
+  if (jumpBtn) jumpBtn.hidden = false;
+  return converted;
+}
+
+function renderUpcomingOccasionsCard() {
+  const list = $("#upcomingOccList");
+  if (!list) return;
+  if (!state.dataLoaded || !state.hijriDayBuckets) {
+    list.innerHTML = `<p class="cal-occ-empty">جارٍ تحميل المناسبات القادمة...</p>`;
+    return;
+  }
+  const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
+    ? state.dataById
+    : new Map(state.data.map(item => [item.id, item]));
+  const upcoming = getUpcomingAnnualOccasions(state.hijri, state.hijriDayBuckets, byId, {
+    limit: 6,
+    monthLenFn: monthLen,
+    diffHijriDaysFn: diffHijriDays,
+    isPublishableFn: isPublishablePractice,
+    hijriMonths: HIJRI_MONTHS
+  });
+  list.textContent = "";
+  if (!upcoming.length) {
+    list.innerHTML = `<p class="cal-occ-empty">لا توجد مناسبات قادمة متاحة حالياً.</p>`;
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  upcoming.forEach(occ => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cal-upcoming-item sl";
+    btn.dataset.year = String(occ.year);
+    btn.dataset.month = String(occ.month);
+    btn.dataset.day = String(occ.day);
+    const whenText = occ.daysUntil === 0
+      ? "اليوم"
+      : (occ.daysUntil === 1
+        ? "غداً"
+        : `بعد ${formatArCount(occ.daysUntil, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })}`);
+    btn.innerHTML = `
+      <span class="cal-upcoming-main">
+        <span class="cal-upcoming-date">${escapeHtml(occ.dateLabel)}</span>
+        <span class="cal-upcoming-title">${escapeHtml(occ.primaryTitle)}</span>
+      </span>
+      <span class="cal-upcoming-meta">${escapeHtml(whenText)}</span>
+    `;
+    btn.onclick = () => {
+      jumpCalendarToHijriDate(occ.year, occ.month, occ.day);
+    };
+    frag.appendChild(btn);
+  });
+  list.appendChild(frag);
+}
+
+if ($("#calMonthSelect")) {
+  $("#calMonthSelect").onchange = e => {
+    const m = clampHijriMonth(e.target.value);
+    const y = clampHijriYear(state.viewHijri.year);
+    state.viewHijri = { year: y, month: m };
+    renderCalendar();
+    announceStatus(`${HIJRI_MONTHS[m - 1]} ${y}`);
+  };
+}
+if ($("#calYearSelect")) {
+  $("#calYearSelect").onchange = e => {
+    const y = clampHijriYear(e.target.value);
+    const m = clampHijriMonth(state.viewHijri.month);
+    state.viewHijri = { year: y, month: m };
+    renderCalendar();
+    announceStatus(`${HIJRI_MONTHS[m - 1]} ${y}`);
+  };
+}
+["#convHijriDay", "#convHijriMonth", "#convHijriYear"].forEach(sel => {
+  const el = $(sel);
+  if (el) el.addEventListener("input", () => { el.dataset.userEdited = "1"; });
+});
+if ($("#convH2GBtn")) {
+  $("#convH2GBtn").onclick = () => { runHijriToGregorianConversion(); };
+}
+if ($("#convH2GJumpBtn")) {
+  $("#convH2GJumpBtn").onclick = () => {
+    const conv = runHijriToGregorianConversion();
+    if (conv) jumpCalendarToHijriDate(conv.hijri.year, conv.hijri.month, conv.hijri.day);
+  };
+}
+if ($("#convG2HBtn")) {
+  $("#convG2HBtn").onclick = () => { runGregorianToHijriConversion(); };
+}
+if ($("#convG2HJumpBtn")) {
+  $("#convG2HJumpBtn").onclick = () => {
+    const conv = lastConvertedG2H || runGregorianToHijriConversion();
+    if (conv) jumpCalendarToHijriDate(conv.year, conv.month, conv.day);
+  };
+}
+
 function renderCalendarPage() {
   state.recentSearches = loadRecentSearches();
   renderCalendar();
   renderDayOccasions();
+  syncConverterDefaults();
+  renderUpcomingOccasionsCard();
   renderSearchCategories();
   renderGlobalSearchResults({ announce: false });
 }

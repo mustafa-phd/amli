@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=162"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=162">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=162">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=162">
+<script src="./assets/js/theme-boot.js?v=163"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=163">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=163">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=163">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -98,13 +98,28 @@
                 <span>اهتزاز</span>
                 <span class="sw"><input type="checkbox" id="trackerTasbihHapticToggle" checked aria-label="تفعيل الاهتزاز عند التسبيح"><span class="thumb"></span></span>
               </label>
+              <label class="tracker-haptic-chip">
+                <span>صوت</span>
+                <span class="sw"><input type="checkbox" id="trackerTasbihSoundToggle" aria-label="تفعيل صوت النقرات عند التسبيح"><span class="thumb"></span></span>
+              </label>
             </div>
           </div>
           <div class="tasbih-presets" id="trackerTasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح في المتابعة"></div>
+          <div class="tasbih-saved-list" id="trackerTasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
           <div class="tasbih-stages" id="trackerTasbihStages" hidden></div>
-          <div class="tasbih-custom-row" id="trackerTasbihCustomRow" hidden>
-            <label for="trackerTasbihCustomTargetInput">الهدف الاختياري:</label>
-            <input type="number" id="trackerTasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر في مساحة التسبيح">
+          <div class="tasbih-custom-row tasbih-custom-editor" id="trackerTasbihCustomRow" hidden>
+            <div class="tasbih-custom-field-group">
+              <label for="trackerTasbihCustomLabelInput">اسم الذكر:</label>
+              <input type="text" class="tasbih-custom-name-input" id="trackerTasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" aria-label="اسم الذكر الحر في مساحة التسبيح">
+            </div>
+            <div class="tasbih-custom-target-group">
+              <label for="trackerTasbihCustomTargetInput">الهدف الاختياري:</label>
+              <input type="number" id="trackerTasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح" aria-label="العدد المستهدف للذكر الحر في مساحة التسبيح">
+              <button type="button" class="btn tonal sl tasbih-custom-save-btn" id="trackerTasbihCustomSaveBtn">
+                <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
+                <span>حفظ الذكر</span>
+              </button>
+            </div>
           </div>
           <div class="tasbih-complete-banner" id="trackerTasbihCompleteBanner" role="status" aria-live="polite" hidden>
             <span class="tasbih-complete-text">
@@ -278,6 +293,10 @@
                   <span>أيام الصيام (اختياري)</span>
                   <input type="number" id="qadaCalcFastingDays" min="0" max="100000" step="1" value="0" inputmode="numeric" aria-label="عدد أيام الصيام الفائتة">
                 </label>
+                <label class="qada-est-field" for="qadaCalcAyatCount">
+                  <span>صلاة الآيات (اختياري)</span>
+                  <input type="number" id="qadaCalcAyatCount" min="0" max="100000" step="1" value="0" inputmode="numeric" aria-label="عدد صلوات الآيات الفائتة">
+                </label>
               </div>
 
               <p class="qada-calc-preview" id="qadaCalcPreview" role="status" aria-live="polite">أدخل المدة الفائتة لمعاينة التعديل على سجل القضاء.</p>
@@ -376,6 +395,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=162"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=163"></script>
 </body>
 </html>
