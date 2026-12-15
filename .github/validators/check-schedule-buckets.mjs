@@ -181,6 +181,12 @@ export function validateScheduleBuckets(datasets) {
   if (!hasInBucket("hijri_month", "9", "eve_after_sunset", 142)) {
     errors.push("ID 142 (Dua Abi Hamzah): missing from hijri_month['9'].eve_after_sunset");
   }
+  if (!hasInBucket("hijri_month", "8", "eve_after_sunset", 121) || !hasInBucket("hijri_month", "8", "daytime", 121)) {
+    errors.push("ID 121 (Al-Munajat al-Sha'baniyyah): must be indexed in hijri_month['8'] for both eve_after_sunset and daytime");
+  }
+  if (!hasInBucket("hijri_month", "9", "eve_after_sunset", 134) || !hasInBucket("hijri_month", "9", "daytime", 134)) {
+    errors.push("ID 134 (Dua al-Hajj): must be indexed in hijri_month['9'] for both eve_after_sunset and daytime");
+  }
   if (schedule["143"] !== undefined || hasInBucket("hijri_month", "9", "eve_after_sunset", 143)) {
     errors.push("ID 143 (duplicate Dua Abi Hamzah): must not be scheduled in calendar_schedule.json or hijri_month['9'].eve_after_sunset");
   }

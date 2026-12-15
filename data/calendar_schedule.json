@@ -216,20 +216,6 @@
       ]
     }
   ],
-  "39": [
-    {
-      "type": "weekday",
-      "days_of_week": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        6
-      ]
-    }
-  ],
   "40": [
     {
       "type": "weekday",
@@ -552,7 +538,9 @@
   "121": [
     {
       "type": "hijri_month",
-      "month": 8
+      "month": 8,
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "122": [
@@ -662,7 +650,9 @@
   "134": [
     {
       "type": "hijri_month",
-      "month": 9
+      "month": 9,
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "135": [

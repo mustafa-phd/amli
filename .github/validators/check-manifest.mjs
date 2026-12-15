@@ -8,6 +8,7 @@ export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
 
 export const REQUIRED_MANIFEST_FILES = [
   "mafatih_index.json",
+  "mafatih_home_index.json",
   "calendar_schedule.json",
   "hijri_day_buckets.json",
   "sources_catalog.json",

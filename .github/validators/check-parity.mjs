@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex } from "./build-timing-catalog.mjs";
 
 const INDEX_PARITY_FIELDS = [
   "title",
@@ -23,7 +24,7 @@ const INDEX_PARITY_FIELDS = [
 ];
 
 const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];
-const CHUNK_OPTIONAL_FIELDS = ["guide", "fadila", "after_ziyarah", "primary_source_note"];
+const CHUNK_OPTIONAL_FIELDS = ["about", "guide", "fadila", "after_ziyarah", "primary_source_note"];
 
 const VALID_ENTRY_KINDS = new Set(["practice", "structural_note", "reference_note"]);
 
@@ -33,7 +34,8 @@ function stableEq(a, b) {
 
 export function validateParity(datasets) {
   const errors = [];
-  const { full, index, schedule, timing } = datasets ?? loadCoreDatasets();
+  const { full, index, schedule, timing, buckets } = datasets ?? loadCoreDatasets();
+  const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
   if (!Array.isArray(full) || full.length === 0) {
     errors.push("data/mafatih_full.json must be a non-empty array");
@@ -189,11 +191,65 @@ export function validateParity(datasets) {
     }
   }
 
+  // 5. data/mafatih_home_index.json parity & canonical_id closure
+  if (!Array.isArray(homeIndex)) {
+    errors.push("data/mafatih_home_index.json must be an array");
+  } else {
+    const homeById = new Map();
+    for (const item of homeIndex) {
+      if (!Number.isInteger(item?.id)) {
+        errors.push(`mafatih_home_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
+        continue;
+      }
+      if (homeById.has(item.id)) {
+        errors.push(`mafatih_home_index.json duplicate ID ${item.id}`);
+      }
+      homeById.set(item.id, item);
+      const fullItem = fullById.get(item.id);
+      if (!fullItem) {
+        errors.push(`ID ${item.id}: present in data/mafatih_home_index.json but missing from data/mafatih_full.json`);
+        continue;
+      }
+      for (const omitted of HOME_INDEX_OMITTED_FIELDS) {
+        if (omitted in item) {
+          errors.push(`ID ${item.id}: omitted field '${omitted}' must not appear in data/mafatih_home_index.json`);
+        }
+      }
+      for (const field of HOME_INDEX_FIELDS) {
+        if (!stableEq(fullItem[field], item[field])) {
+          errors.push(`ID ${item.id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_home_index.json`);
+        }
+      }
+    }
+    for (const item of homeIndex) {
+      if (item?.canonical_id !== undefined && !homeById.has(item.canonical_id)) {
+        errors.push(`ID ${item.id}: canonical_id target ${item.canonical_id} missing from data/mafatih_home_index.json`);
+      }
+    }
+    const expectedHome = buildHomeIndex(full, buckets);
+    const expectedHomeById = new Map(expectedHome.map(item => [item.id, item]));
+    if (homeById.size !== expectedHomeById.size) {
+      errors.push(
+        `data/mafatih_home_index.json row count mismatch: expected ${expectedHomeById.size}, got ${homeById.size}`
+      );
+    }
+    for (const id of expectedHomeById.keys()) {
+      if (!homeById.has(id)) {
+        errors.push(`ID ${id}: expected in data/mafatih_home_index.json but missing`);
+      }
+    }
+    for (const id of homeById.keys()) {
+      if (!expectedHomeById.has(id)) {
+        errors.push(`ID ${id}: unexpected extra row in data/mafatih_home_index.json`);
+      }
+    }
+  }
+
   return {
     name: "parity",
     ok: errors.length === 0,
     errors,
-    summary: `${full.length} records verified across index, ${chunkMap.size} chunks, ${scheduledCount} scheduled rules, and timing_windows`
+    summary: `${full.length} records verified across index, home_index (${Array.isArray(homeIndex) ? homeIndex.length : 0} rows), ${chunkMap.size} chunks, ${scheduledCount} scheduled rules, and timing_windows`
   };
 }
 

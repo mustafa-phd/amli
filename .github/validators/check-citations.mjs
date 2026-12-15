@@ -52,7 +52,7 @@ const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 export const MAX_GENERIC_UMBRELLA_CITATIONS = 270;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
-export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 571;
+export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 568;
 
 // Book-context patterns for cataloged primary classical sources used by the prose-to-citation gap validator
 const PRIMARY_BOOK_PATTERNS = [

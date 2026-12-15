@@ -25,9 +25,10 @@ const DAY_WORDING_RE = /(?:أيام|يوم|نهار)/;
 
 // Semantic timing guard patterns & canonical IDs (scoped to entry_kind === "practice")
 const POST_OBLIGATORY_PRAYER_RE = /(?:بعد|عقب)\s+(?:كل\s+)?(?:صلاة\s+(?:مفروضة|واجبة)|الصلوات\s+الفرائض|(?:ال)?فريضة|الفرائض)/;
-const CANONICAL_POST_PRAYER_IDS = new Set([104]);
+const CANONICAL_POST_PRAYER_IDS = new Set([104, 134]);
 const SUNRISE_WORDING_RE = /(?:طلوع\s+الشمس|الشروق|الطلوعين)/;
 const SUNSET_WORDING_RE = /(?:غروب\s*ها|غروب\s+الشمس|الغروب)/;
+const MAGHRIB_TO_ISHA_WORDING_RE = /بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء/;
 const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء|عند\s+الزوال|زوال\s+الشمس|(?<!إلى\s+)عصر\s+يوم|بعد\s+صلاة\s+(?:الظهر|العصر|الفجر|الصبح|العشاء))/;
 const AFTER_MAGHRIB_TITLE_RE = /بعد\s+صلاة\s+المغرب/;
 const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 190]);
@@ -461,6 +462,21 @@ export function validateTimingWindows(datasets) {
           }
         }
       }
+
+      // 4. Maghrib-to-Isha anytime guard (scoped to non-excluded practices)
+      if (item.schedule_mode !== "excluded" && w.recurrence === "anytime") {
+        const maghribToIshaCorpus = [
+          title,
+          typeof item.arabic_text === "string" ? item.arabic_text : "",
+          typeof item.guide?.performance === "string" ? item.guide.performance : "",
+          typeof item.fadila === "string" ? item.fadila : ""
+        ].join(" ");
+        if (MAGHRIB_TO_ISHA_WORDING_RE.test(maghribToIshaCorpus)) {
+          errors.push(
+            `ID ${idStr}: practice prescribing 'بين المغرب والعشاء' cannot use recurrence='anytime'`
+          );
+        }
+      }
     }
   }
 
@@ -511,7 +527,7 @@ export function validateTimingWindows(datasets) {
   ) {
     errors.push("ID 58 (Dua al-Jawshan al-Kabir): must have annual 19, 21, 23 Ramadan eves execution_window");
   }
-  for (const postPrayerId of ["104", "131", "132", "133"]) {
+  for (const postPrayerId of ["104", "131", "132", "133", "134"]) {
     const ew = timing[postPrayerId];
     if (!ew || !ew.label_ar.includes("بعد كل صلاة مفروضة")) {
       errors.push(`ID ${postPrayerId}: annual post-prayer label_ar must include "(بعد كل صلاة مفروضة)" (got ${JSON.stringify(ew?.label_ar)})`);
@@ -573,7 +589,7 @@ export function validateTimingWindows(datasets) {
   if (ANNUAL_PRAYER_WINDOW_TITLE_RE.test(fullById.get("182")?.title || "")) {
     errors.push("ID 182 title ('إلى عصر يوم عرفة') must not match ANNUAL_PRAYER_WINDOW_TITLE_RE");
   }
-  for (const refVirtueId of [391, 396, 397, 398, 399, 400, 429]) {
+  for (const refVirtueId of [39, 391, 396, 397, 398, 399, 400, 412, 425, 429]) {
     const refItem = fullById.get(String(refVirtueId));
     const refEw = timing[String(refVirtueId)];
     if (
@@ -589,6 +605,45 @@ export function validateTimingWindows(datasets) {
         `ID ${refVirtueId} (virtue reference_note): must remain entry_kind="reference_note" with recurrence="anytime" and no narrow windows or prayer_triggers (got kind=${JSON.stringify(refItem?.entry_kind)}, ew=${JSON.stringify(refEw)})`
       );
     }
+  }
+
+  // Wave 7 canonical regression checks: ID 503 (Salat al-Wasiyyah daily Maghrib->Isha),
+  // ID 134 (Dua al-Hajj dual-phase Ramadan post-prayer), and ID 121 (Al-Munajat al-Sha'baniyyah dual-phase)
+  const item503 = fullById.get("503");
+  const ew503 = timing["503"];
+  if (
+    !item503 ||
+    item503.temporal !== "يومي / أوقات اليوم" ||
+    item503.schedule_mode !== "timed" ||
+    item503.schedule_anchor !== "maghrib" ||
+    !ew503 ||
+    ew503.recurrence !== "daily" ||
+    ew503.start_anchor !== "maghrib" ||
+    ew503.end_anchor !== "isha" ||
+    !Array.isArray(ew503.prayer_triggers) ||
+    !ew503.prayer_triggers.includes("maghrib")
+  ) {
+    errors.push(
+      `ID 503 (Salat al-Wasiyyah): expected daily timed maghrib->isha schedule with prayer_triggers=['maghrib'] (got temporal=${JSON.stringify(item503?.temporal)}, mode=${JSON.stringify(item503?.schedule_mode)}, anchor=${JSON.stringify(item503?.schedule_anchor)}, ew=${JSON.stringify(ew503)})`
+    );
+  }
+  const ew121 = timing["121"];
+  const w121 = Array.isArray(ew121?.windows) ? ew121.windows : [];
+  const has121Night = w121.some(sw => sw && sw.phase === "night" && sw.start_anchor === "sunset" && sw.end_anchor === "next_fajr");
+  const has121Day = w121.some(sw => sw && sw.phase === "day" && sw.start_anchor === "fajr" && sw.end_anchor === "sunset");
+  if (
+    !ew121 ||
+    ew121.recurrence !== "annual" ||
+    ew121.hijri_month !== 8 ||
+    ew121.all_month !== true ||
+    ew121.include_eve !== true ||
+    ew121.phase !== "both" ||
+    !has121Night ||
+    !has121Day
+  ) {
+    errors.push(
+      `ID 121 (Al-Munajat al-Sha'baniyyah): expected annual all-month Sha'ban with include_eve=true, phase='both', and dual night/day windows (got ${JSON.stringify(ew121)})`
+    );
   }
 
   return {
