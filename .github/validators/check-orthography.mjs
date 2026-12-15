@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { REPO_ROOT, isDirectExecution, loadCoreDatasets, readJson, readText } from "./lib/load-data.mjs";
+import { REPO_ROOT, runCli, loadCoreDatasets, readJson, readText } from "./lib/load-data.mjs";
 
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
@@ -549,11 +549,4 @@ export function validateOrthography(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateOrthography();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateOrthography);

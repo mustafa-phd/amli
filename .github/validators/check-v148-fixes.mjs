@@ -1,4 +1,4 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 
 export async function validateV148Fixes() {
   const errors = [];
@@ -105,12 +105,4 @@ export async function validateV148Fixes() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateV148Fixes();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateV148Fixes);

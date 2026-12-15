@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { isDirectExecution, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
+import { runCli, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
 
 export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
   { length: 15 },
@@ -74,11 +74,4 @@ export function validateManifest(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateManifest();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateManifest);

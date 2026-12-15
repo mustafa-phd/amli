@@ -2,7 +2,7 @@
 /**
  * Batch 9 Deliverable 4 Validator: Per-prayer alert sound overrides & test notification.
  */
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import {
   normalizeAlertPrefs,
   resolveStationSoundMode,
@@ -76,11 +76,4 @@ export async function validatePerPrayerAlerts() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validatePerPrayerAlerts();
-  if (!res.ok) {
-    console.error("[FAIL] per-prayer-alerts:\n" + res.errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`[PASS] per-prayer-alerts: ${res.summary}`);
-}
+await runCli(import.meta.url, validatePerPrayerAlerts);

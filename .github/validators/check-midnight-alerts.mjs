@@ -1,6 +1,7 @@
 import vm from "node:vm";
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
+import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
@@ -18,18 +19,11 @@ import {
 } from "../../assets/js/worship-engine.js";
 
 function createMockDom() {
-  const dom = createMockDocument({
+  return createNotificationMockDocument({
     page: "times",
-    elements: [
-      "notifBtn", "notifIcon", "notifStateBadge", "notifStatusText",
-      "notifRecoverySteps", "notifDefaultLocWarn", "notifEnableBtn",
-      ["adhanBanner", "div", { hidden: true }],
-      "adhanBannerText", "adhanBannerPlayBtn",
-      "adhanStopBtn", "adhanBannerCloseBtn", "snack", "snackMsg"
-    ]
+    readyState: "loading",
+    extraElements: ["snack", "snackMsg"]
   });
-  dom.doc.readyState = "loading";
-  return dom;
 }
 
 function extractSwPruneHelpers() {
@@ -46,34 +40,25 @@ function extractSwPruneHelpers() {
 export async function validateMidnightAlerts() {
   const errors = [];
   const assert = (cond, msg) => { if (!cond) errors.push(msg); };
-
-  const origWindow = globalThis.window;
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const origNotification = globalThis.Notification;
-  const origNavigator = globalThis.navigator;
-  const origAudio = globalThis.Audio;
-  const origAudioContext = globalThis.AudioContext;
-  const origCaches = globalThis.caches;
   const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
 
-  const origCoords = { ...state.coords };
-  const origLocation = { ...state.location };
-  const origCalcSettings = { ...state.calcSettings };
-  const origAlertPrefs = state.alertPrefs ? { ...state.alertPrefs } : null;
-  const origFiredToday = { ...(state.firedToday || {}) };
-  const origPreviewDate = state.previewDate;
-  const origHijri = state.hijri ? { ...state.hijri } : null;
-  const origMafatih = state.mafatih;
-  const origBuckets = state.hijriDayBuckets;
-
-  const setNavigator = val => {
-    Object.defineProperty(globalThis, "navigator", { value: val, configurable: true, writable: true });
-  };
-
-  try {
-    const dom = createMockDom();
+  await withMockEnv(
+    {
+      globalKeys: [
+        "window", "document", "localStorage", "Notification", "navigator",
+        "Audio", "AudioContext", "caches", "setTimeout", "clearTimeout"
+      ],
+      state: [
+        "coords", "location", "calcSettings", "alertPrefs", "firedToday",
+        "previewDate", "hijri", "mafatih", "hijriDayBuckets"
+      ],
+      cleanup() {
+        worshipCache.key = "";
+      }
+    },
+    async ({ setGlobal }) => {
+      const setNavigator = val => setGlobal("navigator", val);
+      const dom = createMockDom();
     const ls = createMockStorage();
     globalThis.document = dom.doc;
     globalThis.localStorage = ls;
@@ -283,29 +268,8 @@ export async function validateMidnightAlerts() {
     assert(pruned["2026-06-21-dhuhr"] === true, "sw.js pruneFiredMap must preserve today tag 2026-06-21-dhuhr");
     assert(pruned["2026-06-22-subh"] === true, "sw.js pruneFiredMap must preserve tomorrow tag 2026-06-22-subh");
     assert(!pruned["2026-06-23-subh"], "sw.js pruneFiredMap should drop +2-day tag 2026-06-23-subh");
-  } finally {
-    if (origWindow === undefined) delete globalThis.window; else globalThis.window = origWindow;
-    if (origDoc === undefined) delete globalThis.document; else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage; else globalThis.localStorage = origLS;
-    if (origNotification === undefined) delete globalThis.Notification; else globalThis.Notification = origNotification;
-    if (origNavigator === undefined) delete globalThis.navigator; else setNavigator(origNavigator);
-    if (origAudio === undefined) delete globalThis.Audio; else globalThis.Audio = origAudio;
-    if (origAudioContext === undefined) delete globalThis.AudioContext; else globalThis.AudioContext = origAudioContext;
-    if (origCaches === undefined) delete globalThis.caches; else globalThis.caches = origCaches;
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-
-    state.coords = origCoords;
-    state.location = origLocation;
-    state.calcSettings = origCalcSettings;
-    if (origAlertPrefs) state.alertPrefs = origAlertPrefs;
-    state.firedToday = origFiredToday;
-    state.previewDate = origPreviewDate;
-    if (origHijri) state.hijri = origHijri;
-    state.mafatih = origMafatih;
-    state.hijriDayBuckets = origBuckets;
-    worshipCache.key = "";
-  }
+    }
+  );
 
   return {
     name: "midnight-alerts",
@@ -315,12 +279,4 @@ export async function validateMidnightAlerts() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateMidnightAlerts();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateMidnightAlerts);

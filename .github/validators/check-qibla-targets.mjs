@@ -9,8 +9,9 @@
  *  5. iOS webkitCompassHeading non-double-compensation and negative sentinel rejection
  *  6. Shortest-path angle smoothing across 0°/360° boundary
  */
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import { state, coreHooks, lazyHooks } from "../../assets/js/state.js";
 import "../../assets/js/core-app.js";
@@ -105,19 +106,19 @@ export async function validateQiblaTargets() {
   assert(isQiblaAligned(180, 0, 5) === false, "isQiblaAligned must reject opposite direction");
 
   // 7. Runtime check: relative deviceorientation must NOT hijack live compass; absolute event aligns accurately
-  const origDoc = globalThis.document;
-  const origWin = globalThis.window;
-  const origDOE = globalThis.DeviceOrientationEvent;
-  const origSetTimeout = globalThis.setTimeout;
-  const origClearTimeout = globalThis.clearTimeout;
-  const origRaf = globalThis.requestAnimationFrame;
-  const origCancelRaf = globalThis.cancelAnimationFrame;
-  const origCoords = state.coords ? { ...state.coords } : null;
-  const origQiblaOpen = state.qiblaDialogOpen;
-  const origShowModal = coreHooks.showModal;
-  const origResetModal = coreHooks.resetSharedModalState;
-
-  try {
+  withMockEnv(
+    {
+      globalKeys: [
+        "document", "window", "DeviceOrientationEvent",
+        "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"
+      ],
+      state: ["coords", "qiblaDialogOpen"],
+      coreHooks: ["showModal", "resetSharedModalState"],
+      cleanup() {
+        lazyHooks.stopQiblaCompass?.();
+      }
+    },
+    () => {
     globalThis.setTimeout = () => 1;
     globalThis.clearTimeout = () => {};
     globalThis.requestAnimationFrame = () => 1;
@@ -180,20 +181,8 @@ export async function validateQiblaTargets() {
       `Subsequent relative event must NOT alter heading (got '${byId.get("qiblaHeadingVal").textContent}')`
     );
     lazyHooks.stopQiblaCompass?.();
-  } finally {
-    lazyHooks.stopQiblaCompass?.();
-    globalThis.document = origDoc;
-    globalThis.window = origWin;
-    globalThis.DeviceOrientationEvent = origDOE;
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.clearTimeout = origClearTimeout;
-    globalThis.requestAnimationFrame = origRaf;
-    globalThis.cancelAnimationFrame = origCancelRaf;
-    state.coords = origCoords;
-    state.qiblaDialogOpen = origQiblaOpen;
-    coreHooks.showModal = origShowModal;
-    coreHooks.resetSharedModalState = origResetModal;
-  }
+    }
+  );
 
   return {
     name: "qibla-targets",
@@ -203,11 +192,4 @@ export async function validateQiblaTargets() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateQiblaTargets();
-  if (!res.ok) {
-    console.error("[FAIL] qibla-targets:\n" + res.errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`[PASS] qibla-targets: ${res.summary}`);
-}
+await runCli(import.meta.url, validateQiblaTargets);

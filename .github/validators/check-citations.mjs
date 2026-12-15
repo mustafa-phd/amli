@@ -1,4 +1,4 @@
-import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import { computeVerificationTier } from "./sync-citations.mjs";
 
 const VALID_VERIFICATION_STATUSES = new Set([
@@ -249,11 +249,4 @@ export function validateCitations(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateCitations();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateCitations);

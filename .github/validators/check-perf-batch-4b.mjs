@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
-import { REPO_ROOT, readText, walkFiles, isDirectExecution } from "./lib/load-data.mjs";
+import { REPO_ROOT, readText, walkFiles, runCli } from "./lib/load-data.mjs";
 
 const LAZY_ONLY_MODULES = new Set([
   "./assets/js/location-hub.js",
@@ -252,11 +252,4 @@ export async function validatePerfBatch4b() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validatePerfBatch4b();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validatePerfBatch4b);

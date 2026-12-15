@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { isDirectExecution, readText, repoPath } from "./lib/load-data.mjs";
+import { runCli, readText, repoPath } from "./lib/load-data.mjs";
 
 const HTML_PAGES = [
   "index.html",
@@ -295,11 +295,4 @@ export function validateSecurityHeaders() {
   return result;
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateSecurityHeaders();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateSecurityHeaders);

@@ -1,5 +1,5 @@
 import vm from "node:vm";
-import { isDirectExecution, readJson, readText } from "./lib/load-data.mjs";
+import { runCli, readJson, readText } from "./lib/load-data.mjs";
 import {
   normAr,
   normArSearch,
@@ -178,11 +178,4 @@ export function validateHydrationPerf(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateHydrationPerf();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateHydrationPerf);

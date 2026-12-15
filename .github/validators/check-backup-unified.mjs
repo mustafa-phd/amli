@@ -1,4 +1,5 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -36,14 +37,17 @@ export async function validateBackupUnified() {
     if (!cond) errors.push(msg);
   };
 
-  const prevLocalStorage = globalThis.localStorage;
-  const prevSessionStorage = globalThis.sessionStorage;
+  const ls = createMockStorage();
+  const ss = createMockStorage();
 
-  try {
-    const ls = createMockStorage();
-    const ss = createMockStorage();
-    globalThis.localStorage = ls;
-    globalThis.sessionStorage = ss;
+  await withMockEnv(
+    {
+      globals: {
+        localStorage: ls,
+        sessionStorage: ss
+      }
+    },
+    async () => {
 
     // 1. Allowlist & export check
     assert(BACKUP_ALLOWED_KEYS.includes(QADA_LEDGER_KEY), "BACKUP_ALLOWED_KEYS missing mafatih_qada_ledger");
@@ -350,12 +354,8 @@ export async function validateBackupUnified() {
     assert(modalSrc.includes("const canShare = canShareBackupFile()"), "openBackupModal must gate #backupShareBtn on canShareBackupFile()");
     assert(modalSrc.includes('canShare ? "outlined" : "btn-primary"'), "openBackupModal must promote #backupDownloadBtn to btn-primary when Share is unavailable");
     assert(!modalSrc.includes("مشاركة / تنزيل النسخة الاحتياطية"), "openBackupModal must remove ambiguous 'مشاركة / تنزيل النسخة الاحتياطية' heading");
-  } finally {
-    if (prevLocalStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevLocalStorage;
-    if (prevSessionStorage === undefined) delete globalThis.sessionStorage;
-    else globalThis.sessionStorage = prevSessionStorage;
-  }
+    }
+  );
 
   return {
     ok: errors.length === 0,
@@ -365,12 +365,4 @@ export async function validateBackupUnified() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateBackupUnified();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateBackupUnified);

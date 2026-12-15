@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { isDirectExecution, readText, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { runCli, readText, repoPath, walkFiles } from "./lib/load-data.mjs";
 
 // Canonical non-runtime source/schema files intentionally kept under data/
 // and excluded from Cloudflare Static Assets deployment via .assetsignore.
@@ -88,11 +88,4 @@ export function validateOrphans() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateOrphans();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateOrphans);

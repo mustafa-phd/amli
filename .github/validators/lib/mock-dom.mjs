@@ -6,6 +6,7 @@
  * - `createDocumentFragment()`
  * - `createMockElement(tagName = "div", id = "", options = {})`
  * - `createMockDocument(options = {})`
+ * - `createNotificationMockDocument(options = {})`
  */
 
 function dataAttrToCamel(attrName) {
@@ -503,4 +504,41 @@ export function createMockDocument(options = {}) {
   };
 
   return { doc, byId, bySelector, docEl, body, dynamicEls, make };
+}
+
+export function createNotificationMockDocument(options = {}) {
+  const {
+    page = "times",
+    extraElements = [],
+    readyState,
+    ...rest
+  } = options;
+
+  const baseElements = [
+    ["notifBtn", "button"],
+    ["notifIcon", "svg"],
+    ["notifStateBadge", "span"],
+    ["notifStatusText", "p"],
+    ["notifRecoverySteps", "ol", { hidden: true }],
+    ["notifDefaultLocWarn", "div", { hidden: true }],
+    ["notifEnableBtn", "button", { hidden: true }],
+    ["notifDisableBtn", "button"],
+    ["adhanBanner", "div", { hidden: true }],
+    ["adhanBannerText", "span"],
+    ["adhanBannerPlayBtn", "button", { hidden: true }],
+    ["adhanStopBtn", "button"],
+    ["adhanBannerCloseBtn", "button"]
+  ];
+
+  const dom = createMockDocument({
+    ...rest,
+    page,
+    elements: [...baseElements, ...extraElements]
+  });
+
+  if (readyState !== undefined) {
+    dom.doc.readyState = readyState;
+  }
+
+  return dom;
 }

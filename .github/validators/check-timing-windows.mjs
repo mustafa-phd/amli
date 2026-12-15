@@ -1,4 +1,4 @@
-import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-timing-catalog.mjs";
 
 const VALID_RECURRENCES = new Set(["anytime", "daily", "weekly", "annual", "monthly"]);
@@ -496,11 +496,4 @@ export function validateTimingWindows(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateTimingWindows();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateTimingWindows);

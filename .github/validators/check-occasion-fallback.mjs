@@ -1,4 +1,5 @@
-import { isDirectExecution, readJson } from "./lib/load-data.mjs";
+import { runCli, readJson } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state } from "../../assets/js/state.js";
 import {
@@ -35,25 +36,23 @@ export function validateOccasionFallback(datasets) {
   const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
   const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
 
-  const origCoords = { ...state.coords };
-  const origLocation = { ...state.location };
-  const origCalcSettings = { ...state.calcSettings };
-  const origData = state.data;
-  const origDataById = state.dataById;
-  const origDailyItems = state.dailyItems;
-  const origBuckets = state.hijriDayBuckets;
-  const origSchedule = state.calendarSchedule;
-  const origHijri = state.hijri ? { ...state.hijri } : null;
-  const origPreviewDate = state.previewDate;
-
-  try {
-    state.coords = { ...BAGHDAD_COORDS };
-    state.location = { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" };
-    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-    state.data = full;
-    state.dataById = new Map(full.map(item => [item.id, item]));
-    state.dailyItems = [];
-    state.previewDate = null;
+  withMockEnv(
+    {
+      state: {
+        coords: { ...BAGHDAD_COORDS },
+        location: { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
+        calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
+        data: full,
+        dataById: new Map(full.map(item => [item.id, item])),
+        dailyItems: [],
+        previewDate: null
+      },
+      stateKeys: ["hijriDayBuckets", "calendarSchedule", "hijri"],
+      cleanup() {
+        worshipCache.key = "";
+      }
+    },
+    () => {
 
     const scenarios = [
       {
@@ -131,19 +130,8 @@ export function validateOccasionFallback(datasets) {
       keyWithoutSched !== keyWithSched,
       `getWorshipCacheKey must change when state.calendarSchedule loads (both returned ${keyWithoutSched})`
     );
-  } finally {
-    state.coords = origCoords;
-    state.location = origLocation;
-    state.calcSettings = origCalcSettings;
-    state.data = origData;
-    state.dataById = origDataById;
-    state.dailyItems = origDailyItems;
-    state.hijriDayBuckets = origBuckets;
-    state.calendarSchedule = origSchedule;
-    if (origHijri) state.hijri = origHijri;
-    state.previewDate = origPreviewDate;
-    worshipCache.key = "";
-  }
+    }
+  );
 
   return {
     name: "occasion-fallback",
@@ -153,12 +141,4 @@ export function validateOccasionFallback(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateOccasionFallback();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateOccasionFallback);

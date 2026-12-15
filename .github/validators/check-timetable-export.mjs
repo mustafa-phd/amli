@@ -2,7 +2,7 @@
 /**
  * Batch 9 Deliverable 3 Validator: Lazy Timetable .ics / .csv / text export.
  */
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import {
   escapeIcsText,
   foldIcsLine,
@@ -97,11 +97,4 @@ export async function validateTimetableExport() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateTimetableExport();
-  if (!res.ok) {
-    console.error("[FAIL] timetable-export:\n" + res.errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`[PASS] timetable-export: ${res.summary}`);
-}
+await runCli(import.meta.url, validateTimetableExport);

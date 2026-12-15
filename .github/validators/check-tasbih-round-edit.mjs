@@ -3,8 +3,9 @@
  * Batch 9 Deliverable 1 Validator: Tasbih one-tap new round, custom dhikr inline edit,
  * Space-key shortcut, and optional full-area tap mode.
  */
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, TASBIH_STATE_KEY, TASBIH_PRESETS, normalizeTasbihState, getTasbihStageInfo } from "../../assets/js/state.js";
 import { normalizeCalcSettings } from "../../assets/js/sunset-boundary.js";
@@ -81,11 +82,9 @@ export async function validateTasbihRoundEdit() {
   assert(!locationHubJs.includes("من −60 إلى +60 دقيقة") && coreJs.includes('key: "nightPrayer"'), "Manual offsets must remove ±60 hint and include nightPrayer");
   assert(TASBIH_PRESETS.custom?.name === "الذكر الحر", "TASBIH_PRESETS.custom must be named الذكر الحر");
 
-  const prevStorage = globalThis.localStorage;
   const storage = createMockStorage();
-  globalThis.localStorage = storage;
 
-  try {
+  withMockEnv({ globals: { localStorage: storage } }, () => {
     // 1. Default fullAreaTap is false
     const normDefault = normalizeTasbihState({});
     assert(normDefault.fullAreaTap === false, "fullAreaTap must default to false");
@@ -241,10 +240,7 @@ export async function validateTasbihRoundEdit() {
     const shiftedSched = AstroEngine.computeDaySchedule(loc, new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), normalizeCalcSettings({ adjustments: { nightPrayer: 25 } }), "Asia/Baghdad");
     const diffMin = Math.round((shiftedSched.sunnah.nightPrayer.getTime() - baseSched.sunnah.nightPrayer.getTime()) / 60000);
     assert(diffMin === 25, `nightPrayer adjustment must shift Salat al-Layl by +25 min, got ${diffMin}`);
-  } finally {
-    if (prevStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevStorage;
-  }
+  });
 
   return {
     name: "tasbih-round-edit",
@@ -254,11 +250,4 @@ export async function validateTasbihRoundEdit() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateTasbihRoundEdit();
-  if (!res.ok) {
-    console.error("[FAIL] tasbih-round-edit:\n" + res.errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`[PASS] tasbih-round-edit: ${res.summary}`);
-}
+await runCli(import.meta.url, validateTasbihRoundEdit);

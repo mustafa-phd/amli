@@ -1,4 +1,5 @@
-import { isDirectExecution, readJson, readText } from "./lib/load-data.mjs";
+import { runCli, readJson, readText } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
@@ -141,26 +142,21 @@ export function validateDynamicStationAttachment(datasets) {
   }
 
   // Save and restore global state around buildWorshipStations calls
-  const prevCoords = state.coords;
-  const prevTz = state.cityTimeZone;
-  const prevData = state.data;
-  const prevDataById = state.dataById;
-  const prevDailyItems = state.dailyItems;
-  const prevBuckets = state.hijriDayBuckets;
-  const prevShowShuruq = state.showShuruq;
-  const prevShowAsrFadila = state.showAsrFadila;
-  const prevShowIshaOpt = state.showIshaOpt;
-
-  try {
-    state.coords = { ...BAGHDAD_COORDS };
-    state.cityTimeZone = BAGHDAD_TZ;
-    state.data = full;
-    state.dataById = byId;
-    state.dailyItems = full.filter(it => it.execution_window && it.execution_window.recurrence === "daily");
-    state.hijriDayBuckets = buckets;
-    state.showShuruq = false;
-    state.showAsrFadila = false;
-    state.showIshaOpt = false;
+  withMockEnv(
+    {
+      state: {
+        coords: { ...BAGHDAD_COORDS },
+        cityTimeZone: BAGHDAD_TZ,
+        data: full,
+        dataById: byId,
+        dailyItems: full.filter(it => it.execution_window && it.execution_window.recurrence === "daily"),
+        hijriDayBuckets: buckets,
+        showShuruq: false,
+        showAsrFadila: false,
+        showIshaOpt: false
+      }
+    },
+    () => {
 
     // 1. 14:00 Baghdad time on 2026-06-21 (UTC+3 -> 11:00Z)
     const t1400 = new Date("2026-06-21T11:00:00Z");
@@ -423,17 +419,8 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`Pre-midnight window ending at midnight with legacy anchor 'layl': expected 'isha', got ${JSON.stringify(preMidParent)}`);
     }
 
-  } finally {
-    state.coords = prevCoords;
-    state.cityTimeZone = prevTz;
-    state.data = prevData;
-    state.dataById = prevDataById;
-    state.dailyItems = prevDailyItems;
-    state.hijriDayBuckets = prevBuckets;
-    state.showShuruq = prevShowShuruq;
-    state.showAsrFadila = prevShowAsrFadila;
-    state.showIshaOpt = prevShowIshaOpt;
-  }
+    }
+  );
 
   return {
     name: "dynamic-station-attachment",
@@ -443,11 +430,4 @@ export function validateDynamicStationAttachment(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateDynamicStationAttachment();
-  if (!res.ok) {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ${res.name}: ${res.summary}`);
-}
+await runCli(import.meta.url, validateDynamicStationAttachment);

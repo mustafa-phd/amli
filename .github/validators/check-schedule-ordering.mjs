@@ -1,4 +1,5 @@
-import { isDirectExecution, readJson } from "./lib/load-data.mjs";
+import { runCli, readJson } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { state } from "../../assets/js/state.js";
@@ -22,31 +23,27 @@ export function validateScheduleOrdering(datasets) {
   const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
   const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
 
-  const origCoords = { ...state.coords };
-  const origLocation = { ...state.location };
-  const origCalcSettings = { ...state.calcSettings };
-  const origData = state.data;
-  const origDataById = state.dataById;
-  const origDailyItems = state.dailyItems;
-  const origBuckets = state.hijriDayBuckets;
-  const origSchedule = state.calendarSchedule;
-  const origHijri = state.hijri ? { ...state.hijri } : null;
-  const origPreviewDate = state.previewDate;
-  const origShowAsr = state.showAsrFadila;
-  const origShowIsha = state.showIshaOpt;
-
-  try {
-    state.coords = { ...BAGHDAD_COORDS };
-    state.location = { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" };
-    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-    state.data = full;
-    state.dataById = new Map(full.map(item => [item.id, item]));
-    state.dailyItems = [];
-    state.hijriDayBuckets = buckets;
-    state.calendarSchedule = schedule;
-    state.previewDate = null;
-    state.showAsrFadila = false;
-    state.showIshaOpt = false;
+  withMockEnv(
+    {
+      state: {
+        coords: { ...BAGHDAD_COORDS },
+        location: { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
+        calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
+        data: full,
+        dataById: new Map(full.map(item => [item.id, item])),
+        dailyItems: [],
+        hijriDayBuckets: buckets,
+        calendarSchedule: schedule,
+        previewDate: null,
+        showAsrFadila: false,
+        showIshaOpt: false
+      },
+      stateKeys: ["hijri"],
+      cleanup() {
+        worshipCache.key = "";
+      }
+    },
+    () => {
 
     // 1. Default Ja'fari liturgical tartib on Baghdad 2026-12-17:
     //    dhuhr before asr, maghrib before isha in activeNow and upcoming
@@ -144,21 +141,8 @@ export function validateScheduleOrdering(datasets) {
       assert(idx164 < firstRamadan.idx && idx173 < firstRamadan.idx,
         `23 Ramadan eve_deeds must place m-164 (${idx164}) and m-173 (${idx173}) ahead of ${firstRamadan.id} (${firstRamadan.idx})`);
     }
-  } finally {
-    state.coords = origCoords;
-    state.location = origLocation;
-    state.calcSettings = origCalcSettings;
-    state.data = origData;
-    state.dataById = origDataById;
-    state.dailyItems = origDailyItems;
-    state.hijriDayBuckets = origBuckets;
-    state.calendarSchedule = origSchedule;
-    if (origHijri) state.hijri = origHijri;
-    state.previewDate = origPreviewDate;
-    state.showAsrFadila = origShowAsr;
-    state.showIshaOpt = origShowIsha;
-    worshipCache.key = "";
-  }
+    }
+  );
 
   return {
     name: "schedule-ordering",
@@ -168,12 +152,4 @@ export function validateScheduleOrdering(datasets) {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = validateScheduleOrdering();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateScheduleOrdering);

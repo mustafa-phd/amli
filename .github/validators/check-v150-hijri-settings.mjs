@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks, HIJRI_OFFSET_KEY, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
@@ -201,27 +202,22 @@ export async function validateV150HijriSettings() {
   );
 
   // 2. Runtime tests: normalizeHijriOffset + openHijriAdjustModal interactions
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const origHijriOffset = state.hijriOffset;
-  const origHijri = state.hijri ? { ...state.hijri } : state.hijri;
-  const origViewHijri = state.viewHijri ? { ...state.viewHijri } : state.viewHijri;
-  const origSelectedDay = state.selectedDay ? { ...state.selectedDay } : state.selectedDay;
-  const origModalOpen = state.hijriDialogOpen;
-  const origRenderHooks = {
-    renderWorshipTimes: coreHooks.renderWorshipTimes,
-    renderCalendar: coreHooks.renderCalendar,
-    renderDayOccasions: coreHooks.renderDayOccasions,
-    renderTrackerTab: coreHooks.renderTrackerTab,
-    renderLibraryTab: coreHooks.renderLibraryTab
-  };
-
-  try {
-    coreHooks.renderWorshipTimes = undefined;
-    coreHooks.renderCalendar = undefined;
-    coreHooks.renderDayOccasions = undefined;
-    coreHooks.renderTrackerTab = undefined;
-    coreHooks.renderLibraryTab = undefined;
+  await withMockEnv(
+    {
+      globalKeys: ["document", "localStorage"],
+      state: ["hijriOffset", "hijri", "viewHijri", "selectedDay", "hijriDialogOpen"],
+      coreHooks: {
+        renderWorshipTimes: undefined,
+        renderCalendar: undefined,
+        renderDayOccasions: undefined,
+        renderTrackerTab: undefined,
+        renderLibraryTab: undefined
+      },
+      cleanup() {
+        dismissToast();
+      }
+    },
+    async () => {
     // 2a. Free integer day offsets in normalizeHijriOffset
     for (const val of [-365, -30, -5, -2, -1, 0, 1, 2, 5, 14, 365]) {
       assert(
@@ -343,19 +339,8 @@ export async function validateV150HijriSettings() {
     assert(globalThis.document.activeElement !== inputEl, "#hijriCustomOffsetInput must not remain focused after clicking #hijriDlgResetBtn");
     assert(inputEl.value === "0" && previewBadgeEl.textContent === "افتراضي", "Resetting uncommitted draft via #hijriDlgResetBtn must restore 0 and 'افتراضي' in place");
     assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Resetting uncommitted draft must keep the Hijri modal open");
-  } finally {
-    dismissToast();
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    state.hijriOffset = origHijriOffset;
-    state.hijri = origHijri;
-    state.viewHijri = origViewHijri;
-    state.selectedDay = origSelectedDay;
-    state.hijriDialogOpen = origModalOpen;
-    Object.assign(coreHooks, origRenderHooks);
-  }
+    }
+  );
 
   return {
     name: "v150-hijri-settings",
@@ -365,12 +350,4 @@ export async function validateV150HijriSettings() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateV150HijriSettings();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateV150HijriSettings);

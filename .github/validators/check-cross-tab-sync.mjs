@@ -1,5 +1,6 @@
-import { isDirectExecution, readText } from "./lib/load-data.mjs";
+import { runCli, readText } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -68,15 +69,6 @@ export async function validateCrossTabSync() {
     if (!cond) errors.push(msg);
   };
 
-  const origDoc = globalThis.document;
-  const origLS = globalThis.localStorage;
-  const origRAF = globalThis.requestAnimationFrame;
-  const origRenderWorshipTimes = coreHooks.renderWorshipTimes;
-  const origRenderLibraryTab = coreHooks.renderLibraryTab;
-  const origRenderTrackerQada = lazyHooks.renderTrackerQada;
-  const origRenderTasbihUI = lazyHooks.renderTasbihUI;
-  const origLoadQadaLedger = lazyHooks.loadQadaLedger;
-
   const { doc, docEl, byId } = createMockDom();
   const ls = createMockStorage();
   const rafQueue = [];
@@ -85,27 +77,34 @@ export async function validateCrossTabSync() {
   let tasbihRenderCount = 0;
   let timesRenderCount = 0;
 
-  try {
-    globalThis.document = doc;
-    globalThis.localStorage = ls;
-    globalThis.requestAnimationFrame = cb => {
-      rafScheduledCount += 1;
-      rafQueue.push(cb);
-      return rafScheduledCount;
-    };
-
-    const flushRaf = () => {
-      while (rafQueue.length > 0) {
-        const cb = rafQueue.shift();
-        cb();
+  withMockEnv(
+    {
+      globals: {
+        document: doc,
+        localStorage: ls,
+        requestAnimationFrame: cb => {
+          rafScheduledCount += 1;
+          rafQueue.push(cb);
+          return rafScheduledCount;
+        }
+      },
+      coreHooks: {
+        renderWorshipTimes: () => { timesRenderCount += 1; },
+        renderLibraryTab: () => {}
+      },
+      lazyHooks: {
+        loadQadaLedger,
+        renderTrackerQada: () => { qadaRenderCount += 1; },
+        renderTasbihUI: () => { tasbihRenderCount += 1; }
       }
-    };
-
-    lazyHooks.loadQadaLedger = loadQadaLedger;
-    lazyHooks.renderTrackerQada = () => { qadaRenderCount += 1; };
-    lazyHooks.renderTasbihUI = () => { tasbihRenderCount += 1; };
-    coreHooks.renderWorshipTimes = () => { timesRenderCount += 1; };
-    coreHooks.renderLibraryTab = () => {};
+    },
+    () => {
+      const flushRaf = () => {
+        while (rafQueue.length > 0) {
+          const cb = rafQueue.shift();
+          cb();
+        }
+      };
 
     state.hijri = { year: 1448, month: 7, day: 1 };
     state.activeTab = "tracker";
@@ -408,24 +407,8 @@ export async function validateCrossTabSync() {
     flushRaf();
     assert(ls.getWriteCount() === writesBeforeCalc, `Cross-tab calcSettings sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeCalc})`);
     assert(state.hijri.year !== 1440 && state.selectedDay.year === state.hijri.year, "Cross-tab calcSettings sync must update state.hijri and today-matched selectedDay");
-  } finally {
-    if (origDoc === undefined) delete globalThis.document;
-    else globalThis.document = origDoc;
-    if (origLS === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = origLS;
-    if (origRAF === undefined) delete globalThis.requestAnimationFrame;
-    else globalThis.requestAnimationFrame = origRAF;
-    if (origRenderWorshipTimes === undefined) delete coreHooks.renderWorshipTimes;
-    else coreHooks.renderWorshipTimes = origRenderWorshipTimes;
-    if (origRenderLibraryTab === undefined) delete coreHooks.renderLibraryTab;
-    else coreHooks.renderLibraryTab = origRenderLibraryTab;
-    if (origRenderTrackerQada === undefined) delete lazyHooks.renderTrackerQada;
-    else lazyHooks.renderTrackerQada = origRenderTrackerQada;
-    if (origRenderTasbihUI === undefined) delete lazyHooks.renderTasbihUI;
-    else lazyHooks.renderTasbihUI = origRenderTasbihUI;
-    if (origLoadQadaLedger === undefined) delete lazyHooks.loadQadaLedger;
-    else lazyHooks.loadQadaLedger = origLoadQadaLedger;
-  }
+    }
+  );
 
   return {
     name: "cross-tab-sync",
@@ -435,12 +418,4 @@ export async function validateCrossTabSync() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateCrossTabSync();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-    process.exit(0);
-  }
-  console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-  process.exit(1);
-}
+await runCli(import.meta.url, validateCrossTabSync, { exitOnPass: true });

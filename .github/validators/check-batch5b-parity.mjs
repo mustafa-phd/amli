@@ -11,14 +11,7 @@
  *  7. Location modal 12 featured cities on empty search & decoupled GPS error recovery (no IP-ban)
  *  8. Lockstep v163 cache version & DETAIL_CACHE_NAME preservation
  */
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { REPO_ROOT } from "./lib/load-data.mjs";
-
-function readText(rel) {
-  return fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
-}
+import { readJson, readText, repoPath, runCli } from "./lib/load-data.mjs";
 
 export async function validateBatch5bParity() {
   const errors = [];
@@ -153,7 +146,7 @@ export async function validateBatch5bParity() {
   );
 
   // Runtime unit check on hijri-tools.js
-  const hijriTools = await import(path.join(REPO_ROOT, "assets/js/hijri-tools.js"));
+  const hijriTools = await import(repoPath("assets/js/hijri-tools.js"));
   assert(hijriTools.clampHijriYear(1200) === 1300, "clampHijriYear lower bound failed");
   assert(hijriTools.clampHijriYear(1700) === 1600, "clampHijriYear upper bound failed");
   assert(hijriTools.clampHijriDay(1448, 7, 30, () => 29) === 29, "clampHijriDay monthLen clamp failed");
@@ -175,11 +168,11 @@ export async function validateBatch5bParity() {
   );
 
   // Real-data regression checks for upcoming occasions: Laylat al-Ragha'ib, Nowruz, canonical titles, and Dhu al-Hijjah dedup
-  const realBuckets = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "data/hijri_day_buckets.json"), "utf8"));
-  const realIndex = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "data/mafatih_index.json"), "utf8"));
+  const realBuckets = readJson("data/hijri_day_buckets.json");
+  const realIndex = readJson("data/mafatih_index.json");
   const realById = new Map(realIndex.map(it => [it.id, it]));
   const HIJRI_MONTHS_AR = ["محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
-  const { hijriToGregorian, gregorianKeyToHijriKey, monthLen, diffHijriDays, isPublishablePractice } = await import(path.join(REPO_ROOT, "assets/js/core-app.js"));
+  const { hijriToGregorian, gregorianKeyToHijriKey, monthLen, diffHijriDays, isPublishablePractice } = await import(repoPath("assets/js/core-app.js"));
   const realOccOpts = (limit = 10) => ({
     limit,
     monthLenFn: monthLen,
@@ -311,13 +304,4 @@ export async function validateBatch5bParity() {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const res = await validateBatch5bParity();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}: ${res.errors.length} error(s)`);
-    for (const e of res.errors) console.error(" - " + e);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateBatch5bParity);

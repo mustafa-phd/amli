@@ -1,4 +1,5 @@
-import { isDirectExecution } from "./lib/load-data.mjs";
+import { runCli } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -27,10 +28,8 @@ export async function validateQadaReset() {
     if (!cond) errors.push(msg);
   };
 
-  const prevLocalStorage = globalThis.localStorage;
-  try {
-    const ls = createMockStorage();
-    globalThis.localStorage = ls;
+  const ls = createMockStorage();
+  withMockEnv({ globals: { localStorage: ls } }, () => {
 
     // 1. Resetting a populated ledger clears both counts and baselines, records undo snapshot, and preserves settings
     const populated = {
@@ -127,10 +126,7 @@ export async function validateQadaReset() {
     assert(subhProg.cleared === 1 && subhProg.baseline === 4 && subhProg.percent === 25, `Expected 1/4 (25%) progress for subh, got ${subhProg.cleared}/${subhProg.baseline} (${subhProg.percent}%)`);
     const overallAfterAdd = computeQadaProjection(state.qadaLedger);
     assert(overallAfterAdd.totalRemaining === 19 && overallAfterAdd.totalBaseline === 20 && overallAfterAdd.overallPercent === 5, `Expected 19/20 (5%) overall progress, got ${overallAfterAdd.totalRemaining}/${overallAfterAdd.totalBaseline} (${overallAfterAdd.overallPercent}%)`);
-  } finally {
-    if (prevLocalStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevLocalStorage;
-  }
+  });
 
   return {
     ok: errors.length === 0,
@@ -140,12 +136,4 @@ export async function validateQadaReset() {
   };
 }
 
-if (isDirectExecution(import.meta.url)) {
-  const res = await validateQadaReset();
-  if (res.ok) {
-    console.log(`[PASS] ${res.name}: ${res.summary}`);
-  } else {
-    console.error(`[FAIL] ${res.name}:\n - ${res.errors.join("\n - ")}`);
-    process.exit(1);
-  }
-}
+await runCli(import.meta.url, validateQadaReset);
