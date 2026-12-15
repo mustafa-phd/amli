@@ -223,7 +223,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=172";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=173";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -3975,31 +3975,77 @@ function getRequiredDetailBuckets(items = state.data) {
 
 // On-demand detail chunk loader and offline pack downloader extracted to lazy module assets/js/offline-details.js
 
-function hasPageVerifiedCitation(citations) {
-  if (!Array.isArray(citations) || citations.length === 0) return false;
-  return citations.some(c => (
-    c
-    && typeof c === "object"
-    && c.narrator_specificity === "specific"
-    && Number.isInteger(c.page)
-    && c.page >= 1
-  ));
+const SECONDARY_SOURCE_IDS = new Set([
+  "bihar_al_anwar",
+  "wasail_al_shia",
+  "tuhfat_al_zair",
+  "zad_al_maad",
+  "al_sahifa_al_alawiyya",
+  "awalim_al_ulum"
+]);
+const COMPILER_SOURCE_IDS = new Set(["mafatih_al_jinan", "baqiyat_al_salihat", "mafatih"]);
+
+function getCitationSourceTier(citation, sourcesById = null) {
+  if (!citation || typeof citation !== "object") return "primary";
+  if (citation.source_tier === "primary" || citation.source_tier === "secondary" || citation.source_tier === "compiler") {
+    return citation.source_tier;
+  }
+  const sid = typeof citation.source_id === "string" ? citation.source_id.trim() : "";
+  const map = sourcesById || (state && state.sourcesById) || null;
+  if (sid && map && typeof map.get === "function") {
+    const src = map.get(sid);
+    if (src && (src.source_tier === "primary" || src.source_tier === "secondary" || src.source_tier === "compiler")) {
+      return src.source_tier;
+    }
+  }
+  if (SECONDARY_SOURCE_IDS.has(sid)) return "secondary";
+  if (COMPILER_SOURCE_IDS.has(sid) || citation.narrator_specificity === "compiler") return "compiler";
+  return "primary";
 }
 
-function getVerificationTier(status, citations, isStructuralIntro = false) {
+function isSpecificPaginatedCitation(c) {
+  return Boolean(c && typeof c === "object" && c.narrator_specificity === "specific" && Number.isInteger(c.page) && c.page >= 1);
+}
+
+function hasPageVerifiedCitation(citations, sourcesById = null) {
+  if (!Array.isArray(citations) || citations.length === 0) return false;
+  return citations.some(c => getCitationSourceTier(c, sourcesById) === "primary" && isSpecificPaginatedCitation(c));
+}
+
+function getVerificationTier(status, citations, isStructuralIntro = false, sourcesById = null) {
   if (isStructuralIntro) return "structural_note";
-  if (status === "verified") {
-    return hasPageVerifiedCitation(citations) ? "page_verified" : "source_linked";
-  }
   if (status === "mafatih_only") return "mafatih_only";
-  return "pending_review";
+  if (status !== "verified") return "pending_review";
+  const list = Array.isArray(citations) ? citations.filter(c => c && typeof c === "object") : [];
+  if (list.length === 0) return "source_linked";
+  const primary = [];
+  const secondary = [];
+  for (let i = 0; i < list.length; i++) {
+    const t = getCitationSourceTier(list[i], sourcesById);
+    if (t === "primary") primary.push(list[i]);
+    else if (t === "secondary") secondary.push(list[i]);
+  }
+  if (primary.length > 0) {
+    if (primary.some(isSpecificPaginatedCitation)) return "page_verified";
+    if (primary.some(c => c.narrator_specificity !== "generic_umbrella")) return "source_linked";
+    return "umbrella_linked";
+  }
+  if (secondary.length > 0) {
+    return secondary.some(isSpecificPaginatedCitation) ? "secondary_verified" : "secondary_linked";
+  }
+  return "mafatih_only";
 }
 
 // getCitationPendingNoticeText extracted to lazy module assets/js/provenance-popover.js
 
+const VALID_VERIFY_TIERS = new Set([
+  "page_verified", "source_linked", "secondary_verified", "secondary_linked",
+  "umbrella_linked", "mafatih_only", "structural_note", "pending_review"
+]);
+
 function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   const opts = options && typeof options === "object" ? options : {};
-  const variant = opts.variant === "full" ? "full" : "compact";
+  const full = opts.variant === "full";
   const showPending = Boolean(opts.showPending);
   const itemIdAttr = opts.itemId !== undefined && opts.itemId !== null
     ? ` data-verify-item-id="${escapeHtml(String(opts.itemId))}"`
@@ -4007,7 +4053,7 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
 
   let tier = "pending_review";
   if (statusOrResolved && typeof statusOrResolved === "object") {
-    if (typeof statusOrResolved.verification_tier === "string" && statusOrResolved.verification_tier) {
+    if (typeof statusOrResolved.verification_tier === "string" && VALID_VERIFY_TIERS.has(statusOrResolved.verification_tier)) {
       tier = statusOrResolved.verification_tier;
     } else {
       tier = getVerificationTier(
@@ -4017,30 +4063,21 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
       );
     }
   } else if (typeof statusOrResolved === "string") {
-    if (statusOrResolved === "page_verified" || statusOrResolved === "source_linked" || statusOrResolved === "mafatih_only" || statusOrResolved === "structural_note" || statusOrResolved === "pending_review") {
-      tier = statusOrResolved;
-    } else if (statusOrResolved === "verified") {
-      tier = "source_linked";
-    }
+    if (VALID_VERIFY_TIERS.has(statusOrResolved)) tier = statusOrResolved;
+    else if (statusOrResolved === "verified") tier = "source_linked";
   }
 
-  if (tier === "page_verified") {
-    return `<span class="verify-badge is-verified" data-verify-tier="page_verified"${itemIdAttr} title="موثّق من المصادر الأولية برقم الصفحة والراوي المحدّد">${ic("task_alt", "s14")}موثّق بالصفحة</span>`;
-  }
-  if (tier === "source_linked") {
-    const label = variant === "full" ? "مرتبط بمصدر أولي" : "مرتبط بمصدر";
-    return `<span class="verify-badge is-source-linked" data-verify-tier="source_linked"${itemIdAttr} title="مرتبط بمصدر أولي — توثيق رقم الصفحة أو الراوي المحدّد قيد الاستكمال">${ic("menu_book", "s14")}${label}</span>`;
-  }
-  if (tier === "mafatih_only") {
-    const label = variant === "full" ? "من متن مفاتيح الجنان" : "متن المفاتيح";
-    return `<span class="verify-badge is-mafatih" data-verify-tier="mafatih_only"${itemIdAttr} title="من متن مفاتيح الجنان">${label}</span>`;
-  }
-  if (tier === "structural_note") {
-    return `<span class="verify-badge is-structural" data-verify-tier="structural_note"${itemIdAttr} title="مقدمة تحريرية من متن مفاتيح الجنان">مقدمة تحريرية</span>`;
-  }
-  if (showPending) {
-    return `<span class="verify-badge is-pending" data-verify-tier="pending_review"${itemIdAttr} title="قيد المراجعة والتوثيق">قيد المراجعة والتوثيق</span>`;
-  }
+  const badge = (cls, t, title, icon, label) =>
+    `<span class="verify-badge ${cls}" data-verify-tier="${t}"${itemIdAttr} title="${title}">${icon ? ic(icon, "s14") : ""}${label}</span>`;
+
+  if (tier === "page_verified") return badge("is-verified", tier, "موثّق من المصادر الأولية برقم الصفحة والراوي المحدّد", "task_alt", "موثّق بالصفحة");
+  if (tier === "source_linked") return badge("is-source-linked", tier, "مرتبط بمصدر أولي براوٍ محدّد — توثيق رقم الصفحة قيد الاستكمال", "menu_book", full ? "مرتبط بمصدر أولي" : "مرتبط بمصدر");
+  if (tier === "secondary_verified") return badge("is-secondary-verified", tier, "موثّق برقم الصفحة من موسوعة أو مصدر ثانوي متأخر", "task_alt", full ? "موثّق من مصدر ثانوي" : "مصدر ثانوي موثّق");
+  if (tier === "secondary_linked") return badge("is-secondary-linked", tier, "مرتبط بمصدر ثانوي متأخر — توثيق رقم الصفحة أو المصدر الأولي قيد الاستكمال", "menu_book", full ? "مرتبط بمصدر ثانوي" : "مصدر ثانوي");
+  if (tier === "umbrella_linked") return badge("is-umbrella-linked", tier, "إحالة عامة إلى كتاب حديثي أولي — توثيق الراوي المحدّد ورقم الصفحة قيد الاستكمال", "menu_book", full ? "إحالة عامة لكتاب أولي" : "إحالة عامة");
+  if (tier === "mafatih_only") return badge("is-mafatih", tier, "من متن مفاتيح الجنان", "", full ? "من متن مفاتيح الجنان" : "متن المفاتيح");
+  if (tier === "structural_note") return badge("is-structural", tier, "مقدمة تحريرية من متن مفاتيح الجنان", "", "مقدمة تحريرية");
+  if (showPending) return badge("is-pending", "pending_review", "قيد المراجعة والتوثيق", "", "قيد المراجعة والتوثيق");
   return "";
 }
 
@@ -6841,6 +6878,7 @@ Object.assign(coreHooks, {
   deleteDetailKeysFromIdb,
   bodySearchIndexCache,
   loadReaderModule,
+  getCitationSourceTier,
   getVerificationTier,
   renderVerificationBadgeHtml
 });

@@ -34,6 +34,46 @@ function formatCitationVolumePage(citation) {
   return parts.join("، ");
 }
 
+const FALLBACK_SECONDARY_IDS = new Set([
+  "bihar_al_anwar",
+  "wasail_al_shia",
+  "tuhfat_al_zair",
+  "zad_al_maad",
+  "al_sahifa_al_alawiyya",
+  "awalim_al_ulum"
+]);
+const FALLBACK_COMPILER_IDS = new Set(["mafatih_al_jinan", "baqiyat_al_salihat", "mafatih"]);
+
+function resolveCitationSourceTier(citation, sourcesMap = null) {
+  if (typeof coreHooks.getCitationSourceTier === "function") {
+    return coreHooks.getCitationSourceTier(citation, sourcesMap);
+  }
+  if (!citation || typeof citation !== "object") return "primary";
+  if (citation.source_tier === "primary" || citation.source_tier === "secondary" || citation.source_tier === "compiler") {
+    return citation.source_tier;
+  }
+  const sid = typeof citation.source_id === "string" ? citation.source_id.trim() : "";
+  if (sid && sourcesMap && typeof sourcesMap.get === "function") {
+    const src = sourcesMap.get(sid);
+    if (src && (src.source_tier === "primary" || src.source_tier === "secondary" || src.source_tier === "compiler")) {
+      return src.source_tier;
+    }
+  }
+  if (FALLBACK_SECONDARY_IDS.has(sid)) return "secondary";
+  if (FALLBACK_COMPILER_IDS.has(sid) || citation.narrator_specificity === "compiler") return "compiler";
+  return "primary";
+}
+
+function renderSourceTierPillHtml(sourceTier) {
+  if (sourceTier === "secondary") {
+    return `<span class="prov-tier-pill is-secondary" data-source-tier="secondary">مصدر ثانوي</span>`;
+  }
+  if (sourceTier === "compiler") {
+    return `<span class="prov-tier-pill is-compiler" data-source-tier="compiler">جمع مفاتيح الجنان</span>`;
+  }
+  return `<span class="prov-tier-pill is-primary" data-source-tier="primary">مصدر أولي</span>`;
+}
+
 function getCitationPendingNoticeText(citations, tierOrOptions = null) {
   if (!Array.isArray(citations) || citations.length === 0) return "";
   let tier = "";
@@ -53,6 +93,12 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
     c && typeof c === "object" && c.narrator_specificity === "compiler"
   ));
   if (allCompilerOnly) return "";
+  const hasPaginatedCitation = citations.some(c => (
+    c
+    && typeof c === "object"
+    && Number.isInteger(c.page)
+    && c.page >= 1
+  ));
   const hasMissingVolumePage = citations.some(c => (
     !c
     || typeof c !== "object"
@@ -64,6 +110,12 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
     && typeof c === "object"
     && c.narrator_specificity === "generic_umbrella"
   ));
+  if (hasPaginatedCitation && hasMissingVolumePage) {
+    if (hasGenericNarrator) {
+      return "تم توثيق المرجع الأساسي برقم الصفحة، ويجري استكمال أرقام الصفحات والرواة لبعض المصادر الإضافية.";
+    }
+    return "تم توثيق المرجع الأساسي برقم الصفحة، ويجري استكمال أرقام الصفحات لبعض المصادر الإضافية.";
+  }
   if (hasMissingVolumePage && hasGenericNarrator) {
     return "توثيق رقم الصفحة الدقيقة والراوي المحدّد من الطبعة المعتمدة قيد الاستكمال.";
   }
@@ -110,8 +162,13 @@ function resolveItemCitations(itemOrId, options = {}) {
       if (!ref || typeof ref !== "object") continue;
       const src = typeof ref.source_id === "string" ? sourcesMap.get(ref.source_id) : null;
       if (!src) continue;
+      const sourceTier = resolveCitationSourceTier(
+        { source_id: src.source_id, source_tier: src.source_tier || ref.source_tier, narrator_specificity: ref.narrator_specificity },
+        sourcesMap
+      );
       resolved.push({
         source_id: src.source_id,
+        source_tier: sourceTier,
         book_title: src.book_title || "",
         primary_book: src.book_title || "",
         author: src.author || "",
@@ -127,7 +184,7 @@ function resolveItemCitations(itemOrId, options = {}) {
     }
     return {
       verification_status: status,
-      verification_tier: coreHooks.getVerificationTier(status, resolved, isStructuralIntro),
+      verification_tier: coreHooks.getVerificationTier(status, resolved, isStructuralIntro, sourcesMap),
       citations: resolved,
       fromCatalog: true
     };
@@ -136,6 +193,7 @@ function resolveItemCitations(itemOrId, options = {}) {
   const fallbackCitations = resolvedItem && Array.isArray(resolvedItem.citations)
     ? resolvedItem.citations.map(c => ({
       source_id: c.source_id || "",
+      source_tier: resolveCitationSourceTier(c, sourcesMap),
       book_title: c.book_title || c.primary_book || "",
       primary_book: c.primary_book || c.book_title || "",
       author: c.author || "",
@@ -153,13 +211,13 @@ function resolveItemCitations(itemOrId, options = {}) {
   const precomputedTier = resolvedItem && typeof resolvedItem.verification_tier === "string" && resolvedItem.verification_tier
     ? resolvedItem.verification_tier
     : "";
-  const usePrecomputedTier = Boolean(precomputedTier && (!hasState || !state.citationsLoaded || fallbackCitations.length === 0));
+  const usePrecomputedTier = Boolean(precomputedTier && fallbackCitations.length === 0);
 
   return {
     verification_status: status,
     verification_tier: usePrecomputedTier
       ? precomputedTier
-      : coreHooks.getVerificationTier(status, fallbackCitations, isStructuralIntro),
+      : coreHooks.getVerificationTier(status, fallbackCitations, isStructuralIntro, sourcesMap),
     citations: fallbackCitations,
     fromCatalog: false
   };
@@ -212,9 +270,10 @@ function renderProvenanceHtml(item, options = {}) {
       const noteText = normalizeUiDigits(c.note || "");
       const hasStructuredLoc = Boolean(sectionText || vpNum);
       const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
+      const tierPillHtml = renderSourceTierPillHtml(resolveCitationSourceTier(c));
       return `
       <li class="prov-item">
-        <div class="prov-book">${escapeHtml(bookTitle)}</div>
+        <div class="prov-book"><span>${escapeHtml(bookTitle)}</span>${tierPillHtml}</div>
         <dl class="prov-meta">
           <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(authorText)}</dd></div>
           ${editionText ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(editionText)}</dd></div>` : ""}
@@ -323,7 +382,8 @@ function renderActSourcePopoverHtml(entry, options = {}) {
         vpNum ? `الموضع: ${escapeHtml(vpNum)}` : "",
         !hasStructuredLoc && volumePageText ? `الموضع: ${escapeHtml(volumePageText)}` : ""
       ].filter(Boolean).join(" • ");
-      return `<li class="source-pop-item"><div class="source-pop-book">${escapeHtml(bookTitle)}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${noteText ? `<div class="source-pop-note">${escapeHtml(noteText)}</div>` : ""}</li>`;
+      const tierPillHtml = renderSourceTierPillHtml(resolveCitationSourceTier(c));
+      return `<li class="source-pop-item"><div class="source-pop-book"><span>${escapeHtml(bookTitle)}</span>${tierPillHtml}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${noteText ? `<div class="source-pop-note">${escapeHtml(noteText)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
     const popoverTier = resolved.verification_tier || coreHooks.getVerificationTier(
       resolved.verification_status,

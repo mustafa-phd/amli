@@ -648,7 +648,7 @@ function buildWorshipStations(now = new Date()) {
       : classified.anchor;
 
     const hasDailyEwTimed = Boolean(
-      !isOccasionMatch && !isWeeklyMatch && ew && (
+      explicitMode !== "anytime" && !isOccasionMatch && !isWeeklyMatch && ew && (
         (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) ||
         (Array.isArray(ew.windows) && ew.windows.length > 0) ||
         (
@@ -680,7 +680,14 @@ function buildWorshipStations(now = new Date()) {
           effectiveAnchor = ewAnchorToStationAnchor[ew.start_anchor];
         }
       }
-    } else if (matchedAsEve && explicitMode !== "anytime" && ew && ew.start_anchor && ew.end_anchor) {
+    } else if (
+      matchedAsEve &&
+      ew &&
+      (
+        (explicitMode !== "anytime" && ew.start_anchor && ew.end_anchor) ||
+        (Array.isArray(ew.windows) && ew.windows.some(w => w && w.phase === "night" && w.start_anchor && w.end_anchor))
+      )
+    ) {
       effectiveMode = "timed";
       effectiveAnchor = ew.start_anchor === "last_third" ? "sahar" : "eve_deeds";
     }
@@ -799,7 +806,7 @@ function buildWorshipStations(now = new Date()) {
     const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
       ? state.dataById
       : new Map(state.data.map(item => [item.id, item]));
-    const { eveIds, dayIds } = WorshipSchedule.lookupDayBucketIds(
+    const { eveIds, dayIds, occasionEveIds, occasionDayIds } = WorshipSchedule.lookupDayBucketIds(
       state.hijriDayBuckets,
       activeOccHijri ? activeOccHijri.month : null,
       activeOccHijri ? activeOccHijri.day : null,
@@ -810,6 +817,7 @@ function buildWorshipStations(now = new Date()) {
       { mode: "prayer_times", eveDow: islamicDow }
     );
     const activeIds = isNocturnal ? eveIds : dayIds;
+    const occasionActiveSet = new Set(isNocturnal ? (occasionEveIds || []) : (occasionDayIds || []));
     for (let i = 0; i < activeIds.length; i++) {
       const id = activeIds[i];
       if (seenMafatihIds.has(id)) continue;
@@ -828,7 +836,8 @@ function buildWorshipStations(now = new Date()) {
         hasWeekdayRule ||
         hasWeekdaySubWindow
       );
-      pushMafatihEntry(it, isNocturnal, isWeeklyMatch, !isWeeklyMatch);
+      const isOccasionMatch = occasionActiveSet.has(id);
+      pushMafatihEntry(it, isNocturnal, isWeeklyMatch, isOccasionMatch);
     }
     const dailySource = (Array.isArray(state.dailyItems) && state.dailyItems.length > 0 && state.dataById instanceof Map && state.dataById.size === state.data.length)
       ? state.dailyItems
@@ -858,8 +867,10 @@ function buildWorshipStations(now = new Date()) {
         schedMap,
         { mode: "prayer_times", eveDow: islamicDow }
       );
+      const occasionActiveIds = isNocturnal ? matched.occasionNightIds : matched.occasionDayIds;
       const activeItems = (isNocturnal ? matched.nightItems : matched.dayItems).filter(it => {
         if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) return false;
+        if (occasionActiveIds && occasionActiveIds.has(it.id)) return true;
         const ew = it.execution_window;
         if (ew && (ew.recurrence === "daily" || ew.recurrence === "weekly")) return false;
         if (!ew && (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) return false;
@@ -874,8 +885,14 @@ function buildWorshipStations(now = new Date()) {
           it.execution_window && Array.isArray(it.execution_window.windows) &&
           it.execution_window.windows.some(w => w && Array.isArray(w.weekdays) && w.weekdays.length > 0)
         );
-        const isWeeklyItem = hasWeekdayRule || hasWeekdaySubWindow;
-        pushMafatihEntry(it, isNocturnal, isWeeklyItem, !isWeeklyItem);
+        const isWeeklyItem = Boolean(
+          (it.execution_window && it.execution_window.recurrence === "weekly") ||
+          it.temporal === "أسبوعي / أيام الأسبوع" ||
+          hasWeekdayRule ||
+          hasWeekdaySubWindow
+        );
+        const isOccasionMatch = occasionActiveIds ? occasionActiveIds.has(it.id) : !isWeeklyItem;
+        pushMafatihEntry(it, isNocturnal, isWeeklyItem, isOccasionMatch);
       }
     }
 
