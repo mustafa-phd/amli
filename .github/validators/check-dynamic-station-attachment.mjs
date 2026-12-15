@@ -532,6 +532,71 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`worshipCache.revision must increment on rebuild (${revBefore} -> ${revAfterBuild})`);
     }
 
+    // 13. Ramadan Sahar deeds (140, 141, 142, 144, 145) activate on an active card at last_third and move to sahar at Fajr-45m
+    const ramadanBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-03-10T21:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
+    const lastThirdPlus10 = new Date(ramadanBase.sunnah.lastThirdOfTheNight.getTime() + 10 * 60000);
+    const saharActiveTime = new Date(ramadanBase.nextFajr.getTime() - 20 * 60000);
+    state.hijri = { year: 1447, month: 9, day: 21 };
+    worshipCache.key = "";
+    const ramadanLastThirdStations = buildWorshipStations(lastThirdPlus10);
+    const ramadanLastThirdCore = worshipCache.coreStations || [];
+    const ramadanLastThirdById = new Map(ramadanLastThirdStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [140, 141, 142, 144, 145]) {
+      const st = ramadanLastThirdById.get(id);
+      const parentCore = st ? getStationById(ramadanLastThirdCore, st.parentStationId) : null;
+      if (!st || !parentCore || lastThirdPlus10 < parentCore.time || lastThirdPlus10 > parentCore.endTime) {
+        errors.push(`Ramadan last_third+10m ID ${id}: expected active parent station, got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    worshipCache.key = "";
+    const ramadanSaharStations = buildWorshipStations(saharActiveTime);
+    const ramadanSaharById = new Map(ramadanSaharStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [140, 141, 142, 144, 145]) {
+      const st = ramadanSaharById.get(id);
+      if (!st || st.parentStationId !== "sahar") {
+        errors.push(`Ramadan Fajr-20m ID ${id}: expected parentStationId 'sahar', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+
+    // 14. Shared post-prayer deeds transition to Asr (showAsrFadila=true) and Isha (showIshaOpt=true)
+    state.showAsrFadila = true;
+    state.showIshaOpt = true;
+    state.hijri = { year: 1447, month: 9, day: 10 };
+    const asrPlus20 = new Date(ctx1400.baseTimes.pt.asr.getTime() + 20 * 60000);
+    worshipCache.key = "";
+    const asrFadilaStations = buildWorshipStations(asrPlus20);
+    const asrFadilaById = new Map(asrFadilaStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [413, 436, 437, 438]) {
+      const st = asrFadilaById.get(id);
+      if (!st || st.parentStationId !== "asr") {
+        errors.push(`showAsrFadila=true at Asr+20m ID ${id}: expected parentStationId 'asr', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    const ishaPlus20 = new Date(ctx1400.baseTimes.pt.isha.getTime() + 20 * 60000);
+    worshipCache.key = "";
+    const ishaOptStations = buildWorshipStations(ishaPlus20);
+    const ishaOptById = new Map(ishaOptStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [413, 436, 437, 438]) {
+      const st = ishaOptById.get(id);
+      if (!st || st.parentStationId !== "isha") {
+        errors.push(`showIshaOpt=true at Isha+20m ID ${id}: expected parentStationId 'isha', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    state.showAsrFadila = false;
+    state.showIshaOpt = false;
+
+    // 15. mafatihTimed stations in buildWorshipStations are sorted active-first
+    const nonCoreTimed1400 = stations1400.filter(s => !s.isCore && !s.untimed && s.time && s.endTime);
+    let sawNonActive = false;
+    for (const st of nonCoreTimed1400) {
+      const isAct = t1400 >= st.time && t1400 <= st.endTime;
+      if (!isAct) sawNonActive = true;
+      else if (sawNonActive) {
+        errors.push(`buildWorshipStations mafatihTimed not sorted active-first: active ${st.id} appeared after non-active deed`);
+        break;
+      }
+    }
+
     }
   );
 

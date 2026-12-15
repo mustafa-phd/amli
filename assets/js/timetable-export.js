@@ -54,8 +54,8 @@ function formatIcsDateValue(year, month, day) {
   return `${y}${pad2(month)}${pad2(day)}`;
 }
 
-function addOneCivilDay(year, month, day) {
-  const dt = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + 1));
+function shiftCivilDay(year, month, day, deltaDays) {
+  const dt = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + Number(deltaDays || 0)));
   return {
     year: dt.getUTCFullYear(),
     month: dt.getUTCMonth() + 1,
@@ -123,13 +123,16 @@ function buildUpcomingOccasionsIcs(occasions, meta = {}) {
       greg = hijriToGregorianFn(occ.year, occ.month, occ.day, now);
     }
     if (!(greg instanceof Date) || Number.isNaN(greg.getTime())) continue;
-    const gy = greg.getFullYear();
-    const gm = greg.getMonth() + 1;
-    const gd = greg.getDate();
-    const nextCivil = addOneCivilDay(gy, gm, gd);
+    const isEveOnly = occ.isEveOnly === true || occ.eveOnly === true;
+    const baseCivil = isEveOnly
+      ? shiftCivilDay(greg.getFullYear(), greg.getMonth() + 1, greg.getDate(), -1)
+      : { year: greg.getFullYear(), month: greg.getMonth() + 1, day: greg.getDate() };
+    const nextCivil = shiftCivilDay(baseCivil.year, baseCivil.month, baseCivil.day, 1);
     const title = occ.primaryTitle || occ.dateLabel || `مناسبة ${occ.day}/${occ.month}`;
     const descParts = [
-      `التاريخ الهجري: ${occ.dateLabel || `${occ.day}/${occ.month}`} ${occ.year} هـ`
+      isEveOnly
+        ? `تبدأ الليلة عند غروب الشمس (ليلة ${occ.dateLabel || `${occ.day}/${occ.month}`} ${occ.year} هـ)`
+        : `التاريخ الهجري: ${occ.dateLabel || `${occ.day}/${occ.month}`} ${occ.year} هـ`
     ];
     if (occ.count > 1) {
       descParts.push(`عدد الأعمال المسجلة: ${occ.count}`);
@@ -137,7 +140,7 @@ function buildUpcomingOccasionsIcs(occasions, meta = {}) {
 
     events.push({
       uid: `amli-occasion-${occ.year}-${pad2(occ.month)}-${pad2(occ.day)}@amli.app`,
-      dtStart: formatIcsDateValue(gy, gm, gd),
+      dtStart: formatIcsDateValue(baseCivil.year, baseCivil.month, baseCivil.day),
       dtEnd: formatIcsDateValue(nextCivil.year, nextCivil.month, nextCivil.day),
       summary: title,
       description: descParts.join("\n")

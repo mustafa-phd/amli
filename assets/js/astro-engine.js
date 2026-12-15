@@ -17,8 +17,10 @@ const HighLatitudeRule = Object.freeze({
   SeventhOfTheNight: "SeventhOfTheNight",
   TwilightAngle: "TwilightAngle",
   recommended(coords) {
-    const lat = typeof coords === "number" ? coords : (coords && (coords.latitude ?? coords.lat));
-    return Math.abs(Number(lat) || 0) > 48 ? "SeventhOfTheNight" : "MiddleOfTheNight";
+    // MiddleOfTheNight preserves all finite astronomical Fajr/Isha twilight while
+    // transitioning continuously (0-min jump) when twilight ceases at high latitudes.
+    void coords;
+    return "MiddleOfTheNight";
   }
 });
 
@@ -155,7 +157,7 @@ function solveAsrUtcHours(year, month, day, lat, lng, shadowFactor, transitHours
 function moonsightingSeasonalMins(lat, year, month, day, isFajr) {
   const doy = Math.floor((Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / 86400000) + 1;
   const dyy = lat >= 0 ? (doy >= 355 ? doy - 355 : doy + 10) : (doy >= 172 ? doy - 172 : doy + 193);
-  const absLat = Math.abs(lat);
+  const absLat = Math.min(55, Math.abs(lat));
   const a = 75 + (28.65 / 55) * absLat;
   const b = isFajr ? 75 + (19.44 / 55) * absLat : 75 + (25.6 / 55) * absLat;
   const c = isFajr ? 75 + (32.74 / 55) * absLat : 75 + (2.05 / 55) * absLat;
@@ -211,41 +213,51 @@ function highLatPortion(rule, angle) {
   return 0.5;
 }
 
-function computeSingleDay(lat, lng, year, month, day, params) {
-  const dayStartMs = Date.UTC(year, month - 1, day);
-  const transitH = solveSolarTransitUtcHours(year, month, day, lng);
-  let sunriseH = solveAltitudeUtcHours(year, month, day, lat, lng, HORIZON_ALT, true, transitH);
-  let sunsetH = solveAltitudeUtcHours(year, month, day, lat, lng, HORIZON_ALT, false, transitH);
-
+function solveHorizonPair(year, month, day, lat, lng, transitH) {
   let effLat = lat;
+  let sunriseH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, true, transitH);
+  let sunsetH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, false, transitH);
   if (!Number.isFinite(sunriseH) || !Number.isFinite(sunsetH)) {
     const sign = lat >= 0 ? 1 : -1;
     const { declination } = solarCoordinates(julianDay(year, month, day, transitH));
-    const maxNonPolar = Math.max(0, 90 - Math.abs(declination) - 1.5);
-    effLat = sign * Math.min(Math.abs(lat), Math.min(64.5, maxNonPolar));
+    const isPolarSummer = lat * declination >= 0;
+    const horizonMargin = isPolarSummer ? HORIZON_ALT : -HORIZON_ALT;
+    const maxNonPolar = Math.max(0, 90 - Math.abs(declination) + horizonMargin - 0.25);
+    effLat = sign * Math.min(Math.abs(lat), maxNonPolar);
     sunriseH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, true, transitH);
     sunsetH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, false, transitH);
+    if (!Number.isFinite(sunriseH) || !Number.isFinite(sunsetH)) {
+      const tighterLat = sign * Math.max(0, Math.abs(effLat) - 0.5);
+      effLat = tighterLat;
+      sunriseH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, true, transitH);
+      sunsetH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, false, transitH);
+    }
     if (!Number.isFinite(sunriseH) || !Number.isFinite(sunsetH)) {
       sunriseH = transitH - 6;
       sunsetH = transitH + 6;
     }
   }
+  return { effLat, sunriseH, sunsetH };
+}
+
+function computeSingleDay(lat, lng, year, month, day, params) {
+  const dayStartMs = Date.UTC(year, month - 1, day);
+  const transitH = solveSolarTransitUtcHours(year, month, day, lng);
+  const { effLat, sunriseH, sunsetH } = solveHorizonPair(year, month, day, lat, lng, transitH);
 
   const prevCal = new Date(Date.UTC(year, month - 1, day - 1));
   const pY = prevCal.getUTCFullYear();
   const pM = prevCal.getUTCMonth() + 1;
   const pD = prevCal.getUTCDate();
   const prevTransitH = solveSolarTransitUtcHours(pY, pM, pD, lng);
-  let prevSunsetH = solveAltitudeUtcHours(pY, pM, pD, effLat, lng, HORIZON_ALT, false, prevTransitH);
-  if (!Number.isFinite(prevSunsetH)) prevSunsetH = prevTransitH + 6;
+  const { sunsetH: prevSunsetH } = solveHorizonPair(pY, pM, pD, lat, lng, prevTransitH);
 
   const nextCal = new Date(Date.UTC(year, month - 1, day + 1));
   const nY = nextCal.getUTCFullYear();
   const nM = nextCal.getUTCMonth() + 1;
   const nD = nextCal.getUTCDate();
   const nextTransitH = solveSolarTransitUtcHours(nY, nM, nD, lng);
-  let nextSunriseH = solveAltitudeUtcHours(nY, nM, nD, effLat, lng, HORIZON_ALT, true, nextTransitH);
-  if (!Number.isFinite(nextSunriseH)) nextSunriseH = nextTransitH - 6;
+  const { sunriseH: nextSunriseH } = solveHorizonPair(nY, nM, nD, lat, lng, nextTransitH);
 
   const sunriseMs = dayStartMs + sunriseH * MS_HR;
   const sunsetMs = dayStartMs + sunsetH * MS_HR;
@@ -261,8 +273,9 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   const asrMs = dayStartMs + asrH * MS_HR;
 
   let fajrMs;
-  if (params.moonsighting && Math.abs(lat) < 55) {
-    fajrMs = sunriseMs - moonsightingSeasonalMins(lat, year, month, day, true) * MS_MIN;
+  if (params.moonsighting) {
+    const seasonalFajrMs = sunriseMs - moonsightingSeasonalMins(lat, year, month, day, true) * MS_MIN;
+    fajrMs = Math.min(sunriseMs, Math.max(seasonalFajrMs, sunriseMs - prevNightMs * 0.5));
   } else {
     const fajrH = params.fajrAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
@@ -276,8 +289,9 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   let ishaMs;
   if (params.ishaInterval > 0) {
     ishaMs = sunsetMs + params.ishaInterval * MS_MIN;
-  } else if (params.moonsighting && Math.abs(lat) < 55) {
-    ishaMs = sunsetMs + moonsightingSeasonalMins(lat, year, month, day, false) * MS_MIN;
+  } else if (params.moonsighting) {
+    const seasonalIshaMs = sunsetMs + moonsightingSeasonalMins(lat, year, month, day, false) * MS_MIN;
+    ishaMs = Math.max(sunsetMs, Math.min(seasonalIshaMs, sunsetMs + nightMs * 0.5));
   } else {
     const ishaH = params.ishaAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
@@ -291,9 +305,16 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   let maghribMs;
   if (params.maghribAngle > 0) {
     const maghribH = solveAltitudeUtcHours(year, month, day, effLat, lng, -params.maghribAngle, false, transitH);
-    const fallbackMaghribMs = sunsetMs + Math.min(nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle), Math.max(0, ishaMs - sunsetMs) * 0.5);
+    const maxMaghribSpanMs = Math.max(0, ishaMs - sunsetMs);
+    const maghribCapMs = maxMaghribSpanMs > MS_MIN ? ishaMs - MS_MIN : ishaMs;
+    const fallbackMaghribMs = sunsetMs + Math.min(
+      nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle),
+      Math.max(0, maghribCapMs - sunsetMs)
+    );
     const astroMaghribMs = Number.isFinite(maghribH) ? Math.max(dayStartMs + maghribH * MS_HR, sunsetMs) : NaN;
-    maghribMs = (Number.isFinite(astroMaghribMs) && astroMaghribMs < ishaMs) ? astroMaghribMs : fallbackMaghribMs;
+    maghribMs = Number.isFinite(astroMaghribMs)
+      ? Math.min(astroMaghribMs, maghribCapMs)
+      : fallbackMaghribMs;
     if (ishaMs < maghribMs) ishaMs = maghribMs;
   } else {
     maghribMs = sunsetMs;
@@ -418,7 +439,10 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
       pt.isha = new Date(clampedIshaMs);
     }
     if (pt.maghrib.getTime() >= pt.isha.getTime() && pt.isha.getTime() > sunsetMs) {
-      pt.maghrib = new Date(Math.floor((sunsetMs + pt.isha.getTime()) / 2));
+      const clampedMaghribMs = pt.isha.getTime() - sunsetMs > MS_MIN
+        ? pt.isha.getTime() - MS_MIN
+        : Math.floor((sunsetMs + pt.isha.getTime()) / 2);
+      pt.maghrib = new Date(clampedMaghribMs);
     } else if (pt.maghrib.getTime() > pt.isha.getTime()) {
       pt.maghrib = new Date(pt.isha.getTime());
     }

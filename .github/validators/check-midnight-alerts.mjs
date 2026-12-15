@@ -282,6 +282,41 @@ export async function validateMidnightAlerts() {
     assert(disabledPayload && Array.isArray(disabledPayload.stations) && disabledPayload.stations.length === 0, "triggerBackgroundAlertSync must fast-path empty stations: [] when alerts are disabled");
     const swSrcText = readText("sw.js");
     assert(swSrcText.includes("let firedCacheQueue = Promise.resolve()") && swSrcText.includes("enqueueFiredCacheOp") && swSrcText.includes("Array.isArray(data.tags)"), "sw.js must serialize ALERT_FIRED_KEY updates via firedCacheQueue and accept data.tags array");
+
+    // 6. Pre-sunset SW payload includes tomorrow's Imsak & Fajr, stale state.stations refreshes, and core-app.js re-syncs on sunset rollover
+    state.alertPrefs = saveAlertPrefs({
+      ...normalizeAlertPrefs({}),
+      enabled: true,
+      imsak: true,
+      fajr: true,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+      midnight: true
+    });
+    const baghdadNoon = new Date("2026-06-21T10:00:00Z"); // 13:00+03:00 (before sunset on 2026-06-21)
+    worshipCache.key = "";
+    const noonStations = buildWorshipStations(baghdadNoon);
+    const noonPayload = swSyncFn(baghdadNoon, noonStations, true);
+    const nextDaySubh = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-subh");
+    const nextDayImsak = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-imsak");
+    assert(Boolean(nextDaySubh && nextDayImsak), "Pre-sunset SW payload must include tomorrow's 2026-06-22-subh and 2026-06-22-imsak");
+
+    // Stale stations from noon must be refreshed when syncing at evening
+    state.stations = noonStations;
+    const staleRefreshPayload = syncAlertScheduleFromState({ now: baghdadEvening, force: true });
+    assert(
+      Boolean(staleRefreshPayload && staleRefreshPayload.stations.some(s => s.tag === "2026-06-22-subh") && staleRefreshPayload.dayKey === "2026-06-21"),
+      "syncAlertScheduleFromState must refresh stale stations when worshipCache is invalid"
+    );
+
+    const coreAppText = readText("assets/js/core-app.js");
+    assert(
+      coreAppText.includes("triggerBackgroundAlertSync({ now: rollNow, force: true })") &&
+      coreAppText.includes("coreHooks.isWorshipCacheValid"),
+      "core-app.js must re-sync background alerts on sunset rollover and validate worshipCache freshness"
+    );
     }
   );
 
