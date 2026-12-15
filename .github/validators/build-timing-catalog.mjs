@@ -100,7 +100,19 @@ function isCuratedPhaseConsistentLabel(ew, existingLabel) {
   if (ew.is_eve === true && ew.hijri_month === 9 && ew.hijri_day === 23) {
     return existingLabel === "سنوي • ليلة 23 من شهر رمضان المبارك (ليلة القدر)";
   }
-  if (ew.solar_month === 4 && ew.solar_day === undefined) {
+  if (
+    ew.solar_month === 4 &&
+    ew.solar_day === undefined &&
+    (
+      ew.solar_range === undefined ||
+      (
+        ew.solar_range.start_month === 4 &&
+        ew.solar_range.start_day === 14 &&
+        ew.solar_range.end_month === 5 &&
+        ew.solar_range.end_day === 13
+      )
+    )
+  ) {
     return existingLabel === "سنوي • شهر نيسان الرومي (14 نيسان – 13 أيار بالتقويم الشمسي)";
   }
   return false;
@@ -156,6 +168,20 @@ function deriveAnnualBaseLabelAr(ew) {
   const incEve = ew.include_eve === true;
 
   // Solar calendar entries
+  if (
+    ew.solar_range &&
+    Number.isInteger(ew.solar_range.start_month) &&
+    Number.isInteger(ew.solar_range.start_day) &&
+    Number.isInteger(ew.solar_range.end_month) &&
+    Number.isInteger(ew.solar_range.end_day)
+  ) {
+    const startMonth = SOLAR_MONTHS_AR[ew.solar_range.start_month];
+    const endMonth = SOLAR_MONTHS_AR[ew.solar_range.end_month];
+    if (!startMonth || !endMonth) {
+      throw new Error(`Unknown solar_range month: ${JSON.stringify(ew.solar_range)}`);
+    }
+    return `سنوي • ${toArabicDigits(ew.solar_range.start_day)} ${startMonth} – ${toArabicDigits(ew.solar_range.end_day)} ${endMonth} (التقويم الشمسي)`;
+  }
   if (Number.isInteger(ew.solar_month)) {
     const solarMonth = SOLAR_MONTHS_AR[ew.solar_month];
     if (!solarMonth) throw new Error(`Unknown solar_month: ${ew.solar_month}`);
@@ -358,8 +384,8 @@ function syncRuleEveFlags(rule, ew) {
 }
 
 function compareCompositeKeys(a, b) {
-  const pa = a.split("-").map(Number);
-  const pb = b.split("-").map(Number);
+  const pa = a.split(/[-.]+/).map(Number);
+  const pb = b.split(/[-.]+/).map(Number);
   const len = Math.max(pa.length, pb.length);
   for (let i = 0; i < len; i++) {
     const va = pa[i] ?? -1;
@@ -449,7 +475,8 @@ export function buildDerivedArtifacts(fullItems) {
     hijri_month_weekday: sortBucketMap(rawBuckets.hijri_month_weekday),
     hijri_month_weekday_occ: sortBucketMap(rawBuckets.hijri_month_weekday_occ),
     solar_date: sortBucketMap(rawBuckets.solar_date),
-    solar_month: sortBucketMap(rawBuckets.solar_month)
+    solar_month: sortBucketMap(rawBuckets.solar_month),
+    solar_range: sortBucketMap(rawBuckets.solar_range)
   };
 
   return {

@@ -19,7 +19,8 @@ export function createEmptyBuckets() {
     hijri_month_weekday: {},
     hijri_month_weekday_occ: {},
     solar_date: {},
-    solar_month: {}
+    solar_month: {},
+    solar_range: {}
   };
 }
 
@@ -128,6 +129,34 @@ export function indexRulesIntoBuckets(buckets, id, rules, { errors } = {}) {
         addToBucket(buckets.hijri_month_weekday, `${r.month}-${r.day_of_week}`, id, isEve, incEve);
       }
     } else if (r.type === "solar_date") {
+      const hasRangeFields =
+        r.start_month !== undefined ||
+        r.start_day !== undefined ||
+        r.end_month !== undefined ||
+        r.end_day !== undefined;
+      if (hasRangeFields) {
+        const validRange =
+          Number.isInteger(r.start_month) && r.start_month >= 1 && r.start_month <= 12 &&
+          Number.isInteger(r.start_day) && r.start_day >= 1 && r.start_day <= 31 &&
+          Number.isInteger(r.end_month) && r.end_month >= 1 && r.end_month <= 12 &&
+          Number.isInteger(r.end_day) && r.end_day >= 1 && r.end_day <= 31;
+        if (!validRange) {
+          if (validate) {
+            errors.push(
+              `ID ${id} rule[${i}]: solar_date range requires valid integer start_month/end_month (1..12) and start_day/end_day (1..31)`
+            );
+          }
+          continue;
+        }
+        addToBucket(
+          buckets.solar_range,
+          `${r.start_month}-${r.start_day}..${r.end_month}-${r.end_day}`,
+          id,
+          isEve,
+          incEve
+        );
+        continue;
+      }
       if (validate && (!Number.isInteger(r.month) || r.month < 1 || r.month > 12)) {
         errors.push(`ID ${id} rule[${i}]: solar_date invalid month ${JSON.stringify(r.month)}`);
         continue;

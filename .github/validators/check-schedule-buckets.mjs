@@ -1,5 +1,10 @@
 import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import { VALID_RULE_TYPES, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
+import {
+  lookupDayBucketIds,
+  hasDateSpecificOccasionFromBuckets,
+  hasDateSpecificOccasion
+} from "../../assets/js/day-buckets.js";
 
 function normBucket(b) {
   if (!b || typeof b !== "object") return null;
@@ -179,6 +184,70 @@ export function validateScheduleBuckets(datasets) {
   }
   if (schedule["402"] !== undefined || actualBucketIds.has(402)) {
     errors.push("ID 402 (structural_note): must be excluded from calendar_schedule.json and hijri_day_buckets.json");
+  }
+
+  // Solar range (Nisan ID 211) vs single-day solar occasion (Nowruz ID 210) regression checks
+  if (!hasInBucket("solar_range", "4-14..5-13", "daytime", 211)) {
+    errors.push("ID 211 (Nisan water): must be indexed in solar_range['4-14..5-13'].daytime");
+  }
+  if (!hasInBucket("solar_date", "3-21", "daytime", 210)) {
+    errors.push("ID 210 (Nowruz): must remain indexed in solar_date['3-21'].daytime");
+  }
+  const solarDateKeys = Object.keys(buckets.solar_date || {});
+  const solarDateHas211 = solarDateKeys.some(k => {
+    const b = buckets.solar_date[k];
+    return (b?.daytime?.includes(211)) || (b?.eve_after_sunset?.includes(211));
+  });
+  if (solarDateHas211) {
+    errors.push("ID 211 (Nisan water): must not be indexed in buckets.solar_date (should live only in buckets.solar_range)");
+  }
+  if (solarDateKeys.includes("4-14") || solarDateKeys.includes("5-13")) {
+    errors.push(`buckets.solar_date must not contain Nisan span keys (got keys: ${JSON.stringify(solarDateKeys)})`);
+  }
+
+  // Boundary lookup & calendar dot checks (using non-occasion Hijri date 6-10, dow=2)
+  const nisanBoundaries = [
+    { gMonth: 4, gDay: 10, expect211: false, label: "4-10 (before Nisan)" },
+    { gMonth: 4, gDay: 14, expect211: true, label: "4-14 (Nisan start)" },
+    { gMonth: 5, gDay: 13, expect211: true, label: "5-13 (Nisan end)" },
+    { gMonth: 5, gDay: 14, expect211: false, label: "5-14 (after Nisan)" }
+  ];
+  for (const bnd of nisanBoundaries) {
+    const res = lookupDayBucketIds(buckets, 6, 10, 29, 2, bnd.gMonth, bnd.gDay);
+    if (res.dayIds.includes(211) !== bnd.expect211) {
+      errors.push(`lookupDayBucketIds(${bnd.label}): expected ID 211 present=${bnd.expect211}, got ${res.dayIds.includes(211)}`);
+    }
+  }
+  const nowruzRes = lookupDayBucketIds(buckets, 6, 10, 29, 2, 3, 21);
+  if (!nowruzRes.dayIds.includes(210)) {
+    errors.push("lookupDayBucketIds(3-21 Nowruz): expected ID 210 in dayIds");
+  }
+
+  // Verify Nisan span produces 0 calendar dots (no 30 consecutive dots), while Nowruz 3-21 produces a dot
+  const nisanDotDays = [];
+  for (let d = 14; d <= 30; d++) {
+    if (hasDateSpecificOccasionFromBuckets(buckets, 6, 10, 29, 2, 4, d)) nisanDotDays.push(`4-${d}`);
+  }
+  for (let d = 1; d <= 13; d++) {
+    if (hasDateSpecificOccasionFromBuckets(buckets, 6, 10, 29, 2, 5, d)) nisanDotDays.push(`5-${d}`);
+  }
+  if (nisanDotDays.length !== 0) {
+    errors.push(`Nisan solar_range must not paint calendar occasion dots (got ${nisanDotDays.length} dotted days: ${nisanDotDays.slice(0, 5).join(", ")})`);
+  }
+  if (!hasDateSpecificOccasionFromBuckets(buckets, 6, 10, 29, 2, 3, 21)) {
+    errors.push("Nowruz (3-21) must paint a calendar occasion dot via hasDateSpecificOccasionFromBuckets");
+  }
+  const item211 = fullById.get("211");
+  const item210 = fullById.get("210");
+  if (item211) {
+    if (hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 14, schedule) || hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 14, null)) {
+      errors.push("ID 211 (Nisan) must not report a date-specific calendar dot via hasDateSpecificOccasion on 4-14");
+    }
+  }
+  if (item210) {
+    if (!hasDateSpecificOccasion([item210], 1448, 6, 10, 29, 2, 3, 21, schedule) || !hasDateSpecificOccasion([item210], 1448, 6, 10, 29, 2, 3, 21, null)) {
+      errors.push("ID 210 (Nowruz) must report a date-specific calendar dot via hasDateSpecificOccasion on 3-21");
+    }
   }
 
   const noteSuffix = excludedStructuralNotes.length
