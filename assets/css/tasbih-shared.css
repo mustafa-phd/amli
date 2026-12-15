@@ -20,3 +20,8 @@
 .tasbih-saved-chip.is-active .tasbih-saved-select{color:var(--c-on-primary-container)}
 .tasbih-saved-edit,.tasbih-saved-del{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;color:var(--c-on-surface-variant);border-inline-start:1px solid color-mix(in srgb,var(--c-outline-variant) 60%,transparent)}
 .tasbih-new-round-btn{min-height:44px;padding:0 12px;gap:6px;white-space:nowrap;flex:none}
+@media (max-width:400px){
+  .tasbih-dropdown-trigger{padding:6px 12px}
+  .tasbih-dropdown-label,.tasbih-dropdown-item-text,.tasbih-saved-select{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  .tasbih-saved-select{max-width:100%}
+}

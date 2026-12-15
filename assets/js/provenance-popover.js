@@ -462,7 +462,9 @@ function toggleReaderSourcePopover() {
     const rv = $("#readerView");
     const hdr = $("#readerHeader");
     if (rv && hdr) {
-      const h = Math.ceil(hdr.getBoundingClientRect().height);
+      const bar = $("#readerSearchBar");
+      const barH = bar && !bar.hidden ? Math.ceil(bar.getBoundingClientRect().height) : 0;
+      const h = Math.ceil(hdr.getBoundingClientRect().height) + barH;
       if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
     }
     const entry = state.activeReader ? state.activeReader.item : null;

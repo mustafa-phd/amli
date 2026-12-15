@@ -142,6 +142,7 @@ const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="
 function ensureTasbihSubModals() {
   if (typeof document === "undefined" || document.getElementById("tasbihResetModalRoot")) return;
   insertBeforeAnchorOrBody(TASBIH_SUBMODALS_HTML);
+  bindTasbihSubModalControls();
 }
 
 function ensureTasbihOverlay() {
@@ -1045,15 +1046,11 @@ function bindTasbihSubModalControls() {
   if (resetCancelBtn) resetCancelBtn.onclick = () => hideTasbihResetConfirm({ restoreFocus: true });
   const resetCloseBtn = $("#tasbihResetDlgCloseBtn");
   if (resetCloseBtn) resetCloseBtn.onclick = () => hideTasbihResetConfirm({ restoreFocus: true });
-  const resetScrim = $("#tasbihResetModalScrim");
-  if (resetScrim) resetScrim.onclick = () => hideTasbihResetConfirm({ restoreFocus: true });
 
   const customCloseBtn = $("#tasbihCustomDlgCloseBtn");
   if (customCloseBtn) customCloseBtn.onclick = () => closeTasbihCustomModal({ restoreFocus: true });
   const customCancelBtn = $("#tasbihCustomCancelBtn");
   if (customCancelBtn) customCancelBtn.onclick = () => closeTasbihCustomModal({ restoreFocus: true });
-  const customScrim = $("#tasbihCustomModalScrim");
-  if (customScrim) customScrim.onclick = () => closeTasbihCustomModal({ restoreFocus: true });
   const customForm = $("#tasbihCustomForm");
   if (customForm) {
     customForm.onsubmit = e => {

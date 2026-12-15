@@ -4,7 +4,7 @@
 .settings-page-title{display:inline-flex;align-items:center;gap:6px;font:700 1rem/1.375 var(--f);color:var(--c-on-surface)}
 .settings-page-title .ms{color:var(--c-primary)}
 .settings-card{display:flex;flex-direction:column;gap:10px}
-.settings-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.settings-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .settings-card-title{display:inline-flex;align-items:center;gap:6px;font:700 0.8125rem/1.538 var(--f);color:var(--c-primary)}
 .settings-row,.settings-action-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 10px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant)}
 .settings-row{cursor:pointer}
@@ -19,7 +19,9 @@
 .settings-ui-preview-sub{font:400 0.7188rem/1.478 var(--f);color:var(--c-on-surface-variant)}
 @media (max-width:400px){
   .settings-font-presets{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .settings-action-row{flex-wrap:wrap}
+  .settings-row,.settings-action-row{flex-wrap:wrap}
+  .settings-row-info{flex:1 1 160px}
+  .offline-pack-badge{white-space:normal}
 }
 
 
@@ -48,7 +50,7 @@
 .settings-alerts-card .notif-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface);cursor:pointer;user-select:none}
 .settings-alerts-card .notif-toggle-label{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .settings-alerts-card .notif-toggle-full{width:100%}
-.settings-alerts-card .notif-sound-row{display:flex;align-items:center;gap:6px}
+.settings-alerts-card .notif-sound-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .settings-alerts-card .notif-select-wrap{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0}
 .settings-alerts-card .notif-sound-select{width:100%;flex:1 1 auto;min-width:0;min-height:44px;appearance:none;padding-block:8px;padding-inline-start:12px;padding-inline-end:36px;border-radius:10px;background-color:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));font:500 0.6875rem/1.455 var(--f);cursor:pointer}
 .settings-alerts-card .notif-select-chev{position:absolute;inset-inline-end:12px;pointer-events:none;color:var(--c-on-surface-variant)}
@@ -61,7 +63,7 @@
 .settings-alerts-card .notif-per-prayer-list{display:flex;flex-direction:column;gap:6px}
 .settings-alerts-card .notif-per-prayer-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .settings-alerts-card .notif-per-prayer-lbl{min-width:5.5rem;font:600 0.7188rem/1.45 var(--f);color:var(--c-on-surface)}
-.settings-alerts-card .notif-test-row{display:flex;align-items:center;gap:8px;padding-top:4px}
+.settings-alerts-card .notif-test-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
 .settings-alerts-card .notif-test-btn{min-height:44px}
 @media (prefers-reduced-motion:reduce){
   .offline-pack-card.is-highlighted,.settings-alerts-card.is-highlighted{transition:none}
