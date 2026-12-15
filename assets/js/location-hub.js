@@ -335,13 +335,13 @@ async function loadCitiesCatalog(options = {}) {
 }
 
 function ensureCitiesLoaded() {
-  const citiesStale = typeof isManifestFileStale === "function" && isManifestFileStale("cities.json");
+  const citiesStale = isManifestFileStale("cities.json");
   if (state.citiesLoaded && !citiesStale) return Promise.resolve(state.cities);
   if (state.citiesPromise) return state.citiesPromise;
   state.citiesPromise = (citiesStale ? loadCitiesCatalog({ forceRefresh: true }) : loadCitiesCatalog()).then(cities => {
     state.cities = cities;
     state.citiesLoaded = true;
-    if (typeof recordManifestFileHash === "function") recordManifestFileHash("cities.json");
+    recordManifestFileHash("cities.json");
     migrateLegacyLocationIfNeeded();
     if (state.locationDialogOpen && !$("#modalRoot").hidden) {
       renderLocationDialogLists();
@@ -437,7 +437,7 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
       const cityLabel = getLocationPillText(state.location);
       const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
       if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-        if (typeof renderLocationDialogLists === "function") renderLocationDialogLists();
+        renderLocationDialogLists();
         if (denied) {
           showLocationDialogGpsError(gpsErrorMsg, { denied: true });
           showLocationDialogIpStatus(statusMsg, { preserveGpsError: true });
@@ -445,7 +445,7 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
           showLocationDialogIpStatus(statusMsg);
         }
       }
-      if (typeof toast === "function") toast(`تم تحديد الموقع التقريبي عبر IP: ${cityLabel}`);
+      toast(`تم تحديد الموقع التقريبي عبر IP: ${cityLabel}`);
       announceStatus(statusMsg);
       return state.location;
     }
@@ -858,7 +858,7 @@ function triggerRemoteLocationSearch(rawQuery) {
 let readActiveCalcSettingsDraft = null;
 
 function hasUnsavedCalcDraft(candidate = state.calcSettingsDraft) {
-  if (!candidate || typeof normalizeCalcSettings !== "function" || typeof getCalcSettingsKey !== "function") {
+  if (!candidate) {
     return false;
   }
   const saved = normalizeCalcSettings(state.calcSettings);
@@ -903,7 +903,7 @@ function renderHubTabsHtml(activeTab) {
 }
 
 function requestHubLocationSwitch(triggerEl = null) {
-  if (state.calcDialogOpen && typeof handleCalcDirtyNavigationAttempt === "function") {
+  if (state.calcDialogOpen) {
     if (handleCalcDirtyNavigationAttempt("location", triggerEl)) {
       return;
     }
@@ -1419,7 +1419,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     }
     const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
     const meta = getCalcMethodMeta(check.settings.method);
-    if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
+    clearCalcSettingsDraft();
     applyCalcSettingsUpdate(check.settings, {
       message: `تم حفظ إعدادات الحساب (${meta.shortAr})`,
       undoSnapshot: previousCalcSettings
@@ -1485,7 +1485,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   if (dirtyDiscardBtn) {
     dirtyDiscardBtn.onclick = () => {
       const target = pendingNavTarget || "close";
-      if (typeof clearCalcSettingsDraft === "function") clearCalcSettingsDraft();
+      clearCalcSettingsDraft();
       populateForm(state.calcSettings);
       completePendingNavigation(target);
     };

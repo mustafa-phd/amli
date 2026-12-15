@@ -9,11 +9,11 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=175"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=175">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=175">
-<link rel="stylesheet" href="./assets/css/tasbih-shared.css?v=175">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=175">
+<script src="./assets/js/theme-boot.js?v=176"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=176">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=176">
+<link rel="stylesheet" href="./assets/css/tasbih-shared.css?v=176">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=176">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -81,7 +81,7 @@
                 <strong>إيقاف مؤقت للعذر الشرعي</strong>
                 <span class="pop-note">يحفظ السلسلة ويوقف احتساب الفوائت التلقائي أثناء العذر</span>
               </span>
-              <span class="sw"><input type="checkbox" id="trackerExcusedPauseToggle" aria-label="تفعيل الإيقاف المؤقت للعذر الشرعي"><span class="thumb"></span></span>
+              <span class="sw"><input type="checkbox" id="trackerExcusedPauseToggle"><span class="thumb"></span></span>
             </label>
           </div>
           <div class="history-footer">
@@ -108,7 +108,7 @@
           </div>
           <div class="tasbih-preset-bar">
             <div class="tasbih-select-wrap" id="trackerTasbihSelectWrap">
-              <button type="button" class="tasbih-dropdown-trigger sl" id="trackerTasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="trackerTasbihPresetMenu" aria-label="اختيار صيغة التسبيح في المتابعة">
+              <button type="button" class="tasbih-dropdown-trigger sl" id="trackerTasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="trackerTasbihPresetMenu">
                 <span class="tasbih-dropdown-label" id="trackerTasbihPresetLabel">تسبيح الزهراء</span>
                 <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
               </button>
@@ -292,23 +292,23 @@
               <div class="qada-est-grid">
                 <label class="qada-est-field" for="qadaCalcYears">
                   <span>السنوات (×365)</span>
-                  <input type="number" id="qadaCalcYears" min="0" max="100" step="1" value="0" inputmode="numeric" aria-label="عدد السنوات الفائتة">
+                  <input type="number" id="qadaCalcYears" min="0" max="100" step="1" value="0" inputmode="numeric">
                 </label>
                 <label class="qada-est-field" for="qadaCalcMonths">
                   <span>الأشهر (×30)</span>
-                  <input type="number" id="qadaCalcMonths" min="0" max="1200" step="1" value="0" inputmode="numeric" aria-label="عدد الأشهر الفائتة">
+                  <input type="number" id="qadaCalcMonths" min="0" max="1200" step="1" value="0" inputmode="numeric">
                 </label>
                 <label class="qada-est-field" for="qadaCalcDays">
                   <span>الأيام</span>
-                  <input type="number" id="qadaCalcDays" min="0" max="36500" step="1" value="0" inputmode="numeric" aria-label="عدد الأيام الفائتة">
+                  <input type="number" id="qadaCalcDays" min="0" max="36500" step="1" value="0" inputmode="numeric">
                 </label>
                 <label class="qada-est-field" for="qadaCalcFastingDays">
                   <span>أيام الصيام (اختياري)</span>
-                  <input type="number" id="qadaCalcFastingDays" min="0" max="100000" step="1" value="0" inputmode="numeric" aria-label="عدد أيام الصيام الفائتة">
+                  <input type="number" id="qadaCalcFastingDays" min="0" max="100000" step="1" value="0" inputmode="numeric">
                 </label>
                 <label class="qada-est-field" for="qadaCalcAyatCount">
                   <span>صلاة الآيات (اختياري)</span>
-                  <input type="number" id="qadaCalcAyatCount" min="0" max="100000" step="1" value="0" inputmode="numeric" aria-label="عدد صلوات الآيات الفائتة">
+                  <input type="number" id="qadaCalcAyatCount" min="0" max="100000" step="1" value="0" inputmode="numeric">
                 </label>
               </div>
 
@@ -408,6 +408,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=175"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=176"></script>
 </body>
 </html>

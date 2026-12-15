@@ -106,7 +106,7 @@ function playAlertChime(modeOverride, opts = {}) {
 }
 
 function resolveAdhanClipUrl(clipId) {
-  const clip = typeof ADHAN_CLIPS !== "undefined" && ADHAN_CLIPS ? ADHAN_CLIPS[clipId] : null;
+  const clip = ADHAN_CLIPS[clipId] || null;
   if (!clip || !clip.url) return null;
   try {
     const base = (typeof window !== "undefined" && window.location && window.location.href)
@@ -233,7 +233,6 @@ function handleAdhanBannerPlayClick(playBtn) {
 }
 
 function ensureAdhanBanner() {
-  if (typeof $ !== "function") return null;
   let banner = $("#adhanBanner");
   if (banner || typeof document === "undefined" || !document.body) return banner;
   banner = document.createElement("div");
@@ -266,7 +265,7 @@ function ensureAdhanBanner() {
 
 function showAdhanBanner(text, opts = {}) {
   const banner = ensureAdhanBanner();
-  if (!banner || typeof $ !== "function") return;
+  if (!banner) return;
   const textEl = $("#adhanBannerText");
   const playBtn = $("#adhanBannerPlayBtn");
   const stopBtn = $("#adhanStopBtn");
@@ -281,7 +280,6 @@ function showAdhanBanner(text, opts = {}) {
 }
 
 function hideAdhanBanner() {
-  if (typeof $ !== "function") return;
   const banner = $("#adhanBanner");
   if (banner) banner.hidden = true;
 }
@@ -384,11 +382,9 @@ Object.assign(lazyHooks, {
 export {
   unlockAlertAudio,
   playAlertChime,
-  resolveAdhanClipUrl,
   isAdhanClipCached,
   pruneUnusedAdhanCache,
   cacheAdhanClip,
-  getCachedAdhanBlobUrl,
   handleAdhanBannerPlayClick,
   showAdhanBanner,
   hideAdhanBanner,

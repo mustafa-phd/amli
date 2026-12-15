@@ -550,13 +550,9 @@ function tapTasbih() {
   }
 
   syncActivePresetProgressToMap(state.tasbih);
-  const prevDhikrTotal = typeof getTodayWorshipDhikrStats === "function"
-    ? getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal
-    : 0;
+  const prevDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   const shouldFlush = event === "stage" || event === "complete";
-  if (typeof recordWorshipDhikr === "function") {
-    recordWorshipDhikr(1, event === "complete", undefined, { flush: shouldFlush });
-  }
+  recordWorshipDhikr(1, event === "complete", undefined, { flush: shouldFlush });
   markTasbihDirtyFields("counter");
   if (shouldFlush) {
     saveTasbihState();
@@ -591,13 +587,9 @@ function undoTasbih() {
     return;
   }
   syncActivePresetProgressToMap(state.tasbih);
-  const prevDhikrTotal = typeof getTodayWorshipDhikrStats === "function"
-    ? getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal
-    : 0;
+  const prevDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   const shouldFlush = wasCompleted || crossedStage;
-  if (typeof recordWorshipDhikr === "function") {
-    recordWorshipDhikr(-1, false, undefined, { flush: shouldFlush });
-  }
+  recordWorshipDhikr(-1, false, undefined, { flush: shouldFlush });
   markTasbihDirtyFields("counter");
   if (shouldFlush) {
     saveTasbihState();
@@ -606,9 +598,7 @@ function undoTasbih() {
   }
   syncTasbihFabBadge();
   renderTasbihUI();
-  const nextDhikrTotal = typeof getTodayWorshipDhikrStats === "function"
-    ? getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal
-    : 0;
+  const nextDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   updateTrackerHistoryDhikrInPlace({
     recomputeStreaks: (prevDhikrTotal > 0 && nextDhikrTotal === 0) || wasCompleted
   });
@@ -675,6 +665,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   if (presetLabel && presetLabel.textContent !== preset.name) {
     presetLabel.textContent = preset.name;
   }
+  presetSelect.setAttribute("aria-label", `${preset.name}، اختيار صيغة التسبيح`);
   if (presetSelect.dataset) {
     presetSelect.dataset.value = preset.id;
   }
@@ -845,7 +836,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     if (trackerCard) trackerCard.classList.toggle("is-full-tap", state.tasbih.fullAreaTap === true);
   }
 
-  if (dailyTotalPill && typeof getTodayWorshipDhikrStats === "function") {
+  if (dailyTotalPill) {
     const stats = getTodayWorshipDhikrStats(state.worshipHistory);
     dailyTotalPill.textContent = stats.todayTasbihSessions > 0
       ? `تسبيح اليوم: ${stats.todayDhikrTotal} (${stats.todayTasbihSessions} مكتمل)`
@@ -1433,8 +1424,8 @@ function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qa
   if (!normLedger.autoAccrualEnabled) {
     return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
   }
-  const todayHijri = typeof resolveHijriDate === "function" ? resolveHijriDate(now) : (state && state.hijri);
-  if (!todayHijri || typeof addHijriDays !== "function" || typeof getHijriDateKey !== "function") {
+  const todayHijri = resolveHijriDate(now);
+  if (!todayHijri) {
     return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
   }
   const safeHist = history && typeof history === "object" ? history : {};
@@ -1550,7 +1541,7 @@ function openQadaModal() {
     }
     return;
   }
-  if (typeof renderTrackerQada === "function") renderTrackerQada();
+  renderTrackerQada();
   if (typeof card.scrollIntoView === "function") {
     card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -1574,7 +1565,7 @@ function openQadaModal() {
 if ($("#qadaAutoAccrualToggle")) {
   $("#qadaAutoAccrualToggle").onchange = e => {
     const enabled = setQadaAutoAccrualEnabled(e.target.checked);
-    if (typeof renderTrackerQada === "function") renderTrackerQada();
+    renderTrackerQada();
     const msg = enabled ? "تم تفعيل الترحيل التلقائي الاختياري للفوائت" : "تم إيقاف الترحيل التلقائي للفوائت";
     toast(msg);
     announceStatus(msg);
@@ -1584,7 +1575,7 @@ if ($("#qadaAccrualConfirmBtn")) {
   $("#qadaAccrualConfirmBtn").onclick = () => {
     const res = reconcilePendingQadaAccrual("confirm", state.worshipHistory, new Date());
     hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaAutoAccrualToggle") || $("#qadaLogDayBtn"));
-    if (typeof renderTrackerQada === "function") renderTrackerQada();
+    renderTrackerQada();
     const msg = res.applied > 0
       ? `تمت إضافة ${formatArCount(res.applied, { one: "صلاة فائتة واحدة", two: "صلاتين فائتتين", few: "صلوات فائتة", many: "صلاة فائتة", other: "صلاة فائتة" })} إلى سجل القضاء`
       : "تمت تسوية الأيام السابقة";
@@ -1596,7 +1587,7 @@ if ($("#qadaAccrualDismissBtn")) {
   $("#qadaAccrualDismissBtn").onclick = () => {
     reconcilePendingQadaAccrual("dismiss", state.worshipHistory, new Date());
     hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaAutoAccrualToggle") || $("#qadaLogDayBtn"));
-    if (typeof renderTrackerQada === "function") renderTrackerQada();
+    renderTrackerQada();
     const msg = "تم تجاهل الفوائت السابقة وتسوية التاريخ";
     toast(msg);
     announceStatus(msg);
@@ -1699,13 +1690,11 @@ function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
 
   if (!listEl) return;
 
-  const normQuery = typeof normArSearch === "function" ? normArSearch(rawQuery) : rawQuery.trim().toLowerCase();
+  const normQuery = normArSearch(rawQuery).toLowerCase();
   const tokens = normQuery ? normQuery.split(" ").filter(Boolean) : [];
   const filtered = tokens.length
     ? mafatihDeeds.filter(st => {
-        const hay = typeof normArSearch === "function"
-          ? normArSearch(`${st.name || ""} ${st.kind || ""}`)
-          : `${st.name || ""} ${st.kind || ""}`.toLowerCase();
+        const hay = normArSearch(`${st.name || ""} ${st.kind || ""}`);
         return matchesAllTokens(hay, tokens);
       })
     : mafatihDeeds;
@@ -1762,10 +1751,10 @@ function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
 }
 
 function resolveTrackerDateContext(now) {
-  const todayHijri = (typeof resolveHijriDate === "function" ? resolveHijriDate(now) : null) || state.hijri;
+  const todayHijri = (resolveHijriDate(now)) || state.hijri;
   const todayKey = (todayHijri && getHijriDateKey(todayHijri)) || getIslamicDayKey(now) || "";
   const maxOffset = Math.max(0, (typeof WORSHIP_HISTORY_MAX_DAYS === "number" ? WORSHIP_HISTORY_MAX_DAYS : 90) - 1);
-  const minHijri = todayHijri && typeof addHijriDays === "function"
+  const minHijri = todayHijri
     ? addHijriDays(todayHijri, -maxOffset)
     : null;
   const minDateKey = (minHijri && getHijriDateKey(minHijri)) || todayKey;
@@ -2023,9 +2012,7 @@ function renderTrackerHistory(now) {
   for (let i = days - 1; i >= 0; i--) {
     const h = addHijriDays(todayHijri, -i);
     const key = getHijriDateKey(h);
-    const gregDate = typeof hijriToGregorian === "function"
-      ? hijriToGregorian(h.year, h.month, h.day, refNow)
-      : new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - i);
+    const gregDate = hijriToGregorian(h.year, h.month, h.day, refNow);
     const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
     const isExcused = isWorshipDayExcused(state.worshipHistory, key);
     const isComplete = !isExcused && count >= 5;
@@ -2095,9 +2082,7 @@ function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}
   const dhikrVal = $("#trackerTodayDhikrVal");
   if (!grid && !dhikrVal) return;
 
-  const todayStats = typeof getTodayWorshipDhikrStats === "function"
-    ? getTodayWorshipDhikrStats(state.worshipHistory, now)
-    : { todayKey: getIslamicDayKey(now), todayDhikrTotal: 0, todayTasbihSessions: 0 };
+  const todayStats = getTodayWorshipDhikrStats(state.worshipHistory, now);
 
   if (
     grid &&
@@ -2111,7 +2096,7 @@ function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}
   if (dhikrVal) {
     dhikrVal.textContent = String(todayStats.todayDhikrTotal);
   }
-  if (recomputeStreaks && typeof computeWorshipStreaks === "function") {
+  if (recomputeStreaks) {
     const stats = computeWorshipStreaks(state.worshipHistory, now);
     const curVal = $("#trackerCurrentStreakVal");
     const longVal = $("#trackerLongestStreakVal");
@@ -2125,7 +2110,7 @@ function renderTrackerTab() {
   bindTrackerDateNavHandlers();
   renderTrackerChecklist(now);
   renderTrackerHistory(now);
-  if (typeof renderTrackerQada === "function") renderTrackerQada(now);
+  renderTrackerQada(now);
   renderTasbihUI({ forceRebuild: true });
 }
 
@@ -2142,7 +2127,7 @@ if ($("#trackerExcusedPauseToggle")) {
   $("#trackerExcusedPauseToggle").onchange = e => {
     const active = setExcusedPauseActive(e.target.checked);
     syncProgressViews(getHijriDateKey(state.hijri));
-    if (typeof renderTrackerQada === "function") renderTrackerQada();
+    renderTrackerQada();
     const msg = active
       ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة"
       : "تم إيقاف وضع العذر الشرعي";
@@ -2156,7 +2141,7 @@ if ($("#trackerDayExcusedBtn")) {
     const next = !isWorshipDayExcused(state.worshipHistory, ctx.activeDateKey);
     setWorshipDayExcused(ctx.activeDateKey, next);
     syncProgressViews(ctx.activeDateKey);
-    if (typeof renderTrackerQada === "function") renderTrackerQada();
+    renderTrackerQada();
     const msg = next
       ? `تم تحديد يوم ${ctx.formattedDate} كيوم عذر شرعي`
       : `تم إلغاء تحديد يوم ${ctx.formattedDate} كيوم عذر شرعي`;
@@ -2185,9 +2170,7 @@ if ($("#trackerResetExportBtn")) {
       try {
         await exportBackupToFile();
       } catch {
-        if (typeof toast === "function") {
-          toast("تعذر تصدير النسخة الاحتياطية");
-        }
+        toast("تعذر تصدير النسخة الاحتياطية");
       }
     }
   };
@@ -2322,7 +2305,7 @@ function validateQadaCategoryMapStrict(mapObj, fieldLabelAr) {
   }
   for (const cat of QADA_CATEGORY_IDS) {
     const catLabel = QADA_CATEGORY_BY_ID[cat]?.plannerLabel || "إحدى فئات القضاء";
-    if (!Object.prototype.hasOwnProperty.call(mapObj, cat)) {
+    if (!Object.hasOwn(mapObj, cat)) {
       return { ok: false, error: `ينقص ملف النسخة الاحتياطية فئة مطلوبة (${catLabel}) في ${fieldLabelAr}.` };
     }
     if (!isSafeQadaInt(mapObj[cat])) {
@@ -2996,14 +2979,7 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
       return;
     }
     try {
-      const text = typeof file.text === "function"
-        ? await file.text()
-        : await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ""));
-            reader.onerror = () => reject(new Error("read_error"));
-            reader.readAsText(file);
-          });
+      const text = await file.text();
       const validation = validateQadaLedgerImport(text);
       if (!validation.ok) {
         pendingQadaImportRaw = null;
@@ -3129,8 +3105,6 @@ export {
   hideTasbihResetConfirm,
   openTasbihCustomModal,
   closeTasbihCustomModal,
-  openTasbihDropdown,
-  closeTasbihDropdown,
   openTasbihInTracker,
   loadQadaLedger,
   validateQadaCategoryMapStrict,
@@ -3151,7 +3125,6 @@ export {
   renderTrackerChecklist,
   renderTrackerHistory,
   renderTrackerQada,
-  resolveTrackerDateContext,
   selectTrackerDate,
   stepTrackerDate,
   bindTrackerDateNavHandlers,

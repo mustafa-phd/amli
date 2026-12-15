@@ -252,7 +252,7 @@ function refreshActiveReaderWithDetail(itemId, detail) {
   if (!detail || !state.activeReader || !state.activeReader.item) return;
   const numId = Number(itemId);
   if (Number(state.activeReader.item.id) !== numId) return;
-  const rv = typeof $ === "function" ? $("#readerView") : null;
+  const rv = $("#readerView");
   if (!rv || rv.hidden) return;
   const baseItem = (state.dataById && state.dataById.get(numId)) || state.activeReader.item;
   const dateKey = state.activeReader.dateKey || coreHooks.getHijriDateKey(state.hijri);
@@ -261,7 +261,7 @@ function refreshActiveReaderWithDetail(itemId, detail) {
       .then(mod => {
         if (!mod || typeof mod.renderReaderItemContent !== "function") return;
         if (!state.activeReader || !state.activeReader.item || Number(state.activeReader.item.id) !== numId) return;
-        const currentRv = typeof $ === "function" ? $("#readerView") : null;
+        const currentRv = $("#readerView");
         if (!currentRv || currentRv.hidden) return;
         mod.renderReaderItemContent(baseItem, detail, dateKey);
       })
@@ -317,9 +317,7 @@ Object.assign(lazyHooks, {
 
 export {
   invalidateDetailChunk,
-  getDetailChunkManifestKey,
   getRequiredDetailBuckets,
-  loadDetailChunk,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,

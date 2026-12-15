@@ -40,7 +40,7 @@ function computeAstronomicalNight(nightStart, nightEnd) {
 
 function getBaseTimes(now, settingsOverride, tzOverride) {
   const coords = { lat: state.coords.lat, lng: state.coords.lng };
-  const activeSettings = settingsOverride || (typeof state !== "undefined" && state.calcSettings) || DEFAULT_CALC_SETTINGS;
+  const activeSettings = settingsOverride || (state.calcSettings) || DEFAULT_CALC_SETTINGS;
   const timeZone = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
   const shared = getSunsetBoundaries(now, coords, activeSettings, timeZone);
   if (shared && shared.pt) {
@@ -97,7 +97,7 @@ function getCachedBaseTimes(now) {
   const tz = getActiveTimeZone();
   const dateStr = TzDate.getCivilDateKey(now, tz);
   const coordsKey = `${state.coords.lat},${state.coords.lng}`;
-  const calcKey = getCalcSettingsKey(typeof state !== "undefined" ? state.calcSettings : null);
+  const calcKey = getCalcSettingsKey(state.calcSettings);
   const baseKey = `${dateStr}|${tz}|${coordsKey}|${calcKey}`;
   if (worshipCache.baseKey !== baseKey || !worshipCache.baseTimes) {
     worshipCache.baseKey = baseKey;
@@ -128,13 +128,11 @@ function getCachedBaseTimes(now) {
       ? computeAstronomicalNight(worshipCache.prevBaseTimes.pt.sunset, pt.fajr)
       : null))
     : null;
-  const offset = (typeof state !== "undefined" && state && Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0;
-  const autoHijri = typeof computeAutoHijriDate === "function"
-    ? computeAutoHijriDate(now, isAfterSunset ? 1 : 0)
-    : null;
-  const hijriKey = autoHijri && typeof getHijriDateKey === "function"
+  const offset = (Number.isInteger(state.hijriOffset)) ? state.hijriOffset : 0;
+  const autoHijri = computeAutoHijriDate(now, isAfterSunset ? 1 : 0);
+  const hijriKey = autoHijri
     ? getHijriDateKey(addHijriDays(autoHijri, offset))
-    : ((typeof state !== "undefined" && state && state.hijri && typeof getHijriDateKey === "function") ? getHijriDateKey(state.hijri) : "");
+    : ((state.hijri) ? getHijriDateKey(state.hijri) : "");
   const scheduleKey = `${hijriKey || baseKey}|${baseKey}|${isAfterSunset ? "post-sunset" : "pre-sunset"}`;
   return {
     baseKey: scheduleKey,
@@ -314,9 +312,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     }
     if (isPreFajr) {
       const prevSunset = ctx.prevSunset || eveStart || (
-        typeof getBaseTimes === "function"
-          ? getBaseTimes(shiftCalendarDateLocal(now, -1)).pt.sunset
-          : pt.sunset
+        getBaseTimes(shiftCalendarDateLocal(now, -1)).pt.sunset
       );
       return { start: prevSunset, end: pt.fajr };
     }
@@ -656,9 +652,7 @@ function buildWorshipStations(now = new Date()) {
   };
   const activeTz = getActiveTimeZone();
   const cityCivil = TzDate.getCivilDate(now, activeTz);
-  const dayCtx = typeof getIslamicDayContext === "function"
-    ? getIslamicDayContext(now, dayCtxTimes)
-    : WorshipSchedule.resolveIslamicDayContext({ now, ...dayCtxTimes, timeZone: activeTz });
+  const dayCtx = getIslamicDayContext(now, dayCtxTimes);
   const islamicDow = dayCtx.islamicDow;
   const solarPhase = dayCtx.solarPhase;
   const isNocturnal = solarPhase === "night";
@@ -859,14 +853,12 @@ function buildWorshipStations(now = new Date()) {
   };
 
   let activeOccHijri = state && state.hijri && state.hijri.year ? state.hijri : null;
-  if (!activeOccHijri && typeof getIslamicDayContext === "function") {
+  if (!activeOccHijri) {
     activeOccHijri = getIslamicDayContext(now).hijriDate || null;
   }
-  if (activeOccHijri && isAfterSunset && typeof addHijriDays === "function") {
+  if (activeOccHijri && isAfterSunset) {
     const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
-    const rolledHijri = typeof computeAutoHijriDate === "function"
-      ? addHijriDays(computeAutoHijriDate(now, 1), offset)
-      : null;
+    const rolledHijri = addHijriDays(computeAutoHijriDate(now, 1), offset);
     const alreadyRolledOver = Boolean(
       rolledHijri &&
       activeOccHijri.year === rolledHijri.year &&
@@ -877,7 +869,7 @@ function buildWorshipStations(now = new Date()) {
       activeOccHijri = addHijriDays(activeOccHijri, 1);
     }
   }
-  const activeMLen = activeOccHijri && typeof monthLen === "function"
+  const activeMLen = activeOccHijri
     ? monthLen(activeOccHijri.year, activeOccHijri.month)
     : 30;
   const useBuckets = Boolean(state.hijriDayBuckets);

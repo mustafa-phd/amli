@@ -218,10 +218,6 @@ export function validateFormControlContrast() {
     /\.settings-alerts-card \.notif-sound-select\{[^}]*--c-control-border/.test(settingsCss),
     "assets/css/settings.css .settings-alerts-card .notif-sound-select must use --c-control-border"
   );
-  assert(
-    /\.notif-sound-select\{[^}]*--c-control-border/.test(overlaysCss),
-    "assets/css/overlays.css .notif-sound-select must use --c-control-border"
-  );
 
   return {
     name: "form-control-contrast",

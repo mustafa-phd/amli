@@ -15,33 +15,10 @@ function formatCitationVolumePage(citation) {
   return parts.join("، ");
 }
 
-const FALLBACK_SECONDARY_IDS = new Set([
-  "bihar_al_anwar",
-  "wasail_al_shia",
-  "tuhfat_al_zair",
-  "zad_al_maad",
-  "al_sahifa_al_alawiyya",
-  "awalim_al_ulum"
-]);
-const FALLBACK_COMPILER_IDS = new Set(["mafatih_al_jinan", "baqiyat_al_salihat", "mafatih"]);
-
 function resolveCitationSourceTier(citation, sourcesMap = null) {
   if (typeof coreHooks.getCitationSourceTier === "function") {
     return coreHooks.getCitationSourceTier(citation, sourcesMap);
   }
-  if (!citation || typeof citation !== "object") return "primary";
-  if (citation.source_tier === "primary" || citation.source_tier === "secondary" || citation.source_tier === "compiler") {
-    return citation.source_tier;
-  }
-  const sid = typeof citation.source_id === "string" ? citation.source_id.trim() : "";
-  if (sid && sourcesMap && typeof sourcesMap.get === "function") {
-    const src = sourcesMap.get(sid);
-    if (src && (src.source_tier === "primary" || src.source_tier === "secondary" || src.source_tier === "compiler")) {
-      return src.source_tier;
-    }
-  }
-  if (FALLBACK_SECONDARY_IDS.has(sid)) return "secondary";
-  if (FALLBACK_COMPILER_IDS.has(sid) || citation.narrator_specificity === "compiler") return "compiler";
   return "primary";
 }
 
@@ -112,13 +89,12 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
 function resolveItemCitations(itemOrId, options = {}) {
   const item = itemOrId && typeof itemOrId === "object" ? itemOrId : null;
   const id = item ? item.id : itemOrId;
-  const hasState = typeof state !== "undefined" && state;
   const citationsMap = options.citationsById !== undefined
     ? options.citationsById
-    : (hasState ? state.citationsById : null);
+    : state.citationsById;
   const rawSources = options.sourcesById !== undefined
     ? options.sourcesById
-    : (hasState ? state.sourcesById : null);
+    : state.sourcesById;
   const sourcesMap = rawSources && typeof rawSources.get === "function"
     ? rawSources
     : (rawSources && typeof rawSources === "object" ? indexSourcesCatalog(rawSources) : null);
@@ -308,20 +284,20 @@ function hasActSourceMetadata(entry, options = {}) {
   return false;
 }
 
-function syncDlgSourceButton(entry, options = {}) {
-  const btn = $("#dlgSourceBtn");
+function syncSourceButton(btnSelector, closeFn, entry, options = {}) {
+  const btn = $(btnSelector);
   const hasSource = hasActSourceMetadata(entry, options);
   if (btn) btn.hidden = !hasSource;
-  if (!hasSource) closeDlgSourcePopover(false);
+  if (!hasSource) closeFn(false);
   return hasSource;
 }
 
+function syncDlgSourceButton(entry, options = {}) {
+  return syncSourceButton("#dlgSourceBtn", closeDlgSourcePopover, entry, options);
+}
+
 function syncReaderSourceButton(entry, options = {}) {
-  const btn = $("#readerSourceBtn");
-  const hasSource = hasActSourceMetadata(entry, options);
-  if (btn) btn.hidden = !hasSource;
-  if (!hasSource) closeReaderSourcePopover(false);
-  return hasSource;
+  return syncSourceButton("#readerSourceBtn", closeReaderSourcePopover, entry, options);
 }
 
 function renderActSourcePopoverHtml(entry, options = {}) {
@@ -404,14 +380,35 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   `;
 }
 
-function closeDlgSourcePopover(restoreFocus = false) {
-  const pop = $("#dlgSourcePopover");
-  const btn = $("#dlgSourceBtn");
+function closeSourcePopover(popSelector, btnSelector, restoreFocus = false) {
+  const pop = $(popSelector);
+  const btn = $(btnSelector);
   if (pop) pop.hidden = true;
   if (btn) {
     btn.setAttribute("aria-expanded", "false");
     if (restoreFocus && !btn.hidden) btn.focus();
   }
+}
+
+function bindSourcePopoverKeydown(pop, closeFn) {
+  if (!pop || pop.dataset?.sourcePopKeyBound === "1") return;
+  if (typeof pop.setAttribute === "function" && !pop.hasAttribute("tabindex")) {
+    pop.setAttribute("tabindex", "0");
+  }
+  if (typeof pop.addEventListener === "function") {
+    pop.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeFn(true);
+      }
+    });
+  }
+  if (pop.dataset) pop.dataset.sourcePopKeyBound = "1";
+}
+
+function closeDlgSourcePopover(restoreFocus = false) {
+  closeSourcePopover("#dlgSourcePopover", "#dlgSourceBtn", restoreFocus);
 }
 
 function toggleDlgSourcePopover() {
@@ -420,6 +417,7 @@ function toggleDlgSourcePopover() {
   if (!pop || !btn || btn.hidden) return;
   const willOpen = pop.hidden;
   if (willOpen) {
+    bindSourcePopoverKeydown(pop, closeDlgSourcePopover);
     const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
     pop.innerHTML = renderActSourcePopoverHtml(entry);
     if (!state.citationsLoaded) {
@@ -431,13 +429,7 @@ function toggleDlgSourcePopover() {
 }
 
 function closeReaderSourcePopover(restoreFocus = false) {
-  const pop = $("#readerSourcePopover");
-  const btn = $("#readerSourceBtn");
-  if (pop) pop.hidden = true;
-  if (btn) {
-    btn.setAttribute("aria-expanded", "false");
-    if (restoreFocus && !btn.hidden) btn.focus();
-  }
+  closeSourcePopover("#readerSourcePopover", "#readerSourceBtn", restoreFocus);
 }
 
 function toggleReaderSourcePopover() {
@@ -449,6 +441,7 @@ function toggleReaderSourcePopover() {
   if (typeof lazyHooks.closeReaderGuideSheet === "function") lazyHooks.closeReaderGuideSheet(false);
   if (typeof lazyHooks.closeReaderCollectionSheet === "function") lazyHooks.closeReaderCollectionSheet(false);
   if (willOpen) {
+    bindSourcePopoverKeydown(pop, closeReaderSourcePopover);
     const rv = $("#readerView");
     const hdr = $("#readerHeader");
     if (rv && hdr) {
@@ -599,7 +592,6 @@ Object.assign(lazyHooks, {
 
 export {
   indexSourcesCatalog,
-  formatCitationVolumePage,
   getCitationPendingNoticeText,
   resolveItemCitations,
   renderProvenanceHtml,

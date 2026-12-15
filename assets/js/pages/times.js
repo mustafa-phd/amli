@@ -597,7 +597,7 @@ function mountHeroClock(heroWrap) {
   worshipRenderState.bigKey = null;
   worshipRenderState.smallKey = null;
   syncLocationUI();
-  if (typeof initStickyClockObserver === "function") initStickyClockObserver();
+  initStickyClockObserver();
 }
 
 const stickyClockState = {
@@ -677,7 +677,7 @@ function renderTimerFilterBar() {
   state.timerFilters = f;
   const filterBarSig = `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}`;
   if (bar._chipRefs && worshipRenderState.filterBarSignature === filterBarSig) {
-    if (typeof syncWorshipToggleSummary === "function") syncWorshipToggleSummary();
+    syncWorshipToggleSummary();
     return;
   }
 
@@ -751,7 +751,7 @@ function renderTimerFilterBar() {
     filterHintEl.hidden = !Boolean(f.nawafil);
   }
   worshipRenderState.filterBarSignature = filterBarSig;
-  if (typeof syncWorshipToggleSummary === "function") syncWorshipToggleSummary();
+  syncWorshipToggleSummary();
 }
 
 function handleTimerFilterToggle(key) {
@@ -1938,7 +1938,7 @@ function getStationAlertPrefKey(stationId) {
 }
 
 function getAlertSpecialStations(now) {
-  if (typeof worshipCache !== "undefined" && worshipCache && worshipCache.alertSpecials) {
+  if (worshipCache.alertSpecials) {
     return worshipCache.alertSpecials;
   }
   if (typeof getCachedBaseTimes === "function") {
@@ -2176,7 +2176,7 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   nextStationAlertTimer = setTimeout(() => {
     nextStationAlertTimer = null;
     nextStationAlertTargetMs = null;
-    if (typeof tickWorshipClock === "function") tickWorshipClock();
+    tickWorshipClock();
   }, delay);
   return { id: nextStation.id, time: targetMs, delay };
 }
@@ -2187,7 +2187,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
   const validDayKeys = getValidFiredAlertDayKeys(keyPrefix);
   const alertStations = Array.isArray(prebuiltAlertStations)
     ? prebuiltAlertStations
-    : (typeof buildAlertStations === "function" ? buildAlertStations(now, stations) : (stations || []));
+    : buildAlertStations(now, stations);
   let changed = false;
   let firedMainStation = null;
   let firedPreAlert = false;
@@ -2230,11 +2230,11 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       }
     }
   });
-  if (firedTags.length > 0 && typeof notifyServiceWorkerAlertFired === "function") {
+  if (firedTags.length > 0) {
     notifyServiceWorkerAlertFired(firedTags, keyPrefix, validDayKeys);
   }
   if (changed) {
-    const prefs = typeof getEffectiveAlertPrefs === "function" ? getEffectiveAlertPrefs() : null;
+    const prefs = getEffectiveAlertPrefs();
     const targetStation = firedMainStation || firedPreAlertStation;
     const resolvedMode = resolveStationSoundMode(
       targetStation ? targetStation.id : "",
@@ -2242,8 +2242,8 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       { isPreAlert: Boolean(!firedMainStation && firedPreAlert) }
     );
     if (resolvedMode !== "off") {
-      const isAdhan = Boolean(typeof isAdhanClipMode === "function" && isAdhanClipMode(resolvedMode));
-      if (firedMainStation && isAdhan && typeof playAdhanClip === "function") {
+      const isAdhan = Boolean(isAdhanClipMode(resolvedMode));
+      if (firedMainStation && isAdhan) {
         Promise.resolve(
           playAdhanClip(resolvedMode, {
             fromUserGesture: false,
@@ -2251,7 +2251,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
             stationName: firedMainStation.name
           })
         ).catch(() => {});
-      } else if (typeof playAlertChime === "function") {
+      } else {
         playAlertChime(resolvedMode, {
           fromUserGesture: false,
           stationName: targetStation ? targetStation.name : ""
@@ -2489,7 +2489,6 @@ Object.assign(coreHooks, {
   getFastingDayInfo,
   computeMonthlyTimetable,
   getRamadanTargetYear,
-  openMonthlyTimetableModal,
   openStationModal
 });
 

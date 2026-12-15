@@ -506,7 +506,7 @@ function parseJsonValueIfString(val) {
 function normalizeTasbihBackupValue(raw) {
   const obj = parseJsonValueIfString(raw);
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
-  const presets = typeof TASBIH_PRESETS === "object" && TASBIH_PRESETS ? TASBIH_PRESETS : null;
+  const presets = TASBIH_PRESETS;
   const customPresets = [];
   if (Array.isArray(obj.customPresets)) {
     const seen = new Set();
@@ -572,7 +572,7 @@ function normalizeLocationSettingsBackupValue(raw) {
   if (typeof obj.onlineGeocodingEnabled === "boolean") {
     out.onlineGeocodingEnabled = obj.onlineGeocodingEnabled;
   }
-  if (typeof obj.method === "string" && typeof normalizeCalcSettings === "function") {
+  if (typeof obj.method === "string") {
     const calc = normalizeCalcSettings(obj);
     out.method = calc.method;
     out.customAngles = calc.customAngles;
@@ -680,14 +680,14 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (key === "mafatih_daily_log") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    const migrated = typeof migrateLegacyDailyLogKeys === "function" ? migrateLegacyDailyLogKeys(obj) : obj;
-    return typeof pruneDailyLog === "function" ? pruneDailyLog(migrated, now) : migrated;
+    const migrated = migrateLegacyDailyLogKeys(obj);
+    return pruneDailyLog(migrated, now);
   }
   if (key === "mafatih_worship_history") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    const migrated = typeof migrateLegacyWorshipHistoryKeys === "function" ? migrateLegacyWorshipHistoryKeys(obj) : obj;
-    return typeof pruneWorshipHistory === "function" ? pruneWorshipHistory(migrated, now) : migrated;
+    const migrated = migrateLegacyWorshipHistoryKeys(obj);
+    return pruneWorshipHistory(migrated, now);
   }
   if (key === QADA_LEDGER_KEY) {
     const obj = parseJsonValueIfString(rawVal);
@@ -717,20 +717,14 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (key === "mafatih_reader_font_size") {
     const num = Number(rawVal);
     if (!Number.isFinite(num)) return undefined;
-    const clamped = typeof clampReaderFontSize === "function"
-      ? clampReaderFontSize(num)
-      : Math.max(14, Math.min(30, Math.round(num)));
+    const clamped = clampReaderFontSize(num);
     return String(clamped);
   }
   if (key === "mafatih_reader_prefs") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    const fontSize = typeof clampReaderFontSize === "function"
-      ? clampReaderFontSize(obj.fontSize ?? 17)
-      : Math.max(14, Math.min(30, Math.round(Number(obj.fontSize) || 17)));
-    const lineHeight = typeof normalizeReaderLineHeight === "function"
-      ? normalizeReaderLineHeight(obj.lineHeight ?? 2.15)
-      : ([1.8, 2.15, 2.5].includes(Number(obj.lineHeight)) ? Number(obj.lineHeight) : 2.15);
+    const fontSize = clampReaderFontSize(obj.fontSize ?? 17);
+    const lineHeight = normalizeReaderLineHeight(obj.lineHeight ?? 2.15);
     const out = { fontSize, lineHeight, sepia: Boolean(obj.sepia) };
     if (typeof obj.showTashkeel === "boolean") out.showTashkeel = obj.showTashkeel;
     return out;
@@ -738,23 +732,17 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (key === "mafatih_bookmarks") {
     const arr = parseJsonValueIfString(rawVal);
     if (!Array.isArray(arr)) return undefined;
-    return typeof normalizeBookmarksList === "function"
-      ? normalizeBookmarksList(arr)
-      : Array.from(new Set(arr.map(Number).filter(n => Number.isInteger(n) && n > 0)));
+    return normalizeBookmarksList(arr);
   }
   if (key === "mafatih_collections") {
     const arr = parseJsonValueIfString(rawVal);
     if (!Array.isArray(arr)) return undefined;
-    return typeof normalizeCollectionsStore === "function"
-      ? normalizeCollectionsStore(arr, [])
-      : arr;
+    return normalizeCollectionsStore(arr, []);
   }
   if (key === "mafatih_reading_progress") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return typeof pruneReadingProgressMap === "function"
-      ? pruneReadingProgressMap(obj)
-      : mergeReadingProgressMaps(null, obj);
+    return pruneReadingProgressMap(obj);
   }
   if (key === "mafatih_recent_reads") {
     const arr = parseJsonValueIfString(rawVal);
@@ -778,7 +766,7 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (key === "mafatih_alert_prefs_v1") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return typeof normalizeAlertPrefs === "function" ? normalizeAlertPrefs(obj) : obj;
+    return normalizeAlertPrefs(obj);
   }
   if (key === "mafatih_location") {
     const obj = parseJsonValueIfString(rawVal);
@@ -804,7 +792,7 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (key === "mafatih_calc_settings") {
     const obj = parseJsonValueIfString(rawVal);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return typeof normalizeCalcSettings === "function" ? normalizeCalcSettings(obj) : obj;
+    return normalizeCalcSettings(obj);
   }
   if (key === "mafatih_theme") {
     const v = String(rawVal).trim();
@@ -1000,7 +988,7 @@ function mergeDailyLogs(existing, incoming, now = new Date()) {
     if (!isSafeObjectKey(dateKey)) continue;
     plain[dateKey] = toPlainObject(out[dateKey]);
   }
-  return typeof pruneDailyLog === "function" ? pruneDailyLog(plain, now) : plain;
+  return pruneDailyLog(plain, now);
 }
 
 function mergeWorshipHistories(existing, incoming, now = new Date()) {
@@ -1021,7 +1009,7 @@ function mergeWorshipHistories(existing, incoming, now = new Date()) {
     }
   }
   const plain = toPlainObject(out);
-  return typeof pruneWorshipHistory === "function" ? pruneWorshipHistory(plain, now) : plain;
+  return pruneWorshipHistory(plain, now);
 }
 
 function mergeCollectionsLists(existing, incoming) {
@@ -1051,9 +1039,7 @@ function mergeCollectionsLists(existing, incoming) {
   addList(existing);
   addList(incoming);
   const combined = order.map(id => byId.get(id));
-  return typeof normalizeCollectionsStore === "function"
-    ? normalizeCollectionsStore(combined, [])
-    : combined;
+  return normalizeCollectionsStore(combined, []);
 }
 
 function mergeReadingProgressMaps(existing, incoming) {
@@ -1075,7 +1061,7 @@ function mergeReadingProgressMaps(existing, incoming) {
   addMap(existing);
   addMap(incoming);
   const plain = toPlainObject(out);
-  return typeof pruneReadingProgressMap === "function" ? pruneReadingProgressMap(plain) : plain;
+  return pruneReadingProgressMap(plain);
 }
 
 function mergeRecentReadsLists(existing, incoming) {
@@ -1212,7 +1198,7 @@ function restorePreRestoreSnapshot() {
   const snapshot = readPreRestoreSnapshot();
   if (!snapshot || !snapshot.entries || typeof localStorage === "undefined") return false;
   for (const key of BACKUP_ALLOWED_KEYS) {
-    const prevVal = Object.prototype.hasOwnProperty.call(snapshot.entries, key) ? snapshot.entries[key] : null;
+    const prevVal = Object.hasOwn(snapshot.entries, key) ? snapshot.entries[key] : null;
     try {
       if (prevVal === null || prevVal === undefined) {
         localStorage.removeItem(key);
@@ -1308,21 +1294,17 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
 
 function rehydrateAppStateAfterImport() {
   try {
-    if (typeof applyTheme === "function") {
-      applyTheme(localStorage.getItem("mafatih_theme") || "light", false);
-    }
+    applyTheme(localStorage.getItem("mafatih_theme") || "light", false);
   } catch {}
   try {
-    if (typeof applyContrast === "function") {
-      applyContrast(localStorage.getItem("mafatih_contrast"), false);
-    }
+    applyContrast(localStorage.getItem("mafatih_contrast"), false);
   } catch {}
   try {
     if (typeof WORSHIP_TOGGLES !== "undefined" && Array.isArray(WORSHIP_TOGGLES)) {
       WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
         const val = localStorage.getItem(storageKey) === "1";
         state[stateKey] = val;
-        const el = typeof $ === "function" ? $(selector) : null;
+        const el = $(selector);
         if (el) el.checked = val;
       });
     }
@@ -1341,13 +1323,11 @@ function rehydrateAppStateAfterImport() {
       state.coords = { lat: loc.lat, lng: loc.lng };
       state.coordsSource = loc.source;
     }
-    if (typeof readOnlineGeocodingEnabled === "function") {
-      state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
-    }
+    state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
   } catch {}
-  if (typeof readCalcSettings === "function") state.calcSettings = readCalcSettings();
-  if (typeof loadAlertPrefs === "function") state.alertPrefs = loadAlertPrefs();
-  if (typeof loadTimerFilters === "function") state.timerFilters = loadTimerFilters();
+  state.calcSettings = readCalcSettings();
+  state.alertPrefs = loadAlertPrefs();
+  state.timerFilters = loadTimerFilters();
   try {
     const rawRecent = typeof localStorage !== "undefined" ? localStorage.getItem(RECENT_SEARCHES_KEY) : null;
     state.recentSearches = rawRecent ? normalizeRecentSearchesList(JSON.parse(rawRecent)) : [];
@@ -1364,25 +1344,25 @@ function rehydrateAppStateAfterImport() {
       state.qadaLedger = normalizeQadaLedger(null);
     }
   }
-  if (typeof loadReaderPrefs === "function") loadReaderPrefs();
-  if (typeof loadHijriDate === "function") loadHijriDate();
-  if (typeof loadProgressStore === "function") loadProgressStore();
-  if (typeof loadDailyLog === "function") loadDailyLog();
-  if (typeof loadWorshipHistory === "function") loadWorshipHistory();
-  if (typeof loadTasbihState === "function") loadTasbihState();
+  loadReaderPrefs();
+  loadHijriDate();
+  loadProgressStore();
+  loadDailyLog();
+  loadWorshipHistory();
+  loadTasbihState();
 
-  try { if (typeof renderWorshipTimes === "function") renderWorshipTimes(); } catch {}
+  try { renderWorshipTimes(); } catch {}
   try { coreHooks.triggerBackgroundAlertSync?.({ force: true }); } catch {}
-  try { if (typeof syncLocationUI === "function") syncLocationUI(); } catch {}
-  try { if (typeof syncAlertPrefsUI === "function") syncAlertPrefsUI(); } catch {}
-  try { if (typeof renderTasbihUI === "function") renderTasbihUI(); } catch {}
+  try { syncLocationUI(); } catch {}
+  try { syncAlertPrefsUI(); } catch {}
+  try { renderTasbihUI(); } catch {}
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
-  try { if ((state.activeTab === "tracker" || activePage === "tracker") && typeof renderTrackerTab === "function") renderTrackerTab(); } catch {}
-  try { if ((state.activeTab === "library" || activePage === "library") && typeof renderLibraryTab === "function") renderLibraryTab(); } catch {}
+  try { if ((state.activeTab === "tracker" || activePage === "tracker")) renderTrackerTab(); } catch {}
+  try { if ((state.activeTab === "library" || activePage === "library")) renderLibraryTab(); } catch {}
   if (state.activeTab === "calendar" || activePage === "calendar") {
-    try { if (typeof renderCalendar === "function") renderCalendar(); } catch {}
-    try { if (typeof renderDayOccasions === "function") renderDayOccasions(); } catch {}
-    try { if (typeof refreshCalendarTools === "function") refreshCalendarTools(); } catch {}
+    try { renderCalendar(); } catch {}
+    try { renderDayOccasions(); } catch {}
+    try { refreshCalendarTools(); } catch {}
   }
 }
 
@@ -1420,8 +1400,8 @@ function exportBackupToFile(now = new Date()) {
   const envelope = buildBackupEnvelope(now);
   const res = downloadBackupBlob(envelope, now);
   const msg = `تم تصدير النسخة الاحتياطية (${res.filename})`;
-  if (typeof toast === "function") toast(msg);
-  if (typeof announceStatus === "function") announceStatus(msg);
+  toast(msg);
+  announceStatus(msg);
   return { ok: true, filename: res.filename, envelope, keyCount: Object.keys(envelope.data).length };
 }
 

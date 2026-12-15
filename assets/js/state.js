@@ -319,7 +319,7 @@ const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
 const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
 
 function isAdhanClipMode(mode) {
-  return Boolean(mode && Object.prototype.hasOwnProperty.call(ADHAN_CLIPS, mode));
+  return Boolean(mode && Object.hasOwn(ADHAN_CLIPS, mode));
 }
 
 function normalizeStationSoundModes(raw) {
@@ -638,7 +638,6 @@ const state = {
   timerFilters: loadTimerFilters(),
   firedToday: {},
   alertPrefs: loadAlertPrefs(),
-  otherLimit: 40,
   calSearchLimit: 20,
   calSearch: "",
   globalSearch: "",
@@ -648,8 +647,6 @@ const state = {
   globalSearchLimit: 25,
   bodyTextSearchEnabled: false,
   recentSearches: [],
-  otherTag: "الكل",
-  otherType: "الكل",
   readerFontSize: READER_FONT_DEFAULT,
   readerLineHeight: READER_LINE_HEIGHT_DEFAULT,
   readerSepia: false,
@@ -1108,7 +1105,7 @@ let tasbihAudioCtx = null;
 
 function getOrCreateTasbihAudioContext() {
   if (typeof window === "undefined") return null;
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const AudioCtx = window.AudioContext;
   if (typeof AudioCtx !== "function") return null;
   try {
     if (!tasbihAudioCtx) {
@@ -1164,47 +1161,35 @@ function playTasbihSound(kind = "tap") {
   }
 }
 
-function setTasbihSound(enabled) {
+function updateTasbihPref(field, enabled, afterUpdate = null) {
   if (!tasbihStateDirty) {
     const latest = readTasbihStateFromStorage();
     if (latest) state.tasbih = latest;
   }
-  state.tasbih.sound = Boolean(enabled);
-  if (state.tasbih.sound) {
-    getOrCreateTasbihAudioContext();
-  }
-  markTasbihDirtyFields("sound");
+  const nextVal = Boolean(enabled);
+  state.tasbih[field] = nextVal;
+  if (afterUpdate) afterUpdate(nextVal);
+  markTasbihDirtyFields(field);
   saveTasbihState();
   coreHooks.syncSettingsTasbihControls?.();
   renderTasbihUI();
-  return state.tasbih.sound;
+  return nextVal;
+}
+
+function setTasbihSound(enabled) {
+  return updateTasbihPref("sound", enabled, on => {
+    if (on) getOrCreateTasbihAudioContext();
+  });
 }
 
 function setTasbihHaptic(enabled) {
-  if (!tasbihStateDirty) {
-    const latest = readTasbihStateFromStorage();
-    if (latest) state.tasbih = latest;
-  }
-  state.tasbih.haptic = Boolean(enabled);
-  markTasbihDirtyFields("haptic");
-  saveTasbihState();
-  coreHooks.syncSettingsTasbihControls?.();
-  renderTasbihUI();
-  return state.tasbih.haptic;
+  return updateTasbihPref("haptic", enabled);
 }
 
 function setTasbihFullAreaTap(enabled) {
-  if (!tasbihStateDirty) {
-    const latest = readTasbihStateFromStorage();
-    if (latest) state.tasbih = latest;
-  }
-  state.tasbih.fullAreaTap = Boolean(enabled);
-  markTasbihDirtyFields("fullAreaTap");
-  saveTasbihState();
-  coreHooks.syncSettingsTasbihControls?.();
-  renderTasbihUI();
-  announceStatus(state.tasbih.fullAreaTap ? "تم تفعيل التسبيح بلمس كامل النافذة" : "تم إيقاف التسبيح بلمس كامل النافذة");
-  return state.tasbih.fullAreaTap;
+  return updateTasbihPref("fullAreaTap", enabled, on => {
+    announceStatus(on ? "تم تفعيل التسبيح بلمس كامل النافذة" : "تم إيقاف التسبيح بلمس كامل النافذة");
+  });
 }
 
 function syncTasbihFabBadge() {
@@ -1284,6 +1269,17 @@ function formatArCount(count, forms = {}) {
   if (mod100 >= 3 && mod100 <= 10) return few ? `${n} ${few}` : String(n);
   if (mod100 >= 11 && mod100 <= 99) return many ? `${n} ${many}` : String(n);
   return other ? `${n} ${other}` : String(n);
+}
+
+function normAr(s) {
+  return (s || "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/[ىی]/g, "ي")
+    .replace(/ک/g, "ك")
+    .replace(/ة/g, "ه")
+    .replace(/ذو القعده/g, "ذي القعده")
+    .replace(/ذو الحجه/g, "ذي الحجه");
 }
 
 function normalizeUiDigits(text) {
@@ -1474,13 +1470,10 @@ export {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   TASBIH_CUSTOM_PRESETS_MAX,
-  TASBIH_CUSTOM_LABEL_MAX,
   sanitizeTasbihCustomLabel,
-  normalizeTasbihCustomPresets,
   normalizeTasbihPresetEntry,
   normalizeTasbihPresetProgress,
   normalizeTasbihState,
-  getTasbihPreset,
   getTasbihStageInfo,
   readTasbihStateFromStorage,
   markTasbihDirtyFields,
@@ -1498,6 +1491,7 @@ export {
   isSafeObjectKey,
   toPlainObject,
   formatArCount,
+  normAr,
   normalizeUiDigits,
   copyTextFallback,
   isIosDevice,

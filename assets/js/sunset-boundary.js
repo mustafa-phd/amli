@@ -44,8 +44,6 @@ export const DEFAULT_CALC_SETTINGS = Object.freeze({
   adjustments: Object.freeze({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 })
 });
 
-export const DEFAULT_BOUNDARY_CALC_SETTINGS = DEFAULT_CALC_SETTINGS;
-
 const MAX_CACHE_ENTRIES = 16;
 const boundaryCache = new Map();
 
@@ -134,8 +132,6 @@ export function normalizeCalcSettings(raw) {
     adjustments
   };
 }
-
-export const normalizeBoundaryCalcSettings = normalizeCalcSettings;
 
 export function serializeCalcSettingsKey(settings) {
   const s = normalizeCalcSettings(settings);
@@ -264,12 +260,10 @@ export function invalidateSunsetBoundaryCache() {
 
 const SunsetBoundary = {
   DEFAULT_CALC_SETTINGS,
-  DEFAULT_BOUNDARY_CALC_SETTINGS,
   parseCalcNumber,
   clampAngle,
   clampOffset,
   normalizeCalcSettings,
-  normalizeBoundaryCalcSettings,
   serializeCalcSettingsKey,
   pickValidSunset,
   resolveIslamicDayContext,
