@@ -580,6 +580,66 @@ export function validateAstroEngine() {
     errors.push(`Reykjavik getNextSunsetBoundary at 00:02Z must return imminent prevSunset (${reykJune21.pt.sunset.toISOString()}), got ${nextReykSunset?.toISOString()}`);
   }
 
+  // 19. Post-midnight sunset resolveScheduleTimeContext nextFajr, getPrayerPeriodBucket, and polar winter sunrise clamp (v179)
+  checks++;
+  const reykCtx = WorshipSchedule.resolveScheduleTimeContext({
+    now: beforePostMidSunset,
+    baseTimes: reykJune22,
+    prevBaseTimes: reykJune21
+  });
+  if (!reykCtx.nextFajr || reykCtx.nextFajr.getTime() !== reykJune22.pt.fajr.getTime()) {
+    errors.push(`Reykjavik pre-prevSunset nextFajr must equal June 22 Fajr (${reykJune22.pt.fajr.toISOString()}), got ${reykCtx.nextFajr?.toISOString()}`);
+  }
+  const reykBucket = PrayerTiming.getPrayerPeriodBucket(beforePostMidSunset, reykJune22);
+  if (reykBucket !== 4.5 && reykBucket !== 4) {
+    errors.push(`Reykjavik pre-prevSunset getPrayerPeriodBucket must classify as daytime (4/4.5), got ${reykBucket}`);
+  }
+  const tromsoWinter = AstroEngine.computeDaySchedule({ lat: 69.6492, lng: 18.9553 }, { year: 2026, month: 12, day: 21 }, { method: "Jafari" }, { timeZone: "Europe/Oslo" });
+  const polarSunriseWin = WorshipSchedule.resolveClassifiedWindow("sunrise", {
+    pt: tromsoWinter.pt,
+    sunnah: tromsoWinter.sunnah,
+    nextFajr: tromsoWinter.nextFajr,
+    now: tromsoWinter.pt.sunrise,
+    isAfterSunset: false,
+    isPreFajr: false
+  });
+  if (!polarSunriseWin || polarSunriseWin.end.getTime() > tromsoWinter.pt.dhuhr.getTime()) {
+    errors.push(`Polar winter sunrise window must clamp to Dhuhr (${tromsoWinter.pt.dhuhr.toISOString()}), got ${polarSunriseWin?.end?.toISOString()}`);
+  }
+
+  // 20. SeventhOfTheNight mid-latitude parity & smooth polar Asr / TwilightAngle Maghrib transitions (v179)
+  for (const midCity of [
+    { name: "Baghdad", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad" },
+    { name: "NewYork", lat: 40.7128, lng: -74.006, tz: "America/New_York" }
+  ]) {
+    checks++;
+    const mSched = AstroEngine.computeDaySchedule({ lat: midCity.lat, lng: midCity.lng }, summerSolstice, { method: "Jafari", highLatitudeRule: "MiddleOfTheNight" }, { timeZone: midCity.tz });
+    const sSched = AstroEngine.computeDaySchedule({ lat: midCity.lat, lng: midCity.lng }, summerSolstice, { method: "Jafari", highLatitudeRule: "SeventhOfTheNight" }, { timeZone: midCity.tz });
+    if (mSched.pt.fajr.getTime() !== sSched.pt.fajr.getTime() || mSched.pt.isha.getTime() !== sSched.pt.isha.getTime()) {
+      errors.push(`${midCity.name} June 21 SeventhOfTheNight altered finite mid-latitude Fajr/Isha`);
+    }
+  }
+  checks++;
+  let prevAsrHanafi = null;
+  let prevMagTwilightSpan = null;
+  for (let d = 0; d < 365; d++) {
+    const dt = new Date(Date.UTC(2026, 0, 1 + d));
+    const civil = { year: dt.getUTCFullYear(), month: dt.getUTCMonth() + 1, day: dt.getUTCDate() };
+    const base = Date.UTC(civil.year, civil.month - 1, civil.day);
+    const sHanafi = AstroEngine.computeDaySchedule({ lat: 69.6492, lng: 18.9553 }, civil, { method: "Jafari", madhab: "Hanafi" }, { timeZone: "Europe/Oslo" });
+    const sTw = AstroEngine.computeDaySchedule({ lat: 69.6492, lng: 18.9553 }, civil, { method: "Jafari", highLatitudeRule: "TwilightAngle" }, { timeZone: "Europe/Oslo" });
+    const asrTod = (sHanafi.pt.asr.getTime() - base) / MS_MIN;
+    const magSpan = (sTw.pt.maghrib.getTime() - sTw.pt.sunset.getTime()) / MS_MIN;
+    if (prevAsrHanafi !== null && Math.abs(asrTod - prevAsrHanafi) > 20) {
+      errors.push(`Tromso Hanafi Asr jumped ${(asrTod - prevAsrHanafi).toFixed(1)}m on ${civil.year}-${civil.month}-${civil.day}`);
+    }
+    if (prevMagTwilightSpan !== null && Math.abs(magSpan - prevMagTwilightSpan) > 15) {
+      errors.push(`Tromso TwilightAngle Maghrib span jumped ${(magSpan - prevMagTwilightSpan).toFixed(1)}m on ${civil.year}-${civil.month}-${civil.day}`);
+    }
+    prevAsrHanafi = asrTod;
+    prevMagTwilightSpan = magSpan;
+  }
+
   return {
     name: "astro-engine",
     ok: errors.length === 0,

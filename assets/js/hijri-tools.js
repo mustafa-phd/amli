@@ -180,7 +180,7 @@ export function getUpcomingAnnualOccasions(
     const key = `${year}-${month}-${day}`;
     let entry = dateMap.get(key);
     if (!entry) {
-      entry = { year, month, day, itemIds: [], seen: new Set(), hasEve: false, hasDaytime: false };
+      entry = { year, month, day, itemIds: [], seen: new Set(), eveIdSet: new Set(), dayIdSet: new Set(), hasEve: false, hasDaytime: false };
       dateMap.set(key, entry);
     }
     const pushList = (ids, isEveList) => {
@@ -188,8 +188,13 @@ export function getUpcomingAnnualOccasions(
         const id = ids[i];
         const item = dataById.get(id);
         if (!item || !checkPub(item)) continue;
-        if (isEveList) entry.hasEve = true;
-        else entry.hasDaytime = true;
+        if (isEveList) {
+          entry.hasEve = true;
+          entry.eveIdSet.add(id);
+        } else {
+          entry.hasDaytime = true;
+          entry.dayIdSet.add(id);
+        }
         if (entry.seen.has(id)) continue;
         entry.seen.add(id);
         entry.itemIds.push(id);
@@ -463,6 +468,11 @@ export function getUpcomingAnnualOccasions(
       ? hijriMonths[entry.month - 1]
       : String(entry.month);
     const primary = pickPrimaryMeta(entry, monthName);
+    const isEveOnly = Boolean(entry.hasEve && !entry.hasDaytime);
+    const isPrimaryEve = Boolean(
+      isEveOnly ||
+      (primary.id !== null && entry.eveIdSet.has(primary.id) && !entry.dayIdSet.has(primary.id))
+    );
     results.push({
       year: entry.year,
       month: entry.month,
@@ -472,7 +482,8 @@ export function getUpcomingAnnualOccasions(
       dateLabel: `${entry.day} ${monthName}`,
       primaryTitle: primary.title,
       _primaryId: primary.id,
-      isEveOnly: Boolean(entry.hasEve && !entry.hasDaytime),
+      isEveOnly,
+      isPrimaryEve,
       count: entry.itemIds.length,
       itemIds: entry.itemIds
     });

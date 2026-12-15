@@ -317,6 +317,44 @@ export async function validateMidnightAlerts() {
       coreAppText.includes("coreHooks.isWorshipCacheValid"),
       "core-app.js must re-sync background alerts on sunset rollover and validate worshipCache freshness"
     );
+
+    // 7. Pre-Fajr alert sync includes same-day Maghrib, Isha, and their pre-alerts in both times.js and alert-sync.js (v179)
+    state.alertPrefs = saveAlertPrefs({
+      ...normalizeAlertPrefs({}),
+      enabled: true,
+      fajr: true,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+      preAlertMinutes: 10
+    });
+    const baghdadPreFajr = new Date("2026-06-21T00:15:00Z"); // 03:15+03:00 (between midnight and Fajr on 2026-06-21)
+    worshipCache.key = "";
+    const preFajrStations = buildWorshipStations(baghdadPreFajr);
+    const preFajrTimesPayload = swSyncFn(baghdadPreFajr, preFajrStations, true);
+    state.stations = preFajrStations;
+    const preFajrLazyPayload = syncAlertScheduleFromState({ now: baghdadPreFajr, force: true });
+    for (const [label, pl] of [["pages/times.js", preFajrTimesPayload], ["alert-sync.js", preFajrLazyPayload]]) {
+      for (const expectedTag of [
+        "2026-06-21-subh",
+        "2026-06-21-maghrib",
+        "2026-06-21-maghrib-pre-10",
+        "2026-06-21-isha",
+        "2026-06-21-isha-pre-10",
+        "2026-06-22-subh"
+      ]) {
+        assert(
+          Boolean(pl && pl.stations.some(s => s.tag === expectedTag)),
+          `Pre-Fajr ${label} SW payload must include ${expectedTag}`
+        );
+      }
+    }
+    const timesSrcText = readText("assets/js/pages/times.js");
+    assert(
+      timesSrcText.includes("worshipCache.alertSpecials && isWorshipCacheValid(now)"),
+      "pages/times.js getAlertSpecialStations must validate isWorshipCacheValid(now) before returning cached alertSpecials"
+    );
     }
   );
 

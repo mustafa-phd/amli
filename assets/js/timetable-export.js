@@ -124,13 +124,14 @@ function buildUpcomingOccasionsIcs(occasions, meta = {}) {
     }
     if (!(greg instanceof Date) || Number.isNaN(greg.getTime())) continue;
     const isEveOnly = occ.isEveOnly === true || occ.eveOnly === true;
-    const baseCivil = isEveOnly
+    const isNocturnalStart = isEveOnly || occ.isPrimaryEve === true;
+    const baseCivil = isNocturnalStart
       ? shiftCivilDay(greg.getFullYear(), greg.getMonth() + 1, greg.getDate(), -1)
       : { year: greg.getFullYear(), month: greg.getMonth() + 1, day: greg.getDate() };
     const nextCivil = shiftCivilDay(baseCivil.year, baseCivil.month, baseCivil.day, 1);
     const title = occ.primaryTitle || occ.dateLabel || `مناسبة ${occ.day}/${occ.month}`;
     const descParts = [
-      isEveOnly
+      isNocturnalStart
         ? `تبدأ الليلة عند غروب الشمس (ليلة ${occ.dateLabel || `${occ.day}/${occ.month}`} ${occ.year} هـ)`
         : `التاريخ الهجري: ${occ.dateLabel || `${occ.day}/${occ.month}`} ${occ.year} هـ`
     ];

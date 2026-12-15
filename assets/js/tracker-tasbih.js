@@ -1,5 +1,6 @@
 // Lazy ES module: tracker-tasbih
 
+import TzDate from "./tz-date.js";
 import { insertBeforeAnchorOrBody, preserveFocusAcrossRender } from "./shared-shell.js";
 import {
   $,
@@ -200,6 +201,7 @@ const setWorshipDayExcused = (...args) => Boolean(coreHooks.setWorshipDayExcused
 const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
 const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
 const resetWorshipHistory = (...args) => coreHooks.resetWorshipHistory(...args);
+const getActiveTimeZone = () => (typeof coreHooks.getActiveTimeZone === "function" ? coreHooks.getActiveTimeZone() : "");
 const fmtTime = (...args) => coreHooks.fmtTime(...args);
 const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args);
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
@@ -2346,14 +2348,16 @@ function computeQadaCategoryProgress(remaining, baseline) {
   return { remaining: rem, baseline: base, cleared, percent };
 }
 
-function formatArabicGregorianDate(dateObj) {
-  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "—";
-  return formatGregorianDateAr(dateObj) || "—";
+function formatArabicGregorianDate(dateOrCivil) {
+  if (!dateOrCivil) return "—";
+  if (dateOrCivil instanceof Date && Number.isNaN(dateOrCivil.getTime())) return "—";
+  return formatGregorianDateAr(dateOrCivil) || "—";
 }
 
 function computeQadaProjection(ledgerInput, now = new Date()) {
   const ledger = normalizeQadaLedger(ledgerInput || ensureQadaLedger());
   const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  const tz = getActiveTimeZone();
   let maxObligatoryRemaining = 0;
   for (const id of OBLIGATORY_PRAYER_IDS) {
     if (ledger.counts[id] > maxObligatoryRemaining) {
@@ -2375,12 +2379,15 @@ function computeQadaProjection(ledgerInput, now = new Date()) {
     : 0;
   const pace = Math.max(QADA_DAILY_PACE_MIN, Math.min(QADA_DAILY_PACE_MAX, ledger.dailyPace || 1));
   const daysNeeded = maxObligatoryRemaining > 0 ? Math.ceil(maxObligatoryRemaining / pace) : 0;
-  const projectedDate = daysNeeded > 0
-    ? new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() + daysNeeded)
+  const projectedCivil = daysNeeded > 0
+    ? TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, tz), daysNeeded)
+    : null;
+  const projectedDate = projectedCivil
+    ? TzDate.civilDateToZonedNoon(projectedCivil, tz)
     : null;
   let projectedDateLabel = "—";
-  if (projectedDate) {
-    projectedDateLabel = formatArabicGregorianDate(projectedDate);
+  if (projectedCivil) {
+    projectedDateLabel = formatArabicGregorianDate(projectedCivil);
   } else if (totalBaseline > 0 && totalRemaining === 0) {
     projectedDateLabel = "مكتمل";
   }
@@ -2580,8 +2587,7 @@ function importQadaLedgerJson(rawInput, now = new Date()) {
 function exportQadaLedgerJson(now = new Date()) {
   const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
   const json = serializeQadaLedgerBackup(ensureQadaLedger(), refNow);
-  const pad = n => String(n).padStart(2, "0");
-  const stamp = `${refNow.getFullYear()}-${pad(refNow.getMonth() + 1)}-${pad(refNow.getDate())}`;
+  const stamp = TzDate.getCivilDateKey(refNow, getActiveTimeZone());
   const filename = `mafatih-qada-ledger-${stamp}.json`;
   if (typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof document !== "undefined") {
     const blob = new Blob([json], { type: "application/json;charset=utf-8" });
@@ -2658,8 +2664,8 @@ function renderQadaCalculatorPreview(now = new Date()) {
       ? calc.prayerDays
       : Math.max(...OBLIGATORY_PRAYER_IDS.map(id => (ledger.counts[id] || 0) + calc.prayerDays));
     const daysNeeded = Math.ceil(projectedPrayerDays / pace);
-    const finish = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() + daysNeeded);
-    extra = ` — الإتمام المتوقع: ${formatArabicGregorianDate(finish)} خلال ${formatArCount(daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} بوتيرة ${pace}/يوم`;
+    const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), daysNeeded);
+    extra = ` — الإتمام المتوقع: ${formatArabicGregorianDate(finishCivil)} خلال ${formatArCount(daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} بوتيرة ${pace}/يوم`;
   }
   if (calc.mode === "set" && getQadaTotalCount(ledger) > 0) {
     extra += " (سيُطلب تأكيد قبل استبدال الرصيد الحالي).";

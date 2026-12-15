@@ -1956,7 +1956,7 @@ function getStationAlertPrefKey(stationId) {
 }
 
 function getAlertSpecialStations(now) {
-  if (worshipCache.alertSpecials) {
+  if (worshipCache && worshipCache.alertSpecials && isWorshipCacheValid(now)) {
     return worshipCache.alertSpecials;
   }
   if (typeof getCachedBaseTimes === "function") {
@@ -2041,42 +2041,40 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   return result;
 }
 
-function buildNextDayAlertStations(now, prefs) {
+function buildCivilDayAlertStations(targetDate, prefs, tz) {
   if (!prefs || prefs.enabled === false) return [];
-  const tz = getActiveTimeZone();
-  const nextDay = TzDate.shiftCalendarDate(now, 1, tz);
-  const nextBase = getBaseTimes(nextDay, undefined, tz);
-  if (!nextBase || !nextBase.pt || !nextBase.sunnah) return [];
-  const nextCore = WorshipSchedule.buildCoreWorshipStations({
-    dayPt: nextBase.pt,
-    eveningPt: nextBase.pt,
-    eveningSunnah: nextBase.sunnah,
-    ongoingSunnah: nextBase.ongoingNight || nextBase.prevSunnah || null,
-    prevSunset: nextBase.prevSunset || null,
-    nextFajr: nextBase.nextFajr || null,
-    now: nextDay,
+  const dayBase = getBaseTimes(targetDate, undefined, tz);
+  if (!dayBase || !dayBase.pt || !dayBase.sunnah) return [];
+  const dayCore = WorshipSchedule.buildCoreWorshipStations({
+    dayPt: dayBase.pt,
+    eveningPt: dayBase.pt,
+    eveningSunnah: dayBase.sunnah,
+    ongoingSunnah: dayBase.ongoingNight || dayBase.prevSunnah || null,
+    prevSunset: dayBase.prevSunset || null,
+    nextFajr: dayBase.nextFajr || null,
+    now: targetDate,
     isAfterSunset: false,
     isPreFajr: false,
     showShuruq: Boolean(state.showShuruq),
     showAsrFadila: Boolean(state.showAsrFadila),
     showIshaOpt: Boolean(state.showIshaOpt)
   });
-  const nextSpecials = WorshipSchedule.buildAlertSpecialStations(nextBase.pt, nextBase.sunnah, null, false);
+  const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
   const byId = new Map();
-  nextCore.forEach(st => {
+  dayCore.forEach(st => {
     if (!st || !st.id || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const prefKey = getStationAlertPrefKey(st.id);
     if (!prefKey || !prefs[prefKey]) return;
     if (!byId.has(st.id)) byId.set(st.id, st);
   });
-  if (prefs.shuruq && !byId.has("shuruq") && nextSpecials.shuruq && nextSpecials.shuruq.time) {
-    byId.set("shuruq", nextSpecials.shuruq);
+  if (prefs.shuruq && !byId.has("shuruq") && daySpecials.shuruq && daySpecials.shuruq.time) {
+    byId.set("shuruq", daySpecials.shuruq);
   }
-  if (prefs.imsak && !byId.has("imsak") && nextSpecials.imsak && nextSpecials.imsak.time) {
-    byId.set("imsak", nextSpecials.imsak);
+  if (prefs.imsak && !byId.has("imsak") && daySpecials.imsak && daySpecials.imsak.time) {
+    byId.set("imsak", daySpecials.imsak);
   }
-  if (prefs.midnight && !byId.has("midnight") && nextSpecials.midnight && nextSpecials.midnight.time) {
-    byId.set("midnight", nextSpecials.midnight);
+  if (prefs.midnight && !byId.has("midnight") && daySpecials.midnight && daySpecials.midnight.time) {
+    byId.set("midnight", daySpecials.midnight);
   }
   const baseStations = [...byId.values()];
   const result = [...baseStations];
@@ -2099,14 +2097,35 @@ function buildNextDayAlertStations(now, prefs) {
   return result;
 }
 
+function buildNextDayAlertStations(now, prefs) {
+  if (!prefs || prefs.enabled === false) return [];
+  const tz = getActiveTimeZone();
+  const nextDay = TzDate.shiftCalendarDate(now, 1, tz);
+  return buildCivilDayAlertStations(nextDay, prefs, tz);
+}
+
+function buildPreFajrSameDayAlertStations(now, prefs, tz) {
+  if (!prefs || prefs.enabled === false) return [];
+  const todayBase = getBaseTimes(now, undefined, tz);
+  if (!todayBase || !todayBase.pt || !TzDate.isValidDateObj(todayBase.pt.fajr)) return [];
+  const isBeforePrevSunset = TzDate.isValidDateObj(todayBase.prevSunset) && now < todayBase.prevSunset;
+  if (isBeforePrevSunset || now >= todayBase.pt.fajr) return [];
+  return buildCivilDayAlertStations(now, prefs, tz);
+}
+
 function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const validDayKeySet = new Set(getValidFiredAlertDayKeys(dayKey));
   const prefs = getEffectiveAlertPrefs();
   const currentAlerts = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
+  const sameDayAlerts = (prefs.enabled !== false && currentAlerts.length > 0)
+    ? buildPreFajrSameDayAlertStations(now, prefs, timezone)
+    : [];
   const nextDayAlerts = (prefs.enabled !== false && currentAlerts.length > 0) ? buildNextDayAlertStations(now, prefs) : [];
-  const combinedAlerts = nextDayAlerts.length ? [...currentAlerts, ...nextDayAlerts] : currentAlerts;
+  const combinedAlerts = (sameDayAlerts.length || nextDayAlerts.length)
+    ? [...currentAlerts, ...sameDayAlerts, ...nextDayAlerts]
+    : currentAlerts;
   const seenTags = new Set();
   const items = [];
   combinedAlerts.forEach(st => {

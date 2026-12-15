@@ -59,6 +59,11 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   const showAsrFadila = Boolean(options.showAsrFadila);
   const showIshaOpt = Boolean(options.showIshaOpt);
   const ongoingSunnah = options.ongoingSunnah || (baseTimes && (baseTimes.ongoingSunnah || baseTimes.ongoingNight || baseTimes.prevSunnah)) || null;
+  const prevSunset = options.prevSunset || (baseTimes && baseTimes.prevSunset) || null;
+  if (TzDate.isValidDateObj(prevSunset) && now < prevSunset) {
+    const prevGhuroobStart = new Date(prevSunset.getTime() - 15 * 60000);
+    return now >= prevGhuroobStart ? 4.5 : 4;
+  }
   const asrStart = showAsrFadila ? pt.asr : pt.dhuhr;
   const ishaStart = showIshaOpt ? pt.isha : pt.maghrib;
   const ghuroobStart = TzDate.isValidDateObj(pt.sunset) ? new Date(pt.sunset.getTime() - 15 * 60000) : null;

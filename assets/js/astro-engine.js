@@ -131,11 +131,22 @@ function hourAngleHours(lat, dec, altitudeDeg) {
 
 function solveAltitudeUtcHours(year, month, day, lat, lng, altitudeDeg, isMorning, transitHours) {
   const baseT = Number.isFinite(transitHours) ? transitHours : solveSolarTransitUtcHours(year, month, day, lng);
-  const { declination } = solarCoordinates(julianDay(year, month, day, baseT));
-  let H = hourAngleHours(lat, declination, altitudeDeg);
-  if (!Number.isFinite(H)) return NaN;
+  const noonSc = solarCoordinates(julianDay(year, month, day, baseT));
+  let H = hourAngleHours(lat, noonSc.declination, altitudeDeg);
+  let t;
+  if (Number.isFinite(H)) {
+    t = isMorning ? baseT - H : baseT + H;
+  } else {
+    // Near high-latitude solstice boundaries, declination at solar noon can make cosH
+    // slightly exceed [-1, 1] even though the sun reaches altitudeDeg near midnight.
+    const probeT = isMorning ? baseT - 12 : baseT + 12;
+    const probeSc = solarCoordinates(julianDay(year, month, day, probeT));
+    H = hourAngleHours(lat, probeSc.declination, altitudeDeg);
+    if (!Number.isFinite(H)) return NaN;
+    const probeLocalT = 12 - lng / 15 - probeSc.eqTimeMin / 60;
+    t = isMorning ? probeLocalT - H : probeLocalT + H;
+  }
 
-  let t = isMorning ? baseT - H : baseT + H;
   for (let i = 0; i < 3; i++) {
     const sc = solarCoordinates(julianDay(year, month, day, t));
     const localT = 12 - lng / 15 - sc.eqTimeMin / 60;
@@ -149,8 +160,11 @@ function solveAltitudeUtcHours(year, month, day, lat, lng, altitudeDeg, isMornin
 function solveAsrUtcHours(year, month, day, lat, lng, shadowFactor, transitHours) {
   const baseT = Number.isFinite(transitHours) ? transitHours : solveSolarTransitUtcHours(year, month, day, lng);
   const noonDec = solarCoordinates(julianDay(year, month, day, baseT)).declination;
+  const zenithDeg = Math.abs(lat - noonDec);
+  // Guard against the 90-deg zenith tangent sign flip in polar winter (sun below geometric horizon at noon).
+  if (zenithDeg >= 90) return NaN;
   // Physical Asr altitude: shadow = shadowFactor * height + noonShadow
-  const asrAlt = Math.atan(1 / (shadowFactor + Math.tan(Math.abs(lat - noonDec) * D2R))) * R2D;
+  const asrAlt = Math.atan(1 / (shadowFactor + Math.tan(zenithDeg * D2R))) * R2D;
   return solveAltitudeUtcHours(year, month, day, lat, lng, asrAlt, false, baseT);
 }
 
@@ -268,9 +282,24 @@ function computeSingleDay(lat, lng, year, month, day, params) {
 
   const dhuhrMs = dayStartMs + transitH * MS_HR;
   const shadowFactor = params.madhab === Madhab.Hanafi ? 2 : 1;
+  const fallbackAsrH = transitH + (sunsetH - transitH) * (shadowFactor === 2 ? 0.65 : 0.5);
   let asrH = solveAsrUtcHours(year, month, day, effLat, lng, shadowFactor, transitH);
-  if (!Number.isFinite(asrH)) asrH = transitH + (sunsetH - transitH) * (shadowFactor === 2 ? 0.65 : 0.5);
+  if (!Number.isFinite(asrH)) {
+    asrH = fallbackAsrH;
+  } else {
+    const noonDec = solarCoordinates(julianDay(year, month, day, transitH)).declination;
+    const zenithDeg = Math.abs(effLat - noonDec);
+    if (zenithDeg > 85) {
+      // Smoothly blend geometric Asr into proportional polar fallback over zenith [85°, 90°]
+      // to prevent abrupt jumps when the sun drops below the geometric horizon at noon.
+      const blend = Math.min(1, (zenithDeg - 85) / 5);
+      asrH = asrH * (1 - blend) + fallbackAsrH * blend;
+    }
+  }
   const asrMs = dayStartMs + asrH * MS_HR;
+
+  const isSeventhRule = params.highLatitudeRule === HighLatitudeRule.SeventhOfTheNight;
+  const isHighLatForSeventh = Math.abs(lat) > 48;
 
   let fajrMs;
   if (params.moonsighting) {
@@ -281,9 +310,15 @@ function computeSingleDay(lat, lng, year, month, day, params) {
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
       : sunriseH;
     const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
-    fajrMs = Number.isFinite(fajrH)
-      ? Math.min(sunriseMs, Math.max(dayStartMs + fajrH * MS_HR, safeFajrMs))
-      : safeFajrMs;
+    if (Number.isFinite(fajrH)) {
+      const astroFajrMs = dayStartMs + fajrH * MS_HR;
+      const shouldClampSeventh = !isSeventhRule || isHighLatForSeventh;
+      fajrMs = shouldClampSeventh
+        ? Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs))
+        : Math.min(sunriseMs, astroFajrMs);
+    } else {
+      fajrMs = safeFajrMs;
+    }
   }
 
   let ishaMs;
@@ -297,9 +332,15 @@ function computeSingleDay(lat, lng, year, month, day, params) {
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
       : sunsetH;
     const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle);
-    ishaMs = Number.isFinite(ishaH)
-      ? Math.max(sunsetMs, Math.min(dayStartMs + ishaH * MS_HR, safeIshaMs))
-      : safeIshaMs;
+    if (Number.isFinite(ishaH)) {
+      const astroIshaMs = dayStartMs + ishaH * MS_HR;
+      const shouldClampSeventh = !isSeventhRule || isHighLatForSeventh;
+      ishaMs = shouldClampSeventh
+        ? Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs))
+        : Math.max(sunsetMs, astroIshaMs);
+    } else {
+      ishaMs = safeIshaMs;
+    }
   }
 
   let maghribMs;
@@ -312,9 +353,15 @@ function computeSingleDay(lat, lng, year, month, day, params) {
       Math.max(0, maghribCapMs - sunsetMs)
     );
     const astroMaghribMs = Number.isFinite(maghribH) ? Math.max(dayStartMs + maghribH * MS_HR, sunsetMs) : NaN;
-    maghribMs = Number.isFinite(astroMaghribMs)
-      ? Math.min(astroMaghribMs, maghribCapMs)
-      : fallbackMaghribMs;
+    if (Number.isFinite(astroMaghribMs)) {
+      const cappedMaghribMs = Math.min(astroMaghribMs, maghribCapMs);
+      // Smooth TwilightAngle Maghrib transitions when astronomical twilight resumes at high latitudes.
+      maghribMs = (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && Math.abs(lat) > 48)
+        ? Math.min(cappedMaghribMs, fallbackMaghribMs)
+        : cappedMaghribMs;
+    } else {
+      maghribMs = fallbackMaghribMs;
+    }
     if (ishaMs < maghribMs) ishaMs = maghribMs;
   } else {
     maghribMs = sunsetMs;

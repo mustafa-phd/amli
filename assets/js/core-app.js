@@ -227,8 +227,8 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=178";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=178";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=179";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=179";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -2141,7 +2141,7 @@ function setWorshipDayExcused(dateKey, excused, now) {
   const normalized = normalizeWorshipDayEntry(next);
   if (normalized) state.worshipHistory[dateKey] = normalized;
   else delete state.worshipHistory[dateKey];
-  saveWorshipHistory(state.worshipHistory, now);
+  saveWorshipHistory(now);
   return normalized;
 }
 
