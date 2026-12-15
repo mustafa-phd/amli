@@ -167,6 +167,11 @@ function applyLocationUpdate(nextLoc, options = {}) {
   loadProgressStore();
   syncLocationUI();
   renderWorshipTimes();
+  if (state.renderedTabs.tracker) {
+    coreHooks.renderTrackerTab?.();
+  } else {
+    state.dirtyTabs.tracker = true;
+  }
   coreHooks.triggerBackgroundAlertSync?.({ force: true });
   renderCalendar();
   renderDayOccasions();

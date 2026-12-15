@@ -427,17 +427,70 @@ function ensureFiredAlertsLoaded(now = new Date()) {
   }
 }
 
+const PRIMARY_ALERT_STATION_IDS = new Set(["subh", "fajr", "dhuhr", "maghrib"]);
+const SECONDARY_ALERT_STATION_IDS = new Set(["asr", "isha"]);
+
+function getAlertSoundPriorityRank(mode) {
+  if (!mode || mode === "off") return 0;
+  return isAdhanClipMode(mode) ? 3 : 2;
+}
+
+function getAlertStationPriorityRank(station) {
+  const rawId = station && typeof station.id === "string"
+    ? (station.isPreAlert && station.baseStationId ? station.baseStationId : station.id)
+    : "";
+  const id = rawId.trim().toLowerCase();
+  if (PRIMARY_ALERT_STATION_IDS.has(id)) return 2;
+  if (SECONDARY_ALERT_STATION_IDS.has(id)) return 1;
+  return 0;
+}
+
+function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {}) {
+  let best = null;
+  let bestSoundRank = -1;
+  let bestStationRank = -1;
+  let bestMode = "off";
+  for (let i = 0; i < candidates.length; i++) {
+    const st = candidates[i];
+    if (!st) continue;
+    const mode = resolveStationSoundMode(st.id, prefs, { isPreAlert });
+    const soundRank = getAlertSoundPriorityRank(mode);
+    const stationRank = getAlertStationPriorityRank(st);
+    if (
+      !best ||
+      soundRank > bestSoundRank ||
+      (soundRank === bestSoundRank && stationRank > bestStationRank)
+    ) {
+      best = st;
+      bestSoundRank = soundRank;
+      bestStationRank = stationRank;
+      bestMode = mode;
+    }
+  }
+  return { station: best, mode: bestMode };
+}
+
 function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   const nowMs = now.getTime();
   const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
   let nextStation = null;
-  alertStations.forEach(st => {
+  const considerStation = st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const t = st.time.getTime();
     if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) {
       nextStation = st;
     }
-  });
+  };
+  alertStations.forEach(considerStation);
+
+  if (!nextStation && alertStations.length > 0 && (!Array.isArray(stations) || stations.length > 0)) {
+    const prefs = getEffectiveAlertPrefs();
+    if (prefs.enabled !== false) {
+      const tz = getActiveTimeZone();
+      buildPreFajrSameDayAlertStations(now, prefs, tz).forEach(considerStation);
+      buildNextDayAlertStations(now, prefs).forEach(considerStation);
+    }
+  }
 
   if (!nextStation) {
     if (nextStationAlertTimer !== null) {
@@ -474,9 +527,8 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
     ? prebuiltAlertStations
     : buildAlertStations(now, stations);
   let changed = false;
-  let firedMainStation = null;
-  let firedPreAlert = false;
-  let firedPreAlertStation = null;
+  const firedMainStations = [];
+  const firedPreAlertStations = [];
   const firedTags = [];
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
@@ -490,8 +542,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       changed = true;
       firedTags.push(fk);
       if (st.isPreAlert) {
-        firedPreAlert = true;
-        firedPreAlertStation = st;
+        firedPreAlertStations.push(st);
         const targetFmt = fmtTime(st.targetTime || st.time);
         showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
           body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
@@ -502,7 +553,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
           data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
         });
       } else {
-        firedMainStation = st;
+        firedMainStations.push(st);
         const clickUrl = OBLIGATORY_CLICK_ADHAN_SET.has(st.id)
           ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
           : "./index.html";
@@ -522,20 +573,20 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
   }
   if (changed) {
     const prefs = getEffectiveAlertPrefs();
-    const targetStation = firedMainStation || firedPreAlertStation;
-    const resolvedMode = resolveStationSoundMode(
-      targetStation ? targetStation.id : "",
-      prefs,
-      { isPreAlert: Boolean(!firedMainStation && firedPreAlert) }
-    );
+    const hasMain = firedMainStations.length > 0;
+    const picked = hasMain
+      ? pickWinningAlertStation(firedMainStations, prefs, { isPreAlert: false })
+      : pickWinningAlertStation(firedPreAlertStations, prefs, { isPreAlert: true });
+    const targetStation = picked.station;
+    const resolvedMode = picked.mode;
     if (resolvedMode !== "off") {
       const isAdhan = Boolean(isAdhanClipMode(resolvedMode));
-      if (firedMainStation && isAdhan) {
+      if (hasMain && targetStation && isAdhan) {
         Promise.resolve(
           playAdhanClip(resolvedMode, {
             fromUserGesture: false,
-            stationId: firedMainStation.id,
-            stationName: firedMainStation.name
+            stationId: targetStation.id,
+            stationName: targetStation.name
           })
         ).catch(() => {});
       } else {

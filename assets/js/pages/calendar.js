@@ -1898,6 +1898,10 @@ function syncConverterDefaults() {
   if (g2hRes && !g2hRes.hidden) {
     runGregorianToHijriConversion();
   }
+  const h2gRes = $("#convH2GResult");
+  if (h2gRes && !h2gRes.hidden) {
+    runHijriToGregorianConversion();
+  }
 }
 
 function runHijriToGregorianConversion() {
