@@ -33,6 +33,8 @@ const TITLE_TOPIC_GUARDS = [
 
 const MIN_PRACTICE_ARABIC_TEXT_LEN = 55;
 const NESTED_GUILLEMET_RE = /«[^»]*«/;
+const BOILERPLATE_GUIDE_SUFFIX_RE = /بالبدء\s+بالطهارة\s+والخشوع،\s*ثم\s+الإتيان\s+بالأذكار\s+والأدعية\s+والصلوات\s+المأثورة\s+الواردة\s+في\s+النص\s+بالترتيب\s+المذكور\s+في\s+مفاتيح\s+الجنان/;
+const VALID_ENTRY_KINDS = new Set(["practice", "structural_note", "reference_note"]);
 const TRUNCATED_GUIDE_CLAUSE_RE = /(?:(?:^|[\s،؛:])(?:قول|قائلاً|قراءة\s+دعاء|دعاء|وقراءة|ففي|فقد|وفي|في|من|على|إلى|عن|عقب|عند\s+كل|أن\s+من|التي\s+خُ?صّ?ت|وسور|وسورة|وسورة\s+التوحيد|ودعاء|وتعظيم|وتفطير|والأسطوانة|هذا|هذه|بعطش|بإسباغ|يعترف|ويقول|عليه|عليهم|أمير|الإمام|شدة|تمام|الدنيا|ويقول\s+بعدها|غفر\s+الله|مرة\s+والتوحيد|الفاتحة|الموزعة|القدر|ثلاث|التصدق|وهي|سورة\s+التوحيد|الآيات\s+الكريمة)\s*(?:؛|،\s*مع\s+استكمال)|سبعين\s+مرة\s*،\s*مع\s+استكمال)/;
 
 export function validateRitualGuides(datasets) {
@@ -65,9 +67,15 @@ export function validateRitualGuides(datasets) {
     const niyyah = typeof item.guide?.niyyah === "string" ? item.guide.niyyah : "";
     const text = typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
 
-    // 2. Reject "بحسب عنوانه" meta-template phrasing in guide.performance
+    // 2. Reject "بحسب عنوانه" and templated boilerplate phrasing in guide.performance
+    if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
+      errors.push(`ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
+    }
     if (perf.includes("بحسب عنوانه")) {
       errors.push(`ID ${id}: guide.performance contains banned meta-template phrase 'بحسب عنوانه'`);
+    }
+    if (BOILERPLATE_GUIDE_SUFFIX_RE.test(perf)) {
+      errors.push(`ID ${id}: guide.performance contains banned boilerplate placeholder suffix`);
     }
 
     // 3. Reject malformed nested guillemets in guide strings

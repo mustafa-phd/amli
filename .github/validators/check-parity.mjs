@@ -25,6 +25,8 @@ const INDEX_PARITY_FIELDS = [
 const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];
 const CHUNK_OPTIONAL_FIELDS = ["guide", "fadila", "after_ziyarah", "primary_source_note"];
 
+const VALID_ENTRY_KINDS = new Set(["practice", "structural_note", "reference_note"]);
+
 function stableEq(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -146,10 +148,17 @@ export function validateParity(datasets) {
       }
     }
 
+    if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
+      errors.push(`ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
+    }
+
     // 3. data/calendar_schedule.json parity (including is_eve / include_eve flags)
+    const isNonPracticeNote = item.entry_kind === "structural_note" || item.entry_kind === "reference_note";
     const hasFullCal = item.calendar_rules !== undefined;
     const schedRules = schedule[idStr];
-    if (hasFullCal) {
+    if (isNonPracticeNote && (hasFullCal || schedRules !== undefined)) {
+      errors.push(`ID ${id} (${item.entry_kind}): must not have calendar_rules in mafatih_full.json or calendar_schedule.json`);
+    } else if (hasFullCal) {
       scheduledCount++;
       if (!schedRules) {
         errors.push(`ID ${id}: has calendar_rules in data/mafatih_full.json but missing from data/calendar_schedule.json`);

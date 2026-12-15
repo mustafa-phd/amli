@@ -55,16 +55,6 @@
       ]
     }
   ],
-  "17": [
-    {
-      "type": "weekday",
-      "days_of_week": [
-        5
-      ],
-      "is_eve": false,
-      "include_eve": true
-    }
-  ],
   "18": [
     {
       "type": "weekday",
@@ -375,12 +365,6 @@
       "is_eve": true
     }
   ],
-  "95": [
-    {
-      "type": "hijri_month",
-      "month": 7
-    }
-  ],
   "96": [
     {
       "type": "hijri_month",
@@ -553,12 +537,6 @@
       "month": 7
     }
   ],
-  "118": [
-    {
-      "type": "hijri_month",
-      "month": 8
-    }
-  ],
   "119": [
     {
       "type": "hijri_month",
@@ -647,12 +625,6 @@
         1
       ],
       "is_eve": true
-    }
-  ],
-  "129": [
-    {
-      "type": "hijri_month",
-      "month": 9
     }
   ],
   "130": [
@@ -1327,15 +1299,6 @@
       "day": 21
     }
   ],
-  "211": [
-    {
-      "type": "solar_date",
-      "start_month": 4,
-      "start_day": 14,
-      "end_month": 5,
-      "end_day": 13
-    }
-  ],
   "235": [
     {
       "type": "hijri_date",
@@ -1457,24 +1420,6 @@
       ]
     }
   ],
-  "265": [
-    {
-      "type": "hijri_date",
-      "month": 1,
-      "days": [
-        10
-      ]
-    }
-  ],
-  "266": [
-    {
-      "type": "hijri_date",
-      "month": 1,
-      "days": [
-        10
-      ]
-    }
-  ],
   "267": [
     {
       "type": "hijri_date",
@@ -1570,16 +1515,6 @@
         23
       ],
       "is_eve": true
-    }
-  ],
-  "394": [
-    {
-      "type": "weekday",
-      "days_of_week": [
-        5
-      ],
-      "is_eve": false,
-      "include_eve": true
     }
   ],
   "480": [

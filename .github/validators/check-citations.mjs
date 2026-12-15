@@ -1,10 +1,31 @@
 import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import { computeVerificationTier } from "./sync-citations.mjs";
+import { coreHooks } from "../../assets/js/state.js";
+import "../../assets/js/core-app.js";
+
+const getVerificationTier = coreHooks.getVerificationTier;
 
 const VALID_VERIFICATION_STATUSES = new Set([
   "verified",
   "mafatih_only",
   "pending_review"
+]);
+
+const VALID_VERIFY_TIERS = new Set([
+  "page_verified",
+  "source_linked",
+  "secondary_verified",
+  "secondary_linked",
+  "umbrella_linked",
+  "mafatih_only",
+  "structural_note",
+  "pending_review"
+]);
+
+const VALID_ENTRY_KINDS = new Set([
+  "practice",
+  "structural_note",
+  "reference_note"
 ]);
 
 const VALID_NARRATOR_SPECIFICITIES = new Set([
@@ -20,12 +41,49 @@ const VALID_SOURCE_TIERS = new Set([
 ]);
 
 const PHASE_A_CORE_DAILY_IDS = new Set([3, 4, 5, 6, 7, 8, 9, 50, 305, 306, 364, 365]);
+const PHASE_A_EXPECTED_TIERS = new Map([
+  [50, "secondary_verified"],
+  [305, "source_linked"]
+]);
 const EDITORIAL_INTRO_IDS = new Set([2, 216, 402]);
 const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 
 // Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)
 export const MAX_GENERIC_UMBRELLA_CITATIONS = 270;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
+export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
+export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 571;
+
+// Book-context patterns for cataloged primary classical sources used by the prose-to-citation gap validator
+const PRIMARY_BOOK_PATTERNS = [
+  { id: "al_kafi", re: /(?:الكليني\s+في\s+الكافي|في\s+كتاب\s+الكافي|في\s+الكافي(?=$|[\s«»"()،.:؛])|عن\s+الكافي(?=$|[\s«»"()،.:؛]))/ },
+  { id: "misbah_al_mutahajjid", re: /مصباح\s+المتهجد/ },
+  { id: "iqbal_al_amal", re: /اقبال\s+الاعمال|في\s+الاقبال(?=$|[\s«»"()،.:؛])/ },
+  { id: "man_la_yahduruhu_al_faqih", re: /من\s+لا\s+يحضره\s+الفقيه/ },
+  { id: "al_balad_al_amin", re: /البلد\s+الامين/ },
+  { id: "kamil_al_ziyarat", re: /كامل\s+الزيارات/ },
+  { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام/ },
+  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح/ },
+  { id: "al_sahifa_al_sajjadiyya", re: /الصحيفه\s+السجاديه/ },
+  { id: "jamal_al_usbu", re: /جمال\s+الاسبوع/ },
+  { id: "muhaj_al_daawat", re: /مهج\s+الدعوات/ },
+  { id: "uyun_akhbar_al_rida", re: /عيون\s+اخبار\s+الرضا/ },
+  { id: "al_mazar_al_kabir", re: /المزار\s+الكبير/ },
+  { id: "misbah_al_zair", re: /مصباح\s+الزائر/ },
+  { id: "makarim_al_akhlaq", re: /(?:في\s+|كتاب\s+|الطبرسي\s+في\s+)مكارم\s+الاخلاق/ },
+  { id: "thawab_al_amal", re: /ثواب\s+الاعمال/ },
+  { id: "tibb_al_aimma", re: /طب\s+الائمه/ },
+  { id: "al_aman_min_akhtar_al_asfar", re: /الامان\s+من\s+اخطار/ }
+];
+
+function normalizeArabicForSourceScan(text) {
+  if (typeof text !== "string" || !text) return "";
+  return text
+    .replace(ARABIC_DIACRITICS_RE, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
+}
 
 // Unnamed manuscript / vague book attributions that must not be tagged narrator_specificity: "specific"
 const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة)/;
@@ -81,9 +139,14 @@ export function validateCitations(datasets) {
   let totalCitations = 0;
   let genericUmbrellaCount = 0;
   let numericPageCount = 0;
+  let primarySourcePracticeCount = 0;
+  let proseOmittedPrimaryCount = 0;
 
   for (const item of full) {
     const idStr = String(item.id);
+    if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
+      errors.push(`ID ${idStr}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
+    }
     const entry = citations[idStr];
     if (!entry || typeof entry !== "object") {
       errors.push(`ID ${idStr}: missing from data/citations_by_id.json`);
@@ -111,11 +174,25 @@ export function validateCitations(datasets) {
       continue;
     }
 
+    const isStructuralIntro = item.entry_kind === "structural_note";
     const expectedTier = computeVerificationTier(
       entry.verification_status,
       byIdCits,
-      item.entry_kind === "structural_note"
+      isStructuralIntro,
+      sourceById
     );
+    const runtimeTier = getVerificationTier(
+      entry.verification_status,
+      byIdCits,
+      isStructuralIntro,
+      sourceById
+    );
+    if (!VALID_VERIFY_TIERS.has(item.verification_tier)) {
+      errors.push(`ID ${idStr}: invalid verification_tier ${JSON.stringify(item.verification_tier)}`);
+    }
+    if (expectedTier !== runtimeTier) {
+      errors.push(`ID ${idStr}: build-to-runtime verification_tier mismatch (sync=${JSON.stringify(expectedTier)} vs core-app=${JSON.stringify(runtimeTier)})`);
+    }
     if (item.verification_tier !== expectedTier) {
       errors.push(`ID ${idStr}: verification_tier diverges (stored ${JSON.stringify(item.verification_tier)} vs expected ${JSON.stringify(expectedTier)})`);
     }
@@ -133,12 +210,36 @@ export function validateCitations(datasets) {
       if (item.verification_status !== "verified") {
         errors.push(`ID ${idStr}: core daily practice must have verification_status 'verified'`);
       }
+      const expectedCoreTier = PHASE_A_EXPECTED_TIERS.get(item.id) ?? "page_verified";
+      if (item.verification_tier !== expectedCoreTier) {
+        errors.push(`ID ${idStr}: core daily practice must have verification_tier '${expectedCoreTier}' (got ${JSON.stringify(item.verification_tier)})`);
+      }
       const hasVerifiedNumericAndSpecific = byIdCits.some(
         c => c.narrator_specificity === "specific" && Number.isInteger(c.page) && c.page >= 1
       );
       if (!hasVerifiedNumericAndSpecific) {
         errors.push(`ID ${idStr}: core daily practice must have at least one specific-narrator citation with numeric page`);
       }
+    }
+
+    const existingSourceIds = new Set(byIdCits.map(c => c?.source_id).filter(Boolean));
+    const hasPrimarySource = byIdCits.some(c => sourceById.get(c?.source_id)?.source_tier === "primary");
+    if (item.entry_kind === "practice" && hasPrimarySource) {
+      primarySourcePracticeCount++;
+    }
+    const fadilaNorm = normalizeArabicForSourceScan(item.fadila || "");
+    const bodyNorm = item.entry_kind === "practice" ? normalizeArabicForSourceScan(item.arabic_text || "") : "";
+    const noteNorm = normalizeArabicForSourceScan(byIdCits.map(c => c?.note || "").join(" "));
+    let hasProseOmittedPrimary = false;
+    for (const pat of PRIMARY_BOOK_PATTERNS) {
+      if (existingSourceIds.has(pat.id)) continue;
+      if (pat.re.test(fadilaNorm) || pat.re.test(bodyNorm) || (!hasPrimarySource && pat.re.test(noteNorm))) {
+        hasProseOmittedPrimary = true;
+        break;
+      }
+    }
+    if (hasProseOmittedPrimary) {
+      proseOmittedPrimaryCount++;
     }
 
     for (let i = 0; i < byIdCits.length; i++) {
@@ -240,12 +341,22 @@ export function validateCitations(datasets) {
       `Ratchet failed: numeric page (>= 1) citation count is ${numericPageCount}, below min required ${MIN_NUMERIC_PAGE_CITATIONS}`
     );
   }
+  if (proseOmittedPrimaryCount > MAX_PROSE_OMITTED_PRIMARY_ENTRIES) {
+    errors.push(
+      `Ratchet failed: prose-omitted primary source entry count is ${proseOmittedPrimaryCount}, exceeding max allowed ${MAX_PROSE_OMITTED_PRIMARY_ENTRIES}`
+    );
+  }
+  if (primarySourcePracticeCount < MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES) {
+    errors.push(
+      `Ratchet failed: primary-source practice entry count is ${primarySourcePracticeCount}, below min required ${MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES}`
+    );
+  }
 
   return {
     name: "citations",
     ok: errors.length === 0,
     errors,
-    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericPageCount} with numeric page >= 1, ${genericUmbrellaCount}/${MAX_GENERIC_UMBRELLA_CITATIONS} generic_umbrella) across ${full.length} records verified`
+    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericPageCount} numeric page >= 1, ${genericUmbrellaCount}/${MAX_GENERIC_UMBRELLA_CITATIONS} generic_umbrella, ${primarySourcePracticeCount} primary-source practices, ${proseOmittedPrimaryCount}/${MAX_PROSE_OMITTED_PRIMARY_ENTRIES} prose-omitted primary gaps) across ${full.length} records verified with 100% 8-tier parity`
   };
 }
 
