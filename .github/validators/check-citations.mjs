@@ -13,7 +13,7 @@ const VALID_NARRATOR_SPECIFICITIES = new Set([
 ]);
 
 const PHASE_A_CORE_DAILY_IDS = new Set([3, 4, 5, 6, 7, 8, 9, 50, 305, 306, 364, 365]);
-const EDITORIAL_INTRO_IDS = new Set([2, 197, 216, 331]);
+const EDITORIAL_INTRO_IDS = new Set([2, 216, 402]);
 const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 
 // Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)

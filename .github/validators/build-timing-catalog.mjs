@@ -419,7 +419,7 @@ export function buildDerivedArtifacts(fullItems) {
     }
     mafatihIndex.push(idxRecord);
 
-    // Explicit exclusion: structural_note entries (such as ID 197) are excluded from hijri_day_buckets.json
+    // Explicit exclusion: structural_note entries (such as IDs 2, 216, 402) are excluded from hijri_day_buckets.json
     if (item.entry_kind === "structural_note" || !Array.isArray(item.calendar_rules)) {
       continue;
     }

@@ -1,20 +1,23 @@
 import { isDirectExecution, loadCoreDatasets } from "./lib/load-data.mjs";
 
-// Audited rak'ah-prescribing practices that must require wudu
+// Audited prayer/wudu-prescribing practices that must require wudu
 const REQUIRED_WUDU_PRACTICE_IDS = [
-  76, 106, 109, 111, 116, 117, 119, 122, 123, 125,
+  76, 106, 109, 111, 113, 116, 117, 119, 122, 123, 125,
   126, 130, 137, 143, 156, 157, 158, 159, 180, 187,
   192, 195, 198, 201, 207, 212, 219, 240, 246, 248,
-  379
+  364, 379, 688
 ];
 
 // Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, or overview of Istikharah types)
 const RAKAH_MENTION_ONLY_IDS = new Set([239, 266, 348, 478, 665]);
 
-const RAKAH_PRESCRIPTION_RE = /(?:صلاة\s+(?:ركعتين|ركعتي|أربع|ست|عشر|اثنتي|مئة|الألف|الليلة|الليالي|أول\s+الشهر|سلمان)|يُ?صلّ?ي\s+(?:فيه\s+|في\s+أسحار[^.\n]*?)?(?:ركعتين|ركعات|إحدى\s+عشرة\s+ركعة|اثنتي\s+عشرة\s+ركعة)|ركعتان\s+يقرأ)/;
+const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
+
+const RAKAH_PRESCRIPTION_RE = /(?:صلاة\s+(?:ركعتين|ركعتي|أربع|ست|عشر|اثنتي|مئة|الألف|الليلة|الليالي|أول\s+الشهر|سلمان)|يُ?صلّ?ي\s+(?:فيه\s+|في\s+أسحار[^.\n]*?)?(?:ركعتين|ركعات|إحدى\s+عشرة\s+ركعة|اثنتي\s+عشرة\s+ركعة|الظهر\s+والعصر)|ركعتان\s+يقرأ|قنوت\s+صلاة\s+الوتر|بأن\s+يتوضأ\s+ويستقبل\s+القبلة)/;
 
 const MIN_PRACTICE_ARABIC_TEXT_LEN = 55;
 const NESTED_GUILLEMET_RE = /«[^»]*«/;
+const TRUNCATED_GUIDE_CLAUSE_RE = /(?:(?:^|[\s،؛:])(?:قول|قائلاً|قراءة\s+دعاء|دعاء|وقراءة|ففي|فقد|وفي|في|من|على|إلى|عن|عقب|عند\s+كل|أن\s+من|التي\s+خُ?صّ?ت|وسور|وسورة|وسورة\s+التوحيد|ودعاء|وتعظيم|وتفطير|والأسطوانة|هذا|هذه|بعطش|بإسباغ|يعترف|ويقول|عليه|عليهم|أمير|الإمام|شدة|تمام|الدنيا|ويقول\s+بعدها|غفر\s+الله|مرة\s+والتوحيد|الفاتحة|الموزعة|القدر|ثلاث|التصدق|وهي|سورة\s+التوحيد|الآيات\s+الكريمة)\s*(?:؛|،\s*مع\s+استكمال)|سبعين\s+مرة\s*،\s*مع\s+استكمال)/;
 
 export function validateRitualGuides(datasets) {
   const errors = [];
@@ -59,6 +62,12 @@ export function validateRitualGuides(datasets) {
       errors.push(`ID ${id}: guide.niyyah contains nested guillemets`);
     }
 
+    // 3b. Reject truncated dangling clauses in guide.performance
+    const truncGuideMatch = perf.match(TRUNCATED_GUIDE_CLAUSE_RE);
+    if (truncGuideMatch) {
+      errors.push(`ID ${id}: guide.performance contains truncated/dangling clause '${truncGuideMatch[0].trim()}'`);
+    }
+
     if (item.entry_kind === "practice") {
       practiceCount++;
 
@@ -67,14 +76,15 @@ export function validateRitualGuides(datasets) {
         errors.push(`ID ${id} (${item.title}): practice arabic_text too short (${text.length} < ${MIN_PRACTICE_ARABIC_TEXT_LEN} chars)`);
       }
 
-      // 5. Catch any unflagged rak'ah-prescribing practice
+      // 5. Catch any unflagged prayer/wudu-prescribing practice
+      const cleanText = text.replace(ARABIC_DIACRITICS_RE, "");
       if (
         item.requires_wudu !== true &&
         !RAKAH_MENTION_ONLY_IDS.has(id) &&
         item.type !== "فضائل وثواب وخواص" &&
-        RAKAH_PRESCRIPTION_RE.test(text)
+        (RAKAH_PRESCRIPTION_RE.test(text) || RAKAH_PRESCRIPTION_RE.test(cleanText))
       ) {
-        errors.push(`ID ${id} (${item.title}): prescribes rak'ah prayer in arabic_text but requires_wudu !== true`);
+        errors.push(`ID ${id} (${item.title}): prescribes prayer or wudu in arabic_text but requires_wudu !== true`);
       }
     }
   }
