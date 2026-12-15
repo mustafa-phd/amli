@@ -7,6 +7,8 @@
 const DATE_PARTS_CACHE = new Map();
 const DATETIME_PARTS_CACHE = new Map();
 const VALID_TZ_CACHE = new Map();
+const CIVIL_DATE_MINUTE_CACHE = new Map();
+const CIVIL_DATE_CACHE_MAX = 64;
 let localDatePartsFmt = null;
 let localDateTimePartsFmt = null;
 
@@ -144,8 +146,13 @@ function getCivilDate(date = new Date(), timeZone = "") {
     return buildCivilDate(date.year, date.month, date.day);
   }
   const d = toSafeDate(date);
+  const tz = normalizeTimeZone(timeZone);
+  const minuteKey = `${Math.floor(d.getTime() / 60000)}|${tz}`;
+  const cached = CIVIL_DATE_MINUTE_CACHE.get(minuteKey);
+  if (cached) return cached;
+  let result = null;
   try {
-    const fmt = getDatePartsFormatter(timeZone);
+    const fmt = getDatePartsFormatter(tz);
     const parts = fmt.formatToParts(d);
     let year = NaN;
     let month = NaN;
@@ -157,12 +164,19 @@ function getCivilDate(date = new Date(), timeZone = "") {
       else if (p.type === "day") day = Number(p.value);
     }
     if (Number.isInteger(year) && Number.isInteger(month) && Number.isInteger(day)) {
-      return buildCivilDate(year, month, day);
+      result = buildCivilDate(year, month, day);
     }
   } catch {
     // Fall through to browser-local Date accessors.
   }
-  return buildCivilDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  if (!result) {
+    result = buildCivilDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
+  if (CIVIL_DATE_MINUTE_CACHE.size >= CIVIL_DATE_CACHE_MAX) {
+    CIVIL_DATE_MINUTE_CACHE.clear();
+  }
+  CIVIL_DATE_MINUTE_CACHE.set(minuteKey, result);
+  return result;
 }
 
 function getCivilDateKey(date = new Date(), timeZone = "") {

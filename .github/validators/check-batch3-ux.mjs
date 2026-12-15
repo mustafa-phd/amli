@@ -310,7 +310,7 @@ export async function validateBatch3Ux(datasets) {
   const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
   const swVer = swVerMatch ? Number(swVerMatch[1]) : 0;
   assert(swVer >= 159, `sw.js CACHE_NAME must be mafatih-m3-v159 or newer (got v${swVer})`);
-  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v10'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v10");
+  assert(swJs.includes("DETAIL_CACHE_NAME = 'mafatih-details-v11'"), "sw.js DETAIL_CACHE_NAME must be mafatih-details-v11");
   const expectedQuery = `?v=${swVer}`;
   for (const f of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "sw.js"]) {
     const txt = readText(f);

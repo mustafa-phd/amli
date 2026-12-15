@@ -1281,15 +1281,35 @@ function foldArabicCharCode(code, ch) {
 }
 
 function normAr(s) {
-  return (s || "")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/[ىئی]/g, "ي")
-    .replace(/ؤ/g, "و")
-    .replace(/ک/g, "ك")
-    .replace(/ة/g, "ه")
-    .replace(/ذو القعده/g, "ذي القعده")
-    .replace(/ذو الحجه/g, "ذي الحجه");
+  if (!s) return "";
+  const str = String(s);
+  const len = str.length;
+  let out = "";
+  let chunkStart = 0;
+  for (let i = 0; i < len; i++) {
+    const code = str.charCodeAt(i);
+    if (isArabicDiacriticCode(code)) {
+      if (i > chunkStart) out += str.slice(chunkStart, i);
+      chunkStart = i + 1;
+      continue;
+    }
+    const ch = str[i];
+    const folded = foldArabicCharCode(code, ch);
+    if (folded !== ch) {
+      if (i > chunkStart) out += str.slice(chunkStart, i);
+      out += folded;
+      chunkStart = i + 1;
+    }
+  }
+  if (chunkStart === 0) {
+    out = str;
+  } else if (chunkStart < len) {
+    out += str.slice(chunkStart);
+  }
+  if (out.includes("ذو ")) {
+    out = out.replace(/ذو القعده/g, "ذي القعده").replace(/ذو الحجه/g, "ذي الحجه");
+  }
+  return out;
 }
 
 function normalizeUiDigits(text) {

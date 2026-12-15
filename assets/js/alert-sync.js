@@ -446,9 +446,10 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
   alertStations.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const elapsed = now.getTime() - st.time.getTime();
+    if (elapsed < 0 || elapsed > ALERT_CATCHUP_MS) return;
     const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
     const fk = `${stationDayKey}-${st.id}`;
-    if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS && !state.firedToday[fk]) {
+    if (!state.firedToday[fk]) {
       state.firedToday[fk] = true;
       changed = true;
       firedTags.push(fk);

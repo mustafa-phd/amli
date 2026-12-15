@@ -309,16 +309,56 @@ function readCollectionsFromStorage() {
   };
 }
 
+let collectedIdsCacheCols = null;
+let collectedIdsCacheSig = "";
+let collectedIdsCacheSet = null;
+
+function invalidateCollectedIdsCache() {
+  collectedIdsCacheCols = null;
+  collectedIdsCacheSig = "";
+  collectedIdsCacheSet = null;
+}
+
+function getCollectedItemIdsSet() {
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  let sig = String(cols.length);
+  for (let i = 0; i < cols.length; i++) {
+    const items = cols[i] && Array.isArray(cols[i].items) ? cols[i].items : null;
+    const n = items ? items.length : 0;
+    sig += `|${n}:${n ? items[0] : ""}:${n > 1 ? items[n - 1] : ""}`;
+  }
+  if (collectedIdsCacheSet && collectedIdsCacheCols === cols && collectedIdsCacheSig === sig) {
+    return collectedIdsCacheSet;
+  }
+  const set = new Set();
+  for (let i = 0; i < cols.length; i++) {
+    const items = cols[i] && Array.isArray(cols[i].items) ? cols[i].items : null;
+    if (!items) continue;
+    for (let j = 0; j < items.length; j++) {
+      const raw = Number(items[j]);
+      if (Number.isInteger(raw)) set.add(raw);
+      const canon = resolveCanonicalNumericId(items[j]);
+      if (canon !== null) set.add(canon);
+    }
+  }
+  collectedIdsCacheCols = cols;
+  collectedIdsCacheSig = sig;
+  collectedIdsCacheSet = set;
+  return set;
+}
+
 function reloadCollectionsFromStorage({ force = false } = {}) {
   const { hasStored, collections } = readCollectionsFromStorage();
   if (hasStored || force || !Array.isArray(state.collections) || !state.collections.length) {
     state.collections = collections;
+    invalidateCollectedIdsCache();
     syncBookmarksFromCollections(false);
   }
   return state.collections;
 }
 
 function saveCollectionsStore() {
+  invalidateCollectedIdsCache();
   syncBookmarksFromCollections(true);
   try {
     localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(state.collections));
@@ -335,7 +375,12 @@ function getItemCollectionIds(itemId) {
 }
 
 function isItemInAnyCollection(itemId) {
-  return getItemCollectionIds(itemId).length > 0;
+  const set = getCollectedItemIdsSet();
+  if (!set.size) return false;
+  const rawNum = Number(itemId);
+  if (Number.isInteger(rawNum) && set.has(rawNum)) return true;
+  const canonNum = resolveCanonicalNumericId(itemId);
+  return canonNum !== null && set.has(canonNum);
 }
 
 function createCollection(rawName) {
