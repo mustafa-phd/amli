@@ -10,7 +10,14 @@ const REQUIRED_WUDU_PRACTICE_IDS = [
 ];
 
 // Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, travel/ziyarah etiquette, or overview of Istikharah types)
-const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 248, 266, 348, 379, 478, 665]);
+const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 266, 348, 379, 478, 665]);
+
+// Wave 8 audited classification regression locks
+const AUDITED_PRACTICE_IDS = [95, 226, 269, 282, 419, 420, 445, 466, 468, 671];
+const AUDITED_REFERENCE_NOTE_IDS = [221, 248, 290, 310, 332, 333, 494, 679, 690];
+const DIRECT_SUPPLICATION_OPENING_RE = /^(?:اللهم|الهي|إلهي|يا\s+[\u0621-\u064A]|سبحان\s+[\u0621-\u064A]|اشهد\s+ان|أشهد\s+أن|ربنا|رب\s+[\u0621-\u064A]|اعوذ\s+بالله|أعوذ\s+بالله)/;
+const WEEKLY_AFTER_ZIYARAH_IDS = [40, 41, 42, 44, 45, 46, 48, 49];
+const RAW_WEEKDAY_SPLICE_RE = /في\s+ختام\s+يوم\s+(?:السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة)/;
 
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 
@@ -90,6 +97,14 @@ export function validateRitualGuides(datasets) {
     const truncGuideMatch = perf.match(TRUNCATED_GUIDE_CLAUSE_RE);
     if (truncGuideMatch) {
       errors.push(`ID ${id}: guide.performance contains truncated/dangling clause '${truncGuideMatch[0].trim()}'`);
+    }
+
+    // 3c. Flag reference_note entries whose arabic_text opens with direct supplication invocations
+    if (item.entry_kind === "reference_note") {
+      const cleanOpening = text.replace(ARABIC_DIACRITICS_RE, "").trim();
+      if (DIRECT_SUPPLICATION_OPENING_RE.test(cleanOpening)) {
+        errors.push(`ID ${id} (${item.title}): reference_note opens with direct supplication invocation ('${cleanOpening.slice(0, 32)}') — should likely be entry_kind='practice'`);
+      }
     }
 
     if (item.entry_kind === "practice") {
@@ -182,6 +197,56 @@ export function validateRitualGuides(datasets) {
     if (!perf505.includes("وركعتان يوم الخميس") || !perf505.includes("وأربع ركعات يوم الجمعة")) {
       errors.push("ID 505: guide.performance must match arabic_text weekday rak'ah counts (2 on Thursday, 4 on Friday)");
     }
+  }
+
+  // 6b. Wave 8 classification regression checks (20 audited IDs + restored entry 543)
+  for (const id of AUDITED_PRACTICE_IDS) {
+    const item = fullById.get(id);
+    if (!item || item.entry_kind !== "practice") {
+      errors.push(`ID ${id}: audited devotional text must have entry_kind='practice' (got ${JSON.stringify(item?.entry_kind)})`);
+    }
+  }
+  for (const id of AUDITED_REFERENCE_NOTE_IDS) {
+    const item = fullById.get(id);
+    if (!item || item.entry_kind !== "reference_note") {
+      errors.push(`ID ${id}: audited narrative/note entry must have entry_kind='reference_note' (got ${JSON.stringify(item?.entry_kind)})`);
+    }
+  }
+  const item543 = fullById.get(543);
+  if (!item543 || item543.entry_kind !== "practice" || item543.schedule_mode === "excluded") {
+    errors.push(`ID 543: valid practice must remain entry_kind='practice' without schedule_mode='excluded'`);
+  }
+
+  // 6c. Wave 8 ziyarah guide & after_ziyarah liturgical regression checks
+  for (const farewellId of [227, 234]) {
+    const fwItem = fullById.get(farewellId);
+    if (fwItem && fwItem.after_ziyarah !== undefined) {
+      errors.push(`ID ${farewellId}: farewell ziyarah entry must not have after_ziyarah`);
+    }
+  }
+  const item47 = fullById.get(47);
+  const az47 = item47?.after_ziyarah || "";
+  if (
+    !az47.includes("الكاظم") ||
+    !az47.includes("الرضا") ||
+    !az47.includes("الجواد") ||
+    !az47.includes("الهادي")
+  ) {
+    errors.push(`ID 47: after_ziyarah must attribute all four Wednesday Imams (الكاظم، الرضا، الجواد، الهادي), got ${JSON.stringify(az47)}`);
+  }
+  for (const wkId of WEEKLY_AFTER_ZIYARAH_IDS) {
+    const wkItem = fullById.get(wkId);
+    const wkAz = wkItem?.after_ziyarah || "";
+    if (!wkAz) {
+      errors.push(`ID ${wkId}: weekly ziyarah missing after_ziyarah`);
+    } else if (RAW_WEEKDAY_SPLICE_RE.test(wkAz) || /في\s+ختام[^،.]*:/.test(wkAz)) {
+      errors.push(`ID ${wkId}: weekly after_ziyarah contains raw weekday prefix or colon splice (${JSON.stringify(wkAz)})`);
+    }
+  }
+  const item381 = fullById.get(381);
+  const perf381 = item381?.guide?.performance || "";
+  if (perf381.includes("في أي وقت دون تقيد بزمان محدد") || !perf381.includes("صلاة") || !perf381.includes("الجواد")) {
+    errors.push(`ID 381: guide.performance must omit contradictory anytime clause and specify recitation after Imam al-Jawad ziyarah prayer (got ${JSON.stringify(perf381)})`);
   }
 
   // 7. Verify Salat al-Watirah seated posture (no standing phrases in watira steps)

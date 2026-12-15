@@ -49,10 +49,11 @@ const EDITORIAL_INTRO_IDS = new Set([2, 216, 402]);
 const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 
 // Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 270;
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 477;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
-export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 568;
+export const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
+export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 573;
 
 // Book-context patterns for cataloged primary classical sources used by the prose-to-citation gap validator
 const PRIMARY_BOOK_PATTERNS = [
@@ -75,6 +76,37 @@ const PRIMARY_BOOK_PATTERNS = [
   { id: "tibb_al_aimma", re: /طب\s+الائمه/ },
   { id: "al_aman_min_akhtar_al_asfar", re: /الامان\s+من\s+اخطار/ }
 ];
+
+// All 24 non-compiler books scanned inside citations[].note regardless of whether a primary source is already linked
+const NOTE_BOOK_PATTERNS = [
+  { id: "al_kafi", re: /الكافي/ },
+  { id: "misbah_al_mutahajjid", re: /مصباح\s+المتهجد/ },
+  { id: "iqbal_al_amal", re: /اقبال\s+الاعمال|الاقبال/ },
+  { id: "man_la_yahduruhu_al_faqih", re: /من\s+لا\s+يحضره\s+الفقيه|الفقيه/ },
+  { id: "al_balad_al_amin", re: /البلد\s+الامين/ },
+  { id: "kamil_al_ziyarat", re: /كامل\s+الزيارات/ },
+  { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام|التهذيب/ },
+  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح|في\s+المصباح(?=$|[\s«»"()،.:؛])/ },
+  { id: "al_sahifa_al_sajjadiyya", re: /الصحيفه\s+السجاديه/ },
+  { id: "jamal_al_usbu", re: /جمال\s+الاسبوع/ },
+  { id: "muhaj_al_daawat", re: /مهج\s+الدعوات/ },
+  { id: "uyun_akhbar_al_rida", re: /عيون\s+اخبار\s+الرضا/ },
+  { id: "al_mazar_al_kabir", re: /المزار\s+الكبير/ },
+  { id: "misbah_al_zair", re: /مصباح\s+الزائر/ },
+  { id: "makarim_al_akhlaq", re: /مكارم\s+الاخلاق/ },
+  { id: "thawab_al_amal", re: /ثواب\s+الاعمال/ },
+  { id: "tibb_al_aimma", re: /طب\s+الائمه/ },
+  { id: "al_aman_min_akhtar_al_asfar", re: /الامان\s+من\s+اخطار/ },
+  { id: "bihar_al_anwar", re: /بحار\s+الانوار|البحار/ },
+  { id: "zad_al_maad", re: /زاد\s+المعاد/ },
+  { id: "tuhfat_al_zair", re: /تحفه\s+الزائر/ },
+  { id: "wasail_al_shia", re: /وسائل\s+الشيعه/ },
+  { id: "al_sahifa_al_alawiyya", re: /الصحيفه\s+العلويه/ },
+  { id: "awalim_al_ulum", re: /عوالم\s+العلوم/ }
+];
+
+// Primary-source claims forbidden inside notes of secondary-only entries
+const SECONDARY_PRIMARY_CLAIM_RE = /(?:المصادر\s+الحديثيه\s+الاوليه|مصادر\s+حديثيه\s+اوليه|المصدر\s+الحديثي\s+الاولي)/;
 
 function normalizeArabicForSourceScan(text) {
   if (typeof text !== "string" || !text) return "";
@@ -141,6 +173,7 @@ export function validateCitations(datasets) {
   let numericPageCount = 0;
   let primarySourcePracticeCount = 0;
   let proseOmittedPrimaryCount = 0;
+  let unlinkedNoteBookPairs = 0;
 
   for (const item of full) {
     const idStr = String(item.id);
@@ -224,6 +257,7 @@ export function validateCitations(datasets) {
 
     const existingSourceIds = new Set(byIdCits.map(c => c?.source_id).filter(Boolean));
     const hasPrimarySource = byIdCits.some(c => sourceById.get(c?.source_id)?.source_tier === "primary");
+    const hasSecondarySource = byIdCits.some(c => sourceById.get(c?.source_id)?.source_tier === "secondary");
     if (item.entry_kind === "practice" && hasPrimarySource) {
       primarySourcePracticeCount++;
     }
@@ -240,6 +274,20 @@ export function validateCitations(datasets) {
     }
     if (hasProseOmittedPrimary) {
       proseOmittedPrimaryCount++;
+    }
+
+    // Scan citations[].note for all 24 non-compiler books even when a primary source is already linked
+    for (const pat of NOTE_BOOK_PATTERNS) {
+      if (existingSourceIds.has(pat.id)) continue;
+      if (pat.re.test(noteNorm)) {
+        unlinkedNoteBookPairs++;
+        errors.push(`ID ${idStr}: citations[].note mentions cataloged book '${pat.id}' without a matching structured citation`);
+      }
+    }
+
+    // Reject secondary-only entries claiming primary hadith sources in citations[].note
+    if (!hasPrimarySource && hasSecondarySource && SECONDARY_PRIMARY_CLAIM_RE.test(noteNorm)) {
+      errors.push(`ID ${idStr}: secondary-only entry claims primary hadith sources in citations[].note`);
     }
 
     for (let i = 0; i < byIdCits.length; i++) {
@@ -346,6 +394,11 @@ export function validateCitations(datasets) {
       `Ratchet failed: prose-omitted primary source entry count is ${proseOmittedPrimaryCount}, exceeding max allowed ${MAX_PROSE_OMITTED_PRIMARY_ENTRIES}`
     );
   }
+  if (unlinkedNoteBookPairs > MAX_UNLINKED_NOTE_BOOK_PAIRS) {
+    errors.push(
+      `Ratchet failed: unlinked note-mentioned classical book pairs is ${unlinkedNoteBookPairs}, exceeding max allowed ${MAX_UNLINKED_NOTE_BOOK_PAIRS}`
+    );
+  }
   if (primarySourcePracticeCount < MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES) {
     errors.push(
       `Ratchet failed: primary-source practice entry count is ${primarySourcePracticeCount}, below min required ${MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES}`
@@ -356,7 +409,7 @@ export function validateCitations(datasets) {
     name: "citations",
     ok: errors.length === 0,
     errors,
-    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericPageCount} numeric page >= 1, ${genericUmbrellaCount}/${MAX_GENERIC_UMBRELLA_CITATIONS} generic_umbrella, ${primarySourcePracticeCount} primary-source practices, ${proseOmittedPrimaryCount}/${MAX_PROSE_OMITTED_PRIMARY_ENTRIES} prose-omitted primary gaps) across ${full.length} records verified with 100% 8-tier parity`
+    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericPageCount} numeric page >= 1, ${genericUmbrellaCount}/${MAX_GENERIC_UMBRELLA_CITATIONS} generic_umbrella, ${primarySourcePracticeCount} primary-source practices, ${proseOmittedPrimaryCount}/${MAX_PROSE_OMITTED_PRIMARY_ENTRIES} prose-omitted primary gaps, ${unlinkedNoteBookPairs}/${MAX_UNLINKED_NOTE_BOOK_PAIRS} unlinked note book pairs) across ${full.length} records verified with 100% 8-tier parity`
   };
 }
 

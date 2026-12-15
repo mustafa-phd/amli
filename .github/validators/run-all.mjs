@@ -7,6 +7,7 @@ import { validateCitations } from "./check-citations.mjs";
 import { validateTimingWindows } from "./check-timing-windows.mjs";
 import { validateOrthography } from "./check-orthography.mjs";
 import { validateRitualGuides } from "./check-ritual-guides.mjs";
+import { validateDuplicates } from "./check-duplicates.mjs";
 import { validateOrphans } from "./check-orphans.mjs";
 import { validateEsmImports } from "./check-esm-imports.mjs";
 import { validateCacheBust } from "./check-cache-bust.mjs";
@@ -57,6 +58,7 @@ const VALIDATORS = [
   { id: "timing-windows", fn: validateTimingWindows },
   { id: "orthography", fn: validateOrthography },
   { id: "ritual-guides", fn: validateRitualGuides },
+  { id: "duplicates", fn: validateDuplicates },
   { id: "orphans", fn: validateOrphans },
   { id: "esm-imports", fn: validateEsmImports },
   { id: "cache-bust", fn: validateCacheBust },

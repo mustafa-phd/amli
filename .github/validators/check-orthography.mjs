@@ -75,11 +75,43 @@ const RAW_SEPARATOR_RE = /[#*]/;
 // Sukun-as-hamza Iranian typesetting sequence (e.g., الاْرض، الاْخرة)
 const SUKUN_AS_HAMZA_RE = /لاْ/;
 
+// Malformed hamza sequences: shadda on hamza, word-initial standalone hamza, malformed بَرَّئٌ, and non-Surah bare alif+sukun
+const HAMZA_SHADDA_RE = /[أإآء]\u0651/;
+const INITIAL_STANDALONE_HAMZA_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])ء[\u064B-\u065F]*[\u0621-\u064A]/;
+const MALFORMED_BARI_RE = /بَرَّئٌ/;
+const ALIF_SUKUN_RE = /ا\u0652/;
+
+// Punctuation and parenthesis spacing errors in Mafatih text fields
+const PUNCT_PAREN_SPACING_RE = /\(\s+|\s+\)|«\s+|\s+»| +[،؛؟!:]|[^\s«"([،؛:؟!.\-–—]\(|\)[^\s»")\]،؛:؟!.\-–—]|:[\u0621-\u064A]/;
+
+// Quranic Surah entries whose classical Uthmani/Mafatih script is intentionally preserved
+const QURANIC_SURAH_IDS = new Set([387, 388, 389]);
+
+// Curated unambiguous omitted hamzat al-qat' tokens forbidden in non-Surah Mafatih entries (diacritic-stripped)
+const FORBIDDEN_OMITTED_HAMZAT_AL_QAT = new Set([
+  "الى", "اليك", "اليكم", "اليه", "اليها", "اليهم", "الينا",
+  "الهي", "الهنا", "الهك", "الهكم", "الها",
+  "اذا", "اذ", "اياك", "ايانا", "اياه", "اياهم", "اياي",
+  "ابراهيم", "اسماعيل", "اسحاق", "ادريس", "اسرائيل",
+  "امام", "امامي", "امامنا", "امامك", "امامهم",
+  "اسلام", "ايمان", "احسان", "اخلاص", "انما",
+  "انت", "انتم", "انتما", "انا",
+  "اسألك", "اسأل", "اشهد", "اعوذ", "استغفر", "ادعوك", "ارجو", "ارجوك",
+  "اتوب", "اتوسل", "اتوجه", "اتقرب", "احمدك", "اشكرك",
+  "اجرنا", "ارحم", "اكبر", "اعظم", "اكرم", "افضل", "احسن", "اشرف", "اطهر",
+  "اهل", "اهله", "اهلها", "اهلهم", "اهلك", "اهلنا", "اهلي",
+  "امير", "احد", "احدا", "او", "ايها", "ايتها",
+  "ابا", "ابي", "ابدا", "اجمعين", "امة",
+  "اوليائك", "اولياء", "انبياء", "اعداء", "اسماء", "اعمال", "اصحاب", "ابواب", "انصار", "ائمة",
+  "امري", "امرك", "امره", "اموري", "ارض", "اول",
+  "اصبحت", "امسيت", "اعطى", "احاط", "امرتني", "ابقيتني", "ارواحهم"
+]);
+
 // Common split devotional words (diacritic-insensitive patterns on raw text)
-const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام)|[إا]نْ?شاء[\u064B-\u065F]*\s+الل[\u064B-\u065F\u0651]*ه[\u064B-\u065F]*|مَذْؤ\s+ماً|فَياسَوْ\s+اَتاهُ|ق[\u064B-\u065F]*\s+آئِ?ما[\u064B-\u065F]*|لا[\u064B-\u065F]*\s+يا\s+تٍ|لا[\u064B-\u065F]*\s+وُ?لي[\u064B-\u065F]*|و?دانيا[\u064B-\u065F]*\s+ل[\u064B-\u065F]*|دُ?نيا[\u064B-\u065F]*\s+ي[\u064B-\u065F]*|مَ?ري[\u064B-\u065F]*\s+ئاً?|الإِ?\s+له[\u064B-\u065F]*)(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
+const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام)|[إا]نْ?شاء[\u064B-\u065F]*\s+الل[\u064B-\u065F\u0651]*ه[\u064B-\u065F]*|مَذْؤ\s+ماً|فَياسَوْ\s+اَتاهُ|ق[\u064B-\u065F]*\s+آئِ?ما[\u064B-\u065F]*|لا[\u064B-\u065F]*\s+يا\s+تٍ|لا[\u064B-\u065F]*\s+وُ?لي[\u064B-\u065F]*|و?دانيا[\u064B-\u065F]*\s+ل[\u064B-\u065F]*|دُ?نيا[\u064B-\u065F]*\s+ي[\u064B-\u065F]*|مَ?ري[\u064B-\u065F]*\s+ئاً?|الإِ?\s+له[\u064B-\u065F]*|شي\s+عَتِهِمْ|فَادّارَ\s+اْتُمْ|النَّعْم\s+آءِ)(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
 
 // Common fused devotional tokens (checked against diacritic-stripped tokens)
-const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم|ماهو|بمافي|حمدلي|الإصرو|^(?:و)?مالا$)/;
+const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم|ماهو|بمافي|حمدلي|الإصرو|^(?:و)?مالا$|ماامتن|اذاامتاز|ومااشتمل|مااستطعت|ماابقيتني|واناالبخيل|مااتى|آءعدل)/;
 
 // Stray manuscript square brackets forbidden in clean Arabic devotional text
 const STRAY_BRACKET_RE = /\[|\]/;
@@ -224,7 +256,7 @@ function hasUnbalancedGuillemets(str) {
   return depth !== 0;
 }
 
-function checkArabicOrthographyField(location, text, errors, { checkRawSeparators = false } = {}) {
+function checkArabicOrthographyField(location, text, errors, { checkRawSeparators = false, checkStrictMafatih = false, isSurah = false } = {}) {
   if (typeof text !== "string" || !text) return;
 
   const sbdMatch = text.match(SPACE_BEFORE_DIACRITIC_RE);
@@ -271,6 +303,28 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
     errors.push(`${location}: contains Iranian sukun-as-hamza sequence 'لاْ'`);
   }
 
+  if (HAMZA_SHADDA_RE.test(text)) {
+    errors.push(`${location}: contains malformed shadda on hamza`);
+  }
+
+  if (INITIAL_STANDALONE_HAMZA_RE.test(text)) {
+    errors.push(`${location}: contains malformed word-initial standalone hamza`);
+  }
+
+  if (MALFORMED_BARI_RE.test(text)) {
+    errors.push(`${location}: contains malformed hamza spelling 'بَرَّئٌ'`);
+  }
+
+  if (checkStrictMafatih) {
+    const punctMatch = text.match(PUNCT_PAREN_SPACING_RE);
+    if (punctMatch) {
+      errors.push(`${location}: contains punctuation/parenthesis spacing error '${punctMatch[0]}'`);
+    }
+    if (!isSurah && ALIF_SUKUN_RE.test(text)) {
+      errors.push(`${location}: contains malformed bare alif with sukun 'اْ'`);
+    }
+  }
+
   const splitMatch = text.match(SPLIT_DEVOTIONAL_WORD_RE);
   if (splitMatch) {
     errors.push(`${location}: contains split devotional word '${splitMatch[0].trim()}'`);
@@ -312,6 +366,15 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
 
     if (MID_WORD_TANWIN_RE.test(tok) && !TRAILING_TANWIN_ALIF_RE.test(tok)) {
       errors.push(`${location}: contains mid-word tanwin (likely fused words) '${tok}'`);
+    }
+
+    if (checkStrictMafatih && !isSurah) {
+      const restClean = (clean.startsWith("وا") || clean.startsWith("فا")) && !clean.startsWith("وال") && !clean.startsWith("فال")
+        ? clean.slice(1)
+        : clean;
+      if (FORBIDDEN_OMITTED_HAMZAT_AL_QAT.has(restClean)) {
+        errors.push(`${location}: contains unallowlisted omitted hamzat al-qat' token '${tok}'`);
+      }
     }
   }
 }
@@ -447,10 +510,15 @@ export function validateOrthography(datasets) {
       }
     }
 
+    const isSurah = QURANIC_SURAH_IDS.has(id);
     for (const field of FULL_TEXT_FIELDS) {
       const loc = `data/mafatih_full.json ID ${id}.${field}`;
       checkString(loc, item[field], errors);
-      checkArabicOrthographyField(loc, item[field], errors, { checkRawSeparators: field === "arabic_text" });
+      checkArabicOrthographyField(loc, item[field], errors, {
+        checkRawSeparators: field === "arabic_text",
+        checkStrictMafatih: field === "title" || field === "about" || field === "arabic_text",
+        isSurah
+      });
     }
     if (item.execution_window?.label_ar) {
       checkString(`data/mafatih_full.json ID ${id}.execution_window.label_ar`, item.execution_window.label_ar, errors);
@@ -459,17 +527,27 @@ export function validateOrthography(datasets) {
       walkJsonStrings(`data/mafatih_full.json ID ${id}.guide`, item.guide, errors);
       for (const [gk, gv] of Object.entries(item.guide)) {
         if (typeof gv === "string") {
-          checkArabicOrthographyField(`data/mafatih_full.json ID ${id}.guide.${gk}`, gv, errors, { checkRawSeparators: true });
+          checkArabicOrthographyField(`data/mafatih_full.json ID ${id}.guide.${gk}`, gv, errors, {
+            checkRawSeparators: true,
+            checkStrictMafatih: true,
+            isSurah
+          });
         }
       }
     }
     if (item.fadila) {
       checkString(`data/mafatih_full.json ID ${id}.fadila`, item.fadila, errors);
-      checkArabicOrthographyField(`data/mafatih_full.json ID ${id}.fadila`, item.fadila, errors);
+      checkArabicOrthographyField(`data/mafatih_full.json ID ${id}.fadila`, item.fadila, errors, {
+        checkStrictMafatih: true,
+        isSurah
+      });
     }
     if (item.after_ziyarah) {
       checkString(`data/mafatih_full.json ID ${id}.after_ziyarah`, item.after_ziyarah, errors);
-      checkArabicOrthographyField(`data/mafatih_full.json ID ${id}.after_ziyarah`, item.after_ziyarah, errors);
+      checkArabicOrthographyField(`data/mafatih_full.json ID ${id}.after_ziyarah`, item.after_ziyarah, errors, {
+        checkStrictMafatih: true,
+        isSurah
+      });
     }
   }
 
