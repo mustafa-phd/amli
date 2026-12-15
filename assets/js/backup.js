@@ -535,8 +535,25 @@ function normalizeTasbihBackupValue(raw) {
   const customTarget = Number.isInteger(obj.customTarget) && obj.customTarget > 0 && obj.customTarget <= 10000 ? obj.customTarget : null;
   const haptic = typeof obj.haptic === "boolean" ? obj.haptic : true;
   const sound = obj.sound === true;
+  const fullAreaTap = obj.fullAreaTap === true;
   const customLabel = typeof obj.customLabel === "string" ? obj.customLabel.replace(/\s+/g, " ").trim().slice(0, 60) : "";
-  return { presetId, stage, count, completed, customTarget, haptic, sound, customLabel, customPresets };
+  const presetProgress = {};
+  if (obj.presetProgress && typeof obj.presetProgress === "object" && !Array.isArray(obj.presetProgress)) {
+    const validCustomIds = new Set(customPresets.map(p => p.id));
+    for (const key of Object.keys(obj.presetProgress)) {
+      if (!isSafeObjectKey(key)) continue;
+      if ((presets && !Object.hasOwn(presets, key)) && !validCustomIds.has(key)) continue;
+      const entry = obj.presetProgress[key];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      presetProgress[key] = {
+        stage: Number.isInteger(entry.stage) && entry.stage >= 0 ? entry.stage : 0,
+        count: Number.isInteger(entry.count) && entry.count >= 0 ? entry.count : 0,
+        completed: Boolean(entry.completed)
+      };
+    }
+  }
+  presetProgress[presetId] = { stage, count, completed };
+  return { presetId, stage, count, completed, customTarget, haptic, sound, fullAreaTap, customLabel, customPresets, presetProgress };
 }
 
 function normalizeLocationSettingsBackupValue(raw) {
