@@ -208,8 +208,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=182";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=182";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=183";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=183";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=183";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -241,7 +242,8 @@ function ensureOverlaysCss() {
   if (_overlaysCssPromise) return _overlaysCssPromise;
   _overlaysCssPromise = Promise.all([
     loadStylesheetOnce(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss"),
-    loadStylesheetOnce(TASBIH_SHARED_CSS_HREF, 'link[href^="./assets/css/tasbih-shared.css"]', "")
+    loadStylesheetOnce(TASBIH_SHARED_CSS_HREF, 'link[href^="./assets/css/tasbih-shared.css"]', ""),
+    loadStylesheetOnce(TYPOGRAPHY_CONTROLS_CSS_HREF, 'link[href^="./assets/css/typography-controls.css"]', "")
   ]).then(results => {
     const ok = results.every(Boolean);
     if (ok) _overlaysCssLoaded = true;
@@ -974,13 +976,6 @@ function getIslamicDayKey(now) {
   }
   const ref = isValidDateObj(now) ? now : new Date();
   return getIslamicDayContext(ref).islamicDayKey;
-  if (state.hijri) {
-    const hk = getHijriDateKey(state.hijri);
-    if (hk) return hk;
-  }
-  let rollover = 0;
-  rollover = getSunsetRollover(ref);
-  return TzDate.shiftCivilDate(TzDate.getCivilDate(ref, getActiveTimeZone()), rollover).key;
 }
 
 function mergeStationRecord(existing, incoming) {
@@ -3029,7 +3024,7 @@ async function openItemModal(it, opts = {}) {
 }
 
 function syncDlgSourceButton(entry, options = {}) {
-  return (lazyHooks.syncDlgSourceButton || coreHooks.syncDlgSourceButton)?.(entry, options);
+  return coreHooks.syncDlgSourceButton?.(entry, options);
 }
 
 function closeModal(o) {
@@ -4635,9 +4630,6 @@ function handleAdhanBannerPlayClick(playBtn) {
 }
 
 async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
-  if (typeof lazyHooks.getCachedDetailBuckets === "function") {
-    return lazyHooks.getCachedDetailBuckets(buckets);
-  }
   const mod = await loadOfflineDetailsModule();
   return mod.getCachedDetailBuckets(buckets);
 }
@@ -4823,11 +4815,9 @@ Object.assign(coreHooks, {
   getItemProgress,
   isStructuralNote,
   isReferenceNote,
-  isDiscoverableEntry,
   getCanonicalShelf,
   loadCatalogInBackground,
   resolveCanonicalItem,
-  resolveCanonicalItemId,
   hasArabicText,
   getItemDesc,
   getItemSteps,
@@ -4982,7 +4972,9 @@ export {
   isPendingTextPractice,
   isDiscoverableEntry,
   resolveCanonicalItem,
-  resolveCanonicalItemId,
+  setStepChecked,
+  getTemporalBadgeLabel,
+  retryLoadCatalog,
   comparePendingOrder,
   hasValidArabicString,
   hasArabicText,
@@ -5021,12 +5013,8 @@ export {
   getEffectiveAlertPrefs,
   triggerBackgroundAlertSync,
   openMonthlyTimetableModal,
-  loadImsakiyahModule,
   loadAlertSyncModule,
-  loadCrossTabSyncModule,
-  loadNotifUiModule,
   loadDeedModalModule,
-  loadCollectionsPrefsModule,
   toggleHeaderPopover,
   unlockAlertAudio,
   isAdhanClipCached,

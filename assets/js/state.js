@@ -624,7 +624,6 @@ const state = {
   calcSettings: null,
   calcSettingsDraft: null,
   coords: { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng },
-  coordsSource: INITIAL_LOCATION.source,
   gpsLoading: false,
   hijriOffset: 0,
   hijri: null,

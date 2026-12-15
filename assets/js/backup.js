@@ -1312,7 +1312,6 @@ function rehydrateAppStateAfterImport() {
       source: loc.source
     };
     state.coords = { lat: loc.lat, lng: loc.lng };
-    state.coordsSource = loc.source;
     state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
   } catch {}
   state.calcSettings = readCalcSettings();

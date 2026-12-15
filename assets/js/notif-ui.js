@@ -617,15 +617,10 @@ async function handleNotifBtnClick(e) {
 
 Object.assign(lazyHooks, {
   syncNotifBtnFull: syncNotifBtn,
-  syncAlertPrefsUI,
-  handleNotifEnableClick,
-  handleNotifBtnClick
+  syncAlertPrefsUI
 });
 
 export {
-  updateAlertCacheStatusUI,
-  ensureNotifOffsetSection,
-  ensureAdhanOptgroup,
   syncAlertPrefsUI,
   syncNotifBtn,
   handleNotifDisableClick,

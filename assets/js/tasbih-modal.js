@@ -155,43 +155,15 @@ ensureTasbihOverlay();
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
 const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
-const addHijriDays = (...args) => coreHooks.addHijriDays(...args);
-const addHijriDateKeyDays = (...args) => coreHooks.addHijriDateKeyDays(...args);
-const parseHijriDateKey = (...args) => coreHooks.parseHijriDateKey(...args);
-const formatHijriDateAr = (...args) => coreHooks.formatHijriDateAr(...args);
-const hijriToGregorian = (...args) => coreHooks.hijriToGregorian(...args);
-const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
-const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey(...args);
-const isValidDateObj = (...args) => coreHooks.isValidDateObj(...args);
-const resolveHijriDate = (...args) => coreHooks.resolveHijriDate(...args);
-const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
-const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...args);
-const getCompletionAriaLabel = (...args) => coreHooks.getCompletionAriaLabel(...args);
 const buildAccessibleButtonLabel = (...args) => coreHooks.buildAccessibleButtonLabel(...args);
-const getIslamicDayKey = (...args) => coreHooks.getIslamicDayKey(...args);
 const getTodayWorshipDhikrStats = (...args) => coreHooks.getTodayWorshipDhikrStats(...args);
 const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr(...args);
 const flushWorshipHistorySave = (...args) => coreHooks.flushWorshipHistorySave?.(...args);
 const flushPendingTasbihPersistence = (...args) => coreHooks.flushPendingTasbihPersistence?.(...args);
-const getWorshipDayObligatoryCount = (...args) => coreHooks.getWorshipDayObligatoryCount(...args);
-const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
-const setWorshipDayExcused = (...args) => Boolean(coreHooks.setWorshipDayExcused?.(...args));
-const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
-const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
-const resetWorshipHistory = (...args) => coreHooks.resetWorshipHistory(...args);
-const getActiveTimeZone = () => (typeof coreHooks.getActiveTimeZone === "function" ? coreHooks.getActiveTimeZone() : "");
-const fmtTime = (...args) => coreHooks.fmtTime(...args);
-const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args);
-const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
-const normArSearch = (...args) => coreHooks.normArSearch(...args);
-const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
 const setBackgroundInert = (...args) => coreHooks.setBackgroundInert(...args);
 const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
 const closeModal = (...args) => coreHooks.closeModal(...args);
-const exportBackupToFile = (...args) => coreHooks.exportBackupToFile(...args);
-const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 
 
 let editingCustomPresetId = null;
@@ -1202,7 +1174,6 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  ensureTasbihOverlay,
   openTasbihModal,
   closeTasbihModal,
   openTasbihResetConfirm,

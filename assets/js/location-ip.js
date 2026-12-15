@@ -157,7 +157,6 @@ function applyLocationUpdate(nextLoc, options = {}) {
   };
   state.locationNeedsMigration = Boolean(options.needsMigration);
   state.coords = { lat: state.location.lat, lng: state.location.lng };
-  state.coordsSource = source;
   persistLocation(state.location);
 
   invalidateWorshipCache();
@@ -267,18 +266,14 @@ async function detectLocationByIp(options = {}) {
     ? options.endpoint
     : IP_GEOLOCATION_ENDPOINT;
 
-  let controller = null;
-  let timerId = null;
-  if (typeof AbortController === "function") {
-    controller = new AbortController();
-    timerId = setTimeout(() => {
-      try { controller.abort(); } catch {}
-    }, timeoutMs);
-  }
+  const controller = new AbortController();
+  const timerId = setTimeout(() => {
+    try { controller.abort(); } catch {}
+  }, timeoutMs);
   try {
     const res = await fetchImpl(endpoint, {
       headers: { Accept: "application/json" },
-      signal: controller ? controller.signal : undefined
+      signal: controller.signal
     });
     if (!res || !res.ok) return null;
     const data = await res.json();
@@ -286,7 +281,7 @@ async function detectLocationByIp(options = {}) {
   } catch {
     return null;
   } finally {
-    if (timerId !== null) clearTimeout(timerId);
+    clearTimeout(timerId);
   }
 }
 
@@ -313,7 +308,6 @@ function autoDetectLocationByIpIfUnset(options = {}) {
 
 export {
   OFFLINE_FALLBACK_CITIES,
-  haversineKm,
   findNearestCity,
   formatCoordFallbackLabel,
   isValidIanaTimeZone,

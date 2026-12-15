@@ -523,8 +523,6 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
 }
 
 Object.assign(lazyHooks, {
-  loadFiredAlerts,
-  saveFiredAlerts,
   checkStationNotifications,
   scheduleNextStationAlert,
   syncScheduleToServiceWorker,
@@ -532,17 +530,12 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  loadFiredAlerts,
-  saveFiredAlerts,
   scheduleNextStationAlert,
   checkStationNotifications,
   runForegroundAlertCycle,
-  getValidFiredAlertDayKeys,
-  getStationAlertPrefKey,
   getAlertSpecialStations,
   buildAlertStations,
   buildSwSchedulePayload,
   syncScheduleToServiceWorker,
-  notifyServiceWorkerAlertFired,
   syncAlertScheduleFromState
 };

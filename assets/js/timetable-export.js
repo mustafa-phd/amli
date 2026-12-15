@@ -13,15 +13,7 @@ function escapeIcsText(value) {
 
 function foldIcsLine(line) {
   const str = String(line ?? "");
-  const encoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
-  if (!encoder) {
-    if (str.length <= 75) return str;
-    const chunks = [];
-    for (let i = 0; i < str.length; i += 74) {
-      chunks.push((i === 0 ? "" : " ") + str.slice(i, i + 74));
-    }
-    return chunks.join(ICS_CRLF);
-  }
+  const encoder = new TextEncoder();
   const maxBytesFirst = 75;
   const maxBytesCont = 74; // leading space takes 1 octet
   if (encoder.encode(str).length <= maxBytesFirst) return str;
