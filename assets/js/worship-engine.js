@@ -162,13 +162,8 @@ function getPrayerPeriodBucket(now, baseTimes, ongoingSunnah = null) {
 function getWorshipCacheKey(now = new Date()) {
   const { baseKey, baseTimes, ongoingSunnah, isPreFajr } = getCachedBaseTimes(now);
   const periodBucket = getPrayerPeriodBucket(now, baseTimes, ongoingSunnah);
-  let hijriTag = "";
-  if (typeof getIslamicDayContext === "function") {
-    const dayCtx = getIslamicDayContext(now);
-    hijriTag = (dayCtx && dayCtx.hijriKey) || "";
-  } else if (state && state.hijri && state.hijri.year && state.hijri.month && state.hijri.day) {
-    hijriTag = `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`;
-  }
+  const dayCtx = getIslamicDayContext(now);
+  const hijriTag = (dayCtx && dayCtx.hijriKey) || "";
   const hijriKey = state && state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
     ? `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`
     : "";
@@ -210,15 +205,12 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false, is
     if (ctx.ongoingNight) return ctx.ongoingNight;
     if (prevSunnah) return prevSunnah;
     if (ctx.prevSunset) return computeAstronomicalNight(ctx.prevSunset, pt.fajr);
-    if (typeof getBaseTimes === "function") {
-      const todayBase = getBaseTimes(now);
-      if (todayBase && (todayBase.ongoingNight || todayBase.prevSunnah)) {
-        return todayBase.ongoingNight || todayBase.prevSunnah;
-      }
-      const prevPt = getBaseTimes(shiftCalendarDateLocal(now, -1)).pt;
-      return computeAstronomicalNight(prevPt.sunset, pt.fajr);
+    const todayBase = getBaseTimes(now);
+    if (todayBase && (todayBase.ongoingNight || todayBase.prevSunnah)) {
+      return todayBase.ongoingNight || todayBase.prevSunnah;
     }
-    return sunnah;
+    const prevPt = getBaseTimes(shiftCalendarDateLocal(now, -1)).pt;
+    return computeAstronomicalNight(prevPt.sunset, pt.fajr);
   };
   switch (anchor) {
     case "fajr": return pt.fajr;

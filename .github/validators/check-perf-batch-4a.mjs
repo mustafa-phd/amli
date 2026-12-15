@@ -6,6 +6,7 @@ export async function validatePerfBatch4a() {
 
   const worshipScheduleJs = readText("assets/js/worship-schedule.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const alertSyncJs = readText("assets/js/alert-sync.js");
   const coreJs = readText("assets/js/core-app.js");
   const provenanceJs = readText("assets/js/provenance-popover.js");
   const offlineDetailsJs = readText("assets/js/offline-details.js");
@@ -56,13 +57,13 @@ export async function validatePerfBatch4a() {
     "times.js groupSig must use st.time.getTime() instead of fmtTime formatting"
   );
   assert(
-    timesJs.includes("alertStationsCache") &&
+    alertSyncJs.includes("alertStationsCache") &&
     /const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/.test(timesJs),
-    "times.js must deduplicate buildAlertStations across notification, scheduling, and SW sync"
+    "alert-sync.js and times.js must deduplicate buildAlertStations across notification, scheduling, and SW sync"
   );
   assert(
-    /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/.test(timesJs),
-    "times.js syncScheduleToServiceWorker must guard buildSwSchedulePayload with a pre-format signature"
+    /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/.test(alertSyncJs),
+    "alert-sync.js syncScheduleToServiceWorker must guard buildSwSchedulePayload with a pre-format signature"
   );
 
   // 2. Route-scoped catalog loading & on-demand citations (2bdc83fe)

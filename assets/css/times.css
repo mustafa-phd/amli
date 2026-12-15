@@ -296,7 +296,7 @@ html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;
   .imsakiyah-table thead th{position:static!important;background:#eaeaea!important;color:#000!important;border:1px solid #999!important;padding:5px 4px!important}
   .imsakiyah-day-cell{position:static!important;background:inherit!important}
   .imsakiyah-table tbody td{border:1px solid #ccc!important;color:#000!important;padding:4px!important}
-  .imsakiyah-table tbody tr{break-inside:avoid;page-break-inside:avoid}
+  .imsakiyah-table tbody tr{break-inside:avoid}
   .imsakiyah-table tbody tr.is-fasting-obligatory{background:#fef3c7!important}
   .imsakiyah-table tbody tr.is-fasting-obligatory td.imsakiyah-day-cell{box-shadow:inset -4px 0 0 #b45309!important}
   .imsakiyah-table tbody tr.is-fasting-recommended{background:#e6f7f5!important}

@@ -25,7 +25,7 @@ import {
   hideAndMoveFocus,
   bindTablistKeyboard
 } from "./state.js";
-const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache, debouncedRenderDayOccasions } = coreHooks;
+const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS, dayMatchCache } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
 const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
 const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);

@@ -527,20 +527,6 @@ function computeBearing(lat1, lng1, lat2, lng2) {
   return unwindAngle(Math.atan2(Math.sin(dLambda), Math.cos(phi1) * Math.tan(phi2) - Math.sin(phi1) * Math.cos(dLambda)) * R2D);
 }
 
-function computeDistanceKm(lat1, lng1, lat2, lng2) {
-  const la1 = Number(lat1);
-  const lo1 = Number(lng1);
-  const la2 = Number(lat2);
-  const lo2 = Number(lng2);
-  if (!Number.isFinite(la1) || !Number.isFinite(lo1) || !Number.isFinite(la2) || !Number.isFinite(lo2)) return 0;
-  const dLat = (la2 - la1) * D2R;
-  const dLng = (lo2 - lo1) * D2R;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(la1 * D2R) * Math.cos(la2 * D2R) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-}
-
 function computeQibla(lat, lng) {
   const latNum = typeof lat === "object" && lat !== null ? Number(lat.latitude ?? lat.lat) : Number(lat);
   const lngNum = typeof lat === "object" && lat !== null ? Number(lat.longitude ?? lat.lng) : Number(lng);
@@ -562,7 +548,6 @@ const AstroEngine = {
   computeNightBoundaries,
   computeDaySchedule,
   computeBearing,
-  computeDistanceKm,
   computeQibla
 };
 

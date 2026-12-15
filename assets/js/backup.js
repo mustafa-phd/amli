@@ -206,15 +206,12 @@ function buildBackupEnvelope(now = new Date()) {
 function bytesToBase64Url(bytes) {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let binary = "";
-  const chunkSize = 0x8000;
+  const chunkSize = 0x4000;
   for (let i = 0; i < arr.length; i += chunkSize) {
     const slice = arr.subarray(i, i + chunkSize);
-    binary += String.fromCharCode.apply(null, slice);
+    binary += String.fromCharCode(...slice);
   }
-  const b64 = typeof btoa === "function"
-    ? btoa(binary)
-    : Buffer.from(arr).toString("base64");
-  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function base64UrlToBytes(str) {
@@ -222,18 +219,15 @@ function base64UrlToBytes(str) {
     throw new Error("رمز النسخة الاحتياطية غير صالح أو تالف. لم يتم تعديل بياناتك.");
   }
   const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
-  if (typeof atob === "function") {
-    let binary;
-    try {
-      binary = atob(padded);
-    } catch {
-      throw new Error("رمز النسخة الاحتياطية غير صالح أو تالف. لم يتم تعديل بياناتك.");
-    }
-    const out = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-    return out;
+  let binary;
+  try {
+    binary = atob(padded);
+  } catch {
+    throw new Error("رمز النسخة الاحتياطية غير صالح أو تالف. لم يتم تعديل بياناتك.");
   }
-  return new Uint8Array(Buffer.from(padded, "base64"));
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
 }
 
 async function transformBytesWithStream(bytes, stream, maxOutputBytes = Infinity) {
@@ -1300,29 +1294,25 @@ function rehydrateAppStateAfterImport() {
     applyContrast(localStorage.getItem("mafatih_contrast"), false);
   } catch {}
   try {
-    if (typeof WORSHIP_TOGGLES !== "undefined" && Array.isArray(WORSHIP_TOGGLES)) {
-      WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
-        const val = localStorage.getItem(storageKey) === "1";
-        state[stateKey] = val;
-        const el = $(selector);
-        if (el) el.checked = val;
-      });
-    }
+    WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
+      const val = localStorage.getItem(storageKey) === "1";
+      state[stateKey] = val;
+      const el = $(selector);
+      if (el) el.checked = val;
+    });
   } catch {}
   try {
-    if (typeof readSavedLocation === "function") {
-      const loc = readSavedLocation();
-      state.location = {
-        lat: loc.lat,
-        lng: loc.lng,
-        cityAr: loc.cityAr,
-        countryAr: loc.countryAr,
-        tz: loc.tz || "",
-        source: loc.source
-      };
-      state.coords = { lat: loc.lat, lng: loc.lng };
-      state.coordsSource = loc.source;
-    }
+    const loc = readSavedLocation();
+    state.location = {
+      lat: loc.lat,
+      lng: loc.lng,
+      cityAr: loc.cityAr,
+      countryAr: loc.countryAr,
+      tz: loc.tz || "",
+      source: loc.source
+    };
+    state.coords = { lat: loc.lat, lng: loc.lng };
+    state.coordsSource = loc.source;
     state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
   } catch {}
   state.calcSettings = readCalcSettings();

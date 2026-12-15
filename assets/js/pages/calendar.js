@@ -14,6 +14,8 @@ import {
   announceStatus,
   hideAndMoveFocus,
   formatArCount,
+  isArabicDiacriticCode,
+  foldArabicCharCode,
   normalizeUiDigits,
   prefersReducedMotion
 } from "../state.js";
@@ -106,7 +108,6 @@ const calGridPool = new WeakMap();
 const calGridListeners = new WeakSet();
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
-const CAL_SEARCH_PAGE_SIZE = 20;
 
 function getGlobalSearchMatches(
   query = state.globalSearch,
@@ -169,10 +170,7 @@ function getDayMatches(y, m, d) {
   let dayItems = [];
   let items = [];
 
-  if (
-    state.hijriDayBuckets &&
-    typeof lookupDayBucketIds === "function"
-  ) {
+  if (state.hijriDayBuckets) {
     const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
       ? state.dataById
       : new Map(state.data.map(item => [item.id, item]));
@@ -289,9 +287,7 @@ function renderCalendar() {
         const day = Number(target.dataset.day);
         if (!Number.isInteger(day) || day < 1 || day > 30) return;
         const { year: viewYear, month: viewMonth } = state.viewHijri;
-        debouncedRenderDayOccasions.cancel();
         state.selectedDay = { year: viewYear, month: viewMonth, day };
-        state.calSearchLimit = 20;
         const prev = grid.querySelector(".cal-cell.selected");
         if (prev && prev !== target) {
           prev.classList.remove("selected");
@@ -323,10 +319,7 @@ function renderCalendar() {
         ? `${getCachedGregMonth(firstGreg)} / ${getCachedGregMonthYear(lastGreg)}`
         : `${getCachedGregMonthYear(firstGreg)} / ${getCachedGregMonthYear(lastGreg)}`);
   }
-  const useBucketsForDots = Boolean(
-    state.hijriDayBuckets &&
-    typeof hasDateSpecificOccasionFromBuckets === "function"
-  );
+  const useBucketsForDots = Boolean(state.hijriDayBuckets);
   const publishable = (state.dataLoaded && !useBucketsForDots) ? state.data.filter(isPublishablePractice) : [];
   for (let d = 1; d <= len; d++) {
     const gDate = new Date(firstGreg.getFullYear(), firstGreg.getMonth(), firstGreg.getDate() + (d - 1));
@@ -395,102 +388,37 @@ function renderDayOccasions() {
   const { year, month, day } = state.selectedDay;
   const isToday = year === state.hijri.year && month === state.hijri.month && day === state.hijri.day;
   const titleEl = $("#dayOccTitle");
-  const metaEl = $("#calSearchMeta");
   const baseTitle = `أعمال ومناسبات ${day} ${HIJRI_MONTHS[month - 1]} ${year}`;
   if (titleEl) titleEl.textContent = baseTitle;
-  const loadMoreBtn = $("#loadMoreCalBtn");
   if (!state.dataLoaded) {
-    if (metaEl) metaEl.hidden = true;
-    if (loadMoreBtn) loadMoreBtn.hidden = true;
     renderDataPending(box);
     return;
   }
-  const { items: occs, eveItems = [], dayItems = [], occIds } = getDayMatches(year, month, day);
-  const q = normArSearch(state.calSearch);
+  const { items: occs, eveItems = [], dayItems = [] } = getDayMatches(year, month, day);
   box.innerHTML = "";
 
-  if (!q) {
-    if (metaEl) metaEl.hidden = true;
-    if (loadMoreBtn) loadMoreBtn.hidden = true;
-    if (!occs.length) {
-      box.innerHTML = `<p class="cal-occ-empty">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
-      return;
-    }
-    const nightItems = eveItems;
-    const groupedDayItems = dayItems;
-    if (!nightItems.length) {
-      groupedDayItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
-      return;
-    }
-    const appendGroup = (groupKey, iconId, label, items) => {
-      if (!items.length) return;
-      const head = document.createElement("div");
-      head.className = `cal-occ-group-head cal-occ-group-${groupKey}`;
-      head.dataset.occGroup = groupKey;
-      head.dataset.occSection = groupKey;
-      head.setAttribute("role", "heading");
-      head.setAttribute("aria-level", "4");
-      head.innerHTML = `<span class="cal-occ-group-label"><svg class="ms s16" aria-hidden="true"><use href="#${iconId}"/></svg><span>${label}</span></span><span class="cal-occ-group-count">${items.length}</span>`;
-      box.appendChild(head);
-      items.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
-    };
-    appendGroup("night", "ic-nights_stay", "أعمال الليلة (تبدأ من غروب اليوم السابق)", nightItems);
-    appendGroup("day", "ic-wb_sunny", "أعمال النهار", groupedDayItems);
+  if (!occs.length) {
+    box.innerHTML = `<p class="cal-occ-empty">لا توجد مناسبة سنوية مقيدة لهذا اليوم.</p>`;
     return;
   }
-
-  const tokens = q.split(" ");
-  const matches = state.data
-    .filter(it => isPublishablePractice(it) && matchesAllTokens(it._sCal, tokens))
-    .sort((a, b) => comparePendingOrder(a, b) || (titleMatchRank(b._sTitle, tokens) - titleMatchRank(a._sTitle, tokens)));
-  const inDay = matches.filter(it => occIds.has(it.id));
-  const allNotInDay = matches.filter(it => !occIds.has(it.id));
-  const limit = Number.isFinite(state.calSearchLimit) && state.calSearchLimit > 0 ? state.calSearchLimit : CAL_SEARCH_PAGE_SIZE;
-  const notInDay = allNotInDay.slice(0, limit);
-  const totalMatches = inDay.length + allNotInDay.length;
-  const shownCount = inDay.length + notInDay.length;
-  if (titleEl) titleEl.textContent = `نتائج البحث (${totalMatches})`;
-
-  if (!totalMatches) {
-    if (metaEl) {
-      metaEl.textContent = "0 نتيجة";
-      metaEl.hidden = false;
-    }
-    if (loadMoreBtn) loadMoreBtn.hidden = true;
-    box.innerHTML = `<p class="cal-occ-empty">لا توجد نتائج مطابقة.</p>`;
-    announceStatus("لا توجد نتائج مطابقة في التقويم");
+  if (!eveItems.length) {
+    dayItems.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
     return;
   }
-  inDay.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
-  notInDay.forEach(it => box.appendChild(createLibCard(it, true, false, state.selectedDay)));
-  if (metaEl) {
-    const matchesText = formatArCount(totalMatches, { one: "نتيجة واحدة", two: "نتيجتان", few: "نتائج", many: "نتيجة", other: "نتيجة" });
-    metaEl.textContent = shownCount < totalMatches
-      ? `عرض ${shownCount} من ${formatArCount(totalMatches, { one: "نتيجة واحدة", two: "نتيجتين", few: "نتائج", many: "نتيجة", other: "نتيجة" })}`
-      : matchesText;
-    metaEl.hidden = false;
-  }
-  if (loadMoreBtn) {
-    const remaining = allNotInDay.length - notInDay.length;
-    if (remaining > 0) {
-      loadMoreBtn.textContent = `عرض المزيد (${remaining})`;
-      loadMoreBtn.hidden = false;
-    } else {
-      loadMoreBtn.hidden = true;
-    }
-  }
-  announceStatus(`تم العثور على ${formatArCount(totalMatches, { one: "نتيجة واحدة", two: "نتيجتين", few: "نتائج", many: "نتيجة", other: "نتيجة" })} في التقويم`);
-}
-
-const debouncedRenderDayOccasions = debounce(renderDayOccasions, 150);
-
-if ($("#loadMoreCalBtn")) {
-  $("#loadMoreCalBtn").onclick = () => {
-    debouncedRenderDayOccasions.cancel();
-    const current = Number.isFinite(state.calSearchLimit) && state.calSearchLimit > 0 ? state.calSearchLimit : CAL_SEARCH_PAGE_SIZE;
-    state.calSearchLimit = current + CAL_SEARCH_PAGE_SIZE;
-    renderDayOccasions();
+  const appendGroup = (groupKey, iconId, label, items) => {
+    if (!items.length) return;
+    const head = document.createElement("div");
+    head.className = `cal-occ-group-head cal-occ-group-${groupKey}`;
+    head.dataset.occGroup = groupKey;
+    head.dataset.occSection = groupKey;
+    head.setAttribute("role", "heading");
+    head.setAttribute("aria-level", "4");
+    head.innerHTML = `<span class="cal-occ-group-label"><svg class="ms s16" aria-hidden="true"><use href="#${iconId}"/></svg><span>${label}</span></span><span class="cal-occ-group-count">${items.length}</span>`;
+    box.appendChild(head);
+    items.forEach(it => box.appendChild(createLibCard(it, !isToday, false, state.selectedDay)));
   };
+  appendGroup("night", "ic-nights_stay", "أعمال الليلة (تبدأ من غروب اليوم السابق)", eveItems);
+  appendGroup("day", "ic-wb_sunny", "أعمال النهار", dayItems);
 }
 
 if ($("#calPrev")) {
@@ -511,11 +439,9 @@ if ($("#calNext")) {
 }
 if ($("#calTodayBtn")) {
   $("#calTodayBtn").onclick = () => {
-    debouncedRenderDayOccasions.cancel();
     syncHijriRollover();
     state.viewHijri = { ...state.hijri };
     state.selectedDay = { ...state.hijri };
-    state.calSearchLimit = 20;
     renderCalendar();
     renderDayOccasions();
     refreshCalendarTools();
@@ -1107,19 +1033,13 @@ function extractDetailBodyText(detail) {
   return parts.join(" ");
 }
 
-function isArabicDiacriticCode(code) {
-  return (code >= 0x064B && code <= 0x065F) || code === 0x0670 || code === 0x0640;
-}
-
 function isSnippetWhitespaceCode(code) {
   return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11 || code === 0xA0 || code === 0xFEFF || (code >= 0x2000 && code <= 0x200A);
 }
 
 function normalizeSnippetCharCode(code, ch) {
-  if (code === 0x0623 || code === 0x0625 || code === 0x0622 || code === 0x0671) return "ا";
-  if (code === 0x0649 || code === 0x06CC) return "ي";
-  if (code === 0x06A9) return "ك";
-  if (code === 0x0629) return "ه";
+  const folded = foldArabicCharCode(code, ch);
+  if (folded !== ch) return folded;
   if (code >= 65 && code <= 90) return String.fromCharCode(code + 32);
   if (code > 127) return ch.toLowerCase();
   return ch;
@@ -1266,9 +1186,7 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       if (byId.has(sk)) candidateKeySet.add(sk);
     }
   }
-  const idbKeys = typeof readCachedDetailKeysFromIdb === "function"
-    ? await readCachedDetailKeysFromIdb()
-    : [];
+  const idbKeys = await readCachedDetailKeysFromIdb();
   if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
   for (let i = 0; i < idbKeys.length; i++) {
     const sk = String(idbKeys[i]);
@@ -1836,10 +1754,8 @@ function jumpCalendarToHijriDate(year, month, day = 1) {
   const y = clampHijriYear(year);
   const m = clampHijriMonth(month);
   const d = clampHijriDay(y, m, day, monthLen);
-  debouncedRenderDayOccasions.cancel();
   state.viewHijri = { year: y, month: m };
   state.selectedDay = { year: y, month: m, day: d };
-  state.calSearchLimit = 20;
   renderCalendar();
   renderDayOccasions();
   announceStatus(`تم الانتقال إلى ${d} ${HIJRI_MONTHS[m - 1]} ${y}`);
@@ -2063,7 +1979,6 @@ Object.assign(coreHooks, {
   renderDayOccasions,
   refreshCalendarTools,
   renderCalendarPage,
-  debouncedRenderDayOccasions,
   closeCatModal,
   openGlobalSearchModal
 });

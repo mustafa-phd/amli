@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v179';
+const CACHE_NAME = 'mafatih-m3-v180';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v9';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=179',
+  './assets/js/theme-boot.js?v=180',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -24,22 +24,22 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=179',
-  './assets/css/overlays.css?v=179',
-  './assets/css/tasbih-shared.css?v=179',
-  './assets/css/times.css?v=179',
-  './assets/css/calendar.css?v=179',
-  './assets/css/library.css?v=179',
-  './assets/css/tracker.css?v=179',
-  './assets/css/settings.css?v=179',
+  './assets/css/base.css?v=180',
+  './assets/css/overlays.css?v=180',
+  './assets/css/tasbih-shared.css?v=180',
+  './assets/css/times.css?v=180',
+  './assets/css/calendar.css?v=180',
+  './assets/css/library.css?v=180',
+  './assets/css/tracker.css?v=180',
+  './assets/css/settings.css?v=180',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=179',
-  './assets/js/pages/calendar.js?v=179',
-  './assets/js/pages/library.js?v=179',
-  './assets/js/pages/tracker.js?v=179',
-  './assets/js/pages/settings.js?v=179',
+  './assets/js/pages/times.js?v=180',
+  './assets/js/pages/calendar.js?v=180',
+  './assets/js/pages/library.js?v=180',
+  './assets/js/pages/tracker.js?v=180',
+  './assets/js/pages/settings.js?v=180',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -50,8 +50,8 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=179',
-  './assets/js/alert-sync.js?v=179',
+  './assets/js/timetable-export.js?v=180',
+  './assets/js/alert-sync.js?v=180',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -132,7 +132,7 @@ async function precacheAssets(cache, urls) {
       return;
     }
 
-    if (Object.prototype.hasOwnProperty.call(HTML_CLEAN_ROUTES, url)) {
+    if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
       let res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'no-cache' });
       if (!res || res.status === 404) {
         res = await fetch(url, { cache: 'no-cache' });
