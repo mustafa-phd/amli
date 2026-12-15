@@ -388,11 +388,11 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push("Astronomical Isha transition under showIshaOpt=false did not invalidate getWorshipCacheKey");
     }
 
-    // 9. Runtime execution_window precedence guard (sub-day daily items 405-407 timed; generic full-day 462-468 untimed; pre-midnight layl -> isha)
+    // 9. Runtime execution_window precedence guard (explicit schedule_mode:"anytime" daily etiquette 405-407 untimed; generic full-day 462-468 untimed; pre-midnight layl -> isha)
     for (const id of [405, 406, 407]) {
       const st = entry1400ById.get(id);
-      if (!st || st.scheduleMode !== "timed" || st.untimed) {
-        errors.push(`Runtime execution_window precedence: daily sub-day ID ${id} should resolve as timed`);
+      if (!st || !st.untimed || st.parentStationId !== "anytime_daily") {
+        errors.push(`Runtime execution_window precedence: daily explicit-anytime ID ${id} must remain untimed (anytime_daily)`);
       }
     }
     for (const id of [462, 463, 464, 465, 466, 467, 468]) {

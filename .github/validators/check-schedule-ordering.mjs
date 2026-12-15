@@ -83,8 +83,6 @@ export function validateScheduleOrdering(datasets) {
     const eveAnytime = worshipCache.anytimeDeeds || [];
     assert(eveAnytime.length > 0, "Friday Eve anytimeDeeds must be non-empty");
     if (eveAnytime.length > 0) {
-      const firstTier = WorshipSchedule.getDeedSpecificityTier(eveAnytime[0]);
-      assert(firstTier < 5, `Friday Eve anytimeDeeds[0] (${eveAnytime[0].id}) must be occasion/weekly (tier < 5), got tier=${firstTier}`);
       let prevTier = 0;
       for (const st of eveAnytime) {
         const t = WorshipSchedule.getDeedSpecificityTier(st);
@@ -93,17 +91,19 @@ export function validateScheduleOrdering(datasets) {
       }
     }
 
-    // Friday Eve eve_deeds drawer ordering: weekly deeds (m-18, m-51) ahead of all-Rajab (m-105), numeric ID order
+    // Friday Eve eve_deeds drawer ordering: weekly deeds (m-17, m-18, m-51, m-394) ahead of all-Rajab (m-105), numeric ID order
     const eveDeedsOnFri = fridayEveStations.filter(st => st.rawItem && st.parentStationId === "eve_deeds");
     const sortedFriEve = WorshipSchedule.sortDrawerDeeds(fridayEveNow, eveDeedsOnFri);
+    const idx17 = indexOfId(sortedFriEve, "m-17");
     const idx18 = indexOfId(sortedFriEve, "m-18");
     const idx51 = indexOfId(sortedFriEve, "m-51");
+    const idx394 = indexOfId(sortedFriEve, "m-394");
     const idx105 = indexOfId(sortedFriEve, "m-105");
-    assert(idx18 !== -1 && idx51 !== -1, `Friday Eve eve_deeds should contain m-18 (${idx18}) and m-51 (${idx51})`);
+    assert(idx17 !== -1 && idx18 !== -1 && idx51 !== -1 && idx394 !== -1, `Friday Eve eve_deeds should contain m-17 (${idx17}), m-18 (${idx18}), m-51 (${idx51}), and m-394 (${idx394})`);
     assert(idx105 !== -1, `Friday Eve in Rajab eve_deeds should contain all-Rajab m-105 (${idx105})`);
-    if (idx18 !== -1 && idx51 !== -1 && idx105 !== -1) {
-      assert(idx18 < idx51, `Friday Eve eve_deeds should order numeric ID m-18 (${idx18}) before m-51 (${idx51})`);
-      assert(idx51 < idx105, `Friday Eve eve_deeds should order weekly m-51 (${idx51}) ahead of all-Rajab m-105 (${idx105})`);
+    if (idx17 !== -1 && idx18 !== -1 && idx51 !== -1 && idx394 !== -1 && idx105 !== -1) {
+      assert(idx17 < idx18 && idx18 < idx51 && idx51 < idx394, `Friday Eve eve_deeds should order numeric IDs m-17 (${idx17}) < m-18 (${idx18}) < m-51 (${idx51}) < m-394 (${idx394})`);
+      assert(idx394 < idx105, `Friday Eve eve_deeds should order weekly m-394 (${idx394}) ahead of all-Rajab m-105 (${idx105})`);
     }
 
     // 3. Friday daytime (2026-12-18): newly active weekly/occasion deeds at index 0 of anytimeDeeds

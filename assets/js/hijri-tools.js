@@ -143,9 +143,27 @@ export function getUpcomingAnnualOccasions(
 
   const getLen = (y, m) => (typeof monthLenFn === "function" ? monthLenFn(y, m) : 30);
   const checkPub = it => (typeof isPublishableFn === "function" ? isPublishableFn(it) : Boolean(it));
+  const diffDaysExact = (a, b) => {
+    if (a.year === b.year && a.month === b.month && a.day === b.day) return 0;
+    const cmp = a.year !== b.year
+      ? (a.year - b.year)
+      : (a.month !== b.month ? (a.month - b.month) : (a.day - b.day));
+    if (cmp > 0) return -diffDaysExact(b, a);
+    if (a.year === b.year && a.month === b.month) return b.day - a.day;
+    let total = getLen(a.year, a.month) - a.day;
+    let y = a.year;
+    let m = a.month + 1;
+    if (m > 12) { m = 1; y++; }
+    while (y < b.year || (y === b.year && m < b.month)) {
+      total += getLen(y, m);
+      m++;
+      if (m > 12) { m = 1; y++; }
+    }
+    return total + b.day;
+  };
   const diffDays = (a, b) => (typeof diffHijriDaysFn === "function"
     ? diffHijriDaysFn(a, b)
-    : ((b.year - a.year) * 354 + (b.month - a.month) * 30 + (b.day - a.day)));
+    : diffDaysExact(a, b));
   const dateMap = new Map();
 
   const registerDate = (year, month, day, rawIds) => {
@@ -242,6 +260,53 @@ export function getUpcomingAnnualOccasions(
 
   if (
     typeof hijriToGregorianFn === "function" &&
+    buckets.hijri_month_weekday &&
+    typeof buckets.hijri_month_weekday === "object"
+  ) {
+    const resolveNextMonthWeekdayDay = (year, m, dow, minDay) => {
+      const firstDate = hijriToGregorianFn(year, m, 1);
+      if (!(firstDate instanceof Date) || Number.isNaN(firstDate.getTime())) return null;
+      const firstDow = firstDate.getDay();
+      let targetDay = 1 + ((dow - firstDow + 7) % 7);
+      const mLen = getLen(year, m);
+      while (targetDay < minDay) targetDay += 7;
+      return targetDay >= 1 && targetDay <= mLen ? targetDay : null;
+    };
+    for (const [key, bucket] of Object.entries(buckets.hijri_month_weekday)) {
+      const parts = key.split("-");
+      if (parts.length !== 2) continue;
+      const m = Number(parts[0]);
+      const dow = Number(parts[1]);
+      if (
+        !Number.isInteger(m) || m < 1 || m > 12 ||
+        !Number.isInteger(dow) || dow < 0 || dow > 6
+      ) {
+        continue;
+      }
+      const ids = collectBucketIds(bucket);
+      if (!ids.length) continue;
+      let targetYear = fromHijri.year;
+      let targetDay = null;
+      if (m > fromHijri.month) {
+        targetDay = resolveNextMonthWeekdayDay(targetYear, m, dow, 1);
+      } else if (m === fromHijri.month) {
+        targetDay = resolveNextMonthWeekdayDay(targetYear, m, dow, fromHijri.day);
+        if (targetDay === null) {
+          targetYear = fromHijri.year + 1;
+          targetDay = resolveNextMonthWeekdayDay(targetYear, m, dow, 1);
+        }
+      } else {
+        targetYear = fromHijri.year + 1;
+        targetDay = resolveNextMonthWeekdayDay(targetYear, m, dow, 1);
+      }
+      if (targetDay !== null) {
+        registerDate(targetYear, m, targetDay, ids);
+      }
+    }
+  }
+
+  if (
+    typeof hijriToGregorianFn === "function" &&
     typeof gregorianKeyToHijriKeyFn === "function" &&
     buckets.solar_date &&
     typeof buckets.solar_date === "object"
@@ -290,7 +355,8 @@ export function getUpcomingAnnualOccasions(
     }
   }
 
-  const pickPrimaryTitle = (entry, monthName) => {
+  const pickPrimaryMeta = (entry, monthName) => {
+    let bestId = null;
     let bestTitle = "";
     let bestSpan = Infinity;
     let bestTypeRank = Infinity;
@@ -307,13 +373,17 @@ export function getUpcomingAnnualOccasions(
         (span === bestSpan && typeRank < bestTypeRank) ||
         (span === bestSpan && typeRank === bestTypeRank && i < bestOrder)
       ) {
+        bestId = id;
         bestTitle = title;
         bestSpan = span;
         bestTypeRank = typeRank;
         bestOrder = i;
       }
     }
-    return bestTitle || `مناسبة ${entry.day} ${monthName}`;
+    return {
+      id: bestId,
+      title: bestTitle || `مناسبة ${entry.day} ${monthName}`
+    };
   };
 
   const results = [];
@@ -325,6 +395,7 @@ export function getUpcomingAnnualOccasions(
     const monthName = Array.isArray(hijriMonths) && hijriMonths[entry.month - 1]
       ? hijriMonths[entry.month - 1]
       : String(entry.month);
+    const primary = pickPrimaryMeta(entry, monthName);
     results.push({
       year: entry.year,
       month: entry.month,
@@ -332,7 +403,8 @@ export function getUpcomingAnnualOccasions(
       daysUntil,
       monthName,
       dateLabel: `${entry.day} ${monthName}`,
-      primaryTitle: pickPrimaryTitle(entry, monthName),
+      primaryTitle: primary.title,
+      _primaryId: primary.id,
       count: entry.itemIds.length,
       itemIds: entry.itemIds
     });
@@ -341,11 +413,16 @@ export function getUpcomingAnnualOccasions(
   results.sort((a, b) => a.daysUntil - b.daysUntil || a.month - b.month || a.day - b.day);
 
   const collapsed = [];
+  const seenMultiDayPrimaryIds = new Set();
   let prevTitle = null;
   let prevRunDaysUntil = null;
   for (let i = 0; i < results.length; i++) {
     const item = results[i];
-    if (
+    const primaryId = item._primaryId;
+    if (primaryId !== null && (itemSpanCount.get(primaryId) || 1) > 1) {
+      if (seenMultiDayPrimaryIds.has(primaryId)) continue;
+      seenMultiDayPrimaryIds.add(primaryId);
+    } else if (
       item.primaryTitle === prevTitle &&
       prevRunDaysUntil !== null &&
       item.daysUntil === prevRunDaysUntil + 1
@@ -353,7 +430,8 @@ export function getUpcomingAnnualOccasions(
       prevRunDaysUntil = item.daysUntil;
       continue;
     }
-    collapsed.push(item);
+    const { _primaryId, ...cleanItem } = item;
+    collapsed.push(cleanItem);
     prevTitle = item.primaryTitle;
     prevRunDaysUntil = item.daysUntil;
   }

@@ -965,7 +965,8 @@ function hasDateSpecificSpec(spec) {
     (spec.hijri_day_range && typeof spec.hijri_day_range.start === "number") ||
     spec.hijri_last_day === true ||
     typeof spec.weekday_occurrence === "number" ||
-    typeof spec.solar_day === "number"
+    typeof spec.solar_day === "number" ||
+    (spec.solar_range && typeof spec.solar_range.start_month === "number" && typeof spec.solar_range.start_day === "number")
   );
 }
 
@@ -976,7 +977,10 @@ function getDeedSpecificityTier(st) {
   if (ew) {
     if (ew.recurrence === "daily" || ew.recurrence === "anytime") return 5;
     if (ew.recurrence === "monthly") return 2;
-    if (ew.recurrence === "weekly") return 3;
+    if (ew.recurrence === "weekly") {
+      if (st.isOccasion === true) return 1;
+      return 3;
+    }
     if (ew.recurrence === "annual" || typeof ew.hijri_month === "number" || typeof ew.solar_month === "number") {
       if (Array.isArray(ew.dates) && ew.dates.length > 0) {
         if (ew.dates.some(hasDateSpecificSpec)) return 1;

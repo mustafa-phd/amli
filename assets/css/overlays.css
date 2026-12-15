@@ -237,6 +237,8 @@ html[data-contrast="high"] .reader-view[data-reader-surface="sepia"]{--reader-bo
 .verify-badge{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-height:20px;padding:1px 7px;border-radius:999px;font:600 0.625rem/1.4 var(--f);white-space:nowrap}
 .verify-badge.is-verified{background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent)}
 .verify-badge.is-source-linked{background:var(--c-tertiary-container);color:var(--c-on-tertiary-container);border:1px solid color-mix(in srgb,var(--c-on-tertiary-container) 28%,transparent)}
+.verify-badge.is-secondary-verified,.verify-badge.is-secondary-linked{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-secondary) 35%,transparent)}
+.verify-badge.is-umbrella-linked{background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px dashed color-mix(in srgb,var(--c-outline) 55%,transparent)}
 .verify-badge.is-mafatih{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-outline) 30%,transparent)}
 .verify-badge.is-structural,.verify-badge.is-pending{background:var(--c-surface-variant);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline) 35%,transparent)}
 .card-prog-foot .verify-badge{white-space:normal;text-align:right;border-radius:12px;padding:2px 6px;gap:2px;line-height:1.35;min-width:0}
@@ -245,7 +247,11 @@ html[data-contrast="high"] .reader-view[data-reader-surface="sepia"]{--reader-bo
 .prov-title{display:inline-flex;align-items:center;gap:5px;margin:0;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}
 .prov-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .prov-item{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border-radius:10px;background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 75%,transparent)}
-.prov-book{font:700 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
+.prov-book{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font:700 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
+.prov-tier-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font:600 0.625rem/1.4 var(--f);white-space:nowrap}
+.prov-tier-pill.is-primary{background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 30%,transparent)}
+.prov-tier-pill.is-secondary{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-secondary) 32%,transparent)}
+.prov-tier-pill.is-compiler{background:var(--c-surface-variant);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline) 35%,transparent)}
 .prov-meta{margin:0;display:flex;flex-direction:column;gap:3px;font:400 0.6875rem/1.545 var(--f);color:var(--c-on-surface-variant)}
 .prov-row{display:flex;flex-wrap:wrap;gap:4px}
 .prov-row dt{font-weight:700;color:var(--c-on-surface)}
@@ -503,7 +509,7 @@ html[data-contrast="high"] .reader-view[data-reader-surface="sepia"]{--reader-bo
 .source-pop-body{display:flex;flex-direction:column;gap:8px;font:400 0.7813rem/1.6 var(--f);color:var(--c-on-surface)}
 .source-pop-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .source-pop-item{padding:10px 12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-lowest);border:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent);display:flex;flex-direction:column;gap:4px}
-.source-pop-book{font:700 0.7813rem/1.52 var(--f);color:var(--c-on-surface)}
+.source-pop-book{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font:700 0.7813rem/1.52 var(--f);color:var(--c-on-surface)}
 .source-pop-meta{font:500 0.7188rem/1.478 var(--f);color:var(--c-on-surface-variant)}
 .source-pop-note{margin:0;font:400 0.75rem/1.583 var(--f);color:var(--c-on-surface-variant)}
 .source-pop-pending-notice{display:flex;align-items:flex-start;gap:6px;margin:0;padding:8px 10px;border-radius:var(--md-sys-shape-corner-small);background:var(--c-sc-lowest);border:1px dashed color-mix(in srgb,var(--c-outline) 55%,transparent);font:500 0.7188rem/1.565 var(--f);color:var(--c-on-surface-variant);text-align:right}
