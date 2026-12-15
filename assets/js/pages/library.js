@@ -816,9 +816,9 @@ function renderLibraryTab(options = {}) {
   const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
   if (totalCountEl) totalCountEl.textContent = String(trimmedQuery ? filteredItems.length : items.length);
 
-  grid.innerHTML = "";
   if (!items.length) {
     if (selectedCol) {
+      grid.innerHTML = "";
       const showAllBtnHtml = allValidIds.length > 0
         ? `<button type="button" class="btn outlined sl" id="libraryEmptyShowAllBtn">عرض كل المحفوظات</button>`
         : "";
@@ -846,17 +846,24 @@ function renderLibraryTab(options = {}) {
         };
       }
     } else {
-      grid.innerHTML = `
-        <div class="fav-empty" role="status">
-          ${ic("collections_bookmark", "s20")}
-          <p>لا توجد أعمال محفوظة بعد. أضف أعمالك المفضلة مباشرةً أو أنشئ مجموعة لتنظيم أعمالك.</p>
-          <div class="fav-empty-actions">
-            <button type="button" class="btn sl" id="libraryEmptyAddDeedsBtn">${ic("add", "s16")}<span>إضافة أعمال</span></button>
-            <button type="button" class="btn outlined sl" id="libraryEmptyNewColBtn">${ic("add", "s16")}<span>إنشاء مجموعة</span></button>
-            <a class="btn outlined sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
+      const staticEmpty = typeof grid.querySelector === "function"
+        ? grid.querySelector('.fav-empty[data-static-shell="1"]')
+        : null;
+      if (!staticEmpty) {
+        grid.innerHTML = `
+          <div class="fav-empty" role="status">
+            ${ic("collections_bookmark", "s20")}
+            <p>لا توجد أعمال محفوظة بعد. أضف أعمالك المفضلة مباشرةً أو أنشئ مجموعة لتنظيم أعمالك.</p>
+            <div class="fav-empty-actions">
+              <button type="button" class="btn sl" id="libraryEmptyAddDeedsBtn">${ic("add", "s16")}<span>إضافة أعمال</span></button>
+              <button type="button" class="btn outlined sl" id="libraryEmptyNewColBtn">${ic("add", "s16")}<span>إنشاء مجموعة</span></button>
+              <a class="btn outlined sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
+            </div>
           </div>
-        </div>
-      `;
+        `;
+      } else if (staticEmpty.dataset) {
+        delete staticEmpty.dataset.staticShell;
+      }
       const emptyAddBtn = $("#libraryEmptyAddDeedsBtn");
       if (emptyAddBtn) {
         emptyAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, emptyAddBtn);
@@ -869,6 +876,7 @@ function renderLibraryTab(options = {}) {
     refreshOpenDeedPicker();
     return;
   }
+  grid.innerHTML = "";
 
   if (trimmedQuery && !filteredItems.length) {
     const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";

@@ -222,9 +222,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=190";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=190";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=190";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=191";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=191";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=191";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -3696,10 +3696,13 @@ async function readDetailsBatchFromIdb(itemIds) {
   });
 }
 
+let cachedIdbDetailKeys = null;
+
 async function writeChunkToIdb(chunkObj) {
   if (!chunkObj || typeof chunkObj !== "object" || Array.isArray(chunkObj)) return false;
   const entries = Object.entries(chunkObj).filter(([, detail]) => Boolean(detail));
   if (!entries.length) return false;
+  cachedIdbDetailKeys = null;
   for (let i = 0; i < entries.length; i++) {
     bodySearchIndexCache.delete(String(entries[i][0]));
   }
@@ -3726,6 +3729,7 @@ async function deleteDetailKeysFromIdb(itemIds) {
   if (!itemIds) return false;
   const keys = Array.from(itemIds, id => String(id)).filter(Boolean);
   if (!keys.length) return true;
+  cachedIdbDetailKeys = null;
   for (let i = 0; i < keys.length; i++) {
     bodySearchIndexCache.delete(keys[i]);
   }
@@ -3748,6 +3752,9 @@ async function deleteDetailKeysFromIdb(itemIds) {
 }
 
 async function readCachedDetailKeysFromIdb() {
+  if (Array.isArray(cachedIdbDetailKeys)) {
+    return cachedIdbDetailKeys.slice();
+  }
   const db = await openLibraryDb();
   if (!db) return [];
   return new Promise(resolve => {
@@ -3759,7 +3766,11 @@ async function readCachedDetailKeysFromIdb() {
         return;
       }
       const req = store.getAllKeys();
-      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onsuccess = () => {
+        const res = Array.isArray(req.result) ? req.result : [];
+        cachedIdbDetailKeys = res.slice();
+        resolve(res);
+      };
       req.onerror = () => resolve([]);
       tx.onabort = () => resolve([]);
     } catch {
@@ -3881,21 +3892,48 @@ function isManifestFileStale(filename) {
   return Boolean(localHash && localHash !== remoteHash);
 }
 
+let manifestHashesDirty = false;
+let manifestHashesFlushTimer = null;
+
+function flushManifestHashes() {
+  if (manifestHashesFlushTimer !== null) {
+    clearTimeout(manifestHashesFlushTimer);
+    manifestHashesFlushTimer = null;
+  }
+  if (!manifestHashesDirty) return;
+  manifestHashesDirty = false;
+  if (state.manifestHashes && typeof state.manifestHashes === "object") {
+    saveStoredManifestHashes(state.manifestHashes);
+  }
+}
+
+function scheduleManifestHashesFlush() {
+  manifestHashesDirty = true;
+  if (typeof setTimeout !== "function") {
+    flushManifestHashes();
+    return;
+  }
+  if (manifestHashesFlushTimer !== null) return;
+  manifestHashesFlushTimer = setTimeout(() => {
+    manifestHashesFlushTimer = null;
+    flushManifestHashes();
+  }, 150);
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", flushManifestHashes);
+}
+
 function recordManifestFileHash(filename) {
   const remoteHash = getManifestFileHash(state.catalogManifest, filename);
   if (!remoteHash) return;
-  if (!state.manifestHashes || typeof state.manifestHashes !== "object") state.manifestHashes = {};
-  if (manifestHashesHydratedFromStorage && state.manifestHashes[filename] === remoteHash) {
-    return;
-  }
-  state.manifestHashes[filename] = remoteHash;
-  const stored = readStoredManifestHashes();
-  manifestHashesHydratedFromStorage = true;
+  ensureManifestHashesHydrated();
+  const stored = state.manifestHashes;
   if (stored[filename] === remoteHash) {
     return;
   }
   stored[filename] = remoteHash;
-  saveStoredManifestHashes(stored);
+  scheduleManifestHashesFlush();
 }
 
 async function loadCatalogManifest() {
@@ -4728,9 +4766,9 @@ async function toggleReaderSourcePopover() {
   const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]);
   return mod.toggleReaderSourcePopover();
 }
-async function ensureCitationsLoaded() {
+async function ensureCitationsLoaded(options = {}) {
   const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]);
-  return mod.ensureCitationsLoaded();
+  return mod.ensureCitationsLoaded(options);
 }
 
 async function openLocationCalcHub(triggerEl, initialTab = "location") {
@@ -4876,6 +4914,7 @@ Object.assign(coreHooks, {
   closeModal,
   isManifestFileStale,
   recordManifestFileHash,
+  flushManifestHashes,
   matchesAllTokens,
   closeHeaderPopovers,
   getHijriDateKey,

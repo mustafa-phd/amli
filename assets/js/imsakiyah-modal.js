@@ -311,6 +311,7 @@ function bindMonthlyTimetableHandlers(dlgBody, { ramadanYear }) {
   const scrollHint = $("#imsakiyahScrollHint", dlgBody);
 
   const syncImsakiyahScrollCue = () => {
+    if (state.activeModal) state.activeModal._imsakiyahRafId = null;
     if (!scrollShell || !tableWrap) return;
     // Batch layout reads before DOM writes
     const scrollW = tableWrap.scrollWidth || 0;
@@ -326,15 +327,27 @@ function bindMonthlyTimetableHandlers(dlgBody, { ramadanYear }) {
       scrollHint.hidden = !hasMoreEnd;
     }
   };
+  const scheduleImsakiyahScrollCue = () => {
+    if (typeof requestAnimationFrame !== "function") {
+      syncImsakiyahScrollCue();
+      return;
+    }
+    if (state.activeModal && state.activeModal._imsakiyahRafId != null) return;
+    const rafId = requestAnimationFrame(syncImsakiyahScrollCue);
+    if (state.activeModal) state.activeModal._imsakiyahRafId = rafId;
+  };
+  if (state.activeModal) {
+    state.activeModal._scheduleImsakiyahScrollCue = scheduleImsakiyahScrollCue;
+  }
   if (tableWrap && typeof tableWrap.addEventListener === "function") {
-    tableWrap.addEventListener("scroll", syncImsakiyahScrollCue, { passive: true });
+    tableWrap.addEventListener("scroll", scheduleImsakiyahScrollCue, { passive: true });
   }
   if (typeof ResizeObserver === "function" && tableWrap) {
-    const ro = new ResizeObserver(syncImsakiyahScrollCue);
+    const ro = new ResizeObserver(scheduleImsakiyahScrollCue);
     ro.observe(tableWrap);
     state.activeModal._imsakiyahRo = ro;
   }
-  syncImsakiyahScrollCue();
+  scheduleImsakiyahScrollCue();
 
   const shiftMonth = delta => {
     let nextMonth = state.activeModal.month + delta;
@@ -417,14 +430,51 @@ function renderMonthlyTimetableBody() {
     other: "يوم صيام"
   });
   const legendItemsHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount);
+  const monthTitleText = `${tableData.monthName} ${tableData.year} هـ`;
+  const wrapAriaLabel = `جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`;
+  const tableAriaLabel = `جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`;
 
-  const minaCaveatHtml = month === 12
-    ? `<p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note">${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>`
-    : "";
+  const existingSheet = $("#imsakiyahSheet", dlgBody);
+  const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
+  if (existingSheet && existingTbody) {
+    const monthLabelEl = $("#imsakiyahMonthLabel", existingSheet);
+    if (monthLabelEl && monthLabelEl.textContent !== monthTitleText) {
+      monthLabelEl.textContent = monthTitleText;
+    }
+    const ramadanBtnEl = $("#imsakiyahRamadanBtn", existingSheet);
+    if (ramadanBtnEl) {
+      ramadanBtnEl.setAttribute("aria-pressed", String(isRamadanView));
+    }
+    const legendEl = $("#imsakiyahFastLegend", existingSheet);
+    if (legendEl) {
+      legendEl.innerHTML = `${legendItemsHtml}<span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>`;
+    }
+    const minaNoteEl = $("#imsakiyahMinaNote", existingSheet);
+    if (minaNoteEl) {
+      minaNoteEl.hidden = month !== 12;
+    }
+    const tableWrapEl = $("#imsakiyahTableWrap", existingSheet);
+    if (tableWrapEl) {
+      tableWrapEl.setAttribute("aria-label", wrapAriaLabel);
+    }
+    const tableEl = $("#imsakiyahTable", existingSheet);
+    if (tableEl) {
+      tableEl.setAttribute("aria-label", tableAriaLabel);
+    }
+    existingTbody.innerHTML = rowsHtml;
+    if (typeof state.activeModal._scheduleImsakiyahScrollCue === "function") {
+      state.activeModal._scheduleImsakiyahScrollCue();
+    }
+    return;
+  }
 
   if (state.activeModal._imsakiyahRo) {
     try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
     state.activeModal._imsakiyahRo = null;
+  }
+  if (state.activeModal._imsakiyahRafId != null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(state.activeModal._imsakiyahRafId);
+    state.activeModal._imsakiyahRafId = null;
   }
 
   preserveFocusAcrossRender(
@@ -441,7 +491,7 @@ function renderMonthlyTimetableBody() {
         <button type="button" class="times-date-step-btn sl" id="imsakiyahPrevMonthBtn" aria-label="الشهر الهجري السابق" title="الشهر السابق">
           ${ic("chevron_right", "s20")}
         </button>
-        <h4 class="imsakiyah-month-title" id="imsakiyahMonthLabel" aria-live="polite">${escapeHtml(`${tableData.monthName} ${tableData.year} هـ`)}</h4>
+        <h4 class="imsakiyah-month-title" id="imsakiyahMonthLabel" aria-live="polite">${escapeHtml(monthTitleText)}</h4>
         <button type="button" class="times-date-step-btn sl" id="imsakiyahNextMonthBtn" aria-label="الشهر الهجري التالي" title="الشهر التالي">
           ${ic("chevron_left", "s20")}
         </button>
@@ -460,10 +510,10 @@ function renderMonthlyTimetableBody() {
         ${legendItemsHtml}
         <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
       </div>
-      ${minaCaveatHtml}
+      <p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note"${month === 12 ? "" : " hidden"}>${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>
       <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
-        <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(`جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`)}" id="imsakiyahTableWrap">
-          <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(`جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`)}">
+        <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">
+          <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(tableAriaLabel)}">
             <thead>
               <tr>
                 <th scope="col">اليوم</th>

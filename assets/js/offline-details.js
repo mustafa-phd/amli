@@ -3,7 +3,7 @@
 
 import { $, state, coreHooks, lazyHooks, getRequiredDetailBuckets } from "./state.js";
 
-const DETAIL_CACHE_NAME = "mafatih-details-v12";
+const DETAIL_CACHE_NAME = "mafatih-details-v13";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
 
@@ -37,16 +37,23 @@ function loadDetailChunk(bucket, options = {}) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     })
-    .then(async chunk => {
+    .then(chunk => {
       detailChunkCache.set(bucket, chunk);
-      if (typeof coreHooks.writeChunkToIdb === "function") {
-        const written = await coreHooks.writeChunkToIdb(chunk).catch(() => false);
-        if (written && typeof coreHooks.recordManifestFileHash === "function") {
-          coreHooks.recordManifestFileHash(chunkFile);
-        }
-      }
       if (detailChunkInflight.get(bucket)?.promise === req) {
         detailChunkInflight.delete(bucket);
+      }
+      if (typeof coreHooks.writeChunkToIdb === "function") {
+        const persistPromise = coreHooks.writeChunkToIdb(chunk)
+          .then(written => {
+            if (written && typeof coreHooks.recordManifestFileHash === "function") {
+              coreHooks.recordManifestFileHash(chunkFile);
+            }
+            return written;
+          })
+          .catch(() => false);
+        if (options && options.awaitPersistence) {
+          return persistPromise.then(() => chunk);
+        }
       }
       return chunk;
     })
@@ -160,7 +167,10 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
 
   if (!missing.length) {
     if (typeof coreHooks.ensureCitationsLoaded === "function") {
-      await coreHooks.ensureCitationsLoaded().catch(() => null);
+      await coreHooks.ensureCitationsLoaded({ all: true }).catch(() => null);
+    }
+    if (typeof coreHooks.flushManifestHashes === "function") {
+      coreHooks.flushManifestHashes();
     }
     return { total, completed: cachedSet.size, downloaded: 0, failed: [], aborted: false, complete: true };
   }
@@ -176,7 +186,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
       }
       const bucket = missing[nextIdx++];
       try {
-        await loadDetailChunk(bucket, { signal });
+        await loadDetailChunk(bucket, { signal, awaitPersistence: true });
         cachedSet.add(bucket);
         downloaded++;
         if (state.offlinePack) {
@@ -196,13 +206,16 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
   }
 
   const citationsPromise = typeof coreHooks.ensureCitationsLoaded === "function"
-    ? coreHooks.ensureCitationsLoaded().catch(() => null)
+    ? coreHooks.ensureCitationsLoaded({ all: true }).catch(() => null)
     : Promise.resolve(null);
   const workerCount = Math.min(CONCURRENCY, missing.length);
   await Promise.all([
     ...Array.from({ length: workerCount }, () => worker()),
     citationsPromise
   ]);
+  if (typeof coreHooks.flushManifestHashes === "function") {
+    coreHooks.flushManifestHashes();
+  }
 
   const complete = !aborted && failed.length === 0 && cachedSet.size === total;
   return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
@@ -215,6 +228,9 @@ async function clearOfflineLibraryPack() {
   }
   detailChunkCache.clear();
   detailChunkInflight.clear();
+  if (typeof lazyHooks.invalidateCitationChunks === "function") {
+    lazyHooks.invalidateCitationChunks();
+  }
   if (coreHooks.itemDetailCache && typeof coreHooks.itemDetailCache.clear === "function") {
     coreHooks.itemDetailCache.clear();
   }

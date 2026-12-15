@@ -278,7 +278,6 @@ const getItemReadingTextLength = (...args) => coreHooks.getItemReadingTextLength
 const recordReadingProgress = (...args) => coreHooks.recordReadingProgress(...args);
 const getSavedReadingProgress = (...args) => coreHooks.getSavedReadingProgress(...args);
 const recordRecentRead = (...args) => coreHooks.recordRecentRead(...args);
-const ensureCitationsLoaded = (...args) => coreHooks.ensureCitationsLoaded(...args);
 const syncReaderSourceButton = (...args) => coreHooks.syncReaderSourceButton(...args);
 const closeReaderSourcePopover = (...args) => coreHooks.closeReaderSourcePopover(...args);
 const toggleReaderSourcePopover = (...args) => coreHooks.toggleReaderSourcePopover(...args);
@@ -350,8 +349,10 @@ let readerSearchTimer = null;
 let readerSearchMatches = [];
 let readerSearchIdx = -1;
 let readerSearchHighlighted = false;
-let cachedSearchMapText = null;
-let cachedSearchMapResult = null;
+const readerSearchMapCache = new Map();
+const READER_SEARCH_MAP_CACHE_MAX = 256;
+let readerSearchScrollRafId = null;
+let readerHeaderHeightRafId = null;
 const READER_SEARCH_MAX_MATCHES = 500;
 
 function stripArabicTashkeel(text) {
@@ -372,9 +373,8 @@ function normalizeSearchQuery(query) {
 }
 
 function buildNormalizedSearchMap(text) {
-  if (text === cachedSearchMapText && cachedSearchMapResult) {
-    return cachedSearchMapResult;
-  }
+  const cached = readerSearchMapCache.get(text);
+  if (cached) return cached;
   const normChars = [];
   const map = [];
   for (let i = 0; i < text.length; i++) {
@@ -385,8 +385,11 @@ function buildNormalizedSearchMap(text) {
     }
   }
   const res = { norm: normChars.join(""), map };
-  cachedSearchMapText = text;
-  cachedSearchMapResult = res;
+  if (readerSearchMapCache.size >= READER_SEARCH_MAP_CACHE_MAX) {
+    const oldestKey = readerSearchMapCache.keys().next().value;
+    if (oldestKey !== undefined) readerSearchMapCache.delete(oldestKey);
+  }
+  readerSearchMapCache.set(text, res);
   return res;
 }
 
@@ -549,7 +552,21 @@ function jumpToReaderSearchMatch(idx, { scroll = true } = {}) {
   if (targetMark) {
     targetMark.classList.add("is-current");
     if (scroll && typeof targetMark.scrollIntoView === "function") {
-      targetMark.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      if (readerSearchScrollRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(readerSearchScrollRafId);
+        readerSearchScrollRafId = null;
+      }
+      const doScroll = () => {
+        readerSearchScrollRafId = null;
+        if (targetMark.isConnected) {
+          targetMark.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+        }
+      };
+      if (typeof requestAnimationFrame === "function") {
+        readerSearchScrollRafId = requestAnimationFrame(doScroll);
+      } else {
+        doScroll();
+      }
     }
   }
   syncReaderSearchControls();
@@ -686,7 +703,7 @@ function openReaderSearchBar() {
   pauseReaderAutoScroll();
   bar.hidden = false;
   if (btn) btn.setAttribute("aria-expanded", "true");
-  syncReaderHeaderHeight();
+  scheduleReaderHeaderHeightSync();
   const input = $("#readerSearchInput");
   if (input) {
     input.focus();
@@ -699,6 +716,10 @@ function closeReaderSearchBar(restoreFocus = false) {
     clearTimeout(readerSearchTimer);
     readerSearchTimer = null;
   }
+  if (readerSearchScrollRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(readerSearchScrollRafId);
+    readerSearchScrollRafId = null;
+  }
   const bar = $("#readerSearchBar");
   const btn = $("#readerSearchBtn");
   const input = $("#readerSearchInput");
@@ -707,7 +728,7 @@ function closeReaderSearchBar(restoreFocus = false) {
   applyReaderSearchHighlight("", { scroll: false });
   if (bar) bar.hidden = true;
   if (btn) btn.setAttribute("aria-expanded", "false");
-  if (wasOpen) syncReaderHeaderHeight();
+  if (wasOpen) scheduleReaderHeaderHeightSync();
   if (restoreFocus && btn && btn.isConnected) btn.focus();
 }
 
@@ -1258,6 +1279,7 @@ function closeReaderTypoPopover(restoreFocus = false) {
 }
 
 function syncReaderHeaderHeight() {
+  readerHeaderHeightRafId = null;
   const rv = $("#readerView");
   const hdr = $("#readerHeader");
   if (!rv || !hdr || rv.hidden) return;
@@ -1268,6 +1290,15 @@ function syncReaderHeaderHeight() {
   syncReciteDockClearance();
 }
 
+function scheduleReaderHeaderHeightSync() {
+  if (typeof requestAnimationFrame !== "function") {
+    syncReaderHeaderHeight();
+    return;
+  }
+  if (readerHeaderHeightRafId !== null) return;
+  readerHeaderHeightRafId = requestAnimationFrame(syncReaderHeaderHeight);
+}
+
 function toggleReaderTypoPopover() {
   const pop = $("#readerTypoPopover");
   const btn = $("#readerTypoBtn");
@@ -1276,7 +1307,7 @@ function toggleReaderTypoPopover() {
   closeReaderSourcePopover(false);
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
-  if (willOpen) syncReaderHeaderHeight();
+  if (willOpen) scheduleReaderHeaderHeightSync();
   pop.hidden = !willOpen;
   btn.setAttribute("aria-expanded", String(willOpen));
   if (willOpen) {
@@ -1635,7 +1666,7 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   setBackgroundInert(true);
   rv.inert = false;
   rv.hidden = false;
-  syncReaderHeaderHeight();
+  scheduleReaderHeaderHeightSync();
   readerWakeLockUnavailable = false;
   syncReciteDockUI();
   if (state.readerKeepAwake) {
@@ -1658,14 +1689,6 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
 
   const backBtn = $("#readerBackBtn") || rv;
   if (backBtn) backBtn.focus();
-
-  if (typeof ensureCitationsLoaded === "function") {
-    Promise.resolve(ensureCitationsLoaded()).then(() => {
-      if (state.activeReader && state.activeReader.item) {
-        syncReaderSourceButton(state.activeReader.item);
-      }
-    }).catch(() => {});
-  }
 
   if ("guide" in it || "arabic_text" in it) {
     renderReaderItemContent(it, null, dateKey);
@@ -1728,6 +1751,11 @@ function closeReader({ fromPopstate = false } = {}) {
   closeReaderGuideSheet(false);
   closeReaderCollectionSheet(false);
   closeReaderSearchBar(false);
+  readerSearchMapCache.clear();
+  if (readerHeaderHeightRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(readerHeaderHeightRafId);
+    readerHeaderHeightRafId = null;
+  }
   resetReaderProgressUI();
   hideResumeChip();
   const scrollTopBtn = $("#readerScrollTopBtn");
@@ -1974,7 +2002,7 @@ if ($("#readerNewColForm")) {
 }
 
 if ($("#readerView")) {
-  window.addEventListener("resize", syncReaderHeaderHeight, { passive: true });
+  window.addEventListener("resize", scheduleReaderHeaderHeightSync, { passive: true });
   $("#readerView").addEventListener("click", e => {
     const pop = $("#readerTypoPopover");
     const btn = $("#readerTypoBtn");

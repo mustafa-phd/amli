@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=190"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=190">
-<link rel="stylesheet" href="./assets/css/times.css?v=190">
-<link rel="modulepreload" href="./assets/js/pages/times.js?v=190">
+<script src="./assets/js/theme-boot.js?v=191"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=191">
+<link rel="stylesheet" href="./assets/css/times.css?v=191">
+<link rel="modulepreload" href="./assets/js/pages/times.js?v=191">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -71,7 +71,39 @@
 
 <main class="wrap">
   <aside class="shell-sidebar" id="shellSidebar">
-    <div id="heroClockWrap"></div>
+    <div id="heroClockWrap">
+      <div class="hero-clock" data-static-shell="1">
+        <div class="hero-meta-row">
+          <div class="hero-meta-pills">
+            <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+              <span class="loc-pill-text" id="locationPillText">العمارة</span>
+              <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+            </button>
+          </div>
+          <div class="hero-meta-actions">
+            <button type="button" class="hero-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
+              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
+              <span>الإمساكية الشهرية</span>
+            </button>
+            <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
+              <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="#ic-explore"/></svg>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="hc-top sl" id="bigClockCard">
+          <div>
+            <div class="hc-label"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel">الصلاة القادمة</span></div>
+            <div class="hc-name" id="bigClockName">أوقات الصلاة وأعمال اليوم</div>
+          </div>
+          <div class="hc-cd" id="bigClockCd">--:--:--</div>
+        </button>
+        <button type="button" class="mini-clock sl" id="miniClockBtn">
+          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText">جدول أوقات اليوم</span></span>
+          <span class="mc-cd" id="miniClockCd">--:--</span>
+        </button>
+      </div>
+    </div>
     <div id="dailyUntimedWrap" class="daily-untimed-wrap"></div>
   </aside>
 
@@ -134,6 +166,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/times.js?v=190"></script>
+<script type="module" src="./assets/js/pages/times.js?v=191"></script>
 </body>
 </html>

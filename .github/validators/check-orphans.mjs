@@ -8,11 +8,11 @@ export const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
   "data/timing_windows.json"
 ]);
 
-// Staged runtime data files pre-generated in Wave 10 PR A2 ahead of Lane 2 Batch 28
-// runtime adoption (deployed to edge, not in .assetsignore).
-export const STAGED_RUNTIME_DATA_FILES = new Set(
-  Array.from({ length: 15 }, (_, i) => `data/citations/chunk_${i}.json`)
-);
+// Canonical citation master file retained on disk for validators/manifest parity
+// while runtime loads sharded data/citations/chunk_*.json on demand.
+export const CANONICAL_VALIDATOR_DATA_FILES = new Set([
+  "data/citations_by_id.json"
+]);
 
 export function validateOrphans() {
   const errors = [];
@@ -46,6 +46,9 @@ export function validateOrphans() {
     }
   }
 
+  const provenanceText = readText("assets/js/provenance-popover.js");
+  const runtimeLoadsShardedCitations = /data\/citations\/chunk_\$\{/.test(provenanceText);
+
   // Read .assetsignore to ensure allowlisted non-runtime source files are excluded from edge deployment
   const ignoreSet = new Set(
     readText(".assetsignore")
@@ -62,6 +65,7 @@ export function validateOrphans() {
   // 2. Walk every file under data/ and flag any unreferenced non-allowlisted file
   const allDataFiles = walkFiles("data");
   let chunkCount = 0;
+  let citationChunkCount = 0;
   for (const rel of allDataFiles) {
     if (/^data\/details\/chunk_\d+\.json$/.test(rel)) {
       chunkCount++;
@@ -70,7 +74,14 @@ export function validateOrphans() {
       }
       continue;
     }
-    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel) || STAGED_RUNTIME_DATA_FILES.has(rel)) {
+    if (/^data\/citations\/chunk_\d+\.json$/.test(rel)) {
+      citationChunkCount++;
+      if (!runtimeLoadsShardedCitations) {
+        errors.push(`Orphaned citation chunk not loaded by assets/js/provenance-popover.js: ${rel}`);
+      }
+      continue;
+    }
+    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel) || CANONICAL_VALIDATOR_DATA_FILES.has(rel)) {
       continue;
     }
     if (!referenced.has(rel)) {
@@ -82,7 +93,7 @@ export function validateOrphans() {
     name: "orphans",
     ok: errors.length === 0,
     errors,
-    summary: `${allDataFiles.length} data/ files checked (${chunkCount} chunks, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source files, ${STAGED_RUNTIME_DATA_FILES.size} staged runtime files, 0 orphans)`
+    summary: `${allDataFiles.length} data/ files checked (${chunkCount} detail chunks, ${citationChunkCount} citation chunks, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source files, 0 orphans)`
   };
 }
 
