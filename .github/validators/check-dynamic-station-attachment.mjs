@@ -645,6 +645,33 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`Manual nightPrayer=+45m must shift resolveClassifiedWindow('layl') start to ${new Date(expectedLaylStartMs).toISOString()}, got ${shiftedLaylWin?.start?.toISOString()}`);
     }
 
+    // 18. Wave 9 Batch 24 (v186): Friday evening Dua al-Asharat (ID 52) moves to ghuroob & dual-phase sunrise occasions (207, 257, 258, 259, 261) stay timed
+    const friBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-12-18T12:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
+    const friPreSunset = new Date(friBase.pt.sunset.getTime() - 10 * 60000);
+    state.hijri = { year: 1448, month: 7, day: 8 };
+    worshipCache.key = "";
+    const friStations = buildWorshipStations(friPreSunset);
+    const id52Fri = friStations.find(s => s.rawItem && s.rawItem.id === 52);
+    if (!id52Fri || id52Fri.parentStationId !== "ghuroob") {
+      errors.push(`Friday sunset-10m Dua al-Asharat (ID 52): expected parentStationId 'ghuroob', got ${JSON.stringify(id52Fri?.parentStationId)}`);
+    }
+    const dualPhaseSunriseCases = [
+      { id: 207, hijri: { year: 1448, month: 5, day: 1 }, now: new Date("2026-10-12T07:00:00Z") },
+      { id: 257, hijri: { year: 1448, month: 7, day: 1 }, now: new Date("2026-12-11T07:00:00Z") },
+      { id: 258, hijri: { year: 1448, month: 7, day: 15 }, now: new Date("2026-12-25T07:00:00Z") },
+      { id: 259, hijri: { year: 1448, month: 8, day: 15 }, now: new Date("2027-01-23T07:00:00Z") },
+      { id: 261, hijri: { year: 1448, month: 10, day: 1 }, now: new Date("2027-03-09T07:00:00Z") }
+    ];
+    for (const tc of dualPhaseSunriseCases) {
+      state.hijri = { ...tc.hijri };
+      worshipCache.key = "";
+      const stList = buildWorshipStations(tc.now);
+      const entry = stList.find(s => s.rawItem && s.rawItem.id === tc.id);
+      if (!entry || entry.untimed || entry.parentStationId === "anytime_daily") {
+        errors.push(`Dual-phase sunrise occasion ID ${tc.id} after sunrise: expected timed daytime station, got untimed=${entry?.untimed} parent=${JSON.stringify(entry?.parentStationId)}`);
+      }
+    }
+
     }
   );
 

@@ -11,6 +11,7 @@ import {
   coreHooks,
   OBLIGATORY_PRAYER_IDS,
   EXCUSED_PAUSE_ACTIVE_KEY,
+  WORSHIP_HISTORY_KEY,
   normalizeQadaLedger
 } from "../../assets/js/state.js";
 import {
@@ -19,7 +20,10 @@ import {
   computeWorshipStreaks,
   isWorshipDayExcused,
   setWorshipDayExcused,
-  setExcusedPauseActive
+  setExcusedPauseActive,
+  loadWorshipHistory,
+  syncStationToWorshipHistory,
+  recordWorshipDhikr
 } from "../../assets/js/core-app.js";
 import { getPendingQadaAccrual } from "../../assets/js/tracker-tasbih.js";
 
@@ -103,6 +107,34 @@ export async function validateExcusedWorshipDays() {
     assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "Enabling excused pause must mark today excused");
     setExcusedPauseActive(false);
     assert(state.excusedPauseActive === false && storage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === null, "setExcusedPauseActive(false) must clear storage key");
+
+    // Scenario F (v186): loadWorshipHistory backfills skipped days while excused pause is active
+    storage.clear();
+    const skippedHist = {
+      [keyOf(-4)]: fullDayEntry(),
+      [keyOf(-3)]: { stations: {}, dhikrTotal: 0, tasbihSessions: 0, excused: true }
+    };
+    storage.setItem(WORSHIP_HISTORY_KEY, JSON.stringify(skippedHist));
+    storage.setItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+    state.worshipHistory = {};
+    loadWorshipHistory(now);
+    for (const off of [-3, -2, -1, 0]) {
+      assert(isWorshipDayExcused(state.worshipHistory, keyOf(off)) === true, `loadWorshipHistory must backfill skipped paused day offset ${off} as excused`);
+    }
+    const bridgedAfterSkip = computeWorshipStreaks(state.worshipHistory, now);
+    assert(bridgedAfterSkip.currentStreak === 1, `Backfilled skipped excused days must preserve streak=1, got ${bridgedAfterSkip.currentStreak}`);
+    const pendingAfterSkip = getPendingQadaAccrual(state.worshipHistory, ledger, now);
+    assert(
+      !pendingAfterSkip.dateKeys.includes(keyOf(-2)) && !pendingAfterSkip.dateKeys.includes(keyOf(-1)),
+      "Backfilled skipped excused days must not accrue false Qada"
+    );
+
+    // Scenario G (v186): syncStationToWorshipHistory & recordWorshipDhikr must not delete excused day records
+    syncStationToWorshipHistory(todayKey, "subh", { done: true, steps: [] }, now);
+    syncStationToWorshipHistory(todayKey, "subh", null, now);
+    assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "syncStationToWorshipHistory clearing last station must preserve excused flag");
+    recordWorshipDhikr(0, false, now, { flush: true });
+    assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "recordWorshipDhikr(0) cleanup must preserve excused flag");
   });
 
   return {

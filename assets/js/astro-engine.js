@@ -172,10 +172,10 @@ function moonsightingSeasonalMins(lat, year, month, day, isFajr) {
   const doy = Math.floor((Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / 86400000) + 1;
   const dyy = lat >= 0 ? (doy >= 355 ? doy - 355 : doy + 10) : (doy >= 172 ? doy - 172 : doy + 193);
   const absLat = Math.min(55, Math.abs(lat));
-  const a = 75 + (28.65 / 55) * absLat;
-  const b = isFajr ? 75 + (19.44 / 55) * absLat : 75 + (25.6 / 55) * absLat;
-  const c = isFajr ? 75 + (32.74 / 55) * absLat : 75 + (2.05 / 55) * absLat;
-  const d = isFajr ? 75 + (48.1 / 55) * absLat : 75 - (9.21 / 55) * absLat;
+  const a = isFajr ? 75 + (28.65 / 55) * absLat : 75 + (25.6 / 55) * absLat;
+  const b = isFajr ? 75 + (19.44 / 55) * absLat : 75 + (2.05 / 55) * absLat;
+  const c = isFajr ? 75 + (32.74 / 55) * absLat : 75 - (9.21 / 55) * absLat;
+  const d = isFajr ? 75 + (48.1 / 55) * absLat : 75 + (6.14 / 55) * absLat;
 
   if (dyy < 91) return a + ((b - a) / 91) * dyy;
   if (dyy < 137) return b + ((c - b) / 46) * (dyy - 91);
@@ -304,7 +304,13 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   let fajrMs;
   if (params.moonsighting) {
     const seasonalFajrMs = sunriseMs - moonsightingSeasonalMins(lat, year, month, day, true) * MS_MIN;
-    fajrMs = Math.min(sunriseMs, Math.max(seasonalFajrMs, sunriseMs - prevNightMs * 0.5));
+    const astroFajrH = params.fajrAngle > 0
+      ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
+      : NaN;
+    const rawFajrMs = Number.isFinite(astroFajrH)
+      ? Math.max(dayStartMs + astroFajrH * MS_HR, seasonalFajrMs)
+      : seasonalFajrMs;
+    fajrMs = Math.min(sunriseMs, Math.max(rawFajrMs, sunriseMs - prevNightMs * 0.5));
   } else {
     const fajrH = params.fajrAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
@@ -326,7 +332,13 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     ishaMs = sunsetMs + params.ishaInterval * MS_MIN;
   } else if (params.moonsighting) {
     const seasonalIshaMs = sunsetMs + moonsightingSeasonalMins(lat, year, month, day, false) * MS_MIN;
-    ishaMs = Math.max(sunsetMs, Math.min(seasonalIshaMs, sunsetMs + nightMs * 0.5));
+    const astroIshaH = params.ishaAngle > 0
+      ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
+      : NaN;
+    const rawIshaMs = Number.isFinite(astroIshaH)
+      ? Math.min(dayStartMs + astroIshaH * MS_HR, seasonalIshaMs)
+      : seasonalIshaMs;
+    ishaMs = Math.max(sunsetMs, Math.min(rawIshaMs, sunsetMs + nightMs * 0.5));
   } else {
     const ishaH = params.ishaAngle > 0
       ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
@@ -346,8 +358,10 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   let maghribMs;
   if (params.maghribAngle > 0) {
     const maghribH = solveAltitudeUtcHours(year, month, day, effLat, lng, -params.maghribAngle, false, transitH);
-    const maxMaghribSpanMs = Math.max(0, ishaMs - sunsetMs);
-    const maghribCapMs = maxMaghribSpanMs > MS_MIN ? ishaMs - MS_MIN : ishaMs;
+    const hasDistinctIshaTarget = params.ishaAngle > 0 || params.ishaInterval > 0 || params.moonsighting;
+    const ishaCeilingMs = hasDistinctIshaTarget ? ishaMs : (sunsetMs + nightMs * 0.5);
+    const maxMaghribSpanMs = Math.max(0, ishaCeilingMs - sunsetMs);
+    const maghribCapMs = maxMaghribSpanMs > MS_MIN ? ishaCeilingMs - MS_MIN : ishaCeilingMs;
     const fallbackMaghribMs = sunsetMs + Math.min(
       nightMs * highLatPortion(params.highLatitudeRule, params.maghribAngle),
       Math.max(0, maghribCapMs - sunsetMs)
@@ -493,7 +507,7 @@ function finalizeDayScheduleFromTriplet(pt, nextPt, prevPt, params) {
         : Math.floor((sunsetMs + midMs) / 2);
       pt.isha = new Date(clampedIshaMs);
     }
-    if (pt.maghrib.getTime() >= pt.isha.getTime() && pt.isha.getTime() > sunsetMs) {
+    if (pt.maghrib.getTime() > pt.isha.getTime() && pt.isha.getTime() > sunsetMs) {
       const clampedMaghribMs = pt.isha.getTime() - sunsetMs > MS_MIN
         ? pt.isha.getTime() - MS_MIN
         : Math.floor((sunsetMs + pt.isha.getTime()) / 2);

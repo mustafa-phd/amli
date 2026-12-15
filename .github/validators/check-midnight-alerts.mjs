@@ -165,15 +165,15 @@ export async function validateMidnightAlerts() {
     const swMid1 = payload1 && payload1.stations.find(s => s.id === "midnight");
     assert(Boolean(swMid1), "NY DST mid+1s: SW payload must include midnight station");
     assert(swMid1 && swMid1.timeMs === midMs, `NY DST mid+1s: midnight time must remain ${midDate.toISOString()}, got ${swMid1 ? new Date(swMid1.timeMs).toISOString() : "null"}`);
-    assert(swMid1 && swMid1.tag === "2026-03-09-midnight", `NY DST mid+1s: expected tag 2026-03-09-midnight, got ${swMid1?.tag}`);
+    assert(swMid1 && swMid1.tag === "2026-03-08-midnight", `NY DST mid+1s: expected sunset-anchored tag 2026-03-08-midnight, got ${swMid1?.tag}`);
 
     osNotifCalls = 0;
     checkFn(tMidPlus1s, stations1);
     await new Promise(r => origSetTimeout(r, 10));
     assert(osNotifCalls === 1, `NY DST mid+1s: expected 1 midnight notification, got ${osNotifCalls}`);
-    assert(state.firedToday["2026-03-09-midnight"] === true, "NY DST mid+1s: firedToday must record 2026-03-09-midnight");
+    assert(state.firedToday["2026-03-08-midnight"] === true, "NY DST mid+1s: firedToday must record 2026-03-08-midnight");
 
-    // At mid + 4m59s: still inside grace window, must stay on 2026-03-09 and NOT double-fire
+    // At mid + 4m59s: still inside grace window, must stay on 2026-03-08 night and NOT double-fire
     const tMidPlus4m59s = new Date(midMs + ALERT_CATCHUP_MS - 1000);
     worshipCache.key = "";
     const stations2 = buildWorshipStations(tMidPlus4m59s);
@@ -184,13 +184,13 @@ export async function validateMidnightAlerts() {
     await new Promise(r => origSetTimeout(r, 10));
     assert(osNotifCalls === 1, `NY DST mid+4m59s: midnight must not double-fire (got ${osNotifCalls})`);
 
-    // At mid + 5m01s: past grace window, midnight advances to 2026-03-10
+    // At mid + 5m01s: past grace window, midnight advances to 2026-03-09 night
     const tMidPlus5m01s = new Date(midMs + ALERT_CATCHUP_MS + 1000);
     worshipCache.key = "";
     const stations3 = buildWorshipStations(tMidPlus5m01s);
     const payload3 = swSyncFn(tMidPlus5m01s, stations3, true);
     const swMid3 = payload3 && payload3.stations.find(s => s.id === "midnight");
-    assert(swMid3 && swMid3.tag === "2026-03-10-midnight", `NY DST mid+5m01s: midnight must advance to 2026-03-10-midnight, got ${swMid3?.tag}`);
+    assert(swMid3 && swMid3.tag === "2026-03-09-midnight", `NY DST mid+5m01s: midnight must advance to 2026-03-09-midnight, got ${swMid3?.tag}`);
 
     // 2. Late-night 23:56 alert cross-midnight deduplication (no duplicate at 00:00:05)
     ls.clear();
@@ -355,6 +355,53 @@ export async function validateMidnightAlerts() {
     assert(
       alertSyncSrcText.includes("worshipCache.alertSpecials && isWorshipCacheValid(now)"),
       "alert-sync.js getAlertSpecialStations must validate isWorshipCacheValid(now) before returning cached alertSpecials"
+    );
+
+    // 8. DST fall-back / two consecutive Islamic nights' nocturnal alerts on the same civil date (v186)
+    state.coords = { lat: 39.7684, lng: -86.1581 };
+    state.location = { lat: 39.7684, lng: -86.1581, cityAr: "إنديانابوليس", countryAr: "الولايات المتحدة", tz: "America/Indiana/Indianapolis", source: "manual" };
+    state.firedToday = {};
+    ls.clear();
+    state.alertPrefs = saveAlertPrefs({
+      ...normalizeAlertPrefs({}),
+      enabled: true,
+      midnight: true,
+      extraStations: true,
+      soundMode: "chime"
+    });
+    const oct31Times = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" });
+    const nov01Times = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-11-01T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" });
+    const night1Mid = oct31Times.sunnah.middleOfTheNight; // 2026-11-01 ~00:50 EDT
+    const night2Mid = nov01Times.sunnah.middleOfTheNight; // 2026-11-01 ~23:50 EST
+    assert(
+      TzDate.getCivilDateKey(night1Mid, "America/Indiana/Indianapolis") === "2026-11-01" &&
+      TzDate.getCivilDateKey(night2Mid, "America/Indiana/Indianapolis") === "2026-11-01",
+      `Indianapolis DST fall-back test requires both Oct 31 and Nov 1 legal midnights on civil date 2026-11-01 (got ${TzDate.getCivilDateKey(night1Mid, "America/Indiana/Indianapolis")} & ${TzDate.getCivilDateKey(night2Mid, "America/Indiana/Indianapolis")})`
+    );
+    osNotifCalls = 0;
+    const tNight1 = new Date(night1Mid.getTime() + 1000);
+    worshipCache.key = "";
+    const stNight1 = buildWorshipStations(tNight1);
+    const plNight1 = swSyncFn(tNight1, stNight1, true);
+    assert(
+      Boolean(plNight1 && plNight1.stations.some(s => s.tag === "2026-10-31-midnight") && plNight1.stations.some(s => s.tag === "2026-11-01-midnight")),
+      "DST fall-back SW payload must retain distinct 2026-10-31-midnight and 2026-11-01-midnight tags on same civil date"
+    );
+    checkFn(tNight1, stNight1);
+    await new Promise(r => origSetTimeout(r, 10));
+    assert(osNotifCalls === 2, `DST fall-back Night 1 (midnight + layl): expected 2 notifications, got ${osNotifCalls}`);
+    const tNight2 = new Date(night2Mid.getTime() + 1000);
+    worshipCache.key = "";
+    const stNight2 = buildWorshipStations(tNight2);
+    checkFn(tNight2, stNight2);
+    await new Promise(r => origSetTimeout(r, 10));
+    assert(osNotifCalls === 4, `DST fall-back Night 2 (midnight + layl) must NOT be dropped (expected total 4 notifications, got ${osNotifCalls})`);
+    assert(
+      state.firedToday["2026-10-31-midnight"] === true &&
+      state.firedToday["2026-11-01-midnight"] === true &&
+      state.firedToday["2026-10-31-layl"] === true &&
+      state.firedToday["2026-11-01-layl"] === true,
+      "Both 2026-10-31 and 2026-11-01 midnight & layl tags must be recorded in firedToday"
     );
     }
   );
