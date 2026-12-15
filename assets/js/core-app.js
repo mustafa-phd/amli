@@ -28,6 +28,9 @@ import {
   DAILY_LOG_MAX_DAYS,
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
+  EXCUSED_PAUSE_ACTIVE_KEY,
+  readExcusedPauseActive,
+  saveExcusedPauseActive,
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
   normalizeQadaLedger,
@@ -43,7 +46,10 @@ import {
   READING_PROGRESS_KEY,
   RECENT_READS_KEY,
   ADHAN_CLIPS,
+  OBLIGATORY_ALERT_SOUND_KEYS,
   isAdhanClipMode,
+  resolveStationSoundMode,
+  getReferencedAdhanClipIds,
   normalizeAlertPrefs,
   loadAlertPrefs,
   saveAlertPrefs,
@@ -214,7 +220,7 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=166";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=167";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -355,6 +361,42 @@ function ensureNotifOffsetSection() {
   return $("#alertPreOffsetSelect");
 }
 
+function ensureAdhanOptgroup(selectEl) {
+  if (!selectEl || typeof document === "undefined") return;
+  if (selectEl.querySelector && selectEl.querySelector('optgroup[data-adhan-group="1"]')) return;
+  const grp = document.createElement("optgroup");
+  grp.label = "مقاطع الأذان (محفوظة دون إنترنت)";
+  grp.setAttribute("data-adhan-group", "1");
+  Object.values(ADHAN_CLIPS).forEach(clip => {
+    const opt = document.createElement("option");
+    opt.value = clip.id;
+    opt.textContent = clip.label;
+    grp.appendChild(opt);
+  });
+  selectEl.appendChild(grp);
+}
+
+function showPrayerNotification(title, options) {
+  if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return false;
+  if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
+    navigator.serviceWorker.getRegistration().then(reg => {
+      if (reg && reg.active && typeof reg.showNotification === "function") {
+        return reg.showNotification(title, options);
+      }
+      new Notification(title, options);
+    }).catch(() => {
+      try { new Notification(title, options); } catch {}
+    });
+    return true;
+  }
+  try {
+    new Notification(title, options);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function syncAlertPrefsUI() {
   const prefs = normalizeAlertPrefs(typeof state !== "undefined" ? state.alertPrefs : null);
   const containers = [$("#settingsAlertsCard")].filter(Boolean);
@@ -364,30 +406,28 @@ function syncAlertPrefsUI() {
         const key = input.getAttribute("data-alert-key");
         if (key && key in prefs) input.checked = Boolean(prefs[key]);
       });
+      container.querySelectorAll("select[data-station-sound]").forEach(sel => {
+        ensureAdhanOptgroup(sel);
+        const key = sel.getAttribute("data-station-sound");
+        sel.value = (key && prefs.stationSoundModes && prefs.stationSoundModes[key]) || "";
+      });
     }
   });
   const offsetSelect = ensureNotifOffsetSection();
   if (offsetSelect) offsetSelect.value = String(prefs.preAlertMinutes);
   const soundSelect = $("#alertSoundSelect");
   if (soundSelect) {
-    if (typeof document !== "undefined" && !soundSelect.querySelector('optgroup[data-adhan-group="1"]')) {
-      const grp = document.createElement("optgroup");
-      grp.label = "مقاطع الأذان (محفوظة دون إنترنت)";
-      grp.setAttribute("data-adhan-group", "1");
-      Object.values(ADHAN_CLIPS).forEach(clip => {
-        const opt = document.createElement("option");
-        opt.value = clip.id;
-        opt.textContent = clip.label;
-        grp.appendChild(opt);
-      });
-      soundSelect.appendChild(grp);
-    }
+    ensureAdhanOptgroup(soundSelect);
     soundSelect.value = prefs.soundMode;
   }
-  if (isAdhanClipMode(prefs.soundMode) && typeof isAdhanClipCached === "function") {
-    isAdhanClipCached(prefs.soundMode).then(cached => {
-      if (normalizeAlertPrefs(state.alertPrefs).soundMode !== prefs.soundMode) return;
-      updateAlertCacheStatusUI(cached ? "مقطع الأذان محفوظ للتشغيل دون إنترنت." : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.", true);
+  const activeClips = Array.from(getReferencedAdhanClipIds(prefs));
+  if (activeClips.length && typeof isAdhanClipCached === "function") {
+    Promise.all(activeClips.map(id => isAdhanClipCached(id))).then(results => {
+      const allCached = results.every(Boolean);
+      updateAlertCacheStatusUI(
+        allCached ? "مقاطع الأذان المختارة محفوظة للتشغيل دون إنترنت." : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.",
+        true
+      );
     }).catch(() => {});
   } else {
     updateAlertCacheStatusUI("", false);
@@ -778,9 +818,84 @@ if (alertSoundSelectEl) {
     } else {
       updateAlertCacheStatusUI("", false);
       if (typeof pruneUnusedAdhanCache === "function") {
-        pruneUnusedAdhanCache(null).catch(() => {});
+        pruneUnusedAdhanCache(getReferencedAdhanClipIds(state.alertPrefs)).catch(() => {});
       }
     }
+  };
+}
+const alertPerPrayerWrap = $("#alertPerPrayerSounds");
+if (alertPerPrayerWrap && typeof alertPerPrayerWrap.querySelectorAll === "function") {
+  alertPerPrayerWrap.querySelectorAll("select[data-station-sound]").forEach(sel => {
+    sel.onchange = () => {
+      const key = sel.getAttribute("data-station-sound");
+      if (!key || !OBLIGATORY_ALERT_SOUND_KEYS.includes(key)) return;
+      if (typeof unlockAlertAudio === "function") unlockAlertAudio();
+      if (typeof stopAdhanPlayback === "function") stopAdhanPlayback();
+      const cur = normalizeAlertPrefs(state.alertPrefs);
+      const nextMap = { ...(cur.stationSoundModes || {}) };
+      if (sel.value) nextMap[key] = sel.value;
+      else delete nextMap[key];
+      state.alertPrefs = saveAlertPrefs({ ...cur, stationSoundModes: nextMap });
+      if (isAdhanClipMode(sel.value) && typeof cacheAdhanClip === "function") {
+        updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
+        cacheAdhanClip(sel.value).then(ok => {
+          updateAlertCacheStatusUI(
+            ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
+            true
+          );
+        }).catch(() => {});
+      } else if (typeof pruneUnusedAdhanCache === "function") {
+        pruneUnusedAdhanCache(getReferencedAdhanClipIds(state.alertPrefs)).catch(() => {});
+      }
+      announceStatus("تم تحديث صوت تنبيه الصلاة");
+    };
+  });
+}
+const alertTestNotifBtnEl = $("#alertTestNotifBtn");
+if (alertTestNotifBtnEl) {
+  alertTestNotifBtnEl.onclick = async e => {
+    if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      toast("هذا المتصفح لا يدعم إشعارات النظام.", "info");
+      announceStatus("هذا المتصفح لا يدعم إشعارات النظام");
+      return;
+    }
+    let perm = Notification.permission;
+    if (perm === "default" && typeof Notification.requestPermission === "function") {
+      try { perm = await Notification.requestPermission(); } catch { perm = Notification.permission; }
+      syncNotifBtn();
+    }
+    if (perm === "denied") {
+      toast("الإشعارات محظورة في المتصفح. راجع خطوات التفعيل أدناه.", "error");
+      announceStatus("الإشعارات محظورة في المتصفح");
+      const steps = $("#settingsNotifRecoverySteps");
+      if (steps && !steps.hidden && typeof steps.focus === "function") steps.focus();
+      return;
+    }
+    if (perm !== "granted") {
+      toast("يرجى السماح بالإشعارات لتجربة إشعار النظام.", "info");
+      return;
+    }
+    const prefs = normalizeAlertPrefs(state.alertPrefs);
+    const mode = resolveStationSoundMode("fajr", prefs);
+    showPrayerNotification("مفاتيح الجنان — إشعار تجريبي", {
+      body: "تعمل تنبيهات أوقات الصلاة بنجاح على هذا الجهاز.",
+      icon: "./assets/icons/icon-192.png",
+      tag: "amli-test-notif",
+      dir: "rtl",
+      lang: "ar",
+      data: { url: "./settings.html#settingsAlertsCard", isPreAlert: true }
+    });
+    if (mode !== "off") {
+      if (isAdhanClipMode(mode) && typeof playAdhanClip === "function") {
+        playAdhanClip(mode, { fromUserGesture: true, stationName: "إشعار تجريبي" }).catch(() => {});
+      } else if (typeof playAlertChime === "function") {
+        if (typeof unlockAlertAudio === "function") unlockAlertAudio();
+        playAlertChime(mode, { fromUserGesture: true });
+      }
+    }
+    toast("تم إرسال إشعار تجريبي بنجاح", "check_circle");
+    announceStatus("تم إرسال إشعار تجريبي بنجاح");
   };
 }
 const alertSoundPreviewBtnEl = $("#alertSoundPreviewBtn");
@@ -1649,7 +1764,7 @@ function normalizeWorshipDayEntry(rawDay) {
   const stations = Object.create(null);
   const srcStations = (rawDay.stations && typeof rawDay.stations === "object" && !Array.isArray(rawDay.stations)) ? rawDay.stations : rawDay;
   Object.keys(srcStations).forEach(stId => {
-    if (!isSafeObjectKey(stId) || stId === "stations" || stId === "dhikrTotal" || stId === "tasbihSessions" || stId === "prayers") return;
+    if (!isSafeObjectKey(stId) || stId === "stations" || stId === "dhikrTotal" || stId === "tasbihSessions" || stId === "prayers" || stId === "excused") return;
     const norm = mergeStationRecord(null, srcStations[stId]);
     if (norm) stations[stId] = norm;
   });
@@ -1663,8 +1778,11 @@ function normalizeWorshipDayEntry(rawDay) {
   }
   const dhikrTotal = Number.isInteger(rawDay.dhikrTotal) && rawDay.dhikrTotal > 0 ? rawDay.dhikrTotal : 0;
   const tasbihSessions = Number.isInteger(rawDay.tasbihSessions) && rawDay.tasbihSessions > 0 ? rawDay.tasbihSessions : 0;
-  if (Object.keys(stations).length === 0 && dhikrTotal === 0 && tasbihSessions === 0) return null;
-  return { stations: toPlainObject(stations), dhikrTotal, tasbihSessions };
+  const excused = rawDay.excused === true;
+  if (Object.keys(stations).length === 0 && dhikrTotal === 0 && tasbihSessions === 0 && !excused) return null;
+  const out = { stations: toPlainObject(stations), dhikrTotal, tasbihSessions };
+  if (excused) out.excused = true;
+  return out;
 }
 
 function mergeWorshipDayEntries(existing, incoming) {
@@ -1681,11 +1799,13 @@ function mergeWorshipDayEntries(existing, incoming) {
     const merged = mergeStationRecord(prevRec, nextRec);
     if (merged) stations[stId] = merged;
   });
-  return {
+  const out = {
     stations: toPlainObject(stations),
     dhikrTotal: Math.max(a.dhikrTotal, b.dhikrTotal),
     tasbihSessions: Math.max(a.tasbihSessions, b.tasbihSessions)
   };
+  if (a.excused === true || b.excused === true) out.excused = true;
+  return out;
 }
 
 function migrateLegacyWorshipHistoryKeys(rawHistory) {
@@ -1962,7 +2082,11 @@ function loadWorshipHistory(now) {
   });
 
   state.worshipHistory = pruneWorshipHistory(merged, now);
+  state.excusedPauseActive = readExcusedPauseActive();
   const loadedDayKey = getIslamicDayKey(now);
+  if (state.excusedPauseActive && loadedDayKey && !isWorshipDayExcused(state.worshipHistory, loadedDayKey)) {
+    setWorshipDayExcused(loadedDayKey, true, now);
+  }
   if (loadedDayKey) lastWorshipHistoryPruneDayKey = loadedDayKey;
   saveWorshipHistory(now);
 
@@ -2045,6 +2169,39 @@ function getWorshipDayObligatoryCount(history, dateKey) {
   return getObligatoryPrayerIds().reduce((acc, pid) => acc + (day.stations[pid]?.done ? 1 : 0), 0);
 }
 
+function isWorshipDayExcused(history, dateKey) {
+  const day = history && history[dateKey];
+  return Boolean(day && day.excused === true);
+}
+
+function setWorshipDayExcused(dateKey, excused, now) {
+  if (!dateKey || !isSafeObjectKey(dateKey)) return null;
+  if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
+  const existing = state.worshipHistory[dateKey] || { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+  const next = {
+    stations: existing.stations ? { ...existing.stations } : {},
+    dhikrTotal: Number(existing.dhikrTotal) || 0,
+    tasbihSessions: Number(existing.tasbihSessions) || 0
+  };
+  if (excused) next.excused = true;
+  const normalized = normalizeWorshipDayEntry(next);
+  if (normalized) state.worshipHistory[dateKey] = normalized;
+  else delete state.worshipHistory[dateKey];
+  saveWorshipHistory(state.worshipHistory, now);
+  return normalized;
+}
+
+function setExcusedPauseActive(active, now) {
+  const on = saveExcusedPauseActive(active);
+  state.excusedPauseActive = on;
+  if (on) {
+    const todayHijri = typeof resolveHijriDate === "function" ? resolveHijriDate(now) : (state && state.hijri);
+    const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
+    if (todayKey) setWorshipDayExcused(todayKey, true, now);
+  }
+  return on;
+}
+
 function computeWorshipStreaks(history = state.worshipHistory, now) {
   const safeHist = history && typeof history === "object" ? history : {};
   const todayHijri = typeof resolveHijriDate === "function" ? resolveHijriDate(now) : (state && state.hijri);
@@ -2052,35 +2209,39 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
   const reqCount = getObligatoryPrayerIds().length;
   const todayCompletedPrayers = getWorshipDayObligatoryCount(safeHist, todayKey);
   const todayAllObligatory = todayCompletedPrayers >= reqCount;
+  const todayExcused = isWorshipDayExcused(safeHist, todayKey);
 
-  // Current streak: if today is complete, count back from today; otherwise count back from yesterday
+  // Current streak: excused days bridge without incrementing; count back from today if complete or excused, else yesterday
   let currentStreak = 0;
-  let offset = todayAllObligatory ? 0 : 1;
+  let offset = (todayAllObligatory || todayExcused) ? 0 : 1;
   while (todayHijri && offset <= getWorshipHistoryMaxDays()) {
     const key = getHijriDateKey(addHijriDays(todayHijri, -offset));
     if (getWorshipDayObligatoryCount(safeHist, key) >= reqCount) {
       currentStreak++;
+      offset++;
+    } else if (isWorshipDayExcused(safeHist, key)) {
       offset++;
     } else {
       break;
     }
   }
 
-  // Longest streak across all stored Hijri history
+  // Longest streak across all stored Hijri history (excused days bridge consecutive completed days without inflating count)
   const validKeyFn = typeof isValidHijriDateKey === "function"
     ? isValidHijriDateKey
     : (k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(k.slice(0, 4)) < 1900);
-  const completeKeys = Object.keys(safeHist)
-    .filter(k => validKeyFn(k) && getWorshipDayObligatoryCount(safeHist, k) >= reqCount)
+  const relevantKeys = Object.keys(safeHist)
+    .filter(k => validKeyFn(k) && (getWorshipDayObligatoryCount(safeHist, k) >= reqCount || isWorshipDayExcused(safeHist, k)))
     .sort();
   let longestStreak = currentStreak;
   let run = 0;
   let prevKey = "";
-  for (const key of completeKeys) {
+  for (const key of relevantKeys) {
+    const isComplete = getWorshipDayObligatoryCount(safeHist, key) >= reqCount;
     if (prevKey && addHijriDateKeyDays(prevKey, 1) === key) {
-      run++;
+      if (isComplete) run++;
     } else {
-      run = 1;
+      run = isComplete ? 1 : 0;
     }
     if (run > longestStreak) longestStreak = run;
     prevKey = key;
@@ -2092,6 +2253,7 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
     longestStreak,
     todayCompletedPrayers,
     todayAllObligatory,
+    todayExcused,
     todayDhikrTotal: Number(todayEntry.dhikrTotal) || 0,
     todayTasbihSessions: Number(todayEntry.tasbihSessions) || 0
   };
@@ -2111,8 +2273,10 @@ function resetWorshipHistory() {
   state.dailyLog = {};
   state.progress = {};
   state.trackerSelectedDateKey = null;
+  state.excusedPauseActive = false;
   try {
     localStorage.removeItem(getWorshipHistoryKey());
+    localStorage.removeItem(EXCUSED_PAUSE_ACTIVE_KEY);
     localStorage.removeItem(getDailyLogKey());
     localStorage.removeItem(getProgressKey());
     localStorage.removeItem("mafatih_progress");
@@ -4722,6 +4886,17 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
     }
   }
   if ($("#tasbihModalRoot") && !$("#tasbihModalRoot").hidden) {
+    if ((e.code === "Space" || e.key === " ") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const ae = document.activeElement;
+      const tag = ae && ae.tagName ? String(ae.tagName).toUpperCase() : "";
+      const isInteractive = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A"
+        || Boolean(ae && (ae.isContentEditable || (typeof ae.getAttribute === "function" && ae.getAttribute("contenteditable") != null)));
+      if (!isInteractive) {
+        e.preventDefault();
+        lazyHooks.tapTasbih?.();
+        return;
+      }
+    }
     handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
     return;
   }
@@ -5806,6 +5981,7 @@ const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
   mafatih_theme: "theme",
   mafatih_contrast: "contrast",
   [WORSHIP_HISTORY_KEY]: "worshipHistory",
+  [EXCUSED_PAUSE_ACTIVE_KEY]: "worshipHistory",
   [QADA_LEDGER_KEY]: "qadaLedger",
   [TASBIH_STATE_KEY]: "tasbih",
   [BOOKMARKS_KEY]: "collections",
@@ -5969,6 +6145,7 @@ function flushCrossTabSyncDomains() {
           break;
         }
         case "worshipHistory": {
+          state.excusedPauseActive = readExcusedPauseActive();
           const fresh = readWorshipHistoryFromStorage();
           lastWrittenWorshipHistoryRaw = safeGetStorageItem(getWorshipHistoryKey());
           applyPendingWorshipDhikrDeltas(fresh, { consume: false });
@@ -6355,6 +6532,7 @@ function loadHijriModalModule() { return _loadLazyModule("hijri-modal", () => Pr
 function loadAdhanAudioModule() { return _loadLazyModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => import("./offline-details.js")); }
 function loadProvenancePopoverModule() { return _loadLazyModule("provenance-popover", () => Promise.all([import("./provenance-popover.js"), ensureOverlaysCss()]).then(([mod]) => mod)); }
+function loadTimetableExportModule() { return _loadLazyModule("timetable-export", () => import("./timetable-export.js")); }
 
 async function openHijriAdjustModal(triggerEl = null) {
   const mod = await loadHijriModalModule();
@@ -6673,6 +6851,10 @@ Object.assign(coreHooks, {
   getItemReadingTextLength,
   recordReadingProgress,
   getSavedReadingProgress,
+  showPrayerNotification,
+  isWorshipDayExcused,
+  setWorshipDayExcused,
+  setExcusedPauseActive,
   recordRecentRead,
   ensureCitationsLoaded,
   dismissToast,
@@ -6864,6 +7046,13 @@ export {
   openCalcSettingsModal,
   openQiblaDialog,
   openBackupModal,
+  loadTimetableExportModule,
+  showPrayerNotification,
+  isWorshipDayExcused,
+  setWorshipDayExcused,
+  setExcusedPauseActive,
+  normalizeWorshipDayEntry,
+  mergeWorshipDayEntries,
   autoDetectLocationByIpIfUnset,
   syncLocationUI,
   syncSettingsCalcSummary,

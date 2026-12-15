@@ -77,7 +77,7 @@ export async function validateBatch5aUx() {
   const alertsEnd = settingsHtml.indexOf("</section>", alertsStart);
   const alertsHtml = alertsStart >= 0 && alertsEnd > alertsStart ? settingsHtml.slice(alertsStart, alertsEnd) : "";
   assert((alertsHtml.match(/class="sw"/g) || []).length === 9, "#settingsAlertsCard must contain 9 M3 .sw switches");
-  assert((alertsHtml.match(/class="notif-select-wrap"/g) || []).length === 2, "#settingsAlertsCard must wrap both selects in .notif-select-wrap");
+  assert((alertsHtml.match(/class="notif-select-wrap"/g) || []).length === 7, "#settingsAlertsCard must wrap all 7 selects in .notif-select-wrap");
   assert(
     settingsCss.includes(".notif-select-wrap") &&
     settingsCss.includes("padding-inline-end:36px") &&

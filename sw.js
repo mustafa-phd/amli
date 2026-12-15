@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v166';
+const CACHE_NAME = 'mafatih-m3-v167';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v6';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -8,13 +8,14 @@ const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const PRECACHE_CONCURRENCY = 5;
+const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
 const CORE_ASSETS = [
   './index.html',
   './calendar.html',
   './library.html',
   './tracker.html',
   './settings.html',
-  './assets/js/theme-boot.js?v=166',
+  './assets/js/theme-boot.js?v=167',
   './assets/js/tz-date.js',
   './assets/js/astro-engine.js',
   './assets/js/sunset-boundary.js',
@@ -23,21 +24,21 @@ const CORE_ASSETS = [
   './assets/js/hijri-tools.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/css/base.css?v=166',
-  './assets/css/overlays.css?v=166',
-  './assets/css/times.css?v=166',
-  './assets/css/calendar.css?v=166',
-  './assets/css/library.css?v=166',
-  './assets/css/tracker.css?v=166',
-  './assets/css/settings.css?v=166',
+  './assets/css/base.css?v=167',
+  './assets/css/overlays.css?v=167',
+  './assets/css/times.css?v=167',
+  './assets/css/calendar.css?v=167',
+  './assets/css/library.css?v=167',
+  './assets/css/tracker.css?v=167',
+  './assets/css/settings.css?v=167',
   './assets/js/state.js',
   './assets/js/shared-shell.js',
   './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=166',
-  './assets/js/pages/calendar.js?v=166',
-  './assets/js/pages/library.js?v=166',
-  './assets/js/pages/tracker.js?v=166',
-  './assets/js/pages/settings.js?v=166',
+  './assets/js/pages/times.js?v=167',
+  './assets/js/pages/calendar.js?v=167',
+  './assets/js/pages/library.js?v=167',
+  './assets/js/pages/tracker.js?v=167',
+  './assets/js/pages/settings.js?v=167',
   './assets/js/location-ip.js',
   './assets/js/location-hub.js',
   './assets/js/reader.js',
@@ -48,6 +49,7 @@ const CORE_ASSETS = [
   './assets/js/adhan-audio.js',
   './assets/js/offline-details.js',
   './assets/js/provenance-popover.js',
+  './assets/js/timetable-export.js?v=167',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -447,9 +449,10 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
         const body = isPreAlert
           ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
           : `حان الآن وقت ${st.name} (${st.formattedTime})`;
-        const clickUrl = isPreAlert
-          ? './index.html'
-          : `./index.html?playAdhan=${encodeURIComponent(st.id)}`;
+        const isAdhanStation = !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(st.id);
+        const clickUrl = isAdhanStation
+          ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
+          : './index.html';
         await self.registration.showNotification(title, {
           body,
           icon: './assets/icons/icon-192.png',
@@ -500,7 +503,8 @@ self.addEventListener('notificationclick', e => {
   const stationId = data.stationId || '';
   const stationName = data.stationName || '';
   const isPreAlert = Boolean(data.isPreAlert);
-  const defaultUrl = stationId && !isPreAlert
+  const isAdhanStation = Boolean(stationId && !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(stationId));
+  const defaultUrl = isAdhanStation
     ? `./index.html?playAdhan=${encodeURIComponent(stationId)}`
     : './index.html';
   const targetUrl = data.url || defaultUrl;
@@ -514,7 +518,7 @@ self.addEventListener('notificationclick', e => {
           if (clientUrl.origin === self.location.origin && typeof client.focus === 'function') {
             return Promise.resolve(client.focus()).then(focusedClient => {
               const targetClient = focusedClient || client;
-              if (stationId && !isPreAlert && targetClient && typeof targetClient.postMessage === 'function') {
+              if (isAdhanStation && targetClient && typeof targetClient.postMessage === 'function') {
                 try {
                   targetClient.postMessage({
                     type: 'PLAY_ADHAN',

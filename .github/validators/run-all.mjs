@@ -42,6 +42,12 @@ import { validatePerfBatch4b } from "./check-perf-batch-4b.mjs";
 import { validateBatch5aUx } from "./check-batch5a-ux.mjs";
 import { validateBatch5bParity } from "./check-batch5b-parity.mjs";
 import { validateFormControlContrast } from "./check-form-control-contrast.mjs";
+import { validateTasbihRoundEdit } from "./check-tasbih-round-edit.mjs";
+import { validateReaderCounter } from "./check-reader-counter.mjs";
+import { validateTimetableExport } from "./check-timetable-export.mjs";
+import { validatePerPrayerAlerts } from "./check-per-prayer-alerts.mjs";
+import { validateQiblaTargets } from "./check-qibla-targets.mjs";
+import { validateExcusedWorshipDays } from "./check-excused-worship-days.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -85,7 +91,13 @@ const VALIDATORS = [
   { id: "perf-batch-4b", fn: validatePerfBatch4b },
   { id: "batch5a-ux", fn: validateBatch5aUx },
   { id: "batch5b-parity", fn: validateBatch5bParity },
-  { id: "form-control-contrast", fn: validateFormControlContrast }
+  { id: "form-control-contrast", fn: validateFormControlContrast },
+  { id: "tasbih-round-edit", fn: validateTasbihRoundEdit },
+  { id: "reader-counter", fn: validateReaderCounter },
+  { id: "timetable-export", fn: validateTimetableExport },
+  { id: "per-prayer-alerts", fn: validatePerPrayerAlerts },
+  { id: "qibla-targets", fn: validateQiblaTargets },
+  { id: "excused-worship-days", fn: validateExcusedWorshipDays }
 ];
 
 function parseOnlyArg(argv) {

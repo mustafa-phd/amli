@@ -73,6 +73,9 @@ const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr(...args);
 const flushWorshipHistorySave = (...args) => coreHooks.flushWorshipHistorySave?.(...args);
 const flushPendingTasbihPersistence = (...args) => coreHooks.flushPendingTasbihPersistence?.(...args);
 const getWorshipDayObligatoryCount = (...args) => coreHooks.getWorshipDayObligatoryCount(...args);
+const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
+const setWorshipDayExcused = (...args) => Boolean(coreHooks.setWorshipDayExcused?.(...args));
+const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
 const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
 const resetWorshipHistory = (...args) => coreHooks.resetWorshipHistory(...args);
 const fmtTime = (...args) => coreHooks.fmtTime(...args);
@@ -91,6 +94,8 @@ const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 // @stitch-module-header-end
 
 // @stitch-chunk:11
+let editingCustomPresetId = null;
+
 function isValidActiveTasbihPresetId(presetId, tasbih = state.tasbih) {
   if (typeof presetId !== "string" || !presetId) return false;
   if (Object.hasOwn(TASBIH_PRESETS, presetId)) return true;
@@ -111,6 +116,7 @@ function restoreTasbihSnapshot(snapshot) {
     customTarget: latest ? latest.customTarget : state.tasbih.customTarget,
     haptic: latest ? latest.haptic !== false : state.tasbih.haptic !== false,
     sound: latest ? latest.sound === true : state.tasbih.sound === true,
+    fullAreaTap: latest ? latest.fullAreaTap === true : state.tasbih.fullAreaTap === true,
     customLabel: latest ? latest.customLabel : (state.tasbih.customLabel || ""),
     customPresets: baseCustomPresets
   };
@@ -127,6 +133,7 @@ function selectTasbihPreset(presetId, { forceReset = true } = {}) {
     ? latest.customPresets
     : (Array.isArray(state.tasbih.customPresets) ? state.tasbih.customPresets : []);
   if (!isValidActiveTasbihPresetId(presetId, { customPresets: mergedCustomPresets })) return;
+  editingCustomPresetId = null;
   const samePreset = state.tasbih.presetId === presetId;
   if (!samePreset || forceReset || state.tasbih.completed) {
     const hadProgress = state.tasbih.stage > 0 || state.tasbih.count > 0 || state.tasbih.completed;
@@ -146,6 +153,7 @@ function selectTasbihPreset(presetId, { forceReset = true } = {}) {
       customTarget: latest ? latest.customTarget : state.tasbih.customTarget,
       haptic: latest ? latest.haptic !== false : state.tasbih.haptic !== false,
       sound: latest ? latest.sound === true : state.tasbih.sound === true,
+      fullAreaTap: latest ? latest.fullAreaTap === true : state.tasbih.fullAreaTap === true,
       customLabel: latest ? latest.customLabel : (state.tasbih.customLabel || ""),
       customPresets: mergedCustomPresets
     };
@@ -164,6 +172,87 @@ function selectTasbihPreset(presetId, { forceReset = true } = {}) {
   flushWorshipHistorySave();
   syncTasbihFabBadge();
   renderTasbihUI({ forceRebuild: !samePreset });
+}
+
+function startNewTasbihRound() {
+  state.tasbih.stage = 0;
+  state.tasbih.count = 0;
+  state.tasbih.completed = false;
+  markTasbihDirtyFields("counter");
+  saveTasbihState();
+  flushWorshipHistorySave();
+  syncTasbihFabBadge();
+  renderTasbihUI({ forceRebuild: false });
+  announceStatus("بدء جولة تسبيح جديدة");
+  return true;
+}
+
+function setTasbihFullAreaTap(enabled) {
+  state.tasbih.fullAreaTap = Boolean(enabled);
+  markTasbihDirtyFields("fullAreaTap");
+  saveTasbihState();
+  renderTasbihUI();
+  announceStatus(state.tasbih.fullAreaTap ? "تم تفعيل التسبيح بلمس كامل النافذة" : "تم إيقاف التسبيح بلمس كامل النافذة");
+  return state.tasbih.fullAreaTap;
+}
+
+function updateTasbihCustomPreset(presetId, { label, target } = {}) {
+  if (typeof presetId !== "string" || !presetId) return { ok: false, reason: "invalid_id" };
+  const latest = readTasbihStateFromStorage();
+  const list = latest && Array.isArray(latest.customPresets)
+    ? latest.customPresets.slice()
+    : (Array.isArray(state.tasbih.customPresets) ? state.tasbih.customPresets.slice() : []);
+  const idx = list.findIndex(p => p && p.id === presetId);
+  if (idx < 0) return { ok: false, reason: "not_found" };
+  const cleanLabel = sanitizeTasbihCustomLabel(label !== undefined ? String(label) : list[idx].label);
+  if (!cleanLabel) {
+    toast("يرجى كتابة اسم الذكر قبل الحفظ", { variant: "warn" });
+    return { ok: false, reason: "empty_label" };
+  }
+  const rawTarget = target !== undefined ? target : list[idx].target;
+  const parsedTarget = Number.isInteger(rawTarget) && rawTarget >= 1 && rawTarget <= 10000
+    ? rawTarget
+    : null;
+  const updated = { id: presetId, label: cleanLabel, target: parsedTarget };
+  list[idx] = updated;
+  state.tasbih.customPresets = list;
+  if (state.tasbih.presetId === presetId) {
+    state.tasbih.completed = Boolean(parsedTarget && state.tasbih.count >= parsedTarget);
+    if (parsedTarget && state.tasbih.count > parsedTarget) {
+      state.tasbih.count = parsedTarget;
+    }
+    markTasbihDirtyFields("counter");
+  }
+  state.tasbih.customLabel = "";
+  editingCustomPresetId = null;
+  markTasbihDirtyFields("customPresets", "customLabel");
+  saveTasbihState();
+  syncTasbihFabBadge();
+  renderTasbihUI({ forceRebuild: true });
+  toast(`تم تحديث الذكر: ${cleanLabel}`);
+  announceStatus(`تم تحديث الذكر ${cleanLabel}`);
+  return { ok: true, preset: updated };
+}
+
+function beginEditTasbihCustomPreset(presetId, prefix = "tasbih") {
+  const list = Array.isArray(state.tasbih.customPresets) ? state.tasbih.customPresets : [];
+  const found = list.find(p => p && p.id === presetId);
+  if (!found) return false;
+  editingCustomPresetId = found.id;
+  state.tasbih.customLabel = found.label;
+  state.tasbih.customTarget = found.target ?? null;
+  renderTasbihUI({ forceRebuild: false });
+  const labelInput = $(`#${prefix}CustomLabelInput`);
+  const targetInput = $(`#${prefix}CustomTargetInput`);
+  if (labelInput) {
+    labelInput.value = found.label;
+    labelInput.focus();
+  }
+  if (targetInput) {
+    targetInput.value = found.target ? String(found.target) : "";
+  }
+  announceStatus(`تعديل الذكر ${found.label}`);
+  return true;
 }
 
 function setTasbihCustomLabel(rawVal) {
@@ -229,6 +318,9 @@ function deleteTasbihCustomPreset(presetId) {
   const nextList = baseList.filter(p => p && p.id !== presetId);
   if (nextList.length === baseList.length) return false;
   state.tasbih.customPresets = nextList;
+  if (editingCustomPresetId === presetId) {
+    editingCustomPresetId = null;
+  }
   if (state.tasbih.presetId === presetId) {
     state.tasbih.presetId = "custom";
     state.tasbih.stage = 0;
@@ -466,11 +558,15 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
           return `<div class="tasbih-saved-chip${active ? " is-active" : ""}">` +
             `<button type="button" class="tasbih-saved-select sl" data-tasbih-custom-id="${escapeHtml(cp.id)}" aria-pressed="${active}">` +
             `<span>${safeLabel}</span><span class="tasbih-preset-tag">${tagText}</span></button>` +
+            `<button type="button" class="tasbih-saved-edit sl" data-tasbih-custom-edit="${escapeHtml(cp.id)}" aria-label="تعديل ${safeLabel}" title="تعديل">${ic("edit", "s16")}</button>` +
             `<button type="button" class="tasbih-saved-del sl" data-tasbih-custom-del="${escapeHtml(cp.id)}" aria-label="حذف ${safeLabel}" title="حذف">${ic("close", "s16")}</button>` +
             `</div>`;
         }).join("");
         $$(".tasbih-saved-select", savedList).forEach(btn => {
           btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihCustomId, { forceReset: false });
+        });
+        $$(".tasbih-saved-edit", savedList).forEach(btn => {
+          btn.onclick = () => beginEditTasbihCustomPreset(btn.dataset.tasbihCustomEdit, prefix);
         });
         $$(".tasbih-saved-del", savedList).forEach(btn => {
           btn.onclick = () => deleteTasbihCustomPreset(btn.dataset.tasbihCustomDel);
@@ -521,12 +617,18 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     }
   }
 
-  customRow.hidden = preset.id !== "custom";
-  if (preset.id === "custom" && customLabelInput && document.activeElement !== customLabelInput) {
+  const showCustomEditor = preset.id === "custom" || Boolean(editingCustomPresetId);
+  customRow.hidden = !showCustomEditor;
+  if (showCustomEditor && customLabelInput && document.activeElement !== customLabelInput) {
     customLabelInput.value = state.tasbih.customLabel || "";
   }
-  if (preset.id === "custom" && customInput && document.activeElement !== customInput) {
+  if (showCustomEditor && customInput && document.activeElement !== customInput) {
     customInput.value = state.tasbih.customTarget ? String(state.tasbih.customTarget) : "";
+  }
+  const customSaveBtn = id("CustomSaveBtn");
+  if (customSaveBtn) {
+    const saveSpan = customSaveBtn.querySelector ? customSaveBtn.querySelector("span") : null;
+    if (saveSpan) saveSpan.textContent = editingCustomPresetId ? "حفظ التعديل" : "حفظ الذكر";
   }
 
   completeBanner.hidden = !state.tasbih.completed;
@@ -569,6 +671,14 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   if (soundToggle) {
     soundToggle.checked = state.tasbih.sound === true;
   }
+  const fullTapToggle = id("FullTapToggle");
+  if (fullTapToggle) {
+    fullTapToggle.checked = state.tasbih.fullAreaTap === true;
+  }
+  if (prefix === "tasbih") {
+    const dlgBody = $("#tasbihDlgBody");
+    if (dlgBody) dlgBody.classList.toggle("is-full-tap", state.tasbih.fullAreaTap === true);
+  }
 
   if (dailyTotalPill && typeof getTodayWorshipDhikrStats === "function") {
     const stats = getTodayWorshipDhikrStats(state.worshipHistory);
@@ -610,6 +720,11 @@ function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
   setBackgroundInert(true);
   const detailRoot = $("#modalRoot");
   if (detailRoot && !detailRoot.hidden) detailRoot.inert = true;
+  const readerView = $("#readerView");
+  if (readerView && !readerView.hidden) {
+    lazyHooks.pauseReaderAutoScroll?.();
+    readerView.inert = true;
+  }
   root.hidden = false;
   const fab = $("#tasbihFab");
   if (fab) fab.setAttribute("aria-expanded", "true");
@@ -626,6 +741,8 @@ function closeTasbihModal() {
   if (fab) fab.setAttribute("aria-expanded", "false");
   const detailRoot = $("#modalRoot");
   if (detailRoot) detailRoot.inert = false;
+  const readerView = $("#readerView");
+  if (readerView) readerView.inert = false;
   if (!isAnyOverlayOpen()) {
     setBackgroundInert(false);
   }
@@ -647,6 +764,7 @@ if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
 if ($("#tasbihTapBtn")) $("#tasbihTapBtn").onclick = () => tapTasbih();
 if ($("#tasbihUndoBtn")) $("#tasbihUndoBtn").onclick = () => undoTasbih();
 if ($("#tasbihResetBtn")) $("#tasbihResetBtn").onclick = () => resetTasbih();
+if ($("#tasbihNewRoundBtn")) $("#tasbihNewRoundBtn").onclick = () => startNewTasbihRound();
 if ($("#tasbihCustomLabelInput")) {
   $("#tasbihCustomLabelInput").oninput = e => setTasbihCustomLabel(e.target.value);
 }
@@ -658,10 +776,15 @@ if ($("#tasbihCustomSaveBtn")) {
     const labelEl = $("#tasbihCustomLabelInput");
     const targetEl = $("#tasbihCustomTargetInput");
     const rawTarget = targetEl ? Number.parseInt(String(targetEl.value || "").trim(), 10) : NaN;
-    saveTasbihCustomPreset({
+    const payload = {
       label: labelEl ? labelEl.value : state.tasbih.customLabel,
       target: Number.isInteger(rawTarget) && rawTarget > 0 ? Math.min(10000, rawTarget) : null
-    });
+    };
+    if (editingCustomPresetId) {
+      updateTasbihCustomPreset(editingCustomPresetId, payload);
+    } else {
+      saveTasbihCustomPreset(payload);
+    }
   };
 }
 if ($("#tasbihHapticToggle")) {
@@ -670,10 +793,26 @@ if ($("#tasbihHapticToggle")) {
 if ($("#tasbihSoundToggle")) {
   $("#tasbihSoundToggle").onchange = e => setTasbihSound(e.target.checked);
 }
+if ($("#tasbihFullTapToggle")) {
+  $("#tasbihFullTapToggle").onchange = e => setTasbihFullAreaTap(e.target.checked);
+}
+if ($("#tasbihDlgBody")) {
+  $("#tasbihDlgBody").addEventListener("click", e => {
+    if (!state.tasbih.fullAreaTap) return;
+    const target = e.target;
+    if (target && typeof target.closest === "function") {
+      if (target.closest("button, a, input, label, select, textarea, .tasbih-presets, .tasbih-saved-list, .tasbih-custom-row, .tasbih-actions, .tasbih-complete-banner, .tasbih-modal-tools")) {
+        return;
+      }
+    }
+    tapTasbih();
+  });
+}
 
 if ($("#trackerTasbihTapBtn")) $("#trackerTasbihTapBtn").onclick = () => tapTasbih();
 if ($("#trackerTasbihUndoBtn")) $("#trackerTasbihUndoBtn").onclick = () => undoTasbih();
 if ($("#trackerTasbihResetBtn")) $("#trackerTasbihResetBtn").onclick = () => resetTasbih();
+if ($("#trackerTasbihNewRoundBtn")) $("#trackerTasbihNewRoundBtn").onclick = () => startNewTasbihRound();
 if ($("#trackerTasbihCustomLabelInput")) {
   $("#trackerTasbihCustomLabelInput").oninput = e => setTasbihCustomLabel(e.target.value);
 }
@@ -685,10 +824,15 @@ if ($("#trackerTasbihCustomSaveBtn")) {
     const labelEl = $("#trackerTasbihCustomLabelInput");
     const targetEl = $("#trackerTasbihCustomTargetInput");
     const rawTarget = targetEl ? Number.parseInt(String(targetEl.value || "").trim(), 10) : NaN;
-    saveTasbihCustomPreset({
+    const payload = {
       label: labelEl ? labelEl.value : state.tasbih.customLabel,
       target: Number.isInteger(rawTarget) && rawTarget > 0 ? Math.min(10000, rawTarget) : null
-    });
+    };
+    if (editingCustomPresetId) {
+      updateTasbihCustomPreset(editingCustomPresetId, payload);
+    } else {
+      saveTasbihCustomPreset(payload);
+    }
   };
 }
 if ($("#trackerTasbihHapticToggle")) {
@@ -1102,6 +1246,7 @@ function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qa
     if (reconciledSet.has(dateKey)) continue;
 
     const dayEntry = safeHist[dateKey];
+    if (dayEntry && dayEntry.excused === true) continue;
     let missed = [];
     if (dayEntry && typeof dayEntry === "object") {
       missed = OBLIGATORY_PRAYER_IDS.filter(pid => !dayEntry.stations?.[pid]?.done);
@@ -1553,6 +1698,14 @@ function renderTrackerChecklist(now) {
   if (nextBtn) nextBtn.disabled = dateCtx.isAtToday;
   const returnTodayBtn = $("#trackerReturnTodayBtn");
   if (returnTodayBtn) returnTodayBtn.hidden = !isPastDay;
+  const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
+  if (card) card.classList.toggle("is-excused-day", dayExcused);
+  const excusedBtn = $("#trackerDayExcusedBtn");
+  if (excusedBtn) excusedBtn.setAttribute("aria-pressed", String(dayExcused));
+  const excusedLabel = $("#trackerDayExcusedLabel");
+  if (excusedLabel) excusedLabel.textContent = dayExcused ? "إلغاء تحديد يوم العذر" : "تحديد هذا اليوم كيوم عذر";
+  const excusedBanner = $("#trackerExcusedBanner");
+  if (excusedBanner) excusedBanner.hidden = !dayExcused;
 
   let obDone = 0;
   obGrid.innerHTML = "";
@@ -1669,24 +1822,27 @@ function renderTrackerHistory(now) {
       ? hijriToGregorian(h.year, h.month, h.day, refNow)
       : new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - i);
     const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
-    const isComplete = count >= 5;
-    const isPartial = count > 0 && count < 5;
+    const isExcused = isWorshipDayExcused(state.worshipHistory, key);
+    const isComplete = !isExcused && count >= 5;
+    const isPartial = !isExcused && count > 0 && count < 5;
     const isToday = key === todayKey;
     const isSelected = key === activeDateKey;
     const dowLabel = isToday ? "اليوم" : (ARABIC_SHORT_DOW[gregDate.getDay()] || "");
     const dayNum = `${h.day}/${h.month}`;
     const formattedDate = formatHijriDateAr(h) || key;
-    const srContext = `${formattedDate}، ${count} من 5 فرائض`;
+    const srContext = isExcused
+      ? `${formattedDate}، يوم عذر شرعي`
+      : `${formattedDate}، ${count} من 5 فرائض`;
     const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
       const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
       return `<span class="history-dot${on ? " on" : ""}"></span>`;
     }).join("");
     cells.push(`
-      <button type="button" class="history-cell sl${isToday ? " is-today" : ""}${isComplete ? " is-complete" : (isPartial ? " is-partial" : "")}${isSelected ? " is-selected" : ""}" data-date-key="${key}" aria-pressed="${String(isSelected)}">
+      <button type="button" class="history-cell sl${isToday ? " is-today" : ""}${isExcused ? " is-excused" : (isComplete ? " is-complete" : (isPartial ? " is-partial" : ""))}${isSelected ? " is-selected" : ""}" data-date-key="${key}" aria-pressed="${String(isSelected)}">
         <span class="history-day-lbl">${dowLabel}</span>
         <span class="history-date-num">${dayNum}</span>
         <span class="history-dots" aria-hidden="true">${dotsHtml}</span>
-        <span class="history-count-lbl">${count}/5</span>
+        <span class="history-count-lbl">${isExcused ? "عذر" : `${count}/5`}</span>
         <span class="sr-only"> — ${escapeHtml(srContext)}</span>
       </button>
     `);
@@ -1720,6 +1876,10 @@ function renderTrackerHistory(now) {
   if (grid.dataset) {
     grid.dataset.renderedTodayKey = todayKey || "";
     grid.dataset.renderedDays = String(days);
+  }
+  const excusedPauseToggle = $("#trackerExcusedPauseToggle");
+  if (excusedPauseToggle) {
+    excusedPauseToggle.checked = Boolean(state.excusedPauseActive);
   }
   bindTrackerDateNavHandlers();
 }
@@ -1771,6 +1931,32 @@ if ($("#trackerHistoryRangeBtn")) {
     state.historyRangeDays = state.historyRangeDays === 30 ? 7 : 30;
     renderTrackerHistory();
     announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى 30 يوماً" : "تم تقليص السجل إلى 7 أيام");
+  };
+}
+if ($("#trackerExcusedPauseToggle")) {
+  $("#trackerExcusedPauseToggle").onchange = e => {
+    const active = setExcusedPauseActive(e.target.checked);
+    syncProgressViews(getHijriDateKey(state.hijri));
+    if (typeof renderTrackerQada === "function") renderTrackerQada();
+    const msg = active
+      ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة"
+      : "تم إيقاف وضع العذر الشرعي";
+    toast(msg);
+    announceStatus(msg);
+  };
+}
+if ($("#trackerDayExcusedBtn")) {
+  $("#trackerDayExcusedBtn").onclick = () => {
+    const ctx = resolveTrackerDateContext();
+    const next = !isWorshipDayExcused(state.worshipHistory, ctx.activeDateKey);
+    setWorshipDayExcused(ctx.activeDateKey, next);
+    syncProgressViews(ctx.activeDateKey);
+    if (typeof renderTrackerQada === "function") renderTrackerQada();
+    const msg = next
+      ? `تم تحديد يوم ${ctx.formattedDate} كيوم عذر شرعي`
+      : `تم إلغاء تحديد يوم ${ctx.formattedDate} كيوم عذر شرعي`;
+    toast(msg);
+    announceStatus(msg);
   };
 }
 if ($("#trackerResetAskBtn")) {
@@ -2702,6 +2888,7 @@ if ($("#trackerQadaResetConfirmBtn")) {
 // @stitch-module-footer-start
 Object.assign(lazyHooks, {
   renderTasbihUI,
+  tapTasbih,
   closeTasbihModal,
   loadQadaLedger,
   renderTrackerTab,
@@ -2741,9 +2928,12 @@ export {
   tapTasbih,
   undoTasbih,
   resetTasbih,
+  startNewTasbihRound,
   selectTasbihPreset,
   setTasbihCustomLabel,
+  setTasbihFullAreaTap,
   saveTasbihCustomPreset,
+  updateTasbihCustomPreset,
   deleteTasbihCustomPreset
 };
 // @stitch-module-footer-end

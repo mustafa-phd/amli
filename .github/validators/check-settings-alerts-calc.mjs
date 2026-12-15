@@ -108,9 +108,9 @@ export async function validateSettingsAlertsCalc() {
   assert(swMatches.length === 9, `#settingsAlertsCard must render 9 M3 .sw switches (found ${swMatches.length})`);
   assert(
     alertsCardHtml.includes('class="notif-select-wrap"') &&
-    (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&
-    (alertsCardHtml.match(/href="#ic-expand_more"/g) || []).length >= 2,
-    "#settingsAlertsCard must wrap both selects in .notif-select-wrap with #ic-expand_more chevrons"
+    (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 7 &&
+    (alertsCardHtml.match(/href="#ic-expand_more"/g) || []).length >= 7,
+    "#settingsAlertsCard must wrap all 7 selects in .notif-select-wrap with #ic-expand_more chevrons"
   );
   const settingsCss = readText("assets/css/settings.css");
   assert(

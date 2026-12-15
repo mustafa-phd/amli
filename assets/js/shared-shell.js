@@ -110,6 +110,9 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
       <button type="button" class="icon-btn sl" id="readerReciteDockBtn" aria-expanded="false" aria-controls="readerReciteDock" aria-label="شريط التلاوة والتمرير التلقائي" title="التمرير التلقائي وإبقاء الشاشة">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-play_circle"/></svg>
       </button>
+      <button type="button" class="icon-btn sl" id="readerCounterBtn" aria-expanded="false" aria-controls="readerCounterStrip" aria-label="عداد التكرار داخل القارئ" title="عداد التكرار">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+      </button>
       <button type="button" class="icon-btn sl" id="readerTypoBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="readerTypoPopover" aria-label="إعدادات الخط والمظهر" title="الخط والمظهر">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-text_fields"/></svg>
       </button>
@@ -231,6 +234,25 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
     <button type="button" class="recite-close-btn sl" id="readerReciteDockCloseBtn" aria-label="إغلاق شريط التلاوة" title="إخفاء الشريط">
       <svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg>
     </button>
+    <div class="reader-counter-strip" id="readerCounterStrip" role="region" aria-label="عداد التكرار السريع" hidden>
+      <div class="reader-counter-targets" id="readerCounterTargets" role="group" aria-label="العدد المستهدف للتكرار"></div>
+      <div class="reader-counter-controls">
+        <button type="button" class="btn btn-primary sl reader-counter-tap" id="readerCounterTapBtn" aria-label="اضغط للعد">
+          <span class="reader-counter-val" id="readerCounterVal">0</span>
+          <span class="reader-counter-goal" id="readerCounterGoal">مفتوح</span>
+        </button>
+        <button type="button" class="recite-step-btn sl" id="readerCounterUndoBtn" aria-label="تراجع عن آخر عدة" title="تراجع" disabled>
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
+        </button>
+        <button type="button" class="recite-step-btn sl" id="readerCounterResetBtn" aria-label="تصفير عداد التكرار" title="تصفير" disabled>
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
+        </button>
+        <button type="button" class="btn tonal sl reader-full-tasbih-btn" id="readerFullTasbihBtn" aria-label="فتح المسبحة الكاملة">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+          <span>المسبحة</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <div class="reader-sheet-root" id="readerGuideSheet" hidden>
@@ -284,6 +306,10 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           <span>صوت</span>
           <span class="sw"><input type="checkbox" id="tasbihSoundToggle" aria-label="تفعيل صوت النقرات عند التسبيح"><span class="thumb"></span></span>
         </label>
+        <label class="tracker-haptic-chip">
+          <span>لمس الشاشة</span>
+          <span class="sw"><input type="checkbox" id="tasbihFullTapToggle" aria-label="تفعيل التسبيح بلمس كامل مساحة النافذة"><span class="thumb"></span></span>
+        </label>
       </div>
       <div class="tasbih-presets" id="tasbihPresetList" role="group" aria-label="اختيار صيغة التسبيح"></div>
       <div class="tasbih-saved-list" id="tasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
@@ -307,6 +333,10 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
           <span id="tasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
         </span>
+        <button type="button" class="btn btn-primary btn-sm sl tasbih-new-round-btn" id="tasbihNewRoundBtn">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
+          <span>جولة جديدة</span>
+        </button>
       </div>
       <div class="tasbih-tap-wrap">
         <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
