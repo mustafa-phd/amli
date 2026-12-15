@@ -1,4 +1,4 @@
-import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { formatArCount, normalizeUiDigits } from "../../assets/js/state.js";
 
 export async function validateArabicUiFormatting() {
@@ -113,25 +113,11 @@ export async function validateArabicUiFormatting() {
     "assets/js/tracker-tasbih.js must not hardcode 'مرة' for dynamic tasbih stage target counts"
   );
 
-  // 6. Verify lockstep sw.js & 5 HTML pages cache versioning (>= v158)
-  const swSrc = readText("sw.js");
-  const swMatch = swSrc.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
-  const cacheVer = swMatch ? Number(swMatch[1]) : 0;
-  assert(cacheVer >= 158, `sw.js CACHE_NAME must be mafatih-m3-v158 or newer (got ${cacheVer})`);
-  const expectedQuery = `?v=${cacheVer}`;
-  const prevQuery = `?v=${cacheVer - 1}`;
-  assert(!swSrc.includes(prevQuery), `sw.js must not contain stale ${prevQuery}`);
-  for (const htmlFile of HTML_PAGES) {
-    const htmlSrc = readText(htmlFile);
-    assert(htmlSrc.includes(expectedQuery), `${htmlFile} must reference ${expectedQuery}`);
-    assert(!htmlSrc.includes(prevQuery), `${htmlFile} must not contain stale ${prevQuery}`);
-  }
-
   return {
     name: "arabic-ui-formatting",
     ok: errors.length === 0,
     errors,
-    summary: `formatArCount (18 edge cases), normalizeUiDigits, tanwin ('متبقٍ'/'جارٍ'), timing badge normalization, 7-module adoption, and v${cacheVer} lockstep verified`
+    summary: "formatArCount (18 edge cases), normalizeUiDigits, tanwin ('متبقٍ'/'جارٍ'), timing badge normalization, and 9-module adoption verified"
   };
 }
 

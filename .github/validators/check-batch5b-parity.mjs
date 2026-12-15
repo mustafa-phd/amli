@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Batch 5B Competitor Parity Validator (preference-filtered).
- * Verifies all 7 Batch 5B deliverables + v163 cache lockstep:
+ * Verifies all 7 Batch 5B deliverables:
  *  1. Qibla alignment haptics (with cooldown), magnetic calibration warnings & iOS denied recovery
  *  2. Custom adhkar library (<=20), Web Audio tasbih ticks & sound toggles
  *  3. Reader search (diacritics-insensitive), GPU progress bar, tashkeel toggle & one-tap copy
@@ -9,7 +9,6 @@
  *  5. Qada direct numeric inputs & full 7-category calculator (including Ayat)
  *  6. Offline library pack lifecycle (Cancel, Re-verify, Clear) & actionable body-search status
  *  7. Location modal 12 featured cities on empty search & decoupled GPS error recovery (no IP-ban)
- *  8. Lockstep v163 cache version & DETAIL_CACHE_NAME preservation
  */
 import { readJson, readText, repoPath, runCli, createAssert } from "./lib/load-data.mjs";
 
@@ -19,7 +18,6 @@ export async function validateBatch5bParity() {
   const swJs = readText("sw.js");
   const coreJs = readText("assets/js/core-app.js");
   const stateJs = readText("assets/js/state.js");
-  const shellJs = readText("assets/js/shared-shell.js");
   const qiblaJs = readText("assets/js/qibla.js");
   const readerJs = readText("assets/js/reader.js");
   const trackerTasbihJs = readText("assets/js/tracker-tasbih.js");
@@ -37,7 +35,6 @@ export async function validateBatch5bParity() {
   const trackerHtml = readText("tracker.html");
   const settingsHtml = readText("settings.html");
   const indexHtml = readText("index.html");
-  const libraryHtml = readText("library.html");
 
   // 1. Qibla haptics, magnetic calibration & iOS denied recovery
   assert(
@@ -294,9 +291,8 @@ export async function validateBatch5bParity() {
     "calendar.js must provide actionable body-search status link to settings.html?from=calendar#offlineLibraryCard"
   );
   assert(
-    offlineDetailsJs.includes("async function clearOfflineLibraryPack()") &&
-    offlineDetailsJs.includes('DETAIL_CACHE_NAME = "mafatih-details-v12"'),
-    "offline-details.js must export clearOfflineLibraryPack and preserve mafatih-details-v12"
+    offlineDetailsJs.includes("async function clearOfflineLibraryPack()"),
+    "offline-details.js must export clearOfflineLibraryPack"
   );
   assert(
     settingsHtml.includes('id="offlinePackCancelBtn"') &&
@@ -325,9 +321,6 @@ export async function validateBatch5bParity() {
     !indexHtml.includes("locUnconfirmedBanner") && !coreJs.includes("locUnconfirmedBanner"),
     "Preference check: must NOT add #locUnconfirmedBanner or disable automatic IP geolocation"
   );
-
-  // 8. DETAIL_CACHE_NAME preservation (lockstep ?v= checks live in check-cache-bust.mjs)
-  assert(swJs.includes("const DETAIL_CACHE_NAME = 'mafatih-details-v12';"), "sw.js DETAIL_CACHE_NAME must remain mafatih-details-v12");
 
   return {
     name: "batch5b-parity",

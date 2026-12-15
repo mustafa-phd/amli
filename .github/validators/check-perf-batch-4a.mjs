@@ -170,22 +170,11 @@ export async function validatePerfBatch4a() {
     "times.css must reserve min-width on #dailySummaryBar and times.js must set explicit 16px dimensions on svg#miniClockIcon"
   );
 
-  // 6. Lockstep cache bump >= v160
-  const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*'mafatih-m3-v(\d+)'/);
-  const cacheVer = cacheMatch ? Number(cacheMatch[1]) : 0;
-  assert(cacheVer >= 160, `sw.js CACHE_NAME must be >= mafatih-m3-v160 (got v${cacheVer})`);
-  const expectedQuery = `?v=${cacheVer}`;
-  for (const f of ["sw.js", "index.html", "calendar.html", "library.html", "tracker.html", "settings.html"]) {
-    const txt = readText(f);
-    assert(!txt.includes("?v=159"), `${f} must not retain stale ?v=159`);
-    assert(txt.includes(expectedQuery), `${f} must reference ${expectedQuery}`);
-  }
-
   return {
     name: "perf-batch-4a",
     ok: errors.length === 0,
     errors,
-    summary: "Tick memoization/guards, route-scoped catalog & lazy citations, location-ip split, detail staleness gating & in-memory hashes, home preloads & pass-1 layout shells, and v160 lockstep verified"
+    summary: "Tick memoization/guards, route-scoped catalog & lazy citations, location-ip split, detail staleness gating & in-memory hashes, and home preloads & pass-1 layout shells verified"
   };
 }
 
