@@ -260,6 +260,14 @@ function matchesExecutionWindowDates(ew, m, d, mLen, dow, gMonth, gDay) {
   return false;
 }
 
+function matchesExecutionWindowEveDates(ew, m, d, mLen, dow, gMonth, gDay) {
+  if (!ew || !Array.isArray(ew.eve_dates) || ew.eve_dates.length === 0) return false;
+  for (let i = 0; i < ew.eve_dates.length; i++) {
+    if (matchesExecutionDateSpec(ew.eve_dates[i], m, d, mLen, dow, gMonth, gDay)) return true;
+  }
+  return false;
+}
+
 function matchesExecutionWindowOnDate(ew, m, d, mLen, dow, gMonth, gDay) {
   if (!ew || typeof ew !== "object") return false;
   if (ew.recurrence === "daily") {
@@ -330,22 +338,23 @@ function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, option
   if (!ew || typeof ew !== "object") return { matched: false, night: false, day: false, occNight: false, occDay: false };
   const { dayCtx, eveCtx } = resolveMatcherDateContext(null, m, d, mLen, dow, gMonth, gDay, options);
   const { isEve, includeEve } = getExecutionWindowPhaseFlags(ew);
+  const mEveDates = matchesExecutionWindowEveDates(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
 
   if (isEve) {
-    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
-    const oEve = mEve && matchesExecutionWindowOccasionOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay) || mEveDates;
+    const oEve = mEveDates || (mEve && matchesExecutionWindowOccasionOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay));
     return { matched: mEve, night: mEve, day: false, occNight: oEve, occDay: false };
   }
   if (includeEve) {
     const mDay = matchesExecutionWindowOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
-    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay) || mEveDates;
     const oDay = mDay && matchesExecutionWindowOccasionOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
-    const oEve = mEve && matchesExecutionWindowOccasionOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    const oEve = mEveDates || (mEve && matchesExecutionWindowOccasionOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay));
     return { matched: mDay || mEve, night: mEve, day: mDay, occNight: oEve, occDay: oDay };
   }
   const mDay = matchesExecutionWindowOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
   const oDay = mDay && matchesExecutionWindowOccasionOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
-  return { matched: mDay, night: false, day: mDay, occNight: false, occDay: oDay };
+  return { matched: mDay || mEveDates, night: mEveDates, day: mDay, occNight: mEveDates, occDay: oDay };
 }
 
 export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap = null, options = {}) {
@@ -512,6 +521,10 @@ function matchesDateSpecificExecutionWindowOnDate(ew, ctx) {
 
 function matchesDateSpecificExecutionWindow(ew, dayCtx, eveCtx) {
   if (!ew || typeof ew !== "object") return false;
+  const hasEveDates = Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0;
+  if (hasEveDates && ew.eve_dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay))) {
+    return true;
+  }
   if (ew.recurrence === "weekly" && (!Array.isArray(ew.dates) || ew.dates.length === 0)) return false;
   const { isEve, includeEve } = getExecutionWindowPhaseFlags(ew);
   if (isEve) return matchesDateSpecificExecutionWindowOnDate(ew, eveCtx);

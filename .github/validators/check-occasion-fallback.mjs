@@ -1,6 +1,7 @@
 import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
+import { hasDateSpecificOccasion } from "../../assets/js/day-buckets.js";
 import { state } from "../../assets/js/state.js";
 import {
   getWorshipCacheKey,
@@ -161,6 +162,25 @@ export function validateOccasionFallback(datasets) {
         assert(!idsFallbackNoSched.has(excId), `${sc.label} fallback (null schedule) must exclude ID ${excId}`);
       }
     }
+
+    // Dedicated ew.eve_dates fallback parity check for ID 120 on 15 Shaban eve (v186)
+    const shaban15EveNow = new Date("2027-01-22T16:30:00Z"); // 19:30+03:00 after sunset
+    state.hijri = { year: 1448, month: 8, day: 15 };
+    state.hijriDayBuckets = buckets;
+    state.calendarSchedule = schedule;
+    worshipCache.key = "";
+    const shaban15Bucketed = collectMafatihIds(buildWorshipStations(shaban15EveNow), worshipCache.anytimeDeeds);
+    state.hijriDayBuckets = null;
+    state.calendarSchedule = null;
+    worshipCache.key = "";
+    const shaban15NoSched = collectMafatihIds(buildWorshipStations(shaban15EveNow), worshipCache.anytimeDeeds);
+    assert(shaban15Bucketed.has(120), "15 Shaban eve bucketed mode must include ID 120");
+    assert(shaban15NoSched.has(120), "15 Shaban eve fallback (null schedule) must include ID 120 via ew.eve_dates");
+    const item120 = full.find(x => x.id === 120);
+    assert(
+      Boolean(item120 && hasDateSpecificOccasion([item120], 1448, 8, 15, 29, 6, 1, 22, null)),
+      "hasDateSpecificOccasion(null schedule) must recognize ID 120 on 15 Shaban via ew.eve_dates"
+    );
 
     // Cache key invalidation when state.calendarSchedule loads while state.hijriDayBuckets is null
     const cacheNow = new Date("2026-06-25T07:00:00Z");

@@ -208,9 +208,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=185";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=185";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=185";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=186";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=186";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=186";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -1378,7 +1378,7 @@ function applyPendingWorshipDhikrDeltas(targetHistory, { consume = false } = {})
     const day = targetHistory[dateKey];
     day.dhikrTotal = Math.max(0, (Number(day.dhikrTotal) || 0) + dhikrDelta);
     day.tasbihSessions = Math.max(0, (Number(day.tasbihSessions) || 0) + sessionDelta);
-    if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0) {
+    if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0 && !day.excused) {
       delete targetHistory[dateKey];
     }
     applied = true;
@@ -1527,6 +1527,29 @@ function loadWorshipHistory(now) {
   state.excusedPauseActive = readExcusedPauseActive();
   const loadedDayKey = getIslamicDayKey(now);
   if (state.excusedPauseActive && loadedDayKey && !isWorshipDayExcused(state.worshipHistory, loadedDayKey)) {
+    if (isValidHijriDateKey(loadedDayKey)) {
+      const priorExcusedKeys = Object.keys(state.worshipHistory)
+        .filter(k => isValidHijriDateKey(k) && k < loadedDayKey && isWorshipDayExcused(state.worshipHistory, k))
+        .sort();
+      const lastExcusedKey = priorExcusedKeys.length ? priorExcusedKeys[priorExcusedKeys.length - 1] : "";
+      if (lastExcusedKey) {
+        const maxSteps = getWorshipHistoryMaxDays();
+        let curKey = addHijriDateKeyDays(lastExcusedKey, 1);
+        for (let step = 0; curKey && curKey < loadedDayKey && step < maxSteps; step++) {
+          if (!isWorshipDayExcused(state.worshipHistory, curKey)) {
+            const existing = state.worshipHistory[curKey] || { stations: {}, dhikrTotal: 0, tasbihSessions: 0 };
+            const normalized = normalizeWorshipDayEntry({
+              stations: existing.stations ? { ...existing.stations } : {},
+              dhikrTotal: Number(existing.dhikrTotal) || 0,
+              tasbihSessions: Number(existing.tasbihSessions) || 0,
+              excused: true
+            });
+            if (normalized) state.worshipHistory[curKey] = normalized;
+          }
+          curKey = addHijriDateKeyDays(curKey, 1);
+        }
+      }
+    }
     setWorshipDayExcused(loadedDayKey, true, now);
   }
   if (loadedDayKey) lastWorshipHistoryPruneDayKey = loadedDayKey;
@@ -1552,7 +1575,7 @@ function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
     if (latest[dateKey]?.stations) {
       delete latest[dateKey].stations[stationId];
       const day = latest[dateKey];
-      if (Object.keys(day.stations).length === 0 && !day.dhikrTotal && !day.tasbihSessions) {
+      if (Object.keys(day.stations).length === 0 && !day.dhikrTotal && !day.tasbihSessions && !day.excused) {
         delete latest[dateKey];
       }
     }
@@ -1593,7 +1616,7 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = 
   if (completedSession) {
     day.tasbihSessions = (Number(day.tasbihSessions) || 0) + 1;
   }
-  if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0) {
+  if (Object.keys(day.stations).length === 0 && day.dhikrTotal === 0 && day.tasbihSessions === 0 && !day.excused) {
     delete state.worshipHistory[dateKey];
   }
   const pending = pendingWorshipDhikrDeltas.get(dateKey) || { dhikrDelta: 0, sessionDelta: 0 };

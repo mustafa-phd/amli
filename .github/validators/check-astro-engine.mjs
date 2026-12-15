@@ -640,6 +640,57 @@ export function validateAstroEngine() {
     prevMagTwilightSpan = magSpan;
   }
 
+  // 21. Wave 9 Batch 24 (v186): Maghrib invariant under negative Isha offset / 0-deg Isha angle, high-lat Sahar >= midnight, MoonsightingCommittee 18-deg & seasonal Isha
+  checks++;
+  const najafBaseMag = AstroEngine.computeDaySchedule(najafLoc, najafDec, { method: "Jafari" }, { timeZone: "Asia/Baghdad" });
+  const najafNegIsha = AstroEngine.computeDaySchedule(najafLoc, najafDec, { method: "Jafari", adjustments: { isha: -120 } }, { timeZone: "Asia/Baghdad" });
+  if (najafNegIsha.pt.maghrib.getTime() !== najafBaseMag.pt.maghrib.getTime()) {
+    errors.push(`Negative Isha offset (-120m) shifted Maghrib earlier: expected ${najafBaseMag.pt.maghrib.toISOString()}, got ${najafNegIsha.pt.maghrib.toISOString()}`);
+  }
+  const najafZeroIshaAngle = AstroEngine.computeDaySchedule(najafLoc, najafDec, { method: "Other", customAngles: { fajr: 16, maghrib: 4.5, isha: 0 } }, { timeZone: "Asia/Baghdad" });
+  if (najafZeroIshaAngle.pt.maghrib.getTime() !== najafBaseMag.pt.maghrib.getTime()) {
+    errors.push(`Custom 0-deg Isha angle shifted Maghrib earlier: expected ${najafBaseMag.pt.maghrib.toISOString()}, got ${najafZeroIshaAngle.pt.maghrib.toISOString()}`);
+  }
+  checks++;
+  for (const city of shortNightCities) {
+    const s = AstroEngine.computeDaySchedule({ lat: city.lat, lng: city.lng }, summerSolstice, { method: "Jafari" }, { timeZone: city.tz });
+    const core = WorshipSchedule.buildCoreWorshipStations({
+      dayPt: s.pt,
+      eveningPt: s.pt,
+      eveningSunnah: s.sunnah,
+      nextFajr: s.nextFajr,
+      prevSunset: s.prevSunset,
+      ongoingSunnah: s.ongoingNight,
+      isAfterSunset: true
+    });
+    const sahar = core.find(st => st.id === "sahar");
+    if (!sahar || sahar.time.getTime() < s.sunnah.middleOfTheNight.getTime()) {
+      errors.push(`${city.name} summer Sahar started before legal midnight: sahar=${sahar?.time?.toISOString()} mid=${s.sunnah.middleOfTheNight.toISOString()}`);
+    }
+  }
+  checks++;
+  const meccaMsWinter = AstroEngine.computeDaySchedule(
+    { lat: 21.4225241, lng: 39.8261818 },
+    { year: 2026, month: 12, day: 21 },
+    { method: "MoonsightingCommittee" },
+    { timeZone: "Asia/Riyadh" }
+  );
+  const mecca18IshaH = AstroEngine.solveAltitudeUtcHours(2026, 12, 21, 21.4225241, 39.8261818, -18, false);
+  const mecca18IshaMs = Math.trunc(Date.UTC(2026, 11, 21) + mecca18IshaH * 3600000);
+  if (Math.abs(meccaMsWinter.pt.isha.getTime() - mecca18IshaMs) > 1000) {
+    errors.push(`Mecca winter MoonsightingCommittee Isha must use 18-deg twilight (${new Date(mecca18IshaMs).toISOString()}), got ${meccaMsWinter.pt.isha.toISOString()}`);
+  }
+  const londonMsSummer = AstroEngine.computeDaySchedule(
+    { lat: 51.5074, lng: -0.1278 },
+    summerSolstice,
+    { method: "MoonsightingCommittee" },
+    { timeZone: "Europe/London" }
+  );
+  const londonMsIshaSpanMin = (londonMsSummer.pt.isha.getTime() - londonMsSummer.pt.sunset.getTime()) / MS_MIN;
+  if (!(londonMsIshaSpanMin > 78 && londonMsIshaSpanMin < 84)) {
+    errors.push(`London summer MoonsightingCommittee seasonal Isha span expected ~80.8m (d=75+6.14*lat/55), got ${londonMsIshaSpanMin.toFixed(2)}m`);
+  }
+
   return {
     name: "astro-engine",
     ok: errors.length === 0,

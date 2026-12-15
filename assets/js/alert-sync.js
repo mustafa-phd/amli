@@ -30,6 +30,36 @@ const EXTRA_ALERT_STATION_IDS = new Set([
   "ghuroob", "nafila_maghrib", "ghufayla", "watira", "layl", "sahar"
 ]);
 
+const NOCTURNAL_ALERT_STATION_IDS = new Set([
+  "maghrib", "nafila_maghrib", "ghufayla", "isha", "watira",
+  "midnight", "layl", "sahar", "eve_deeds"
+]);
+
+function isNocturnalAlertStation(st) {
+  if (!st || typeof st !== "object") return false;
+  const baseId = st.isPreAlert && st.baseStationId ? st.baseStationId : st.id;
+  return NOCTURNAL_ALERT_STATION_IDS.has(baseId);
+}
+
+function resolveAlertStationTagDayKey(st, timezone) {
+  const refTime = (st && st.isPreAlert && TzDate.isValidDateObj(st.targetTime)) ? st.targetTime : st.time;
+  if (!isNocturnalAlertStation(st)) {
+    return TzDate.getCivilDateKey(st.time, timezone);
+  }
+  if (TzDate.isValidDateObj(st.nightStart)) {
+    // Shift sunset back by 6h so even post-midnight high-latitude sunsets map uniquely to their starting solar day
+    const anchorDate = new Date(st.nightStart.getTime() - 6 * 3600000);
+    return TzDate.getCivilDateKey(anchorDate, timezone);
+  }
+  const dayBase = getBaseTimes(refTime, undefined, timezone);
+  const pt = dayBase && dayBase.pt;
+  if (pt && TzDate.isValidDateObj(pt.fajr) && refTime < pt.fajr) {
+    const civil = TzDate.getCivilDate(refTime, timezone);
+    return TzDate.shiftCivilDate(civil, -1).key;
+  }
+  return TzDate.getCivilDateKey(refTime, timezone);
+}
+
 let lastSwScheduleSig = null;
 let lastSwSchedulePayload = null;
 const alertStationsCache = {
@@ -77,7 +107,8 @@ function collectAlertStationsFromList(stations, specials, prefs) {
         preAlertMinutes: preMins,
         name: st.name,
         time: new Date(st.time.getTime() - preMins * 60 * 1000),
-        targetTime: st.time
+        targetTime: st.time,
+        ...(TzDate.isValidDateObj(st.nightStart) ? { nightStart: st.nightStart } : {})
       });
     });
   }
@@ -214,7 +245,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const items = [];
   combinedAlerts.forEach(st => {
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
-    const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
+    const stationDayKey = resolveAlertStationTagDayKey(st, timezone);
     const tag = `${stationDayKey}-${st.id}`;
     if (seenTags.has(tag)) return;
     seenTags.add(tag);
@@ -373,9 +404,13 @@ function loadFiredAlerts(todayKey) {
   return out;
 }
 
-function saveFiredAlerts(firedMap, todayKey) {
+function saveFiredAlerts(firedMap, todayKey, extraValidDayKeys = null) {
   const pruned = {};
-  const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
+  const validSet = new Set(getValidFiredAlertDayKeys(todayKey));
+  if (Array.isArray(extraValidDayKeys)) {
+    extraValidDayKeys.forEach(k => { if (typeof k === "string" && k) validSet.add(k); });
+  }
+  const prefixes = Array.from(validSet).map(k => `${k}-`);
   Object.keys(firedMap || {}).forEach(k => {
     if (firedMap[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) pruned[k] = true;
   });
@@ -447,7 +482,8 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
     if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
     const elapsed = now.getTime() - st.time.getTime();
     if (elapsed < 0 || elapsed > ALERT_CATCHUP_MS) return;
-    const stationDayKey = TzDate.getCivilDateKey(st.time, timezone);
+    const stationDayKey = resolveAlertStationTagDayKey(st, timezone);
+    if (!validDayKeys.includes(stationDayKey)) validDayKeys.push(stationDayKey);
     const fk = `${stationDayKey}-${st.id}`;
     if (!state.firedToday[fk]) {
       state.firedToday[fk] = true;
@@ -509,7 +545,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
         });
       }
     }
-    saveFiredAlerts(state.firedToday, keyPrefix);
+    saveFiredAlerts(state.firedToday, keyPrefix, validDayKeys);
   }
 }
 

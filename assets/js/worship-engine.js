@@ -421,9 +421,15 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
           ctx.collectBoundary(candidates[i].end, 1);
         }
       }
+      let activeCandidate = null;
       for (let i = 0; i < candidates.length; i++) {
-        if (now >= candidates[i].start && now <= candidates[i].end) return candidates[i];
+        if (now >= candidates[i].start && now <= candidates[i].end) {
+          if (!activeCandidate || candidates[i].start.getTime() > activeCandidate.start.getTime()) {
+            activeCandidate = candidates[i];
+          }
+        }
       }
+      if (activeCandidate) return activeCandidate;
       for (let i = 0; i < candidates.length; i++) {
         if (now < candidates[i].start) return candidates[i];
       }
@@ -752,13 +758,22 @@ function buildWorshipStations(now = new Date()) {
       const hasSpecificDaySubWindow = daySubWindows.some(w => !(
         (w.start_anchor === "sunrise" || w.start_anchor === "fajr") && w.end_anchor === "sunset"
       ));
+      const hasNightSubWindow = Boolean(
+        ew && Array.isArray(ew.windows) && ew.windows.some(w => w && w.phase === "night" && w.start_anchor && w.end_anchor)
+      );
+      const isDualPhaseDaySunriseSpan = Boolean(
+        ew &&
+        (ew.include_eve === true || ew.phase === "both") &&
+        hasNightSubWindow &&
+        daySubWindows.some(w => w.start_anchor === "sunrise" && w.end_anchor === "sunset")
+      );
       if (matchedAsEve) {
         effectiveMode = "timed";
         effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "eve_deeds";
       } else if (hasPrayerTriggers) {
         effectiveMode = "timed";
         effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor]) || "dhuhr";
-      } else if (hasSpecificDaySubWindow) {
+      } else if (hasSpecificDaySubWindow || isDualPhaseDaySunriseSpan) {
         effectiveMode = "timed";
         const resolvedSub = resolveExecutionWindow(ew, timingCtx, false);
         const subAnchor = resolvedSub && resolvedSub.startAnchor && ewAnchorToStationAnchor[resolvedSub.startAnchor];

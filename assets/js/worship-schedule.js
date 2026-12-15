@@ -384,10 +384,12 @@ function buildCoreWorshipStations({
   const laylStart = (isValidDate(laylStartRaw) && isValidDate(laylEnd))
     ? new Date(Math.min(laylEnd.getTime(), Math.max(nightFloorMs, laylStartRaw.getTime())))
     : laylStartRaw;
+  const saharFloorDate = isPreFajr ? ongoingMidnight : effectiveEveningSunnah.middleOfTheNight;
+  const saharFloorMs = isValidDate(saharFloorDate) ? Math.max(nightFloorMs, saharFloorDate.getTime()) : nightFloorMs;
   const saharEnd = laylEnd;
   const saharStartRaw = addMins(saharEnd, -45);
   const saharStart = isValidDate(saharEnd)
-    ? new Date(Math.min(saharEnd.getTime(), Math.max(nightFloorMs, saharStartRaw.getTime())))
+    ? new Date(Math.min(saharEnd.getTime(), Math.max(saharFloorMs, saharStartRaw.getTime())))
     : saharStartRaw;
 
   return [
@@ -565,6 +567,7 @@ function buildCoreWorshipStations({
       heroEligible: false,
       time: eveDeedsStart,
       endTime: eveDeedsEnd,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "الاستقبال والنية", text: "استقبال الليلة بعد غروب الشمس بالسكينة والذكر، واستحضار نية الإتيان بأعمال هذه الليلة قربةً إلى الله تعالى." },
         { title: "أعمال الليلة المأثورة", text: "المواظبة على الأدعية والزيارات والصلوات المأثورة الخاصة بهذه الليلة من غروب الشمس حتى طلوع الفجر." }
@@ -580,6 +583,7 @@ function buildCoreWorshipStations({
       time: effectiveEveningPt.maghrib,
       ...(showIshaOpt ? { fadilaEnd: effectiveEveningPt.isha } : {}),
       endTime: endOfNight,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
         { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
@@ -597,6 +601,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: nafilaMaghribStart,
       endTime: effectiveEveningPt.isha,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "النية", text: "القيام بعد تعقيب المغرب بنية نافلة المغرب (ركعتين + ركعتين) قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
@@ -612,6 +617,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: ghufaylaStart,
       endTime: effectiveEveningPt.isha,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "النية", text: "الوقوف بين المغرب والعشاء بنية صلاة الغفيلة ركعتين قربةً إلى الله تعالى." },
         { title: "الركعة الأولى", text: "تكبيرة الإحرام، الفاتحة، ثم آية «وذا النون إذ ذهب مغاضباً...»، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
@@ -627,6 +633,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: ishaStart,
       endTime: endOfNight,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة العشاء 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(true),
@@ -642,6 +649,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: watiraStart,
       endTime: endOfNight,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "الجلوس والنية", text: "الجلوس متجهاً للقبلة بعد تعقيب العشاء بنية صلاة الوتيرة ركعتين من جلوس قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true),
@@ -657,6 +665,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: laylStart,
       endTime: laylEnd,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (8 ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
         { title: "نافلة الليل (8 ركعات)", text: "تُصلى 8 ركعات مثنى مثنى (4 صلوات كل صلاة ركعتان: الفاتحة وسورة، ركوع، سجدتين، ثم في الثانية القنوت فالركوع فالسجدتين فالتشهد والتسليم)." },
@@ -673,6 +682,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: saharStart,
       endTime: saharEnd,
+      nightStart: eveDeedsStart,
       steps: [
         { title: "الاستعداد", text: "البقاء على طهارة بعد صلاة الليل أو الاستيقاظ قبل الفجر." },
         { title: "الأداء", text: "الاستغفار في الأسحار، وقراءة دعاء السحر أو المناجاة حتى أذان الفجر." }
@@ -1109,12 +1119,20 @@ function sortDrawerDeeds(now, deeds) {
 }
 
 function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, isPreFajr = false) {
-  const midnightTime = (isPreFajr && ongoingSunnah && ongoingSunnah.middleOfTheNight && !Number.isNaN(ongoingSunnah.middleOfTheNight.getTime()))
-    ? ongoingSunnah.middleOfTheNight
-    : eveningSunnah.middleOfTheNight;
+  const useOngoing = Boolean(
+    isPreFajr &&
+    ongoingSunnah &&
+    ongoingSunnah.middleOfTheNight &&
+    !Number.isNaN(ongoingSunnah.middleOfTheNight.getTime())
+  );
+  const activeNightSunnah = useOngoing ? ongoingSunnah : eveningSunnah;
+  const midnightTime = activeNightSunnah.middleOfTheNight;
+  const midnightNightStart = activeNightSunnah && isValidDate(activeNightSunnah.start)
+    ? activeNightSunnah.start
+    : null;
   return {
     imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
-    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: midnightTime },
+    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: midnightTime, nightStart: midnightNightStart },
     shuruq: { id: "shuruq", name: "صلاة الشروق", time: computeShuruqStart(dayPt) }
   };
 }
