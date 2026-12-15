@@ -597,12 +597,44 @@ function removeLibraryItemWithUndo(it, selectedCol) {
   });
 }
 
+let collectionBarResizeBound = false;
+
+function updateCollectionBarOverflow(colBar) {
+  if (!colBar || !colBar.classList) return;
+  const scrollW = Number(colBar.scrollWidth) || 0;
+  const clientW = Number(colBar.clientWidth) || 0;
+  const maxScroll = Math.max(0, scrollW - clientW);
+  const offset = Math.abs(Number(colBar.scrollLeft) || 0);
+  const hasStart = maxScroll > 2 && offset > 2;
+  const hasEnd = maxScroll > 2 && (maxScroll - offset) > 2;
+  colBar.classList.toggle("is-overflow-start", hasStart);
+  colBar.classList.toggle("is-overflow-end", hasEnd);
+}
+
+function bindCollectionBarOverflow(colBar) {
+  if (!colBar) return;
+  if (colBar.dataset && colBar.dataset.overflowBound !== "1") {
+    colBar.dataset.overflowBound = "1";
+    if (typeof colBar.addEventListener === "function") {
+      colBar.addEventListener("scroll", () => updateCollectionBarOverflow(colBar), { passive: true });
+    }
+  }
+  if (!collectionBarResizeBound && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    collectionBarResizeBound = true;
+    window.addEventListener("resize", () => {
+      const bar = $("#libraryCollectionBar");
+      if (bar) updateCollectionBarOverflow(bar);
+    }, { passive: true });
+  }
+}
+
 function renderLibraryTab() {
   const grid = $("#libraryCollectionGrid");
   const totalCountEl = $("#libraryTotalCount");
   const colBar = $("#libraryCollectionBar");
   const colManage = $("#libraryCollectionManage");
   const quickAddBtn = $("#libraryQuickAddBtn");
+  const newColBtn = $("#libraryNewColBtn");
   const searchInput = $("#librarySearchInput");
   const searchClearBtn = $("#librarySearchClearBtn");
   if (!grid) return;
@@ -622,6 +654,9 @@ function renderLibraryTab() {
     const targetName = pickerTargetCol ? pickerTargetCol.name : "المفضلة";
     quickAddBtn.setAttribute("aria-label", `إضافة أعمال إلى ${targetName}`);
     quickAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, quickAddBtn);
+  }
+  if (newColBtn) {
+    newColBtn.onclick = () => openCreateCollectionModal(newColBtn);
   }
 
   if (searchInput && document.activeElement !== searchInput && searchInput.value !== librarySearchQuery) {
@@ -655,6 +690,7 @@ function renderLibraryTab() {
   if (colBar) {
     colBar.innerHTML = "";
     const barFrag = document.createDocumentFragment();
+    let activeChip = null;
 
     const allChip = document.createElement("button");
     allChip.type = "button";
@@ -668,6 +704,7 @@ function renderLibraryTab() {
       renderLibraryTab();
       announceStatus(`عرض كل المحفوظات (${allValidIds.length})`);
     };
+    if (activeId === "all") activeChip = allChip;
     barFrag.appendChild(allChip);
 
     cols.forEach(col => {
@@ -685,18 +722,16 @@ function renderLibraryTab() {
         renderLibraryTab();
         announceStatus(`عرض مجموعة ${col.name} (${colCount})`);
       };
+      if (isSelected) activeChip = chip;
       barFrag.appendChild(chip);
     });
 
-    const addBtn = document.createElement("button");
-    addBtn.type = "button";
-    addBtn.id = "libraryNewColBtn";
-    addBtn.className = "chip lib-col-add-btn sl";
-    addBtn.innerHTML = `${ic("add", "s16")}<span>مجموعة جديدة</span>`;
-    addBtn.onclick = () => openCreateCollectionModal(addBtn);
-    barFrag.appendChild(addBtn);
-
     colBar.appendChild(barFrag);
+    bindCollectionBarOverflow(colBar);
+    if (activeChip && typeof activeChip.scrollIntoView === "function") {
+      activeChip.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    updateCollectionBarOverflow(colBar);
   }
 
   if (colManage) {
