@@ -89,11 +89,17 @@ function resolveScheduleTimeContext({
         : (nextBaseTimes && nextBaseTimes.pt && isValidDate(nextBaseTimes.pt.fajr)
           ? nextBaseTimes.pt.fajr
           : (dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null))))
-    : ((baseTimes && isValidDate(baseTimes.nextFajr))
-      ? baseTimes.nextFajr
-      : (nextBaseTimes && nextBaseTimes.pt && isValidDate(nextBaseTimes.pt.fajr)
-        ? nextBaseTimes.pt.fajr
-        : (dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null)));
+    : (isBeforePrevSunset
+      ? ((prevBaseTimes && isValidDate(prevBaseTimes.nextFajr))
+        ? prevBaseTimes.nextFajr
+        : ((calendarDayPt && isValidDate(calendarDayPt.fajr))
+          ? calendarDayPt.fajr
+          : (dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null)))
+      : ((baseTimes && isValidDate(baseTimes.nextFajr))
+        ? baseTimes.nextFajr
+        : (nextBaseTimes && nextBaseTimes.pt && isValidDate(nextBaseTimes.pt.fajr)
+          ? nextBaseTimes.pt.fajr
+          : (dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null))));
 
   const schedulePt = ((isAfterSunset || isPreFajr) && dayPt && eveningPt)
     ? {
@@ -707,8 +713,12 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   switch (anchor) {
     case "fajr":
       return clampWindow(addMins(pt.fajr, 14), pt.sunrise);
-    case "sunrise":
-      return clampWindow(addMins(pt.sunrise, 15), addMins(pt.sunrise, 60));
+    case "sunrise": {
+      const start = computeShuruqStart(pt) || addMins(pt.sunrise, 15);
+      const rawEnd = addMins(pt.sunrise, 60);
+      const end = isValidDate(pt.dhuhr) ? new Date(Math.min(rawEnd.getTime(), pt.dhuhr.getTime())) : rawEnd;
+      return clampWindow(start, end);
+    }
     case "dhuhr":
       return clampWindow(addMins(pt.dhuhr, 10), pt.sunset);
     case "asr":
@@ -733,11 +743,18 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
         return clampWindow(start, pt.fajr);
       }
       return clampWindow(ctx.eveSunset || ctx.eveningSunset || pt.sunset, nextFajr);
-    case "layl":
+    case "layl": {
+      const ongoingLayl = (isPreFajr && effectiveOngoingSunnah && isValidDate(effectiveOngoingSunnah.nightPrayer))
+        ? effectiveOngoingSunnah.nightPrayer
+        : ongoingMidnight;
+      const eveningLayl = (sunnah && isValidDate(sunnah.nightPrayer))
+        ? sunnah.nightPrayer
+        : sunnah.middleOfTheNight;
       return clampWindow(
-        isPreFajr ? ongoingMidnight : sunnah.middleOfTheNight,
+        isPreFajr ? ongoingLayl : eveningLayl,
         isPreFajr ? pt.fajr : nextFajr
       );
+    }
     case "sahar": {
       const sEnd = isPreFajr ? pt.fajr : nextFajr;
       const sFloor = isPreFajr ? ongoingMidnight : sunnah.middleOfTheNight;

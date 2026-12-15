@@ -511,8 +511,17 @@ html[data-contrast="high"] .reader-view[data-reader-surface="sepia"]{--reader-bo
 .reader-search-bar{display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--c-sc-low);border-bottom:var(--hc-border-w,1px) solid var(--c-outline-variant);flex:none;flex-wrap:wrap}
 .reader-search-bar[hidden]{display:none}
 .reader-search-input-wrap{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--c-control-border)}
-.reader-search-input-wrap:focus-within{border-color:var(--c-primary)}
+.reader-search-input-wrap:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 .reader-search-input-wrap input{flex:1;min-width:0;border:0;background:transparent;color:var(--c-on-surface);font:600 0.8125rem/1.4 var(--f);outline:none;min-height:40px}
+.reader-search-input-wrap input:focus-visible{outline:none;box-shadow:none}
+@supports selector(:has(*)){
+  .reader-search-input-wrap:focus-within{outline:none;box-shadow:none}
+  .reader-search-input-wrap:has(:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
+}
+@media (forced-colors:active){
+  .reader-search-input-wrap:focus-within,.reader-search-input-wrap:has(:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
+  .reader-search-input-wrap input:focus-visible{outline:none;box-shadow:none}
+}
 .reader-search-count{flex:none;font:700 0.7188rem/1 var(--f);font-variant-numeric:tabular-nums;color:var(--c-on-surface-variant);white-space:nowrap}
 .reader-search-nav{display:inline-flex;align-items:center;gap:2px;flex:none}
 mark.reader-match{background:color-mix(in srgb,var(--c-secondary-container) 82%,transparent);color:var(--c-on-secondary-container);border-radius:4px;padding:0 2px}

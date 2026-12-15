@@ -91,6 +91,37 @@ export async function validateTimetableExport() {
   assert(Boolean(qadrOcc && qadrOcc.isEveOnly === true), "getUpcomingAnnualOccasions must mark eve-only occasions with isEveOnly=true");
   assert(Boolean(nisanOcc && nisanOcc.month === 10 && nisanOcc.day === 26), "getUpcomingAnnualOccasions must include solar_range buckets (Nisan water 4-14..5-13)");
 
+  // Mixed eve-and-day occasions: nocturnal-titled primary shifts back 1 civil day; daytime-titled stays on civil date (v179)
+  const mixedDataById = new Map([
+    [301, { id: 301, title: "ليلة النصف من شعبان", type: "أعمال ومناسك" }],
+    [302, { id: 302, title: "أعمال يوم النصف من شعبان", type: "أدعية" }],
+    [303, { id: 303, title: "أعمال اليوم الأول من ذي الحجة", type: "أعمال ومناسك" }],
+    [304, { id: 304, title: "دعاء الليلة الأولى من ذي الحجة", type: "أدعية" }]
+  ]);
+  const mixedBuckets = {
+    hijri: {
+      "8-15": { eve_after_sunset: [301], daytime: [302] },
+      "12-1": { eve_after_sunset: [304], daytime: [303] }
+    }
+  };
+  const mixedUpcoming = getUpcomingAnnualOccasions({ year: 1447, month: 8, day: 1 }, mixedBuckets, mixedDataById, { limit: 6 });
+  const shaban15 = mixedUpcoming.find(o => o.month === 8 && o.day === 15);
+  const dhulHijjah1 = mixedUpcoming.find(o => o.month === 12 && o.day === 1);
+  assert(Boolean(shaban15 && shaban15.isEveOnly === false && shaban15.isPrimaryEve === true), "Mixed nocturnal-titled occasion (15 Sha'ban) must set isPrimaryEve=true and isEveOnly=false");
+  assert(Boolean(dhulHijjah1 && dhulHijjah1.isEveOnly === false && dhulHijjah1.isPrimaryEve === false), "Mixed daytime-titled occasion (1 Dhu al-Hijjah) must set isPrimaryEve=false");
+  const mixedIcs = buildUpcomingOccasionsIcs([
+    { ...shaban15, gregDate: new Date(2026, 1, 4) },
+    { ...dhulHijjah1, gregDate: new Date(2026, 4, 18) }
+  ]);
+  assert(
+    mixedIcs.includes("DTSTART;VALUE=DATE:20260203\r\nDTEND;VALUE=DATE:20260204\r\n"),
+    "Mixed nocturnal-titled occasion must export on preceding Gregorian sunset eve (20260203)"
+  );
+  assert(
+    mixedIcs.includes("DTSTART;VALUE=DATE:20260518\r\nDTEND;VALUE=DATE:20260519\r\n"),
+    "Mixed daytime-titled occasion must stay on its daytime Gregorian date (20260518)"
+  );
+
   return {
     name: "timetable-export",
     ok: errors.length === 0,

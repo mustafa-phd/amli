@@ -629,6 +629,22 @@ export function validateDynamicStationAttachment(datasets) {
       }
     }
 
+    // 17. Manual nightPrayer offset shifts core layl station and resolveClassifiedWindow('layl') deeds together (v179)
+    const shiftedSettings = {
+      ...PrayerTiming.DEFAULT_TIMING_SETTINGS,
+      adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}), nightPrayer: 45 }
+    };
+    const shiftedBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, t1400, shiftedSettings, { timeZone: BAGHDAD_TZ });
+    const shiftedSchedCtx = WorshipSchedule.resolveScheduleTimeContext({
+      now: t1400,
+      baseTimes: shiftedBase
+    });
+    const shiftedLaylWin = WorshipSchedule.resolveClassifiedWindow("layl", shiftedSchedCtx);
+    const expectedLaylStartMs = shiftedSchedCtx.eveningSunnah.nightPrayer.getTime();
+    if (!shiftedLaylWin || shiftedLaylWin.start.getTime() !== expectedLaylStartMs) {
+      errors.push(`Manual nightPrayer=+45m must shift resolveClassifiedWindow('layl') start to ${new Date(expectedLaylStartMs).toISOString()}, got ${shiftedLaylWin?.start?.toISOString()}`);
+    }
+
     }
   );
 
