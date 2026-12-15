@@ -1,0 +1,277 @@
+/**
+ * Regression validator for Service Worker cache safety & home page boot resilience.
+ *
+ * Prevents recurrence of the v184-v186 home-page white screen where:
+ *  1. sw.js precacheAssets() fetched unversioned JS/data assets with { cache: 'default' }
+ *     instead of { cache: 'no-cache' }, pulling stale 24h HTTP-cached modules (e.g. pre-v184
+ *     shared-shell.js lacking getCachedChromeHeights) into the new SW cache.
+ *  2. sw.js static-asset fetch handler used cache.match(key, { ignoreSearch: true })
+ *     cache-first before network, allowing a stale ?v=N-1 asset to satisfy a ?v=N request
+ *     while online and defeating ?v=N cache-busting.
+ *  3. pages/times.js statically imported getCachedChromeHeights by name, causing a fatal
+ *     module-link SyntaxError if an older cached shared-shell.js was served mid-upgrade.
+ */
+import vm from "node:vm";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+
+const ORIGIN = "https://amli.mustafa-phd.workers.dev";
+
+function createMockCacheStore() {
+  const buckets = new Map();
+
+  function getBucket(name) {
+    if (!buckets.has(name)) buckets.set(name, new Map());
+    return buckets.get(name);
+  }
+
+  function normalizeKey(reqOrUrl) {
+    const raw = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl.url;
+    return new URL(raw, `${ORIGIN}/sw.js`).href;
+  }
+
+  function makeCache(name) {
+    const map = getBucket(name);
+    return {
+      async put(reqOrUrl, response) {
+        map.set(normalizeKey(reqOrUrl), response);
+      },
+      async match(reqOrUrl, opts = {}) {
+        const key = normalizeKey(reqOrUrl);
+        if (map.has(key)) return map.get(key);
+        if (opts && opts.ignoreSearch) {
+          const targetPath = new URL(key).pathname;
+          for (const [k, v] of map.entries()) {
+            if (new URL(k).pathname === targetPath) return v;
+          }
+        }
+        return undefined;
+      },
+      async delete(reqOrUrl) {
+        return map.delete(normalizeKey(reqOrUrl));
+      }
+    };
+  }
+
+  return {
+    buckets,
+    caches: {
+      async open(name) {
+        return makeCache(name);
+      },
+      async keys() {
+        return Array.from(buckets.keys());
+      },
+      async delete(name) {
+        return buckets.delete(name);
+      }
+    }
+  };
+}
+
+function loadSwSandbox(swSrc, fetchImpl) {
+  const listeners = new Map();
+  const store = createMockCacheStore();
+  const selfObj = {
+    location: new URL(`${ORIGIN}/sw.js`),
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    skipWaiting() {
+      return Promise.resolve();
+    },
+    clients: {
+      claim() {
+        return Promise.resolve();
+      },
+      matchAll() {
+        return Promise.resolve([]);
+      }
+    },
+    registration: {
+      showNotification() {
+        return Promise.resolve();
+      }
+    }
+  };
+
+  const context = vm.createContext({
+    self: selfObj,
+    caches: store.caches,
+    fetch: fetchImpl,
+    Response,
+    Headers,
+    URL,
+    Set,
+    Map,
+    Promise,
+    Object,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Date,
+    Error,
+    Math,
+    JSON,
+    encodeURIComponent,
+    console
+  });
+  vm.runInContext(swSrc, context, { filename: "sw.js" });
+  return { listeners, store };
+}
+
+export async function validateSwCacheSafety() {
+  const { errors, assert } = createAssert();
+
+  const swSrc = readText("sw.js");
+  const timesJs = readText("assets/js/pages/times.js");
+
+  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"](mafatih-m3-v(\d+))['"]/);
+  assert(Boolean(cacheMatch), "sw.js must declare CACHE_NAME = 'mafatih-m3-v<N>'");
+  const cacheName = cacheMatch ? cacheMatch[1] : "";
+  const cacheVer = cacheMatch ? Number(cacheMatch[2]) : 0;
+
+  // 1. Behavioral test: install -> precacheAssets() fetch cache modes
+  const fetchCalls = [];
+  const { listeners, store } = loadSwSandbox(swSrc, async (input, init = {}) => {
+    const urlStr = typeof input === "string" ? input : input.url;
+    fetchCalls.push({ url: urlStr, cache: init.cache || "default" });
+    return new Response(`body:${urlStr}`, {
+      status: 200,
+      headers: { "content-type": "text/javascript; charset=utf-8" }
+    });
+  });
+
+  const installHandlers = listeners.get("install") || [];
+  assert(installHandlers.length === 1, "sw.js must register an install listener");
+  if (installHandlers.length > 0) {
+    let installPromise = Promise.resolve();
+    installHandlers[0]({
+      waitUntil(p) {
+        installPromise = Promise.resolve(p);
+      }
+    });
+    await installPromise;
+  }
+
+  const byUrl = new Map(fetchCalls.map(c => [c.url, c.cache]));
+  const unversionedJsSamples = [
+    "./assets/js/shared-shell.js",
+    "./assets/js/core-app.js",
+    "./assets/js/state.js",
+    "./assets/js/worship-engine.js",
+    "./data/mafatih_home_index.json"
+  ];
+  for (const asset of unversionedJsSamples) {
+    assert(
+      byUrl.get(asset) === "no-cache",
+      `sw.js precacheAssets must fetch unversioned ${asset} with { cache: 'no-cache' } to bypass 24h HTTP cache (got ${byUrl.get(asset)})`
+    );
+  }
+
+  const versionedAndImmutableSamples = [
+    `./assets/js/pages/times.js?v=${cacheVer}`,
+    `./assets/css/base.css?v=${cacheVer}`,
+    "./assets/fonts/noto-kufi-arabic-core.woff2",
+    "./assets/icons/icon-192.png"
+  ];
+  for (const asset of versionedAndImmutableSamples) {
+    assert(
+      byUrl.get(asset) === "default",
+      `sw.js precacheAssets must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${byUrl.get(asset)})`
+    );
+  }
+
+  // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
+  const prevVer = Math.max(1, cacheVer - 1);
+  const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${prevVer}`;
+  const newAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer}`;
+
+  let onlineNetworkHits = 0;
+  let forceOffline = false;
+  const fetchSandbox = loadSwSandbox(swSrc, async input => {
+    if (forceOffline) throw new Error("Network offline");
+    onlineNetworkHits++;
+    const urlStr = typeof input === "string" ? input : input.url;
+    return new Response(`fresh:${urlStr}`, {
+      status: 200,
+      headers: { "content-type": "text/javascript; charset=utf-8" }
+    });
+  });
+
+  const activeCache = await fetchSandbox.store.caches.open(cacheName);
+  await activeCache.put(
+    oldAssetUrl,
+    new Response(`stale:v${prevVer}`, {
+      status: 200,
+      headers: { "content-type": "text/javascript; charset=utf-8" }
+    })
+  );
+
+  const fetchHandlers = fetchSandbox.listeners.get("fetch") || [];
+  assert(fetchHandlers.length === 1, "sw.js must register a fetch listener");
+
+  async function dispatchFetch(url) {
+    let responsePromise = null;
+    const waitPromises = [];
+    fetchHandlers[0]({
+      request: {
+        url,
+        method: "GET",
+        mode: "cors",
+        cache: "default",
+        headers: new Headers()
+      },
+      respondWith(p) {
+        responsePromise = Promise.resolve(p);
+      },
+      waitUntil(p) {
+        waitPromises.push(Promise.resolve(p));
+      }
+    });
+    const res = await responsePromise;
+    await Promise.all(waitPromises);
+    return res;
+  }
+
+  if (fetchHandlers.length > 0) {
+    // 2a. Online: requesting ?v=N when only ?v=N-1 is cached MUST fetch ?v=N from network
+    forceOffline = false;
+    const onlineRes = await dispatchFetch(newAssetUrl);
+    const onlineBody = await onlineRes.text();
+    assert(
+      onlineNetworkHits === 1 && onlineBody === `fresh:${newAssetUrl}`,
+      `sw.js fetch handler must fetch new ?v=${cacheVer} from network instead of serving stale ?v=${prevVer} via ignoreSearch (hits=${onlineNetworkHits}, body=${onlineBody})`
+    );
+
+    // 2b. Offline: requesting an uncached ?v=N+1 when ?v=N is cached MUST fall back via ignoreSearch
+    const futureAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
+    forceOffline = true;
+    const offlineRes = await dispatchFetch(futureAssetUrl);
+    const offlineBody = await offlineRes.text();
+    assert(
+      offlineRes.status === 200 && (offlineBody === `fresh:${newAssetUrl}` || offlineBody === `stale:v${prevVer}`),
+      `sw.js fetch handler must fall back to cached version via ignoreSearch when offline (status=${offlineRes.status}, body=${offlineBody})`
+    );
+  }
+
+  // 3. Resilient shared-shell import in pages/times.js
+  assert(
+    !/import\s*\{[^}]*\bgetCachedChromeHeights\b[^}]*\}\s*from\s*["']\.\.\/shared-shell\.js["']/.test(timesJs),
+    "assets/js/pages/times.js must not statically import getCachedChromeHeights by name from ../shared-shell.js (guard via namespace import with syncChromeHeights fallback)"
+  );
+  assert(
+    timesJs.includes("getCachedChromeHeights") && timesJs.includes("syncChromeHeights"),
+    "assets/js/pages/times.js must use getCachedChromeHeights with a syncChromeHeights fallback"
+  );
+
+  return {
+    name: "sw-cache-safety",
+    ok: errors.length === 0,
+    errors,
+    summary: `SW precache no-cache revalidation (${unversionedJsSamples.length} unversioned + ${versionedAndImmutableSamples.length} versioned/immutable), online/offline ignoreSearch isolation, and resilient times.js shared-shell import verified`
+  };
+}
+
+await runCli(import.meta.url, validateSwCacheSafety);

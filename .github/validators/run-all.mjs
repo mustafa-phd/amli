@@ -49,6 +49,7 @@ import { validateTimetableExport } from "./check-timetable-export.mjs";
 import { validatePerPrayerAlerts } from "./check-per-prayer-alerts.mjs";
 import { validateQiblaTargets } from "./check-qibla-targets.mjs";
 import { validateExcusedWorshipDays } from "./check-excused-worship-days.mjs";
+import { validateSwCacheSafety } from "./check-sw-cache-safety.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -99,7 +100,8 @@ const VALIDATORS = [
   { id: "timetable-export", fn: validateTimetableExport },
   { id: "per-prayer-alerts", fn: validatePerPrayerAlerts },
   { id: "qibla-targets", fn: validateQiblaTargets },
-  { id: "excused-worship-days", fn: validateExcusedWorshipDays }
+  { id: "excused-worship-days", fn: validateExcusedWorshipDays },
+  { id: "sw-cache-safety", fn: validateSwCacheSafety }
 ];
 
 function parseOnlyArg(argv) {
