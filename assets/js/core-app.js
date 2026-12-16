@@ -233,11 +233,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=221";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=221";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=221";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=221";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=221";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=222";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=222";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=222";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=222";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=222";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
