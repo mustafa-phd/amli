@@ -29,28 +29,12 @@
 .tracker-prayer-name{font:700 0.6875rem/1.364 var(--f);white-space:nowrap}
 .tracker-prayer-time{font:500 0.5938rem/1.368 var(--f);color:var(--c-on-surface-subtle);direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 .tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-time{color:var(--c-on-primary-container);opacity:.85}
-.tracker-nawafil-details,.qada-planner-details{border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);overflow:hidden}
-.tracker-nawafil-details summary,.qada-planner-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
-.tracker-nawafil-details summary:focus-visible,.qada-planner-details summary:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
-.tracker-nawafil-details summary::-webkit-details-marker,.qada-planner-details summary::-webkit-details-marker{display:none}
-.tracker-nawafil-details summary .nawafil-chev,.qada-planner-chev{transition:transform .2s var(--m-emph)}
-.tracker-nawafil-details[open] summary .nawafil-chev,.qada-planner-details[open] summary .qada-planner-chev{transform:rotate(180deg)}
-.tracker-nawafil-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 10px 10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent);padding-top:8px}
-.tracker-nafila-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:1px solid var(--c-outline-variant);font:600 0.6875rem/1.455 var(--f);text-align:right;--sl:var(--c-primary)}
-.tracker-nafila-btn[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
-.tracker-nafila-btn .ms{flex:none;color:var(--c-on-surface-variant)}
-.tracker-nafila-btn[aria-pressed="true"] .ms{color:var(--c-primary)}
-.tracker-mafatih-body{display:flex;flex-direction:column;gap:8px;padding:8px 10px 10px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
-.tracker-mafatih-search-wrap{position:relative;display:flex;align-items:center;gap:6px}
-.tracker-mafatih-search{flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-on-surface);font:500 0.75rem/1.5 var(--f)}
-.tracker-mafatih-search::-webkit-search-cancel-button{appearance:none}
-.tracker-mafatih-search:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);border-color:var(--c-primary)}
-.tracker-mafatih-clear{flex:none;min-width:44px;min-height:44px}
-.tracker-mafatih-list{padding:0;border-top:none;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
-.tracker-mafatih-empty{grid-column:1/-1;margin:0;padding:12px 8px;text-align:center;font:500 0.75rem/1.5 var(--f);color:var(--c-on-surface-variant)}
-.tracker-mafatih-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:4px}
-.tracker-mafatih-count{font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
-.tracker-mafatih-more-btn{min-height:44px;padding:0 14px;font-size:0.75rem}
+.qada-planner-details{border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);overflow:hidden}
+.qada-planner-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
+.qada-planner-details summary:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
+.qada-planner-details summary::-webkit-details-marker{display:none}
+.qada-planner-chev{transition:transform .2s var(--m-emph)}
+.qada-planner-details[open] summary .qada-planner-chev{transform:rotate(180deg)}
 .history-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .history-grid.is-30{grid-template-columns:repeat(6,minmax(0,1fr))}
 .history-cell{appearance:none;width:100%;margin:0;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;min-width:44px;padding:6px 2px;border-radius:11px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);text-align:center;--sl:var(--c-primary);transition:background .15s,border-color .15s,box-shadow .15s,transform .12s}
@@ -73,9 +57,6 @@
 .history-reset-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline);font:600 0.6875rem/1.545 var(--f)}
 .history-reset-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #trackerResetExportBtn{background:var(--c-sc-lowest);color:var(--c-primary);border:1px solid var(--c-outline)}
-.tracker-tasbih-head-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
-.tracker-tasbih-head-tools .tracker-pill{white-space:normal;min-width:0;max-width:100%;padding:3px 9px;line-height:1.35;overflow-wrap:anywhere}
-.tracker-tasbih-workspace .tasbih-tap-btn{width:200px;height:200px}
 
 /* Qada Ledger & Daily Repayment Planner (#trackerQadaCard) */
 .qada-zero-state{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant)}
@@ -146,9 +127,6 @@
 .tracker-excused-toggle-label{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer}
 .tracker-excused-toggle-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .tracker-excused-toggle-copy strong{font:700 0.75rem/1.45 var(--f);color:var(--c-on-surface)}
-.tracker-day-excused-bar{display:flex;align-items:center;justify-content:flex-start;gap:8px}
-.tracker-day-excused-btn{min-height:44px;padding:0 12px;gap:6px;font-size:0.7188rem}
-.tracker-day-excused-btn[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
 .tracker-excused-banner{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-lowest));border:1px dashed var(--c-primary);color:var(--c-on-surface)}
 .tracker-excused-banner .ms{flex:none;margin-top:2px;color:var(--c-primary)}
 .tracker-excused-banner-text{margin:0;font:500 0.7188rem/1.6 var(--f);color:var(--c-on-surface)}
@@ -157,7 +135,6 @@
   .tracker-prayer-grid{gap:4px}
   .tracker-prayer-btn{padding:6px 2px;min-height:60px}
   .tracker-prayer-name{font-size:0.625rem;white-space:normal;overflow-wrap:anywhere}
-  .tracker-nawafil-list{grid-template-columns:1fr}
   .history-grid{gap:3px;overflow-x:auto;padding-bottom:2px}
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
   .history-cell{min-height:54px;padding:4px 1px}

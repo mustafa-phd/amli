@@ -62,7 +62,7 @@ function parseMinimalChildren(html) {
 
 function buildMockDom() {
   const elements = [];
-  for (const prefix of ["tasbih", "trackerTasbih"]) {
+  for (const prefix of ["tasbih"]) {
     elements.push(
       [`${prefix}PresetSelect`, "button"],
       [`${prefix}PresetLabel`, "span"],
@@ -172,8 +172,8 @@ export function validateTasbihTapPerf() {
     renderTrackerHistory();
     renderTasbihUI({ forceRebuild: true });
 
-    const presetMenu = byId.get("trackerTasbihPresetMenu");
-    const stagesEl = byId.get("trackerTasbihStages");
+    const presetMenu = byId.get("tasbihPresetMenu");
+    const stagesEl = byId.get("tasbihStages");
     const historyGrid = byId.get("trackerHistoryGrid");
 
     if (presetMenu.childElementCount !== 4) {
@@ -190,8 +190,6 @@ export function validateTasbihTapPerf() {
     presetMenu.innerHTMLWrites = 0;
     stagesEl.innerHTMLWrites = 0;
     historyGrid.innerHTMLWrites = 0;
-    byId.get("tasbihPresetMenu").innerHTMLWrites = 0;
-    byId.get("tasbihStages").innerHTMLWrites = 0;
     mockStorage.resetWriteCount();
     streakScanCalls = 0;
     const historyObjBeforeTaps = state.worshipHistory;
@@ -201,14 +199,14 @@ export function validateTasbihTapPerf() {
       tapTasbih();
     }
 
-    if (byId.get("trackerTasbihCountMain").textContent !== "25") {
-      errors.push(`Expected counter 25 after 25 taps, got ${byId.get("trackerTasbihCountMain").textContent}`);
+    if (byId.get("tasbihCountMain").textContent !== "25") {
+      errors.push(`Expected counter 25 after 25 taps, got ${byId.get("tasbihCountMain").textContent}`);
     }
     if (byId.get("trackerTodayDhikrVal").textContent !== "25") {
       errors.push(`Expected #trackerTodayDhikrVal=25, got ${byId.get("trackerTodayDhikrVal").textContent}`);
     }
-    if (byId.get("trackerTasbihDailyTotal").textContent !== "تسبيح اليوم: 25") {
-      errors.push(`Expected daily pill 'تسبيح اليوم: 25', got '${byId.get("trackerTasbihDailyTotal").textContent}'`);
+    if (byId.get("tasbihDailyTotal").textContent !== "تسبيح اليوم: 25") {
+      errors.push(`Expected daily pill 'تسبيح اليوم: 25', got '${byId.get("tasbihDailyTotal").textContent}'`);
     }
     if (byId.get("tasbihFabBadge").textContent !== "25") {
       errors.push(`Expected FAB badge 25, got ${byId.get("tasbihFabBadge").textContent}`);
@@ -217,11 +215,11 @@ export function validateTasbihTapPerf() {
     if (stage0Num !== "25/34") {
       errors.push(`Expected stage 0 pill '25/34', got '${stage0Num}'`);
     }
-    if (presetMenu.innerHTMLWrites !== 0 || byId.get("tasbihPresetMenu").innerHTMLWrites !== 0) {
-      errors.push(`Rapid taps rebuilt presetMenu via innerHTML (${presetMenu.innerHTMLWrites}/${byId.get("tasbihPresetMenu").innerHTMLWrites} writes)`);
+    if (presetMenu.innerHTMLWrites !== 0) {
+      errors.push(`Rapid taps rebuilt presetMenu via innerHTML (${presetMenu.innerHTMLWrites} writes)`);
     }
-    if (stagesEl.innerHTMLWrites !== 0 || byId.get("tasbihStages").innerHTMLWrites !== 0) {
-      errors.push(`Rapid taps rebuilt stagesEl via innerHTML (${stagesEl.innerHTMLWrites}/${byId.get("tasbihStages").innerHTMLWrites} writes)`);
+    if (stagesEl.innerHTMLWrites !== 0) {
+      errors.push(`Rapid taps rebuilt stagesEl via innerHTML (${stagesEl.innerHTMLWrites} writes)`);
     }
     if (historyGrid.innerHTMLWrites !== 0) {
       errors.push(`Rapid taps rebuilt #trackerHistoryGrid via innerHTML (${historyGrid.innerHTMLWrites} writes)`);

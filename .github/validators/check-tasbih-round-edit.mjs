@@ -79,12 +79,17 @@ export async function validateTasbihRoundEdit() {
   );
   assert(!shellJs.includes('id="tasbihFullTapToggle"') && !shellJs.includes('id="tasbihHapticToggle"') && !shellJs.includes('id="tasbihSoundToggle"'), "Tasbih modal must not render toggles moved to settings.html");
   assert(
-    trackerHtml.includes('id="trackerTasbihNewRoundBtn"') &&
-    trackerHtml.includes('id="trackerTasbihPresetSelect"') &&
-    trackerHtml.includes('id="trackerTasbihPresetMenu"') &&
-    trackerHtml.includes('aria-controls="tasbihResetModalRoot"') &&
-    trackerHtml.includes('aria-controls="tasbihCustomModalRoot"'),
-    "tracker.html must render new round, M3 dropdown, and popup modal triggers"
+    !trackerHtml.includes('id="trackerTasbihCard"') &&
+    !trackerHtml.includes(">مسبحة الذكر والتسبيح<") &&
+    !trackerHtml.includes("tracker-tasbih-workspace") &&
+    !trackerHtml.includes("tasbih-shared.css") &&
+    trackerHtml.includes('id="tasbihFab"') &&
+    trackerHtml.includes('aria-controls="tasbihModalRoot"'),
+    "tracker.html must omit inline #trackerTasbihCard/tasbih-shared.css and render floating #tasbihFab for #tasbihModalRoot"
+  );
+  assert(
+    !tasbihJs.includes('document.body?.dataset?.page === "tracker"'),
+    "tasbih-modal.js must inject and open #tasbihModalRoot on tracker.html as well"
   );
   assert(coreJs.includes('e.code === "Space"') && coreJs.includes("lazyHooks.tapTasbih"), "core-app.js must bind guarded Space-key to lazyHooks.tapTasbih");
   assert(tasbihJs.includes("tasbih-saved-edit") && tasbihJs.includes("updateTasbihCustomPreset"), "tracker-tasbih.js must render .tasbih-saved-edit and implement updateTasbihCustomPreset");

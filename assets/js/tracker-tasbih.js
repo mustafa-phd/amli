@@ -67,13 +67,11 @@ const isValidDateObj = (...args) => coreHooks.isValidDateObj(...args);
 const resolveHijriDate = (...args) => coreHooks.resolveHijriDate(...args);
 const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
 const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...args);
-const getCompletionAriaLabel = (...args) => coreHooks.getCompletionAriaLabel(...args);
 const buildAccessibleButtonLabel = (...args) => coreHooks.buildAccessibleButtonLabel(...args);
 const getIslamicDayKey = (...args) => coreHooks.getIslamicDayKey(...args);
 const getTodayWorshipDhikrStats = (...args) => coreHooks.getTodayWorshipDhikrStats(...args);
 const getWorshipDayObligatoryCount = (...args) => coreHooks.getWorshipDayObligatoryCount(...args);
 const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
-const setWorshipDayExcused = (...args) => Boolean(coreHooks.setWorshipDayExcused?.(...args));
 const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
 const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
 const resetWorshipHistory = (...args) => coreHooks.resetWorshipHistory(...args);
@@ -81,8 +79,6 @@ const getActiveTimeZone = () => (typeof coreHooks.getActiveTimeZone === "functio
 const fmtTime = (...args) => coreHooks.fmtTime(...args);
 const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args);
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
-const normArSearch = (...args) => coreHooks.normArSearch(...args);
-const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
 const exportBackupToFile = (...args) => coreHooks.exportBackupToFile(...args);
@@ -623,18 +619,6 @@ const OBLIGATORY_SHORT_LABELS = {
 };
 const ARABIC_SHORT_DOW = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
 
-const TRACKER_MAFATIH_PAGE_SIZE = 15;
-
-let lastTrackerMafatihContext = null;
-
-function refreshTrackerMafatihOnly() {
-  if (lastTrackerMafatihContext) {
-    renderTrackerMafatihList(lastTrackerMafatihContext.hijriKey, lastTrackerMafatihContext.deeds);
-  } else {
-    renderTrackerChecklist();
-  }
-}
-
 function applyQadaAccrualBanner(pending) {
   const banner = $("#qadaAccrualBanner");
   const summaryEl = $("#qadaAccrualSummary");
@@ -652,192 +636,6 @@ function syncQadaAccrualBannerOnly(now = new Date()) {
   const ledger = ensureQadaLedger();
   const pending = getPendingQadaAccrual(state.worshipHistory, ledger, now);
   applyQadaAccrualBanner(pending);
-}
-
-function ensureTrackerMafatihShell() {
-  const details = $("#trackerMafatihDetails");
-  if (!details || details.dataset.hydrated === "1") return;
-  details.dataset.hydrated = "1";
-  details.innerHTML = `
-    <summary>
-      <span id="trackerMafatihSummaryLabel">أعمال مفاتيح الجنان</span>
-      ${ic("expand_more", "s18 nawafil-chev")}
-    </summary>
-    <div class="tracker-mafatih-body">
-      <div class="tracker-mafatih-search-wrap">
-        <label class="sr-only" for="trackerMafatihSearch">ابحث في أعمال مفاتيح الجنان</label>
-        <input type="search" id="trackerMafatihSearch" class="tracker-mafatih-search" placeholder="ابحث في أعمال مفاتيح الجنان..." autocomplete="off" aria-label="ابحث في أعمال مفاتيح الجنان">
-        <button type="button" class="icon-btn sl tracker-mafatih-clear" id="trackerMafatihClearBtn" aria-label="مسح البحث" hidden>
-          ${ic("close", "s18")}
-        </button>
-      </div>
-      <div class="tracker-nawafil-list tracker-mafatih-list" id="trackerMafatihList" role="group" aria-label="قائمة أعمال مفاتيح الجنان"></div>
-      <div class="tracker-mafatih-footer" id="trackerMafatihFooter" hidden>
-        <span class="tracker-mafatih-count" id="trackerMafatihCount"></span>
-        <button type="button" class="btn tonal sl tracker-mafatih-more-btn" id="trackerMafatihMoreBtn">عرض المزيد</button>
-      </div>
-    </div>
-  `;
-  const searchInput = $("#trackerMafatihSearch");
-  if (searchInput) {
-    searchInput.oninput = e => {
-      state.trackerMafatihQuery = e.target.value || "";
-      state.trackerMafatihLimit = TRACKER_MAFATIH_PAGE_SIZE;
-      refreshTrackerMafatihOnly();
-    };
-  }
-  const clearBtn = $("#trackerMafatihClearBtn");
-  if (clearBtn) {
-    clearBtn.onclick = () => {
-      state.trackerMafatihQuery = "";
-      state.trackerMafatihLimit = TRACKER_MAFATIH_PAGE_SIZE;
-      const input = $("#trackerMafatihSearch");
-      if (input) {
-        input.value = "";
-        input.focus();
-      }
-      refreshTrackerMafatihOnly();
-      announceStatus("تم مسح بحث أعمال مفاتيح الجنان");
-    };
-  }
-  const moreBtn = $("#trackerMafatihMoreBtn");
-  if (moreBtn) {
-    moreBtn.onclick = () => {
-      state.trackerMafatihLimit = (Number(state.trackerMafatihLimit) || TRACKER_MAFATIH_PAGE_SIZE) + TRACKER_MAFATIH_PAGE_SIZE;
-      refreshTrackerMafatihOnly();
-    };
-  }
-  details.addEventListener("toggle", () => {
-    if (!details.open) return;
-    if (!state.dataLoaded || !state.calendarSchedule || !state.hijriDayBuckets) {
-      const listEl = $("#trackerMafatihList");
-      if (listEl && !listEl.children.length) {
-        listEl.innerHTML = '<p class="tracker-mafatih-empty">جارٍ تحميل أعمال مفاتيح الجنان...</p>';
-      }
-      if (typeof coreHooks.loadCatalogInBackground === "function") {
-        coreHooks.loadCatalogInBackground({ index: true, schedule: true, buckets: true })
-          .then(() => renderTrackerChecklist())
-          .catch(() => renderTrackerChecklist());
-      }
-    }
-  });
-}
-
-function renderTrackerMafatihList(hijriKey, mafatihDeeds) {
-  ensureTrackerMafatihShell();
-  const listEl = $("#trackerMafatihList");
-  const summaryEl = $("#trackerMafatihSummaryLabel");
-  const footerEl = $("#trackerMafatihFooter");
-  const countEl = $("#trackerMafatihCount");
-  const moreBtn = $("#trackerMafatihMoreBtn");
-  const clearBtn = $("#trackerMafatihClearBtn");
-  const searchInput = $("#trackerMafatihSearch");
-
-  let mafDone = 0;
-  mafatihDeeds.forEach(st => {
-    if (getItemProgress(hijriKey, st.id).done) mafDone++;
-  });
-  const catalogPending = !state.dataLoaded && mafatihDeeds.length === 0;
-  if (summaryEl) {
-    summaryEl.textContent = catalogPending
-      ? "أعمال مفاتيح الجنان"
-      : `أعمال مفاتيح الجنان (${mafDone}/${mafatihDeeds.length})`;
-  }
-
-  const rawQuery = typeof state.trackerMafatihQuery === "string" ? state.trackerMafatihQuery : "";
-  if (searchInput && document.activeElement !== searchInput && searchInput.value !== rawQuery) {
-    searchInput.value = rawQuery;
-  }
-  if (clearBtn) {
-    clearBtn.hidden = !rawQuery.trim();
-  }
-
-  if (!listEl) return;
-
-  const normQuery = normArSearch(rawQuery).toLowerCase();
-  const tokens = normQuery ? normQuery.split(" ").filter(Boolean) : [];
-  const filtered = tokens.length
-    ? mafatihDeeds.filter(st => {
-        const hay = normArSearch(`${st.name || ""} ${st.kind || ""}`);
-        return matchesAllTokens(hay, tokens);
-      })
-    : mafatihDeeds;
-
-  const limit = Math.max(TRACKER_MAFATIH_PAGE_SIZE, Number(state.trackerMafatihLimit) || TRACKER_MAFATIH_PAGE_SIZE);
-  const shown = filtered.slice(0, limit);
-
-  listEl.innerHTML = "";
-  if (shown.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "tracker-mafatih-empty";
-    empty.textContent = catalogPending
-      ? "جارٍ تحميل أعمال مفاتيح الجنان..."
-      : (tokens.length ? "لا توجد أعمال مطابقة للبحث." : "لا توجد أعمال متاحة حالياً.");
-    listEl.appendChild(empty);
-  } else {
-    shown.forEach(st => {
-      const totalSteps = getStationTotalSteps(st);
-      const prog = getItemProgress(hijriKey, st.id);
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tracker-nafila-btn sl";
-      btn.dataset.stationId = st.id;
-      btn.setAttribute("aria-pressed", String(prog.done));
-      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done, st.name));
-      btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
-      btn.onclick = () => {
-        const res = toggleItemCompleteAll(hijriKey, st.id, totalSteps);
-        const isDone = Boolean(res && res.done);
-        btn.setAttribute("aria-pressed", String(isDone));
-        btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, isDone, st.name));
-        btn.innerHTML = `<span>${st.name}</span>${ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
-        if (summaryEl) {
-          let doneCount = 0;
-          for (let k = 0; k < mafatihDeeds.length; k++) {
-            if (getItemProgress(hijriKey, mafatihDeeds[k].id).done) doneCount++;
-          }
-          summaryEl.textContent = `أعمال مفاتيح الجنان (${doneCount}/${mafatihDeeds.length})`;
-        }
-        const todayKey = getHijriDateKey(state.hijri);
-        if (hijriKey === todayKey) {
-          coreHooks.refreshWorshipProgressUI?.();
-          if (state.renderedTabs.library) coreHooks.renderLibraryTab?.();
-          else state.dirtyTabs.library = true;
-        }
-        if (state.renderedTabs.calendar) {
-          coreHooks.renderCalendar?.();
-          if (state.selectedDay && hijriKey === getHijriDateKey(state.selectedDay)) {
-            coreHooks.renderDayOccasions?.();
-          }
-        } else {
-          state.dirtyTabs.calendar = true;
-        }
-        const msg = isDone ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
-        toast(msg);
-        announceStatus(msg);
-      };
-      listEl.appendChild(btn);
-    });
-  }
-
-  if (footerEl) {
-    const remaining = filtered.length - shown.length;
-    if (remaining > 0) {
-      footerEl.hidden = false;
-      if (countEl) countEl.textContent = `عرض ${shown.length} من ${filtered.length}`;
-      if (moreBtn) {
-        const nextBatch = Math.min(TRACKER_MAFATIH_PAGE_SIZE, remaining);
-        moreBtn.textContent = `عرض المزيد (+${nextBatch})`;
-      }
-    } else if (tokens.length && filtered.length > 0) {
-      footerEl.hidden = false;
-      if (countEl) countEl.textContent = `النتائج: ${filtered.length} من ${mafatihDeeds.length}`;
-      if (moreBtn) moreBtn.hidden = true;
-    } else {
-      footerEl.hidden = true;
-    }
-    if (moreBtn && remaining > 0) moreBtn.hidden = false;
-  }
 }
 
 function resolveTrackerDateContext(now) {
@@ -1033,9 +831,7 @@ function bindTrackerDateNavHandlers() {
 
 function renderTrackerChecklist(now) {
   const obGrid = $("#trackerObligatoryGrid");
-  const nafList = $("#trackerNawafilList");
   const obBadge = $("#trackerTodayObligatoryBadge");
-  const nafSummary = $("#trackerNawafilSummaryLabel");
   if (!obGrid) return;
 
   const refNow = isValidDateObj(now) ? now : new Date();
@@ -1067,10 +863,6 @@ function renderTrackerChecklist(now) {
   if (returnTodayBtn) returnTodayBtn.hidden = !isPastDay;
   const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
   if (card) card.classList.toggle("is-excused-day", dayExcused);
-  const excusedBtn = $("#trackerDayExcusedBtn");
-  if (excusedBtn) excusedBtn.setAttribute("aria-pressed", String(dayExcused));
-  const excusedLabel = $("#trackerDayExcusedLabel");
-  if (excusedLabel) excusedLabel.textContent = dayExcused ? "إلغاء تحديد يوم العذر" : "تحديد هذا اليوم كيوم عذر";
   const excusedBanner = $("#trackerExcusedBanner");
   if (excusedBanner) excusedBanner.hidden = !dayExcused;
 
@@ -1144,62 +936,6 @@ function renderTrackerChecklist(now) {
     obBadge.textContent = `${obDone}/5 فرائض`;
     obBadge.classList.toggle("complete", obDone >= 5);
   }
-
-  const obligatorySet = new Set(OBLIGATORY_PRAYER_IDS);
-  if (nafList) {
-    const nawafil = stations.filter(st => st && st.isCore && !obligatorySet.has(st.id));
-    let nafDone = 0;
-    nafList.innerHTML = "";
-    nawafil.forEach(st => {
-      const totalSteps = getStationTotalSteps(st);
-      const prog = getItemProgress(hijriKey, st.id);
-      if (prog.done) nafDone++;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tracker-nafila-btn sl";
-      btn.dataset.stationId = st.id;
-      btn.setAttribute("aria-pressed", String(prog.done));
-      btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, prog.done, st.name));
-      btn.innerHTML = `<span>${st.name}</span>${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
-      btn.onclick = () => {
-        const res = toggleItemCompleteAll(hijriKey, st.id, totalSteps);
-        const isDone = Boolean(res && res.done);
-        btn.setAttribute("aria-pressed", String(isDone));
-        btn.setAttribute("aria-label", getCompletionAriaLabel(st.name, isDone, st.name));
-        btn.innerHTML = `<span>${st.name}</span>${ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s18")}`;
-        if (nafSummary) {
-          let doneCount = 0;
-          for (let k = 0; k < nawafil.length; k++) {
-            if (getItemProgress(hijriKey, nawafil[k].id).done) doneCount++;
-          }
-          nafSummary.textContent = `النوافل والأعمال اليومية (${doneCount}/${nawafil.length})`;
-        }
-        const todayKey = getHijriDateKey(state.hijri);
-        if (hijriKey === todayKey) {
-          coreHooks.refreshWorshipProgressUI?.();
-        }
-        const msg = isDone ? `تم إتمام «${st.name}»` : `تم إلغاء إتمام «${st.name}»`;
-        toast(msg);
-        announceStatus(msg);
-      };
-      nafList.appendChild(btn);
-    });
-    if (nafSummary) {
-      nafSummary.textContent = `النوافل والأعمال اليومية (${nafDone}/${nawafil.length})`;
-    }
-  }
-
-  const seenMafatihIds = new Set();
-  const rawMafatihDeeds = stations.filter(st => {
-    if (st.isCore || obligatorySet.has(st.id) || seenMafatihIds.has(st.id)) return false;
-    seenMafatihIds.add(st.id);
-    return true;
-  });
-  const mafatihDeeds = typeof coreHooks.sortDrawerDeeds === "function"
-    ? coreHooks.sortDrawerDeeds(refNow, rawMafatihDeeds)
-    : rawMafatihDeeds;
-  lastTrackerMafatihContext = { hijriKey, deeds: mafatihDeeds };
-  renderTrackerMafatihList(hijriKey, mafatihDeeds);
 }
 
 function renderTrackerHistory(now) {
@@ -1350,20 +1086,6 @@ if ($("#trackerExcusedPauseToggle")) {
     const msg = active
       ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة"
       : "تم إيقاف وضع العذر الشرعي";
-    toast(msg);
-    announceStatus(msg);
-  };
-}
-if ($("#trackerDayExcusedBtn")) {
-  $("#trackerDayExcusedBtn").onclick = () => {
-    const ctx = resolveTrackerDateContext();
-    const next = !isWorshipDayExcused(state.worshipHistory, ctx.activeDateKey);
-    setWorshipDayExcused(ctx.activeDateKey, next);
-    syncProgressViews(ctx.activeDateKey);
-    if (!state.renderedTabs.tracker) renderTrackerQada();
-    const msg = next
-      ? `تم تحديد يوم ${ctx.formattedDate} كيوم عذر شرعي`
-      : `تم إلغاء تحديد يوم ${ctx.formattedDate} كيوم عذر شرعي`;
     toast(msg);
     announceStatus(msg);
   };
