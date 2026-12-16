@@ -105,6 +105,32 @@ const WAVE13B_SEASONAL_CHECKS = [
   { id: 426, minLen: 2200, opening: "التعقيبات المختصة بصلاة الصبح", closing: "من خلفهم سدا فأغشيناهم فهم لا يبصرون" }
 ];
 
+// Wave 14A: Canonical opening, closing, and minimum-length locks for 22 restored seasonal & Jamkaran practices
+const WAVE14A_SEASONAL_CHECKS = [
+  { id: 109, minLen: 1450, opening: "ليلة الثالث عشر من شهر رجب الأصب", closing: "فإنه غير منقوص ما أعطيت، وزدني من فضلك يا كريم" },
+  { id: 110, minLen: 1300, opening: "يوم الثالث عشر من شهر رجب هو أول الأيام البيض", closing: "والاستغفار والصلاة على محمد وآل محمد الطيبين الطاهرين" },
+  { id: 114, minLen: 1650, opening: "اليوم الخامس والعشرون من شهر رجب هو يوم استشهاد", closing: "وتفريج الكروب وقضاء الحوائج بالتوسل به عليه السلام" },
+  { id: 117, minLen: 1350, opening: "آخر يوم من شهر رجب الأصب", closing: "يعطى ثواب الصديقين ويستجاب دعاؤه بإذن الله تعالى" },
+  { id: 122, minLen: 1250, opening: "الليلة الأولى من شهر شعبان المعظم", closing: "والصلاة على محمد وآل محمد والتهيؤ لصيام هذا الشهر المبارك" },
+  { id: 123, minLen: 1250, opening: "اليوم الأول من شهر شعبان المعظم", closing: "وقراءة الصلوات الشعبانية عند الزوال والمناجاة الشعبانية بخشوع وإقبال" },
+  { id: 125, minLen: 1100, opening: "ليلة الثالث عشر من شهر شعبان المعظم", closing: "وقراءة المناجاة الشعبانية والدعاء بما يتيسر من الأدعية المأثورة" },
+  { id: 126, minLen: 3500, opening: "ليلة النصف من شهر شعبان المعظم هي أفضل الليالي", closing: "اغفر لي العظيم فإنه لا يغفر الذنب العظيم إلا الرب العظيم" },
+  { id: 127, minLen: 1500, opening: "يوم النصف من شهر شعبان المعظم هو يوم عيد مولد", closing: "وتجديد البيعة لإمام الزمان عجل الله تعالى فرجه الشريف" },
+  { id: 137, minLen: 2650, opening: "ليالي شهر رمضان المبارك هي أشرف ليالي السنة", closing: "ومن كل سوء يا لا إله إلا أنت بحق لا إله إلا أنت فنجنا" },
+  { id: 155, minLen: 1350, opening: "اليوم السادس من شهر رمضان المبارك", closing: "من الذكر وتلاوة القرآن بارك الله له في يومه وتقبل عمله" },
+  { id: 156, minLen: 1500, opening: "الأيام البيض من شهر رمضان المبارك", closing: "من الاستغفار والتوبة وصلة الرحم وتلاوة القرآن الكريم" },
+  { id: 157, minLen: 1650, opening: "ليلة الخامس عشر من شهر رمضان المبارك", closing: "وتهنئة المؤمنين بمولد الإمام الحسن المجتبى عليه السلام" },
+  { id: 158, minLen: 1000, opening: "ليلة السابع عشر من شهر رمضان المبارك", closing: "والإكثار من الصلاة على محمد وآل محمد عليهم السلام" },
+  { id: 173, minLen: 1600, opening: "الليلة الثالثة والعشرون من شهر رمضان المبارك", closing: "وتعظيم نهارها كليلها بالعبادة والذكر والدعاء" },
+  { id: 194, minLen: 1750, opening: "شهر محرم الحرام هو شهر حزن أهل البيت عليهم السلام", closing: "بثأره مع وليه الإمام المهدي من آل محمد عليهم السلام" },
+  { id: 195, minLen: 2250, opening: "ليلة الأول من شهر محرم ويومه هما مستهل السنة", closing: "بعد إذ هديتنا وهب لنا من لدنك رحمة إنك أنت الوهاب" },
+  { id: 199, minLen: 1250, opening: "يوم الثامن والعشرين من شهر صفر هو يوم وفاة خاتم", closing: "النبي الأكرم صلى الله عليه وآله وإلى أهل بيته عليهم السلام" },
+  { id: 200, minLen: 1250, opening: "ليلة الأول من شهر ربيع الأول هي ليلة المبيت", closing: "وذكر الله تعالى وشكره على نعمة الإسلام والولاية" },
+  { id: 205, minLen: 1900, opening: "يوم العشرين من شهر جمادى الآخرة هو يوم عيد مبارك", closing: "والتهنئة بمولدها الشريف، وقراءة تسبيحها المأثور" },
+  { id: 207, minLen: 1850, opening: "اليوم الأول من كل شهر قمري له أعمال شريفة مأثورة", closing: "رب لا تذرني فردا وأنت خير الوارثين" },
+  { id: 498, minLen: 1700, opening: "صلاة الإمام الحجة المهدي عجل الله تعالى فرجه الشريف في مسجد جمكران", closing: "تعجيل فرج وليه وقضاء حوائجه للدنيا والآخرة" }
+];
+
 // Non-fingerprint summary marker regexes (monotonic CI ratchets)
 const NUMBERED_SUMMARY_LIST_RE = /(?:^|\n)\s*1[-.)]\s[\s\S]*?(?:\n)\s*2[-.)]\s/;
 const BIMA_YASHA_PLACEHOLDER_RE = /بما\s+يشاء/;
@@ -528,17 +554,17 @@ export function validateRitualGuides(datasets) {
     }
   }
 
-  // 6f. Wave 13B: Canonical opening, closing, minimum-length, zero-fingerprint locks for Whispered Prayers (77-92) and 13 seasonal acts
-  for (const check of [...WAVE13B_MUNAJAT_CHECKS, ...WAVE13B_SEASONAL_CHECKS]) {
+  // 6f. Wave 13B & Wave 14A: Canonical opening, closing, minimum-length, zero-fingerprint locks for Whispered Prayers (77-92), 13 Wave 13B seasonal acts, and 22 Wave 14A seasonal & Jamkaran acts
+  for (const check of [...WAVE13B_MUNAJAT_CHECKS, ...WAVE13B_SEASONAL_CHECKS, ...WAVE14A_SEASONAL_CHECKS]) {
     const item = fullById.get(check.id);
     if (!item) {
-      errors.push(`ID ${check.id}: missing Wave 13B restored entry`);
+      errors.push(`ID ${check.id}: missing restored canonical entry`);
       continue;
     }
     const rawText = (item.arabic_text || "").trim();
     const cleanText = rawText.replace(ARABIC_DIACRITICS_RE, "");
     if (rawText.length < check.minLen) {
-      errors.push(`ID ${check.id} (${item.title}): Wave 13B text too short (${rawText.length} < ${check.minLen} chars)`);
+      errors.push(`ID ${check.id} (${item.title}): restored text too short (${rawText.length} < ${check.minLen} chars)`);
     }
     if (!cleanText.includes(check.opening)) {
       errors.push(`ID ${check.id} (${item.title}): missing canonical opening '${check.opening}'`);
@@ -547,13 +573,13 @@ export function validateRitualGuides(datasets) {
       errors.push(`ID ${check.id} (${item.title}): missing canonical closing '${check.closing}'`);
     }
     if (rawText.includes("،") && rawText.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(rawText)) {
-      errors.push(`ID ${check.id} (${item.title}): Wave 13B restored entry must not carry editorial fingerprint`);
+      errors.push(`ID ${check.id} (${item.title}): restored entry must not carry editorial fingerprint`);
     }
     if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) {
-      errors.push(`ID ${check.id} (${item.title}): Wave 13B restored entry must not contain numbered summary outline`);
+      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain numbered summary outline`);
     }
     if (BIMA_YASHA_PLACEHOLDER_RE.test(rawText)) {
-      errors.push(`ID ${check.id} (${item.title}): Wave 13B restored entry must not contain 'بما يشاء' placeholder`);
+      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain 'بما يشاء' placeholder`);
     }
   }
 
@@ -580,9 +606,10 @@ export function validateRitualGuides(datasets) {
 
   // Monotonic ratchets: cap remaining modern-punctuated editorial-fingerprint practice entries
   // and non-fingerprint summary markers (numbered outlines & 'بما يشاء' placeholders)
-  // (dropped from 217 -> 204 in Wave 10 PR A1 -> 205 in Wave 10 PR A2 -> 190 in Wave 11 PR A1 -> 182 in Wave 11 PR A2 -> 161 in Wave 13B)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 161;
-  const MAX_NUMBERED_SUMMARY_PRACTICES = 33;
+  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A)
+  // (numbered summary outlines: 33 -> 11 in Wave 14A)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 150;
+  const MAX_NUMBERED_SUMMARY_PRACTICES = 11;
   const MAX_BIMA_YASHA_PRACTICES = 0;
   let editorialFingerprintCount = 0;
   let numberedSummaryCount = 0;
