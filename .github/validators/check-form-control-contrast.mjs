@@ -104,9 +104,8 @@ function isFormControlSelector(selector) {
     if (!s || /:has\(/i.test(s)) return false;
     // Direct element selectors for input, select, textarea
     if (/(?:^|[\s>+~])(?:input|select|textarea)(?:$|[\s.:#\[>+~])/i.test(s)) return true;
-    // Known form control classes ending in -input, -select, -textarea, or -search (excluding wrapper/bar/toggle/panel)
+    // Known form control classes ending in -input, -select, -textarea (excluding wrapper/bar/toggle/panel)
     if (/\.(?:[a-z0-9-]+-)?(?:input|select|textarea)(?:$|[\s.:#\[>+~])/i.test(s)) return true;
-    if (/\.tracker-mafatih-search(?:$|[\s.:#\[>+~])/i.test(s)) return true;
     return false;
   });
 }
@@ -194,14 +193,6 @@ export function validateFormControlContrast() {
   const trackerCss = readText("assets/css/tracker.css");
   const settingsCss = readText("assets/css/settings.css");
 
-  assert(
-    /\.tracker-mafatih-search\{[^}]*--c-control-border/.test(trackerCss),
-    "assets/css/tracker.css .tracker-mafatih-search must use --c-control-border"
-  );
-  assert(
-    /\.tracker-mafatih-search:focus-visible\{[^}]*--focus-ring-width[^}]*--focus-ring-color[^}]*--focus-ring-offset/.test(trackerCss),
-    "assets/css/tracker.css .tracker-mafatih-search:focus-visible must use global focus ring tokens"
-  );
   assert(
     /\.qada-est-field input\{[^}]*--c-control-border/.test(trackerCss),
     "assets/css/tracker.css .qada-est-field input must use --c-control-border"

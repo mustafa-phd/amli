@@ -72,12 +72,13 @@ export async function validateBatch5bParity() {
     "settings.html/settings.js must render Tasbih sound toggle and tasbih-modal.js must render custom adhkar controls"
   );
   assert(
-    trackerHtml.includes('id="trackerTasbihPresetSelect"') &&
-    trackerHtml.includes('id="trackerTasbihPresetMenu"') &&
-    trackerHtml.includes('id="trackerTasbihSavedList"') &&
-    trackerHtml.includes('id="trackerTasbihAddCustomBtn"') &&
-    trackerHtml.includes('aria-controls="tasbihCustomModalRoot"'),
-    "tracker.html must provide M3 Tasbih dropdown and custom adhkar popup parity"
+    !trackerHtml.includes('id="trackerTasbihCard"') &&
+    trackerHtml.includes('id="tasbihFab"') &&
+    tasbihModalJs.includes('id="tasbihPresetSelect"') &&
+    tasbihModalJs.includes('id="tasbihPresetMenu"') &&
+    tasbihModalJs.includes('id="tasbihAddCustomBtn"') &&
+    tasbihModalJs.includes('aria-controls="tasbihCustomModalRoot"'),
+    "tracker.html must use floating #tasbihFab while tasbih-modal.js provides M3 Tasbih dropdown and custom adhkar popup parity"
   );
   assert(
     trackerTasbihJs.includes("saveTasbihCustomPreset") && trackerTasbihJs.includes("deleteTasbihCustomPreset"),

@@ -53,16 +53,6 @@ function createMockTrackerDom() {
       ["trackerNextDayBtn", "button", { disabled: true }],
       ["trackerReturnTodayBtn", "button", { hidden: true }],
       ["trackerObligatoryGrid", "div"],
-      ["trackerNawafilList", "div"],
-      ["trackerNawafilSummaryLabel", "span"],
-      ["trackerMafatihDetails", "details"],
-      ["trackerMafatihList", "div"],
-      ["trackerMafatihSummaryLabel", "span"],
-      ["trackerMafatihFooter", "div"],
-      ["trackerMafatihCount", "span"],
-      ["trackerMafatihMoreBtn", "button"],
-      ["trackerMafatihClearBtn", "button"],
-      ["trackerMafatihSearch", "input"],
       ["trackerQadaCard", "section"],
       ["qadaAccrualBanner", "div", { hidden: true }],
       ["qadaAccrualSummary", "p"],
@@ -320,10 +310,10 @@ export async function validateTrackerPastDay() {
     // 7. Static checks: tracker.html card order and v131 cache bust consistency
     const trackerHtml = readText("tracker.html");
     const idxHistory = trackerHtml.indexOf('id="trackerHistoryCard"');
-    const idxTasbih = trackerHtml.indexOf('id="trackerTasbihCard"');
     const idxChecklist = trackerHtml.indexOf('id="trackerChecklistCard"');
     const idxQada = trackerHtml.indexOf('id="trackerQadaCard"');
-    assert(idxHistory > 0 && idxHistory < idxTasbih && idxTasbih < idxChecklist && idxChecklist < idxQada, "tracker.html must preserve card order with #trackerHistoryCard first");
+    assert(!trackerHtml.includes('id="trackerTasbihCard"'), "tracker.html must not render inline #trackerTasbihCard");
+    assert(idxHistory > 0 && idxHistory < idxChecklist && idxChecklist < idxQada, "tracker.html must preserve card order with #trackerHistoryCard first");
     }
   );
 

@@ -725,8 +725,6 @@ const state = {
   },
   historyRangeDays: 7,
   trackerSelectedDateKey: null,
-  trackerMafatihQuery: "",
-  trackerMafatihLimit: 15,
   tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true, sound: false, fullAreaTap: false, customLabel: "", customPresets: [], presetProgress: {} },
   stations: [],
   stationsDayKey: "",

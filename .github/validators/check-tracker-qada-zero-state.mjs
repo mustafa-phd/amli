@@ -94,11 +94,11 @@ export async function validateTrackerQadaZeroState() {
   const trackerHtml = readText("tracker.html");
   assert(trackerHtml.includes("<title>مفاتيح الجنان — عملي</title>"), "tracker.html must remain named 'عملي'");
   const idxHistory = trackerHtml.indexOf('id="trackerHistoryCard"');
-  const idxTasbih = trackerHtml.indexOf('id="trackerTasbihCard"');
   const idxChecklist = trackerHtml.indexOf('id="trackerChecklistCard"');
   const idxQada = trackerHtml.indexOf('id="trackerQadaCard"');
+  assert(!trackerHtml.includes('id="trackerTasbihCard"'), "tracker.html must not render inline #trackerTasbihCard");
   assert(
-    idxHistory > 0 && idxHistory < idxChecklist && idxHistory < idxTasbih && idxTasbih < idxChecklist && idxChecklist < idxQada,
+    idxHistory > 0 && idxHistory < idxChecklist && idxChecklist < idxQada,
     "tracker.html must keep #trackerHistoryCard first above #trackerChecklistCard and #trackerQadaCard"
   );
 

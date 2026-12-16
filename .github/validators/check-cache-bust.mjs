@@ -22,7 +22,7 @@ const HTML_PAGES = [
   { file: "index.html", pageCss: "./assets/css/times.css", pageJs: "./assets/js/pages/times.js", extraCss: [] },
   { file: "calendar.html", pageCss: "./assets/css/calendar.css", pageJs: "./assets/js/pages/calendar.js", extraCss: ["./assets/css/verify-badge.css"] },
   { file: "library.html", pageCss: "./assets/css/library.css", pageJs: "./assets/js/pages/library.js", extraCss: ["./assets/css/verify-badge.css"] },
-  { file: "tracker.html", pageCss: "./assets/css/tracker.css", pageJs: "./assets/js/pages/tracker.js", extraCss: ["./assets/css/tasbih-shared.css"] },
+  { file: "tracker.html", pageCss: "./assets/css/tracker.css", pageJs: "./assets/js/pages/tracker.js", extraCss: [] },
   { file: "settings.html", pageCss: "./assets/css/settings.css", pageJs: "./assets/js/pages/settings.js", extraCss: ["./assets/css/typography-controls.css", "./assets/css/alert-card-shared.css"] }
 ];
 

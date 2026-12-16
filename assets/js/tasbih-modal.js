@@ -25,8 +25,7 @@ import {
   setTasbihFullAreaTap,
   syncTasbihFabBadge,
   isSafeObjectKey,
-  formatArCount,
-  prefersReducedMotion
+  formatArCount
 } from "./state.js";
 
 const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
@@ -148,8 +147,8 @@ function ensureTasbihSubModals() {
 
 function ensureTasbihOverlay() {
   if (typeof document === "undefined" || document.getElementById("tasbihModalRoot")) return;
-  if (document.body?.dataset?.page === "tracker" || document.getElementById("trackerTasbihTapBtn")) return;
   insertBeforeAnchorOrBody(TASBIH_MODAL_HTML);
+  bindTasbihModalControls();
 }
 
 ensureTasbihOverlay();
@@ -193,7 +192,7 @@ function syncActivePresetProgressToMap(tasbih = state.tasbih) {
 }
 
 function closeTasbihDropdown(prefix = null, { restoreFocus = false } = {}) {
-  const prefixes = prefix ? [prefix] : ["tasbih", "trackerTasbih"];
+  const prefixes = prefix ? [prefix] : ["tasbih"];
   for (const p of prefixes) {
     const menu = $(`#${p}PresetMenu`);
     const trigger = $(`#${p}PresetSelect`);
@@ -211,8 +210,6 @@ function openTasbihDropdown(prefix) {
   const menu = $(`#${prefix}PresetMenu`);
   const trigger = $(`#${prefix}PresetSelect`);
   if (!menu || !trigger) return false;
-  const other = prefix === "tasbih" ? "trackerTasbih" : "tasbih";
-  closeTasbihDropdown(other);
   menu.hidden = false;
   trigger.setAttribute("aria-expanded", "true");
   openTasbihDropdownPrefix = prefix;
@@ -933,9 +930,6 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   if (prefix === "tasbih") {
     const dlgBody = $("#tasbihDlgBody");
     if (dlgBody) dlgBody.classList.toggle("is-full-tap", state.tasbih.fullAreaTap === true);
-  } else if (prefix === "trackerTasbih") {
-    const trackerCard = $("#trackerTasbihCard");
-    if (trackerCard) trackerCard.classList.toggle("is-full-tap", state.tasbih.fullAreaTap === true);
   }
 
   if (dailyTotalPill) {
@@ -948,7 +942,6 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 
 function renderTasbihUI(options = {}) {
   renderTasbihSurface("tasbih", options);
-  renderTasbihSurface("trackerTasbih", options);
 }
 
 
@@ -957,16 +950,16 @@ let tasbihTriggerEl = null;
 function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
   closeHeaderPopovers();
   dismissToast();
+  ensureTasbihOverlay();
+  coreHooks.ensureOverlaysCss?.();
+  coreHooks.ensureTasbihCss?.();
   if (typeof presetId === "string" && Object.hasOwn(TASBIH_PRESETS, presetId)) {
     selectTasbihPreset(presetId, { forceReset: false });
   } else {
     renderTasbihUI();
   }
   const root = $("#tasbihModalRoot");
-  if (!root) {
-    openTasbihInTracker(presetId);
-    return;
-  }
+  if (!root) return;
   if (root.hidden) {
     tasbihTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : $("#tasbihFab"));
   }
@@ -1009,11 +1002,7 @@ function closeTasbihModal() {
 
 if ($("#tasbihFab")) {
   $("#tasbihFab").onclick = () => {
-    if (document.body?.dataset?.page === "tracker" || state.activeTab === "tracker") {
-      openTasbihInTracker();
-    } else {
-      openTasbihModal({ triggerEl: $("#tasbihFab") });
-    }
+    openTasbihModal({ triggerEl: $("#tasbihFab") });
   };
 }
 function bindTasbihSurfaceControls(prefix) {
@@ -1114,9 +1103,26 @@ function bindTasbihSubModalControls() {
   }
 }
 
-if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
-bindTasbihSurfaceControls("tasbih");
-bindTasbihSurfaceControls("trackerTasbih");
+function bindTasbihModalControls() {
+  if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
+  bindTasbihSurfaceControls("tasbih");
+  const dlgBody = $("#tasbihDlgBody");
+  if (dlgBody && dlgBody.dataset?.fullTapBound !== "1") {
+    if (dlgBody.dataset) dlgBody.dataset.fullTapBound = "1";
+    dlgBody.addEventListener("click", e => {
+      if (!state.tasbih.fullAreaTap) return;
+      const target = e.target;
+      if (target && typeof target.closest === "function") {
+        if (target.closest("button, a, input, label, select, textarea, .tasbih-preset-bar, .tasbih-dropdown-menu, .tasbih-saved-list, .tasbih-actions, .tasbih-complete-banner")) {
+          return;
+        }
+      }
+      tapTasbih();
+    });
+  }
+}
+
+bindTasbihModalControls();
 bindTasbihSubModalControls();
 
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
@@ -1128,55 +1134,10 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
   });
 }
 
-if ($("#tasbihDlgBody")) {
-  $("#tasbihDlgBody").addEventListener("click", e => {
-    if (!state.tasbih.fullAreaTap) return;
-    const target = e.target;
-    if (target && typeof target.closest === "function") {
-      if (target.closest("button, a, input, label, select, textarea, .tasbih-preset-bar, .tasbih-dropdown-menu, .tasbih-saved-list, .tasbih-actions, .tasbih-complete-banner")) {
-        return;
-      }
-    }
-    tapTasbih();
-  });
-}
-
-if ($("#trackerTasbihCard")) {
-  $("#trackerTasbihCard").addEventListener("click", e => {
-    if (!state.tasbih.fullAreaTap) return;
-    const target = e.target;
-    if (target && typeof target.closest === "function") {
-      if (target.closest("button, a, input, label, select, textarea, .tracker-card-head, .tasbih-preset-bar, .tasbih-dropdown-menu, .tasbih-saved-list, .tasbih-actions, .tasbih-complete-banner")) {
-        return;
-      }
-    }
-    tapTasbih();
-  });
-}
-
 function openTasbihInTracker(presetId) {
   closeHeaderPopovers();
   closeModal();
-  if (typeof presetId === "string" && Object.hasOwn(TASBIH_PRESETS, presetId)) {
-    selectTasbihPreset(presetId, { forceReset: false });
-  }
-  if (!$("#tab-tracker")) {
-    window.location.href = "tracker.html#trackerTasbihCard";
-    return;
-  }
-  renderTasbihUI();
-  const card = $("#trackerTasbihCard");
-  if (card && typeof card.scrollIntoView === "function") {
-    card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-  }
-  const tapBtn = $("#trackerTasbihTapBtn");
-  if (tapBtn) {
-    try {
-      tapBtn.focus({ preventScroll: true });
-    } catch {
-      tapBtn.focus();
-    }
-  }
+  openTasbihModal({ presetId });
 }
 
 
@@ -1190,13 +1151,10 @@ function handleTasbihSubOverlayKeydown(e, handleDialogKeydown) {
     handleDialogKeydown(e, $("#tasbihCustomModalDialog"), () => closeTasbihCustomModal({ restoreFocus: true }));
     return true;
   }
-  if (e.key === "Escape" && (
-    ($("#tasbihPresetMenu") && !$("#tasbihPresetMenu").hidden) ||
-    ($("#trackerTasbihPresetMenu") && !$("#trackerTasbihPresetMenu").hidden)
-  )) {
+  if (e.key === "Escape" && $("#tasbihPresetMenu") && !$("#tasbihPresetMenu").hidden) {
     e.preventDefault();
     e.stopPropagation();
-    closeTasbihDropdown(null, { restoreFocus: true });
+    closeTasbihDropdown("tasbih", { restoreFocus: true });
     return true;
   }
   return false;

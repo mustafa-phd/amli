@@ -43,7 +43,17 @@ export async function validateExcusedWorshipDays() {
   const backupJs = readText("assets/js/backup.js");
 
   assert(trackerHtml.includes('id="trackerExcusedPauseToggle"'), "tracker.html must include #trackerExcusedPauseToggle");
-  assert(trackerHtml.includes('id="trackerDayExcusedBtn"'), "tracker.html must include #trackerDayExcusedBtn");
+  assert(
+    !trackerHtml.includes('id="trackerDayExcusedBtn"') && !trackerHtml.includes('id="trackerDayExcusedBar"'),
+    "tracker.html must not render duplicate #trackerDayExcusedBtn inside #trackerChecklistCard"
+  );
+  assert(
+    !trackerHtml.includes('id="trackerNawafilDetails"') &&
+    !trackerHtml.includes('id="trackerMafatihDetails"') &&
+    !trackerHtml.includes("النوافل والأعمال اليومية") &&
+    !trackerHtml.includes("أعمال مفاتيح الجنان"),
+    "tracker.html #trackerChecklistCard must not render Nawafil or Mafatih subsections"
+  );
   assert(trackerHtml.includes('id="trackerExcusedBanner"'), "tracker.html must include #trackerExcusedBanner");
   assert(trackerHtml.includes("صيام") && trackerHtml.includes("يدوياً"), "tracker.html excused banner must explain Ja'fari fasting Qada rule");
   assert(trackerCss.includes(".history-cell.is-excused"), "tracker.css must style .history-cell.is-excused");

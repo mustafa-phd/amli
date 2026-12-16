@@ -9,11 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=196"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=196">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=196">
-<link rel="stylesheet" href="./assets/css/tasbih-shared.css?v=196">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=196">
+<script src="./assets/js/theme-boot.js?v=197"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=197">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=197">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=197">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -100,62 +99,6 @@
           </div>
         </section>
 
-        <section class="card tracker-card tracker-tasbih-workspace" id="trackerTasbihCard" aria-label="مساحة التسبيح والذكر">
-          <div class="tracker-card-head">
-            <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-tasbih"/></svg>مسبحة الذكر والتسبيح</h2>
-            <div class="tracker-tasbih-head-tools">
-              <span class="tracker-pill" id="trackerTasbihDailyTotal">تسبيح اليوم: 0</span>
-            </div>
-          </div>
-          <div class="tasbih-preset-bar">
-            <div class="tasbih-select-wrap" id="trackerTasbihSelectWrap">
-              <button type="button" class="tasbih-dropdown-trigger sl" id="trackerTasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="trackerTasbihPresetMenu">
-                <span class="tasbih-dropdown-label" id="trackerTasbihPresetLabel">تسبيح الزهراء</span>
-                <svg class="ms s18 tasbih-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-              </button>
-              <div class="tasbih-dropdown-menu" id="trackerTasbihPresetMenu" role="listbox" aria-label="صيغ التسبيح في المتابعة" hidden></div>
-            </div>
-            <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="trackerTasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot">
-              <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
-              <span>إضافة ذكر</span>
-            </button>
-          </div>
-          <div class="tasbih-saved-list" id="trackerTasbihSavedList" role="group" aria-label="الأذكار المحفوظة" hidden></div>
-          <div class="tasbih-stages" id="trackerTasbihStages" hidden></div>
-          <div class="tasbih-complete-banner" id="trackerTasbihCompleteBanner" role="status" aria-live="polite" hidden>
-            <span class="tasbih-complete-text">
-              <svg class="ms s20" aria-hidden="true"><use href="#ic-check_circle-fill"/></svg>
-              <span id="trackerTasbihCompleteMsg">تقبل الله! أتممت الذكر</span>
-            </span>
-            <button type="button" class="btn btn-primary btn-sm sl tasbih-new-round-btn" id="trackerTasbihNewRoundBtn">
-              <svg class="ms s16" aria-hidden="true"><use href="#ic-refresh"/></svg>
-              <span>جولة جديدة</span>
-            </button>
-          </div>
-          <div class="tasbih-tap-wrap">
-            <div class="tasbih-dhikr-label" id="trackerTasbihDhikrLabel">الله أكبر</div>
-            <button type="button" class="tasbih-tap-btn sl" id="trackerTasbihTapBtn" aria-label="عداد التسبيح">
-              <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
-                <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
-                <circle class="tasbih-ring-fill" id="trackerTasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
-              </svg>
-              <span class="tasbih-count-main" id="trackerTasbihCountMain">0</span>
-              <span class="tasbih-count-sub" id="trackerTasbihCountSub">من 34</span>
-            </button>
-            <div class="tasbih-total-line" id="trackerTasbihTotalLine" hidden>المجموع الكلي: <bdi dir="ltr"></bdi></div>
-          </div>
-          <div class="tasbih-actions">
-            <button type="button" class="btn tonal sl" id="trackerTasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
-              <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
-              <span>تراجع</span>
-            </button>
-            <button type="button" class="btn outlined sl" id="trackerTasbihResetBtn" aria-label="إعادة تصفير عداد التسبيح" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot">
-              <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
-              <span>تصفير</span>
-            </button>
-          </div>
-        </section>
-
         <section class="card tracker-card" id="trackerChecklistCard" aria-label="متابعة الصلوات اليومية">
           <div class="tracker-card-head">
             <h2 class="tracker-card-title" id="trackerChecklistTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-task_alt"/></svg><span id="trackerChecklistTitleText">متابعة صلوات اليوم</span></h2>
@@ -174,25 +117,11 @@
             </button>
             <button type="button" class="btn tonal btn-sm sl tracker-today-btn" id="trackerReturnTodayBtn" hidden>العودة لليوم</button>
           </div>
-          <div class="tracker-day-excused-bar" id="trackerDayExcusedBar">
-            <button type="button" class="btn outlined btn-sm sl tracker-day-excused-btn" id="trackerDayExcusedBtn" aria-pressed="false">
-              <svg class="ms s16" aria-hidden="true"><use href="#ic-info"/></svg>
-              <span id="trackerDayExcusedLabel">تحديد هذا اليوم كيوم عذر</span>
-            </button>
-          </div>
           <div class="tracker-excused-banner" id="trackerExcusedBanner" role="status" hidden>
             <svg class="ms s18" aria-hidden="true"><use href="#ic-info"/></svg>
             <p class="tracker-excused-banner-text">هذا اليوم مُسجَّل كيوم عذر شرعي؛ السلسلة محفوظة ولا تُضاف فوائت صلاة تلقائياً. تنبيه فقهي: يسقط قضاء الصلوات اليومية في أيام العذر، أما أيام صيام شهر رمضان فتُقضى ويمكنك تسجيلها يدوياً في سجل القضاء أدناه.</p>
           </div>
           <div class="tracker-prayer-grid" id="trackerObligatoryGrid" role="group" aria-label="الصلوات الخمس الواجبة"></div>
-          <details class="tracker-nawafil-details" id="trackerNawafilDetails">
-            <summary>
-              <span id="trackerNawafilSummaryLabel">النوافل والأعمال اليومية</span>
-              <svg class="ms s18 nawafil-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-            </summary>
-            <div class="tracker-nawafil-list" id="trackerNawafilList" role="group" aria-label="النوافل والمحطات اليومية"></div>
-          </details>
-          <details class="tracker-nawafil-details" id="trackerMafatihDetails"></details>
         </section>
 
         <section class="card tracker-card" id="trackerQadaCard" aria-label="سجل القضاء وخطة السداد">
@@ -380,6 +309,13 @@
   </div>
 </main>
 
+<!-- FLOATING TASBIH ACTION BUTTON -->
+<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot" aria-expanded="false">
+  <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+  <span class="tasbih-fab-label">مسبحة</span>
+  <span class="tasbih-fab-badge" id="tasbihFabBadge" aria-hidden="true" hidden>0</span>
+</button>
+
 <!-- BOTTOM NAVIGATION BAR -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
   <div class="bottom-nav-inner">
@@ -410,6 +346,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=196"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=197"></script>
 </body>
 </html>

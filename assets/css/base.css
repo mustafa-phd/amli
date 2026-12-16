@@ -320,7 +320,6 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
 .tasbih-complete-text{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .tasbih-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tasbih-actions .btn{min-height:44px;width:100%}
-.tracker-tasbih-workspace.is-full-tap{cursor:pointer;touch-action:manipulation;user-select:none}
 .tasbih-launch-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--c-outline-variant) 65%,transparent)}
 .tasbih-launch-btn{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 12px;border-radius:22px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent);font:600 0.6875rem/1.455 var(--f);--sl:var(--c-on-secondary-container)}
 
