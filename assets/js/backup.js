@@ -189,17 +189,19 @@ function getBackupFilename(now = new Date()) {
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
-  return `amli-backup-${yyyy}-${mm}-${dd}.json`;
+  return `amli-backup-${yyyy}-${mm}-${dd}.amli`;
 }
 
-function buildBackupEnvelope(now = new Date()) {
+function buildBackupEnvelope(now = new Date(), options = {}) {
   if (typeof coreHooks.flushPendingTasbihPersistence === "function") {
     coreHooks.flushPendingTasbihPersistence(now);
   }
+  const includeQada = options?.includeQada !== false;
   const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
   const data = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
+      if (!includeQada && key === QADA_LEDGER_KEY) continue;
       let raw = null;
       try {
         raw = localStorage.getItem(key);
@@ -216,12 +218,16 @@ function buildBackupEnvelope(now = new Date()) {
       }
     }
   }
-  return {
+  const envelope = {
     app: "amli",
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: d.toISOString(),
     data
   };
+  if (!includeQada) {
+    envelope.includeQada = false;
+  }
+  return envelope;
 }
 
 function bytesToBase64Url(bytes) {
@@ -459,14 +465,14 @@ async function decodePortableBackupCode(rawInput, passphrase = "") {
   }
   const trimmed = typeof rawInput === "string" ? rawInput.trim() : "";
   if (!trimmed) {
-    throw new Error("يرجى لصق رمز النسخة الاحتياطية أو اختيار ملف JSON أولاً.");
+    throw new Error("يرجى لصق نص النسخة الاحتياطية أو اختيار ملف نسخة احتياطية أولاً.");
   }
 
   if (trimmed.startsWith("{")) {
     try {
       return { needsPassphrase: false, envelope: JSON.parse(trimmed) };
     } catch {
-      throw new Error("تعذر قراءة ملف JSON؛ تأكد من سلامة الملف. لم يتم تعديل بياناتك.");
+      throw new Error("تعذر قراءة ملف النسخة الاحتياطية؛ تأكد من سلامة الملف. لم يتم تعديل بياناتك.");
     }
   }
 
@@ -880,10 +886,13 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
     if (BACKUP_SETTINGS_KEY_SET.has(k)) settingsCount += 1;
   }
 
+  const qadaExcluded = sourceEnvelope.includeQada === false && !Object.hasOwn(normalizedData, QADA_LEDGER_KEY);
+
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: typeof sourceEnvelope.exportedAt === "string" ? sourceEnvelope.exportedAt : null,
     isStandaloneQada,
+    qadaExcluded,
     data: normalizedData,
     counts: {
       worshipDays,
@@ -891,6 +900,7 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
       progressDays,
       qadaRemainingTotal,
       hasQada: Boolean(qadaTotals),
+      qadaExcluded,
       bookmarksCount: bookmarkIdSet.size,
       collectionsCount,
       readingProgressCount,
@@ -1207,8 +1217,11 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
 
   capturePreRestoreSnapshot(now);
 
+  const qadaExcluded = Boolean(validated.qadaExcluded);
+
   if (restoreMode === "replace") {
     for (const key of BACKUP_ALLOWED_KEYS) {
+      if (qadaExcluded && key === QADA_LEDGER_KEY) continue;
       try {
         localStorage.removeItem(key);
       } catch {}
@@ -1332,22 +1345,14 @@ function rehydrateAppStateAfterImport() {
   }
 }
 
-function canShareBackupFile(filename = getBackupFilename()) {
-  if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function" || typeof File !== "function") {
-    return false;
-  }
-  try {
-    const probe = new File(["{}"], filename, { type: "application/json" });
-    return Boolean(navigator.canShare({ files: [probe] }));
-  } catch {
-    return false;
-  }
+function canShareBackupText() {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
 }
 
-function downloadBackupBlob(envelope, now = new Date()) {
+async function downloadBackupBlob(envelope, passphrase = "", now = new Date()) {
   const filename = getBackupFilename(now);
-  const jsonStr = JSON.stringify(envelope, null, 2);
-  const blob = new Blob([jsonStr], { type: "application/json" });
+  const encoded = await encodePortableBackupCode(envelope, passphrase);
+  const blob = new Blob([encoded.code], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -1359,37 +1364,39 @@ function downloadBackupBlob(envelope, now = new Date()) {
     a.remove();
     URL.revokeObjectURL(url);
   }, 100);
-  return { method: "download", filename };
+  return { method: "download", filename, code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
 }
 
-function exportBackupToFile(now = new Date()) {
-  const envelope = buildBackupEnvelope(now);
-  const res = downloadBackupBlob(envelope, now);
+async function exportBackupToFile(now = new Date(), options = {}) {
+  const envelope = buildBackupEnvelope(now, options);
+  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
+  const res = await downloadBackupBlob(envelope, passphrase, now);
   const msg = `تم تصدير النسخة الاحتياطية (${res.filename})`;
   toast(msg);
   announceStatus(msg);
-  return { ok: true, filename: res.filename, envelope, keyCount: Object.keys(envelope.data).length };
+  return { ok: true, filename: res.filename, envelope, code: res.code, encrypted: res.encrypted, keyCount: Object.keys(envelope.data).length };
 }
 
-async function shareOrDownloadBackup(envelope, now = new Date()) {
-  const filename = getBackupFilename(now);
-  const jsonStr = JSON.stringify(envelope, null, 2);
-  if (canShareBackupFile(filename)) {
-    const file = new File([jsonStr], filename, { type: "application/json" });
+async function shareBackupText(envelope, passphrase = "") {
+  const encoded = await encodePortableBackupCode(envelope, passphrase);
+  if (canShareBackupText()) {
     try {
       await navigator.share({
-        files: [file],
         title: "نسخة احتياطية — مفاتيح الجنان",
-        text: "ملف النسخة الاحتياطية لبيانات تطبيق مفاتيح الجنان"
+        text: encoded.code
       });
-      return { method: "share", filename };
+      return { method: "share", code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
     } catch (err) {
       if (err && err.name === "AbortError") {
-        return { method: "cancelled", filename };
+        return { method: "cancelled", code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
       }
     }
   }
-  return downloadBackupBlob(envelope, now);
+  const copied = await copyTextFallback(encoded.code);
+  if (copied) {
+    return { method: "copy", code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
+  }
+  throw new Error("تعذرت مشاركة أو نسخ نص النسخة الاحتياطية.");
 }
 
 function supportsFileHandleSync() {
@@ -1477,7 +1484,7 @@ async function clearStoredBackupHandle() {
   });
 }
 
-async function writeEnvelopeToFileHandle(handle, envelope) {
+async function writeBackupCodeToFileHandle(handle, envelope, passphrase = "") {
   if (!handle || typeof handle.createWritable !== "function") {
     throw new Error("تعذر الوصول إلى الملف المرتبط.");
   }
@@ -1490,12 +1497,13 @@ async function writeEnvelopeToFileHandle(handle, envelope) {
       throw new Error("لم يتم منح إذن الكتابة إلى الملف المرتبط.");
     }
   }
+  const encoded = await encodePortableBackupCode(envelope, passphrase);
   const writable = await handle.createWritable();
-  await writable.write(JSON.stringify(envelope, null, 2));
+  await writable.write(encoded.code);
   await writable.close();
 }
 
-async function linkBackupFile(now = new Date()) {
+async function linkBackupFile(now = new Date(), options = {}) {
   if (!supportsFileHandleSync()) {
     throw new Error("هذا المتصفح لا يدعم ربط ملف محلي.");
   }
@@ -1503,28 +1511,30 @@ async function linkBackupFile(now = new Date()) {
     suggestedName: getBackupFilename(now),
     types: [
       {
-        description: "ملف نسخة احتياطية JSON",
-        accept: { "application/json": [".json"] }
+        description: "ملف نسخة احتياطية (.amli)",
+        accept: { "text/plain": [".amli"] }
       }
     ]
   });
-  const envelope = buildBackupEnvelope(now);
-  await writeEnvelopeToFileHandle(handle, envelope);
+  const envelope = buildBackupEnvelope(now, options);
+  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
+  await writeBackupCodeToFileHandle(handle, envelope, passphrase);
   const updatedAt = now.toISOString();
   await storeBackupHandle(handle, updatedAt);
-  return { name: handle.name || "amli-backup.json", updatedAt };
+  return { name: handle.name || "amli-backup.amli", updatedAt };
 }
 
-async function updateLinkedBackupFile(now = new Date()) {
+async function updateLinkedBackupFile(now = new Date(), options = {}) {
   const handle = await readStoredBackupHandle();
   if (!handle) {
     throw new Error("لا يوجد ملف نسخ احتياطي مرتبط حالياً.");
   }
-  const envelope = buildBackupEnvelope(now);
-  await writeEnvelopeToFileHandle(handle, envelope);
+  const envelope = buildBackupEnvelope(now, options);
+  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
+  await writeBackupCodeToFileHandle(handle, envelope, passphrase);
   const updatedAt = now.toISOString();
   await storeBackupHandle(handle, updatedAt);
-  return { name: handle.name || "amli-backup.json", updatedAt };
+  return { name: handle.name || "amli-backup.amli", updatedAt };
 }
 
 function formatBackupTimestamp(isoStr) {
@@ -1534,14 +1544,12 @@ function formatBackupTimestamp(isoStr) {
 function openBackupModal(triggerEl = null, options = {}) {
   resetSharedModalState("backupDialogOpen");
   const initialTab = options.initialTab === "import" ? "import" : "export";
-  const canShare = canShareBackupFile();
   const hasFileHandleSync = supportsFileHandleSync();
 
   const currentEnv = buildBackupEnvelope();
   const currentWorshipDays = currentEnv.data.mafatih_worship_history
     ? Object.keys(currentEnv.data.mafatih_worship_history).length
     : 0;
-  const currentKeysCount = Object.keys(currentEnv.data).length;
 
   $("#dlgTitle").textContent = "النسخ الاحتياطي والاستعادة";
   $("#dlgBody").innerHTML = `
@@ -1554,41 +1562,29 @@ function openBackupModal(triggerEl = null, options = {}) {
       <div class="backup-panel" id="backupPanelExport" role="tabpanel" aria-labelledby="backupTabExport" ${initialTab === "export" ? "" : "hidden"}>
         <div class="backup-sec">
           <div class="backup-sec-title">
-            <span>${canShare ? "مشاركة أو تنزيل ملف النسخة الاحتياطية" : "تنزيل ملف النسخة الاحتياطية"}</span>
-            <span class="pop-badge">${formatArCount(currentKeysCount, { one: "عنصر واحد", two: "عنصران", few: "عناصر", many: "عنصراً", other: "عنصر" })}</span>
+            <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
           </div>
-          <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
-          <div class="backup-btn-row">
-            ${canShare ? `<button type="button" class="btn btn-primary sl" id="backupShareBtn">
-              ${ic("share", "s16")}
-              <span>مشاركة النسخة الاحتياطية</span>
-            </button>` : ""}
-            <button type="button" class="btn ${canShare ? "outlined" : "btn-primary"} sl" id="backupDownloadBtn">
-              ${ic("download", "s16")}
-              <span>تنزيل ملف النسخة</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="backup-sec">
-          <div class="backup-sec-title">
-            <span>رمز النسخ الاحتياطي المحمول</span>
-          </div>
-          <p class="backup-sec-note">أنشئ رمزاً نصياً مضغوطاً للصقه في الملاحظات أو مدير كلمات المرور ونقله بسهولة بين أجهزتك.</p>
+          <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
+          <label class="backup-toggle-row" for="backupIncludeQadaToggle">
+            <span class="backup-toggle-copy">
+              <span class="backup-toggle-title">تضمين سجل القضاء وخطة السداد</span>
+              <span class="backup-toggle-sub">إدراج عدادات قضاء الصلوات والصيام وخطة السداد ضمن النسخة الاحتياطية</span>
+            </span>
+            <span class="sw"><input type="checkbox" id="backupIncludeQadaToggle" checked><span class="thumb"></span></span>
+          </label>
           <div class="backup-field">
             <label class="backup-field-label" for="backupExportPassphrase">كلمة مرور التشفير (اختيارية)</label>
-            <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="أدخل كلمة مرور لحماية الرمز...">
+            <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="اتركها فارغة للتصدير دون تشفير أو أدخل كلمة مرور...">
           </div>
           <div class="backup-btn-row">
-            <button type="button" class="btn tonal sl" id="backupGenerateCodeBtn">إنشاء رمز النسخ الاحتياطي</button>
-            <button type="button" class="btn outlined sl" id="backupCopyCodeBtn" hidden>نسخ الرمز</button>
-          </div>
-          <div class="backup-warn-box" id="backupCodeSizeWarn" role="status" hidden>حجم رمز النسخ الاحتياطي يتجاوز 32 كيلوبايت؛ يُفضّل مشاركة الملف أو تنزيله مباشرة لضمان عدم اقتطاع النص.</div>
-          <div id="backupCodeWrap" hidden>
-            <div class="backup-meta-row">
-              <span id="backupCodeMeta"></span>
-            </div>
-            <textarea class="backup-textarea" id="backupCodeOutput" readonly aria-label="رمز النسخ الاحتياطي المحمول"></textarea>
+            <button type="button" class="btn btn-primary sl" id="backupDownloadBtn">
+              ${ic("download", "s16")}
+              <span>تنزيل ملف النسخة (<bdi dir="ltr">.amli</bdi>)</span>
+            </button>
+            <button type="button" class="btn tonal sl" id="backupShareBtn">
+              ${ic("share", "s16")}
+              <span>مشاركة</span>
+            </button>
           </div>
           <div class="backup-error-box" id="backupExportError" role="alert" hidden></div>
         </div>
@@ -1613,17 +1609,17 @@ function openBackupModal(triggerEl = null, options = {}) {
       <div class="backup-panel" id="backupPanelImport" role="tabpanel" aria-labelledby="backupTabImport" ${initialTab === "import" ? "" : "hidden"}>
         <div class="backup-sec">
           <div class="backup-sec-title">
-            <span>استيراد من رمز محمول أو ملف نسخة احتياطية</span>
+            <span>استيراد من نص أو ملف نسخة احتياطية</span>
           </div>
-          <p class="backup-sec-note">اختر ملف نسخة احتياطية أو الصق رمز النسخ الاحتياطي لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء.</p>
+          <p class="backup-sec-note">اختر ملف نسخة احتياطية (<bdi dir="ltr">.amli</bdi>) أو الصق نص النسخة الاحتياطية لمعاينة البيانات قبل الاستعادة. يدعم أيضاً الملفات السابقة وملفات سجل القضاء.</p>
           <div class="backup-btn-row backup-file-picker">
-            <input type="file" class="sr-only backup-file-input" id="backupImportFileInput" accept=".json,application/json">
+            <input type="file" class="sr-only backup-file-input" id="backupImportFileInput" accept=".amli,.txt,.json,text/plain,application/json">
             <label class="btn tonal sl backup-file-label" for="backupImportFileInput">
               ${ic("upload", "s16")}
               <span>اختيار ملف النسخة</span>
             </label>
           </div>
-          <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق رمز النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="رمز النسخة الاحتياطية للاستيراد"></textarea>
+          <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق نص النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="نص النسخة الاحتياطية للاستيراد"></textarea>
           <div class="backup-field" id="backupImportPassphraseWrap" hidden>
             <label class="backup-field-label" for="backupImportPassphrase">كلمة مرور فك التشفير</label>
             <input type="password" class="backup-input" id="backupImportPassphrase" autocomplete="off" placeholder="أدخل كلمة مرور فك التشفير..." hidden>
@@ -1715,17 +1711,27 @@ function openBackupModal(triggerEl = null, options = {}) {
     el.hidden = !msg;
   };
 
+  const readExportOptions = () => {
+    const pwdInput = $("#backupExportPassphrase");
+    const qadaToggle = $("#backupIncludeQadaToggle");
+    return {
+      passphrase: pwdInput ? pwdInput.value : "",
+      includeQada: qadaToggle ? Boolean(qadaToggle.checked) : true
+    };
+  };
+
   if ($("#backupShareBtn")) {
     $("#backupShareBtn").onclick = async () => {
       showExportErr("");
       try {
-        const res = await shareOrDownloadBackup(buildBackupEnvelope());
+        const opts = readExportOptions();
+        const res = await shareBackupText(buildBackupEnvelope(new Date(), { includeQada: opts.includeQada }), opts.passphrase);
         if (res.method === "share") {
-          toast("تمت مشاركة النسخة الاحتياطية");
-          announceStatus("تمت مشاركة ملف النسخة الاحتياطية");
-        } else if (res.method === "download") {
-          toast("تم تنزيل ملف النسخة الاحتياطية");
-          announceStatus("تم تنزيل ملف النسخة الاحتياطية");
+          toast("تمت مشاركة نص النسخة الاحتياطية");
+          announceStatus("تمت مشاركة نص النسخة الاحتياطية");
+        } else if (res.method === "copy") {
+          toast("تم نسخ نص النسخة الاحتياطية إلى الحافظة");
+          announceStatus("تم نسخ نص النسخة الاحتياطية إلى الحافظة");
         }
       } catch (err) {
         showExportErr(err && err.message ? err.message : "تعذرت مشاركة النسخة الاحتياطية.");
@@ -1734,64 +1740,15 @@ function openBackupModal(triggerEl = null, options = {}) {
   }
 
   if ($("#backupDownloadBtn")) {
-    $("#backupDownloadBtn").onclick = () => {
+    $("#backupDownloadBtn").onclick = async () => {
       showExportErr("");
       try {
-        downloadBackupBlob(buildBackupEnvelope());
-        toast("تم تنزيل ملف النسخة الاحتياطية");
+        const opts = readExportOptions();
+        await downloadBackupBlob(buildBackupEnvelope(new Date(), { includeQada: opts.includeQada }), opts.passphrase);
+        toast("تم تنزيل ملف النسخة الاحتياطية (.amli)");
         announceStatus("تم تنزيل ملف النسخة الاحتياطية");
       } catch (err) {
         showExportErr(err && err.message ? err.message : "تعذر تنزيل ملف النسخة الاحتياطية.");
-      }
-    };
-  }
-
-  if ($("#backupGenerateCodeBtn")) {
-    $("#backupGenerateCodeBtn").onclick = async () => {
-      showExportErr("");
-      const pwdInput = $("#backupExportPassphrase");
-      const passphrase = pwdInput ? pwdInput.value : "";
-      try {
-        const res = await encodePortableBackupCode(buildBackupEnvelope(), passphrase);
-        const wrap = $("#backupCodeWrap");
-        const out = $("#backupCodeOutput");
-        const meta = $("#backupCodeMeta");
-        const warn = $("#backupCodeSizeWarn");
-        const copyBtn = $("#backupCopyCodeBtn");
-        if (out) out.value = res.code;
-        if (wrap) wrap.hidden = false;
-        if (copyBtn) copyBtn.hidden = false;
-        if (warn) warn.hidden = !res.exceedsLimit;
-        if (meta) {
-          const kb = (res.byteLength / 1024).toFixed(1);
-          const flags = [
-            res.compressed ? "مضغوط" : "غير مضغوط",
-            res.encrypted ? "مشفر" : "غير مشفر"
-          ].join(" • ");
-          meta.textContent = `الحجم: ${kb} كيلوبايت (${flags})`;
-        }
-        announceStatus("تم إنشاء رمز النسخ الاحتياطي");
-      } catch (err) {
-        showExportErr(err && err.message ? err.message : "تعذر إنشاء رمز النسخ الاحتياطي.");
-      }
-    };
-  }
-
-  if ($("#backupCopyCodeBtn")) {
-    $("#backupCopyCodeBtn").onclick = async () => {
-      const out = $("#backupCodeOutput");
-      const code = out ? out.value : "";
-      if (!code) return;
-      try {
-        const copied = await copyTextFallback(code);
-        if (copied) {
-          toast("تم نسخ رمز النسخة الاحتياطية");
-          announceStatus("تم نسخ رمز النسخة الاحتياطية إلى الحافظة");
-        } else {
-          toast("تعذر نسخ رمز النسخة الاحتياطية");
-        }
-      } catch {
-        toast("تعذر نسخ رمز النسخة الاحتياطية");
       }
     };
   }
@@ -1808,7 +1765,7 @@ function openBackupModal(triggerEl = null, options = {}) {
     if (unlinkBtn) unlinkBtn.hidden = !hasHandle;
     if (hasHandle && nameEl) {
       const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
-      nameEl.textContent = `${handle.name || "amli-backup.json"}${ts}`;
+      nameEl.textContent = `${handle.name || "amli-backup.amli"}${ts}`;
     }
   }
 
@@ -1820,7 +1777,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       $("#backupLinkFileBtn").onclick = async () => {
         showExportErr("");
         try {
-          const info = await linkBackupFile();
+          const info = await linkBackupFile(new Date(), readExportOptions());
           syncLinkedFileUI(state.linkedBackupHandle);
           toast(`تم ربط وحفظ الملف: ${info.name}`);
           announceStatus("تم ربط ملف النسخ الاحتياطي وحفظه");
@@ -1834,7 +1791,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       $("#backupUpdateLinkedBtn").onclick = async () => {
         showExportErr("");
         try {
-          const info = await updateLinkedBackupFile();
+          const info = await updateLinkedBackupFile(new Date(), readExportOptions());
           syncLinkedFileUI(state.linkedBackupHandle);
           toast(`تم تحديث الملف المرتبط: ${info.name}`);
           announceStatus("تم تحديث ملف النسخ الاحتياطي المرتبط");
@@ -1909,11 +1866,12 @@ function openBackupModal(triggerEl = null, options = {}) {
     try {
       const decoded = await decodePortableBackupCode(raw, pwd);
       if (decoded.needsPassphrase) {
+        if (pwdWrapImport) pwdWrapImport.hidden = false;
         if (pwdInputImport) {
           pwdInputImport.hidden = false;
           pwdInputImport.focus();
         }
-        showImportErr("هذا الرمز مشفر؛ أدخل كلمة المرور ثم اضغط معاينة النسخة الاحتياطية.");
+        showImportErr("هذه النسخة مشفرة؛ أدخل كلمة المرور ثم اضغط معاينة النسخة الاحتياطية.");
         return;
       }
       const validated = validateAndNormalizeBackupEnvelope(decoded.envelope);
@@ -1923,9 +1881,10 @@ function openBackupModal(triggerEl = null, options = {}) {
       if (dateEl) dateEl.textContent = formatBackupTimestamp(validated.exportedAt);
       if (statsEl) {
         const c = validated.counts;
+        const qadaPreviewVal = c.qadaExcluded ? "غير مشمول" : String(c.qadaRemainingTotal);
         statsEl.innerHTML = `
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.worshipDays}</span><span class="backup-preview-lbl">أيام سجل المتابعة</span></div>
-          <div class="backup-preview-stat"><span class="backup-preview-val">${c.qadaRemainingTotal}</span><span class="backup-preview-lbl">متبقي سجل القضاء</span></div>
+          <div class="backup-preview-stat"><span class="backup-preview-val">${qadaPreviewVal}</span><span class="backup-preview-lbl">متبقي سجل القضاء</span></div>
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.bookmarksCount}</span><span class="backup-preview-lbl">الأعمال المحفوظة</span></div>
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.collectionsCount}</span><span class="backup-preview-lbl">المجموعات</span></div>
           <div class="backup-preview-stat"><span class="backup-preview-val">${c.settingsCount}</span><span class="backup-preview-lbl">الإعدادات والتفضيلات</span></div>
@@ -1980,6 +1939,7 @@ function openBackupModal(triggerEl = null, options = {}) {
 export {
   BACKUP_ALLOWED_KEYS,
   BACKUP_ROLLBACK_SESSION_KEY,
+  getBackupFilename,
   buildBackupEnvelope,
   encodePortableBackupCode,
   decodePortableBackupCode,
@@ -1987,6 +1947,8 @@ export {
   applyBackupRestore,
   rehydrateAppStateAfterImport,
   restorePreRestoreSnapshot,
+  downloadBackupBlob,
+  shareBackupText,
   exportBackupToFile,
   openBackupModal
 };

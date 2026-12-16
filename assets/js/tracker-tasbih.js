@@ -81,8 +81,6 @@ const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
-const exportBackupToFile = (...args) => coreHooks.exportBackupToFile(...args);
-const openBackupModal = (...args) => coreHooks.openBackupModal(...args);
 
 
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
@@ -1105,22 +1103,6 @@ if ($("#trackerResetCancelBtn")) {
     hideAndMoveFocus($("#trackerResetConfirmBox"), $("#trackerResetAskBtn"));
   };
 }
-if ($("#trackerResetExportBtn")) {
-  $("#trackerResetExportBtn").onclick = async () => {
-    if (typeof exportBackupToFile === "function") {
-      try {
-        await exportBackupToFile();
-      } catch {
-        toast("تعذر تصدير النسخة الاحتياطية");
-      }
-    }
-  };
-}
-if ($("#trackerResetBackupBtn")) {
-  $("#trackerResetBackupBtn").onclick = () => {
-    openBackupModal($("#trackerResetBackupBtn"), { initialTab: "export" });
-  };
-}
 if ($("#trackerResetConfirmBtn")) {
   $("#trackerResetConfirmBtn").onclick = () => {
     state.trackerSelectedDateKey = null;
@@ -1379,27 +1361,6 @@ function importQadaLedgerJson(rawInput, now = new Date()) {
   state.qadaLedger = nextLedger;
   saveQadaLedger();
   return { ok: true, ledger: state.qadaLedger };
-}
-
-function exportQadaLedgerJson(now = new Date()) {
-  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
-  const json = serializeQadaLedgerBackup(ensureQadaLedger(), refNow);
-  const stamp = TzDate.getCivilDateKey(refNow, getActiveTimeZone());
-  const filename = `mafatih-qada-ledger-${stamp}.json`;
-  if (typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof document !== "undefined") {
-    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => {
-      try { URL.revokeObjectURL(url); } catch {}
-    }, 1000);
-  }
-  return { filename, json };
 }
 
 let qadaCalcMode = "add";
@@ -1959,16 +1920,6 @@ if ($("#qadaCalcCancelBtn")) {
 if ($("#qadaCalcConfirmBtn")) {
   $("#qadaCalcConfirmBtn").onclick = () => {
     commitUnifiedQadaCalc();
-  };
-}
-
-if ($("#qadaExportBtn")) {
-  $("#qadaExportBtn").onclick = () => {
-    const errBox = $("#qadaImportError");
-    if (errBox) errBox.hidden = true;
-    exportQadaLedgerJson();
-    toast("تم تصدير نسخة احتياطية من سجل القضاء (JSON)");
-    announceStatus("تم تصدير ملف النسخة الاحتياطية لسجل القضاء");
   };
 }
 

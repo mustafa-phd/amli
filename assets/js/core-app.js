@@ -223,11 +223,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=197";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=197";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=197";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=197";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=197";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=198";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=198";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=198";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=198";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=198";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -4898,9 +4898,9 @@ async function openBackupModal(triggerEl = null, options = {}) {
   const [mod] = await Promise.all([loadBackupModule(), loadCollectionsPrefsModule()]);
   return mod.openBackupModal(triggerEl, options);
 }
-async function exportBackupToFile(now = new Date()) {
+async function exportBackupToFile(now = new Date(), options = {}) {
   const [mod] = await Promise.all([loadBackupModule(), loadCollectionsPrefsModule()]);
-  return mod.exportBackupToFile(now);
+  return mod.exportBackupToFile(now, options);
 }
 
 Object.assign(coreHooks, {

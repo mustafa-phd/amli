@@ -437,6 +437,10 @@ html[data-theme="dark"][data-contrast="high"] .reader-view[data-reader-surface="
 .backup-sec{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
 .backup-field{display:flex;flex-direction:column;gap:4px}
 .backup-field-label{font:600 0.7188rem/1.45 var(--f);color:var(--c-on-surface-variant)}
+.backup-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 10px;border-radius:12px;background:var(--c-surface);border:1px solid var(--c-outline-variant);cursor:pointer}
+.backup-toggle-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.backup-toggle-title{font:600 0.75rem/1.45 var(--f);color:var(--c-on-surface)}
+.backup-toggle-sub{font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 .backup-file-picker{position:relative}
 .backup-file-input:focus-visible+.backup-file-label{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 @media (forced-colors:active){.backup-file-input:focus-visible+.backup-file-label{outline:var(--focus-ring-width) solid Highlight;box-shadow:none}}
