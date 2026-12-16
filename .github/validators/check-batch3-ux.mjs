@@ -204,8 +204,10 @@ export async function validateBatch3Ux(datasets) {
     });
   }
   assert(
-    locationHubJs.includes("bindTablistKeyboard(") && locationHubJs.includes("requestHubLocationSwitch"),
-    "location-hub.js must wire bindTablistKeyboard and route location tab through requestHubLocationSwitch"
+    locationHubJs.includes("requestHubLocationSwitch") &&
+    !locationHubJs.includes("hubTabCalc") &&
+    !locationHubJs.includes("renderHubTabsHtml"),
+    "location-hub.js must route #calcSwitchToLocBtn through requestHubLocationSwitch without hub tab switcher (#hubTabCalc)"
   );
   assert(
     calendarJs.includes("preserveFocusAcrossRender") &&

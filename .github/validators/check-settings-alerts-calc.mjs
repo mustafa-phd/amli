@@ -141,6 +141,37 @@ export async function validateSettingsAlertsCalc() {
     /\.calc-preview-loc-btn\{[^}]*position:relative/.test(overlaysCss),
     "assets/css/overlays.css .calc-preview-loc-btn must declare position:relative so .sr-only clips cleanly"
   );
+  assert(
+    !overlaysCss.includes(".hub-tabs") && !overlaysCss.includes(".hub-tab{"),
+    "assets/css/overlays.css must NOT keep dead .hub-tabs / .hub-tab CSS after removing prayer calc tabs from location modal"
+  );
+
+  // 1c. Regression guards: prayer calculation settings absent from location modal & responsive manual coordinates accordion
+  const openLocationModalMatch = locationHubJs.match(/function openLocationModal\([\s\S]*?\nfunction openCalcSettingsModal\(/);
+  assert(Boolean(openLocationModalMatch), "location-hub.js must define openLocationModal before openCalcSettingsModal");
+  if (openLocationModalMatch) {
+    const locModalBody = openLocationModalMatch[0];
+    assert(
+      !locModalBody.includes("إعدادات حساب أوقات الصلاة") &&
+      !locModalBody.includes("حساب الأوقات") &&
+      !locModalBody.includes("hubTabCalc") &&
+      !locModalBody.includes("hub-tabs"),
+      "openLocationModal in location-hub.js must NOT render prayer calculation settings or hub calc tabs"
+    );
+    assert(
+      locModalBody.includes('id="locManualDetails"') &&
+      locModalBody.includes("إدخال الإحداثيات يدوياً") &&
+      locModalBody.includes("isLocManualDefaultOpen()"),
+      "openLocationModal must render #locManualDetails ('إدخال الإحداثيات يدوياً') initialized via isLocManualDefaultOpen()"
+    );
+  }
+  assert(
+    locationHubJs.includes('const LOC_MANUAL_DESKTOP_MQ = "(min-width: 1024px)"') &&
+    locationHubJs.includes("window.matchMedia(LOC_MANUAL_DESKTOP_MQ)") &&
+    locationHubJs.includes('mq.addEventListener("change"') &&
+    locationHubJs.includes("locManualUserToggled"),
+    "location-hub.js must sync #locManualDetails open state via matchMedia('(min-width: 1024px)') on open and change events while respecting user toggles"
+  );
 
   // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
   const sharedShell = readText("assets/js/shared-shell.js");
