@@ -20,7 +20,8 @@ import {
   isArabicDiacriticCode,
   foldArabicCharCode,
   normalizeUiDigits,
-  prefersReducedMotion
+  prefersReducedMotion,
+  notifyBackupDataChanged
 } from "../state.js";
 import {
   bootPage,
@@ -969,6 +970,7 @@ function saveRecentSearches(list) {
   try {
     if (typeof localStorage === "undefined" || !localStorage) return false;
     localStorage.setItem(MAFATIH_RECENT_SEARCHES_KEY, JSON.stringify(list));
+    notifyBackupDataChanged();
     return true;
   } catch {
     return false;

@@ -37,6 +37,8 @@ import {
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   EXCUSED_PAUSE_ACTIVE_KEY,
+  LINKED_BACKUP_ACTIVE_KEY,
+  notifyBackupDataChanged,
   readExcusedPauseActive,
   saveExcusedPauseActive,
   readLocalStorageJson,
@@ -190,6 +192,7 @@ function applyTheme(t, persist = true) {
   if (settingsToggle) settingsToggle.checked = mode === "dark";
   if (persist) {
     try { localStorage.setItem(THEME_KEY, mode); } catch {}
+    notifyBackupDataChanged();
   }
 }
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyTheme(localStorage.getItem(THEME_KEY) || "light", false);
@@ -209,10 +212,16 @@ function syncContrastBtn() {
 function applyContrast(mode, persist = true) {
   if (mode === "high" || mode === "normal") {
     document.documentElement.setAttribute("data-contrast", mode);
-    if (persist) { try { localStorage.setItem(CONTRAST_KEY, mode); } catch {} }
+    if (persist) {
+      try { localStorage.setItem(CONTRAST_KEY, mode); } catch {}
+      notifyBackupDataChanged();
+    }
   } else {
     document.documentElement.removeAttribute("data-contrast");
-    if (persist) { try { localStorage.removeItem(CONTRAST_KEY); } catch {} }
+    if (persist) {
+      try { localStorage.removeItem(CONTRAST_KEY); } catch {}
+      notifyBackupDataChanged();
+    }
   }
   syncContrastBtn();
 }
@@ -223,11 +232,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=198";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=198";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=198";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=198";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=198";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=199";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=199";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=199";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=199";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=199";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -1126,6 +1135,7 @@ function saveDailyLog(now) {
   try {
     localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(state.dailyLog));
   } catch {}
+  notifyBackupDataChanged();
 }
 
 function loadDailyLog(now) {
@@ -1410,6 +1420,7 @@ function writeWorshipHistoryNow() {
     }
     localStorage.setItem(key, serialized);
     lastWrittenWorshipHistoryRaw = serialized;
+    notifyBackupDataChanged();
   } catch {}
 }
 
@@ -1951,6 +1962,7 @@ function setHijriOffset(offset) {
     localStorage.setItem(HIJRI_OFFSET_KEY, String(nextOffset));
     localStorage.removeItem(LEGACY_HIJRI_OVERRIDE_KEY);
   } catch {}
+  notifyBackupDataChanged();
   state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
@@ -2126,6 +2138,7 @@ function persistLocation(loc) {
     if (state.calcSettings.adjustments) unifiedPatch.adjustments = state.calcSettings.adjustments;
   }
   writeUnifiedLocationSettings(unifiedPatch);
+  notifyBackupDataChanged();
 }
 
 /* Embedded 50-City Offline Fallback & Nominatim Geocoding (Forward + Reverse + Bounded Cache) */
@@ -2360,6 +2373,7 @@ function persistCalcSettings(settings) {
       localStorage.setItem(unifiedKey, JSON.stringify(merged));
     } catch {}
   }
+  notifyBackupDataChanged();
   return normalized;
 }
 
@@ -3190,6 +3204,7 @@ function saveReaderPrefsToStorage() {
     }));
     localStorage.setItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
   } catch {}
+  notifyBackupDataChanged();
 }
 
 function applyReaderPrefs(prefs = {}, persist = false) {
@@ -4902,8 +4917,26 @@ async function exportBackupToFile(now = new Date(), options = {}) {
   const [mod] = await Promise.all([loadBackupModule(), loadCollectionsPrefsModule()]);
   return mod.exportBackupToFile(now, options);
 }
+function scheduleLinkedBackupAutoSyncBridge() {
+  if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") {
+    lazyHooks.scheduleLinkedBackupAutoSync();
+    return;
+  }
+  let active = Boolean(state.linkedBackupHandle);
+  if (!active && typeof localStorage !== "undefined") {
+    try { active = localStorage.getItem(LINKED_BACKUP_ACTIVE_KEY) === "1"; } catch {}
+  }
+  if (!active) return;
+  loadBackupModule().then(mod => mod.scheduleLinkedBackupAutoSync?.()).catch(() => {});
+}
+async function decodeBackupCodeBridge(rawInput, passphrase = "") {
+  const mod = await loadBackupModule();
+  return mod.decodePortableBackupCode(rawInput, passphrase);
+}
 
 Object.assign(coreHooks, {
+  scheduleLinkedBackupAutoSync: scheduleLinkedBackupAutoSyncBridge,
+  decodeBackupCode: decodeBackupCodeBridge,
   toast,
   ensureOverlaysCss,
   loadProgressStore,
