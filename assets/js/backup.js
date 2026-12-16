@@ -1431,16 +1431,6 @@ async function downloadQadaBackupBlob(now = new Date(), options = {}) {
   return downloadBackupBlob(envelope, passphrase, now, { standaloneQada: true });
 }
 
-async function exportBackupToFile(now = new Date(), options = {}) {
-  const envelope = buildBackupEnvelope(now);
-  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
-  const res = await downloadBackupBlob(envelope, passphrase, now);
-  const msg = "تم تصدير ملف النسخة الاحتياطية";
-  toast(msg);
-  announceStatus(msg);
-  return { ok: true, filename: res.filename, mimeType: res.mimeType, envelope, code: res.code, encrypted: res.encrypted, keyCount: Object.keys(envelope.data).length };
-}
-
 async function shareBackupText(envelope, passphrase = "", options = {}) {
   const encoded = await encodePortableBackupCode(envelope, passphrase);
   const isStandaloneQada = Boolean(options?.standaloneQada) || isStandaloneQadaPayload(envelope);
@@ -1619,7 +1609,7 @@ function refreshLinkedBackupStatusEl(handle) {
   if (typeof document === "undefined" || !state.backupDialogOpen) return;
   const nameEl = $("#backupLinkedFileName");
   if (!nameEl || !handle) return;
-  const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
+  const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatGregorianTimestampAr(state.linkedBackupUpdatedAt)}` : "";
   nameEl.textContent = `${handle.name || "ملف النسخة الاحتياطية"}${ts}`;
 }
 
@@ -1691,10 +1681,6 @@ function scheduleLinkedBackupAutoSync(delayMs = LINKED_BACKUP_AUTO_SYNC_DEBOUNCE
 }
 
 lazyHooks.scheduleLinkedBackupAutoSync = scheduleLinkedBackupAutoSync;
-
-function formatBackupTimestamp(isoStr) {
-  return formatGregorianTimestampAr(isoStr);
-}
 
 function openBackupModal(triggerEl = null, options = {}) {
   resetSharedModalState("backupDialogOpen");
@@ -1945,7 +1931,7 @@ function openBackupModal(triggerEl = null, options = {}) {
     if (unlinkBtn) unlinkBtn.hidden = !hasHandle;
     if (linkBtn) linkBtn.textContent = hasHandle ? "تغيير الملف المرتبط" : "ربط ملف نسخ احتياطي";
     if (hasHandle && nameEl) {
-      const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
+      const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatGregorianTimestampAr(state.linkedBackupUpdatedAt)}` : "";
       nameEl.textContent = `${handle.name || "ملف النسخة الاحتياطية"}${ts}`;
     }
   }
@@ -2045,7 +2031,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       pendingValidated = validated;
       const statsEl = $("#backupPreviewStats");
       const dateEl = $("#backupPreviewDate");
-      if (dateEl) dateEl.textContent = formatBackupTimestamp(validated.exportedAt);
+      if (dateEl) dateEl.textContent = formatGregorianTimestampAr(validated.exportedAt);
       if (statsEl) {
         const c = validated.counts;
         const qadaPreviewVal = c.qadaExcluded ? "غير مشمول" : String(c.qadaRemainingTotal);
@@ -2122,11 +2108,8 @@ export {
   applyBackupRestore,
   rehydrateAppStateAfterImport,
   restorePreRestoreSnapshot,
-  downloadBackupBlob,
-  downloadQadaBackupBlob,
   shareBackupText,
   shareQadaBackupText,
-  exportBackupToFile,
   syncLinkedBackupFileSilently,
   scheduleLinkedBackupAutoSync,
   cancelLinkedBackupAutoSync,

@@ -914,8 +914,6 @@ function bindLocManualLayoutSync() {
   });
 }
 
-function clearActiveCalcDraftReader() {}
-
 function clearCalcSettingsDraft() {
   state.calcSettingsDraft = null;
 }
@@ -927,14 +925,6 @@ function requestHubLocationSwitch(triggerEl = null) {
     }
   }
   openLocationModal(null);
-}
-
-function openLocationCalcHub(triggerEl, initialTab = "location") {
-  if (initialTab === "calc") {
-    openCalcSettingsModal(triggerEl);
-  } else {
-    openLocationModal(triggerEl);
-  }
 }
 
 function openLocationModal(triggerEl, options = {}) {
@@ -1535,14 +1525,12 @@ function openCalcSettingsModal(triggerEl, options = {}) {
 
 Object.assign(lazyHooks, {
   cancelPendingNominatimSearch,
-  clearActiveCalcDraftReader,
   clearCalcSettingsDraft,
 });
 
 export {
   ensureCitiesLoaded,
   requestGPS,
-  openLocationCalcHub,
   openLocationModal,
   openCalcSettingsModal,
   autoDetectLocationByIpIfUnset

@@ -1,15 +1,13 @@
-// Page entry module: Worship Tracker, Tasbih Workspace & Qada Ledger (tracker.html).
+// Page entry module: Worship Tracker & Qada Ledger (tracker.html).
 import { state } from "../state.js";
 import { bootPage } from "../core-app.js";
 import "../worship-engine.js";
-import { loadQadaLedger, openQadaModal, openTasbihInTracker, renderTrackerTab } from "../tracker-tasbih.js";
+import { loadQadaLedger, openQadaModal, renderTrackerTab } from "../tracker-tasbih.js";
 
 function handleTrackerHash() {
   if (typeof window === "undefined" || !window.location) return;
   if (window.location.hash === "#trackerQadaCard") {
     openQadaModal();
-  } else if (window.location.hash === "#trackerTasbihCard") {
-    openTasbihInTracker();
   }
 }
 
