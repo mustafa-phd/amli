@@ -15,8 +15,16 @@ function clearFajrRefreshTimer() {
   }
 }
 
+function isValidDate(d) {
+  return d instanceof Date && !Number.isNaN(d.getTime());
+}
+
+function toValidDate(now) {
+  return isValidDate(now) ? now : new Date();
+}
+
 function getNextFajrBoundary(now = new Date()) {
-  const ref = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const ref = toValidDate(now);
   const today = getSunsetBoundaries(
     ref,
     state.coords,
@@ -25,18 +33,15 @@ function getNextFajrBoundary(now = new Date()) {
   );
   if (!today) return null;
   const refMs = ref.getTime();
-  if (today.fajr instanceof Date && !Number.isNaN(today.fajr.getTime()) && today.fajr.getTime() > refMs) {
-    return today.fajr;
-  }
-  if (today.nextFajr instanceof Date && !Number.isNaN(today.nextFajr.getTime()) && today.nextFajr.getTime() > refMs) {
-    return today.nextFajr;
+  for (const candidate of [today.fajr, today.nextFajr]) {
+    if (isValidDate(candidate) && candidate.getTime() > refMs) return candidate;
   }
   return null;
 }
 
 function refreshTrackerPrayerTimesIfStale(now = new Date()) {
   if (state.trackerSelectedDateKey !== null) return false;
-  const ref = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const ref = toValidDate(now);
   if (isWorshipCacheValid(ref)) return false;
   renderTrackerChecklist(ref);
   return true;
@@ -45,7 +50,7 @@ function refreshTrackerPrayerTimesIfStale(now = new Date()) {
 function scheduleNextFajrRefresh(now = new Date()) {
   clearFajrRefreshTimer();
   if (typeof setTimeout !== "function") return null;
-  const ref = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const ref = toValidDate(now);
   const nextFajr = getNextFajrBoundary(ref);
   if (!nextFajr) return null;
   const delayMs = Math.max(1000, Math.min(nextFajr.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));
