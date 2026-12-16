@@ -364,18 +364,31 @@ function getFocusedTargetBounds(target) {
   if (rect.width === 0 && rect.height === 0) return null;
   let top = rect.top;
   let bottom = rect.bottom;
+  let left = rect.left;
+  let right = rect.right;
   const swWrap = typeof target.closest === "function" ? target.closest(".sw") : null;
   if (swWrap) {
     const swRect = swWrap.getBoundingClientRect();
     if (swRect.width > 0 || swRect.height > 0) {
       top = Math.min(top, swRect.top);
       bottom = Math.max(bottom, swRect.bottom);
+      left = Math.min(left, swRect.left);
+      right = Math.max(right, swRect.right);
     }
   }
-  return { top, bottom, height: bottom - top };
+  return { top, bottom, left, right, height: bottom - top };
 }
 
-function getObstacleBounds() {
+function isFloatingObstacleVisible(el) {
+  if (!el || el.hidden || typeof window === "undefined" || typeof window.getComputedStyle !== "function") return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") return false;
+  const opacity = Number.parseFloat(style.opacity);
+  if (Number.isFinite(opacity) && opacity <= 0.01) return false;
+  return true;
+}
+
+function getObstacleBounds(targetBounds = null, targetEl = null) {
   const viewportHeight = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
   let topBound = 0;
 
@@ -407,6 +420,20 @@ function getObstacleBounds() {
     }
   }
 
+  const isNarrowViewport = typeof window !== "undefined" && window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
+  const floatingObstacleIds = ["tasbihFab", "readerTasbihFab", "readerScrollTopBtn"];
+  for (let i = 0; i < floatingObstacleIds.length; i++) {
+    const fab = document.getElementById(floatingObstacleIds[i]);
+    if (!fab || fab === targetEl || (targetEl && isNodeInsideContainer(fab, targetEl))) continue;
+    if (!isFloatingObstacleVisible(fab)) continue;
+    const r = fab.getBoundingClientRect();
+    if (r.height <= 0 || r.width <= 0 || r.top <= 0 || r.top >= viewportHeight) continue;
+    const overlapsHorizontally = !targetBounds || (targetBounds.left < r.right + 8 && targetBounds.right > r.left - 8);
+    if (isNarrowViewport || overlapsHorizontally) {
+      bottomBound = Math.min(bottomBound, r.top);
+    }
+  }
+
   return { topBound, bottomBound };
 }
 
@@ -434,7 +461,7 @@ function ensureFocusedElementClear(target) {
   const bounds = getFocusedTargetBounds(target);
   if (!bounds) return;
 
-  const { topBound, bottomBound } = getObstacleBounds();
+  const { topBound, bottomBound } = getObstacleBounds(bounds, target);
   const safeGap = readFocusSafeGap();
   const safeTop = topBound + safeGap;
   const safeBottom = bottomBound - safeGap;

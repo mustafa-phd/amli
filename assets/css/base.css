@@ -344,12 +344,12 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .wrap{padding:12px 10px calc(var(--bottom-nav-h) + var(--fab-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))}
 }
 @media (max-width:360px){
-  .app-bar{padding:6px 4px;gap:3px}
-  .bar-start{gap:3px}
-  .header-progress-pill{padding:0 6px;gap:3px;font-size:0.625rem}
-  .header-progress-pill .ms{font-size:14px}
-  .hijri-trigger{padding:0 6px 0 4px;gap:3px;font-size:0.625rem;line-height:1.3}
-  .hijri-offset-badge{min-height:16px;padding:0 4px;font-size:0.5938rem;line-height:1.3}
+  .app-bar{padding:6px 2px;gap:2px}
+  .bar-start{gap:2px}
+  .header-progress-pill{padding:0 5px;gap:2px;font-size:0.625rem}
+  .header-progress-pill .ms,.hijri-trigger .ms{display:none}
+  .hijri-trigger{padding:0 5px;gap:2px;font-size:0.5938rem;line-height:1.3}
+  .hijri-offset-badge{min-height:15px;padding:0 3px;font-size:0.5625rem;line-height:1.25}
 }
 
 /* Desktop Two-Pane RTL Shell (>=1024px) */
