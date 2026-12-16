@@ -168,8 +168,18 @@ function loadQadaLedger() {
   return state.qadaLedger;
 }
 
+const QADA_HIJRI_YEAR_DAYS = 354;
+const QADA_RAMADAN_DAYS = 30;
+
 function computeQadaDurationDays(years = 0, months = 0, days = 0) {
   return years * 365 + months * 30 + days;
+}
+
+function computeQadaHijriDurationDays(hijriYears = 0, ramadanCount = 0, { isFasting = false } = {}) {
+  if (isFasting) {
+    return (hijriYears + ramadanCount) * QADA_RAMADAN_DAYS;
+  }
+  return hijriYears * QADA_HIJRI_YEAR_DAYS + ramadanCount * QADA_RAMADAN_DAYS;
 }
 
 function applyQadaAmounts(ledger, { prayerDays = 0, fastingDays = 0, ayatCount = 0, mode = "add" } = {}) {
@@ -277,6 +287,8 @@ function logQadaDay(now = new Date()) {
 }
 
 const QADA_CALC_LIMITS = Object.freeze({
+  hijriYears: 100,
+  ramadanCount: 100,
   years: 100,
   months: 1200,
   days: 36500,
@@ -299,17 +311,21 @@ function parseQadaCalcField(rawVal, max) {
 function computeQadaDurationCalculation(input = {}) {
   const src = isPlainQadaObject(input) ? input : {};
   const mode = src.mode === "set" ? "set" : "add";
+  const hyRes = parseQadaCalcField(src.hijriYears, QADA_CALC_LIMITS.hijriYears);
+  const ramRes = parseQadaCalcField(src.ramadanCount, QADA_CALC_LIMITS.ramadanCount);
   const yRes = parseQadaCalcField(src.years, QADA_CALC_LIMITS.years);
   const mRes = parseQadaCalcField(src.months, QADA_CALC_LIMITS.months);
   const dRes = parseQadaCalcField(src.days, QADA_CALC_LIMITS.days);
   const fRes = parseQadaCalcField(src.fastingDays, QADA_CALC_LIMITS.fastingDays);
   const aRes = parseQadaCalcField(src.ayatCount, QADA_CALC_LIMITS.ayatCount);
 
-  if (!yRes.ok || !mRes.ok || !dRes.ok || !fRes.ok || !aRes.ok) {
+  if (!hyRes.ok || !ramRes.ok || !yRes.ok || !mRes.ok || !dRes.ok || !fRes.ok || !aRes.ok) {
     return {
       ok: false,
-      error: "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (السنوات 0–100، الأشهر 0–1200، الأيام 0–36500، الصيام والآيات 0–100000).",
+      error: "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (سنوات الفريضة ورمضان والسنوات 0–100، الأشهر 0–1200، الأيام 0–36500، الصيام والآيات 0–100000).",
       mode,
+      hijriYears: hyRes.value,
+      ramadanCount: ramRes.value,
       years: yRes.value,
       months: mRes.value,
       days: dRes.value,
@@ -320,14 +336,18 @@ function computeQadaDurationCalculation(input = {}) {
     };
   }
 
-  const prayerDays = computeQadaDurationDays(yRes.value, mRes.value, dRes.value);
+  const prayerDays =
+    computeQadaDurationDays(yRes.value, mRes.value, dRes.value) +
+    computeQadaHijriDurationDays(hyRes.value, ramRes.value, { isFasting: false });
   const fastingDays = fRes.value;
   const ayatCount = aRes.value;
   if (prayerDays === 0 && fastingDays === 0 && ayatCount === 0) {
     return {
       ok: false,
-      error: "يرجى إدخال مدة واحدة على الأقل (سنوات أو أشهر أو أيام أو صيام أو آيات) لحساب القضاء.",
+      error: "يرجى إدخال مدة واحدة على الأقل (سنوات فريضة أو رمضان أو أيام أو أشهر أو سنوات أو صيام أو آيات) لحساب القضاء.",
       mode,
+      hijriYears: hyRes.value,
+      ramadanCount: ramRes.value,
       years: yRes.value,
       months: mRes.value,
       days: dRes.value,
@@ -342,6 +362,8 @@ function computeQadaDurationCalculation(input = {}) {
       ok: false,
       error: "القيمة المدخلة تتجاوز الحد المسموح به.",
       mode,
+      hijriYears: hyRes.value,
+      ramadanCount: ramRes.value,
       years: yRes.value,
       months: mRes.value,
       days: dRes.value,
@@ -356,6 +378,8 @@ function computeQadaDurationCalculation(input = {}) {
     ok: true,
     error: "",
     mode,
+    hijriYears: hyRes.value,
+    ramadanCount: ramRes.value,
     years: yRes.value,
     months: mRes.value,
     days: dRes.value,
@@ -559,7 +583,7 @@ function openQadaModal() {
   }
   const logBtn = $("#qadaLogDayBtn");
   const focusTarget =
-    (qadaActiveTab === "custom" ? $("#qadaCalcYears") : null) ||
+    (qadaActiveTab === "custom" ? ($("#qadaCalcHijriYears") || $("#qadaCalcDays") || $("#qadaCalcYears")) : null) ||
     (logBtn && !logBtn.disabled ? logBtn : null) ||
     $("#qadaTabManual") ||
     $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
@@ -1398,12 +1422,23 @@ function switchQadaTab(tab, { focusTab = false, now = new Date() } = {}) {
 }
 
 function syncQadaCustomTypeUI() {
+  const isFasting = qadaCustomType === "fasting";
   const typeGroup = $("#qadaCustomTypeGroup");
   if (typeGroup && typeof typeGroup.querySelectorAll === "function") {
     typeGroup.querySelectorAll("[data-qada-custom-type]").forEach(btn => {
       const t = btn.getAttribute("data-qada-custom-type") === "fasting" ? "fasting" : "prayer";
       btn.setAttribute("aria-pressed", String(t === qadaCustomType));
     });
+  }
+  const paceWrap = $("#qadaPaceWrap");
+  if (paceWrap) {
+    paceWrap.hidden = isFasting;
+  }
+  const hijriHint = $("#qadaHijriHint");
+  if (hijriHint) {
+    hijriHint.textContent = isFasting
+      ? "في الصيام: كل رمضان أو سنة فريضة = 30 يوم صيام، وتُضاف إليها أيام الفريضة من الحقول أدناه."
+      : "السنة الهجرية الفريضة = 354 يوماً وفق مفاتيح الجنان، ورمضان = 30 يوماً — تُجمع مع الأيام والأشهر والسنوات أدناه.";
   }
   const submitLabel = $("#qadaCalcSubmitLabel");
   if (submitLabel) {
@@ -1414,6 +1449,8 @@ function syncQadaCustomTypeUI() {
 function readQadaCustomFormInputs() {
   return {
     customType: qadaCustomType === "fasting" ? "fasting" : "prayer",
+    hijriYears: $("#qadaCalcHijriYears")?.value ?? "0",
+    ramadanCount: $("#qadaCalcRamadan")?.value ?? "0",
     years: $("#qadaCalcYears")?.value ?? "0",
     months: $("#qadaCalcMonths")?.value ?? "0",
     days: $("#qadaCalcDays")?.value ?? "0",
@@ -1433,15 +1470,20 @@ function parseLiveQadaPace(rawPace, fallbackPace) {
 
 function computeQadaCustomAddInput(raw = {}) {
   const customType = raw.customType === "fasting" ? "fasting" : "prayer";
+  const isFasting = customType === "fasting";
+  const hyRes = parseQadaCalcField(raw.hijriYears, QADA_CALC_LIMITS.hijriYears);
+  const ramRes = parseQadaCalcField(raw.ramadanCount, QADA_CALC_LIMITS.ramadanCount);
   const yRes = parseQadaCalcField(raw.years, QADA_CALC_LIMITS.years);
   const mRes = parseQadaCalcField(raw.months, QADA_CALC_LIMITS.months);
   const dRes = parseQadaCalcField(raw.days, QADA_CALC_LIMITS.days);
-  if (!yRes.ok || !mRes.ok || !dRes.ok) {
+  if (!hyRes.ok || !ramRes.ok || !yRes.ok || !mRes.ok || !dRes.ok) {
     return {
       ok: false,
       allZero: false,
-      error: "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (السنوات 0–100، الأشهر 0–1200، الأيام 0–36500).",
+      error: "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (سنوات الفريضة ورمضان والسنوات 0–100، الأشهر 0–1200، الأيام 0–36500).",
       customType,
+      hijriYears: hyRes.value,
+      ramadanCount: ramRes.value,
       years: yRes.value,
       months: mRes.value,
       days: dRes.value,
@@ -1453,13 +1495,17 @@ function computeQadaCustomAddInput(raw = {}) {
       mode: "add"
     };
   }
-  const durationDays = computeQadaDurationDays(yRes.value, mRes.value, dRes.value);
+  const durationDays =
+    computeQadaHijriDurationDays(hyRes.value, ramRes.value, { isFasting }) +
+    computeQadaDurationDays(yRes.value, mRes.value, dRes.value);
   if (durationDays === 0) {
     return {
       ok: false,
       allZero: true,
-      error: "يرجى إدخال مدة واحدة على الأقل (سنوات أو أشهر أو أيام) للإضافة إلى السجل.",
+      error: "يرجى إدخال مدة واحدة على الأقل (سنوات فريضة أو رمضان أو أيام أو أشهر أو سنوات) للإضافة إلى السجل.",
       customType,
+      hijriYears: hyRes.value,
+      ramadanCount: ramRes.value,
       years: yRes.value,
       months: mRes.value,
       days: dRes.value,
@@ -1477,24 +1523,28 @@ function computeQadaCustomAddInput(raw = {}) {
       allZero: false,
       error: "القيمة المدخلة تتجاوز الحد المسموح به.",
       customType,
+      hijriYears: hyRes.value,
+      ramadanCount: ramRes.value,
       years: yRes.value,
       months: mRes.value,
       days: dRes.value,
       durationDays,
-      prayerDays: customType === "prayer" ? durationDays : 0,
-      totalPrayers: customType === "prayer" ? durationDays * OBLIGATORY_PRAYER_IDS.length : 0,
-      fastingDays: customType === "fasting" ? durationDays : 0,
+      prayerDays: isFasting ? 0 : durationDays,
+      totalPrayers: isFasting ? 0 : durationDays * OBLIGATORY_PRAYER_IDS.length,
+      fastingDays: isFasting ? durationDays : 0,
       ayatCount: 0,
       mode: "add"
     };
   }
-  const prayerDays = customType === "prayer" ? durationDays : 0;
-  const fastingDays = customType === "fasting" ? durationDays : 0;
+  const prayerDays = isFasting ? 0 : durationDays;
+  const fastingDays = isFasting ? durationDays : 0;
   return {
     ok: true,
     allZero: false,
     error: "",
     customType,
+    hijriYears: hyRes.value,
+    ramadanCount: ramRes.value,
     years: yRes.value,
     months: mRes.value,
     days: dRes.value,
@@ -1535,12 +1585,10 @@ function renderQadaProjectionBox(now = new Date()) {
         return;
       }
       const nextFasting = (ledger.counts.fasting || 0) + customCalc.fastingDays;
-      const fastingDaysNeeded = Math.ceil(nextFasting / pace);
-      const effectiveDays = Math.max(proj.daysNeeded, fastingDaysNeeded);
-      const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), effectiveDays);
+      const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), nextFasting);
       if (projDateEl) projDateEl.textContent = formatArabicGregorianDate(finishCivil);
       if (projSubEl) {
-        projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.fastingDays, { one: "يوم صيام واحد", two: "يومي صيام", few: "أيام صيام", many: "يوم صيام", other: "يوم صيام" })}: الإتمام بعد ${formatArCount(effectiveDays, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (وتيرة ${pace}/يوم)`;
+        projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.fastingDays, { one: "يوم صيام واحد", two: "يومي صيام", few: "أيام صيام", many: "يوم صيام", other: "يوم صيام" })}: الإتمام بعد ${formatArCount(nextFasting, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (يوم صيام/يوم)`;
       }
       return;
     }
@@ -1654,7 +1702,7 @@ function renderTrackerQada(now = new Date()) {
     const actionsRow = $("#qadaActionsRow") || (card.querySelector ? card.querySelector(".qada-actions-row") : null);
     if (actionsRow) actionsRow.hidden = false;
     const paceWrap = $("#qadaPaceWrap") || (card.querySelector ? card.querySelector(".qada-pace-wrap") : null);
-    if (paceWrap) paceWrap.hidden = false;
+    if (paceWrap) paceWrap.hidden = qadaCustomType === "fasting";
     const backupRow = $("#qadaBackupRow") || (card.querySelector ? card.querySelector(".qada-backup-row") : null);
     if (backupRow) backupRow.hidden = false;
     const resetAskBtn = $("#trackerQadaResetAskBtn");
@@ -1775,7 +1823,7 @@ function triggerQadaImportPicker() {
 }
 
 function resetQadaCalcInputs() {
-  ["#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays"].forEach(sel => {
+  ["#qadaCalcHijriYears", "#qadaCalcRamadan", "#qadaCalcDays", "#qadaCalcMonths", "#qadaCalcYears"].forEach(sel => {
     const el = $(sel);
     if (el) el.value = "0";
   });
@@ -1793,19 +1841,24 @@ function commitUnifiedQadaCalc() {
     announceStatus(customCalc.error);
     return false;
   }
-  const paceRes = parseLiveQadaPace(raw.pace, ensureQadaLedger().dailyPace || 1);
-  if (!paceRes.ok) {
-    const paceErr = "وتيرة السداد اليومية يجب أن تكون بين 1 و 5 أيام.";
-    if (errBox) {
-      errBox.textContent = paceErr;
-      errBox.hidden = false;
+  const currentPace = ensureQadaLedger().dailyPace || 1;
+  let nextPace = currentPace;
+  if (customCalc.customType !== "fasting") {
+    const paceRes = parseLiveQadaPace(raw.pace, currentPace);
+    if (!paceRes.ok) {
+      const paceErr = "وتيرة السداد اليومية يجب أن تكون بين 1 و 5 أيام.";
+      if (errBox) {
+        errBox.textContent = paceErr;
+        errBox.hidden = false;
+      }
+      announceStatus(paceErr);
+      return false;
     }
-    announceStatus(paceErr);
-    return false;
+    nextPace = paceRes.value;
   }
   const payload = customCalc.customType === "fasting"
-    ? { years: 0, months: 0, days: 0, fastingDays: customCalc.fastingDays, ayatCount: 0, mode: "add", dailyPace: paceRes.value }
-    : { years: customCalc.years, months: customCalc.months, days: customCalc.days, fastingDays: 0, ayatCount: 0, mode: "add", dailyPace: paceRes.value };
+    ? { hijriYears: 0, ramadanCount: 0, years: 0, months: 0, days: 0, fastingDays: customCalc.fastingDays, ayatCount: 0, mode: "add" }
+    : { hijriYears: customCalc.hijriYears, ramadanCount: customCalc.ramadanCount, years: customCalc.years, months: customCalc.months, days: customCalc.days, fastingDays: 0, ayatCount: 0, mode: "add", dailyPace: nextPace };
   const res = applyQadaDurationCalculation(payload);
   if (!res.ok) {
     if (errBox) {
@@ -1867,7 +1920,7 @@ function bindQadaTabAndFormHandlers() {
       announceStatus(qadaCustomType === "fasting" ? "تم اختيار إضافة أيام الصيام" : "تم اختيار إضافة الصلوات اليومية");
     });
   }
-  for (const inputId of ["#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays"]) {
+  for (const inputId of ["#qadaCalcHijriYears", "#qadaCalcRamadan", "#qadaCalcDays", "#qadaCalcMonths", "#qadaCalcYears"]) {
     const inp = $(inputId);
     if (inp && typeof inp.addEventListener === "function" && inp.dataset?.bound !== "1") {
       if (inp.dataset) inp.dataset.bound = "1";
@@ -2171,6 +2224,9 @@ Object.assign(lazyHooks, {
 
 export {
   QADA_IMPORT_MAX_BYTES,
+  QADA_HIJRI_YEAR_DAYS,
+  QADA_RAMADAN_DAYS,
+  computeQadaCustomAddInput,
   openTasbihModal,
   closeTasbihModal,
   openTasbihResetConfirm,

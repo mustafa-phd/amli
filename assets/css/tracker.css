@@ -82,7 +82,10 @@
 .qada-progress-track{flex:1;height:7px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
 .qada-progress-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .2s var(--m-emph)}
 .qada-progress-pct{font:700 0.6563rem/1.333 var(--f);color:var(--c-on-surface-variant);min-width:34px;text-align:left;direction:ltr}
-.qada-type-wrap,.qada-pace-wrap{display:flex;flex-direction:column;gap:6px}
+.qada-type-wrap,.qada-pace-wrap,.qada-hijri-wrap{display:flex;flex-direction:column;gap:6px}
+.qada-pace-wrap[hidden]{display:none}
+.qada-hijri-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qada-hijri-hint{margin:0}
 .qada-type-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 .qada-type-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .qada-type-btn{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-lowest);color:var(--c-on-surface);font:700 0.75rem/1.45 var(--f);text-align:center;cursor:pointer;--sl:var(--c-primary);transition:background .15s,color .15s,border-color .15s}
@@ -133,7 +136,7 @@
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
   .history-cell{min-height:54px;padding:4px 1px}
   .tracker-today-btn{width:100%;justify-content:center}
-  .qada-est-grid{gap:6px}
+  .qada-hijri-grid,.qada-est-grid{gap:6px}
   .qada-stepper{flex-wrap:wrap;justify-content:flex-end}
   .qada-accrual-toggle-row,.tracker-excused-toggle-label{flex-wrap:wrap}
 }
