@@ -42,7 +42,6 @@ import {
   openQiblaDialog,
   openMonthlyTimetableModal,
   loadAlertSyncModule,
-  autoDetectLocationByIpIfUnset,
   syncLocationUI,
   renderTrackerChecklist
 } from "../core-app.js";
@@ -69,6 +68,61 @@ const worshipRenderState = {
   drawerFilters: new Map()
 };
 const PASS1_DRAWER_STATION_IDS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
+const BOOT_IP_BARRIER_MS = 1000;
+const BOOT_CATALOG_BARRIER_MS = 1200;
+const worshipBootState = {
+  barrierActive: false,
+  firstCardPaintDone: false,
+  pendingDeferredLocationReflow: false,
+  deferredListenersBound: false
+};
+
+function renderWorshipBootSkeleton(container) {
+  if (!container) return;
+  if (container.dataset && container.dataset.bootSkeleton === "1" && container.childElementCount > 0) return;
+  const skel = document.createElement("div");
+  skel.className = "worship-boot-skeleton";
+  skel.setAttribute("aria-busy", "true");
+  skel.setAttribute("aria-label", "جارٍ تحميل أوقات الصلاة وأعمال اليوم");
+  skel.innerHTML =
+    '<div class="worship-boot-skel-head" aria-hidden="true"></div>' +
+    '<div class="worship-boot-skel-card is-tall" aria-hidden="true"></div>' +
+    '<div class="worship-boot-skel-head" aria-hidden="true"></div>' +
+    '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
+    '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
+    '<div class="worship-boot-skel-card" aria-hidden="true"></div>';
+  if (typeof container.replaceChildren === "function") {
+    container.replaceChildren(skel);
+  } else {
+    container.innerHTML = "";
+    container.appendChild(skel);
+  }
+  if (container.dataset) container.dataset.bootSkeleton = "1";
+}
+
+function flushDeferredLocationReflow() {
+  if (!worshipBootState.pendingDeferredLocationReflow) return;
+  worshipBootState.pendingDeferredLocationReflow = false;
+  worshipBootState.deferredListenersBound = false;
+  worshipRenderState.sectionsSignature = null;
+  worshipRenderState.sectionsFastGuard = null;
+  renderWorshipTimes();
+}
+
+function scheduleDeferredLocationReflow() {
+  worshipBootState.pendingDeferredLocationReflow = true;
+  if (worshipBootState.deferredListenersBound || typeof document === "undefined") return;
+  worshipBootState.deferredListenersBound = true;
+  const onInteract = () => {
+    ["pointerdown", "keydown", "click"].forEach(ev => {
+      try { document.removeEventListener(ev, onInteract, true); } catch {}
+    });
+    flushDeferredLocationReflow();
+  };
+  ["pointerdown", "keydown", "click"].forEach(ev => {
+    try { document.addEventListener(ev, onInteract, { capture: true, passive: true, once: true }); } catch {}
+  });
+}
 
 function mountHeroClock(heroWrap) {
   if (!$("#bigClockCard", heroWrap) || !$("#miniClockBtn", heroWrap) || !$("#locationPillBtn", heroWrap)) {
@@ -1201,34 +1255,48 @@ function renderWorshipSections(now, stations) {
 
   renderDailySummary(coreStations, now);
 
+  if (worshipBootState.barrierActive) {
+    renderDailyUntimedSidebar(anytimeDeeds);
+    renderWorshipBootSkeleton(container);
+    return;
+  }
+
+  const isColdAtomicSwap = Boolean(
+    (container.dataset && container.dataset.bootSkeleton === "1") ||
+    container.childElementCount === 0
+  );
+
   const existingWraps = new Map();
-  container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(el => {
-    const id = el.dataset.stationId;
-    if (!existingWraps.has(id)) {
-      existingWraps.set(id, el);
-    } else {
-      el.remove();
-    }
-  });
-
   const existingPrayerGroups = new Map();
-  container.querySelectorAll(".prayer-group[data-prayer-group]").forEach(el => {
-    const id = el.dataset.prayerGroup;
-    if (!existingPrayerGroups.has(id)) {
-      existingPrayerGroups.set(id, el);
-    } else {
-      el.remove();
-    }
-  });
-
   const existingHeads = new Map();
   const existingGrids = new Map();
-  for (let i = 0; i < container.children.length; i++) {
-    const ch = container.children[i];
-    if (ch.classList.contains("sec-title") && ch.dataset && ch.dataset.sectionHead) {
-      existingHeads.set(ch.dataset.sectionHead, ch);
-    } else if (ch.classList.contains("two-col-grid") && ch.dataset && ch.dataset.sectionMode) {
-      existingGrids.set(ch.dataset.sectionMode, ch);
+
+  if (!isColdAtomicSwap) {
+    container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(el => {
+      const id = el.dataset.stationId;
+      if (!existingWraps.has(id)) {
+        existingWraps.set(id, el);
+      } else {
+        el.remove();
+      }
+    });
+
+    container.querySelectorAll(".prayer-group[data-prayer-group]").forEach(el => {
+      const id = el.dataset.prayerGroup;
+      if (!existingPrayerGroups.has(id)) {
+        existingPrayerGroups.set(id, el);
+      } else {
+        el.remove();
+      }
+    });
+
+    for (let i = 0; i < container.children.length; i++) {
+      const ch = container.children[i];
+      if (ch.classList.contains("sec-title") && ch.dataset && ch.dataset.sectionHead) {
+        existingHeads.set(ch.dataset.sectionHead, ch);
+      } else if (ch.classList.contains("two-col-grid") && ch.dataset && ch.dataset.sectionMode) {
+        existingGrids.set(ch.dataset.sectionMode, ch);
+      }
     }
   }
 
@@ -1288,9 +1356,11 @@ function renderWorshipSections(now, stations) {
 
   renderDailyUntimedSidebar(anytimeDeeds);
 
-  // Ensure headings and grids are connected in canonical order before moving cards
-  reconcileChildOrder(container, desiredTopLevel);
-  syncWorshipOptionsState();
+  if (!isColdAtomicSwap) {
+    // Ensure headings and grids are connected in canonical order before moving cards
+    reconcileChildOrder(container, desiredTopLevel);
+    syncWorshipOptionsState();
+  }
 
   const createDivider = () => {
     const hr = document.createElement("hr");
@@ -1380,10 +1450,26 @@ function renderWorshipSections(now, stations) {
     reconcileChildOrder(grid, desiredGridChildren);
   }
 
+  if (isColdAtomicSwap) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < desiredTopLevel.length; i++) {
+      frag.appendChild(desiredTopLevel[i]);
+    }
+    if (typeof container.replaceChildren === "function") {
+      container.replaceChildren(frag);
+    } else {
+      container.innerHTML = "";
+      container.appendChild(frag);
+    }
+    if (container.dataset) delete container.dataset.bootSkeleton;
+    syncWorshipOptionsState();
+  }
+
   // Remove any stale wraps and prayer groups no longer present
   existingWraps.forEach(el => el.remove());
   existingPrayerGroups.forEach(el => el.remove());
 
+  worshipBootState.firstCardPaintDone = true;
   worshipRenderState.sectionsSignature = nextSignature;
 
   if (focusInsideSections) {
@@ -1516,6 +1602,12 @@ function renderWorshipTimes() {
 
 function tickWorshipClock() {
   const now = new Date();
+  if (worshipBootState.pendingDeferredLocationReflow) {
+    const freshStations = buildWorshipStations(now);
+    const freshCore = getCoreStations(freshStations);
+    updateHeroClock(now, freshCore);
+    return;
+  }
   const hijriRolled = syncHijriRollover(now);
   const dayKey = getIslamicDayKey(now);
   if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || !isWorshipCacheValid(now)) {
@@ -1697,14 +1789,10 @@ function startWorshipClockInterval() {
   return worshipClockIntervalId;
 }
 
-function scheduleIdleIpLocationDetect() {
-  if (!state.location || state.location.source !== "default") return;
-  if (state.onlineGeocodingEnabled === false) return;
-  scheduleIdleTask(() => autoDetectLocationByIpIfUnset(), 2500, 1200);
-}
-
 Object.assign(coreHooks, {
   getHeroRefs: () => worshipRenderState.heroRefs,
+  isWorshipFirstPaintDone: () => worshipBootState.firstCardPaintDone,
+  scheduleDeferredLocationReflow,
   renderWorshipTimes,
   tickWorshipClock,
   refreshWorshipProgressUI,
@@ -1717,9 +1805,54 @@ Object.assign(coreHooks, {
   openStationModal
 });
 
+function armWorshipBootBarrier(bootCtx) {
+  const canUseBarrier = Boolean(
+    typeof process === "undefined" &&
+    typeof window !== "undefined" &&
+    window.location &&
+    /^https?:$/.test(window.location.protocol || "") &&
+    typeof fetch === "function" &&
+    (!state.dataLoaded || (bootCtx && bootCtx.ipGeoTask))
+  );
+  if (!canUseBarrier) {
+    worshipBootState.barrierActive = false;
+    return;
+  }
+  worshipBootState.barrierActive = true;
+  const boundedWait = (task, ms) => {
+    if (!task || typeof task.then !== "function") return Promise.resolve();
+    return new Promise(resolve => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timerId);
+        resolve();
+      };
+      const timerId = setTimeout(done, ms);
+      task.then(done, done);
+    });
+  };
+  const catalogWait = state.dataLoaded
+    ? Promise.resolve()
+    : boundedWait(bootCtx && bootCtx.catalogTask, BOOT_CATALOG_BARRIER_MS);
+  const ipWait = boundedWait(bootCtx && bootCtx.ipGeoTask, BOOT_IP_BARRIER_MS);
+  Promise.all([catalogWait, ipWait]).then(() => {
+    if (!worshipBootState.barrierActive) return;
+    worshipBootState.barrierActive = false;
+    worshipRenderState.sectionsSignature = null;
+    worshipRenderState.sectionsFastGuard = null;
+    renderWorshipTimes();
+  });
+}
+
 bootPage({
   pageId: "times",
+  parallelIpGeo: true,
   catalogNeeds: { index: true, schedule: true, buckets: true },
+  onBeforeRender(bootCtx) {
+    armWorshipBootBarrier(bootCtx);
+  },
   onRender() {
     renderWorshipTimes();
     state.renderedTabs.times = true;
@@ -1733,13 +1866,19 @@ bootPage({
     bindAnytimeShelfLayoutSync();
     startWorshipClockInterval();
     scheduleDeferredAlertSync();
-    scheduleIdleIpLocationDetect();
   },
   onVisible() {
-    tickWorshipClock();
+    if (worshipBootState.pendingDeferredLocationReflow) {
+      flushDeferredLocationReflow();
+    } else {
+      tickWorshipClock();
+    }
     startWorshipClockInterval();
   },
   onHidden() {
     stopWorshipClockInterval();
+    if (worshipBootState.pendingDeferredLocationReflow) {
+      flushDeferredLocationReflow();
+    }
   }
 });
