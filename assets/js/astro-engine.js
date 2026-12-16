@@ -240,23 +240,22 @@ function highLatPortion(rule, angle) {
 }
 
 function solveHorizonPair(year, month, day, lat, lng, transitH) {
+  const solvePair = targetLat => [
+    solveAltitudeUtcHours(year, month, day, targetLat, lng, HORIZON_ALT, true, transitH),
+    solveAltitudeUtcHours(year, month, day, targetLat, lng, HORIZON_ALT, false, transitH)
+  ];
   let effLat = lat;
-  let sunriseH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, true, transitH);
-  let sunsetH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, false, transitH);
+  let [sunriseH, sunsetH] = solvePair(effLat);
   if (!Number.isFinite(sunriseH) || !Number.isFinite(sunsetH)) {
     const sign = lat >= 0 ? 1 : -1;
     const { declination } = solarCoordinates(julianDay(year, month, day, transitH));
-    const isPolarSummer = lat * declination >= 0;
-    const horizonMargin = isPolarSummer ? HORIZON_ALT : -HORIZON_ALT;
+    const horizonMargin = lat * declination >= 0 ? HORIZON_ALT : -HORIZON_ALT;
     const maxNonPolar = Math.max(0, 90 - Math.abs(declination) + horizonMargin - 0.25);
     effLat = sign * Math.min(Math.abs(lat), maxNonPolar);
-    sunriseH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, true, transitH);
-    sunsetH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, false, transitH);
+    [sunriseH, sunsetH] = solvePair(effLat);
     if (!Number.isFinite(sunriseH) || !Number.isFinite(sunsetH)) {
-      const tighterLat = sign * Math.max(0, Math.abs(effLat) - 0.5);
-      effLat = tighterLat;
-      sunriseH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, true, transitH);
-      sunsetH = solveAltitudeUtcHours(year, month, day, effLat, lng, HORIZON_ALT, false, transitH);
+      effLat = sign * Math.max(0, Math.abs(effLat) - 0.5);
+      [sunriseH, sunsetH] = solvePair(effLat);
     }
     if (!Number.isFinite(sunriseH) || !Number.isFinite(sunsetH)) {
       sunriseH = transitH - 6;
@@ -310,8 +309,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   }
   const asrMs = dayStartMs + asrH * MS_HR;
 
-  const isSeventhRule = params.highLatitudeRule === HighLatitudeRule.SeventhOfTheNight;
-  const isHighLatForSeventh = Math.abs(lat) > 48;
+  const shouldClampSeventh = params.highLatitudeRule !== HighLatitudeRule.SeventhOfTheNight || Math.abs(lat) > 48;
 
   let fajrMs;
   if (params.moonsighting) {
@@ -330,7 +328,6 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
     if (Number.isFinite(fajrH)) {
       const astroFajrMs = dayStartMs + fajrH * MS_HR;
-      const shouldClampSeventh = !isSeventhRule || isHighLatForSeventh;
       fajrMs = shouldClampSeventh
         ? Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs))
         : Math.min(sunriseMs, astroFajrMs);
@@ -358,7 +355,6 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle);
     if (Number.isFinite(ishaH)) {
       const astroIshaMs = dayStartMs + ishaH * MS_HR;
-      const shouldClampSeventh = !isSeventhRule || isHighLatForSeventh;
       ishaMs = shouldClampSeventh
         ? Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs))
         : Math.max(sunsetMs, astroIshaMs);
@@ -444,25 +440,19 @@ function floorDayAfterPrevSunset(dayPt, prevSunset) {
   const daySunsetMs = dayPt.sunset.getTime();
   if (!Number.isFinite(prevSunsetMs) || !Number.isFinite(daySunsetMs)) return;
   const minFajrMs = prevSunsetMs < daySunsetMs ? Math.min(daySunsetMs, prevSunsetMs + 1000) : daySunsetMs;
-  let fajrMs = dayPt.fajr.getTime();
-  if (fajrMs < minFajrMs) {
-    fajrMs = minFajrMs;
-    dayPt.fajr = new Date(fajrMs);
+  let prevMs = dayPt.fajr.getTime();
+  if (prevMs < minFajrMs) {
+    prevMs = minFajrMs;
+    dayPt.fajr = new Date(prevMs);
   }
-  let sunriseMs = dayPt.sunrise.getTime();
-  if (sunriseMs < fajrMs) {
-    sunriseMs = Math.min(daySunsetMs, fajrMs);
-    dayPt.sunrise = new Date(sunriseMs);
-  }
-  let dhuhrMs = dayPt.dhuhr.getTime();
-  if (dhuhrMs < sunriseMs) {
-    dhuhrMs = Math.min(daySunsetMs, sunriseMs);
-    dayPt.dhuhr = new Date(dhuhrMs);
-  }
-  let asrMs = dayPt.asr.getTime();
-  if (asrMs < dhuhrMs) {
-    asrMs = Math.min(daySunsetMs, dhuhrMs);
-    dayPt.asr = new Date(asrMs);
+  for (const key of ["sunrise", "dhuhr", "asr"]) {
+    const ms = dayPt[key].getTime();
+    if (ms < prevMs) {
+      prevMs = Math.min(daySunsetMs, prevMs);
+      dayPt[key] = new Date(prevMs);
+    } else {
+      prevMs = ms;
+    }
   }
 }
 
@@ -505,27 +495,23 @@ function finalizeDayScheduleFromTriplet(pt, nextPt, prevPt, params) {
   floorDayAfterPrevSunset(nextPt, pt.sunset);
 
   const nightPrayerOffsetMs = ((params.adjustments && Number.isFinite(params.adjustments.nightPrayer)) ? params.adjustments.nightPrayer : 0) * MS_MIN;
+  const clampNightPrayer = (startMs, endMs, midDate) =>
+    new Date(Math.min(endMs, Math.max(startMs, midDate.getTime() + nightPrayerOffsetMs)));
+  const clampBeforeCeiling = (floorMs, ceilingMs) =>
+    ceilingMs - floorMs > MS_MIN ? ceilingMs - MS_MIN : Math.floor((floorMs + ceilingMs) / 2);
+
   const sunnah = computeNightBoundaries(pt.sunset, nextPt.fajr);
   const sunsetMs = pt.sunset.getTime();
-  const nextFajrMs = nextPt.fajr.getTime();
-  const clampedNightPrayerMs = Math.min(nextFajrMs, Math.max(sunsetMs, sunnah.middleOfTheNight.getTime() + nightPrayerOffsetMs));
-  sunnah.nightPrayer = new Date(clampedNightPrayerMs);
+  sunnah.nightPrayer = clampNightPrayer(sunsetMs, nextPt.fajr.getTime(), sunnah.middleOfTheNight);
   pt.nightPrayer = sunnah.nightPrayer;
   const midMs = sunnah.middleOfTheNight.getTime();
   if (midMs > sunsetMs) {
     if (pt.isha.getTime() >= midMs) {
-      const clampedIshaMs = midMs - sunsetMs > MS_MIN
-        ? midMs - MS_MIN
-        : Math.floor((sunsetMs + midMs) / 2);
-      pt.isha = new Date(clampedIshaMs);
+      pt.isha = new Date(clampBeforeCeiling(sunsetMs, midMs));
     }
-    if (pt.maghrib.getTime() > pt.isha.getTime() && pt.isha.getTime() > sunsetMs) {
-      const clampedMaghribMs = pt.isha.getTime() - sunsetMs > MS_MIN
-        ? pt.isha.getTime() - MS_MIN
-        : Math.floor((sunsetMs + pt.isha.getTime()) / 2);
-      pt.maghrib = new Date(clampedMaghribMs);
-    } else if (pt.maghrib.getTime() > pt.isha.getTime()) {
-      pt.maghrib = new Date(pt.isha.getTime());
+    const ishaMs = pt.isha.getTime();
+    if (pt.maghrib.getTime() > ishaMs) {
+      pt.maghrib = new Date(ishaMs > sunsetMs ? clampBeforeCeiling(sunsetMs, ishaMs) : ishaMs);
     }
   } else {
     pt.maghrib = new Date(sunsetMs);
@@ -533,10 +519,7 @@ function finalizeDayScheduleFromTriplet(pt, nextPt, prevPt, params) {
   }
 
   const ongoingNight = computeNightBoundaries(prevPt.sunset, pt.fajr);
-  const prevSunsetMs = prevPt.sunset.getTime();
-  const fajrMs = pt.fajr.getTime();
-  const clampedOngoingNightPrayerMs = Math.min(fajrMs, Math.max(prevSunsetMs, ongoingNight.middleOfTheNight.getTime() + nightPrayerOffsetMs));
-  ongoingNight.nightPrayer = new Date(clampedOngoingNightPrayerMs);
+  ongoingNight.nightPrayer = clampNightPrayer(prevPt.sunset.getTime(), pt.fajr.getTime(), ongoingNight.middleOfTheNight);
 
   return {
     pt,

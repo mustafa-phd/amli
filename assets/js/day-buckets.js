@@ -1,3 +1,47 @@
+const SOLAR_RANGE_KEY_RE = /^(\d{1,2})-(\d{1,2})(?:\.\.|_|to)(\d{1,2})-(\d{1,2})$/;
+
+function hasSolarRangeBounds(obj) {
+  return Boolean(
+    obj &&
+    typeof obj.start_month === "number" &&
+    typeof obj.start_day === "number" &&
+    typeof obj.end_month === "number" &&
+    typeof obj.end_day === "number"
+  );
+}
+
+export function getSolarRangeEntries(solarRange) {
+  const out = [];
+  if (!solarRange || typeof solarRange !== "object") return out;
+  if (Array.isArray(solarRange)) {
+    for (let i = 0; i < solarRange.length; i++) {
+      const r = solarRange[i];
+      if (hasSolarRangeBounds(r)) {
+        out.push({ startMonth: r.start_month, startDay: r.start_day, endMonth: r.end_month, endDay: r.end_day, bucket: r });
+      }
+    }
+    return out;
+  }
+  for (const [key, val] of Object.entries(solarRange)) {
+    if (!val || typeof val !== "object") continue;
+    if (hasSolarRangeBounds(val)) {
+      out.push({ startMonth: val.start_month, startDay: val.start_day, endMonth: val.end_month, endDay: val.end_day, bucket: val });
+    } else {
+      const mRange = SOLAR_RANGE_KEY_RE.exec(key);
+      if (mRange) {
+        out.push({
+          startMonth: Number(mRange[1]),
+          startDay: Number(mRange[2]),
+          endMonth: Number(mRange[3]),
+          endDay: Number(mRange[4]),
+          bucket: val
+        });
+      }
+    }
+  }
+  return out;
+}
+
 export function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
   if (
     !Number.isInteger(gMonth) || !Number.isInteger(gDay) ||
@@ -81,28 +125,11 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
     if (buckets.solar_date) collect(buckets.solar_date[`${gMonth}-${gDay}`], true, true, true);
     if (buckets.solar_month) collect(buckets.solar_month[String(gMonth)], true, true, true);
     if (buckets.solar_range) {
-      if (Array.isArray(buckets.solar_range)) {
-        for (let i = 0; i < buckets.solar_range.length; i++) {
-          const r = buckets.solar_range[i];
-          if (r && isInSolarRange(gMonth, gDay, r.start_month, r.start_day, r.end_month, r.end_day)) {
-            collect(r, true, true, true);
-          }
-        }
-      } else if (typeof buckets.solar_range === "object") {
-        const entries = Object.entries(buckets.solar_range);
-        for (let i = 0; i < entries.length; i++) {
-          const [key, val] = entries[i];
-          if (!val || typeof val !== "object") continue;
-          if (typeof val.start_month === "number" && typeof val.start_day === "number" && typeof val.end_month === "number" && typeof val.end_day === "number") {
-            if (isInSolarRange(gMonth, gDay, val.start_month, val.start_day, val.end_month, val.end_day)) {
-              collect(val, true, true, true);
-            }
-          } else {
-            const mRange = /^(\d{1,2})-(\d{1,2})(?:\.\.|_|to)(\d{1,2})-(\d{1,2})$/.exec(key);
-            if (mRange && isInSolarRange(gMonth, gDay, Number(mRange[1]), Number(mRange[2]), Number(mRange[3]), Number(mRange[4]))) {
-              collect(val, true, true, true);
-            }
-          }
+      const ranges = getSolarRangeEntries(buckets.solar_range);
+      for (let i = 0; i < ranges.length; i++) {
+        const r = ranges[i];
+        if (isInSolarRange(gMonth, gDay, r.startMonth, r.startDay, r.endMonth, r.endDay)) {
+          collect(r.bucket, true, true, true);
         }
       }
     }
@@ -114,13 +141,9 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
 export function hasDateSpecificOccasionFromBuckets(buckets, m, d, mLen, dow, gMonth, gDay, options = {}) {
   if (!buckets || typeof buckets !== "object") return false;
   const eveDow = Number.isInteger(options && options.eveDow) ? options.eveDow : dow;
-  const hasAny = bucket => Boolean(
-    bucket &&
-    ((Array.isArray(bucket.eve_after_sunset) && bucket.eve_after_sunset.length > 0) ||
-      (Array.isArray(bucket.daytime) && bucket.daytime.length > 0))
-  );
   const hasDay = bucket => Boolean(bucket && Array.isArray(bucket.daytime) && bucket.daytime.length > 0);
   const hasEve = bucket => Boolean(bucket && Array.isArray(bucket.eve_after_sunset) && bucket.eve_after_sunset.length > 0);
+  const hasAny = bucket => hasEve(bucket) || hasDay(bucket);
 
   const hasHijri = Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= 30;
   const isLastDay = hasHijri && Number.isInteger(mLen) && d === mLen;
@@ -183,12 +206,7 @@ function matchesCalendarRuleOnDate(rule, m, d, mLen, dow, gMonth, gDay) {
     case "solar_range":
       return isInSolarRange(gMonth, gDay, rule.start_month, rule.start_day, rule.end_month, rule.end_day);
     case "solar_date":
-      if (
-        typeof rule.start_month === "number" &&
-        typeof rule.start_day === "number" &&
-        typeof rule.end_month === "number" &&
-        typeof rule.end_day === "number"
-      ) {
+      if (hasSolarRangeBounds(rule)) {
         return isInSolarRange(gMonth, gDay, rule.start_month, rule.start_day, rule.end_month, rule.end_day);
       }
       if (gMonth !== rule.month) return false;
@@ -217,13 +235,7 @@ function getCalendarRulePhaseFlags(rule, ew) {
 
 function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
   if (!spec || typeof spec !== "object") return false;
-  if (
-    spec.solar_range &&
-    typeof spec.solar_range.start_month === "number" &&
-    typeof spec.solar_range.start_day === "number" &&
-    typeof spec.solar_range.end_month === "number" &&
-    typeof spec.solar_range.end_day === "number"
-  ) {
+  if (hasSolarRangeBounds(spec.solar_range)) {
     return isInSolarRange(gMonth, gDay, spec.solar_range.start_month, spec.solar_range.start_day, spec.solar_range.end_month, spec.solar_range.end_day);
   }
   if (typeof spec.solar_month === "number") {
@@ -250,18 +262,10 @@ function matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
   return false;
 }
 
-function matchesExecutionWindowDates(ew, m, d, mLen, dow, gMonth, gDay) {
-  if (!ew || !Array.isArray(ew.dates) || ew.dates.length === 0) return false;
-  for (let i = 0; i < ew.dates.length; i++) {
-    if (matchesExecutionDateSpec(ew.dates[i], m, d, mLen, dow, gMonth, gDay)) return true;
-  }
-  return false;
-}
-
-function matchesExecutionWindowEveDates(ew, m, d, mLen, dow, gMonth, gDay) {
-  if (!ew || !Array.isArray(ew.eve_dates) || ew.eve_dates.length === 0) return false;
-  for (let i = 0; i < ew.eve_dates.length; i++) {
-    if (matchesExecutionDateSpec(ew.eve_dates[i], m, d, mLen, dow, gMonth, gDay)) return true;
+function matchesExecutionDateList(list, m, d, mLen, dow, gMonth, gDay) {
+  if (!Array.isArray(list) || list.length === 0) return false;
+  for (let i = 0; i < list.length; i++) {
+    if (matchesExecutionDateSpec(list[i], m, d, mLen, dow, gMonth, gDay)) return true;
   }
   return false;
 }
@@ -279,11 +283,11 @@ function matchesExecutionWindowOnDate(ew, m, d, mLen, dow, gMonth, gDay) {
   }
   if (ew.recurrence === "weekly") {
     if (Array.isArray(ew.weekdays) && ew.weekdays.includes(dow)) return true;
-    return matchesExecutionWindowDates(ew, m, d, mLen, dow, gMonth, gDay);
+    return matchesExecutionDateList(ew.dates, m, d, mLen, dow, gMonth, gDay);
   }
   if (ew.recurrence === "monthly" || ew.recurrence === "annual") {
     if (Array.isArray(ew.dates) && ew.dates.length > 0) {
-      return matchesExecutionWindowDates(ew, m, d, mLen, dow, gMonth, gDay);
+      return matchesExecutionDateList(ew.dates, m, d, mLen, dow, gMonth, gDay);
     }
     return matchesExecutionDateSpec(ew, m, d, mLen, dow, gMonth, gDay);
   }
@@ -293,7 +297,7 @@ function matchesExecutionWindowOnDate(ew, m, d, mLen, dow, gMonth, gDay) {
 function matchesExecutionWindowOccasionOnDate(ew, m, d, mLen, dow, gMonth, gDay) {
   if (!ew || typeof ew !== "object") return false;
   if (ew.recurrence === "weekly") {
-    return matchesExecutionWindowDates(ew, m, d, mLen, dow, gMonth, gDay);
+    return matchesExecutionDateList(ew.dates, m, d, mLen, dow, gMonth, gDay);
   }
   if (ew.recurrence === "monthly" || ew.recurrence === "annual") {
     return matchesExecutionWindowOnDate(ew, m, d, mLen, dow, gMonth, gDay);
@@ -336,7 +340,7 @@ function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, option
   if (!ew || typeof ew !== "object") return { matched: false, night: false, day: false, occNight: false, occDay: false };
   const { dayCtx, eveCtx } = resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options);
   const { isEve, includeEve } = getExecutionWindowPhaseFlags(ew);
-  const mEveDates = matchesExecutionWindowEveDates(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+  const mEveDates = matchesExecutionDateList(ew.eve_dates, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
 
   if (isEve) {
     const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay) || mEveDates;
@@ -463,16 +467,7 @@ function matchesDateSpecificCalendarRule(rule, ew, dayCtx, eveCtx) {
 
 function matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
   if (!spec || typeof spec !== "object") return false;
-  if (spec.all_month === true) return false;
-  if (
-    spec.solar_range &&
-    typeof spec.solar_range.start_month === "number" &&
-    typeof spec.solar_range.start_day === "number" &&
-    typeof spec.solar_range.end_month === "number" &&
-    typeof spec.solar_range.end_day === "number"
-  ) {
-    return false;
-  }
+  if (spec.all_month === true || hasSolarRangeBounds(spec.solar_range)) return false;
   if (typeof spec.solar_month === "number") {
     return typeof spec.solar_day === "number" && gMonth === spec.solar_month && gDay === spec.solar_day;
   }

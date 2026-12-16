@@ -1,7 +1,7 @@
 // Static ES module: Pure Hijri calendar picker, bidirectional converter, and upcoming occasions helpers.
 // Keeps calendar tools isolated from core-app.js and zero-dependency on DOM.
 
-import { isInSolarRange } from "./day-buckets.js";
+import { isInSolarRange, getSolarRangeEntries } from "./day-buckets.js";
 
 export const HIJRI_PICKER_MIN_YEAR = 1300;
 export const HIJRI_PICKER_MAX_YEAR = 1600;
@@ -27,12 +27,21 @@ export function clampHijriDay(year, month, day, monthLenFn) {
   return Math.max(1, Math.min(maxDay, n));
 }
 
+function isValidDate(d) {
+  return d instanceof Date && !Number.isNaN(d.getTime());
+}
+
+function formatIsoDateParts(year, month, day) {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function getHijriMonthName(hijriMonths, month) {
+  return Array.isArray(hijriMonths) && hijriMonths[month - 1] ? hijriMonths[month - 1] : String(month);
+}
+
 function formatIsoDateLocal(dateObj) {
-  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "";
-  const y = String(dateObj.getFullYear()).padStart(4, "0");
-  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-  const d = String(dateObj.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  if (!isValidDate(dateObj)) return "";
+  return formatIsoDateParts(dateObj.getFullYear(), dateObj.getMonth() + 1, dateObj.getDate());
 }
 
 function parseIsoDateKey(isoStr) {
@@ -62,7 +71,7 @@ export function convertHijriToGregorianDate(
   const m = clampHijriMonth(month);
   const d = clampHijriDay(y, m, day, monthLenFn);
   const gregorianDate = hijriToGregorianFn(y, m, d);
-  if (!(gregorianDate instanceof Date) || Number.isNaN(gregorianDate.getTime())) return null;
+  if (!isValidDate(gregorianDate)) return null;
   const isoDate = formatIsoDateLocal(gregorianDate);
   const gregorianLabel = typeof formatGregorianDateArFn === "function"
     ? formatGregorianDateArFn(gregorianDate)
@@ -83,7 +92,7 @@ export function convertGregorianIsoToHijri(
   if (typeof gregorianKeyToHijriKeyFn !== "function") return null;
   const parsed = parseIsoDateKey(isoDateStr);
   if (!parsed) return null;
-  const normIso = `${String(parsed.year).padStart(4, "0")}-${String(parsed.month).padStart(2, "0")}-${String(parsed.day).padStart(2, "0")}`;
+  const normIso = formatIsoDateParts(parsed.year, parsed.month, parsed.day);
   const offset = Number.isInteger(hijriOffset) ? hijriOffset : 0;
   const hijriKey = gregorianKeyToHijriKeyFn(normIso, offset);
   const hMatch = /^(\d{3,4})-(\d{1,2})-(\d{1,2})$/.exec(String(hijriKey || ""));
@@ -92,7 +101,7 @@ export function convertGregorianIsoToHijri(
   const month = Number(hMatch[2]);
   const day = Number(hMatch[3]);
   if (!Number.isInteger(year) || month < 1 || month > 12 || day < 1 || day > 30) return null;
-  const monthName = Array.isArray(hijriMonths) && hijriMonths[month - 1] ? hijriMonths[month - 1] : String(month);
+  const monthName = getHijriMonthName(hijriMonths, month);
   return {
     year,
     month,
@@ -119,8 +128,7 @@ function collectBucketParts(bucket) {
 
 function resolveUpcomingSolarToHijri(refGregYear, gMonth, gDay, fromHijri, diffDays, { gregorianKeyToHijriKeyFn, hijriOffset, hijriMonths }) {
   for (let yrOffset = 0; yrOffset <= 1; yrOffset++) {
-    const gYear = refGregYear + yrOffset;
-    const iso = `${String(gYear).padStart(4, "0")}-${String(gMonth).padStart(2, "0")}-${String(gDay).padStart(2, "0")}`;
+    const iso = formatIsoDateParts(refGregYear + yrOffset, gMonth, gDay);
     const converted = convertGregorianIsoToHijri(iso, {
       gregorianKeyToHijriKeyFn,
       hijriOffset,
@@ -252,19 +260,25 @@ export function getUpcomingAnnualOccasions(
     }
   }
 
+  const resolveFirstMonthWeekday = (year, m, dow) => {
+    const firstDate = hijriToGregorianFn(year, m, 1);
+    if (!isValidDate(firstDate)) return null;
+    return {
+      firstMatchDay: 1 + ((dow - firstDate.getDay() + 7) % 7),
+      mLen: getLen(year, m)
+    };
+  };
+
   if (
     typeof hijriToGregorianFn === "function" &&
     buckets.hijri_month_weekday_occ &&
     typeof buckets.hijri_month_weekday_occ === "object"
   ) {
     const resolveMonthWeekdayOccDay = (year, m, dow, occ) => {
-      const firstDate = hijriToGregorianFn(year, m, 1);
-      if (!(firstDate instanceof Date) || Number.isNaN(firstDate.getTime())) return null;
-      const firstDow = firstDate.getDay();
-      const firstMatchDay = 1 + ((dow - firstDow + 7) % 7);
-      const targetDay = firstMatchDay + (occ - 1) * 7;
-      const mLen = getLen(year, m);
-      return targetDay >= 1 && targetDay <= mLen ? targetDay : null;
+      const info = resolveFirstMonthWeekday(year, m, dow);
+      if (!info) return null;
+      const targetDay = info.firstMatchDay + (occ - 1) * 7;
+      return targetDay >= 1 && targetDay <= info.mLen ? targetDay : null;
     };
     for (const [key, bucket] of Object.entries(buckets.hijri_month_weekday_occ)) {
       const parts = key.split("-");
@@ -301,13 +315,11 @@ export function getUpcomingAnnualOccasions(
     typeof buckets.hijri_month_weekday === "object"
   ) {
     const resolveNextMonthWeekdayDay = (year, m, dow, minDay) => {
-      const firstDate = hijriToGregorianFn(year, m, 1);
-      if (!(firstDate instanceof Date) || Number.isNaN(firstDate.getTime())) return null;
-      const firstDow = firstDate.getDay();
-      let targetDay = 1 + ((dow - firstDow + 7) % 7);
-      const mLen = getLen(year, m);
+      const info = resolveFirstMonthWeekday(year, m, dow);
+      if (!info) return null;
+      let targetDay = info.firstMatchDay;
       while (targetDay < minDay) targetDay += 7;
-      return targetDay >= 1 && targetDay <= mLen ? targetDay : null;
+      return targetDay >= 1 && targetDay <= info.mLen ? targetDay : null;
     };
     for (const [key, bucket] of Object.entries(buckets.hijri_month_weekday)) {
       const parts = key.split("-");
@@ -345,7 +357,7 @@ export function getUpcomingAnnualOccasions(
     typeof gregorianKeyToHijriKeyFn === "function"
   ) {
     const refGreg = hijriToGregorianFn(fromHijri.year, fromHijri.month, fromHijri.day);
-    if (refGreg instanceof Date && !Number.isNaN(refGreg.getTime())) {
+    if (isValidDate(refGreg)) {
       const refGregYear = refGreg.getFullYear();
       const refGregMonth = refGreg.getMonth() + 1;
       const refGregDay = refGreg.getDate();
@@ -371,36 +383,15 @@ export function getUpcomingAnnualOccasions(
       }
 
       if (buckets.solar_range) {
-        const rangeEntries = [];
-        if (Array.isArray(buckets.solar_range)) {
-          for (let i = 0; i < buckets.solar_range.length; i++) {
-            const r = buckets.solar_range[i];
-            if (r && typeof r === "object" && Number.isInteger(r.start_month) && Number.isInteger(r.start_day) && Number.isInteger(r.end_month) && Number.isInteger(r.end_day)) {
-              rangeEntries.push({ startMonth: r.start_month, startDay: r.start_day, endMonth: r.end_month, endDay: r.end_day, bucket: r });
-            }
-          }
-        } else if (typeof buckets.solar_range === "object") {
-          for (const [key, val] of Object.entries(buckets.solar_range)) {
-            if (!val || typeof val !== "object") continue;
-            if (Number.isInteger(val.start_month) && Number.isInteger(val.start_day) && Number.isInteger(val.end_month) && Number.isInteger(val.end_day)) {
-              rangeEntries.push({ startMonth: val.start_month, startDay: val.start_day, endMonth: val.end_month, endDay: val.end_day, bucket: val });
-            } else {
-              const mRange = /^(\d{1,2})-(\d{1,2})(?:\.\.|_|to)(\d{1,2})-(\d{1,2})$/.exec(key);
-              if (mRange) {
-                rangeEntries.push({
-                  startMonth: Number(mRange[1]),
-                  startDay: Number(mRange[2]),
-                  endMonth: Number(mRange[3]),
-                  endDay: Number(mRange[4]),
-                  bucket: val
-                });
-              }
-            }
-          }
-        }
+        const rangeEntries = getSolarRangeEntries(buckets.solar_range);
         for (let i = 0; i < rangeEntries.length; i++) {
           const { startMonth, startDay, endMonth, endDay, bucket } = rangeEntries[i];
-          if (startMonth < 1 || startMonth > 12 || startDay < 1 || startDay > 31 || endMonth < 1 || endMonth > 12 || endDay < 1 || endDay > 31) {
+          if (
+            !Number.isInteger(startMonth) || !Number.isInteger(startDay) ||
+            !Number.isInteger(endMonth) || !Number.isInteger(endDay) ||
+            startMonth < 1 || startMonth > 12 || startDay < 1 || startDay > 31 ||
+            endMonth < 1 || endMonth > 12 || endDay < 1 || endDay > 31
+          ) {
             continue;
           }
           if (isInSolarRange(refGregMonth, refGregDay, startMonth, startDay, endMonth, endDay)) {
@@ -466,9 +457,7 @@ export function getUpcomingAnnualOccasions(
     const target = { year: entry.year, month: entry.month, day: entry.day };
     const daysUntil = diffDays(fromHijri, target);
     if (daysUntil < 0) continue;
-    const monthName = Array.isArray(hijriMonths) && hijriMonths[entry.month - 1]
-      ? hijriMonths[entry.month - 1]
-      : String(entry.month);
+    const monthName = getHijriMonthName(hijriMonths, entry.month);
     const primary = pickPrimaryMeta(entry, monthName);
     const isEveOnly = Boolean(entry.hasEve && !entry.hasDaytime);
     const isPrimaryEve = Boolean(

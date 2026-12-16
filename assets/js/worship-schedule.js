@@ -2,7 +2,7 @@ import { computeNightBoundaries } from "./prayer-timing.js";
 import TzDate from "./tz-date.js";
 import SunsetBoundary from "./sunset-boundary.js";
 import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "./day-buckets.js";
-import { normAr, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS } from "./state.js";
+import { coreHooks, normAr, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS } from "./state.js";
 
 const OBLIGATORY_PRAYER_IDS = typeof STATE_OBLIGATORY_PRAYER_IDS !== "undefined"
   ? STATE_OBLIGATORY_PRAYER_IDS
@@ -31,6 +31,13 @@ function computeShuruqStart(dayPt) {
     return new Date(Math.min(raw.getTime(), dayPt.dhuhr.getTime()));
   }
   return raw;
+}
+
+function firstValidDate(...candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    if (isValidDate(candidates[i])) return candidates[i];
+  }
+  return null;
 }
 
 function getSunsetBoundary(pt) {
@@ -85,37 +92,18 @@ function resolveScheduleTimeContext({
     ? (ongoingNight || calendarDaySunnah)
     : ((isBeforePrevSunset && prevBaseTimes && prevBaseTimes.sunnah) ? prevBaseTimes.sunnah : calendarDaySunnah);
 
-  const nextFajr = isAfterSunset
-    ? ((dayPt && dayPt !== calendarDayPt && isValidDate(dayPt.fajr))
-      ? dayPt.fajr
-      : ((baseTimes && isValidDate(baseTimes.nextFajr))
-        ? baseTimes.nextFajr
-        : (nextBaseTimes && nextBaseTimes.pt && isValidDate(nextBaseTimes.pt.fajr)
-          ? nextBaseTimes.pt.fajr
-          : (dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null))))
-    : (isBeforePrevSunset
-      ? ((prevBaseTimes && isValidDate(prevBaseTimes.nextFajr))
-        ? prevBaseTimes.nextFajr
-        : ((calendarDayPt && isValidDate(calendarDayPt.fajr))
-          ? calendarDayPt.fajr
-          : (dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null)))
-      : ((baseTimes && isValidDate(baseTimes.nextFajr))
-        ? baseTimes.nextFajr
-        : (nextBaseTimes && nextBaseTimes.pt && isValidDate(nextBaseTimes.pt.fajr)
-          ? nextBaseTimes.pt.fajr
-          : (dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null))));
+  const fallbackDayFajr = dayPt && isValidDate(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null;
+  const nextFajr = isBeforePrevSunset
+    ? firstValidDate(prevBaseTimes?.nextFajr, calendarDayPt?.fajr, fallbackDayFajr)
+    : firstValidDate(
+      isAfterSunset && dayPt !== calendarDayPt ? dayPt?.fajr : null,
+      baseTimes?.nextFajr,
+      nextBaseTimes?.pt?.fajr,
+      fallbackDayFajr
+    );
 
   const schedulePt = ((isAfterSunset || isPreFajr) && dayPt && eveningPt)
-    ? {
-        ...dayPt,
-        fajr: dayPt.fajr,
-        sunrise: dayPt.sunrise,
-        dhuhr: dayPt.dhuhr,
-        asr: dayPt.asr,
-        sunset: dayPt.sunset,
-        maghrib: eveningPt.maghrib,
-        isha: eveningPt.isha
-      }
+    ? { ...dayPt, maghrib: eveningPt.maghrib, isha: eveningPt.isha }
     : (eveningPt || dayPt);
 
   const asrStart = dayPt ? (showAsrFadila ? dayPt.asr : dayPt.dhuhr) : null;
@@ -202,6 +190,14 @@ function buildPrayerSteps4Rak(loudFirstTwo) {
 
 const normArSafe = normAr;
 
+function getItemNormField(it, cacheProp, rawProp) {
+  if (!it || typeof it !== "object") return "";
+  const sf = typeof coreHooks !== "undefined" && typeof coreHooks.getItemSearchFields === "function"
+    ? coreHooks.getItemSearchFields(it)
+    : null;
+  return sf && typeof sf[cacheProp] === "string" ? sf[cacheProp] : normArSafe(it[rawProp]);
+}
+
 const arWordRegexCache = new Map();
 
 function hasArWord(text, stem) {
@@ -223,7 +219,7 @@ function classifyNocturnalPractice(it) {
     return { isNocturnal: false, isEveEligible: false, isEveOnly: false, isDualDayNight: false, reason: "none" };
   }
   const ew = it.execution_window && typeof it.execution_window === "object" ? it.execution_window : null;
-  const titleNorm = typeof it._normTitle === "string" ? it._normTitle : normArSafe(it.title);
+  const titleNorm = getItemNormField(it, "_normTitle", "title");
   const hasLaylaTitle = hasArWord(titleNorm, "ليله") || hasArWord(titleNorm, "ليالي");
   const hasYawmTitle = hasArWord(titleNorm, "يوم");
   const isKnownException = KNOWN_EVE_PRACTICE_IDS.has(it.id);
@@ -306,40 +302,34 @@ function buildCoreWorshipStations({
   const nafilaAsrStart = showAsrFadila
     ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
+  const spanOffset = (startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) =>
+    spanMs > minSpanMins * 60000
+      ? addMins(startDate, offsetMins)
+      : new Date(Math.min(endMs, startMs + Math.floor(spanMs * ratio)));
   const fajrMs = effectiveDayPt.fajr.getTime();
   const sunriseMs = effectiveDayPt.sunrise.getTime();
   const fajrToSunriseMs = Math.max(0, sunriseMs - fajrMs);
   const fajrEndTime = new Date(Math.min(addMins(effectiveDayPt.fajr, 15).getTime(), sunriseMs));
-  const nafilaFajrStart = fajrToSunriseMs > 2 * 60000
-    ? addMins(effectiveDayPt.fajr, 2)
-    : new Date(Math.min(sunriseMs, fajrMs + Math.floor(fajrToSunriseMs * 0.1)));
-  const baynStart = fajrToSunriseMs > 22 * 60000
-    ? addMins(effectiveDayPt.fajr, 22)
-    : new Date(Math.min(sunriseMs, fajrMs + Math.floor(fajrToSunriseMs * 0.4)));
+  const nafilaFajrStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 2, 2, 0.1);
+  const baynStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 22, 22, 0.4);
   const shuruqStart = computeShuruqStart(effectiveDayPt);
   const shuruqEnd = new Date(Math.min(addMins(effectiveDayPt.sunrise, 60).getTime(), effectiveDayPt.dhuhr.getTime()));
 
   const maghribMs = effectiveEveningPt.maghrib.getTime();
   const ishaMs = effectiveEveningPt.isha.getTime();
   const maghribToIshaMs = Math.max(0, ishaMs - maghribMs);
-  const nafilaMaghribStart = maghribToIshaMs > 20 * 60000
-    ? addMins(effectiveEveningPt.maghrib, 12)
-    : new Date(Math.min(ishaMs, maghribMs + Math.floor(maghribToIshaMs * 0.4)));
-  const ghufaylaStart = maghribToIshaMs > 20 * 60000
-    ? addMins(effectiveEveningPt.maghrib, 20)
-    : new Date(Math.min(ishaMs, maghribMs + Math.floor(maghribToIshaMs * 0.6)));
+  const nafilaMaghribStart = spanOffset(effectiveEveningPt.maghrib, maghribMs, ishaMs, maghribToIshaMs, 20, 12, 0.4);
+  const ghufaylaStart = spanOffset(effectiveEveningPt.maghrib, maghribMs, ishaMs, maghribToIshaMs, 20, 20, 0.6);
   const ishaStartMs = ishaStart.getTime();
   const endOfNightMs = endOfNight.getTime();
   const ishaToEndOfNightMs = Math.max(0, endOfNightMs - ishaStartMs);
-  const watiraStart = ishaToEndOfNightMs > 14 * 60000
-    ? addMins(ishaStart, 14)
-    : new Date(Math.min(endOfNightMs, ishaStartMs + Math.floor(ishaToEndOfNightMs * 0.35)));
+  const watiraStart = spanOffset(ishaStart, ishaStartMs, endOfNightMs, ishaToEndOfNightMs, 14, 14, 0.35);
   const isPreFajr = typeof isPreFajrArg === "boolean"
     ? isPreFajrArg
     : (ctx && typeof ctx.isPreFajr === "boolean"
       ? ctx.isPreFajr
       : (!effectiveIsAfterSunset && effectiveNow < effectiveDayPt.fajr));
-  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+  const ongoingMidnight = (isPreFajr && hasValidMidnight(effectiveOngoingSunnah))
     ? effectiveOngoingSunnah.middleOfTheNight
     : effectiveEveningSunnah.middleOfTheNight;
   const daySunsetBoundary = getSunsetBoundary(effectiveDayPt);
@@ -702,19 +692,19 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
     || ctx.ongoingNight
     || prevSunnah
     || (ctx.prevSunset ? computeNightBoundaries(ctx.prevSunset, pt.fajr) : null);
-  const ongoingMidnight = (isPreFajr && effectiveOngoingSunnah && effectiveOngoingSunnah.middleOfTheNight && !Number.isNaN(effectiveOngoingSunnah.middleOfTheNight.getTime()))
+  const ongoingMidnight = (isPreFajr && hasValidMidnight(effectiveOngoingSunnah))
     ? effectiveOngoingSunnah.middleOfTheNight
     : sunnah.middleOfTheNight;
-  if (isMatchedAsEve) {
-    if (ctx.nightStart && ctx.nightEnd) {
-      return { start: ctx.nightStart, end: ctx.nightEnd };
-    }
+  const resolveNightSpan = () => {
+    if (ctx.nightStart && ctx.nightEnd) return { start: ctx.nightStart, end: ctx.nightEnd };
     if (isPreFajr) {
       const start = ctx.prevSunset || ctx.eveSunset || ctx.eveningSunset || addMins(pt.sunset, -1440);
       return { start, end: pt.fajr };
     }
-    const start = ctx.eveSunset || ctx.eveningSunset || pt.sunset;
-    return { start, end: nextFajr };
+    return { start: ctx.eveSunset || ctx.eveningSunset || pt.sunset, end: nextFajr };
+  };
+  if (isMatchedAsEve) {
+    return resolveNightSpan();
   }
   const clampWindow = (start, end) => {
     if (isValidDate(start) && isValidDate(end) && start.getTime() > end.getTime()) {
@@ -746,15 +736,10 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
       return clampWindow(addMins(pt.maghrib, 10), endOfNight);
     case "isha":
       return clampWindow(addMins(ishaStart, 12), endOfNight);
-    case "eve_deeds":
-      if (ctx.nightStart && ctx.nightEnd) {
-        return clampWindow(ctx.nightStart, ctx.nightEnd);
-      }
-      if (isPreFajr) {
-        const start = ctx.prevSunset || ctx.eveSunset || ctx.eveningSunset || addMins(pt.sunset, -1440);
-        return clampWindow(start, pt.fajr);
-      }
-      return clampWindow(ctx.eveSunset || ctx.eveningSunset || pt.sunset, nextFajr);
+    case "eve_deeds": {
+      const span = resolveNightSpan();
+      return clampWindow(span.start, span.end);
+    }
     case "layl": {
       const ongoingLayl = (isPreFajr && effectiveOngoingSunnah && isValidDate(effectiveOngoingSunnah.nightPrayer))
         ? effectiveOngoingSunnah.nightPrayer
@@ -842,13 +827,24 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
   return activePrayerId || activeVisibleOtherId || activeOptionalOtherId || earliestUpcomingId || null;
 }
 
+const ANCHOR_TO_STATION_ID = Object.freeze({
+  dhuhr: "dhuhr",
+  asr: "asr",
+  sunset: "ghuroob",
+  maghrib: "maghrib",
+  isha: "isha",
+  eve_deeds: "eve_deeds",
+  layl: "layl",
+  sahar: "sahar"
+});
+
 function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false, options = null) {
   if (effectiveMode !== "timed") return "anytime_daily";
   if ((classified && (classified.isTalisman || classified.isAntiSihr)) && effectiveAnchor === "sahar") {
     return "anytime_daily";
   }
-  const titleNorm = it && typeof it._normTitle === "string" ? it._normTitle : normArSafe(it && it.title);
-  const mainNorm = it && typeof it._normMain === "string" ? it._normMain : normArSafe(it && it.main);
+  const titleNorm = getItemNormField(it, "_normTitle", "title");
+  const mainNorm = getItemNormField(it, "_normMain", "main");
   const ew = it && it.execution_window;
   const opts = options && typeof options === "object" ? options : null;
   const resolvedWindow = opts && opts.resolvedWindow && typeof opts.resolvedWindow === "object" ? opts.resolvedWindow : null;
@@ -923,32 +919,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       else stationId = "asr";
       break;
     }
-    case "dhuhr":
-      stationId = "dhuhr";
-      break;
-    case "asr":
-      stationId = "asr";
-      break;
-    case "sunset":
-      stationId = "ghuroob";
-      break;
-    case "maghrib":
-      stationId = "maghrib";
-      break;
-    case "isha":
-      stationId = "isha";
-      break;
-    case "eve_deeds":
-      stationId = "eve_deeds";
-      break;
-    case "layl":
-      stationId = "layl";
-      break;
-    case "sahar":
-      stationId = "sahar";
-      break;
     default:
-      stationId = "anytime_daily";
+      stationId = ANCHOR_TO_STATION_ID[anchorToMap] || "anytime_daily";
       break;
   }
 
@@ -1111,17 +1083,12 @@ function partitionStations(now, stations) {
       }
     }
   });
-  const compareTimeDesc = (a, b) => {
-    const diff = getValidTimeMs(b.time) - getValidTimeMs(a.time);
-    if (Number.isFinite(diff) && diff !== 0) return diff;
-    return compareStationTieBreak(a, b);
+  const makeTimeComparator = dir => (a, b) => {
+    const diff = (getValidTimeMs(a.time) - getValidTimeMs(b.time)) * dir;
+    return (Number.isFinite(diff) && diff !== 0) ? diff : compareStationTieBreak(a, b);
   };
-  const compareTimeAsc = (a, b) => {
-    const diff = getValidTimeMs(a.time) - getValidTimeMs(b.time);
-    if (Number.isFinite(diff) && diff !== 0) return diff;
-    return compareStationTieBreak(a, b);
-  };
-  activeNow.sort(compareTimeDesc);
+  activeNow.sort(makeTimeComparator(-1));
+  const compareTimeAsc = makeTimeComparator(1);
   upcoming.sort(compareTimeAsc);
   endedFixed.sort(compareTimeAsc);
   anytime.sort(compareDeedsBySpecificity);
@@ -1135,13 +1102,7 @@ function sortDrawerDeeds(now, deeds) {
 }
 
 function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, isPreFajr = false) {
-  const useOngoing = Boolean(
-    isPreFajr &&
-    ongoingSunnah &&
-    ongoingSunnah.middleOfTheNight &&
-    !Number.isNaN(ongoingSunnah.middleOfTheNight.getTime())
-  );
-  const activeNightSunnah = useOngoing ? ongoingSunnah : eveningSunnah;
+  const activeNightSunnah = (isPreFajr && hasValidMidnight(ongoingSunnah)) ? ongoingSunnah : eveningSunnah;
   const midnightTime = activeNightSunnah.middleOfTheNight;
   const midnightNightStart = activeNightSunnah && isValidDate(activeNightSunnah.start)
     ? activeNightSunnah.start
@@ -1256,12 +1217,12 @@ function isTaqibatDeed(deed) {
     result = true;
   } else {
     const titleNorm = raw.title
-      ? (typeof raw._normTitle === "string" ? raw._normTitle : normArSafe(raw.title))
+      ? getItemNormField(raw, "_normTitle", "title")
       : normArSafe(deed.name || "");
     if (titleNorm.includes("تعقيب")) {
       result = true;
     } else {
-      const mainNorm = typeof raw._normMain === "string" ? raw._normMain : normArSafe(raw.main || "");
+      const mainNorm = getItemNormField(raw, "_normMain", "main");
       if (mainNorm.includes("تعقيب")) result = true;
     }
   }
@@ -1402,6 +1363,7 @@ const WorshipSchedule = {
   buildPrayerSteps2Rak,
   buildPrayerSteps4Rak,
   normArSafe,
+  getItemNormField,
   hasArWord,
   classifyNocturnalPractice,
   buildCoreWorshipStations,

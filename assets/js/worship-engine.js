@@ -26,10 +26,41 @@ import {
 const {
   addMins,
   normArSafe,
+  getItemNormField,
   hasArWord,
   resolveClassifiedWindow,
   resolveParentStationId
 } = WorshipSchedule;
+
+const EW_ANCHOR_TO_STATION_ANCHOR = Object.freeze({
+  fajr: "fajr",
+  sunrise: "sunrise",
+  dhuhr: "dhuhr",
+  asr: "asr",
+  sunset: "sunset",
+  maghrib: "maghrib",
+  isha: "isha",
+  midnight: "layl",
+  last_third: "sahar",
+  day_hour: "day_hour"
+});
+
+const intOrZero = v => (Number.isInteger(v) ? v : 0);
+
+function isWeeklyPracticeItem(it, schedMap) {
+  const itemEw = it.execution_window;
+  const schedRules = schedMap && schedMap[String(it.id)];
+  const hasWeekdayRule = Array.isArray(schedRules) && schedRules.some(r => r && r.type === "weekday");
+  const hasWeekdaySubWindow = Boolean(
+    itemEw && Array.isArray(itemEw.windows) && itemEw.windows.some(w => w && Array.isArray(w.weekdays) && w.weekdays.length > 0)
+  );
+  return Boolean(
+    (itemEw && itemEw.recurrence === "weekly") ||
+    it.temporal === "أسبوعي / أيام الأسبوع" ||
+    hasWeekdayRule ||
+    hasWeekdaySubWindow
+  );
+}
 
 function shiftCalendarDateLocal(date, deltaDays, tzOverride) {
   const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
@@ -183,16 +214,16 @@ function getWorshipCacheKey(now = new Date()) {
   const hasSchedule = state.calendarSchedule ? 1 : 0;
   const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
   const pt = baseTimes && baseTimes.pt;
-  const fajrMs = pt && pt.fajr && typeof pt.fajr.getTime === "function" ? pt.fajr.getTime() : NaN;
-  const sunriseMs = pt && pt.sunrise && typeof pt.sunrise.getTime === "function" ? pt.sunrise.getTime() : NaN;
+  const fajrMs = pt && TzDate.isValidDateObj(pt.fajr) ? pt.fajr.getTime() : NaN;
+  const sunriseMs = pt && TzDate.isValidDateObj(pt.sunrise) ? pt.sunrise.getTime() : NaN;
   const fajrToSunriseMs = (Number.isFinite(fajrMs) && Number.isFinite(sunriseMs)) ? Math.max(0, sunriseMs - fajrMs) : NaN;
   const baynStartMs = Number.isFinite(fajrToSunriseMs)
     ? (fajrToSunriseMs > 22 * 60000 ? fajrMs + 22 * 60000 : Math.min(sunriseMs, fajrMs + Math.floor(fajrToSunriseMs * 0.4)))
     : NaN;
   const inBaynPhase = Number.isFinite(nowMs) && Number.isFinite(baynStartMs) && nowMs >= baynStartMs ? 1 : 0;
-  const midDate = (isPreFajr && ongoingSunnah && ongoingSunnah.middleOfTheNight && !Number.isNaN(ongoingSunnah.middleOfTheNight.getTime()))
+  const midDate = (isPreFajr && ongoingSunnah && TzDate.isValidDateObj(ongoingSunnah.middleOfTheNight))
     ? ongoingSunnah.middleOfTheNight
-    : (baseTimes && baseTimes.sunnah && baseTimes.sunnah.middleOfTheNight && !Number.isNaN(baseTimes.sunnah.middleOfTheNight.getTime())
+    : (baseTimes && baseTimes.sunnah && TzDate.isValidDateObj(baseTimes.sunnah.middleOfTheNight)
       ? baseTimes.sunnah.middleOfTheNight
       : null);
   const midMs = midDate ? midDate.getTime() : NaN;
@@ -359,10 +390,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     const eveMaghribSrc = (ctx.eveningPt && ctx.eveningPt.maghrib) || pt.maghrib;
     const eveningStart = addMins(eveSunsetSrc, sOff);
     const eveningEnd = addMins(eveMaghribSrc, eOff);
-    if (
-      eveningStart && eveningEnd &&
-      !Number.isNaN(eveningStart.getTime()) && !Number.isNaN(eveningEnd.getTime())
-    ) {
+    if (TzDate.isValidDateObj(eveningStart) && TzDate.isValidDateObj(eveningEnd)) {
       if (typeof ctx.collectBoundary === "function") {
         ctx.collectBoundary(eveningStart, 0);
         ctx.collectBoundary(eveningEnd, 1);
@@ -371,10 +399,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
         return { start: eveningStart, end: eveningEnd };
       }
     }
-    if (
-      ctx.dayPt && ctx.dayPt.sunset && ctx.dayPt.maghrib &&
-      !Number.isNaN(ctx.dayPt.sunset.getTime()) && !Number.isNaN(ctx.dayPt.maghrib.getTime())
-    ) {
+    if (ctx.dayPt && TzDate.isValidDateObj(ctx.dayPt.sunset) && TzDate.isValidDateObj(ctx.dayPt.maghrib)) {
       const dayStart = addMins(ctx.dayPt.sunset, sOff);
       const dayEnd = addMins(ctx.dayPt.maghrib, eOff);
       const resolvedDayEnd = dayEnd >= dayStart ? dayEnd : addMins(dayStart, 30);
@@ -387,8 +412,8 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     return { start: eveningStart, end: eveningEnd >= eveningStart ? eveningEnd : addMins(eveningStart, 30) };
   };
   const resolveWindowSpec = (spec) => {
-    const sOff = Number.isInteger(spec.start_offset_mins) ? spec.start_offset_mins : 0;
-    const eOff = Number.isInteger(spec.end_offset_mins) ? spec.end_offset_mins : 0;
+    const sOff = intOrZero(spec.start_offset_mins);
+    const eOff = intOrZero(spec.end_offset_mins);
     if (spec.start_anchor === "sunset" && spec.end_anchor === "next_fajr") {
       const nb = resolveNightBounds();
       return { start: addMins(nb.start, sOff), end: addMins(nb.end, eOff) };
@@ -407,8 +432,8 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
 
   if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
     const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
-    const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-    const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
+    const startOff = intOrZero(ew.start_offset_mins);
+    const endOff = intOrZero(ew.end_offset_mins);
     const baseStart = new Date(pt.sunrise.getTime() + hrIdx * hourStepMs);
     const baseEnd = new Date(baseStart.getTime() + hourStepMs);
     return { start: addMins(baseStart, startOff), end: addMins(baseEnd, endOff) };
@@ -453,8 +478,8 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     const nb = resolveNightBounds();
     return { start: addMins(nb.start, startOff), end: addMins(nb.end, endOff) };
   }
-  const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-  const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
+  const startOff = intOrZero(ew.start_offset_mins);
+  const endOff = intOrZero(ew.end_offset_mins);
   if (!isMatchedAsEve && ew.include_eve === true && ew.start_anchor === "sunset" && ew.end_anchor === "sunset") {
     const dayStart = addMins(pt.sunrise, startOff);
     const dayEnd = addMins(pt.sunset, endOff);
@@ -548,8 +573,8 @@ function matchWorshipSlot(normText, allowSahar) {
 }
 
 function classifyWorshipItem(it) {
-  const titleNorm = it && typeof it._normTitle === "string" ? it._normTitle : normArSafe(it && it.title);
-  const mainNorm = it && typeof it._normMain === "string" ? it._normMain : normArSafe(it && it.main);
+  const titleNorm = getItemNormField(it, "_normTitle", "title");
+  const mainNorm = getItemNormField(it, "_normMain", "main");
   const typeNorm = normArSafe(it && it.type);
   const isTalisman = typeNorm === "احراز وعوذات";
   const isAntiSihr =
@@ -626,16 +651,11 @@ function buildWorshipStations(now = new Date()) {
     calendarDaySunnah,
     dayPt,
     eveningPt,
-    eveningSunnah,
     ongoingNight,
-    prevSunnah,
     prevSunset,
     nextFajr,
     schedulePt,
-    asrStart,
-    ishaStart,
-    endOfNight,
-    eveSunset
+    endOfNight
   } = scheduleCtx;
   const base = WorshipSchedule.buildCoreWorshipStations({
     ...scheduleCtx,
@@ -665,29 +685,14 @@ function buildWorshipStations(now = new Date()) {
   const hourStepMs = daySpanMs / 12;
   const timingCtx = {
     ...scheduleCtx,
-    pt: schedulePt,
-    eveningSunset: eveSunset,
-    sunnah: eveningSunnah,
-    ongoingSunnah: ongoingNight,
-    ongoingNight,
-    prevSunnah,
-    asrStart,
-    ishaStart,
     dhuhrEnd: schedulePt.sunset,
     maghribEnd: endOfNight,
-    endOfNight,
-    nextFajr,
-    eveSunset,
-    prevSunset,
     nightStart: dayCtx.nightStart,
     nightEnd: dayCtx.nightEnd,
     solarPhase,
     islamicDow,
     sunsetRolled: dayCtx.sunsetRolled,
-    now,
     hourStepMs,
-    isAfterSunset,
-    isPreFajr,
     collectBoundary
   };
 
@@ -696,18 +701,6 @@ function buildWorshipStations(now = new Date()) {
   const mafatihTimed = [];
   const mafatihUntimed = [];
   const seenMafatihIds = new Set();
-  const ewAnchorToStationAnchor = {
-    fajr: "fajr",
-    sunrise: "sunrise",
-    dhuhr: "dhuhr",
-    asr: "asr",
-    sunset: "sunset",
-    maghrib: "maghrib",
-    isha: "isha",
-    midnight: "layl",
-    last_third: "sahar",
-    day_hour: "day_hour"
-  };
 
   // Routes daily, weekly, and matched annual/monthly practices (via O(1) hijri_day_buckets.json
   // when loaded, or runtime occasion adapter fallback when in inline mode).
@@ -730,7 +723,7 @@ function buildWorshipStations(now = new Date()) {
         (Array.isArray(ew.windows) && ew.windows.length > 0) ||
         (
           ew.start_anchor &&
-          ewAnchorToStationAnchor[ew.start_anchor] &&
+          EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor] &&
           !((ew.start_anchor === "sunrise" || ew.start_anchor === "fajr") && ew.end_anchor === "sunset")
         )
       )
@@ -738,8 +731,8 @@ function buildWorshipStations(now = new Date()) {
     if (hasDailyEwTimed) {
       effectiveMode = "timed";
       effectiveAnchor = effectiveAnchor
-        || (ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor])
-        || (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0 && ewAnchorToStationAnchor[ew.prayer_triggers[0]])
+        || (ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor])
+        || (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0 && EW_ANCHOR_TO_STATION_ANCHOR[ew.prayer_triggers[0]])
         || "dhuhr";
     } else if (isOccasionMatch) {
       const hasPrayerTriggers = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0);
@@ -763,17 +756,17 @@ function buildWorshipStations(now = new Date()) {
         effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "eve_deeds";
       } else if (hasPrayerTriggers) {
         effectiveMode = "timed";
-        effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor]) || "dhuhr";
+        effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) || "dhuhr";
       } else if (hasSpecificDaySubWindow || isDualPhaseDaySunriseSpan) {
         effectiveMode = "timed";
         const resolvedSub = resolveExecutionWindow(ew, timingCtx, false);
-        const subAnchor = resolvedSub && resolvedSub.startAnchor && ewAnchorToStationAnchor[resolvedSub.startAnchor];
-        effectiveAnchor = subAnchor || effectiveAnchor || (ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor]) || "dhuhr";
-      } else if (!explicitMode && ew && ew.start_anchor && ewAnchorToStationAnchor[ew.start_anchor]) {
+        const subAnchor = resolvedSub && resolvedSub.startAnchor && EW_ANCHOR_TO_STATION_ANCHOR[resolvedSub.startAnchor];
+        effectiveAnchor = subAnchor || effectiveAnchor || (ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) || "dhuhr";
+      } else if (!explicitMode && ew && ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) {
         const isGenericAllDaySpan = (ew.start_anchor === "sunrise" || ew.start_anchor === "fajr") && ew.end_anchor === "sunset" && it.type !== "صلوات ركعتية";
         if (!isGenericAllDaySpan) {
           effectiveMode = "timed";
-          effectiveAnchor = ewAnchorToStationAnchor[ew.start_anchor];
+          effectiveAnchor = EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor];
         }
       }
     } else if (
@@ -877,6 +870,15 @@ function buildWorshipStations(now = new Date()) {
     return Array.isArray(ew.windows) && ew.windows.some(w => w && w.start_anchor === "sunset" && w.end_anchor === "maghrib");
   };
 
+  const pushTwilightPrevItems = rawList => {
+    for (let i = 0; i < rawList.length; i++) {
+      const it = resolveCanonicalItem(rawList[i]) || rawList[i];
+      if (!isPublishablePractice(it) || seenMafatihIds.has(it.id) || !hasSunsetToMaghribWindow(it)) continue;
+      seenMafatihIds.add(it.id);
+      pushMafatihEntry(it, false, false, true);
+    }
+  };
+
   if (useBuckets) {
     const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
       ? state.dataById
@@ -899,18 +901,7 @@ function buildWorshipStations(now = new Date()) {
       const it = resolveCanonicalItem(rawIt) || rawIt;
       if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
       seenMafatihIds.add(it.id);
-      const itemEw = it.execution_window;
-      const schedRules = state.calendarSchedule && state.calendarSchedule[String(it.id)];
-      const hasWeekdayRule = Array.isArray(schedRules) && schedRules.some(r => r && r.type === "weekday");
-      const hasWeekdaySubWindow = Boolean(
-        itemEw && Array.isArray(itemEw.windows) && itemEw.windows.some(w => w && Array.isArray(w.weekdays) && w.weekdays.length > 0)
-      );
-      const isWeeklyMatch = Boolean(
-        (itemEw && itemEw.recurrence === "weekly") ||
-        it.temporal === "أسبوعي / أيام الأسبوع" ||
-        hasWeekdayRule ||
-        hasWeekdaySubWindow
-      );
+      const isWeeklyMatch = isWeeklyPracticeItem(it, state.calendarSchedule);
       const isOccasionMatch = occasionActiveSet.has(id) || occasionActiveSet.has(it.id);
       pushMafatihEntry(it, isNocturnal, isWeeklyMatch, isOccasionMatch);
     }
@@ -927,13 +918,7 @@ function buildWorshipStations(now = new Date()) {
         cityCivil.day,
         { mode: "prayer_times", eveDow: prevDow }
       );
-      for (let i = 0; i < prevDayIds.length; i++) {
-        const rawIt = byId.get(prevDayIds[i]);
-        const it = resolveCanonicalItem(rawIt) || rawIt;
-        if (!isPublishablePractice(it) || seenMafatihIds.has(it.id) || !hasSunsetToMaghribWindow(it)) continue;
-        seenMafatihIds.add(it.id);
-        pushMafatihEntry(it, false, false, true);
-      }
+      pushTwilightPrevItems(prevDayIds.map(id => byId.get(id)));
     }
     const dailySource = (Array.isArray(state.dailyItems) && state.dailyItems.length > 0 && state.dataById instanceof Map && state.dataById.size === state.data.length)
       ? state.dailyItems
@@ -976,18 +961,7 @@ function buildWorshipStations(now = new Date()) {
         const it = activeItems[i];
         if (seenMafatihIds.has(it.id)) continue;
         seenMafatihIds.add(it.id);
-        const schedRules = schedMap && schedMap[String(it.id)];
-        const hasWeekdayRule = Array.isArray(schedRules) && schedRules.some(r => r && r.type === "weekday");
-        const hasWeekdaySubWindow = Boolean(
-          it.execution_window && Array.isArray(it.execution_window.windows) &&
-          it.execution_window.windows.some(w => w && Array.isArray(w.weekdays) && w.weekdays.length > 0)
-        );
-        const isWeeklyItem = Boolean(
-          (it.execution_window && it.execution_window.recurrence === "weekly") ||
-          it.temporal === "أسبوعي / أيام الأسبوع" ||
-          hasWeekdayRule ||
-          hasWeekdaySubWindow
-        );
+        const isWeeklyItem = isWeeklyPracticeItem(it, schedMap);
         const isOccasionMatch = occasionActiveIds ? occasionActiveIds.has(it.id) : !isWeeklyItem;
         pushMafatihEntry(it, isNocturnal, isWeeklyItem, isOccasionMatch);
       }
@@ -1006,12 +980,7 @@ function buildWorshipStations(now = new Date()) {
           schedMap,
           { mode: "prayer_times", eveDow: prevDow }
         );
-        for (let i = 0; i < prevMatched.dayItems.length; i++) {
-          const it = resolveCanonicalItem(prevMatched.dayItems[i]) || prevMatched.dayItems[i];
-          if (!isPublishablePractice(it) || seenMafatihIds.has(it.id) || !hasSunsetToMaghribWindow(it)) continue;
-          seenMafatihIds.add(it.id);
-          pushMafatihEntry(it, false, false, true);
-        }
+        pushTwilightPrevItems(prevMatched.dayItems);
       }
     }
 
@@ -1041,8 +1010,8 @@ function buildWorshipStations(now = new Date()) {
       } else if (it.temporal === "يومي / أوقات اليوم") {
         isDailyMatch = true;
       } else if (it.temporal === "أسبوعي / أيام الأسبوع") {
-        const titleNorm = typeof it._normTitle === "string" ? it._normTitle : normArSafe(it.title);
-        const mainNorm = typeof it._normMain === "string" ? it._normMain : normArSafe(it.main);
+        const titleNorm = getItemNormField(it, "_normTitle", "title");
+        const mainNorm = getItemNormField(it, "_normMain", "main");
         const titleMainNorm = `${titleNorm} ${mainNorm}`;
         const islamicDayName = normArSafe(DOW_NAMES[islamicDow]);
         const isEveOnlyTitle = titleMainNorm.includes(`ليله ${islamicDayName}`) && !titleMainNorm.includes(`يوم ${islamicDayName}`);
@@ -1076,7 +1045,8 @@ function buildWorshipStations(now = new Date()) {
   const sortedMafatihTimed = WorshipSchedule.sortDrawerDeeds(now, mafatihTimed);
   mafatihUntimed.sort(WorshipSchedule.compareDeedsBySpecificity);
 
-  if (isPreFajr && ongoingNight && ongoingNight.middleOfTheNight && !Number.isNaN(ongoingNight.middleOfTheNight.getTime())) {
+  const hasOngoingMidnight = Boolean(isPreFajr && ongoingNight && TzDate.isValidDateObj(ongoingNight.middleOfTheNight));
+  if (hasOngoingMidnight) {
     collectBoundary(ongoingNight.middleOfTheNight, ALERT_CATCHUP_MS + 1);
   }
   const stations = [...base, ...sortedMafatihTimed, ...mafatihUntimed];
@@ -1086,7 +1056,7 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.revision = (worshipCache.revision || 0) + 1;
   worshipCache.stations = stations;
   worshipCache.coreStations = base;
-  const activeMidnightSunnah = (isPreFajr && ongoingNight && ongoingNight.middleOfTheNight && !Number.isNaN(ongoingNight.middleOfTheNight.getTime()) && now.getTime() <= ongoingNight.middleOfTheNight.getTime() + ALERT_CATCHUP_MS)
+  const activeMidnightSunnah = (hasOngoingMidnight && now.getTime() <= ongoingNight.middleOfTheNight.getTime() + ALERT_CATCHUP_MS)
     ? ongoingNight
     : null;
   worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(dayPt, calendarDaySunnah || baseTimes.sunnah, activeMidnightSunnah, Boolean(activeMidnightSunnah));
