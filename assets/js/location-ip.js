@@ -242,7 +242,7 @@ async function detectLocationByIp(options = {}) {
     : (typeof fetch === "function" ? fetch : null);
   if (!fetchImpl) return null;
   if (options.respectOnlinePref !== false && state.onlineGeocodingEnabled === false) return null;
-  if (options.ignoreNavigatorOffline !== true && typeof navigator !== "undefined" && navigator && navigator.onLine === false) {
+  if (options.ignoreNavigatorOffline !== true && typeof navigator !== "undefined" && navigator.onLine === false) {
     return null;
   }
   const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0

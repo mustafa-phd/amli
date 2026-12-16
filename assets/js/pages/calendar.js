@@ -88,10 +88,6 @@ import {
 
 let catModalTriggerEl = null;
 
-function runWithFocusPreserved(container, renderFn, options = {}) {
-  preserveFocusAcrossRender(container, renderFn, options);
-}
-
 const calGregMonthYearCache = new Map();
 const calGregMonthCache = new Map();
 function getCachedGregMonthYear(gDate) {
@@ -614,7 +610,7 @@ function renderSearchCategories() {
   if (!state.dataLoaded) return;
   const cats = getSearchCategories();
   if (desktopList) {
-    runWithFocusPreserved(
+    preserveFocusAcrossRender(
       desktopList,
       () => {
         desktopList.innerHTML = "";
@@ -782,7 +778,7 @@ function renderFilterSheetOptions() {
   const { types, cats, combinedCount } = computeFilterSheetSnapshot(filterSheetDraft.type, filterSheetDraft.category);
   const wasResetFocused = typeof document !== "undefined" && document.activeElement === $("#filterResetBtn");
 
-  runWithFocusPreserved(
+  preserveFocusAcrossRender(
     sheetDialog,
     () => {
       if (typeList) {
@@ -889,7 +885,6 @@ function applyFilterSheet() {
   closeCatModal(true);
   announceStatus("تم تطبيق فلاتر البحث");
 }
-
 
 let catModalOpenToken = 0;
 
@@ -1592,7 +1587,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
   const allActsLabel = $("#searchAllActsLabel");
   if (allActsLabel) {
     if (qNorm) {
-      allActsLabel.textContent = `نتائج البحث`;
+      allActsLabel.textContent = "نتائج البحث";
     } else if (tf === "saved") {
       allActsLabel.textContent = "محفوظاتي";
     } else if (catF !== "all" && catF !== "الكل") {
@@ -1776,7 +1771,7 @@ function renderGlobalSearchResults({ announce = false } = {}) {
 
 const debouncedRenderGlobalSearch = debounce(() => renderGlobalSearchResults({ announce: true }), 100);
 
-function openGlobalSearchModal(triggerEl = null) {
+function openGlobalSearchModal() {
   closeHeaderPopovers();
   dismissToast();
   const input = $("#globalSearchInput");

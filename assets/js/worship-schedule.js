@@ -284,7 +284,7 @@ function buildCoreWorshipStations({
   showIshaOpt = false
 } = {}) {
   const ctx = scheduleCtx && typeof scheduleCtx === "object" ? scheduleCtx : null;
-  const effectiveNow = (now !== undefined && now !== null) ? now : (ctx ? ctx.now : new Date());
+  const effectiveNow = now !== null ? now : (ctx ? ctx.now : new Date());
   const effectiveIsAfterSunset = typeof isAfterSunset === "boolean"
     ? (isAfterSunset || Boolean(ctx && ctx.isAfterSunset))
     : Boolean(ctx && ctx.isAfterSunset);

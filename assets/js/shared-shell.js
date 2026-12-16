@@ -1,5 +1,5 @@
-// Shared shell ES module: canonical 61-symbol SVG sprite and overlay injector.
-// Single source of truth for #notifPopover, #modalRoot, #readerView, and #tasbihModalRoot.
+// Shared shell ES module: canonical 64-symbol SVG sprite and overlay injector.
+// Single source of truth for #notifPopover and #modalRoot (reader & tasbih overlays are lazy-injected).
 import { prefersReducedMotion } from "./state.js";
 
 const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" aria-hidden="true">
@@ -102,7 +102,8 @@ function ensureSvgSprite() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("sharedSvgSprite");
   if (existing) return existing;
-  if (document.getElementById("ic-pause_circle")) return document.getElementById("ic-pause_circle").closest("svg");
+  const pauseSymbol = document.getElementById("ic-pause_circle");
+  if (pauseSymbol) return pauseSymbol.closest("svg");
   document.body.insertAdjacentHTML("afterbegin", SVG_SPRITE_HTML);
   return document.getElementById("sharedSvgSprite");
 }

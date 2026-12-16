@@ -142,14 +142,12 @@ export function hasDateSpecificOccasionFromBuckets(buckets, m, d, mLen, dow, gMo
   return false;
 }
 
-function resolveMatcherDateContext(y, m, d, mLen, dow, gMonth, gDay, options = {}) {
-  const mode = options && options.mode === "prayer_times" ? "prayer_times" : "calendar";
-  const dayCtx = { year: y, month: m, day: d, mLen, dow, gMonth, gDay };
+function resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options = {}) {
+  const dayCtx = { month: m, day: d, mLen, dow, gMonth, gDay };
   const eveDow = Number.isInteger(options && options.eveDow) ? options.eveDow : dow;
   return {
-    mode,
     dayCtx,
-    eveCtx: { year: y, month: m, day: d, mLen, dow: eveDow, gMonth, gDay }
+    eveCtx: { month: m, day: d, mLen, dow: eveDow, gMonth, gDay }
   };
 }
 
@@ -318,7 +316,7 @@ function getExecutionWindowPhaseFlags(ew) {
 
 function resolveCalendarRuleBuckets(rule, ew, m, d, mLen, dow, gMonth, gDay, options = {}) {
   if (!rule || typeof rule !== "object") return { matched: false, night: false, day: false };
-  const { dayCtx, eveCtx } = resolveMatcherDateContext(null, m, d, mLen, dow, gMonth, gDay, options);
+  const { dayCtx, eveCtx } = resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options);
   const { isEve, includeEve } = getCalendarRulePhaseFlags(rule, ew);
 
   if (isEve) {
@@ -336,7 +334,7 @@ function resolveCalendarRuleBuckets(rule, ew, m, d, mLen, dow, gMonth, gDay, opt
 
 function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, options = {}) {
   if (!ew || typeof ew !== "object") return { matched: false, night: false, day: false, occNight: false, occDay: false };
-  const { dayCtx, eveCtx } = resolveMatcherDateContext(null, m, d, mLen, dow, gMonth, gDay, options);
+  const { dayCtx, eveCtx } = resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options);
   const { isEve, includeEve } = getExecutionWindowPhaseFlags(ew);
   const mEveDates = matchesExecutionWindowEveDates(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
 
@@ -359,8 +357,8 @@ function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, option
 
 export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap = null, options = {}) {
   const schedule = scheduleMap && typeof scheduleMap === "object" ? scheduleMap : null;
-  const { mode, eveCtx } = resolveMatcherDateContext(y, m, d, mLen, dow, gMonth, gDay, options);
-  const matchOpts = { mode, eveDow: eveCtx.dow };
+  const { eveCtx } = resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options);
+  const matchOpts = { eveDow: eveCtx.dow };
   const nightItems = [];
   const dayItems = [];
   const nightSeen = new Set();
@@ -492,14 +490,8 @@ function matchesDateSpecificExecutionWindowOnDate(ew, ctx) {
     }
     return false;
   }
-  if (ew.recurrence === "monthly") {
-    if (ctx.day !== 1) return false;
-    if (Array.isArray(ew.dates) && ew.dates.length > 0) {
-      return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay));
-    }
-    return matchesDateSpecificExecutionDateSpec(ew, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay);
-  }
-  if (ew.recurrence === "annual") {
+  if (ew.recurrence === "monthly" || ew.recurrence === "annual") {
+    if (ew.recurrence === "monthly" && ctx.day !== 1) return false;
     if (Array.isArray(ew.dates) && ew.dates.length > 0) {
       return ew.dates.some(spec => matchesDateSpecificExecutionDateSpec(spec, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay));
     }
@@ -525,7 +517,7 @@ function matchesDateSpecificExecutionWindow(ew, dayCtx, eveCtx) {
 
 export function hasDateSpecificOccasion(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap = null, options = {}) {
   const schedule = scheduleMap && typeof scheduleMap === "object" ? scheduleMap : null;
-  const { dayCtx, eveCtx } = resolveMatcherDateContext(y, m, d, mLen, dow, gMonth, gDay, options);
+  const { dayCtx, eveCtx } = resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options);
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const schedRules = schedule && Object.hasOwn(schedule, String(it.id))

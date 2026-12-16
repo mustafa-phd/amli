@@ -80,23 +80,20 @@ function ensureAdhanOptgroup(selectEl) {
   selectEl.appendChild(grp);
 }
 
-
 function syncAlertPrefsUI() {
   const prefs = normalizeAlertPrefs(state.alertPrefs);
-  const containers = [$("#settingsAlertsCard")].filter(Boolean);
-  containers.forEach(container => {
-    if (typeof container.querySelectorAll === "function") {
-      container.querySelectorAll("input[data-alert-key]").forEach(input => {
-        const key = input.getAttribute("data-alert-key");
-        if (key && key in prefs) input.checked = Boolean(prefs[key]);
-      });
-      container.querySelectorAll("select[data-station-sound]").forEach(sel => {
-        ensureAdhanOptgroup(sel);
-        const key = sel.getAttribute("data-station-sound");
-        sel.value = (key && prefs.stationSoundModes && prefs.stationSoundModes[key]) || "";
-      });
-    }
-  });
+  const container = $("#settingsAlertsCard");
+  if (container && typeof container.querySelectorAll === "function") {
+    container.querySelectorAll("input[data-alert-key]").forEach(input => {
+      const key = input.getAttribute("data-alert-key");
+      if (key && key in prefs) input.checked = Boolean(prefs[key]);
+    });
+    container.querySelectorAll("select[data-station-sound]").forEach(sel => {
+      ensureAdhanOptgroup(sel);
+      const key = sel.getAttribute("data-station-sound");
+      sel.value = (key && prefs.stationSoundModes && prefs.stationSoundModes[key]) || "";
+    });
+  }
   const offsetSelect = ensureNotifOffsetSection();
   if (offsetSelect) offsetSelect.value = String(prefs.preAlertMinutes);
   const soundSelect = $("#alertSoundSelect");
@@ -187,7 +184,6 @@ function syncNotifBtn() {
   let badgeText = "غير مفعّلة";
   let badgeClass = "pop-badge";
   const statusText = "";
-  let enableVisible = false;
   let popoverDefaultLocWarnVisible = false;
   let stepsHtml = "";
   let stepsVisible = false;
@@ -207,7 +203,6 @@ function syncNotifBtn() {
     btnTitle = isPermissionDenied ? "الإشعارات محظورة" : "تفعيل الإشعارات";
     badgeText = isPermissionDenied ? "محظورة" : "معطّلة";
     badgeClass = "pop-badge warn";
-    enableVisible = true;
   } else if (!hasNotificationApi) {
     const iosSafari = isIosSafariBrowser();
     iconName = "notifications";
@@ -248,7 +243,6 @@ function syncNotifBtn() {
       btnTitle = "تفعيل الإشعارات";
       badgeText = "غير مفعّلة";
       badgeClass = "pop-badge";
-      enableVisible = true;
     }
   }
 
@@ -266,7 +260,6 @@ function syncNotifBtn() {
     badgeText,
     badgeClass,
     statusText,
-    enableVisible,
     isEnabledActive,
     isDisabled: !alertsEnabled,
     stepsHtml,
@@ -575,12 +568,6 @@ if (alertSoundPreviewBtnEl) {
     if (!played) {
       toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
     }
-  };
-}
-const adhanStopBtnEl = $("#adhanStopBtn");
-if (adhanStopBtnEl) {
-  adhanStopBtnEl.onclick = () => {
-    stopAdhanPlayback();
   };
 }
 

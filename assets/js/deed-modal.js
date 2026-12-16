@@ -232,7 +232,7 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
   }
 
   const readerCompleteBtn = $("#readerCompleteBtn");
-  if (readerCompleteBtn && container && container.id === "readerGuideBody") {
+  if (readerCompleteBtn && container.id === "readerGuideBody") {
     const done = Boolean(progress && progress.done);
     readerCompleteBtn.setAttribute("aria-pressed", String(done));
     readerCompleteBtn.classList.toggle("is-done", done);
@@ -362,8 +362,6 @@ function getVerificationTier(status, citations, isStructuralIntro = false, sourc
   return "mafatih_only";
 }
 
-// getCitationPendingNoticeText extracted to lazy module assets/js/provenance-popover.js
-
 const VALID_VERIFY_TIERS = new Set([
   "page_verified", "source_linked", "secondary_verified", "secondary_linked",
   "umbrella_linked", "mafatih_only", "structural_note", "pending_review"
@@ -432,8 +430,6 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   if (showPending) return badge("is-pending", "pending_review", "قيد المراجعة والتوثيق", "", "قيد المراجعة والتوثيق");
   return "";
 }
-
-// Provenance, citations, and source popover builders extracted to lazy module assets/js/provenance-popover.js
 
 function hasActSourceMetadataLight(entry) {
   const item = entry && typeof entry === "object" ? entry : null;

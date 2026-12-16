@@ -126,7 +126,7 @@ function resolveItemCitations(itemOrId, options = {}) {
     ? citationsMap[String(id)]
     : null;
 
-  const catalogItem = !item && state && state.dataById instanceof Map && Number.isInteger(Number(id))
+  const catalogItem = !item && state.dataById instanceof Map && Number.isInteger(Number(id))
     ? state.dataById.get(Number(id))
     : null;
   const resolvedItem = item || catalogItem;

@@ -201,23 +201,25 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
     return { citComplete, citAborted: false };
   };
 
-  if (!missing.length) {
-    let citComplete = true;
-    if (typeof coreHooks.ensureCitationsLoaded === "function") {
-      try {
-        const citRes = await coreHooks.ensureCitationsLoaded({ all: true, buckets, signal });
-        const check = collectCitationFailures(citRes);
-        if (check.citAborted) aborted = true;
-        citComplete = check.citComplete;
-      } catch (err) {
-        if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
-          aborted = true;
-        } else {
-          failed.push("citations");
-        }
-        citComplete = false;
+  const runCitationsLoad = async () => {
+    if (typeof coreHooks.ensureCitationsLoaded !== "function") return true;
+    try {
+      const citRes = await coreHooks.ensureCitationsLoaded({ all: true, buckets, signal });
+      const check = collectCitationFailures(citRes);
+      if (check.citAborted) aborted = true;
+      return check.citComplete;
+    } catch (err) {
+      if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+        aborted = true;
+      } else {
+        failed.push("citations");
       }
+      return false;
     }
+  };
+
+  if (!missing.length) {
+    const citComplete = await runCitationsLoad();
     if (typeof coreHooks.flushManifestHashes === "function") {
       coreHooks.flushManifestHashes();
     }
@@ -255,27 +257,10 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
     }
   }
 
-  let citComplete = true;
-  const citationsPromise = typeof coreHooks.ensureCitationsLoaded === "function"
-    ? coreHooks.ensureCitationsLoaded({ all: true, buckets, signal })
-      .then(citRes => {
-        const check = collectCitationFailures(citRes);
-        if (check.citAborted) aborted = true;
-        citComplete = check.citComplete;
-      })
-      .catch(err => {
-        if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
-          aborted = true;
-        } else {
-          failed.push("citations");
-        }
-        citComplete = false;
-      })
-    : Promise.resolve(null);
   const workerCount = Math.min(CONCURRENCY, missing.length);
-  await Promise.all([
-    ...Array.from({ length: workerCount }, () => worker()),
-    citationsPromise
+  const [, citComplete] = await Promise.all([
+    Promise.all(Array.from({ length: workerCount }, () => worker())),
+    runCitationsLoad()
   ]);
   if (typeof coreHooks.flushManifestHashes === "function") {
     coreHooks.flushManifestHashes();

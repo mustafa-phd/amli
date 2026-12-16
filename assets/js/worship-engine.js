@@ -23,7 +23,13 @@ import {
   shouldIncludeWuduForStation
 } from "./core-app.js";
 
-function addMins(d, m) { return WorshipSchedule.addMins(d, m); }
+const {
+  addMins,
+  normArSafe,
+  hasArWord,
+  resolveClassifiedWindow,
+  resolveParentStationId
+} = WorshipSchedule;
 
 function shiftCalendarDateLocal(date, deltaDays, tzOverride) {
   const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
@@ -169,12 +175,12 @@ function getWorshipCacheKey(now = new Date()) {
     nextPt: nextBaseTimes && nextBaseTimes.pt
   });
   const hijriTag = (dayCtx && dayCtx.hijriKey) || "";
-  const hijriKey = state && state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
+  const hijriKey = state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
     ? `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`
     : "";
-  const hijriOffset = state && Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
-  const hasBuckets = state && state.hijriDayBuckets ? 1 : 0;
-  const hasSchedule = state && state.calendarSchedule ? 1 : 0;
+  const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  const hasBuckets = state.hijriDayBuckets ? 1 : 0;
+  const hasSchedule = state.calendarSchedule ? 1 : 0;
   const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
   const pt = baseTimes && baseTimes.pt;
   const fajrMs = pt && pt.fajr && typeof pt.fajr.getTime === "function" ? pt.fajr.getTime() : NaN;
@@ -201,8 +207,7 @@ function isWorshipCacheValid(now = new Date()) {
   return worshipCache.key === getWorshipCacheKey(now);
 }
 
-
-function resolveAnchorTime(anchor, ctx, isEnd = false, lateNightMode = false, isEve = false) {
+function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
   const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!isAfterSunset && now < pt.fajr);
   const resolveOngoingSunnah = () => {
@@ -391,9 +396,8 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     if (spec.start_anchor === "sunset" && spec.end_anchor === "maghrib") {
       return resolveSunsetToMaghribSpec(sOff, eOff);
     }
-    const wLateNight = (spec.start_anchor === "midnight" || spec.start_anchor === "last_third" || spec.start_anchor === "maghrib") && spec.end_anchor === "next_fajr";
-    let s = addMins(resolveAnchorTime(spec.start_anchor, ctx, false, wLateNight), sOff);
-    let e = addMins(resolveAnchorTime(spec.end_anchor, ctx, true, wLateNight), eOff);
+    let s = addMins(resolveAnchorTime(spec.start_anchor, ctx, false), sOff);
+    let e = addMins(resolveAnchorTime(spec.end_anchor, ctx, true), eOff);
     if (spec.start_anchor === "maghrib" && spec.end_anchor === "next_fajr" && isPreFajr) {
       s = addMins(pt.maghrib, sOff);
       e = addMins(pt.fajr, eOff);
@@ -464,18 +468,9 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
   if (ew.start_anchor === "sunset" && ew.end_anchor === "maghrib") {
     return resolveSunsetToMaghribSpec(startOff, endOff);
   }
-  const lateNightMode = (ew.start_anchor === "midnight" || ew.start_anchor === "last_third") && ew.end_anchor === "next_fajr";
-  const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, lateNightMode, isEveWindow), startOff);
-  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, lateNightMode, isEveWindow), endOff);
+  const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, isEveWindow), startOff);
+  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, isEveWindow), endOff);
   return { start, end: end >= start ? end : addMins(start, 30) };
-}
-
-function normArSafe(s) {
-  return WorshipSchedule.normArSafe(s);
-}
-
-function hasArWord(text, stem) {
-  return WorshipSchedule.hasArWord(text, stem);
 }
 
 function matchWorshipSlot(normText, allowSahar) {
@@ -572,7 +567,7 @@ function classifyWorshipItem(it) {
     };
   }
 
-  const allowSahar = !isTalisman && !isAntiSihr;
+  const allowSahar = !isTalisman;
   // Evaluate title rules before chapter (it.main) rules
   const anchor = matchWorshipSlot(titleNorm, allowSahar) || matchWorshipSlot(mainNorm, allowSahar);
   if (!anchor) {
@@ -588,18 +583,10 @@ function classifyWorshipItem(it) {
   return {
     mode: "timed",
     anchor,
-    heroEligible: !isTalisman && !isAntiSihr,
+    heroEligible: !isTalisman,
     isTalisman,
     isAntiSihr
   };
-}
-
-function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
-  return WorshipSchedule.resolveClassifiedWindow(anchor, ctx, isMatchedAsEve);
-}
-
-function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false, options = null) {
-  return WorshipSchedule.resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve, options);
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -1060,10 +1047,7 @@ function buildWorshipStations(now = new Date()) {
         const islamicDayName = normArSafe(DOW_NAMES[islamicDow]);
         const isEveOnlyTitle = titleMainNorm.includes(`ليله ${islamicDayName}`) && !titleMainNorm.includes(`يوم ${islamicDayName}`);
         if (isNocturnal) {
-          if (
-            titleMainNorm.includes(`ليله ${islamicDayName}`) ||
-            (titleMainNorm.includes("ليله") && titleMainNorm.includes(islamicDayName))
-          ) {
+          if (titleMainNorm.includes("ليله") && titleMainNorm.includes(islamicDayName)) {
             matchedAsEve = true;
             isWeeklyMatch = true;
           }
@@ -1115,7 +1099,6 @@ function getStationTotalSteps(st) {
   if (st.rawItem) return getItemAccordionCount(st.rawItem);
   return getAccordionItems(st.steps || [], { includeWudu: shouldIncludeWuduForStation(st) }).length;
 }
-
 
 Object.assign(coreHooks, {
   getBaseTimes,
