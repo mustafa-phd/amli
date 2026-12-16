@@ -140,6 +140,11 @@ export async function validateMobileCalendarJump() {
   );
   const desktopMediaIdx = calendarCss.indexOf("@media (min-width:1024px)");
   assert(desktopMediaIdx !== -1, "assets/css/calendar.css must have @media (min-width:1024px) block");
+  const desktopCss = desktopMediaIdx !== -1 ? calendarCss.slice(desktopMediaIdx) : "";
+  assert(
+    /\.search-facet-panel\s+\.cat-list\{[^}]*max-height:none[^}]*overflow-y:visible/.test(desktopCss),
+    "calendar.css desktop (>=1024px) .search-facet-panel .cat-list must expand in-flow with max-height:none and overflow-y:visible"
+  );
 
   // 5. Runtime accordion checks: < 1024px closed, >= 1024px open, live matchMedia sync respecting user toggle
   const buildAccordionDoc = () => createMockDocument({

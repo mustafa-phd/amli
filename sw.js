@@ -1,6 +1,6 @@
-const CACHE_NAME = 'mafatih-m3-v221';
+const CACHE_NAME = 'mafatih-m3-v222';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v15';
+const DETAIL_CACHE_NAME = 'mafatih-details-v16';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
@@ -14,10 +14,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=221',
-  './assets/css/base.css?v=221',
-  './assets/css/times.css?v=221',
-  './assets/js/pages/times.js?v=221',
+  './assets/js/theme-boot.js?v=222',
+  './assets/css/base.css?v=222',
+  './assets/css/times.css?v=222',
+  './assets/js/pages/times.js?v=222',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
