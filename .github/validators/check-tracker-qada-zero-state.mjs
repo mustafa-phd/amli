@@ -227,22 +227,44 @@ export async function validateTrackerQadaZeroState() {
   assert(!qadaSectionHtml.includes("رصيد"), "tracker.html #trackerQadaCard must not contain the word 'رصيد'");
   assert(!qadaSectionHtml.includes("صيام شهر رمضان"), "tracker.html #trackerQadaCard must rename 'صيام شهر رمضان' to 'ايام صيام'");
 
-  // 1b-home. v206 home page guards: single-row City + Imsakiyah + Compass & wide Daily Deeds placement
+  // 1b-home. v207 home page guards: Imsakiyah in top header next to Notifications, single-row City + Compass, & Daily Deeds under Clock with wide desktop expansion
   const indexHtml = readText("index.html");
   const timesCss = readText("assets/css/times.css");
+  const timesJs = readText("assets/js/pages/times.js");
+  const appBarStart = indexHtml.indexOf('id="appBar"');
+  const appBarEnd = indexHtml.indexOf("</header>", appBarStart);
+  const appBarHtml = appBarStart >= 0 && appBarEnd > appBarStart ? indexHtml.slice(appBarStart, appBarEnd) : "";
+  const idxHeaderTimetable = appBarHtml.indexOf('id="monthlyTimetableBtn"');
+  const idxHeaderNotifWrap = appBarHtml.indexOf('id="notifMenuWrap"');
+  const idxHeaderNotifBtn = appBarHtml.indexOf('id="notifBtn"');
   assert(
-    indexHtml.includes('id="monthlyTimetableBtn"') && indexHtml.includes("<span>إمساكية</span>"),
-    "index.html #monthlyTimetableBtn must use concise 'إمساكية' label for single-row alignment"
+    idxHeaderTimetable >= 0 &&
+    idxHeaderNotifWrap > idxHeaderTimetable &&
+    idxHeaderNotifBtn > idxHeaderNotifWrap &&
+    appBarHtml.includes("<span>إمساكية</span>"),
+    "index.html must place #monthlyTimetableBtn ('إمساكية') in #appBar directly next to #notifMenuWrap / #notifBtn"
+  );
+  const idxHeroWrap = indexHtml.indexOf('id="heroClockWrap"');
+  const idxShellSidebar = indexHtml.indexOf('id="shellSidebar"');
+  const idxShellMain = indexHtml.indexOf('id="shellMain"');
+  const idxUntimed = indexHtml.indexOf('id="dailyUntimedWrap"');
+  const heroWrapSlice = idxHeroWrap >= 0 && idxUntimed > idxHeroWrap ? indexHtml.slice(idxHeroWrap, idxUntimed) : "";
+  assert(
+    !heroWrapSlice.includes('id="monthlyTimetableBtn"') && !timesJs.includes('class="hero-timetable-btn'),
+    "#monthlyTimetableBtn must be removed from .hero-meta-actions inside .hero-clock (both index.html and times.js)"
   );
   assert(
     /\.hero-meta-row\{[^}]*flex-wrap:nowrap/.test(timesCss),
-    "assets/css/times.css .hero-meta-row must enforce flex-wrap:nowrap so City, Imsakiyah, and Compass stay on one row"
+    "assets/css/times.css .hero-meta-row must enforce flex-wrap:nowrap so City and Compass stay on one row"
   );
-  const idxShellMain = indexHtml.indexOf('id="shellMain"');
-  const idxUntimed = indexHtml.indexOf('id="dailyUntimedWrap"');
   assert(
-    idxShellMain > 0 && idxUntimed > idxShellMain,
-    "index.html must place #dailyUntimedWrap inside #shellMain so Daily Deeds opens wide on large screens"
+    idxShellSidebar > 0 && idxHeroWrap > idxShellSidebar && idxUntimed > idxHeroWrap && idxShellMain > idxUntimed,
+    "index.html must place #dailyUntimedWrap directly under #heroClockWrap inside #shellSidebar"
+  );
+  assert(
+    /\.shell-sidebar \.daily-untimed-shelf \.anytime-shelf-panel\{[^}]*position:absolute[^}]*width:min\(/.test(timesCss) &&
+    /\.shell-sidebar \.daily-untimed-shelf \.anytime-shelf-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(timesCss),
+    "assets/css/times.css must style #dailyUntimedWrap inside #shellSidebar to open as a wide 3-column desktop panel"
   );
   const trackerVisibleText = trackerBody.replace(/<input\b[^>]*>/gi, "").replace(/<[^>]+>/g, " ");
   assert(!/\.amli/i.test(trackerVisibleText), "tracker.html must not contain any visible .amli text in UI labels");

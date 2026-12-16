@@ -14,6 +14,7 @@ function createMockTimesDom() {
     page: "times",
     elements: [
       ["appBar", "header"],
+      ["monthlyTimetableBtn", "button"],
       ["hijriDateLabel", "span"],
       ["hijriOffsetBadge", "span"],
       ["dailySummaryBar", "div"],
@@ -47,7 +48,6 @@ function createMockTimesDom() {
   const heroChildIds = [
     ["locationPillBtn", "button"],
     ["locationPillText", "span"],
-    ["monthlyTimetableBtn", "button"],
     ["qiblaBtn", "button"],
     ["bigClockCard", "button"],
     ["miniClockBtn", "button"],
