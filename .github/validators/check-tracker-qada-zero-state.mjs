@@ -15,6 +15,9 @@ import {
 } from "../../assets/js/core-app.js";
 import {
   QADA_IMPORT_MAX_BYTES,
+  QADA_HIJRI_YEAR_DAYS,
+  QADA_RAMADAN_DAYS,
+  computeQadaCustomAddInput,
   loadQadaLedger,
   renderTrackerQada,
   openQadaModal,
@@ -50,9 +53,14 @@ function createMockQadaDom() {
       ["qadaCustomTypeGroup", "div"],
       ["qadaCustomTypePrayer", "button"],
       ["qadaCustomTypeFasting", "button"],
-      ["qadaCalcYears", "input", { value: "0" }],
-      ["qadaCalcMonths", "input", { value: "0" }],
+      ["qadaHijriWrap", "div"],
+      ["qadaHijriGrid", "div"],
+      ["qadaCalcHijriYears", "input", { value: "0" }],
+      ["qadaCalcRamadan", "input", { value: "0" }],
+      ["qadaHijriHint", "p"],
       ["qadaCalcDays", "input", { value: "0" }],
+      ["qadaCalcMonths", "input", { value: "0" }],
+      ["qadaCalcYears", "input", { value: "0" }],
       ["qadaPaceWrap", "div"],
       ["qadaPaceInput", "input", { value: "1" }],
       ["qadaCalcError", "div", { hidden: true }],
@@ -117,10 +125,15 @@ export async function validateTrackerQadaZeroState() {
     "qadaCustomTypeGroup",
     "qadaCustomTypePrayer",
     "qadaCustomTypeFasting",
+    "qadaHijriWrap",
+    "qadaHijriGrid",
+    "qadaCalcHijriYears",
+    "qadaCalcRamadan",
+    "qadaHijriHint",
     "qadaEstGrid",
-    "qadaCalcYears",
-    "qadaCalcMonths",
     "qadaCalcDays",
+    "qadaCalcMonths",
+    "qadaCalcYears",
     "qadaPaceWrap",
     "qadaPaceInput",
     "qadaCalcSubmitBtn",
@@ -143,7 +156,12 @@ export async function validateTrackerQadaZeroState() {
   assert(!qadaSectionHtml.includes('id="qadaCalculatorDetails"'), "#trackerQadaCard must remove #qadaCalculatorDetails");
   assert(!qadaSectionHtml.includes('id="qadaCalcFastingDays"'), "#trackerQadaCard must remove standalone #qadaCalcFastingDays");
   assert(!qadaSectionHtml.includes('id="qadaCalcAyatCount"'), "#trackerQadaCard must remove standalone #qadaCalcAyatCount");
-  assert(qadaSectionHtml.includes("إضافة مخصصة"), "#trackerQadaCard Tab 2 must be labeled 'إضافة مخصصة'");
+  assert(/>سجل<\/button>/.test(qadaSectionHtml), "#trackerQadaCard Tab 1 (#qadaTabManual) must be labeled 'سجل'");
+  assert(/>تخصيص<\/button>/.test(qadaSectionHtml), "#trackerQadaCard Tab 2 (#qadaTabCustom) must be labeled 'تخصيص'");
+  assert(!qadaSectionHtml.includes("إضافة وإنقاص الصلوات"), "#trackerQadaCard Tab 1 must rename legacy 'إضافة وإنقاص الصلوات' label");
+  assert(!qadaSectionHtml.includes("إضافة مخصصة"), "#trackerQadaCard Tab 2 must rename legacy 'إضافة مخصصة' label");
+  assert(qadaSectionHtml.includes("سنوات فريضة"), "#trackerQadaCard Tab 2 must include 'سنوات فريضة' control");
+  assert(qadaSectionHtml.includes("رمضان"), "#trackerQadaCard Tab 2 must include 'رمضان' control");
   assert(qadaSectionHtml.includes("إضافة إلى السجل"), "#trackerQadaCard Tab 2 submit button must be labeled 'إضافة إلى السجل'");
   assert(qadaSectionHtml.includes("وتيرة السداد"), "#trackerQadaCard Tab 2 must include 'وتيرة السداد' input");
   assert(
@@ -151,6 +169,27 @@ export async function validateTrackerQadaZeroState() {
     qadaSectionHtml.includes('role="tab"') &&
     qadaSectionHtml.includes('role="tabpanel"'),
     "#trackerQadaCard must expose accessible ARIA tablist/tab/tabpanel roles"
+  );
+
+  const idxHijriGrid = qadaSectionHtml.indexOf('id="qadaHijriGrid"');
+  const idxHijriYears = qadaSectionHtml.indexOf('id="qadaCalcHijriYears"');
+  const idxRamadan = qadaSectionHtml.indexOf('id="qadaCalcRamadan"');
+  const idxEstGrid = qadaSectionHtml.indexOf('id="qadaEstGrid"');
+  const idxCalcDays = qadaSectionHtml.indexOf('id="qadaCalcDays"');
+  const idxCalcMonths = qadaSectionHtml.indexOf('id="qadaCalcMonths"');
+  const idxCalcYears = qadaSectionHtml.indexOf('id="qadaCalcYears"');
+  assert(
+    idxHijriGrid > 0 &&
+    idxHijriYears > idxHijriGrid &&
+    idxRamadan > idxHijriYears &&
+    idxEstGrid > idxRamadan,
+    "#qadaHijriGrid ('سنوات فريضة' & 'رمضان') must appear directly above #qadaEstGrid"
+  );
+  assert(
+    idxCalcDays > idxEstGrid &&
+    idxCalcMonths > idxCalcDays &&
+    idxCalcYears > idxCalcMonths,
+    "#qadaEstGrid DOM order must be: الأيام (#qadaCalcDays) -> الأشهر (#qadaCalcMonths) -> السنوات (#qadaCalcYears)"
   );
 
   const idxOverview = qadaSectionHtml.indexOf('id="qadaOverviewRow"');
@@ -205,7 +244,9 @@ export async function validateTrackerQadaZeroState() {
   assert(trackerCss.includes(".qada-tabs{"), "assets/css/tracker.css must define .qada-tabs");
   assert(/\.qada-tab\{[^}]*min-height:44px/.test(trackerCss), ".qada-tab must enforce 44px minimum touch target");
   assert(/\.qada-type-btn\{[^}]*min-height:44px/.test(trackerCss), ".qada-type-btn must enforce 44px minimum touch target");
-  assert(/\.qada-est-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(trackerCss), ".qada-est-grid must render years/months/days in a single 3-column horizontal row");
+  assert(/\.qada-est-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(trackerCss), ".qada-est-grid must render days/months/years in a single 3-column horizontal row");
+  assert(/\.qada-hijri-grid\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(trackerCss), ".qada-hijri-grid must render Hijri obligatory years and Ramadan in a 2-column row");
+  assert(trackerCss.includes(".qada-pace-wrap[hidden]{display:none}"), ".qada-pace-wrap[hidden] must enforce display:none");
   assert(trackerCss.includes(".qada-projection-box{"), "assets/css/tracker.css must define .qada-projection-box");
   assert(trackerCss.includes(".is-qada-zero-state"), "assets/css/tracker.css must define .is-qada-zero-state");
 
@@ -308,13 +349,51 @@ export async function validateTrackerQadaZeroState() {
     assert(byId.get("qadaTabManual").focusCalls >= 1, "openQadaModal in empty state must focus #qadaTabManual");
 
     // 4c. Switching to Tab 2 reveals #qadaPanelCustom while keeping #qadaProjectionBox visible & live-previewing
+    assert(QADA_HIJRI_YEAR_DAYS === 354, "Hijri lunar year constant must be 354 days per Mafatih al-Jinan");
+    assert(QADA_RAMADAN_DAYS === 30, "Ramadan duration constant must be 30 days");
+
     byId.get("qadaTabCustom").click();
     assert(byId.get("qadaPanelManual").hidden === true, "Switching to Tab 2 must hide #qadaPanelManual");
     assert(byId.get("qadaPanelCustom").hidden === false, "Switching to Tab 2 must show #qadaPanelCustom");
     assert(byId.get("qadaTabCustom").getAttribute("aria-selected") === "true", "Tab 2 must set aria-selected=true");
     assert(byId.get("qadaProjectionBox").hidden === false, "Bottom projection box must remain visible in Tab 2");
+    assert(byId.get("qadaPaceWrap").hidden === false, "#qadaPaceWrap must be visible in Prayer mode");
 
-    // Live preview in Tab 2 when entering duration + pace
+    // Prayer mode: Hijri obligatory years (354d) + Ramadan (30d) + Days calculation
+    const hijriPrayerCalc = computeQadaCustomAddInput({ customType: "prayer", hijriYears: "1", ramadanCount: "0", days: "5", months: "0", years: "0" });
+    assert(hijriPrayerCalc.ok && hijriPrayerCalc.prayerDays === 359 && hijriPrayerCalc.totalPrayers === 1795, `Expected 359 prayer days (1795 prayers) for 1 Hijri year + 5 days, got ${hijriPrayerCalc.prayerDays}`);
+    const ramadanPrayerCalc = computeQadaCustomAddInput({ customType: "prayer", hijriYears: "0", ramadanCount: "1", days: "0", months: "0", years: "0" });
+    assert(ramadanPrayerCalc.ok && ramadanPrayerCalc.prayerDays === 30 && ramadanPrayerCalc.totalPrayers === 150, `Expected 30 prayer days (150 prayers) for 1 Ramadan, got ${ramadanPrayerCalc.prayerDays}`);
+
+    // Fasting mode: hides #qadaPaceWrap, computes Ramadan (30d) + extra days + Hijri obligatory years (30d)
+    const fastingBtn = byId.get("qadaCustomTypeFasting");
+    const prayerBtn = byId.get("qadaCustomTypePrayer");
+    fastingBtn.setAttribute("data-qada-custom-type", "fasting");
+    prayerBtn.setAttribute("data-qada-custom-type", "prayer");
+    fastingBtn.closest = sel => (sel === "[data-qada-custom-type]" ? fastingBtn : null);
+    prayerBtn.closest = sel => (sel === "[data-qada-custom-type]" ? prayerBtn : null);
+    byId.get("qadaCustomTypeGroup").dispatchEvent({ type: "click", target: fastingBtn });
+    assert(byId.get("qadaPaceWrap").hidden === true, "#qadaPaceWrap must be hidden when Fasting is selected");
+
+    byId.get("qadaCalcRamadan").value = "1";
+    byId.get("qadaCalcDays").value = "5";
+    renderTrackerQada(fixedNow);
+    assert(byId.get("qadaPaceWrap").hidden === true, "renderTrackerQada must keep #qadaPaceWrap hidden in Fasting mode");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("35"), "Fasting live preview must reflect 1 Ramadan (30) + 5 days = 35 fasting days");
+    byId.get("qadaCalcSubmitBtn").click();
+    assert(state.qadaLedger.counts.fasting === 35, `Expected 35 fasting days after Ramadan+days submit, got ${state.qadaLedger.counts.fasting}`);
+    assert(byId.get("qadaCalcRamadan").value === "0" && byId.get("qadaCalcDays").value === "0", "Fasting submit must reset Ramadan and Days inputs to 0");
+
+    // Fasting mode: Hijri obligatory year adds 30 fasting days
+    const hijriFastCalc = computeQadaCustomAddInput({ customType: "fasting", hijriYears: "2", ramadanCount: "1", days: "4", months: "0", years: "0" });
+    assert(hijriFastCalc.ok && hijriFastCalc.fastingDays === 94, `Expected 94 fasting days (2*30 + 1*30 + 4), got ${hijriFastCalc.fastingDays}`);
+
+    // Switch back to Prayer mode -> #qadaPaceWrap becomes visible again
+    byId.get("qadaCustomTypeGroup").dispatchEvent({ type: "click", target: prayerBtn });
+    assert(byId.get("qadaPaceWrap").hidden === false, "#qadaPaceWrap must become visible again when switching back to Prayer mode");
+
+    // Live preview in Tab 2 Prayer mode when entering Hijri year + days + pace
+    byId.get("qadaCalcHijriYears").value = "1";
     byId.get("qadaCalcDays").value = "10";
     setQadaDailyPace(2);
     byId.get("qadaPaceInput").value = "2";
@@ -322,11 +401,11 @@ export async function validateTrackerQadaZeroState() {
     assert(byId.get("qadaProjectedDateVal").textContent !== "—", "Tab 2 duration input must live-calculate projected completion date");
     assert(byId.get("qadaProjectedDaysSub").textContent.includes("وتيرة 2/يوم"), "Tab 2 projection must reflect updated payoff pace");
 
-    // Submitting Tab 2 adds to ledger and updates stats
+    // Submitting Tab 2 Prayer adds Hijri 354 + 10 = 364 days to all 5 obligatory prayers and resets inputs
     byId.get("qadaCalcSubmitBtn").click();
-    assert(state.qadaLedger.counts.subh === 10 && state.qadaLedger.counts.isha === 10, "Tab 2 Prayer submit must add 10 to all 5 obligatory prayers");
+    assert(state.qadaLedger.counts.subh === 364 && state.qadaLedger.counts.isha === 364, `Tab 2 Prayer submit must add 364 (354+10) to all 5 obligatory prayers, got ${state.qadaLedger.counts.subh}`);
     assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Non-empty ledger after Tab 2 submit must exit zero-state");
-    assert(byId.get("qadaCalcDays").value === "0", "Tab 2 submit must reset duration inputs to 0");
+    assert(byId.get("qadaCalcHijriYears").value === "0" && byId.get("qadaCalcDays").value === "0", "Tab 2 submit must reset Hijri years and duration inputs to 0");
 
     // Switch back to Tab 1 and verify projection box reflects committed ledger
     byId.get("qadaTabManual").click();
