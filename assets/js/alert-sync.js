@@ -29,7 +29,7 @@ const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * 60 * 1000;
 
 const EXTRA_ALERT_STATION_IDS = new Set([
   "fajr", "nafila_fajr", "bayn", "morning_deeds", "nafila_dhuhr", "nafila_asr",
-  "ghuroob", "nafila_maghrib", "ghufayla", "watira", "layl", "sahar"
+  "ghuroob", "nafila_maghrib", "ghufayla", "watira", "sahar"
 ]);
 
 const NOCTURNAL_ALERT_STATION_IDS = new Set([
@@ -87,7 +87,7 @@ const alertStationsCache = {
 
 function serializeAlertPrefsForCache(prefs) {
   if (!prefs || typeof prefs !== "object") return "none";
-  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.extraStations ? 1 : 0}`;
+  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}`;
 }
 
 function formatPreAlertBody(st, targetFmt) {
@@ -151,7 +151,8 @@ const DIRECT_ALERT_PREF_MAP = {
   maghrib: "maghrib",
   isha: "isha",
   imsak: "imsak",
-  midnight: "midnight"
+  midnight: "midnight",
+  layl: "nightPrayer"
 };
 
 function getStationAlertPrefKey(stationId) {

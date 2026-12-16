@@ -8,9 +8,8 @@ import {
   lazyHooks,
   OBLIGATORY_PRAYER_IDS,
   WORSHIP_TOGGLES,
+  autoEnableAlertsForTimingOption,
   TIMER_FILTER_DEFS,
-  normalizeAlertPrefs,
-  saveAlertPrefs,
   saveTimerFilters,
   state,
   ic,
@@ -398,8 +397,18 @@ function renderTimerFilterBar() {
   syncWorshipToggleSummary();
 }
 
+function rescheduleAlertsAfterAutoEnable(now = new Date()) {
+  const coreStations = (state.stations || []).filter(s => s && s.isCore);
+  if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
+    coreHooks.scheduleNextStationAlert(now, coreStations);
+  }
+  if (typeof coreHooks.triggerBackgroundAlertSync === "function") {
+    coreHooks.triggerBackgroundAlertSync({ now, force: true });
+  }
+}
+
 function handleTimerFilterToggle(key) {
-  const prev = state.timerFilters;
+  const prev = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
   const isLocked = WorshipSchedule.isTimerFilterLocked(prev, key);
   if (isLocked) {
     const msg = key === "obligatory"
@@ -412,10 +421,15 @@ function handleTimerFilterToggle(key) {
   const next = WorshipSchedule.toggleTimerFilterState(prev, key);
   state.timerFilters = next;
   saveTimerFilters(next);
+  const alertKeysToEnable = [];
+  if (!prev.nawafil && next.nawafil) alertKeysToEnable.push("extraStations");
+  if (!prev.nightPrayer && next.nightPrayer) alertKeysToEnable.push("nightPrayer");
+  const enabledAlert = alertKeysToEnable.length > 0 && autoEnableAlertsForTimingOption(alertKeysToEnable);
   renderTimerFilterBar();
   const now = new Date();
   updateHeroClock(now, getCoreStations());
   renderWorshipSections(now, state.stations);
+  if (enabledAlert) rescheduleAlertsAfterAutoEnable(now);
 }
 
 function updateHeroClock(now, stations) {
@@ -1724,29 +1738,11 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey, alertKey }) => {
   el.onchange = e => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
-    let enabledAlert = false;
-    if (state[stateKey] && alertKey) {
-      const curAlerts = normalizeAlertPrefs(state.alertPrefs);
-      if (!curAlerts[alertKey]) {
-        state.alertPrefs = saveAlertPrefs({ ...curAlerts, [alertKey]: true });
-        enabledAlert = true;
-        if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
-        else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
-      }
-    }
+    const enabledAlert = Boolean(state[stateKey] && alertKey && autoEnableAlertsForTimingOption(alertKey));
     notifyBackupDataChanged();
     syncWorshipToggleSummary();
     renderWorshipTimes();
-    if (enabledAlert) {
-      const now = new Date();
-      const coreStations = (state.stations || []).filter(s => s && s.isCore);
-      if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
-        coreHooks.scheduleNextStationAlert(now, coreStations);
-      }
-      if (typeof coreHooks.triggerBackgroundAlertSync === "function") {
-        coreHooks.triggerBackgroundAlertSync({ now, force: true });
-      }
-    }
+    if (enabledAlert) rescheduleAlertsAfterAutoEnable();
   };
 });
 syncWorshipToggleSummary();

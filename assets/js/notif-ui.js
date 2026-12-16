@@ -406,7 +406,11 @@ function bindAlertToggleContainer(container) {
     input.onchange = () => {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
-      state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), [key]: input.checked });
+      const prev = normalizeAlertPrefs(state.alertPrefs);
+      const nextMuted = { ...(prev.mutedByUser || {}) };
+      if (input.checked) delete nextMuted[key];
+      else nextMuted[key] = true;
+      state.alertPrefs = saveAlertPrefs({ ...prev, [key]: input.checked, mutedByUser: nextMuted });
       const labelText = (input.closest?.("label") || input.parentElement)?.textContent?.trim() || "";
       if (labelText) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);

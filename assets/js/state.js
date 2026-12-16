@@ -355,10 +355,12 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   isha: false,
   imsak: false,
   midnight: false,
+  nightPrayer: false,
   extraStations: false,
   preAlertMinutes: 0,
   soundMode: "soft",
-  stationSoundModes: Object.freeze({})
+  stationSoundModes: Object.freeze({}),
+  mutedByUser: Object.freeze({})
 });
 const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
 const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
@@ -407,7 +409,17 @@ function getReferencedAdhanClipIds(prefs) {
   return ids;
 }
 
-const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "midnight", "extraStations"];
+const ALERT_TOGGLE_KEYS = ["fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "midnight", "nightPrayer", "extraStations"];
+const ALERT_BOOL_KEYS = ["enabled", ...ALERT_TOGGLE_KEYS];
+
+function normalizeMutedByUser(raw) {
+  const out = {};
+  if (!isPlainQadaObject(raw)) return out;
+  for (const key of ALERT_TOGGLE_KEYS) {
+    if (raw[key] === true) out[key] = true;
+  }
+  return out;
+}
 
 function normalizeAlertPrefs(raw) {
   const src = isPlainQadaObject(raw) ? raw : {};
@@ -419,6 +431,7 @@ function normalizeAlertPrefs(raw) {
   out.preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
   out.soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
   out.stationSoundModes = normalizeStationSoundModes(src.stationSoundModes);
+  out.mutedByUser = normalizeMutedByUser(src.mutedByUser);
   return out;
 }
 
@@ -433,6 +446,28 @@ function saveAlertPrefs(prefs) {
   } catch {}
   notifyBackupDataChanged();
   return normalized;
+}
+
+function autoEnableAlertsForTimingOption(alertKeys) {
+  const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
+  const cur = normalizeAlertPrefs(state.alertPrefs);
+  if (cur.enabled !== true) return false;
+  let changed = false;
+  const next = { ...cur };
+  for (const key of keys) {
+    if (!key || !ALERT_TOGGLE_KEYS.includes(key)) continue;
+    if (cur.mutedByUser && cur.mutedByUser[key] === true) continue;
+    if (!next[key]) {
+      next[key] = true;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  state.alertPrefs = saveAlertPrefs(next);
+  if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
+  else if (typeof lazyHooks.syncNotifBtnFull === "function") lazyHooks.syncNotifBtnFull();
+  else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
+  return true;
 }
 const DEFAULT_COLLECTION_ID = "favorites";
 const READER_FONT_MIN = 14;
@@ -1522,6 +1557,7 @@ export {
   normalizeAlertPrefs,
   loadAlertPrefs,
   saveAlertPrefs,
+  autoEnableAlertsForTimingOption,
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
   notifyBackupDataChanged,

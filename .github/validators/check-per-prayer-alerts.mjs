@@ -65,7 +65,16 @@ export async function validatePerPrayerAlerts() {
   // Referenced Adhan clips must include both global and per-prayer clips
   const clips = getReferencedAdhanClipIds(customPrefs);
   assert(clips instanceof Set && clips.has("adhan_najaf") && clips.has("adhan_hijaz") && clips.size === 2, `Expected 2 referenced clips, got ${JSON.stringify([...clips])}`);
-  assert(normDefault.imsak === false && normDefault.midnight === false && normDefault.extraStations === false, "Non-obligatory alert defaults must remain false");
+  assert(
+    normDefault.imsak === false &&
+    normDefault.midnight === false &&
+    normDefault.nightPrayer === false &&
+    normDefault.extraStations === false &&
+    normDefault.shuruq === false &&
+    normDefault.asr === false &&
+    normDefault.isha === false,
+    "Non-obligatory/optional alert defaults must remain false"
+  );
 
   return {
     name: "per-prayer-alerts",

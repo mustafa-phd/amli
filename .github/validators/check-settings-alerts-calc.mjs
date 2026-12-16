@@ -6,7 +6,8 @@ import {
   state,
   coreHooks,
   normalizeAlertPrefs,
-  saveAlertPrefs
+  saveAlertPrefs,
+  autoEnableAlertsForTimingOption
 } from "../../assets/js/state.js";
 import {
   syncSettingsCalcSummary,
@@ -14,7 +15,7 @@ import {
   applyCalcSettingsUpdate,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
-import { syncNotifBtn, syncAlertPrefsUI } from "../../assets/js/notif-ui.js";
+import { syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
 
 function createMockDom() {
   const dom = createNotificationMockDocument({
@@ -45,7 +46,8 @@ function createMockDom() {
     ["alertToggleIsha", "isha"],
     ["alertToggleImsak", "imsak"],
     ["alertToggleMidnight", "midnight"],
-    ["alertExtraStations", "extraStations"]
+    ["alertExtraStations", "extraStations"],
+    ["alertToggleNightPrayer", "nightPrayer"]
   ]) {
     const inp = dom.make("input", id);
     inp.setAttribute("data-alert-key", key);
@@ -76,6 +78,7 @@ export async function validateSettingsAlertsCalc() {
     "alertToggleImsak",
     "alertToggleMidnight",
     "alertExtraStations",
+    "alertToggleNightPrayer",
     "alertPreOffsetSelect",
     "alertSoundSelect",
     "alertSoundPreviewBtn",
@@ -95,7 +98,10 @@ export async function validateSettingsAlertsCalc() {
   const alertsCardEnd = settingsHtml.indexOf("</section>", alertsCardStart);
   const alertsCardHtml = alertsCardStart >= 0 && alertsCardEnd > alertsCardStart ? settingsHtml.slice(alertsCardStart, alertsCardEnd) : "";
   const swMatches = alertsCardHtml.match(/class="sw"/g) || [];
-  assert(swMatches.length === 9, `#settingsAlertsCard must render 9 M3 .sw switches (found ${swMatches.length})`);
+  assert(swMatches.length === 10, `#settingsAlertsCard must render 10 M3 .sw switches (found ${swMatches.length})`);
+  const idxNawafil = alertsCardHtml.indexOf('id="alertExtraStations"');
+  const idxNightPrayer = alertsCardHtml.indexOf('id="alertToggleNightPrayer"');
+  assert(idxNawafil > 0 && idxNightPrayer > idxNawafil, "#alertToggleNightPrayer must appear right next to #alertExtraStations");
   assert(
     alertsCardHtml.includes('class="notif-select-wrap"') &&
     (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&
@@ -236,14 +242,16 @@ export async function validateSettingsAlertsCalc() {
     const defaultAlerts = normalizeAlertPrefs({});
     assert(
       defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true &&
-      defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false,
-      "Default alert prefs must have fajr/dhuhr/maghrib ON and shuruq/asr/isha OFF"
+      defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false &&
+      defaultAlerts.extraStations === false && defaultAlerts.nightPrayer === false,
+      "Default alert prefs must have fajr/dhuhr/maghrib ON and shuruq/asr/isha/extraStations/nightPrayer OFF"
     );
     state.alertPrefs = saveAlertPrefs({
       ...defaultAlerts,
       fajr: true,
       shuruq: false,
       maghrib: true,
+      nightPrayer: true,
       extraStations: true,
       preAlertMinutes: 10,
       soundMode: "adhan_najaf"
@@ -253,6 +261,58 @@ export async function validateSettingsAlertsCalc() {
     assert(dom.byId.get("alertToggleShuruq").checked === false, "syncAlertPrefsUI must uncheck #alertToggleShuruq");
     assert(dom.byId.get("alertToggleMaghrib").checked === true, "syncAlertPrefsUI must check #alertToggleMaghrib");
     assert(dom.byId.get("alertExtraStations").checked === true, "syncAlertPrefsUI must check #alertExtraStations");
+    assert(dom.byId.get("alertToggleNightPrayer").checked === true, "syncAlertPrefsUI must check #alertToggleNightPrayer");
+
+    // 3b-ii. autoEnableAlertsForTimingOption respects Guard 1 (global disabled) and Guard 2 (mutedByUser)
+    state.alertPrefs = saveAlertPrefs({ ...defaultAlerts, enabled: true });
+    assert(autoEnableAlertsForTimingOption(["shuruq", "asr", "isha", "extraStations", "nightPrayer"]) === true, "autoEnableAlertsForTimingOption must enable unmuted alerts when global notifications are ON");
+    assert(
+      state.alertPrefs.shuruq === true && state.alertPrefs.asr === true && state.alertPrefs.isha === true &&
+      state.alertPrefs.extraStations === true && state.alertPrefs.nightPrayer === true,
+      "All 5 optional alerts must be enabled when global notifications are ON and unmuted"
+    );
+    // Guard 1: global notifications OFF -> never enables global or individual alerts
+    state.alertPrefs = saveAlertPrefs({ ...defaultAlerts, enabled: false });
+    assert(autoEnableAlertsForTimingOption(["shuruq", "asr", "isha", "extraStations", "nightPrayer"]) === false, "Guard 1: must return false when global notifications are OFF");
+    assert(
+      state.alertPrefs.enabled === false &&
+      state.alertPrefs.shuruq === false && state.alertPrefs.asr === false && state.alertPrefs.isha === false &&
+      state.alertPrefs.extraStations === false && state.alertPrefs.nightPrayer === false,
+      "Guard 1: must keep enabled=false and all 5 optional alerts OFF"
+    );
+    // Guard 2: explicit user mute via toggle container prevents re-enabling; manual re-enable clears mute
+    state.alertPrefs = saveAlertPrefs({ ...defaultAlerts, enabled: true, asr: true, extraStations: true, nightPrayer: true });
+    bindAlertToggleContainer(dom.byId.get("settingsAlertsCard"));
+    const asrInput = dom.byId.get("alertToggleAsr");
+    const extraInput = dom.byId.get("alertExtraStations");
+    asrInput.checked = false;
+    asrInput.onchange();
+    extraInput.checked = false;
+    extraInput.onchange();
+    assert(
+      state.alertPrefs.mutedByUser.asr === true && state.alertPrefs.mutedByUser.extraStations === true,
+      "Guard 2: manually disabling individual alert toggles must record mutedByUser"
+    );
+    assert(
+      autoEnableAlertsForTimingOption(["asr", "extraStations"]) === false &&
+      state.alertPrefs.asr === false && state.alertPrefs.extraStations === false,
+      "Guard 2: autoEnableAlertsForTimingOption must NOT re-enable explicitly muted alerts"
+    );
+    asrInput.checked = true;
+    asrInput.onchange();
+    assert(!state.alertPrefs.mutedByUser.asr, "Guard 2: manually re-enabling an alert must clear its mutedByUser flag");
+    // Restore state for subsequent checks
+    state.alertPrefs = saveAlertPrefs({
+      ...defaultAlerts,
+      fajr: true,
+      shuruq: false,
+      maghrib: true,
+      nightPrayer: true,
+      extraStations: true,
+      preAlertMinutes: 10,
+      soundMode: "adhan_najaf"
+    });
+    syncAlertPrefsUI();
     assert(dom.byId.get("alertPreOffsetSelect").value === "10", "syncAlertPrefsUI must set #alertPreOffsetSelect to 10");
     assert(dom.byId.get("alertSoundSelect").value === "adhan_najaf", "syncAlertPrefsUI must set #alertSoundSelect to adhan_najaf");
     assert(
