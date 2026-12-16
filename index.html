@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=206"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=206">
-<link rel="stylesheet" href="./assets/css/times.css?v=206">
-<link rel="modulepreload" href="./assets/js/pages/times.js?v=206">
+<script src="./assets/js/theme-boot.js?v=207"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=207">
+<link rel="stylesheet" href="./assets/css/times.css?v=207">
+<link rel="modulepreload" href="./assets/js/pages/times.js?v=207">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -44,6 +44,10 @@
   </div>
 
   <div class="bar-actions">
+    <button type="button" class="header-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
+      <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
+      <span>إمساكية</span>
+    </button>
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-expanded="false" aria-controls="notifPopover"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
     </div>
@@ -79,10 +83,6 @@
             </button>
           </div>
           <div class="hero-meta-actions">
-            <button type="button" class="hero-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
-              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
-              <span>إمساكية</span>
-            </button>
             <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
               <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="#ic-explore"/></svg>
             </button>
@@ -101,11 +101,11 @@
         </button>
       </div>
     </div>
+    <div id="dailyUntimedWrap" class="daily-untimed-wrap"></div>
   </aside>
 
   <div class="shell-main" id="shellMain">
     <section id="tab-times" aria-label="أوقات الصلاة وأعمال اليوم">
-      <div id="dailyUntimedWrap" class="daily-untimed-wrap"></div>
       <div class="worship-options-disclosure" id="worshipOptionsDisclosure" role="region" aria-label="أعمال اختيارية وفضيلة" hidden>
         <div class="worship-options-header">
           <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
@@ -163,6 +163,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/times.js?v=206"></script>
+<script type="module" src="./assets/js/pages/times.js?v=207"></script>
 </body>
 </html>
