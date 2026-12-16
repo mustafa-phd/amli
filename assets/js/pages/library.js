@@ -17,6 +17,7 @@ import {
   closeModal,
   resetSharedModalState,
   normArSearch,
+  getItemSearchFields,
   matchesAllTokens,
   titleMatchRank,
   debounce,
@@ -82,9 +83,10 @@ function getLibrarySearchFields(it) {
   if (!it || typeof it !== "object") return { hay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
-  const precomputed = typeof it._sGlobal === "string"
-    ? it._sGlobal
-    : (typeof it._sOther === "string" ? it._sOther : "");
+  const sf = getItemSearchFields(it);
+  const precomputed = sf && typeof sf._sGlobal === "string"
+    ? sf._sGlobal
+    : (sf && typeof sf._sOther === "string" ? sf._sOther : "");
   const extraParts = [];
   if (typeof it.type === "string" && it.type.trim()) extraParts.push(it.type);
   if (typeof it.subtitle === "string" && it.subtitle.trim()) extraParts.push(it.subtitle);
@@ -106,7 +108,7 @@ function getLibrarySearchFields(it) {
       it.temporal || ""
     ].join(" "));
   }
-  const titleNorm = typeof it._sTitle === "string" ? it._sTitle : normArSearch(it.title || "");
+  const titleNorm = sf && typeof sf._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "");
   const entry = { hay, titleNorm };
   librarySearchFieldCache.set(it, entry);
   return entry;

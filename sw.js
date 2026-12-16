@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v212';
+const CACHE_NAME = 'mafatih-m3-v213';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v14';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -14,10 +14,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=212',
-  './assets/css/base.css?v=212',
-  './assets/css/times.css?v=212',
-  './assets/js/pages/times.js?v=212',
+  './assets/js/theme-boot.js?v=213',
+  './assets/css/base.css?v=213',
+  './assets/css/times.css?v=213',
+  './assets/js/pages/times.js?v=213',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -283,26 +283,6 @@ self.addEventListener('fetch', e => {
 
     const isUnversionedJs = url.pathname.includes('/assets/js/') && !url.searchParams.has('v');
     const fetchStaticAsset = () => (isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request));
-    if (isUnversionedJs) {
-      e.respondWith(
-        caches.open(staticCacheName).then(cache =>
-          fetchStaticAsset().then(async res => {
-            if (res && res.ok && res.status === 200) {
-              const clean = await sanitizeResponse(res);
-              if (!clean.redirected) {
-                scheduleCachePut(cache, cacheKey, clean);
-              }
-              return clean;
-            }
-            return res;
-          }).catch(() =>
-            cache.match(cacheKey).then(hit => hit || cache.match(cacheKey, { ignoreSearch: true }))
-              .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }))
-          )
-        )
-      );
-      return;
-    }
     e.respondWith(
       caches.open(staticCacheName).then(cache =>
         cache.match(cacheKey).then(async cached => {

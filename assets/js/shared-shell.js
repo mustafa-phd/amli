@@ -175,6 +175,41 @@ function measureRenderedHeight(el, fallback) {
   return isElementRendered(el) ? fallback : 0;
 }
 
+function getCssDefaultChromeHeights() {
+  const w = typeof window !== "undefined" ? (window.innerWidth || 0) : 0;
+  let appBarH = 60;
+  if (w >= 1024) {
+    appBarH = 67;
+  } else if (w > 0 && w <= 400) {
+    appBarH = 59;
+  } else if (w > 0 && w <= 639) {
+    appBarH = 58;
+  }
+  const bottomNavH = w > BOTTOM_NAV_DOCK_MAX_WIDTH ? 0 : (w > 0 && w <= 400 ? 57 : 64);
+  return { appBarH, stickyClockH: 0, bottomNavH };
+}
+
+function applyChromeHeightVar(root, varName, stateKey, value, defaultValue) {
+  if (chromeSyncState[stateKey] === value) return;
+  chromeSyncState[stateKey] = value;
+  if (value === defaultValue && !root.style.getPropertyValue(varName)) return;
+  root.style.setProperty(varName, `${value}px`);
+}
+
+function readEntryBorderBoxHeight(entry) {
+  if (!entry) return 0;
+  if (entry.borderBoxSize) {
+    const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
+    if (box && typeof box.blockSize === "number" && box.blockSize > 0) {
+      return Math.round(box.blockSize);
+    }
+  }
+  if (entry.contentRect && typeof entry.contentRect.height === "number" && entry.contentRect.height > 0) {
+    return Math.round(entry.contentRect.height);
+  }
+  return 0;
+}
+
 export function getCachedChromeHeights() {
   if (chromeSyncState.lastAppBarH !== null) {
     return {
@@ -194,11 +229,12 @@ export function syncChromeHeights() {
   const appBar = document.getElementById("appBar");
   const stickyClockBar = document.getElementById("stickyClockBar");
   const bottomNav = document.getElementById("bottomNav");
+  const defaults = getCssDefaultChromeHeights();
 
   // Batch all DOM geometry reads before style writes to prevent forced reflow thrashing.
-  let appBarH = 56;
+  let appBarH = defaults.appBarH;
   if (appBar) {
-    const measuredAppBarH = measureRenderedHeight(appBar, 56);
+    const measuredAppBarH = measureRenderedHeight(appBar, defaults.appBarH);
     if (measuredAppBarH > 0) appBarH = Math.max(48, measuredAppBarH);
   }
 
@@ -209,21 +245,12 @@ export function syncChromeHeights() {
 
   let bottomNavH = 0;
   if (bottomNav && typeof window !== "undefined" && window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH) {
-    bottomNavH = Math.max(0, measureRenderedHeight(bottomNav, 64));
+    bottomNavH = Math.max(0, measureRenderedHeight(bottomNav, defaults.bottomNavH));
   }
 
-  if (chromeSyncState.lastAppBarH !== appBarH) {
-    chromeSyncState.lastAppBarH = appBarH;
-    root.style.setProperty("--app-bar-h", `${appBarH}px`);
-  }
-  if (chromeSyncState.lastStickyClockH !== stickyClockH) {
-    chromeSyncState.lastStickyClockH = stickyClockH;
-    root.style.setProperty("--sticky-clock-h", `${stickyClockH}px`);
-  }
-  if (chromeSyncState.lastBottomNavH !== bottomNavH) {
-    chromeSyncState.lastBottomNavH = bottomNavH;
-    root.style.setProperty("--bottom-nav-h", `${bottomNavH}px`);
-  }
+  applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", appBarH, defaults.appBarH);
+  applyChromeHeightVar(root, "--sticky-clock-h", "lastStickyClockH", stickyClockH, defaults.stickyClockH);
+  applyChromeHeightVar(root, "--bottom-nav-h", "lastBottomNavH", bottomNavH, defaults.bottomNavH);
 
   return { appBarH, stickyClockH, bottomNavH };
 }
@@ -242,23 +269,60 @@ export function scheduleChromeHeightSync() {
 
 function initChromeHeightSync() {
   if (typeof document === "undefined" || typeof window === "undefined") return;
-  syncChromeHeights();
   if (chromeSyncState.initialized) return;
   chromeSyncState.initialized = true;
 
   window.addEventListener("resize", scheduleChromeHeightSync, { passive: true });
 
+  const root = document.documentElement;
   const appBar = document.getElementById("appBar");
   const stickyClockBar = document.getElementById("stickyClockBar");
   const bottomNav = document.getElementById("bottomNav");
 
   if (typeof ResizeObserver === "function") {
-    chromeSyncState.resizeObserver = new ResizeObserver(() => {
-      scheduleChromeHeightSync();
+    chromeSyncState.resizeObserver = new ResizeObserver(entries => {
+      if (!root) return;
+      const defaults = getCssDefaultChromeHeights();
+      const isNarrow = window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const target = entry && entry.target;
+        if (!target) continue;
+        const h = readEntryBorderBoxHeight(entry);
+        if (target === appBar) {
+          const nextAppBarH = h > 0 ? Math.max(48, h) : defaults.appBarH;
+          applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", nextAppBarH, defaults.appBarH);
+        } else if (target === stickyClockBar) {
+          const nextStickyH = stickyClockBar.classList.contains("is-visible") ? Math.max(0, h) : 0;
+          applyChromeHeightVar(root, "--sticky-clock-h", "lastStickyClockH", nextStickyH, defaults.stickyClockH);
+        } else if (target === bottomNav) {
+          const nextBottomH = isNarrow ? Math.max(0, h) : 0;
+          applyChromeHeightVar(root, "--bottom-nav-h", "lastBottomNavH", nextBottomH, defaults.bottomNavH);
+        }
+      }
+      if (!appBar && chromeSyncState.lastAppBarH === null) {
+        chromeSyncState.lastAppBarH = defaults.appBarH;
+      }
+      if (!stickyClockBar && chromeSyncState.lastStickyClockH === null) {
+        chromeSyncState.lastStickyClockH = 0;
+      }
+      if (!bottomNav && chromeSyncState.lastBottomNavH === null) {
+        chromeSyncState.lastBottomNavH = 0;
+      }
     });
-    if (appBar) chromeSyncState.resizeObserver.observe(appBar);
-    if (stickyClockBar) chromeSyncState.resizeObserver.observe(stickyClockBar);
-    if (bottomNav) chromeSyncState.resizeObserver.observe(bottomNav);
+    const observeTarget = el => {
+      if (!el) return;
+      try {
+        chromeSyncState.resizeObserver.observe(el, { box: "border-box" });
+      } catch {
+        chromeSyncState.resizeObserver.observe(el);
+      }
+    };
+    observeTarget(appBar);
+    observeTarget(stickyClockBar);
+    observeTarget(bottomNav);
+  } else {
+    scheduleChromeHeightSync();
   }
 
   if (stickyClockBar && typeof MutationObserver === "function") {

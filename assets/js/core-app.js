@@ -232,11 +232,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=212";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=212";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=212";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=212";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=212";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=213";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=213";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=213";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=213";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=213";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -2714,40 +2714,78 @@ function joinNonEmptySearchParts(a, b, c) {
   return out;
 }
 
+const itemSearchFieldsCache = new WeakMap();
+
+function scheduleIdleWork(fn, timeoutMs = 1500) {
+  if (typeof fn !== "function") return null;
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(deadline => fn(deadline), { timeout: timeoutMs });
+    return () => {
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(id);
+    };
+  }
+  const timerId = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), 32);
+  return () => clearTimeout(timerId);
+}
+
+function getItemSearchFields(it) {
+  if (!it || typeof it !== "object") return null;
+  return itemSearchFieldsCache.get(it) || null;
+}
+
+function computeItemSearchFields(it) {
+  if (!it || typeof it !== "object") return null;
+  let entry = itemSearchFieldsCache.get(it);
+  if (entry && typeof entry._sGlobal === "string" && typeof entry._sTitle === "string") {
+    return entry;
+  }
+  const normTitle = entry && typeof entry._normTitle === "string" ? entry._normTitle : normAr(it.title);
+  const normMain = entry && typeof entry._normMain === "string" ? entry._normMain : normAr(it.main);
+
+  const sTitle = finalizeArSearch(normTitle);
+  const sAbout = it.about ? normArSearch(it.about) : "";
+  const sMain = finalizeArSearch(normMain);
+  const sShelf = getNormalizedShelf(getCanonicalShelf(it));
+  const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
+
+  const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
+  const sOther = sShelf ? (sCal ? `${sCal} ${sShelf}` : sShelf) : sCal;
+  const sGlobal = sTemporal ? (sOther ? `${sOther} ${sTemporal}` : sTemporal) : sOther;
+
+  entry = {
+    _normTitle: normTitle,
+    _normMain: normMain,
+    _sTitle: sTitle,
+    _sCal: sCal,
+    _sOther: sOther,
+    _sGlobal: sGlobal
+  };
+  itemSearchFieldsCache.set(it, entry);
+  return entry;
+}
+
 function precomputeNormFields(items) {
   if (!Array.isArray(items)) return;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it || typeof it !== "object") continue;
-    if (typeof it._normTitle !== "string") it._normTitle = normAr(it.title);
-    if (typeof it._normMain !== "string") it._normMain = normAr(it.main);
+    let entry = itemSearchFieldsCache.get(it);
+    if (!entry) {
+      entry = {};
+      itemSearchFieldsCache.set(it, entry);
+    }
+    if (typeof entry._normTitle !== "string") entry._normTitle = normAr(it.title);
+    if (typeof entry._normMain !== "string") entry._normMain = normAr(it.main);
   }
 }
 
-function precomputeSearchFields(items) {
+function precomputeSearchFields(items, startIndex = 0, endIndex) {
   if (!Array.isArray(items)) return;
-  for (let i = 0; i < items.length; i++) {
+  const end = typeof endIndex === "number" ? Math.min(items.length, endIndex) : items.length;
+  for (let i = Math.max(0, startIndex); i < end; i++) {
     const it = items[i];
     if (!it || typeof it !== "object") continue;
-    const normTitle = typeof it._normTitle === "string" ? it._normTitle : normAr(it.title);
-    const normMain = typeof it._normMain === "string" ? it._normMain : normAr(it.main);
-    it._normTitle = normTitle;
-    it._normMain = normMain;
-
-    const sTitle = finalizeArSearch(normTitle);
-    const sAbout = it.about ? normArSearch(it.about) : "";
-    const sMain = finalizeArSearch(normMain);
-    const sShelf = getNormalizedShelf(getCanonicalShelf(it));
-    const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
-
-    const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
-    const sOther = sShelf ? (sCal ? `${sCal} ${sShelf}` : sShelf) : sCal;
-    const sGlobal = sTemporal ? (sOther ? `${sOther} ${sTemporal}` : sTemporal) : sOther;
-
-    it._sTitle = sTitle;
-    it._sCal = sCal;
-    it._sOther = sOther;
-    it._sGlobal = sGlobal;
+    computeItemSearchFields(it);
   }
 }
 
@@ -4171,7 +4209,7 @@ function loadCatalogInBackground(catalogNeeds) {
         manifestHashes: null
       };
       // Do not block initial UI hydration on the uncached catalog_manifest.json fetch,
-      // and persist the cold bundle to IDB only once after manifest hashes settle.
+      // and persist the cold bundle to IDB during idle time after manifest hashes settle.
       manifestPromise.then(manifest => {
         if (manifest) {
           state.catalogManifest = manifest;
@@ -4184,13 +4222,13 @@ function loadCatalogInBackground(catalogNeeds) {
           if (bucketsHash && hijriDayBuckets) manifestHashes["hijri_day_buckets.json"] = bucketsHash;
           if (Object.keys(manifestHashes).length) {
             state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
-            writeCatalogToIdb({ ...bundle, manifestHashes });
+            scheduleIdleWork(() => { writeCatalogToIdb({ ...bundle, manifestHashes }); }, 2000);
             return;
           }
         }
-        writeCatalogToIdb(bundle);
+        scheduleIdleWork(() => { writeCatalogToIdb(bundle); }, 2000);
       }).catch(() => {
-        writeCatalogToIdb(bundle);
+        scheduleIdleWork(() => { writeCatalogToIdb(bundle); }, 2000);
       });
       return bundle;
     });
@@ -5105,6 +5143,9 @@ export {
   normArSearch,
   getItemTemporalCategory,
   getItemTemporalLabel,
+  getItemSearchFields,
+  computeItemSearchFields,
+  scheduleIdleWork,
   precomputeNormFields,
   precomputeSearchFields,
   matchesAllTokens,
