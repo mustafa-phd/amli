@@ -60,7 +60,8 @@ import {
   isAnyOverlayOpen,
   openItemReader,
   readCachedDetailKeysFromIdb,
-  readDetailsBatchFromIdb
+  readDetailsBatchFromIdb,
+  ensureOverlaysCss
 } from "../core-app.js";
 import { createLibCard, renderDataPending } from "../deed-modal.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
@@ -553,6 +554,17 @@ function renderSearchFilterToolbar() {
     badgeEl.hidden = activeFilters.length === 0;
   }
 
+  const openCatsBtn = $("#openCatsBtn");
+  if (openCatsBtn) {
+    const label = activeFilters.length > 0
+      ? buildAccessibleButtonLabel(
+        ["تصفية", String(activeFilters.length)],
+        `تصفية الأعمال (${formatArCount(activeFilters.length, { one: "فلتر واحد نشط", two: "فلتران نشطان", few: "فلاتر نشطة", many: "فلتراً نشطاً", other: "فلتر نشط" })})`
+      )
+      : "تصفية الأعمال حسب النوع والتصنيف";
+    openCatsBtn.setAttribute("aria-label", label);
+  }
+
   const pillsEl = $("#searchActivePills");
   if (pillsEl) {
     pillsEl.innerHTML = "";
@@ -880,6 +892,8 @@ function applyFilterSheet() {
 }
 
 
+let catModalOpenToken = 0;
+
 function openCatModal() {
   closeHeaderPopovers();
   dismissToast();
@@ -893,13 +907,25 @@ function openCatModal() {
   if (root.hidden) {
     catModalTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : $("#openCatsBtn");
   }
-  setBackgroundInert(true);
-  root.hidden = false;
-  const activeBtn = $("#filterTypeList .filter-opt[aria-pressed='true']") || $("#mobileCatList .filter-opt[aria-pressed='true']") || $("#catDlgCloseBtn") || $("#catModalDialog");
-  if (activeBtn) activeBtn.focus();
+  const token = ++catModalOpenToken;
+  const reveal = () => {
+    if (token !== catModalOpenToken) return;
+    setBackgroundInert(true);
+    root.hidden = false;
+    const activeBtn = $("#filterTypeList .filter-opt[aria-pressed='true']") || $("#mobileCatList .filter-opt[aria-pressed='true']") || $("#catDlgCloseBtn") || $("#catModalDialog");
+    if (activeBtn && typeof activeBtn.focus === "function") {
+      try {
+        activeBtn.focus({ preventScroll: true });
+      } catch {
+        activeBtn.focus();
+      }
+    }
+  };
+  ensureOverlaysCss().then(reveal);
 }
 
 function closeCatModal(restoreFocus = true) {
+  catModalOpenToken += 1;
   const root = $("#catModalRoot");
   if (!root || root.hidden) return;
   root.hidden = true;

@@ -222,9 +222,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=191";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=191";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=191";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=192";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=192";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=192";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 
@@ -1974,9 +1974,13 @@ function setHijriOffset(offset) {
   }
   invalidateWorshipCache();
   dayMatchCache.clear();
+  lazyHooks.clearMonthlyTimetableCache?.();
   syncHijriDisplay();
   renderWorshipTimes();
   syncTabsAfterHijriChange({ includeTimes: false, allowUndefinedCalendar: false });
+  if (state.activeModal?.isMonthlyTimetable) {
+    lazyHooks.renderMonthlyTimetableBody?.();
+  }
   const msg = nextOffset === 0
     ? "تمت إعادة التاريخ الهجري إلى الوضع الافتراضي"
     : `تم تعديل التاريخ الهجري (${formatHijriOffsetTag(nextOffset)})`;
@@ -3302,8 +3306,13 @@ function handleDialogKeydown(e, dlg, onClose) {
   }
 }
 
+function matchesSearchShortcut(e, letter, code) {
+  const key = String(e.key || "").toLowerCase();
+  return key === letter || (e.code === code && !/^[a-z]$/i.test(key));
+}
+
 if (typeof document !== "undefined") document.addEventListener("keydown", e => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || "").toLowerCase() === "k") {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && matchesSearchShortcut(e, "k", "KeyK")) {
     if (!isAnyOverlayOpen()) {
       e.preventDefault();
       openGlobalSearchModal(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -3349,7 +3358,7 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
     return;
   }
   if ($("#readerView") && !$("#readerView").hidden) {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || "").toLowerCase() === "f") {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && matchesSearchShortcut(e, "f", "KeyF")) {
       e.preventDefault();
       lazyHooks.openReaderSearchBar?.();
       return;
@@ -5203,6 +5212,7 @@ export {
   syncStationToWorshipHistory,
   captureObservedStorageSnapshot,
   handleCrossTabStorageEvent,
-  reconcileStorageChangesOnVisible
+  reconcileStorageChangesOnVisible,
+  ensureOverlaysCss
 };
 

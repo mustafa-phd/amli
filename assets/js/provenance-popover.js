@@ -437,7 +437,9 @@ function toggleDlgSourcePopover() {
     bindSourcePopoverKeydown(pop, closeDlgSourcePopover);
     const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
     pop.innerHTML = renderActSourcePopoverHtml(entry);
-    if (!state.citationsLoaded) {
+    const entryBucket = entry && entry.id != null ? getCitationChunkBucket(entry.id) : null;
+    const needsCitations = !state.sourcesById || state.sourcesById.size === 0 || (entryBucket !== null && !citationChunkCache.has(entryBucket));
+    if (needsCitations) {
       ensureCitationsLoaded().catch(() => null);
     }
   }
@@ -469,7 +471,9 @@ function toggleReaderSourcePopover() {
     }
     const entry = state.activeReader ? state.activeReader.item : null;
     pop.innerHTML = renderActSourcePopoverHtml(entry);
-    if (!state.citationsLoaded) {
+    const entryBucket = entry && entry.id != null ? getCitationChunkBucket(entry.id) : null;
+    const needsCitations = !state.sourcesById || state.sourcesById.size === 0 || (entryBucket !== null && !citationChunkCache.has(entryBucket));
+    if (needsCitations) {
       ensureCitationsLoaded().catch(() => null);
     }
   }
@@ -507,32 +511,46 @@ function resolveActiveProvenanceItemId(options = null) {
   return null;
 }
 
+function isCitationBucketCached(bucket) {
+  return Number.isInteger(bucket) && citationChunkCache.has(bucket);
+}
+
 function invalidateCitationChunks() {
   citationChunkCache.clear();
   citationChunkInflight.clear();
+  state.citationsLoaded = false;
+  state.citationsById = null;
 }
 
 async function loadSourcesCatalog(options = {}) {
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
-    const res = forceRefresh
-      ? await fetch("./data/sources_catalog.json", { cache: "reload" })
+    const fetchOpts = {};
+    if (forceRefresh) fetchOpts.cache = "reload";
+    if (options && options.signal) fetchOpts.signal = options.signal;
+    const res = Object.keys(fetchOpts).length > 0
+      ? await fetch("./data/sources_catalog.json", fetchOpts)
       : await fetch("./data/sources_catalog.json");
     if (res.ok) {
       const parsed = await res.json();
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch {}
+  } catch (err) {
+    if ((options && options.signal && options.signal.aborted) || (err && err.name === "AbortError")) {
+      throw err;
+    }
+  }
   return null;
 }
 
-async function ensureSourcesCatalogLoaded() {
+async function ensureSourcesCatalogLoaded(options = {}) {
   const sourcesStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale("sources_catalog.json");
   if (Array.isArray(state.sourcesCatalog) && state.sourcesCatalog.length > 0 && state.sourcesById && state.sourcesById.size > 0 && !sourcesStale) {
     return state.sourcesCatalog;
   }
-  if (sourcesCatalogPromise) return sourcesCatalogPromise;
-  sourcesCatalogPromise = loadSourcesCatalog({ forceRefresh: sourcesStale })
+  const signal = options && options.signal;
+  if (sourcesCatalogPromise && !signal) return sourcesCatalogPromise;
+  const req = loadSourcesCatalog({ forceRefresh: sourcesStale, signal })
     .then(parsed => {
       if (Array.isArray(parsed) && parsed.length > 0) {
         state.sourcesCatalog = parsed;
@@ -544,9 +562,10 @@ async function ensureSourcesCatalogLoaded() {
       return state.sourcesCatalog;
     })
     .finally(() => {
-      sourcesCatalogPromise = null;
+      if (sourcesCatalogPromise === req) sourcesCatalogPromise = null;
     });
-  return sourcesCatalogPromise;
+  if (!signal) sourcesCatalogPromise = req;
+  return req;
 }
 
 async function loadCitationChunk(bucket, options = {}) {
@@ -557,12 +576,15 @@ async function loadCitationChunk(bucket, options = {}) {
   if (!forceRefresh && citationChunkCache.has(bucket)) {
     return citationChunkCache.get(bucket);
   }
+  const signal = options && options.signal;
   const existing = citationChunkInflight.get(bucket);
-  if (existing && (!forceRefresh || existing.forceRefresh)) {
+  if (existing && !signal && (!forceRefresh || existing.forceRefresh)) {
     return existing.promise;
   }
-  const fetchOpts = forceRefresh ? { cache: "reload" } : undefined;
-  const promise = (fetchOpts
+  const fetchOpts = {};
+  if (forceRefresh) fetchOpts.cache = "reload";
+  if (signal) fetchOpts.signal = signal;
+  const promise = (Object.keys(fetchOpts).length > 0
     ? fetch(`./data/citations/chunk_${bucket}.json`, fetchOpts)
     : fetch(`./data/citations/chunk_${bucket}.json`))
     .then(res => (res && res.ok ? res.json() : null))
@@ -580,13 +602,18 @@ async function loadCitationChunk(bucket, options = {}) {
       }
       return null;
     })
-    .catch(() => null)
+    .catch(err => {
+      if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+        throw err;
+      }
+      return null;
+    })
     .finally(() => {
       if (citationChunkInflight.get(bucket)?.promise === promise) {
         citationChunkInflight.delete(bucket);
       }
     });
-  citationChunkInflight.set(bucket, { promise, forceRefresh });
+  if (!signal) citationChunkInflight.set(bucket, { promise, forceRefresh });
   return promise;
 }
 
@@ -637,46 +664,94 @@ function refreshActiveProvenanceSection() {
 
 async function ensureCitationsLoaded(options = {}) {
   const loadAll = Boolean(options && typeof options === "object" && options.all === true);
+  const signal = options && typeof options === "object" ? options.signal : undefined;
   if (loadAll) {
-    const buckets = Array.from({ length: 15 }, (_, i) => i);
-    const sourcesPromise = ensureSourcesCatalogLoaded();
+    const rawBuckets = options && Array.isArray(options.buckets) && options.buckets.length > 0
+      ? options.buckets
+      : Array.from({ length: 15 }, (_, i) => i);
+    const buckets = Array.from(new Set(rawBuckets.filter(b => Number.isInteger(b) && b >= 0)));
+    const failedBuckets = [];
+    let aborted = Boolean(signal && signal.aborted);
+    const sourcesPromise = aborted
+      ? Promise.resolve(null)
+      : ensureSourcesCatalogLoaded({ signal }).catch(err => {
+        if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+          aborted = true;
+        }
+        return null;
+      });
     const CONCURRENCY = 3;
     let nextIdx = 0;
     const worker = async () => {
       while (nextIdx < buckets.length) {
+        if (aborted || (signal && signal.aborted)) {
+          aborted = true;
+          return;
+        }
         const b = buckets[nextIdx++];
-        await loadCitationChunk(b);
+        try {
+          const parsed = await loadCitationChunk(b, { signal });
+          if (!parsed) failedBuckets.push(b);
+        } catch (err) {
+          if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+            aborted = true;
+            return;
+          }
+          failedBuckets.push(b);
+        }
       }
     };
     await Promise.all([
       sourcesPromise,
-      ...Array.from({ length: CONCURRENCY }, () => worker())
+      ...Array.from({ length: Math.min(CONCURRENCY, buckets.length) }, () => worker())
     ]);
-    if (state.sourcesById && state.sourcesById.size > 0 && state.citationsById) {
-      state.citationsLoaded = true;
+    const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
+    const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
+    state.citationsLoaded = complete;
+    if (sourcesLoaded && (state.citationsById || complete)) {
       refreshActiveProvenanceSection();
     }
     return {
       sourcesCatalog: state.sourcesCatalog,
       sourcesById: state.sourcesById,
-      citationsById: state.citationsById
+      citationsById: state.citationsById,
+      complete,
+      sourcesLoaded,
+      failedBuckets,
+      aborted
     };
   }
 
   const targetItemId = resolveActiveProvenanceItemId(options);
   const bucket = targetItemId != null ? getCitationChunkBucket(targetItemId) : null;
-  const tasks = [ensureSourcesCatalogLoaded()];
-  if (bucket !== null) {
-    tasks.push(loadCitationChunk(bucket));
+  let aborted = false;
+  let chunk = null;
+  try {
+    const tasks = [ensureSourcesCatalogLoaded({ signal })];
+    if (bucket !== null) {
+      tasks.push(loadCitationChunk(bucket, { signal }));
+    }
+    const [, loadedChunk] = await Promise.all(tasks);
+    chunk = loadedChunk || null;
+  } catch (err) {
+    if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+      aborted = true;
+    }
   }
-  const [, chunk] = await Promise.all(tasks);
-  if (state.sourcesById && state.sourcesById.size > 0 && (chunk || state.citationsById)) {
+  const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
+  const failedBuckets = bucket !== null && !chunk && !aborted ? [bucket] : [];
+  const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
+  if (sourcesLoaded && (chunk || state.citationsById)) {
     refreshActiveProvenanceSection();
   }
   return {
     sourcesCatalog: state.sourcesCatalog,
     sourcesById: state.sourcesById,
-    citationsById: state.citationsById
+    citationsById: state.citationsById,
+    complete,
+    sourcesLoaded,
+    failedBuckets,
+    aborted
   };
 }
 
@@ -688,7 +763,8 @@ Object.assign(lazyHooks, {
   hasActSourceMetadata,
   closeDlgSourcePopover,
   closeReaderSourcePopover,
-  invalidateCitationChunks
+  invalidateCitationChunks,
+  isCitationBucketCached
 });
 
 export {

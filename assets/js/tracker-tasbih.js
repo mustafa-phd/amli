@@ -1638,6 +1638,56 @@ function renderQadaCalculatorPreview(now = new Date()) {
   previewEl.textContent = `المعاينة (${modeLabel}): ${summary}${extra}`;
 }
 
+function getQadaFallbackFocusTarget(card) {
+  if (!card) return null;
+  const zeroState = $("#qadaZeroState");
+  const isZero = Boolean((zeroState && !zeroState.hidden) || card.classList?.contains("is-qada-zero-state"));
+  const logBtn = $("#qadaLogDayBtn");
+  const target = isZero
+    ? ($("#qadaZeroCalcBtn") || $("#qadaZeroManualBtn") || $("#qadaZeroImportBtn") || card)
+    : ((logBtn && !logBtn.disabled ? logBtn : null) ||
+       $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
+       $("#qadaCalculatorDetails summary") ||
+       card);
+  if (target === card && typeof card.hasAttribute === "function" && !card.hasAttribute("tabindex")) {
+    card.setAttribute("tabindex", "-1");
+  }
+  return target;
+}
+
+function clearQadaLedgerInputError() {
+  const errEl = $("#qadaLedgerError");
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.hidden = true;
+  }
+  const list = $("#qadaLedgerCategoryList");
+  if (list && typeof list.querySelectorAll === "function") {
+    list.querySelectorAll('.qada-count-input[aria-invalid="true"]').forEach(el => {
+      el.removeAttribute("aria-invalid");
+      if (el.getAttribute("aria-describedby") === "qadaLedgerError") {
+        el.removeAttribute("aria-describedby");
+      }
+    });
+  }
+}
+
+function setQadaLedgerInputError(input, cat) {
+  clearQadaLedgerInputError();
+  const label = QADA_CATEGORY_BY_ID[cat]?.plannerLabel || "القضاء";
+  const msg = `قيمة ${label} غير صالحة. يرجى إدخال عدد صحيح بين 0 و${QADA_MAX_COUNT}.`;
+  const errEl = $("#qadaLedgerError");
+  if (errEl) {
+    errEl.textContent = msg;
+    errEl.hidden = false;
+  }
+  if (input && typeof input.setAttribute === "function") {
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", "qadaLedgerError");
+  }
+  return msg;
+}
+
 function renderTrackerQada(now = new Date()) {
   const card = $("#trackerQadaCard");
   if (!card) return;
@@ -1685,69 +1735,71 @@ function renderTrackerQada(now = new Date()) {
   if (!isEmptyLedger && qadaManualExpanded) {
     qadaManualExpanded = false;
   }
-  card.classList.toggle("is-qada-zero-state", isZeroState);
-  const zeroStateEl = $("#qadaZeroState");
-  if (zeroStateEl) zeroStateEl.hidden = !isZeroState;
-  const zeroUndoBtn = $("#qadaZeroUndoBtn");
-  const hasUndoLog = Array.isArray(ledger.recentLog) && ledger.recentLog.length > 0;
-  if (zeroUndoBtn) zeroUndoBtn.hidden = !isZeroState || !hasUndoLog;
+  preserveFocusAcrossRender(card, () => {
+    card.classList.toggle("is-qada-zero-state", isZeroState);
+    const zeroStateEl = $("#qadaZeroState");
+    if (zeroStateEl) zeroStateEl.hidden = !isZeroState;
+    const zeroUndoBtn = $("#qadaZeroUndoBtn");
+    const hasUndoLog = Array.isArray(ledger.recentLog) && ledger.recentLog.length > 0;
+    if (zeroUndoBtn) zeroUndoBtn.hidden = !isZeroState || !hasUndoLog;
 
-  const overviewRow = $("#qadaOverviewRow");
-  if (overviewRow) overviewRow.hidden = isZeroState;
-  const actionsRow = $("#qadaActionsRow") || (card.querySelector ? card.querySelector(".qada-actions-row") : null);
-  if (actionsRow) actionsRow.hidden = isZeroState;
-  const paceWrap = $("#qadaPaceWrap") || (card.querySelector ? card.querySelector(".qada-pace-wrap") : null);
-  if (paceWrap) paceWrap.hidden = isZeroState;
-  const backupRow = $("#qadaBackupRow") || (card.querySelector ? card.querySelector(".qada-backup-row") : null);
-  if (backupRow) backupRow.hidden = isZeroState;
-  const resetAskBtn = $("#trackerQadaResetAskBtn");
-  if (resetAskBtn) resetAskBtn.hidden = isZeroState;
-  const calcDetails = $("#qadaCalculatorDetails");
-  if (calcDetails) {
-    if (isZeroState) {
-      if (!calcDetails.open) calcDetails.hidden = true;
-    } else {
-      calcDetails.hidden = false;
+    const overviewRow = $("#qadaOverviewRow");
+    if (overviewRow) overviewRow.hidden = isZeroState;
+    const actionsRow = $("#qadaActionsRow") || (card.querySelector ? card.querySelector(".qada-actions-row") : null);
+    if (actionsRow) actionsRow.hidden = isZeroState;
+    const paceWrap = $("#qadaPaceWrap") || (card.querySelector ? card.querySelector(".qada-pace-wrap") : null);
+    if (paceWrap) paceWrap.hidden = isZeroState;
+    const backupRow = $("#qadaBackupRow") || (card.querySelector ? card.querySelector(".qada-backup-row") : null);
+    if (backupRow) backupRow.hidden = isZeroState;
+    const resetAskBtn = $("#trackerQadaResetAskBtn");
+    if (resetAskBtn) resetAskBtn.hidden = isZeroState;
+    const calcDetails = $("#qadaCalculatorDetails");
+    if (calcDetails) {
+      if (isZeroState) {
+        if (!calcDetails.open) calcDetails.hidden = true;
+      } else {
+        calcDetails.hidden = false;
+      }
     }
-  }
 
-  const logDayBtn = $("#qadaLogDayBtn");
-  if (logDayBtn) {
-    logDayBtn.disabled = proj.maxObligatoryRemaining <= 0;
-  }
-  const undoBtn = $("#qadaUndoBtn");
-  if (undoBtn) {
-    undoBtn.disabled = !hasUndoLog;
-  }
+    const logDayBtn = $("#qadaLogDayBtn");
+    if (logDayBtn) {
+      logDayBtn.disabled = proj.maxObligatoryRemaining <= 0;
+    }
+    const undoBtn = $("#qadaUndoBtn");
+    if (undoBtn) {
+      undoBtn.disabled = !hasUndoLog;
+    }
 
-  const paceGroup = $("#qadaPaceGroup");
-  if (paceGroup) {
-    paceGroup.querySelectorAll("[data-qada-pace]").forEach(btn => {
-      const p = Number(btn.getAttribute("data-qada-pace"));
-      btn.setAttribute("aria-pressed", String(p === ledger.dailyPace));
-    });
-  }
+    const paceGroup = $("#qadaPaceGroup");
+    if (paceGroup) {
+      paceGroup.querySelectorAll("[data-qada-pace]").forEach(btn => {
+        const p = Number(btn.getAttribute("data-qada-pace"));
+        btn.setAttribute("aria-pressed", String(p === ledger.dailyPace));
+      });
+    }
 
-  const list = $("#qadaLedgerCategoryList");
-  if (list) {
-    list.hidden = isZeroState;
-    if (isZeroState) {
-      list.innerHTML = "";
-    } else {
-      const existingRows = typeof list.querySelectorAll === "function"
-        ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]")
-        : null;
-      if (existingRows && existingRows.length === QADA_CATEGORIES.length) {
-        const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-        for (let i = 0; i < QADA_CATEGORIES.length; i++) {
-          const cat = QADA_CATEGORIES[i];
-          const row = existingRows[i];
-          if (!row || row.getAttribute("data-qada-cat") !== cat.id) continue;
-          const rem = ledger.counts[cat.id] || 0;
-          const base = ledger.baselines[cat.id] || 0;
-          const prog = computeQadaCategoryProgress(rem, base);
-          const metaEl = row.querySelector(".qada-row-meta");
-          if (metaEl) {
+    const list = $("#qadaLedgerCategoryList");
+    if (list) {
+      list.hidden = isZeroState;
+      if (isZeroState) {
+        clearQadaLedgerInputError();
+        list.innerHTML = "";
+      } else {
+        const existingRows = typeof list.querySelectorAll === "function"
+          ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]")
+          : null;
+        if (existingRows && existingRows.length === QADA_CATEGORIES.length) {
+          const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+          for (let i = 0; i < QADA_CATEGORIES.length; i++) {
+            const cat = QADA_CATEGORIES[i];
+            const row = existingRows[i];
+            if (!row || row.getAttribute("data-qada-cat") !== cat.id) continue;
+            const rem = ledger.counts[cat.id] || 0;
+            const base = ledger.baselines[cat.id] || 0;
+            const prog = computeQadaCategoryProgress(rem, base);
+            const metaEl = row.querySelector(".qada-row-meta");
+            if (metaEl) {
             metaEl.textContent = base > 0
               ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
               : "لا يوجد رصيد مسجل بعد";
@@ -1811,6 +1863,7 @@ function renderTrackerQada(now = new Date()) {
       }
     }
   }
+  }, { getFallbackTarget: getQadaFallbackFocusTarget });
 
   bindQadaZeroStateHandlers();
   syncQadaCalcModeUI();
@@ -1896,6 +1949,7 @@ if ($("#qadaLedgerCategoryList")) {
   $("#qadaLedgerCategoryList").addEventListener("click", e => {
     const btn = e.target.closest("[data-qada-action][data-qada-cat]");
     if (!btn) return;
+    clearQadaLedgerInputError();
     const cat = btn.getAttribute("data-qada-cat");
     const action = btn.getAttribute("data-qada-action");
     const delta = action === "dec" ? -1 : 1;
@@ -1904,6 +1958,11 @@ if ($("#qadaLedgerCategoryList")) {
       const label = QADA_CATEGORY_BY_ID[cat]?.plannerLabel || "";
       announceStatus(delta < 0 ? `تم تسجيل قضاء ${label}` : `تمت إضافة 1 إلى ${label}`);
     }
+  });
+  $("#qadaLedgerCategoryList").addEventListener("input", e => {
+    const input = e.target.closest(".qada-count-input[data-qada-input]");
+    if (!input) return;
+    clearQadaLedgerInputError();
   });
   $("#qadaLedgerCategoryList").addEventListener("change", e => {
     const input = e.target.closest(".qada-count-input[data-qada-input]");
@@ -1914,9 +1973,11 @@ if ($("#qadaLedgerCategoryList")) {
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > QADA_MAX_COUNT) {
       const ledger = ensureQadaLedger();
       input.value = String(ledger.counts[cat] || 0);
+      setQadaLedgerInputError(input, cat);
       toast("يرجى إدخال عدد صحيح غير سالب");
       return;
     }
+    clearQadaLedgerInputError();
     if (setQadaCategoryCount(cat, parsed)) {
       renderTrackerQada();
       const label = QADA_CATEGORY_BY_ID[cat]?.plannerLabel || "";
