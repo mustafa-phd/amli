@@ -23,7 +23,7 @@
   .lib-search-wrap:focus-within,.lib-search-wrap:has(.lib-search-input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
 }
 .lib-search-icon{position:absolute;inset-inline-start:12px;color:var(--c-on-surface-variant);pointer-events:none}
-.lib-search-input{flex:1;min-width:0;width:100%;min-height:44px;padding:8px 12px;padding-inline-start:38px;padding-inline-end:44px;border-radius:12px;border:0;background:transparent;color:var(--c-on-surface);font:500 0.8125rem/1.5 var(--f);outline:none}
+.lib-search-input{flex:1;min-width:0;width:100%;min-height:44px;padding-block:8px;padding-inline:38px 44px;border-radius:12px;border:0;background:transparent;color:var(--c-on-surface);font:500 0.8125rem/1.5 var(--f);outline:none}
 .lib-search-input::-webkit-search-cancel-button{appearance:none}
 .lib-search-input:focus-visible{outline:none;box-shadow:none}
 .lib-search-clear{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);flex:none;min-width:44px;min-height:44px}

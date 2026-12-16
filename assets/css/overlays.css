@@ -297,7 +297,6 @@ html[data-theme="dark"][data-contrast="high"] .reader-view[data-reader-surface="
 .calc-preview-loc-btn{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--c-surface) 80%,transparent);color:var(--c-primary);border:1px solid color-mix(in srgb,var(--c-outline-variant) 80%,transparent);font:600 0.6875rem/1.455 var(--f);max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;--sl:var(--c-primary)}
 
 /* Prayer Calculation Settings Dialog */
-
 .calc-form{display:flex;flex-direction:column;gap:12px}
 .calc-section{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:var(--c-sc-low);border:1px solid var(--c-outline-variant)}
 .calc-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -438,8 +437,8 @@ html[data-theme="dark"][data-contrast="high"] .reader-view[data-reader-surface="
 .backup-sec-note{font:500 0.7188rem/1.565 var(--f);color:var(--c-on-surface-variant);margin:0}
 .backup-btn-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .backup-btn-row .btn{flex:1 1 auto;min-height:44px;justify-content:center}
-.backup-input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 10px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface);font:500 0.7813rem/1.44 var(--f)}
-.backup-textarea{width:100%;box-sizing:border-box;min-height:86px;padding:8px 10px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface);font:500 0.7188rem/1.478 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;direction:ltr;text-align:left;word-break:break-all}
+.backup-input{width:100%;min-height:44px;padding:8px 10px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface);font:500 0.7813rem/1.44 var(--f)}
+.backup-textarea{width:100%;min-height:86px;padding:8px 10px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--c-control-border);background:var(--c-surface);color:var(--c-on-surface);font:500 0.7188rem/1.478 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;direction:ltr;text-align:left;word-break:break-all}
 .backup-textarea::placeholder{direction:rtl;text-align:right;font-family:var(--f)}
 .backup-preview-box{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:var(--c-sc);border:1px solid var(--c-primary)}
 .backup-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -448,8 +447,7 @@ html[data-theme="dark"][data-contrast="high"] .reader-view[data-reader-surface="
 .backup-preview-lbl{font:600 0.6875rem/1.364 var(--f);color:var(--c-on-surface-variant)}
 .backup-file-pill{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 12px;border-radius:12px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 0.6875rem/1.5 var(--f);max-width:100%;overflow-wrap:anywhere}
 
-
-/* Phase 4: Act Source Popover on ! Icon (M3 Expressive Rich Tooltip / Popover) */
+/* Act Source Popover on ! Icon (M3 Expressive Rich Tooltip / Popover) */
 .source-info-btn{transition:background .2s var(--m-emph),color .2s,border-radius .3s var(--m-spring)}
 .source-info-btn:active{border-radius:var(--md-sys-shape-corner-small)}
 .source-info-btn[aria-expanded="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}

@@ -48,7 +48,6 @@
 .temporal-pill{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:22px;padding:2px 8px;border-radius:11px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.6563rem/1.333 var(--f);white-space:nowrap}
 
-
 /* Sidebar Category List (Desktop >=1024px + Mobile Sheet) */
 .sidebar-cats{display:none}
 .cat-list{display:flex;flex-direction:column;gap:4px}
@@ -62,7 +61,6 @@
 .cat-item[aria-pressed="true"] .cat-item-check{opacity:1;color:var(--c-on-secondary-container)}
 .cat-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:26px;min-height:20px;padding:2px 6px;border-radius:10px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 0.625rem/1.4 var(--f)}
 .cat-item[aria-pressed="true"] .cat-count{background:var(--c-primary);color:var(--c-on-primary)}
-
 
 /* Multi-Facet Filter Bottom Sheet */
 .cat-modal-root{align-items:flex-end;padding:0}
@@ -81,7 +79,6 @@
 .filter-sheet-foot .btn{min-height:44px}
 .filter-sheet-foot #filterResetBtn{flex:0 0 auto}
 .filter-sheet-foot #filterApplyBtn{flex:1 1 auto}
-
 
 /* Search Page (#tab-search), Categories (#searchCatsSection) & Secondary Calendar (#tab-calendar) */
 body[data-page="calendar"] .wrap{display:flex;flex-direction:column;gap:20px}
@@ -185,7 +182,6 @@ body[data-page="calendar"] .search-cats-panel .cat-list{padding:10px;max-height:
 @media (max-width:520px){
   .gs-grid{grid-template-columns:1fr}
 }
-
 
 /* Responsive Calendar & Search Overrides */
 @media (max-width:400px){
