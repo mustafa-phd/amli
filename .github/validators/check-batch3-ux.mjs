@@ -284,6 +284,25 @@ export async function validateBatch3Ux(datasets) {
     "Synthetic structural_note record must show editorial context without pending notice"
   );
 
+  // Mixed-pagination notice (secondary citation with page >= 1 alongside unpaginated primary source)
+  const rec305 = datasets.full.find(r => r.id === 305);
+  const cit305 = datasets.citations["305"];
+  const citations305 = (cit305 && Array.isArray(cit305.citations) ? cit305.citations : (rec305 && rec305.citations)) || [];
+  const notice305 = getCitationPendingNoticeText(citations305, { verification_tier: rec305?.verification_tier || "source_linked" });
+  assert(
+    notice305.includes("المرجع الثانوي") && notice305.includes("للمصدر الأولي"),
+    `ID 305 must emit mixed-pagination notice acknowledging secondary pagination and pending primary pagination (got: "${notice305}")`
+  );
+  const synthMixedGeneric = [
+    { source_id: "bihar_al_anwar", source_tier: "secondary", volume: 99, page: 114, narrator_specificity: "specific" },
+    { source_id: "misbah_al_zair", source_tier: "primary", narrator_specificity: "generic_umbrella" }
+  ];
+  const noticeMixedGeneric = getCitationPendingNoticeText(synthMixedGeneric, { verification_tier: "umbrella_linked" });
+  assert(
+    noticeMixedGeneric.includes("المرجع الثانوي") && noticeMixedGeneric.includes("والرواة") && noticeMixedGeneric.includes("للمصدر الأولي"),
+    `Synthetic mixed-pagination record with generic_umbrella must mention secondary pagination, narrators, and primary source (got: "${noticeMixedGeneric}")`
+  );
+
   // 9. Lane 1 UI-side follow-up: Wudu step ordering & legacy namaz fallback removal
   assert(
     !coreJs.includes("صلوات ركعتية (نماز)"),

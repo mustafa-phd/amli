@@ -23,6 +23,7 @@ export async function validateV149Fixes() {
   const settingsJsSrc = readText("assets/js/pages/settings.js");
   const baseCss = readText("assets/css/base.css");
   const overlaysCss = readText("assets/css/overlays.css");
+  const alertCardSharedCss = readText("assets/css/alert-card-shared.css");
 
   // 1. Static checks: #notifBtn + #notifPopover (no enable button; manage + disable side-by-side)
   for (const rel of HTML_PAGES) {
@@ -47,8 +48,8 @@ export async function validateV149Fixes() {
     "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row"
   );
   assert(
-    overlaysCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"),
-    "overlays.css must lay out .notif-actions-row on a single horizontal row"
+    alertCardSharedCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"),
+    "alert-card-shared.css must lay out .notif-actions-row on a single horizontal row"
   );
   assert(
     settingsJsSrc.includes("#settingsAlertsCard") && settingsJsSrc.includes("#prayerAlerts"),

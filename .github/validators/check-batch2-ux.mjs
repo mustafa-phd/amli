@@ -322,9 +322,12 @@ export async function validateBatch2Ux() {
     // Key annual recommended days
     const annualChecks = [
       [{ month: 1, day: 9, dow: 2 }, "أول تسعة من محرم"],
+      [{ month: 3, day: 1, dow: 2 }, "أول ربيع الأول"],
       [{ month: 3, day: 17, dow: 2 }, "المولد النبوي"],
       [{ month: 7, day: 1, dow: 2 }, "أول رجب"],
       [{ month: 7, day: 27, dow: 2 }, "يوم المبعث"],
+      [{ month: 7, day: 29, dow: 2, daysInMonth: 29 }, "آخر يوم من رجب"],
+      [{ month: 7, day: 30, dow: 2, daysInMonth: 30 }, "آخر يوم من رجب"],
       [{ month: 8, day: 1, dow: 2 }, "أول شعبان"],
       [{ month: 8, day: 28, dow: 2, daysInMonth: 29 }, "أواخر شعبان"],
       [{ month: 11, day: 25, dow: 2 }, "دحو الأرض"],
@@ -339,6 +342,10 @@ export async function validateBatch2Ux() {
         `Expected recommended fasting '${expectedReason}' for ${args.month}/${args.day}, got ${JSON.stringify(res)}`
       );
     }
+    assert(
+      getFast({ month: 7, day: 29, dow: 2, daysInMonth: 30 }) === null,
+      "29 Rajab in a 30-day Rajab month (non-Mon/Thu) must not be marked as last day of Rajab"
+    );
 
     return {
       name: "batch2-ux",

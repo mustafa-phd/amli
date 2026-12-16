@@ -223,9 +223,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=194";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=194";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=194";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=195";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=195";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=195";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=195";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=195";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -259,7 +261,9 @@ function ensureOverlaysCss() {
   if (_overlaysCssPromise) return _overlaysCssPromise;
   _overlaysCssPromise = Promise.all([
     loadStylesheetOnce(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss"),
-    loadStylesheetOnce(TYPOGRAPHY_CONTROLS_CSS_HREF, 'link[href^="./assets/css/typography-controls.css"]', "")
+    loadStylesheetOnce(TYPOGRAPHY_CONTROLS_CSS_HREF, 'link[href^="./assets/css/typography-controls.css"]', ""),
+    loadStylesheetOnce(VERIFY_BADGE_CSS_HREF, 'link[href^="./assets/css/verify-badge.css"]', ""),
+    loadStylesheetOnce(ALERT_CARD_SHARED_CSS_HREF, 'link[href^="./assets/css/alert-card-shared.css"]', "")
   ]).then(results => {
     const ok = results.every(Boolean);
     if (ok) _overlaysCssLoaded = true;
@@ -2861,7 +2865,6 @@ function getItemSteps(it) {
   const merged = getMergedItem(it);
   if (isStructuralNote(merged) || isReferenceNote(merged)) return [];
   const g = merged.guide || {};
-  const isPrayer = shouldIncludeWuduForItem(merged);
   const steps = [];
   if (typeof merged.fadila === "string" && merged.fadila.trim()) {
     steps.push({ title: getFadilaHeading(merged.type), text: merged.fadila.trim() });
@@ -2876,16 +2879,16 @@ function getItemSteps(it) {
     perfText = PENDING_GUIDE_PERFORMANCE_NOTICE;
   }
   const wakingText = typeof g.waking === "string" ? g.waking.trim() : "";
-  if (isPrayer || (wakingText && !isDefaultGuideWaking(wakingText))) {
-    steps.push({ title: "النهوض والاستعداد", text: wakingText || "الاستعداد والتهيؤ بسكينة وطمأنينة." });
+  if (wakingText && !isDefaultGuideWaking(wakingText)) {
+    steps.push({ title: "النهوض والاستعداد", text: wakingText });
   }
   steps.push(
     { title: "النية واستقبال القبلة", text: buildNiyyahText(merged) },
     { title: "كيفية الأداء", text: perfText }
   );
   const closingText = typeof g.closing === "string" ? g.closing.trim() : "";
-  if (isPrayer || (closingText && !isDefaultGuideClosing(closingText))) {
-    steps.push({ title: "التعقيب والختام", text: closingText || "الصلاة على محمد وآل محمد والدعاء بالقبول." });
+  if (closingText && !isDefaultGuideClosing(closingText)) {
+    steps.push({ title: "التعقيب والختام", text: closingText });
   }
   if (merged.after_ziyarah) {
     steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: merged.after_ziyarah });
@@ -4111,13 +4114,13 @@ function loadCatalogInBackground(catalogNeeds) {
     const manifestPromise = loadCatalogManifest().catch(() => null);
     return Promise.all([
       needs.index
-        ? loadCatalogIndex({ withMeta: true, homeIndex: useHomeIndex, forceRefresh: true })
+        ? loadCatalogIndex({ withMeta: true, homeIndex: useHomeIndex })
         : Promise.resolve({ notModified: true, data: state.data || [], etag: null, lastModified: null, dataMode: state.dataMode || "static" }),
       needs.schedule
-        ? loadCalendarSchedule({ withMeta: true, forceRefresh: true })
+        ? loadCalendarSchedule({ withMeta: true })
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
       needs.buckets
-        ? loadHijriDayBuckets({ withMeta: true, forceRefresh: true })
+        ? loadHijriDayBuckets({ withMeta: true })
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null })
     ]).then(([indexRes, scheduleRes, bucketsRes]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");

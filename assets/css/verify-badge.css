@@ -1,0 +1,9 @@
+/* Shared Verification Badge Styles (calendar.html, library.html, and overlays) */
+.verify-badge{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-height:20px;padding:1px 7px;border-radius:999px;font:600 0.625rem/1.4 var(--f);white-space:nowrap}
+.verify-badge.is-verified{background:var(--c-primary-container);color:var(--c-on-primary-container);border:1px solid color-mix(in srgb,var(--c-primary) 35%,transparent)}
+.verify-badge.is-source-linked{background:var(--c-tertiary-container);color:var(--c-on-tertiary-container);border:1px solid color-mix(in srgb,var(--c-on-tertiary-container) 28%,transparent)}
+.verify-badge.is-secondary-verified,.verify-badge.is-secondary-linked{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-secondary) 35%,transparent)}
+.verify-badge.is-umbrella-linked{background:var(--c-sc-high);color:var(--c-on-surface-variant);border:1px dashed color-mix(in srgb,var(--c-outline) 55%,transparent)}
+.verify-badge.is-mafatih{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid color-mix(in srgb,var(--c-outline) 30%,transparent)}
+.verify-badge.is-structural,.verify-badge.is-pending{background:var(--c-surface-variant);color:var(--c-on-surface-variant);border:1px solid color-mix(in srgb,var(--c-outline) 35%,transparent)}
+.card-prog-foot .verify-badge{white-space:normal;text-align:right;border-radius:12px;padding:2px 6px;gap:2px;line-height:1.35;min-width:0}

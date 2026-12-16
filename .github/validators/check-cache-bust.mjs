@@ -1,9 +1,9 @@
 /**
  * Dedicated cache-bust lockstep validator.
  * Verifies that sw.js CACHE_NAME (mafatih-m3-vN) stays in lockstep with:
- *  - Every ?v=N entry in sw.js CORE_ASSETS (all 17 versioned core assets)
+ *  - Every ?v=N entry in sw.js CORE_ASSETS (the 4 versioned home-shell assets)
  *  - Every ?v=N tag in all 5 root HTML pages (index, calendar, library, tracker, settings)
- *  - OVERLAYS_CSS_HREF in assets/js/core-app.js
+ *  - All 5 lazy/shared CSS href constants in assets/js/core-app.js
  *  - Dynamic DETAIL_CACHE_NAME parity between sw.js and assets/js/offline-details.js
  *  - Preservation of STATIC_IMMUTABLE_CACHE
  *
@@ -14,29 +14,16 @@ import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/js/theme-boot.js",
   "./assets/css/base.css",
-  "./assets/css/overlays.css",
-  "./assets/css/tasbih-shared.css",
-  "./assets/css/typography-controls.css",
   "./assets/css/times.css",
-  "./assets/css/calendar.css",
-  "./assets/css/library.css",
-  "./assets/css/tracker.css",
-  "./assets/css/settings.css",
-  "./assets/js/pages/times.js",
-  "./assets/js/pages/calendar.js",
-  "./assets/js/pages/library.js",
-  "./assets/js/pages/tracker.js",
-  "./assets/js/pages/settings.js",
-  "./assets/js/timetable-export.js",
-  "./assets/js/alert-sync.js"
+  "./assets/js/pages/times.js"
 ];
 
 const HTML_PAGES = [
-  { file: "index.html", pageCss: "./assets/css/times.css", pageJs: "./assets/js/pages/times.js" },
-  { file: "calendar.html", pageCss: "./assets/css/calendar.css", pageJs: "./assets/js/pages/calendar.js" },
-  { file: "library.html", pageCss: "./assets/css/library.css", pageJs: "./assets/js/pages/library.js" },
-  { file: "tracker.html", pageCss: "./assets/css/tracker.css", pageJs: "./assets/js/pages/tracker.js" },
-  { file: "settings.html", pageCss: "./assets/css/settings.css", pageJs: "./assets/js/pages/settings.js" }
+  { file: "index.html", pageCss: "./assets/css/times.css", pageJs: "./assets/js/pages/times.js", extraCss: [] },
+  { file: "calendar.html", pageCss: "./assets/css/calendar.css", pageJs: "./assets/js/pages/calendar.js", extraCss: ["./assets/css/verify-badge.css"] },
+  { file: "library.html", pageCss: "./assets/css/library.css", pageJs: "./assets/js/pages/library.js", extraCss: ["./assets/css/verify-badge.css"] },
+  { file: "tracker.html", pageCss: "./assets/css/tracker.css", pageJs: "./assets/js/pages/tracker.js", extraCss: ["./assets/css/tasbih-shared.css"] },
+  { file: "settings.html", pageCss: "./assets/css/settings.css", pageJs: "./assets/js/pages/settings.js", extraCss: ["./assets/css/typography-controls.css", "./assets/css/alert-card-shared.css"] }
 ];
 
 export function validateCacheBust() {
@@ -96,7 +83,7 @@ export function validateCacheBust() {
 
   // 2. Verify all 5 root HTML pages
   let htmlTagCount = 0;
-  for (const { file, pageCss, pageJs } of HTML_PAGES) {
+  for (const { file, pageCss, pageJs, extraCss } of HTML_PAGES) {
     const htmlSrc = readText(file);
     const tagRe = /(["'])([^"']+\?v=(\d+))\1/g;
     let m;
@@ -112,6 +99,7 @@ export function validateCacheBust() {
     const expectedPageAssets = [
       `./assets/js/theme-boot.js${expectedQuery}`,
       `./assets/css/base.css${expectedQuery}`,
+      ...extraCss.map(css => `${css}${expectedQuery}`),
       `${pageCss}${expectedQuery}`,
       `${pageJs}${expectedQuery}`
     ];
@@ -120,14 +108,22 @@ export function validateCacheBust() {
     }
   }
 
-  // 3. Verify assets/js/core-app.js OVERLAYS_CSS_HREF and zero stale ?v= tags
+  // 3. Verify assets/js/core-app.js CSS href constants and zero stale ?v= tags
   const coreJs = readText("assets/js/core-app.js");
-  const expectedOverlaysHref = `./assets/css/overlays.css${expectedQuery}`;
-  assert(
-    coreJs.includes(`const OVERLAYS_CSS_HREF = "${expectedOverlaysHref}"`) ||
-    coreJs.includes(`const OVERLAYS_CSS_HREF = '${expectedOverlaysHref}'`),
-    `assets/js/core-app.js OVERLAYS_CSS_HREF must equal "${expectedOverlaysHref}"`
-  );
+  const expectedCoreCssConstants = [
+    ["OVERLAYS_CSS_HREF", `./assets/css/overlays.css${expectedQuery}`],
+    ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.css${expectedQuery}`],
+    ["TYPOGRAPHY_CONTROLS_CSS_HREF", `./assets/css/typography-controls.css${expectedQuery}`],
+    ["VERIFY_BADGE_CSS_HREF", `./assets/css/verify-badge.css${expectedQuery}`],
+    ["ALERT_CARD_SHARED_CSS_HREF", `./assets/css/alert-card-shared.css${expectedQuery}`]
+  ];
+  for (const [constName, expectedHref] of expectedCoreCssConstants) {
+    assert(
+      coreJs.includes(`const ${constName} = "${expectedHref}"`) ||
+      coreJs.includes(`const ${constName} = '${expectedHref}'`),
+      `assets/js/core-app.js ${constName} must equal "${expectedHref}"`
+    );
+  }
   let coreTagCount = 0;
   const coreQueryRe = /(["'])([^"']+\?v=(\d+))\1/g;
   let cm;
