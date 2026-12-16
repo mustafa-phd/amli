@@ -53,7 +53,8 @@ import {
   state,
   ic,
   announceStatus,
-  TASBIH_PRESETS,
+  bindTablistKeyboard,
+  normalizeTasbihState,
   loadTasbihState,
   isSafeObjectKey,
   toPlainObject,
@@ -194,8 +195,12 @@ const BACKUP_SETTINGS_KEY_SET = new Set([
   ISHA_OPT_TOGGLE_KEY
 ]);
 
+function normalizeBackupDate(now = new Date()) {
+  return now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+}
+
 function formatBackupFilename(prefix, now = new Date()) {
-  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const d = normalizeBackupDate(now);
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
@@ -214,7 +219,7 @@ function buildBackupEnvelope(now = new Date()) {
   if (typeof coreHooks.flushPendingTasbihPersistence === "function") {
     coreHooks.flushPendingTasbihPersistence(now);
   }
-  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const d = normalizeBackupDate(now);
   const data = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
@@ -243,7 +248,7 @@ function buildBackupEnvelope(now = new Date()) {
 }
 
 function buildStandaloneQadaEnvelope(now = new Date()) {
-  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const d = normalizeBackupDate(now);
   const rawQada = typeof localStorage !== "undefined" ? readLocalStorageJson(QADA_LEDGER_KEY, null) : null;
   const ledger = normalizeQadaLedger(rawQada || state.qadaLedger);
   return {
@@ -576,60 +581,20 @@ function parseJsonValueIfString(val) {
   return val;
 }
 
+function parsePlainObject(val) {
+  const obj = parseJsonValueIfString(val);
+  return isPlainQadaObject(obj) ? obj : null;
+}
+
+// Delegates to normalizeTasbihState so customPresets and customLabel are preserved consistently.
 function normalizeTasbihBackupValue(raw) {
-  const obj = parseJsonValueIfString(raw);
-  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
-  const presets = TASBIH_PRESETS;
-  const customPresets = [];
-  if (Array.isArray(obj.customPresets)) {
-    const seen = new Set();
-    for (let i = 0; i < obj.customPresets.length && customPresets.length < 20; i++) {
-      const item = obj.customPresets[i];
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-      const label = typeof item.label === "string" ? item.label.replace(/\s+/g, " ").trim().slice(0, 60) : "";
-      if (!label) continue;
-      const target = Number.isInteger(item.target) && item.target >= 1 && item.target <= 10000 ? item.target : null;
-      const rawId = typeof item.id === "string" ? item.id.trim() : "";
-      const id = /^custom:[a-z0-9_-]{1,40}$/i.test(rawId) ? rawId : `custom:dhikr_${customPresets.length + 1}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      customPresets.push({ id, label, target });
-    }
-  }
-  const isSavedCustom = typeof obj.presetId === "string" && customPresets.some(p => p.id === obj.presetId);
-  const presetId = typeof obj.presetId === "string" && (!presets || Object.hasOwn(presets, obj.presetId) || isSavedCustom)
-    ? obj.presetId
-    : "zahra";
-  const stage = Number.isInteger(obj.stage) && obj.stage >= 0 ? obj.stage : 0;
-  const count = Number.isInteger(obj.count) && obj.count >= 0 ? obj.count : 0;
-  const completed = Boolean(obj.completed);
-  const customTarget = Number.isInteger(obj.customTarget) && obj.customTarget > 0 && obj.customTarget <= 10000 ? obj.customTarget : null;
-  const haptic = typeof obj.haptic === "boolean" ? obj.haptic : true;
-  const sound = obj.sound === true;
-  const fullAreaTap = obj.fullAreaTap === true;
-  const customLabel = typeof obj.customLabel === "string" ? obj.customLabel.replace(/\s+/g, " ").trim().slice(0, 60) : "";
-  const presetProgress = {};
-  if (obj.presetProgress && typeof obj.presetProgress === "object" && !Array.isArray(obj.presetProgress)) {
-    const validCustomIds = new Set(customPresets.map(p => p.id));
-    for (const key of Object.keys(obj.presetProgress)) {
-      if (!isSafeObjectKey(key)) continue;
-      if ((presets && !Object.hasOwn(presets, key)) && !validCustomIds.has(key)) continue;
-      const entry = obj.presetProgress[key];
-      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-      presetProgress[key] = {
-        stage: Number.isInteger(entry.stage) && entry.stage >= 0 ? entry.stage : 0,
-        count: Number.isInteger(entry.count) && entry.count >= 0 ? entry.count : 0,
-        completed: Boolean(entry.completed)
-      };
-    }
-  }
-  presetProgress[presetId] = { stage, count, completed };
-  return { presetId, stage, count, completed, customTarget, haptic, sound, fullAreaTap, customLabel, customPresets, presetProgress };
+  const obj = parsePlainObject(raw);
+  return obj ? normalizeTasbihState(obj) : null;
 }
 
 function normalizeLocationSettingsBackupValue(raw) {
-  const obj = parseJsonValueIfString(raw);
-  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const obj = parsePlainObject(raw);
+  if (!obj) return null;
   const out = { version: 1 };
   const loc = parseSavedLocationRecord(obj, obj.source);
   if (loc) {
@@ -673,26 +638,28 @@ function isValidBackupDateKey(dateKey) {
   return false;
 }
 
+function normalizeProgressSteps(steps) {
+  if (!Array.isArray(steps)) return [];
+  return Array.from(new Set(steps.map(Number).filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b);
+}
+
 function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
-  if (!rawStore || typeof rawStore !== "object" || Array.isArray(rawStore)) return {};
+  if (!isPlainQadaObject(rawStore)) return {};
   const validKeys = Object.keys(rawStore).filter(isValidBackupDateKey).sort();
   const limit = Number.isInteger(maxDays) && maxDays > 0 ? maxDays : 60;
   const keptKeys = validKeys.length > limit ? validKeys.slice(-limit) : validKeys;
   const cleaned = Object.create(null);
   for (const dateKey of keptKeys) {
     const dayMap = rawStore[dateKey];
-    if (!dayMap || typeof dayMap !== "object" || Array.isArray(dayMap)) continue;
+    if (!isPlainQadaObject(dayMap)) continue;
     const dayOut = Object.create(null);
     for (const itemId of Object.keys(dayMap)) {
       if (!isSafeObjectKey(itemId)) continue;
       const rec = dayMap[itemId];
-      if (!rec || typeof rec !== "object" || Array.isArray(rec)) continue;
-      const steps = Array.isArray(rec.steps)
-        ? Array.from(new Set(rec.steps.map(Number).filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
-        : [];
+      if (!isPlainQadaObject(rec)) continue;
       dayOut[itemId] = {
         done: Boolean(rec.done),
-        steps
+        steps: normalizeProgressSteps(rec.steps)
       };
     }
     if (Object.keys(dayOut).length > 0) {
@@ -703,8 +670,8 @@ function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
 }
 
 function normalizeTimerFiltersBackupValue(raw) {
-  const obj = parseJsonValueIfString(raw);
-  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
+  const obj = parsePlainObject(raw);
+  if (!obj) return undefined;
   const norm = normalizeTimerFilters(obj);
   return {
     nightPrayer: Boolean(norm.nightPrayer),
@@ -726,74 +693,62 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (!BACKUP_ALLOWED_KEY_SET.has(key) || rawVal === null || rawVal === undefined) return undefined;
 
   if (key === PROGRESS_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return pruneProgressStore(obj);
+    const obj = parsePlainObject(rawVal);
+    return obj ? pruneProgressStore(obj) : undefined;
   }
   if (key === DAILY_LOG_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    const migrated = migrateLegacyDailyLogKeys(obj);
-    return pruneDailyLog(migrated, now);
+    const obj = parsePlainObject(rawVal);
+    return obj ? pruneDailyLog(migrateLegacyDailyLogKeys(obj), now) : undefined;
   }
   if (key === WORSHIP_HISTORY_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    const migrated = migrateLegacyWorshipHistoryKeys(obj);
-    return pruneWorshipHistory(migrated, now);
+    const obj = parsePlainObject(rawVal);
+    return obj ? pruneWorshipHistory(migrateLegacyWorshipHistoryKeys(obj), now) : undefined;
   }
   if (key === QADA_LEDGER_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!isPlainQadaObject(obj)) return undefined;
-    return normalizeQadaLedger(obj);
+    const obj = parsePlainObject(rawVal);
+    return obj ? normalizeQadaLedger(obj) : undefined;
   }
   if (key === TASBIH_STATE_KEY) {
-    const norm = normalizeTasbihBackupValue(rawVal);
-    return norm || undefined;
+    return normalizeTasbihBackupValue(rawVal) || undefined;
   }
   if (key === TIMER_FILTERS_STORAGE_KEY) {
     return normalizeTimerFiltersBackupValue(rawVal);
   }
   if (key === RECENT_SEARCHES_KEY) {
     const arr = parseJsonValueIfString(rawVal);
-    if (!Array.isArray(arr)) return undefined;
-    return normalizeRecentSearchesList(arr);
+    return Array.isArray(arr) ? normalizeRecentSearchesList(arr) : undefined;
   }
   if (key === HIJRI_OFFSET_KEY) {
     const num = Number(rawVal);
     if (!Number.isFinite(num)) return undefined;
-    const clamped = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(num)));
-    return String(clamped);
+    return String(Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(num))));
   }
   if (key === READER_FONT_SIZE_KEY) {
     const num = Number(rawVal);
-    if (!Number.isFinite(num)) return undefined;
-    const clamped = clampReaderFontSize(num);
-    return String(clamped);
+    return Number.isFinite(num) ? String(clampReaderFontSize(num)) : undefined;
   }
   if (key === READER_PREFS_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    const fontSize = clampReaderFontSize(obj.fontSize ?? 17);
-    const lineHeight = normalizeReaderLineHeight(obj.lineHeight ?? 2.15);
-    const out = { fontSize, lineHeight, sepia: Boolean(obj.sepia) };
+    const obj = parsePlainObject(rawVal);
+    if (!obj) return undefined;
+    const out = {
+      fontSize: clampReaderFontSize(obj.fontSize ?? 17),
+      lineHeight: normalizeReaderLineHeight(obj.lineHeight ?? 2.15),
+      sepia: Boolean(obj.sepia)
+    };
     if (typeof obj.showTashkeel === "boolean") out.showTashkeel = obj.showTashkeel;
     return out;
   }
   if (key === BOOKMARKS_KEY) {
     const arr = parseJsonValueIfString(rawVal);
-    if (!Array.isArray(arr)) return undefined;
-    return normalizeBookmarksList(arr);
+    return Array.isArray(arr) ? normalizeBookmarksList(arr) : undefined;
   }
   if (key === COLLECTIONS_KEY) {
     const arr = parseJsonValueIfString(rawVal);
-    if (!Array.isArray(arr)) return undefined;
-    return normalizeCollectionsStore(arr, []);
+    return Array.isArray(arr) ? normalizeCollectionsStore(arr, []) : undefined;
   }
   if (key === READING_PROGRESS_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return pruneReadingProgressMap(obj);
+    const obj = parsePlainObject(rawVal);
+    return obj ? pruneReadingProgressMap(obj) : undefined;
   }
   if (key === RECENT_READS_KEY) {
     const arr = parseJsonValueIfString(rawVal);
@@ -815,14 +770,12 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     return cleaned;
   }
   if (key === ALERT_PREFS_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return normalizeAlertPrefs(obj);
+    const obj = parsePlainObject(rawVal);
+    return obj ? normalizeAlertPrefs(obj) : undefined;
   }
   if (key === LOCATION_STORAGE_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    const rec = parseSavedLocationRecord(obj, obj.source);
+    const obj = parsePlainObject(rawVal);
+    const rec = obj ? parseSavedLocationRecord(obj, obj.source) : null;
     if (!rec) return undefined;
     return {
       lat: rec.lat,
@@ -834,13 +787,11 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     };
   }
   if (key === LOCATION_SETTINGS_KEY) {
-    const norm = normalizeLocationSettingsBackupValue(rawVal);
-    return norm || undefined;
+    return normalizeLocationSettingsBackupValue(rawVal) || undefined;
   }
   if (key === CALC_SETTINGS_KEY) {
-    const obj = parseJsonValueIfString(rawVal);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
-    return normalizeCalcSettings(obj);
+    const obj = parsePlainObject(rawVal);
+    return obj ? normalizeCalcSettings(obj) : undefined;
   }
   if (key === THEME_KEY) {
     const v = String(rawVal).trim();
@@ -964,32 +915,21 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
 function mergeProgressStores(existing, incoming) {
   const out = Object.create(null);
   const addStore = src => {
-    if (!src || typeof src !== "object" || Array.isArray(src)) return;
+    if (!isPlainQadaObject(src)) return;
     for (const dateKey of Object.keys(src)) {
       if (!isValidBackupDateKey(dateKey)) continue;
       const dayMap = src[dateKey];
-      if (!dayMap || typeof dayMap !== "object" || Array.isArray(dayMap)) continue;
+      if (!isPlainQadaObject(dayMap)) continue;
       for (const itemId of Object.keys(dayMap)) {
         if (!isSafeObjectKey(itemId)) continue;
         const rec = dayMap[itemId];
-        if (!rec || typeof rec !== "object" || Array.isArray(rec)) continue;
+        if (!isPlainQadaObject(rec)) continue;
         if (!out[dateKey]) out[dateKey] = Object.create(null);
         const prev = out[dateKey][itemId];
-        if (!prev) {
-          out[dateKey][itemId] = {
-            done: Boolean(rec.done),
-            steps: Array.isArray(rec.steps) ? Array.from(new Set(rec.steps.map(Number).filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b) : []
-          };
-        } else {
-          const stepSet = new Set([
-            ...(Array.isArray(prev.steps) ? prev.steps : []),
-            ...(Array.isArray(rec.steps) ? rec.steps.map(Number).filter(n => Number.isInteger(n) && n >= 0) : [])
-          ]);
-          out[dateKey][itemId] = {
-            done: Boolean(prev.done || rec.done),
-            steps: Array.from(stepSet).sort((a, b) => a - b)
-          };
-        }
+        const nextSteps = normalizeProgressSteps(rec.steps);
+        out[dateKey][itemId] = prev
+          ? { done: Boolean(prev.done || rec.done), steps: normalizeProgressSteps([...prev.steps, ...nextSteps]) }
+          : { done: Boolean(rec.done), steps: nextSteps };
       }
     }
   };
@@ -1151,7 +1091,7 @@ function mergeQadaLedgers(existingRaw, incomingRaw, now = new Date()) {
   const reconciledDates = Array.from(reconciledSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
   const lastReconciledDate = reconciledDates.length ? reconciledDates[reconciledDates.length - 1] : "";
 
-  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  const refNow = normalizeBackupDate(now);
   const combinedLog = [
     ...(Array.isArray(existing.recentLog) ? existing.recentLog : []),
     ...(Array.isArray(incoming.recentLog) ? incoming.recentLog : [])
@@ -1187,7 +1127,7 @@ function mergeRecentSearchesLists(existing, incoming) {
 }
 
 function capturePreRestoreSnapshot(now = new Date()) {
-  const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  const refNow = normalizeBackupDate(now);
   const entries = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
@@ -1250,6 +1190,27 @@ function restorePreRestoreSnapshot() {
   return true;
 }
 
+function writeBackupEntry(key, val) {
+  localStorage.setItem(key, BACKUP_JSON_KEY_SET.has(key) ? JSON.stringify(val) : String(val));
+}
+
+function mergeBookmarksLists(existing, incoming) {
+  const toPositiveIds = arr => (Array.isArray(arr) ? arr.map(Number).filter(n => Number.isInteger(n) && n > 0) : []);
+  return Array.from(new Set([...toPositiveIds(existing), ...toPositiveIds(incoming)]));
+}
+
+const BACKUP_MERGE_HANDLERS = {
+  [PROGRESS_KEY]: { fallback: {}, merge: (existing, val) => mergeProgressStores(existing, val) },
+  [DAILY_LOG_KEY]: { fallback: {}, merge: (existing, val, now) => mergeDailyLogs(existing, val, now) },
+  [WORSHIP_HISTORY_KEY]: { fallback: {}, merge: (existing, val, now) => mergeWorshipHistories(existing, val, now) },
+  [QADA_LEDGER_KEY]: { fallback: null, merge: (existing, val, now) => mergeQadaLedgers(existing, val, now) },
+  [RECENT_SEARCHES_KEY]: { fallback: [], merge: (existing, val) => mergeRecentSearchesLists(existing, val) },
+  [BOOKMARKS_KEY]: { fallback: [], merge: (existing, val) => mergeBookmarksLists(existing, val) },
+  [COLLECTIONS_KEY]: { fallback: [], merge: (existing, val) => mergeCollectionsLists(existing, val) },
+  [READING_PROGRESS_KEY]: { fallback: {}, merge: (existing, val) => mergeReadingProgressMaps(existing, val) },
+  [RECENT_READS_KEY]: { fallback: [], merge: (existing, val) => mergeRecentReadsLists(existing, val) }
+};
+
 function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   if (!validated || !validated.data || typeof validated.data !== "object") {
     throw new Error("لا توجد بيانات صالحة للاستعادة.");
@@ -1270,54 +1231,20 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
       } catch {}
     }
     for (const key of Object.keys(incoming)) {
-      const val = incoming[key];
       try {
-        if (BACKUP_JSON_KEY_SET.has(key)) {
-          localStorage.setItem(key, JSON.stringify(val));
-        } else {
-          localStorage.setItem(key, String(val));
-        }
+        writeBackupEntry(key, incoming[key]);
       } catch {}
     }
   } else {
     for (const key of Object.keys(incoming)) {
       const val = incoming[key];
       try {
-        if (key === PROGRESS_KEY) {
-          const existing = readLocalStorageJson(key, {});
-          localStorage.setItem(key, JSON.stringify(mergeProgressStores(existing, val)));
-        } else if (key === DAILY_LOG_KEY) {
-          const existing = readLocalStorageJson(key, {});
-          localStorage.setItem(key, JSON.stringify(mergeDailyLogs(existing, val, now)));
-        } else if (key === WORSHIP_HISTORY_KEY) {
-          const existing = readLocalStorageJson(key, {});
-          localStorage.setItem(key, JSON.stringify(mergeWorshipHistories(existing, val, now)));
-        } else if (key === QADA_LEDGER_KEY) {
-          const existing = readLocalStorageJson(key, null);
-          localStorage.setItem(key, JSON.stringify(mergeQadaLedgers(existing, val, now)));
-        } else if (key === RECENT_SEARCHES_KEY) {
-          const existing = readLocalStorageJson(key, []);
-          localStorage.setItem(key, JSON.stringify(mergeRecentSearchesLists(existing, val)));
-        } else if (key === BOOKMARKS_KEY) {
-          const existing = readLocalStorageJson(key, []);
-          const merged = Array.from(new Set([
-            ...(Array.isArray(existing) ? existing.map(Number).filter(n => Number.isInteger(n) && n > 0) : []),
-            ...(Array.isArray(val) ? val.map(Number).filter(n => Number.isInteger(n) && n > 0) : [])
-          ]));
-          localStorage.setItem(key, JSON.stringify(merged));
-        } else if (key === COLLECTIONS_KEY) {
-          const existing = readLocalStorageJson(key, []);
-          localStorage.setItem(key, JSON.stringify(mergeCollectionsLists(existing, val)));
-        } else if (key === READING_PROGRESS_KEY) {
-          const existing = readLocalStorageJson(key, {});
-          localStorage.setItem(key, JSON.stringify(mergeReadingProgressMaps(existing, val)));
-        } else if (key === RECENT_READS_KEY) {
-          const existing = readLocalStorageJson(key, []);
-          localStorage.setItem(key, JSON.stringify(mergeRecentReadsLists(existing, val)));
-        } else if (BACKUP_JSON_KEY_SET.has(key)) {
-          localStorage.setItem(key, JSON.stringify(val));
+        const handler = Object.hasOwn(BACKUP_MERGE_HANDLERS, key) ? BACKUP_MERGE_HANDLERS[key] : null;
+        if (handler) {
+          const existing = readLocalStorageJson(key, handler.fallback);
+          localStorage.setItem(key, JSON.stringify(handler.merge(existing, val, now)));
         } else {
-          localStorage.setItem(key, String(val));
+          writeBackupEntry(key, val);
         }
       } catch {}
     }
@@ -1351,21 +1278,11 @@ function rehydrateAppStateAfterImport() {
   state.calcSettings = readCalcSettings();
   state.alertPrefs = loadAlertPrefs();
   state.timerFilters = loadTimerFilters();
-  try {
-    const rawRecent = typeof localStorage !== "undefined" ? localStorage.getItem(RECENT_SEARCHES_KEY) : null;
-    state.recentSearches = rawRecent ? normalizeRecentSearchesList(JSON.parse(rawRecent)) : [];
-  } catch {
-    state.recentSearches = [];
-  }
+  state.recentSearches = normalizeRecentSearchesList(readLocalStorageJson(RECENT_SEARCHES_KEY, []));
   if (typeof lazyHooks.loadQadaLedger === "function") {
     lazyHooks.loadQadaLedger();
   } else {
-    try {
-      const rawQada = typeof localStorage !== "undefined" ? localStorage.getItem(QADA_LEDGER_KEY) : null;
-      state.qadaLedger = normalizeQadaLedger(rawQada ? JSON.parse(rawQada) : null);
-    } catch {
-      state.qadaLedger = normalizeQadaLedger(null);
-    }
+    state.qadaLedger = normalizeQadaLedger(readLocalStorageJson(QADA_LEDGER_KEY, null));
   }
   loadReaderPrefs();
   loadHijriDate();
@@ -1510,24 +1427,28 @@ async function readStoredBackupHandle() {
   });
 }
 
-async function storeBackupHandle(handle, updatedAt = new Date().toISOString()) {
-  state.linkedBackupHandle = handle;
-  state.linkedBackupUpdatedAt = updatedAt;
-  try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(LINKED_BACKUP_ACTIVE_KEY, "1");
-  } catch {}
+async function mutateBackupHandleStore(op) {
   const db = await openBackupHandleDb();
   if (!db) return;
   return new Promise(resolve => {
     try {
       const tx = db.transaction(BACKUP_HANDLE_STORE_NAME, "readwrite");
-      tx.objectStore(BACKUP_HANDLE_STORE_NAME).put({ handle, updatedAt }, BACKUP_HANDLE_KEY);
+      op(tx.objectStore(BACKUP_HANDLE_STORE_NAME));
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     } catch {
       resolve();
     }
   });
+}
+
+async function storeBackupHandle(handle, updatedAt = new Date().toISOString()) {
+  state.linkedBackupHandle = handle;
+  state.linkedBackupUpdatedAt = updatedAt;
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(LINKED_BACKUP_ACTIVE_KEY, "1");
+  } catch {}
+  return mutateBackupHandleStore(store => store.put({ handle, updatedAt }, BACKUP_HANDLE_KEY));
 }
 
 async function clearStoredBackupHandle() {
@@ -1537,18 +1458,7 @@ async function clearStoredBackupHandle() {
   try {
     if (typeof localStorage !== "undefined") localStorage.removeItem(LINKED_BACKUP_ACTIVE_KEY);
   } catch {}
-  const db = await openBackupHandleDb();
-  if (!db) return;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(BACKUP_HANDLE_STORE_NAME, "readwrite");
-      tx.objectStore(BACKUP_HANDLE_STORE_NAME).delete(BACKUP_HANDLE_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
+  return mutateBackupHandleStore(store => store.delete(BACKUP_HANDLE_KEY));
 }
 
 async function writeBackupCodeToFileHandle(handle, envelope, { silent = false } = {}) {
@@ -1613,7 +1523,7 @@ async function syncLinkedBackupFileSilently(now = new Date()) {
         return { ok: false, reason: "permission-required" };
       }
     }
-    const refNow = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+    const refNow = normalizeBackupDate(now);
     const envelope = buildBackupEnvelope(refNow);
     const wrote = await writeBackupCodeToFileHandle(handle, envelope, { silent: true });
     if (!wrote) {
@@ -1818,17 +1728,8 @@ function openBackupModal(triggerEl = null, options = {}) {
   if (tabImport) tabImport.onclick = () => switchBackupTab("import");
   const tabsBar = $("#backupDlgTabs");
   if (tabsBar) {
-    tabsBar.addEventListener("keydown", e => {
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        switchBackupTab(activeTab === "export" ? "import" : "export", { focusTab: true });
-      } else if (e.key === "Home") {
-        e.preventDefault();
-        switchBackupTab("export", { focusTab: true });
-      } else if (e.key === "End") {
-        e.preventDefault();
-        switchBackupTab("import", { focusTab: true });
-      }
+    bindTablistKeyboard(tabsBar, () => [tabExport, tabImport], (_tab, idx) => {
+      switchBackupTab(idx === 1 ? "import" : "export", { focusTab: true });
     });
   }
 
@@ -1846,72 +1747,49 @@ function openBackupModal(triggerEl = null, options = {}) {
     el.hidden = !msg;
   };
 
-  if ($("#backupShareBtn")) {
-    $("#backupShareBtn").onclick = async () => {
-      showExportErr("");
-      try {
-        const res = await shareBackupText(buildBackupEnvelope(new Date()));
-        if (res.method === "share") {
-          toast("تمت مشاركة نص النسخة الاحتياطية");
-          announceStatus("تمت مشاركة نص النسخة الاحتياطية");
-        } else if (res.method === "copy") {
-          toast("تم نسخ نص النسخة الاحتياطية إلى الحافظة");
-          announceStatus("تم نسخ نص النسخة الاحتياطية إلى الحافظة");
-        }
-      } catch (err) {
-        showExportErr(err && err.message ? err.message : "تعذرت مشاركة النسخة الاحتياطية.");
-      }
-    };
-  }
+  const notifyAction = msg => {
+    toast(msg);
+    announceStatus(msg);
+  };
 
-  if ($("#backupDownloadBtn")) {
-    $("#backupDownloadBtn").onclick = async () => {
+  const bindExportAction = (sel, actionFn, fallbackErr) => {
+    const btn = $(sel);
+    if (!btn) return;
+    btn.onclick = async () => {
       showExportErr("");
       try {
-        await downloadBackupBlob(buildBackupEnvelope(new Date()));
-        toast("تم تصدير ملف النسخة الاحتياطية");
-        announceStatus("تم تصدير ملف النسخة الاحتياطية");
+        await actionFn();
       } catch (err) {
-        showExportErr(err && err.message ? err.message : "تعذر تصدير ملف النسخة الاحتياطية.");
+        showExportErr(err && err.message ? err.message : fallbackErr);
       }
     };
-  }
+  };
 
-  if ($("#backupDownloadQadaBtn")) {
-    $("#backupDownloadQadaBtn").onclick = async () => {
-      showExportErr("");
-      try {
-        await downloadQadaBackupBlob(new Date());
-        toast("تم تصدير ملف سجل القضاء وخطة السداد");
-        announceStatus("تم تصدير ملف سجل القضاء وخطة السداد");
-      } catch (err) {
-        showExportErr(err && err.message ? err.message : "تعذر تصدير ملف سجل القضاء وخطة السداد.");
-      }
-    };
-  }
+  bindExportAction("#backupShareBtn", async () => {
+    const res = await shareBackupText(buildBackupEnvelope(new Date()));
+    if (res.method === "share") notifyAction("تمت مشاركة نص النسخة الاحتياطية");
+    else if (res.method === "copy") notifyAction("تم نسخ نص النسخة الاحتياطية إلى الحافظة");
+  }, "تعذرت مشاركة النسخة الاحتياطية.");
 
-  if ($("#backupShareQadaBtn")) {
-    $("#backupShareQadaBtn").onclick = async () => {
-      showExportErr("");
-      try {
-        const res = await shareQadaBackupText(new Date());
-        if (res.method === "share") {
-          toast("تمت مشاركة نص سجل القضاء وخطة السداد");
-          announceStatus("تمت مشاركة نص سجل القضاء وخطة السداد");
-        } else if (res.method === "copy") {
-          toast("تم نسخ نص سجل القضاء وخطة السداد إلى الحافظة");
-          announceStatus("تم نسخ نص سجل القضاء وخطة السداد إلى الحافظة");
-        }
-      } catch (err) {
-        showExportErr(err && err.message ? err.message : "تعذرت مشاركة سجل القضاء وخطة السداد.");
-      }
-    };
-  }
+  bindExportAction("#backupDownloadBtn", async () => {
+    await downloadBackupBlob(buildBackupEnvelope(new Date()));
+    notifyAction("تم تصدير ملف النسخة الاحتياطية");
+  }, "تعذر تصدير ملف النسخة الاحتياطية.");
+
+  bindExportAction("#backupDownloadQadaBtn", async () => {
+    await downloadQadaBackupBlob(new Date());
+    notifyAction("تم تصدير ملف سجل القضاء وخطة السداد");
+  }, "تعذر تصدير ملف سجل القضاء وخطة السداد.");
+
+  bindExportAction("#backupShareQadaBtn", async () => {
+    const res = await shareQadaBackupText(new Date());
+    if (res.method === "share") notifyAction("تمت مشاركة نص سجل القضاء وخطة السداد");
+    else if (res.method === "copy") notifyAction("تم نسخ نص سجل القضاء وخطة السداد إلى الحافظة");
+  }, "تعذرت مشاركة سجل القضاء وخطة السداد.");
 
   function syncLinkedFileUI(handle) {
     if (!hasFileHandleSync) return;
     const statusWrap = $("#backupLinkedFileStatus");
-    const nameEl = $("#backupLinkedFileName");
     const linkBtn = $("#backupLinkFileBtn");
     const unlinkBtn = $("#backupUnlinkFileBtn");
     const hasHandle = Boolean(handle);
@@ -1924,10 +1802,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       }
     }
     if (linkBtn) linkBtn.textContent = hasHandle ? "تغيير الملف المرتبط" : "ربط ملف نسخ احتياطي";
-    if (hasHandle && nameEl) {
-      const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatGregorianTimestampAr(state.linkedBackupUpdatedAt)}` : "";
-      nameEl.textContent = `${handle.name || "ملف النسخة الاحتياطية"}${ts}`;
-    }
+    if (hasHandle) refreshLinkedBackupStatusEl(handle);
   }
 
   if (hasFileHandleSync) {

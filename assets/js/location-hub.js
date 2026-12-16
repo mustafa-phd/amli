@@ -241,20 +241,22 @@ function extractNominatimPlace(item) {
   };
 }
 
+function createAbortError() {
+  const err = new Error("Aborted");
+  err.name = "AbortError";
+  return err;
+}
+
 function waitWithSignal(ms, signal) {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
     if (signal && signal.aborted) {
-      const err = new Error("Aborted");
-      err.name = "AbortError";
-      reject(err);
+      reject(createAbortError());
       return;
     }
     const onAbort = () => {
       clearTimeout(timer);
-      const err = new Error("Aborted");
-      err.name = "AbortError";
-      reject(err);
+      reject(createAbortError());
     };
     const timer = setTimeout(() => {
       if (signal) signal.removeEventListener("abort", onAbort);
@@ -270,9 +272,7 @@ async function scheduleNominatimFetch(url, signal) {
     await waitWithSignal(waitMs, signal);
   }
   if (signal && signal.aborted) {
-    const err = new Error("Aborted");
-    err.name = "AbortError";
-    throw err;
+    throw createAbortError();
   }
   nominatimRuntime.lastRequestAt = Date.now();
   const timeoutCtrl = new AbortController();
@@ -386,6 +386,10 @@ async function loadCitiesCatalog(options = {}) {
   return indexCitiesCatalog(OFFLINE_FALLBACK_CITIES);
 }
 
+function isLocationDialogOpen() {
+  return Boolean(state.locationDialogOpen && !$("#modalRoot")?.hidden);
+}
+
 function ensureCitiesLoaded() {
   const citiesStale = isManifestFileStale("cities.json");
   if (state.citiesLoaded && !citiesStale) return Promise.resolve(state.cities);
@@ -395,7 +399,7 @@ function ensureCitiesLoaded() {
     state.citiesLoaded = true;
     recordManifestFileHash("cities.json");
     migrateLegacyLocationIfNeeded();
-    if (state.locationDialogOpen && !$("#modalRoot").hidden) {
+    if (isLocationDialogOpen()) {
       renderLocationDialogLists();
     }
     state.citiesPromise = null;
@@ -483,7 +487,7 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
       applyLocationUpdate(ipLoc, { announce: false });
       const cityLabel = getLocationPillText(state.location);
       const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
-      if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+      if (fromDialog && isLocationDialogOpen()) {
         renderLocationDialogLists();
         if (denied) {
           showLocationDialogGpsError(gpsErrorMsg, { denied: true });
@@ -529,12 +533,18 @@ function appendCatalogCityItems(listWrap, cities) {
 }
 
 function presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl }) {
-  if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+  if (fromDialog && isLocationDialogOpen()) {
     showLocationDialogGpsError(gpsErrorMsg, { denied });
   } else if (manual && !fromDialog) {
     openLocationModal(triggerEl || null);
     showLocationDialogGpsError(gpsErrorMsg, { denied });
   }
+}
+
+function announceCurrentLocationUpdated() {
+  const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
+  toast(msg);
+  announceStatus(msg);
 }
 
 function requestGPS(manual = false, options = {}) {
@@ -569,15 +579,11 @@ function requestGPS(manual = false, options = {}) {
       { lat, lng, cityAr: fallbackLabel, countryAr: "", tz: resolvedTz, source: "gps" },
       { announce: false }
     );
-    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+    if (fromDialog && isLocationDialogOpen()) {
       closeModal();
     }
     if (state.onlineGeocodingEnabled === false) {
-      if (manual || fromDialog) {
-        const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
-        toast(msg);
-        announceStatus(msg);
-      }
+      if (manual || fromDialog) announceCurrentLocationUpdated();
       return;
     }
     reverseGeocodeNominatim(lat, lng).then(reversed => {
@@ -597,11 +603,7 @@ function requestGPS(manual = false, options = {}) {
           renderWorshipTimes();
         }
       }
-      if (manual || fromDialog) {
-        const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
-        toast(msg);
-        announceStatus(msg);
-      }
+      if (manual || fromDialog) announceCurrentLocationUpdated();
     });
   }, err => {
     const denied = Boolean(err && err.code === 1);
@@ -633,7 +635,7 @@ function selectCatalogCity(city) {
     },
     { announce: true }
   );
-  if (state.locationDialogOpen && !$("#modalRoot").hidden) {
+  if (isLocationDialogOpen()) {
     closeModal();
   }
 }
@@ -730,23 +732,26 @@ function renderLocationDialogLists() {
   }
 }
 
-function selectNominatimPlace(place) {
-  if (!place || !isValidCoords(place.lat, place.lng)) return;
-  const tz = isValidIanaTimeZone(place.tz)
+function resolvePlaceTimeZone(place) {
+  return isValidIanaTimeZone(place.tz)
     ? place.tz
     : resolveTimezoneForCoords(place.lat, place.lng, place.countryAr || "");
+}
+
+function selectNominatimPlace(place) {
+  if (!place || !isValidCoords(place.lat, place.lng)) return;
   applyLocationUpdate(
     {
       lat: place.lat,
       lng: place.lng,
       cityAr: place.cityAr,
       countryAr: place.countryAr || "",
-      tz,
+      tz: resolvePlaceTimeZone(place),
       source: "nominatim"
     },
     { announce: true }
   );
-  if (state.locationDialogOpen && !$("#modalRoot").hidden) {
+  if (isLocationDialogOpen()) {
     closeModal();
   }
 }
@@ -775,9 +780,7 @@ function renderRemoteSearchResults(results) {
 
   results.forEach(place => {
     const active = isCitySelected(place);
-    const placeTz = isValidIanaTimeZone(place.tz)
-      ? place.tz
-      : resolveTimezoneForCoords(place.lat, place.lng, place.countryAr || "");
+    const placeTz = resolvePlaceTimeZone(place);
     const li = createLocationListItem({
       active,
       dataset: { placeId: place.placeId, tz: placeTz },
@@ -812,16 +815,19 @@ function triggerRemoteLocationSearch(rawQuery) {
   const trimmed = String(rawQuery || "").trim();
   const qNorm = normArSearch(trimmed);
 
-  if (trimmed.length < 2 || !qNorm) {
-    if (remoteLoading) remoteLoading.hidden = true;
+  const clearRemoteList = (hideLoading = true) => {
+    if (hideLoading && remoteLoading) remoteLoading.hidden = true;
     if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
+  };
+
+  if (trimmed.length < 2 || !qNorm) {
+    clearRemoteList();
     if (offlineNotice) offlineNotice.hidden = true;
     return;
   }
 
   if (state.onlineGeocodingEnabled === false) {
-    if (remoteLoading) remoteLoading.hidden = true;
-    if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
+    clearRemoteList();
     if (offlineNotice) {
       offlineNotice.hidden = false;
       const msgEl = $("#locOfflineNoticeText");
@@ -838,8 +844,7 @@ function triggerRemoteLocationSearch(rawQuery) {
   }
 
   if (isOfflineLocationMode()) {
-    if (remoteLoading) remoteLoading.hidden = true;
-    if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
+    clearRemoteList();
     if (offlineNotice) offlineNotice.hidden = true;
     return;
   }
@@ -847,21 +852,20 @@ function triggerRemoteLocationSearch(rawQuery) {
   if (offlineNotice) offlineNotice.hidden = true;
   if (resultsSection) resultsSection.hidden = false;
   if (remoteLoading) remoteLoading.hidden = false;
-  if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
+  clearRemoteList(false);
 
   nominatimRuntime.debounceTimer = setTimeout(async () => {
     nominatimRuntime.debounceTimer = null;
-    if (!state.locationDialogOpen || $("#modalRoot").hidden) return;
+    if (!isLocationDialogOpen()) return;
     const ctrl = new AbortController();
     nominatimRuntime.searchAbortController = ctrl;
     const res = await searchNominatim(trimmed, ctrl.signal);
     if (nominatimRuntime.searchAbortController === ctrl) {
       nominatimRuntime.searchAbortController = null;
     }
-    if (res.aborted || !state.locationDialogOpen || $("#modalRoot").hidden) return;
+    if (res.aborted || !isLocationDialogOpen()) return;
     if (!res.ok) {
-      if (remoteLoading) remoteLoading.hidden = true;
-      if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
+      clearRemoteList();
       const hasOfflineMatches = Boolean(cityList && !cityList.hidden && cityList.children.length > 0);
       if (!hasOfflineMatches && cityStatus) {
         cityStatus.textContent = "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)";
@@ -898,7 +902,7 @@ function bindLocManualLayoutSync() {
   if (!mq || typeof mq.addEventListener !== "function") return;
   locManualLayoutSyncBound = true;
   mq.addEventListener("change", e => {
-    if (!state.locationDialogOpen || $("#modalRoot")?.hidden) return;
+    if (!isLocationDialogOpen()) return;
     if (locManualUserToggled) return;
     const manualDetails = $("#locManualDetails");
     if (!manualDetails) return;
@@ -1097,23 +1101,21 @@ function openLocationModal(triggerEl, options = {}) {
   ensureCitiesLoaded();
 }
 
+function buildSelectOptionsHtml(list, selectedId) {
+  return list.map(item =>
+    `<option value="${item.id}"${item.id === selectedId ? " selected" : ""}>${escapeHtml(item.labelAr)}</option>`
+  ).join("");
+}
+
 function openCalcSettingsModal(triggerEl) {
   resetSharedModalState("calcDialogOpen");
 
   const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
   const locText = getLocationPillText(state.location);
 
-  const methodOptionsHtml = CALC_METHODS.map(m =>
-    `<option value="${m.id}"${m.id === current.method ? " selected" : ""}>${escapeHtml(m.labelAr)}</option>`
-  ).join("");
-
-  const highLatOptionsHtml = HIGH_LATITUDE_RULES.map(r =>
-    `<option value="${r.id}"${r.id === current.highLatitudeRule ? " selected" : ""}>${escapeHtml(r.labelAr)}</option>`
-  ).join("");
-
-  const madhabOptionsHtml = ASR_MADHABS.map(m =>
-    `<option value="${m.id}"${m.id === current.madhab ? " selected" : ""}>${escapeHtml(m.labelAr)}</option>`
-  ).join("");
+  const methodOptionsHtml = buildSelectOptionsHtml(CALC_METHODS, current.method);
+  const highLatOptionsHtml = buildSelectOptionsHtml(HIGH_LATITUDE_RULES, current.highLatitudeRule);
+  const madhabOptionsHtml = buildSelectOptionsHtml(ASR_MADHABS, current.madhab);
 
   const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => {
     const val = current.adjustments[f.key] || 0;
@@ -1460,14 +1462,12 @@ function openCalcSettingsModal(triggerEl) {
   }
 
   if (formEl) {
-    formEl.addEventListener("input", () => {
+    const onCalcFieldChange = () => {
       clearValidationUI();
       renderPreview();
-    });
-    formEl.addEventListener("change", () => {
-      clearValidationUI();
-      renderPreview();
-    });
+    };
+    formEl.addEventListener("input", onCalcFieldChange);
+    formEl.addEventListener("change", onCalcFieldChange);
     $$(".calc-step-btn", formEl).forEach(btn => {
       btn.onclick = () => {
         const key = btn.dataset.stepKey;
@@ -1476,8 +1476,7 @@ function openCalcSettingsModal(triggerEl) {
         if (!input) return;
         const nextVal = clampOffset(clampOffset(input.value) + delta);
         input.value = String(nextVal);
-        clearValidationUI();
-        renderPreview();
+        onCalcFieldChange();
       };
     });
     formEl.onsubmit = e => {
