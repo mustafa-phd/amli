@@ -92,7 +92,7 @@ const QADA_CATEGORIES = Object.freeze([
   Object.freeze({ id: "maghrib", shortLabel: "المغرب", modalLabel: "صلاة المغرب", plannerLabel: "صلاة المغرب", unit: "صلاة", isPrayer: true, isObligatory: true }),
   Object.freeze({ id: "isha", shortLabel: "العشاء", modalLabel: "صلاة العشاء", plannerLabel: "صلاة العشاء", unit: "صلاة", isPrayer: true, isObligatory: true }),
   Object.freeze({ id: "ayat", shortLabel: "صلاة الآيات", modalLabel: "صلاة الآيات", plannerLabel: "صلاة الآيات", unit: "صلاة", isPrayer: true, isObligatory: false }),
-  Object.freeze({ id: "fasting", shortLabel: "الصيام", modalLabel: "قضاء الصيام", plannerLabel: "صيام شهر رمضان", unit: "يوم", isPrayer: false, isObligatory: false })
+  Object.freeze({ id: "fasting", shortLabel: "الصيام", modalLabel: "قضاء الصيام", plannerLabel: "ايام صيام", unit: "يوم", isPrayer: false, isObligatory: false })
 ]);
 const QADA_CATEGORY_BY_ID = Object.freeze(
   Object.fromEntries(QADA_CATEGORIES.map(cat => [cat.id, cat]))
@@ -1288,7 +1288,7 @@ function validateQadaLedgerImport(rawInput) {
   const countsCheck = validateQadaCategoryMapStrict(parsed.counts, "الأعداد المتبقية");
   if (!countsCheck.ok) return countsCheck;
 
-  const baselinesCheck = validateQadaCategoryMapStrict(parsed.baselines, "الأرصدة الأساسية");
+  const baselinesCheck = validateQadaCategoryMapStrict(parsed.baselines, "الأعداد الأساسية");
   if (!baselinesCheck.ok) return baselinesCheck;
 
   if (typeof parsed.dailyPace !== "number" || !Number.isInteger(parsed.dailyPace) || parsed.dailyPace < QADA_DAILY_PACE_MIN || parsed.dailyPace > QADA_DAILY_PACE_MAX) {
@@ -1727,7 +1727,7 @@ function renderTrackerQada(now = new Date()) {
           if (metaEl) {
             metaEl.textContent = base > 0
               ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
-              : "لا يوجد رصيد مسجل بعد";
+              : "لا يوجد قضاء مسجل بعد";
           }
           const decBtn = row.querySelector(".qada-step-btn.is-dec");
           if (decBtn) decBtn.disabled = rem <= 0;
@@ -1752,7 +1752,7 @@ function renderTrackerQada(now = new Date()) {
           const prog = computeQadaCategoryProgress(rem, base);
           const metaText = base > 0
             ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
-            : "لا يوجد رصيد مسجل بعد";
+            : "لا يوجد قضاء مسجل بعد";
           const decAria = escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`));
           const incAria = escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`));
           return `
@@ -2132,12 +2132,12 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
         const confirmText = $("#qadaImportConfirmText");
         if (confirmText) {
           const remForms = { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" };
-          confirmText.textContent = `تحذير: سيؤدي الاستيراد إلى استبدال رصيدك الحالي (${formatArCount(currentTotal, remForms)}) بالرصيد الوارد (${formatArCount(incomingTotal, remForms)}). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
+          confirmText.textContent = `تحذير: سيؤدي الاستيراد إلى استبدال السجل الحالي (${formatArCount(currentTotal, remForms)}) بالسجل الوارد (${formatArCount(incomingTotal, remForms)}). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
         }
         confirmBox.hidden = false;
         const cancelBtn = $("#qadaImportCancelBtn");
         if (cancelBtn) cancelBtn.focus();
-        announceStatus("يرجى تأكيد استيراد سجل القضاء قبل استبدال الرصيد الحالي");
+        announceStatus("يرجى تأكيد استيراد سجل القضاء قبل استبدال السجل الحالي");
         return;
       }
       commitQadaImportPayload(validation.ledger);

@@ -84,7 +84,7 @@ function mountHeroClock(heroWrap) {
           <div class="hero-meta-actions">
             <button type="button" class="hero-timetable-btn sl" id="monthlyTimetableBtn" aria-haspopup="dialog" aria-controls="modalRoot" title="الإمساكية الشهرية">
               <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
-              <span>الإمساكية الشهرية</span>
+              <span>إمساكية</span>
             </button>
             <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
               <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="#ic-explore"/></svg>

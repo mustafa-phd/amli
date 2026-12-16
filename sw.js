@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v205';
+const CACHE_NAME = 'mafatih-m3-v206';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v14';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -14,10 +14,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=205',
-  './assets/css/base.css?v=205',
-  './assets/css/times.css?v=205',
-  './assets/js/pages/times.js?v=205',
+  './assets/js/theme-boot.js?v=206',
+  './assets/css/base.css?v=206',
+  './assets/css/times.css?v=206',
+  './assets/js/pages/times.js?v=206',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -283,21 +283,30 @@ self.addEventListener('fetch', e => {
 
     const isUnversionedJs = url.pathname.includes('/assets/js/') && !url.searchParams.has('v');
     const fetchStaticAsset = () => (isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request));
+    if (isUnversionedJs) {
+      e.respondWith(
+        caches.open(staticCacheName).then(cache =>
+          fetchStaticAsset().then(async res => {
+            if (res && res.ok && res.status === 200) {
+              const clean = await sanitizeResponse(res);
+              if (!clean.redirected) {
+                scheduleCachePut(cache, cacheKey, clean);
+              }
+              return clean;
+            }
+            return res;
+          }).catch(() =>
+            cache.match(cacheKey).then(hit => hit || cache.match(cacheKey, { ignoreSearch: true }))
+              .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }))
+          )
+        )
+      );
+      return;
+    }
     e.respondWith(
       caches.open(staticCacheName).then(cache =>
         cache.match(cacheKey).then(async cached => {
           if (cached) {
-            if (isUnversionedJs) {
-              const revalidate = fetchStaticAsset().then(async res => {
-                if (res && res.ok && res.status === 200) {
-                  const clean = await sanitizeResponse(res);
-                  if (!clean.redirected) {
-                    await cache.put(cacheKey, clean.clone());
-                  }
-                }
-              }).catch(() => {});
-              if (typeof e.waitUntil === 'function') e.waitUntil(revalidate);
-            }
             return cached.redirected ? sanitizeResponse(cached) : cached;
           }
           return fetchStaticAsset().then(async res => {
@@ -320,7 +329,7 @@ self.addEventListener('fetch', e => {
   }
 
   const navCachePromise = caches.open(CACHE_NAME);
-  const networkPromise = fetch(e.request).then(async res => {
+  const networkPromise = fetch(e.request, isNavDoc ? { cache: 'no-cache' } : undefined).then(async res => {
     if (res && res.ok && res.status === 200) {
       const clean = await sanitizeResponse(res);
       if (!clean.redirected) {
@@ -331,20 +340,27 @@ self.addEventListener('fetch', e => {
     return res;
   });
 
+  if (isNavDoc) {
+    e.respondWith(
+      networkPromise.catch(() =>
+        navCachePromise.then(cache =>
+          cache.match(cacheKey)
+            .then(fallback => fallback || cache.match(matchedHtmlKey || './index.html'))
+            .then(fallback => fallback || cache.match('./index.html'))
+            .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }))
+        )
+      )
+    );
+    return;
+  }
+
   e.respondWith(
     navCachePromise.then(cache =>
       cache.match(cacheKey).then(async cached => {
         if (cached) {
           return cached.redirected ? sanitizeResponse(cached) : cached;
         }
-        return networkPromise.catch(() => {
-          if (isNavDoc) {
-            return cache.match(matchedHtmlKey || './index.html')
-              .then(fallback => fallback || cache.match('./index.html'))
-              .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }));
-          }
-          return new Response('', { status: 503, statusText: 'Offline' });
-        });
+        return networkPromise.catch(() => new Response('', { status: 503, statusText: 'Offline' }));
       })
     )
   );
