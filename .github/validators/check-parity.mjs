@@ -1,27 +1,8 @@
 import { existsSync } from "node:fs";
-import { runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { INDEX_FIELDS, runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex } from "./build-timing-catalog.mjs";
 
-const INDEX_PARITY_FIELDS = [
-  "title",
-  "type",
-  "temporal",
-  "subtemporal",
-  "book",
-  "main",
-  "about",
-  "calendar_rules",
-  "execution_window",
-  "schedule_mode",
-  "schedule_anchor",
-  "hero_eligible",
-  "verification_status",
-  "verification_tier",
-  "entry_kind",
-  "content_status",
-  "requires_wudu",
-  "canonical_id"
-];
+const INDEX_PARITY_FIELDS = INDEX_FIELDS.filter(field => field !== "id");
 
 const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];
 const CHUNK_OPTIONAL_FIELDS = ["about", "guide", "fadila", "after_ziyarah", "primary_source_note"];

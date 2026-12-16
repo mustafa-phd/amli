@@ -1,17 +1,10 @@
-import { readdirSync } from "node:fs";
-import { HTML_PAGES, runCli, readText, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { HTML_PAGES, runCli, readText, walkFiles } from "./lib/load-data.mjs";
 
 // Canonical non-runtime source/schema files intentionally kept under data/
 // and excluded from Cloudflare Static Assets deployment via .assetsignore.
 export const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
   "data/mafatih_full.json",
   "data/timing_windows.json"
-]);
-
-// Canonical citation master file retained on disk for validators/manifest parity
-// while runtime loads sharded data/citations/chunk_*.json on demand.
-export const CANONICAL_VALIDATOR_DATA_FILES = new Set([
-  "data/citations_by_id.json"
 ]);
 
 export function validateOrphans() {
@@ -22,9 +15,7 @@ export function validateOrphans() {
   const scanFiles = [
     ...HTML_PAGES,
     "sw.js",
-    ...readdirSync(repoPath("assets/js"))
-      .filter(f => f.endsWith(".js"))
-      .map(f => `assets/js/${f}`)
+    ...walkFiles("assets/js").filter(rel => /^assets\/js\/[^/]+\.js$/.test(rel))
   ];
 
   const dataRefRe = /["'`](?:\.?\/)?(data\/[A-Za-z0-9_./-]+\.json)["'`]/g;
@@ -81,7 +72,7 @@ export function validateOrphans() {
       }
       continue;
     }
-    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel) || CANONICAL_VALIDATOR_DATA_FILES.has(rel)) {
+    if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel)) {
       continue;
     }
     if (!referenced.has(rel)) {

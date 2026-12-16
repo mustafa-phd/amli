@@ -1,9 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
-import { createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
+import { INDEX_FIELDS, isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
-
-const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
 
 export const HIJRI_MONTHS_GENITIVE = {
   1: "محرم",
@@ -45,28 +43,6 @@ export const WEEKDAYS_INDEFINITE_AR = {
   6: "سبت"
 };
 
-const INDEX_FIELDS = [
-  "id",
-  "title",
-  "type",
-  "temporal",
-  "subtemporal",
-  "book",
-  "main",
-  "about",
-  "calendar_rules",
-  "execution_window",
-  "schedule_mode",
-  "schedule_anchor",
-  "hero_eligible",
-  "verification_status",
-  "verification_tier",
-  "entry_kind",
-  "content_status",
-  "requires_wudu",
-  "canonical_id"
-];
-
 export const HOME_INDEX_FIELDS = [
   "id",
   "title",
@@ -96,24 +72,6 @@ const DAILY_OR_WEEKLY_TEMPORALS = new Set([
   "يومي / أوقات اليوم",
   "أسبوعي / أيام الأسبوع"
 ]);
-
-function collectBucketIds(buckets) {
-  const ids = new Set();
-  const visit = node => {
-    if (Array.isArray(node)) {
-      for (const v of node) {
-        if (typeof v === "number") ids.add(v);
-      }
-    } else if (node && typeof node === "object") {
-      for (const v of Object.values(node)) visit(v);
-    }
-  };
-  for (const [k, v] of Object.entries(buckets || {})) {
-    if (k === "version") continue;
-    visit(v);
-  }
-  return ids;
-}
 
 export function buildHomeIndex(fullItems, hijriDayBuckets) {
   const bucketIds = collectBucketIds(hijriDayBuckets);

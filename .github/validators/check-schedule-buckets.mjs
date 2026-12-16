@@ -1,5 +1,5 @@
 import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
-import { VALID_RULE_TYPES, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
+import { VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import {
   lookupDayBucketIds,
   hasDateSpecificOccasionFromBuckets,
@@ -11,24 +11,6 @@ function normBucket(b) {
   const eve = Array.isArray(b.eve_after_sunset) ? [...b.eve_after_sunset].sort((a, c) => a - c) : null;
   const day = Array.isArray(b.daytime) ? [...b.daytime].sort((a, c) => a - c) : null;
   return { eve, day };
-}
-
-function collectAllBucketIds(buckets) {
-  const ids = new Set();
-  const visit = node => {
-    if (Array.isArray(node)) {
-      for (const v of node) {
-        if (typeof v === "number") ids.add(v);
-      }
-    } else if (node && typeof node === "object") {
-      for (const v of Object.values(node)) visit(v);
-    }
-  };
-  for (const [k, v] of Object.entries(buckets || {})) {
-    if (k === "version") continue;
-    visit(v);
-  }
-  return ids;
 }
 
 export function validateScheduleBuckets(datasets) {
@@ -100,7 +82,7 @@ export function validateScheduleBuckets(datasets) {
 
   // Verify structural_note and reference_note entries did not leak into hijri_day_buckets.json
   // and every scheduled entry in hijri_day_buckets.json is a complete practice
-  const actualBucketIds = collectAllBucketIds(buckets);
+  const actualBucketIds = collectBucketIds(buckets);
   for (const item of full) {
     if (item.entry_kind === "structural_note" || item.entry_kind === "reference_note") {
       if (schedule[String(item.id)] !== undefined) {

@@ -24,7 +24,7 @@ export function createEmptyBuckets() {
   };
 }
 
-export function addToPhaseBucket(target, id, isEve, includeEve) {
+function addToPhaseBucket(target, id, isEve, includeEve) {
   if (isEve) {
     if (!target.eve_after_sunset.includes(id)) target.eve_after_sunset.push(id);
   } else if (includeEve) {
@@ -35,7 +35,7 @@ export function addToPhaseBucket(target, id, isEve, includeEve) {
   }
 }
 
-export function addToBucket(map, key, id, isEve, includeEve) {
+function addToBucket(map, key, id, isEve, includeEve) {
   if (!map[key]) map[key] = { eve_after_sunset: [], daytime: [] };
   addToPhaseBucket(map[key], id, isEve, includeEve);
 }
@@ -172,4 +172,22 @@ export function indexRulesIntoBuckets(buckets, id, rules, { errors } = {}) {
       }
     }
   }
+}
+
+export function collectBucketIds(buckets) {
+  const ids = new Set();
+  const visit = node => {
+    if (Array.isArray(node)) {
+      for (const v of node) {
+        if (typeof v === "number") ids.add(v);
+      }
+    } else if (node && typeof node === "object") {
+      for (const v of Object.values(node)) visit(v);
+    }
+  };
+  for (const [k, v] of Object.entries(buckets || {})) {
+    if (k === "version") continue;
+    visit(v);
+  }
+  return ids;
 }

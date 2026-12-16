@@ -1,5 +1,5 @@
 import { runCli, loadCoreDatasets, readJson } from "./lib/load-data.mjs";
-import { computeVerificationTier } from "./sync-citations.mjs";
+import { computeVerificationTier, projectCompactCitation } from "./sync-citations.mjs";
 import { getVerificationTier } from "../../assets/js/deed-modal.js";
 
 const VALID_VERIFICATION_STATUSES = new Set([
@@ -163,8 +163,8 @@ export function validateCitations(datasets) {
     return { name: "citations", ok: false, errors, summary: "invalid sources_catalog.json" };
   }
   if (!citations || typeof citations !== "object" || Array.isArray(citations)) {
-    errors.push("data/citations_by_id.json must be a JSON object");
-    return { name: "citations", ok: false, errors, summary: "invalid citations_by_id.json" };
+    errors.push("Sharded citation chunks (data/citations/chunk_*.json) must form a JSON object");
+    return { name: "citations", ok: false, errors, summary: "invalid sharded citation chunks" };
   }
 
   const sourceById = new Map();
@@ -204,9 +204,10 @@ export function validateCitations(datasets) {
     if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
       errors.push(`ID ${idStr}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
     }
+    const chunkPath = `data/citations/chunk_${Math.floor(item.id / 50)}.json`;
     const entry = citations[idStr];
     if (!entry || typeof entry !== "object") {
-      errors.push(`ID ${idStr}: missing from data/citations_by_id.json`);
+      errors.push(`ID ${idStr}: missing from ${chunkPath}`);
       continue;
     }
 
@@ -214,7 +215,7 @@ export function validateCitations(datasets) {
       errors.push(`ID ${idStr}: invalid verification_status in mafatih_full.json: ${JSON.stringify(item.verification_status)}`);
     }
     if (!VALID_VERIFICATION_STATUSES.has(entry.verification_status)) {
-      errors.push(`ID ${idStr}: invalid verification_status in citations_by_id.json: ${JSON.stringify(entry.verification_status)}`);
+      errors.push(`ID ${idStr}: invalid verification_status in ${chunkPath}: ${JSON.stringify(entry.verification_status)}`);
     }
     if (entry.verification_status !== item.verification_status) {
       errors.push(`ID ${idStr}: verification_status diverges (${item.verification_status} vs ${entry.verification_status})`);
@@ -223,11 +224,11 @@ export function validateCitations(datasets) {
     const fullCits = Array.isArray(item.citations) ? item.citations : [];
     const byIdCits = Array.isArray(entry.citations) ? entry.citations : null;
     if (!byIdCits) {
-      errors.push(`ID ${idStr}: citations_by_id.json entry missing citations array`);
+      errors.push(`ID ${idStr}: ${chunkPath} entry missing citations array`);
       continue;
     }
     if (fullCits.length !== byIdCits.length) {
-      errors.push(`ID ${idStr}: citations count diverges (${fullCits.length} in mafatih_full.json vs ${byIdCits.length} in citations_by_id.json)`);
+      errors.push(`ID ${idStr}: citations count diverges (${fullCits.length} in mafatih_full.json vs ${byIdCits.length} in ${chunkPath})`);
       continue;
     }
 
@@ -407,12 +408,12 @@ export function validateCitations(datasets) {
 
       for (const field of ["narrator", "narrator_specificity", "section", "volume_page", "note"]) {
         if ((cc[field] ?? "") !== (fc[field] ?? "")) {
-          errors.push(`ID ${idStr} citation[${i}]: '${field}' diverges between citations_by_id.json and mafatih_full.json`);
+          errors.push(`ID ${idStr} citation[${i}]: '${field}' diverges between ${chunkPath} and mafatih_full.json`);
         }
       }
       for (const numField of ["volume", "page"]) {
         if (cc[numField] !== fc[numField]) {
-          errors.push(`ID ${idStr} citation[${i}]: '${numField}' diverges between citations_by_id.json and mafatih_full.json`);
+          errors.push(`ID ${idStr} citation[${i}]: '${numField}' diverges between ${chunkPath} and mafatih_full.json`);
         }
       }
     }
@@ -420,15 +421,24 @@ export function validateCitations(datasets) {
 
   for (const idStr of Object.keys(citations)) {
     if (!fullById.has(idStr)) {
-      errors.push(`ID ${idStr}: present in data/citations_by_id.json but missing from data/mafatih_full.json`);
+      errors.push(`ID ${idStr}: present in sharded citation chunks but missing from data/mafatih_full.json`);
     }
   }
 
-  // Verify sharded citation chunks data/citations/chunk_0.json..chunk_14.json match citations_by_id.json
+  // Verify sharded citation chunks data/citations/chunk_0.json..chunk_14.json match data/mafatih_full.json
   const shardedChunks = new Map();
   for (let i = 0; i < 15; i++) {
     try {
-      shardedChunks.set(i, readJson(`data/citations/chunk_${i}.json`));
+      const chunkObj = readJson(`data/citations/chunk_${i}.json`);
+      shardedChunks.set(i, chunkObj);
+      for (const idStr of Object.keys(chunkObj || {})) {
+        const numId = Number(idStr);
+        if (!fullById.has(idStr)) {
+          errors.push(`ID ${idStr}: present in data/citations/chunk_${i}.json but missing from data/mafatih_full.json`);
+        } else if (Math.floor(numId / 50) !== i) {
+          errors.push(`ID ${idStr}: placed in wrong citation chunk data/citations/chunk_${i}.json (expected chunk_${Math.floor(numId / 50)}.json)`);
+        }
+      }
     } catch (err) {
       errors.push(`Sharded citation chunk data/citations/chunk_${i}.json error: ${err.message}`);
     }
@@ -438,10 +448,14 @@ export function validateCitations(datasets) {
     const chunkNum = Math.floor(item.id / 50);
     const chunkObj = shardedChunks.get(chunkNum);
     if (!chunkObj) continue;
+    const expectedCompact = {
+      verification_status: item.verification_status,
+      citations: (Array.isArray(item.citations) ? item.citations : []).map(projectCompactCitation)
+    };
     if (!(idStr in chunkObj)) {
       errors.push(`ID ${idStr}: missing from data/citations/chunk_${chunkNum}.json`);
-    } else if (JSON.stringify(chunkObj[idStr]) !== JSON.stringify(citations[idStr])) {
-      errors.push(`ID ${idStr}: sharded citation record in data/citations/chunk_${chunkNum}.json diverges from data/citations_by_id.json`);
+    } else if (JSON.stringify(chunkObj[idStr]) !== JSON.stringify(expectedCompact)) {
+      errors.push(`ID ${idStr}: sharded citation record in data/citations/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
     }
   }
 

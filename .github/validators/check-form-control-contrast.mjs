@@ -11,9 +11,7 @@
  *  4. Key tracker, settings, and overlay form controls bind borders to --c-control-border
  *     and use global focus-ring tokens on :focus-visible.
  */
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
-import { REPO_ROOT, runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
 
 function parseHexColor(hex) {
   const clean = hex.trim().replace(/^#/, "");
@@ -177,18 +175,17 @@ export function validateFormControlContrast() {
   );
 
   // 3. Scan every CSS file in assets/css/*.css for form control borders using --c-outline-variant
-  const cssDir = join(REPO_ROOT, "assets", "css");
-  const cssFiles = readdirSync(cssDir).filter(f => f.endsWith(".css")).sort();
+  const cssFiles = walkFiles("assets/css").filter(rel => /^assets\/css\/[^/]+\.css$/.test(rel));
   let scannedRules = 0;
-  for (const file of cssFiles) {
-    const css = readText(join("assets", "css", file));
+  for (const rel of cssFiles) {
+    const css = readText(rel);
     const rules = extractCssRules(css);
     for (const rule of rules) {
       if (!isFormControlSelector(rule.selector)) continue;
       scannedRules++;
       const badDecl = hasDirectOutlineVariantBorder(rule.body);
       if (badDecl) {
-        errors.push(`assets/css/${file}: form control "${rule.selector}" binds border to --c-outline-variant (${badDecl}); use --c-control-border instead`);
+        errors.push(`${rel}: form control "${rule.selector}" binds border to --c-outline-variant (${badDecl}); use --c-control-border instead`);
       }
     }
   }
@@ -196,7 +193,6 @@ export function validateFormControlContrast() {
   // 4. Explicit regression checks on target rules & focus ring alignment
   const trackerCss = readText("assets/css/tracker.css");
   const settingsCss = readText("assets/css/settings.css");
-  const overlaysCss = readText("assets/css/overlays.css");
 
   assert(
     /\.tracker-mafatih-search\{[^}]*--c-control-border/.test(trackerCss),

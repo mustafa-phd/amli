@@ -33,16 +33,11 @@ export function createMockStorage(options = {}) {
 
   return {
     map,
-    writeCounts,
     setThrowOnGet(flag) {
       throwOnGet = Boolean(flag);
     },
     resetCounters,
     resetWriteCount() {
-      writeCount = 0;
-      writeCounts.clear();
-    },
-    resetWriteCounts() {
       writeCount = 0;
       writeCounts.clear();
     },

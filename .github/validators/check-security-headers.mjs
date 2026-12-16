@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { HTML_PAGES, runCli, readText, repoPath, walkFiles } from "./lib/load-data.mjs";
 
 function scanForInlineStyles(errors) {
@@ -8,9 +8,8 @@ function scanForInlineStyles(errors) {
 
   const targets = [...HTML_PAGES, ...walkFiles("assets/js").filter(f => f.endsWith(".js"))];
   for (const relPath of targets) {
-    const abs = repoPath(relPath);
-    if (!existsSync(abs)) continue;
-    const lines = readFileSync(abs, "utf8").split(/\r?\n/);
+    if (!existsSync(repoPath(relPath))) continue;
+    const lines = readText(relPath).split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (inlineStyleAttrRe.test(line)) {

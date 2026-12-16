@@ -92,9 +92,26 @@ function expandCitation(citation, sourceById, idStr, index) {
   return expanded;
 }
 
+export function projectCompactCitation(citation) {
+  const compact = {
+    source_id: citation.source_id,
+    narrator: citation.narrator,
+    narrator_specificity: citation.narrator_specificity,
+    section: citation.section
+  };
+  if (citation.volume !== undefined) {
+    compact.volume = citation.volume;
+  }
+  if (citation.page !== undefined) {
+    compact.page = citation.page;
+  }
+  compact.volume_page = citation.volume_page;
+  compact.note = citation.note;
+  return compact;
+}
+
 export function syncCitations() {
   const sources = readJson("data/sources_catalog.json");
-  const citationsById = readJson("data/citations_by_id.json");
   const full = readJson("data/mafatih_full.json");
   const index = readJson("data/mafatih_index.json");
   const manifest = readJson("data/catalog_manifest.json");
@@ -125,43 +142,45 @@ export function syncCitations() {
   for (const item of full) {
     const id = item.id;
     const idStr = String(id);
-    const entry = citationsById[idStr];
-    if (!entry || typeof entry !== "object") {
-      throw new Error(`ID ${idStr}: missing from data/citations_by_id.json`);
+    if (typeof item.verification_status !== "string" || !item.verification_status) {
+      throw new Error(`ID ${idStr}: missing verification_status in data/mafatih_full.json`);
     }
-    if (!Array.isArray(entry.citations)) {
-      throw new Error(`ID ${idStr}: citations_by_id.json entry missing citations array`);
+    if (!Array.isArray(item.citations)) {
+      throw new Error(`ID ${idStr}: data/mafatih_full.json entry missing citations array`);
     }
+
+    const expandedCitations = item.citations.map((c, idx) => expandCitation(c, sourceById, idStr, idx));
+    const compactEntry = {
+      verification_status: item.verification_status,
+      citations: expandedCitations.map(projectCompactCitation)
+    };
 
     const chunkNum = Math.floor(id / 50);
     if (!citationChunkMap.has(chunkNum)) {
       citationChunkMap.set(chunkNum, {});
     }
-    citationChunkMap.get(chunkNum)[idStr] = entry;
+    citationChunkMap.get(chunkNum)[idStr] = compactEntry;
 
-    const expandedCitations = entry.citations.map((c, idx) => expandCitation(c, sourceById, idStr, idx));
     const computedTier = computeVerificationTier(
-      entry.verification_status,
+      item.verification_status,
       expandedCitations,
       item.entry_kind === "structural_note",
       sourceById
     );
 
-    const prevStatus = item.verification_status;
     const prevTier = item.verification_tier;
     const prevCitationsJson = JSON.stringify(item.citations ?? []);
     const nextCitationsJson = JSON.stringify(expandedCitations);
 
-    if (prevStatus !== entry.verification_status || prevTier !== computedTier || prevCitationsJson !== nextCitationsJson) {
-      item.verification_status = entry.verification_status;
+    if (prevTier !== computedTier || prevCitationsJson !== nextCitationsJson) {
       item.verification_tier = computedTier;
       item.citations = expandedCitations;
       updatedFullCount++;
     }
 
     const idxItem = indexById.get(id);
-    if (idxItem && (idxItem.verification_status !== entry.verification_status || idxItem.verification_tier !== computedTier)) {
-      idxItem.verification_status = entry.verification_status;
+    if (idxItem && (idxItem.verification_status !== item.verification_status || idxItem.verification_tier !== computedTier)) {
+      idxItem.verification_status = item.verification_status;
       idxItem.verification_tier = computedTier;
       updatedIndexCount++;
     }

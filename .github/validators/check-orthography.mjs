@@ -1,4 +1,4 @@
-import { HTML_PAGES, runCli, loadCoreDatasets, readJson, readText, walkFiles } from "./lib/load-data.mjs";
+import { HTML_PAGES, runCli, loadCoreDatasets, loadShardedCitations, readJson, readText, walkFiles } from "./lib/load-data.mjs";
 
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
@@ -702,8 +702,8 @@ export function validateOrthography(datasets) {
   }
 
   // 2. Check other runtime JSON datasets
-  const citations = datasets?.citations ?? readJson("data/citations_by_id.json");
-  walkJsonStrings("data/citations_by_id.json", citations, errors);
+  const citations = datasets?.citations ?? loadShardedCitations();
+  walkJsonStrings("data/citations/chunk_*.json", citations, errors);
   for (const [idStr, entry] of Object.entries(citations || {})) {
     if (!entry || !Array.isArray(entry.citations)) continue;
     const isSurah = QURANIC_SURAH_IDS.has(Number(idStr));
@@ -712,7 +712,7 @@ export function validateOrthography(datasets) {
       if (!c || typeof c !== "object") continue;
       for (const field of ["narrator", "section", "volume_page", "note"]) {
         if (typeof c[field] === "string") {
-          checkArabicOrthographyField(`data/citations_by_id.json ID ${idStr}.citations[${i}].${field}`, c[field], errors, {
+          checkArabicOrthographyField(`data/citations/chunk_*.json ID ${idStr}.citations[${i}].${field}`, c[field], errors, {
             checkStrictMafatih: true,
             isSurah
           });
@@ -754,7 +754,7 @@ export function validateOrthography(datasets) {
     name: "orthography",
     ok: errors.length === 0,
     errors,
-    summary: `${full.length} devotional records, 6 runtime JSONs (including citations_by_id.json), ${HTML_PAGES.length} HTML pages, and ${jsFiles.length} JS modules clean of Persian/editorial/placeholder/orthography defects`
+    summary: `${full.length} devotional records, 6 runtime JSON groups (including data/citations/chunk_*.json), ${HTML_PAGES.length} HTML pages, and ${jsFiles.length} JS modules clean of Persian/editorial/placeholder/orthography defects`
   };
 }
 

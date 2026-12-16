@@ -107,7 +107,6 @@ export async function validateSettingsAlertsCalc() {
     settingsCss.includes(".notif-select-wrap") && settingsCss.includes("padding-inline-end:36px"),
     "settings.css must style .notif-select-wrap and RTL padding-inline-end:36px on .notif-sound-select"
   );
-  const coreAppJs = readText("assets/js/core-app.js");
   assert(
     /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(readText("assets/js/notif-ui.js")),
     "notif-ui.js bindAlertToggleContainer must use closest?.('label') for M3 .sw markup"
