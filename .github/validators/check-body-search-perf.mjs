@@ -194,7 +194,7 @@ function loadCalendarSearchHarness({ items, allDetailsById }) {
   const getMatchesSlice = sliceBetween(
     calSrc,
     "const GLOBAL_SEARCH_PAGE_SIZE =",
-    "\nfunction getDayMatches(",
+    "\n/* Search Accordions",
     "calendar.js getGlobalSearchMatches"
   );
   const bodySearchSlice = sliceBetween(

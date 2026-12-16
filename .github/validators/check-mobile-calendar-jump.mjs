@@ -3,25 +3,48 @@ import vm from "node:vm";
 import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 
-function loadJumpHelpers(calendarJsSource, { queryMap, reducedMotion, announcements }) {
-  const startIdx = calendarJsSource.indexOf("function jumpToHijriCalendar(");
-  const endIdx = calendarJsSource.indexOf("function renderCalendarPage()");
+function loadAccordionHelpers(calendarJsSource, { queryMap, initialDesktop }) {
+  const startIdx = calendarJsSource.indexOf("/* Search Accordions");
+  const endIdx = calendarJsSource.indexOf("/* Search Act Types");
   if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
-    throw new Error("Could not locate mobile calendar jump helpers in assets/js/pages/calendar.js");
+    throw new Error("Could not locate Search Accordions helpers in assets/js/pages/calendar.js");
   }
   const snippet = calendarJsSource.slice(startIdx, endIdx);
+  const mqListeners = [];
+  let matchesDesktop = Boolean(initialDesktop);
+  const mockWindow = {
+    innerWidth: matchesDesktop ? 1280 : 390,
+    matchMedia(query) {
+      return {
+        media: query,
+        get matches() {
+          return matchesDesktop;
+        },
+        addEventListener(ev, fn) {
+          if (ev === "change") mqListeners.push(fn);
+        }
+      };
+    }
+  };
   const sandbox = {
-    $: sel => queryMap.get(sel) || null,
-    announceStatus: msg => announcements.push(msg),
-    prefersReducedMotion: () => Boolean(reducedMotion)
+    window: mockWindow,
+    $: sel => queryMap.get(sel) || null
   };
   vm.createContext(sandbox);
   vm.runInContext(
-    `${snippet}\nthis.__exports = { jumpToHijriCalendar, jumpBackToSearch };`,
+    `${snippet}\nthis.__exports = { initSearchAccordions, applySearchAccordionState, syncSearchAccordionsToViewport, searchAccordionState };`,
     sandbox,
-    { filename: "assets/js/pages/calendar.js#jump-helpers" }
+    { filename: "assets/js/pages/calendar.js#search-accordions" }
   );
-  return sandbox.__exports;
+  return {
+    ...sandbox.__exports,
+    fireViewportChange(nextDesktop) {
+      matchesDesktop = Boolean(nextDesktop);
+      mockWindow.innerWidth = matchesDesktop ? 1280 : 390;
+      for (const fn of mqListeners) fn({ matches: matchesDesktop });
+    },
+    listenerCount: () => mqListeners.length
+  };
 }
 
 export async function validateMobileCalendarJump() {
@@ -42,15 +65,6 @@ export async function validateMobileCalendarJump() {
     "#nav-calendar must keep href='calendar.html' and label 'بحث'"
   );
 
-  // Categories (#searchCatsSection) must remain before Calendar (#tab-calendar) in DOM order
-  const catsIdx = calendarHtml.indexOf('id="searchCatsSection"');
-  const calIdx = calendarHtml.indexOf('id="tab-calendar"');
-  assert(catsIdx !== -1, "calendar.html must keep #searchCatsSection (تصنيفات)");
-  assert(calIdx !== -1, "calendar.html must keep #tab-calendar (التقويم الهجري)");
-  assert(catsIdx < calIdx, "Categories (#searchCatsSection) must stay before Calendar (#tab-calendar)");
-  assert(calendarHtml.includes('<h2 class="sidebar-cats-title">تصنيفات</h2>'), "Categories heading 'تصنيفات' must remain intact");
-
-  // No top filter chip bar & no header search button; keep "جميع الأعمال" + filter button (#openCatsBtn)
   const headerMatch = calendarHtml.match(/<header[^>]*id="appBar"[\s\S]*?<\/header>/);
   const headerHtml = headerMatch ? headerMatch[0] : "";
   assert(!/ic-search|globalSearchBtn|headerSearch/i.test(headerHtml), "Top header must NOT add a Search button");
@@ -58,149 +72,123 @@ export async function validateMobileCalendarJump() {
     !/class="[^"]*chip-bar[^"]*"|id="searchChipBar"|id="topFilterChips"/i.test(calendarHtml),
     "calendar.html must NOT add a top multi-chip filter bar"
   );
-  assert(calendarHtml.includes('id="openCatsBtn"'), "calendar.html must keep filter trigger button (#openCatsBtn)");
   assert(calendarHtml.includes('id="searchAllActsLabel">جميع الأعمال</span>'), "calendar.html must keep 'جميع الأعمال' section heading");
 
-  // 2. Mobile-only jump button & back-to-search link markup
+  // 2. Complete absence of removed controls & sections
+  const removedIds = [
+    "openCatsBtn",
+    "catModalRoot",
+    "catModalDialog",
+    "filterTypeList",
+    "mobileCatList",
+    "filterResetBtn",
+    "filterApplyBtn",
+    "bodySearchToggle",
+    "bodySearchStatus",
+    "hijriConverterCard",
+    "upcomingOccasionsCard",
+    "upcomingOccExportIcsBtn",
+    "tab-calendar",
+    "calGrid",
+    "dayOccList",
+    "calendarJumpBtn",
+    "calendarBackToSearchBtn"
+  ];
+  for (const id of removedIds) {
+    assert(!calendarHtml.includes(`id="${id}"`), `calendar.html must NOT include removed #${id}`);
+  }
+  assert(!calendarHtml.includes("البحث في النصوص المحفوظة"), "calendar.html must NOT render 'البحث في النصوص المحفوظة'");
+  assert(!calendarHtml.includes("محوّل التاريخ الهجري والميلادي"), "calendar.html must NOT render Hijri-Gregorian converter");
+  assert(!calendarHtml.includes("المناسبات القادمة"), "calendar.html must NOT render 'المناسبات القادمة'");
+  assert(!calendarJs.includes("renderCalendar(") && !calendarJs.includes("openCatModal(") && !calendarJs.includes("toggleBodyTextSearch("), "calendar.js must remove dead calendar, filter modal, and body-search toggle handlers");
+
+  // 3. Exact DOM order: Search input -> الأعمال accordion -> تصنيفات accordion -> results (جميع الأعمال)
+  const searchInputIdx = calendarHtml.indexOf('id="globalSearchInput"');
+  const actsIdx = calendarHtml.indexOf('id="searchActsSection"');
+  const catsIdx = calendarHtml.indexOf('id="searchCatsSection"');
+  const resultsIdx = calendarHtml.indexOf('id="globalSearchGrid"');
+  assert(searchInputIdx !== -1, "calendar.html must include #globalSearchInput");
+  assert(actsIdx !== -1, "calendar.html must include #searchActsSection (الأعمال)");
+  assert(catsIdx !== -1, "calendar.html must include #searchCatsSection (تصنيفات)");
+  assert(resultsIdx !== -1, "calendar.html must include #globalSearchGrid");
   assert(
-    /<a[^>]*id="calendarJumpBtn"[^>]*href="#tab-calendar"[\s\S]*?التقويم الهجري[\s\S]*?<\/a>/.test(calendarHtml),
-    "calendar.html must include #calendarJumpBtn anchor linking to #tab-calendar labeled 'التقويم الهجري'"
+    searchInputIdx < actsIdx && actsIdx < catsIdx && catsIdx < resultsIdx,
+    "calendar.html DOM order must be: Search input -> الأعمال -> تصنيفات -> results"
   );
   assert(
-    /<a[^>]*id="calendarBackToSearchBtn"[^>]*href="#tab-search"[\s\S]*?العودة للبحث[\s\S]*?<\/a>/.test(calendarHtml),
-    "calendar.html must include #calendarBackToSearchBtn anchor linking to #tab-search labeled 'العودة للبحث'"
+    calendarHtml.includes('id="searchActsToggle"') &&
+    calendarHtml.includes('aria-controls="searchActsPanel"') &&
+    calendarHtml.includes('<span class="sidebar-cats-title">الأعمال</span>'),
+    "calendar.html must render accessible 'الأعمال' accordion toggle and panel"
   );
   assert(
-    /<h3[^>]*id="calMonthTitle"[^>]*tabindex="-1"/.test(calendarHtml),
-    "#calMonthTitle must have tabindex='-1' for accessible programmatic focus"
+    calendarHtml.includes('id="searchCatsToggle"') &&
+    calendarHtml.includes('aria-controls="searchCatsPanel"') &&
+    calendarHtml.includes('<span class="sidebar-cats-title">تصنيفات</span>'),
+    "calendar.html must render accessible 'تصنيفات' accordion toggle and panel"
   );
 
-  // 3. CSS checks: 44px touch targets, scroll-margin-top, and hidden on desktop >= 1024px
+  // 4. CSS checks: mobile controls stack at top, 44px+ touch targets, desktop 2-column grid
   assert(
-    /\.cal-jump-btn\{[^}]*min-height:44px/.test(calendarCss),
-    ".cal-jump-btn must enforce 44px minimum touch target"
+    /body\[data-page="calendar"\]\s+\.shell-sidebar\{[^}]*order:0/.test(calendarCss) &&
+    /body\[data-page="calendar"\]\s+\.shell-main\{[^}]*order:0/.test(calendarCss),
+    "calendar.css must keep controls stack at the top on mobile (natural DOM order)"
   );
   assert(
-    /\.cal-back-search-btn\{[^}]*min-height:44px/.test(calendarCss),
-    ".cal-back-search-btn must enforce 44px minimum touch target"
-  );
-  assert(
-    /\.cal-secondary-widget\{[^}]*scroll-margin-top:/.test(calendarCss),
-    ".cal-secondary-widget (#tab-calendar) must set scroll-margin-top to clear sticky header"
+    /\.search-accordion-toggle\{[^}]*min-height:48px/.test(calendarCss),
+    "calendar.css .search-accordion-toggle must enforce >=44px touch target"
   );
   const desktopMediaIdx = calendarCss.indexOf("@media (min-width:1024px)");
   assert(desktopMediaIdx !== -1, "assets/css/calendar.css must have @media (min-width:1024px) block");
-  const desktopCss = desktopMediaIdx !== -1 ? calendarCss.slice(desktopMediaIdx) : "";
-  assert(
-    /\.cal-jump-btn[^{]*\{[^}]*display:none/.test(desktopCss),
-    ".cal-jump-btn must be hidden on desktop (>= 1024px)"
-  );
-  assert(
-    /\.cal-back-search-btn[^{]*\{[^}]*display:none/.test(desktopCss),
-    ".cal-back-search-btn must be hidden on desktop (>= 1024px)"
-  );
 
-  // 4. JS wiring & runtime behavior checks (smooth vs reduced-motion + focus transfer)
-  assert(calendarJs.includes('$("#calendarJumpBtn")'), "assets/js/pages/calendar.js must wire #calendarJumpBtn");
-  assert(calendarJs.includes('$("#calendarBackToSearchBtn")'), "assets/js/pages/calendar.js must wire #calendarBackToSearchBtn");
-  assert(
-    /prefers-reduced-motion:\s*reduce/.test(readText("assets/js/state.js")) && /prefersReducedMotion\(\)/.test(calendarJs),
-    "assets/js/pages/calendar.js must respect prefers-reduced-motion via state.js prefersReducedMotion()"
-  );
-
-  const { byId, bySelector: queryMap } = createMockDocument({
+  // 5. Runtime accordion checks: < 1024px closed, >= 1024px open, live matchMedia sync respecting user toggle
+  const buildAccordionDoc = () => createMockDocument({
     elements: [
-      ["tab-calendar", "section"],
-      ["calMonthTitle", "h3"],
-      ["tab-search", "section"],
-      ["globalSearchInput", "input"],
-      ["calendarJumpBtn", "a"],
-      ["calendarBackToSearchBtn", "a"]
+      ["searchActsSection", "section"],
+      ["searchActsToggle", "button"],
+      ["searchActsPanel", "div"],
+      ["searchCatsSection", "section"],
+      ["searchCatsToggle", "button"],
+      ["searchCatsPanel", "div"]
     ]
   });
-  const tabCalendar = byId.get("tab-calendar");
-  const calMonthTitle = byId.get("calMonthTitle");
-  const tabSearch = byId.get("tab-search");
-  const globalSearchInput = byId.get("globalSearchInput");
-  const calendarJumpBtn = byId.get("calendarJumpBtn");
-  const calendarBackToSearchBtn = byId.get("calendarBackToSearchBtn");
-  const announcements = [];
 
-  // Normal motion -> smooth scroll + focus on #calMonthTitle
-  loadJumpHelpers(calendarJs, { queryMap, reducedMotion: false, announcements });
-  const jumpClickFn = calendarJumpBtn.listeners.get("click")?.[0];
-  const backClickFn = calendarBackToSearchBtn.listeners.get("click")?.[0];
-  assert(typeof jumpClickFn === "function", "#calendarJumpBtn click listener must be registered");
-  assert(typeof backClickFn === "function", "#calendarBackToSearchBtn click listener must be registered");
+  // 5a. Mobile initial (< 1024px): both closed; live resize to >= 1024px opens both
+  {
+    const { byId, bySelector } = buildAccordionDoc();
+    const harness = loadAccordionHelpers(calendarJs, { queryMap: bySelector, initialDesktop: false });
+    harness.initSearchAccordions();
+    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchActsPanel").hidden === true, "Mobile (<1024px): 'الأعمال' must be collapsed by default");
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Mobile (<1024px): 'تصنيفات' must be collapsed by default");
+    assert(harness.listenerCount() === 1, "initSearchAccordions must register a matchMedia(min-width: 1024px) change listener");
 
-  let prevented = false;
-  const jumped = jumpClickFn({ preventDefault() { prevented = true; } });
-  assert(jumped === true, "jumpToHijriCalendar() must return true when #tab-calendar exists");
-  assert(prevented === true, "jumpToHijriCalendar() must call event.preventDefault()");
-  assert(
-    tabCalendar.scrollIntoViewArgs.length === 1 && tabCalendar.scrollIntoViewArgs[0]?.behavior === "smooth" && tabCalendar.scrollIntoViewArgs[0]?.block === "start",
-    "jumpToHijriCalendar() must smooth-scroll #tab-calendar when reduced motion is off"
-  );
-  assert(
-    calMonthTitle.focusArgs.length === 1 && calMonthTitle.focusArgs[0]?.preventScroll === true,
-    "jumpToHijriCalendar() must move focus to #calMonthTitle with preventScroll: true"
-  );
-  assert(announcements.includes("تم الانتقال إلى التقويم الهجري"), "jumpToHijriCalendar() must announce status");
+    // User manually opens 'الأعمال', leaves 'تصنيفات' untouched
+    const actsClick = byId.get("searchActsToggle").listeners.get("click")?.[0];
+    assert(typeof actsClick === "function", "#searchActsToggle must bind a click handler");
+    actsClick();
+    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Clicking #searchActsToggle must expand 'الأعمال'");
 
-  // Reduced motion -> auto scroll + focus on #globalSearchInput for back-to-search
-  const reducedHelpers = loadJumpHelpers(calendarJs, { queryMap, reducedMotion: true, announcements });
-  reducedHelpers.jumpToHijriCalendar();
-  assert(
-    tabCalendar.scrollIntoViewArgs.length === 2 && tabCalendar.scrollIntoViewArgs[1]?.behavior === "auto",
-    "jumpToHijriCalendar() must use behavior: 'auto' when prefers-reduced-motion: reduce is active"
-  );
-  const backed = reducedHelpers.jumpBackToSearch();
-  assert(backed === true, "jumpBackToSearch() must return true when #tab-search exists");
-  assert(
-    tabSearch.scrollIntoViewArgs.length === 1 && tabSearch.scrollIntoViewArgs[0]?.behavior === "auto",
-    "jumpBackToSearch() must respect prefers-reduced-motion: reduce"
-  );
-  assert(
-    globalSearchInput.focusArgs.length === 1 && globalSearchInput.focusArgs[0]?.preventScroll === true,
-    "jumpBackToSearch() must move focus to #globalSearchInput with preventScroll: true"
-  );
-  assert(announcements.includes("تمت العودة إلى البحث"), "jumpBackToSearch() must announce status");
+    // Resize to desktop -> 'تصنيفات' auto-opens; resize back to mobile -> 'تصنيفات' auto-closes, 'الأعمال' stays manually open
+    harness.fireViewportChange(true);
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchCatsPanel").hidden === false, "Resize to >=1024px must auto-open untoggled 'تصنيفات'");
+    harness.fireViewportChange(false);
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Resize to <1024px must auto-close untoggled 'تصنيفات'");
+    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Manual toggle on 'الأعمال' must be preserved across viewport resize");
+  }
 
-  // 4. WCAG 1.4.4 Resize Text (200%) CSS regression assertions for 7-column Hijri calendar grid
-  assert(
-    /\.cal-grid\{[^}]*grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/.test(calendarCss),
-    "assets/css/calendar.css .cal-grid must use grid-template-columns:repeat(7,minmax(0,1fr)) to prevent 200% text overflow"
-  );
-  assert(
-    /\.cal-dow\{[^}]*min-width:0[^}]*overflow-wrap:anywhere/.test(calendarCss),
-    "assets/css/calendar.css .cal-dow must set min-width:0 and overflow-wrap:anywhere"
-  );
-  assert(
-    /\.cal-head-center\{[^}]*min-width:0/.test(calendarCss),
-    "assets/css/calendar.css .cal-head-center must set min-width:0 so month titles wrap cleanly"
-  );
-  const gNumRule = calendarCss.match(/\.cal-cell \.g-num\{([^}]*)\}/)?.[1] || "";
-  assert(
-    gNumRule.includes("overflow-wrap:anywhere") &&
-    !gNumRule.includes("white-space:nowrap") &&
-    !gNumRule.includes("text-overflow:ellipsis"),
-    "assets/css/calendar.css .cal-cell .g-num must wrap via overflow-wrap:anywhere without white-space:nowrap or text-overflow:ellipsis"
-  );
-  assert(
-    /\.cal-prog\{[^}]*max-width:100%[^}]*overflow-wrap:anywhere/.test(calendarCss),
-    "assets/css/calendar.css .cal-prog must set max-width:100% and overflow-wrap:anywhere"
-  );
-  const baseCalCellMinH = Number(calendarCss.match(/\.cal-cell\{[^}]*min-height:(\d+)px/)?.[1] || 0);
-  const mobileCalCellMinH = Number(calendarCss.match(/@media\s*\(max-width:640px\)\{\.cal-cell\{min-height:(\d+)px\}\}/)?.[1] || 0);
-  assert(
-    baseCalCellMinH >= 44 && mobileCalCellMinH >= 44,
-    `assets/css/calendar.css .cal-cell must preserve >=44px touch target height (got base=${baseCalCellMinH}px, mobile=${mobileCalCellMinH}px)`
-  );
+  // 5b. Desktop initial (>= 1024px): both open by default
+  {
+    const { byId, bySelector } = buildAccordionDoc();
+    const harness = loadAccordionHelpers(calendarJs, { queryMap: bySelector, initialDesktop: true });
+    harness.initSearchAccordions();
+    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Desktop (>=1024px): 'الأعمال' must be open by default");
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchCatsPanel").hidden === false, "Desktop (>=1024px): 'تصنيفات' must be open by default");
+  }
 
   return {
     ok: errors.length === 0,
     name: "mobile-calendar-jump",
-    summary: "calendar.html preserves 'بحث' nav, Categories-before-Calendar order, no chip bar; mobile-only #calendarJumpBtn & #calendarBackToSearchBtn wired with reduced-motion, focus management, and desktop hiding verified",
+    summary: "calendar.html Search redesign verified: حقل بحث -> الأعمال -> تصنيفات -> results order, removed controls/calendar widgets absent, and responsive <1024px/>=1024px accordions with live matchMedia sync & manual-toggle preservation",
     errors
   };
 }

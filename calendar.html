@@ -9,19 +9,17 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=219"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=219">
-<link rel="stylesheet" href="./assets/css/verify-badge.css?v=219">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=219">
-<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=219">
+<script src="./assets/js/theme-boot.js?v=220"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=220">
+<link rel="stylesheet" href="./assets/css/verify-badge.css?v=220">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=220">
+<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=220">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
 <link rel="modulepreload" href="./assets/js/tz-date.js">
 <link rel="modulepreload" href="./assets/js/sunset-boundary.js">
 <link rel="modulepreload" href="./assets/js/astro-engine.js">
-<link rel="modulepreload" href="./assets/js/day-buckets.js">
-<link rel="modulepreload" href="./assets/js/hijri-tools.js">
 <link rel="modulepreload" href="./assets/js/deed-modal.js">
 <link rel="modulepreload" href="./assets/js/collections-prefs.js">
 </head>
@@ -48,179 +46,64 @@
 </header>
 
 <main class="wrap">
-  <aside class="shell-sidebar" id="shellSidebar" aria-label="التصنيفات والتقويم الهجري">
-    <section class="sidebar-cats search-cats-panel" id="searchCatsSection" aria-label="تصنيفات الأعمال">
-      <div class="sidebar-cats-head">
-        <h2 class="sidebar-cats-title">تصنيفات</h2>
-        <span class="sidebar-cats-count" id="desktopCatsTotal"></span>
+  <aside class="shell-sidebar search-controls-col" id="shellSidebar" aria-label="البحث والتصفية">
+    <section class="card search-controls-card" id="searchInputSection" aria-label="البحث في مفاتيح الجنان">
+      <div class="search-page-head">
+        <h2 class="search-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg>بحث</h2>
       </div>
-      <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
+      <div class="gs-controls gs-controls-inline">
+        <div class="sbar gs-sbar">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+          <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
+          <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
+        </div>
+        <div class="recent-queries-tray" id="recentQueriesTray" role="region" aria-label="عمليات البحث الأخيرة" hidden>
+          <div class="recent-queries-head">
+            <span class="recent-queries-title"><svg class="ms s14" aria-hidden="true"><use href="#ic-history"/></svg>عمليات البحث الأخيرة</span>
+            <button type="button" class="recent-clear-all-btn sl" id="clearAllRecentQueriesBtn">مسح الكل</button>
+          </div>
+          <div class="recent-queries-list" id="recentQueriesList" role="list"></div>
+        </div>
+      </div>
     </section>
 
-    <section id="tab-calendar" class="cal-sidebar-panel cal-secondary-widget" aria-label="التقويم الهجري والمناسبات">
-      <div class="cal-secondary-head">
-        <span class="cal-secondary-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>التقويم الهجري</span>
-        <a class="cal-back-search-btn sl" id="calendarBackToSearchBtn" href="#tab-search">
-          <svg class="ms s14" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
-          <span>العودة للبحث</span>
-        </a>
+    <section class="sidebar-cats search-facet-panel" id="searchActsSection" aria-labelledby="searchActsHeading">
+      <h2 class="search-accordion-heading" id="searchActsHeading">
+        <button type="button" class="search-accordion-toggle sl" id="searchActsToggle" aria-expanded="false" aria-controls="searchActsPanel">
+          <span class="search-accordion-head-main">
+            <span class="sidebar-cats-title">الأعمال</span>
+            <span class="sidebar-cats-count" id="searchActsTotal"></span>
+          </span>
+          <svg class="ms s18 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+        </button>
+      </h2>
+      <div class="search-accordion-panel" id="searchActsPanel" hidden>
+        <div class="cat-list" id="searchActsList" role="group" aria-label="تصفية حسب نوع العمل"></div>
       </div>
-      <div class="card cal-card">
-        <div class="cal-head">
-          <button type="button" class="icon-btn sl" id="calPrev" aria-label="الشهر السابق"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_right"/></svg></button>
-          <div class="cal-head-center">
-            <h3 class="cal-month-title" id="calMonthTitle" tabindex="-1" aria-live="polite">رجب 1448</h3>
-            <div class="cal-picker-row">
-              <select class="cal-picker-select" id="calMonthSelect" aria-label="اختيار الشهر الهجري">
-                <option value="1">محرم</option>
-                <option value="2">صفر</option>
-                <option value="3">ربيع الأول</option>
-                <option value="4">ربيع الثاني</option>
-                <option value="5">جمادى الأولى</option>
-                <option value="6">جمادى الآخرة</option>
-                <option value="7" selected>رجب</option>
-                <option value="8">شعبان</option>
-                <option value="9">رمضان</option>
-                <option value="10">شوال</option>
-                <option value="11">ذو القعدة</option>
-                <option value="12">ذو الحجة</option>
-              </select>
-              <select class="cal-picker-select cal-year-select" id="calYearSelect" aria-label="اختيار السنة الهجرية"></select>
-            </div>
-            <div class="cal-greg-span" id="calGregSpan"></div>
-            <button type="button" class="btn tonal sl" id="calTodayBtn">اليوم</button>
-          </div>
-          <button type="button" class="icon-btn sl" id="calNext" aria-label="الشهر التالي"><svg class="ms" aria-hidden="true"><use href="#ic-chevron_left"/></svg></button>
-        </div>
-        <div class="cal-grid" id="calGrid"></div>
-      </div>
+    </section>
 
-      <div class="card">
-        <div class="cal-occ-head">
-          <h3 class="cal-occ-title" id="dayOccTitle">مناسبات اليوم</h3>
-        </div>
-        <div id="dayOccList" class="cal-occ-list"></div>
-      </div>
-
-      <details class="card cal-tools-card" id="hijriConverterCard">
-        <summary class="cal-tools-summary">
-          <span class="cal-tools-title"><svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>محوّل التاريخ الهجري والميلادي</span>
-          <svg class="ms s18 cal-tools-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-        </summary>
-        <div class="cal-tools-body">
-          <div class="cal-conv-block">
-            <div class="cal-conv-label">هجري إلى ميلادي</div>
-            <div class="cal-conv-row">
-              <div class="cal-conv-field">
-                <label class="cal-conv-field-label" for="convHijriDay">اليوم</label>
-                <input type="number" class="cal-conv-input cal-conv-day" id="convHijriDay" min="1" max="30" step="1" value="1" inputmode="numeric">
-              </div>
-              <div class="cal-conv-field cal-conv-field--grow">
-                <label class="cal-conv-field-label" for="convHijriMonth">الشهر</label>
-                <select class="cal-conv-select" id="convHijriMonth">
-                  <option value="1">محرم</option>
-                  <option value="2">صفر</option>
-                  <option value="3">ربيع الأول</option>
-                  <option value="4">ربيع الثاني</option>
-                  <option value="5">جمادى الأولى</option>
-                  <option value="6">جمادى الآخرة</option>
-                  <option value="7">رجب</option>
-                  <option value="8">شعبان</option>
-                  <option value="9">رمضان</option>
-                  <option value="10">شوال</option>
-                  <option value="11">ذو القعدة</option>
-                  <option value="12">ذو الحجة</option>
-                </select>
-              </div>
-              <div class="cal-conv-field">
-                <label class="cal-conv-field-label" for="convHijriYear">السنة</label>
-                <input type="number" class="cal-conv-input cal-conv-year" id="convHijriYear" min="1300" max="1600" step="1" value="1448" inputmode="numeric">
-              </div>
-            </div>
-            <div class="cal-conv-actions">
-              <button type="button" class="btn tonal sl" id="convH2GBtn">تحويل</button>
-              <button type="button" class="btn outlined sl" id="convH2GJumpBtn">عرض في التقويم</button>
-            </div>
-            <p class="cal-conv-result" id="convH2GResult" role="status" aria-live="polite" hidden></p>
-          </div>
-          <div class="cal-conv-block">
-            <div class="cal-conv-label">ميلادي إلى هجري</div>
-            <div class="cal-conv-row">
-              <div class="cal-conv-field cal-conv-field--date">
-                <label class="cal-conv-field-label" for="convGregInput">التاريخ الميلادي</label>
-                <input type="date" class="cal-conv-input cal-conv-date" id="convGregInput">
-              </div>
-            </div>
-            <div class="cal-conv-actions">
-              <button type="button" class="btn tonal sl" id="convG2HBtn">تحويل</button>
-              <button type="button" class="btn outlined sl" id="convG2HJumpBtn" hidden>عرض في التقويم</button>
-            </div>
-            <p class="cal-conv-result" id="convG2HResult" role="status" aria-live="polite" hidden></p>
-          </div>
-        </div>
-      </details>
-
-      <div class="card" id="upcomingOccasionsCard">
-        <div class="cal-occ-head">
-          <h3 class="cal-occ-title">المناسبات القادمة</h3>
-          <button type="button" class="btn outlined btn-sm sl cal-upcoming-export-btn" id="upcomingOccExportIcsBtn" aria-label="تصدير ICS للمناسبات القادمة">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-download"/></svg>
-            <span>تصدير ICS</span>
-          </button>
-        </div>
-        <div class="cal-upcoming-list" id="upcomingOccList"></div>
+    <section class="sidebar-cats search-facet-panel search-cats-panel" id="searchCatsSection" aria-labelledby="searchCatsHeading">
+      <h2 class="search-accordion-heading" id="searchCatsHeading">
+        <button type="button" class="search-accordion-toggle sl" id="searchCatsToggle" aria-expanded="false" aria-controls="searchCatsPanel">
+          <span class="search-accordion-head-main">
+            <span class="sidebar-cats-title">تصنيفات</span>
+            <span class="sidebar-cats-count" id="desktopCatsTotal"></span>
+          </span>
+          <svg class="ms s18 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+        </button>
+      </h2>
+      <div class="search-accordion-panel" id="searchCatsPanel" hidden>
+        <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
       </div>
     </section>
   </aside>
 
   <div class="shell-main" id="shellMain">
-    <section id="tab-search" class="search-page-section" aria-label="البحث الشامل في مفاتيح الجنان">
-      <div class="card search-controls-card">
-        <div class="search-page-head">
-          <h2 class="search-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg>بحث</h2>
-          <a class="cal-jump-btn sl" id="calendarJumpBtn" href="#tab-calendar">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
-            <span>التقويم الهجري</span>
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-          </a>
-        </div>
-        <div class="gs-controls gs-controls-inline">
-          <div class="sbar gs-sbar">
-            <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
-            <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
-            <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
-          </div>
-          <div class="other-filter-bar search-filter-bar" role="region" aria-label="تصفية الأعمال">
-            <button type="button" class="ofb-trigger sl" id="openCatsBtn" aria-haspopup="dialog" aria-controls="catModalRoot" aria-label="تصفية الأعمال حسب النوع والتصنيف">
-              <svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg>
-              <span>تصفية</span>
-              <span class="ofb-badge" id="searchFilterCountBadge" hidden>0</span>
-            </button>
-            <div class="ofb-pills" id="searchActivePills" role="group" aria-label="الفلاتر النشطة">
-              <span class="ofb-empty-label">جميع الأعمال</span>
-            </div>
-            <span class="mfb-count" id="globalSearchCount">0 عمل</span>
-          </div>
-          <div class="recent-queries-tray" id="recentQueriesTray" role="region" aria-label="عمليات البحث الأخيرة" hidden>
-            <div class="recent-queries-head">
-              <span class="recent-queries-title"><svg class="ms s14" aria-hidden="true"><use href="#ic-history"/></svg>عمليات البحث الأخيرة</span>
-              <button type="button" class="recent-clear-all-btn sl" id="clearAllRecentQueriesBtn">مسح الكل</button>
-            </div>
-            <div class="recent-queries-list" id="recentQueriesList" role="list"></div>
-          </div>
-          <div class="gs-meta-bar">
-            <button type="button" class="body-search-toggle sl" id="bodySearchToggle" role="switch" aria-checked="false">
-              <svg class="ms s16" aria-hidden="true"><use href="#ic-text_fields"/></svg>
-              <span>البحث في النصوص المحفوظة</span>
-            </button>
-          </div>
-          <p class="gs-body-status" id="bodySearchStatus" role="status" aria-live="polite" hidden></p>
-        </div>
-      </div>
-
+    <section id="tab-search" class="search-page-section" aria-label="نتائج البحث وجميع الأعمال">
       <div class="search-results-wrap">
         <div class="search-all-acts-head">
           <h3 class="search-all-acts-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-menu_book"/></svg><span id="searchAllActsLabel">جميع الأعمال</span></h3>
+          <span class="mfb-count" id="globalSearchCount">0 عمل</span>
         </div>
         <div class="two-col-grid gs-grid" id="globalSearchGrid"></div>
         <div class="gs-more-wrap">
@@ -230,33 +113,6 @@
     </section>
   </div>
 </main>
-
-<!-- MULTI-FACET FILTER BOTTOM SHEET -->
-<div class="modal-root cat-modal-root" id="catModalRoot" hidden>
-  <div class="m-scrim" id="catModalScrim"></div>
-  <div class="dialog cat-dialog" id="catModalDialog" role="dialog" aria-modal="true" aria-labelledby="catDlgTitle" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="catDlgTitle">تصفية الأعمال</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="catDlgCloseBtn" aria-label="إغلاق" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
-      </div>
-    </div>
-    <div class="dlg-body">
-      <section class="filter-sheet-sec" aria-labelledby="filterTypeHeading">
-        <h4 class="filter-sheet-sec-title" id="filterTypeHeading">نوع العمل</h4>
-        <div class="filter-opt-grid" id="filterTypeList" role="group" aria-label="تصفية حسب نوع العمل"></div>
-      </section>
-      <section class="filter-sheet-sec" aria-labelledby="filterOccasionHeading">
-        <h4 class="filter-sheet-sec-title" id="filterOccasionHeading">التصنيف والمناسبة</h4>
-        <div class="filter-opt-grid" id="mobileCatList" role="group" aria-label="تصفية حسب التصنيف والمناسبة"></div>
-      </section>
-    </div>
-    <div class="filter-sheet-foot">
-      <button type="button" class="btn outlined sl" id="filterResetBtn">إعادة ضبط</button>
-      <button type="button" class="btn sl" id="filterApplyBtn">عرض النتائج</button>
-    </div>
-  </div>
-</div>
 
 <!-- FLOATING TASBIH ACTION BUTTON -->
 <button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot" aria-expanded="false">
@@ -295,6 +151,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=219"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=220"></script>
 </body>
 </html>

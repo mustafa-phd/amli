@@ -129,7 +129,7 @@ export async function validatePerfBatch4b() {
   // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
   const pageEntries = [
     { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 11 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 11 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 9 },
     { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 9 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 13 },
     { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 9 }

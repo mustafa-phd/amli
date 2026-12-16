@@ -117,21 +117,11 @@ export async function validateBatch5bParity() {
     "overlays.css must contain reader progress and search highlight styles"
   );
 
-  // 4. Calendar Hijri picker, bidirectional converter & upcoming occasions
+  // 4. Hijri tools module precache & unit tests (calendar.html secondary widget intentionally removed in v220)
   assert(
-    calendarHtml.includes('<link rel="modulepreload" href="./assets/js/hijri-tools.js">') &&
-    calendarHtml.includes('id="calMonthSelect"') &&
-    calendarHtml.includes('id="calYearSelect"') &&
-    calendarHtml.includes('id="hijriConverterCard"') &&
-    calendarHtml.includes('id="upcomingOccasionsCard"'),
-    "calendar.html must include hijri-tools.js modulepreload, Hijri picker, converter, and upcoming occasions card"
-  );
-  assert(
-    calendarPageJs.includes("../hijri-tools.js") &&
-    calendarPageJs.includes("renderUpcomingOccasionsCard") &&
-    calendarPageJs.includes("runHijriToGregorianConversion") &&
-    calendarPageJs.includes("runGregorianToHijriConversion"),
-    "calendar.js must wire hijri-tools.js picker, bidirectional converter, and upcoming occasions"
+    !calendarHtml.includes('id="hijriConverterCard"') &&
+    !calendarHtml.includes('id="upcomingOccasionsCard"'),
+    "calendar.html must NOT render removed #hijriConverterCard or #upcomingOccasionsCard"
   );
   assert(
     swJs.includes("'./assets/js/hijri-tools.js'"),
@@ -251,15 +241,8 @@ export async function validateBatch5bParity() {
     `Dhu al-Hijjah upcoming 6 slots must collapse 1-10 range duplicates so Eid al-Ghadir (12-18) is visible`
   );
 
-  // 4e. Calendar refreshCalendarTools wiring & city-timezone converter defaults
+  // 4e. Shared refreshCalendarTools hook wiring across live refresh paths
   const locationIpJs = readText("assets/js/location-ip.js");
-  assert(
-    calendarPageJs.includes("TzDate.getCivilDateKey(new Date(), getActiveTimeZone())") &&
-    calendarPageJs.includes("gInput.dataset.userEdited") &&
-    calendarPageJs.includes("function refreshCalendarTools()") &&
-    calendarPageJs.includes("refreshCalendarTools,"),
-    "pages/calendar.js must seed #convGregInput via TzDate.getCivilDateKey, track userEdited, and export refreshCalendarTools"
-  );
   assert(
     coreJs.includes("const refreshCalendarTools =") &&
     coreJs.includes('"refreshCalendarTools"') &&
@@ -286,11 +269,11 @@ export async function validateBatch5bParity() {
     "assets/css/tracker.css must not suppress focus outline (outline:none) on .qada-count-input:focus or :focus-visible"
   );
 
-  // 6. Offline library pack lifecycle & actionable body-search status
+  // 6. Offline library pack lifecycle (body-search toggle/status UI removed from calendar.html in v220)
   assert(
-    calendarPageJs.includes("settings.html?from=calendar#offlineLibraryCard") &&
-    calendarPageJs.includes("gs-body-status-link"),
-    "calendar.js must provide actionable body-search status link to settings.html?from=calendar#offlineLibraryCard"
+    !calendarHtml.includes('id="bodySearchToggle"') &&
+    !calendarHtml.includes('id="bodySearchStatus"'),
+    "calendar.html must NOT render removed #bodySearchToggle or #bodySearchStatus"
   );
   assert(
     offlineDetailsJs.includes("async function clearOfflineLibraryPack()"),
