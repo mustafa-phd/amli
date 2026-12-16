@@ -174,8 +174,8 @@ export async function validateBatch3Ux(datasets) {
     "base.css must own desktop .snack/.adhan-banner offset, :has(:focus-visible) focus-ring rules, and shared forced-colors rules"
   );
   assert(
-    /@media\s*\(forced-colors:active\)[\s\S]*\.cal-cell\s+\.occ-dot/.test(calendarCss),
-    "calendar.css must own .cal-cell .occ-dot forced-colors rules"
+    /@media\s*\(forced-colors:active\)[\s\S]*\.cat-item\[aria-pressed="true"\]/.test(calendarCss),
+    "calendar.css must own .cat-item[aria-pressed='true'] forced-colors rules"
   );
 
   // 6. Shared tablist keyboard helper & calendar focus preservation
@@ -211,10 +211,10 @@ export async function validateBatch3Ux(datasets) {
   );
   assert(
     calendarJs.includes("preserveFocusAcrossRender") &&
-    calendarJs.includes("#filterResetBtn") &&
-    calendarJs.includes("#filterApplyBtn") &&
+    calendarJs.includes("#searchActsList") &&
+    calendarJs.includes("#desktopCatList") &&
     calendarJs.includes("function removeRecentSearch("),
-    "calendar.js must preserve focus across search categories, filter options, and recent-search removal"
+    "calendar.js must preserve focus across search act types, categories, and recent-search removal"
   );
 
   // 7. Sticky Imsakiyah headers/day col, mobile <380px heatmap wrap, desktop 384px calendar sidebar

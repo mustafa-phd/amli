@@ -45,7 +45,7 @@ export async function validateTimetableExport() {
     !timesJs.includes("loadTimetableExportModule"),
     "times.js must NOT render or wire removed Imsakiyah export buttons"
   );
-  assert(calendarHtml.includes('id="upcomingOccExportIcsBtn"') && calendarJs.includes("upcomingOccExportIcsBtn"), "calendar.html & calendar.js must wire #upcomingOccExportIcsBtn");
+  assert(!calendarHtml.includes('id="upcomingOccExportIcsBtn"') && !calendarJs.includes("upcomingOccExportIcsBtn"), "calendar.html & calendar.js must NOT render removed #upcomingOccExportIcsBtn");
 
   // Lazy-loading guardrail: never modulepreloaded in HTML
   for (const htmlFile of HTML_PAGES) {
