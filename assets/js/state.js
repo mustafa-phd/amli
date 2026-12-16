@@ -348,11 +348,11 @@ const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const DEFAULT_ALERT_PREFS = Object.freeze({
   enabled: true,
   fajr: true,
-  shuruq: true,
+  shuruq: false,
   dhuhr: true,
-  asr: true,
+  asr: false,
   maghrib: true,
-  isha: true,
+  isha: false,
   imsak: false,
   midnight: false,
   extraStations: false,
@@ -438,7 +438,7 @@ const DEFAULT_COLLECTION_ID = "favorites";
 const READER_FONT_MIN = 14;
 const READER_FONT_MAX = 30;
 const READER_FONT_DEFAULT = 17;
-const READER_FONT_STEP = 2;
+const READER_FONT_STEP = 1;
 const READER_LINE_HEIGHTS = [1.8, 2.15, 2.5];
 const READER_LINE_HEIGHT_DEFAULT = 2.15;
 const READER_KEEP_AWAKE_DEFAULT = true;
@@ -622,9 +622,9 @@ function saveTimerFilters(filters) {
 }
 
 const WORSHIP_TOGGLES = [
-  { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: SHURUQ_TOGGLE_KEY },
-  { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: ASR_FADILA_TOGGLE_KEY },
-  { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: ISHA_OPT_TOGGLE_KEY }
+  { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: SHURUQ_TOGGLE_KEY, alertKey: "shuruq" },
+  { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: ASR_FADILA_TOGGLE_KEY, alertKey: "asr" },
+  { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: ISHA_OPT_TOGGLE_KEY, alertKey: "isha" }
 ];
 const state = {
   data: [],

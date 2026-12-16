@@ -50,11 +50,6 @@
 .settings-alerts-card .notif-section-title{margin:0;font:700 0.6875rem/1.455 var(--f);color:var(--c-on-surface)}
 .settings-alerts-card .notif-preview-btn{flex:none;min-height:44px;padding:0 10px;font-size:0.6875rem;display:inline-flex;align-items:center;gap:4px}
 .settings-alerts-card .notif-cache-status{margin:0;font:500 0.6563rem/1.524 var(--f);color:var(--c-primary)}
-.settings-alerts-card .notif-per-prayer-block{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px dashed var(--c-outline-variant)}
-.settings-alerts-card .notif-per-prayer-note{margin:0;font:400 0.6875rem/1.5 var(--f);color:var(--c-on-surface-variant)}
-.settings-alerts-card .notif-per-prayer-list{display:flex;flex-direction:column;gap:6px}
-.settings-alerts-card .notif-per-prayer-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.settings-alerts-card .notif-per-prayer-lbl{min-width:5.5rem;font:600 0.7188rem/1.45 var(--f);color:var(--c-on-surface)}
 .settings-alerts-card .notif-test-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
 .settings-alerts-card .notif-test-btn{min-height:44px}
 @media (max-width:400px){

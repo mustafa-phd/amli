@@ -4,7 +4,6 @@ import {
   coreHooks,
   lazyHooks,
   ADHAN_CLIPS,
-  OBLIGATORY_ALERT_SOUND_KEYS,
   isAdhanClipMode,
   resolveStationSoundMode,
   getReferencedAdhanClipIds,
@@ -27,8 +26,7 @@ import {
   isAdhanClipCached,
   cacheAdhanClip,
   pruneUnusedAdhanCache,
-  stopAdhanPlayback,
-  openLocationModal
+  stopAdhanPlayback
 } from "./core-app.js";
 
 const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
@@ -102,11 +100,6 @@ function syncAlertPrefsUI() {
       const key = input.getAttribute("data-alert-key");
       if (key && key in prefs) input.checked = Boolean(prefs[key]);
     });
-    container.querySelectorAll("select[data-station-sound]").forEach(sel => {
-      ensureAdhanOptgroup(sel);
-      const key = sel.getAttribute("data-station-sound");
-      sel.value = (key && prefs.stationSoundModes && prefs.stationSoundModes[key]) || "";
-    });
   }
   const offsetSelect = ensureNotifOffsetSection();
   if (offsetSelect) offsetSelect.value = String(prefs.preAlertMinutes);
@@ -148,9 +141,6 @@ function applyNotifStatusToTarget(target, info) {
     target.disableBtn.title = info.isDisabled ? "الإشعارات معطّلة" : "تعطيل الإشعارات";
     target.disableBtn.removeAttribute("aria-label");
   }
-  if (target.defaultLocWarn) {
-    target.defaultLocWarn.hidden = !info.defaultLocWarnVisible;
-  }
   if (target.steps) {
     target.steps.innerHTML = info.stepsHtml;
     target.steps.hidden = !info.stepsVisible;
@@ -172,19 +162,16 @@ function syncNotifBtn() {
     badge: $("#notifStateBadge"),
     status: $("#notifStatusText"),
     steps: $("#notifRecoverySteps"),
-    defaultLocWarn: $("#notifDefaultLocWarn"),
     disableBtn: $("#notifDisableBtn")
   };
   const settingsTarget = {
     badge: $("#settingsNotifStateBadge"),
     steps: $("#settingsNotifRecoverySteps"),
-    defaultLocWarn: $("#settingsNotifDefaultLocWarn"),
     enableBtn: $("#settingsNotifEnableBtn"),
     disableBtn: $("#settingsNotifDisableBtn")
   };
   const hasPopoverTarget = Boolean(popoverTarget.badge || popoverTarget.status || popoverTarget.steps || popoverTarget.disableBtn);
   const hasSettingsTarget = Boolean(settingsTarget.badge || settingsTarget.steps || settingsTarget.disableBtn);
-  const isDefaultLoc = Boolean(state.location && state.location.source === "default");
   if (!btn && !hasPopoverTarget && !hasSettingsTarget) return;
   if (btn) btn.hidden = false;
   syncAlertPrefsUI();
@@ -198,7 +185,6 @@ function syncNotifBtn() {
   let badgeText = "غير مفعّلة";
   let badgeClass = "pop-badge";
   const statusText = "";
-  let popoverDefaultLocWarnVisible = false;
   let stepsHtml = "";
   let stepsVisible = false;
 
@@ -240,7 +226,6 @@ function syncNotifBtn() {
       btnTitle = "الإشعارات مفعّلة";
       badgeText = "مفعّلة";
       badgeClass = "pop-badge ok";
-      popoverDefaultLocWarnVisible = isDefaultLoc;
     } else if (perm === "denied") {
       btnAriaLabel = "الإشعارات محظورة — عرض خطوات التفعيل";
       btnTitle = "الإشعارات محظورة";
@@ -270,33 +255,14 @@ function syncNotifBtn() {
     stepsHtml,
     stepsVisible
   };
-  applyNotifStatusToTarget(popoverTarget, {
-    ...baseInfo,
-    defaultLocWarnVisible: popoverDefaultLocWarnVisible
-  });
+  applyNotifStatusToTarget(popoverTarget, baseInfo);
   applyNotifStatusToTarget(settingsTarget, {
     ...baseInfo,
     stepsHtml: isPermissionDenied ? deniedStepsHtml : stepsHtml,
-    stepsVisible: isPermissionDenied ? true : stepsVisible,
-    defaultLocWarnVisible: isDefaultLoc
+    stepsVisible: isPermissionDenied ? true : stepsVisible
   });
 }
 if (typeof document !== "undefined") syncNotifBtn();
-const notifPickCityBtnEl = $("#notifPickCityBtn");
-if (notifPickCityBtnEl) {
-  notifPickCityBtnEl.onclick = e => {
-    e.stopPropagation();
-    closeHeaderPopovers();
-    openLocationModal($("#notifBtn"));
-  };
-}
-const settingsNotifPickCityBtnEl = $("#settingsNotifPickCityBtn");
-if (settingsNotifPickCityBtnEl) {
-  settingsNotifPickCityBtnEl.onclick = e => {
-    e.stopPropagation();
-    openLocationModal(settingsNotifPickCityBtnEl);
-  };
-}
 const notifManageSettingsLinkEl = $("#notifManageSettingsLink");
 if (notifManageSettingsLinkEl) {
   notifManageSettingsLinkEl.onclick = e => {
@@ -379,13 +345,7 @@ async function handleNotifEnableClick(e) {
   const p = await Notification.requestPermission();
   syncNotifBtn();
   if (p === "granted") {
-    const isDefaultLoc = Boolean(state.location && state.location.source === "default");
-    toast(
-      isDefaultLoc
-        ? "تم تفعيل الإشعارات، لكنها تستخدم الموقع الافتراضي (العمارة). اختر مدينتك لضبط الأوقات."
-        : "تم تفعيل الإشعارات.",
-      isDefaultLoc ? "warn" : "success"
-    );
+    toast("تم تفعيل الإشعارات.", "success");
     scheduleCoreStationAlertsNow();
   } else if (p === "denied") {
     toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
@@ -475,24 +435,6 @@ if (alertSoundSelectEl) {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: nextMode });
     syncAdhanCacheForSelectedMode(nextMode, { verifyCurrentMode: true, clearWhenNonAdhan: true });
   };
-}
-const alertPerPrayerWrap = $("#alertPerPrayerSounds");
-if (alertPerPrayerWrap && typeof alertPerPrayerWrap.querySelectorAll === "function") {
-  alertPerPrayerWrap.querySelectorAll("select[data-station-sound]").forEach(sel => {
-    sel.onchange = () => {
-      const key = sel.getAttribute("data-station-sound");
-      if (!key || !OBLIGATORY_ALERT_SOUND_KEYS.includes(key)) return;
-      unlockAlertAudio();
-      stopAdhanPlayback();
-      const cur = normalizeAlertPrefs(state.alertPrefs);
-      const nextMap = { ...(cur.stationSoundModes || {}) };
-      if (sel.value) nextMap[key] = sel.value;
-      else delete nextMap[key];
-      state.alertPrefs = saveAlertPrefs({ ...cur, stationSoundModes: nextMap });
-      syncAdhanCacheForSelectedMode(sel.value);
-      announceStatus("تم تحديث صوت تنبيه الصلاة");
-    };
-  });
 }
 const alertTestNotifBtnEl = $("#alertTestNotifBtn");
 if (alertTestNotifBtnEl) {

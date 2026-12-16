@@ -20,10 +20,10 @@ export async function validatePerPrayerAlerts() {
   const adhanJs = readText("assets/js/adhan-audio.js");
   const swJs = readText("sw.js");
 
-  assert(settingsHtml.includes('id="alertPerPrayerSounds"'), "settings.html must include #alertPerPrayerSounds");
+  assert(!settingsHtml.includes('id="alertPerPrayerSounds"'), "settings.html must NOT include removed #alertPerPrayerSounds");
   assert(settingsHtml.includes('id="alertTestNotifBtn"'), "settings.html must include #alertTestNotifBtn");
   for (const key of ["fajr", "dhuhr", "asr", "maghrib", "isha"]) {
-    assert(settingsHtml.includes(`data-station-sound="${key}"`), `settings.html must include select[data-station-sound="${key}"]`);
+    assert(!settingsHtml.includes(`data-station-sound="${key}"`), `settings.html must NOT include removed select[data-station-sound="${key}"]`);
   }
   assert(coreJs.includes("function showPrayerNotification") && notifUiJs.includes("alertTestNotifBtn"), "core-app.js must export shared showPrayerNotification and notif-ui.js must bind #alertTestNotifBtn");
   assert(!timesJs.includes("function showPrayerNotification") && alertSyncJs.includes("resolveStationSoundMode"), "alert-sync.js must reuse shared showPrayerNotification and resolveStationSoundMode");

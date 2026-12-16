@@ -25,7 +25,6 @@ function createMockDom() {
       ["settingsNotifStateBadge", "span"],
       ["settingsNotifStatusText", "p"],
       ["settingsNotifRecoverySteps", "ol", { hidden: true }],
-      ["settingsNotifDefaultLocWarn", "div", { hidden: true }],
       ["settingsNotifEnableBtn", "button", { hidden: true }],
       ["settingsNotifDisableBtn", "button"],
       ["alertPreOffsetSelect", "select"],
@@ -67,8 +66,6 @@ export async function validateSettingsAlertsCalc() {
     "settingsNotifEnableBtn",
     "settingsNotifDisableBtn",
     "notifMenuWrap",
-    "settingsNotifDefaultLocWarn",
-    "settingsNotifPickCityBtn",
     "settingsNotifRecoverySteps",
     "alertToggleFajr",
     "alertToggleShuruq",
@@ -91,6 +88,9 @@ export async function validateSettingsAlertsCalc() {
   }
   assert(!settingsHtml.includes('id="settingsNotifStatusText"'), "settings.html must NOT include removed #settingsNotifStatusText");
   assert(!settingsHtml.includes('id="settingsNotifAudioNote"'), "settings.html must NOT include removed #settingsNotifAudioNote");
+  assert(!settingsHtml.includes('id="settingsNotifDefaultLocWarn"'), "settings.html must NOT include removed #settingsNotifDefaultLocWarn");
+  assert(!settingsHtml.includes('id="settingsNotifPickCityBtn"'), "settings.html must NOT include removed #settingsNotifPickCityBtn");
+  assert(!settingsHtml.includes('id="alertPerPrayerSounds"'), "settings.html must NOT include removed #alertPerPrayerSounds");
   const alertsCardStart = settingsHtml.indexOf('id="settingsAlertsCard"');
   const alertsCardEnd = settingsHtml.indexOf("</section>", alertsCardStart);
   const alertsCardHtml = alertsCardStart >= 0 && alertsCardEnd > alertsCardStart ? settingsHtml.slice(alertsCardStart, alertsCardEnd) : "";
@@ -98,9 +98,9 @@ export async function validateSettingsAlertsCalc() {
   assert(swMatches.length === 9, `#settingsAlertsCard must render 9 M3 .sw switches (found ${swMatches.length})`);
   assert(
     alertsCardHtml.includes('class="notif-select-wrap"') &&
-    (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 7 &&
-    (alertsCardHtml.match(/href="#ic-expand_more"/g) || []).length >= 7,
-    "#settingsAlertsCard must wrap all 7 selects in .notif-select-wrap with #ic-expand_more chevrons"
+    (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&
+    (alertsCardHtml.match(/href="#ic-expand_more"/g) || []).length >= 2,
+    "#settingsAlertsCard must wrap both selects in .notif-select-wrap with #ic-expand_more chevrons"
   );
   const settingsCss = readText("assets/css/settings.css");
   assert(
@@ -176,6 +176,7 @@ export async function validateSettingsAlertsCalc() {
   // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
   const sharedShell = readText("assets/js/shared-shell.js");
   assert(sharedShell.includes('id="notifPopover"'), "shared-shell.js must include #notifPopover");
+  assert(!sharedShell.includes('id="notifDefaultLocWarn"'), "shared-shell.js must NOT include removed #notifDefaultLocWarn");
   assert(sharedShell.includes('id="notifManageSettingsLink"') && sharedShell.includes('id="notifDisableBtn"') && !sharedShell.includes('id="notifEnableBtn"'), "shared-shell.js #notifPopover must include #notifManageSettingsLink and #notifDisableBtn without #notifEnableBtn");
   for (const movedId of ["notifPrayersDisclosure", "alertToggleFajr", "alertSoundSelect", "alertSoundPreviewBtn"]) {
     assert(!sharedShell.includes(movedId), `shared-shell.js must not contain moved control #${movedId}`);
@@ -232,8 +233,14 @@ export async function validateSettingsAlertsCalc() {
     );
 
     // 3b. syncAlertPrefsUI updates toggles, pre-alert offset, and Adhan clip optgroup inside #settingsAlertsCard
+    const defaultAlerts = normalizeAlertPrefs({});
+    assert(
+      defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true &&
+      defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false,
+      "Default alert prefs must have fajr/dhuhr/maghrib ON and shuruq/asr/isha OFF"
+    );
     state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
+      ...defaultAlerts,
       fajr: true,
       shuruq: false,
       maghrib: true,
@@ -253,7 +260,7 @@ export async function validateSettingsAlertsCalc() {
       "syncAlertPrefsUI must populate Adhan optgroup in #alertSoundSelect"
     );
 
-    // 3c. syncNotifBtn mirrors permission status & default-location warning to both #notifPopover and #settingsAlertsCard
+    // 3c. syncNotifBtn mirrors permission status to both #notifPopover and #settingsAlertsCard without default-location warning
     state.location = { cityAr: "العمارة", lat: 31.8356, lng: 47.1448, tz: "Asia/Baghdad", source: "default" };
     const MockNotifDefault = function () {};
     MockNotifDefault.permission = "default";
@@ -262,8 +269,6 @@ export async function validateSettingsAlertsCalc() {
     setNavigator({ userAgent: "Mozilla/5.0 (X11; Linux x86_64)", maxTouchPoints: 0 });
     syncNotifBtn();
     assert(dom.byId.get("settingsNotifEnableBtn").hidden === false, "default permission must show #settingsNotifEnableBtn");
-    assert(dom.byId.get("settingsNotifDefaultLocWarn").hidden === false, "default city must show #settingsNotifDefaultLocWarn");
-    assert(dom.byId.get("notifDefaultLocWarn").hidden === true, "default permission keeps compact #notifPopover default-loc warn hidden");
 
     MockNotifDefault.permission = "granted";
     dom.byId.get("notifDisableBtn").setAttribute("aria-label", "stale-override");
@@ -271,7 +276,6 @@ export async function validateSettingsAlertsCalc() {
     syncNotifBtn();
     assert(dom.byId.get("settingsNotifStateBadge").textContent === "مفعّلة", "granted permission must set #settingsNotifStateBadge to مفعّلة");
     assert(dom.byId.get("settingsNotifEnableBtn").hidden === false && dom.byId.get("settingsNotifEnableBtn").getAttribute("aria-pressed") === "true", "granted permission must keep #settingsNotifEnableBtn visible with aria-pressed='true' alongside #settingsNotifDisableBtn");
-    assert(dom.byId.get("notifDefaultLocWarn").hidden === false, "granted + default city must show #notifDefaultLocWarn");
     // WCAG 2.5.3 Label in Name: disable buttons must NOT carry overriding aria-label in enabled or disabled states
     assert(
       dom.byId.get("notifDisableBtn").getAttribute("aria-label") === null &&
@@ -300,8 +304,6 @@ export async function validateSettingsAlertsCalc() {
 
     state.location = { cityAr: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
     syncNotifBtn();
-    assert(dom.byId.get("settingsNotifDefaultLocWarn").hidden === true, "custom city must hide #settingsNotifDefaultLocWarn");
-    assert(dom.byId.get("notifDefaultLocWarn").hidden === true, "custom city must hide #notifDefaultLocWarn");
 
     // iOS Safari unsupported Notification recovery instructions mirrored to settings card
     delete globalThis.Notification;

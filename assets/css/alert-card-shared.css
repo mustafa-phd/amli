@@ -3,8 +3,6 @@
 .pop-badge.ok{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .pop-badge.warn{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .pop-steps{margin:0;padding:8px 18px 8px 10px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:400 0.6875rem/1.636 var(--f);color:var(--c-on-surface);display:flex;flex-direction:column;gap:4px}
-.pop-warn-box{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
-.pop-warn-text{margin:0;font:500 0.6875rem/1.636 var(--f);color:var(--c-on-secondary-container)}
 .pop-action{width:100%;min-height:44px;font-size:0.6875rem}
 .notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}
 .notif-actions-row .pop-action{flex:1 1 0;min-width:0;width:auto;padding-inline:8px;white-space:nowrap}
