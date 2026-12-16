@@ -16,7 +16,7 @@
   .header-timetable-btn .ms{font-size:18px}
 }
 @media (max-width:360px){
-  #dailySummaryBar{min-width:48px}
+  #dailySummaryBar{min-width:0}
 }
 #miniClockIcon,.hero-clock .ms.s16{width:16px;height:16px;flex:none}
 .hero-clock .ms.s20{width:20px;height:20px;flex:none}

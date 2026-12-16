@@ -130,7 +130,7 @@
   .tracker-prayer-grid{gap:4px;min-height:72px}
   .tracker-prayer-btn{padding:6px 2px;min-height:60px}
   .tracker-prayer-name{font-size:0.625rem;white-space:normal;overflow-wrap:anywhere}
-  .history-grid{gap:3px;overflow-x:auto;padding-bottom:2px;min-height:70px}
+  .history-grid{gap:3px;overflow-x:auto;padding:5px;min-height:70px}
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
   .history-cell{min-height:54px;padding:4px 1px}
   .tracker-today-btn{width:100%;justify-content:center}
