@@ -997,17 +997,31 @@ function toggleReaderAutoScroll() {
 }
 
 /* Full-Screen Reader UI Lifecycle */
+let lastDockClearanceRv = null;
+let lastDockClearanceVal = null;
+
 function syncReciteDockClearance() {
   const rv = $("#readerView");
   const dock = $("#readerReciteDock");
   if (!rv || !rv.style || typeof rv.style.setProperty !== "function") return;
+  if (rv !== lastDockClearanceRv) {
+    lastDockClearanceRv = rv;
+    lastDockClearanceVal = null;
+  }
   if (!dock || dock.hidden || typeof dock.getBoundingClientRect !== "function") {
-    rv.style.removeProperty("--reader-dock-clearance");
+    if (lastDockClearanceVal !== "") {
+      rv.style.removeProperty("--reader-dock-clearance");
+      lastDockClearanceVal = "";
+    }
     return;
   }
   const h = Math.ceil(dock.getBoundingClientRect().height || 0);
   if (h > 0) {
-    rv.style.setProperty("--reader-dock-clearance", `${h + 28}px`);
+    const nextVal = `${h + 28}px`;
+    if (lastDockClearanceVal !== nextVal) {
+      rv.style.setProperty("--reader-dock-clearance", nextVal);
+      lastDockClearanceVal = nextVal;
+    }
   }
 }
 
@@ -1136,7 +1150,10 @@ function extractArabicRepetitionTargets(text) {
   return found.slice(0, 3);
 }
 
-function renderReaderCounterUI() {
+let lastCounterTargetsEl = null;
+let lastCounterTargetsSig = "";
+
+function renderReaderCounterUI({ syncClearance = true } = {}) {
   const strip = $("#readerCounterStrip");
   const btn = $("#readerCounterBtn");
   const rv = $("#readerView");
@@ -1152,23 +1169,32 @@ function renderReaderCounterUI() {
   if (rv && rv.dataset) rv.dataset.counterOpen = readerCounterState.open ? "1" : "0";
 
   if (targetsEl) {
-    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-    const focusedTarget = activeEl && targetsEl.contains(activeEl) && activeEl.dataset
-      ? activeEl.dataset.counterTarget
-      : null;
-    const chips = readerCounterState.detectedTargets.map(n => {
-      const pressed = readerCounterState.target === n;
-      return `<button type="button" class="reader-counter-chip sl" data-counter-target="${n}" aria-pressed="${String(pressed)}">${n}×</button>`;
-    });
-    const freePressed = readerCounterState.target === null;
-    chips.push(`<button type="button" class="reader-counter-chip sl" data-counter-target="0" aria-pressed="${String(freePressed)}">مفتوح</button>`);
-    targetsEl.innerHTML = chips.join("");
-    if (focusedTarget !== null) {
-      const nextChip = targetsEl.querySelector(`[data-counter-target="${focusedTarget}"]`)
-        || targetsEl.querySelector(".reader-counter-chip")
-        || tapBtn;
-      if (nextChip && typeof nextChip.focus === "function") {
-        nextChip.focus({ preventScroll: true });
+    const sig = `${readerCounterState.detectedTargets.join(",")}|${readerCounterState.target ?? ""}`;
+    const needsRebuild =
+      targetsEl !== lastCounterTargetsEl ||
+      sig !== lastCounterTargetsSig ||
+      targetsEl.childElementCount === 0;
+    if (needsRebuild) {
+      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+      const focusedTarget = activeEl && targetsEl.contains(activeEl) && activeEl.dataset
+        ? activeEl.dataset.counterTarget
+        : null;
+      const chips = readerCounterState.detectedTargets.map(n => {
+        const pressed = readerCounterState.target === n;
+        return `<button type="button" class="reader-counter-chip sl" data-counter-target="${n}" aria-pressed="${String(pressed)}">${n}×</button>`;
+      });
+      const freePressed = readerCounterState.target === null;
+      chips.push(`<button type="button" class="reader-counter-chip sl" data-counter-target="0" aria-pressed="${String(freePressed)}">مفتوح</button>`);
+      targetsEl.innerHTML = chips.join("");
+      lastCounterTargetsEl = targetsEl;
+      lastCounterTargetsSig = sig;
+      if (focusedTarget !== null) {
+        const nextChip = targetsEl.querySelector(`[data-counter-target="${focusedTarget}"]`)
+          || targetsEl.querySelector(".reader-counter-chip")
+          || tapBtn;
+        if (nextChip && typeof nextChip.focus === "function") {
+          nextChip.focus({ preventScroll: true });
+        }
       }
     }
   }
@@ -1191,7 +1217,7 @@ function renderReaderCounterUI() {
   }
   if (undoBtn) undoBtn.disabled = shouldDisable;
   if (resetBtn) resetBtn.disabled = shouldDisable;
-  syncReciteDockClearance();
+  if (syncClearance) syncReciteDockClearance();
 }
 
 function resetReaderCounterForItem(itemId, text = "") {
@@ -1229,20 +1255,20 @@ function tapReaderCounter() {
   if (completed) {
     announceStatus(`تم إتمام ${target} تكرارات`);
   }
-  renderReaderCounterUI();
+  renderReaderCounterUI({ syncClearance: false });
 }
 
 function undoReaderCounter() {
   if (readerCounterState.count <= 0) return;
   readerCounterState.count -= 1;
   recordWorshipDhikr(-1, false, undefined, { flush: false });
-  renderReaderCounterUI();
+  renderReaderCounterUI({ syncClearance: false });
 }
 
 function resetReaderCounter() {
   if (readerCounterState.count <= 0) return;
   readerCounterState.count = 0;
-  renderReaderCounterUI();
+  renderReaderCounterUI({ syncClearance: false });
   announceStatus("تم تصفير عداد التكرار");
 }
 
@@ -1680,9 +1706,27 @@ function renderReaderItemContent(it, detail, dateKey) {
   resetReaderCounterForItem(merged.id, `${merged.title || ""}\n${desc || ""}\n${arabicText || ""}`);
 }
 
-async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = {}) {
+async function openItemReader(
+  it,
+  {
+    dateObj = state.hijri,
+    triggerEl = null,
+    prefetchedDetailPromise = null,
+    prefetchedDetailController = null,
+    prefetchedItemId = null
+  } = {}
+) {
   const resolved = typeof coreHooks.resolveCanonicalItem === "function" ? coreHooks.resolveCanonicalItem(it) : it;
   if (resolved) it = resolved;
+  const canAdoptPrefetch = Boolean(
+    prefetchedDetailPromise &&
+    prefetchedDetailController &&
+    prefetchedItemId === it.id &&
+    !prefetchedDetailController.signal?.aborted
+  );
+  if (prefetchedDetailController && !canAdoptPrefetch) {
+    prefetchedDetailController.abort();
+  }
   const token = cancelModalRequest();
   closeHeaderPopovers();
   closeReaderTypoPopover(false);
@@ -1695,7 +1739,10 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   flushPendingReadingProgress();
 
   const rv = $("#readerView");
-  if (!rv) return;
+  if (!rv) {
+    if (canAdoptPrefetch) prefetchedDetailController.abort();
+    return;
+  }
   const wasHidden = rv.hidden;
   if (wasHidden) {
     readerTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -1740,12 +1787,14 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   if (backBtn) backBtn.focus();
 
   if ("guide" in it || "arabic_text" in it) {
+    if (canAdoptPrefetch) prefetchedDetailController.abort();
     renderReaderItemContent(it, null, dateKey);
     return;
   }
 
   const cached = itemDetailCache.get(it.id);
   if (cached) {
+    if (canAdoptPrefetch) prefetchedDetailController.abort();
     renderReaderItemContent(it, cached, dateKey);
     return;
   }
@@ -1761,11 +1810,11 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
     </div>
   `;
 
-  const controller = new AbortController();
+  const controller = canAdoptPrefetch ? prefetchedDetailController : new AbortController();
   sharedRefs.modalAbortController = controller;
 
   try {
-    const detail = await fetchItemDetail(it.id, controller.signal);
+    const detail = await (canAdoptPrefetch ? prefetchedDetailPromise : fetchItemDetail(it.id, controller.signal));
     itemDetailCache.set(it.id, detail);
     if (token !== sharedRefs.modalRequestToken || rv.hidden) return;
     renderReaderItemContent(it, detail, dateKey);
@@ -2089,5 +2138,12 @@ Object.assign(lazyHooks, {
 export {
   extractArabicRepetitionTargets,
   renderReaderItemContent,
-  openItemReader
+  openItemReader,
+  readerCounterState,
+  renderReaderCounterUI,
+  tapReaderCounter,
+  undoReaderCounter,
+  resetReaderCounter,
+  resetReaderCounterForItem,
+  syncReciteDockClearance
 };

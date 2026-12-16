@@ -222,11 +222,13 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=192";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=192";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=192";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=193";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=193";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=193";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
+let _tasbihCssLoaded = false;
+let _tasbihCssPromise = null;
 
 function loadStylesheetOnce(href, selector, dataKey) {
   const existing = typeof document.querySelector === "function" ? document.querySelector(selector) : null;
@@ -256,7 +258,6 @@ function ensureOverlaysCss() {
   if (_overlaysCssPromise) return _overlaysCssPromise;
   _overlaysCssPromise = Promise.all([
     loadStylesheetOnce(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss"),
-    loadStylesheetOnce(TASBIH_SHARED_CSS_HREF, 'link[href^="./assets/css/tasbih-shared.css"]', ""),
     loadStylesheetOnce(TYPOGRAPHY_CONTROLS_CSS_HREF, 'link[href^="./assets/css/typography-controls.css"]', "")
   ]).then(results => {
     const ok = results.every(Boolean);
@@ -265,6 +266,25 @@ function ensureOverlaysCss() {
     return ok;
   });
   return _overlaysCssPromise;
+}
+
+function ensureTasbihCss() {
+  if (_tasbihCssLoaded) return Promise.resolve(true);
+  if (typeof document === "undefined" || !document.head || typeof document.createElement !== "function") {
+    _tasbihCssLoaded = true;
+    return Promise.resolve(true);
+  }
+  if (_tasbihCssPromise) return _tasbihCssPromise;
+  _tasbihCssPromise = loadStylesheetOnce(
+    TASBIH_SHARED_CSS_HREF,
+    'link[href^="./assets/css/tasbih-shared.css"]',
+    ""
+  ).then(ok => {
+    if (ok) _tasbihCssLoaded = true;
+    else _tasbihCssPromise = null;
+    return ok;
+  });
+  return _tasbihCssPromise;
 }
 
 if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
@@ -3002,9 +3022,13 @@ function isAnyOverlayOpen() {
     .some(s => { const el = $(s); return el && !el.hidden; });
 }
 
+let modalOnClose = null;
+let pendingReaderPrefetchController = null;
+
 function showModal(triggerEl, options = {}) {
   closeHeaderPopovers();
   if (!options.preserveToast) dismissToast();
+  modalOnClose = typeof options.onClose === "function" ? options.onClose : null;
   const root = $("#modalRoot");
   if (root) {
     root.classList.toggle("modal-root--sheet", Boolean(options.sheet));
@@ -3032,6 +3056,10 @@ function showModal(triggerEl, options = {}) {
 
 function cancelModalRequest() {
   sharedRefs.modalRequestToken += 1;
+  if (pendingReaderPrefetchController) {
+    pendingReaderPrefetchController.abort();
+    pendingReaderPrefetchController = null;
+  }
   if (sharedRefs.modalAbortController) {
     sharedRefs.modalAbortController.abort();
     sharedRefs.modalAbortController = null;
@@ -3041,6 +3069,8 @@ function cancelModalRequest() {
 }
 
 function resetSharedModalState(activeDialogFlag = null) {
+  const prevOnClose = modalOnClose;
+  modalOnClose = null;
   cancelModalRequest();
   cancelPendingNominatimSearch();
   resetCalcHubGuard();
@@ -3062,6 +3092,9 @@ function resetSharedModalState(activeDialogFlag = null) {
   const modalRoot = $("#modalRoot");
   if (modalRoot) {
     modalRoot.classList.remove("modal-root--sheet", "modal-root--timetable");
+  }
+  if (typeof prevOnClose === "function") {
+    try { prevOnClose(); } catch {}
   }
 }
 
@@ -3086,9 +3119,8 @@ function syncProgressViews(dateKey) {
   }
 }
 
-async function openItemModal(it, opts = {}) {
-  const mod = await loadDeedModalModule();
-  return mod.openItemModal(it, opts);
+function openItemModal(it, opts = {}) {
+  return openItemReader(it, opts);
 }
 
 function syncDlgSourceButton(entry, options = {}) {
@@ -4652,8 +4684,12 @@ function loadLocationHubModule() { return _loadLazyOverlayModule("location-hub",
 function loadLocationIpModule() { return _loadLazyModule("location-ip", () => import("./location-ip.js")); }
 function loadQiblaModule() { return _loadLazyOverlayModule("qibla", () => import("./qibla.js")); }
 function loadReaderModule() { return _loadLazyOverlayModule("reader", () => import("./reader.js")); }
-function loadTasbihModalModule() { return _loadLazyOverlayModule("tasbih-modal", () => import("./tasbih-modal.js")); }
-function loadTrackerTasbihModule() { return _loadLazyOverlayModule("tracker-tasbih", () => import("./tracker-tasbih.js")); }
+function loadTasbihModalModule() {
+  return _loadLazyModule("tasbih-modal", () => Promise.all([import("./tasbih-modal.js"), ensureOverlaysCss(), ensureTasbihCss()]).then(([mod]) => mod));
+}
+function loadTrackerTasbihModule() {
+  return _loadLazyModule("tracker-tasbih", () => Promise.all([import("./tracker-tasbih.js"), ensureOverlaysCss(), ensureTasbihCss()]).then(([mod]) => mod));
+}
 function loadBackupModule() { return _loadLazyOverlayModule("backup", () => import("./backup.js")); }
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => import("./hijri-modal.js")); }
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
@@ -4833,13 +4869,44 @@ function stopQiblaCompass() { return lazyHooks.stopQiblaCompass?.(); }
 function refreshQiblaLocationUI() { return lazyHooks.refreshQiblaLocationUI?.(); }
 
 async function openItemReader(it, opts = {}) {
+  const resolved = resolveCanonicalItem(it) || it;
+  if (pendingReaderPrefetchController) {
+    pendingReaderPrefetchController.abort();
+    pendingReaderPrefetchController = null;
+  }
+  let prefetchedDetailPromise = null;
+  let prefetchedDetailController = null;
+  const needsDetailFetch = Boolean(
+    resolved &&
+    typeof resolved === "object" &&
+    resolved.id !== undefined &&
+    resolved.id !== null &&
+    !("guide" in resolved) &&
+    !("arabic_text" in resolved) &&
+    !itemDetailCache.has(resolved.id)
+  );
+  if (needsDetailFetch) {
+    prefetchedDetailController = new AbortController();
+    pendingReaderPrefetchController = prefetchedDetailController;
+    prefetchedDetailPromise = fetchItemDetail(resolved.id, prefetchedDetailController.signal);
+    prefetchedDetailPromise.catch(() => {});
+  }
   const [mod] = await Promise.all([
     loadReaderModule(),
     loadProvenancePopoverModule(),
     loadDeedModalModule(),
     loadCollectionsPrefsModule()
   ]);
-  return mod.openItemReader(it, opts);
+  if (prefetchedDetailController) {
+    if (pendingReaderPrefetchController === prefetchedDetailController) {
+      pendingReaderPrefetchController = null;
+    }
+    if (prefetchedDetailController.signal.aborted) return;
+  }
+  const nextOpts = prefetchedDetailPromise
+    ? { ...opts, prefetchedDetailPromise, prefetchedDetailController, prefetchedItemId: resolved.id }
+    : opts;
+  return mod.openItemReader(resolved, nextOpts);
 }
 function syncReaderSaveButton(item) { return lazyHooks.syncReaderSaveButton?.(item); }
 function closeReaderTypoPopover(restoreFocus = false) { return lazyHooks.closeReaderTypoPopover?.(restoreFocus); }

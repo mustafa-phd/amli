@@ -264,6 +264,9 @@ function normalizeCollectionsStore(raw, legacyBookmarks = []) {
   return [favCol, ...out];
 }
 
+let cachedCollectionsRaw;
+let cachedBookmarksRaw;
+
 function syncBookmarksFromCollections(persist = true) {
   const fav = state.collections.find(c => c.id === DEFAULT_COLLECTION_ID);
   state.bookmarks = fav ? [...fav.items] : [];
@@ -273,6 +276,7 @@ function syncBookmarksFromCollections(persist = true) {
       if (localStorage.getItem(BOOKMARKS_KEY) !== serialized) {
         localStorage.setItem(BOOKMARKS_KEY, serialized);
       }
+      cachedBookmarksRaw = serialized;
     } catch {}
   }
 }
@@ -281,9 +285,11 @@ function readCollectionsFromStorage() {
   let legacyBookmarks = [];
   let savedCollections = null;
   let hasStored = false;
+  let rawBm;
+  let rawCols;
   try {
     if (typeof localStorage !== "undefined") {
-      const rawBm = localStorage.getItem(BOOKMARKS_KEY);
+      rawBm = localStorage.getItem(BOOKMARKS_KEY);
       if (rawBm !== null) {
         hasStored = true;
         if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
@@ -294,7 +300,7 @@ function readCollectionsFromStorage() {
   }
   try {
     if (typeof localStorage !== "undefined") {
-      const rawCols = localStorage.getItem(COLLECTIONS_KEY);
+      rawCols = localStorage.getItem(COLLECTIONS_KEY);
       if (rawCols !== null) {
         hasStored = true;
         if (rawCols) savedCollections = JSON.parse(rawCols);
@@ -302,6 +308,10 @@ function readCollectionsFromStorage() {
     }
   } catch {
     savedCollections = null;
+  }
+  if (typeof localStorage !== "undefined") {
+    cachedBookmarksRaw = rawBm;
+    cachedCollectionsRaw = rawCols;
   }
   return {
     hasStored,
@@ -348,6 +358,22 @@ function getCollectedItemIdsSet() {
 }
 
 function reloadCollectionsFromStorage({ force = false } = {}) {
+  if (
+    !force &&
+    Array.isArray(state.collections) &&
+    state.collections.length &&
+    cachedCollectionsRaw !== undefined &&
+    cachedBookmarksRaw !== undefined &&
+    typeof localStorage !== "undefined"
+  ) {
+    try {
+      const rawCols = localStorage.getItem(COLLECTIONS_KEY);
+      const rawBm = localStorage.getItem(BOOKMARKS_KEY);
+      if (rawCols === cachedCollectionsRaw && rawBm === cachedBookmarksRaw) {
+        return state.collections;
+      }
+    } catch {}
+  }
   const { hasStored, collections } = readCollectionsFromStorage();
   if (hasStored || force || !Array.isArray(state.collections) || !state.collections.length) {
     state.collections = collections;
@@ -361,7 +387,9 @@ function saveCollectionsStore() {
   invalidateCollectedIdsCache();
   syncBookmarksFromCollections(true);
   try {
-    localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(state.collections));
+    const serialized = JSON.stringify(state.collections);
+    localStorage.setItem(COLLECTIONS_KEY, serialized);
+    cachedCollectionsRaw = serialized;
   } catch {}
 }
 
@@ -434,7 +462,7 @@ function deleteCollection(colId) {
   return { ok: true, collection: col };
 }
 
-function toggleItemInCollection(colId, itemId) {
+function toggleItemInCollection(colId, itemId, options = {}) {
   reloadCollectionsFromStorage();
   const col = state.collections.find(c => c.id === colId);
   const num = resolveCanonicalNumericId(itemId);
@@ -454,14 +482,53 @@ function toggleItemInCollection(colId, itemId) {
     saved = false;
   }
   saveCollectionsStore();
-  markCollectionsViewsDirty();
+  markCollectionsViewsDirty(options);
   if (state.activeReader && state.activeReader.item && resolveCanonicalNumericId(state.activeReader.item.id) === num) {
     syncReaderSaveButton(state.activeReader.item);
   }
   return { ok: true, saved, collection: col };
 }
 
-function markCollectionsViewsDirty() {
+function setItemMembershipInCollections(colIds, itemId, present, options = {}) {
+  const num = resolveCanonicalNumericId(itemId);
+  if (!Array.isArray(colIds) || !colIds.length || num === null) {
+    return { ok: false, changed: false, updatedCount: 0 };
+  }
+  reloadCollectionsFromStorage();
+  const targetIdSet = new Set(colIds);
+  const wantPresent = Boolean(present);
+  let updatedCount = 0;
+  for (let c = 0; c < state.collections.length; c++) {
+    const col = state.collections[c];
+    if (!col || !targetIdSet.has(col.id)) continue;
+    const matchingIndices = [];
+    for (let i = 0; i < col.items.length; i++) {
+      if (resolveCanonicalNumericId(col.items[i]) === num) matchingIndices.push(i);
+    }
+    if (wantPresent) {
+      if (matchingIndices.length === 0) {
+        col.items.push(num);
+        updatedCount++;
+      }
+    } else if (matchingIndices.length > 0) {
+      for (let i = matchingIndices.length - 1; i >= 0; i--) {
+        col.items.splice(matchingIndices[i], 1);
+      }
+      updatedCount++;
+    }
+  }
+  if (updatedCount > 0) {
+    saveCollectionsStore();
+    markCollectionsViewsDirty(options);
+    if (state.activeReader && state.activeReader.item && resolveCanonicalNumericId(state.activeReader.item.id) === num) {
+      syncReaderSaveButton(state.activeReader.item);
+    }
+  }
+  return { ok: true, changed: updatedCount > 0, updatedCount };
+}
+
+function markCollectionsViewsDirty(options = {}) {
+  const deferLibraryRender = Boolean(options && options.deferLibraryRender);
   if (state.renderedTabs.calendar) {
     coreHooks.renderDayOccasions?.();
     if (typeof coreHooks.renderSearchCategories === "function") coreHooks.renderSearchCategories();
@@ -471,7 +538,7 @@ function markCollectionsViewsDirty() {
   } else {
     state.dirtyTabs.calendar = true;
   }
-  if (state.renderedTabs.library) {
+  if (state.renderedTabs.library && !deferLibraryRender) {
     coreHooks.renderLibraryTab?.();
   } else {
     state.dirtyTabs.library = true;
@@ -616,6 +683,7 @@ Object.assign(coreHooks, {
   isItemInAnyCollection,
   createCollection,
   toggleItemInCollection,
+  setItemMembershipInCollections,
   recordReadingProgress,
   getSavedReadingProgress,
   recordRecentRead
@@ -640,6 +708,7 @@ export {
   renameCollection,
   deleteCollection,
   toggleItemInCollection,
+  setItemMembershipInCollections,
   getItemReadingTextLength,
   pruneReadingProgressMap,
   readReadingProgressFromStorage,
