@@ -1,8 +1,6 @@
 import { posix } from "node:path";
 import { runCli, readText, walkFiles } from "./lib/load-data.mjs";
 
-const OPTIONAL_HOOK_ALLOWLIST = new Map();
-
 const REGEX_PRECEDING_KEYWORDS = new Set([
   "return",
   "case",
@@ -632,7 +630,6 @@ export function validateEsmImports() {
       importTokenRanges
     } = extractImports(tokens);
     const localDecls = extractLocalDeclarations(tokens);
-    const allowlistedHooks = OPTIONAL_HOOK_ALLOWLIST.get(relPath);
 
     const resolveRelativeTarget = (spec) => {
       const clean = spec.split(/[?#]/)[0];
@@ -679,7 +676,7 @@ export function validateEsmImports() {
       }
     }
 
-    // 4. Verify every referenced exported symbol from another module is imported, locally declared, or allowlisted
+    // 4. Verify every referenced exported symbol from another module is imported or locally declared
     const reported = new Set();
     for (let i = 0; i < tokens.length; i++) {
       if (isInRanges(i, importTokenRanges)) continue;
@@ -690,7 +687,6 @@ export function validateEsmImports() {
       if (!exporters) continue;
       if (exporters.has(relPath)) continue;
       if (importedLocals.has(name) || localDecls.has(name)) continue;
-      if (allowlistedHooks?.has(name)) continue;
 
       const prev = tokens[i - 1];
       const next = tokens[i + 1];

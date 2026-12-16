@@ -1,4 +1,4 @@
-import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { HTML_PAGES, runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { fmtTimeWithSeconds } from "../../assets/js/core-app.js";
 
 export async function validateV146Fixes() {
@@ -21,7 +21,6 @@ export async function validateV146Fixes() {
     "reader.js must place ${completeBarHtml} above ${textBlock} so completion button is visible immediately on modal open"
   );
 
-  const coreAppSrc = readText("assets/js/core-app.js");
   const deedModalSrc = readText("assets/js/deed-modal.js");
   assert(
     deedModalSrc.includes('id="dlgCompleteAllBtn"') && deedModalSrc.includes('"تم الإكمال"') && deedModalSrc.includes('"إكمال العمل"'),
@@ -77,11 +76,7 @@ export async function validateV146Fixes() {
 
   // 5. Notification status text removed from notification button / granted state
   for (const rel of [
-    "index.html",
-    "calendar.html",
-    "library.html",
-    "tracker.html",
-    "settings.html",
+    ...HTML_PAGES,
     "assets/js/core-app.js",
     "assets/js/shared-shell.js",
     "assets/js/pages/times.js",

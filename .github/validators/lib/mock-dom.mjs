@@ -3,7 +3,6 @@
  *
  * Canonical element signature: `createMockElement(tagName, id, options)`
  * Exports:
- * - `createDocumentFragment()`
  * - `createMockElement(tagName = "div", id = "", options = {})`
  * - `createMockDocument(options = {})`
  * - `createNotificationMockDocument(options = {})`
@@ -70,7 +69,7 @@ function defaultMatchSelector(el, selector) {
   return matchedAny;
 }
 
-export function createDocumentFragment() {
+function createDocumentFragment() {
   const children = [];
   return {
     nodeType: 11,

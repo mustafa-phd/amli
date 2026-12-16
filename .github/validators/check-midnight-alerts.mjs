@@ -1,5 +1,6 @@
 import vm from "node:vm";
 import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
+import { createMockAudioClass, createMockAudioContextClass } from "./lib/mock-audio.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -75,29 +76,10 @@ export async function validateMidnightAlerts() {
     let audioPlayCalls = 0;
     const swMessages = [];
 
-    class MockAudio {
-      play() { audioPlayCalls++; return Promise.resolve(); }
-      pause() {}
-    }
-    class MockAudioContext {
-      constructor() { this.currentTime = 0; this.destination = {}; }
-      createOscillator() {
-        return {
-          type: "sine",
-          frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
-          connect() {},
-          start() {},
-          stop() {}
-        };
-      }
-      createGain() {
-        return {
-          gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
-          connect() {}
-        };
-      }
-      resume() { return Promise.resolve(); }
-    }
+    const MockAudio = createMockAudioClass({
+      onPlay: () => { audioPlayCalls++; return Promise.resolve(); }
+    });
+    const MockAudioContext = createMockAudioContextClass();
     const MockNotification = function () {};
     MockNotification.permission = "granted";
 

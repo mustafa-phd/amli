@@ -1,4 +1,5 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { createMockAudioClass, createMockAudioContextClass } from "./lib/mock-audio.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -107,11 +108,9 @@ export async function validateForegroundAdhan() {
       let swPostCalls = 0;
       let audioPlayCalls = 0;
 
-      const MockAudio = class {
-        constructor(url) { this.src = url; }
-        play() { audioPlayCalls++; return Promise.resolve(); }
-        pause() {}
-      };
+      const MockAudio = createMockAudioClass({
+        onPlay: () => { audioPlayCalls++; return Promise.resolve(); }
+      });
       globalThis.Audio = MockAudio;
 
       const mockWindow = {
@@ -179,7 +178,9 @@ export async function validateForegroundAdhan() {
     state.firedToday = {};
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), dhuhr: true, soundMode: "off" });
     let offAudioCalls = 0;
-    const OffAudio = class { play() { offAudioCalls++; return Promise.resolve(); } pause() {} };
+    const OffAudio = createMockAudioClass({
+      onPlay: () => { offAudioCalls++; return Promise.resolve(); }
+    });
     globalThis.Audio = OffAudio;
     globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: OffAudio };
     delete globalThis.Notification;
@@ -194,9 +195,8 @@ export async function validateForegroundAdhan() {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), soundMode: "adhan_najaf" });
     let rejectOnce = true;
     let adhanGesturePlays = 0;
-    const RejectingAudio = class {
-      constructor(url) { this.src = url; }
-      play() {
+    const RejectingAudio = createMockAudioClass({
+      onPlay: () => {
         if (rejectOnce) {
           rejectOnce = false;
           return Promise.reject(new Error("NotAllowedError"));
@@ -204,8 +204,7 @@ export async function validateForegroundAdhan() {
         adhanGesturePlays++;
         return Promise.resolve();
       }
-      pause() {}
-    };
+    });
     globalThis.Audio = RejectingAudio;
     globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: RejectingAudio };
     const blockedRes = await playAdhanClip("adhan_najaf", { fromUserGesture: false, stationName: "صلاة الظهر" });
@@ -221,25 +220,11 @@ export async function validateForegroundAdhan() {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), soundMode: "soft" });
     let chimeOscStarts = 0;
     let ctxResumes = 0;
-    class MockSuspendedAudioContext {
-      constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; }
-      resume() { ctxResumes++; this.state = "running"; return Promise.resolve(); }
-      createOscillator() {
-        return {
-          type: "sine",
-          frequency: { setValueAtTime() {} },
-          connect() {},
-          start() { chimeOscStarts++; },
-          stop() {}
-        };
-      }
-      createGain() {
-        return {
-          gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
-          connect() {}
-        };
-      }
-    }
+    const MockSuspendedAudioContext = createMockAudioContextClass({
+      initialState: "suspended",
+      onResume: () => { ctxResumes++; },
+      onOscillatorStart: () => { chimeOscStarts++; }
+    });
     globalThis.AudioContext = MockSuspendedAudioContext;
     globalThis.window = { location: { href: "https://amli.local/index.html" }, AudioContext: MockSuspendedAudioContext };
     const chimeBlocked = playAlertChime("soft", { fromUserGesture: false, stationName: "صلاة العصر" });

@@ -4,7 +4,6 @@ export async function validateV148Fixes() {
   const { errors, assert } = createAssert();
 
   const timesCss = readText("assets/css/times.css");
-  const baseCss = readText("assets/css/base.css");
   const timesJs = readText("assets/js/pages/times.js");
   const sharedShellSrc = readText("assets/js/shared-shell.js");
   const coreAppSrc = readText("assets/js/core-app.js");

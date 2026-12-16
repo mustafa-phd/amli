@@ -13,6 +13,28 @@ export const HTML_PAGES = Object.freeze([
   "settings.html"
 ]);
 
+export const INDEX_FIELDS = Object.freeze([
+  "id",
+  "title",
+  "type",
+  "temporal",
+  "subtemporal",
+  "book",
+  "main",
+  "about",
+  "calendar_rules",
+  "execution_window",
+  "schedule_mode",
+  "schedule_anchor",
+  "hero_eligible",
+  "verification_status",
+  "verification_tier",
+  "entry_kind",
+  "content_status",
+  "requires_wudu",
+  "canonical_id"
+]);
+
 export function createAssert() {
   const errors = [];
   const assert = (cond, msg) => {
@@ -66,6 +88,17 @@ export function walkFiles(relDir) {
   return out.sort();
 }
 
+export function loadShardedCitations() {
+  const chunkFiles = walkFiles("data/citations")
+    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
+    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const merged = {};
+  for (const rel of chunkFiles) {
+    Object.assign(merged, readJson(rel));
+  }
+  return merged;
+}
+
 export function loadCoreDatasets() {
   const full = readJson("data/mafatih_full.json");
   const index = readJson("data/mafatih_index.json");
@@ -73,7 +106,7 @@ export function loadCoreDatasets() {
   const buckets = readJson("data/hijri_day_buckets.json");
   const timing = readJson("data/timing_windows.json");
   const sources = readJson("data/sources_catalog.json");
-  const citations = readJson("data/citations_by_id.json");
+  const citations = loadShardedCitations();
   const manifest = readJson("data/catalog_manifest.json");
   return { full, index, schedule, buckets, timing, sources, citations, manifest };
 }
@@ -84,9 +117,7 @@ export function rebuildCatalogManifest({
   discoveredChunks = [],
   writeIfChanged = false
 }) {
-  const manifestFileList = Array.from(
-    new Set([...requiredFiles, ...discoveredChunks, ...Object.keys(manifest.files || {})])
-  );
+  const manifestFileList = Array.from(new Set([...requiredFiles, ...discoveredChunks]));
   const nextFiles = {};
   for (const fname of manifestFileList) {
     nextFiles[fname] = sha256Prefix32(repoPath("data", fname));

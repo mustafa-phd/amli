@@ -45,7 +45,6 @@ export async function validateBatch2Ux() {
   assert(timesCss.includes(".is-fasting-recommended"), "times.css missing .is-fasting-recommended styles");
 
   // 2. Runtime checks: Qibla auto-live + iOS permission fallback, exact GPS coords, and Imsakiyah fasting classification
-  const origNav = globalThis.navigator;
   return await withMockEnv(
     {
       globalKeys: [
@@ -61,7 +60,7 @@ export async function validateBatch2Ux() {
         lazyHooks.stopQiblaCompass?.();
       }
     },
-    async () => {
+    async ({ setGlobal }) => {
       await import("../../assets/js/pages/times.js");
       await import("../../assets/js/imsakiyah-modal.js");
     let nextTimerId = 1;
@@ -149,8 +148,7 @@ export async function validateBatch2Ux() {
     lazyHooks.stopQiblaCompass?.();
 
     // 2b. Qibla iOS permission granted automatically on open gesture
-    const setNav = value => Object.defineProperty(globalThis, "navigator", { configurable: true, value });
-    setNav({
+    setGlobal("navigator", {
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
       maxTouchPoints: 5
     });
@@ -190,7 +188,7 @@ export async function validateBatch2Ux() {
 
     // 2c2. Non-iOS Chromium exposing DeviceOrientationEvent.requestPermission returning "denied"
     // must skip iOS permission flow, avoid ios-denied mode, and keep #qiblaCtaBar hidden
-    setNav({
+    setGlobal("navigator", {
       userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
       maxTouchPoints: 0
     });
@@ -214,22 +212,18 @@ export async function validateBatch2Ux() {
       `Non-iOS Chromium must avoid ios-denied mode and keep #qiblaCtaBar hidden (mode=${byId.get("qiblaCompassWrap").dataset.mode}, ctaHidden=${byId.get("qiblaCtaBar").hidden})`
     );
     lazyHooks.stopQiblaCompass?.();
-    setNav(origNav);
 
     // 2d. Exact GPS coordinates preserved end-to-end (never snapped to Amarah city center 31.8356, 47.1449)
     const EXACT_LAT = 31.891234;
     const EXACT_LNG = 47.213456;
     const AMARAH_CENTER = { lat: 31.8356, lng: 47.1449 };
     let geoOpts = null;
-    Object.defineProperty(globalThis, "navigator", {
-      configurable: true,
-      value: {
-        onLine: true,
-        geolocation: {
-          getCurrentPosition(success, _error, opts) {
-            geoOpts = opts;
-            success({ coords: { latitude: EXACT_LAT, longitude: EXACT_LNG } });
-          }
+    setGlobal("navigator", {
+      onLine: true,
+      geolocation: {
+        getCurrentPosition(success, _error, opts) {
+          geoOpts = opts;
+          success({ coords: { latitude: EXACT_LAT, longitude: EXACT_LNG } });
         }
       }
     });

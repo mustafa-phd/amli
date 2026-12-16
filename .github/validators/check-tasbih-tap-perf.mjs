@@ -192,7 +192,7 @@ export function validateTasbihTapPerf() {
     historyGrid.innerHTMLWrites = 0;
     byId.get("tasbihPresetMenu").innerHTMLWrites = 0;
     byId.get("tasbihStages").innerHTMLWrites = 0;
-    mockStorage.resetWriteCounts();
+    mockStorage.resetWriteCount();
     streakScanCalls = 0;
     const historyObjBeforeTaps = state.worshipHistory;
 
@@ -267,7 +267,7 @@ export function validateTasbihTapPerf() {
     }
 
     // 3. Tap 5 more times (buffered), then flush deterministically (simulating pagehide/visibilitychange)
-    mockStorage.resetWriteCounts();
+    mockStorage.resetWriteCount();
     for (let i = 0; i < 5; i++) tapTasbih();
     if (mockStorage.getWriteCount(WORSHIP_HISTORY_KEY) !== 0) {
       errors.push("Post-stage incremental taps should be debounced, not synchronously persisted");

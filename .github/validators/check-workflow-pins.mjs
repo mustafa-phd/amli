@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { runCli } from "./lib/load-data.mjs";
 
 const PINNED_SHA_RE = /^[^@\s]+@[0-9a-f]{40}$/;
 
@@ -63,27 +64,14 @@ export function validateWorkflowPins(workflowsDir = ".github/workflows") {
   }
 
   return {
+    name: "workflow-pins",
     ok: errors.length === 0,
     filesChecked: files.length,
     checkedExternal,
     allowedLocal,
-    errors
+    errors,
+    summary: `${files.length} workflow file(s), ${checkedExternal} pinned external action(s), ${allowedLocal} local reusable workflow/action reference(s)`
   };
 }
 
-const isDirectRun =
-  process.argv[1] && resolve(process.argv[1]) === import.meta.filename;
-
-if (isDirectRun) {
-  const dir = process.argv[2] || ".github/workflows";
-  const result = validateWorkflowPins(dir);
-  if (!result.ok) {
-    console.error(
-      `Workflow SHA pinning check FAILED (${result.errors.length} error(s)):\n - ${result.errors.join("\n - ")}`
-    );
-    process.exit(1);
-  }
-  console.log(
-    `Workflow SHA pinning OK: ${result.filesChecked} workflow file(s), ${result.checkedExternal} pinned external action(s), ${result.allowedLocal} local reusable workflow/action reference(s)`
-  );
-}
+await runCli(import.meta.url, () => validateWorkflowPins(process.argv[2] || ".github/workflows"));

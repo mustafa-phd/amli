@@ -17,7 +17,6 @@ export const REQUIRED_MANIFEST_FILES = [
   "calendar_schedule.json",
   "hijri_day_buckets.json",
   "sources_catalog.json",
-  "citations_by_id.json",
   "cities.json",
   "hijri_months.json",
   ...REQUIRED_DETAIL_CHUNK_FILES,

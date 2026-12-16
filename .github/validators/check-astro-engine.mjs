@@ -395,7 +395,6 @@ export function validateAstroEngine() {
       ongoingSunnah: osloSummer.ongoingNight,
       isAfterSunset: true
     });
-    const nm = osloStations.find(st => st.id === "nafila_maghrib");
     const gh = osloStations.find(st => st.id === "ghufayla");
     const osloProbeMs = Math.floor((gh.time.getTime() + gh.endTime.getTime()) / 2);
     const { activeNow: osloActive } = WorshipSchedule.partitionStations(new Date(osloProbeMs), osloStations);
