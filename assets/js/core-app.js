@@ -232,11 +232,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=199";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=199";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=199";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=199";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=199";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=200";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=200";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=200";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=200";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=200";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -1687,10 +1687,14 @@ function setWorshipDayExcused(dateKey, excused, now) {
 function setExcusedPauseActive(active, now) {
   const on = saveExcusedPauseActive(active);
   state.excusedPauseActive = on;
-  if (on) {
-    const todayHijri = resolveHijriDate(now);
-    const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
-    if (todayKey) setWorshipDayExcused(todayKey, true, now);
+  const todayHijri = resolveHijriDate(now);
+  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
+  if (todayKey) {
+    if (on) {
+      setWorshipDayExcused(todayKey, true, now);
+    } else if (isWorshipDayExcused(state.worshipHistory, todayKey)) {
+      setWorshipDayExcused(todayKey, false, now);
+    }
   }
   return on;
 }

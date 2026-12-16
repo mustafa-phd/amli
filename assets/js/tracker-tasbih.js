@@ -1082,7 +1082,11 @@ if ($("#trackerExcusedPauseToggle")) {
   $("#trackerExcusedPauseToggle").onchange = e => {
     const active = setExcusedPauseActive(e.target.checked);
     syncProgressViews(getHijriDateKey(state.hijri));
-    if (!state.renderedTabs.tracker) renderTrackerQada();
+    if (!state.renderedTabs.tracker) {
+      renderTrackerChecklist();
+      renderTrackerHistory();
+      renderTrackerQada();
+    }
     const msg = active
       ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة"
       : "تم إيقاف وضع العذر الشرعي";
