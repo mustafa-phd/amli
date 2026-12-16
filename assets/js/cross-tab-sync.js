@@ -108,16 +108,14 @@ function rehydrateCrossTabDomain(domain, ctx) {
       if (typeof lazyHooks.readReadingProgressFromStorage === "function") {
         state.readingProgress = lazyHooks.readReadingProgressFromStorage();
       }
-      if (isLibraryPage) flags.needLibraryTab = true;
-      else state.dirtyTabs.library = true;
+      markCrossTabViews(ctx, { library: true });
       break;
     }
     case "recentReads": {
       if (typeof lazyHooks.readRecentReadsFromStorage === "function") {
         state.recentReads = lazyHooks.readRecentReadsFromStorage();
       }
-      if (isLibraryPage) flags.needLibraryTab = true;
-      else state.dirtyTabs.library = true;
+      markCrossTabViews(ctx, { library: true });
       break;
     }
     case "readerPrefs": {
@@ -224,17 +222,17 @@ function markCrossTabViews(ctx, { times = false, tracker = false, library = fals
   }
 }
 
+function runSafe(fn) {
+  try { fn(); } catch {}
+}
+
 function applyCrossTabUiRefresh(flags, domains) {
-  if (flags.needLocationUI) {
-    try { syncLocationUI(); } catch {}
-  }
-  if (flags.needQiblaUI) {
-    try { refreshQiblaLocationUI(); } catch {}
-  }
+  if (flags.needLocationUI) runSafe(syncLocationUI);
+  if (flags.needQiblaUI) runSafe(refreshQiblaLocationUI);
   if (flags.needAlertPrefsUI) {
-    try { if (typeof coreHooks.syncAlertPrefsUI === "function") coreHooks.syncAlertPrefsUI(); } catch {}
-    try { syncNotifBtn(); } catch {}
-    try {
+    runSafe(() => coreHooks.syncAlertPrefsUI?.());
+    runSafe(syncNotifBtn);
+    runSafe(() => {
       const now = new Date();
       const prefs = normalizeAlertPrefs(state.alertPrefs);
       const scheduleAlert = typeof coreHooks.scheduleNextStationAlert === "function"
@@ -258,49 +256,40 @@ function applyCrossTabUiRefresh(flags, domains) {
         scheduleAlert(now, coreStations);
       }
       triggerBackgroundAlertSync({ now, force: true });
-    } catch {}
+    });
   }
   if (flags.needMonthlyTimetable && state.activeModal?.isMonthlyTimetable) {
-    try { lazyHooks.renderMonthlyTimetableBody?.(); } catch {}
+    runSafe(() => lazyHooks.renderMonthlyTimetableBody?.());
   }
   if (flags.needWorshipTimes) {
-    try { renderWorshipTimes(); } catch {}
+    runSafe(renderWorshipTimes);
   } else if (flags.needWorshipProgress) {
-    try { refreshWorshipProgressUI(); } catch {}
+    runSafe(refreshWorshipProgressUI);
   }
   if (flags.needTrackerTab) {
-    try { renderTrackerTab(); } catch {}
+    runSafe(renderTrackerTab);
   } else {
     if (flags.needTrackerQada) {
-      try {
-        if (typeof lazyHooks.renderTrackerQada === "function") lazyHooks.renderTrackerQada();
-        else renderTrackerTab();
-      } catch {}
+      runSafe(() => (typeof lazyHooks.renderTrackerQada === "function" ? lazyHooks.renderTrackerQada() : renderTrackerTab()));
     }
     if (flags.needTasbihUI) {
-      try { renderTasbihUI(); coreHooks.syncSettingsTasbihControls?.(); } catch {}
+      runSafe(() => { renderTasbihUI(); coreHooks.syncSettingsTasbihControls?.(); });
     }
   }
-  if (flags.needLibraryTab) {
-    try { coreHooks.renderLibraryTab?.(); } catch {}
-  }
-  if (flags.needCalendar) {
-    try { coreHooks.renderCalendar?.(); } catch {}
-  }
+  if (flags.needLibraryTab) runSafe(() => coreHooks.renderLibraryTab?.());
+  if (flags.needCalendar) runSafe(() => coreHooks.renderCalendar?.());
   if (flags.needDayOccasions) {
-    try { coreHooks.renderDayOccasions?.(); } catch {}
-    try {
-      if (domains.includes("collections")) {
+    runSafe(() => coreHooks.renderDayOccasions?.());
+    if (domains.includes("collections")) {
+      runSafe(() => {
         coreHooks.renderSearchCategories?.();
         if ($("#globalSearchGrid")) coreHooks.renderGlobalSearchResults?.({ announce: false });
-      }
-    } catch {}
+      });
+    }
   }
-  if (flags.needCalendarTools) {
-    try { refreshCalendarTools(); } catch {}
-  }
-  if (flags.needReaderSaveBtn && state.activeReader && state.activeReader.item) {
-    try { syncReaderSaveButton(state.activeReader.item); } catch {}
+  if (flags.needCalendarTools) runSafe(refreshCalendarTools);
+  if (flags.needReaderSaveBtn && state.activeReader?.item) {
+    runSafe(() => syncReaderSaveButton(state.activeReader.item));
   }
 }
 

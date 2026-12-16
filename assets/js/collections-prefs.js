@@ -50,26 +50,28 @@ function syncTypographyControlsUI() {
   const keepAwake = typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT;
   const autoScrollSpeed = normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed);
 
-  const rDec = $("#readerFontDecBtn");
-  const rInc = $("#readerFontIncBtn");
-  const rRange = $("#readerFontRange");
-  const rVal = $("#readerFontSizeVal");
-  if (rDec) rDec.disabled = size <= READER_FONT_MIN;
-  if (rInc) rInc.disabled = size >= READER_FONT_MAX;
-  if (rRange) rRange.value = String(size);
-  if (rVal) rVal.textContent = `${size}px`;
+  for (const prefix of ["reader", "settings"]) {
+    const dec = $(`#${prefix}FontDecBtn`);
+    const inc = $(`#${prefix}FontIncBtn`);
+    const range = $(`#${prefix}FontRange`);
+    const val = $(`#${prefix}FontSizeVal`);
+    if (dec) dec.disabled = size <= READER_FONT_MIN;
+    if (inc) inc.disabled = size >= READER_FONT_MAX;
+    if (range) range.value = String(size);
+    if (val) val.textContent = `${size}px`;
 
-  const lhVal = $("#readerLineHeightVal");
-  if (lhVal) lhVal.textContent = String(lh);
-  $$("#readerLineHeightGroup .typo-seg-btn").forEach(btn => {
-    const isMatch = Math.abs(Number(btn.dataset.lh) - lh) < 0.01;
-    btn.setAttribute("aria-pressed", String(isMatch));
-  });
+    const lhVal = $(`#${prefix}LineHeightVal`);
+    if (lhVal) lhVal.textContent = String(lh);
+    $$(`#${prefix}LineHeightGroup .typo-seg-btn`).forEach(btn => {
+      btn.setAttribute("aria-pressed", String(Math.abs(Number(btn.dataset.lh) - lh) < 0.01));
+    });
 
-  const sepiaToggle = $("#readerSepiaToggle");
-  if (sepiaToggle) sepiaToggle.checked = sepia;
-  const tashkeelToggle = $("#readerTashkeelToggle");
-  if (tashkeelToggle) tashkeelToggle.checked = showTashkeel;
+    const sepiaToggle = $(`#${prefix}SepiaToggle`);
+    if (sepiaToggle) sepiaToggle.checked = sepia;
+    const tashkeelToggle = $(`#${prefix}TashkeelToggle`);
+    if (tashkeelToggle) tashkeelToggle.checked = showTashkeel;
+  }
+
   const rv = $("#readerView");
   if (rv) {
     if (sepia) rv.setAttribute("data-reader-surface", "sepia");
@@ -79,8 +81,7 @@ function syncTypographyControlsUI() {
   const speedVal = $("#readerAutoScrollSpeedVal");
   if (speedVal) speedVal.textContent = getReaderAutoScrollSpeedLabel(autoScrollSpeed);
   $$("#readerAutoScrollSpeedGroup .typo-seg-btn").forEach(btn => {
-    const isMatch = Number(btn.dataset.speed) === autoScrollSpeed;
-    btn.setAttribute("aria-pressed", String(isMatch));
+    btn.setAttribute("aria-pressed", String(Number(btn.dataset.speed) === autoScrollSpeed));
   });
 
   const wakeSupported = isWakeLockSupported();
@@ -92,28 +93,9 @@ function syncTypographyControlsUI() {
     keepAwakeToggle.checked = keepAwake;
   }
 
-  const sDec = $("#settingsFontDecBtn");
-  const sInc = $("#settingsFontIncBtn");
-  const sRange = $("#settingsFontRange");
-  const sVal = $("#settingsFontSizeVal");
-  if (sDec) sDec.disabled = size <= READER_FONT_MIN;
-  if (sInc) sInc.disabled = size >= READER_FONT_MAX;
-  if (sRange) sRange.value = String(size);
-  if (sVal) sVal.textContent = `${size}px`;
   $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
-    const isMatch = Number(btn.dataset.fontSize) === size;
-    btn.setAttribute("aria-pressed", String(isMatch));
+    btn.setAttribute("aria-pressed", String(Number(btn.dataset.fontSize) === size));
   });
-  const sLhVal = $("#settingsLineHeightVal");
-  if (sLhVal) sLhVal.textContent = String(lh);
-  $$("#settingsLineHeightGroup .typo-seg-btn").forEach(btn => {
-    const isMatch = Math.abs(Number(btn.dataset.lh) - lh) < 0.01;
-    btn.setAttribute("aria-pressed", String(isMatch));
-  });
-  const sSepia = $("#settingsSepiaToggle");
-  if (sSepia) sSepia.checked = sepia;
-  const sTashkeel = $("#settingsTashkeelToggle");
-  if (sTashkeel) sTashkeel.checked = showTashkeel;
 }
 
 function applyReaderFontSize(size, persist = false) {
@@ -225,6 +207,10 @@ function normalizeBookmarksList(raw) {
   return out;
 }
 
+function sanitizeCollectionName(rawName) {
+  return typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
+}
+
 function normalizeCollectionsStore(raw, legacyBookmarks = []) {
   const fallbackFav = {
     id: DEFAULT_COLLECTION_ID,
@@ -243,9 +229,7 @@ function normalizeCollectionsStore(raw, legacyBookmarks = []) {
     const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
     const id = isDef ? DEFAULT_COLLECTION_ID : (typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : `col-${out.length + 1}`);
     if (seenIds.has(id)) continue;
-    const name = isDef
-      ? FAVORITES_TAG
-      : (typeof entry.name === "string" ? entry.name.trim().slice(0, 40) : "");
+    const name = isDef ? FAVORITES_TAG : sanitizeCollectionName(entry.name);
     if (!name) continue;
     seenIds.add(id);
     const col = {
@@ -414,11 +398,10 @@ function isItemInAnyCollection(itemId) {
 }
 
 function createCollection(rawName) {
-  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
+  const name = sanitizeCollectionName(rawName);
   if (!name) return { ok: false, reason: "empty" };
   reloadCollectionsFromStorage();
-  const exists = state.collections.some(c => c.name.trim() === name);
-  if (exists) return { ok: false, reason: "duplicate" };
+  if (state.collections.some(c => c.name.trim() === name)) return { ok: false, reason: "duplicate" };
   const col = {
     id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name,
@@ -436,10 +419,9 @@ function renameCollection(colId, rawName) {
   const col = state.collections.find(c => c.id === colId);
   if (!col) return { ok: false, reason: "not_found" };
   if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "default" };
-  const name = typeof rawName === "string" ? rawName.trim().slice(0, 40) : "";
+  const name = sanitizeCollectionName(rawName);
   if (!name) return { ok: false, reason: "empty" };
-  const exists = state.collections.some(c => c.id !== col.id && c.name.trim() === name);
-  if (exists) return { ok: false, reason: "duplicate" };
+  if (state.collections.some(c => c.id !== col.id && c.name.trim() === name)) return { ok: false, reason: "duplicate" };
   col.name = name;
   saveCollectionsStore();
   markCollectionsViewsDirty();
@@ -464,15 +446,26 @@ function deleteCollection(colId) {
   return { ok: true, collection: col };
 }
 
+function findCanonicalItemIndices(items, canonNum) {
+  const matchingIndices = [];
+  for (let i = 0; i < items.length; i++) {
+    if (resolveCanonicalNumericId(items[i]) === canonNum) matchingIndices.push(i);
+  }
+  return matchingIndices;
+}
+
+function syncActiveReaderSaveIfMatching(canonNum) {
+  if (state.activeReader?.item && resolveCanonicalNumericId(state.activeReader.item.id) === canonNum) {
+    syncReaderSaveButton(state.activeReader.item);
+  }
+}
+
 function toggleItemInCollection(colId, itemId, options = {}) {
   reloadCollectionsFromStorage();
   const col = state.collections.find(c => c.id === colId);
   const num = resolveCanonicalNumericId(itemId);
   if (!col || num === null) return { ok: false, saved: false };
-  const matchingIndices = [];
-  for (let i = 0; i < col.items.length; i++) {
-    if (resolveCanonicalNumericId(col.items[i]) === num) matchingIndices.push(i);
-  }
+  const matchingIndices = findCanonicalItemIndices(col.items, num);
   let saved;
   if (matchingIndices.length === 0) {
     col.items.push(num);
@@ -485,9 +478,7 @@ function toggleItemInCollection(colId, itemId, options = {}) {
   }
   saveCollectionsStore();
   markCollectionsViewsDirty(options);
-  if (state.activeReader && state.activeReader.item && resolveCanonicalNumericId(state.activeReader.item.id) === num) {
-    syncReaderSaveButton(state.activeReader.item);
-  }
+  syncActiveReaderSaveIfMatching(num);
   return { ok: true, saved, collection: col };
 }
 
@@ -503,10 +494,7 @@ function setItemMembershipInCollections(colIds, itemId, present, options = {}) {
   for (let c = 0; c < state.collections.length; c++) {
     const col = state.collections[c];
     if (!col || !targetIdSet.has(col.id)) continue;
-    const matchingIndices = [];
-    for (let i = 0; i < col.items.length; i++) {
-      if (resolveCanonicalNumericId(col.items[i]) === num) matchingIndices.push(i);
-    }
+    const matchingIndices = findCanonicalItemIndices(col.items, num);
     if (wantPresent) {
       if (matchingIndices.length === 0) {
         col.items.push(num);
@@ -522,9 +510,7 @@ function setItemMembershipInCollections(colIds, itemId, present, options = {}) {
   if (updatedCount > 0) {
     saveCollectionsStore();
     markCollectionsViewsDirty(options);
-    if (state.activeReader && state.activeReader.item && resolveCanonicalNumericId(state.activeReader.item.id) === num) {
-      syncReaderSaveButton(state.activeReader.item);
-    }
+    syncActiveReaderSaveIfMatching(num);
   }
   return { ok: true, changed: updatedCount > 0, updatedCount };
 }

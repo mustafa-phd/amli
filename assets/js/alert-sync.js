@@ -39,10 +39,13 @@ const MORNING_ALERT_STATION_IDS = new Set([
   "fajr", "subh", "imsak", "nafila_fajr", "bayn"
 ]);
 
+function getBaseAlertStationId(st) {
+  if (!st || typeof st !== "object") return "";
+  return (st.isPreAlert && st.baseStationId) ? st.baseStationId : (st.id || "");
+}
+
 function isNocturnalAlertStation(st) {
-  if (!st || typeof st !== "object") return false;
-  const baseId = st.isPreAlert && st.baseStationId ? st.baseStationId : st.id;
-  return NOCTURNAL_ALERT_STATION_IDS.has(baseId);
+  return NOCTURNAL_ALERT_STATION_IDS.has(getBaseAlertStationId(st));
 }
 
 function resolveAlertStationTagDayKey(st, timezone) {
@@ -51,7 +54,7 @@ function resolveAlertStationTagDayKey(st, timezone) {
     if (st && TzDate.isValidDateObj(st.dayAnchor)) {
       return TzDate.getCivilDateKey(st.dayAnchor, timezone);
     }
-    const baseId = st && st.isPreAlert && st.baseStationId ? st.baseStationId : (st && st.id);
+    const baseId = getBaseAlertStationId(st);
     const fallbackRef = (MORNING_ALERT_STATION_IDS.has(baseId) && TzDate.isValidDateObj(refTime))
       ? new Date(refTime.getTime() + 6 * 3600000)
       : refTime;
@@ -98,14 +101,10 @@ function collectAlertStationsFromList(stations, specials, prefs) {
     if (!byId.has(st.id)) byId.set(st.id, st);
   });
 
-  if (prefs.shuruq && !byId.has("shuruq") && specials.shuruq && specials.shuruq.time) {
-    byId.set("shuruq", specials.shuruq);
-  }
-  if (prefs.imsak && !byId.has("imsak") && specials.imsak && specials.imsak.time) {
-    byId.set("imsak", specials.imsak);
-  }
-  if (prefs.midnight && !byId.has("midnight") && specials.midnight && specials.midnight.time) {
-    byId.set("midnight", specials.midnight);
+  for (const key of ["shuruq", "imsak", "midnight"]) {
+    if (prefs[key] && !byId.has(key) && specials[key]?.time) {
+      byId.set(key, specials[key]);
+    }
   }
 
   const baseStations = [...byId.values()];
@@ -142,17 +141,20 @@ function getValidFiredAlertDayKeys(todayKey) {
   ];
 }
 
+const DIRECT_ALERT_PREF_MAP = {
+  subh: "fajr",
+  shuruq: "shuruq",
+  dhuhr: "dhuhr",
+  asr: "asr",
+  maghrib: "maghrib",
+  isha: "isha",
+  imsak: "imsak",
+  midnight: "midnight"
+};
+
 function getStationAlertPrefKey(stationId) {
-  if (stationId === "subh") return "fajr";
-  if (stationId === "shuruq") return "shuruq";
-  if (stationId === "dhuhr") return "dhuhr";
-  if (stationId === "asr") return "asr";
-  if (stationId === "maghrib") return "maghrib";
-  if (stationId === "isha") return "isha";
-  if (stationId === "imsak") return "imsak";
-  if (stationId === "midnight") return "midnight";
-  if (EXTRA_ALERT_STATION_IDS.has(stationId)) return "extraStations";
-  return null;
+  if (Object.hasOwn(DIRECT_ALERT_PREF_MAP, stationId)) return DIRECT_ALERT_PREF_MAP[stationId];
+  return EXTRA_ALERT_STATION_IDS.has(stationId) ? "extraStations" : null;
 }
 
 function getAlertSpecialStations(now) {
@@ -406,32 +408,32 @@ let nextStationAlertTimer = null;
 let nextStationAlertTargetMs = null;
 let firedAlertsHydratedDayKey = null;
 
-function loadFiredAlerts(todayKey) {
+function pruneFiredAlertsMap(rawMap, validDayKeys) {
   const out = {};
-  try {
-    const raw = JSON.parse(localStorage.getItem(FIRED_ALERTS_KEY) || "null");
-    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const prefixes = getValidFiredAlertDayKeys(todayKey).map(k => `${k}-`);
-      Object.keys(raw).forEach(k => {
-        if (raw[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) out[k] = true;
-      });
-    }
-  } catch {}
+  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return out;
+  const prefixes = Array.from(validDayKeys, k => `${k}-`);
+  for (const k of Object.keys(rawMap)) {
+    if (rawMap[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) out[k] = true;
+  }
   return out;
 }
 
+function loadFiredAlerts(todayKey) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FIRED_ALERTS_KEY) || "null");
+    return pruneFiredAlertsMap(raw, getValidFiredAlertDayKeys(todayKey));
+  } catch {
+    return {};
+  }
+}
+
 function saveFiredAlerts(firedMap, todayKey, extraValidDayKeys = null) {
-  const pruned = {};
   const validSet = new Set(getValidFiredAlertDayKeys(todayKey));
   if (Array.isArray(extraValidDayKeys)) {
     extraValidDayKeys.forEach(k => { if (typeof k === "string" && k) validSet.add(k); });
   }
-  const prefixes = Array.from(validSet).map(k => `${k}-`);
-  Object.keys(firedMap || {}).forEach(k => {
-    if (firedMap[k] && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) pruned[k] = true;
-  });
   try {
-    localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(pruned));
+    localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(pruneFiredAlertsMap(firedMap, validSet)));
   } catch {}
 }
 
@@ -452,10 +454,8 @@ function getAlertSoundPriorityRank(mode) {
 }
 
 function getAlertStationPriorityRank(station) {
-  const rawId = station && typeof station.id === "string"
-    ? (station.isPreAlert && station.baseStationId ? station.baseStationId : station.id)
-    : "";
-  const id = rawId.trim().toLowerCase();
+  const rawId = getBaseAlertStationId(station);
+  const id = typeof rawId === "string" ? rawId.trim().toLowerCase() : "";
   if (PRIMARY_ALERT_STATION_IDS.has(id)) return 2;
   if (SECONDARY_ALERT_STATION_IDS.has(id)) return 1;
   return 0;
@@ -557,15 +557,18 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       state.firedToday[fk] = true;
       changed = true;
       firedTags.push(fk);
+      const baseNotifOpts = {
+        icon: "./assets/icons/icon-192.png",
+        tag: fk,
+        dir: "rtl",
+        lang: "ar"
+      };
       if (st.isPreAlert) {
         firedPreAlertStations.push(st);
         const targetFmt = fmtTime(st.targetTime || st.time);
         showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
+          ...baseNotifOpts,
           body: formatPreAlertBody(st, targetFmt),
-          icon: "./assets/icons/icon-192.png",
-          tag: fk,
-          dir: "rtl",
-          lang: "ar",
           data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
         });
       } else {
@@ -574,11 +577,8 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
           ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
           : "./index.html";
         showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
+          ...baseNotifOpts,
           body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
-          icon: "./assets/icons/icon-192.png",
-          tag: fk,
-          dir: "rtl",
-          lang: "ar",
           data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert: false }
         });
       }

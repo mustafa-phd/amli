@@ -2,6 +2,8 @@
 // Pure client-side RFC 5545 (.ics) export for Hijri occasions.
 
 const ICS_CRLF = "\r\n";
+const ICS_TEXT_ENCODER = new TextEncoder();
+const ICS_MAX_LINE_OCTETS = 75;
 
 function escapeIcsText(value) {
   return String(value ?? "")
@@ -13,21 +15,16 @@ function escapeIcsText(value) {
 
 function foldIcsLine(line) {
   const str = String(line ?? "");
-  const encoder = new TextEncoder();
-  const maxBytesFirst = 75;
-  const maxBytesCont = 74; // leading space takes 1 octet
-  if (encoder.encode(str).length <= maxBytesFirst) return str;
+  if (ICS_TEXT_ENCODER.encode(str).length <= ICS_MAX_LINE_OCTETS) return str;
   const out = [];
   let cur = "";
   let curBytes = 0;
-  let limit = maxBytesFirst;
   for (const ch of str) {
-    const chBytes = encoder.encode(ch).length;
-    if (cur && curBytes + chBytes > limit) {
+    const chBytes = ICS_TEXT_ENCODER.encode(ch).length;
+    if (cur && curBytes + chBytes > ICS_MAX_LINE_OCTETS) {
       out.push(cur);
       cur = " " + ch;
       curBytes = 1 + chBytes;
-      limit = maxBytesCont + 1;
     } else {
       cur += ch;
       curBytes += chBytes;

@@ -192,17 +192,15 @@ function syncActivePresetProgressToMap(tasbih = state.tasbih) {
 }
 
 function closeTasbihDropdown(prefix = null, { restoreFocus = false } = {}) {
-  const prefixes = prefix ? [prefix] : ["tasbih"];
-  for (const p of prefixes) {
-    const menu = $(`#${p}PresetMenu`);
-    const trigger = $(`#${p}PresetSelect`);
-    const wasOpen = Boolean(menu && !menu.hidden);
-    if (menu) menu.hidden = true;
-    if (trigger) trigger.setAttribute("aria-expanded", "false");
-    if (openTasbihDropdownPrefix === p) openTasbihDropdownPrefix = null;
-    if (wasOpen && restoreFocus && trigger && typeof trigger.focus === "function") {
-      trigger.focus({ preventScroll: true });
-    }
+  const p = prefix || "tasbih";
+  const menu = $(`#${p}PresetMenu`);
+  const trigger = $(`#${p}PresetSelect`);
+  const wasOpen = Boolean(menu && !menu.hidden);
+  if (menu) menu.hidden = true;
+  if (trigger) trigger.setAttribute("aria-expanded", "false");
+  if (openTasbihDropdownPrefix === p) openTasbihDropdownPrefix = null;
+  if (wasOpen && restoreFocus && trigger && typeof trigger.focus === "function") {
+    trigger.focus({ preventScroll: true });
   }
 }
 
@@ -228,6 +226,16 @@ function toggleTasbihDropdown(prefix) {
     return false;
   }
   return openTasbihDropdown(prefix);
+}
+
+function showTasbihSubModal(root) {
+  const tasbihRoot = $("#tasbihModalRoot");
+  if (tasbihRoot && !tasbihRoot.hidden) {
+    tasbihRoot.inert = true;
+  } else {
+    setBackgroundInert(true);
+  }
+  root.hidden = false;
 }
 
 function closeTasbihSubModal(rootSelector, triggerEl, restoreFocus) {
@@ -268,13 +276,7 @@ function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
   if (msgEl) {
     msgEl.textContent = `هل تريد تصفير عداد «${info.preset.name}»؟`;
   }
-  const tasbihRoot = $("#tasbihModalRoot");
-  if (tasbihRoot && !tasbihRoot.hidden) {
-    tasbihRoot.inert = true;
-  } else {
-    setBackgroundInert(true);
-  }
-  root.hidden = false;
+  showTasbihSubModal(root);
   const focusEl = $("#tasbihResetCancelBtn") || $("#tasbihResetConfirmBtn") || $("#tasbihResetModalDialog");
   if (focusEl && typeof focusEl.focus === "function") focusEl.focus();
   return true;
@@ -329,13 +331,7 @@ function openTasbihCustomModal({ editPresetId = null, triggerEl = null } = {}) {
   setTasbihCustomFormError("");
 
   tasbihCustomTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const tasbihRoot = $("#tasbihModalRoot");
-  if (tasbihRoot && !tasbihRoot.hidden) {
-    tasbihRoot.inert = true;
-  } else {
-    setBackgroundInert(true);
-  }
-  root.hidden = false;
+  showTasbihSubModal(root);
   if (labelInput && typeof labelInput.focus === "function") {
     labelInput.focus();
   } else {
@@ -353,31 +349,60 @@ function isValidActiveTasbihPresetId(presetId, tasbih = state.tasbih) {
   return saved.some(p => p && p.id === presetId);
 }
 
-function restoreTasbihSnapshot(snapshot) {
-  if (!snapshot || typeof snapshot !== "object") return;
+function parseOptionalTasbihTarget(rawTarget) {
+  return Number.isInteger(rawTarget) && rawTarget >= 1 && rawTarget <= 10000 ? rawTarget : null;
+}
+
+function getMergedTasbihStorageBase({ includeActiveProgress = false } = {}) {
   const latest = readTasbihStateFromStorage();
-  const baseCustomPresets = latest ? latest.customPresets : (state.tasbih.customPresets || []);
-  if (!isValidActiveTasbihPresetId(snapshot.presetId, { customPresets: baseCustomPresets })) return;
-  const nextCustomTarget = latest ? latest.customTarget : state.tasbih.customTarget;
-  const baseProgress = {
+  const customPresets = latest && Array.isArray(latest.customPresets)
+    ? latest.customPresets
+    : (Array.isArray(state.tasbih.customPresets) ? state.tasbih.customPresets : []);
+  const customTarget = latest ? latest.customTarget : state.tasbih.customTarget;
+  const presetProgress = {
     ...(latest && latest.presetProgress ? latest.presetProgress : {}),
     ...(state.tasbih.presetProgress || {})
   };
-  const restoredEntry = normalizeTasbihPresetEntry(snapshot, snapshot.presetId, nextCustomTarget, baseCustomPresets);
-  baseProgress[snapshot.presetId] = { ...restoredEntry };
+  if (includeActiveProgress && typeof state.tasbih.presetId === "string" && isSafeObjectKey(state.tasbih.presetId)) {
+    presetProgress[state.tasbih.presetId] = {
+      stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
+      count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
+      completed: Boolean(state.tasbih.completed)
+    };
+  }
+  return { latest, customPresets, customTarget, presetProgress };
+}
+
+function applyTasbihStateWithEntry({ latest, presetId, entry, customTarget, customPresets, presetProgress }) {
   state.tasbih = {
-    presetId: snapshot.presetId,
-    stage: restoredEntry.stage,
-    count: restoredEntry.count,
-    completed: restoredEntry.completed,
-    customTarget: nextCustomTarget,
+    presetId,
+    stage: entry.stage,
+    count: entry.count,
+    completed: entry.completed,
+    customTarget,
     haptic: latest ? latest.haptic !== false : state.tasbih.haptic !== false,
     sound: latest ? latest.sound === true : state.tasbih.sound === true,
     fullAreaTap: latest ? latest.fullAreaTap === true : state.tasbih.fullAreaTap === true,
     customLabel: latest ? latest.customLabel : (state.tasbih.customLabel || ""),
-    customPresets: baseCustomPresets,
-    presetProgress: normalizeTasbihPresetProgress(baseProgress, nextCustomTarget, baseCustomPresets)
+    customPresets,
+    presetProgress: normalizeTasbihPresetProgress(presetProgress, customTarget, customPresets)
   };
+}
+
+function restoreTasbihSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return;
+  const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase();
+  if (!isValidActiveTasbihPresetId(snapshot.presetId, { customPresets })) return;
+  const restoredEntry = normalizeTasbihPresetEntry(snapshot, snapshot.presetId, customTarget, customPresets);
+  presetProgress[snapshot.presetId] = { ...restoredEntry };
+  applyTasbihStateWithEntry({
+    latest,
+    presetId: snapshot.presetId,
+    entry: restoredEntry,
+    customTarget,
+    customPresets,
+    presetProgress
+  });
   markTasbihDirtyFields("counter");
   saveTasbihState();
   syncTasbihFabBadge();
@@ -386,44 +411,24 @@ function restoreTasbihSnapshot(snapshot) {
 }
 
 function selectTasbihPreset(presetId, { forceReset = false } = {}) {
-  const latest = readTasbihStateFromStorage();
-  const mergedCustomPresets = latest && Array.isArray(latest.customPresets)
-    ? latest.customPresets
-    : (Array.isArray(state.tasbih.customPresets) ? state.tasbih.customPresets : []);
-  if (!isValidActiveTasbihPresetId(presetId, { customPresets: mergedCustomPresets })) return;
+  const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
+  if (!isValidActiveTasbihPresetId(presetId, { customPresets })) return;
   closeTasbihDropdown();
   hideTasbihResetConfirm();
   const samePreset = state.tasbih.presetId === presetId;
   if (!samePreset || forceReset) {
-    const nextCustomTarget = latest ? latest.customTarget : state.tasbih.customTarget;
-    const mergedProgress = {
-      ...(latest && latest.presetProgress ? latest.presetProgress : {}),
-      ...(state.tasbih.presetProgress || {})
-    };
-    if (typeof state.tasbih.presetId === "string" && isSafeObjectKey(state.tasbih.presetId)) {
-      mergedProgress[state.tasbih.presetId] = {
-        stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
-        count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
-        completed: Boolean(state.tasbih.completed)
-      };
-    }
     const nextEntry = forceReset
       ? { stage: 0, count: 0, completed: false }
-      : normalizeTasbihPresetEntry(mergedProgress[presetId], presetId, nextCustomTarget, mergedCustomPresets);
-    mergedProgress[presetId] = { ...nextEntry };
-    state.tasbih = {
+      : normalizeTasbihPresetEntry(presetProgress[presetId], presetId, customTarget, customPresets);
+    presetProgress[presetId] = { ...nextEntry };
+    applyTasbihStateWithEntry({
+      latest,
       presetId,
-      stage: nextEntry.stage,
-      count: nextEntry.count,
-      completed: nextEntry.completed,
-      customTarget: nextCustomTarget,
-      haptic: latest ? latest.haptic !== false : state.tasbih.haptic !== false,
-      sound: latest ? latest.sound === true : state.tasbih.sound === true,
-      fullAreaTap: latest ? latest.fullAreaTap === true : state.tasbih.fullAreaTap === true,
-      customLabel: latest ? latest.customLabel : (state.tasbih.customLabel || ""),
-      customPresets: mergedCustomPresets,
-      presetProgress: normalizeTasbihPresetProgress(mergedProgress, nextCustomTarget, mergedCustomPresets)
-    };
+      entry: nextEntry,
+      customTarget,
+      customPresets,
+      presetProgress
+    });
     markTasbihDirtyFields("counter");
     saveTasbihState();
   } else {
@@ -455,10 +460,8 @@ function startNewTasbihRound() {
 
 function updateTasbihCustomPreset(presetId, { label, target } = {}) {
   if (typeof presetId !== "string" || !presetId) return { ok: false, reason: "invalid_id" };
-  const latest = readTasbihStateFromStorage();
-  const list = latest && Array.isArray(latest.customPresets)
-    ? latest.customPresets.slice()
-    : (Array.isArray(state.tasbih.customPresets) ? state.tasbih.customPresets.slice() : []);
+  const { customPresets } = getMergedTasbihStorageBase();
+  const list = customPresets.slice();
   const idx = list.findIndex(p => p && p.id === presetId);
   if (idx < 0) return { ok: false, reason: "not_found" };
   const cleanLabel = sanitizeTasbihCustomLabel(label !== undefined ? String(label) : list[idx].label);
@@ -466,10 +469,7 @@ function updateTasbihCustomPreset(presetId, { label, target } = {}) {
     toast("يرجى كتابة اسم الذكر قبل الحفظ", { variant: "warn" });
     return { ok: false, reason: "empty_label" };
   }
-  const rawTarget = target !== undefined ? target : list[idx].target;
-  const parsedTarget = Number.isInteger(rawTarget) && rawTarget >= 1 && rawTarget <= 10000
-    ? rawTarget
-    : null;
+  const parsedTarget = parseOptionalTasbihTarget(target !== undefined ? target : list[idx].target);
   const updated = { id: presetId, label: cleanLabel, target: parsedTarget };
   list[idx] = updated;
   state.tasbih.customPresets = list;
@@ -503,25 +503,14 @@ function beginEditTasbihCustomPreset(presetId, triggerEl = null) {
 }
 
 function saveTasbihCustomPreset({ label, target } = {}) {
-  const latest = readTasbihStateFromStorage();
-  const baseProgress = {
-    ...(latest && latest.presetProgress ? latest.presetProgress : {}),
-    ...(state.tasbih.presetProgress || {})
-  };
-  if (typeof state.tasbih.presetId === "string" && isSafeObjectKey(state.tasbih.presetId)) {
-    baseProgress[state.tasbih.presetId] = {
-      stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
-      count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
-      completed: Boolean(state.tasbih.completed)
-    };
-  }
+  const { latest, customPresets, presetProgress: baseProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
   if (latest) {
     state.tasbih = {
       ...latest,
       ...state.tasbih,
       haptic: latest.haptic,
       sound: latest.sound,
-      customPresets: Array.isArray(latest.customPresets) ? latest.customPresets : (state.tasbih.customPresets || []),
+      customPresets,
       presetProgress: baseProgress
     };
   }
@@ -535,10 +524,7 @@ function saveTasbihCustomPreset({ label, target } = {}) {
     toast(`وصلت للحد الأقصى للأذكار المحفوظة (${TASBIH_CUSTOM_PRESETS_MAX})`, { variant: "warn" });
     return { ok: false, reason: "limit_reached" };
   }
-  const rawTarget = target !== undefined ? target : state.tasbih.customTarget;
-  const parsedTarget = Number.isInteger(rawTarget) && rawTarget >= 1 && rawTarget <= 10000
-    ? rawTarget
-    : null;
+  const parsedTarget = parseOptionalTasbihTarget(target !== undefined ? target : state.tasbih.customTarget);
   let id = `custom:dhikr_${Date.now().toString(36)}`;
   while (list.some(p => p.id === id)) {
     id = `custom:dhikr_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`;
@@ -563,16 +549,9 @@ function saveTasbihCustomPreset({ label, target } = {}) {
 
 function deleteTasbihCustomPreset(presetId) {
   if (typeof presetId !== "string" || !presetId) return false;
-  const latest = readTasbihStateFromStorage();
-  const baseList = latest && Array.isArray(latest.customPresets)
-    ? latest.customPresets
-    : (Array.isArray(state.tasbih.customPresets) ? state.tasbih.customPresets : []);
+  const { customPresets: baseList, presetProgress: mergedProgress } = getMergedTasbihStorageBase();
   const nextList = baseList.filter(p => p && p.id !== presetId);
   if (nextList.length === baseList.length) return false;
-  const mergedProgress = {
-    ...(latest && latest.presetProgress ? latest.presetProgress : {}),
-    ...(state.tasbih.presetProgress || {})
-  };
   delete mergedProgress[presetId];
   state.tasbih.customPresets = nextList;
   if (editingCustomPresetId === presetId) {
@@ -753,22 +732,17 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
       presetMenu.dataset?.optionsSig !== optionsSig;
 
     if (needsPresetRebuild) {
+      const renderPresetOptionHtml = (optId, optLabel) =>
+        `<button type="button" class="tasbih-dropdown-item sl" role="option" data-preset-id="${escapeHtml(optId)}" aria-selected="${optId === preset.id}">` +
+        `<span class="tasbih-dropdown-item-text">${escapeHtml(optLabel)}</span>` +
+        `<svg class="ms s18 tasbih-dropdown-check" aria-hidden="true"><use href="#ic-check"/></svg>` +
+        `</button>`;
       const builtInOpts = TASBIH_PRESET_ORDER.map(pid => {
         if (typeof pid !== "string" || !Object.hasOwn(TASBIH_PRESETS, pid)) return "";
         const p = TASBIH_PRESETS[pid];
-        const isSel = p.id === preset.id;
-        return `<button type="button" class="tasbih-dropdown-item sl" role="option" data-preset-id="${escapeHtml(p.id)}" aria-selected="${isSel}">` +
-          `<span class="tasbih-dropdown-item-text">${escapeHtml(p.name)}</span>` +
-          `<svg class="ms s18 tasbih-dropdown-check" aria-hidden="true"><use href="#ic-check"/></svg>` +
-          `</button>`;
+        return renderPresetOptionHtml(p.id, p.name);
       }).join("");
-      const customOpts = customPresets.map(cp => {
-        const isSel = cp.id === preset.id;
-        return `<button type="button" class="tasbih-dropdown-item sl" role="option" data-preset-id="${escapeHtml(cp.id)}" aria-selected="${isSel}">` +
-          `<span class="tasbih-dropdown-item-text">${escapeHtml(cp.label)}</span>` +
-          `<svg class="ms s18 tasbih-dropdown-check" aria-hidden="true"><use href="#ic-check"/></svg>` +
-          `</button>`;
-      }).join("");
+      const customOpts = customPresets.map(cp => renderPresetOptionHtml(cp.id, cp.label)).join("");
       presetMenu.innerHTML = builtInOpts + customOpts;
       $$(".tasbih-dropdown-item", presetMenu).forEach(optBtn => {
         optBtn.onclick = () => {
@@ -837,11 +811,15 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
       stagesEl.dataset?.presetId !== preset.id ||
       stagesEl.childElementCount !== preset.stages.length;
 
+    const getStageState = (idx, stageTarget) => {
+      const isDone = state.tasbih.completed || idx < stageIndex;
+      const isActive = !state.tasbih.completed && idx === stageIndex;
+      return { isDone, isActive, stageDoneCount: isDone ? stageTarget : (isActive ? state.tasbih.count : 0) };
+    };
+
     if (needsStagesRebuild) {
       stagesEl.innerHTML = preset.stages.map((s, idx) => {
-        const isDone = state.tasbih.completed || idx < stageIndex;
-        const isActive = !state.tasbih.completed && idx === stageIndex;
-        const stageDoneCount = isDone ? s.target : (isActive ? state.tasbih.count : 0);
+        const { isDone, isActive, stageDoneCount } = getStageState(idx, s.target);
         return `<div class="tasbih-stage-pill${isDone ? " done" : (isActive ? " active" : "")}"><span>${s.label}</span><span class="tasbih-stage-num">${stageDoneCount}/${s.target}</span></div>`;
       }).join("");
       if (stagesEl.dataset) stagesEl.dataset.presetId = preset.id;
@@ -851,9 +829,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
         const s = preset.stages[idx];
         const pill = pills[idx];
         if (!pill) continue;
-        const isDone = state.tasbih.completed || idx < stageIndex;
-        const isActive = !state.tasbih.completed && idx === stageIndex;
-        const stageDoneCount = isDone ? s.target : (isActive ? state.tasbih.count : 0);
+        const { isDone, isActive, stageDoneCount } = getStageState(idx, s.target);
         pill.classList.toggle("done", isDone);
         pill.classList.toggle("active", isActive);
         const numEl = pill.querySelector ? pill.querySelector(".tasbih-stage-num") : null;

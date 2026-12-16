@@ -232,38 +232,31 @@ function computeMonthlyTimetable({
   return result;
 }
 
+function formatTzNamePart(cache, tz, timeZoneName) {
+  try {
+    let fmt = cache.get(tz);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName, numberingSystem: "latn" });
+      cache.set(tz, fmt);
+    }
+    const parts = fmt.formatToParts(new Date());
+    return normalizeUiDigits(parts.find(p => p.type === "timeZoneName")?.value?.trim() || "");
+  } catch {
+    return "";
+  }
+}
+
 function formatImsakiyahTimezoneAr(tz) {
   if (!tz) return "التوقيت المحلي";
   if (tzLabelCache.has(tz)) return tzLabelCache.get(tz);
+  const longPart = formatTzNamePart(tzFmtLongCache, tz, "long");
   let label = "التوقيت المحلي";
-  try {
-    let fmtLong = tzFmtLongCache.get(tz);
-    if (!fmtLong) {
-      fmtLong = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "long", numberingSystem: "latn" });
-      tzFmtLongCache.set(tz, fmtLong);
-    }
-    const parts = fmtLong.formatToParts(new Date());
-    const tzPart = normalizeUiDigits(parts.find(p => p.type === "timeZoneName")?.value?.trim() || "");
-    if (tzPart && /[\u0600-\u06FF]/.test(tzPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(tzPart)) {
-      label = tzPart;
-      tzLabelCache.set(tz, label);
-      return label;
-    }
-  } catch {}
-  try {
-    let fmtOffset = tzFmtOffsetCache.get(tz);
-    if (!fmtOffset) {
-      fmtOffset = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName: "shortOffset", numberingSystem: "latn" });
-      tzFmtOffsetCache.set(tz, fmtOffset);
-    }
-    const parts = fmtOffset.formatToParts(new Date());
-    const offPart = normalizeUiDigits(parts.find(p => p.type === "timeZoneName")?.value?.trim() || "");
-    if (offPart) {
-      label = offPart;
-      tzLabelCache.set(tz, label);
-      return label;
-    }
-  } catch {}
+  if (longPart && /[\u0600-\u06FF]/.test(longPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(longPart)) {
+    label = longPart;
+  } else {
+    const offPart = formatTzNamePart(tzFmtOffsetCache, tz, "shortOffset");
+    if (offPart) label = offPart;
+  }
   tzLabelCache.set(tz, label);
   return label;
 }

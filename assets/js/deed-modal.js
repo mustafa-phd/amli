@@ -117,38 +117,31 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   el.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: el });
 
   wrap.appendChild(el);
-  if (nonActionable) {
-    if (options && typeof options.onRemove === "function") {
-      const actionsWrap = document.createElement("div");
-      actionsWrap.className = "lib-card-actions";
-      actionsWrap.appendChild(createCardRemoveButton(it, options));
-      wrap.appendChild(actionsWrap);
-    }
-    return wrap;
+  let chkBtn = null;
+  if (!nonActionable) {
+    chkBtn = document.createElement("button");
+    chkBtn.type = "button";
+    chkBtn.className = "card-check-btn sl";
+    chkBtn.setAttribute("aria-pressed", String(prog.done));
+    chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done, "اكتمل"));
+    chkBtn.innerHTML = `${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}<span class="card-check-label">اكتمل</span>`;
+    chkBtn.onclick = () => {
+      const activeDateKey = getHijriDateKey(resolveDateObj());
+      const res = toggleItemCompleteAll(activeDateKey, itemId, totalSteps);
+      syncProgressViews(activeDateKey);
+      const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
+      toast(msg);
+      announceStatus(msg);
+    };
   }
-
-  const chkBtn = document.createElement("button");
-  chkBtn.type = "button";
-  chkBtn.className = "card-check-btn sl";
-  chkBtn.setAttribute("aria-pressed", String(prog.done));
-  chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done, "اكتمل"));
-  chkBtn.innerHTML = `${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}<span class="card-check-label">اكتمل</span>`;
-  chkBtn.onclick = () => {
-    const activeDateKey = getHijriDateKey(resolveDateObj());
-    const res = toggleItemCompleteAll(activeDateKey, itemId, totalSteps);
-    syncProgressViews(activeDateKey);
-    const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
-    toast(msg);
-    announceStatus(msg);
-  };
 
   if (options && typeof options.onRemove === "function") {
     const actionsWrap = document.createElement("div");
     actionsWrap.className = "lib-card-actions";
-    actionsWrap.appendChild(chkBtn);
+    if (chkBtn) actionsWrap.appendChild(chkBtn);
     actionsWrap.appendChild(createCardRemoveButton(it, options));
     wrap.appendChild(actionsWrap);
-  } else {
+  } else if (chkBtn) {
     wrap.appendChild(chkBtn);
   }
   return wrap;
@@ -223,22 +216,20 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
   const progText = $(".dlg-prog-text", container) || $("#dlgProgText");
   if (progText) progText.textContent = `${checkedCount}/${totalSteps}`;
 
+  const syncCompleteButton = (btn, labelEl, done, toggleDoneClass = false) => {
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", String(done));
+    if (toggleDoneClass) btn.classList.toggle("is-done", done);
+    setSvgIcon($(".ms", btn), done ? "check_circle-fill" : "check_circle");
+    if (labelEl) labelEl.textContent = done ? "تم الإكمال" : "إكمال العمل";
+  };
+
   const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
-  if (completeBtn) {
-    completeBtn.setAttribute("aria-pressed", String(progress.done));
-    setSvgIcon($(".ms", completeBtn), progress.done ? "check_circle-fill" : "check_circle");
-    const lbl = $(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel");
-    if (lbl) lbl.textContent = progress.done ? "تم الإكمال" : "إكمال العمل";
-  }
+  syncCompleteButton(completeBtn, completeBtn && ($(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel")), Boolean(progress.done));
 
   const readerCompleteBtn = $("#readerCompleteBtn");
   if (readerCompleteBtn && container.id === "readerGuideBody") {
-    const done = Boolean(progress && progress.done);
-    readerCompleteBtn.setAttribute("aria-pressed", String(done));
-    readerCompleteBtn.classList.toggle("is-done", done);
-    setSvgIcon($(".ms", readerCompleteBtn), done ? "check_circle-fill" : "check_circle");
-    const rLbl = $(".reader-complete-label", readerCompleteBtn);
-    if (rLbl) rLbl.textContent = done ? "تم الإكمال" : "إكمال العمل";
+    syncCompleteButton(readerCompleteBtn, $(".reader-complete-label", readerCompleteBtn), Boolean(progress && progress.done), true);
   }
 
   $$(".acc-item[data-step-index]", container).forEach(item => {
@@ -316,18 +307,16 @@ const SECONDARY_SOURCE_IDS = new Set([
 ]);
 const COMPILER_SOURCE_IDS = new Set(["mafatih_al_jinan", "baqiyat_al_salihat", "mafatih"]);
 
+const VALID_SOURCE_TIERS = new Set(["primary", "secondary", "compiler"]);
+
 function getCitationSourceTier(citation, sourcesById = null) {
   if (!citation || typeof citation !== "object") return "primary";
-  if (citation.source_tier === "primary" || citation.source_tier === "secondary" || citation.source_tier === "compiler") {
-    return citation.source_tier;
-  }
+  if (VALID_SOURCE_TIERS.has(citation.source_tier)) return citation.source_tier;
   const sid = typeof citation.source_id === "string" ? citation.source_id.trim() : "";
   const map = sourcesById || (state && state.sourcesById) || null;
   if (sid && map && typeof map.get === "function") {
     const src = map.get(sid);
-    if (src && (src.source_tier === "primary" || src.source_tier === "secondary" || src.source_tier === "compiler")) {
-      return src.source_tier;
-    }
+    if (src && VALID_SOURCE_TIERS.has(src.source_tier)) return src.source_tier;
   }
   if (SECONDARY_SOURCE_IDS.has(sid)) return "secondary";
   if (COMPILER_SOURCE_IDS.has(sid) || citation.narrator_specificity === "compiler") return "compiler";
@@ -440,10 +429,7 @@ function hasActSourceMetadataLight(entry) {
     const rec = state.citationsById[String(item.id)];
     if (rec && Array.isArray(rec.citations) && rec.citations.length > 0) return true;
   }
-  if (typeof item.source === "string" && item.source.trim()) return true;
-  if (typeof item.reference === "string" && item.reference.trim()) return true;
-  if (typeof item.primary_source_note === "string" && item.primary_source_note.trim()) return true;
-  for (const seg of [item.book, item.part, item.main]) {
+  for (const seg of [item.source, item.reference, item.primary_source_note, item.book, item.part, item.main]) {
     if (typeof seg === "string" && seg.trim()) return true;
   }
   return false;
