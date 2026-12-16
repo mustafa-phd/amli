@@ -40,14 +40,15 @@ export async function validateV147Fixes() {
   );
 
   // 2. Notification status text removed + single #notifBtn in header wrapping #notifPopover (both buttons inside popover)
+  let settingsHtml = "";
   for (const rel of HTML_PAGES.filter(f => f !== "aml.html")) {
     const html = readText(rel);
+    if (rel === "settings.html") settingsHtml = html;
     assert(
       html.includes('id="notifMenuWrap"') && html.includes('id="notifBtn"') && !html.includes('id="notifDisableBtn"'),
       `${rel} must keep only #notifBtn inside #notifMenuWrap (no 2nd #notifDisableBtn icon in .bar-actions)`
     );
   }
-  const settingsHtml = readText("settings.html");
   assert(
     !settingsHtml.includes('id="settingsNotifStatusText"') && !settingsHtml.includes('id="settingsNotifAudioNote"'),
     "settings.html must remove verbose notification status text (#settingsNotifStatusText and #settingsNotifAudioNote)"

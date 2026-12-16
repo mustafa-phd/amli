@@ -19,15 +19,17 @@ export function validateOrphans() {
   ];
 
   const dataRefRe = /["'`](?:\.?\/)?(data\/[A-Za-z0-9_./-]+\.json)["'`]/g;
+  const fileTexts = new Map();
   for (const rel of scanFiles) {
     const text = readText(rel);
+    fileTexts.set(rel, text);
     for (const m of text.matchAll(dataRefRe)) {
       referenced.add(m[1]);
     }
   }
 
   // Extract sw.js DETAIL_CHUNKS explicitly
-  const swText = readText("sw.js");
+  const swText = fileTexts.get("sw.js");
   const detailChunksMatch = swText.match(/const DETAIL_CHUNKS = \[([\s\S]*?)\];/);
   const swDetailChunks = new Set();
   if (detailChunksMatch) {
@@ -37,7 +39,7 @@ export function validateOrphans() {
     }
   }
 
-  const provenanceText = readText("assets/js/provenance-popover.js");
+  const provenanceText = fileTexts.get("assets/js/provenance-popover.js");
   const runtimeLoadsShardedCitations = /data\/citations\/chunk_\$\{/.test(provenanceText);
 
   // Read .assetsignore to ensure allowlisted non-runtime source files are excluded from edge deployment

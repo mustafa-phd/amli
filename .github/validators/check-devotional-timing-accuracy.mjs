@@ -7,8 +7,6 @@ import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   state,
-  coreHooks,
-  lazyHooks,
   ALERT_PREFS_KEY,
   HIJRI_OFFSET_KEY
 } from "../../assets/js/state.js";

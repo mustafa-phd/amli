@@ -126,8 +126,7 @@ function createMockIndexedDb(initialRecords = {}) {
   };
 }
 
-function loadCoreIdbHarness(mockIdb) {
-  const coreSrc = readText("assets/js/core-app.js");
+function loadCoreIdbHarness(mockIdb, coreSrc) {
   const idbSlice = sliceBetween(
     coreSrc,
     "const MAFATIH_IDB_NAME =",
@@ -360,7 +359,8 @@ export async function validateBodySearchPerf(datasets) {
     "2": { detail: { arabic_text: "نص اثنان" }, updatedAt: 1 },
     "3": { detail: { arabic_text: "نص ثلاثة" }, updatedAt: 1 }
   });
-  const idbApi = loadCoreIdbHarness(mockIdb);
+  const coreSrc = readText("assets/js/core-app.js");
+  const idbApi = loadCoreIdbHarness(mockIdb, coreSrc);
 
   const batchMap = await idbApi.readDetailsBatchFromIdb(["1", "2", "3", "2", "999"]);
   if (mockIdb.stats.readonlyTx !== 1) {
@@ -397,7 +397,6 @@ export async function validateBodySearchPerf(datasets) {
     errors.push("deleteDetailKeysFromIdb failed to invalidate key '4' in bodySearchIndexCache");
   }
 
-  const coreSrc = readText("assets/js/core-app.js");
   if (!/itemDetailCache\.delete\(idStr\);\s*bodySearchIndexCache\.delete\(String\(idStr\)\);/.test(coreSrc)) {
     errors.push("core-app.js stale-bucket pruning must invalidate bodySearchIndexCache alongside itemDetailCache");
   }
