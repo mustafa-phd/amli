@@ -113,6 +113,43 @@ const calGridListeners = new WeakSet();
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
 
+function bindOnClick(selector, handler) {
+  const el = $(selector);
+  if (el) el.onclick = handler;
+  return el;
+}
+
+function focusPreventScroll(el) {
+  if (!el || typeof el.focus !== "function") return;
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+}
+
+function getCatalogByIdMap() {
+  return (state.dataById instanceof Map && state.dataById.size === state.data.length)
+    ? state.dataById
+    : new Map(state.data.map(item => [item.id, item]));
+}
+
+function matchesSearchFacets(it, tf, typeF, catF) {
+  if (tf === "saved") {
+    if (!isItemInAnyCollection(it.id)) return false;
+  } else if (tf !== "all" && getItemTemporalCategory(it) !== tf) {
+    return false;
+  }
+  if (typeF !== "all") {
+    const itemType = typeof it.type === "string" ? it.type.trim() : "";
+    if (itemType !== typeF) return false;
+  }
+  if (catF !== "all" && catF !== "الكل") {
+    if (getCanonicalShelf(it) !== catF) return false;
+  }
+  return true;
+}
+
 function getGlobalSearchMatches(
   query = state.globalSearch,
   temporalFilter = state.globalSearchTemporal,
@@ -127,19 +164,7 @@ function getGlobalSearchMatches(
   const matches = [];
   for (let i = 0; i < state.data.length; i++) {
     const it = state.data[i];
-    if (!isDiscoverableEntry(it)) continue;
-    if (tf === "saved") {
-      if (!isItemInAnyCollection(it.id)) continue;
-    } else if (tf !== "all" && getItemTemporalCategory(it) !== tf) {
-      continue;
-    }
-    if (typeF !== "all") {
-      const itemType = typeof it.type === "string" ? it.type.trim() : "";
-      if (itemType !== typeF) continue;
-    }
-    if (catF !== "all" && catF !== "الكل") {
-      if (getCanonicalShelf(it) !== catF) continue;
-    }
+    if (!isDiscoverableEntry(it) || !matchesSearchFacets(it, tf, typeF, catF)) continue;
     if (tokens.length) {
       const sf = computeItemSearchFields(it);
       const hay = sf ? sf._sGlobal : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)} ${getItemTemporalLabel(it)} ${it.temporal || ""}`);
@@ -176,9 +201,7 @@ function getDayMatches(y, m, d) {
   let items = [];
 
   if (state.hijriDayBuckets) {
-    const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
-      ? state.dataById
-      : new Map(state.data.map(item => [item.id, item]));
+    const byId = getCatalogByIdMap();
     const { eveIds, dayIds } = lookupDayBucketIds(
       state.hijriDayBuckets, m, d, mLen, dow, gMonth, gDay, { mode: "calendar" }
     );
@@ -431,32 +454,26 @@ function renderDayOccasions() {
   appendGroup("day", "ic-wb_sunny", "أعمال النهار", dayItems);
 }
 
-if ($("#calPrev")) {
-  $("#calPrev").onclick = () => {
-    let { year, month } = state.viewHijri;
-    month--; if (month < 1) { month = 12; year--; }
-    state.viewHijri = { year, month, day: 1 };
-    renderCalendar();
-  };
-}
-if ($("#calNext")) {
-  $("#calNext").onclick = () => {
-    let { year, month } = state.viewHijri;
-    month++; if (month > 12) { month = 1; year++; }
-    state.viewHijri = { year, month, day: 1 };
-    renderCalendar();
-  };
-}
-if ($("#calTodayBtn")) {
-  $("#calTodayBtn").onclick = () => {
-    syncHijriRollover();
-    state.viewHijri = { ...state.hijri };
-    state.selectedDay = { ...state.hijri };
-    renderCalendar();
-    renderDayOccasions();
-    refreshCalendarTools();
-  };
-}
+bindOnClick("#calPrev", () => {
+  let { year, month } = state.viewHijri;
+  month--; if (month < 1) { month = 12; year--; }
+  state.viewHijri = { year, month, day: 1 };
+  renderCalendar();
+});
+bindOnClick("#calNext", () => {
+  let { year, month } = state.viewHijri;
+  month++; if (month > 12) { month = 1; year++; }
+  state.viewHijri = { year, month, day: 1 };
+  renderCalendar();
+});
+bindOnClick("#calTodayBtn", () => {
+  syncHijriRollover();
+  state.viewHijri = { ...state.hijri };
+  state.selectedDay = { ...state.hijri };
+  renderCalendar();
+  renderDayOccasions();
+  refreshCalendarTools();
+});
 
 /* Search Categories (Sidebar + Multi-Facet Filter Sheet) */
 function getSearchCategories() {
@@ -491,18 +508,19 @@ function compareCanonicalShelfEntries(a, b) {
   return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
 }
 
-function selectSearchCategory(value, fromMobileModal = false) {
-  debouncedRenderGlobalSearch.cancel();
+function applyCategorySelection(value) {
   if (value === "saved") {
     state.globalSearchTemporal = "saved";
     state.globalSearchCategory = "all";
-  } else if (value === "all" || value === "الكل") {
-    state.globalSearchCategory = "all";
-    if (state.globalSearchTemporal === "saved") state.globalSearchTemporal = "all";
   } else {
-    state.globalSearchCategory = value;
+    state.globalSearchCategory = (!value || value === "all" || value === "الكل") ? "all" : value;
     if (state.globalSearchTemporal === "saved") state.globalSearchTemporal = "all";
   }
+}
+
+function selectSearchCategory(value, fromMobileModal = false) {
+  debouncedRenderGlobalSearch.cancel();
+  applyCategorySelection(value);
   state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
   renderSearchCategories();
   renderGlobalSearchResults({ announce: true });
@@ -858,27 +876,14 @@ function renderFilterSheetOptions() {
 
   const resetBtnAfter = $("#filterResetBtn");
   if (wasResetFocused && resetBtnAfter && resetBtnAfter.disabled) {
-    const applyBtnAfter = $("#filterApplyBtn");
-    if (applyBtnAfter && typeof applyBtnAfter.focus === "function") {
-      try {
-        applyBtnAfter.focus({ preventScroll: true });
-      } catch {
-        applyBtnAfter.focus();
-      }
-    }
+    focusPreventScroll($("#filterApplyBtn"));
   }
 }
 
 function applyFilterSheet() {
   debouncedRenderGlobalSearch.cancel();
   state.globalSearchType = filterSheetDraft.type || "all";
-  if (filterSheetDraft.category === "saved") {
-    state.globalSearchTemporal = "saved";
-    state.globalSearchCategory = "all";
-  } else {
-    state.globalSearchCategory = filterSheetDraft.category || "all";
-    if (state.globalSearchTemporal === "saved") state.globalSearchTemporal = "all";
-  }
+  applyCategorySelection(filterSheetDraft.category);
   state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
   renderSearchCategories();
   renderGlobalSearchResults({ announce: true });
@@ -907,13 +912,7 @@ function openCatModal() {
     setBackgroundInert(true);
     root.hidden = false;
     const activeBtn = $("#filterTypeList .filter-opt[aria-pressed='true']") || $("#mobileCatList .filter-opt[aria-pressed='true']") || $("#catDlgCloseBtn") || $("#catModalDialog");
-    if (activeBtn && typeof activeBtn.focus === "function") {
-      try {
-        activeBtn.focus({ preventScroll: true });
-      } catch {
-        activeBtn.focus();
-      }
-    }
+    focusPreventScroll(activeBtn);
   };
   ensureOverlaysCss().then(reveal);
 }
@@ -929,18 +928,14 @@ function closeCatModal(restoreFocus = true) {
   if (restoreFocus && target && target.isConnected) target.focus({ preventScroll: true });
 }
 
-if ($("#openCatsBtn")) $("#openCatsBtn").onclick = openCatModal;
-if ($("#catDlgCloseBtn")) $("#catDlgCloseBtn").onclick = () => closeCatModal(true);
-if ($("#catModalScrim")) $("#catModalScrim").onclick = () => closeCatModal(true);
-if ($("#filterResetBtn")) {
-  $("#filterResetBtn").onclick = () => {
-    filterSheetDraft = { type: "all", category: "all" };
-    renderFilterSheetOptions();
-  };
-}
-if ($("#filterApplyBtn")) {
-  $("#filterApplyBtn").onclick = () => applyFilterSheet();
-}
+bindOnClick("#openCatsBtn", openCatModal);
+bindOnClick("#catDlgCloseBtn", () => closeCatModal(true));
+bindOnClick("#catModalScrim", () => closeCatModal(true));
+bindOnClick("#filterResetBtn", () => {
+  filterSheetDraft = { type: "all", category: "all" };
+  renderFilterSheetOptions();
+});
+bindOnClick("#filterApplyBtn", () => applyFilterSheet());
 
 const MAFATIH_RECENT_SEARCHES_KEY = typeof RECENT_SEARCHES_KEY === "string" ? RECENT_SEARCHES_KEY : "mafatih_recent_searches_v1";
 const MAX_RECENT_SEARCHES = typeof RECENT_SEARCHES_MAX_ITEMS === "number" ? RECENT_SEARCHES_MAX_ITEMS : 8;
@@ -951,6 +946,20 @@ let activeBodyScanQueryNorm = "";
 let activeBodyScanComplete = false;
 let activeBodyScanInFlight = false;
 let activeBodyScanMetaMatches = [];
+
+function resetBodySearchState({ cancelScan = false, queryNorm = "" } = {}) {
+  if (cancelScan) bodySearchScanToken++;
+  activeBodyMatchesById = new Map();
+  activeBodyScanQueryNorm = queryNorm;
+  activeBodyScanComplete = false;
+  activeBodyScanInFlight = false;
+}
+
+function getGlobalSearchLimit() {
+  return Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
+    ? state.globalSearchLimit
+    : GLOBAL_SEARCH_PAGE_SIZE;
+}
 
 function loadRecentSearches() {
   try {
@@ -1008,13 +1017,7 @@ function removeRecentSearch(query) {
     const target = remainingBtns.length
       ? remainingBtns[Math.min(Math.max(0, removedIdx), remainingBtns.length - 1)]
       : $("#globalSearchInput");
-    if (target && typeof target.focus === "function") {
-      try {
-        target.focus({ preventScroll: true });
-      } catch {
-        target.focus();
-      }
-    }
+    focusPreventScroll(target);
   }
   announceStatus(`تمت إزالة «${String(query || "").trim()}» من عمليات البحث الأخيرة`);
   return next;
@@ -1038,7 +1041,8 @@ function runRecentGlobalSearch(query) {
   state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
   const inp = $("#globalSearchInput");
   if (inp) inp.value = value;
-  if ($("#clearGlobalSearch")) $("#clearGlobalSearch").hidden = false;
+  const clearBtn = $("#clearGlobalSearch");
+  if (clearBtn) clearBtn.hidden = false;
   addRecentSearch(value);
   hideRecentQueriesTray();
   renderGlobalSearchResults({ announce: true });
@@ -1181,21 +1185,15 @@ function mapNormRangeToRawEarlyExit(src, matchIdx, lastNormIdx) {
     if (isSnippetWhitespaceCode(code)) {
       if (prevSpace || normPos === 0) continue;
       prevSpace = true;
-      if (normPos === matchIdx) rawMatchStart = i;
-      if (normPos === lastNormIdx) {
-        rawMatchEnd = i + 1;
-        break;
-      }
-      normPos++;
     } else {
       prevSpace = false;
-      if (normPos === matchIdx) rawMatchStart = i;
-      if (normPos === lastNormIdx) {
-        rawMatchEnd = i + 1;
-        break;
-      }
-      normPos++;
     }
+    if (normPos === matchIdx) rawMatchStart = i;
+    if (normPos === lastNormIdx) {
+      rawMatchEnd = i + 1;
+      break;
+    }
+    normPos++;
   }
   return { rawMatchStart, rawMatchEnd };
 }
@@ -1485,10 +1483,7 @@ function toggleBodyTextSearch(forceState = null) {
   const toggleBtn = $("#bodySearchToggle");
   if (toggleBtn) toggleBtn.setAttribute("aria-checked", String(next));
   announceStatus(next ? "تم تفعيل البحث في النصوص المحفوظة" : "تم إيقاف البحث في النصوص المحفوظة");
-  activeBodyMatchesById = new Map();
-  activeBodyScanQueryNorm = "";
-  activeBodyScanComplete = false;
-  activeBodyScanInFlight = false;
+  resetBodySearchState();
   renderGlobalSearchResults({ announce: true });
 }
 
@@ -1542,18 +1537,7 @@ function buildCombinedSearchEntries(metaMatches, qNorm) {
   if (useBodyMatches) {
     activeBodyMatchesById.forEach((hit, id) => {
       if (metaIds.has(id) || !hit || !hit.item || !isDiscoverableEntry(hit.item)) return;
-      if (tf === "saved") {
-        if (!isItemInAnyCollection(hit.item.id)) return;
-      } else if (tf !== "all" && getItemTemporalCategory(hit.item) !== tf) {
-        return;
-      }
-      if (typeF !== "all") {
-        const itemType = typeof hit.item.type === "string" ? hit.item.type.trim() : "";
-        if (itemType !== typeF) return;
-      }
-      if (catF !== "all" && catF !== "الكل") {
-        if (getCanonicalShelf(hit.item) !== catF) return;
-      }
+      if (!matchesSearchFacets(hit.item, tf, typeF, catF)) return;
       combined.push({ item: hit.item, bodyHit: hit });
     });
   }
@@ -1563,10 +1547,7 @@ function buildCombinedSearchEntries(metaMatches, qNorm) {
 
 function getVisibleSliceSignature(metaMatches, qNorm) {
   const combined = buildCombinedSearchEntries(metaMatches, qNorm);
-  const limit = Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
-    ? state.globalSearchLimit
-    : GLOBAL_SEARCH_PAGE_SIZE;
-  const visible = combined.slice(0, limit);
+  const visible = combined.slice(0, getGlobalSearchLimit());
   let sig = "";
   for (let i = 0; i < visible.length; i++) {
     sig += `${visible[i].item.id},`;
@@ -1599,11 +1580,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false } = {}) {
     }
   }
   const combined = buildCombinedSearchEntries(metaMatches, qNorm);
-
-  const limit = Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
-    ? state.globalSearchLimit
-    : GLOBAL_SEARCH_PAGE_SIZE;
-  const visible = combined.slice(0, limit);
+  const visible = combined.slice(0, getGlobalSearchLimit());
 
   grid.innerHTML = "";
   if (!combined.length) {
@@ -1686,20 +1663,13 @@ function renderGlobalSearchResults({ announce = false } = {}) {
 
   const qNorm = normArSearch(state.globalSearch);
   if (!qNorm) {
-    bodySearchScanToken++;
-    activeBodyMatchesById = new Map();
-    activeBodyScanQueryNorm = "";
-    activeBodyScanComplete = false;
-    activeBodyScanInFlight = false;
+    resetBodySearchState({ cancelScan: true });
     updateBodySearchStatusUi("");
     showRecentQueriesTray();
   } else {
     hideRecentQueriesTray();
     if (qNorm !== activeBodyScanQueryNorm) {
-      activeBodyMatchesById = new Map();
-      activeBodyScanQueryNorm = qNorm;
-      activeBodyScanComplete = false;
-      activeBodyScanInFlight = false;
+      resetBodySearchState({ queryNorm: qNorm });
     }
   }
 
@@ -1778,7 +1748,8 @@ function openGlobalSearchModal() {
   if (input) {
     state.recentSearches = loadRecentSearches();
     input.value = state.globalSearch || "";
-    if ($("#clearGlobalSearch")) $("#clearGlobalSearch").hidden = !state.globalSearch;
+    const clearBtn = $("#clearGlobalSearch");
+    if (clearBtn) clearBtn.hidden = !state.globalSearch;
     renderGlobalSearchResults({ announce: false });
     input.focus();
     return;
@@ -1788,23 +1759,25 @@ function openGlobalSearchModal() {
   }
 }
 
-if ($("#globalSearchInput")) {
-  $("#globalSearchInput").oninput = e => {
+const globalSearchInputEl = $("#globalSearchInput");
+if (globalSearchInputEl) {
+  globalSearchInputEl.oninput = e => {
     state.globalSearch = e.target.value;
     state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+    const clearBtn = $("#clearGlobalSearch");
     if (state.globalSearch) {
-      if ($("#clearGlobalSearch")) $("#clearGlobalSearch").hidden = false;
+      if (clearBtn) clearBtn.hidden = false;
       hideRecentQueriesTray();
     } else {
-      if ($("#clearGlobalSearch")) hideAndMoveFocus($("#clearGlobalSearch"), $("#globalSearchInput"));
+      if (clearBtn) hideAndMoveFocus(clearBtn, globalSearchInputEl);
       showRecentQueriesTray();
     }
     debouncedRenderGlobalSearch();
   };
-  $("#globalSearchInput").addEventListener("focus", e => {
+  globalSearchInputEl.addEventListener("focus", e => {
     if (!normArSearch(e.target.value)) showRecentQueriesTray();
   });
-  $("#globalSearchInput").addEventListener("keydown", e => {
+  globalSearchInputEl.addEventListener("keydown", e => {
     if (e.key === "Enter") {
       e.preventDefault();
       debouncedRenderGlobalSearch.cancel();
@@ -1816,81 +1789,59 @@ if ($("#globalSearchInput")) {
     }
   });
 }
-if ($("#clearGlobalSearch")) {
-  $("#clearGlobalSearch").onclick = () => {
-    debouncedRenderGlobalSearch.cancel();
-    bodySearchScanToken++;
-    activeBodyMatchesById = new Map();
-    activeBodyScanQueryNorm = "";
-    activeBodyScanComplete = false;
-    activeBodyScanInFlight = false;
-    if ($("#globalSearchInput")) $("#globalSearchInput").value = "";
-    state.globalSearch = "";
-    state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
-    hideAndMoveFocus($("#clearGlobalSearch"), $("#globalSearchInput"), true);
-    renderGlobalSearchResults({ announce: true });
-  };
-}
-if ($("#clearAllRecentQueriesBtn")) {
-  $("#clearAllRecentQueriesBtn").onclick = () => clearAllRecentSearches();
-}
-if ($("#bodySearchToggle")) {
-  $("#bodySearchToggle").onclick = () => toggleBodyTextSearch();
-}
-if ($("#globalSearchLoadMoreBtn")) {
-  $("#globalSearchLoadMoreBtn").onclick = () => {
-    state.globalSearchLimit = (state.globalSearchLimit || GLOBAL_SEARCH_PAGE_SIZE) + GLOBAL_SEARCH_PAGE_SIZE;
-    const qNorm = normArSearch(state.globalSearch);
-    if (state.bodyTextSearchEnabled && qNorm && activeBodyScanQueryNorm === qNorm && activeBodyScanComplete) {
-      const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType);
-      renderGlobalSearchResultsDom(metaMatches, { announce: true });
-      return;
-    }
-    renderGlobalSearchResults({ announce: true });
-  };
-}
+const clearGlobalSearchBtnEl = bindOnClick("#clearGlobalSearch", () => {
+  debouncedRenderGlobalSearch.cancel();
+  resetBodySearchState({ cancelScan: true });
+  const input = $("#globalSearchInput");
+  if (input) input.value = "";
+  state.globalSearch = "";
+  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  hideAndMoveFocus(clearGlobalSearchBtnEl, input, true);
+  renderGlobalSearchResults({ announce: true });
+});
+bindOnClick("#clearAllRecentQueriesBtn", () => clearAllRecentSearches());
+bindOnClick("#bodySearchToggle", () => toggleBodyTextSearch());
+bindOnClick("#globalSearchLoadMoreBtn", () => {
+  state.globalSearchLimit = (state.globalSearchLimit || GLOBAL_SEARCH_PAGE_SIZE) + GLOBAL_SEARCH_PAGE_SIZE;
+  const qNorm = normArSearch(state.globalSearch);
+  if (state.bodyTextSearchEnabled && qNorm && activeBodyScanQueryNorm === qNorm && activeBodyScanComplete) {
+    const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType);
+    renderGlobalSearchResultsDom(metaMatches, { announce: true });
+    return;
+  }
+  renderGlobalSearchResults({ announce: true });
+});
 
 function jumpToHijriCalendar(event = null) {
+  return scrollAndFocusSection(event, "#tab-calendar", () => $("#calMonthTitle") || $("#calPrev"), "تم الانتقال إلى التقويم الهجري", { ensureTabIndex: true });
+}
+
+function scrollAndFocusSection(event, targetSelector, resolveFocusTarget, statusMsg, { ensureTabIndex = false } = {}) {
   if (event && typeof event.preventDefault === "function") event.preventDefault();
-  const target = $("#tab-calendar");
+  const target = $(targetSelector);
   if (!target) return false;
-  const behavior = prefersReducedMotion() ? "auto" : "smooth";
   if (typeof target.scrollIntoView === "function") {
-    target.scrollIntoView({ behavior, block: "start" });
+    target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }
-  const focusTarget = $("#calMonthTitle") || $("#calPrev") || target;
+  const focusTarget = resolveFocusTarget(target) || target;
   if (focusTarget && typeof focusTarget.focus === "function") {
-    if (focusTarget === target && !focusTarget.hasAttribute?.("tabindex")) {
+    if (ensureTabIndex && focusTarget === target && !focusTarget.hasAttribute?.("tabindex")) {
       focusTarget.setAttribute?.("tabindex", "-1");
     }
     focusTarget.focus({ preventScroll: true });
   }
-  announceStatus("تم الانتقال إلى التقويم الهجري");
+  announceStatus(statusMsg);
   return true;
 }
 
 function jumpBackToSearch(event = null) {
-  if (event && typeof event.preventDefault === "function") event.preventDefault();
-  const target = $("#tab-search");
-  if (!target) return false;
-  const behavior = prefersReducedMotion() ? "auto" : "smooth";
-  if (typeof target.scrollIntoView === "function") {
-    target.scrollIntoView({ behavior, block: "start" });
-  }
-  const focusTarget = $("#globalSearchInput") || target;
-  if (focusTarget && typeof focusTarget.focus === "function") {
-    focusTarget.focus({ preventScroll: true });
-  }
-  announceStatus("تمت العودة إلى البحث");
-  return true;
+  return scrollAndFocusSection(event, "#tab-search", () => $("#globalSearchInput"), "تمت العودة إلى البحث");
 }
 
-if ($("#calendarJumpBtn")) {
-  $("#calendarJumpBtn").addEventListener("click", jumpToHijriCalendar);
-}
-if ($("#calendarBackToSearchBtn")) {
-  $("#calendarBackToSearchBtn").addEventListener("click", jumpBackToSearch);
-}
+const calendarJumpBtnEl = $("#calendarJumpBtn");
+if (calendarJumpBtnEl) calendarJumpBtnEl.addEventListener("click", jumpToHijriCalendar);
+const calendarBackToSearchBtnEl = $("#calendarBackToSearchBtn");
+if (calendarBackToSearchBtnEl) calendarBackToSearchBtnEl.addEventListener("click", jumpBackToSearch);
 
 let lastConvertedG2H = null;
 let calYearSelectPopulated = false;
@@ -2007,9 +1958,7 @@ function renderUpcomingOccasionsCard() {
     list.innerHTML = `<p class="cal-occ-empty">جارٍ تحميل المناسبات القادمة...</p>`;
     return;
   }
-  const byId = (state.dataById instanceof Map && state.dataById.size === state.data.length)
-    ? state.dataById
-    : new Map(state.data.map(item => [item.id, item]));
+  const byId = getCatalogByIdMap();
   const upcoming = getUpcomingAnnualOccasions(state.hijri, state.hijriDayBuckets, byId, {
     limit: 6,
     monthLenFn: monthLen,
@@ -2025,6 +1974,10 @@ function renderUpcomingOccasionsCard() {
     exportBtn.disabled = !upcoming.length;
     exportBtn.onclick = async () => {
       if (!upcoming.length) return;
+      const notifyExportError = () => {
+        toast("تعذر تصدير ملف التقويم", "error");
+        announceStatus("تعذر تصدير ملف التقويم");
+      };
       try {
         const mod = await loadTimetableExportModule();
         const ics = mod.buildUpcomingOccasionsIcs(upcoming, {
@@ -2042,12 +1995,10 @@ function renderUpcomingOccasionsCard() {
           toast(msg, "success");
           announceStatus(msg);
         } else if (!res || !res.cancelled) {
-          toast("تعذر تصدير ملف التقويم", "error");
-          announceStatus("تعذر تصدير ملف التقويم");
+          notifyExportError();
         }
       } catch {
-        toast("تعذر تصدير ملف التقويم", "error");
-        announceStatus("تعذر تصدير ملف التقويم");
+        notifyExportError();
       }
     };
   }
@@ -2084,23 +2035,21 @@ function renderUpcomingOccasionsCard() {
   list.appendChild(frag);
 }
 
-if ($("#calMonthSelect")) {
-  $("#calMonthSelect").onchange = e => {
-    const m = clampHijriMonth(e.target.value);
-    const y = clampHijriYear(state.viewHijri.year);
-    state.viewHijri = { year: y, month: m };
-    renderCalendar();
-    announceStatus(`${HIJRI_MONTHS[m - 1]} ${y}`);
-  };
+function updateCalendarView(year, month) {
+  const y = clampHijriYear(year);
+  const m = clampHijriMonth(month);
+  state.viewHijri = { year: y, month: m };
+  renderCalendar();
+  announceStatus(`${HIJRI_MONTHS[m - 1]} ${y}`);
 }
-if ($("#calYearSelect")) {
-  $("#calYearSelect").onchange = e => {
-    const y = clampHijriYear(e.target.value);
-    const m = clampHijriMonth(state.viewHijri.month);
-    state.viewHijri = { year: y, month: m };
-    renderCalendar();
-    announceStatus(`${HIJRI_MONTHS[m - 1]} ${y}`);
-  };
+
+const calMonthSelectEl = $("#calMonthSelect");
+if (calMonthSelectEl) {
+  calMonthSelectEl.onchange = e => updateCalendarView(state.viewHijri.year, e.target.value);
+}
+const calYearSelectEl = $("#calYearSelect");
+if (calYearSelectEl) {
+  calYearSelectEl.onchange = e => updateCalendarView(e.target.value, state.viewHijri.month);
 }
 ["#convHijriDay", "#convHijriMonth", "#convHijriYear"].forEach(sel => {
   const el = $(sel);
@@ -2112,20 +2061,20 @@ if (convGregInputEl) {
   convGregInputEl.addEventListener("input", markGregEdited);
   convGregInputEl.addEventListener("change", markGregEdited);
 }
-if ($("#convH2GBtn")) {
-  $("#convH2GBtn").onclick = () => { runHijriToGregorianConversion(); };
-}
-if ($("#convH2GJumpBtn")) {
-  $("#convH2GJumpBtn").onclick = () => {
+const convH2GBtnEl = $("#convH2GBtn");
+if (convH2GBtnEl) convH2GBtnEl.onclick = () => { runHijriToGregorianConversion(); };
+const convH2GJumpBtnEl = $("#convH2GJumpBtn");
+if (convH2GJumpBtnEl) {
+  convH2GJumpBtnEl.onclick = () => {
     const conv = runHijriToGregorianConversion();
     if (conv) jumpCalendarToHijriDate(conv.hijri.year, conv.hijri.month, conv.hijri.day);
   };
 }
-if ($("#convG2HBtn")) {
-  $("#convG2HBtn").onclick = () => { runGregorianToHijriConversion(); };
-}
-if ($("#convG2HJumpBtn")) {
-  $("#convG2HJumpBtn").onclick = () => {
+const convG2HBtnEl = $("#convG2HBtn");
+if (convG2HBtnEl) convG2HBtnEl.onclick = () => { runGregorianToHijriConversion(); };
+const convG2HJumpBtnEl = $("#convG2HJumpBtn");
+if (convG2HJumpBtnEl) {
+  convG2HJumpBtnEl.onclick = () => {
     const conv = lastConvertedG2H || runGregorianToHijriConversion();
     if (conv) jumpCalendarToHijriDate(conv.year, conv.month, conv.day);
   };

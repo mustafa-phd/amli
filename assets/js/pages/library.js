@@ -158,7 +158,22 @@ function resolvePickerTargetCollection(col = null) {
 
 const LIBRARY_GRID_PAGE_SIZE = 30;
 let libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
-let librarySearchDebounceTimer = null;
+const scheduleLibrarySearchRender = debounce(() => renderLibraryTab({ gridOnly: true }), 120);
+
+function notifyLibraryStatus(msg) {
+  toast(msg);
+  announceStatus(msg);
+}
+
+function clearLibrarySearch({ gridOnly = false } = {}) {
+  scheduleLibrarySearchRender.cancel();
+  libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
+  setLibrarySearchQuery("");
+  renderLibraryTab(gridOnly ? { gridOnly: true } : {});
+  const searchEl = $("#librarySearchInput");
+  if (searchEl) searchEl.focus();
+  announceStatus("تم مسح البحث في محفوظاتي");
+}
 
 function bindLibrarySearchControls() {
   const input = $("#librarySearchInput");
@@ -174,42 +189,29 @@ function bindLibrarySearchControls() {
       const clr = $("#librarySearchClearBtn");
       if (clr) clr.hidden = !librarySearchQuery.trim();
       if (typeof window !== "undefined") {
-        if (librarySearchDebounceTimer !== null) clearTimeout(librarySearchDebounceTimer);
-        librarySearchDebounceTimer = setTimeout(() => {
-          librarySearchDebounceTimer = null;
-          renderLibraryTab({ gridOnly: true });
-        }, 120);
+        scheduleLibrarySearchRender();
       } else {
         renderLibraryTab({ gridOnly: true });
       }
     };
   }
   if (clearBtn) {
-    clearBtn.onclick = () => {
-      if (librarySearchDebounceTimer !== null) {
-        clearTimeout(librarySearchDebounceTimer);
-        librarySearchDebounceTimer = null;
-      }
-      libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
-      setLibrarySearchQuery("");
-      renderLibraryTab({ gridOnly: true });
-      const searchEl = $("#librarySearchInput");
-      if (searchEl) searchEl.focus();
-      announceStatus("تم مسح البحث في محفوظاتي");
-    };
+    clearBtn.onclick = () => clearLibrarySearch({ gridOnly: true });
   }
+}
+
+function buildPickerRowAriaLabel(isSaved, title, colName) {
+  const cleanTitle = normalizeUiDigits(title || "");
+  return isSaved
+    ? `إزالة «${cleanTitle}» من «${colName}»`
+    : `إضافة «${cleanTitle}» إلى «${colName}»`;
 }
 
 function renderPickerRowCheckState(btn, isSaved, title, colName) {
   if (!btn) return;
   btn.setAttribute("aria-checked", String(isSaved));
   btn.classList.toggle("is-selected", isSaved);
-  btn.setAttribute(
-    "aria-label",
-    isSaved
-      ? `إزالة «${title}» من «${colName}»`
-      : `إضافة «${title}» إلى «${colName}»`
-  );
+  btn.setAttribute("aria-label", buildPickerRowAriaLabel(isSaved, title, colName));
   const checkWrap = btn.querySelector ? btn.querySelector(".lib-picker-item-check") : null;
   if (checkWrap) {
     checkWrap.innerHTML = ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20");
@@ -284,12 +286,7 @@ function renderCollectionDeedPickerList() {
     row.setAttribute("aria-checked", String(isSaved));
     row.dataset.itemId = String(itemId);
     const displayTitle = normalizeUiDigits(it.title || "");
-    row.setAttribute(
-      "aria-label",
-      isSaved
-        ? `إزالة «${displayTitle}» من «${targetCol.name}»`
-        : `إضافة «${displayTitle}» إلى «${targetCol.name}»`
-    );
+    row.setAttribute("aria-label", buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name));
     row.innerHTML = `
       <span class="lib-picker-item-check" aria-hidden="true">${ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
       <span class="lib-picker-item-body">
@@ -538,11 +535,11 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
       }
       closeModal();
       renderLibraryTab();
-      const okMsg = isRename
-        ? `تمت إعادة تسمية المجموعة إلى «${res.collection.name}»`
-        : `تم إنشاء مجموعة «${res.collection.name}»`;
-      toast(okMsg);
-      announceStatus(okMsg);
+      notifyLibraryStatus(
+        isRename
+          ? `تمت إعادة تسمية المجموعة إلى «${res.collection.name}»`
+          : `تم إنشاء مجموعة «${res.collection.name}»`
+      );
     };
   }
   showModal(triggerEl);
@@ -554,10 +551,6 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
 
 function openCreateCollectionModal(triggerEl = null) {
   openCollectionNameModal({ mode: "create", triggerEl });
-}
-
-function openRenameCollectionModal(col, triggerEl = null) {
-  openCollectionNameModal({ mode: "rename", col, triggerEl });
 }
 
 function openDeleteCollectionModal(col, triggerEl = null) {
@@ -587,9 +580,7 @@ function openDeleteCollectionModal(col, triggerEl = null) {
       closeModal();
       if (res.ok) {
         renderLibraryTab();
-        const okMsg = `تم حذف مجموعة «${colName}»`;
-        toast(okMsg);
-        announceStatus(okMsg);
+        notifyLibraryStatus(`تم حذف مجموعة «${colName}»`);
       }
     };
   }
@@ -613,9 +604,7 @@ function removeLibraryItemWithUndo(it, selectedCol) {
         const targetCol = (state.collections || []).find(c => c.id === colId);
         if (targetCol && !targetCol.items.includes(itemId)) {
           toggleItemInCollection(colId, itemId);
-          const restoredMsg = `تمت استعادة «${it.title}» إلى «${targetCol.name}»`;
-          toast(restoredMsg);
-          announceStatus(restoredMsg);
+          notifyLibraryStatus(`تمت استعادة «${it.title}» إلى «${targetCol.name}»`);
         }
       }
     });
@@ -634,9 +623,7 @@ function removeLibraryItemWithUndo(it, selectedCol) {
     onAction: () => {
       const undoRes = setItemMembershipInCollections(prevColIds, itemId, true);
       if (undoRes.changed) {
-        const restoredMsg = `تمت استعادة «${it.title}»`;
-        toast(restoredMsg);
-        announceStatus(restoredMsg);
+        notifyLibraryStatus(`تمت استعادة «${it.title}»`);
       }
     }
   });
@@ -741,38 +728,28 @@ function renderLibraryTab(options = {}) {
     const barFrag = document.createDocumentFragment();
     let activeChip = null;
 
-    const allChip = document.createElement("button");
-    allChip.type = "button";
-    allChip.className = "chip sl" + (activeId === "all" ? " active" : "");
-    allChip.dataset.colId = "all";
-    allChip.setAttribute("aria-pressed", String(activeId === "all"));
-    allChip.innerHTML = `<span>الكل</span><span class="lib-col-chip-count">${allValidIds.length}</span>`;
-    allChip.onclick = () => {
-      if (state.activeLibraryCollectionId === "all") return;
-      state.activeLibraryCollectionId = "all";
-      renderLibraryTab();
-      announceStatus(`عرض كل المحفوظات (${allValidIds.length})`);
-    };
-    if (activeId === "all") activeChip = allChip;
-    barFrag.appendChild(allChip);
-
-    cols.forEach(col => {
-      const colCount = countIdsForDisplay(col.items).length;
-      const isSelected = activeId === col.id;
+    const createCollectionChip = (colId, label, count, statusText) => {
+      const isSelected = activeId === colId;
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "chip sl" + (isSelected ? " active" : "");
-      chip.dataset.colId = col.id;
+      chip.dataset.colId = colId;
       chip.setAttribute("aria-pressed", String(isSelected));
-      chip.innerHTML = `<span>${escapeHtml(col.name)}</span><span class="lib-col-chip-count">${colCount}</span>`;
+      chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
       chip.onclick = () => {
-        if (state.activeLibraryCollectionId === col.id) return;
-        state.activeLibraryCollectionId = col.id;
+        if (state.activeLibraryCollectionId === colId) return;
+        state.activeLibraryCollectionId = colId;
         renderLibraryTab();
-        announceStatus(`عرض مجموعة ${col.name} (${colCount})`);
+        announceStatus(statusText);
       };
       if (isSelected) activeChip = chip;
-      barFrag.appendChild(chip);
+      return chip;
+    };
+
+    barFrag.appendChild(createCollectionChip("all", "الكل", allValidIds.length, `عرض كل المحفوظات (${allValidIds.length})`));
+    cols.forEach(col => {
+      const colCount = countIdsForDisplay(col.items).length;
+      barFrag.appendChild(createCollectionChip(col.id, col.name, colCount, `عرض مجموعة ${col.name} (${colCount})`));
     });
 
     colBar.appendChild(barFrag);
@@ -799,7 +776,7 @@ function renderLibraryTab(options = {}) {
       const renameBtn = $("#libraryRenameColBtn");
       const deleteBtn = $("#libraryDeleteColBtn");
       if (addDeedsBtn) addDeedsBtn.onclick = () => openCollectionDeedPickerModal(selectedCol, addDeedsBtn);
-      if (renameBtn) renameBtn.onclick = () => openRenameCollectionModal(selectedCol, renameBtn);
+      if (renameBtn) renameBtn.onclick = () => openCollectionNameModal({ mode: "rename", col: selectedCol, triggerEl: renameBtn });
       if (deleteBtn) deleteBtn.onclick = () => openDeleteCollectionModal(selectedCol, deleteBtn);
     } else {
       colManage.hidden = true;
@@ -903,13 +880,7 @@ function renderLibraryTab(options = {}) {
     `;
     const resetBtn = $("#librarySearchResetBtn");
     if (resetBtn) {
-      resetBtn.onclick = () => {
-        setLibrarySearchQuery("");
-        renderLibraryTab();
-        const searchEl = $("#librarySearchInput");
-        if (searchEl) searchEl.focus();
-        announceStatus("تم مسح البحث في محفوظاتي");
-      };
+      resetBtn.onclick = () => clearLibrarySearch();
     }
     const pickerBtn = $("#librarySearchPickerBtn");
     if (pickerBtn) {

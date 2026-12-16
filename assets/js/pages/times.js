@@ -236,12 +236,37 @@ function initStickyClockObserver() {
   syncStickyClockVisibility();
 }
 
+function getTimerFilterSig(f) {
+  return f ? `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}` : "1111";
+}
+
+function getCoreStations(stations = state.stations) {
+  return worshipCache.coreStations || (stations || []).filter(s => s && s.isCore);
+}
+
+function setTextFast(el, text) {
+  if (!el) return;
+  if (el.firstChild && el.firstChild.nodeType === 3) {
+    if (el.firstChild.nodeValue !== text) el.firstChild.nodeValue = text;
+  } else if (el.textContent !== text) {
+    el.textContent = text;
+  }
+}
+
+function scheduleIdleTask(fn, idleTimeout, fallbackDelay) {
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(fn, { timeout: idleTimeout });
+  } else {
+    setTimeout(fn, fallbackDelay);
+  }
+}
+
 function renderTimerFilterBar() {
   const bar = $("#timerFilterBar");
   if (!bar) return;
   const f = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
   state.timerFilters = f;
-  const filterBarSig = `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}`;
+  const filterBarSig = getTimerFilterSig(f);
   if (bar._chipRefs && worshipRenderState.filterBarSignature === filterBarSig) {
     syncWorshipToggleSummary();
     return;
@@ -272,12 +297,8 @@ function renderTimerFilterBar() {
       thumb.className = "thumb";
 
       input.onchange = () => {
-        const cur = state.timerFilters;
-        const locked = WorshipSchedule.isTimerFilterLocked(cur, def.key);
-        if (locked) {
+        if (WorshipSchedule.isTimerFilterLocked(state.timerFilters, def.key)) {
           input.checked = true;
-          handleTimerFilterToggle(def.key);
-          return;
         }
         handleTimerFilterToggle(def.key);
       };
@@ -336,8 +357,7 @@ function handleTimerFilterToggle(key) {
   saveTimerFilters(next);
   renderTimerFilterBar();
   const now = new Date();
-  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
-  updateHeroClock(now, coreStations);
+  updateHeroClock(now, getCoreStations());
   renderWorshipSections(now, state.stations);
 }
 
@@ -410,28 +430,13 @@ function updateHeroClock(now, stations) {
   }
 
   const bigCdText = fmtCountdown(big.diff);
-  if (refs.bigCd.firstChild && refs.bigCd.firstChild.nodeType === 3) {
-    if (refs.bigCd.firstChild.nodeValue !== bigCdText) refs.bigCd.firstChild.nodeValue = bigCdText;
-  } else if (refs.bigCd.textContent !== bigCdText) {
-    refs.bigCd.textContent = bigCdText;
-  }
-  if (refs.stickyCd) {
-    if (refs.stickyCd.firstChild && refs.stickyCd.firstChild.nodeType === 3) {
-      if (refs.stickyCd.firstChild.nodeValue !== bigCdText) refs.stickyCd.firstChild.nodeValue = bigCdText;
-    } else if (refs.stickyCd.textContent !== bigCdText) {
-      refs.stickyCd.textContent = bigCdText;
-    }
-  }
-  const smallCdText = fmtCountdown(small.diff);
-  if (refs.smallCd.firstChild && refs.smallCd.firstChild.nodeType === 3) {
-    if (refs.smallCd.firstChild.nodeValue !== smallCdText) refs.smallCd.firstChild.nodeValue = smallCdText;
-  } else if (refs.smallCd.textContent !== smallCdText) {
-    refs.smallCd.textContent = smallCdText;
-  }
+  setTextFast(refs.bigCd, bigCdText);
+  setTextFast(refs.stickyCd, bigCdText);
+  setTextFast(refs.smallCd, fmtCountdown(small.diff));
 }
 
 function getActiveFilteredCoreStations() {
-  const rawCoreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  const rawCoreStations = getCoreStations();
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
   const rawAnytimeDeeds = worshipCache.anytimeDeeds || state.stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
   const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
@@ -645,28 +650,13 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     const isLoadingShell = showDrawerShell && attachedDeeds.length === 0;
     refs.drawerToggleBtn.disabled = isLoadingShell;
     refs.drawerToggleBtn.classList.toggle("is-loading", isLoadingShell);
-    const completedDrawerCount = isLoadingShell ? 0 : countCompletedDrawerDeeds(attachedDeeds, dateKey);
-    const countStr = isLoadingShell
-      ? "…"
-      : (completedDrawerCount > 0 ? `${completedDrawerCount}/${attachedDeeds.length}` : String(attachedDeeds.length));
-    if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
-      refs.drawerCountEl.textContent = countStr;
-    }
-    const toggleAriaLabel = isLoadingShell
-      ? buildAccessibleButtonLabel(["أعمال مفاتيح", "جارٍ التحميل"], st && st.name ? `لوقت ${st.name}` : "")
-      : buildAccessibleButtonLabel(
-          ["أعمال مفاتيح", completedDrawerCount > 0 ? `${completedDrawerCount} من ${attachedDeeds.length} مكتمل` : countStr],
-          st && st.name ? `لوقت ${st.name}` : ""
-        );
-    if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
-      refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
-    }
+    const completedDrawerCount = syncDrawerToggleSummary(refs, st, attachedDeeds, dateKey, isLoadingShell);
     wrap.classList.toggle("drawer-open", isDrawerOpen);
     refs.drawerToggleBtn.setAttribute("aria-expanded", String(isDrawerOpen));
     refs.drawerPanel.hidden = !isDrawerOpen;
 
     if (!isLoadingShell) {
-      const drawerSig = `${dateKey}|${completedDrawerCount}|${attachedDeeds.map(d => d.id).join(",")}`;
+      const drawerSig = buildDrawerSig(dateKey, completedDrawerCount, attachedDeeds);
       if (isDrawerOpen && refs.drawerSig !== drawerSig) {
         populateDrawerList(refs.drawerPanel, refs.drawerList, attachedDeeds, refs.drawerToggleBtn, {
           dateKey,
@@ -706,6 +696,30 @@ function countCompletedDrawerDeeds(attachedDeeds, dateKey) {
     if (id && getItemProgress(dateKey, id).done) doneCount++;
   }
   return doneCount;
+}
+
+function buildDrawerSig(dateKey, completedCount, attachedDeeds) {
+  return `${dateKey}|${completedCount}|${attachedDeeds.map(d => d.id).join(",")}`;
+}
+
+function syncDrawerToggleSummary(refs, st, attachedDeeds, dateKey, isLoadingShell = false) {
+  const completedCount = isLoadingShell ? 0 : countCompletedDrawerDeeds(attachedDeeds, dateKey);
+  const countStr = isLoadingShell
+    ? "…"
+    : (completedCount > 0 ? `${completedCount}/${attachedDeeds.length}` : String(attachedDeeds.length));
+  if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
+    refs.drawerCountEl.textContent = countStr;
+  }
+  const toggleAriaLabel = isLoadingShell
+    ? buildAccessibleButtonLabel(["أعمال مفاتيح", "جارٍ التحميل"], st && st.name ? `لوقت ${st.name}` : "")
+    : buildAccessibleButtonLabel(
+        ["أعمال مفاتيح", completedCount > 0 ? `${completedCount} من ${attachedDeeds.length} مكتمل` : countStr],
+        st && st.name ? `لوقت ${st.name}` : ""
+      );
+  if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
+    refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
+  }
+  return completedCount;
 }
 
 function getDrawerFilterState(stationId) {
@@ -1107,14 +1121,12 @@ function renderWorshipSections(now, stations) {
 
   const nowMs = now && typeof now.getTime === "function" ? now.getTime() : Date.now();
 
-  const rawCoreStations = worshipCache.coreStations || stations.filter(s => s.isCore);
+  const rawCoreStations = getCoreStations(stations);
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
   const rawAnytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
 
   const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
-  const filterSig = filters
-    ? `${filters.nightPrayer ? 1 : 0}${filters.nawafil ? 1 : 0}${filters.taqibat ? 1 : 0}${filters.adhkar ? 1 : 0}`
-    : "1111";
+  const filterSig = getTimerFilterSig(filters);
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
   const dataLoadedFlag = Boolean(state.dataLoaded);
 
@@ -1412,20 +1424,7 @@ function refreshWorshipProgressUI() {
     const meta = wrap._meta;
     const refs = wrap._refs;
     if (meta && Array.isArray(meta.attachedDeeds) && meta.attachedDeeds.length > 0 && refs && refs.drawerToggleBtn) {
-      const completedDrawerCount = countCompletedDrawerDeeds(meta.attachedDeeds, dateKey);
-      const countStr = completedDrawerCount > 0
-        ? `${completedDrawerCount}/${meta.attachedDeeds.length}`
-        : String(meta.attachedDeeds.length);
-      if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
-        refs.drawerCountEl.textContent = countStr;
-      }
-      const toggleAriaLabel = buildAccessibleButtonLabel(
-        ["أعمال مفاتيح", completedDrawerCount > 0 ? `${completedDrawerCount} من ${meta.attachedDeeds.length} مكتمل` : countStr],
-        meta.st && meta.st.name ? `لوقت ${meta.st.name}` : ""
-      );
-      if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
-        refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
-      }
+      const completedDrawerCount = syncDrawerToggleSummary(refs, meta.st, meta.attachedDeeds, dateKey);
       const sid = meta.st ? meta.st.id : itemId;
       if (worshipRenderState.openDrawers.has(sid) && refs.drawerList) {
         const filterState = getDrawerFilterState(sid);
@@ -1451,7 +1450,7 @@ function refreshWorshipProgressUI() {
           });
         }
       }
-      refs.drawerSig = `${dateKey}|0|${completedDrawerCount}|${meta.attachedDeeds.map(d => d.id).join(",")}`;
+      refs.drawerSig = buildDrawerSig(dateKey, completedDrawerCount, meta.attachedDeeds);
     }
   });
 }
@@ -1482,7 +1481,7 @@ function scheduleDeferredAlertSync() {
       .then(mod => {
         if (!mod || typeof mod.runForegroundAlertCycle !== "function") return;
         const now = new Date();
-        const coreStations = worshipCache.coreStations || (state.stations || []).filter(s => s && s.isCore);
+        const coreStations = getCoreStations();
         if (coreStations.length) {
           mod.runForegroundAlertCycle(now, coreStations, { syncSw: true });
         }
@@ -1491,24 +1490,21 @@ function scheduleDeferredAlertSync() {
         deferredAlertSyncScheduled = false;
       });
   };
-  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(run, { timeout: 2000 });
-  } else {
-    setTimeout(run, 800);
-  }
+  scheduleIdleTask(run, 2000, 800);
 }
 
 function renderWorshipTimes() {
   const now = new Date();
   state.stationsDayKey = getIslamicDayKey(now);
   state.stations = buildWorshipStations(now);
-  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
   if (typeof lazyHooks.runForegroundAlertCycle === "function") {
     lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: true });
   }
-  if (state.activeModal && state.activeModal.isMonthlyTimetable && $("#modalRoot") && !$("#modalRoot").hidden) {
+  const modalRoot = $("#modalRoot");
+  if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
     lazyHooks.renderMonthlyTimetableBody?.();
   }
   if (state.renderedTabs.tracker) {
@@ -1526,7 +1522,7 @@ function tickWorshipClock() {
     renderWorshipTimes();
     return;
   }
-  const coreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
+  const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
   if (typeof lazyHooks.runForegroundAlertCycle === "function") {
@@ -1704,14 +1700,7 @@ function startWorshipClockInterval() {
 function scheduleIdleIpLocationDetect() {
   if (!state.location || state.location.source !== "default") return;
   if (state.onlineGeocodingEnabled === false) return;
-  const run = () => {
-    autoDetectLocationByIpIfUnset();
-  };
-  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(run, { timeout: 2500 });
-  } else {
-    setTimeout(run, 1200);
-  }
+  scheduleIdleTask(() => autoDetectLocationByIpIfUnset(), 2500, 1200);
 }
 
 Object.assign(coreHooks, {
