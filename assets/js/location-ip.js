@@ -162,9 +162,14 @@ function applyLocationUpdate(nextLoc, options = {}) {
   if (coreHooks.dayMatchCache && typeof coreHooks.dayMatchCache.clear === "function") {
     coreHooks.dayMatchCache.clear();
   }
+  const isQuietPostPaint = source === "ip" && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
   loadProgressStore();
   syncLocationUI();
-  renderWorshipTimes();
+  if (isQuietPostPaint && typeof coreHooks.scheduleDeferredLocationReflow === "function") {
+    coreHooks.scheduleDeferredLocationReflow();
+  } else {
+    renderWorshipTimes();
+  }
   if (state.renderedTabs.tracker) {
     coreHooks.renderTrackerTab?.();
   } else {
@@ -270,7 +275,10 @@ function autoDetectLocationByIpIfUnset(options = {}) {
   const task = detectLocationByIp(options).then(ipLoc => {
     ipGeoRuntime.inFlight = null;
     if (!ipLoc || !isUnsetDefaultLocation()) return null;
-    applyLocationUpdate(ipLoc, { announce: false });
+    const deferWorshipReflow = typeof options.shouldDeferWorshipReflow === "function"
+      ? Boolean(options.shouldDeferWorshipReflow())
+      : Boolean(options.deferWorshipReflow);
+    applyLocationUpdate(ipLoc, { announce: false, deferWorshipReflow });
     return state.location;
   }).catch(() => {
     ipGeoRuntime.inFlight = null;

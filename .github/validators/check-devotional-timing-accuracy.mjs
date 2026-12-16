@@ -258,14 +258,44 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     }
   );
 
-  // 5. High-latitude default recommended rule preserves finite astronomical Isha and Ja'fari legal midnight
+  // 5. High-latitude recommended rule uses TwilightAngle above 48° (preserving finite Fajr, ishaToMid >= 30m, smooth transitions <= 5m)
   {
-    const cases = [
+    assert(
+      AstroEngine.HighLatitudeRule.recommended({ latitude: 51.5074 }) === AstroEngine.HighLatitudeRule.TwilightAngle &&
+      AstroEngine.HighLatitudeRule.recommended(59.9139) === AstroEngine.HighLatitudeRule.TwilightAngle &&
+      AstroEngine.HighLatitudeRule.recommended({ latitude: 48.0 }) === AstroEngine.HighLatitudeRule.MiddleOfTheNight &&
+      AstroEngine.HighLatitudeRule.recommended(33.3152) === AstroEngine.HighLatitudeRule.MiddleOfTheNight,
+      "Fix 5: HighLatitudeRule.recommended must return TwilightAngle above 48° and MiddleOfTheNight at <= 48°"
+    );
+
+    const solsticeCases = [
       { name: "London 2026-06-21", lat: 51.5074, lng: -0.1278, tz: "Europe/London", civil: { year: 2026, month: 6, day: 21 } },
-      { name: "London 2026-06-01", lat: 51.5074, lng: -0.1278, tz: "Europe/London", civil: { year: 2026, month: 6, day: 1 } },
-      { name: "Berlin 2026-06-01", lat: 52.52, lng: 13.405, tz: "Europe/Berlin", civil: { year: 2026, month: 6, day: 1 } }
+      { name: "Berlin 2026-06-21", lat: 52.52, lng: 13.405, tz: "Europe/Berlin", civil: { year: 2026, month: 6, day: 21 } },
+      { name: "Oslo 2026-06-21", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo", civil: { year: 2026, month: 6, day: 21 } },
+      { name: "Stockholm 2026-06-21", lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm", civil: { year: 2026, month: 6, day: 21 } }
     ];
-    for (const tc of cases) {
+    for (const tc of solsticeCases) {
+      const s = AstroEngine.computeDaySchedule(
+        { lat: tc.lat, lng: tc.lng },
+        tc.civil,
+        { method: "Jafari", highLatitudeRule: "recommended" },
+        { timeZone: tc.tz }
+      );
+      const expectedMid = Math.trunc(s.pt.sunset.getTime() + (s.nextFajr.getTime() - s.pt.sunset.getTime()) / 2);
+      const ishaToMidMin = (s.sunnah.middleOfTheNight.getTime() - s.pt.isha.getTime()) / 60000;
+      assert(
+        s.sunnah.middleOfTheNight.getTime() === expectedMid && ishaToMidMin >= 30,
+        `Fix 5 (${tc.name}): TwilightAngle summer solstice must keep ishaToMid >= 30m (got ${ishaToMidMin.toFixed(1)}m)`
+      );
+    }
+
+    const finiteFajrCases = [
+      { name: "Paris 2026-05-15", lat: 48.8566, lng: 2.3522, tz: "Europe/Paris", civil: { year: 2026, month: 5, day: 15 } },
+      { name: "London 2026-05-15", lat: 51.5074, lng: -0.1278, tz: "Europe/London", civil: { year: 2026, month: 5, day: 15 } },
+      { name: "Berlin 2026-05-15", lat: 52.52, lng: 13.405, tz: "Europe/Berlin", civil: { year: 2026, month: 5, day: 15 } },
+      { name: "Oslo 2026-04-10", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo", civil: { year: 2026, month: 4, day: 10 } }
+    ];
+    for (const tc of finiteFajrCases) {
       const s = AstroEngine.computeDaySchedule(
         { lat: tc.lat, lng: tc.lng },
         tc.civil,
@@ -273,25 +303,143 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         { timeZone: tc.tz }
       );
       const dayStart = Date.UTC(tc.civil.year, tc.civil.month - 1, tc.civil.day);
-      const astroIshaH = AstroEngine.solveAltitudeUtcHours(tc.civil.year, tc.civil.month, tc.civil.day, tc.lat, tc.lng, -14, false);
-      const astroIshaMs = Math.trunc(dayStart + astroIshaH * 3600000);
+      const astroFajrH = AstroEngine.solveAltitudeUtcHours(tc.civil.year, tc.civil.month, tc.civil.day, tc.lat, tc.lng, -16, true);
+      const astroFajrMs = Math.trunc(dayStart + astroFajrH * 3600000);
       assert(
-        Number.isFinite(astroIshaH) && Math.abs(s.pt.isha.getTime() - astroIshaMs) <= 1000,
-        `Fix 5 (${tc.name}): finite astronomical 14-deg Isha must not be clamped (expected ${new Date(astroIshaMs).toISOString()}, got ${s.pt.isha.toISOString()})`
-      );
-      const expectedMid = Math.trunc(s.pt.sunset.getTime() + (s.nextFajr.getTime() - s.pt.sunset.getTime()) / 2);
-      assert(
-        s.sunnah.middleOfTheNight.getTime() === expectedMid && s.pt.isha.getTime() < s.sunnah.middleOfTheNight.getTime(),
-        `Fix 5 (${tc.name}): Ja'fari legal midnight must equal midpoint(sunset, nextFajr) and remain strictly after Isha`
+        Number.isFinite(astroFajrH) && Math.abs(s.pt.fajr.getTime() - astroFajrMs) <= 1000,
+        `Fix 5 (${tc.name}): finite astronomical 16-deg Fajr must be preserved (expected ${new Date(astroFajrMs).toISOString()}, got ${s.pt.fajr.toISOString()})`
       );
     }
+
+    for (const city of [
+      { name: "Paris", lat: 48.8566, lng: 2.3522, tz: "Europe/Paris" },
+      { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
+      { name: "Berlin", lat: 52.52, lng: 13.405, tz: "Europe/Berlin" }
+    ]) {
+      let prevFajrTod = null;
+      let prevIshaTod = null;
+      let maxJump = 0;
+      for (let d = 0; d < 365; d++) {
+        const dt = new Date(Date.UTC(2026, 0, 1 + d));
+        const civil = { year: dt.getUTCFullYear(), month: dt.getUTCMonth() + 1, day: dt.getUTCDate() };
+        const base = Date.UTC(civil.year, civil.month - 1, civil.day);
+        const s = AstroEngine.computeDaySchedule(
+          { lat: city.lat, lng: city.lng },
+          civil,
+          { method: "Jafari", highLatitudeRule: "recommended" },
+          { timeZone: city.tz }
+        );
+        const fajrTod = (s.pt.fajr.getTime() - base) / 60000;
+        const ishaTod = (s.pt.isha.getTime() - base) / 60000;
+        if (prevFajrTod !== null) {
+          maxJump = Math.max(maxJump, Math.abs(fajrTod - prevFajrTod), Math.abs(ishaTod - prevIshaTod));
+        }
+        prevFajrTod = fajrTod;
+        prevIshaTod = ishaTod;
+      }
+      assert(
+        maxJump <= 5,
+        `Fix 5 (${city.name}): day-over-day TwilightAngle Fajr/Isha transition must stay <= 5m (got ${maxJump.toFixed(2)}m)`
+      );
+    }
+  }
+
+  // 8. Ramadan next-day & pre-Fajr Sahar alerts align with lastThirdOfTheNight (Najaf 1447) + month boundaries
+  {
+    const { buildSwSchedulePayload } = await import("../../assets/js/alert-sync.js");
+    const NAJAF_COORDS = { lat: 32.0, lng: 44.336 };
+    const NAJAF_TZ = "Asia/Baghdad";
+    const alertPrefs = { enabled: true, extraStations: true, preAlertMinutes: 0 };
+    withMockEnv(
+      {
+        state: {
+          coords: { ...NAJAF_COORDS },
+          location: { lat: NAJAF_COORDS.lat, lng: NAJAF_COORDS.lng, cityAr: "النجف الأشرف", countryAr: "العراق", tz: NAJAF_TZ, source: "manual" },
+          cityTimeZone: NAJAF_TZ,
+          calcSettings: { ...DEFAULT_CALC_SETTINGS },
+          alertPrefs,
+          hijriOffset: 0,
+          data: full,
+          dataById: byId,
+          dailyItems,
+          hijriDayBuckets: buckets
+        },
+        stateKeys: ["hijri", "hijriOffset"],
+        cleanup() {
+          invalidateWorshipCache();
+        }
+      },
+      () => {
+        const getPayloadFor = (isoStr, hijri, offset = 0) => {
+          state.hijri = hijri;
+          state.hijriOffset = offset;
+          invalidateWorshipCache();
+          const now = new Date(isoStr);
+          const stations = buildWorshipStations(now);
+          const core = worshipCache.coreStations || stations.filter(s => s && s.isCore);
+          return buildSwSchedulePayload(now, core);
+        };
+
+        // 11 Ramadan 1447 (2026-02-28) pre-Fajr & daytime: both 2026-02-28-sahar and 2026-03-01-sahar align with lastThirdOfTheNight (< 2m day-over-day delta)
+        const baseFeb28 = PrayerTiming.computePrayerTimes(NAJAF_COORDS, { year: 2026, month: 2, day: 28 }, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: NAJAF_TZ });
+        const baseMar01 = PrayerTiming.computePrayerTimes(NAJAF_COORDS, { year: 2026, month: 3, day: 1 }, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: NAJAF_TZ });
+        const preFajrPayload = getPayloadFor("2026-02-28T00:30:00+03:00", { year: 1447, month: 9, day: 11 });
+        const sahar28 = preFajrPayload.stations.find(s => s.tag === "2026-02-28-sahar");
+        const sahar01 = preFajrPayload.stations.find(s => s.tag === "2026-03-01-sahar");
+        assert(
+          sahar28 && Math.abs(sahar28.timeMs - baseFeb28.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
+          `Fix 8: 2026-02-28-sahar must align with lastThirdOfTheNight (expected ${baseFeb28.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar28 ? new Date(sahar28.timeMs).toISOString() : "missing"})`
+        );
+        assert(
+          sahar01 && Math.abs(sahar01.timeMs - baseMar01.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
+          `Fix 8: 2026-03-01-sahar must align with lastThirdOfTheNight (expected ${baseMar01.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar01 ? new Date(sahar01.timeMs).toISOString() : "missing"})`
+        );
+        const dayOverDayDeltaMin = Math.abs((sahar01.timeMs - sahar28.timeMs) - 86400000) / 60000;
+        assert(
+          dayOverDayDeltaMin < 2,
+          `Fix 8: 2026-02-28-sahar -> 2026-03-01-sahar day-over-day delta must be < 2m (got ${dayOverDayDeltaMin.toFixed(2)}m)`
+        );
+
+        // Boundary 1: 29 Sha'ban 1447 (2026-02-17) evening is 1 Ramadan night -> 2026-02-17-sahar aligns with lastThirdOfTheNight
+        const baseFeb17 = PrayerTiming.computePrayerTimes(NAJAF_COORDS, { year: 2026, month: 2, day: 17 }, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: NAJAF_TZ });
+        const shaban29Payload = getPayloadFor("2026-02-17T01:00:00+03:00", { year: 1447, month: 8, day: 29 });
+        const saharRam1 = shaban29Payload.stations.find(s => s.tag === "2026-02-17-sahar");
+        assert(
+          saharRam1 && Math.abs(saharRam1.timeMs - baseFeb17.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
+          `Fix 8: 29 Sha'ban -> 1 Ramadan boundary (2026-02-17-sahar) must align with lastThirdOfTheNight`
+        );
+
+        // Boundary 2: 29 Ramadan -> 30 Ramadan (2026-03-18-sahar = lastThird) vs 30 Ramadan -> 1 Shawwal (2026-03-19-sahar = nextFajr - 45m)
+        const baseMar18 = PrayerTiming.computePrayerTimes(NAJAF_COORDS, { year: 2026, month: 3, day: 18 }, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: NAJAF_TZ });
+        const baseMar19 = PrayerTiming.computePrayerTimes(NAJAF_COORDS, { year: 2026, month: 3, day: 19 }, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: NAJAF_TZ });
+        const ram29Payload = getPayloadFor("2026-03-18T12:00:00+03:00", { year: 1447, month: 9, day: 29 });
+        const saharRam30 = ram29Payload.stations.find(s => s.tag === "2026-03-18-sahar");
+        const saharShawwal1 = ram29Payload.stations.find(s => s.tag === "2026-03-19-sahar");
+        assert(
+          saharRam30 && Math.abs(saharRam30.timeMs - baseMar18.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
+          "Fix 8: 29 Ramadan -> 30 Ramadan (2026-03-18-sahar) must align with lastThirdOfTheNight"
+        );
+        assert(
+          saharShawwal1 && Math.abs(saharShawwal1.timeMs - (baseMar19.nextFajr.getTime() - 45 * 60000)) <= 1000,
+          "Fix 8: 30 Ramadan -> 1 Shawwal (2026-03-19-sahar) must return to fajr - 45m"
+        );
+
+        // hijriOffset = +1 on 2026-03-18 shifts that night to 1 Shawwal -> fajr - 45m
+        const offsetPayload = getPayloadFor("2026-03-18T01:00:00+03:00", { year: 1447, month: 9, day: 30 }, 1);
+        const saharOffsetShawwal = offsetPayload.stations.find(s => s.tag === "2026-03-18-sahar");
+        assert(
+          saharOffsetShawwal && Math.abs(saharOffsetShawwal.timeMs - (baseMar18.nextFajr.getTime() - 45 * 60000)) <= 1000,
+          "Fix 8: hijriOffset=+1 on 2026-03-18 must shift night to 1 Shawwal (fajr - 45m)"
+        );
+      }
+    );
   }
 
   return {
     name: "devotional-timing-accuracy",
     ok: errors.length === 0,
     errors,
-    summary: "All 7 Devotional Timing Accuracy fixes verified (cross-tab alert reschedule, stale station invalidation, Imsakiyah offset/refresh, Ramadan Sahar last-third, high-lat finite Isha, default Asr/Isha triggers, item 461 eve_deeds isolation)"
+    summary: "All 8 Devotional Timing Accuracy fixes verified (cross-tab alert reschedule, stale station invalidation, Imsakiyah offset/refresh, Ramadan Sahar last-third + next-day/pre-Fajr alerts, high-lat TwilightAngle >48°, default Asr/Isha triggers, item 461 eve_deeds isolation)"
   };
 }
 

@@ -19,6 +19,8 @@
   #dailySummaryBar{min-width:48px}
 }
 #miniClockIcon,.hero-clock .ms.s16{width:16px;height:16px;flex:none}
+.hero-clock .ms.s20{width:20px;height:20px;flex:none}
+.hero-clock svg{display:block;flex:none}
 
 /* Hero Clock (Sibling Native Buttons) */
 .hero-clock{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding:16px 18px;border-radius:20px;background:var(--c-primary-container);color:var(--c-on-primary-container);margin-bottom:18px;text-align:right;box-shadow:var(--md-sys-elevation-level1)}
@@ -110,6 +112,17 @@
 
 .anytime-shelf{margin-top:24px;border-radius:16px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
 .daily-untimed-wrap{margin-bottom:20px}
+@media (max-width:1023px){
+  .daily-untimed-wrap{min-height:55px}
+}
+.worship-boot-skeleton{display:flex;flex-direction:column;gap:14px;min-height:560px;padding-top:4px}
+.worship-boot-skel-head{width:132px;height:22px;border-radius:999px;background:var(--c-sc-high)}
+.worship-boot-skel-card{height:108px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 55%,transparent)}
+.worship-boot-skel-card.is-tall{height:152px}
+@media (prefers-reduced-motion:no-preference){
+  .worship-boot-skel-head,.worship-boot-skel-card{animation:w-skel-pulse 1.4s ease-in-out infinite}
+  @keyframes w-skel-pulse{0%,100%{opacity:.95}50%{opacity:.55}}
+}
 .daily-untimed-shelf{margin-top:0;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));box-shadow:var(--md-sys-elevation-level1)}
 .daily-untimed-shelf.is-open{border-color:color-mix(in srgb,var(--c-primary) 35%,var(--c-outline-variant))}
 .daily-untimed-shelf .anytime-shelf-toggle{background:var(--c-sc-low)}

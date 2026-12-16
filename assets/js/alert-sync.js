@@ -18,7 +18,9 @@ import {
   fmtTime,
   showPrayerNotification,
   playAlertChime,
-  playAdhanClip
+  playAdhanClip,
+  computeAutoHijriDate,
+  addHijriDays
 } from "./core-app.js";
 import { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, buildWorshipStations } from "./worship-engine.js";
 
@@ -212,6 +214,9 @@ function buildCivilDayAlertStations(targetDate, prefs, tz) {
   if (!prefs || prefs.enabled === false) return [];
   const dayBase = getBaseTimes(targetDate, undefined, tz);
   if (!dayBase || !dayBase.pt || !dayBase.sunnah) return [];
+  const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  const baseNightHijri = computeAutoHijriDate(targetDate, 1, tz);
+  const targetNightHijri = baseNightHijri && hijriOffset ? addHijriDays(baseNightHijri, hijriOffset) : baseNightHijri;
   const dayCore = WorshipSchedule.buildCoreWorshipStations({
     dayPt: dayBase.pt,
     eveningPt: dayBase.pt,
@@ -224,7 +229,8 @@ function buildCivilDayAlertStations(targetDate, prefs, tz) {
     isPreFajr: false,
     showShuruq: Boolean(state.showShuruq),
     showAsrFadila: Boolean(state.showAsrFadila),
-    showIshaOpt: Boolean(state.showIshaOpt)
+    showIshaOpt: Boolean(state.showIshaOpt),
+    isRamadan: Boolean(targetNightHijri && targetNightHijri.month === 9)
   });
   const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
   return collectAlertStationsFromList(dayCore, daySpecials, prefs);

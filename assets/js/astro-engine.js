@@ -17,10 +17,10 @@ const HighLatitudeRule = Object.freeze({
   SeventhOfTheNight: "SeventhOfTheNight",
   TwilightAngle: "TwilightAngle",
   recommended(coords) {
-    // MiddleOfTheNight preserves all finite astronomical Fajr/Isha twilight while
-    // transitioning continuously (0-min jump) when twilight ceases at high latitudes.
-    void coords;
-    return "MiddleOfTheNight";
+    const lat = typeof coords === "number" ? coords : Number(coords && (coords.latitude ?? coords.lat));
+    // Above 48° latitude, TwilightAngle prevents summer white-night Fajr/Isha collapse
+    // into legal midnight while preserving finite astronomical twilight.
+    return Number.isFinite(lat) && Math.abs(lat) > 48 ? "TwilightAngle" : "MiddleOfTheNight";
   }
 });
 
@@ -329,33 +329,20 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
     if (Number.isFinite(fajrH)) {
       const astroFajrMs = dayStartMs + fajrH * MS_HR;
-      fajrMs = shouldClampSeventh
-        ? Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs))
-        : Math.min(sunriseMs, astroFajrMs);
+      if (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && params.fajrAngle > 0) {
+        const clampedFajrMs = Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs));
+        const midPrevDec = solarCoordinates(julianDay(year, month, day, transitH - 12)).declination;
+        const marginDeg = (90 - Math.abs(effLat + midPrevDec)) - params.fajrAngle;
+        const blendBand = Math.abs(lat) > 62 ? 0.6 : 2.5;
+        const weight = marginDeg >= blendBand ? 1 : (marginDeg <= 0 ? 0 : marginDeg / blendBand);
+        fajrMs = Math.min(sunriseMs, clampedFajrMs + (astroFajrMs - clampedFajrMs) * weight);
+      } else {
+        fajrMs = shouldClampSeventh
+          ? Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs))
+          : Math.min(sunriseMs, astroFajrMs);
+      }
     } else {
       fajrMs = safeFajrMs;
-    }
-    if (
-      params.highLatitudeRule === HighLatitudeRule.MiddleOfTheNight &&
-      Math.abs(lat) > 45 &&
-      (params.ishaAngle > 0 || params.ishaInterval > 0)
-    ) {
-      let prevIshaMs;
-      if (params.ishaInterval > 0) {
-        prevIshaMs = prevSunsetMs + params.ishaInterval * MS_MIN;
-      } else {
-        const prevIshaH = solveAltitudeUtcHours(pY, pM, pD, prevEffLat, lng, -params.ishaAngle, false, prevTransitH);
-        prevIshaMs = Number.isFinite(prevIshaH)
-          ? Math.max(prevSunsetMs, Math.min(prevDayStartMs + prevIshaH * MS_HR, prevSunsetMs + prevNightMs * 0.5))
-          : prevSunsetMs + prevNightMs * 0.5;
-      }
-      const midnightFajrFloor = Math.min(
-        sunriseMs - prevNightMs * 0.08,
-        prevSunsetMs + 2 * (prevIshaMs - prevSunsetMs) + 2 * MS_MIN
-      );
-      if (fajrMs < midnightFajrFloor) {
-        fajrMs = Math.min(sunriseMs, midnightFajrFloor);
-      }
     }
   }
 
@@ -400,8 +387,8 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const astroMaghribMs = Number.isFinite(maghribH) ? Math.max(dayStartMs + maghribH * MS_HR, sunsetMs) : NaN;
     if (Number.isFinite(astroMaghribMs)) {
       const cappedMaghribMs = Math.min(astroMaghribMs, maghribCapMs);
-      // Smooth TwilightAngle Maghrib transitions when astronomical twilight resumes at high latitudes.
-      maghribMs = (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && Math.abs(lat) > 48)
+      // Smooth TwilightAngle Maghrib transitions at polar latitudes (>62°) where -4.5° twilight ceases in summer.
+      maghribMs = (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && Math.abs(lat) > 62)
         ? Math.min(cappedMaghribMs, fallbackMaghribMs)
         : cappedMaghribMs;
     } else {
