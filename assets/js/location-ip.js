@@ -122,14 +122,14 @@ function isValidIanaTimeZone(tz) {
   }
 }
 
+function getCitiesCatalog(catalog = null) {
+  if (Array.isArray(catalog) && catalog.length) return catalog;
+  return Array.isArray(state.cities) && state.cities.length ? state.cities : OFFLINE_FALLBACK_CITIES;
+}
+
 function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
   if (!isValidCoords(lat, lng)) return DEFAULT_LOCATION.tz;
-  const catalog = Array.isArray(citiesList) && citiesList.length
-    ? citiesList
-    : (Array.isArray(state.cities) && state.cities.length
-        ? state.cities
-        : OFFLINE_FALLBACK_CITIES);
-  const nearest = findNearestCity(lat, lng, catalog);
+  const nearest = findNearestCity(lat, lng, getCitiesCatalog(citiesList));
   if (nearest && nearest.city && isValidIanaTimeZone(nearest.city.tz)) {
     const normCountry = countryAr ? normArSearch(countryAr) : "";
     const cityCountry = nearest.city.countryAr ? normArSearch(nearest.city.countryAr) : "";
@@ -211,27 +211,15 @@ function parseIpGeolocationPayload(payload) {
 function resolveIpLocationToRecord(payload, catalog = null) {
   const parsed = parseIpGeolocationPayload(payload);
   if (!parsed) return null;
-  const list = Array.isArray(catalog) && catalog.length
-    ? catalog
-    : (Array.isArray(state.cities) && state.cities.length ? state.cities : OFFLINE_FALLBACK_CITIES);
-  const nearest = findNearestCity(parsed.lat, parsed.lng, list);
-  if (nearest && nearest.city && nearest.distanceKm <= IP_GEOLOCATION_NEAREST_KM) {
-    return {
-      lat: parsed.lat,
-      lng: parsed.lng,
-      cityAr: nearest.city.cityAr,
-      countryAr: nearest.city.countryAr || "",
-      tz: nearest.city.tz || parsed.tz || resolveTimezoneForCoords(parsed.lat, parsed.lng, nearest.city.countryAr || ""),
-      source: "ip"
-    };
-  }
-  const fallbackCity = parsed.city || formatCoordFallbackLabel(parsed.lat, parsed.lng);
+  const nearest = findNearestCity(parsed.lat, parsed.lng, getCitiesCatalog(catalog));
+  const useNearest = Boolean(nearest && nearest.city && nearest.distanceKm <= IP_GEOLOCATION_NEAREST_KM);
+  const countryAr = useNearest ? (nearest.city.countryAr || "") : (parsed.country || "");
   return {
     lat: parsed.lat,
     lng: parsed.lng,
-    cityAr: fallbackCity,
-    countryAr: parsed.country || "",
-    tz: parsed.tz || resolveTimezoneForCoords(parsed.lat, parsed.lng, parsed.country || ""),
+    cityAr: useNearest ? nearest.city.cityAr : (parsed.city || formatCoordFallbackLabel(parsed.lat, parsed.lng)),
+    countryAr,
+    tz: (useNearest ? nearest.city.tz : "") || parsed.tz || resolveTimezoneForCoords(parsed.lat, parsed.lng, countryAr),
     source: "ip"
   };
 }
@@ -271,17 +259,17 @@ async function detectLocationByIp(options = {}) {
   }
 }
 
+function isUnsetDefaultLocation() {
+  return Boolean(state.location && state.location.source === "default" && !hasSavedLocationPreference());
+}
+
 function autoDetectLocationByIpIfUnset(options = {}) {
   if (ipGeoRuntime.inFlight) return ipGeoRuntime.inFlight;
-  if (!state.location || state.location.source !== "default") return Promise.resolve(null);
-  if (hasSavedLocationPreference()) return Promise.resolve(null);
-  if (state.onlineGeocodingEnabled === false) return Promise.resolve(null);
+  if (!isUnsetDefaultLocation() || state.onlineGeocodingEnabled === false) return Promise.resolve(null);
 
   const task = detectLocationByIp(options).then(ipLoc => {
     ipGeoRuntime.inFlight = null;
-    if (!ipLoc) return null;
-    if (!state.location || state.location.source !== "default") return null;
-    if (hasSavedLocationPreference()) return null;
+    if (!ipLoc || !isUnsetDefaultLocation()) return null;
     applyLocationUpdate(ipLoc, { announce: false });
     return state.location;
   }).catch(() => {

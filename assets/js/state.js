@@ -61,31 +61,31 @@ function resolveGregorianParts(dateOrCivil, { utc = false } = {}) {
   return null;
 }
 
-function formatGregorianMonthAr(dateOrCivil, opts = {}) {
+function resolveGregorianWithMonth(dateOrCivil, opts = {}) {
   const parts = resolveGregorianParts(dateOrCivil, opts);
-  if (!parts) return "";
-  return GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
+  if (!parts) return null;
+  return { ...parts, monthName: GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month) };
+}
+
+function formatGregorianMonthAr(dateOrCivil, opts = {}) {
+  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
+  return parts ? parts.monthName : "";
 }
 
 function formatGregorianMonthYearAr(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianParts(dateOrCivil, opts);
-  if (!parts) return "";
-  const monthName = GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
-  return `${monthName} ${parts.year}`;
+  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
+  return parts ? `${parts.monthName} ${parts.year}` : "";
 }
 
 function formatGregorianShortAr(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianParts(dateOrCivil, opts);
-  if (!parts) return "";
-  const monthName = GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
-  return `${parts.day} ${monthName}`;
+  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
+  return parts ? `${parts.day} ${parts.monthName}` : "";
 }
 
 function formatGregorianDateAr(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianParts(dateOrCivil, opts);
+  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
   if (!parts) return "";
-  const monthName = GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month);
-  const base = `${parts.day} ${monthName} ${parts.year}`;
+  const base = `${parts.day} ${parts.monthName} ${parts.year}`;
   if (opts && opts.weekday && Number.isInteger(parts.dow) && DOW_NAMES[parts.dow]) {
     return `${DOW_NAMES[parts.dow]}، ${base}`;
   }
@@ -369,7 +369,7 @@ function isAdhanClipMode(mode) {
 
 function normalizeStationSoundModes(raw) {
   const out = {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  if (!isPlainQadaObject(raw)) return out;
   for (const key of OBLIGATORY_ALERT_SOUND_KEYS) {
     const val = raw[key];
     if (typeof val === "string" && VALID_ALERT_SOUND_MODES.has(val)) {
@@ -381,17 +381,15 @@ function normalizeStationSoundModes(raw) {
 
 function resolveStationSoundMode(stationId, prefs, { isPreAlert = false } = {}) {
   const effective = normalizeAlertPrefs(prefs);
-  if (isPreAlert) {
-    if (effective.soundMode === "off") return "off";
-    return isAdhanClipMode(effective.soundMode) ? "soft" : effective.soundMode;
+  if (!isPreAlert) {
+    const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
+    const canonicalId = rawId === "subh" ? "fajr" : rawId;
+    if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
+      const override = effective.stationSoundModes && effective.stationSoundModes[canonicalId];
+      return override && VALID_ALERT_SOUND_MODES.has(override) ? override : effective.soundMode;
+    }
   }
-  const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
-  const canonicalId = rawId === "subh" ? "fajr" : rawId;
-  if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
-    const override = effective.stationSoundModes && effective.stationSoundModes[canonicalId];
-    return override && VALID_ALERT_SOUND_MODES.has(override) ? override : effective.soundMode;
-  }
-  // Non-prayer stations (shuruq, imsak, midnight, extra stations): clamp Adhan clips to soft chime
+  // Pre-alerts and non-prayer stations (shuruq, imsak, midnight, extra stations): clamp Adhan clips to soft chime
   if (effective.soundMode === "off") return "off";
   return isAdhanClipMode(effective.soundMode) ? "soft" : effective.soundMode;
 }
@@ -409,36 +407,23 @@ function getReferencedAdhanClipIds(prefs) {
   return ids;
 }
 
+const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "midnight", "extraStations"];
+
 function normalizeAlertPrefs(raw) {
-  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
+  const src = isPlainQadaObject(raw) ? raw : {};
   const rawPreMins = Number(src.preAlertMinutes);
-  const preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
-  const stationSoundModes = normalizeStationSoundModes(src.stationSoundModes);
-  return {
-    enabled: typeof src.enabled === "boolean" ? src.enabled : DEFAULT_ALERT_PREFS.enabled,
-    fajr: typeof src.fajr === "boolean" ? src.fajr : DEFAULT_ALERT_PREFS.fajr,
-    shuruq: typeof src.shuruq === "boolean" ? src.shuruq : DEFAULT_ALERT_PREFS.shuruq,
-    dhuhr: typeof src.dhuhr === "boolean" ? src.dhuhr : DEFAULT_ALERT_PREFS.dhuhr,
-    asr: typeof src.asr === "boolean" ? src.asr : DEFAULT_ALERT_PREFS.asr,
-    maghrib: typeof src.maghrib === "boolean" ? src.maghrib : DEFAULT_ALERT_PREFS.maghrib,
-    isha: typeof src.isha === "boolean" ? src.isha : DEFAULT_ALERT_PREFS.isha,
-    imsak: typeof src.imsak === "boolean" ? src.imsak : DEFAULT_ALERT_PREFS.imsak,
-    midnight: typeof src.midnight === "boolean" ? src.midnight : DEFAULT_ALERT_PREFS.midnight,
-    extraStations: typeof src.extraStations === "boolean" ? src.extraStations : DEFAULT_ALERT_PREFS.extraStations,
-    preAlertMinutes,
-    soundMode,
-    stationSoundModes
-  };
+  const out = {};
+  for (const key of ALERT_BOOL_KEYS) {
+    out[key] = typeof src[key] === "boolean" ? src[key] : DEFAULT_ALERT_PREFS[key];
+  }
+  out.preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
+  out.soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
+  out.stationSoundModes = normalizeStationSoundModes(src.stationSoundModes);
+  return out;
 }
 
 function loadAlertPrefs() {
-  try {
-    const raw = JSON.parse((typeof localStorage !== "undefined" ? localStorage.getItem(ALERT_PREFS_KEY) : null) || "null");
-    return normalizeAlertPrefs(raw);
-  } catch {
-    return normalizeAlertPrefs(null);
-  }
+  return normalizeAlertPrefs(readLocalStorageJson(ALERT_PREFS_KEY, null));
 }
 
 function saveAlertPrefs(prefs) {
@@ -486,7 +471,7 @@ function readLocalStorageJson(key, fallback = null, { plainObject = false } = {}
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    if (plainObject && (!parsed || typeof parsed !== "object" || Array.isArray(parsed))) {
+    if (plainObject && !isPlainQadaObject(parsed)) {
       return fallback;
     }
     return parsed;
@@ -547,15 +532,13 @@ function readSavedLocationRecord({ migrateLegacy = false } = {}) {
       const recUnified = parseSavedLocationRecord(unified, "gps");
       if (recUnified) return recUnified;
     }
-    const rawNew = (typeof localStorage !== "undefined" ? localStorage.getItem(LOCATION_STORAGE_KEY) : null);
-    if (rawNew) {
-      const parsedNew = JSON.parse(rawNew);
+    const parsedNew = readLocalStorageJson(LOCATION_STORAGE_KEY, null);
+    if (parsedNew) {
       const recNew = parseSavedLocationRecord(parsedNew, "gps");
       if (recNew) return recNew;
     }
-    const rawLegacy = (typeof localStorage !== "undefined" ? localStorage.getItem(LEGACY_COORDS_KEY) : null);
-    if (rawLegacy) {
-      const parsedLegacy = JSON.parse(rawLegacy);
+    const parsedLegacy = readLocalStorageJson(LEGACY_COORDS_KEY, null);
+    if (parsedLegacy) {
       const legacySource = (typeof localStorage !== "undefined" ? localStorage.getItem(LEGACY_COORDS_SOURCE_KEY) : null) || "gps";
       const recLegacy = parseSavedLocationRecord(parsedLegacy, legacySource);
       if (recLegacy) {
@@ -608,7 +591,7 @@ const TIMER_FILTER_DEFS = [
 ];
 
 function normalizeTimerFilters(raw) {
-  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const src = isPlainQadaObject(raw) ? raw : {};
   const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : false;
   const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : false;
   return {
@@ -622,11 +605,7 @@ function normalizeTimerFilters(raw) {
 }
 
 function loadTimerFilters() {
-  let raw = null;
-  try {
-    raw = JSON.parse((typeof localStorage !== "undefined" ? localStorage.getItem(TIMER_FILTERS_STORAGE_KEY) : null) || "null");
-  } catch {}
-  return normalizeTimerFilters(raw);
+  return normalizeTimerFilters(readLocalStorageJson(TIMER_FILTERS_STORAGE_KEY, null));
 }
 
 function saveTimerFilters(filters) {
@@ -671,7 +650,6 @@ const state = {
     totalBuckets: 0,
     cachedBuckets: new Set(),
     downloading: false,
-    warming: false,
     error: false,
     probed: false,
     abortController: null
@@ -733,18 +711,10 @@ const state = {
   activeTab: "times",
   dailyLog: {},
   worshipHistory: {},
-  qadaLedger: {
-    counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-    baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-    dailyPace: 1,
-    recentLog: [],
-    autoAccrualEnabled: false,
-    lastReconciledDate: "",
-    reconciledDates: []
-  },
+  qadaLedger: createDefaultQadaLedger(),
   historyRangeDays: 7,
   trackerSelectedDateKey: null,
-  tasbih: { presetId: "zahra", stage: 0, count: 0, completed: false, customTarget: null, haptic: true, sound: false, fullAreaTap: false, customLabel: "", customPresets: [], presetProgress: {} },
+  tasbih: createDefaultTasbihState(),
   stations: [],
   stationsDayKey: "",
   activeModal: null
@@ -944,6 +914,22 @@ const STATION_TASBIH_PRESETS = {
   layl: ["istighfar70", "afw300", "zahra"]
 };
 
+function createDefaultTasbihState() {
+  return {
+    presetId: "zahra",
+    stage: 0,
+    count: 0,
+    completed: false,
+    customTarget: null,
+    haptic: true,
+    sound: false,
+    fullAreaTap: false,
+    customLabel: "",
+    customPresets: [],
+    presetProgress: {}
+  };
+}
+
 function sanitizeTasbihCustomLabel(raw) {
   if (typeof raw !== "string") return "";
   return raw.replace(/\s+/g, " ").trim().slice(0, TASBIH_CUSTOM_LABEL_MAX);
@@ -955,7 +941,7 @@ function normalizeTasbihCustomPresets(rawList) {
   const seenIds = new Set();
   for (let i = 0; i < rawList.length && out.length < TASBIH_CUSTOM_PRESETS_MAX; i++) {
     const entry = rawList[i];
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    if (!isPlainQadaObject(entry)) continue;
     const label = sanitizeTasbihCustomLabel(entry.label);
     if (!label) continue;
     const target = Number.isInteger(entry.target) && entry.target >= 1 && entry.target <= 10000
@@ -1014,7 +1000,7 @@ function getTasbihStageInfo(tasbih = state.tasbih) {
 
 function normalizeTasbihPresetEntry(rawEntry, presetId, customTarget, customPresets) {
   const preset = getTasbihPreset(presetId, { customPresets });
-  const src = rawEntry && typeof rawEntry === "object" && !Array.isArray(rawEntry) ? rawEntry : {};
+  const src = isPlainQadaObject(rawEntry) ? rawEntry : {};
   const stage = Number.isInteger(src.stage) && src.stage >= 0 && src.stage < preset.stages.length ? src.stage : 0;
   const maxStageTarget = presetId === "custom" ? customTarget : preset.stages[stage].target;
   let count = Number.isInteger(src.count) && src.count >= 0 ? src.count : 0;
@@ -1025,7 +1011,7 @@ function normalizeTasbihPresetEntry(rawEntry, presetId, customTarget, customPres
 
 function normalizeTasbihPresetProgress(rawMap, customTarget, customPresets) {
   const out = {};
-  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return out;
+  if (!isPlainQadaObject(rawMap)) return out;
   const validCustomIds = new Set(Array.isArray(customPresets) ? customPresets.map(p => p && p.id).filter(Boolean) : []);
   for (const key of Object.keys(rawMap)) {
     if (!isSafeObjectKey(key)) continue;
@@ -1036,20 +1022,7 @@ function normalizeTasbihPresetProgress(rawMap, customTarget, customPresets) {
 }
 
 function normalizeTasbihState(raw) {
-  const fallback = {
-    presetId: "zahra",
-    stage: 0,
-    count: 0,
-    completed: false,
-    customTarget: null,
-    haptic: true,
-    sound: false,
-    fullAreaTap: false,
-    customLabel: "",
-    customPresets: [],
-    presetProgress: {}
-  };
-  if (!raw || typeof raw !== "object") return fallback;
+  if (!raw || typeof raw !== "object") return createDefaultTasbihState();
   const customPresets = normalizeTasbihCustomPresets(raw.customPresets);
   const customLabel = sanitizeTasbihCustomLabel(raw.customLabel);
   const isSavedCustom = typeof raw.presetId === "string" && customPresets.some(p => p.id === raw.presetId);
@@ -1062,18 +1035,15 @@ function normalizeTasbihState(raw) {
   const activeEntry = normalizeTasbihPresetEntry(raw, presetId, customTarget, customPresets);
   const presetProgress = normalizeTasbihPresetProgress(raw.presetProgress, customTarget, customPresets);
   presetProgress[presetId] = { ...activeEntry };
-  const haptic = raw.haptic !== false;
-  const sound = raw.sound === true;
-  const fullAreaTap = raw.fullAreaTap === true;
   return {
     presetId,
     stage: activeEntry.stage,
     count: activeEntry.count,
     completed: activeEntry.completed,
     customTarget,
-    haptic,
-    sound,
-    fullAreaTap,
+    haptic: raw.haptic !== false,
+    sound: raw.sound === true,
+    fullAreaTap: raw.fullAreaTap === true,
     customLabel,
     customPresets,
     presetProgress
@@ -1081,9 +1051,17 @@ function normalizeTasbihState(raw) {
 }
 
 const TASBIH_STATE_SAVE_DEBOUNCE_MS = 1200;
+const TASBIH_MERGEABLE_FIELDS = ["haptic", "sound", "fullAreaTap", "customTarget", "customLabel", "customPresets"];
 let tasbihStateSaveTimerId = null;
 let tasbihStateDirty = false;
 const tasbihLocalDirtyFields = new Set();
+
+function clearTasbihSaveTimer() {
+  if (tasbihStateSaveTimerId !== null) {
+    clearTimeout(tasbihStateSaveTimerId);
+    tasbihStateSaveTimerId = null;
+  }
+}
 
 function readTasbihStateFromStorage() {
   const parsed = readLocalStorageJson(TASBIH_STATE_KEY, undefined);
@@ -1097,29 +1075,16 @@ function markTasbihDirtyFields(...fields) {
 }
 
 function writeTasbihStateNow() {
-  if (!state.tasbih.presetProgress || typeof state.tasbih.presetProgress !== "object" || Array.isArray(state.tasbih.presetProgress)) {
+  if (!isPlainQadaObject(state.tasbih.presetProgress)) {
     state.tasbih.presetProgress = {};
   }
   if (tasbihLocalDirtyFields.size > 0) {
     const latest = readTasbihStateFromStorage();
     if (latest) {
-      if (!tasbihLocalDirtyFields.has("haptic")) {
-        state.tasbih.haptic = latest.haptic;
-      }
-      if (!tasbihLocalDirtyFields.has("sound")) {
-        state.tasbih.sound = latest.sound;
-      }
-      if (!tasbihLocalDirtyFields.has("fullAreaTap")) {
-        state.tasbih.fullAreaTap = latest.fullAreaTap;
-      }
-      if (!tasbihLocalDirtyFields.has("customTarget")) {
-        state.tasbih.customTarget = latest.customTarget;
-      }
-      if (!tasbihLocalDirtyFields.has("customLabel")) {
-        state.tasbih.customLabel = latest.customLabel;
-      }
-      if (!tasbihLocalDirtyFields.has("customPresets")) {
-        state.tasbih.customPresets = latest.customPresets;
+      for (const field of TASBIH_MERGEABLE_FIELDS) {
+        if (!tasbihLocalDirtyFields.has(field)) {
+          state.tasbih[field] = latest[field];
+        }
       }
       if (latest.presetProgress && typeof latest.presetProgress === "object") {
         const mergedProgress = { ...latest.presetProgress, ...state.tasbih.presetProgress };
@@ -1151,19 +1116,14 @@ function writeTasbihStateNow() {
 }
 
 function saveTasbihState() {
-  if (tasbihStateSaveTimerId !== null) {
-    clearTimeout(tasbihStateSaveTimerId);
-    tasbihStateSaveTimerId = null;
-  }
+  clearTasbihSaveTimer();
   tasbihStateDirty = false;
   writeTasbihStateNow();
 }
 
 function scheduleTasbihStateSave() {
   tasbihStateDirty = true;
-  if (tasbihStateSaveTimerId !== null) {
-    clearTimeout(tasbihStateSaveTimerId);
-  }
+  clearTasbihSaveTimer();
   tasbihStateSaveTimerId = setTimeout(() => {
     tasbihStateSaveTimerId = null;
     flushTasbihStateSave();
@@ -1171,10 +1131,7 @@ function scheduleTasbihStateSave() {
 }
 
 function flushTasbihStateSave() {
-  if (tasbihStateSaveTimerId !== null) {
-    clearTimeout(tasbihStateSaveTimerId);
-    tasbihStateSaveTimerId = null;
-  }
+  clearTasbihSaveTimer();
   if (!tasbihStateDirty) return false;
   tasbihStateDirty = false;
   writeTasbihStateNow();
@@ -1182,12 +1139,7 @@ function flushTasbihStateSave() {
 }
 
 function loadTasbihState() {
-  try {
-    const raw = (typeof localStorage !== "undefined" ? localStorage.getItem(TASBIH_STATE_KEY) : null);
-    state.tasbih = normalizeTasbihState(raw ? JSON.parse(raw) : null);
-  } catch {
-    state.tasbih = normalizeTasbihState(null);
-  }
+  state.tasbih = normalizeTasbihState(readLocalStorageJson(TASBIH_STATE_KEY, null));
   if (!tasbihStateDirty) tasbihLocalDirtyFields.clear();
   syncTasbihFabBadge();
 }
@@ -1434,21 +1386,23 @@ async function copyTextFallback(text) {
 }
 
 
-function isIosDevice(uaOverride) {
+function resolveUserAgent(uaOverride) {
   const nav = typeof navigator !== "undefined" ? navigator : null;
   const ua = typeof uaOverride === "string"
     ? uaOverride
     : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
+  return { nav, ua };
+}
+
+function isIosDevice(uaOverride) {
+  const { nav, ua } = resolveUserAgent(uaOverride);
   if (!ua) return false;
   return /iPhone|iPad|iPod/i.test(ua)
     || Boolean(/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints) > 1);
 }
 
 function isIosSafariBrowser(uaOverride) {
-  const nav = typeof navigator !== "undefined" ? navigator : null;
-  const ua = typeof uaOverride === "string"
-    ? uaOverride
-    : (nav && typeof nav.userAgent === "string" ? nav.userAgent : "");
+  const { ua } = resolveUserAgent(uaOverride);
   if (!ua) return false;
   return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
