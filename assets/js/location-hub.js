@@ -114,7 +114,6 @@ function indexCitiesCatalog(rawCities) {
       lat: c.lat,
       lng: c.lng,
       tz: typeof c.tz === "string" ? c.tz.trim() : "",
-      featured: Boolean(c.featured),
       _cityNorm: normArSearch(c.cityAr),
       _aliasesNorm: aliases.map(a => normArSearch(a)),
       _search: normArSearch([c.cityAr, countryAr, ...aliases].join(" "))
@@ -515,13 +514,12 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
   });
 }
 
-function appendCatalogCityItems(listWrap, cities, { featured = false } = {}) {
+function appendCatalogCityItems(listWrap, cities) {
   cities.forEach(city => {
     const active = isCitySelected(city);
-    const dataset = featured ? { cityId: city.id, featured: "true" } : { cityId: city.id };
     const li = createLocationListItem({
       active,
-      dataset,
+      dataset: { cityId: city.id },
       innerHTML: `
         <span class="loc-item-main">
           <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
@@ -690,23 +688,13 @@ function renderLocationDialogLists() {
   const qNorm = normArSearch(query);
 
   if (!qNorm) {
-    const catalog = getOfflineCitiesCatalog();
-    const featured = catalog.filter(c => c && c.featured === true);
-    const fallbackList = featured.length ? featured : catalog.slice(0, 12);
+    if (resultsSection) resultsSection.hidden = true;
+    if (resultsLabel) resultsLabel.textContent = "";
+    listWrap.innerHTML = "";
+    listWrap.hidden = true;
     if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
     if (remoteLoading) remoteLoading.hidden = true;
     if (cityStatus) { cityStatus.textContent = ""; cityStatus.hidden = true; }
-    if (fallbackList.length) {
-      if (resultsSection) resultsSection.hidden = false;
-      if (resultsLabel) resultsLabel.textContent = "المدن الشائعة";
-      listWrap.innerHTML = "";
-      listWrap.hidden = false;
-      appendCatalogCityItems(listWrap, fallbackList, { featured: true });
-    } else {
-      if (resultsSection) resultsSection.hidden = true;
-      listWrap.innerHTML = "";
-      listWrap.hidden = true;
-    }
     return;
   }
 

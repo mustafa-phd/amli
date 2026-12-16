@@ -256,7 +256,7 @@ export async function validateSwCacheSafety() {
     );
   }
 
-  // 3. Resilient shared-shell import in pages/times.js
+  // 3. Resilient shared-shell import in pages/times.js & collections-prefs import in pages/library.js
   assert(
     !/import\s*\{[^}]*\bgetCachedChromeHeights\b[^}]*\}\s*from\s*["']\.\.\/shared-shell\.js["']/.test(timesJs),
     "assets/js/pages/times.js must not statically import getCachedChromeHeights by name from ../shared-shell.js (guard via namespace import with syncChromeHeights fallback)"
@@ -264,6 +264,15 @@ export async function validateSwCacheSafety() {
   assert(
     timesJs.includes("getCachedChromeHeights") && timesJs.includes("syncChromeHeights"),
     "assets/js/pages/times.js must use getCachedChromeHeights with a syncChromeHeights fallback"
+  );
+  const libraryJs = readText("assets/js/pages/library.js");
+  assert(
+    !/import\s*\{[^}]*\bsetItemMembershipInCollections\b[^}]*\}\s*from\s*["']\.\.\/collections-prefs\.js["']/.test(libraryJs),
+    "assets/js/pages/library.js must not statically import setItemMembershipInCollections by name from ../collections-prefs.js (guard via namespace import with toggleItemInCollection fallback)"
+  );
+  assert(
+    swSrc.includes("isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request)"),
+    "sw.js static-asset fetch handler must fetch unversioned JS with { cache: 'no-cache' } to bypass 24h HTTP cache"
   );
 
   return {

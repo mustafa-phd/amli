@@ -306,10 +306,10 @@ export async function validateBatch5bParity() {
     "settings.js must wire focusOfflineLibraryCard and clearOfflineLibraryPack"
   );
 
-  // 7. Location modal featured cities & decoupled GPS error recovery (preference-adapted)
+  // 7. Location modal: no "المدن الشائعة" (user preference) & decoupled GPS error recovery
   assert(
-    locationHubJs.includes("المدن الشائعة") && locationHubJs.includes("c.featured === true"),
-    "location-hub.js must render featured cities under المدن الشائعة on empty search"
+    !locationHubJs.includes("المدن الشائعة"),
+    "Preference check: location-hub.js must NOT render المدن الشائعة (Popular Cities)"
   );
   assert(
     locationHubJs.includes("preserveGpsError") &&

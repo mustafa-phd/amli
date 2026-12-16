@@ -24,7 +24,6 @@ function createMockLibraryDom() {
   return createMockDocument({
     page: "library",
     elements: [
-      ["libraryTotalCount", "span"],
       ["libraryQuickAddBtn", "button"],
       ["libraryNewColBtn", "button"],
       ["libraryCollectionBar", "div"],
@@ -101,9 +100,9 @@ export async function validateLibrarySearchPicker() {
     assert(!re.test(libraryJs), `assets/js/pages/library.js must NOT re-add Recently Read / Continue Reading shelf (matched ${re})`);
   }
 
-  // Single non-duplicated counter
-  const counterMatches = libraryHtml.match(/id="libraryTotalCount"/g) || [];
-  assert(counterMatches.length === 1, `library.html must have exactly one #libraryTotalCount (found ${counterMatches.length})`);
+  // Top-left #libraryTotalCount counter pill must be removed (user preference)
+  assert(!libraryHtml.includes('id="libraryTotalCount"'), "library.html must NOT include top-left #libraryTotalCount counter pill");
+  assert(!libraryCss.includes(".lib-counter-pill"), "assets/css/library.css must NOT include unused .lib-counter-pill rule");
 
   // Inline search bar & clear button markup
   assert(libraryHtml.includes('id="librarySearchInput"') && /<input[^>]*type="search"[^>]*id="librarySearchInput"/.test(libraryHtml), "library.html must include RTL type='search' #librarySearchInput");
@@ -207,7 +206,7 @@ export async function validateLibrarySearchPicker() {
     const grid = byId.get("libraryCollectionGrid");
     const colBar = byId.get("libraryCollectionBar");
     const newColBtn = byId.get("libraryNewColBtn");
-    assert(byId.get("libraryTotalCount").textContent === "3", `Expected total count 3, got ${byId.get("libraryTotalCount").textContent}`);
+    assert(colBar.children[0].innerHTML.includes(">3<"), `Expected 'الكل' chip count 3, got ${colBar.children[0].innerHTML}`);
     assert(grid.children.length === 3 && grid.children.every(c => c.classList.contains("lib-type-group")), "Saved items must remain grouped by act type (.lib-type-group)");
     assert(byId.get("librarySearchClearBtn").hidden === true, "Clear button must be hidden when search query is empty");
     assert(
@@ -245,7 +244,6 @@ export async function validateLibrarySearchPicker() {
     searchInput.oninput({ target: searchInput });
     assert(getLibrarySearchQuery() === "دعاء كميل", "Search input handler must update librarySearchQuery");
     assert(byId.get("librarySearchClearBtn").hidden === false, "Clear button must be visible for non-empty query");
-    assert(byId.get("libraryTotalCount").textContent === "1", `Expected filtered count 1, got ${byId.get("libraryTotalCount").textContent}`);
     assert(grid.children.length === 1 && grid.children[0].classList.contains("lib-type-group"), "Filtered results must remain grouped by act type");
 
     // 2c. Zero-matches search renders clean Arabic empty state with reset & picker buttons
@@ -259,7 +257,7 @@ export async function validateLibrarySearchPicker() {
     const prevFocus = searchInput.focusCalls;
     byId.get("librarySearchClearBtn").click();
     assert(getLibrarySearchQuery() === "", "Clear button must reset search query");
-    assert(byId.get("libraryTotalCount").textContent === "3", "Clear button must restore all 3 saved items");
+    assert(grid.children.length === 3, "Clear button must restore all 3 saved item groups");
     assert(searchInput.focusCalls > prevFocus, "Clear button must restore focus to #librarySearchInput");
 
     // 2e. Custom collection manage bar includes #libraryAddDeedsBtn
@@ -293,7 +291,7 @@ export async function validateLibrarySearchPicker() {
     const persistedCols = JSON.parse(ls.getItem(COLLECTIONS_KEY) || "[]");
     const persistedFriday = persistedCols.find(c => c.id === "col-friday");
     assert(persistedFriday && persistedFriday.items.includes(52), "Toggling item in picker must persist to localStorage immediately");
-    assert(byId.get("libraryTotalCount").textContent === "2", "Toggling item in picker must update library count live");
+    assert(dynamicEls.get("libPickerSelectedCount").textContent === "في المجموعة: 2", "Toggling item in picker must update picker selected count live");
 
     // 2g. Cross-tab storage sync preserves zero write-backs and updates library
     ls.resetWriteCount();
@@ -304,7 +302,7 @@ export async function validateLibrarySearchPicker() {
     handleCrossTabStorageEvent({ key: COLLECTIONS_KEY, storageArea: ls });
     while (rafQueue.length) rafQueue.shift()();
     assert(ls.getWriteCount() === 0, `Cross-tab storage sync must not write back (writes=${ls.getWriteCount()})`);
-    assert(byId.get("libraryTotalCount").textContent === "3", "Cross-tab storage sync must re-render active collection count to 3");
+    assert(colBar.children[2].innerHTML.includes(">3<"), "Cross-tab storage sync must re-render active collection chip count to 3");
     }
   );
 

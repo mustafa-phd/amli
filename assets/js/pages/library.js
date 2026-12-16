@@ -26,14 +26,29 @@ import {
   resolveCanonicalItem
 } from "../core-app.js";
 import { renderDataPending, createLibCard } from "../deed-modal.js";
-import {
-  createCollection,
-  renameCollection,
-  deleteCollection,
-  toggleItemInCollection,
-  setItemMembershipInCollections,
-  getItemCollectionIds
-} from "../collections-prefs.js";
+import * as CollectionsPrefs from "../collections-prefs.js";
+
+const createCollection = (...args) => CollectionsPrefs.createCollection(...args);
+const renameCollection = (...args) => CollectionsPrefs.renameCollection(...args);
+const deleteCollection = (...args) => CollectionsPrefs.deleteCollection(...args);
+const toggleItemInCollection = (...args) => CollectionsPrefs.toggleItemInCollection(...args);
+const getItemCollectionIds = (...args) => CollectionsPrefs.getItemCollectionIds(...args);
+const setItemMembershipInCollections = (colIds, itemId, present, options = {}) => {
+  if (typeof CollectionsPrefs.setItemMembershipInCollections === "function") {
+    return CollectionsPrefs.setItemMembershipInCollections(colIds, itemId, present, options);
+  }
+  const numId = Number(itemId);
+  let changed = false;
+  (Array.isArray(colIds) ? colIds : []).forEach(cid => {
+    const col = (state.collections || []).find(c => c.id === cid);
+    const has = Boolean(col && Array.isArray(col.items) && col.items.includes(numId));
+    if (Boolean(present) !== has) {
+      const res = toggleItemInCollection(cid, numId, options);
+      if (res && res.ok) changed = true;
+    }
+  });
+  return { ok: true, changed };
+};
 
 const DEED_PICKER_PAGE_SIZE = 15;
 let librarySearchQuery = "";
@@ -287,7 +302,6 @@ function renderCollectionDeedPickerList() {
         const latestCount = Array.isArray(latestCol.items) ? latestCol.items.length : 0;
         selectedPill.textContent = `في المجموعة: ${latestCount}`;
       }
-      syncLibraryTotalCountInPlace();
       const msg = res.saved
         ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»`
         : `تمت إزالة «${it.title}» من «${latestCol.name}»`;
@@ -446,50 +460,6 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   renderCollectionDeedPickerList();
   showModal(triggerEl, { sheet: true, onClose: flushPickerOnClose });
   if (searchInput) searchInput.focus();
-}
-
-function syncLibraryTotalCountInPlace() {
-  const totalCountEl = $("#libraryTotalCount");
-  if (!totalCountEl) return;
-  const cols = Array.isArray(state.collections) ? state.collections : [];
-  let activeId = state.activeLibraryCollectionId || "all";
-  if (activeId !== "all" && !cols.some(c => c.id === activeId)) {
-    activeId = "all";
-  }
-  const selectedCol = activeId === "all" ? null : cols.find(c => c.id === activeId) || null;
-  let activeIds;
-  if (selectedCol) {
-    activeIds = Array.isArray(selectedCol.items) ? selectedCol.items : [];
-  } else {
-    activeIds = [];
-    const seen = new Set();
-    for (let i = 0; i < cols.length; i++) {
-      const colItems = Array.isArray(cols[i]?.items) ? cols[i].items : [];
-      for (let j = 0; j < colItems.length; j++) {
-        const id = colItems[j];
-        const key = String(id);
-        if (!seen.has(key)) {
-          seen.add(key);
-          activeIds.push(id);
-        }
-      }
-    }
-  }
-  if (!state.dataLoaded) {
-    totalCountEl.textContent = String(activeIds.length);
-    return;
-  }
-  const items = [];
-  const seenCanon = new Set();
-  for (let i = 0; i < activeIds.length; i++) {
-    const resolved = getCatalogItemById(activeIds[i]);
-    if (!resolved || seenCanon.has(resolved.id)) continue;
-    seenCanon.add(resolved.id);
-    items.push(resolved);
-  }
-  const trimmedQuery = librarySearchQuery.trim();
-  const count = trimmedQuery ? filterLibraryItems(items, trimmedQuery).length : items.length;
-  totalCountEl.textContent = String(count);
 }
 
 function getCatalogItemById(id) {
@@ -702,7 +672,6 @@ function bindCollectionBarOverflow(colBar) {
 function renderLibraryTab(options = {}) {
   const gridOnly = Boolean(options && options.gridOnly);
   const grid = $("#libraryCollectionGrid");
-  const totalCountEl = $("#libraryTotalCount");
   const colBar = $("#libraryCollectionBar");
   const colManage = $("#libraryCollectionManage");
   const quickAddBtn = $("#libraryQuickAddBtn");
@@ -835,7 +804,6 @@ function renderLibraryTab(options = {}) {
   }
 
   const activeIds = selectedCol ? (Array.isArray(selectedCol.items) ? selectedCol.items : []) : allUniqueIds;
-  if (totalCountEl) totalCountEl.textContent = String(countIdsForDisplay(activeIds).length);
 
   if (activeIds.length > 0 && !state.dataLoaded) {
     loadCatalogInBackground({ index: true, schedule: false, buckets: false });
@@ -855,7 +823,6 @@ function renderLibraryTab(options = {}) {
   }
   const trimmedQuery = librarySearchQuery.trim();
   const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
-  if (totalCountEl) totalCountEl.textContent = String(trimmedQuery ? filteredItems.length : items.length);
 
   if (!items.length) {
     if (selectedCol) {
