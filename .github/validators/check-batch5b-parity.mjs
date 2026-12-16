@@ -89,14 +89,15 @@ export async function validateBatch5bParity() {
     "backup.js must preserve custom adhkar fields in backup normalization"
   );
 
-  // 3. Reader search, live GPU progress bar, tashkeel toggle & copy
+  // 3. Streamlined Reader live GPU progress bar, settings tashkeel toggle & copy (in-reader search/typo popover intentionally removed in v227)
   assert(
-    readerJs.includes('id="readerSearchBtn"') &&
-    readerJs.includes('id="readerSearchBar"') &&
+    !readerJs.includes('id="readerSearchBtn"') &&
+    !readerJs.includes('id="readerSearchBar"') &&
+    !readerJs.includes('id="readerTypoBtn"') &&
+    !readerJs.includes('id="readerTypoPopover"') &&
     readerJs.includes('id="readerProgressBar"') &&
-    readerJs.includes('id="readerProgressPct"') &&
-    readerJs.includes('id="readerTashkeelToggle"'),
-    "reader.js must render reader search bar, progress bar/pct, and tashkeel toggle"
+    readerJs.includes('id="readerProgressPct"'),
+    "reader.js must keep progress bar/pct while removing #readerSearchBtn/#readerSearchBar/#readerTypoBtn/#readerTypoPopover"
   );
   assert(
     settingsHtml.includes('id="settingsTashkeelToggle"') && settingsPageJs.includes("applyReaderTashkeel"),
@@ -104,17 +105,16 @@ export async function validateBatch5bParity() {
   );
   assert(
     readerJs.includes("stripArabicTashkeel") &&
-    readerJs.includes("applyReaderSearchHighlight") &&
     readerJs.includes("readerCopyBtn") &&
     readerJs.includes("updateReaderProgressUI") &&
     readerJs.includes("scaleX("),
-    "reader.js must implement diacritics-insensitive search, tashkeel toggle, copy button, and scaleX progress bar"
+    "reader.js must implement tashkeel stripping, copy button, and scaleX progress bar"
   );
   assert(
     overlaysCss.includes(".reader-progress-fill") &&
-    overlaysCss.includes(".reader-search-bar") &&
-    overlaysCss.includes("mark.reader-match"),
-    "overlays.css must contain reader progress and search highlight styles"
+    !overlaysCss.includes(".reader-search-bar") &&
+    !overlaysCss.includes("mark.reader-match"),
+    "overlays.css must keep .reader-progress-fill and remove dead reader search bar styles"
   );
 
   // 4. Hijri tools module precache & unit tests (calendar.html secondary widget intentionally removed in v220)

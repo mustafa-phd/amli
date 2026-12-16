@@ -46,6 +46,21 @@ import { renderDataPending } from "../deed-modal.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
+const GLOBAL_SEARCH_MOBILE_PAGE_SIZE = 16;
+const GLOBAL_SEARCH_DESKTOP_PAGE_SIZE = 30;
+let globalSearchUserExpanded = false;
+
+function isSearchDesktopViewport() {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia("(min-width: 1024px)").matches;
+  }
+  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+}
+
+function getInitialGlobalSearchPageSize(matchesDesktop = isSearchDesktopViewport()) {
+  return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_PAGE_SIZE : GLOBAL_SEARCH_MOBILE_PAGE_SIZE;
+}
 
 function bindOnClick(selector, handler) {
   const el = $(selector);
@@ -164,6 +179,9 @@ function syncSearchAccordionsToViewport(matchesDesktop = isSearchAccordionDeskto
       applySearchAccordionState(key, matchesDesktop);
     }
   }
+  if (typeof syncGlobalSearchLimitToViewport === "function") {
+    syncGlobalSearchLimitToViewport(matchesDesktop);
+  }
 }
 
 function initSearchAccordions() {
@@ -216,7 +234,8 @@ function selectSearchActType(value) {
   debouncedRenderGlobalSearch.cancel();
   const nextType = (!value || value === "all" || value === "الكل") ? "all" : value;
   state.globalSearchType = nextType;
-  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  globalSearchUserExpanded = false;
+  state.globalSearchLimit = getInitialGlobalSearchPageSize();
   renderSearchActTypes();
   renderGlobalSearchResults({ announce: true });
 }
@@ -317,7 +336,8 @@ function applyCategorySelection(value) {
 function selectSearchCategory(value) {
   debouncedRenderGlobalSearch.cancel();
   applyCategorySelection(value);
-  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  globalSearchUserExpanded = false;
+  state.globalSearchLimit = getInitialGlobalSearchPageSize();
   renderSearchCategories();
   renderGlobalSearchResults({ announce: true });
 }
@@ -404,7 +424,18 @@ function resetBodySearchState({ cancelScan = false, queryNorm = "" } = {}) {
 function getGlobalSearchLimit() {
   return Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
     ? state.globalSearchLimit
-    : GLOBAL_SEARCH_PAGE_SIZE;
+    : (typeof getInitialGlobalSearchPageSize === "function" ? getInitialGlobalSearchPageSize() : GLOBAL_SEARCH_PAGE_SIZE);
+}
+
+function syncGlobalSearchLimitToViewport(matchesDesktop = isSearchDesktopViewport()) {
+  if (globalSearchUserExpanded) return;
+  const nextLimit = getInitialGlobalSearchPageSize(matchesDesktop);
+  if (state.globalSearchLimit !== nextLimit) {
+    state.globalSearchLimit = nextLimit;
+    if (state.dataLoaded) {
+      renderGlobalSearchResults({ announce: false });
+    }
+  }
 }
 
 function loadRecentSearches() {
@@ -484,7 +515,8 @@ function runRecentGlobalSearch(query) {
   if (!value) return;
   debouncedRenderGlobalSearch.cancel();
   state.globalSearch = value;
-  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  globalSearchUserExpanded = false;
+  state.globalSearchLimit = getInitialGlobalSearchPageSize();
   const inp = $("#globalSearchInput");
   if (inp) inp.value = value;
   const clearBtn = $("#clearGlobalSearch");
@@ -1145,7 +1177,8 @@ const globalSearchInputEl = $("#globalSearchInput");
 if (globalSearchInputEl) {
   globalSearchInputEl.oninput = e => {
     state.globalSearch = e.target.value;
-    state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+    globalSearchUserExpanded = false;
+    state.globalSearchLimit = getInitialGlobalSearchPageSize();
     const clearBtn = $("#clearGlobalSearch");
     if (state.globalSearch) {
       if (clearBtn) clearBtn.hidden = false;
@@ -1177,12 +1210,14 @@ const clearGlobalSearchBtnEl = bindOnClick("#clearGlobalSearch", () => {
   const input = $("#globalSearchInput");
   if (input) input.value = "";
   state.globalSearch = "";
-  state.globalSearchLimit = GLOBAL_SEARCH_PAGE_SIZE;
+  globalSearchUserExpanded = false;
+  state.globalSearchLimit = getInitialGlobalSearchPageSize();
   hideAndMoveFocus(clearGlobalSearchBtnEl, input, true);
   renderGlobalSearchResults({ announce: true });
 });
 bindOnClick("#clearAllRecentQueriesBtn", () => clearAllRecentSearches());
 bindOnClick("#globalSearchLoadMoreBtn", () => {
+  globalSearchUserExpanded = true;
   state.globalSearchLimit = (state.globalSearchLimit || GLOBAL_SEARCH_PAGE_SIZE) + GLOBAL_SEARCH_PAGE_SIZE;
   const qNorm = normArSearch(state.globalSearch);
   if (state.bodyTextSearchEnabled && qNorm && activeBodyScanQueryNorm === qNorm && activeBodyScanComplete) {
@@ -1234,6 +1269,9 @@ bootPage({
   catalogNeeds: { index: true, schedule: true, buckets: true },
   onBeforeRender() {
     state.recentSearches = loadRecentSearches();
+    if (!globalSearchUserExpanded) {
+      state.globalSearchLimit = getInitialGlobalSearchPageSize();
+    }
     initSearchAccordions();
   },
   onRender() {

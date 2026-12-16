@@ -84,12 +84,12 @@ export async function validateBatch3Ux(datasets) {
     assert(!threw, "toast() must safely no-op when #snack or #snackMsg is missing");
   });
   assert(
-    /function\s+closeReaderReciteDock[\s\S]{0,300}pauseReaderAutoScroll\(\)/.test(readerJs),
-    "reader.js closeReaderReciteDock must call pauseReaderAutoScroll()"
+    /function\s+openReaderCollectionSheet[\s\S]{0,250}pauseReaderAutoScroll\(\)/.test(readerJs),
+    "reader.js openReaderCollectionSheet must call pauseReaderAutoScroll()"
   );
   assert(
-    /function\s+openReaderCollectionSheet[\s\S]{0,250}closeReaderSourcePopover\(false\)/.test(readerJs),
-    "reader.js openReaderCollectionSheet must call closeReaderSourcePopover(false)"
+    /function\s+openReaderGuideSheet[\s\S]{0,250}pauseReaderAutoScroll\(\)/.test(readerJs),
+    "reader.js openReaderGuideSheet must call pauseReaderAutoScroll()"
   );
   assert(
     /if\s*\(\s*(?:scroller\.)?scrollTop\s*>\s*24\s*\)\s*hideResumeChip\(\)/.test(readerJs),
