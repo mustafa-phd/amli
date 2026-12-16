@@ -18,6 +18,7 @@ import {
   coreHooks,
   lazyHooks,
   sharedRefs,
+  readLocalStorageJson,
   isValidCoords,
   state,
   ic,
@@ -163,14 +164,7 @@ const nominatimRuntime = {
 };
 
 function readGeocodeCache() {
-  try {
-    const raw = localStorage.getItem(GEOCODE_CACHE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+  return readLocalStorageJson(GEOCODE_CACHE_KEY, {}, { plainObject: true });
 }
 
 function writeGeocodeCache(cacheObj) {
@@ -486,12 +480,7 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
   if (hasExactSavedCoords) {
     state.gpsLoading = false;
     syncLocationUI();
-    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(gpsErrorMsg, { denied });
-    } else if (manual && !fromDialog) {
-      openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(gpsErrorMsg, { denied });
-    }
+    presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl: options.triggerEl });
     return Promise.resolve(null);
   }
   state.gpsLoading = true;
@@ -516,24 +505,45 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
       return state.location;
     }
     syncLocationUI();
-    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(gpsErrorMsg, { denied });
-    } else if (manual && !fromDialog) {
-      openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(gpsErrorMsg, { denied });
-    }
+    presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl: options.triggerEl });
     return null;
   }).catch(() => {
     state.gpsLoading = false;
     syncLocationUI();
-    if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
-      showLocationDialogGpsError(gpsErrorMsg, { denied });
-    } else if (manual && !fromDialog) {
-      openLocationModal(options.triggerEl || null);
-      showLocationDialogGpsError(gpsErrorMsg, { denied });
-    }
+    presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl: options.triggerEl });
     return null;
   });
+}
+
+function appendCatalogCityItems(listWrap, cities, { featured = false } = {}) {
+  cities.forEach(city => {
+    const active = isCitySelected(city);
+    const dataset = featured ? { cityId: city.id, featured: "true" } : { cityId: city.id };
+    const li = createLocationListItem({
+      active,
+      dataset,
+      innerHTML: `
+        <span class="loc-item-main">
+          <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
+          <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
+        </span>
+        <span class="loc-item-end">
+          ${active ? ic("check", "s16") : ""}
+        </span>
+      `,
+      onClick: () => selectCatalogCity(city)
+    });
+    listWrap.appendChild(li);
+  });
+}
+
+function presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl }) {
+  if (fromDialog && state.locationDialogOpen && !$("#modalRoot").hidden) {
+    showLocationDialogGpsError(gpsErrorMsg, { denied });
+  } else if (manual && !fromDialog) {
+    openLocationModal(triggerEl || null);
+    showLocationDialogGpsError(gpsErrorMsg, { denied });
+  }
 }
 
 function requestGPS(manual = false, options = {}) {
@@ -691,24 +701,7 @@ function renderLocationDialogLists() {
       if (resultsLabel) resultsLabel.textContent = "المدن الشائعة";
       listWrap.innerHTML = "";
       listWrap.hidden = false;
-      fallbackList.forEach(city => {
-        const active = isCitySelected(city);
-        const li = createLocationListItem({
-          active,
-          dataset: { cityId: city.id, featured: "true" },
-          innerHTML: `
-          <span class="loc-item-main">
-            <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
-            <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
-          </span>
-          <span class="loc-item-end">
-            ${active ? ic("check", "s16") : ""}
-          </span>
-        `,
-          onClick: () => selectCatalogCity(city)
-        });
-        listWrap.appendChild(li);
-      });
+      appendCatalogCityItems(listWrap, fallbackList, { featured: true });
     } else {
       if (resultsSection) resultsSection.hidden = true;
       listWrap.innerHTML = "";
@@ -735,24 +728,7 @@ function renderLocationDialogLists() {
   if (shown.length) {
     if (cityStatus) cityStatus.hidden = true;
     listWrap.hidden = false;
-    shown.forEach(city => {
-      const active = isCitySelected(city);
-      const li = createLocationListItem({
-        active,
-        dataset: { cityId: city.id },
-        innerHTML: `
-        <span class="loc-item-main">
-          <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
-          <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
-        </span>
-        <span class="loc-item-end">
-          ${active ? ic("check", "s16") : ""}
-        </span>
-      `,
-        onClick: () => selectCatalogCity(city)
-      });
-      listWrap.appendChild(li);
-    });
+    appendCatalogCityItems(listWrap, shown);
     return;
   }
 

@@ -26,7 +26,7 @@ To prevent intention prompts from drifting out of sync with devotional titles, s
 
 ### Runtime Sunset Grouping & Occasion Adapter
 
-At runtime, `assets/js/worship-schedule.js` (`classifyNocturnalPractice`, `partitionNocturnalItems`) and `assets/js/main.js` separate nocturnal/eve-eligible deeds from daytime deeds inside the Hijri Calendar (`#dayOccList`) and surface matched annual and monthly occasions on the Prayer Times timeline (`buildWorshipStations`) without modifying static JSON schemas. Eve-matched nocturnal deeds anchor at local `pt.sunset` via `assets/js/astro-engine.js`.
+At runtime, `assets/js/worship-schedule.js` (`classifyNocturnalPractice`) and `assets/js/main.js` separate nocturnal/eve-eligible deeds from daytime deeds inside the Hijri Calendar (`#dayOccList`) and surface matched annual and monthly occasions on the Prayer Times timeline (`buildWorshipStations`) without modifying static JSON schemas. Eve-matched nocturnal deeds anchor at local `pt.sunset` via `assets/js/astro-engine.js`.
 
 > **Known limitation:** 46 annual entries remain anchorless in the underlying static datasets (`data/mafatih_full.json`, `data/timing_windows.json`, `data/calendar_schedule.json`) and fall back to runtime title/window heuristics or the anytime shelf on the Prayer Times timeline.
 

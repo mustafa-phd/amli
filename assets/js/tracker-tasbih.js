@@ -635,20 +635,23 @@ function refreshTrackerMafatihOnly() {
   }
 }
 
+function applyQadaAccrualBanner(pending) {
+  const banner = $("#qadaAccrualBanner");
+  const summaryEl = $("#qadaAccrualSummary");
+  if (!banner) return;
+  if (pending.items.length > 0) {
+    if (summaryEl) summaryEl.textContent = formatQadaPendingSummary(pending);
+    banner.hidden = false;
+  } else {
+    if (summaryEl) summaryEl.textContent = "";
+    banner.hidden = true;
+  }
+}
+
 function syncQadaAccrualBannerOnly(now = new Date()) {
   const ledger = ensureQadaLedger();
   const pending = getPendingQadaAccrual(state.worshipHistory, ledger, now);
-  const banner = $("#qadaAccrualBanner");
-  const summaryEl = $("#qadaAccrualSummary");
-  if (banner) {
-    if (pending.items.length > 0) {
-      if (summaryEl) summaryEl.textContent = formatQadaPendingSummary(pending);
-      banner.hidden = false;
-    } else {
-      if (summaryEl) summaryEl.textContent = "";
-      banner.hidden = true;
-    }
-  }
+  applyQadaAccrualBanner(pending);
 }
 
 function ensureTrackerMafatihShell() {
@@ -1828,17 +1831,7 @@ function renderTrackerQada(now = new Date()) {
     accrualToggle.checked = Boolean(ledger.autoAccrualEnabled);
   }
   const pending = getPendingQadaAccrual(state.worshipHistory, ledger, now);
-  const banner = $("#qadaAccrualBanner");
-  const summaryEl = $("#qadaAccrualSummary");
-  if (banner) {
-    if (pending.items.length > 0) {
-      if (summaryEl) summaryEl.textContent = formatQadaPendingSummary(pending);
-      banner.hidden = false;
-    } else {
-      if (summaryEl) summaryEl.textContent = "";
-      banner.hidden = true;
-    }
-  }
+  applyQadaAccrualBanner(pending);
 
   const { isEmptyLedger, isZeroState } = isQadaZeroStateActive(proj, pending);
   if (!isEmptyLedger && qadaManualExpanded) {

@@ -807,6 +807,10 @@ async function shareActiveItem() {
       if (err && err.name === "AbortError") return;
     }
   }
+  await copyTextWithFeedback(text);
+}
+
+async function copyTextWithFeedback(text) {
   try {
     const copied = await copyTextFallback(text);
     if (copied) {
@@ -1633,17 +1637,7 @@ function renderReaderItemContent(it, detail, dateKey) {
         const activeItem = state.activeReader && state.activeReader.item;
         const textToCopy = getDisplayedReaderArabic(activeItem || merged);
         if (!textToCopy) return;
-        try {
-          const copied = await copyTextFallback(textToCopy);
-          if (copied) {
-            toast("تم نسخ النص إلى الحافظة");
-            announceStatus("تم نسخ النص إلى الحافظة");
-          } else {
-            toast("تعذر نسخ النص");
-          }
-        } catch {
-          toast("تعذر نسخ النص");
-        }
+        await copyTextWithFeedback(textToCopy);
       };
     }
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");

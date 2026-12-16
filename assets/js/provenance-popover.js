@@ -221,17 +221,19 @@ function renderProvenanceHtml(item, options = {}) {
   let bodyHtml = "";
   if (citations.length > 0) {
     bodyHtml = `<ul class="prov-list">${citations.map(c => {
-      const bookTitle = normalizeUiDigits(c.book_title || c.primary_book || "");
-      const authorText = normalizeUiDigits(c.author || "");
-      const editionText = normalizeUiDigits(c.edition || "");
-      const narratorText = normalizeUiDigits(c.narrator || "");
-      const sectionText = typeof c.section === "string" ? normalizeUiDigits(c.section.trim()) : "";
-      const vpNum = formatCitationVolumePage(c);
-      const volumePageText = normalizeUiDigits(c.volume_page || "");
-      const noteText = normalizeUiDigits(c.note || "");
-      const hasStructuredLoc = Boolean(sectionText || vpNum);
+      const {
+        bookTitle,
+        authorText,
+        editionText,
+        narratorText,
+        sectionText,
+        vpNum,
+        volumePageText,
+        noteText,
+        hasStructuredLoc,
+        tierPillHtml
+      } = extractCitationDisplayFields(c);
       const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
-      const tierPillHtml = renderSourceTierPillHtml(resolveCitationSourceTier(c));
       return `
       <li class="prov-item">
         <div class="prov-book"><span>${escapeHtml(bookTitle)}</span>${tierPillHtml}</div>
@@ -288,20 +290,29 @@ function hasActSourceMetadata(entry, options = {}) {
   return false;
 }
 
-function syncSourceButton(btnSelector, closeFn, entry, options = {}) {
-  const btn = $(btnSelector);
-  const hasSource = hasActSourceMetadata(entry, options);
-  if (btn) btn.hidden = !hasSource;
-  if (!hasSource) closeFn(false);
-  return hasSource;
-}
-
-function syncDlgSourceButton(entry, options = {}) {
-  return syncSourceButton("#dlgSourceBtn", closeDlgSourcePopover, entry, options);
-}
-
-function syncReaderSourceButton(entry, options = {}) {
-  return syncSourceButton("#readerSourceBtn", closeReaderSourcePopover, entry, options);
+function extractCitationDisplayFields(c) {
+  const bookTitle = normalizeUiDigits(c.book_title || c.primary_book || "");
+  const authorText = normalizeUiDigits(c.author || "");
+  const editionText = normalizeUiDigits(c.edition || "");
+  const narratorText = normalizeUiDigits(c.narrator || "");
+  const sectionText = typeof c.section === "string" ? normalizeUiDigits(c.section.trim()) : "";
+  const vpNum = formatCitationVolumePage(c);
+  const volumePageText = normalizeUiDigits(c.volume_page || "");
+  const noteText = normalizeUiDigits(c.note || "");
+  const hasStructuredLoc = Boolean(sectionText || vpNum);
+  const tierPillHtml = renderSourceTierPillHtml(resolveCitationSourceTier(c));
+  return {
+    bookTitle,
+    authorText,
+    editionText,
+    narratorText,
+    sectionText,
+    vpNum,
+    volumePageText,
+    noteText,
+    hasStructuredLoc,
+    tierPillHtml
+  };
 }
 
 function renderActSourcePopoverHtml(entry, options = {}) {
@@ -337,15 +348,18 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   const parts = [];
   if (citations.length > 0) {
     parts.push(`<ul class="source-pop-list">${citations.map(c => {
-      const bookTitle = normalizeUiDigits(c.book_title || c.primary_book || "");
-      const authorText = normalizeUiDigits(c.author || "");
-      const editionText = normalizeUiDigits(c.edition || "");
-      const narratorText = normalizeUiDigits(c.narrator || "");
-      const sectionText = typeof c.section === "string" ? normalizeUiDigits(c.section.trim()) : "";
-      const vpNum = formatCitationVolumePage(c);
-      const volumePageText = normalizeUiDigits(c.volume_page || "");
-      const noteText = normalizeUiDigits(c.note || "");
-      const hasStructuredLoc = Boolean(sectionText || vpNum);
+      const {
+        bookTitle,
+        authorText,
+        editionText,
+        narratorText,
+        sectionText,
+        vpNum,
+        volumePageText,
+        noteText,
+        hasStructuredLoc,
+        tierPillHtml
+      } = extractCitationDisplayFields(c);
       const details = [
         authorText ? `المؤلف: ${escapeHtml(authorText)}` : "",
         editionText ? `الطبعة: ${escapeHtml(editionText)}` : "",
@@ -354,7 +368,6 @@ function renderActSourcePopoverHtml(entry, options = {}) {
         vpNum ? `الموضع: ${escapeHtml(vpNum)}` : "",
         !hasStructuredLoc && volumePageText ? `الموضع: ${escapeHtml(volumePageText)}` : ""
       ].filter(Boolean).join(" • ");
-      const tierPillHtml = renderSourceTierPillHtml(resolveCitationSourceTier(c));
       return `<li class="source-pop-item"><div class="source-pop-book"><span>${escapeHtml(bookTitle)}</span>${tierPillHtml}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${noteText ? `<div class="source-pop-note">${escapeHtml(noteText)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
     if (tierContextNoticeHtml) {
@@ -757,7 +770,6 @@ async function ensureCitationsLoaded(options = {}) {
 
 Object.assign(lazyHooks, {
   resolveItemCitations,
-  getCitationPendingNoticeText,
   renderProvenanceHtml,
   renderActSourcePopoverHtml,
   hasActSourceMetadata,
@@ -772,8 +784,6 @@ export {
   resolveItemCitations,
   renderProvenanceHtml,
   hasActSourceMetadata,
-  syncDlgSourceButton,
-  syncReaderSourceButton,
   renderActSourcePopoverHtml,
   closeDlgSourcePopover,
   toggleDlgSourcePopover,

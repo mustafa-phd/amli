@@ -1,6 +1,8 @@
 // Static ES module: Pure Hijri calendar picker, bidirectional converter, and upcoming occasions helpers.
 // Keeps calendar tools isolated from core-app.js and zero-dependency on DOM.
 
+import { isInSolarRange } from "./day-buckets.js";
+
 export const HIJRI_PICKER_MIN_YEAR = 1300;
 export const HIJRI_PICKER_MAX_YEAR = 1600;
 
@@ -115,11 +117,21 @@ function collectBucketParts(bucket) {
   return { eveIds, dayIds };
 }
 
-function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
-  const cur = gMonth * 100 + gDay;
-  const start = startMonth * 100 + startDay;
-  const end = endMonth * 100 + endDay;
-  return start <= end ? (cur >= start && cur <= end) : (cur >= start || cur <= end);
+function resolveUpcomingSolarToHijri(refGregYear, gMonth, gDay, fromHijri, diffDays, { gregorianKeyToHijriKeyFn, hijriOffset, hijriMonths }) {
+  for (let yrOffset = 0; yrOffset <= 1; yrOffset++) {
+    const gYear = refGregYear + yrOffset;
+    const iso = `${String(gYear).padStart(4, "0")}-${String(gMonth).padStart(2, "0")}-${String(gDay).padStart(2, "0")}`;
+    const converted = convertGregorianIsoToHijri(iso, {
+      gregorianKeyToHijriKeyFn,
+      hijriOffset,
+      hijriMonths
+    });
+    if (!converted) continue;
+    if (diffDays(fromHijri, converted) >= 0) {
+      return converted;
+    }
+  }
+  return null;
 }
 
 export function getUpcomingAnnualOccasions(
@@ -347,21 +359,11 @@ export function getUpcomingAnnualOccasions(
           if (!Number.isInteger(gMonth) || !Number.isInteger(gDay) || gMonth < 1 || gMonth > 12 || gDay < 1 || gDay > 31) {
             continue;
           }
-          let resolvedHijri = null;
-          for (let yrOffset = 0; yrOffset <= 1; yrOffset++) {
-            const gYear = refGregYear + yrOffset;
-            const iso = `${String(gYear).padStart(4, "0")}-${String(gMonth).padStart(2, "0")}-${String(gDay).padStart(2, "0")}`;
-            const converted = convertGregorianIsoToHijri(iso, {
-              gregorianKeyToHijriKeyFn,
-              hijriOffset,
-              hijriMonths
-            });
-            if (!converted) continue;
-            if (diffDays(fromHijri, converted) >= 0) {
-              resolvedHijri = converted;
-              break;
-            }
-          }
+          const resolvedHijri = resolveUpcomingSolarToHijri(refGregYear, gMonth, gDay, fromHijri, diffDays, {
+            gregorianKeyToHijriKeyFn,
+            hijriOffset,
+            hijriMonths
+          });
           if (resolvedHijri) {
             registerDate(resolvedHijri.year, resolvedHijri.month, resolvedHijri.day, bucket);
           }
@@ -405,21 +407,11 @@ export function getUpcomingAnnualOccasions(
             registerDate(fromHijri.year, fromHijri.month, fromHijri.day, bucket);
             continue;
           }
-          let resolvedHijri = null;
-          for (let yrOffset = 0; yrOffset <= 1; yrOffset++) {
-            const gYear = refGregYear + yrOffset;
-            const iso = `${String(gYear).padStart(4, "0")}-${String(startMonth).padStart(2, "0")}-${String(startDay).padStart(2, "0")}`;
-            const converted = convertGregorianIsoToHijri(iso, {
-              gregorianKeyToHijriKeyFn,
-              hijriOffset,
-              hijriMonths
-            });
-            if (!converted) continue;
-            if (diffDays(fromHijri, converted) >= 0) {
-              resolvedHijri = converted;
-              break;
-            }
-          }
+          const resolvedHijri = resolveUpcomingSolarToHijri(refGregYear, startMonth, startDay, fromHijri, diffDays, {
+            gregorianKeyToHijriKeyFn,
+            hijriOffset,
+            hijriMonths
+          });
           if (resolvedHijri) {
             registerDate(resolvedHijri.year, resolvedHijri.month, resolvedHijri.day, bucket);
           }

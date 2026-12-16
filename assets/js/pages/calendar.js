@@ -472,20 +472,22 @@ function getSearchCategories() {
     counts.set(shelf, (counts.get(shelf) || 0) + 1);
   }
   const sorted = Array.from(counts.entries())
-    .sort((a, b) => {
-      const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
-      const pb = CANONICAL_SHELF_ORDER.indexOf(b[0]);
-      if (pa !== -1 && pb !== -1) return pa - pb;
-      if (pa !== -1) return -1;
-      if (pb !== -1) return 1;
-      return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
-    })
+    .sort(compareCanonicalShelfEntries)
     .map(([tag, count]) => ({ tag, count }));
   return [
     { tag: "الكل", value: "all", count: total },
     { tag: "محفوظاتي", value: "saved", count: savedCount, isSaved: true },
     ...sorted.map(({ tag, count }) => ({ tag, value: tag, count }))
   ];
+}
+
+function compareCanonicalShelfEntries(a, b) {
+  const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
+  const pb = CANONICAL_SHELF_ORDER.indexOf(b[0]);
+  if (pa !== -1 && pb !== -1) return pa - pb;
+  if (pa !== -1) return -1;
+  if (pb !== -1) return 1;
+  return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
 }
 
 function selectSearchCategory(value, fromMobileModal = false) {
@@ -757,14 +759,7 @@ function computeFilterSheetSnapshot(draftType = "all", draftCategory = "all") {
   const types = [{ type: "all", label: "الكل", count: totalTypeMatches }, ...orderedTypes];
 
   const orderedCats = Array.from(baseCatTotals.entries())
-    .sort((a, b) => {
-      const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
-      const pb = CANONICAL_SHELF_ORDER.indexOf(b[0]);
-      if (pa !== -1 && pb !== -1) return pa - pb;
-      if (pa !== -1) return -1;
-      if (pb !== -1) return 1;
-      return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
-    })
+    .sort(compareCanonicalShelfEntries)
     .map(([tag]) => ({ tag, value: tag, count: liveCatCounts.get(tag) || 0 }));
 
   const cats = [

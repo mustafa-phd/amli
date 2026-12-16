@@ -2,7 +2,11 @@ import { computeNightBoundaries } from "./prayer-timing.js";
 import TzDate from "./tz-date.js";
 import SunsetBoundary from "./sunset-boundary.js";
 import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "./day-buckets.js";
-import { normAr, normalizeTimerFilters } from "./state.js";
+import { normAr, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS } from "./state.js";
+
+const OBLIGATORY_PRAYER_IDS = typeof STATE_OBLIGATORY_PRAYER_IDS !== "undefined"
+  ? STATE_OBLIGATORY_PRAYER_IDS
+  : ["subh", "dhuhr", "asr", "maghrib", "isha"];
 
 function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
@@ -255,21 +259,6 @@ function classifyNocturnalPractice(it) {
     isDualDayNight,
     reason
   };
-}
-
-function partitionNocturnalItems(items) {
-  const nightItems = [];
-  const dayItems = [];
-  if (!Array.isArray(items)) return { nightItems, dayItems };
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (classifyNocturnalPractice(it).isNocturnal) {
-      nightItems.push(it);
-    } else {
-      dayItems.push(it);
-    }
-  }
-  return { nightItems, dayItems };
 }
 
 function buildCoreWorshipStations({
@@ -1137,8 +1126,6 @@ function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, i
   };
 }
 
-const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
-
 const PRAYER_ASSOCIATED_STATION_MAP = {
   fajr: "subh",
   nafila_fajr: "subh",
@@ -1389,7 +1376,6 @@ const WorshipSchedule = {
   normArSafe,
   hasArWord,
   classifyNocturnalPractice,
-  partitionNocturnalItems,
   buildCoreWorshipStations,
   buildAlertSpecialStations,
   resolveClassifiedWindow,

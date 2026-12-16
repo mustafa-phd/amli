@@ -121,20 +121,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
     if (options && typeof options.onRemove === "function") {
       const actionsWrap = document.createElement("div");
       actionsWrap.className = "lib-card-actions";
-      const removeBtn = document.createElement("button");
-      removeBtn.type = "button";
-      removeBtn.className = "card-remove-btn sl";
-      const removeLabel = typeof options.removeLabel === "string" && options.removeLabel.trim()
-        ? options.removeLabel.trim()
-        : `إزالة «${it.title}» من المحفوظات`;
-      removeBtn.setAttribute("aria-label", removeLabel);
-      removeBtn.title = removeLabel;
-      removeBtn.innerHTML = ic("close", "s18");
-      removeBtn.onclick = e => {
-        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-        options.onRemove(it, removeBtn);
-      };
-      actionsWrap.appendChild(removeBtn);
+      actionsWrap.appendChild(createCardRemoveButton(it, options));
       wrap.appendChild(actionsWrap);
     }
     return wrap;
@@ -159,26 +146,29 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
     const actionsWrap = document.createElement("div");
     actionsWrap.className = "lib-card-actions";
     actionsWrap.appendChild(chkBtn);
-
-    const removeBtn = document.createElement("button");
-    removeBtn.type = "button";
-    removeBtn.className = "card-remove-btn sl";
-    const removeLabel = typeof options.removeLabel === "string" && options.removeLabel.trim()
-      ? options.removeLabel.trim()
-      : `إزالة «${it.title}» من المحفوظات`;
-    removeBtn.setAttribute("aria-label", removeLabel);
-    removeBtn.title = removeLabel;
-    removeBtn.innerHTML = ic("close", "s18");
-    removeBtn.onclick = e => {
-      if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-      options.onRemove(it, removeBtn);
-    };
-    actionsWrap.appendChild(removeBtn);
+    actionsWrap.appendChild(createCardRemoveButton(it, options));
     wrap.appendChild(actionsWrap);
   } else {
     wrap.appendChild(chkBtn);
   }
   return wrap;
+}
+
+function createCardRemoveButton(it, options) {
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "card-remove-btn sl";
+  const removeLabel = typeof options.removeLabel === "string" && options.removeLabel.trim()
+    ? options.removeLabel.trim()
+    : `إزالة «${it.title}» من المحفوظات`;
+  removeBtn.setAttribute("aria-label", removeLabel);
+  removeBtn.title = removeLabel;
+  removeBtn.innerHTML = ic("close", "s18");
+  removeBtn.onclick = e => {
+    if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+    options.onRemove(it, removeBtn);
+  };
+  return removeBtn;
 }
 
 function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts = {}) {

@@ -285,7 +285,30 @@ function resolvePrayerTriggerWindow(ew, ctx) {
     }
   }
   if (!candidates.length) return null;
+  return selectBestCandidateWindow(candidates, now, ctx);
+}
 
+function buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch) {
+  return {
+    id: "m-" + it.id,
+    name: it.title,
+    kind: it.type,
+    category: "deed",
+    isCore: false,
+    parentStationId: "anytime_daily",
+    isWeekly: isWeeklyMatch,
+    isOccasion: isOccasionMatch,
+    scheduleMode: "anytime",
+    scheduleAnchor: null,
+    heroEligible: false,
+    untimed: true,
+    time: null,
+    endTime: null,
+    rawItem: it
+  };
+}
+
+function selectBestCandidateWindow(candidates, now, ctx) {
   candidates.sort((a, b) => a.start.getTime() - b.start.getTime());
   if (typeof ctx.collectBoundary === "function") {
     for (let i = 0; i < candidates.length; i++) {
@@ -414,26 +437,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
       });
     }
     if (candidates.length > 0) {
-      candidates.sort((a, b) => a.start.getTime() - b.start.getTime());
-      if (typeof ctx.collectBoundary === "function") {
-        for (let i = 0; i < candidates.length; i++) {
-          ctx.collectBoundary(candidates[i].start, 0);
-          ctx.collectBoundary(candidates[i].end, 1);
-        }
-      }
-      let activeCandidate = null;
-      for (let i = 0; i < candidates.length; i++) {
-        if (now >= candidates[i].start && now <= candidates[i].end) {
-          if (!activeCandidate || candidates[i].start.getTime() > activeCandidate.start.getTime()) {
-            activeCandidate = candidates[i];
-          }
-        }
-      }
-      if (activeCandidate) return activeCandidate;
-      for (let i = 0; i < candidates.length; i++) {
-        if (now < candidates[i].start) return candidates[i];
-      }
-      return candidates[candidates.length - 1];
+      return selectBestCandidateWindow(candidates, now, ctx);
     }
   }
   const isEveWindow = isMatchedAsEve || ew.is_eve === true;
@@ -799,23 +803,7 @@ function buildWorshipStations(now = new Date()) {
 
     const blockedSahar = (classified.isTalisman || classified.isAntiSihr) && effectiveAnchor === "sahar";
     if (effectiveMode !== "timed" || blockedSahar) {
-      mafatihUntimed.push({
-        id: "m-" + it.id,
-        name: it.title,
-        kind: it.type,
-        category: "deed",
-        isCore: false,
-        parentStationId: "anytime_daily",
-        isWeekly: isWeeklyMatch,
-        isOccasion: isOccasionMatch,
-        scheduleMode: "anytime",
-        scheduleAnchor: null,
-        heroEligible: false,
-        untimed: true,
-        time: null,
-        endTime: null,
-        rawItem: it
-      });
+      mafatihUntimed.push(buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch));
       return;
     }
 
@@ -827,23 +815,7 @@ function buildWorshipStations(now = new Date()) {
       : (resolveClassifiedWindow(effectiveAnchor, timingCtx, matchedAsEve) || (ew ? resolveExecutionWindow(ew, timingCtx, matchedAsEve) : null));
 
     if (!resolvedWindow) {
-      mafatihUntimed.push({
-        id: "m-" + it.id,
-        name: it.title,
-        kind: it.type,
-        category: "deed",
-        isCore: false,
-        parentStationId: "anytime_daily",
-        isWeekly: isWeeklyMatch,
-        isOccasion: isOccasionMatch,
-        scheduleMode: "anytime",
-        scheduleAnchor: null,
-        heroEligible: false,
-        untimed: true,
-        time: null,
-        endTime: null,
-        rawItem: it
-      });
+      mafatihUntimed.push(buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch));
       return;
     }
 

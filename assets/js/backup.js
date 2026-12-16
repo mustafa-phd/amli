@@ -46,6 +46,7 @@ import {
   RECENT_READS_MAX_ITEMS,
   parseSavedLocationRecord,
   hydrateSavedLocationState,
+  readLocalStorageJson,
   WORSHIP_TOGGLES,
   state,
   ic,
@@ -900,17 +901,6 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   };
 }
 
-function readLocalJsonForMerge(key, fallback) {
-  if (typeof localStorage === "undefined") return fallback;
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-
 function mergeProgressStores(existing, incoming) {
   const out = Object.create(null);
   const addStore = src => {
@@ -1238,35 +1228,35 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
       const val = incoming[key];
       try {
         if (key === PROGRESS_KEY) {
-          const existing = readLocalJsonForMerge(key, {});
+          const existing = readLocalStorageJson(key, {});
           localStorage.setItem(key, JSON.stringify(mergeProgressStores(existing, val)));
         } else if (key === DAILY_LOG_KEY) {
-          const existing = readLocalJsonForMerge(key, {});
+          const existing = readLocalStorageJson(key, {});
           localStorage.setItem(key, JSON.stringify(mergeDailyLogs(existing, val, now)));
         } else if (key === WORSHIP_HISTORY_KEY) {
-          const existing = readLocalJsonForMerge(key, {});
+          const existing = readLocalStorageJson(key, {});
           localStorage.setItem(key, JSON.stringify(mergeWorshipHistories(existing, val, now)));
         } else if (key === QADA_LEDGER_KEY) {
-          const existing = readLocalJsonForMerge(key, null);
+          const existing = readLocalStorageJson(key, null);
           localStorage.setItem(key, JSON.stringify(mergeQadaLedgers(existing, val, now)));
         } else if (key === RECENT_SEARCHES_KEY) {
-          const existing = readLocalJsonForMerge(key, []);
+          const existing = readLocalStorageJson(key, []);
           localStorage.setItem(key, JSON.stringify(mergeRecentSearchesLists(existing, val)));
         } else if (key === BOOKMARKS_KEY) {
-          const existing = readLocalJsonForMerge(key, []);
+          const existing = readLocalStorageJson(key, []);
           const merged = Array.from(new Set([
             ...(Array.isArray(existing) ? existing.map(Number).filter(n => Number.isInteger(n) && n > 0) : []),
             ...(Array.isArray(val) ? val.map(Number).filter(n => Number.isInteger(n) && n > 0) : [])
           ]));
           localStorage.setItem(key, JSON.stringify(merged));
         } else if (key === COLLECTIONS_KEY) {
-          const existing = readLocalJsonForMerge(key, []);
+          const existing = readLocalStorageJson(key, []);
           localStorage.setItem(key, JSON.stringify(mergeCollectionsLists(existing, val)));
         } else if (key === READING_PROGRESS_KEY) {
-          const existing = readLocalJsonForMerge(key, {});
+          const existing = readLocalStorageJson(key, {});
           localStorage.setItem(key, JSON.stringify(mergeReadingProgressMaps(existing, val)));
         } else if (key === RECENT_READS_KEY) {
-          const existing = readLocalJsonForMerge(key, []);
+          const existing = readLocalStorageJson(key, []);
           localStorage.setItem(key, JSON.stringify(mergeRecentReadsLists(existing, val)));
         } else if (BACKUP_JSON_KEY_SET.has(key)) {
           localStorage.setItem(key, JSON.stringify(val));
