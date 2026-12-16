@@ -113,7 +113,7 @@ body[data-page="aml"] .reader-scroll-top,.reader-scroll-top{position:fixed;botto
 /* Reader On-Demand Bottom Sheets (Guide & Collections) */
 body[data-page="aml"] .reader-sheet-root,.reader-sheet-root{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
 .reader-sheet-scrim{position:absolute;inset:0;background:var(--scrim)}
-.reader-sheet{position:relative;z-index:1;width:100%;max-width:560px;max-height:82vh;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
+.reader-sheet{position:relative;z-index:1;width:100%;max-width:560px;max-height:82dvh;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
 .reader-sheet-handle{width:38px;height:4px;border-radius:999px;background:var(--c-outline-variant);margin:8px auto 2px;flex:none}
 .reader-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 10px;border-bottom:var(--hc-border-w,1px) solid var(--c-outline-variant);background:var(--c-sc);flex:none}
 .reader-sheet-title{margin:0;font:700 0.875rem/1.429 var(--f);color:var(--c-on-surface);display:inline-flex;align-items:center;gap:6px}

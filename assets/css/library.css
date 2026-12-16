@@ -14,13 +14,9 @@
 .lib-col-manage-name{font:700 0.8125rem/1.538 var(--f);color:var(--c-on-surface);min-width:0;overflow-wrap:anywhere}
 .lib-col-manage-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .lib-search-wrap{position:relative;display:flex;align-items:center;min-height:44px;margin-bottom:12px;min-width:0;border-radius:12px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low)}
-.lib-search-wrap:focus-within{border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
-@supports selector(:has(*)){
-  .lib-search-wrap:focus-within:not(:has(.lib-search-input:focus-visible)){outline:none;box-shadow:none;border-color:var(--hc-border-c,var(--c-control-border))}
-  .lib-search-wrap:has(.lib-search-input:focus-visible){border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
-}
+.lib-search-wrap:has(.lib-search-input:focus-visible){border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 @media (forced-colors:active){
-  .lib-search-wrap:focus-within,.lib-search-wrap:has(.lib-search-input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
+  .lib-search-wrap:has(.lib-search-input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
 }
 .lib-search-icon{position:absolute;inset-inline-start:12px;color:var(--c-on-surface-variant);pointer-events:none}
 .lib-search-input{flex:1;min-width:0;width:100%;min-height:44px;padding-block:8px;padding-inline:38px 44px;border-radius:12px;border:0;background:transparent;color:var(--c-on-surface);font:500 0.8125rem/1.5 var(--f);outline:none}
