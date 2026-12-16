@@ -124,12 +124,17 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
   };
 }
 
-function buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri }) {
+function buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset }) {
   const lat = Number(coords && (coords.latitude ?? coords.lat)).toFixed(4);
   const lng = Number(coords && (coords.longitude ?? coords.lng)).toFixed(4);
   const calcSig = JSON.stringify(calcSettings || {});
   const todayKey = todayHijri ? `${todayHijri.year}-${todayHijri.month}-${todayHijri.day}` : "";
-  return `${safeYear}|${safeMonth}|${lat},${lng}|${calcSig}|${timeZone || ""}|${todayKey}`;
+  const safeOffset = Number.isInteger(hijriOffset) ? hijriOffset : 0;
+  return `${safeYear}|${safeMonth}|${lat},${lng}|${calcSig}|${timeZone || ""}|${todayKey}|${safeOffset}`;
+}
+
+function clearMonthlyTimetableCache() {
+  monthlyTimetableCache.clear();
 }
 
 function computeMonthlyTimetable({
@@ -139,11 +144,13 @@ function computeMonthlyTimetable({
   calcSettings = state.calcSettings,
   timeZone = getActiveTimeZone(),
   todayHijri = getTodayHijriForDisplay(new Date()),
+  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0,
   now = new Date()
 } = {}) {
   const safeYear = Math.trunc(Number(year) || todayHijri.year);
   const safeMonth = Math.max(1, Math.min(12, Math.trunc(Number(month) || todayHijri.month)));
-  const cacheKey = buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri });
+  const safeOffset = Number.isInteger(hijriOffset) ? hijriOffset : 0;
+  const cacheKey = buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset: safeOffset });
   if (monthlyTimetableCache.has(cacheKey)) {
     return monthlyTimetableCache.get(cacheKey);
   }
@@ -568,6 +575,7 @@ Object.assign(lazyHooks, {
   renderMonthlyTimetableBody,
   getFastingDayInfo,
   computeMonthlyTimetable,
+  clearMonthlyTimetableCache,
   getRamadanTargetYear
 });
 
@@ -575,6 +583,7 @@ export {
   getRamadanTargetYear,
   getFastingDayInfo,
   computeMonthlyTimetable,
+  clearMonthlyTimetableCache,
   formatImsakiyahTimezoneAr,
   renderMonthlyTimetableBody,
   openMonthlyTimetableModal

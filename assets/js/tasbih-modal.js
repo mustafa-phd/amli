@@ -75,7 +75,7 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           <span class="tasbih-count-main" id="tasbihCountMain">0</span>
           <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
         </button>
-        <div class="tasbih-total-line" id="tasbihTotalLine" hidden></div>
+        <div class="tasbih-total-line" id="tasbihTotalLine" hidden>المجموع الكلي: <bdi dir="ltr"></bdi></div>
       </div>
       <div class="tasbih-actions">
         <button type="button" class="btn tonal sl" id="tasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
@@ -906,10 +906,27 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 
   if (preset.stages.length > 1 && totalTarget) {
     totalLine.hidden = false;
-    totalLine.textContent = `المجموع الكلي: ${totalCount} / ${totalTarget}`;
+    let bdi = typeof totalLine.querySelector === "function" ? totalLine.querySelector("bdi") : null;
+    if (!bdi && typeof document !== "undefined" && typeof document.createElement === "function" && typeof totalLine.appendChild === "function") {
+      totalLine.textContent = "المجموع الكلي: ";
+      bdi = document.createElement("bdi");
+      bdi.dir = "ltr";
+      if (typeof bdi.setAttribute === "function") bdi.setAttribute("dir", "ltr");
+      totalLine.appendChild(bdi);
+    }
+    if (bdi) {
+      bdi.textContent = `${totalCount} / ${totalTarget}`;
+    } else {
+      totalLine.textContent = `المجموع الكلي: ${totalCount} / ${totalTarget}`;
+    }
   } else {
     totalLine.hidden = true;
-    totalLine.textContent = "";
+    const bdi = typeof totalLine.querySelector === "function" ? totalLine.querySelector("bdi") : null;
+    if (bdi) {
+      bdi.textContent = "";
+    } else {
+      totalLine.textContent = "";
+    }
   }
 
   if (ringFill) {

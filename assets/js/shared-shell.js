@@ -443,6 +443,13 @@ function isNodeInsideContainer(container, node) {
   return false;
 }
 
+function isElementHiddenOrDisabled(el) {
+  if (!el) return true;
+  if (el.hidden === true || el.disabled === true) return true;
+  if (typeof el.closest === "function" && el.closest("[hidden]")) return true;
+  return false;
+}
+
 function focusElementSafely(el) {
   if (!el || typeof el.focus !== "function") return false;
   try {
@@ -481,13 +488,15 @@ export function preserveFocusAcrossRender(container, renderFn, options = {}) {
 
   const curActive = document.activeElement;
   const isDisconnected = prevActive.isConnected === false;
+  const prevUnusable = isElementHiddenOrDisabled(prevActive);
   const focusDropped =
     !curActive ||
     curActive === document.body ||
     curActive === document.documentElement ||
-    !isNodeInsideContainer(container, curActive);
+    !isNodeInsideContainer(container, curActive) ||
+    isElementHiddenOrDisabled(curActive);
 
-  if (!isDisconnected && !focusDropped) return;
+  if (!isDisconnected && !prevUnusable && !focusDropped) return;
 
   let nextTarget = null;
   if (focusKey != null && focusKey !== "") {
@@ -507,6 +516,10 @@ export function preserveFocusAcrossRender(container, renderFn, options = {}) {
         nextTarget = container.querySelector(`#${escaped}`);
       } catch {}
     }
+  }
+
+  if (nextTarget && isElementHiddenOrDisabled(nextTarget)) {
+    nextTarget = null;
   }
 
   if (!nextTarget && typeof getFallbackTarget === "function") {

@@ -9,11 +9,11 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=191"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=191">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=191">
-<link rel="stylesheet" href="./assets/css/tasbih-shared.css?v=191">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=191">
+<script src="./assets/js/theme-boot.js?v=192"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=192">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=192">
+<link rel="stylesheet" href="./assets/css/tasbih-shared.css?v=192">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=192">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -142,7 +142,7 @@
               <span class="tasbih-count-main" id="trackerTasbihCountMain">0</span>
               <span class="tasbih-count-sub" id="trackerTasbihCountSub">من 34</span>
             </button>
-            <div class="tasbih-total-line" id="trackerTasbihTotalLine" hidden></div>
+            <div class="tasbih-total-line" id="trackerTasbihTotalLine" hidden>المجموع الكلي: <bdi dir="ltr"></bdi></div>
           </div>
           <div class="tasbih-actions">
             <button type="button" class="btn tonal sl" id="trackerTasbihUndoBtn" aria-label="تراجع عن آخر تسبيحة">
@@ -261,6 +261,7 @@
           </div>
 
           <div class="qada-list" id="qadaLedgerCategoryList" role="list" aria-label="فئات القضاء"></div>
+          <div class="qada-error-box" id="qadaLedgerError" role="alert" aria-live="assertive" hidden></div>
 
           <div class="qada-pace-wrap" id="qadaPaceWrap">
             <span class="qada-pace-label" id="qadaPaceLabel">وتيرة السداد اليومية (أيام قضاء في اليوم):</span>
@@ -409,6 +410,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=191"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=192"></script>
 </body>
 </html>

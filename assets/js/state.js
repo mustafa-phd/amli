@@ -744,12 +744,51 @@ function announceStatus(text) {
   announceStatus._t = setTimeout(() => { el.textContent = text; }, 20);
 }
 
-function hideAndMoveFocus(control, target, force = false) {
-  if (!control) return;
-  const hasFocus = document.activeElement === control || control.contains(document.activeElement);
-  if ((hasFocus || force) && target && typeof target.focus === "function") {
-    target.focus();
+function isElementFocusableForRelocation(el) {
+  if (!el || typeof el.focus !== "function") return false;
+  if (el.isConnected === false) return false;
+  if (el.disabled === true || el.hidden === true) return false;
+  if (typeof el.closest === "function" && el.closest("[hidden]")) return false;
+  return true;
+}
+
+function resolveRelocationFocusTarget(target) {
+  const raw = typeof target === "function" ? target() : target;
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const candidate = typeof item === "function" ? item() : item;
+      if (isElementFocusableForRelocation(candidate)) return candidate;
+    }
+    return null;
   }
+  return isElementFocusableForRelocation(raw) ? raw : null;
+}
+
+function relocateFocusBeforeStateChange(control, target, options = {}) {
+  if (!control) return false;
+  const force = typeof options === "boolean" ? options : Boolean(options && options.force);
+  const preventScroll = typeof options === "object" && options !== null && "preventScroll" in options
+    ? Boolean(options.preventScroll)
+    : true;
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  const hasFocus = Boolean(active) && (active === control || (typeof control.contains === "function" && control.contains(active)));
+  if (!hasFocus && !force) return false;
+  const next = resolveRelocationFocusTarget(target);
+  if (!next) return false;
+  try {
+    next.focus({ preventScroll });
+  } catch {
+    next.focus();
+  }
+  return true;
+}
+
+function hideAndMoveFocus(control, target, forceOrOptions = false) {
+  if (!control) return;
+  const opts = typeof forceOrOptions === "boolean"
+    ? { force: forceOrOptions, preventScroll: true }
+    : (forceOrOptions || {});
+  relocateFocusBeforeStateChange(control, target, opts);
   control.hidden = true;
 }
 
@@ -1556,6 +1595,7 @@ export {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
+  relocateFocusBeforeStateChange,
   bindTablistKeyboard,
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,

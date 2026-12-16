@@ -15,6 +15,7 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
+  hideAndMoveFocus,
   formatArCount,
   isArabicDiacriticCode,
   foldArabicCharCode,
@@ -69,7 +70,7 @@ const READER_VIEW_HTML = `<div class="reader-view" id="readerView" role="dialog"
     <div class="reader-search-input-wrap">
       <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
       <input type="search" id="readerSearchInput" placeholder="ابحث داخل النص (بدون تشكيل)..." aria-label="البحث داخل النص" autocomplete="off">
-      <span class="reader-search-count" id="readerSearchCount" role="status" aria-live="polite"></span>
+      <span class="reader-search-count" id="readerSearchCount" dir="ltr" role="status" aria-live="polite"></span>
     </div>
     <div class="reader-search-nav">
       <button type="button" class="icon-btn sl" id="readerSearchPrevBtn" aria-label="النتيجة السابقة" title="السابق" disabled>
@@ -1278,6 +1279,45 @@ function closeReaderTypoPopover(restoreFocus = false) {
   }
 }
 
+let readerToolbarResizeBound = false;
+
+function updateReaderToolbarOverflow() {
+  const toolbar = $("#readerHeader .reader-toolbar");
+  if (!toolbar || !toolbar.classList) return;
+  const scrollW = Number(toolbar.scrollWidth) || 0;
+  const clientW = Number(toolbar.clientWidth) || 0;
+  const maxScroll = Math.max(0, scrollW - clientW);
+  const offset = Math.abs(Number(toolbar.scrollLeft) || 0);
+  const hasStart = maxScroll > 2 && offset > 2;
+  const hasEnd = maxScroll > 2 && (maxScroll - offset) > 2;
+  toolbar.classList.toggle("is-overflow-start", hasStart);
+  toolbar.classList.toggle("is-overflow-end", hasEnd);
+}
+
+function bindReaderToolbarOverflow() {
+  const toolbar = $("#readerHeader .reader-toolbar");
+  if (!toolbar) return;
+  if (toolbar.dataset && toolbar.dataset.overflowBound !== "1") {
+    toolbar.dataset.overflowBound = "1";
+    if (typeof toolbar.addEventListener === "function") {
+      toolbar.addEventListener("scroll", updateReaderToolbarOverflow, { passive: true });
+      toolbar.addEventListener("focusin", e => {
+        const target = e && e.target;
+        if (target && typeof target.scrollIntoView === "function") {
+          try {
+            target.scrollIntoView({ inline: "nearest", block: "nearest" });
+          } catch {}
+        }
+        updateReaderToolbarOverflow();
+      });
+    }
+  }
+  if (!readerToolbarResizeBound && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    readerToolbarResizeBound = true;
+    window.addEventListener("resize", updateReaderToolbarOverflow, { passive: true });
+  }
+}
+
 function syncReaderHeaderHeight() {
   readerHeaderHeightRafId = null;
   const rv = $("#readerView");
@@ -1287,6 +1327,7 @@ function syncReaderHeaderHeight() {
   const barH = bar && !bar.hidden ? Math.ceil(bar.getBoundingClientRect().height) : 0;
   const h = Math.ceil(hdr.getBoundingClientRect().height) + barH;
   if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
+  updateReaderToolbarOverflow();
   syncReciteDockClearance();
 }
 
@@ -1431,9 +1472,11 @@ function flushPendingReadingProgress() {
   }
 }
 
-function hideResumeChip() {
+function hideResumeChip(fallbackTargets = null) {
   const chip = $("#readerResumeChip");
-  if (chip) chip.hidden = true;
+  if (!chip) return;
+  const targets = fallbackTargets || [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")];
+  hideAndMoveFocus(chip, targets, { preventScroll: true });
 }
 
 function showResumeChipIfEligible(merged) {
@@ -1443,12 +1486,12 @@ function showResumeChipIfEligible(merged) {
   if (!chip || !label || !btn) return;
   const textLength = getItemReadingTextLength(merged);
   if (textLength <= READING_PROGRESS_MIN_CHARS) {
-    chip.hidden = true;
+    hideResumeChip();
     return;
   }
   const saved = getSavedReadingProgress(merged.id);
   if (!saved) {
-    chip.hidden = true;
+    hideResumeChip();
     return;
   }
   const pct = Math.max(1, Math.min(99, Math.round(saved.ratio * 100)));
@@ -1459,7 +1502,11 @@ function showResumeChipIfEligible(merged) {
       const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
       scroller.scrollTo({ top: Math.round(saved.ratio * maxScroll), behavior: prefersReducedMotion() ? "auto" : "smooth" });
     }
-    chip.hidden = true;
+    const bodyEl = $("#readerBody");
+    if (bodyEl && typeof bodyEl.hasAttribute === "function" && !bodyEl.hasAttribute("tabindex")) {
+      bodyEl.setAttribute("tabindex", "-1");
+    }
+    hideResumeChip([bodyEl, $("#readerView")]);
     announceStatus(`تم الانتقال إلى ${pct}% من النص`);
   };
   chip.hidden = false;
@@ -1666,6 +1713,8 @@ async function openItemReader(it, { dateObj = state.hijri, triggerEl = null } = 
   setBackgroundInert(true);
   rv.inert = false;
   rv.hidden = false;
+  bindReaderToolbarOverflow();
+  updateReaderToolbarOverflow();
   scheduleReaderHeaderHeightSync();
   readerWakeLockUnavailable = false;
   syncReciteDockUI();
@@ -1809,7 +1858,11 @@ if ($("#readerScroll")) {
     const scrollTopBtn = $("#readerScrollTopBtn");
     const shouldHideTopBtn = scrollTop <= 300;
     if (scrollTopBtn && scrollTopBtn.hidden !== shouldHideTopBtn) {
-      scrollTopBtn.hidden = shouldHideTopBtn;
+      if (shouldHideTopBtn) {
+        hideAndMoveFocus(scrollTopBtn, [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
+      } else {
+        scrollTopBtn.hidden = false;
+      }
     }
     scheduleReaderProgressUI();
     if (!trackProgress || maxScroll <= 20) return;
@@ -1928,7 +1981,7 @@ if ($("#readerSearchNextBtn")) {
 if ($("#readerSearchCloseBtn")) {
   $("#readerSearchCloseBtn").onclick = () => closeReaderSearchBar(true);
 }
-if ($("#readerResumeDismissBtn")) $("#readerResumeDismissBtn").onclick = () => hideResumeChip();
+if ($("#readerResumeDismissBtn")) $("#readerResumeDismissBtn").onclick = () => hideResumeChip([$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")]);
 
 if ($("#readerFontDecBtn")) $("#readerFontDecBtn").onclick = () => stepReaderFontSize(-READER_FONT_STEP);
 if ($("#readerFontIncBtn")) $("#readerFontIncBtn").onclick = () => stepReaderFontSize(READER_FONT_STEP);
