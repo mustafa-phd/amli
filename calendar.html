@@ -9,11 +9,11 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=216"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=216">
-<link rel="stylesheet" href="./assets/css/verify-badge.css?v=216">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=216">
-<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=216">
+<script src="./assets/js/theme-boot.js?v=217"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=217">
+<link rel="stylesheet" href="./assets/css/verify-badge.css?v=217">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=217">
+<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=217">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -30,7 +30,7 @@
 <header class="app-bar" id="appBar">
   <h1 class="sr-only">مفاتيح الجنان</h1>
   <div class="bar-start">
-    <div class="hijri-bar" id="hijriMenuWrap" title="التاريخ الهجري">
+    <div class="hijri-bar" title="التاريخ الهجري">
       <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
         <span id="hijriDateLabel">1 رجب 1448</span>
         <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
@@ -95,7 +95,7 @@
         <div class="cal-grid" id="calGrid"></div>
       </div>
 
-      <div class="card cal-occ-card" id="dayOccasionsCard">
+      <div class="card">
         <div class="cal-occ-head">
           <h3 class="cal-occ-title" id="dayOccTitle">مناسبات اليوم</h3>
         </div>
@@ -108,7 +108,7 @@
           <svg class="ms s18 cal-tools-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
         </summary>
         <div class="cal-tools-body">
-          <div class="cal-conv-block" id="convH2GBlock">
+          <div class="cal-conv-block">
             <div class="cal-conv-label">هجري إلى ميلادي</div>
             <div class="cal-conv-row">
               <div class="cal-conv-field">
@@ -143,7 +143,7 @@
             </div>
             <p class="cal-conv-result" id="convH2GResult" role="status" aria-live="polite" hidden></p>
           </div>
-          <div class="cal-conv-block" id="convG2HBlock">
+          <div class="cal-conv-block">
             <div class="cal-conv-label">ميلادي إلى هجري</div>
             <div class="cal-conv-row">
               <div class="cal-conv-field cal-conv-field--date">
@@ -160,9 +160,9 @@
         </div>
       </details>
 
-      <div class="card cal-upcoming-card" id="upcomingOccasionsCard">
+      <div class="card" id="upcomingOccasionsCard">
         <div class="cal-occ-head">
-          <h3 class="cal-occ-title" id="upcomingOccTitle">المناسبات القادمة</h3>
+          <h3 class="cal-occ-title">المناسبات القادمة</h3>
           <button type="button" class="btn outlined btn-sm sl cal-upcoming-export-btn" id="upcomingOccExportIcsBtn" aria-label="تصدير ICS للمناسبات القادمة">
             <svg class="ms s16" aria-hidden="true"><use href="#ic-download"/></svg>
             <span>تصدير ICS</span>
@@ -190,7 +190,7 @@
             <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
             <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
           </div>
-          <div class="other-filter-bar search-filter-bar" id="searchFilterBar" role="region" aria-label="تصفية الأعمال">
+          <div class="other-filter-bar search-filter-bar" role="region" aria-label="تصفية الأعمال">
             <button type="button" class="ofb-trigger sl" id="openCatsBtn" aria-haspopup="dialog" aria-controls="catModalRoot" aria-label="تصفية الأعمال حسب النوع والتصنيف">
               <svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg>
               <span>تصفية</span>
@@ -218,9 +218,9 @@
         </div>
       </div>
 
-      <div class="search-results-wrap" id="globalSearchBody">
-        <div class="search-all-acts-head" id="searchAllActsHead">
-          <h3 class="search-all-acts-title" id="searchAllActsTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-menu_book"/></svg><span id="searchAllActsLabel">جميع الأعمال</span></h3>
+      <div class="search-results-wrap">
+        <div class="search-all-acts-head">
+          <h3 class="search-all-acts-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-menu_book"/></svg><span id="searchAllActsLabel">جميع الأعمال</span></h3>
         </div>
         <div class="two-col-grid gs-grid" id="globalSearchGrid"></div>
         <div class="gs-more-wrap">
@@ -295,6 +295,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=216"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=217"></script>
 </body>
 </html>

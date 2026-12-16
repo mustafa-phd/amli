@@ -1,7 +1,7 @@
 .tracker-page-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .tracker-page-title{margin:0;display:inline-flex;align-items:center;gap:8px;font:var(--md-sys-typescale-title-medium);color:var(--c-primary)}
 
-/* Worship Tracker & Dedicated Tasbih Tab (#tab-tracker) */
+/* Worship Tracker (#tab-tracker) */
 .tracker-stack{display:flex;flex-direction:column;gap:20px}
 .tracker-card{display:flex;flex-direction:column;gap:12px}
 .tracker-card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
@@ -62,7 +62,6 @@
 .qada-tab[aria-selected="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .qada-tab:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
 .qada-panel{display:flex;flex-direction:column;gap:12px;min-width:0}
-.qada-panel[hidden]{display:none}
 .qada-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .qada-log-day-btn{flex:1 1 180px;justify-content:center}
 .qada-list{display:flex;flex-direction:column;border-radius:14px;background:var(--c-sc-lowest);overflow:hidden}
@@ -76,7 +75,7 @@
 .qada-step-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 8px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:0;font:700 0.875rem/1 var(--f);direction:ltr;--sl:var(--c-primary)}
 .qada-step-btn:disabled{opacity:.42;cursor:not-allowed}
 .qada-step-btn.is-dec,.qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container)}
-.qada-count-input{min-height:44px;min-width:5rem;width:5.5rem;max-width:100%;padding:4px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
+.qada-count-input{min-height:44px;min-width:5rem;width:5.5rem;max-width:100%;padding:4px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center}
 .qada-count-input:focus{border-color:var(--c-primary)}
 .qada-count-input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);border-color:var(--c-primary)}
 .qada-count-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-error)}
@@ -96,7 +95,7 @@
 .qada-type-btn:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
 .qada-est-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qada-est-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
-.qada-est-field input{width:100%;min-width:0;min-height:44px;padding:6px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
+.qada-est-field input{width:100%;min-width:0;min-height:44px;padding:6px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);direction:ltr;text-align:center}
 .qada-est-field input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);border-color:var(--c-primary)}
 .qada-planner-actions{display:flex;justify-content:flex-start}
 .qada-planner-actions .btn{min-height:44px}
@@ -142,4 +141,3 @@
 @media (max-width:380px){
   .history-grid:not(.is-30){grid-template-columns:repeat(4,minmax(0,1fr));overflow-x:visible}
 }
-

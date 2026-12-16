@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=216"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=216">
-<link rel="stylesheet" href="./assets/css/times.css?v=216">
-<link rel="modulepreload" href="./assets/js/pages/times.js?v=216">
+<script src="./assets/js/theme-boot.js?v=217"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=217">
+<link rel="stylesheet" href="./assets/css/times.css?v=217">
+<link rel="modulepreload" href="./assets/js/pages/times.js?v=217">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -29,7 +29,7 @@
 <header class="app-bar" id="appBar">
   <h1 class="sr-only">مفاتيح الجنان</h1>
   <div class="bar-start">
-    <div class="hijri-bar" id="hijriMenuWrap" title="التاريخ الهجري">
+    <div class="hijri-bar" title="التاريخ الهجري">
       <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
         <span id="hijriDateLabel">1 رجب 1448</span>
         <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
@@ -105,16 +105,16 @@
   </aside>
 
   <div class="shell-main" id="shellMain">
-    <section id="tab-times" aria-label="أوقات الصلاة وأعمال اليوم">
+    <section aria-label="أوقات الصلاة وأعمال اليوم">
       <div class="worship-options-disclosure" id="worshipOptionsDisclosure" role="region" aria-label="أعمال اختيارية وفضيلة" hidden>
         <div class="worship-options-header">
           <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
           <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (1)</span></span>
         </div>
         <div class="worship-options-panel" id="worshipOptionsPanel" hidden>
-          <div id="timerFilterBar" class="worship-options-row timer-filter-bar" role="group" aria-label="تصفية أعمال اليوم"></div>
+          <div id="timerFilterBar" class="worship-options-row" role="group" aria-label="تصفية أعمال اليوم"></div>
           <p class="timer-filter-hint" id="timerFilterHint" role="note" hidden>تفعيل النوافل يُبقي صلاة الليل مفعّلة تلقائياً.</p>
-          <div class="worship-options-row worship-timings-row" id="worshipTimingsRow" role="group" aria-label="أوقات وفضيلة إضافية">
+          <div class="worship-options-row worship-timings-row" role="group" aria-label="أوقات وفضيلة إضافية">
             <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label>
             <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label>
             <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label>
@@ -163,6 +163,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/times.js?v=216"></script>
+<script type="module" src="./assets/js/pages/times.js?v=217"></script>
 </body>
 </html>
