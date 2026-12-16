@@ -53,20 +53,21 @@ function openHijriAdjustModal(triggerEl = null) {
     </div>
   `;
 
+  const prevDateEl = $("#hijriDlgPreviewDate");
+  const prevGregEl = $("#hijriDlgPreviewGreg");
+  const prevBadgeEl = $("#hijriDlgPreviewBadge");
+  const decBtn = $("#hijriCustomDecBtn");
+  const incBtn = $("#hijriCustomIncBtn");
+  const inputEl = $("#hijriCustomOffsetInput");
+  const resetBtn = $("#hijriDlgResetBtn");
+  const applyBtn = $("#hijriDlgApplyBtn");
+
   const renderPreview = () => {
     const now = new Date();
     const dayCtx = coreHooks.getIslamicDayContext(now);
     const autoDate = dayCtx.autoHijri || coreHooks.computeAutoHijriDate(now);
     const previewDate = coreHooks.addHijriDays(autoDate, draftOffset);
     const gregDate = dayCtx.shiftedGreg;
-
-    const prevDateEl = $("#hijriDlgPreviewDate");
-    const prevGregEl = $("#hijriDlgPreviewGreg");
-    const prevBadgeEl = $("#hijriDlgPreviewBadge");
-    const inputEl = $("#hijriCustomOffsetInput");
-    const decBtn = $("#hijriCustomDecBtn");
-    const incBtn = $("#hijriCustomIncBtn");
-    const resetBtn = $("#hijriDlgResetBtn");
 
     if (prevDateEl) prevDateEl.textContent = coreHooks.formatHijriDateAr(previewDate);
     if (prevGregEl) {
@@ -96,26 +97,14 @@ function openHijriAdjustModal(triggerEl = null) {
     if (resetBtn) resetBtn.disabled = state.hijriOffset === 0 && draftOffset === 0;
   };
 
-  const decBtn = $("#hijriCustomDecBtn");
-  const incBtn = $("#hijriCustomIncBtn");
-  const inputEl = $("#hijriCustomOffsetInput");
-  const resetBtn = $("#hijriDlgResetBtn");
-  const applyBtn = $("#hijriDlgApplyBtn");
+  const stepOffset = delta => {
+    draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, draftOffset + delta));
+    if (inputEl) inputEl.value = String(draftOffset);
+    renderPreview();
+  };
 
-  if (decBtn) {
-    decBtn.onclick = () => {
-      draftOffset = Math.max(HIJRI_OFFSET_MIN, draftOffset - 1);
-      if (inputEl) inputEl.value = String(draftOffset);
-      renderPreview();
-    };
-  }
-  if (incBtn) {
-    incBtn.onclick = () => {
-      draftOffset = Math.min(HIJRI_OFFSET_MAX, draftOffset + 1);
-      if (inputEl) inputEl.value = String(draftOffset);
-      renderPreview();
-    };
-  }
+  if (decBtn) decBtn.onclick = () => stepOffset(-1);
+  if (incBtn) incBtn.onclick = () => stepOffset(1);
   if (inputEl) {
     inputEl.oninput = () => {
       const raw = inputEl.value.trim();
@@ -135,16 +124,10 @@ function openHijriAdjustModal(triggerEl = null) {
       draftOffset = 0;
       const activeEl = typeof document !== "undefined" ? document.activeElement : null;
       const dlgEl = $("#hijriAdjustDialog");
-      if (inputEl && activeEl === inputEl && typeof inputEl.blur === "function") {
-        inputEl.blur();
-      } else if (
-        activeEl &&
-        dlgEl &&
-        typeof dlgEl.contains === "function" &&
-        dlgEl.contains(activeEl) &&
-        /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || "") &&
-        typeof activeEl.blur === "function"
-      ) {
+      if (activeEl && typeof activeEl.blur === "function" && (
+        activeEl === inputEl ||
+        (dlgEl?.contains?.(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || ""))
+      )) {
         activeEl.blur();
       }
       if (inputEl) inputEl.value = "0";

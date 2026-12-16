@@ -117,48 +117,46 @@ function resolveAdhanClipUrl(clipId) {
   }
 }
 
+async function openAdhanAudioCache() {
+  if (typeof caches === "undefined" || typeof caches.open !== "function") return null;
+  try {
+    return await caches.open(ADHAN_AUDIO_CACHE);
+  } catch {
+    return null;
+  }
+}
+
 async function isAdhanClipCached(clipId) {
   const resolved = resolveAdhanClipUrl(clipId);
-  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
+  const cache = resolved ? await openAdhanAudioCache() : null;
+  if (!cache) return false;
   try {
-    const cache = await caches.open(ADHAN_AUDIO_CACHE);
-    const match = await cache.match(resolved);
-    return Boolean(match);
+    return Boolean(await cache.match(resolved));
   } catch {
     return false;
   }
 }
 
 async function pruneUnusedAdhanCache(keepClipIds) {
-  if (typeof caches === "undefined" || typeof caches.open !== "function") return 0;
+  const cache = await openAdhanAudioCache();
+  if (!cache || typeof cache.keys !== "function" || typeof cache.delete !== "function") return 0;
   try {
-    const cache = await caches.open(ADHAN_AUDIO_CACHE);
-    if (!cache || typeof cache.keys !== "function" || typeof cache.delete !== "function") return 0;
+    const ids = keepClipIds === undefined
+      ? getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null)
+      : (typeof keepClipIds === "string"
+        ? (keepClipIds ? [keepClipIds] : [])
+        : ((Array.isArray(keepClipIds) || keepClipIds instanceof Set) ? keepClipIds : []));
     const keepUrls = new Set();
-    if (keepClipIds === undefined) {
-      const activeIds = getReferencedAdhanClipIds(
-        typeof coreHooks.getEffectiveAlertPrefs === "function" ? coreHooks.getEffectiveAlertPrefs() : null
-      );
-      for (const id of activeIds) {
-        const u = resolveAdhanClipUrl(id);
-        if (u) keepUrls.add(u);
-      }
-    } else if (typeof keepClipIds === "string" && keepClipIds) {
-      const u = resolveAdhanClipUrl(keepClipIds);
+    for (const id of ids) {
+      const u = resolveAdhanClipUrl(id);
       if (u) keepUrls.add(u);
-    } else if (keepClipIds && (Array.isArray(keepClipIds) || keepClipIds instanceof Set)) {
-      for (const id of keepClipIds) {
-        const u = resolveAdhanClipUrl(id);
-        if (u) keepUrls.add(u);
-      }
     }
     const keys = await cache.keys();
     let deleted = 0;
     for (const req of keys) {
-      const reqUrl = typeof req === "string" ? req : (req && req.url ? req.url : "");
+      const reqUrl = typeof req === "string" ? req : (req?.url || "");
       if (!keepUrls.has(reqUrl)) {
-        const ok = await cache.delete(req);
-        if (ok) deleted++;
+        if (await cache.delete(req)) deleted++;
       }
     }
     return deleted;
@@ -169,12 +167,10 @@ async function pruneUnusedAdhanCache(keepClipIds) {
 
 async function cacheAdhanClip(clipId) {
   const resolved = resolveAdhanClipUrl(clipId);
-  if (!resolved || typeof caches === "undefined" || typeof caches.open !== "function") return false;
+  const cache = resolved ? await openAdhanAudioCache() : null;
+  if (!cache) return false;
   try {
-    const cache = await caches.open(ADHAN_AUDIO_CACHE);
-    const keepSet = getReferencedAdhanClipIds(
-      typeof coreHooks.getEffectiveAlertPrefs === "function" ? coreHooks.getEffectiveAlertPrefs() : null
-    );
+    const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
     keepSet.add(clipId);
     const existing = await cache.match(resolved);
     if (existing) {
@@ -195,24 +191,20 @@ async function cacheAdhanClip(clipId) {
 async function getCachedAdhanBlobUrl(clipId, opts = {}) {
   const allowNetwork = opts.allowNetwork !== false;
   const resolved = resolveAdhanClipUrl(clipId);
-  if (!resolved) return { url: null, cached: false };
-  if (typeof caches !== "undefined" && typeof caches.open === "function") {
-    try {
-      const cache = await caches.open(ADHAN_AUDIO_CACHE);
-      let res = await cache.match(resolved);
-      if (!res && allowNetwork) {
-        const ok = await cacheAdhanClip(clipId);
-        if (ok) res = await cache.match(resolved);
-      }
-      if (res && typeof res.blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-        const blob = await res.blob();
-        return { url: URL.createObjectURL(blob), cached: true, isBlob: true };
-      }
-      if (res) {
-        return { url: resolved, cached: true, isBlob: false };
-      }
-    } catch {}
-  }
+  const cache = resolved ? await openAdhanAudioCache() : null;
+  if (!cache) return { url: null, cached: false };
+  try {
+    let res = await cache.match(resolved);
+    if (!res && allowNetwork && await cacheAdhanClip(clipId)) {
+      res = await cache.match(resolved);
+    }
+    if (res && typeof res.blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      return { url: URL.createObjectURL(await res.blob()), cached: true, isBlob: true };
+    }
+    if (res) {
+      return { url: resolved, cached: true, isBlob: false };
+    }
+  } catch {}
   return { url: null, cached: false };
 }
 
@@ -252,13 +244,11 @@ function ensureAdhanBanner() {
     '</div>';
   document.body.appendChild(banner);
   const stopBtn = $("#adhanStopBtn");
-  if (stopBtn) stopBtn.onclick = () => stopAdhanPlayback();
+  if (stopBtn) stopBtn.onclick = stopAdhanPlayback;
   const closeBtn = $("#adhanBannerCloseBtn");
-  if (closeBtn) closeBtn.onclick = () => stopAdhanPlayback();
+  if (closeBtn) closeBtn.onclick = stopAdhanPlayback;
   const playBtn = $("#adhanBannerPlayBtn");
-  if (playBtn) {
-    playBtn.onclick = () => handleAdhanBannerPlayClick(playBtn);
-  }
+  if (playBtn) playBtn.onclick = () => handleAdhanBannerPlayClick(playBtn);
   return banner;
 }
 
@@ -344,12 +334,11 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     const audio = new AudioCtor(url);
     activeAdhanAudio = audio;
     activeAdhanBlobUrl = isBlob ? url : null;
-    audio.onended = () => {
+    const cleanupOnDone = () => {
       if (activeAdhanAudio === audio) stopAdhanPlayback();
     };
-    audio.onerror = () => {
-      if (activeAdhanAudio === audio) stopAdhanPlayback();
-    };
+    audio.onended = cleanupOnDone;
+    audio.onerror = cleanupOnDone;
     showAdhanBanner(label, { needsGesture: false, clipId, stationName: opts.stationName || clip.label });
     const playResult = typeof audio.play === "function" ? audio.play() : null;
     await Promise.resolve(playResult);

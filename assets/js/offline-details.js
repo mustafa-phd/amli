@@ -12,6 +12,17 @@ function invalidateDetailChunk(bucket) {
   detailChunkInflight.delete(bucket);
 }
 
+function isAbortErr(err, signal) {
+  return Boolean(signal?.aborted || err?.name === "AbortError");
+}
+
+function throwIfAborted(signal) {
+  if (!signal?.aborted) return;
+  const abortErr = new Error("Aborted");
+  abortErr.name = "AbortError";
+  throw abortErr;
+}
+
 function getDetailChunkManifestKey(bucket) {
   return `details/chunk_${bucket}.json`;
 }
@@ -108,12 +119,21 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
   }
 
   const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.match === "function";
+  const isUrlInCacheStorage = async rel => {
+    if (!hasCachesApi) return false;
+    try {
+      const match = await caches.match(rel);
+      return Boolean(match && match.ok);
+    } catch {
+      return false;
+    }
+  };
 
   await Promise.all(buckets.map(async bucket => {
-    if (typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket))) {
-      return;
-    }
-    if (typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(getCitationChunkManifestKey(bucket))) {
+    if (typeof coreHooks.isManifestFileStale === "function" && (
+      coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket)) ||
+      coreHooks.isManifestFileStale(getCitationChunkManifestKey(bucket))
+    )) {
       return;
     }
     let detailCached = false;
@@ -127,27 +147,13 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
         detailCached = true;
       }
     }
-    if (!detailCached && hasCachesApi) {
-      try {
-        const rel = `./data/details/chunk_${bucket}.json`;
-        const match = await caches.match(rel);
-        if (match && match.ok) {
-          detailCached = true;
-        }
-      } catch {}
+    if (!detailCached) {
+      detailCached = await isUrlInCacheStorage(`./data/details/chunk_${bucket}.json`);
     }
     if (!detailCached) return;
 
-    let citationCached = typeof lazyHooks.isCitationBucketCached === "function" && lazyHooks.isCitationBucketCached(bucket);
-    if (!citationCached && hasCachesApi) {
-      try {
-        const citRel = `./data/citations/chunk_${bucket}.json`;
-        const citMatch = await caches.match(citRel);
-        if (citMatch && citMatch.ok) {
-          citationCached = true;
-        }
-      } catch {}
-    }
+    const citationCached = Boolean(lazyHooks.isCitationBucketCached?.(bucket)) ||
+      await isUrlInCacheStorage(`./data/citations/chunk_${bucket}.json`);
     if (citationCached) {
       cached.add(bucket);
     }
@@ -209,7 +215,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
       if (check.citAborted) aborted = true;
       return check.citComplete;
     } catch (err) {
-      if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+      if (isAbortErr(err, signal)) {
         aborted = true;
       } else {
         failed.push("citations");
@@ -245,7 +251,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
           state.offlinePack.cachedBuckets.add(bucket);
         }
       } catch (err) {
-        if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+        if (isAbortErr(err, signal)) {
           aborted = true;
           return;
         }
@@ -277,17 +283,11 @@ async function clearOfflineLibraryPack() {
   }
   detailChunkCache.clear();
   detailChunkInflight.clear();
-  if (typeof lazyHooks.invalidateCitationChunks === "function") {
-    lazyHooks.invalidateCitationChunks();
-  }
+  lazyHooks.invalidateCitationChunks?.();
   state.citationsLoaded = false;
   state.citationsById = null;
-  if (coreHooks.itemDetailCache && typeof coreHooks.itemDetailCache.clear === "function") {
-    coreHooks.itemDetailCache.clear();
-  }
-  if (coreHooks.bodySearchIndexCache && typeof coreHooks.bodySearchIndexCache.clear === "function") {
-    coreHooks.bodySearchIndexCache.clear();
-  }
+  coreHooks.itemDetailCache?.clear?.();
+  coreHooks.bodySearchIndexCache?.clear?.();
   let idbDeleted = 0;
   if (
     typeof coreHooks.readCachedDetailKeysFromIdb === "function" &&
@@ -337,11 +337,7 @@ function refreshActiveReaderWithDetail(itemId, detail) {
 }
 
 async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
-  if (signal && signal.aborted) {
-    const abortErr = new Error("Aborted");
-    abortErr.name = "AbortError";
-    throw abortErr;
-  }
+  throwIfAborted(signal);
   const bucket = Math.floor(itemId / 50);
   const chunk = await loadDetailChunk(bucket, options);
   const detail = chunk && chunk[String(itemId)];
@@ -350,11 +346,7 @@ async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
 }
 
 async function fetchItemDetail(itemId, signal) {
-  if (signal && signal.aborted) {
-    const abortErr = new Error("Aborted");
-    abortErr.name = "AbortError";
-    throw abortErr;
-  }
+  throwIfAborted(signal);
   const bucket = Math.floor(itemId / 50);
   const chunkStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
   const netOpts = chunkStale ? { forceRefresh: true } : undefined;
@@ -364,7 +356,7 @@ async function fetchItemDetail(itemId, signal) {
       fetchItemDetailFromNetwork(itemId, undefined, { forceRefresh: true })
         .then(fresh => {
           if (!fresh) return;
-          if (coreHooks.itemDetailCache) coreHooks.itemDetailCache.set(itemId, fresh);
+          coreHooks.itemDetailCache?.set(itemId, fresh);
           if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
             refreshActiveReaderWithDetail(itemId, fresh);
           }
@@ -373,8 +365,7 @@ async function fetchItemDetail(itemId, signal) {
     }
     return cached;
   }
-  const detail = await fetchItemDetailFromNetwork(itemId, signal, netOpts);
-  return detail;
+  return fetchItemDetailFromNetwork(itemId, signal, netOpts);
 }
 
 Object.assign(lazyHooks, {

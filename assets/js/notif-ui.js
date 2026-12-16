@@ -212,14 +212,12 @@ function syncNotifBtn() {
     : "";
 
   if (!alertsEnabled) {
-    iconName = "notifications";
     btnAriaLabel = isPermissionDenied ? "الإشعارات محظورة — عرض خطوات التفعيل" : "تفعيل الإشعارات";
     btnTitle = isPermissionDenied ? "الإشعارات محظورة" : "تفعيل الإشعارات";
     badgeText = isPermissionDenied ? "محظورة" : "معطّلة";
     badgeClass = "pop-badge warn";
   } else if (!hasNotificationApi) {
     const iosSafari = isIosSafariBrowser();
-    iconName = "notifications";
     btnAriaLabel = iosSafari
       ? "أضف التطبيق للشاشة الرئيسية لإشعارات iOS"
       : "إشعارات النظام غير مدعومة";
@@ -244,19 +242,12 @@ function syncNotifBtn() {
       badgeClass = "pop-badge ok";
       popoverDefaultLocWarnVisible = isDefaultLoc;
     } else if (perm === "denied") {
-      iconName = "notifications";
       btnAriaLabel = "الإشعارات محظورة — عرض خطوات التفعيل";
       btnTitle = "الإشعارات محظورة";
       badgeText = "محظورة";
       badgeClass = "pop-badge warn";
       stepsHtml = deniedStepsHtml;
       stepsVisible = true;
-    } else {
-      iconName = "notifications";
-      btnAriaLabel = "تفعيل الإشعارات";
-      btnTitle = "تفعيل الإشعارات";
-      badgeText = "غير مفعّلة";
-      badgeClass = "pop-badge";
     }
   }
 
@@ -424,6 +415,31 @@ const settingsNotifDisableBtnEl = $("#settingsNotifDisableBtn");
 if (settingsNotifDisableBtnEl) {
   settingsNotifDisableBtnEl.onclick = handleNotifDisableClick;
 }
+function rescheduleAlertsAfterPrefChange() {
+  const now = new Date();
+  const coreStations = getFreshCoreStations(now);
+  if (coreStations.length) scheduleNextStationAlert(now, coreStations);
+  triggerBackgroundAlertSync({ now, force: true });
+}
+
+function syncAdhanCacheForSelectedMode(mode, { verifyCurrentMode = false, clearWhenNonAdhan = false } = {}) {
+  if (isAdhanClipMode(mode)) {
+    updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
+    cacheAdhanClip(mode).then(ok => {
+      if (verifyCurrentMode && normalizeAlertPrefs(state.alertPrefs).soundMode !== mode) return;
+      updateAlertCacheStatusUI(
+        ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
+        true
+      );
+    }).catch(() => {
+      if (verifyCurrentMode) updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
+    });
+  } else {
+    if (clearWhenNonAdhan) updateAlertCacheStatusUI("", false);
+    pruneUnusedAdhanCache(getReferencedAdhanClipIds(state.alertPrefs)).catch(() => {});
+  }
+}
+
 function bindAlertToggleContainer(container) {
   if (!container || typeof container.querySelectorAll !== "function") return;
   container.querySelectorAll("input[data-alert-key]").forEach(input => {
@@ -435,10 +451,7 @@ function bindAlertToggleContainer(container) {
       if (labelText) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
       }
-      const now = new Date();
-      const coreStations = getFreshCoreStations(now);
-      if (coreStations.length) scheduleNextStationAlert(now, coreStations);
-      triggerBackgroundAlertSync({ now, force: true });
+      rescheduleAlertsAfterPrefChange();
     };
   });
 }
@@ -450,10 +463,7 @@ if (alertPreOffsetSelectEl) {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), preAlertMinutes: mins });
     const optLabel = alertPreOffsetSelectEl.selectedOptions?.[0]?.textContent?.trim() || "";
     if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
-    const now = new Date();
-    const coreStations = getFreshCoreStations(now);
-    if (coreStations.length) scheduleNextStationAlert(now, coreStations);
-    triggerBackgroundAlertSync({ now, force: true });
+    rescheduleAlertsAfterPrefChange();
   };
 }
 const alertSoundSelectEl = $("#alertSoundSelect");
@@ -463,21 +473,7 @@ if (alertSoundSelectEl) {
     stopAdhanPlayback();
     const nextMode = alertSoundSelectEl.value;
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: nextMode });
-    if (isAdhanClipMode(nextMode)) {
-      updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
-      cacheAdhanClip(nextMode).then(ok => {
-        if (normalizeAlertPrefs(state.alertPrefs).soundMode !== nextMode) return;
-        updateAlertCacheStatusUI(
-          ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
-          true
-        );
-      }).catch(() => {
-        updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
-      });
-    } else {
-      updateAlertCacheStatusUI("", false);
-      pruneUnusedAdhanCache(getReferencedAdhanClipIds(state.alertPrefs)).catch(() => {});
-    }
+    syncAdhanCacheForSelectedMode(nextMode, { verifyCurrentMode: true, clearWhenNonAdhan: true });
   };
 }
 const alertPerPrayerWrap = $("#alertPerPrayerSounds");
@@ -493,17 +489,7 @@ if (alertPerPrayerWrap && typeof alertPerPrayerWrap.querySelectorAll === "functi
       if (sel.value) nextMap[key] = sel.value;
       else delete nextMap[key];
       state.alertPrefs = saveAlertPrefs({ ...cur, stationSoundModes: nextMap });
-      if (isAdhanClipMode(sel.value)) {
-        updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
-        cacheAdhanClip(sel.value).then(ok => {
-          updateAlertCacheStatusUI(
-            ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
-            true
-          );
-        }).catch(() => {});
-      } else {
-        pruneUnusedAdhanCache(getReferencedAdhanClipIds(state.alertPrefs)).catch(() => {});
-      }
+      syncAdhanCacheForSelectedMode(sel.value);
       announceStatus("تم تحديث صوت تنبيه الصلاة");
     };
   });

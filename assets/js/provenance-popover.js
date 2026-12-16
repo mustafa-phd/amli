@@ -47,44 +47,34 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
   if (tier === "mafatih_only" || tier === "structural_note" || status === "mafatih_only" || isStructuralIntro) {
     return "";
   }
-  const allCompilerOnly = citations.every(c => (
-    c && typeof c === "object" && c.narrator_specificity === "compiler"
-  ));
-  if (allCompilerOnly) return "";
   const sourcesMap = tierOrOptions && typeof tierOrOptions === "object" && tierOrOptions.sourcesById
     ? tierOrOptions.sourcesById
     : null;
-  const hasPaginatedCitation = citations.some(c => (
-    c
-    && typeof c === "object"
-    && resolveCitationSourceTier(c, sourcesMap) === "primary"
-    && Number.isInteger(c.page)
-    && c.page >= 1
-  ));
-  const hasPaginatedSecondary = citations.some(c => (
-    c
-    && typeof c === "object"
-    && resolveCitationSourceTier(c, sourcesMap) === "secondary"
-    && Number.isInteger(c.page)
-    && c.page >= 1
-  ));
-  const hasUnpaginatedPrimary = citations.some(c => (
-    c
-    && typeof c === "object"
-    && resolveCitationSourceTier(c, sourcesMap) === "primary"
-    && !(Number.isInteger(c.page) && c.page >= 1)
-  ));
-  const hasMissingVolumePage = citations.some(c => (
-    !c
-    || typeof c !== "object"
-    || !formatCitationVolumePage(c)
-    || !(Number.isInteger(c.page) && c.page >= 1)
-  ));
-  const hasGenericNarrator = citations.some(c => (
-    c
-    && typeof c === "object"
-    && c.narrator_specificity === "generic_umbrella"
-  ));
+  let allCompilerOnly = true;
+  let hasPaginatedCitation = false;
+  let hasPaginatedSecondary = false;
+  let hasUnpaginatedPrimary = false;
+  let hasMissingVolumePage = false;
+  let hasGenericNarrator = false;
+  for (const c of citations) {
+    if (!c || typeof c !== "object") {
+      allCompilerOnly = false;
+      hasMissingVolumePage = true;
+      continue;
+    }
+    if (c.narrator_specificity !== "compiler") allCompilerOnly = false;
+    if (c.narrator_specificity === "generic_umbrella") hasGenericNarrator = true;
+    const hasPage = Number.isInteger(c.page) && c.page >= 1;
+    const srcTier = resolveCitationSourceTier(c, sourcesMap);
+    if (srcTier === "primary") {
+      if (hasPage) hasPaginatedCitation = true;
+      else hasUnpaginatedPrimary = true;
+    } else if (srcTier === "secondary" && hasPage) {
+      hasPaginatedSecondary = true;
+    }
+    if (!hasPage || !formatCitationVolumePage(c)) hasMissingVolumePage = true;
+  }
+  if (allCompilerOnly) return "";
   if (hasPaginatedCitation && hasMissingVolumePage) {
     if (hasGenericNarrator) {
       return "تم توثيق المرجع الأساسي برقم الصفحة، ويجري استكمال أرقام الصفحات والرواة لبعض المصادر الإضافية.";
@@ -105,6 +95,51 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
   }
   if (hasGenericNarrator) {
     return "توثيق اسم الراوي المحدّد في السند قيد الاستكمال.";
+  }
+  return "";
+}
+
+function normalizeResolvedCitation(ref, src, sourcesMap) {
+  const bookTitle = src ? (src.book_title || "") : (ref.book_title || ref.primary_book || "");
+  const sourceTier = src
+    ? resolveCitationSourceTier(
+        { source_id: src.source_id, source_tier: src.source_tier || ref.source_tier, narrator_specificity: ref.narrator_specificity },
+        sourcesMap
+      )
+    : resolveCitationSourceTier(ref, sourcesMap);
+  return {
+    source_id: src ? src.source_id : (ref.source_id || ""),
+    source_tier: sourceTier,
+    book_title: bookTitle,
+    primary_book: src ? bookTitle : (ref.primary_book || ref.book_title || ""),
+    author: (src ? src.author : ref.author) || "",
+    edition: (src ? src.edition : ref.edition) || "",
+    narrator: ref.narrator || "",
+    narrator_specificity: ref.narrator_specificity || "",
+    section: typeof ref.section === "string" ? ref.section : "",
+    volume: Number.isInteger(ref.volume) ? ref.volume : null,
+    page: Number.isInteger(ref.page) ? ref.page : null,
+    volume_page: ref.volume_page || "",
+    note: ref.note || ""
+  };
+}
+
+function collectMafatihPathParts(item) {
+  const pathParts = [];
+  if (!item) return pathParts;
+  for (const seg of [item.book, item.part, item.main]) {
+    const clean = typeof seg === "string" ? normalizeUiDigits(seg.trim()) : "";
+    if (clean && !pathParts.includes(clean)) pathParts.push(clean);
+  }
+  return pathParts;
+}
+
+function getTierContextNoticeText(tier, status = "") {
+  if (tier === "structural_note") {
+    return "مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.";
+  }
+  if (tier === "mafatih_only" || status === "mafatih_only") {
+    return "هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.";
   }
   return "";
 }
@@ -142,25 +177,7 @@ function resolveItemCitations(itemOrId, options = {}) {
       if (!ref || typeof ref !== "object") continue;
       const src = typeof ref.source_id === "string" ? sourcesMap.get(ref.source_id) : null;
       if (!src) continue;
-      const sourceTier = resolveCitationSourceTier(
-        { source_id: src.source_id, source_tier: src.source_tier || ref.source_tier, narrator_specificity: ref.narrator_specificity },
-        sourcesMap
-      );
-      resolved.push({
-        source_id: src.source_id,
-        source_tier: sourceTier,
-        book_title: src.book_title || "",
-        primary_book: src.book_title || "",
-        author: src.author || "",
-        edition: src.edition || "",
-        narrator: ref.narrator || "",
-        narrator_specificity: ref.narrator_specificity || "",
-        section: typeof ref.section === "string" ? ref.section : "",
-        volume: Number.isInteger(ref.volume) ? ref.volume : null,
-        page: Number.isInteger(ref.page) ? ref.page : null,
-        volume_page: ref.volume_page || "",
-        note: ref.note || ""
-      });
+      resolved.push(normalizeResolvedCitation(ref, src, sourcesMap));
     }
     return {
       verification_status: status,
@@ -171,21 +188,7 @@ function resolveItemCitations(itemOrId, options = {}) {
   }
 
   const fallbackCitations = resolvedItem && Array.isArray(resolvedItem.citations)
-    ? resolvedItem.citations.map(c => ({
-      source_id: c.source_id || "",
-      source_tier: resolveCitationSourceTier(c, sourcesMap),
-      book_title: c.book_title || c.primary_book || "",
-      primary_book: c.primary_book || c.book_title || "",
-      author: c.author || "",
-      edition: c.edition || "",
-      narrator: c.narrator || "",
-      narrator_specificity: c.narrator_specificity || "",
-      section: typeof c.section === "string" ? c.section : "",
-      volume: Number.isInteger(c.volume) ? c.volume : null,
-      page: Number.isInteger(c.page) ? c.page : null,
-      volume_page: c.volume_page || "",
-      note: c.note || ""
-    }))
+    ? resolvedItem.citations.map(c => normalizeResolvedCitation(c, null, sourcesMap))
     : [];
 
   const precomputedTier = resolvedItem && typeof resolvedItem.verification_tier === "string" && resolvedItem.verification_tier
@@ -212,13 +215,7 @@ function renderProvenanceHtml(item, options = {}) {
   const primarySourceNote = typeof item.primary_source_note === "string"
     ? normalizeUiDigits(item.primary_source_note.trim())
     : "";
-  const pathParts = [];
-  for (const seg of [item.book, item.part, item.main]) {
-    const clean = typeof seg === "string" ? normalizeUiDigits(seg.trim()) : "";
-    if (clean && !pathParts.includes(clean)) {
-      pathParts.push(clean);
-    }
-  }
+  const pathParts = collectMafatihPathParts(item);
 
   const tier = resolved.verification_tier || coreHooks.getVerificationTier(status, citations, isStructuralIntro);
   const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
@@ -227,11 +224,8 @@ function renderProvenanceHtml(item, options = {}) {
     ? `<p class="prov-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`
     : "";
 
-  const tierContextNoticeHtml = tier === "structural_note"
-    ? `<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`
-    : (tier === "mafatih_only"
-      ? `<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`
-      : "");
+  const tierNoticeText = getTierContextNoticeText(tier);
+  const tierContextNoticeHtml = tierNoticeText ? `<p class="prov-notice">${tierNoticeText}</p>` : "";
 
   const primaryNoteHtml = primarySourceNote
     ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
@@ -268,10 +262,8 @@ function renderProvenanceHtml(item, options = {}) {
       </li>
     `;
     }).join("")}</ul>${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
-  } else if (isStructuralIntro) {
-    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`;
-  } else if (status === "mafatih_only") {
-    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`;
+  } else if (isStructuralIntro || status === "mafatih_only") {
+    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">${getTierContextNoticeText(isStructuralIntro ? "structural_note" : "mafatih_only")}</p>`;
   } else if (primaryNoteHtml) {
     bodyHtml = `${primaryNoteHtml}<p class="prov-notice">التخريج الحديثي التفصيلي قيد المراجعة والتوثيق؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
   } else {
@@ -300,10 +292,7 @@ function hasActSourceMetadata(entry, options = {}) {
   const resolved = resolveItemCitations(item, options);
   const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
   if (citations.length > 0) return true;
-  if (typeof item.source === "string" && item.source.trim()) return true;
-  if (typeof item.reference === "string" && item.reference.trim()) return true;
-  if (typeof item.primary_source_note === "string" && item.primary_source_note.trim()) return true;
-  for (const seg of [item.book, item.part, item.main]) {
+  for (const seg of [item.source, item.reference, item.primary_source_note, item.book, item.part, item.main]) {
     if (typeof seg === "string" && seg.trim()) return true;
   }
   return false;
@@ -345,24 +334,15 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   const directRef = item && typeof item.reference === "string" ? normalizeUiDigits(item.reference.trim()) : "";
   const primaryNote = item && typeof item.primary_source_note === "string" ? normalizeUiDigits(item.primary_source_note.trim()) : "";
 
-  const pathParts = [];
-  if (item) {
-    for (const seg of [item.book, item.part, item.main]) {
-      const clean = typeof seg === "string" ? normalizeUiDigits(seg.trim()) : "";
-      if (clean && !pathParts.includes(clean)) pathParts.push(clean);
-    }
-  }
+  const pathParts = collectMafatihPathParts(item);
 
   const popoverTier = resolved.verification_tier || coreHooks.getVerificationTier(
     resolved.verification_status,
     citations,
     Boolean(item && item.entry_kind === "structural_note")
   );
-  const tierContextNoticeHtml = popoverTier === "structural_note"
-    ? `<p class="source-pop-notice">مقدمة تحريرية من متن كتاب مفاتيح الجنان للشيخ عباس القمي لبيان ترتيب الأبواب والفصول.</p>`
-    : (popoverTier === "mafatih_only" || resolved.verification_status === "mafatih_only"
-      ? `<p class="source-pop-notice">هذا النص من متن كتاب مفاتيح الجنان للشيخ عباس القمي دون تخريج حديثي منفصل.</p>`
-      : "");
+  const popoverTierNotice = getTierContextNoticeText(popoverTier, resolved.verification_status);
+  const tierContextNoticeHtml = popoverTierNotice ? `<p class="source-pop-notice">${popoverTierNotice}</p>` : "";
 
   const parts = [];
   if (citations.length > 0) {
@@ -456,22 +436,31 @@ function bindSourcePopoverKeydown(pop, closeFn) {
   if (pop.dataset) pop.dataset.sourcePopKeyBound = "1";
 }
 
+function toggleSourcePopover(popSelector, btnSelector, closeFn, getEntry, onBeforeToggle = null) {
+  const pop = $(popSelector);
+  const btn = $(btnSelector);
+  if (!pop || !btn || btn.hidden) return;
+  const willOpen = pop.hidden;
+  onBeforeToggle?.(willOpen);
+  if (willOpen) {
+    bindSourcePopoverKeydown(pop, closeFn);
+    populateSourcePopover(pop, getEntry());
+  }
+  pop.hidden = !willOpen;
+  btn.setAttribute("aria-expanded", String(willOpen));
+}
+
 function closeDlgSourcePopover(restoreFocus = false) {
   closeSourcePopover("#dlgSourcePopover", "#dlgSourceBtn", restoreFocus);
 }
 
 function toggleDlgSourcePopover() {
-  const pop = $("#dlgSourcePopover");
-  const btn = $("#dlgSourceBtn");
-  if (!pop || !btn || btn.hidden) return;
-  const willOpen = pop.hidden;
-  if (willOpen) {
-    bindSourcePopoverKeydown(pop, closeDlgSourcePopover);
-    const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
-    populateSourcePopover(pop, entry);
-  }
-  pop.hidden = !willOpen;
-  btn.setAttribute("aria-expanded", String(willOpen));
+  toggleSourcePopover(
+    "#dlgSourcePopover",
+    "#dlgSourceBtn",
+    closeDlgSourcePopover,
+    () => (state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null)
+  );
 }
 
 function closeReaderSourcePopover(restoreFocus = false) {
@@ -479,28 +468,27 @@ function closeReaderSourcePopover(restoreFocus = false) {
 }
 
 function toggleReaderSourcePopover() {
-  const pop = $("#readerSourcePopover");
-  const btn = $("#readerSourceBtn");
-  if (!pop || !btn || btn.hidden) return;
-  const willOpen = pop.hidden;
-  if (typeof lazyHooks.closeReaderTypoPopover === "function") lazyHooks.closeReaderTypoPopover(false);
-  if (typeof lazyHooks.closeReaderGuideSheet === "function") lazyHooks.closeReaderGuideSheet(false);
-  if (typeof lazyHooks.closeReaderCollectionSheet === "function") lazyHooks.closeReaderCollectionSheet(false);
-  if (willOpen) {
-    bindSourcePopoverKeydown(pop, closeReaderSourcePopover);
-    const rv = $("#readerView");
-    const hdr = $("#readerHeader");
-    if (rv && hdr) {
-      const bar = $("#readerSearchBar");
-      const barH = bar && !bar.hidden ? Math.ceil(bar.getBoundingClientRect().height) : 0;
-      const h = Math.ceil(hdr.getBoundingClientRect().height) + barH;
-      if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
+  toggleSourcePopover(
+    "#readerSourcePopover",
+    "#readerSourceBtn",
+    closeReaderSourcePopover,
+    () => (state.activeReader ? state.activeReader.item : null),
+    willOpen => {
+      lazyHooks.closeReaderTypoPopover?.(false);
+      lazyHooks.closeReaderGuideSheet?.(false);
+      lazyHooks.closeReaderCollectionSheet?.(false);
+      if (willOpen) {
+        const rv = $("#readerView");
+        const hdr = $("#readerHeader");
+        if (rv && hdr) {
+          const bar = $("#readerSearchBar");
+          const barH = bar && !bar.hidden ? Math.ceil(bar.getBoundingClientRect().height) : 0;
+          const h = Math.ceil(hdr.getBoundingClientRect().height) + barH;
+          if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
+        }
+      }
     }
-    const entry = state.activeReader ? state.activeReader.item : null;
-    populateSourcePopover(pop, entry);
-  }
-  pop.hidden = !willOpen;
-  btn.setAttribute("aria-expanded", String(willOpen));
+  );
 }
 
 function populateSourcePopover(pop, entry) {
@@ -553,6 +541,22 @@ function invalidateCitationChunks() {
   state.citationsById = null;
 }
 
+function isAbortErr(err, signal) {
+  return Boolean(signal?.aborted || err?.name === "AbortError");
+}
+
+function buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, aborted }) {
+  return {
+    sourcesCatalog: state.sourcesCatalog,
+    sourcesById: state.sourcesById,
+    citationsById: state.citationsById,
+    complete,
+    sourcesLoaded,
+    failedBuckets,
+    aborted
+  };
+}
+
 async function loadSourcesCatalog(options = {}) {
   try {
     const forceRefresh = Boolean(options && options.forceRefresh);
@@ -567,7 +571,7 @@ async function loadSourcesCatalog(options = {}) {
       if (Array.isArray(parsed)) return parsed;
     }
   } catch (err) {
-    if ((options && options.signal && options.signal.aborted) || (err && err.name === "AbortError")) {
+    if (isAbortErr(err, options?.signal)) {
       throw err;
     }
   }
@@ -634,7 +638,7 @@ async function loadCitationChunk(bucket, options = {}) {
       return null;
     })
     .catch(err => {
-      if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+      if (isAbortErr(err, signal)) {
         throw err;
       }
       return null;
@@ -706,16 +710,14 @@ async function ensureCitationsLoaded(options = {}) {
     const sourcesPromise = aborted
       ? Promise.resolve(null)
       : ensureSourcesCatalogLoaded({ signal }).catch(err => {
-        if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
-          aborted = true;
-        }
+        if (isAbortErr(err, signal)) aborted = true;
         return null;
       });
     const CONCURRENCY = 3;
     let nextIdx = 0;
     const worker = async () => {
       while (nextIdx < buckets.length) {
-        if (aborted || (signal && signal.aborted)) {
+        if (aborted || signal?.aborted) {
           aborted = true;
           return;
         }
@@ -724,7 +726,7 @@ async function ensureCitationsLoaded(options = {}) {
           const parsed = await loadCitationChunk(b, { signal });
           if (!parsed) failedBuckets.push(b);
         } catch (err) {
-          if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+          if (isAbortErr(err, signal)) {
             aborted = true;
             return;
           }
@@ -742,15 +744,7 @@ async function ensureCitationsLoaded(options = {}) {
     if (sourcesLoaded && (state.citationsById || complete)) {
       refreshActiveProvenanceSection();
     }
-    return {
-      sourcesCatalog: state.sourcesCatalog,
-      sourcesById: state.sourcesById,
-      citationsById: state.citationsById,
-      complete,
-      sourcesLoaded,
-      failedBuckets,
-      aborted
-    };
+    return buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, aborted });
   }
 
   const targetItemId = resolveActiveProvenanceItemId(options);
@@ -765,9 +759,7 @@ async function ensureCitationsLoaded(options = {}) {
     const [, loadedChunk] = await Promise.all(tasks);
     chunk = loadedChunk || null;
   } catch (err) {
-    if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
-      aborted = true;
-    }
+    if (isAbortErr(err, signal)) aborted = true;
   }
   const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
   const failedBuckets = bucket !== null && !chunk && !aborted ? [bucket] : [];
@@ -775,15 +767,7 @@ async function ensureCitationsLoaded(options = {}) {
   if (sourcesLoaded && (chunk || state.citationsById)) {
     refreshActiveProvenanceSection();
   }
-  return {
-    sourcesCatalog: state.sourcesCatalog,
-    sourcesById: state.sourcesById,
-    citationsById: state.citationsById,
-    complete,
-    sourcesLoaded,
-    failedBuckets,
-    aborted
-  };
+  return buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, aborted });
 }
 
 Object.assign(lazyHooks, {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v224';
+const CACHE_NAME = 'mafatih-m3-v225';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v16';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -14,10 +14,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=224',
-  './assets/css/base.css?v=224',
-  './assets/css/times.css?v=224',
-  './assets/js/pages/times.js?v=224',
+  './assets/js/theme-boot.js?v=225',
+  './assets/css/base.css?v=225',
+  './assets/css/times.css?v=225',
+  './assets/js/pages/times.js?v=225',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -90,18 +90,21 @@ async function precacheAssets(cache, urls) {
   const immutableCache = await caches.open(STATIC_IMMUTABLE_CACHE);
   let nextIdx = 0;
 
+  async function putPrecachedResponse(targetCache, url, res) {
+    if (!res || !res.ok || res.status !== 200) {
+      throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
+    }
+    const clean = await sanitizeResponse(res);
+    if (!clean.redirected) {
+      await targetCache.put(url, clean);
+    }
+  }
+
   async function precacheOne(url) {
     if (isImmutableStaticAsset(url)) {
       const existing = await immutableCache.match(url);
       if (existing && existing.ok) return;
-      const res = await fetch(url, { cache: 'default' });
-      if (!res || !res.ok || res.status !== 200) {
-        throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
-      }
-      const clean = await sanitizeResponse(res);
-      if (!clean.redirected) {
-        await immutableCache.put(url, clean);
-      }
+      await putPrecachedResponse(immutableCache, url, await fetch(url, { cache: 'default' }));
       return;
     }
 
@@ -110,27 +113,14 @@ async function precacheAssets(cache, urls) {
       if (!res || res.status === 404) {
         res = await fetch(url, { cache: 'no-cache' });
       }
-      if (!res || !res.ok || res.status !== 200) {
-        throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
-      }
-      const clean = await sanitizeResponse(res);
-      if (!clean.redirected) {
-        await cache.put(url, clean);
-      }
+      await putPrecachedResponse(cache, url, res);
       return;
     }
 
     const existing = await cache.match(url);
     if (existing && existing.ok) return;
     const cacheMode = url.includes('?v=') ? 'default' : 'no-cache';
-    const res = await fetch(url, { cache: cacheMode });
-    if (!res || !res.ok || res.status !== 200) {
-      throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
-    }
-    const clean = await sanitizeResponse(res);
-    if (!clean.redirected) {
-      await cache.put(url, clean);
-    }
+    await putPrecachedResponse(cache, url, await fetch(url, { cache: cacheMode }));
   }
 
   async function worker() {
@@ -174,13 +164,12 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
 
+  const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
+
   if (url.pathname.includes('/assets/audio/')) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(cache =>
-        cache.match(e.request.url).then(cached => {
-          if (cached) return cached;
-          return fetch(e.request).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
-        })
+        cache.match(e.request.url).then(cached => cached || fetch(e.request).catch(offlineResponse))
       )
     );
     return;
@@ -199,24 +188,23 @@ self.addEventListener('fetch', e => {
     if (typeof e.waitUntil === 'function') e.waitUntil(write);
   };
 
+  const cacheResponseIfOk = async (res, cache, cacheKey) => {
+    if (res && res.ok && res.status === 200) {
+      const clean = await sanitizeResponse(res);
+      if (!clean.redirected) scheduleCachePut(cache, cacheKey, clean);
+      return clean;
+    }
+    return res;
+  };
+
   const networkFirstWithCache = (cacheName = targetCacheName) =>
-    fetch(e.request).then(async res => {
-      if (res && res.ok && res.status === 200) {
-        const clean = await sanitizeResponse(res);
-        if (!clean.redirected) {
-          scheduleCachePut(caches.open(cacheName), e.request.url, clean);
-        }
-        return clean;
-      }
-      return res;
-    }).catch(() =>
-      caches.open(cacheName).then(c =>
-        c.match(e.request.url).then(hit => hit || c.match(e.request.url, { ignoreSearch: true }))
-      ).then(async cached => {
-        if (cached) return sanitizeResponse(cached);
-        return new Response('', { status: 503, statusText: 'Offline' });
-      })
-    );
+    fetch(e.request)
+      .then(res => cacheResponseIfOk(res, caches.open(cacheName), e.request.url))
+      .catch(() =>
+        caches.open(cacheName).then(c =>
+          c.match(e.request.url).then(hit => hit || c.match(e.request.url, { ignoreSearch: true }))
+        ).then(cached => (cached ? sanitizeResponse(cached) : offlineResponse()))
+      );
 
   if (isConditional) {
     e.respondWith(networkFirstWithCache(targetCacheName));
@@ -234,16 +222,9 @@ self.addEventListener('fetch', e => {
       caches.open(targetCacheName).then(cache =>
         cache.match(e.request).then(async cached => {
           if (cached) return sanitizeResponse(cached);
-          return fetch(e.request).then(async res => {
-            if (res && res.ok && res.status === 200) {
-              const clean = await sanitizeResponse(res);
-              if (!clean.redirected) {
-                scheduleCachePut(cache, e.request, clean);
-              }
-              return clean;
-            }
-            return res;
-          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+          return fetch(e.request)
+            .then(res => cacheResponseIfOk(res, cache, e.request))
+            .catch(offlineResponse);
         })
       )
     );
@@ -289,19 +270,12 @@ self.addEventListener('fetch', e => {
           if (cached) {
             return cached.redirected ? sanitizeResponse(cached) : cached;
           }
-          return fetchStaticAsset().then(async res => {
-            if (res && res.ok && res.status === 200) {
-              const clean = await sanitizeResponse(res);
-              if (!clean.redirected) {
-                scheduleCachePut(cache, cacheKey, clean);
-              }
-              return clean;
-            }
-            return res;
-          }).catch(() =>
-            (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : Promise.resolve(null))
-              .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }))
-          );
+          return fetchStaticAsset()
+            .then(res => cacheResponseIfOk(res, cache, cacheKey))
+            .catch(() =>
+              (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : Promise.resolve(null))
+                .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()))
+            );
         })
       )
     );
@@ -309,16 +283,8 @@ self.addEventListener('fetch', e => {
   }
 
   const navCachePromise = caches.open(CACHE_NAME);
-  const networkPromise = fetch(e.request, isNavDoc ? { cache: 'no-cache' } : undefined).then(async res => {
-    if (res && res.ok && res.status === 200) {
-      const clean = await sanitizeResponse(res);
-      if (!clean.redirected) {
-        scheduleCachePut(navCachePromise, cacheKey, clean);
-      }
-      return clean;
-    }
-    return res;
-  });
+  const networkPromise = fetch(e.request, isNavDoc ? { cache: 'no-cache' } : undefined)
+    .then(res => cacheResponseIfOk(res, navCachePromise, cacheKey));
 
   if (isNavDoc) {
     e.respondWith(
@@ -327,7 +293,7 @@ self.addEventListener('fetch', e => {
           cache.match(cacheKey)
             .then(fallback => fallback || cache.match(matchedHtmlKey || './index.html'))
             .then(fallback => fallback || cache.match('./index.html'))
-            .then(fallback => fallback ? sanitizeResponse(fallback) : new Response('', { status: 503, statusText: 'Offline' }))
+            .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()))
         )
       )
     );
@@ -340,7 +306,7 @@ self.addEventListener('fetch', e => {
         if (cached) {
           return cached.redirected ? sanitizeResponse(cached) : cached;
         }
-        return networkPromise.catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+        return networkPromise.catch(offlineResponse);
       })
     )
   );
@@ -425,6 +391,21 @@ function enqueueFiredCacheOp(task) {
   return next;
 }
 
+function resolveAlertClickUrl(stationId, isPreAlert) {
+  const isAdhanStation = Boolean(stationId && !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(stationId));
+  return {
+    isAdhanStation,
+    url: isAdhanStation ? `./index.html?playAdhan=${encodeURIComponent(stationId)}` : './index.html'
+  };
+}
+
+function addTagDateKeys(targetSet, tags) {
+  for (const tag of tags) {
+    const m = typeof tag === 'string' ? /^(\d{4}-\d{2}-\d{2})-/.exec(tag) : null;
+    if (m) targetSet.add(m[1]);
+  }
+}
+
 async function checkScheduledAlertsInSw(nowMs = Date.now()) {
   return enqueueFiredCacheOp(async () => {
     const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
@@ -438,10 +419,7 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
         if (typeof k === 'string' && k.trim()) validKeySet.add(k.trim());
       }
     }
-    for (const st of schedule.stations) {
-      const m = st && typeof st.tag === 'string' ? /^(\d{4}-\d{2}-\d{2})-/.exec(st.tag) : null;
-      if (m) validKeySet.add(m[1]);
-    }
+    addTagDateKeys(validKeySet, schedule.stations.map(st => st?.tag));
     const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
     let firedCount = 0;
 
@@ -459,10 +437,7 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
           const body = isPreAlert
             ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
             : `حان الآن وقت ${st.name} (${st.formattedTime})`;
-          const isAdhanStation = !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(st.id);
-          const clickUrl = isAdhanStation
-            ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
-            : './index.html';
+          const { url: clickUrl } = resolveAlertClickUrl(st.id, isPreAlert);
           await self.registration.showNotification(title, {
             body,
             icon: './assets/icons/icon-192.png',
@@ -502,10 +477,7 @@ self.addEventListener('message', e => {
     const work = enqueueFiredCacheOp(async () => {
       const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
       const validKeys = new Set(expandValidDayKeys(data.validDayKeys || data.dayKey));
-      for (const t of incomingTags) {
-        const tagDate = /^(\d{4}-\d{2}-\d{2})-/.exec(t);
-        if (tagDate) validKeys.add(tagDate[1]);
-      }
+      addTagDateKeys(validKeys, incomingTags);
       const fired = pruneFiredMap(existing, validKeys);
       for (const t of incomingTags) fired[t] = true;
       await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
@@ -525,11 +497,7 @@ self.addEventListener('notificationclick', e => {
   const data = (e.notification && e.notification.data) || {};
   const stationId = data.stationId || '';
   const stationName = data.stationName || '';
-  const isPreAlert = Boolean(data.isPreAlert);
-  const isAdhanStation = Boolean(stationId && !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(stationId));
-  const defaultUrl = isAdhanStation
-    ? `./index.html?playAdhan=${encodeURIComponent(stationId)}`
-    : './index.html';
+  const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert));
   const targetUrl = data.url || defaultUrl;
   const resolvedUrl = new URL(targetUrl, self.location.href).href;
 
