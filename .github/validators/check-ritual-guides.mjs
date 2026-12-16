@@ -68,6 +68,43 @@ const WAVE11_FLAGSHIP_CHECKS = [
   { id: 240, minLen: 1200, opening: "يستحب الدخول إلى مسجد الكوفة" }
 ];
 
+// Wave 13B: Canonical opening, closing, and minimum-length locks for Anthology ID 77 and all 15 Whispered Prayers (IDs 78-92)
+const WAVE13B_MUNAJAT_CHECKS = [
+  { id: 77, minLen: 22000, opening: "المناجاة الخمس عشرة للإمام علي بن الحسين زين العابدين", closing: "برحمتك يا أرحم الراحمين ويا أكرم الأكرمين" },
+  { id: 78, minLen: 1900, opening: "إلهي ألبستني الخطايا ثوب مذلتي", closing: "وتقبل توبتي وكفر خطيئتي بمنك ورحمتك يا أرحم الراحمين" },
+  { id: 79, minLen: 1200, opening: "إلهي إليك أشكو نفسا بالسوء أمارة", closing: "وعن المعاصي عاصما برأفتك ورحمتك يا أرحم الراحمين" },
+  { id: 80, minLen: 1500, opening: "إلهي أتراك بعد الإيمان بك تعذبني", closing: "ووفيت كل نفس ما كسبت وهم لا يظلمون" },
+  { id: 81, minLen: 1450, opening: "يا من إذا سأله عبد أعطاه", closing: "وتجلو به عن بصيرتي غشوات العمى برحمتك يا أرحم الراحمين" },
+  { id: 82, minLen: 1650, opening: "إلهي إن كان قل زادي في المسير إليك", closing: "من العذاب والنقمة برحمتك يا أرحم الراحمين" },
+  { id: 83, minLen: 1500, opening: "إلهي أذهلني عن إقامة شكرك تتابع طولك", closing: "يا عظيم يا كريم برحمتك يا أرحم الراحمين" },
+  { id: 84, minLen: 950, opening: "اللهم ألهمنا طاعتك وجنبنا معصيتك", closing: "إنك على كل شيء قدير وبالإجابة جدير برحمتك يا أرحم الراحمين" },
+  { id: 85, minLen: 1750, opening: "سبحانك ما أضيق الطرق على من لم تكن دليله", closing: "يا نعيمي وجنتي ويا دنياي وآخرتي يا أرحم الراحمين" },
+  { id: 86, minLen: 1650, opening: "إلهي من ذا الذي ذاق حلاوة محبتك", closing: "واجعلني من أهل الإسعاد والحظوة عندك يا مجيب يا أرحم الراحمين" },
+  { id: 87, minLen: 920, opening: "إلهي ليس لي وسيلة إليك إلا عواطف رأفتك", closing: "ولا تبلني بالخيبة والخسران يا سميع الدعاء يا أرحم الراحمين" },
+  { id: 88, minLen: 1550, opening: "إلهي كسري لا يجبره إلا لطفك وحنانك", closing: "واكنفه تحت ظلك الظليل يا كريم يا جميل يا أرحم الراحمين" },
+  { id: 89, minLen: 1650, opening: "إلهي قصرت الألسن عن بلوغ ثنائك", closing: "يا عظيم يا جليل يا كريم يا منيل برحمتك ومنك يا أرحم الراحمين" },
+  { id: 90, minLen: 1450, opening: "إلهي لولا الواجب من قبول أمرك", closing: "فأنجز لنا ما وعدتنا يا ذاكر الذاكرين ويا أرحم الراحمين" },
+  { id: 91, minLen: 1350, opening: "اللهم يا ملاذ اللائذين ويا معاذ العائذين", closing: "وأن تحوينا في أكناف عصمتك برأفتك ورحمتك يا أرحم الراحمين" },
+  { id: 92, minLen: 900, opening: "إلهي أسكنتنا دارا حفرت لنا حفر مكرها", closing: "برحمتك يا أرحم الراحمين ويا أكرم الأكرمين" }
+];
+
+// Wave 13B: Canonical opening, closing, and minimum-length locks for 13 restored flagship seasonal & weekly practices
+const WAVE13B_SEASONAL_CHECKS = [
+  { id: 19, minLen: 2200, opening: "أعمال يوم الجمعة المبارك", closing: "فإن الصدقة في ليلة الجمعة ويومها تضاعف أضعافا كثيرة" },
+  { id: 96, minLen: 2600, opening: "شهر رجب الأصب من أشرف الشهور الحرم", closing: "والتصدق على الفقراء والمساكين وصلة الأرحام" },
+  { id: 116, minLen: 2600, opening: "يوم السابع والعشرين من شهر رجب هو يوم المبعث النبوي الشريف", closing: "وأن تقضي حوائجي للدنيا والآخرة يا أرحم الراحمين" },
+  { id: 119, minLen: 1900, opening: "شهر شعبان المعظم شهر شريف", closing: "وصيام أيام منه ولا سيما الأيام البيض والخميس والإثنين" },
+  { id: 130, minLen: 2000, opening: "شهر رمضان المبارك هو شهر الله الأعظم", closing: "سبحان العلي الأعلى، سبحانه وبحمده، سبحانه وتعالى" },
+  { id: 148, minLen: 2800, opening: "إن الله وملائكته يصلون على النبي", closing: "وملائكتك وعبادك الصالحين برحمتك يا أرحم الراحمين" },
+  { id: 160, minLen: 2100, opening: "ليلة التاسع عشر من شهر رمضان المبارك", closing: "أو عافية أو بلاء أو بؤس أو نعماء، إنك سميع الدعاء" },
+  { id: 180, minLen: 3600, opening: "يوم دحو الأرض هو اليوم الخامس والعشرون من شهر ذي القعدة", closing: "والاجتماع على ذكر الله تعالى والصدقة على الفقراء" },
+  { id: 186, minLen: 2700, opening: "ليلة عرفة هي ليلة التاسع من شهر ذي الحجة", closing: "أن من زاره في ليلة عرفة وقاه الله شر سنته" },
+  { id: 191, minLen: 2400, opening: "ليلة ويوم عيد الأضحى المبارك", closing: "الله أكبر على ما رزقنا من بهيمة الأنعام، والحمد لله على ما أبلانا" },
+  { id: 198, minLen: 1500, opening: "يوم الأربعين هو اليوم العشرون من شهر صفر", closing: "ومواساة الزائرين وخدمتهم والتصدق في سبيل الله تعالى" },
+  { id: 201, minLen: 2100, opening: "يوم السابع عشر من شهر ربيع الأول", closing: "وإظهار الفرح والتهنئة وتعظيم هذا العيد المبارك" },
+  { id: 426, minLen: 2200, opening: "التعقيبات المختصة بصلاة الصبح", closing: "من خلفهم سدا فأغشيناهم فهم لا يبصرون" }
+];
+
 // Non-fingerprint summary marker regexes (monotonic CI ratchets)
 const NUMBERED_SUMMARY_LIST_RE = /(?:^|\n)\s*1[-.)]\s[\s\S]*?(?:\n)\s*2[-.)]\s/;
 const BIMA_YASHA_PLACEHOLDER_RE = /بما\s+يشاء/;
@@ -491,11 +528,61 @@ export function validateRitualGuides(datasets) {
     }
   }
 
+  // 6f. Wave 13B: Canonical opening, closing, minimum-length, zero-fingerprint locks for Whispered Prayers (77-92) and 13 seasonal acts
+  for (const check of [...WAVE13B_MUNAJAT_CHECKS, ...WAVE13B_SEASONAL_CHECKS]) {
+    const item = fullById.get(check.id);
+    if (!item) {
+      errors.push(`ID ${check.id}: missing Wave 13B restored entry`);
+      continue;
+    }
+    const rawText = (item.arabic_text || "").trim();
+    const cleanText = rawText.replace(ARABIC_DIACRITICS_RE, "");
+    if (rawText.length < check.minLen) {
+      errors.push(`ID ${check.id} (${item.title}): Wave 13B text too short (${rawText.length} < ${check.minLen} chars)`);
+    }
+    if (!cleanText.includes(check.opening)) {
+      errors.push(`ID ${check.id} (${item.title}): missing canonical opening '${check.opening}'`);
+    }
+    if (!cleanText.includes(check.closing)) {
+      errors.push(`ID ${check.id} (${item.title}): missing canonical closing '${check.closing}'`);
+    }
+    if (rawText.includes("،") && rawText.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(rawText)) {
+      errors.push(`ID ${check.id} (${item.title}): Wave 13B restored entry must not carry editorial fingerprint`);
+    }
+    if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) {
+      errors.push(`ID ${check.id} (${item.title}): Wave 13B restored entry must not contain numbered summary outline`);
+    }
+    if (BIMA_YASHA_PLACEHOLDER_RE.test(rawText)) {
+      errors.push(`ID ${check.id} (${item.title}): Wave 13B restored entry must not contain 'بما يشاء' placeholder`);
+    }
+  }
+
+  // 6g. Wave 13B: Anthology ID 77 verbatim parity with all 15 Whispered Prayers (IDs 78-92) in order
+  const item77 = fullById.get(77);
+  if (item77) {
+    const text77 = (item77.arabic_text || "").trim();
+    let lastPos = -1;
+    for (let munajatId = 78; munajatId <= 92; munajatId++) {
+      const mItem = fullById.get(munajatId);
+      if (!mItem) {
+        errors.push(`ID ${munajatId}: missing Whispered Prayer required for Anthology ID 77 parity`);
+        continue;
+      }
+      const mText = (mItem.arabic_text || "").trim();
+      const idx = text77.indexOf(mText, Math.max(0, lastPos));
+      if (idx === -1) {
+        errors.push(`ID 77 (المناجاة الخمس عشرة): does not embed Whispered Prayer ID ${munajatId} (${mItem.title}) verbatim in order`);
+      } else {
+        lastPos = idx + mText.length;
+      }
+    }
+  }
+
   // Monotonic ratchets: cap remaining modern-punctuated editorial-fingerprint practice entries
   // and non-fingerprint summary markers (numbered outlines & 'بما يشاء' placeholders)
-  // (dropped from 217 -> 204 in Wave 10 PR A1 -> 205 in Wave 10 PR A2 -> 190 in Wave 11 PR A1 -> 182 in Wave 11 PR A2)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 182;
-  const MAX_NUMBERED_SUMMARY_PRACTICES = 45;
+  // (dropped from 217 -> 204 in Wave 10 PR A1 -> 205 in Wave 10 PR A2 -> 190 in Wave 11 PR A1 -> 182 in Wave 11 PR A2 -> 161 in Wave 13B)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 161;
+  const MAX_NUMBERED_SUMMARY_PRACTICES = 33;
   const MAX_BIMA_YASHA_PRACTICES = 0;
   let editorialFingerprintCount = 0;
   let numberedSummaryCount = 0;
