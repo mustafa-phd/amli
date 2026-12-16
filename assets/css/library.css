@@ -57,6 +57,9 @@
 .lib-type-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid var(--c-outline-variant)}
 .lib-type-group-title{margin:0;font:700 0.8125rem/1.538 var(--f);color:var(--c-primary)}
 .lib-type-group-count{display:inline-flex;align-items:center;justify-content:center;min-width:26px;min-height:22px;padding:2px 8px;border-radius:999px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:700 0.6875rem/1.273 var(--f);font-variant-numeric:tabular-nums}
-@media (max-width:519px){
-  .lib-grouped-grid .two-col-grid{grid-template-columns:minmax(0,1fr)}
-}
+.lib-grouped-grid .two-col-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+.lib-grouped-grid .lib-card-wrap{align-items:center;width:100%}
+.lib-grouped-grid .lib-card{padding:10px 12px 10px 6px}
+.lib-grouped-grid .lib-card-actions{padding:6px 4px 6px 10px;align-self:center}
+.lib-grouped-grid .card-remove-btn{position:relative;width:32px;height:32px;min-width:32px;min-height:32px;border-radius:50%}
+.lib-grouped-grid .card-remove-btn::after{content:"";position:absolute;inset:-6px;border-radius:50%}
