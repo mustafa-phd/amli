@@ -179,14 +179,18 @@ function ensureTasbihPresetProgressMap(tasbih = state.tasbih) {
   return tasbih.presetProgress;
 }
 
+function buildActiveTasbihProgressSnapshot(tasbih = state.tasbih) {
+  return {
+    stage: Number.isInteger(tasbih.stage) && tasbih.stage >= 0 ? tasbih.stage : 0,
+    count: Number.isInteger(tasbih.count) && tasbih.count >= 0 ? tasbih.count : 0,
+    completed: Boolean(tasbih.completed)
+  };
+}
+
 function syncActivePresetProgressToMap(tasbih = state.tasbih) {
   const map = ensureTasbihPresetProgressMap(tasbih);
   if (typeof tasbih.presetId === "string" && isSafeObjectKey(tasbih.presetId)) {
-    map[tasbih.presetId] = {
-      stage: Number.isInteger(tasbih.stage) && tasbih.stage >= 0 ? tasbih.stage : 0,
-      count: Number.isInteger(tasbih.count) && tasbih.count >= 0 ? tasbih.count : 0,
-      completed: Boolean(tasbih.completed)
-    };
+    map[tasbih.presetId] = buildActiveTasbihProgressSnapshot(tasbih);
   }
   return map;
 }
@@ -364,11 +368,7 @@ function getMergedTasbihStorageBase({ includeActiveProgress = false } = {}) {
     ...(state.tasbih.presetProgress || {})
   };
   if (includeActiveProgress && typeof state.tasbih.presetId === "string" && isSafeObjectKey(state.tasbih.presetId)) {
-    presetProgress[state.tasbih.presetId] = {
-      stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
-      count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
-      completed: Boolean(state.tasbih.completed)
-    };
+    presetProgress[state.tasbih.presetId] = buildActiveTasbihProgressSnapshot(state.tasbih);
   }
   return { latest, customPresets, customTarget, presetProgress };
 }
@@ -458,6 +458,14 @@ function startNewTasbihRound() {
   return true;
 }
 
+function commitCustomPresetChange(toastMsg, announceMsg = toastMsg) {
+  saveTasbihState();
+  syncTasbihFabBadge();
+  renderTasbihUI({ forceRebuild: true });
+  toast(toastMsg);
+  announceStatus(announceMsg);
+}
+
 function updateTasbihCustomPreset(presetId, { label, target } = {}) {
   if (typeof presetId !== "string" || !presetId) return { ok: false, reason: "invalid_id" };
   const { customPresets } = getMergedTasbihStorageBase();
@@ -487,11 +495,7 @@ function updateTasbihCustomPreset(presetId, { label, target } = {}) {
   }
   editingCustomPresetId = null;
   markTasbihDirtyFields("customPresets");
-  saveTasbihState();
-  syncTasbihFabBadge();
-  renderTasbihUI({ forceRebuild: true });
-  toast(`تم تحديث الذكر: ${cleanLabel}`);
-  announceStatus(`تم تحديث الذكر ${cleanLabel}`);
+  commitCustomPresetChange(`تم تحديث الذكر: ${cleanLabel}`, `تم تحديث الذكر ${cleanLabel}`);
   return { ok: true, preset: updated };
 }
 
@@ -539,11 +543,7 @@ function saveTasbihCustomPreset({ label, target } = {}) {
   state.tasbih.completed = false;
   state.tasbih.presetProgress = normalizeTasbihPresetProgress(baseProgress, state.tasbih.customTarget, list);
   markTasbihDirtyFields("customPresets", "counter");
-  saveTasbihState();
-  syncTasbihFabBadge();
-  renderTasbihUI({ forceRebuild: true });
-  toast(`تم حفظ الذكر: ${cleanLabel}`);
-  announceStatus(`تم حفظ الذكر ${cleanLabel}`);
+  commitCustomPresetChange(`تم حفظ الذكر: ${cleanLabel}`, `تم حفظ الذكر ${cleanLabel}`);
   return { ok: true, preset: entry };
 }
 
@@ -567,11 +567,7 @@ function deleteTasbihCustomPreset(presetId) {
   }
   state.tasbih.presetProgress = normalizeTasbihPresetProgress(mergedProgress, state.tasbih.customTarget, nextList);
   markTasbihDirtyFields("customPresets", "counter");
-  saveTasbihState();
-  syncTasbihFabBadge();
-  renderTasbihUI({ forceRebuild: true });
-  toast("تم حذف الذكر المحفوظ");
-  announceStatus("تم حذف الذكر المحفوظ");
+  commitCustomPresetChange("تم حذف الذكر المحفوظ");
   return true;
 }
 

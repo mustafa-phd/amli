@@ -10,7 +10,7 @@
  *  6. Offline library pack lifecycle (Cancel, Re-verify, Clear) & actionable body-search status
  *  7. Location modal 12 featured cities on empty search & decoupled GPS error recovery (no IP-ban)
  */
-import { readJson, readText, repoPath, runCli, createAssert } from "./lib/load-data.mjs";
+import { readText, runCli, createAssert } from "./lib/load-data.mjs";
 
 export async function validateBatch5bParity() {
   const { errors, assert } = createAssert();
@@ -25,8 +25,6 @@ export async function validateBatch5bParity() {
   const crossTabJs = readText("assets/js/cross-tab-sync.js");
   const offlineDetailsJs = readText("assets/js/offline-details.js");
   const locationHubJs = readText("assets/js/location-hub.js");
-  const hijriToolsJs = readText("assets/js/hijri-tools.js");
-  const calendarPageJs = readText("assets/js/pages/calendar.js");
   const settingsPageJs = readText("assets/js/pages/settings.js");
   const backupJs = readText("assets/js/backup.js");
   const overlaysCss = readText("assets/css/overlays.css");
@@ -120,128 +118,15 @@ export async function validateBatch5bParity() {
     "aml.css and overlays.css must keep .reader-progress-fill and remove dead reader search bar styles"
   );
 
-  // 4. Hijri tools module precache & unit tests (calendar.html secondary widget intentionally removed in v220)
+  // 4. Calendar secondary widgets removed in v220 & orphaned hijri-tools.js removed in v230
   assert(
     !calendarHtml.includes('id="hijriConverterCard"') &&
     !calendarHtml.includes('id="upcomingOccasionsCard"'),
     "calendar.html must NOT render removed #hijriConverterCard or #upcomingOccasionsCard"
   );
   assert(
-    swJs.includes("'./assets/js/hijri-tools.js'"),
-    "sw.js CORE_ASSETS must precache ./assets/js/hijri-tools.js"
-  );
-  assert(
-    hijriToolsJs.includes("HIJRI_PICKER_MIN_YEAR = 1300") && hijriToolsJs.includes("HIJRI_PICKER_MAX_YEAR = 1600"),
-    "hijri-tools.js must define 1300..1600 Hijri picker bounds"
-  );
-
-  // Runtime unit check on hijri-tools.js
-  const hijriTools = await import(repoPath("assets/js/hijri-tools.js"));
-  assert(hijriTools.clampHijriYear(1200) === 1300, "clampHijriYear lower bound failed");
-  assert(hijriTools.clampHijriYear(1700) === 1600, "clampHijriYear upper bound failed");
-  assert(hijriTools.clampHijriDay(1448, 7, 30, () => 29) === 29, "clampHijriDay monthLen clamp failed");
-  const mockOcc = hijriTools.getUpcomingAnnualOccasions(
-    { year: 1448, month: 7, day: 10 },
-    { hijri: { "7-13": { daytime: [101], eve_after_sunset: [] }, "7-1": { daytime: [102], eve_after_sunset: [] } } },
-    new Map([[101, { id: 101, title: "ولادة أمير المؤمنين" }], [102, { id: 102, title: "أول رجب" }]]),
-    {
-      limit: 5,
-      monthLenFn: () => 30,
-      diffHijriDaysFn: (a, b) => (b.year - a.year) * 354 + (b.month - a.month) * 30 + (b.day - a.day),
-      isPublishableFn: () => true,
-      hijriMonths: ["محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"]
-    }
-  );
-  assert(
-    mockOcc.length === 2 && mockOcc[0].day === 13 && mockOcc[0].daysUntil === 3 && mockOcc[1].year === 1449,
-    "getUpcomingAnnualOccasions must sort chronologically and wrap past dates to next Hijri year"
-  );
-
-  // Real-data regression checks for upcoming occasions: Laylat al-Ragha'ib, Nowruz, canonical titles, and Dhu al-Hijjah dedup
-  const realBuckets = readJson("data/hijri_day_buckets.json");
-  const realIndex = readJson("data/mafatih_index.json");
-  const realById = new Map(realIndex.map(it => [it.id, it]));
-  const HIJRI_MONTHS_AR = ["محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
-  const { hijriToGregorian, gregorianKeyToHijriKey, monthLen, diffHijriDays, isPublishablePractice } = await import(repoPath("assets/js/core-app.js"));
-  const realOccOpts = (limit = 10) => ({
-    limit,
-    monthLenFn: monthLen,
-    diffHijriDaysFn: diffHijriDays,
-    isPublishableFn: isPublishablePractice,
-    hijriMonths: HIJRI_MONTHS_AR,
-    hijriToGregorianFn: hijriToGregorian,
-    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
-    hijriOffset: 0
-  });
-
-  // 4a. Laylat al-Ragha'ib (ID 106, 1st Thursday eve of Rajab) must appear when starting in late Jumada II
-  const raghaibOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 6, day: 28 }, realBuckets, realById, realOccOpts(8));
-  assert(
-    raghaibOcc.some(o => o.itemIds.includes(106)),
-    "getUpcomingAnnualOccasions must include Laylat al-Ragha'ib (ID 106) from hijri_month_weekday_occ"
-  );
-
-  // 4b. Nowruz (ID 210, March 21) must appear when starting shortly before March 21
-  const preNowruzHijri = hijriTools.convertGregorianIsoToHijri("2027-03-19", {
-    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
-    hijriOffset: 0,
-    hijriMonths: HIJRI_MONTHS_AR
-  });
-  const nowruzOcc = preNowruzHijri
-    ? hijriTools.getUpcomingAnnualOccasions({ year: preNowruzHijri.year, month: preNowruzHijri.month, day: preNowruzHijri.day }, realBuckets, realById, realOccOpts(8))
-    : [];
-  const nowruzMatches = nowruzOcc.filter(o => o.itemIds.includes(210));
-  assert(
-    nowruzMatches.length === 1,
-    `getUpcomingAnnualOccasions must include Nowruz (ID 210) exactly once from solar_date (got ${nowruzMatches.length})`
-  );
-
-  // 4b2. Nisan water (ID 211, solar_range 4-14..5-13) must not emit duplicate or standalone upcoming occasion entries
-  const preNisanHijri = hijriTools.convertGregorianIsoToHijri("2026-04-10", {
-    gregorianKeyToHijriKeyFn: gregorianKeyToHijriKey,
-    hijriOffset: 0,
-    hijriMonths: HIJRI_MONTHS_AR
-  });
-  const nisanWindowOcc = preNisanHijri
-    ? hijriTools.getUpcomingAnnualOccasions({ year: preNisanHijri.year, month: preNisanHijri.month, day: preNisanHijri.day }, realBuckets, realById, realOccOpts(15))
-    : [];
-  const nisanEntries = nisanWindowOcc.filter(o => o.itemIds.includes(211));
-  assert(
-    nisanEntries.length === 0,
-    `getUpcomingAnnualOccasions must not emit Nisan solar_range (ID 211) as upcoming occasion entries (got ${nisanEntries.length})`
-  );
-
-  // 4c. Canonical titles for 15 Shaban, 19/21/23 Ramadan, Arafah (12-9), and Eid al-Adha (12-10)
-  const shabanOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 8, day: 15 }, realBuckets, realById, realOccOpts(3));
-  assert(
-    shabanOcc[0] && shabanOcc[0].month === 8 && shabanOcc[0].day === 15 && shabanOcc[0].primaryTitle.includes("النصف من شعبان"),
-    `15 Shaban primaryTitle must be canonical observance title (got: ${shabanOcc[0]?.primaryTitle})`
-  );
-
-  const ramadanOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 9, day: 19 }, realBuckets, realById, realOccOpts(10));
-  const r19 = ramadanOcc.find(o => o.month === 9 && o.day === 19);
-  const r21 = ramadanOcc.find(o => o.month === 9 && o.day === 21);
-  const r23 = ramadanOcc.find(o => o.month === 9 && o.day === 23);
-  assert(r19 && r19.primaryTitle.includes("التاسع عشر"), `19 Ramadan primaryTitle must be canonical (got: ${r19?.primaryTitle})`);
-  assert(r21 && r21.primaryTitle.includes("الحادي والعشرين"), `21 Ramadan primaryTitle must be canonical (got: ${r21?.primaryTitle})`);
-  assert(r23 && r23.primaryTitle.includes("الثالثة والعشرين"), `23 Ramadan primaryTitle must be canonical (got: ${r23?.primaryTitle})`);
-
-  // 4d. Deduplicated Dhu al-Hijjah slots: starting before Dhu al-Hijjah must not flood 6 slots with duplicate 1-10 Dhu al-Hijjah titles
-  const dhulHijjahOcc = hijriTools.getUpcomingAnnualOccasions({ year: 1448, month: 11, day: 29 }, realBuckets, realById, realOccOpts(6));
-  const arafahEntry = dhulHijjahOcc.find(o => o.month === 12 && o.day === 9);
-  const adhaEntry = dhulHijjahOcc.find(o => o.month === 12 && o.day === 10);
-  const ghadirEntry = dhulHijjahOcc.find(o => o.month === 12 && o.day === 18);
-  assert(
-    arafahEntry && arafahEntry.primaryTitle.includes("عرفة"),
-    `Dhu al-Hijjah upcoming 6 slots must include Arafah with canonical title (got: ${JSON.stringify(dhulHijjahOcc.map(o => `${o.month}-${o.day}:${o.primaryTitle}`))})`
-  );
-  assert(
-    adhaEntry && adhaEntry.primaryTitle.includes("عيد الأضحى"),
-    `Dhu al-Hijjah upcoming 6 slots must include Eid al-Adha with canonical title (got: ${adhaEntry?.primaryTitle})`
-  );
-  assert(
-    Boolean(ghadirEntry),
-    `Dhu al-Hijjah upcoming 6 slots must collapse 1-10 range duplicates so Eid al-Ghadir (12-18) is visible`
+    !swJs.includes("'./assets/js/hijri-tools.js'"),
+    "sw.js CORE_ASSETS must NOT precache deleted ./assets/js/hijri-tools.js"
   );
 
   // 4e. Shared refreshCalendarTools hook wiring across live refresh paths

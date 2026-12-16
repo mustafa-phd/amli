@@ -42,7 +42,7 @@ import {
   readCachedDetailKeysFromIdb,
   readDetailsBatchFromIdb
 } from "../core-app.js";
-import { renderDataPending } from "../deed-modal.js";
+import { renderDataPending } from "../shared-shell.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
@@ -1103,6 +1103,74 @@ function resetAllGlobalSearchFilters() {
   }
 }
 
+let gsCachedCombined = null;
+let gsCachedQNorm = "";
+let gsCachedRenderedCount = 0;
+
+function createGlobalSearchCardFromEntry(entry, qNorm, tokens) {
+  const hit = entry.bodyHit;
+  let snippetHtml = "";
+  if (hit) {
+    if (hit.snippetHtml === null || hit.snippetHtml === undefined || hit.snippetQueryNorm !== qNorm) {
+      hit.snippetHtml = hit.rawBody ? extractHighlightedSnippet(hit.rawBody, tokens, 140, hit.normBody) : "";
+      hit.snippetQueryNorm = qNorm;
+    }
+    snippetHtml = hit.snippetHtml;
+  }
+  return createGlobalSearchCard(entry.item, snippetHtml);
+}
+
+function syncGlobalSearchFooterUi(countEl, loadMoreBtn, shownCount, totalCount, focusTargetOnHide = null) {
+  if (countEl) {
+    countEl.textContent = shownCount < totalCount
+      ? `عرض ${shownCount} من ${formatArCount(totalCount, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" })}`
+      : formatArCount(totalCount, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
+  }
+  if (loadMoreBtn) {
+    const remaining = totalCount - shownCount;
+    if (remaining > 0) {
+      loadMoreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
+      loadMoreBtn.hidden = false;
+    } else {
+      hideAndMoveFocus(loadMoreBtn, focusTargetOnHide || $("#globalSearchInput"));
+    }
+  }
+}
+
+function appendNextGlobalSearchPage() {
+  const grid = $("#globalSearchGrid");
+  const countEl = $("#globalSearchCount");
+  const loadMoreBtn = $("#globalSearchLoadMoreBtn");
+  if (!grid || !Array.isArray(gsCachedCombined) || !gsCachedCombined.length) return false;
+  const qNorm = normArSearch(state.globalSearch);
+  if (qNorm !== gsCachedQNorm) return false;
+  const currentDomCount = typeof grid.querySelectorAll === "function" ? grid.querySelectorAll(".gs-card").length : grid.childElementCount;
+  if (currentDomCount !== gsCachedRenderedCount || gsCachedRenderedCount >= gsCachedCombined.length) {
+    return false;
+  }
+  const nextLimit = getGlobalSearchLimit();
+  const slice = gsCachedCombined.slice(gsCachedRenderedCount, nextLimit);
+  if (!slice.length) return false;
+
+  const tokens = qNorm ? qNorm.split(" ") : [];
+  const frag = document.createDocumentFragment();
+  let firstNewCard = null;
+  for (let i = 0; i < slice.length; i++) {
+    const card = createGlobalSearchCardFromEntry(slice[i], qNorm, tokens);
+    if (!firstNewCard) firstNewCard = card;
+    frag.appendChild(card);
+  }
+  grid.appendChild(frag);
+  gsCachedRenderedCount += slice.length;
+
+  syncGlobalSearchFooterUi(countEl, loadMoreBtn, gsCachedRenderedCount, gsCachedCombined.length, firstNewCard);
+  if (firstNewCard) {
+    focusPreventScroll(firstNewCard);
+  }
+  announceStatus(`تم تحميل ${formatArCount(slice.length, { one: "نتيجة إضافية واحدة", two: "نتيجتين إضافيتين", few: "نتائج إضافية", many: "نتيجة إضافية", other: "نتيجة إضافية" })}، يُعرض الآن ${gsCachedRenderedCount} من ${gsCachedCombined.length}`);
+  return true;
+}
+
 function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusIndexOnLoadMoreEnd = -1 } = {}) {
   const grid = $("#globalSearchGrid");
   const countEl = $("#globalSearchCount");
@@ -1159,6 +1227,9 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
 
   grid.innerHTML = "";
   if (!combined.length) {
+    gsCachedCombined = null;
+    gsCachedQNorm = qNorm;
+    gsCachedRenderedCount = 0;
     const emptyWrap = document.createElement("div");
     emptyWrap.className = "gs-empty-wrap";
     const emptyMsg = buildEmptySearchMessage({ qNorm, rawQuery, tf, typeF, catF });
@@ -1186,40 +1257,18 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
   const tokens = qNorm ? qNorm.split(" ") : [];
   const frag = document.createDocumentFragment();
   for (let i = 0; i < visible.length; i++) {
-    const entry = visible[i];
-    const hit = entry.bodyHit;
-    let snippetHtml = "";
-    if (hit) {
-      if (hit.snippetHtml === null || hit.snippetHtml === undefined || hit.snippetQueryNorm !== qNorm) {
-        hit.snippetHtml = hit.rawBody ? extractHighlightedSnippet(hit.rawBody, tokens, 140, hit.normBody) : "";
-        hit.snippetQueryNorm = qNorm;
-      }
-      snippetHtml = hit.snippetHtml;
-    }
-    frag.appendChild(createGlobalSearchCard(entry.item, snippetHtml));
+    frag.appendChild(createGlobalSearchCardFromEntry(visible[i], qNorm, tokens));
   }
   grid.appendChild(frag);
-
-  if (countEl) {
-    countEl.textContent = visible.length < combined.length
-      ? `عرض ${visible.length} من ${formatArCount(combined.length, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" })}`
-      : formatArCount(combined.length, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
-  }
+  gsCachedCombined = combined;
+  gsCachedQNorm = qNorm;
+  gsCachedRenderedCount = visible.length;
 
   const nextCards = typeof grid.querySelectorAll === "function" ? Array.from(grid.querySelectorAll(".gs-card")) : [];
-
-  if (loadMoreBtn) {
-    const remaining = combined.length - visible.length;
-    if (remaining > 0) {
-      loadMoreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
-      loadMoreBtn.hidden = false;
-    } else if (focusIndexOnLoadMoreEnd >= 0) {
-      const firstNewCard = nextCards[focusIndexOnLoadMoreEnd] || nextCards[nextCards.length - 1] || $("#globalSearchInput");
-      hideAndMoveFocus(loadMoreBtn, firstNewCard);
-    } else {
-      hideAndMoveFocus(loadMoreBtn, $("#globalSearchInput"));
-    }
-  }
+  const focusTargetOnHide = focusIndexOnLoadMoreEnd >= 0
+    ? (nextCards[focusIndexOnLoadMoreEnd] || nextCards[nextCards.length - 1] || $("#globalSearchInput"))
+    : $("#globalSearchInput");
+  syncGlobalSearchFooterUi(countEl, loadMoreBtn, visible.length, combined.length, focusTargetOnHide);
 
   if (focusInGrid && focusIndexOnLoadMoreEnd < 0 && nextCards.length) {
     let restoreTarget = focusedCardId
@@ -1437,6 +1486,9 @@ bindOnClick("#globalSearchLoadMoreBtn", () => {
     : getGlobalSearchLimit();
   globalSearchUserExpanded = true;
   state.globalSearchLimit = (state.globalSearchLimit || GLOBAL_SEARCH_PAGE_SIZE) + GLOBAL_SEARCH_PAGE_SIZE;
+  if (appendNextGlobalSearchPage()) {
+    return;
+  }
   const qNorm = normArSearch(state.globalSearch);
   if (state.bodyTextSearchEnabled && qNorm && activeBodyScanQueryNorm === qNorm && activeBodyScanComplete) {
     const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType, state.globalSearchCategory);
@@ -1484,7 +1536,7 @@ function scheduleIdleSearchPrecomputation(items) {
 
 bootPage({
   pageId: "calendar",
-  catalogNeeds: { index: true, schedule: true, buckets: true },
+  catalogNeeds: { index: true, schedule: false, buckets: false },
   onBeforeRender() {
     state.recentSearches = loadRecentSearches();
     if (!globalSearchUserExpanded) {

@@ -28,7 +28,6 @@ import {
   openLocationModal,
   openCalcSettingsModal,
   syncSettingsCalcSummary,
-  syncSettingsReturnLinks,
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
@@ -226,6 +225,75 @@ function getKnownDetailBuckets() {
   return Array.from({ length: count }, (_, i) => i);
 }
 
+const SETTINGS_RETURN_SECTIONS = Object.freeze({
+  times: Object.freeze({ key: "times", href: "index.html", label: "أوقات" }),
+  calendar: Object.freeze({ key: "calendar", href: "calendar.html", label: "بحث" }),
+  library: Object.freeze({ key: "library", href: "library.html", label: "محفوظاتي" }),
+  tracker: Object.freeze({ key: "tracker", href: "tracker.html", label: "عملي" })
+});
+const SETTINGS_RETURN_STORAGE_KEY = "mafatih_settings_return_from";
+
+function normalizeSettingsReturnKey(raw) {
+  if (typeof raw !== "string") return null;
+  const key = raw.trim().toLowerCase();
+  return Object.hasOwn(SETTINGS_RETURN_SECTIONS, key) ? key : null;
+}
+
+function resolveSectionKeyFromPathname(pathname) {
+  if (typeof pathname !== "string") return null;
+  const trimmed = pathname.replace(/\/+$/, "");
+  if (trimmed === "" || trimmed === "/index" || trimmed === "/index.html") return "times";
+  const lastSegment = trimmed.slice(trimmed.lastIndexOf("/") + 1).replace(/\.html$/i, "").toLowerCase();
+  if (lastSegment === "index") return "times";
+  return normalizeSettingsReturnKey(lastSegment);
+}
+
+function resolveSettingsReturnTarget() {
+  if (typeof window !== "undefined" && window.location) {
+    try {
+      const fromParam = new URLSearchParams(window.location.search || "").get("from");
+      const fromKey = normalizeSettingsReturnKey(fromParam);
+      if (fromKey) return SETTINGS_RETURN_SECTIONS[fromKey];
+    } catch {}
+    try {
+      if (typeof document !== "undefined" && document.referrer) {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.origin === window.location.origin) {
+          const refKey = resolveSectionKeyFromPathname(refUrl.pathname);
+          if (refKey) return SETTINGS_RETURN_SECTIONS[refKey];
+        }
+      }
+    } catch {}
+  }
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const storedKey = normalizeSettingsReturnKey(sessionStorage.getItem(SETTINGS_RETURN_STORAGE_KEY));
+      if (storedKey) return SETTINGS_RETURN_SECTIONS[storedKey];
+    }
+  } catch {}
+  return SETTINGS_RETURN_SECTIONS.times;
+}
+
+function syncSettingsReturnLinks() {
+  if (typeof document === "undefined") return null;
+  const target = resolveSettingsReturnTarget();
+  const returnLabel = `العودة إلى ${target.label}`;
+  const headerBtn = $("#settingsBtn");
+  if (headerBtn) {
+    headerBtn.setAttribute("href", target.href);
+    headerBtn.setAttribute("title", returnLabel);
+    headerBtn.setAttribute("aria-label", returnLabel);
+  }
+  const pageReturnBtn = $("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]");
+  if (pageReturnBtn) {
+    pageReturnBtn.setAttribute("href", target.href);
+    pageReturnBtn.textContent = returnLabel;
+    pageReturnBtn.setAttribute("title", returnLabel);
+    pageReturnBtn.setAttribute("aria-label", returnLabel);
+  }
+  return target;
+}
+
 function renderOfflineLibraryCard() {
   const card = $("#offlineLibraryCard");
   if (!card) return;
@@ -421,6 +489,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 }
 
 Object.assign(coreHooks, {
+  syncSettingsReturnLinks,
   renderOfflineLibraryCard,
   refreshOfflinePackStatus,
   focusSettingsAlertsCard,

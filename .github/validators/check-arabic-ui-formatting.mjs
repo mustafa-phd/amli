@@ -62,9 +62,9 @@ export async function validateArabicUiFormatting() {
     "assets/js/reader.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
   );
   assert(
-    !coreAppJs.includes("(٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)") &&
-    coreAppJs.includes("BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())"),
-    "assets/js/core-app.js BOILERPLATE_GUIDE_PERFORMANCES must use Western digits and normalize incoming guide.performance"
+    !readerJs.includes("(٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)") &&
+    readerJs.includes("BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())"),
+    "assets/js/reader.js BOILERPLATE_GUIDE_PERFORMANCES must use Western digits and normalize incoming guide.performance"
   );
   const timesJs = readText("assets/js/pages/times.js");
   assert(

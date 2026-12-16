@@ -38,6 +38,7 @@ import {
   getAccordionItems,
   openItemModal,
   loadDeedModalModule,
+  ensureOverlaysCss,
   openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
@@ -1745,7 +1746,7 @@ if (worshipOptionsDisclosureEl) {
 }
 
 async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
-  const dm = await loadDeedModalModule();
+  const [dm] = await Promise.all([loadDeedModalModule(), ensureOverlaysCss()]);
   resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);

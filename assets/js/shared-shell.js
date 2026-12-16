@@ -1,6 +1,6 @@
 // Shared shell ES module: canonical 64-symbol SVG sprite and overlay injector.
 // Single source of truth for #notifPopover and #modalRoot (reader & tasbih overlays are lazy-injected).
-import { prefersReducedMotion } from "./state.js";
+import { state, ic, coreHooks, prefersReducedMotion } from "./state.js";
 
 const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" aria-hidden="true">
 <symbol id="ic-accessibility_new" viewBox="0 -960 960 960"><path d="M423.5-743.5Q400-767 400-800t23.5-56.5Q447-880 480-880t56.5 23.5Q560-833 560-800t-23.5 56.5Q513-720 480-720t-56.5-23.5ZM360-80v-520q-60-5-122-15t-118-25l20-80q78 21 166 30.5t174 9.5q86 0 174-9.5T820-720l20 80q-56 15-118 25t-122 15v520h-80v-240h-80v240h-80Z"/></symbol>
@@ -85,6 +85,30 @@ const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
     <div class="dlg-body" id="dlgBody"></div>
   </div>
 </div>`;
+
+export function renderDataPending(box) {
+  if (!box) return;
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.className = "data-status-card" + (state.dataError ? " is-error" : "");
+  wrap.setAttribute("role", state.dataError ? "alert" : "status");
+  const p = document.createElement("p");
+  p.className = "data-status-text";
+  if (state.dataError) {
+    p.innerHTML = `${ic("refresh", "s18")}<span>تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.</span>`;
+    wrap.appendChild(p);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn tonal sl";
+    btn.textContent = "إعادة المحاولة";
+    btn.onclick = () => coreHooks.retryLoadCatalog?.();
+    wrap.appendChild(btn);
+  } else {
+    p.innerHTML = `${ic("schedule", "s18")}<span>جارٍ تحميل الأعمال والمناسبات...</span>`;
+    wrap.appendChild(p);
+  }
+  box.appendChild(wrap);
+}
 
 export function insertBeforeAnchorOrBody(html, anchorIds = []) {
   if (typeof document === "undefined" || !document.body) return;

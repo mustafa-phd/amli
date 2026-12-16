@@ -11,6 +11,7 @@ import {
   announceStatus,
   normalizeUiDigits
 } from "./state.js";
+import { renderDataPending } from "./shared-shell.js";
 import {
   toast,
   escapeHtml,
@@ -32,33 +33,8 @@ import {
   openTasbihInTracker,
   openItemReader,
   closeDlgSourcePopover,
-  closeReaderSourcePopover,
-  retryLoadCatalog
+  closeReaderSourcePopover
 } from "./core-app.js";
-
-function renderDataPending(box) {
-  if (!box) return;
-  box.innerHTML = "";
-  const wrap = document.createElement("div");
-  wrap.className = "data-status-card" + (state.dataError ? " is-error" : "");
-  wrap.setAttribute("role", state.dataError ? "alert" : "status");
-  const p = document.createElement("p");
-  p.className = "data-status-text";
-  if (state.dataError) {
-    p.innerHTML = `${ic("refresh", "s18")}<span>تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.</span>`;
-    wrap.appendChild(p);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn tonal sl";
-    btn.textContent = "إعادة المحاولة";
-    btn.onclick = retryLoadCatalog;
-    wrap.appendChild(btn);
-  } else {
-    p.innerHTML = `${ic("schedule", "s18")}<span>جارٍ تحميل الأعمال والمناسبات...</span>`;
-    wrap.appendChild(p);
-  }
-  box.appendChild(wrap);
-}
 
 
 function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null, showTemporalBadge = false, options = null) {
