@@ -5,6 +5,8 @@ import {
   coreHooks,
   lazyHooks,
   sharedRefs,
+  DEFAULT_COLLECTION_ID,
+  FAVORITES_TAG,
   READING_PROGRESS_MIN_CHARS,
   READING_PROGRESS_DEBOUNCE_MS,
   state,
@@ -45,6 +47,9 @@ const renderProvenanceHtml = (...args) => coreHooks.renderProvenanceHtml(...args
 const renderOptionalWuduHtml = (...args) => coreHooks.renderOptionalWuduHtml(...args);
 const bindOptionalWuduHandlers = (...args) => coreHooks.bindOptionalWuduHandlers(...args);
 const isItemInAnyCollection = (...args) => coreHooks.isItemInAnyCollection(...args);
+const hasCustomCollections = () => (typeof coreHooks.hasCustomCollections === "function"
+  ? coreHooks.hasCustomCollections()
+  : (state.collections || []).some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID));
 const createCollection = (...args) => coreHooks.createCollection(...args);
 const toggleItemInCollection = (...args) => coreHooks.toggleItemInCollection(...args);
 const getItemReadingTextLength = (...args) => coreHooks.getItemReadingTextLength(...args);
@@ -475,11 +480,39 @@ function syncReaderSaveButton(item) {
   const saveBtn = $("#readerSaveBtn");
   if (!saveBtn || !item) return;
   const saved = isItemInAnyCollection(item.id);
+  const hasCustom = hasCustomCollections();
   saveBtn.setAttribute("aria-pressed", String(saved));
-  const label = saved ? "محفوظ في المجموعات — تعديل" : "حفظ في المجموعات";
+  const label = hasCustom
+    ? (saved ? "محفوظ في المجموعات — تعديل" : "حفظ في المجموعات")
+    : (saved ? "محفوظ في المفضلة — إزالة" : "حفظ في المفضلة");
   saveBtn.setAttribute("aria-label", label);
   saveBtn.setAttribute("title", label);
+  if (hasCustom) {
+    saveBtn.setAttribute("aria-haspopup", "dialog");
+    saveBtn.setAttribute("aria-controls", "readerCollectionSheet");
+  } else {
+    saveBtn.removeAttribute("aria-haspopup");
+    saveBtn.removeAttribute("aria-controls");
+  }
   setSvgIcon($(".ms", saveBtn), saved ? "bookmark-fill" : "bookmark");
+}
+
+function handleReaderSaveClick() {
+  const item = state.activeReader && state.activeReader.item;
+  if (!item) return;
+  if (!hasCustomCollections()) {
+    const res = toggleItemInCollection(DEFAULT_COLLECTION_ID, Number(item.id));
+    if (res && res.ok) {
+      const colName = (res.collection && res.collection.name) || FAVORITES_TAG;
+      const msg = res.saved
+        ? `تم الحفظ في «${colName}»`
+        : `تمت الإزالة من «${colName}»`;
+      toast(msg);
+      announceStatus(msg);
+    }
+    return;
+  }
+  openReaderCollectionSheet();
 }
 
 function buildSharePayload(item) {
@@ -1216,7 +1249,7 @@ bindClick("#readerTasbihFab", () => {
   openTasbihModal({ triggerEl: $("#readerTasbihFab") });
 });
 bindClick("#readerBackBtn", () => closeReader({ fromPopstate: false }));
-bindClick("#readerSaveBtn", () => openReaderCollectionSheet());
+bindClick("#readerSaveBtn", () => handleReaderSaveClick());
 bindClick("#readerShareBtn", () => shareActiveItem());
 bindClick("#readerGuideBtn", () => openReaderGuideSheet());
 bindClick("#readerAutoScrollBtn", () => toggleReaderAutoScroll());

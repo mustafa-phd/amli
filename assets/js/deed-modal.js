@@ -42,6 +42,9 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const resolveDateObj = () => dateObj || state.hijri;
   const dateKey = getHijriDateKey(resolveDateObj());
   const nonActionable = isStructuralNote(it) || isReferenceNote(it);
+  const showCompleteBtn = !options || options.showCompleteBtn !== false;
+  const showBookmarkIcon = !options || options.showBookmarkIcon !== false;
+  const showVerifyBadge = !options || options.showVerifyBadge !== false;
   const totalSteps = nonActionable ? 0 : getItemAccordionCount(it);
   const prog = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
 
@@ -58,24 +61,27 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const temporalPill = temporalLabel
     ? `<span class="state-pill temporal-pill">${temporalLabel}</span>`
     : "";
-  const pendingPill = isPendingTextPractice(it)
+  const pendingPill = showVerifyBadge && isPendingTextPractice(it)
     ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
     : "";
-  const resolvedCitations = (state.citationsLoaded && typeof lazyHooks.resolveItemCitations === "function")
-    ? lazyHooks.resolveItemCitations(it)
-    : {
-      verification_status: it.verification_status,
-      verification_tier: (typeof it.verification_tier === "string" && it.verification_tier) || getVerificationTier(it.verification_status, it.citations, it && it.entry_kind === "structural_note"),
-      citations: Array.isArray(it.citations) ? it.citations : []
-    };
-  const verifyPill = renderVerificationBadgeHtml(resolvedCitations, { variant: "compact", itemId: it.id });
+  let verifyPill = "";
+  if (showVerifyBadge) {
+    const resolvedCitations = (state.citationsLoaded && typeof lazyHooks.resolveItemCitations === "function")
+      ? lazyHooks.resolveItemCitations(it)
+      : {
+        verification_status: it.verification_status,
+        verification_tier: (typeof it.verification_tier === "string" && it.verification_tier) || getVerificationTier(it.verification_status, it.citations, it && it.entry_kind === "structural_note"),
+        citations: Array.isArray(it.citations) ? it.citations : []
+      };
+    verifyPill = renderVerificationBadgeHtml(resolvedCitations, { variant: "compact", itemId: it.id });
+  }
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
   const metaText = showShelf && shelf
     ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
     : (itemType || shelf || "");
-  const bookmarked = Boolean(lazyHooks.isItemInAnyCollection?.(it.id));
+  const bookmarked = showBookmarkIcon && Boolean(lazyHooks.isItemInAnyCollection?.(it.id));
   const bmIconHtml = bookmarked
     ? `<span class="card-bm-icon" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
     : "";
@@ -94,7 +100,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
 
   wrap.appendChild(el);
   let chkBtn = null;
-  if (!nonActionable) {
+  if (!nonActionable && showCompleteBtn) {
     chkBtn = document.createElement("button");
     chkBtn.type = "button";
     chkBtn.className = "card-check-btn sl";
@@ -132,7 +138,7 @@ function createCardRemoveButton(it, options) {
     : `إزالة «${it.title}» من المحفوظات`;
   removeBtn.setAttribute("aria-label", removeLabel);
   removeBtn.title = removeLabel;
-  removeBtn.innerHTML = ic("close", "s18");
+  removeBtn.innerHTML = ic("close", options && options.compactRemove ? "s16" : "s18");
   removeBtn.onclick = e => {
     if (e && typeof e.stopPropagation === "function") e.stopPropagation();
     options.onRemove(it, removeBtn);

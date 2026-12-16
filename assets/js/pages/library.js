@@ -24,8 +24,7 @@ import {
   getCanonicalShelf,
   isDiscoverableEntry,
   loadCatalogInBackground,
-  resolveCanonicalItem,
-  ensureVerifyBadgeCss
+  resolveCanonicalItem
 } from "../core-app.js";
 import { renderDataPending, createLibCard } from "../deed-modal.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
@@ -935,7 +934,6 @@ function renderLibraryTab(options = {}) {
     return;
   }
 
-  ensureVerifyBadgeCss();
   const groups = new Map();
   for (let i = 0; i < filteredItems.length; i++) {
     const it = filteredItems[i];
@@ -951,7 +949,11 @@ function renderLibraryTab(options = {}) {
       : `إزالة «${it.title}» من المحفوظات`;
     return createLibCard(it, false, true, null, false, {
       removeLabel,
-      onRemove: () => removeLibraryItemWithUndo(it, selectedCol)
+      onRemove: () => removeLibraryItemWithUndo(it, selectedCol),
+      showCompleteBtn: false,
+      showBookmarkIcon: false,
+      showVerifyBadge: false,
+      compactRemove: true
     });
   };
   const groupState = new Map();

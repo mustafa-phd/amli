@@ -135,8 +135,17 @@ export async function validateLibrarySearchPicker() {
   assert(/\.lib-picker-item\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-item must enforce 44px minimum touch target");
   assert(/\.lib-picker-more-btn\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-more-btn must enforce 44px minimum touch target");
   assert(
-    /@media\s*\(max-width:\s*519px\)\s*\{[^}]*\.lib-grouped-grid\s+\.two-col-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(libraryCss),
-    "assets/css/library.css must define @media (max-width:519px) .lib-grouped-grid .two-col-grid { grid-template-columns: minmax(0,1fr) }"
+    /\.lib-grouped-grid\s+\.two-col-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(libraryCss) &&
+    !/media\s*\(max-width:\s*519px\)\s*\{[^}]*\.lib-grouped-grid\s+\.two-col-grid/.test(libraryCss),
+    "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"
+  );
+  assert(
+    /\.lib-grouped-grid\s+\.card-remove-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px/.test(libraryCss),
+    "assets/css/library.css must style .card-remove-btn as a compact 32x32 button"
+  );
+  assert(
+    !libraryJs.includes("ensureVerifyBadgeCss"),
+    "assets/js/pages/library.js must not lazy-load verify-badge.css when library cards omit verification badges"
   );
   const calendarCss = readText("assets/css/calendar.css");
   assert(

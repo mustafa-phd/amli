@@ -397,6 +397,11 @@ function isItemInAnyCollection(itemId) {
   return canonNum !== null && set.has(canonNum);
 }
 
+function hasCustomCollections() {
+  reloadCollectionsFromStorage();
+  return (state.collections || []).some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID);
+}
+
 function createCollection(rawName) {
   const name = sanitizeCollectionName(rawName);
   if (!name) return { ok: false, reason: "empty" };
@@ -653,7 +658,8 @@ Object.assign(lazyHooks, {
   reloadCollectionsFromStorage,
   readReadingProgressFromStorage,
   readRecentReadsFromStorage,
-  isItemInAnyCollection
+  isItemInAnyCollection,
+  hasCustomCollections
 });
 
 Object.assign(coreHooks, {
@@ -671,6 +677,7 @@ Object.assign(coreHooks, {
   pruneReadingProgressMap,
   getItemReadingTextLength,
   isItemInAnyCollection,
+  hasCustomCollections,
   createCollection,
   toggleItemInCollection,
   recordReadingProgress,
@@ -693,6 +700,7 @@ export {
   reloadCollectionsFromStorage,
   getItemCollectionIds,
   isItemInAnyCollection,
+  hasCustomCollections,
   createCollection,
   renameCollection,
   deleteCollection,
