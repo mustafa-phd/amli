@@ -121,6 +121,8 @@ const NOTE_BOOK_PATTERNS = [
 
 // Primary-source claims forbidden inside notes of secondary-only entries
 const SECONDARY_PRIMARY_CLAIM_RE = /(?:المصادر\s+الحديثيه\s+الاوليه|مصادر\s+حديثيه\s+اوليه|المصدر\s+الحديثي\s+الاولي)/;
+const BAQIYAT_BOILERPLATE_MAFATIH_NOTE_RE = /كما\s+أشار\s+إليه\s+التوثيق\s+المرجعي\s+في\s+مفاتيح\s+الجنان/;
+const OPENING_MUSA_AL_KADHIM_RE = /^روي\s+عن\s+(?:ابي\s+الحسن\s+)?(?:الامام\s+)?موسي\s+بن\s+جعفر/;
 
 function normalizeArabicForSourceScan(text) {
   if (typeof text !== "string" || !text) return "";
@@ -406,6 +408,31 @@ export function validateCitations(datasets) {
         );
       }
 
+      // Reject boilerplate مفاتيح الجنان misattribution inside الباقيات الصالحات (preserving accurate historical appendix notes)
+      if (
+        item.book === "الملحقات 2: الباقيات الصالحات" &&
+        typeof cc.note === "string" &&
+        BAQIYAT_BOILERPLATE_MAFATIH_NOTE_RE.test(cc.note)
+      ) {
+        errors.push(
+          `ID ${idStr} citation[${i}]: Baqiyat al-Salihat entry must not use boilerplate "كما أشار إليه التوثيق المرجعي في مفاتيح الجنان" in note`
+        );
+      }
+
+      // Cross-check opening arabic_text Imam Musa al-Kadhim attribution against citation narrator
+      if (
+        typeof item.arabic_text === "string" &&
+        OPENING_MUSA_AL_KADHIM_RE.test(normalizeArabicForSourceScan(item.arabic_text.trim().slice(0, 120))) &&
+        typeof cc.narrator === "string" &&
+        cc.narrator.includes("جعفر الصادق") &&
+        !cc.narrator.includes("موسى") &&
+        !cc.narrator.includes("الكاظم")
+      ) {
+        errors.push(
+          `ID ${idStr} citation[${i}]: opening arabic_text attributes narration to Imam Musa al-Kadhim (AS) but citation narrator says ${JSON.stringify(cc.narrator)}`
+        );
+      }
+
       for (const field of ["narrator", "narrator_specificity", "section", "volume_page", "note"]) {
         if ((cc[field] ?? "") !== (fc[field] ?? "")) {
           errors.push(`ID ${idStr} citation[${i}]: '${field}' diverges between ${chunkPath} and mafatih_full.json`);
@@ -457,6 +484,20 @@ export function validateCitations(datasets) {
     } else if (JSON.stringify(chunkObj[idStr]) !== JSON.stringify(expectedCompact)) {
       errors.push(`ID ${idStr}: sharded citation record in data/citations/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
     }
+  }
+
+  // Targeted regression locks for ID 427 (Imam Musa al-Kadhim AS) and ID 304 (بإسناده for Ibn Abi Qurra)
+  const item427 = fullById.get("427");
+  if (!item427 || !item427.citations?.[0]?.narrator?.includes("موسى الكاظم")) {
+    errors.push(`ID 427: citations[0].narrator must attribute narration to Imam Musa al-Kadhim (AS)`);
+  }
+  const item304 = fullById.get("304");
+  if (
+    !item304 ||
+    !item304.citations?.[0]?.narrator?.includes("بإسناده") ||
+    !item304.citations?.[2]?.narrator?.includes("بإسناده")
+  ) {
+    errors.push(`ID 304 (Dua al-Nudbah): citations[0] and citations[2] must include 'بإسناده' for Muhammad ibn Ali ibn Abi Qurra`);
   }
 
   if (genericUmbrellaCount > MAX_GENERIC_UMBRELLA_CITATIONS) {

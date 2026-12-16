@@ -898,7 +898,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   switch (anchorToMap) {
     case "fajr":
       if (
-        !(ew && ew.trigger_position === "before") &&
+        !(ew && (ew.trigger_position === "before" || ew.trigger_position === "during")) &&
         !titleNorm.includes("تعقيب صلاه الصبح") &&
         (
           hasArWord(titleNorm, "عهد") ||

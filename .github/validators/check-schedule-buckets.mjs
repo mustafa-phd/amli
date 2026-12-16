@@ -187,8 +187,11 @@ export function validateScheduleBuckets(datasets) {
   if (schedule["143"] !== undefined || hasInBucket("hijri_month", "9", "eve_after_sunset", 143)) {
     errors.push("ID 143 (duplicate Dua Abi Hamzah): must not be scheduled in calendar_schedule.json or hijri_month['9'].eve_after_sunset");
   }
-  if (!hasInBucket("hijri_month", "7", "daytime", 95)) {
-    errors.push("ID 95 (Rajab virtue/practice): must be indexed in hijri_month['7'].daytime");
+  if (schedule["95"] !== undefined || actualBucketIds.has(95)) {
+    errors.push("ID 95 (Rajab virtue reference_note): must be excluded from calendar_schedule.json and hijri_day_buckets.json");
+  }
+  if (!hasInBucket("hijri", "10-1", "daytime", 702)) {
+    errors.push("ID 702 (أعمال يوم عيد الفطر): must be indexed in hijri['10-1'].daytime");
   }
   if (!hasInBucket("hijri_month", "2", "daytime", 197)) {
     errors.push("ID 197 (Safar supplication): must be indexed in hijri_month['2'].daytime");

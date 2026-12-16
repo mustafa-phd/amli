@@ -223,8 +223,17 @@
     "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
   },
   "20": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "phase": "day",
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • يوم الجمعة (من طلوع الشمس حتى الغروب)"
   },
   "21": {
     "recurrence": "weekly",
@@ -870,15 +879,8 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "95": {
-    "recurrence": "annual",
-    "hijri_month": 7,
-    "all_month": true,
-    "is_eve": false,
-    "start_anchor": "sunrise",
-    "end_anchor": "sunset",
-    "start_offset_mins": 0,
-    "end_offset_mins": 0,
-    "label_ar": "سنوي • طوال أيام شهر رجب"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "96": {
     "recurrence": "annual",
@@ -3834,7 +3836,21 @@
       "maghrib"
     ],
     "trigger_position": "after",
-    "label_ar": "يومي • بعد صلاة الفجر والمغرب"
+    "label_ar": "يومي • بعد صلاة الفجر والمغرب",
+    "windows": [
+      {
+        "start_anchor": "fajr",
+        "end_anchor": "sunrise",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "start_anchor": "maghrib",
+        "end_anchor": "isha",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ]
   },
   "430": {
     "recurrence": "daily",
@@ -4608,7 +4624,21 @@
       "maghrib"
     ],
     "trigger_position": "after",
-    "label_ar": "يومي • بعد صلاة الفجر والمغرب"
+    "label_ar": "يومي • بعد صلاة الفجر والمغرب",
+    "windows": [
+      {
+        "start_anchor": "fajr",
+        "end_anchor": "sunrise",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "start_anchor": "maghrib",
+        "end_anchor": "isha",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ]
   },
   "543": {
     "recurrence": "anytime",
@@ -4711,8 +4741,26 @@
     "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
   },
   "555": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "sunrise",
+    "start_offset_mins": 14,
+    "end_offset_mins": 0,
+    "windows": [
+      {
+        "start_anchor": "fajr",
+        "end_anchor": "sunrise",
+        "start_offset_mins": 14,
+        "end_offset_mins": 0
+      },
+      {
+        "start_anchor": "sunset",
+        "end_anchor": "maghrib",
+        "start_offset_mins": -12,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
   },
   "556": {
     "recurrence": "daily",
@@ -4919,9 +4967,9 @@
       "maghrib",
       "isha"
     ],
-    "trigger_position": "after",
+    "trigger_position": "during",
     "start_anchor": "fajr",
-    "end_anchor": "sunrise",
+    "end_anchor": "isha",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
     "label_ar": "يومي • يُقرأ في سجدة الصلوات المفروضة"
@@ -5307,16 +5355,24 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "672": {
-    "recurrence": "anytime",
-    "label_ar": "قبل النوم"
+    "recurrence": "daily",
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
   },
   "673": {
     "recurrence": "anytime",
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "674": {
-    "recurrence": "anytime",
-    "label_ar": "قبل النوم"
+    "recurrence": "daily",
+    "start_anchor": "isha",
+    "end_anchor": "midnight",
+    "start_offset_mins": 15,
+    "end_offset_mins": 0,
+    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
   },
   "675": {
     "recurrence": "daily",
@@ -5433,5 +5489,16 @@
   "701": {
     "recurrence": "anytime",
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
+  },
+  "702": {
+    "recurrence": "annual",
+    "hijri_month": 10,
+    "hijri_day": 1,
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • 1 شوال"
   }
 }

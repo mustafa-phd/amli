@@ -18,7 +18,9 @@ const VALID_ANCHORS = new Set([
 ]);
 const VALID_PRAYER_TRIGGERS = new Set(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const ALL_OBLIGATORY_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
-const VALID_TRIGGER_POSITIONS = new Set(["before", "after"]);
+const VALID_TRIGGER_POSITIONS = new Set(["before", "during", "after"]);
+const EMBEDDED_UI_BADGE_LEAK_RE = /\((?:سنوي|يومي|أسبوعي|شهري|غير مقيد)\s*•[^)]+\)/;
+const IN_PRAYER_SUJOOD_RE = /في\s+سجدة\s+(?:الفريضة|الصلوات\s+المفروضة)/;
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 const NIGHT_WORDING_RE = /(?:وليالي|وليلة|ليالي|ليلة|أسحار|سحر)/;
 const DAY_WORDING_RE = /(?:أيام|يوم|نهار)/;
@@ -409,15 +411,19 @@ export function validateTimingWindows(datasets) {
       }
     }
 
-    // Embedded annual timing labels in guide.performance must match execution_window.label_ar
+    // Reject raw UI execution_window.label_ar badge leaks embedded inside guide.performance prose
     if (item.guide && typeof item.guide.performance === "string") {
-      const embeddedSpans = extractEmbeddedAnnualTimingSpans(item.guide.performance);
-      for (const span of embeddedSpans) {
-        if (span.unclosed) {
-          errors.push(`ID ${idStr}: unclosed embedded annual timing label in guide.performance: ${JSON.stringify(span.label)}`);
-        } else if (span.label !== w.label_ar) {
-          errors.push(`ID ${idStr}: guide.performance embedded timing label ${JSON.stringify(span.label)} diverges from execution_window.label_ar ${JSON.stringify(w.label_ar)}`);
-        }
+      const perf = item.guide.performance;
+      const embeddedSpans = extractEmbeddedAnnualTimingSpans(perf);
+      if (embeddedSpans.length > 0) {
+        errors.push(`ID ${idStr}: guide.performance must not embed raw annual timing badge (${JSON.stringify(embeddedSpans[0].label)})`);
+      }
+      if (typeof w.label_ar === "string" && w.label_ar && perf.includes(`(${w.label_ar})`)) {
+        errors.push(`ID ${idStr}: guide.performance must not embed raw execution_window.label_ar (${JSON.stringify(w.label_ar)})`);
+      }
+      const badgeLeakMatch = perf.match(EMBEDDED_UI_BADGE_LEAK_RE);
+      if (badgeLeakMatch) {
+        errors.push(`ID ${idStr}: guide.performance contains raw timing badge leak ${JSON.stringify(badgeLeakMatch[0])}`);
       }
     }
 
@@ -528,6 +534,40 @@ export function validateTimingWindows(datasets) {
         if (FAJR_AND_MAGHRIB_DAILY_WORDING_RE.test(anytimeTimingCorpus)) {
           errors.push(
             `ID ${idStr}: practice prescribing post-Fajr-and-Maghrib daily timing cannot use recurrence='anytime'`
+          );
+        }
+        if (labelAr.includes("قبل النوم")) {
+          errors.push(
+            `ID ${idStr}: bedtime practice ('قبل النوم') cannot use recurrence='anytime'`
+          );
+        }
+      }
+
+      // 4b. Dual fajr+maghrib daily practices must declare explicit dual windows[] (fajr->sunrise & maghrib->isha)
+      if (
+        w.recurrence === "daily" &&
+        Array.isArray(w.prayer_triggers) &&
+        w.prayer_triggers.length === 2 &&
+        w.prayer_triggers.includes("fajr") &&
+        w.prayer_triggers.includes("maghrib")
+      ) {
+        const subWins = Array.isArray(w.windows) ? w.windows : [];
+        const hasFajrSub = subWins.some(sw => sw && sw.start_anchor === "fajr" && sw.end_anchor === "sunrise");
+        const hasMaghribSub = subWins.some(sw => sw && sw.start_anchor === "maghrib" && sw.end_anchor === "isha");
+        if (!hasFajrSub || !hasMaghribSub) {
+          errors.push(
+            `ID ${idStr}: daily fajr+maghrib practice must provide explicit dual windows[] (fajr->sunrise and maghrib->isha)`
+          );
+        }
+      }
+
+      // 4c. In-sujood obligatory-prayer practices must use trigger_position='during' across all 5 prayers
+      if (IN_PRAYER_SUJOOD_RE.test(combinedTimingText)) {
+        const triggers = Array.isArray(w.prayer_triggers) ? w.prayer_triggers : [];
+        const hasAll5 = ALL_OBLIGATORY_PRAYERS.every(p => triggers.includes(p));
+        if (w.trigger_position !== "during" || !hasAll5 || w.start_anchor !== "fajr" || w.end_anchor !== "isha") {
+          errors.push(
+            `ID ${idStr}: in-sujood obligatory-prayer practice must use trigger_position='during' across all 5 prayers (fajr->isha)`
           );
         }
       }
@@ -768,18 +808,41 @@ export function validateTimingWindows(datasets) {
     );
   }
 
-  // Wave 10 PR A2: Regression guards for 7 reclassified timed practices (95, 419, 420, 445, 466, 468, 577)
+  // Wave 10/14 regression guards: ID 95 reclassified to reference_note (anytime), IDs 419 & 420 post-prayer, ID 577 in-prayer ('during')
+  const item95 = fullById.get("95");
   const ew95 = timing["95"];
-  if (!ew95 || ew95.recurrence !== "annual" || ew95.hijri_month !== 7 || ew95.all_month !== true || ew95.is_eve !== false) {
-    errors.push(`ID 95 (Rajab virtue/practice): expected annual all-month Rajab (hijri_month=7), got ${JSON.stringify(ew95)}`);
+  if (
+    !item95 ||
+    item95.entry_kind !== "reference_note" ||
+    item95.temporal !== "بدون تاريخ أو وقت محدد" ||
+    item95.calendar_rules !== undefined ||
+    !ew95 ||
+    ew95.recurrence !== "anytime"
+  ) {
+    errors.push(`ID 95 (Rajab virtue reference_note): expected reference_note with recurrence='anytime' and no calendar_rules (got kind=${JSON.stringify(item95?.entry_kind)}, ew=${JSON.stringify(ew95)})`);
   }
-  for (const postId of ["419", "420", "577"]) {
+  for (const postId of ["419", "420"]) {
     const it = fullById.get(postId);
     const ew = timing[postId];
     const hasAll5 = Array.isArray(ew?.prayer_triggers) && ALL_OBLIGATORY_PRAYERS.every(p => ew.prayer_triggers.includes(p));
     if (!it || it.schedule_mode !== "timed" || !ew || ew.recurrence !== "daily" || !hasAll5 || ew.trigger_position !== "after") {
       errors.push(`ID ${postId}: expected daily timed all-5-prayers post-prayer schedule (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`);
     }
+  }
+  const item577 = fullById.get("577");
+  const ew577 = timing["577"];
+  const has577All5 = Array.isArray(ew577?.prayer_triggers) && ALL_OBLIGATORY_PRAYERS.every(p => ew577.prayer_triggers.includes(p));
+  if (
+    !item577 ||
+    item577.schedule_mode !== "timed" ||
+    !ew577 ||
+    ew577.recurrence !== "daily" ||
+    !has577All5 ||
+    ew577.trigger_position !== "during" ||
+    ew577.start_anchor !== "fajr" ||
+    ew577.end_anchor !== "isha"
+  ) {
+    errors.push(`ID 577 (in-sujood obligatory prayer dua): expected daily timed all-5-prayers with trigger_position='during' and fajr->isha (got mode=${JSON.stringify(item577?.schedule_mode)}, ew=${JSON.stringify(ew577)})`);
   }
   const item445 = fullById.get("445");
   const ew445 = timing["445"];
@@ -844,22 +907,41 @@ export function validateTimingWindows(datasets) {
     }
   }
 
-  // Wave 13 PR 1: Regression guard for bedtime supplication ID 561 (re-anchored to Isha -> midnight)
-  const item561 = fullById.get("561");
-  const ew561 = timing["561"];
-  if (
-    !item561 ||
-    item561.schedule_mode !== "timed" ||
-    item561.schedule_anchor !== "isha" ||
-    !ew561 ||
-    ew561.recurrence !== "daily" ||
-    ew561.start_anchor !== "isha" ||
-    ew561.end_anchor !== "midnight" ||
-    ew561.start_offset_mins !== 15
-  ) {
-    errors.push(
-      `ID 561 (دعاء للاستيقاظ لصلاة الليل): expected daily timed isha (+15m) -> midnight schedule (got mode=${JSON.stringify(item561?.schedule_mode)}, anchor=${JSON.stringify(item561?.schedule_anchor)}, ew=${JSON.stringify(ew561)})`
-    );
+  // Wave 13/14: Regression guards for bedtime supplications IDs 561, 672, 674 (Isha +15m -> midnight)
+  // and excluded canonical duplicates ID 20 (-> 35) & ID 555 (-> 447)
+  for (const bedId of ["561", "672", "674"]) {
+    const bedItem = fullById.get(bedId);
+    const bedEw = timing[bedId];
+    if (
+      !bedItem ||
+      bedItem.schedule_mode !== "timed" ||
+      bedItem.schedule_anchor !== "isha" ||
+      !bedEw ||
+      bedEw.recurrence !== "daily" ||
+      bedEw.start_anchor !== "isha" ||
+      bedEw.end_anchor !== "midnight" ||
+      bedEw.start_offset_mins !== 15
+    ) {
+      errors.push(
+        `ID ${bedId}: expected daily timed isha (+15m) -> midnight bedtime schedule (got mode=${JSON.stringify(bedItem?.schedule_mode)}, anchor=${JSON.stringify(bedItem?.schedule_anchor)}, ew=${JSON.stringify(bedEw)})`
+      );
+    }
+  }
+  for (const [dupId, canonId] of [["20", "35"], ["555", "447"]]) {
+    const dupItem = fullById.get(dupId);
+    const dupEw = timing[dupId];
+    const canonEw = timing[canonId];
+    if (
+      !dupItem ||
+      dupItem.schedule_mode !== "excluded" ||
+      dupItem.canonical_id !== Number(canonId) ||
+      dupItem.calendar_rules !== undefined ||
+      !dupEw ||
+      !canonEw ||
+      JSON.stringify(dupEw) !== JSON.stringify(canonEw)
+    ) {
+      errors.push(`ID ${dupId}: excluded duplicate must match canonical ID ${canonId} execution_window with no calendar_rules`);
+    }
   }
 
   return {
