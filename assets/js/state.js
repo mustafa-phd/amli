@@ -1551,7 +1551,6 @@ export {
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
   OBLIGATORY_ALERT_SOUND_KEYS,
-  AUTO_SYNC_ALERT_KEYS,
   AUTO_SYNC_ALERT_SET,
   isAdhanClipMode,
   resolveStationSoundMode,

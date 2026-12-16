@@ -17,8 +17,6 @@ import {
   READER_FONT_MAX,
   READER_FONT_DEFAULT,
   READER_LINE_HEIGHT_DEFAULT,
-  READER_KEEP_AWAKE_DEFAULT,
-  READER_AUTO_SCROLL_SPEEDS,
   isSafeObjectKey,
   toPlainObject,
   state,
@@ -30,14 +28,7 @@ import {
   computeAppFontSizePx,
   computeUiFontScale,
   normalizeReaderLineHeight,
-  normalizeReaderAutoScrollSpeed,
-  getReaderAutoScrollSpeedIndex,
-  getReaderAutoScrollSpeedLabel,
-  isWakeLockSupported,
   saveReaderPrefsToStorage,
-  syncReciteDockUI,
-  acquireReaderWakeLock,
-  releaseReaderWakeLock,
   syncReaderSaveButton,
   hasArabicText
 } from "./core-app.js";
@@ -47,50 +38,31 @@ function syncTypographyControlsUI() {
   const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
   const sepia = Boolean(state.readerSepia);
   const showTashkeel = state.readerShowTashkeel !== false;
-  const keepAwake = typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT;
-  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed);
 
-  for (const prefix of ["reader", "settings"]) {
-    const dec = $(`#${prefix}FontDecBtn`);
-    const inc = $(`#${prefix}FontIncBtn`);
-    const range = $(`#${prefix}FontRange`);
-    const val = $(`#${prefix}FontSizeVal`);
-    if (dec) dec.disabled = size <= READER_FONT_MIN;
-    if (inc) inc.disabled = size >= READER_FONT_MAX;
-    if (range) range.value = String(size);
-    if (val) val.textContent = `${size}px`;
+  const dec = $("#settingsFontDecBtn");
+  const inc = $("#settingsFontIncBtn");
+  const range = $("#settingsFontRange");
+  const val = $("#settingsFontSizeVal");
+  if (dec) dec.disabled = size <= READER_FONT_MIN;
+  if (inc) inc.disabled = size >= READER_FONT_MAX;
+  if (range) range.value = String(size);
+  if (val) val.textContent = `${size}px`;
 
-    const lhVal = $(`#${prefix}LineHeightVal`);
-    if (lhVal) lhVal.textContent = String(lh);
-    $$(`#${prefix}LineHeightGroup .typo-seg-btn`).forEach(btn => {
-      btn.setAttribute("aria-pressed", String(Math.abs(Number(btn.dataset.lh) - lh) < 0.01));
-    });
+  const lhVal = $("#settingsLineHeightVal");
+  if (lhVal) lhVal.textContent = String(lh);
+  $$("#settingsLineHeightGroup .typo-seg-btn").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(Math.abs(Number(btn.dataset.lh) - lh) < 0.01));
+  });
 
-    const sepiaToggle = $(`#${prefix}SepiaToggle`);
-    if (sepiaToggle) sepiaToggle.checked = sepia;
-    const tashkeelToggle = $(`#${prefix}TashkeelToggle`);
-    if (tashkeelToggle) tashkeelToggle.checked = showTashkeel;
-  }
+  const sepiaToggle = $("#settingsSepiaToggle");
+  if (sepiaToggle) sepiaToggle.checked = sepia;
+  const tashkeelToggle = $("#settingsTashkeelToggle");
+  if (tashkeelToggle) tashkeelToggle.checked = showTashkeel;
 
   const rv = $("#readerView");
   if (rv) {
     if (sepia) rv.setAttribute("data-reader-surface", "sepia");
     else rv.removeAttribute("data-reader-surface");
-  }
-
-  const speedVal = $("#readerAutoScrollSpeedVal");
-  if (speedVal) speedVal.textContent = getReaderAutoScrollSpeedLabel(autoScrollSpeed);
-  $$("#readerAutoScrollSpeedGroup .typo-seg-btn").forEach(btn => {
-    btn.setAttribute("aria-pressed", String(Number(btn.dataset.speed) === autoScrollSpeed));
-  });
-
-  const wakeSupported = isWakeLockSupported();
-  const keepAwakeRow = $("#readerKeepAwakeRow");
-  const keepAwakeToggle = $("#readerKeepAwakeToggle");
-  if (keepAwakeRow) keepAwakeRow.hidden = !wakeSupported;
-  if (keepAwakeToggle) {
-    keepAwakeToggle.disabled = !wakeSupported;
-    keepAwakeToggle.checked = keepAwake;
   }
 
   $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
@@ -140,40 +112,6 @@ function applyReaderTashkeel(enabled, persist = false) {
   }
   return state.readerShowTashkeel;
 }
-
-function applyReaderKeepAwake(enabled, persist = false) {
-  state.readerKeepAwake = Boolean(enabled);
-  if (persist) saveReaderPrefsToStorage();
-  syncTypographyControlsUI();
-  if (state.readerKeepAwake) {
-    const rv = $("#readerView");
-    if (rv && !rv.hidden) {
-      acquireReaderWakeLock();
-    }
-  } else {
-    releaseReaderWakeLock();
-  }
-  syncReciteDockUI();
-  return state.readerKeepAwake;
-}
-
-function applyReaderAutoScrollSpeed(speed, persist = false) {
-  const normalized = normalizeReaderAutoScrollSpeed(speed);
-  state.readerAutoScrollSpeed = normalized;
-  if (persist) saveReaderPrefsToStorage();
-  syncTypographyControlsUI();
-  syncReciteDockUI();
-  return normalized;
-}
-
-function stepReaderAutoScrollSpeed(delta) {
-  const curIdx = getReaderAutoScrollSpeedIndex(state.readerAutoScrollSpeed);
-  const nextIdx = Math.max(0, Math.min(READER_AUTO_SCROLL_SPEEDS.length - 1, curIdx + delta));
-  const next = applyReaderAutoScrollSpeed(READER_AUTO_SCROLL_SPEEDS[nextIdx], true);
-  announceStatus(`سرعة التمرير التلقائي ${nextIdx + 1} من ${READER_AUTO_SCROLL_SPEEDS.length}`);
-  return next;
-}
-
 
 function stepReaderFontSize(delta) {
   const next = applyReaderFontSize((state.readerFontSize || READER_FONT_DEFAULT) + delta, true);
@@ -658,8 +596,7 @@ Object.assign(lazyHooks, {
   reloadCollectionsFromStorage,
   readReadingProgressFromStorage,
   readRecentReadsFromStorage,
-  isItemInAnyCollection,
-  hasCustomCollections
+  isItemInAnyCollection
 });
 
 Object.assign(coreHooks, {
@@ -668,9 +605,6 @@ Object.assign(coreHooks, {
   applyReaderLineHeight,
   applyReaderSepia,
   applyReaderTashkeel,
-  applyReaderKeepAwake,
-  applyReaderAutoScrollSpeed,
-  stepReaderAutoScrollSpeed,
   stepReaderFontSize,
   normalizeBookmarksList,
   normalizeCollectionsStore,
@@ -691,9 +625,6 @@ export {
   applyReaderLineHeight,
   applyReaderSepia,
   applyReaderTashkeel,
-  applyReaderKeepAwake,
-  applyReaderAutoScrollSpeed,
-  stepReaderAutoScrollSpeed,
   stepReaderFontSize,
   normalizeBookmarksList,
   normalizeCollectionsStore,

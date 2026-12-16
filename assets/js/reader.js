@@ -286,7 +286,6 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
   `;
 }
 
-let readerTriggerEl = null;
 let readerSheetTriggerEl = null;
 let readerScrollSaveTimer = null;
 let pendingReaderScrollState = null;
