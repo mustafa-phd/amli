@@ -212,14 +212,11 @@ function vibrateQiblaAligned() {
   }
 }
 
-function getQiblaCalibrationWarning(event, isAbs) {
+function getQiblaCalibrationWarning(event) {
   if (event && typeof event.webkitCompassAccuracy === "number" && Number.isFinite(event.webkitCompassAccuracy)) {
     if (event.webkitCompassAccuracy < 0 || event.webkitCompassAccuracy > QIBLA_ACCURACY_WARN_DEG) {
       return QIBLA_CALIBRATION_MAGNETIC_MSG;
     }
-  }
-  if (!isAbs && !qiblaRuntime.hasAbsolute) {
-    return QIBLA_CALIBRATION_RELATIVE_MSG;
   }
   return "";
 }
@@ -435,7 +432,7 @@ function handleQiblaOrientationEvent(event, isAbsoluteStream) {
   const heading = extractCompassHeading(event, qiblaRuntime.screenAngle);
   if (heading === null) return;
 
-  const calWarning = getQiblaCalibrationWarning(event, isAbs);
+  const calWarning = getQiblaCalibrationWarning(event);
   const calChanged = calWarning !== qiblaRuntime.calibrationWarning;
   qiblaRuntime.calibrationWarning = calWarning;
 

@@ -29,73 +29,31 @@ function normalizeTimeZone(timeZone) {
   return typeof timeZone === "string" ? timeZone.trim() : "";
 }
 
-function getLocalDatePartsFormatter() {
-  if (!localDatePartsFmt) {
-    localDatePartsFmt = new Intl.DateTimeFormat("en-US", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    });
-  }
-  return localDatePartsFmt;
-}
+const DATE_FMT_OPTS = { year: "numeric", month: "2-digit", day: "2-digit" };
+const DATETIME_FMT_OPTS = { ...DATE_FMT_OPTS, hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 
-function getLocalDateTimePartsFormatter() {
-  if (!localDateTimePartsFmt) {
-    localDateTimePartsFmt = new Intl.DateTimeFormat("en-US", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23"
-    });
-  }
-  return localDateTimePartsFmt;
-}
-
-function getDatePartsFormatter(timeZone) {
+function getPartsFormatter(timeZone, withTime = false) {
+  const cache = withTime ? DATETIME_PARTS_CACHE : DATE_PARTS_CACHE;
+  const baseOpts = withTime ? DATETIME_FMT_OPTS : DATE_FMT_OPTS;
+  const getLocal = () => {
+    if (withTime) {
+      if (!localDateTimePartsFmt) localDateTimePartsFmt = new Intl.DateTimeFormat("en-US", baseOpts);
+      return localDateTimePartsFmt;
+    }
+    if (!localDatePartsFmt) localDatePartsFmt = new Intl.DateTimeFormat("en-US", baseOpts);
+    return localDatePartsFmt;
+  };
   const tz = normalizeTimeZone(timeZone);
-  if (!tz) return getLocalDatePartsFormatter();
-  if (DATE_PARTS_CACHE.has(tz)) return DATE_PARTS_CACHE.get(tz);
+  if (!tz) return getLocal();
+  if (cache.has(tz)) return cache.get(tz);
   try {
-    const fmt = new Intl.DateTimeFormat("en-US", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      timeZone: tz
-    });
-    DATE_PARTS_CACHE.set(tz, fmt);
+    const fmt = new Intl.DateTimeFormat("en-US", { ...baseOpts, timeZone: tz });
+    cache.set(tz, fmt);
     VALID_TZ_CACHE.set(tz, true);
     return fmt;
   } catch {
-    const fallback = getLocalDatePartsFormatter();
-    DATE_PARTS_CACHE.set(tz, fallback);
-    VALID_TZ_CACHE.set(tz, false);
-    return fallback;
-  }
-}
-
-function getDateTimePartsFormatter(timeZone) {
-  const tz = normalizeTimeZone(timeZone);
-  if (!tz) return getLocalDateTimePartsFormatter();
-  if (DATETIME_PARTS_CACHE.has(tz)) return DATETIME_PARTS_CACHE.get(tz);
-  try {
-    const fmt = new Intl.DateTimeFormat("en-US", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-      timeZone: tz
-    });
-    DATETIME_PARTS_CACHE.set(tz, fmt);
-    VALID_TZ_CACHE.set(tz, true);
-    return fmt;
-  } catch {
-    const fallback = getLocalDateTimePartsFormatter();
-    DATETIME_PARTS_CACHE.set(tz, fallback);
+    const fallback = getLocal();
+    cache.set(tz, fallback);
     VALID_TZ_CACHE.set(tz, false);
     return fallback;
   }
@@ -105,7 +63,7 @@ function isValidTimeZone(timeZone) {
   const tz = normalizeTimeZone(timeZone);
   if (!tz) return false;
   if (VALID_TZ_CACHE.has(tz)) return VALID_TZ_CACHE.get(tz);
-  getDatePartsFormatter(tz);
+  getPartsFormatter(tz, false);
   return Boolean(VALID_TZ_CACHE.get(tz));
 }
 
@@ -152,7 +110,7 @@ function getCivilDate(date = new Date(), timeZone = "") {
   if (cached) return cached;
   let result = null;
   try {
-    const fmt = getDatePartsFormatter(tz);
+    const fmt = getPartsFormatter(tz, false);
     const parts = fmt.formatToParts(d);
     let year = NaN;
     let month = NaN;
@@ -204,7 +162,7 @@ function civilDateToZonedNoon(civilOrDate, timeZone = "") {
     : getCivilDate(civilOrDate, timeZone);
   const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, 12, 0, 0);
   try {
-    const fmt = getDateTimePartsFormatter(timeZone);
+    const fmt = getPartsFormatter(timeZone, true);
     const parts = fmt.formatToParts(new Date(guessMs));
     let y = NaN;
     let m = NaN;
