@@ -1696,7 +1696,22 @@ function openBackupModal(triggerEl = null, options = {}) {
       </div>
 
       <div class="backup-panel" id="backupPanelExport" role="tabpanel" aria-labelledby="backupTabExport" ${initialTab === "export" ? "" : "hidden"}>
-        <div class="backup-sec">
+        ${hasFileHandleSync ? `
+        <div class="backup-sec" id="backupLinkedFileSection">
+          <div class="backup-sec-title">
+            <span>مزامنة تلقائية مع ملف محلي مرتبط</span>
+          </div>
+          <p class="backup-sec-note">اربط ملفاً (<bdi dir="ltr">.amli</bdi>) داخل مجلد متزامن (مثل iCloud أو Google Drive أو OneDrive) ليتم تحديث النسخة الاحتياطية تلقائياً عند كل تغيير في بياناتك.</p>
+          <div id="backupLinkedFileStatus" hidden>
+            <span class="backup-file-pill" id="backupLinkedFileName"></span>
+          </div>
+          <div class="backup-btn-row">
+            <button type="button" class="btn tonal sl" id="backupLinkFileBtn">ربط ملف نسخ احتياطي</button>
+            <button type="button" class="btn outlined sl" id="backupUnlinkFileBtn" hidden>إلغاء الربط</button>
+          </div>
+        </div>` : ""}
+
+        <div class="backup-sec" id="backupFullExportSection">
           <div class="backup-sec-title">
             <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
           </div>
@@ -1715,29 +1730,22 @@ function openBackupModal(triggerEl = null, options = {}) {
               <span>مشاركة</span>
             </button>
           </div>
+        </div>
+
+        <div class="backup-sec" id="backupQadaSection">
+          <div class="backup-sec-title">
+            <span>سجل القضاء وخطة السداد</span>
+          </div>
+          <p class="backup-sec-note">تصدير نسخة مستقلة لبيانات القضاء وخطة السداد فقط بصيغة (<bdi dir="ltr">.amli</bdi>)، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
           <div class="backup-btn-row">
             <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn">
               ${ic("download", "s16")}
               <span>تنزيل سجل القضاء وخطة السداد (<bdi dir="ltr">.amli</bdi>)</span>
             </button>
           </div>
-          <div class="backup-error-box" id="backupExportError" role="alert" hidden></div>
         </div>
 
-        ${hasFileHandleSync ? `
-        <div class="backup-sec" id="backupLinkedFileSection">
-          <div class="backup-sec-title">
-            <span>مزامنة تلقائية مع ملف محلي مرتبط</span>
-          </div>
-          <p class="backup-sec-note">اربط ملفاً (<bdi dir="ltr">.amli</bdi>) داخل مجلد متزامن (مثل iCloud أو Google Drive أو OneDrive) ليتم تحديث النسخة الاحتياطية تلقائياً عند كل تغيير في بياناتك.</p>
-          <div id="backupLinkedFileStatus" hidden>
-            <span class="backup-file-pill" id="backupLinkedFileName"></span>
-          </div>
-          <div class="backup-btn-row">
-            <button type="button" class="btn tonal sl" id="backupLinkFileBtn">ربط ملف نسخ احتياطي</button>
-            <button type="button" class="btn outlined sl" id="backupUnlinkFileBtn" hidden>إلغاء الربط</button>
-          </div>
-        </div>` : ""}
+        <div class="backup-error-box" id="backupExportError" role="alert" hidden></div>
       </div>
 
       <div class="backup-panel" id="backupPanelImport" role="tabpanel" aria-labelledby="backupTabImport" ${initialTab === "import" ? "" : "hidden"}>

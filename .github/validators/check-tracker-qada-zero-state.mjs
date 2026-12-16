@@ -122,12 +122,19 @@ export async function validateTrackerQadaZeroState() {
   const qadaResetBoxHtml = qadaResetBoxStart >= 0 && qadaResetBoxEnd > qadaResetBoxStart ? trackerHtml.slice(qadaResetBoxStart, qadaResetBoxEnd) : "";
   assert(qadaResetBoxHtml.includes("تأكد من نسخ اعمالك احتياطيا"), "#trackerQadaResetConfirmBox must show reminder 'تأكد من نسخ اعمالك احتياطيا'");
 
+  const idxObligatoryGrid = trackerHtml.indexOf('id="trackerObligatoryGrid"');
   const idxExcusedRow = trackerHtml.indexOf('id="trackerExcusedPauseRow"');
+  const idxExcusedToggle = trackerHtml.indexOf('id="trackerExcusedPauseToggle"');
   const idxAutoAccrual = trackerHtml.indexOf('id="qadaAutoAccrualToggle"');
-  const idxHistoryFooter = trackerHtml.indexOf('class="history-footer"');
+  const idxChecklistEnd = trackerHtml.indexOf("</section>", idxChecklist);
   assert(
-    idxExcusedRow > idxHistory && idxAutoAccrual > idxExcusedRow && idxAutoAccrual < idxHistoryFooter && idxHistoryFooter < idxChecklist,
-    "tracker.html must place #qadaAutoAccrualToggle directly underneath #trackerExcusedPauseRow inside #trackerHistoryCard"
+    idxObligatoryGrid > idxChecklist &&
+    idxExcusedRow > idxObligatoryGrid &&
+    idxExcusedToggle > idxExcusedRow &&
+    idxAutoAccrual > idxExcusedToggle &&
+    idxAutoAccrual < idxChecklistEnd &&
+    idxChecklistEnd < idxQada,
+    "tracker.html must place both #trackerExcusedPauseToggle (#trackerExcusedPauseRow) and #qadaAutoAccrualToggle at the end of #trackerChecklistCard after #trackerObligatoryGrid"
   );
 
   // 2. CSS checks: compact zero-state classes and 44px minimum touch target

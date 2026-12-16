@@ -4,6 +4,7 @@
  * Qada auto-accrual skipping, and v1 backup compatibility.
  */
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
@@ -25,7 +26,7 @@ import {
   syncStationToWorshipHistory,
   recordWorshipDhikr
 } from "../../assets/js/core-app.js";
-import { getPendingQadaAccrual } from "../../assets/js/tracker-tasbih.js";
+import { getPendingQadaAccrual, renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
 
 function fullDayEntry() {
   const stations = {};
@@ -112,11 +113,46 @@ export async function validateExcusedWorshipDays() {
     setWorshipDayExcused(todayKey, false);
     assert(isWorshipDayExcused(state.worshipHistory, todayKey) === false, "setWorshipDayExcused(today, false) must unmark day");
 
-    setExcusedPauseActive(true);
+    setExcusedPauseActive(true, now);
     assert(state.excusedPauseActive === true && storage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === "1", "setExcusedPauseActive(true) must persist '1'");
     assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "Enabling excused pause must mark today excused");
-    setExcusedPauseActive(false);
+    setExcusedPauseActive(false, now);
     assert(state.excusedPauseActive === false && storage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === null, "setExcusedPauseActive(false) must clear storage key");
+    assert(isWorshipDayExcused(state.worshipHistory, todayKey) === false, "Disabling excused pause must clear today's excused mark");
+
+    // Scenario E2 (v200): Disabling excused pause hides #trackerExcusedBanner while preserving historical excused days & streak bridging
+    state.worshipHistory = {
+      [keyOf(-2)]: fullDayEntry(),
+      [keyOf(-1)]: { stations: {}, dhikrTotal: 0, tasbihSessions: 0, excused: true }
+    };
+    state.trackerSelectedDateKey = null;
+    const { byId, doc } = createMockDocument({
+      elements: [
+        ["trackerChecklistCard", "section"],
+        ["trackerChecklistTitleText", "span"],
+        ["trackerSelectedDateLabel", "span"],
+        ["trackerPastDayBadge", "span", { hidden: true }],
+        ["trackerPrevDayBtn", "button"],
+        ["trackerNextDayBtn", "button"],
+        ["trackerReturnTodayBtn", "button", { hidden: true }],
+        ["trackerExcusedBanner", "div", { hidden: true }],
+        ["trackerObligatoryGrid", "div"],
+        ["trackerTodayObligatoryBadge", "span"]
+      ]
+    });
+    withMockEnv({ globals: { document: doc } }, () => {
+      setExcusedPauseActive(true, now);
+      renderTrackerChecklist(now);
+      assert(byId.get("trackerExcusedBanner").hidden === false, "Enabling excused pause must show #trackerExcusedBanner");
+
+      setExcusedPauseActive(false, now);
+      renderTrackerChecklist(now);
+      assert(byId.get("trackerExcusedBanner").hidden === true, "Disabling excused pause must immediately hide #trackerExcusedBanner");
+      assert(isWorshipDayExcused(state.worshipHistory, todayKey) === false, "Today must no longer be marked excused after disabling pause");
+      assert(isWorshipDayExcused(state.worshipHistory, keyOf(-1)) === true, "Historical excused day must be preserved after disabling pause");
+      const streakAfterOff = computeWorshipStreaks(state.worshipHistory, now);
+      assert(streakAfterOff.currentStreak === 1, `Historical excused day must still bridge streak=1 after disabling pause, got ${streakAfterOff.currentStreak}`);
+    });
 
     // Scenario F (v186): loadWorshipHistory backfills skipped days while excused pause is active
     storage.clear();

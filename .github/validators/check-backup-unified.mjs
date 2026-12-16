@@ -477,6 +477,27 @@ export async function validateBackupUnified() {
     assert(modalSrc.includes('id="backupImportFileInput" accept=".amli"'), "Import file picker must strictly accept .amli only (no .json, no .txt)");
     assert(!modalSrc.includes('id="backupIncludeQadaToggle"'), "Backup modal must remove optional Qada toggle #backupIncludeQadaToggle");
     assert(modalSrc.includes('id="backupDownloadQadaBtn"') && modalSrc.includes("سجل القضاء وخطة السداد"), "Backup modal must include dedicated standalone Qada .amli export button #backupDownloadQadaBtn");
+    const idxPanelExport = modalSrc.indexOf('id="backupPanelExport"');
+    const idxLinkedSec = modalSrc.indexOf('id="backupLinkedFileSection"');
+    const idxFullSec = modalSrc.indexOf('id="backupFullExportSection"');
+    const idxFullTitle = modalSrc.indexOf("مشاركة أو تنزيل ملف النسخة الاحتياطية");
+    const idxQadaSec = modalSrc.indexOf('id="backupQadaSection"');
+    const idxQadaBtn = modalSrc.indexOf('id="backupDownloadQadaBtn"');
+    const idxPanelImport = modalSrc.indexOf('id="backupPanelImport"');
+    assert(
+      idxPanelExport >= 0 &&
+      idxLinkedSec > idxPanelExport &&
+      idxFullSec > idxLinkedSec &&
+      idxFullTitle > idxFullSec &&
+      idxQadaSec > idxFullTitle &&
+      idxQadaBtn > idxQadaSec &&
+      idxPanelImport > idxQadaBtn,
+      "Backup modal must order sections: linked file auto-sync first -> full backup (without #backupDownloadQadaBtn) -> dedicated Qada section (with #backupDownloadQadaBtn) -> import/restore"
+    );
+    const fullSecHtml = idxFullSec >= 0 && idxQadaSec > idxFullSec ? modalSrc.slice(idxFullSec, idxQadaSec) : "";
+    assert(!fullSecHtml.includes('id="backupDownloadQadaBtn"'), "Full backup section must not contain #backupDownloadQadaBtn");
+    const qadaSecHtml = idxQadaSec >= 0 && idxPanelImport > idxQadaSec ? modalSrc.slice(idxQadaSec, idxPanelImport) : "";
+    assert(qadaSecHtml.includes("سجل القضاء وخطة السداد") && qadaSecHtml.includes('id="backupDownloadQadaBtn"'), "Dedicated Qada section must contain heading 'سجل القضاء وخطة السداد' and #backupDownloadQadaBtn");
     assert(!modalSrc.includes('id="backupUpdateLinkedBtn"'), "Backup modal must remove manual #backupUpdateLinkedBtn button");
     assert(modalSrc.includes("تلقائياً"), "Linked backup file section must explain automatic updates");
     assert(modalSrc.includes('id="backupExportPassphrase"'), "Backup modal must include optional password input #backupExportPassphrase");
