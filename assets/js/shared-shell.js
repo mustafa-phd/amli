@@ -392,7 +392,7 @@ function getObstacleBounds(targetBounds = null, targetEl = null) {
   const viewportHeight = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
   let topBound = 0;
 
-  const appBar = document.getElementById("appBar");
+  const appBar = document.getElementById("appBar") || document.getElementById("readerHeader");
   let appBarBottom = 0;
   if (appBar && isElementRendered(appBar)) {
     const r = appBar.getBoundingClientRect();

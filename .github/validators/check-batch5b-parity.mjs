@@ -89,15 +89,17 @@ export async function validateBatch5bParity() {
     "backup.js must preserve custom adhkar fields in backup normalization"
   );
 
-  // 3. Streamlined Reader live GPU progress bar, settings tashkeel toggle & copy (in-reader search/typo popover intentionally removed in v227)
+  // 3. Streamlined Reader live GPU progress bar, settings tashkeel toggle & copy (standalone aml.html in v229)
+  const amlHtml = readText("aml.html");
+  const amlCss = readText("assets/css/aml.css");
   assert(
     !readerJs.includes('id="readerSearchBtn"') &&
     !readerJs.includes('id="readerSearchBar"') &&
     !readerJs.includes('id="readerTypoBtn"') &&
     !readerJs.includes('id="readerTypoPopover"') &&
-    readerJs.includes('id="readerProgressBar"') &&
-    readerJs.includes('id="readerProgressPct"'),
-    "reader.js must keep progress bar/pct while removing #readerSearchBtn/#readerSearchBar/#readerTypoBtn/#readerTypoPopover"
+    amlHtml.includes('id="readerProgressBar"') &&
+    amlHtml.includes('id="readerProgressPct"'),
+    "aml.html and reader.js must keep progress bar/pct while removing #readerSearchBtn/#readerSearchBar/#readerTypoBtn/#readerTypoPopover"
   );
   assert(
     settingsHtml.includes('id="settingsTashkeelToggle"') && settingsPageJs.includes("applyReaderTashkeel"),
@@ -111,10 +113,11 @@ export async function validateBatch5bParity() {
     "reader.js must implement tashkeel stripping, copy button, and scaleX progress bar"
   );
   assert(
-    overlaysCss.includes(".reader-progress-fill") &&
+    amlCss.includes(".reader-progress-fill") &&
+    !amlCss.includes(".reader-search-bar") &&
     !overlaysCss.includes(".reader-search-bar") &&
     !overlaysCss.includes("mark.reader-match"),
-    "overlays.css must keep .reader-progress-fill and remove dead reader search bar styles"
+    "aml.css and overlays.css must keep .reader-progress-fill and remove dead reader search bar styles"
   );
 
   // 4. Hijri tools module precache & unit tests (calendar.html secondary widget intentionally removed in v220)

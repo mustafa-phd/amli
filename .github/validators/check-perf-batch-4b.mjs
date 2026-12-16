@@ -132,10 +132,11 @@ export async function validatePerfBatch4b() {
     { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 9 },
     { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 9 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 13 },
-    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 9 }
+    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 9 },
+    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 11, allowReaderModules: true }
   ];
 
-  for (const { html, entry, expectedCount } of pageEntries) {
+  for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
     assert(!htmlSrc.includes("overlays.css"), `${html} must not include render-blocking overlays.css link`);
     const graph = computeTransitiveStaticGraph(entry);
@@ -162,7 +163,10 @@ export async function validatePerfBatch4b() {
     for (const href of actualSet) {
       assert(expectedHrefs.has(href), `${html} has extra/non-static modulepreload href="${href}"`);
       const bare = href.split("?")[0];
-      assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
+      const allowedOnAml = allowReaderModules && (bare === "./assets/js/reader.js" || bare === "./assets/js/provenance-popover.js");
+      if (!allowedOnAml) {
+        assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
+      }
     }
     if (html === "calendar.html" || html === "library.html" || html === "settings.html") {
       assert(!actualSet.has("./assets/js/worship-schedule.js"), `${html} must never preload worship-schedule.js`);
@@ -225,6 +229,7 @@ export async function validatePerfBatch4b() {
     "library.html",
     "tracker.html",
     "settings.html",
+    "aml.html",
     ...walkFiles("assets/js").filter(f => f.endsWith(".js")),
     ...walkFiles("data").filter(f => f.endsWith(".json"))
   ];
@@ -245,7 +250,7 @@ export async function validatePerfBatch4b() {
     name: "perf-batch-4b",
     ok: errors.length === 0,
     errors,
-    summary: `Lazy subsystems (core-app ${(coreBytes / 1024).toFixed(1)}KB), overlays.css split (base.css ${(baseCssBytes / 1024).toFixed(1)}KB raw / ${(baseCssGzip / 1024).toFixed(1)}KB gz), 5-page modulepreload parity, SW immutable cache & clean routes, and merged WOFF2 (${(coreFontBytes / 1024).toFixed(1)}KB, 0 uncovered codepoints) verified`
+    summary: `Lazy subsystems (core-app ${(coreBytes / 1024).toFixed(1)}KB), overlays.css split (base.css ${(baseCssBytes / 1024).toFixed(1)}KB raw / ${(baseCssGzip / 1024).toFixed(1)}KB gz), 6-page modulepreload parity, SW immutable cache & clean routes, and merged WOFF2 (${(coreFontBytes / 1024).toFixed(1)}KB, 0 uncovered codepoints) verified`
   };
 }
 

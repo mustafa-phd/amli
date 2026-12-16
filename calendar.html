@@ -9,11 +9,11 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=228"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=228">
-<link rel="stylesheet" href="./assets/css/verify-badge.css?v=228">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=228">
-<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=228">
+<script src="./assets/js/theme-boot.js?v=229"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=229">
+<link rel="stylesheet" href="./assets/css/verify-badge.css?v=229">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=229">
+<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=229">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -48,9 +48,6 @@
 <main class="wrap">
   <aside class="shell-sidebar search-controls-col" id="shellSidebar" aria-label="البحث والتصفية">
     <section class="card search-controls-card" id="searchInputSection" role="search" aria-label="البحث في الأعمال">
-      <div class="search-page-head">
-        <h2 class="search-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-search"/></svg>بحث</h2>
-      </div>
       <div class="gs-controls gs-controls-inline">
         <div class="sbar gs-sbar">
           <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
@@ -65,47 +62,49 @@
           <div class="recent-queries-list" id="recentQueriesList" role="list"></div>
         </div>
       </div>
-    </section>
 
-    <section class="sidebar-cats search-facet-panel" id="searchActsSection" aria-labelledby="searchActsHeading">
-      <h2 class="search-accordion-heading" id="searchActsHeading">
-        <button type="button" class="search-accordion-toggle sl" id="searchActsToggle" aria-expanded="false" aria-controls="searchActsPanel">
-          <span class="search-accordion-head-main">
-            <svg class="ms s20 search-accordion-ic" aria-hidden="true"><use href="#ic-auto_awesome"/></svg>
-            <span class="search-accordion-text">
-              <span class="sidebar-cats-title">الأعمال</span>
-              <span class="search-accordion-sub">تصفية النتائج حسب نوع العمل</span>
-            </span>
-          </span>
-          <span class="search-accordion-right">
-            <span class="sidebar-cats-count" id="searchActsTotal"></span>
-            <svg class="ms s20 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-          </span>
-        </button>
-      </h2>
-      <div class="search-accordion-panel" id="searchActsPanel" hidden>
-        <div class="cat-list" id="searchActsList" role="group" aria-label="تصفية حسب نوع العمل"></div>
-      </div>
-    </section>
+      <div class="search-facets-stack">
+        <section class="sidebar-cats search-facet-panel" id="searchActsSection" aria-labelledby="searchActsHeading">
+          <h2 class="search-accordion-heading" id="searchActsHeading">
+            <button type="button" class="search-accordion-toggle sl" id="searchActsToggle" aria-expanded="false" aria-controls="searchActsPanel">
+              <span class="search-accordion-head-main">
+                <svg class="ms s20 search-accordion-ic" aria-hidden="true"><use href="#ic-auto_awesome"/></svg>
+                <span class="search-accordion-text">
+                  <span class="sidebar-cats-title">الأعمال</span>
+                  <span class="search-accordion-sub">تصفية النتائج حسب نوع العمل</span>
+                </span>
+              </span>
+              <span class="search-accordion-right">
+                <span class="sidebar-cats-count" id="searchActsTotal"></span>
+                <svg class="ms s20 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+              </span>
+            </button>
+          </h2>
+          <div class="search-accordion-panel" id="searchActsPanel" hidden>
+            <div class="cat-list" id="searchActsList" role="group" aria-label="تصفية حسب نوع العمل"></div>
+          </div>
+        </section>
 
-    <section class="sidebar-cats search-facet-panel search-cats-panel" id="searchCatsSection" aria-labelledby="searchCatsHeading">
-      <h2 class="search-accordion-heading" id="searchCatsHeading">
-        <button type="button" class="search-accordion-toggle sl" id="searchCatsToggle" aria-expanded="false" aria-controls="searchCatsPanel">
-          <span class="search-accordion-head-main">
-            <svg class="ms s20 search-accordion-ic" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>
-            <span class="search-accordion-text">
-              <span class="sidebar-cats-title">تصنيفات</span>
-              <span class="search-accordion-sub">تصفية النتائج حسب الباب والمحفوظات</span>
-            </span>
-          </span>
-          <span class="search-accordion-right">
-            <span class="sidebar-cats-count" id="desktopCatsTotal"></span>
-            <svg class="ms s20 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-          </span>
-        </button>
-      </h2>
-      <div class="search-accordion-panel" id="searchCatsPanel" hidden>
-        <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
+        <section class="sidebar-cats search-facet-panel search-cats-panel" id="searchCatsSection" aria-labelledby="searchCatsHeading">
+          <h2 class="search-accordion-heading" id="searchCatsHeading">
+            <button type="button" class="search-accordion-toggle sl" id="searchCatsToggle" aria-expanded="false" aria-controls="searchCatsPanel">
+              <span class="search-accordion-head-main">
+                <svg class="ms s20 search-accordion-ic" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>
+                <span class="search-accordion-text">
+                  <span class="sidebar-cats-title">تصنيفات</span>
+                  <span class="search-accordion-sub">تصفية النتائج حسب الباب والمحفوظات</span>
+                </span>
+              </span>
+              <span class="search-accordion-right">
+                <span class="sidebar-cats-count" id="desktopCatsTotal"></span>
+                <svg class="ms s20 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+              </span>
+            </button>
+          </h2>
+          <div class="search-accordion-panel" id="searchCatsPanel" hidden>
+            <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
+          </div>
+        </section>
       </div>
     </section>
   </aside>
@@ -163,6 +162,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=228"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=229"></script>
 </body>
 </html>

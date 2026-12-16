@@ -23,7 +23,8 @@ const HTML_PAGES = [
   { file: "calendar.html", pageCss: "./assets/css/calendar.css", pageJs: "./assets/js/pages/calendar.js", extraCss: ["./assets/css/verify-badge.css"] },
   { file: "library.html", pageCss: "./assets/css/library.css", pageJs: "./assets/js/pages/library.js", extraCss: ["./assets/css/verify-badge.css"] },
   { file: "tracker.html", pageCss: "./assets/css/tracker.css", pageJs: "./assets/js/pages/tracker.js", extraCss: [] },
-  { file: "settings.html", pageCss: "./assets/css/settings.css", pageJs: "./assets/js/pages/settings.js", extraCss: ["./assets/css/typography-controls.css", "./assets/css/alert-card-shared.css"] }
+  { file: "settings.html", pageCss: "./assets/css/settings.css", pageJs: "./assets/js/pages/settings.js", extraCss: ["./assets/css/typography-controls.css", "./assets/css/alert-card-shared.css"] },
+  { file: "aml.html", pageCss: "./assets/css/aml.css", pageJs: "./assets/js/pages/aml.js", extraCss: ["./assets/css/verify-badge.css"] }
 ];
 
 export function validateCacheBust() {
@@ -141,7 +142,7 @@ export function validateCacheBust() {
     name: "cache-bust",
     ok: errors.length === 0,
     errors,
-    summary: `mafatih-m3-v${cacheVer} lockstep verified across sw.js (${swVersionedCount} assets), 5 HTML pages (${htmlTagCount} tags), and core-app.js (${coreTagCount} tag) — ${totalTags} total ?v=${cacheVer} references; DETAIL_CACHE_NAME mafatih-details-v${detailCacheVer} synced`
+    summary: `mafatih-m3-v${cacheVer} lockstep verified across sw.js (${swVersionedCount} assets), ${HTML_PAGES.length} HTML pages (${htmlTagCount} tags), and core-app.js (${coreTagCount} tag) — ${totalTags} total ?v=${cacheVer} references; DETAIL_CACHE_NAME mafatih-details-v${detailCacheVer} synced`
   };
 }
 

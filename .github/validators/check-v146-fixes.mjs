@@ -4,21 +4,21 @@ import { fmtTimeWithSeconds } from "../../assets/js/core-app.js";
 export async function validateV146Fixes() {
   const { errors, assert } = createAssert();
 
-  // 1. Deed completion button visible at top inside both #readerView and #modalRoot
+  // 1. Deed completion button visible at top inside both aml.html (.timing-head) and #modalRoot
   const readerSrc = readText("assets/js/reader.js");
   assert(
-    readerSrc.includes('id="readerCompleteBtn"') && readerSrc.includes('id="readerCompleteBar"'),
-    "reader.js must render #readerCompleteBar with #readerCompleteBtn inside the modal"
+    readerSrc.includes('id="readerCompleteBtn"') && !readerSrc.includes('id="readerCompleteBar"'),
+    "reader.js must render #readerCompleteBtn inside .timing-head (without standalone #readerCompleteBar)"
   );
   assert(
-    readerSrc.includes('"تم الإكمال"') && readerSrc.includes('"إكمال العمل"'),
-    "reader.js must use 'إكمال العمل' / 'تم الإكمال' labels"
+    readerSrc.includes('"اكتمل"') && readerSrc.includes('"إكمال العمل"'),
+    "reader.js must use 'إكمال العمل' / 'اكتمل' labels"
   );
-  const completeBarIdx = readerSrc.indexOf("${completeBarHtml}");
+  const timingIdx = readerSrc.indexOf("${timingHtml}");
   const textBlockIdx = readerSrc.indexOf("${textBlock}");
   assert(
-    completeBarIdx !== -1 && textBlockIdx !== -1 && completeBarIdx < textBlockIdx,
-    "reader.js must place ${completeBarHtml} above ${textBlock} so completion button is visible immediately on modal open"
+    timingIdx !== -1 && textBlockIdx !== -1 && timingIdx < textBlockIdx,
+    "reader.js must place ${timingHtml} (with #readerCompleteBtn) above ${textBlock} so completion button is visible immediately"
   );
 
   const deedModalSrc = readText("assets/js/deed-modal.js");

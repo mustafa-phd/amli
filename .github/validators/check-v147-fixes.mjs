@@ -40,7 +40,7 @@ export async function validateV147Fixes() {
   );
 
   // 2. Notification status text removed + single #notifBtn in header wrapping #notifPopover (both buttons inside popover)
-  for (const rel of HTML_PAGES) {
+  for (const rel of HTML_PAGES.filter(f => f !== "aml.html")) {
     const html = readText(rel);
     assert(
       html.includes('id="notifMenuWrap"') && html.includes('id="notifBtn"') && !html.includes('id="notifDisableBtn"'),

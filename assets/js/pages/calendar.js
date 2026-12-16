@@ -47,7 +47,7 @@ import { isItemInAnyCollection } from "../collections-prefs.js";
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
 const GLOBAL_SEARCH_MOBILE_PAGE_SIZE = 16;
-const GLOBAL_SEARCH_DESKTOP_PAGE_SIZE = 30;
+const GLOBAL_SEARCH_DESKTOP_PAGE_SIZE = 32;
 let globalSearchUserExpanded = false;
 
 function isSearchDesktopViewport() {

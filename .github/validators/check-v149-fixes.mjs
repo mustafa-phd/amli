@@ -26,7 +26,7 @@ export async function validateV149Fixes() {
   const alertCardSharedCss = readText("assets/css/alert-card-shared.css");
 
   // 1. Static checks: #notifBtn + #notifPopover (no enable button; manage + disable side-by-side)
-  for (const rel of HTML_PAGES) {
+  for (const rel of HTML_PAGES.filter(f => f !== "aml.html")) {
     const html = readText(rel);
     assert(
       html.includes('id="notifMenuWrap"') &&
