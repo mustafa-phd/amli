@@ -34,6 +34,20 @@ import {
 const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
 const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
 
+function getFreshCoreStations(now = new Date()) {
+  const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function"
+    ? coreHooks.isWorshipCacheValid(now)
+    : false;
+  let stations = cacheFresh ? (state.stations || []) : [];
+  if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
+    stations = coreHooks.buildWorshipStations(now) || [];
+  }
+  if (!stations.length && typeof coreHooks.isWorshipCacheValid !== "function") {
+    stations = state.stations || [];
+  }
+  return stations.filter(s => s && s.isCore);
+}
+
 function updateAlertCacheStatusUI(text, visible = true) {
   const el = $("#alertCacheStatus");
   if (!el) return;
@@ -316,8 +330,7 @@ function handleNotifDisableClick(e) {
   state.alertPrefs = saveAlertPrefs({ ...prev, enabled: false });
   stopAdhanPlayback();
   const now = new Date();
-  const coreStations = (state.stations || []).filter(s => s.isCore);
-  scheduleNextStationAlert(now, coreStations);
+  scheduleNextStationAlert(now, []);
   triggerBackgroundAlertSync({ now, force: true });
   closeHeaderPopovers();
   syncNotifBtn();
@@ -335,7 +348,7 @@ async function handleNotifEnableClick(e) {
   if (!("Notification" in window)) {
     if (wasDisabled) {
       const now = new Date();
-      const coreStations = (state.stations || []).filter(s => s.isCore);
+      const coreStations = getFreshCoreStations(now);
       if (coreStations.length) {
         scheduleNextStationAlert(now, coreStations);
       }
@@ -392,7 +405,7 @@ async function handleNotifEnableClick(e) {
 
 function scheduleCoreStationAlertsNow() {
   const now = new Date();
-  const coreStations = (state.stations || []).filter(s => s.isCore);
+  const coreStations = getFreshCoreStations(now);
   if (coreStations.length) {
     checkStationNotifications(now, coreStations);
     scheduleNextStationAlert(now, coreStations);
@@ -423,7 +436,7 @@ function bindAlertToggleContainer(container) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
       }
       const now = new Date();
-      const coreStations = (state.stations || []).filter(s => s.isCore);
+      const coreStations = getFreshCoreStations(now);
       if (coreStations.length) scheduleNextStationAlert(now, coreStations);
       triggerBackgroundAlertSync({ now, force: true });
     };
@@ -438,7 +451,7 @@ if (alertPreOffsetSelectEl) {
     const optLabel = alertPreOffsetSelectEl.selectedOptions?.[0]?.textContent?.trim() || "";
     if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
     const now = new Date();
-    const coreStations = (state.stations || []).filter(s => s.isCore);
+    const coreStations = getFreshCoreStations(now);
     if (coreStations.length) scheduleNextStationAlert(now, coreStations);
     triggerBackgroundAlertSync({ now, force: true });
   };

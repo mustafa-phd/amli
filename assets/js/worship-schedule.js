@@ -277,7 +277,8 @@ function buildCoreWorshipStations({
   endOfNight: endOfNightArg,
   showShuruq = false,
   showAsrFadila = false,
-  showIshaOpt = false
+  showIshaOpt = false,
+  isRamadan = false
 } = {}) {
   const ctx = scheduleCtx && typeof scheduleCtx === "object" ? scheduleCtx : null;
   const effectiveNow = now !== null ? now : (ctx ? ctx.now : new Date());
@@ -363,10 +364,13 @@ function buildCoreWorshipStations({
   const laylStart = (isValidDate(laylStartRaw) && isValidDate(laylEnd))
     ? new Date(Math.min(laylEnd.getTime(), Math.max(nightFloorMs, laylStartRaw.getTime())))
     : laylStartRaw;
+  const saharSunnah = isPreFajr ? effectiveOngoingSunnah : effectiveEveningSunnah;
   const saharFloorDate = isPreFajr ? ongoingMidnight : effectiveEveningSunnah.middleOfTheNight;
   const saharFloorMs = isValidDate(saharFloorDate) ? Math.max(nightFloorMs, saharFloorDate.getTime()) : nightFloorMs;
   const saharEnd = laylEnd;
-  const saharStartRaw = addMins(saharEnd, -45);
+  const saharStartRaw = (isRamadan && saharSunnah && isValidDate(saharSunnah.lastThirdOfTheNight))
+    ? saharSunnah.lastThirdOfTheNight
+    : addMins(saharEnd, -45);
   const saharStart = isValidDate(saharEnd)
     ? new Date(Math.min(saharEnd.getTime(), Math.max(saharFloorMs, saharStartRaw.getTime())))
     : saharStartRaw;
@@ -793,7 +797,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
 
   for (let i = 0; i < coreStations.length; i++) {
     const st = coreStations[i];
-    if (!st || !st.id) continue;
+    if (!st || !st.id || st.id === "eve_deeds") continue;
     const stStartMs = getValidTimeMs(st.time);
     const stEndMs = getValidTimeMs(st.endTime);
     if (!Number.isFinite(stStartMs) || !Number.isFinite(stEndMs)) continue;

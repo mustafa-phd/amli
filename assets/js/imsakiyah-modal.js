@@ -159,7 +159,7 @@ function computeMonthlyTimetable({
 
   const daysCount = monthLen(safeYear, safeMonth);
   const params = PrayerTiming.buildCalcParameters(coords, calcSettings, AstroEngine);
-  const firstGreg = hijriToGregorian(safeYear, safeMonth, 1, now);
+  const firstGreg = hijriToGregorian(safeYear, safeMonth, 1, now, safeOffset);
   const firstZonedNoon = TzDate.civilDateToZonedNoon(
     {
       year: firstGreg.getFullYear(),

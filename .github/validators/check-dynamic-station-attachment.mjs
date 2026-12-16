@@ -201,8 +201,8 @@ export function validateDynamicStationAttachment(datasets) {
     }
     for (const id of DAILY_PRE_PRAYER_IDS) {
       const st = entry1400ById.get(id);
-      if (!st || st.parentStationId === "anytime_daily" || st.parentStationId !== "maghrib") {
-        errors.push(`14:00 buildWorshipStations pre-prayer ID ${id}: expected 'maghrib', got ${JSON.stringify(st?.parentStationId)}`);
+      if (!st || st.parentStationId === "anytime_daily" || st.parentStationId !== "asr") {
+        errors.push(`14:00 buildWorshipStations pre-prayer ID ${id}: expected 'asr', got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
     const st410At1400 = entry1400ById.get(410);

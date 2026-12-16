@@ -11,6 +11,7 @@ import {
   normalizeQadaLedger,
   hydrateSavedLocationState,
   loadAlertPrefs,
+  normalizeAlertPrefs,
   loadTasbihState,
   loadTimerFilters
 } from "./state.js";
@@ -45,7 +46,8 @@ import {
   readCalcSettings,
   readHijriOffset,
   renderWorshipTimes,
-  refreshWorshipProgressUI
+  refreshWorshipProgressUI,
+  triggerBackgroundAlertSync
 } from "./core-app.js";
 
 const pendingSyncDomains = new Set();
@@ -125,8 +127,10 @@ function rehydrateCrossTabDomain(domain, ctx) {
     case "location": {
       hydrateSavedLocationState();
       invalidateWorshipCache();
+      lazyHooks.clearMonthlyTimetableCache?.();
       flags.needLocationUI = true;
       flags.needQiblaUI = true;
+      flags.needMonthlyTimetable = true;
       if (isTimesPage) flags.needWorshipTimes = true;
       if (isTrackerPage) flags.needTrackerTab = true;
       if (isCalendarPage) {
@@ -140,7 +144,9 @@ function rehydrateCrossTabDomain(domain, ctx) {
     case "calcSettings": {
       state.calcSettings = readCalcSettings();
       invalidateWorshipCache();
+      lazyHooks.clearMonthlyTimetableCache?.();
       flags.needLocationUI = true;
+      flags.needMonthlyTimetable = true;
       if (isTimesPage) flags.needWorshipTimes = true;
       if (isTrackerPage) flags.needTrackerTab = true;
       syncCrossTabRollover();
@@ -153,6 +159,10 @@ function rehydrateCrossTabDomain(domain, ctx) {
       state.viewHijri = { ...state.hijri };
       state.selectedDay = { ...state.hijri };
       state.trackerSelectedDateKey = null;
+      invalidateWorshipCache();
+      dayMatchCache.clear();
+      lazyHooks.clearMonthlyTimetableCache?.();
+      flags.needMonthlyTimetable = true;
       syncHijriDisplay();
       if (hasActivePageConfig()) scheduleNextSunsetRollover(now);
       if (isTimesPage) flags.needWorshipTimes = true;
@@ -224,6 +234,34 @@ function applyCrossTabUiRefresh(flags, domains) {
   if (flags.needAlertPrefsUI) {
     try { if (typeof coreHooks.syncAlertPrefsUI === "function") coreHooks.syncAlertPrefsUI(); } catch {}
     try { syncNotifBtn(); } catch {}
+    try {
+      const now = new Date();
+      const prefs = normalizeAlertPrefs(state.alertPrefs);
+      const scheduleAlert = typeof coreHooks.scheduleNextStationAlert === "function"
+        ? coreHooks.scheduleNextStationAlert
+        : (typeof lazyHooks.scheduleNextStationAlert === "function" ? lazyHooks.scheduleNextStationAlert : null);
+      if (scheduleAlert) {
+        let coreStations = [];
+        if (prefs.enabled !== false) {
+          const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function"
+            ? coreHooks.isWorshipCacheValid(now)
+            : false;
+          let stations = cacheFresh ? (state.stations || []) : [];
+          if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
+            stations = coreHooks.buildWorshipStations(now) || [];
+          }
+          if (!stations.length && typeof coreHooks.isWorshipCacheValid !== "function") {
+            stations = state.stations || [];
+          }
+          coreStations = stations.filter(s => s && s.isCore);
+        }
+        scheduleAlert(now, coreStations);
+      }
+      triggerBackgroundAlertSync({ now, force: true });
+    } catch {}
+  }
+  if (flags.needMonthlyTimetable && state.activeModal?.isMonthlyTimetable) {
+    try { lazyHooks.renderMonthlyTimetableBody?.(); } catch {}
   }
   if (flags.needWorshipTimes) {
     try { renderWorshipTimes(); } catch {}
@@ -300,6 +338,7 @@ function flushCrossTabSyncDomains() {
     needLocationUI: false,
     needQiblaUI: false,
     needAlertPrefsUI: false,
+    needMonthlyTimetable: false,
     needReaderSaveBtn: false
   };
 
@@ -325,6 +364,8 @@ function flushCrossTabSyncDomains() {
         state.trackerSelectedDateKey = null;
       }
       dayMatchCache.clear();
+      lazyHooks.clearMonthlyTimetableCache?.();
+      flags.needMonthlyTimetable = true;
       syncHijriDisplay();
       markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true, calendarTools: true });
     }

@@ -117,6 +117,8 @@ const worshipCache = {
 
 function invalidateWorshipCache() {
   invalidateSunsetBoundaryCache();
+  state.stations = [];
+  state.stationsDayKey = null;
   worshipCache.baseKey = null;
   worshipCache.baseTimes = null;
   worshipCache.nextBaseTimes = null;
@@ -282,12 +284,22 @@ function resolvePrayerTriggerWindow(ew, ctx) {
 
   const dhuhrEnd = ctx.dhuhrEnd || pt.sunset;
   const maghribEnd = ctx.maghribEnd || endOfNight;
+  const hasDhuhrTrigger = triggers.includes("dhuhr");
+  const hasMaghribTrigger = triggers.includes("maghrib");
+  const astroAsr = (ctx.dayPt && ctx.dayPt.asr) || pt.asr;
+  const astroIsha = (ctx.eveningPt && ctx.eveningPt.isha) || pt.isha;
+  const effectiveAsrStart = (hasDhuhrTrigger && astroAsr && !Number.isNaN(astroAsr.getTime()))
+    ? astroAsr
+    : asrStart;
+  const effectiveIshaStart = (hasMaghribTrigger && astroIsha && !Number.isNaN(astroIsha.getTime()))
+    ? astroIsha
+    : ishaStart;
   const prayerWindows = {
     fajr: { start: pt.fajr, end: pt.sunrise, endAnchor: "sunrise" },
     dhuhr: { start: pt.dhuhr, end: dhuhrEnd, endAnchor: "sunset" },
-    asr: { start: asrStart, end: pt.sunset, endAnchor: "sunset" },
+    asr: { start: effectiveAsrStart, end: pt.sunset, endAnchor: "sunset" },
     maghrib: { start: pt.maghrib, end: maghribEnd, endAnchor: "midnight" },
-    isha: { start: ishaStart, end: endOfNight, endAnchor: "midnight" }
+    isha: { start: effectiveIshaStart, end: endOfNight, endAnchor: "midnight" }
   };
   const explicitEnd = (pos !== "before" && ew.end_anchor)
     ? resolveAnchorTime(ew.end_anchor, ctx, true)
@@ -657,19 +669,6 @@ function buildWorshipStations(now = new Date()) {
     schedulePt,
     endOfNight
   } = scheduleCtx;
-  const base = WorshipSchedule.buildCoreWorshipStations({
-    ...scheduleCtx,
-    showShuruq: state.showShuruq,
-    showAsrFadila: state.showAsrFadila,
-    showIshaOpt: state.showIshaOpt
-  });
-  for (let i = 0; i < base.length; i++) {
-    const st = base[i];
-    if (!st) continue;
-    collectBoundary(st.time, 0);
-    collectBoundary(st.endTime, 1);
-  }
-
   const dayCtxTimes = {
     pt: calendarDayPt,
     prevPt: prevBaseTimes ? prevBaseTimes.pt : (prevSunset ? { sunset: prevSunset } : null),
@@ -678,6 +677,36 @@ function buildWorshipStations(now = new Date()) {
   const activeTz = getActiveTimeZone();
   const cityCivil = TzDate.getCivilDate(now, activeTz);
   const dayCtx = getIslamicDayContext(now, dayCtxTimes);
+  let activeOccHijri = state && state.hijri && state.hijri.year ? state.hijri : null;
+  if (!activeOccHijri) {
+    activeOccHijri = dayCtx.hijriDate || null;
+  }
+  if (activeOccHijri && isAfterSunset) {
+    const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+    const rolledHijri = addHijriDays(computeAutoHijriDate(now, 1), offset);
+    const alreadyRolledOver = Boolean(
+      rolledHijri &&
+      activeOccHijri.year === rolledHijri.year &&
+      activeOccHijri.month === rolledHijri.month &&
+      activeOccHijri.day === rolledHijri.day
+    );
+    if (!alreadyRolledOver) {
+      activeOccHijri = addHijriDays(activeOccHijri, 1);
+    }
+  }
+  const base = WorshipSchedule.buildCoreWorshipStations({
+    ...scheduleCtx,
+    showShuruq: state.showShuruq,
+    showAsrFadila: state.showAsrFadila,
+    showIshaOpt: state.showIshaOpt,
+    isRamadan: Boolean(activeOccHijri && activeOccHijri.month === 9)
+  });
+  for (let i = 0; i < base.length; i++) {
+    const st = base[i];
+    if (!st) continue;
+    collectBoundary(st.time, 0);
+    collectBoundary(st.endTime, 1);
+  }
   const islamicDow = dayCtx.islamicDow;
   const solarPhase = dayCtx.solarPhase;
   const isNocturnal = solarPhase === "night";
@@ -834,23 +863,6 @@ function buildWorshipStations(now = new Date()) {
     }
   };
 
-  let activeOccHijri = state && state.hijri && state.hijri.year ? state.hijri : null;
-  if (!activeOccHijri) {
-    activeOccHijri = getIslamicDayContext(now).hijriDate || null;
-  }
-  if (activeOccHijri && isAfterSunset) {
-    const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
-    const rolledHijri = addHijriDays(computeAutoHijriDate(now, 1), offset);
-    const alreadyRolledOver = Boolean(
-      rolledHijri &&
-      activeOccHijri.year === rolledHijri.year &&
-      activeOccHijri.month === rolledHijri.month &&
-      activeOccHijri.day === rolledHijri.day
-    );
-    if (!alreadyRolledOver) {
-      activeOccHijri = addHijriDays(activeOccHijri, 1);
-    }
-  }
   const activeMLen = activeOccHijri
     ? monthLen(activeOccHijri.year, activeOccHijri.month)
     : 30;

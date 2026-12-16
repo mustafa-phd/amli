@@ -106,6 +106,8 @@ function isPlainRecord(val) {
 // Page-scoped hook dispatchers (overridden by owning page modules)
 const invalidateWorshipCache = (...args) => {
   invalidateSunsetBoundaryCache();
+  state.stations = [];
+  state.stationsDayKey = null;
   return coreHooks.invalidateWorshipCache?.(...args);
 };
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes?.(...args);
@@ -233,11 +235,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=222";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=222";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=222";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=222";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=222";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=223";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=223";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=223";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=223";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=223";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -882,16 +884,18 @@ function getIslamicDayContext(now = new Date(), timesOverride = null) {
   };
 }
 
-function hijriToGregorian(y, m, d, now = new Date()) {
+function hijriToGregorian(y, m, d, now = new Date(), hijriOffsetOverride = null) {
+  const effectiveOffset = Number.isInteger(hijriOffsetOverride) ? hijriOffsetOverride : getHijriOffset();
   if (HIJRI_INTL.supported) {
     const startUtcDay = HIJRI_INTL.getMonthStartUtcDay(y, m);
     if (startUtcDay !== null) {
-      return utcDayToLocalDate(startUtcDay + (d - 1) - getHijriOffset());
+      return utcDayToLocalDate(startUtcDay + (d - 1) - effectiveOffset);
     }
   }
   const dayOffset = diffHijriDays(state.hijri, { year: y, month: m, day: d });
   const afterSunset = getSunsetRollover(now);
-  const shifted = TzDate.shiftCivilDate(TzDate.getCivilDate(now, getActiveTimeZone()), afterSunset + dayOffset);
+  const offsetDelta = Number.isInteger(hijriOffsetOverride) ? (getHijriOffset() - effectiveOffset) : 0;
+  const shifted = TzDate.shiftCivilDate(TzDate.getCivilDate(now, getActiveTimeZone()), afterSunset + dayOffset + offsetDelta);
   return new Date(shifted.year, shifted.month - 1, shifted.day);
 }
 
@@ -2002,10 +2006,14 @@ function syncHijriRollover(now = new Date()) {
   applyHijriDateUpdatePreservingSelection(nextHijri);
   invalidateWorshipCache();
   dayMatchCache.clear();
+  lazyHooks.clearMonthlyTimetableCache?.();
   syncHijriDisplay();
   loadProgressStore();
 
   syncTabsAfterHijriChange({ includeTimes: true, allowUndefinedCalendar: true });
+  if (state.activeModal?.isMonthlyTimetable) {
+    lazyHooks.renderMonthlyTimetableBody?.();
+  }
   if (state.activeTab !== "times") {
     triggerBackgroundAlertSync({ now, force: true });
   }
@@ -4921,6 +4929,8 @@ const _noop = () => {};
 if (typeof coreHooks.invalidateWorshipCache !== "function") {
   coreHooks.invalidateWorshipCache = () => {
     invalidateSunsetBoundaryCache();
+    state.stations = [];
+    state.stationsDayKey = null;
   };
 }
 for (const k of [
