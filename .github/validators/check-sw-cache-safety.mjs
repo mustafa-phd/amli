@@ -254,6 +254,55 @@ export async function validateSwCacheSafety() {
       offlineRes.status === 200 && (offlineBody === `fresh:${newAssetUrl}` || offlineBody === `stale:v${prevVer}`),
       `sw.js fetch handler must fall back to cached version via ignoreSearch when offline (status=${offlineRes.status}, body=${offlineBody})`
     );
+
+    // 2c. Online: unversioned JS (e.g. tracker-tasbih.js) MUST fetch fresh from network even when stale copy exists in cache
+    const unversionedJsUrl = `${ORIGIN}/assets/js/tracker-tasbih.js`;
+    await activeCache.put(
+      unversionedJsUrl,
+      new Response("stale:tracker-tasbih", {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      })
+    );
+    forceOffline = false;
+    const freshJsRes = await dispatchFetch(unversionedJsUrl);
+    const freshJsBody = await freshJsRes.text();
+    assert(
+      freshJsBody === `fresh:${unversionedJsUrl}`,
+      `sw.js must serve fresh network unversioned JS when online instead of stale cached copy (got ${freshJsBody})`
+    );
+    // Offline: unversioned JS MUST fall back to cached copy
+    forceOffline = true;
+    const offlineJsRes = await dispatchFetch(unversionedJsUrl);
+    const offlineJsBody = await offlineJsRes.text();
+    assert(
+      offlineJsRes.status === 200 && offlineJsBody === `fresh:${unversionedJsUrl}`,
+      `sw.js must fall back to cached unversioned JS when offline (status=${offlineJsRes.status}, body=${offlineJsBody})`
+    );
+
+    // 2d. Online: HTML navigation (tracker.html) MUST fetch fresh from network even when stale copy exists in cache
+    const navHtmlUrl = `${ORIGIN}/tracker.html`;
+    await activeCache.put(
+      "./tracker.html",
+      new Response("<html>stale-tracker</html>", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" }
+      })
+    );
+    forceOffline = false;
+    const freshNavRes = await dispatchFetch(navHtmlUrl);
+    const freshNavBody = await freshNavRes.text();
+    assert(
+      freshNavBody === `fresh:${navHtmlUrl}`,
+      `sw.js must serve fresh network HTML on navigation when online (got ${freshNavBody})`
+    );
+    forceOffline = true;
+    const offlineNavRes = await dispatchFetch(navHtmlUrl);
+    const offlineNavBody = await offlineNavRes.text();
+    assert(
+      offlineNavRes.status === 200 && offlineNavBody === `fresh:${navHtmlUrl}`,
+      `sw.js must fall back to cached HTML on navigation when offline (status=${offlineNavRes.status}, body=${offlineNavBody})`
+    );
   }
 
   // 3. Resilient shared-shell import in pages/times.js & collections-prefs import in pages/library.js

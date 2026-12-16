@@ -224,6 +224,26 @@ export async function validateTrackerQadaZeroState() {
   assert(!qadaSectionHtml.includes("دون حذف تلقائي"), "tracker.html Qada section must not contain 'دون حذف تلقائي'");
   assert(qadaSectionHtml.includes("رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة"), "tracker.html #qadaHijriHint must display updated Fasting helper text");
   assert(!qadaSectionHtml.includes("في الصيام: كل رمضان أو سنة فريضة"), "tracker.html must remove legacy Fasting helper text");
+  assert(!qadaSectionHtml.includes("رصيد"), "tracker.html #trackerQadaCard must not contain the word 'رصيد'");
+  assert(!qadaSectionHtml.includes("صيام شهر رمضان"), "tracker.html #trackerQadaCard must rename 'صيام شهر رمضان' to 'ايام صيام'");
+
+  // 1b-home. v206 home page guards: single-row City + Imsakiyah + Compass & wide Daily Deeds placement
+  const indexHtml = readText("index.html");
+  const timesCss = readText("assets/css/times.css");
+  assert(
+    indexHtml.includes('id="monthlyTimetableBtn"') && indexHtml.includes("<span>إمساكية</span>"),
+    "index.html #monthlyTimetableBtn must use concise 'إمساكية' label for single-row alignment"
+  );
+  assert(
+    /\.hero-meta-row\{[^}]*flex-wrap:nowrap/.test(timesCss),
+    "assets/css/times.css .hero-meta-row must enforce flex-wrap:nowrap so City, Imsakiyah, and Compass stay on one row"
+  );
+  const idxShellMain = indexHtml.indexOf('id="shellMain"');
+  const idxUntimed = indexHtml.indexOf('id="dailyUntimedWrap"');
+  assert(
+    idxShellMain > 0 && idxUntimed > idxShellMain,
+    "index.html must place #dailyUntimedWrap inside #shellMain so Daily Deeds opens wide on large screens"
+  );
   const trackerVisibleText = trackerBody.replace(/<input\b[^>]*>/gi, "").replace(/<[^>]+>/g, " ");
   assert(!/\.amli/i.test(trackerVisibleText), "tracker.html must not contain any visible .amli text in UI labels");
   assert(!trackerHtml.includes('id="trackerHistoryHint"'), "tracker.html must remove #trackerHistoryHint");
@@ -327,6 +347,8 @@ export async function validateTrackerQadaZeroState() {
   assert(!/[A-Za-z_]/.test(oversizedRes.error), `Oversized Qada import error must contain zero Latin chars, got: ${oversizedRes.error}`);
 
   const trackerTasbihSrc = readText("assets/js/tracker-tasbih.js");
+  assert(!trackerTasbihSrc.includes("رصيد") && !trackerTasbihSrc.includes("الأرصدة"), "assets/js/tracker-tasbih.js must remove all 'رصيد' / 'الأرصدة' wording from Qada UI");
+  assert(!trackerTasbihSrc.includes("صيام شهر رمضان") && trackerTasbihSrc.includes('plannerLabel: "ايام صيام"'), "assets/js/tracker-tasbih.js must rename 'صيام شهر رمضان' to 'ايام صيام'");
   const idxFileSizeGuard = trackerTasbihSrc.indexOf("file.size > QADA_IMPORT_MAX_BYTES");
   const idxFileTextRead = trackerTasbihSrc.indexOf("await file.text()");
   assert(
@@ -339,8 +361,8 @@ export async function validateTrackerQadaZeroState() {
   const subhErr = validateQadaCategoryMapStrict(missingSubh, "الأعداد المتبقية");
   assert(!subhErr.ok && subhErr.error.includes("صلاة الصبح"), `Missing subh error must include Arabic label 'صلاة الصبح', got: ${subhErr.error}`);
   const missingFast = (() => { const m = { ...makeValidBackup().counts }; delete m.fasting; return m; })();
-  const fastErr = validateQadaCategoryMapStrict(missingFast, "الأرصدة الأساسية");
-  assert(!fastErr.ok && fastErr.error.includes("صيام شهر رمضان"), `Missing fasting error must include Arabic label 'صيام شهر رمضان', got: ${fastErr.error}`);
+  const fastErr = validateQadaCategoryMapStrict(missingFast, "الأعداد الأساسية");
+  assert(!fastErr.ok && fastErr.error.includes("ايام صيام"), `Missing fasting error must include Arabic label 'ايام صيام', got: ${fastErr.error}`);
 
   // 4. Runtime zero-state transitions & openQadaModal focus management
   await withMockEnv(

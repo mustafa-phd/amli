@@ -291,6 +291,35 @@ export async function validateTrackerPastDay() {
       "Yesterday's history cell must stay highlighted after toggling prayer"
     );
 
+    // 3c. v206 regression guard: isolated Day 1 committed + Day 2 skipped + Day 3 committed = 2, updating live on toggle
+    {
+      const savedHist = state.worshipHistory;
+      const savedSelected = state.trackerSelectedDateKey;
+      const day1Key = getHijriDateKey(addHijriDays(todayHijri, -2));
+      const day3Key = todayKey;
+      state.worshipHistory = {
+        [day1Key]: { stations: Object.fromEntries(OBLIGATORY_PRAYER_IDS.map(id => [id, { done: true, steps: [] }])), dhikrTotal: 0, tasbihSessions: 0 },
+        [day3Key]: { stations: Object.fromEntries(OBLIGATORY_PRAYER_IDS.map(id => [id, { done: true, steps: [] }])), dhikrTotal: 0, tasbihSessions: 0 }
+      };
+      saveWorshipHistory(fixedNow);
+      state.trackerSelectedDateKey = null;
+      renderTrackerChecklist(fixedNow);
+      renderTrackerHistory(fixedNow);
+      assert(byId.get("trackerCurrentStreakVal").textContent === "2", `Expected commitmentDays 2 for Day 1 committed + Day 2 skipped + Day 3 committed, got ${byId.get("trackerCurrentStreakVal").textContent}`);
+      assert(byId.get("trackerLongestStreakVal").textContent === "1", `Expected longestStreak 1 with Day 2 skipped, got ${byId.get("trackerLongestStreakVal").textContent}`);
+      const todaySubhBtn = byId.get("trackerObligatoryGrid").children.find(b => b.dataset.stationId === "subh");
+      assert(Boolean(todaySubhBtn), "Expected today's subh prayer button");
+      todaySubhBtn.onclick();
+      assert(byId.get("trackerCurrentStreakVal").textContent === "1", `Expected commitmentDays 1 after unchecking Day 3 prayer, got ${byId.get("trackerCurrentStreakVal").textContent}`);
+      todaySubhBtn.onclick();
+      assert(byId.get("trackerCurrentStreakVal").textContent === "2", `Expected commitmentDays 2 after re-checking Day 3 prayer, got ${byId.get("trackerCurrentStreakVal").textContent}`);
+      state.worshipHistory = savedHist;
+      saveWorshipHistory(fixedNow);
+      state.trackerSelectedDateKey = savedSelected;
+      renderTrackerChecklist(fixedNow);
+      renderTrackerHistory(fixedNow);
+    }
+
     // 4. Clamping tests: future dates clamp to today, dates older than -89 clamp to day -89
     const futureCtx = selectTrackerDate(futureKey, { announce: false, now: fixedNow });
     assert(futureCtx.activeDateKey === todayKey && state.trackerSelectedDateKey === null, `Future date ${futureKey} must clamp to today (${todayKey}), got ${futureCtx.activeDateKey}`);
