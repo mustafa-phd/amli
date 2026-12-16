@@ -22,7 +22,6 @@ import {
   renderTrackerQada,
   openQadaModal,
   resetQadaLedger,
-  applyQadaDurationCalculation,
   setQadaDailyPace,
   switchQadaTab,
   importQadaLedgerJson,

@@ -1723,11 +1723,7 @@ async function openItemReader(
   }
   const token = cancelModalRequest();
   closeHeaderPopovers();
-  closeReaderTypoPopover(false);
-  closeReaderSourcePopover(false);
-  closeReaderGuideSheet(false);
-  closeReaderCollectionSheet(false);
-  closeReaderSearchBar(false);
+  closeAllReaderPanels();
   resetReaderProgressUI();
   stopReaderAutoScroll({ silent: true, reachedEnd: false });
   flushPendingReadingProgress();
@@ -1832,17 +1828,21 @@ async function openItemReader(
   }
 }
 
+function closeAllReaderPanels() {
+  closeReaderTypoPopover(false);
+  closeReaderSourcePopover(false);
+  closeReaderGuideSheet(false);
+  closeReaderCollectionSheet(false);
+  closeReaderSearchBar(false);
+}
+
 function closeReader({ fromPopstate = false } = {}) {
   flushPendingReadingProgress();
   cancelModalRequest();
   stopReaderAutoScroll({ silent: true, reachedEnd: false });
   closeReaderReciteDock(false);
   releaseReaderWakeLock();
-  closeReaderTypoPopover(false);
-  closeReaderSourcePopover(false);
-  closeReaderGuideSheet(false);
-  closeReaderCollectionSheet(false);
-  closeReaderSearchBar(false);
+  closeAllReaderPanels();
   readerSearchMapCache.clear();
   if (readerHeaderHeightRafId !== null && typeof cancelAnimationFrame === "function") {
     cancelAnimationFrame(readerHeaderHeightRafId);

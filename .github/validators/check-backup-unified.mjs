@@ -40,7 +40,6 @@ import {
 import {
   loadQadaLedger,
   importQadaLedgerJson,
-  serializeQadaLedgerBackup,
   undoQadaAction
 } from "../../assets/js/tracker-tasbih.js";
 
@@ -207,7 +206,9 @@ export async function validateBackupUnified() {
     assert(state.recentSearches.length === 8, `Merged recent searches should deduplicate and cap at 8, got ${state.recentSearches.length}`);
 
     // 5. Standalone Qada JSON adaptation in Settings
-    const standaloneJson = serializeQadaLedgerBackup({
+    const standaloneJson = JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
       counts: { subh: 12, dhuhr: 12, asr: 12, maghrib: 12, isha: 12, ayat: 3, fasting: 7 },
       baselines: { subh: 15, dhuhr: 15, asr: 15, maghrib: 15, isha: 15, ayat: 3, fasting: 10 },
       dailyPace: 2,
@@ -215,7 +216,7 @@ export async function validateBackupUnified() {
       autoAccrualEnabled: false,
       lastReconciledDate: "",
       reconciledDates: []
-    });
+    }, null, 2);
     const adapted = validateAndNormalizeBackupEnvelope(JSON.parse(standaloneJson));
     assert(adapted.isStandaloneQada === true, "Standalone Qada JSON must be detected");
     assert(adapted.counts.totalKeys === 1 && Boolean(adapted.data[QADA_LEDGER_KEY]), "Standalone Qada JSON must adapt to single-key mafatih_qada_ledger envelope");
@@ -399,7 +400,7 @@ export async function validateBackupUnified() {
         }
       },
       async () => {
-        const shareRes = await shareBackupText(envWithQada, "");
+        const shareRes = await shareBackupText(envWithQada);
         assert(shareRes.method === "share", `Expected shareBackupText method 'share', got ${shareRes.method}`);
         assert(sharedPayloads.length === 1, "shareBackupText must invoke navigator.share once");
         assert(
@@ -428,7 +429,7 @@ export async function validateBackupUnified() {
         }
       },
       async () => {
-        const copyRes = await shareBackupText(envWithQada, "");
+        const copyRes = await shareBackupText(envWithQada);
         assert(copyRes.method === "copy", `Expected shareBackupText fallback method 'copy', got ${copyRes.method}`);
         assert(copiedTexts.length === 1 && copiedTexts[0].includes(BACKUP_SHARE_HEADER) && copiedTexts[0].includes("AMLI1:"), "shareBackupText fallback must copy descriptive Arabic header + AMLI1 code");
       }

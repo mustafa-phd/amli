@@ -639,6 +639,14 @@ function tapTasbih() {
   const prevDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   const shouldFlush = event === "stage" || event === "complete";
   recordWorshipDhikr(1, event === "complete", undefined, { flush: shouldFlush });
+  commitTasbihCounterChange(shouldFlush);
+  lazyHooks.updateTrackerHistoryDhikrInPlace?.({
+    recomputeStreaks: prevDhikrTotal === 0 || event === "complete"
+  });
+  return { event, ...getTasbihStageInfo(state.tasbih) };
+}
+
+function commitTasbihCounterChange(shouldFlush) {
   markTasbihDirtyFields("counter");
   if (shouldFlush) {
     saveTasbihState();
@@ -647,10 +655,6 @@ function tapTasbih() {
   }
   syncTasbihFabBadge();
   renderTasbihUI();
-  lazyHooks.updateTrackerHistoryDhikrInPlace?.({
-    recomputeStreaks: prevDhikrTotal === 0 || event === "complete"
-  });
-  return { event, ...getTasbihStageInfo(state.tasbih) };
 }
 
 function undoTasbih() {
@@ -676,14 +680,7 @@ function undoTasbih() {
   const prevDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   const shouldFlush = wasCompleted || crossedStage;
   recordWorshipDhikr(-1, false, undefined, { flush: shouldFlush });
-  markTasbihDirtyFields("counter");
-  if (shouldFlush) {
-    saveTasbihState();
-  } else {
-    scheduleTasbihStateSave();
-  }
-  syncTasbihFabBadge();
-  renderTasbihUI();
+  commitTasbihCounterChange(shouldFlush);
   const nextDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   lazyHooks.updateTrackerHistoryDhikrInPlace?.({
     recomputeStreaks: (prevDhikrTotal > 0 && nextDhikrTotal === 0) || wasCompleted
