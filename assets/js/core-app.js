@@ -232,11 +232,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=210";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=210";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=210";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=210";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=210";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=211";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=211";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=211";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=211";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=211";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -3066,9 +3066,6 @@ function resetSharedModalState(activeDialogFlag = null) {
   cancelPendingNominatimSearch();
   resetCalcHubGuard();
   state.activeModal = null;
-  if (activeDialogFlag !== "calcDialogOpen") {
-    clearActiveCalcDraftReader();
-  }
   if (activeDialogFlag !== "locationDialogOpen" && activeDialogFlag !== "calcDialogOpen") {
     clearCalcSettingsDraft();
   }
@@ -4788,10 +4785,6 @@ async function ensureCitationsLoaded(options = {}) {
   return mod.ensureCitationsLoaded(options);
 }
 
-async function openLocationCalcHub(triggerEl, initialTab = "location") {
-  const mod = await loadLocationHubModule();
-  return mod.openLocationCalcHub(triggerEl, initialTab);
-}
 async function openLocationModal(triggerEl, options = {}) {
   const mod = await loadLocationHubModule();
   return mod.openLocationModal(triggerEl, options);
@@ -4804,17 +4797,12 @@ async function ensureCitiesLoaded() {
   const mod = await loadLocationHubModule();
   return mod.ensureCitiesLoaded();
 }
-async function requestGPS(manual = false, options = {}) {
-  const mod = await loadLocationHubModule();
-  return mod.requestGPS(manual, options);
-}
 function autoDetectLocationByIpIfUnset(options = {}) {
   if (!state.location || state.location.source !== "default") return Promise.resolve(null);
   if (state.onlineGeocodingEnabled === false) return Promise.resolve(null);
   return loadLocationIpModule().then(mod => mod.autoDetectLocationByIpIfUnset(options));
 }
 function cancelPendingNominatimSearch() { return lazyHooks.cancelPendingNominatimSearch?.(); }
-function clearActiveCalcDraftReader() { return lazyHooks.clearActiveCalcDraftReader?.(); }
 function clearCalcSettingsDraft() { return lazyHooks.clearCalcSettingsDraft?.(); }
 
 function openQiblaDialog(opts = {}) {
@@ -4899,10 +4887,6 @@ async function openTasbihInTracker(presetId) {
   const mod = await loadTrackerTasbihModule();
   return mod.openTasbihInTracker(presetId);
 }
-async function openQadaModal(opts = {}) {
-  const mod = await loadTrackerTasbihModule();
-  return mod.openQadaModal(opts);
-}
 function loadQadaLedger() { return lazyHooks.loadQadaLedger?.(); }
 function renderTasbihUI() { return lazyHooks.renderTasbihUI?.(); }
 function renderTrackerChecklist(now) { return lazyHooks.renderTrackerChecklist?.(now); }
@@ -4919,10 +4903,6 @@ function renderTrackerTab() {
 async function openBackupModal(triggerEl = null, options = {}) {
   const [mod] = await Promise.all([loadBackupModule(), loadCollectionsPrefsModule()]);
   return mod.openBackupModal(triggerEl, options);
-}
-async function exportBackupToFile(now = new Date(), options = {}) {
-  const [mod] = await Promise.all([loadBackupModule(), loadCollectionsPrefsModule()]);
-  return mod.exportBackupToFile(now, options);
 }
 function scheduleLinkedBackupAutoSyncBridge() {
   if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") {
@@ -4988,7 +4968,6 @@ Object.assign(coreHooks, {
   isStructuralNote,
   isReferenceNote,
   getCanonicalShelf,
-  loadCatalogInBackground,
   resolveCanonicalItem,
   hasArabicText,
   getItemDesc,
@@ -5001,7 +4980,6 @@ Object.assign(coreHooks, {
   fetchItemDetail,
   renderProvenanceHtml,
   isWorshipDayExcused,
-  setWorshipDayExcused,
   setExcusedPauseActive,
   ensureTasbihCss,
   ensureCitationsLoaded,
@@ -5016,7 +4994,6 @@ Object.assign(coreHooks, {
   isValidDateObj,
   resolveHijriDate,
   toggleItemCompleteAll,
-  getCompletionAriaLabel,
   buildAccessibleButtonLabel,
   getIslamicDayKey,
   getTodayWorshipDhikrStats,
@@ -5025,7 +5002,6 @@ Object.assign(coreHooks, {
   flushPendingTasbihPersistence,
   getWorshipDayObligatoryCount,
   computeWorshipStreaks,
-  resetWorshipHistory,
   syncProgressViews,
   applyTheme,
   applyContrast,
@@ -5046,14 +5022,12 @@ Object.assign(coreHooks, {
   itemDetailCache,
   renderTasbihUI,
   renderTrackerTab,
-  openBackupModal,
   closeReaderSourcePopover,
   toggleReaderSourcePopover,
   normalizeReaderAutoScrollSpeed,
   getReaderAutoScrollSpeedIndex,
   getReaderAutoScrollSpeedLabel,
   isWakeLockSupported,
-  exportBackupToFile,
   getIslamicDayContext,
   computeAutoHijriDate,
   setHijriOffset,
@@ -5163,7 +5137,6 @@ export {
   resetSharedModalState,
   openItemModal,
   openItemReader,
-  openLocationCalcHub,
   openLocationModal,
   openCalcSettingsModal,
   openQiblaDialog,

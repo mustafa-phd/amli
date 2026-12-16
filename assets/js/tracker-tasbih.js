@@ -447,13 +447,6 @@ function resetQadaLedger(now = new Date()) {
   return { changed: hasData, ledger: state.qadaLedger };
 }
 
-function setQadaAutoAccrualEnabled(enabled) {
-  const current = reloadQadaLedgerFromStorage();
-  current.autoAccrualEnabled = Boolean(enabled);
-  saveQadaLedger();
-  return state.qadaLedger.autoAccrualEnabled;
-}
-
 function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qadaLedger, now) {
   const normLedger = normalizeQadaLedger(ledger);
   if (!normLedger.autoAccrualEnabled) {
@@ -599,19 +592,10 @@ function openQadaModal() {
   }
 }
 
-if ($("#qadaAutoAccrualToggle")) {
-  $("#qadaAutoAccrualToggle").onchange = e => {
-    const enabled = setQadaAutoAccrualEnabled(e.target.checked);
-    renderTrackerQada();
-    const msg = enabled ? "تم تفعيل الترحيل التلقائي الاختياري للفوائت" : "تم إيقاف الترحيل التلقائي للفوائت";
-    toast(msg);
-    announceStatus(msg);
-  };
-}
 if ($("#qadaAccrualConfirmBtn")) {
   $("#qadaAccrualConfirmBtn").onclick = () => {
     const res = reconcilePendingQadaAccrual("confirm", state.worshipHistory, new Date());
-    hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaAutoAccrualToggle") || $("#qadaLogDayBtn"));
+    hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaLogDayBtn"));
     renderTrackerQada();
     const msg = res.applied > 0
       ? `تمت إضافة ${formatArCount(res.applied, { one: "صلاة فائتة واحدة", two: "صلاتين فائتتين", few: "صلوات فائتة", many: "صلاة فائتة", other: "صلاة فائتة" })} إلى سجل القضاء`
@@ -623,7 +607,7 @@ if ($("#qadaAccrualConfirmBtn")) {
 if ($("#qadaAccrualDismissBtn")) {
   $("#qadaAccrualDismissBtn").onclick = () => {
     reconcilePendingQadaAccrual("dismiss", state.worshipHistory, new Date());
-    hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaAutoAccrualToggle") || $("#qadaLogDayBtn"));
+    hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaLogDayBtn"));
     renderTrackerQada();
     const msg = "تم تجاهل الفوائت السابقة وتسوية التاريخ";
     toast(msg);
@@ -1669,10 +1653,6 @@ function renderTrackerQada(now = new Date()) {
   const pctEl = $("#qadaOverallPercentVal");
   if (pctEl) pctEl.textContent = `${proj.overallPercent}%`;
 
-  const accrualToggle = $("#qadaAutoAccrualToggle");
-  if (accrualToggle) {
-    accrualToggle.checked = Boolean(ledger.autoAccrualEnabled);
-  }
   const pending = getPendingQadaAccrual(state.worshipHistory, ledger, now);
   applyQadaAccrualBanner(pending);
 

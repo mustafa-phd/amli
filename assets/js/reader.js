@@ -2132,12 +2132,5 @@ Object.assign(lazyHooks, {
 export {
   extractArabicRepetitionTargets,
   renderReaderItemContent,
-  openItemReader,
-  readerCounterState,
-  renderReaderCounterUI,
-  tapReaderCounter,
-  undoReaderCounter,
-  resetReaderCounter,
-  resetReaderCounterForItem,
-  syncReciteDockClearance
+  openItemReader
 };

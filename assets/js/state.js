@@ -1614,7 +1614,6 @@ export {
   setSvgIcon,
   announceStatus,
   hideAndMoveFocus,
-  relocateFocusBeforeStateChange,
   bindTablistKeyboard,
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
