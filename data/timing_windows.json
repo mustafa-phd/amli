@@ -3580,20 +3580,8 @@
     "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
   },
   "409": {
-    "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr",
-      "dhuhr",
-      "asr",
-      "maghrib",
-      "isha"
-    ],
-    "trigger_position": "before",
-    "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": -5,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "410": {
     "recurrence": "daily",
@@ -3604,20 +3592,8 @@
     "label_ar": "يومي • في الصباح ما بين الفجر وطلوع الشمس"
   },
   "411": {
-    "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr",
-      "dhuhr",
-      "asr",
-      "maghrib",
-      "isha"
-    ],
-    "trigger_position": "before",
-    "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": -5,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • قبل كل صلاة مفروضة وعند القيام لها"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "412": {
     "recurrence": "anytime",
@@ -3820,8 +3796,20 @@
     "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
   },
   "427": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "isha",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "prayer_triggers": [
+      "fajr",
+      "dhuhr",
+      "asr",
+      "maghrib",
+      "isha"
+    ],
+    "trigger_position": "after",
+    "label_ar": "يومي • موزّعة في الليل والنهار وعقب الصلوات الخمس"
   },
   "428": {
     "recurrence": "daily",
@@ -3836,8 +3824,17 @@
     "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
   },
   "429": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "daily",
+    "start_anchor": "fajr",
+    "end_anchor": "isha",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "prayer_triggers": [
+      "fajr",
+      "maghrib"
+    ],
+    "trigger_position": "after",
+    "label_ar": "يومي • بعد صلاة الفجر والمغرب"
   },
   "430": {
     "recurrence": "daily",

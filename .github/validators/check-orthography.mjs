@@ -14,9 +14,13 @@ const BROKEN_PHRASING_TOKENS = [
   "ساير أعمال",
   "صلوات ركعتية (نماز)",
   "الحرمات المطهرة",
-  "أعمال ليلة ويوم شهر ربيع الأول",
-  "في «في "
+  "أعمال ليلة ويوم شهر ربيع الأول"
 ];
+
+// Wave 11 PR A2: Double-preposition guillemet splices (e.g., على «في, بـ «في, في «في)
+// and masculine verb يُؤدّى before feminine ليلة or broken-plural أعمال titles
+const DOUBLE_PREPOSITION_GUILLEMET_RE = /(?:على|في|بـ|عن|من|إلى|لـ)\s+«\s*(?:في|على|عن|إلى)\s/;
+const MASC_VERB_FEMININE_TITLE_RE = /يُ?ؤدّ?ى\s+«(?:ليلة|(?:ال)?أعمال)/;
 
 // Eastern Arabic (٠-٩) and Persian (۰-۹) digits forbidden in JSON datasets and HTML UI
 const EASTERN_ARABIC_DIGIT_RE = /[\u0660-\u0669\u06F0-\u06F9]/;
@@ -599,6 +603,14 @@ function checkString(location, text, errors, options = {}) {
       if (text.includes(token)) {
         errors.push(`${location}: contains broken phrasing token '${token}'`);
       }
+    }
+    const doublePrepMatch = text.match(DOUBLE_PREPOSITION_GUILLEMET_RE);
+    if (doublePrepMatch) {
+      errors.push(`${location}: contains double-preposition guillemet splice '${doublePrepMatch[0].trim()}'`);
+    }
+    const verbGenderMatch = text.match(MASC_VERB_FEMININE_TITLE_RE);
+    if (verbGenderMatch) {
+      errors.push(`${location}: contains masculine verb before feminine/plural title '${verbGenderMatch[0].trim()}' (use تُؤدّى)`);
     }
   }
   for (const token of EDITORIAL_TOKENS) {

@@ -3174,8 +3174,8 @@
     "citations": [
       {
         "source_id": "iqbal_al_amal",
-        "narrator": "منقول عن السيد ابن طاووس في إقبال الأعمال",
-        "narrator_specificity": "generic_umbrella",
+        "narrator": "رسول الله صلى الله عليه وآله",
+        "narrator_specificity": "specific",
         "section": "أعمال شهر ذي القعدة",
         "volume_page": "أعمال شهر ذي القعدة",
         "note": "وردت الإشارة إلى السيد ابن طاووس وكتاب الإقبال صراحةً في النص."
@@ -6268,7 +6268,7 @@
       {
         "source_id": "tuhfat_al_zair",
         "narrator": "نقل العلامة المجلسي عن كتب المزار المعتبرة",
-        "narrator_specificity": "specific",
+        "narrator_specificity": "generic_umbrella",
         "section": "باب زيارات أبناء الأئمة عليهم السلام",
         "volume_page": "باب زيارات أبناء الأئمة عليهم السلام",
         "note": "أوردها العلامة المجلسي في تحفة الزائر والشيخ المشهدي في المزار الكبير لزيارة مراقد أولاد الأئمة عليهم السلام."
@@ -6276,7 +6276,7 @@
       {
         "source_id": "al_mazar_al_kabir",
         "narrator": "نقل الشيخ المشهدي في المزار الكبير عن كتب المزار المعتبرة",
-        "narrator_specificity": "specific",
+        "narrator_specificity": "generic_umbrella",
         "section": "باب زيارات أبناء الأئمة عليهم السلام",
         "volume_page": "باب زيارات أبناء الأئمة عليهم السلام",
         "note": "أوردها الشيخ المشهدي في المزار الكبير والعلامة المجلسي في تحفة الزائر لزيارة مراقد أولاد الأئمة عليهم السلام."

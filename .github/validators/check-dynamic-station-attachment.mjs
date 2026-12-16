@@ -18,7 +18,7 @@ const BAGHDAD_TZ = "Asia/Baghdad";
 
 const POST_PRAYER_IDS = [413, 436, 437, 438, 131, 132, 133];
 const DAILY_POST_PRAYER_IDS = [413, 436, 437, 438];
-const DAILY_PRE_PRAYER_IDS = [408, 409, 411];
+const DAILY_PRE_PRAYER_IDS = [408];
 const BEDTIME_ISHA_IDS = [444, 558, 559, 560, 675, 696];
 const DAYTIME_DUAL_PHASE_IDS = [191, 192, 195, 196, 238];
 const MORNING_EVENING_IDS = [9, 447, 448, 552, 554, 556, 557];
@@ -532,7 +532,7 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`worshipCache.revision must increment on rebuild (${revBefore} -> ${revAfterBuild})`);
     }
 
-    // 13. ID 182 (1–9 Dhu al-Hijjah) dual after-Fajr & before-Maghrib attachment + virtue reference_notes (391, 396–400, 429) exclusion
+    // 13. ID 182 (1–9 Dhu al-Hijjah) dual after-Fajr & before-Maghrib attachment + virtue reference_notes (39, 391, 396–400, 412, 425) exclusion
     const item182 = byId.get(182);
     if (!item182) {
       errors.push("Missing required deed ID 182 in data/mafatih_full.json");

@@ -5,7 +5,7 @@ import WorshipSchedule from "../../assets/js/worship-schedule.js";
 const REQUIRED_WUDU_PRACTICE_IDS = [
   19, 76, 106, 109, 111, 113, 116, 117, 119, 122, 123, 125,
   126, 130, 137, 156, 157, 158, 159, 180, 187, 191,
-  192, 195, 198, 201, 207, 219, 240, 246, 248,
+  192, 195, 198, 201, 207, 219, 240, 246, 248, 304,
   364, 480, 577, 578, 638, 674, 685, 686, 687, 688
 ];
 
@@ -14,8 +14,11 @@ const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 266, 348, 379, 478, 665])
 
 // Wave 8 & Wave 10 audited classification regression locks
 const AUDITED_PRACTICE_IDS = [95, 211, 226, 248, 269, 282, 419, 420, 427, 429, 445, 466, 468, 671, 683];
-const AUDITED_REFERENCE_NOTE_IDS = [221, 233, 290, 310, 327, 332, 333, 494, 679, 690];
-const OCCASION_BOUND_TITLE_RE = /(?:عند\s+الخروج|عند\s+رؤية|عند\s+النظر|قبل\s+المطالعة|في\s+المنام|في\s+سجدة|قنوت\s+|دعاء\s+العقيقة|لقرقرة\s+البطن|للأمان\s+من\s+اللصوص)/;
+const AUDITED_REFERENCE_NOTE_IDS = [
+  221, 233, 290, 310, 327, 332, 333, 334, 337, 340,
+  341, 346, 348, 379, 409, 411, 494, 679, 690
+];
+const OCCASION_BOUND_TITLE_RE = /(?:عند\s+(?:الخروج|رؤية|النظر|قبر|القبر|سرداب|الخوف|حدوث|نزول|الوقوع|الكربة|الهم)|قبل\s+المطالعة|في\s+(?:المنام|سجدة|الشدة|الأمر\s+الشديد)|قنوت\s+|دعاء\s+العقيقة|لقرقرة\s+البطن|للأمان\s+من\s+اللصوص|بعد\s+زيارة|وداع\s+|لتيسير\s+(?:عسر\s+)?الولادة|لمن\s+يبيت\s+وحيدا|دعاء\s+للميت|(?:ال|لل)خلاص\s+من\s+السجن|رقعة\s+|لمرض\s+ولدها)/;
 const CONTRADICTORY_ANYTIME_CLAUSE = "في أي وقت دون تقيد بزمان محدد";
 const DIRECT_SUPPLICATION_OPENING_RE = /^(?:اللهم|الهي|إلهي|يا\s+[\u0621-\u064A]|سبحان\s+[\u0621-\u064A]|اشهد\s+ان|أشهد\s+أن|ربنا|رب\s+[\u0621-\u064A]|اعوذ\s+بالله|أعوذ\s+بالله)/;
 const WEEKLY_AFTER_ZIYARAH_IDS = [40, 41, 42, 44, 45, 46, 48, 49];
@@ -23,7 +26,7 @@ const RAW_WEEKDAY_SPLICE_RE = /في\s+ختام\s+يوم\s+(?:السبت|الأح
 
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 
-const RAKAH_PRESCRIPTION_RE = /(?:صلاة\s+(?:ركعتين|ركعتي|أربع|ست|عشر|اثنتي|مئة|الألف|الليلة|الليالي|أول\s+الشهر|سلمان)|يُ?صلّ?ي\s+(?:فيه\s+|في\s+أسحار[^.\n]*?)?(?:ركعتين|ركعات|إحدى\s+عشرة\s+ركعة|اثنتي\s+عشرة\s+ركعة|الظهر\s+والعصر)|ركعتان\s+يقرأ|قنوت\s+صلاة\s+الوتر|بأن\s+يتوضأ\s+ويستقبل\s+القبلة)/;
+const RAKAH_PRESCRIPTION_RE = /(?:صلاة\s+(?:ركعتين|ركعتي|أربع|ست|عشر|اثنتي|مئة|الألف|الليلة|الليالي|أول\s+الشهر|سلمان)|تُ?ؤدّ?ي\s+صلاة[^.\n]{0,40}ركعتين|يُ?صلّ?ي\s+(?:فيه\s+|في\s+أسحار[^.\n]*?)?(?:ركعتين|ركعات|إحدى\s+عشرة\s+ركعة|اثنتي\s+عشرة\s+ركعة|الظهر\s+والعصر)|ركعتان\s+يقرأ|قنوت\s+صلاة\s+الوتر|بأن\s+يتوضأ\s+ويستقبل\s+القبلة)/;
 
 // Mandatory wudu / rak'ah instructions in guide.performance (checked after stripping quoted «...» titles)
 const GUIDE_MANDATORY_WUDU_OR_PRAYER_RE = /(?:ركعتي\s+الزيارة|(?:^|[،؛.\s])(?:الوضوء|توضأ|يتوضأ)(?:\s|$|[،؛.]))/;
@@ -114,6 +117,12 @@ export function validateRitualGuides(datasets) {
     if (BOILERPLATE_GUIDE_SUFFIX_RE.test(perf)) {
       errors.push(`ID ${id}: guide.performance contains banned boilerplate placeholder suffix`);
     }
+    if (item.guide?.waking !== undefined) {
+      errors.push(`ID ${id} (${item.title}): guide must not contain morning-waking boilerplate (guide.waking)`);
+    }
+    if (typeof item.guide?.closing === "string" && item.guide.closing.includes("سجدة الشكر")) {
+      errors.push(`ID ${id} (${item.title}): guide.closing must not contain سجدة الشكر boilerplate`);
+    }
 
     // 3. Reject malformed nested guillemets in guide strings
     if (NESTED_GUILLEMET_RE.test(perf)) {
@@ -160,6 +169,11 @@ export function validateRitualGuides(datasets) {
 
     if (item.entry_kind === "practice") {
       practiceCount++;
+
+      // 3d. Wave 11 PR A2: Reject reference-note virtue phrasing on actionable practices
+      if (perf.includes("تُطالع الفضائل")) {
+        errors.push(`ID ${id} (${item.title}): practice guide.performance must not contain reference-note phrasing 'تُطالع الفضائل'`);
+      }
 
       // 4. Reject stub-length practice texts
       if (text.length < MIN_PRACTICE_ARABIC_TEXT_LEN) {
@@ -421,9 +435,9 @@ export function validateRitualGuides(datasets) {
 
   // Monotonic ratchets: cap remaining modern-punctuated editorial-fingerprint practice entries
   // and non-fingerprint summary markers (numbered outlines & 'بما يشاء' placeholders)
-  // (dropped from 217 -> 204 in Wave 10 PR A1 -> 205 in Wave 10 PR A2 -> 190 in Wave 11 PR A1)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 190;
-  const MAX_NUMBERED_SUMMARY_PRACTICES = 51;
+  // (dropped from 217 -> 204 in Wave 10 PR A1 -> 205 in Wave 10 PR A2 -> 190 in Wave 11 PR A1 -> 182 in Wave 11 PR A2)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 182;
+  const MAX_NUMBERED_SUMMARY_PRACTICES = 45;
   const MAX_BIMA_YASHA_PRACTICES = 0;
   let editorialFingerprintCount = 0;
   let numberedSummaryCount = 0;
