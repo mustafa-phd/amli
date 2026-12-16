@@ -844,6 +844,24 @@ export function validateTimingWindows(datasets) {
     }
   }
 
+  // Wave 13 PR 1: Regression guard for bedtime supplication ID 561 (re-anchored to Isha -> midnight)
+  const item561 = fullById.get("561");
+  const ew561 = timing["561"];
+  if (
+    !item561 ||
+    item561.schedule_mode !== "timed" ||
+    item561.schedule_anchor !== "isha" ||
+    !ew561 ||
+    ew561.recurrence !== "daily" ||
+    ew561.start_anchor !== "isha" ||
+    ew561.end_anchor !== "midnight" ||
+    ew561.start_offset_mins !== 15
+  ) {
+    errors.push(
+      `ID 561 (دعاء للاستيقاظ لصلاة الليل): expected daily timed isha (+15m) -> midnight schedule (got mode=${JSON.stringify(item561?.schedule_mode)}, anchor=${JSON.stringify(item561?.schedule_anchor)}, ew=${JSON.stringify(ew561)})`
+    );
+  }
+
   return {
     name: "timing-windows",
     ok: errors.length === 0,

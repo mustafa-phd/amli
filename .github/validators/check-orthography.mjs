@@ -94,6 +94,8 @@ const SEPARATED_CONJUNCTION_RE = /(?:^|[\s«(،؛:.])[وف][\u064B-\u065F]?\s+[\
 
 // Definite article اَلـ (hamzat al-wasl with fatha) and allowlisted hamzat al-wasl stems with damma/kasra
 const DEFINITE_ARTICLE_FATHA_RE = /^ا\u064Eل(?:\u0652|\u0651|[\u062A\u062B\u062F\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0644\u0646][\u064B-\u0650]?\u0651)/;
+// Wave 13: Non-definite-article words (root ألف / ألقى) that must not bypass the voweled bare-Alif check via DEFINITE_ARTICLE_FATHA_RE
+const DEFINITE_ARTICLE_FATHA_BYPASS_DENYLIST = new Set(["القاك", "الف"]);
 const IMPERATIVE_IRHAM_RE = /^(?:[وف][\u064B-\u065F]*)?ا\u0650?ر\u0652ح\u064Eم\u0652$/;
 const ALLOWED_WASL_DAMMA_STEMS = new Set([
   "انصراني", "ادعوني", "ادعوا", "احكم", "اذكر", "ارزقني", "اسكن",
@@ -129,8 +131,18 @@ const ALLOWED_WAW_YA_SHADDA_HAMZA = new Set([
   "مبوء" // مُبَوَّءَ (ID 304)
 ]);
 const IMPERATIVE_HAMZA_IRHAM_TYPO_RE = /^(?:[وف][\u064B-\u065F]*)?أ[\u064B-\u065F]*ر\u0652ح[\u064B-\u065F]*م\u0652$/;
-const MISSING_ALIF_MADDA_TOKEN_RE = /^(?:[وفبكل][\u064B-\u065F]*)?ا(?:م[\u064B-\u065F]*ن[\u064B-\u065F]*(?:وا|ت\u064Eهُ|ت\u064F)|ن\u0650س\u0652|ت\u0650نا)$/;
+const MISSING_ALIF_MADDA_TOKEN_RE = /^(?:[وفبكل][\u064B-\u065F]*)?ا(?:م[\u064B-\u065F]*ن[\u064B-\u065F]*(?:وا|ت\u064Eهُ|ت\u064F|[\u064E]?هُم\u0652)|ن\u0650س\u0652|ت\u0650(?:نا|ني)|م[\u064B-\u065F]*ي[\u064B-\u065F]*ن\u064E|د\u064Eم\u064E|ماقي|خ\u0650ر\u064F|ثار[\u0650](?:ه\u0650)?|ي\u064Eة\u064B|ثام\u0650ه\u0650|م\u0650ن\u0651ي|ج\u064Fر\u0652ني|ن\u064Eس\u0650|م\u064Eن\u064F|فات\u0650)$/;
 const MISSING_ALIF_MADDA_PHRASE_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])اخ[\u064B-\u065F]*ر[\u064B-\u065F]*\s+الْعَهْد/;
+// Wave 13: Allowlist-backed spurious hamzat al-wasl guards (non-Surah)
+const SPURIOUS_WASL_ALLAH_RE = /^(?:[وفبكل])?[أإ]للهم?$/;
+const SPURIOUS_WASL_DEF_ART_RE = /^(?:[وفبكل])?أل(?:تقوى|سلام)$/;
+const SPURIOUS_WASL_IMP_VERB_RE = /^(?:[وف])?إ(?:غفر|شف|بتدأتني)$/;
+const SPURIOUS_WASL_FORM8_10_RE = /^(?:[وفبكل])?الإ(?:ست|[\u0621-\u064A]ت|طلاع|هتمام)/;
+const ALLOWED_FORM4_AL_HAMZA_MASDARS = new Set([
+  "الإقتار", "بالإقتار", "والإقتار",
+  "الإتمام", "بالإتمام", "والإتمام",
+  "الإتقان", "الإتيان", "الإفتاء", "الإعتاق", "الإمتاع", "الإتباع"
+]);
 const EXTRA_ALIF_BEFORE_HAMZA_RE = /^(?:[وفبكل])?(?:ملجاء|لجاء|أظماء|يطفاء)$/;
 const MID_WORD_DROPPED_HAMZA_FATHA_DAMMA_RE = /[\u0621-\u064A]ا[\u064E\u064F]/;
 const MID_WORD_DROPPED_HAMZA_KASRA_RE = /[\u0621-\u064A]ا\u0650/;
@@ -158,14 +170,15 @@ const FORBIDDEN_OMITTED_HAMZAT_AL_QAT = new Set([
   "اصبحت", "امسيت", "اعطى", "احاط", "امرتني", "ابقيتني", "ارواحهم",
   "اعطني", "امرت", "اجد", "اوجبت", "اتيتك", "ادركني", "اهمني", "اعيذ", "استغيث",
   "اطعتك", "اقمت", "انعمت", "احذر", "اشهدك", "احصى", "اعطيت", "اعنتني",
-  "انزلت", "اعني", "اخاف", "اشرك", "ائمتي", "امي", "اقدمه"
+  "انزلت", "اعني", "اخاف", "اشرك", "ائمتي", "امي", "اقدمه",
+  "ايمانا", "اياديك", "اعطنا", "اسكنتني", "اتممت", "اودعك", "اين", "ائمتك", "اولوا", "احببني", "فاني", "القاك", "الف"
 ]);
 
 // Common split devotional words (diacritic-insensitive patterns on raw text)
 const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام)|[إا]نْ?شاء[\u064B-\u065F]*\s+الل[\u064B-\u065F\u0651]*ه[\u064B-\u065F]*|مَذْؤ\s+ماً|فَياسَوْ\s+اَتاهُ|ق[\u064B-\u065F]*\s+آئِ?ما[\u064B-\u065F]*|لا[\u064B-\u065F]*\s+يا\s+تٍ|لا[\u064B-\u065F]*\s+وُ?لي[\u064B-\u065F]*|و?دانيا[\u064B-\u065F]*\s+ل[\u064B-\u065F]*|دُ?نيا[\u064B-\u065F]*\s+ي[\u064B-\u065F]*|مَ?ري[\u064B-\u065F]*\s+ئاً?|الإِ?\s+له[\u064B-\u065F]*|شي\s+عَتِهِمْ|فَادّارَ\s+اْتُمْ|النَّعْم\s+آءِ|(?:و[\u064B-\u065F]*)?ال[\u064B-\u065F]*م[\u064B-\u065F]*ؤ[\u064B-\u065F]*\s+م[\u064B-\u065F]*ن(?:ات|ين)[\u064B-\u065F]*|وَلَقَدْنا\s+دانا|اي\s+اتِكَ|الْح\s+آفّينَ|يُؤ\s+اخِذ[\u064B-\u065F]*|يُجْاوِزُ\s+هُنَّ)(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
 
 // Common fused devotional tokens (checked against diacritic-stripped tokens)
-const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم|ماهو|بمافي|حمدلي|الإصرو|^(?:و)?مالا$|ماامتن|اذاامتاز|ومااشتمل|مااستطعت|ماابقيتني|واناالبخيل|مااتى|آءعدل|وبالاسحارهم|علافقهر|ماذرء|بالائك)/;
+const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم|ماهو|بمافي|حمدلي|الإصرو|^(?:و)?مالا$|ماامتن|اذاامتاز|ومااشتمل|مااستطعت|ماابقيتني|واناالبخيل|مااتى|آءعدل|وبالاسحارهم|علافقهر|ماذرء|بالائك|^(?:[وف])?(?:اغفرلي|تغفرلي|خرلي|اخترلي|امددلي)$|^أنالا$|^تباشربه$|^أعوذبك$|^(?:[وف])?تردبها$|^تقربه$|^(?:[وف])?قوبها$)/;
 
 // Wave 11 PR A1: Fused أنْ + imperfect verb, وَآلِةِ ta marbuta typo, context-aware spurious وأحد hamza,
 // and generalized non-Surah definite-article bare-alif guard
@@ -234,8 +247,8 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "الآلاء", "والآلاء", "وآلاء", "بآلائك", "ولآلائك", "وآلائك",
   "الآفات", "والآفات", "وآفات", "وآفة", "بآفات", "بالآفات",
   // Prefix + true initial-madda stems
-  "وآتنا", "وآتيت", "وآتيته", "وآتيتما", "وآتيتم", "وآتيناه", "وآتيناهم", "فآت", "لآت",
-  "وآمن", "فآمن", "وآمنت", "وآمنا", "وآمنكم", "فآمني", "الآمنين", "فآمنا", "والآمن", "الآمن",
+  "وآتنا", "وآتيت", "وآتيته", "وآتيتما", "وآتيتم", "وآتيناه", "وآتيناهم", "فآت", "فآتني", "لآت",
+  "وآمن", "فآمن", "فآمنهم", "وآمنت", "وآمنا", "وآمنكم", "وآمني", "فآمني", "الآمنين", "فآمنا", "والآمن", "الآمن",
   "لآدم", "وآدم", "كآدم", "الآدميين",
   "وآثارها", "وآثاركم", "والآثار", "الآثار", "بالآثار",
   "الآحاد",
@@ -247,10 +260,10 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "وآواني", "وآوني",
   "وآلة",
   "وآذاني",
-  "وآجلا",
+  "وآجلا", "وآجرني",
   "وآنس", "وآنسنا",
   "وآنفه",
-  "الآثام", "والآثام",
+  "الآثام", "والآثام", "وآثامه",
   "الآصار",
   "الآلهة",
   "وآبائي", "وآبائنا", "آبائنا", "آبائك", "وبآبائك", "آبائه", "الآباء", "بآبائنا",
@@ -536,7 +549,7 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
         const [, pre = "", , vowel, rest] = voweledBareM;
         const stemClean = stripArabicDiacritics("ا" + rest);
         if (vowel === "\u064E") {
-          if (!(!pre && DEFINITE_ARTICLE_FATHA_RE.test("ا" + vowel + rest))) {
+          if (!(!pre && DEFINITE_ARTICLE_FATHA_RE.test("ا" + vowel + rest) && !DEFINITE_ARTICLE_FATHA_BYPASS_DENYLIST.has(stemClean))) {
             errors.push(`${location}: contains omitted hamzat al-qat' on fatha bare alif '${tok}'`);
           }
         } else if (vowel === "\u064F" && !ALLOWED_WASL_DAMMA_STEMS.has(stemClean)) {
@@ -579,6 +592,19 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       }
       if (MID_WORD_DROPPED_HAMZA_KASRA_RE.test(tok) && !ALLOWED_MID_WORD_ALIF_KASRA_RE.test(tok)) {
         errors.push(`${location}: contains mid-word dropped hamza (bare alif+kasra) '${tok}'`);
+      }
+      // Wave 13: Allowlist-backed spurious hamzat al-wasl guards
+      if (SPURIOUS_WASL_ALLAH_RE.test(clean)) {
+        errors.push(`${location}: contains spurious hamza on اللهم/الله '${tok}'`);
+      }
+      if (SPURIOUS_WASL_DEF_ART_RE.test(clean)) {
+        errors.push(`${location}: contains spurious hamza on definite article ال '${tok}'`);
+      }
+      if (SPURIOUS_WASL_IMP_VERB_RE.test(clean)) {
+        errors.push(`${location}: contains spurious hamza on hamzat al-wasl verb/imperative '${tok}'`);
+      }
+      if (SPURIOUS_WASL_FORM8_10_RE.test(clean) && !ALLOWED_FORM4_AL_HAMZA_MASDARS.has(clean)) {
+        errors.push(`${location}: contains spurious hamza on Form VIII/X masdar '${tok}'`);
       }
     }
   }

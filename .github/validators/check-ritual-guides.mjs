@@ -28,8 +28,9 @@ const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 
 const RAKAH_PRESCRIPTION_RE = /(?:صلاة\s+(?:ركعتين|ركعتي|أربع|ست|عشر|اثنتي|مئة|الألف|الليلة|الليالي|أول\s+الشهر|سلمان)|تُ?ؤدّ?ي\s+صلاة[^.\n]{0,40}ركعتين|يُ?صلّ?ي\s+(?:فيه\s+|في\s+أسحار[^.\n]*?)?(?:ركعتين|ركعات|إحدى\s+عشرة\s+ركعة|اثنتي\s+عشرة\s+ركعة|الظهر\s+والعصر)|ركعتان\s+يقرأ|قنوت\s+صلاة\s+الوتر|بأن\s+يتوضأ\s+ويستقبل\s+القبلة)/;
 
-// Mandatory wudu / rak'ah instructions in guide.performance (checked after stripping quoted «...» titles)
-const GUIDE_MANDATORY_WUDU_OR_PRAYER_RE = /(?:ركعتي\s+الزيارة|(?:^|[،؛.\s])(?:الوضوء|توضأ|يتوضأ)(?:\s|$|[،؛.]))/;
+// Mandatory wudu / rak'ah instructions in guide.performance / after_ziyarah (checked after stripping quoted «...» titles)
+const GUIDE_MANDATORY_WUDU_OR_PRAYER_RE = /(?:ب?ركعتي\s+(?:صلاة\s+)?الزيارة|(?:^|[،؛.\s])(?:الوضوء|توضأ|يتوضأ)(?:\s|$|[،؛.]))/;
+const ZIYARAH_RAKAH_PHRASE_RE = /ب?ركعتي\s+(?:صلاة\s+)?الزيارة/;
 const GUIDE_OPTIONAL_WUDU_RE = /يُ?ستحب\s+(?:الاستعداد\s+بالطهارة\s+و)?الوضوء/;
 const POST_TASLIM_DUA_GUIDE_RE = /بعد\s+التسليم\s+يُ?قرأ\s+الدعاء/;
 const SUPPLICATION_BODY_MARKER_RE = /(?:اللهم|ربنا|رب\s+[\u0621-\u064A]|يا\s+[\u0621-\u064A]|اسالك|أسألك|ادعوك|أدعوك|اعوذ|أعوذ)/;
@@ -191,9 +192,9 @@ export function validateRitualGuides(datasets) {
         errors.push(`ID ${id} (${item.title}): prescribes prayer or wudu in arabic_text but requires_wudu !== true`);
       }
 
-      // 5b. Bidirectional consistency between requires_wudu and guide.performance / guide.niyyah (ignoring quoted «...» titles)
+      // 5b. Bidirectional consistency between requires_wudu and guide.performance / guide.niyyah / after_ziyarah (ignoring quoted «...» titles)
       const perfWithoutQuotes = perf.replace(/«[^»]*»/g, "");
-      const hasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(perfWithoutQuotes) && !perfWithoutQuotes.includes("ركعتي الزيارة");
+      const hasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(perfWithoutQuotes) && !ZIYARAH_RAKAH_PHRASE_RE.test(perfWithoutQuotes);
       if (
         item.requires_wudu !== true &&
         !hasOptionalWuduOnly &&
@@ -202,13 +203,21 @@ export function validateRitualGuides(datasets) {
         errors.push(`ID ${id} (${item.title}): guide.performance instructs wudu or ziyarah rak'ahs without optional phrasing while requires_wudu !== true`);
       }
       const niyyahWithoutQuotes = niyyah.replace(/«[^»]*»/g, "");
-      const niyyahHasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(niyyahWithoutQuotes) && !niyyahWithoutQuotes.includes("ركعتي الزيارة");
+      const niyyahHasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(niyyahWithoutQuotes) && !ZIYARAH_RAKAH_PHRASE_RE.test(niyyahWithoutQuotes);
       if (
         item.requires_wudu !== true &&
         !niyyahHasOptionalWuduOnly &&
         GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(niyyahWithoutQuotes)
       ) {
         errors.push(`ID ${id} (${item.title}): guide.niyyah instructs wudu without optional phrasing while requires_wudu !== true`);
+      }
+      const afterZiyarah = typeof item.after_ziyarah === "string" ? item.after_ziyarah : "";
+      if (
+        item.requires_wudu !== true &&
+        afterZiyarah &&
+        GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(afterZiyarah.replace(/«[^»]*»/g, ""))
+      ) {
+        errors.push(`ID ${id} (${item.title}): after_ziyarah prescribes ziyarah prayer/wudu while requires_wudu !== true`);
       }
 
       // 5c. Reject ركعتي الزيارة on farewell (وداع) or narrative arrival (قدوم) titles
@@ -250,6 +259,10 @@ export function validateRitualGuides(datasets) {
     const idxRead = perf219.indexOf("يقرأ");
     if (idxGhusl === -1 || idxRakah === -1 || idxRead === -1 || !(idxGhusl < idxRakah && idxRakah < idxRead)) {
       errors.push("ID 219: guide.performance must place ghusl and two rak'ahs before reading the ziyarah");
+    }
+    const az219 = item219.after_ziyarah || "";
+    if (/ركعت(?:ي|ين)|صلاة/.test(az219)) {
+      errors.push(`ID 219: after_ziyarah must not contradict pre-ziyarah prayer order with post-ziyarah prayer (got ${JSON.stringify(az219)})`);
     }
   }
 
@@ -352,6 +365,51 @@ export function validateRitualGuides(datasets) {
     }
     if ((item342.guide?.closing || "").includes("سجدة الشكر")) {
       errors.push("ID 342: guide.closing must not contain سجدة الشكر boilerplate");
+    }
+  }
+
+  // 6c3. Wave 13 PR 1: Weekly Ziyarat wudu, Arabic agreement (IDs 42, 43, 46, 47), ID 300 after_ziyarah, and 5 corrected practice types
+  for (let wkId = 40; wkId <= 49; wkId++) {
+    const wkItem = fullById.get(wkId);
+    const wkIdx = indexById.get(wkId);
+    if (!wkItem || wkItem.requires_wudu !== true) {
+      errors.push(`ID ${wkId}: weekly ziyarah must have requires_wudu === true`);
+    }
+    if (wkIdx && wkIdx.requires_wudu !== true) {
+      errors.push(`ID ${wkId}: mafatih_index.json must mirror requires_wudu === true`);
+    }
+  }
+  for (const femId of [42, 43]) {
+    const perfFem = fullById.get(femId)?.guide?.performance || "";
+    if (perfFem.includes("مقام المعصوم عليه السلام") || perfFem.includes("هديةً للمزور") || !perfFem.includes("عليها السلام")) {
+      errors.push(`ID ${femId}: guide.performance must use feminine singular agreement for Lady Fatimah al-Zahra عليها السلام (got ${JSON.stringify(perfFem)})`);
+    }
+  }
+  for (const plId of [46, 47]) {
+    const perfPl = fullById.get(plId)?.guide?.performance || "";
+    if (perfPl.includes("مقام المعصوم عليه السلام") || perfPl.includes("هديةً للمزور") || !perfPl.includes("عليهم السلام")) {
+      errors.push(`ID ${plId}: guide.performance must use plural masculine agreement for multiple Imams عليهم السلام (got ${JSON.stringify(perfPl)})`);
+    }
+  }
+  const item300 = fullById.get(300);
+  if (!item300 || item300.requires_wudu !== true || !item300.after_ziyarah) {
+    errors.push(`ID 300: must have requires_wudu === true and after_ziyarah matching sibling Imam Mahdi Ziyarat`);
+  }
+  const WAVE13_EXPECTED_TYPES = [
+    [19, "أعمال ومناسك"],
+    [300, "زيارات وإذن دخول ووداع"],
+    [305, "زيارات وإذن دخول ووداع"],
+    [463, "أدعية"],
+    [479, "استخارة وتفاؤل"]
+  ];
+  for (const [tId, expectedType] of WAVE13_EXPECTED_TYPES) {
+    const fItem = fullById.get(tId);
+    const iItem = indexById.get(tId);
+    if (!fItem || fItem.type !== expectedType) {
+      errors.push(`ID ${tId}: expected type=${JSON.stringify(expectedType)} in mafatih_full.json (got ${JSON.stringify(fItem?.type)})`);
+    }
+    if (!iItem || iItem.type !== expectedType) {
+      errors.push(`ID ${tId}: expected type=${JSON.stringify(expectedType)} in mafatih_index.json (got ${JSON.stringify(iItem?.type)})`);
     }
   }
 
