@@ -59,10 +59,10 @@ export async function validateV148Fixes() {
     !sharedShellSrc.includes("وصوت الأذان والنغمات"),
     "shared-shell.js must include #notifPopover with #notifManageSettingsLink and #notifDisableBtn inside .notif-actions-row and without verbose status text"
   );
-  const overlaysCss = readText("assets/css/overlays.css");
+  const alertCardSharedCss = readText("assets/css/alert-card-shared.css");
   assert(
-    overlaysCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"),
-    "overlays.css must lay out .notif-actions-row side-by-side on a single row (display:flex;flex-wrap:nowrap)"
+    alertCardSharedCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"),
+    "alert-card-shared.css must lay out .notif-actions-row side-by-side on a single row (display:flex;flex-wrap:nowrap)"
   );
   assert(
     coreAppSrc.includes('{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }') &&

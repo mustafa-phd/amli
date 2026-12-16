@@ -33,7 +33,10 @@ export async function validateTimetableExport() {
 
   const swVerMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const swVer = swVerMatch ? swVerMatch[1] : "";
-  assert(Boolean(swVer) && swJs.includes(`./assets/js/timetable-export.js?v=${swVer}`), `sw.js CORE_ASSETS must precache ./assets/js/timetable-export.js?v=${swVer}`);
+  assert(
+    Boolean(swVer) && !/timetable-export\.js\?v=/.test(swJs),
+    "sw.js must not precache timetable-export.js with a mismatched ?v= query string (core-app.js imports unversioned ./timetable-export.js)"
+  );
   assert(coreJs.includes("loadTimetableExportModule"), "core-app.js must export lazy loadTimetableExportModule");
   assert(
     !timesJs.includes("imsakiyahIcsBtn") &&

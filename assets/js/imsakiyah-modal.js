@@ -90,11 +90,13 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
 
   if (m === 1 && d >= 1 && d <= 9) {
     addReason("أول تسعة من محرم");
-  } else if (m === 3 && d === 17) {
-    addReason("المولد النبوي");
+  } else if (m === 3) {
+    if (d === 1) addReason("أول ربيع الأول");
+    else if (d === 17) addReason("المولد النبوي");
   } else if (m === 7) {
     if (d === 1) addReason("أول رجب");
     else if (d === 27) addReason("يوم المبعث");
+    else if (daysInMonth >= 29 && d === daysInMonth) addReason("آخر يوم من رجب");
   } else if (m === 8) {
     if (d === 1) addReason("أول شعبان");
     else if (daysInMonth >= 29 && d >= daysInMonth - 2) addReason("أواخر شعبان");

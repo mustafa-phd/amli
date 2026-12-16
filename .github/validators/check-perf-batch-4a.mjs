@@ -1,4 +1,6 @@
-import { readText, runCli, createAssert } from "./lib/load-data.mjs";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { REPO_ROOT, readText, runCli, createAssert } from "./lib/load-data.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 export async function validatePerfBatch4a() {
@@ -18,6 +20,7 @@ export async function validatePerfBatch4a() {
   const locationHubJs = readText("assets/js/location-hub.js");
   const timesCss = readText("assets/css/times.css");
   const indexHtml = readText("index.html");
+  const calendarHtml = readText("calendar.html");
   const swJs = readText("sw.js");
 
   // 1. Worship tick memoization & schedule filters (328f89c7)
@@ -126,7 +129,12 @@ export async function validatePerfBatch4a() {
     /function autoDetectLocationByIpIfUnset[\s\S]*?return loadLocationIpModule\(\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\);/.test(coreJs),
     "core-app.js autoDetectLocationByIpIfUnset must load ./location-ip.js via loadLocationIpModule() and not ./location-hub.js"
   );
-  assert(swJs.includes("'./assets/js/location-ip.js'"), "sw.js CORE_ASSETS must precache ./assets/js/location-ip.js");
+  assert(
+    existsSync(resolve(REPO_ROOT, "assets/js/location-ip.js")) &&
+    swJs.includes("url.pathname.includes('/assets/js/')") &&
+    swJs.includes("scheduleCachePut(cache, cacheKey, clean)"),
+    "assets/js/location-ip.js must exist on disk and be runtime-cached by sw.js static-asset fetch handler"
+  );
 
   // 4. Detail cache staleness gating & in-memory manifest hashes (467f6453)
   assert(
@@ -145,13 +153,17 @@ export async function validatePerfBatch4a() {
     "core-app.js cross-tab storage sync must refresh state.manifestHashes on mafatih_manifest_hashes_v1 updates"
   );
 
-  // 5. Home preload hints & pass-1 layout shells (5441bb4a)
-  for (const href of ["./data/mafatih_home_index.json", "./data/hijri_day_buckets.json", "./data/calendar_schedule.json"]) {
-    assert(
-      indexHtml.includes(`<link rel="preload" href="${href}" as="fetch" crossorigin>`),
-      `index.html must preload ${href} as fetch with crossorigin`
-    );
-  }
+  // 5. No unused static data JSON preloads, clean cold bundle fetch, & pass-1 layout shells (5441bb4a / edf7bd82)
+  assert(
+    !/<link\s+rel="preload"[^>]+href="\.\/data\/[^"]+\.json"[^>]*as="fetch"/.test(indexHtml) &&
+    !/<link\s+rel="preload"[^>]+href="\.\/data\/[^"]+\.json"[^>]*as="fetch"/.test(calendarHtml),
+    "index.html and calendar.html must omit static data JSON <link rel='preload' as='fetch'> tags"
+  );
+  const fetchColdMatch = coreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
+  assert(
+    Boolean(fetchColdMatch) && !fetchColdMatch[0].includes("forceRefresh: true"),
+    "core-app.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage"
+  );
   assert(
     indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap"></div>'),
     "index.html #dailyUntimedWrap must be visible by default (no hidden attribute)"

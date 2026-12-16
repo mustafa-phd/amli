@@ -1,6 +1,6 @@
-const CACHE_NAME = 'mafatih-m3-v194';
+const CACHE_NAME = 'mafatih-m3-v195';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v13';
+const DETAIL_CACHE_NAME = 'mafatih-details-v14';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
@@ -11,61 +11,25 @@ const PRECACHE_CONCURRENCY = 4;
 const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
 const CORE_ASSETS = [
   './index.html',
-  './calendar.html',
-  './library.html',
-  './tracker.html',
-  './settings.html',
-  './assets/js/theme-boot.js?v=194',
-  './assets/js/tz-date.js',
-  './assets/js/astro-engine.js',
-  './assets/js/sunset-boundary.js',
-  './assets/js/prayer-timing.js',
-  './assets/js/day-buckets.js',
-  './assets/js/hijri-tools.js',
-  './assets/js/worship-schedule.js',
-  './assets/js/worship-engine.js',
-  './assets/css/base.css?v=194',
-  './assets/css/overlays.css?v=194',
-  './assets/css/tasbih-shared.css?v=194',
-  './assets/css/typography-controls.css?v=194',
-  './assets/css/times.css?v=194',
-  './assets/css/calendar.css?v=194',
-  './assets/css/library.css?v=194',
-  './assets/css/tracker.css?v=194',
-  './assets/css/settings.css?v=194',
-  './assets/js/state.js',
-  './assets/js/shared-shell.js',
-  './assets/js/core-app.js',
-  './assets/js/pages/times.js?v=194',
-  './assets/js/pages/calendar.js?v=194',
-  './assets/js/pages/library.js?v=194',
-  './assets/js/pages/tracker.js?v=194',
-  './assets/js/pages/settings.js?v=194',
-  './assets/js/location-ip.js',
-  './assets/js/location-hub.js',
-  './assets/js/reader.js',
-  './assets/js/qibla.js',
-  './assets/js/tasbih-modal.js',
-  './assets/js/tracker-tasbih.js',
-  './assets/js/backup.js',
-  './assets/js/hijri-modal.js',
-  './assets/js/adhan-audio.js',
-  './assets/js/offline-details.js',
-  './assets/js/provenance-popover.js',
-  './assets/js/timetable-export.js?v=194',
-  './assets/js/imsakiyah-modal.js',
-  './assets/js/cross-tab-sync.js',
-  './assets/js/notif-ui.js',
-  './assets/js/deed-modal.js',
-  './assets/js/collections-prefs.js',
-  './assets/js/alert-sync.js?v=194',
   './manifest.json',
   './assets/icons/icon-192.png',
-  './assets/icons/icon-512.png',
-  './assets/icons/icon-512-maskable.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
+  './assets/js/theme-boot.js?v=195',
+  './assets/css/base.css?v=195',
+  './assets/css/times.css?v=195',
+  './assets/js/pages/times.js?v=195',
+  './assets/js/state.js',
+  './assets/js/core-app.js',
+  './assets/js/shared-shell.js',
+  './assets/js/tz-date.js',
+  './assets/js/sunset-boundary.js',
+  './assets/js/astro-engine.js',
+  './assets/js/day-buckets.js',
+  './assets/js/prayer-timing.js',
+  './assets/js/worship-schedule.js',
+  './assets/js/worship-engine.js',
+  './assets/js/hijri-tools.js',
   './data/mafatih_home_index.json',
-  './data/mafatih_index.json',
   './data/calendar_schedule.json',
   './data/hijri_day_buckets.json',
   './data/sources_catalog.json'
@@ -317,10 +281,22 @@ self.addEventListener('fetch', e => {
       return;
     }
 
+    const isUnversionedJs = url.pathname.includes('/assets/js/') && !url.searchParams.has('v');
     e.respondWith(
       caches.open(staticCacheName).then(cache =>
         cache.match(cacheKey).then(async cached => {
           if (cached) {
+            if (isUnversionedJs) {
+              const revalidate = fetch(e.request).then(async res => {
+                if (res && res.ok && res.status === 200) {
+                  const clean = await sanitizeResponse(res);
+                  if (!clean.redirected) {
+                    await cache.put(cacheKey, clean.clone());
+                  }
+                }
+              }).catch(() => {});
+              if (typeof e.waitUntil === 'function') e.waitUntil(revalidate);
+            }
             return cached.redirected ? sanitizeResponse(cached) : cached;
           }
           return fetch(e.request).then(async res => {

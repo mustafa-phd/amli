@@ -46,17 +46,6 @@
 }
 
 .settings-alerts-card{scroll-margin-top:calc(var(--app-bar-h, 56px) + 16px)}
-.settings-alerts-card .pop-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font:600 0.625rem/1.4 var(--f);background:var(--c-surface-variant);color:var(--c-on-surface-variant);white-space:nowrap}
-.settings-alerts-card .pop-badge.ok{background:var(--c-primary-container);color:var(--c-on-primary-container)}
-.settings-alerts-card .pop-badge.warn{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
-.settings-alerts-card .pop-steps{margin:0;padding:8px 18px 8px 10px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:400 0.6875rem/1.636 var(--f);color:var(--c-on-surface);display:flex;flex-direction:column;gap:4px}
-.settings-alerts-card .pop-warn-box{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:10px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
-.settings-alerts-card .pop-warn-text{margin:0;font:500 0.6875rem/1.636 var(--f);color:var(--c-on-secondary-container)}
-.settings-alerts-card .pop-action{width:100%;min-height:44px;font-size:0.6875rem}
-.settings-alerts-card .pop-action:disabled{opacity:.65;cursor:wait}
-.settings-alerts-card .notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}
-.settings-alerts-card .notif-actions-row .pop-action{flex:1 1 0;min-width:0;width:auto;padding-inline:8px;white-space:nowrap}
-.settings-alerts-card .notif-actions-row .pop-action.outlined[aria-pressed="true"]{background:var(--c-error-container,color-mix(in srgb,var(--c-error,#b3261e) 14%,var(--c-sc)));color:var(--c-on-error-container,var(--c-error,#b3261e));border-color:color-mix(in srgb,var(--c-error,#b3261e) 45%,transparent)}
 .settings-alerts-card .notif-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:6px}
 .settings-alerts-card .notif-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface);cursor:pointer;user-select:none}
 .settings-alerts-card .notif-toggle-label{min-width:0;white-space:normal;overflow-wrap:anywhere}

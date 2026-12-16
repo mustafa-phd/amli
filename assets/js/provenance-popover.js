@@ -61,6 +61,19 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
     && Number.isInteger(c.page)
     && c.page >= 1
   ));
+  const hasPaginatedSecondary = citations.some(c => (
+    c
+    && typeof c === "object"
+    && resolveCitationSourceTier(c, sourcesMap) === "secondary"
+    && Number.isInteger(c.page)
+    && c.page >= 1
+  ));
+  const hasUnpaginatedPrimary = citations.some(c => (
+    c
+    && typeof c === "object"
+    && resolveCitationSourceTier(c, sourcesMap) === "primary"
+    && !(Number.isInteger(c.page) && c.page >= 1)
+  ));
   const hasMissingVolumePage = citations.some(c => (
     !c
     || typeof c !== "object"
@@ -77,6 +90,12 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
       return "تم توثيق المرجع الأساسي برقم الصفحة، ويجري استكمال أرقام الصفحات والرواة لبعض المصادر الإضافية.";
     }
     return "تم توثيق المرجع الأساسي برقم الصفحة، ويجري استكمال أرقام الصفحات لبعض المصادر الإضافية.";
+  }
+  if (!hasPaginatedCitation && hasPaginatedSecondary && hasUnpaginatedPrimary) {
+    if (hasGenericNarrator) {
+      return "تم توثيق المرجع الثانوي برقم الصفحة، ويجري استكمال أرقام الصفحات والرواة للمصدر الأولي.";
+    }
+    return "تم توثيق المرجع الثانوي برقم الصفحة، ويجري استكمال أرقام الصفحات للمصدر الأولي.";
   }
   if (hasMissingVolumePage && hasGenericNarrator) {
     return "توثيق رقم الصفحة الدقيقة والراوي المحدّد من الطبعة المعتمدة قيد الاستكمال.";

@@ -96,8 +96,12 @@ export async function validatePerfBatch4b() {
   ];
   for (const modPath of newLazyModules) {
     assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted lazy module ${modPath}`);
-    assert(swJs.includes(`'./${modPath}'`), `sw.js CORE_ASSETS must precache ./${modPath}`);
   }
+  assert(
+    swJs.includes("url.pathname.includes('/assets/js/')") &&
+    swJs.includes("scheduleCachePut(cache, cacheKey, clean)"),
+    "sw.js runtime static-asset fetch handler must cache lazy JS modules on first request"
+  );
   assert(
     coreJs.includes('import("./hijri-modal.js")') &&
     coreJs.includes('import("./adhan-audio.js")') &&
