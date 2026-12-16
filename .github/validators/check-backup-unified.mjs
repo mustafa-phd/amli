@@ -17,12 +17,14 @@ import {
   BACKUP_ALLOWED_KEYS,
   BACKUP_FILE_MIME,
   BACKUP_SHARE_HEADER,
+  QADA_BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
   getBackupFilename,
   getQadaBackupFilename,
   buildBackupEnvelope,
   buildStandaloneQadaEnvelope,
   formatBackupShareText,
+  formatQadaBackupShareText,
   extractPortableBackupCode,
   encodePortableBackupCode,
   decodePortableBackupCode,
@@ -31,6 +33,7 @@ import {
   rehydrateAppStateAfterImport,
   restorePreRestoreSnapshot,
   shareBackupText,
+  shareQadaBackupText,
   syncLinkedBackupFileSilently,
   cancelLinkedBackupAutoSync
 } from "../../assets/js/backup.js";
@@ -438,6 +441,65 @@ export async function validateBackupUnified() {
       assert(decWrappedEnc.needsPassphrase === false && decWrappedEnc.envelope?.data?.mafatih_theme === "dark", "decodePortableBackupCode must decrypt AMLI1:ENC embedded in Arabic text");
     }
 
+    // 9c-2. shareQadaBackupText shares descriptive Arabic Qada header + standalone Qada AMLI1 code with clipboard fallback and clean paste round-trip
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(sampleQada));
+    ls.setItem("mafatih_theme", "dark");
+    const qadaSharedPayloads = [];
+    await withMockEnv(
+      {
+        globals: {
+          navigator: {
+            share: async payload => {
+              qadaSharedPayloads.push(payload);
+            }
+          }
+        }
+      },
+      async () => {
+        const qadaShareRes = await shareQadaBackupText(new Date("2026-12-16T12:15:00Z"));
+        assert(qadaShareRes.method === "share", `Expected shareQadaBackupText method 'share', got ${qadaShareRes.method}`);
+        assert(qadaSharedPayloads.length === 1, "shareQadaBackupText must invoke navigator.share once");
+        assert(
+          typeof qadaSharedPayloads[0].text === "string" &&
+          qadaSharedPayloads[0].text.includes(QADA_BACKUP_SHARE_HEADER) &&
+          qadaSharedPayloads[0].text.includes("سجل القضاء") &&
+          qadaSharedPayloads[0].text.includes("AMLI1:") &&
+          !qadaSharedPayloads[0].text.startsWith("AMLI1:"),
+          "shareQadaBackupText must include descriptive Arabic Qada header before AMLI1 code"
+        );
+        assert(!Object.hasOwn(qadaSharedPayloads[0], "files"), "shareQadaBackupText must share text rather than files");
+        const extractedQadaCode = extractPortableBackupCode(qadaSharedPayloads[0].text);
+        assert(extractedQadaCode === qadaShareRes.code && extractedQadaCode.startsWith("AMLI1:"), "extractPortableBackupCode must cleanly extract standalone Qada AMLI1 code from shared text");
+        assert(formatQadaBackupShareText(extractedQadaCode) === qadaSharedPayloads[0].text, "formatQadaBackupShareText must match shared Qada payload text");
+        const decodedQadaFromShared = await decodePortableBackupCode(qadaSharedPayloads[0].text, "");
+        assert(decodedQadaFromShared.needsPassphrase === false, "Shared Qada text must decode without password");
+        const validatedSharedQada = validateAndNormalizeBackupEnvelope(decodedQadaFromShared.envelope);
+        assert(validatedSharedQada.isStandaloneQada === true && validatedSharedQada.counts.totalKeys === 1 && validatedSharedQada.counts.qadaRemainingTotal === 36, "Shared Qada text must validate as isStandaloneQada with total 36");
+        ls.setItem("mafatih_theme", "light");
+        applyBackupRestore(validatedSharedQada, "replace");
+        assert(ls.getItem("mafatih_theme") === "light", "Restoring shared Qada text must not wipe non-Qada data");
+      }
+    );
+    const qadaCopiedTexts = [];
+    await withMockEnv(
+      {
+        globals: {
+          navigator: {
+            clipboard: {
+              writeText: async text => {
+                qadaCopiedTexts.push(text);
+              }
+            }
+          }
+        }
+      },
+      async () => {
+        const qadaCopyRes = await shareQadaBackupText(new Date("2026-12-16T12:16:00Z"));
+        assert(qadaCopyRes.method === "copy", `Expected shareQadaBackupText fallback method 'copy', got ${qadaCopyRes.method}`);
+        assert(qadaCopiedTexts.length === 1 && qadaCopiedTexts[0].includes(QADA_BACKUP_SHARE_HEADER) && qadaCopiedTexts[0].includes("AMLI1:"), "shareQadaBackupText fallback must copy descriptive Arabic Qada header + AMLI1 code");
+      }
+    );
+
     // 9d. Silent linked backup file auto-sync checks queryPermission without prompting and writes .amli code
     let autoSyncWritten = "";
     let requestPermCalled = false;
@@ -497,10 +559,19 @@ export async function validateBackupUnified() {
     const fullSecHtml = idxFullSec >= 0 && idxQadaSec > idxFullSec ? modalSrc.slice(idxFullSec, idxQadaSec) : "";
     assert(!fullSecHtml.includes('id="backupDownloadQadaBtn"'), "Full backup section must not contain #backupDownloadQadaBtn");
     const qadaSecHtml = idxQadaSec >= 0 && idxPanelImport > idxQadaSec ? modalSrc.slice(idxQadaSec, idxPanelImport) : "";
-    assert(qadaSecHtml.includes("سجل القضاء وخطة السداد") && qadaSecHtml.includes('id="backupDownloadQadaBtn"'), "Dedicated Qada section must contain heading 'سجل القضاء وخطة السداد' and #backupDownloadQadaBtn");
+    assert(
+      qadaSecHtml.includes("سجل القضاء وخطة السداد") &&
+      qadaSecHtml.includes('id="backupDownloadQadaBtn"') &&
+      qadaSecHtml.includes('id="backupShareQadaBtn"') &&
+      qadaSecHtml.includes("<span>مشاركة</span>"),
+      "Dedicated Qada section must contain heading 'سجل القضاء وخطة السداد', #backupDownloadQadaBtn, and #backupShareQadaBtn ('مشاركة')"
+    );
     assert(!modalSrc.includes('id="backupUpdateLinkedBtn"'), "Backup modal must remove manual #backupUpdateLinkedBtn button");
     assert(modalSrc.includes("تلقائياً"), "Linked backup file section must explain automatic updates");
-    assert(modalSrc.includes('id="backupExportPassphrase"'), "Backup modal must include optional password input #backupExportPassphrase");
+    const exportPanelHtml = idxPanelExport >= 0 && idxPanelImport > idxPanelExport ? modalSrc.slice(idxPanelExport, idxPanelImport) : "";
+    assert(!backupSrc.includes('id="backupExportPassphrase"') && !exportPanelHtml.includes('type="password"'), "Backup export UI must NOT contain #backupExportPassphrase or any password input");
+    const importPanelHtml = idxPanelImport >= 0 ? modalSrc.slice(idxPanelImport) : "";
+    assert(importPanelHtml.includes('id="backupImportPassphrase"'), "Backup import UI must retain #backupImportPassphrase for backward-compatible AMLI1:ENC: decryption");
     assert(modalSrc.includes('id="backupShareBtn"') && modalSrc.includes("<span>مشاركة</span>"), "Backup modal must include Share button labeled 'مشاركة'");
     assert(modalSrc.includes('id="backupDownloadBtn"') && modalSrc.includes(".amli"), "Backup modal must include .amli download button");
     assert(!modalSrc.includes("AES-GCM"), "Backup modal copy must not contain AES-GCM jargon");

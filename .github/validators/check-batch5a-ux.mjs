@@ -34,17 +34,20 @@ export async function validateBatch5aUx() {
     "qibla.js must render #qiblaHeadingCard hidden outside live mode"
   );
 
-  // 2. Backup Share button (text share via navigator.share with clipboard fallback) & v199 strict .amli / auto-sync
+  // 2. Backup Share button (text share via navigator.share with clipboard fallback) & v201 no-password export + Qada share
   assert(
     backupJs.includes("function canShareBackupText(") &&
     backupJs.includes("async function shareBackupText(") &&
+    backupJs.includes("async function shareQadaBackupText(") &&
     backupJs.includes('id="backupShareBtn"') &&
     backupJs.includes('id="backupDownloadBtn"') &&
     backupJs.includes('id="backupDownloadQadaBtn"') &&
+    backupJs.includes('id="backupShareQadaBtn"') &&
+    !backupJs.includes('id="backupExportPassphrase"') &&
     !backupJs.includes('id="backupIncludeQadaToggle"') &&
     !backupJs.includes('id="backupUpdateLinkedBtn"') &&
     !backupJs.includes("مشاركة / تنزيل النسخة الاحتياطية"),
-    "backup.js must implement text-based shareBackupText() with #backupShareBtn, #backupDownloadBtn, #backupDownloadQadaBtn, without #backupIncludeQadaToggle, #backupUpdateLinkedBtn, or ambiguous heading"
+    "backup.js must implement text-based shareBackupText()/shareQadaBackupText() with #backupShareBtn, #backupDownloadBtn, #backupDownloadQadaBtn, #backupShareQadaBtn, without #backupExportPassphrase, #backupIncludeQadaToggle, #backupUpdateLinkedBtn, or ambiguous heading"
   );
 
   // 3. Monthly Imsakiyah RTL & sticky polish

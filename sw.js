@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v200';
+const CACHE_NAME = 'mafatih-m3-v201';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v14';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -14,10 +14,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=200',
-  './assets/css/base.css?v=200',
-  './assets/css/times.css?v=200',
-  './assets/js/pages/times.js?v=200',
+  './assets/js/theme-boot.js?v=201',
+  './assets/css/base.css?v=201',
+  './assets/css/times.css?v=201',
+  './assets/js/pages/times.js?v=201',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
