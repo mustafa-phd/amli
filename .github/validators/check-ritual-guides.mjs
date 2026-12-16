@@ -34,11 +34,39 @@ const SUPPLICATION_BODY_MARKER_RE = /(?:اللهم|ربنا|رب\s+[\u0621-\u064
 // High-signal title topics that must align with at least one topical keyword in arabic_text
 const TITLE_TOPIC_GUARDS = [
   { titleRe: /آداب\s+الزيارة/, bodyRe: /(?:الزيارة|زيارة|الزائر|المشهد|الحرم|القبر|السلام\s+عليك)/, label: "زيارة" },
-  { titleRe: /^صلاة\s+/, bodyRe: /(?:صلاة|ركع|الفاتحة|التشهد|التسليم|القنوت|السجود|الركوع|التكبير|سبحان|اللهم|الهي|يا\s+|رب|لا\s+حول|استغفر|الحمد\s+لله|اعوذ|أعوذ|بسم\s+الله)/, label: "صلاة" },
+  { titleRe: /^صلاة\s+/, bodyRe: /(?:صلاة|ركع|الفاتحة|التشهد|التسليم|القنوت|السجود|الركوع|التكبير)/, label: "صلاة" },
   { titleRe: /العقيقة|عقيقة/, bodyRe: /(?:العقيقة|عقيقة|المولود|الذبح|الشاة)/, label: "عقيقة" },
   { titleRe: /الجنازة|جنازة/, bodyRe: /(?:الجنازة|جنازة|الميت|القبر|السرير|تشييع|الموت|القبور)/, label: "جنازة" },
   { titleRe: /اللحية|لحية/, bodyRe: /(?:اللحية|لحية|الشارب|حلق)/, label: "لحية" }
 ];
+
+// Explicit rak'ah structure keyword required in arabic_text for all صلوات ركعتية entries
+const RAKAH_STRUCTURE_KEYWORD_RE = /ركع/;
+
+// Wave 11 PR A1: Canonical opening and minimum-length checks for restored flagship Ziyarat (10) & A'mal (7)
+const WAVE11_FLAGSHIP_CHECKS = [
+  { id: 229, minLen: 1500, opening: "السلام عليك يا ولي الله، أنت أول مظلوم" },
+  { id: 236, minLen: 1500, opening: "السلام على رسول الله" },
+  { id: 238, minLen: 1200, opening: "السلام على أبي الأئمة وخليل النبوة" },
+  { id: 243, minLen: 1200, opening: "الحمد لله الملك الحق المبين" },
+  { id: 271, minLen: 2000, opening: "السلام عليك يا ولي الله وابن وليه" },
+  { id: 274, minLen: 1500, opening: "السلام عليك يا أبا جعفر محمد بن علي" },
+  { id: 291, minLen: 1000, opening: "السلام عليكما يا وليي الله" },
+  { id: 292, minLen: 1800, opening: "السلام عليك يا أبا الحسن علي بن محمد" },
+  { id: 293, minLen: 1800, opening: "السلام عليك يا مولاي يا أبا محمد الحسن بن علي" },
+  { id: 301, minLen: 1800, opening: "السلام عليك يا خليفة الله" },
+  { id: 106, minLen: 900, opening: "ليلة الرغائب" },
+  { id: 111, minLen: 1200, opening: "ليلة النصف من شهر رجب" },
+  { id: 140, minLen: 1400, opening: "أسحار شهر رمضان" },
+  { id: 159, minLen: 1600, opening: "ليالي القدر المباركة" },
+  { id: 187, minLen: 1600, opening: "يوم عرفة" },
+  { id: 192, minLen: 1500, opening: "يوم عيد الغدير" },
+  { id: 240, minLen: 1200, opening: "يستحب الدخول إلى مسجد الكوفة" }
+];
+
+// Non-fingerprint summary marker regexes (monotonic CI ratchets)
+const NUMBERED_SUMMARY_LIST_RE = /(?:^|\n)\s*1[-.)]\s[\s\S]*?(?:\n)\s*2[-.)]\s/;
+const BIMA_YASHA_PLACEHOLDER_RE = /بما\s+يشاء/;
 
 const MIN_PRACTICE_ARABIC_TEXT_LEN = 55;
 const NESTED_GUILLEMET_RE = /«[^»]*«/;
@@ -185,6 +213,11 @@ export function validateRitualGuides(datasets) {
         if (guard.titleRe.test(cleanTitle) && !guard.bodyRe.test(cleanText)) {
           errors.push(`ID ${id} (${item.title}): title topic '${guard.label}' is not reflected in arabic_text`);
         }
+      }
+
+      // 5f. Wave 11 PR A1: Every صلوات ركعتية entry must include explicit rak'ah structure keywords in arabic_text
+      if (item.type === "صلوات ركعتية" && !RAKAH_STRUCTURE_KEYWORD_RE.test(cleanText)) {
+        errors.push(`ID ${id} (${item.title}): صلوات ركعتية entry must include explicit rak'ah structure keywords in arabic_text`);
       }
     }
   }
@@ -343,19 +376,79 @@ export function validateRitualGuides(datasets) {
     }
   }
 
-  // Monotonic ratchet: cap remaining modern-punctuated editorial-fingerprint practice entries
-  // (dropped from 217 -> 204 in Wave 10 PR A1; +1 net from Wave 10 PR A2 reclassifying 5 reference_note -> practice and 2 practice -> reference_note)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 205;
+  // 6e. Wave 11 PR A1: ID 417 deterministic four-passage Quranic check & 17 restored flagship checks
+  const item417 = fullById.get(417);
+  if (!item417) {
+    errors.push("ID 417: missing from data/mafatih_full.json");
+  } else {
+    const clean417 = (item417.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    const requiredPassages = [
+      { label: "Surah al-Fatiha", phrases: ["الحمد لله رب العالمين", "إياك نعبد وإياك نستعين"] },
+      { label: "Ayat al-Kursi (2:255-257)", phrases: ["الله لا إله إلا هو الحي القيوم", "لا إكراه في الدين", "الله ولي الذين آمنوا"] },
+      { label: "Ayat al-Shahada (3:18-19)", phrases: ["شهد الله أنه لا إله إلا هو", "إن الدين عند الله الإسلام"] },
+      { label: "Ayat al-Mulk (3:26-27)", phrases: ["قل اللهم مالك الملك", "تولج الليل في النهار"] }
+    ];
+    for (const passage of requiredPassages) {
+      for (const phrase of passage.phrases) {
+        if (!clean417.includes(phrase)) {
+          errors.push(`ID 417: missing ${passage.label} phrase '${phrase}' in arabic_text`);
+        }
+      }
+    }
+  }
+
+  for (const check of WAVE11_FLAGSHIP_CHECKS) {
+    const item = fullById.get(check.id);
+    if (!item) {
+      errors.push(`ID ${check.id}: missing restored flagship entry`);
+      continue;
+    }
+    const rawText = (item.arabic_text || "").trim();
+    const cleanText = rawText.replace(ARABIC_DIACRITICS_RE, "");
+    if (rawText.length < check.minLen) {
+      errors.push(`ID ${check.id} (${item.title}): restored flagship text too short (${rawText.length} < ${check.minLen} chars)`);
+    }
+    if (!cleanText.includes(check.opening)) {
+      errors.push(`ID ${check.id} (${item.title}): missing canonical opening '${check.opening}'`);
+    }
+    if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) {
+      errors.push(`ID ${check.id} (${item.title}): restored flagship must not contain numbered summary outline`);
+    }
+    if (BIMA_YASHA_PLACEHOLDER_RE.test(rawText)) {
+      errors.push(`ID ${check.id} (${item.title}): restored flagship must not contain 'بما يشاء' placeholder`);
+    }
+  }
+
+  // Monotonic ratchets: cap remaining modern-punctuated editorial-fingerprint practice entries
+  // and non-fingerprint summary markers (numbered outlines & 'بما يشاء' placeholders)
+  // (dropped from 217 -> 204 in Wave 10 PR A1 -> 205 in Wave 10 PR A2 -> 190 in Wave 11 PR A1)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 190;
+  const MAX_NUMBERED_SUMMARY_PRACTICES = 51;
+  const MAX_BIMA_YASHA_PRACTICES = 0;
   let editorialFingerprintCount = 0;
+  let numberedSummaryCount = 0;
+  let bimaYashaCount = 0;
   for (const item of full) {
     if (item.entry_kind !== "practice") continue;
     const t = typeof item.arabic_text === "string" ? item.arabic_text : "";
     if (t.includes("،") && t.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(t)) {
       editorialFingerprintCount++;
     }
+    if (NUMBERED_SUMMARY_LIST_RE.test(t)) {
+      numberedSummaryCount++;
+    }
+    if (BIMA_YASHA_PLACEHOLDER_RE.test(t)) {
+      bimaYashaCount++;
+    }
   }
   if (editorialFingerprintCount > MAX_EDITORIAL_FINGERPRINT_PRACTICES) {
     errors.push(`Editorial-fingerprint practice count regressed (${editorialFingerprintCount} > ${MAX_EDITORIAL_FINGERPRINT_PRACTICES})`);
+  }
+  if (numberedSummaryCount > MAX_NUMBERED_SUMMARY_PRACTICES) {
+    errors.push(`Numbered-summary practice count regressed (${numberedSummaryCount} > ${MAX_NUMBERED_SUMMARY_PRACTICES})`);
+  }
+  if (bimaYashaCount > MAX_BIMA_YASHA_PRACTICES) {
+    errors.push(`'بما يشاء' placeholder practice count regressed (${bimaYashaCount} > ${MAX_BIMA_YASHA_PRACTICES})`);
   }
 
   // 7. Verify Salat al-Watirah seated posture (no standing phrases in watira steps)
