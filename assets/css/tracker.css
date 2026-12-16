@@ -84,6 +84,7 @@
 .qada-progress-pct{font:700 0.6563rem/1.333 var(--f);color:var(--c-on-surface-variant);min-width:34px;text-align:left;direction:ltr}
 .qada-type-wrap,.qada-pace-wrap,.qada-hijri-wrap{display:flex;flex-direction:column;gap:6px}
 .qada-pace-wrap[hidden]{display:none}
+.qada-hijri-wrap[hidden]{display:none}
 .qada-hijri-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .qada-hijri-hint{margin:0}
 .qada-type-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
@@ -114,10 +115,6 @@
 .qada-accrual-summary{margin:0;font:500 0.6875rem/1.545 var(--f);color:var(--c-on-secondary-container);overflow-wrap:anywhere}
 .qada-accrual-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .qada-accrual-actions .btn{min-height:44px;padding:0 12px;font-size:0.7188rem}
-.qada-accrual-card{padding:8px 12px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant)}
-.qada-accrual-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer}
-.qada-accrual-toggle-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
-.qada-accrual-toggle-copy strong{font:700 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
 .history-cell.is-excused{background:color-mix(in srgb,var(--c-tertiary-container,var(--c-secondary-container)) 52%,var(--c-sc-lowest));border:1px dashed var(--c-outline);color:var(--c-on-surface)}
 .history-cell.is-excused .history-count-lbl{direction:rtl;color:var(--c-primary);font-weight:700}
 .tracker-excused-row{padding:8px 12px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant)}
@@ -138,7 +135,7 @@
   .tracker-today-btn{width:100%;justify-content:center}
   .qada-hijri-grid,.qada-est-grid{gap:6px}
   .qada-stepper{flex-wrap:wrap;justify-content:flex-end}
-  .qada-accrual-toggle-row,.tracker-excused-toggle-label{flex-wrap:wrap}
+  .tracker-excused-toggle-label{flex-wrap:wrap}
 }
 @media (max-width:380px){
   .history-grid:not(.is-30){grid-template-columns:repeat(4,minmax(0,1fr));overflow-x:visible}

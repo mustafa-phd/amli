@@ -547,7 +547,7 @@ async function decodePortableBackupCode(rawInput, passphrase = "") {
     payloadBytes = base64UrlToBytes(compact.slice(BACKUP_PREFIX_RAW.length));
     compressed = false;
   } else {
-    throw new Error("صيغة النسخة الاحتياطية غير معروفة. يرجى اختيار ملف .amli صالح أو لصق نص النسخة الاحتياطية.");
+    throw new Error("صيغة النسخة الاحتياطية غير معروفة. يرجى اختيار ملف نسخة احتياطية صالح أو لصق نص النسخة الاحتياطية.");
   }
 
   const jsonBytes = compressed ? await gunzipBytes(payloadBytes) : payloadBytes;
@@ -1388,6 +1388,7 @@ function rehydrateAppStateAfterImport() {
   try { coreHooks.triggerBackgroundAlertSync?.({ force: true }); } catch {}
   try { syncLocationUI(); } catch {}
   try { syncAlertPrefsUI(); } catch {}
+  try { coreHooks.syncSettingsQadaControls?.(); } catch {}
   try { renderTasbihUI(); } catch {}
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
   try { if ((state.activeTab === "tracker" || activePage === "tracker")) renderTrackerTab(); } catch {}
@@ -1434,7 +1435,7 @@ async function exportBackupToFile(now = new Date(), options = {}) {
   const envelope = buildBackupEnvelope(now);
   const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
   const res = await downloadBackupBlob(envelope, passphrase, now);
-  const msg = `تم تصدير النسخة الاحتياطية (${res.filename})`;
+  const msg = "تم تصدير ملف النسخة الاحتياطية";
   toast(msg);
   announceStatus(msg);
   return { ok: true, filename: res.filename, mimeType: res.mimeType, envelope, code: res.code, encrypted: res.encrypted, keyCount: Object.keys(envelope.data).length };
@@ -1601,7 +1602,7 @@ async function linkBackupFile(now = new Date(), options = {}) {
     suggestedName: getBackupFilename(now),
     types: [
       {
-        description: "ملف نسخة احتياطية (.amli)",
+        description: "ملف نسخة احتياطية",
         accept: { [BACKUP_FILE_MIME]: [".amli"] }
       }
     ]
@@ -1619,7 +1620,7 @@ function refreshLinkedBackupStatusEl(handle) {
   const nameEl = $("#backupLinkedFileName");
   if (!nameEl || !handle) return;
   const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
-  nameEl.textContent = `${handle.name || "amli-backup.amli"}${ts}`;
+  nameEl.textContent = `${handle.name || "ملف النسخة الاحتياطية"}${ts}`;
 }
 
 async function syncLinkedBackupFileSilently(now = new Date()) {
@@ -1719,7 +1720,7 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-sec-title">
             <span>مزامنة تلقائية مع ملف محلي مرتبط</span>
           </div>
-          <p class="backup-sec-note">اربط ملفاً (<bdi dir="ltr">.amli</bdi>) داخل مجلد متزامن (مثل iCloud أو Google Drive أو OneDrive) ليتم تحديث النسخة الاحتياطية تلقائياً عند كل تغيير في بياناتك.</p>
+          <p class="backup-sec-note">اربط ملف نسخة احتياطية داخل مجلد متزامن (مثل iCloud أو Google Drive أو OneDrive) ليتم تحديث النسخة الاحتياطية تلقائياً عند كل تغيير في بياناتك.</p>
           <div id="backupLinkedFileStatus" hidden>
             <span class="backup-file-pill" id="backupLinkedFileName"></span>
           </div>
@@ -1737,7 +1738,7 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupDownloadBtn">
               ${ic("download", "s16")}
-              <span>تنزيل ملف النسخة (<bdi dir="ltr">.amli</bdi>)</span>
+              <span>تصدير ملف</span>
             </button>
             <button type="button" class="btn tonal sl" id="backupShareBtn">
               ${ic("share", "s16")}
@@ -1750,11 +1751,11 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-sec-title">
             <span>سجل القضاء وخطة السداد</span>
           </div>
-          <p class="backup-sec-note">تصدير أو مشاركة نسخة مستقلة لبيانات القضاء وخطة السداد فقط بصيغة (<bdi dir="ltr">.amli</bdi>)، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
+          <p class="backup-sec-note">تصدير أو مشاركة نسخة مستقلة لبيانات القضاء وخطة السداد فقط، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
           <div class="backup-btn-row">
             <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn">
               ${ic("download", "s16")}
-              <span>تنزيل سجل القضاء وخطة السداد (<bdi dir="ltr">.amli</bdi>)</span>
+              <span>تصدير ملف</span>
             </button>
             <button type="button" class="btn tonal sl" id="backupShareQadaBtn">
               ${ic("share", "s16")}
@@ -1771,12 +1772,12 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-sec-title">
             <span>استيراد من نص أو ملف نسخة احتياطية</span>
           </div>
-          <p class="backup-sec-note">اختر ملف نسخة احتياطية (<bdi dir="ltr">.amli</bdi>) أو الصق رسالة النسخة الاحتياطية لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء وخطة السداد.</p>
+          <p class="backup-sec-note">اختر ملف نسخة احتياطية أو الصق رسالة النسخة الاحتياطية لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء وخطة السداد.</p>
           <div class="backup-btn-row backup-file-picker">
             <input type="file" class="sr-only backup-file-input" id="backupImportFileInput" accept=".amli">
             <label class="btn tonal sl backup-file-label" for="backupImportFileInput">
               ${ic("upload", "s16")}
-              <span>اختيار ملف النسخة (<bdi dir="ltr">.amli</bdi>)</span>
+              <span>استيراد ملف</span>
             </label>
           </div>
           <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق نص النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="نص النسخة الاحتياطية للاستيراد"></textarea>
@@ -1894,10 +1895,10 @@ function openBackupModal(triggerEl = null, options = {}) {
       showExportErr("");
       try {
         await downloadBackupBlob(buildBackupEnvelope(new Date()));
-        toast("تم تنزيل ملف النسخة الاحتياطية (.amli)");
-        announceStatus("تم تنزيل ملف النسخة الاحتياطية");
+        toast("تم تصدير ملف النسخة الاحتياطية");
+        announceStatus("تم تصدير ملف النسخة الاحتياطية");
       } catch (err) {
-        showExportErr(err && err.message ? err.message : "تعذر تنزيل ملف النسخة الاحتياطية.");
+        showExportErr(err && err.message ? err.message : "تعذر تصدير ملف النسخة الاحتياطية.");
       }
     };
   }
@@ -1907,10 +1908,10 @@ function openBackupModal(triggerEl = null, options = {}) {
       showExportErr("");
       try {
         await downloadQadaBackupBlob(new Date());
-        toast("تم تنزيل سجل القضاء وخطة السداد (.amli)");
-        announceStatus("تم تنزيل ملف سجل القضاء وخطة السداد");
+        toast("تم تصدير ملف سجل القضاء وخطة السداد");
+        announceStatus("تم تصدير ملف سجل القضاء وخطة السداد");
       } catch (err) {
-        showExportErr(err && err.message ? err.message : "تعذر تنزيل سجل القضاء وخطة السداد.");
+        showExportErr(err && err.message ? err.message : "تعذر تصدير ملف سجل القضاء وخطة السداد.");
       }
     };
   }
@@ -1945,7 +1946,7 @@ function openBackupModal(triggerEl = null, options = {}) {
     if (linkBtn) linkBtn.textContent = hasHandle ? "تغيير الملف المرتبط" : "ربط ملف نسخ احتياطي";
     if (hasHandle && nameEl) {
       const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
-      nameEl.textContent = `${handle.name || "amli-backup.amli"}${ts}`;
+      nameEl.textContent = `${handle.name || "ملف النسخة الاحتياطية"}${ts}`;
     }
   }
 

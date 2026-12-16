@@ -82,6 +82,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       }
       if (isTrackerPage) flags.needTrackerQada = true;
       else state.dirtyTabs.tracker = true;
+      try { coreHooks.syncSettingsQadaControls?.(); } catch {}
       break;
     }
     case "tasbih": {
