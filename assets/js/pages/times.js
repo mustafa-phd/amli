@@ -902,50 +902,7 @@ function isDesktopViewport() {
   return typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth >= 1024;
 }
 
-let anytimeShelfDismissBound = false;
-
-function setAnytimeShelfOpen(nextOpen, { restoreFocus = false } = {}) {
-  const wrap = $("#dailyUntimedWrap");
-  const shelf = wrap ? wrap.querySelector(".anytime-shelf") : null;
-  const open = Boolean(nextOpen);
-  worshipRenderState.anytimeShelfOpen = open;
-  if (shelf && shelf._refs) {
-    const { toggleBtn, panel } = shelf._refs;
-    toggleBtn.setAttribute("aria-expanded", String(open));
-    panel.hidden = !open;
-    shelf.classList.toggle("is-open", open);
-    if (!open && restoreFocus) {
-      toggleBtn.focus();
-    }
-  }
-}
-
-function bindAnytimeShelfDismissHandlers() {
-  if (anytimeShelfDismissBound || typeof document === "undefined") return;
-  anytimeShelfDismissBound = true;
-  document.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || !worshipRenderState.anytimeShelfOpen) return;
-    const modalRoot = $("#modalRoot");
-    if (modalRoot && !modalRoot.hidden) return;
-    const wrap = $("#dailyUntimedWrap");
-    if (!wrap) return;
-    const active = document.activeElement;
-    if (isDesktopViewport() || (active && wrap.contains(active))) {
-      setAnytimeShelfOpen(false, { restoreFocus: true });
-    }
-  });
-  document.addEventListener("click", e => {
-    if (!worshipRenderState.anytimeShelfOpen || !isDesktopViewport()) return;
-    const modalRoot = $("#modalRoot");
-    if (modalRoot && !modalRoot.hidden) return;
-    const wrap = $("#dailyUntimedWrap");
-    if (!wrap || (e.target && wrap.contains(e.target))) return;
-    setAnytimeShelfOpen(false);
-  });
-}
-
 function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {
-  bindAnytimeShelfDismissHandlers();
   let shelf = existingShelf;
   if (!shelf || !shelf._refs) {
     shelf = document.createElement("section");
@@ -983,8 +940,14 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
 
     toggleBtn.onclick = () => {
       if (toggleBtn.disabled) return;
-      const currentOpen = Boolean(worshipRenderState.anytimeShelfOpen);
-      setAnytimeShelfOpen(!currentOpen);
+      const currentOpen = worshipRenderState.anytimeShelfOpen === null
+        ? isDesktopViewport()
+        : Boolean(worshipRenderState.anytimeShelfOpen);
+      const nextOpen = !currentOpen;
+      worshipRenderState.anytimeShelfOpen = nextOpen;
+      toggleBtn.setAttribute("aria-expanded", String(nextOpen));
+      panel.hidden = !nextOpen;
+      shelf.classList.toggle("is-open", nextOpen);
     };
 
     shelf.appendChild(toggleBtn);
@@ -1001,7 +964,11 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   const refs = shelf._refs;
   refs.toggleBtn.disabled = Boolean(isLoadingShell);
   shelf.classList.toggle("is-loading", Boolean(isLoadingShell));
-  const isOpen = isLoadingShell ? false : Boolean(worshipRenderState.anytimeShelfOpen);
+  const isOpen = isLoadingShell
+    ? false
+    : (worshipRenderState.anytimeShelfOpen === null
+      ? isDesktopViewport()
+      : Boolean(worshipRenderState.anytimeShelfOpen));
   if (refs.toggleBtn.getAttribute("aria-expanded") !== String(isOpen)) {
     refs.toggleBtn.setAttribute("aria-expanded", String(isOpen));
   }

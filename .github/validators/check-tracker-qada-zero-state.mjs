@@ -227,7 +227,7 @@ export async function validateTrackerQadaZeroState() {
   assert(!qadaSectionHtml.includes("رصيد"), "tracker.html #trackerQadaCard must not contain the word 'رصيد'");
   assert(!qadaSectionHtml.includes("صيام شهر رمضان"), "tracker.html #trackerQadaCard must rename 'صيام شهر رمضان' to 'ايام صيام'");
 
-  // 1b-home. v207 home page guards: Imsakiyah in top header next to Notifications, single-row City + Compass, & Daily Deeds under Clock with wide desktop expansion
+  // 1b-home. v208 home page guards: Imsakiyah in top header next to Notifications, single-row City + Compass, & Daily Deeds under Clock as in-flow tall desktop / closed mobile accordion
   const indexHtml = readText("index.html");
   const timesCss = readText("assets/css/times.css");
   const timesJs = readText("assets/js/pages/times.js");
@@ -262,9 +262,19 @@ export async function validateTrackerQadaZeroState() {
     "index.html must place #dailyUntimedWrap directly under #heroClockWrap inside #shellSidebar"
   );
   assert(
-    /\.shell-sidebar \.daily-untimed-shelf \.anytime-shelf-panel\{[^}]*position:absolute[^}]*width:min\(/.test(timesCss) &&
-    /\.shell-sidebar \.daily-untimed-shelf \.anytime-shelf-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(timesCss),
-    "assets/css/times.css must style #dailyUntimedWrap inside #shellSidebar to open as a wide 3-column desktop panel"
+    !/\.shell-sidebar \.daily-untimed-shelf \.anytime-shelf-panel\{[^}]*position:absolute/.test(timesCss) &&
+    !/\.shell-sidebar \.daily-untimed-shelf \.anytime-shelf-panel\{[^}]*width:min\(/.test(timesCss),
+    "assets/css/times.css must NOT render #dailyUntimedWrap as a position:absolute floating overlay"
+  );
+  assert(
+    /body\[data-page="times"\] \.shell-sidebar\{[^}]*max-height:none[^}]*overflow:visible/.test(timesCss) &&
+    /\.shell-sidebar \.daily-untimed-shelf \.anytime-shelf-grid\{[^}]*grid-template-columns:minmax\(0,1fr\)[^}]*max-height:none[^}]*overflow-y:visible/.test(timesCss),
+    "assets/css/times.css must expand #dailyUntimedWrap tall in-flow (single column, max-height:none, overflow-y:visible) inside #shellSidebar on desktop"
+  );
+  assert(
+    /worshipRenderState\.anytimeShelfOpen === null\s*\?\s*isDesktopViewport\(\)\s*:\s*Boolean\(worshipRenderState\.anytimeShelfOpen\)/.test(timesJs) &&
+    !timesJs.includes("bindAnytimeShelfDismissHandlers"),
+    "assets/js/pages/times.js must default #dailyUntimedWrap open on desktop (isDesktopViewport()) and closed on mobile without popover dismiss handlers"
   );
   const trackerVisibleText = trackerBody.replace(/<input\b[^>]*>/gi, "").replace(/<[^>]+>/g, " ");
   assert(!/\.amli/i.test(trackerVisibleText), "tracker.html must not contain any visible .amli text in UI labels");
