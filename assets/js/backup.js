@@ -119,6 +119,7 @@ const BACKUP_PREFIX_RAW = "AMLI1:RAW:";
 const BACKUP_PREFIX_ENC = "AMLI1:ENC:";
 const BACKUP_FILE_MIME = "application/x-amli";
 const BACKUP_SHARE_HEADER = "نسخة احتياطية من تطبيق عملي (مفاتيح الجنان) — احفظ هذه الرسالة أو الصقها في «استيراد واستعادة» داخل التطبيق:";
+const QADA_BACKUP_SHARE_HEADER = "نسخة احتياطية لسجل القضاء وخطة السداد من تطبيق عملي (مفاتيح الجنان) — احفظ هذه الرسالة أو الصقها في «استيراد واستعادة» داخل التطبيق:";
 const BACKUP_HANDLE_DB_NAME = "mafatih_backup_handles_v1";
 const BACKUP_HANDLE_STORE_NAME = "handles";
 const BACKUP_HANDLE_KEY = "linked_backup_file";
@@ -486,6 +487,10 @@ async function encodePortableBackupCode(envelope, passphrase = "") {
 
 function formatBackupShareText(code) {
   return `${BACKUP_SHARE_HEADER}\n\n${code}`;
+}
+
+function formatQadaBackupShareText(code) {
+  return `${QADA_BACKUP_SHARE_HEADER}\n\n${code}`;
 }
 
 function extractPortableBackupCode(rawInput) {
@@ -1435,13 +1440,17 @@ async function exportBackupToFile(now = new Date(), options = {}) {
   return { ok: true, filename: res.filename, mimeType: res.mimeType, envelope, code: res.code, encrypted: res.encrypted, keyCount: Object.keys(envelope.data).length };
 }
 
-async function shareBackupText(envelope, passphrase = "") {
+async function shareBackupText(envelope, passphrase = "", options = {}) {
   const encoded = await encodePortableBackupCode(envelope, passphrase);
-  const shareText = formatBackupShareText(encoded.code);
+  const isStandaloneQada = Boolean(options?.standaloneQada) || isStandaloneQadaPayload(envelope);
+  const shareText = isStandaloneQada ? formatQadaBackupShareText(encoded.code) : formatBackupShareText(encoded.code);
+  const shareTitle = isStandaloneQada
+    ? "نسخة سجل القضاء وخطة السداد — عملي (مفاتيح الجنان)"
+    : "نسخة احتياطية — عملي (مفاتيح الجنان)";
   if (canShareBackupText()) {
     try {
       await navigator.share({
-        title: "نسخة احتياطية — عملي (مفاتيح الجنان)",
+        title: shareTitle,
         text: shareText
       });
       return { method: "share", code: encoded.code, shareText, encrypted: encoded.encrypted, compressed: encoded.compressed };
@@ -1455,7 +1464,16 @@ async function shareBackupText(envelope, passphrase = "") {
   if (copied) {
     return { method: "copy", code: encoded.code, shareText, encrypted: encoded.encrypted, compressed: encoded.compressed };
   }
-  throw new Error("تعذرت مشاركة أو نسخ نص النسخة الاحتياطية.");
+  throw new Error(
+    isStandaloneQada
+      ? "تعذرت مشاركة أو نسخ نص سجل القضاء وخطة السداد."
+      : "تعذرت مشاركة أو نسخ نص النسخة الاحتياطية."
+  );
+}
+
+async function shareQadaBackupText(now = new Date()) {
+  const envelope = buildStandaloneQadaEnvelope(now);
+  return shareBackupText(envelope, "", { standaloneQada: true });
 }
 
 function supportsFileHandleSync() {
@@ -1716,10 +1734,6 @@ function openBackupModal(triggerEl = null, options = {}) {
             <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
           </div>
           <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء وخطة السداد، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
-          <div class="backup-field">
-            <label class="backup-field-label" for="backupExportPassphrase">كلمة مرور التشفير (اختيارية)</label>
-            <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="اتركها فارغة للتصدير دون تشفير أو أدخل كلمة مرور...">
-          </div>
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupDownloadBtn">
               ${ic("download", "s16")}
@@ -1736,11 +1750,15 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-sec-title">
             <span>سجل القضاء وخطة السداد</span>
           </div>
-          <p class="backup-sec-note">تصدير نسخة مستقلة لبيانات القضاء وخطة السداد فقط بصيغة (<bdi dir="ltr">.amli</bdi>)، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
+          <p class="backup-sec-note">تصدير أو مشاركة نسخة مستقلة لبيانات القضاء وخطة السداد فقط بصيغة (<bdi dir="ltr">.amli</bdi>)، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
           <div class="backup-btn-row">
             <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn">
               ${ic("download", "s16")}
               <span>تنزيل سجل القضاء وخطة السداد (<bdi dir="ltr">.amli</bdi>)</span>
+            </button>
+            <button type="button" class="btn tonal sl" id="backupShareQadaBtn">
+              ${ic("share", "s16")}
+              <span>مشاركة</span>
             </button>
           </div>
         </div>
@@ -1853,19 +1871,11 @@ function openBackupModal(triggerEl = null, options = {}) {
     el.hidden = !msg;
   };
 
-  const readExportOptions = () => {
-    const pwdInput = $("#backupExportPassphrase");
-    return {
-      passphrase: pwdInput ? pwdInput.value : ""
-    };
-  };
-
   if ($("#backupShareBtn")) {
     $("#backupShareBtn").onclick = async () => {
       showExportErr("");
       try {
-        const opts = readExportOptions();
-        const res = await shareBackupText(buildBackupEnvelope(new Date()), opts.passphrase);
+        const res = await shareBackupText(buildBackupEnvelope(new Date()));
         if (res.method === "share") {
           toast("تمت مشاركة نص النسخة الاحتياطية");
           announceStatus("تمت مشاركة نص النسخة الاحتياطية");
@@ -1883,8 +1893,7 @@ function openBackupModal(triggerEl = null, options = {}) {
     $("#backupDownloadBtn").onclick = async () => {
       showExportErr("");
       try {
-        const opts = readExportOptions();
-        await downloadBackupBlob(buildBackupEnvelope(new Date()), opts.passphrase);
+        await downloadBackupBlob(buildBackupEnvelope(new Date()));
         toast("تم تنزيل ملف النسخة الاحتياطية (.amli)");
         announceStatus("تم تنزيل ملف النسخة الاحتياطية");
       } catch (err) {
@@ -1897,12 +1906,29 @@ function openBackupModal(triggerEl = null, options = {}) {
     $("#backupDownloadQadaBtn").onclick = async () => {
       showExportErr("");
       try {
-        const opts = readExportOptions();
-        await downloadQadaBackupBlob(new Date(), { passphrase: opts.passphrase });
+        await downloadQadaBackupBlob(new Date());
         toast("تم تنزيل سجل القضاء وخطة السداد (.amli)");
         announceStatus("تم تنزيل ملف سجل القضاء وخطة السداد");
       } catch (err) {
         showExportErr(err && err.message ? err.message : "تعذر تنزيل سجل القضاء وخطة السداد.");
+      }
+    };
+  }
+
+  if ($("#backupShareQadaBtn")) {
+    $("#backupShareQadaBtn").onclick = async () => {
+      showExportErr("");
+      try {
+        const res = await shareQadaBackupText(new Date());
+        if (res.method === "share") {
+          toast("تمت مشاركة نص سجل القضاء وخطة السداد");
+          announceStatus("تمت مشاركة نص سجل القضاء وخطة السداد");
+        } else if (res.method === "copy") {
+          toast("تم نسخ نص سجل القضاء وخطة السداد إلى الحافظة");
+          announceStatus("تم نسخ نص سجل القضاء وخطة السداد إلى الحافظة");
+        }
+      } catch (err) {
+        showExportErr(err && err.message ? err.message : "تعذرت مشاركة سجل القضاء وخطة السداد.");
       }
     };
   }
@@ -1931,7 +1957,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       $("#backupLinkFileBtn").onclick = async () => {
         showExportErr("");
         try {
-          const info = await linkBackupFile(new Date(), readExportOptions());
+          const info = await linkBackupFile(new Date());
           syncLinkedFileUI(state.linkedBackupHandle);
           toast(`تم ربط الملف للتحديث التلقائي: ${info.name}`);
           announceStatus("تم ربط ملف النسخ الاحتياطي للتحديث التلقائي");
@@ -2080,12 +2106,14 @@ export {
   BACKUP_ALLOWED_KEYS,
   BACKUP_FILE_MIME,
   BACKUP_SHARE_HEADER,
+  QADA_BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
   getBackupFilename,
   getQadaBackupFilename,
   buildBackupEnvelope,
   buildStandaloneQadaEnvelope,
   formatBackupShareText,
+  formatQadaBackupShareText,
   extractPortableBackupCode,
   encodePortableBackupCode,
   decodePortableBackupCode,
@@ -2096,6 +2124,7 @@ export {
   downloadBackupBlob,
   downloadQadaBackupBlob,
   shareBackupText,
+  shareQadaBackupText,
   exportBackupToFile,
   syncLinkedBackupFileSilently,
   scheduleLinkedBackupAutoSync,
