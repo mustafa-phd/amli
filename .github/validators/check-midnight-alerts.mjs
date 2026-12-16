@@ -385,6 +385,122 @@ export async function validateMidnightAlerts() {
       state.firedToday["2026-11-01-layl"] === true,
       "Both 2026-10-31 and 2026-11-01 midnight & layl tags must be recorded in firedToday"
     );
+
+    // 9. High-latitude Tromso morning alerts crossing local midnight retain distinct solar-day tags (v215)
+    const tromsoCoords = { lat: 69.6492, lng: 18.9553 };
+    const tromsoTz = "Europe/Oslo";
+    state.coords = tromsoCoords;
+    state.location = { lat: tromsoCoords.lat, lng: tromsoCoords.lng, cityAr: "ترومسو", countryAr: "النرويج", tz: tromsoTz, source: "manual" };
+
+    // 9a. MuslimWorldLeague imsak-pre-15 on 2026-03-25 and 2026-03-26 (Day 2 pre-alert crosses before midnight onto 2026-03-25)
+    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "MuslimWorldLeague" };
+    state.firedToday = {};
+    ls.clear();
+    state.alertPrefs = saveAlertPrefs({
+      ...normalizeAlertPrefs({}),
+      enabled: true,
+      fajr: false,
+      shuruq: false,
+      dhuhr: false,
+      asr: false,
+      maghrib: false,
+      isha: false,
+      imsak: true,
+      midnight: false,
+      extraStations: false,
+      preAlertMinutes: 15,
+      soundMode: "chime"
+    });
+    const mwlDay1 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-25T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
+    const mwlDay2 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-26T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
+    const imsakPre1 = new Date(mwlDay1.pt.fajr.getTime() - 25 * 60000);
+    const imsakPre2 = new Date(mwlDay2.pt.fajr.getTime() - 25 * 60000);
+    assert(
+      TzDate.getCivilDateKey(imsakPre1, tromsoTz) === "2026-03-25" &&
+      TzDate.getCivilDateKey(imsakPre2, tromsoTz) === "2026-03-25",
+      `Tromso MWL test requires both Day 1 & Day 2 imsak-pre-15 on civil date 2026-03-25 (got ${TzDate.getCivilDateKey(imsakPre1, tromsoTz)} & ${TzDate.getCivilDateKey(imsakPre2, tromsoTz)})`
+    );
+    osNotifCalls = 0;
+    const tImsak1 = new Date(imsakPre1.getTime() + 1000);
+    worshipCache.key = "";
+    const stImsak1 = buildWorshipStations(tImsak1);
+    const plImsak1 = swSyncFn(tImsak1, stImsak1, true);
+    assert(
+      Boolean(
+        plImsak1 &&
+        plImsak1.stations.some(s => s.tag === "2026-03-25-imsak-pre-15") &&
+        plImsak1.stations.some(s => s.tag === "2026-03-26-imsak-pre-15")
+      ),
+      "Tromso MWL SW payload must retain distinct 2026-03-25-imsak-pre-15 and 2026-03-26-imsak-pre-15 tags"
+    );
+    checkFn(tImsak1, stImsak1);
+    await new Promise(r => origSetTimeout(r, 10));
+    assert(osNotifCalls === 1, `Tromso MWL Day 1 imsak-pre-15: expected 1 notification, got ${osNotifCalls}`);
+    const tImsak2 = new Date(imsakPre2.getTime() + 1000);
+    worshipCache.key = "";
+    const stImsak2 = buildWorshipStations(tImsak2);
+    checkFn(tImsak2, stImsak2);
+    await new Promise(r => origSetTimeout(r, 10));
+    assert(osNotifCalls === 2, `Tromso MWL Day 2 imsak-pre-15 must NOT be dropped (expected total 2 notifications, got ${osNotifCalls})`);
+    assert(
+      state.firedToday["2026-03-25-imsak-pre-15"] === true &&
+      state.firedToday["2026-03-26-imsak-pre-15"] === true,
+      "Both 2026-03-25-imsak-pre-15 and 2026-03-26-imsak-pre-15 must be recorded in firedToday"
+    );
+
+    // 9b. Tehran subh on 2026-03-27 and 2026-03-28 (Day 2 Fajr crosses before midnight onto 2026-03-27)
+    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "Tehran" };
+    state.firedToday = {};
+    ls.clear();
+    state.alertPrefs = saveAlertPrefs({
+      ...normalizeAlertPrefs({}),
+      enabled: true,
+      fajr: true,
+      shuruq: false,
+      dhuhr: false,
+      asr: false,
+      maghrib: false,
+      isha: false,
+      imsak: false,
+      midnight: false,
+      extraStations: false,
+      preAlertMinutes: 0,
+      soundMode: "chime"
+    });
+    const tehDay1 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-27T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
+    const tehDay2 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-28T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
+    assert(
+      TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz) === "2026-03-27" &&
+      TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz) === "2026-03-27",
+      `Tromso Tehran test requires both Day 1 & Day 2 subh on civil date 2026-03-27 (got ${TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz)} & ${TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz)})`
+    );
+    osNotifCalls = 0;
+    const tSubh1 = new Date(tehDay1.pt.fajr.getTime() + 1000);
+    worshipCache.key = "";
+    const stSubh1 = buildWorshipStations(tSubh1);
+    const plSubh1 = swSyncFn(tSubh1, stSubh1, true);
+    assert(
+      Boolean(
+        plSubh1 &&
+        plSubh1.stations.some(s => s.tag === "2026-03-27-subh") &&
+        plSubh1.stations.some(s => s.tag === "2026-03-28-subh")
+      ),
+      "Tromso Tehran SW payload must retain distinct 2026-03-27-subh and 2026-03-28-subh tags"
+    );
+    checkFn(tSubh1, stSubh1);
+    await new Promise(r => origSetTimeout(r, 10));
+    assert(osNotifCalls === 1, `Tromso Tehran Day 1 subh: expected 1 notification, got ${osNotifCalls}`);
+    const tSubh2 = new Date(tehDay2.pt.fajr.getTime() + 1000);
+    worshipCache.key = "";
+    const stSubh2 = buildWorshipStations(tSubh2);
+    checkFn(tSubh2, stSubh2);
+    await new Promise(r => origSetTimeout(r, 10));
+    assert(osNotifCalls === 2, `Tromso Tehran Day 2 subh must NOT be dropped (expected total 2 notifications, got ${osNotifCalls})`);
+    assert(
+      state.firedToday["2026-03-27-subh"] === true &&
+      state.firedToday["2026-03-28-subh"] === true,
+      "Both 2026-03-27-subh and 2026-03-28-subh must be recorded in firedToday"
+    );
     }
   );
 

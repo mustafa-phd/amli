@@ -328,7 +328,7 @@ function flushCrossTabSyncDomains() {
       syncHijriDisplay();
       markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true, calendarTools: true });
     }
-    if (activePageConfig) scheduleNextSunsetRollover(now);
+    if (hasActivePageConfig()) scheduleNextSunsetRollover(now);
   };
 
   const ctx = { isTimesPage, isTrackerPage, isLibraryPage, isCalendarPage, flags, syncCrossTabRollover };

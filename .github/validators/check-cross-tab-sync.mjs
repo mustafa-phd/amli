@@ -17,6 +17,8 @@ import {
   loadTasbihState
 } from "../../assets/js/state.js";
 import {
+  bootPage,
+  hasActivePageConfig,
   getHijriDateKey,
   getIslamicDayKey,
   addHijriDateKeyDays,
@@ -387,27 +389,75 @@ export async function validateCrossTabSync() {
     const pendingBack = getPendingQadaAccrual(state.worshipHistory, shiftedBack);
     assert(pendingBack.totalMissed === 0, `setHijriOffset(-1 back to 0) should report 0 duplicate missed prayers (got ${pendingBack.totalMissed})`);
 
-    // 12. Cross-tab location & calcSettings events recompute state.hijri with 0 write-backs while preserving non-today selectedDay
-    const customSelected = { year: 1448, month: 1, day: 10 };
-    state.hijri = { year: 1440, month: 1, day: 1 };
-    state.viewHijri = { ...customSelected };
-    state.selectedDay = { ...customSelected };
-    const writesBeforeLoc = ls.getWriteCount();
-    ls.map.set("mafatih_location", JSON.stringify({ lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
-    handleCrossTabStorageEvent({ key: "mafatih_location", newValue: ls.map.get("mafatih_location") });
-    flushRaf();
-    assert(ls.getWriteCount() === writesBeforeLoc, `Cross-tab location sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeLoc})`);
-    assert(state.hijri.year !== 1440, "Cross-tab location sync must recompute stale state.hijri");
-    assert(state.selectedDay.year === 1448 && state.selectedDay.day === 10, "Cross-tab location sync must preserve user-selected non-today selectedDay");
+    // 12. Cross-tab location & calcSettings events recompute state.hijri and reschedule sunset rollover with 0 write-backs while preserving non-today selectedDay
+    const origSetTimeout = globalThis.setTimeout;
+    const origClearTimeout = globalThis.clearTimeout;
+    const rolloverScheduledDelays = [];
+    let mockTimerSeq = 1000;
+    const setActivePageConfigForTest = cfg => {
+      const savedDoc = globalThis.document;
+      globalThis.document = undefined;
+      try {
+        bootPage(cfg);
+      } finally {
+        globalThis.document = savedDoc;
+      }
+    };
+    globalThis.setTimeout = (fn, delay) => {
+      if (typeof delay === "number" && delay >= 1000) {
+        rolloverScheduledDelays.push(delay);
+        return ++mockTimerSeq;
+      }
+      return origSetTimeout(fn, delay);
+    };
+    globalThis.clearTimeout = id => {
+      if (typeof id === "number" && id > 1000) return;
+      return origClearTimeout(id);
+    };
+    try {
+      setActivePageConfigForTest({ pageId: "tracker" });
+      assert(hasActivePageConfig() === true, "Test setup must activate page config before rollover test");
 
-    const writesBeforeCalc = ls.getWriteCount();
-    state.hijri = { year: 1440, month: 1, day: 1 };
-    state.selectedDay = { year: 1440, month: 1, day: 1 };
-    ls.map.set("mafatih_calc_settings", JSON.stringify({ method: "Jafari", highLatitudeRule: "recommended", madhab: "Shafi" }));
-    handleCrossTabStorageEvent({ key: "mafatih_calc_settings", newValue: ls.map.get("mafatih_calc_settings") });
-    flushRaf();
-    assert(ls.getWriteCount() === writesBeforeCalc, `Cross-tab calcSettings sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeCalc})`);
-    assert(state.hijri.year !== 1440 && state.selectedDay.year === state.hijri.year, "Cross-tab calcSettings sync must update state.hijri and today-matched selectedDay");
+      const customSelected = { year: 1448, month: 1, day: 10 };
+      state.hijri = { year: 1440, month: 1, day: 1 };
+      state.viewHijri = { ...customSelected };
+      state.selectedDay = { ...customSelected };
+      rolloverScheduledDelays.length = 0;
+      const writesBeforeLoc = ls.getWriteCount();
+      ls.map.set("mafatih_location", JSON.stringify({ lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
+      handleCrossTabStorageEvent({ key: "mafatih_location", newValue: ls.map.get("mafatih_location") });
+      flushRaf();
+      assert(ls.getWriteCount() === writesBeforeLoc, `Cross-tab location sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeLoc})`);
+      assert(state.hijri.year !== 1440, "Cross-tab location sync must recompute stale state.hijri");
+      assert(state.selectedDay.year === 1448 && state.selectedDay.day === 10, "Cross-tab location sync must preserve user-selected non-today selectedDay");
+      assert(rolloverScheduledDelays.length === 1, `Cross-tab location sync must reschedule sunset rollover timer once when page config is active (got ${rolloverScheduledDelays.length})`);
+
+      rolloverScheduledDelays.length = 0;
+      const writesBeforeCalc = ls.getWriteCount();
+      state.hijri = { year: 1440, month: 1, day: 1 };
+      state.selectedDay = { year: 1440, month: 1, day: 1 };
+      ls.map.set("mafatih_calc_settings", JSON.stringify({ method: "Jafari", highLatitudeRule: "recommended", madhab: "Shafi" }));
+      handleCrossTabStorageEvent({ key: "mafatih_calc_settings", newValue: ls.map.get("mafatih_calc_settings") });
+      flushRaf();
+      assert(ls.getWriteCount() === writesBeforeCalc, `Cross-tab calcSettings sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeCalc})`);
+      assert(state.hijri.year !== 1440 && state.selectedDay.year === state.hijri.year, "Cross-tab calcSettings sync must update state.hijri and today-matched selectedDay");
+      assert(rolloverScheduledDelays.length === 1, `Cross-tab calcSettings sync must reschedule sunset rollover timer once when page config is active (got ${rolloverScheduledDelays.length})`);
+
+      // When no page config is active, syncCrossTabRollover must safely skip timer scheduling without throwing
+      setActivePageConfigForTest(null);
+      assert(hasActivePageConfig() === false, "hasActivePageConfig() must be false when activePageConfig is null");
+      rolloverScheduledDelays.length = 0;
+      const writesNoConfig = ls.getWriteCount();
+      ls.map.set("mafatih_location", JSON.stringify({ lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
+      handleCrossTabStorageEvent({ key: "mafatih_location", newValue: ls.map.get("mafatih_location") });
+      flushRaf();
+      assert(ls.getWriteCount() === writesNoConfig, "Cross-tab location sync with no active page config must perform 0 write-backs");
+      assert(rolloverScheduledDelays.length === 0, `Cross-tab location sync must skip sunset rollover timer when no page config is active (got ${rolloverScheduledDelays.length})`);
+    } finally {
+      setActivePageConfigForTest(null);
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
+    }
     }
   );
 
