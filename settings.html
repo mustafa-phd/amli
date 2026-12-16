@@ -9,12 +9,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=233"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=233">
-<link rel="stylesheet" href="./assets/css/typography-controls.css?v=233">
-<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=233">
-<link rel="stylesheet" href="./assets/css/settings.css?v=233">
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=233">
+<script src="./assets/js/theme-boot.js?v=234"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=234">
+<link rel="stylesheet" href="./assets/css/typography-controls.css?v=234">
+<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=234">
+<link rel="stylesheet" href="./assets/css/settings.css?v=234">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=234">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -72,6 +72,14 @@
           </div>
           <span class="sw"><input type="checkbox" id="settingsContrastToggle"><span class="thumb"></span></span>
         </label>
+
+        <label class="settings-row" for="settingsSepiaToggle">
+          <div class="settings-row-info">
+            <span class="settings-row-label">خلفية دافئة للقراءة (سيبيا)</span>
+            <span class="settings-row-sub">تُطبّق داخل شاشة القراءة الكاملة</span>
+          </div>
+          <span class="sw"><input type="checkbox" id="settingsSepiaToggle"><span class="thumb"></span></span>
+        </label>
       </section>
 
       <section class="card settings-card" aria-labelledby="settingsFontTitle">
@@ -110,14 +118,6 @@
             <button type="button" class="typo-seg-btn sl" data-lh="2.5" aria-pressed="false">واسع</button>
           </div>
         </div>
-
-        <label class="settings-row" for="settingsSepiaToggle">
-          <div class="settings-row-info">
-            <span class="settings-row-label">خلفية دافئة للقراءة (سيبيا)</span>
-            <span class="settings-row-sub">تُطبّق داخل شاشة القراءة الكاملة</span>
-          </div>
-          <span class="sw"><input type="checkbox" id="settingsSepiaToggle"><span class="thumb"></span></span>
-        </label>
 
         <label class="settings-row" for="settingsTashkeelToggle">
           <div class="settings-row-info">
@@ -215,14 +215,6 @@
           </button>
         </div>
 
-        <div class="pop-warn-box" id="settingsNotifDefaultLocWarn" role="status" hidden>
-          <p class="pop-warn-text">التنبيهات مضبوطة حالياً على الموقع الافتراضي (العمارة). اختر مدينتك أو فعّل GPS لضبط أوقات الصلاة.</p>
-          <button type="button" class="btn sl pop-action" id="settingsNotifPickCityBtn">
-            <svg class="ms s16" aria-hidden="true"><use href="#ic-location_on"/></svg>
-            <span>اختيار مدينتك</span>
-          </button>
-        </div>
-
         <ol class="pop-steps" id="settingsNotifRecoverySteps" tabindex="-1" hidden></ol>
 
         <div class="notif-section">
@@ -270,72 +262,6 @@
             </button>
           </div>
           <p class="notif-cache-status" id="alertCacheStatus" role="status" aria-live="polite" hidden></p>
-          <div class="notif-per-prayer-block" id="alertPerPrayerSounds">
-            <span class="notif-section-title">تخصيص الصوت لكل صلاة واجبة</span>
-            <p class="notif-per-prayer-note">تنبيهات الشروق والإمساك ومنتصف الليل والمحطات الإضافية تستخدم نغمة هادئة تلقائياً دون أذان.</p>
-            <div class="notif-per-prayer-list">
-              <div class="notif-per-prayer-row">
-                <label class="notif-per-prayer-lbl" for="alertSoundFajr">صلاة الصبح</label>
-                <div class="notif-select-wrap">
-                  <select class="notif-sound-select" id="alertSoundFajr" data-station-sound="fajr">
-                    <option value="">الافتراضي (الصوت العام)</option>
-                    <option value="off">صامت</option>
-                    <option value="soft">نغمة هادئة</option>
-                    <option value="tonal">نداء نغمي</option>
-                  </select>
-                  <svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-                </div>
-              </div>
-              <div class="notif-per-prayer-row">
-                <label class="notif-per-prayer-lbl" for="alertSoundDhuhr">صلاة الظهر</label>
-                <div class="notif-select-wrap">
-                  <select class="notif-sound-select" id="alertSoundDhuhr" data-station-sound="dhuhr">
-                    <option value="">الافتراضي (الصوت العام)</option>
-                    <option value="off">صامت</option>
-                    <option value="soft">نغمة هادئة</option>
-                    <option value="tonal">نداء نغمي</option>
-                  </select>
-                  <svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-                </div>
-              </div>
-              <div class="notif-per-prayer-row">
-                <label class="notif-per-prayer-lbl" for="alertSoundAsr">صلاة العصر</label>
-                <div class="notif-select-wrap">
-                  <select class="notif-sound-select" id="alertSoundAsr" data-station-sound="asr">
-                    <option value="">الافتراضي (الصوت العام)</option>
-                    <option value="off">صامت</option>
-                    <option value="soft">نغمة هادئة</option>
-                    <option value="tonal">نداء نغمي</option>
-                  </select>
-                  <svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-                </div>
-              </div>
-              <div class="notif-per-prayer-row">
-                <label class="notif-per-prayer-lbl" for="alertSoundMaghrib">صلاة المغرب</label>
-                <div class="notif-select-wrap">
-                  <select class="notif-sound-select" id="alertSoundMaghrib" data-station-sound="maghrib">
-                    <option value="">الافتراضي (الصوت العام)</option>
-                    <option value="off">صامت</option>
-                    <option value="soft">نغمة هادئة</option>
-                    <option value="tonal">نداء نغمي</option>
-                  </select>
-                  <svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-                </div>
-              </div>
-              <div class="notif-per-prayer-row">
-                <label class="notif-per-prayer-lbl" for="alertSoundIsha">صلاة العشاء</label>
-                <div class="notif-select-wrap">
-                  <select class="notif-sound-select" id="alertSoundIsha" data-station-sound="isha">
-                    <option value="">الافتراضي (الصوت العام)</option>
-                    <option value="off">صامت</option>
-                    <option value="soft">نغمة هادئة</option>
-                    <option value="tonal">نداء نغمي</option>
-                  </select>
-                  <svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
-                </div>
-              </div>
-            </div>
-          </div>
           <div class="notif-test-row">
             <button type="button" class="btn tonal sl notif-test-btn" id="alertTestNotifBtn">
               <svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_active"/></svg>
@@ -417,6 +343,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=233"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=234"></script>
 </body>
 </html>

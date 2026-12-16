@@ -9,6 +9,8 @@ import {
   OBLIGATORY_PRAYER_IDS,
   WORSHIP_TOGGLES,
   TIMER_FILTER_DEFS,
+  normalizeAlertPrefs,
+  saveAlertPrefs,
   saveTimerFilters,
   state,
   ic,
@@ -1715,16 +1717,36 @@ function syncWorshipToggleSummary() {
   }
 }
 
-WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
+WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey, alertKey }) => {
   const el = $(selector);
   if (!el) return;
   el.checked = state[stateKey];
   el.onchange = e => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
+    let enabledAlert = false;
+    if (state[stateKey] && alertKey) {
+      const curAlerts = normalizeAlertPrefs(state.alertPrefs);
+      if (!curAlerts[alertKey]) {
+        state.alertPrefs = saveAlertPrefs({ ...curAlerts, [alertKey]: true });
+        enabledAlert = true;
+        if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
+        else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
+      }
+    }
     notifyBackupDataChanged();
     syncWorshipToggleSummary();
     renderWorshipTimes();
+    if (enabledAlert) {
+      const now = new Date();
+      const coreStations = (state.stations || []).filter(s => s && s.isCore);
+      if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
+        coreHooks.scheduleNextStationAlert(now, coreStations);
+      }
+      if (typeof coreHooks.triggerBackgroundAlertSync === "function") {
+        coreHooks.triggerBackgroundAlertSync({ now, force: true });
+      }
+    }
   };
 });
 syncWorshipToggleSummary();
