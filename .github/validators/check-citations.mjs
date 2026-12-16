@@ -47,11 +47,13 @@ const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 
 // Monotonic CI quality ratchet thresholds (tighten as enrichment waves land; never loosen)
 // Wave 10 PR A2: +2 generic_umbrella from reclassifying misclassified compiler/book narrators on IDs 179 & 333
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 479;
+// Wave 11 PR A2: +2 generic_umbrella on ID 328 (unnamed books) and -1 on ID 179 (Prophet attribution) => 480;
+// -8 primary-source practice count from reclassifying 9 descriptive fiqh notes to reference_note => 567
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 480;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
 export const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
-export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 573;
+export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 567;
 
 // Book-context patterns for all 24 non-compiler classical sources in data/sources_catalog.json
 // plus unambiguous author-level attribution patterns used by the prose-to-citation gap validator
@@ -130,11 +132,12 @@ function normalizeArabicForSourceScan(text) {
 }
 
 // Unnamed manuscript / vague book / compiler-only attributions that must not be tagged narrator_specificity: "specific"
-const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة|منقول\s+عن\s+(?:السيد|الشيخ|العلامة)[^،.]+في\s+|مروي\s+في\s+مواعظ)/;
+const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة|منقول\s+عن\s+(?:السيد|الشيخ|العلامة)[^،.]+في\s+|مروي\s+في\s+مواعظ|(?:عن\s+)?كتب\s+(?:المزار|الأدعية|الزيارات|الحديث)\s+المعتبرة)/;
 
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 const DIRECT_ATTRIBUTION_TITLE_PREFIX_RE = /^(?:دعاء|صلاة|حرز|حجاب|تعويذ|مناجاة|عوذة|تسبيح|توسل|استغاثة|قنوت|استخارة|خطبة|وصية)\s+/;
 const PROPHET_OR_IMAM_ATTRIBUTION_RE = /(?:رسول الله|النبي\s+(?:الأكرم|محمد|صلى)|أمير المؤمنين|فاطمة|الزهراء|الإمام|مولانا القائم|صاحب الزمان|الحجة|المهدي)/;
+const FADILA_DIRECT_NARRATION_RE = /(?:روي|روى|رواه|ورد|نقل|مروي)\s+(?:عن\s+)?(?:رسول الله|النبي\s+(?:الأكرم|محمد|صلى)|أمير المؤمنين|فاطمة|الزهراء|الإمام|مولانا القائم|صاحب الزمان|الحجة|المهدي)/;
 
 function hasDirectProphetOrImamTitleAttribution(title) {
   if (typeof title !== "string" || !title.trim()) return false;
@@ -143,6 +146,12 @@ function hasDirectProphetOrImamTitleAttribution(title) {
     DIRECT_ATTRIBUTION_TITLE_PREFIX_RE.test(cleanTitle) &&
     PROPHET_OR_IMAM_ATTRIBUTION_RE.test(cleanTitle)
   );
+}
+
+function hasDirectProphetOrImamFadilaAttribution(fadila) {
+  if (typeof fadila !== "string" || !fadila.trim()) return false;
+  const cleanFadila = fadila.replace(ARABIC_DIACRITICS_RE, "").trim();
+  return FADILA_DIRECT_NARRATION_RE.test(cleanFadila);
 }
 
 export function validateCitations(datasets) {
@@ -183,6 +192,9 @@ export function validateCitations(datasets) {
   let totalCitations = 0;
   let genericUmbrellaCount = 0;
   let numericPageCount = 0;
+  let unpaginatedCitationCount = 0;
+  let umbrellaLinkedPracticeCount = 0;
+  let secondaryLinkedPracticeCount = 0;
   let primarySourcePracticeCount = 0;
   let proseOmittedPrimaryCount = 0;
   let unlinkedNoteBookPairs = 0;
@@ -244,6 +256,11 @@ export function validateCitations(datasets) {
 
     const isDaily = item.temporal === DAILY_TEMPORAL;
     const hasTitleAttribution = hasDirectProphetOrImamTitleAttribution(item.title);
+    const hasFadilaAttribution = hasDirectProphetOrImamFadilaAttribution(item.fadila);
+    if (item.entry_kind === "practice") {
+      if (item.verification_tier === "umbrella_linked") umbrellaLinkedPracticeCount++;
+      if (item.verification_tier === "secondary_linked") secondaryLinkedPracticeCount++;
+    }
 
     if (isDaily && byIdCits.length === 0) {
       errors.push(`ID ${idStr}: daily practice must not have an empty citations array`);
@@ -367,9 +384,14 @@ export function validateCitations(datasets) {
         if (hasTitleAttribution) {
           errors.push(`ID ${idStr} citation[${i}]: direct Prophet/Imam title attribution must not use 'generic_umbrella' narrator (${item.title})`);
         }
+        if (hasFadilaAttribution) {
+          errors.push(`ID ${idStr} citation[${i}]: direct Prophet/Imam fadila attribution must not use 'generic_umbrella' narrator (${item.title})`);
+        }
       }
       if (Number.isInteger(cc.page) && cc.page >= 1) {
         numericPageCount++;
+      } else {
+        unpaginatedCitationCount++;
       }
 
       if (
@@ -453,7 +475,7 @@ export function validateCitations(datasets) {
     name: "citations",
     ok: errors.length === 0,
     errors,
-    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericPageCount} numeric page >= 1, ${genericUmbrellaCount}/${MAX_GENERIC_UMBRELLA_CITATIONS} generic_umbrella, ${primarySourcePracticeCount} primary-source practices, ${proseOmittedPrimaryCount}/${MAX_PROSE_OMITTED_PRIMARY_ENTRIES} prose-omitted primary gaps, ${unlinkedNoteBookPairs}/${MAX_UNLINKED_NOTE_BOOK_PAIRS} unlinked note book pairs) across ${full.length} records verified with 100% 8-tier parity`
+    summary: `${sources.length} sources and ${totalCitations} structured citations (${numericPageCount} numeric page >= 1, ${unpaginatedCitationCount} unpaginated, ${genericUmbrellaCount}/${MAX_GENERIC_UMBRELLA_CITATIONS} generic_umbrella, ${primarySourcePracticeCount} primary-source practices, ${umbrellaLinkedPracticeCount} umbrella_linked practices, ${secondaryLinkedPracticeCount} secondary_linked practices, ${proseOmittedPrimaryCount}/${MAX_PROSE_OMITTED_PRIMARY_ENTRIES} prose-omitted primary gaps, ${unlinkedNoteBookPairs}/${MAX_UNLINKED_NOTE_BOOK_PAIRS} unlinked note book pairs) across ${full.length} records verified with 100% 8-tier parity`
   };
 }
 

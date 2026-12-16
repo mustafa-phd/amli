@@ -29,6 +29,8 @@ const CANONICAL_POST_PRAYER_IDS = new Set([104, 134]);
 const SUNRISE_WORDING_RE = /(?:طلوع\s+الشمس|الشروق|الطلوعين)/;
 const SUNSET_WORDING_RE = /(?:غروب\s*ها|غروب\s+الشمس|الغروب)/;
 const MAGHRIB_TO_ISHA_WORDING_RE = /بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء/;
+const FIVE_PRAYER_DAILY_WORDING_RE = /(?:في\s+دبر\s+كل\s+صلاة|عقب\s+كل\s+صلاة|بعد\s+كل\s+صلاة|الصلوات\s+الخمس|الصلوات\s+المفروضة|الفرائض\s+الخمس|توزيعها\s+76\s+مرة)/;
+const FAJR_AND_MAGHRIB_DAILY_WORDING_RE = /(?:بعد\s+صلاة\s+(?:الفجر|الصبح)\s+و(?:بعد\s+صلاة\s+|صلاة\s+)?المغرب|بعد\s+(?:الفجر|الصبح)\s+والمغرب)/;
 const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء|عند\s+الزوال|زوال\s+الشمس|(?<!إلى\s+)عصر\s+يوم|بعد\s+صلاة\s+(?:الظهر|العصر|الفجر|الصبح|العشاء))/;
 const AFTER_MAGHRIB_TITLE_RE = /بعد\s+صلاة\s+المغرب/;
 const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 190]);
@@ -505,17 +507,36 @@ export function validateTimingWindows(datasets) {
         }
       }
 
-      // 4. Maghrib-to-Isha anytime guard (scoped to non-excluded practices)
+      // 4. Maghrib-to-Isha, five-prayer, and post-Fajr-and-Maghrib anytime guards (scoped to non-excluded practices)
       if (item.schedule_mode !== "excluded" && w.recurrence === "anytime") {
-        const maghribToIshaCorpus = [
+        const anytimeTimingCorpus = [
           title,
           typeof item.arabic_text === "string" ? item.arabic_text : "",
           typeof item.guide?.performance === "string" ? item.guide.performance : "",
           typeof item.fadila === "string" ? item.fadila : ""
         ].join(" ");
-        if (MAGHRIB_TO_ISHA_WORDING_RE.test(maghribToIshaCorpus)) {
+        if (MAGHRIB_TO_ISHA_WORDING_RE.test(anytimeTimingCorpus)) {
           errors.push(
             `ID ${idStr}: practice prescribing 'بين المغرب والعشاء' cannot use recurrence='anytime'`
+          );
+        }
+        if (FIVE_PRAYER_DAILY_WORDING_RE.test(anytimeTimingCorpus)) {
+          errors.push(
+            `ID ${idStr}: practice prescribing five-prayer daily timing cannot use recurrence='anytime'`
+          );
+        }
+        if (FAJR_AND_MAGHRIB_DAILY_WORDING_RE.test(anytimeTimingCorpus)) {
+          errors.push(
+            `ID ${idStr}: practice prescribing post-Fajr-and-Maghrib daily timing cannot use recurrence='anytime'`
+          );
+        }
+      }
+
+      // 5. Require schedule_mode and schedule_anchor on timed daily practices
+      if (item.schedule_mode !== "excluded" && w.recurrence === "daily" && item.schedule_mode !== "anytime") {
+        if (item.schedule_mode !== "timed" || typeof item.schedule_anchor !== "string" || !item.schedule_anchor.trim()) {
+          errors.push(
+            `ID ${idStr}: timed daily practice must declare schedule_mode='timed' and a non-empty schedule_anchor (got mode=${JSON.stringify(item.schedule_mode)}, anchor=${JSON.stringify(item.schedule_anchor)})`
           );
         }
       }
@@ -608,7 +629,7 @@ export function validateTimingWindows(datasets) {
   }
 
   // Targeted regression checks for ID 182 (1–9 Dhu al-Hijjah dual after-Fajr & before-Maghrib windows)
-  // and virtue essays IDs 391, 396–400, 429 (reclassified to reference_note / anytime in Wave 5)
+  // and virtue essays IDs 39, 391, 396–400, 412, 425 (reclassified to reference_note / anytime)
   const ew182 = timing["182"];
   const w182 = Array.isArray(ew182?.windows) ? ew182.windows : [];
   const has182FajrWin = w182.some(
@@ -785,6 +806,41 @@ export function validateTimingWindows(datasets) {
       ew.end_anchor !== "sunset"
     ) {
       errors.push(`ID ${dailyAnyId}: expected daily anytime fajr->sunset (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`);
+    }
+  }
+
+  // Wave 11 PR A2: Regression checks for timed daily practices IDs 427, 429, and 542
+  const item427 = fullById.get("427");
+  const ew427 = timing["427"];
+  const has427All5 = Array.isArray(ew427?.prayer_triggers) && ALL_OBLIGATORY_PRAYERS.every(p => ew427.prayer_triggers.includes(p));
+  if (
+    !item427 ||
+    item427.temporal !== "يومي / أوقات اليوم" ||
+    item427.schedule_mode !== "timed" ||
+    item427.schedule_anchor !== "fajr" ||
+    !ew427 ||
+    ew427.recurrence !== "daily" ||
+    !has427All5 ||
+    ew427.trigger_position !== "after"
+  ) {
+    errors.push(`ID 427: expected daily timed all-5-prayers post-prayer schedule (got temporal=${JSON.stringify(item427?.temporal)}, mode=${JSON.stringify(item427?.schedule_mode)}, anchor=${JSON.stringify(item427?.schedule_anchor)}, ew=${JSON.stringify(ew427)})`);
+  }
+  for (const fmId of ["429", "542"]) {
+    const it = fullById.get(fmId);
+    const ew = timing[fmId];
+    const triggers = Array.isArray(ew?.prayer_triggers) ? ew.prayer_triggers : [];
+    const hasFajrMaghrib = triggers.includes("fajr") && triggers.includes("maghrib") && triggers.length === 2;
+    if (
+      !it ||
+      it.temporal !== "يومي / أوقات اليوم" ||
+      it.schedule_mode !== "timed" ||
+      it.schedule_anchor !== "fajr" ||
+      !ew ||
+      ew.recurrence !== "daily" ||
+      !hasFajrMaghrib ||
+      ew.trigger_position !== "after"
+    ) {
+      errors.push(`ID ${fmId}: expected daily timed fajr+maghrib post-prayer schedule (got temporal=${JSON.stringify(it?.temporal)}, mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`);
     }
   }
 
