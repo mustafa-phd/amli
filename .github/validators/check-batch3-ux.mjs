@@ -150,7 +150,7 @@ export async function validateBatch3Ux(datasets) {
     /\.calc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/.test(overlaysCss),
     "base.css and overlays.css must use semantic --c-error / --c-error-container tokens for danger & invalid states"
   );
-  for (const id of ["trackerResetConfirmBtn", "trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
+  for (const id of ["trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
     assert(
       new RegExp(`class="[^"]*\\bbtn-danger\\b[^"]*"[^>]*id="${id}"`).test(trackerHtml),
       `tracker.html #${id} must carry btn-danger class`

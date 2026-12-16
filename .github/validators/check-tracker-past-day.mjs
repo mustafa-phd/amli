@@ -261,8 +261,27 @@ export async function validateTrackerPastDay() {
     ishaBtn.onclick();
     const persisted = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
     assert(persisted[yesterdayKey]?.stations?.isha?.done === true, "Toggling yesterday's Isha must persist under yesterdayKey in mafatih_worship_history");
-    assert(byId.get("trackerCurrentStreakVal").textContent === "2", `Expected currentStreak 2 after backfilling yesterday's Isha, got ${byId.get("trackerCurrentStreakVal").textContent}`);
+    assert(byId.get("trackerCurrentStreakVal").textContent === "2", `Expected commitmentDays 2 after backfilling yesterday's Isha, got ${byId.get("trackerCurrentStreakVal").textContent}`);
     assert(byId.get("trackerLongestStreakVal").textContent === "2", `Expected longestStreak 2 after backfilling yesterday's Isha, got ${byId.get("trackerLongestStreakVal").textContent}`);
+
+    // 3b. v205 regression guard: 'ايام التزام' (#trackerCurrentStreakVal) counts all 5/5 obligatory prayer days across multi-day gaps
+    const gapDayKey1 = getHijriDateKey(addHijriDays(todayHijri, -5));
+    const gapDayKey2 = getHijriDateKey(addHijriDays(todayHijri, -9));
+    const fullStations = {
+      subh: { done: true, steps: {} },
+      dhuhr: { done: true, steps: {} },
+      asr: { done: true, steps: {} },
+      maghrib: { done: true, steps: {} },
+      isha: { done: true, steps: {} }
+    };
+    state.worshipHistory[gapDayKey1] = { stations: fullStations, dhikrTotal: 0, tasbihSessions: 0 };
+    state.worshipHistory[gapDayKey2] = { stations: fullStations, dhikrTotal: 0, tasbihSessions: 0 };
+    renderTrackerHistory(fixedNow);
+    assert(byId.get("trackerCurrentStreakVal").textContent === "4", `Expected commitmentDays 4 across multi-day gaps (today, -1, -5, -9), got ${byId.get("trackerCurrentStreakVal").textContent}`);
+    assert(byId.get("trackerLongestStreakVal").textContent === "2", `Expected longestStreak 2 (today + -1 consecutive run), got ${byId.get("trackerLongestStreakVal").textContent}`);
+    delete state.worshipHistory[gapDayKey1];
+    delete state.worshipHistory[gapDayKey2];
+    renderTrackerHistory(fixedNow);
     assert(byId.get("trackerTodayDhikrVal").textContent === "33", `Past-day edit must not alter todayDhikrTotal (got ${byId.get("trackerTodayDhikrVal").textContent})`);
     assert(state.tasbih.count === 12, `Past-day edit must not alter tasbih counter (got ${state.tasbih.count})`);
     assert(getPendingQadaAccrual(state.worshipHistory, state.qadaLedger, fixedNow).totalMissed === 0, "Pending Qada accrual should drop to 0 once yesterday's Isha is logged");

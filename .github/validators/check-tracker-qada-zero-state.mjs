@@ -213,20 +213,28 @@ export async function validateTrackerQadaZeroState() {
     "#trackerQadaCard order must be: Stats (#qadaOverviewRow) -> 2-Tab Switcher (#qadaTabs) -> Tab 1 (#qadaPanelManual with #qadaActionsRow) -> Tab 2 (#qadaPanelCustom) -> Bottom Projection Box (#qadaProjectionBox)"
   );
 
-  // 1b. v198/v199/v204 tracker regression guards: no export buttons in reset/Qada, backup reminders, auto-accrual moved to settings.html, clean استيراد ملف label with .amli accept under the hood
+  // 1b. v198/v199/v204/v205 tracker regression guards: no export buttons in reset/Qada, backup reminders, auto-accrual moved to settings.html, clean استيراد سجل label with .amli accept under the hood, removed streak hint/reset, renamed commitment labels, and concise fasting hint
   assert(!trackerHtml.includes('id="trackerResetExportBtn"'), "tracker.html must remove #trackerResetExportBtn from reset confirmation");
   assert(!trackerHtml.includes('id="trackerResetBackupBtn"'), "tracker.html must remove #trackerResetBackupBtn from reset confirmation");
   assert(!trackerHtml.includes('id="qadaExportBtn"'), "tracker.html must remove #qadaExportBtn from Qada toolbar");
   const trackerBody = trackerHtml.slice(trackerHtml.indexOf("<body"));
   assert(!trackerBody.includes("JSON") && !trackerBody.includes("application/json") && !trackerBody.includes(".json"), "tracker.html must not contain JSON or .json in Qada import UI");
   assert(trackerHtml.includes('id="qadaImportInput" accept=".amli"'), "tracker.html #qadaImportInput must strictly accept .amli");
-  assert(qadaSectionHtml.includes("<span>استيراد ملف</span>"), "tracker.html #qadaImportBtn must be labeled 'استيراد ملف'");
+  assert(qadaSectionHtml.includes("<span>استيراد سجل</span>"), "tracker.html #qadaImportBtn must be labeled 'استيراد سجل'");
+  assert(!qadaSectionHtml.includes("دون حذف تلقائي"), "tracker.html Qada section must not contain 'دون حذف تلقائي'");
+  assert(qadaSectionHtml.includes("رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة"), "tracker.html #qadaHijriHint must display updated Fasting helper text");
+  assert(!qadaSectionHtml.includes("في الصيام: كل رمضان أو سنة فريضة"), "tracker.html must remove legacy Fasting helper text");
   const trackerVisibleText = trackerBody.replace(/<input\b[^>]*>/gi, "").replace(/<[^>]+>/g, " ");
   assert(!/\.amli/i.test(trackerVisibleText), "tracker.html must not contain any visible .amli text in UI labels");
-  const resetBoxStart = trackerHtml.indexOf('id="trackerResetConfirmBox"');
-  const resetBoxEnd = trackerHtml.indexOf("</section>", resetBoxStart);
-  const resetBoxHtml = resetBoxStart >= 0 && resetBoxEnd > resetBoxStart ? trackerHtml.slice(resetBoxStart, resetBoxEnd) : "";
-  assert(resetBoxHtml.includes("تأكد من نسخ اعمالك احتياطيا"), "#trackerResetConfirmBox must show reminder 'تأكد من نسخ اعمالك احتياطيا'");
+  assert(!trackerHtml.includes('id="trackerHistoryHint"'), "tracker.html must remove #trackerHistoryHint");
+  assert(!trackerHtml.includes("السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس"), "tracker.html must remove streak helper note");
+  assert(!trackerHtml.includes('id="trackerResetAskBtn"'), "tracker.html must remove #trackerResetAskBtn from #trackerHistoryCard");
+  assert(!trackerHtml.includes('id="trackerResetConfirmBox"'), "tracker.html must remove #trackerResetConfirmBox from #trackerHistoryCard");
+  assert(!trackerHtml.includes('id="trackerResetConfirmBtn"'), "tracker.html must remove #trackerResetConfirmBtn from #trackerHistoryCard");
+  assert(!trackerHtml.includes('id="trackerResetCancelBtn"'), "tracker.html must remove #trackerResetCancelBtn from #trackerHistoryCard");
+  assert(trackerHtml.includes(">ايام التزام<"), "tracker.html must label commitment days as 'ايام التزام'");
+  assert(trackerHtml.includes(">أطول ايام التزام<"), "tracker.html must label longest commitment run as 'أطول ايام التزام'");
+  assert(!trackerHtml.includes("السلسلة الحالية") && !trackerHtml.includes("أطول سلسلة"), "tracker.html must remove legacy 'السلسلة الحالية' and 'أطول سلسلة' labels");
   const qadaResetBoxStart = trackerHtml.indexOf('id="trackerQadaResetConfirmBox"');
   const qadaResetBoxEnd = trackerHtml.indexOf("</div>\n          <div class=\"history-reset-confirm qada-overwrite-confirm\"", qadaResetBoxStart);
   const qadaResetBoxHtml = qadaResetBoxStart >= 0 && qadaResetBoxEnd > qadaResetBoxStart ? trackerHtml.slice(qadaResetBoxStart, qadaResetBoxEnd) : "";
@@ -402,6 +410,10 @@ export async function validateTrackerQadaZeroState() {
     byId.get("qadaCustomTypeGroup").dispatchEvent({ type: "click", target: fastingBtn });
     assert(byId.get("qadaPaceWrap").hidden === true, "#qadaPaceWrap must be hidden when Fasting is selected");
     assert(byId.get("qadaHijriWrap").hidden === false, "#qadaHijriWrap must be visible when Fasting is selected");
+    assert(
+      byId.get("qadaHijriHint").textContent === "رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة",
+      `Expected updated Fasting helper text in #qadaHijriHint, got: ${byId.get("qadaHijriHint").textContent}`
+    );
 
     byId.get("qadaCalcRamadan").value = "1";
     byId.get("qadaCalcDays").value = "5";

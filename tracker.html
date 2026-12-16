@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=204"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=204">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=204">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=204">
+<script src="./assets/js/theme-boot.js?v=205"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=205">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=205">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=205">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -63,11 +63,11 @@
           <div class="tracker-stats-row">
             <div class="tracker-stat">
               <span class="tracker-stat-val" id="trackerCurrentStreakVal">0</span>
-              <span class="tracker-stat-lbl">السلسلة الحالية</span>
+              <span class="tracker-stat-lbl">ايام التزام</span>
             </div>
             <div class="tracker-stat">
               <span class="tracker-stat-val" id="trackerLongestStreakVal">0</span>
-              <span class="tracker-stat-lbl">أطول سلسلة</span>
+              <span class="tracker-stat-lbl">أطول ايام التزام</span>
             </div>
             <div class="tracker-stat">
               <span class="tracker-stat-val" id="trackerTodayDhikrVal">0</span>
@@ -75,20 +75,6 @@
             </div>
           </div>
           <div class="history-grid" id="trackerHistoryGrid" aria-label="سجل إتمام الفرائض"></div>
-          <div class="history-footer">
-            <span class="pop-note" id="trackerHistoryHint">السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس، وتُحفظ دون انقطاع خلال أيام العذر.</span>
-            <button type="button" class="btn outlined btn-sm sl" id="trackerResetAskBtn">تصفير السجل</button>
-          </div>
-          <div class="history-reset-confirm" id="trackerResetConfirmBox" role="region" aria-label="تأكيد تصفير السجل" hidden>
-            <div class="history-reset-copy">
-              <span>هل تريد مسح سجل المتابعة والأذكار المحفوظ محلياً؟</span>
-              <span class="history-reset-reminder">تأكد من نسخ اعمالك احتياطيا</span>
-            </div>
-            <div class="history-reset-actions">
-              <button type="button" class="btn btn-danger btn-sm sl" id="trackerResetConfirmBtn">تأكيد المسح</button>
-              <button type="button" class="btn outlined btn-sm sl" id="trackerResetCancelBtn">إلغاء</button>
-            </div>
-          </div>
         </section>
 
         <section class="card tracker-card" id="trackerChecklistCard" aria-label="متابعة الصلوات اليومية">
@@ -194,7 +180,7 @@
                   <input type="number" id="qadaCalcHijriYears" min="0" max="100" step="1" value="0" inputmode="numeric">
                 </label>
               </div>
-              <p class="pop-note qada-hijri-hint" id="qadaHijriHint">في الصيام: كل رمضان أو سنة فريضة = 30 يوم صيام، وتُضاف إليها أيام الفريضة من الحقول أدناه.</p>
+              <p class="pop-note qada-hijri-hint" id="qadaHijriHint">رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة</p>
             </div>
 
             <div class="qada-est-grid" id="qadaEstGrid">
@@ -236,11 +222,11 @@
           </div>
 
           <div class="qada-backup-row" id="qadaBackupRow">
-            <span class="pop-note">نسخة احتياطية محلية محفوظة دون حذف تلقائي</span>
+            <span class="pop-note">نسخة احتياطية محلية محفوظة</span>
             <div class="qada-backup-actions">
               <button type="button" class="btn outlined sl qada-backup-btn" id="qadaImportBtn">
                 <svg class="ms s16" aria-hidden="true"><use href="#ic-upload"/></svg>
-                <span>استيراد ملف</span>
+                <span>استيراد سجل</span>
               </button>
               <button type="button" class="btn outlined sl qada-backup-btn" id="trackerQadaResetAskBtn">تصفير السجل</button>
             </div>
@@ -307,6 +293,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=204"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=205"></script>
 </body>
 </html>
