@@ -898,11 +898,47 @@ function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
   return result;
 }
 
-function isDesktopViewport() {
-  return typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+const TWO_COL_LAYOUT_MQ = "(min-width: 1024px)";
+let anytimeShelfLayoutSyncBound = false;
+
+function isTwoColumnLayout() {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia(TWO_COL_LAYOUT_MQ).matches;
+  }
+  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+}
+
+function applyAnytimeShelfOpenState(shelf, isOpen) {
+  if (!shelf || !shelf._refs) return;
+  const { toggleBtn, panel } = shelf._refs;
+  const nextOpen = Boolean(isOpen);
+  if (toggleBtn.getAttribute("aria-expanded") !== String(nextOpen)) {
+    toggleBtn.setAttribute("aria-expanded", String(nextOpen));
+  }
+  if (panel.hidden !== !nextOpen) {
+    panel.hidden = !nextOpen;
+  }
+  shelf.classList.toggle("is-open", nextOpen);
+}
+
+function bindAnytimeShelfLayoutSync() {
+  if (anytimeShelfLayoutSyncBound) return;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  const mq = window.matchMedia(TWO_COL_LAYOUT_MQ);
+  if (!mq || typeof mq.addEventListener !== "function") return;
+  anytimeShelfLayoutSyncBound = true;
+  mq.addEventListener("change", e => {
+    if (worshipRenderState.anytimeShelfOpen !== null) return;
+    const wrap = $("#dailyUntimedWrap");
+    const shelf = wrap && wrap.querySelector(".anytime-shelf");
+    if (!shelf || !shelf._refs || shelf._refs.toggleBtn.disabled) return;
+    applyAnytimeShelfOpenState(shelf, e.matches);
+  });
 }
 
 function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {
+  bindAnytimeShelfLayoutSync();
   let shelf = existingShelf;
   if (!shelf || !shelf._refs) {
     shelf = document.createElement("section");
@@ -941,13 +977,11 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     toggleBtn.onclick = () => {
       if (toggleBtn.disabled) return;
       const currentOpen = worshipRenderState.anytimeShelfOpen === null
-        ? isDesktopViewport()
+        ? isTwoColumnLayout()
         : Boolean(worshipRenderState.anytimeShelfOpen);
       const nextOpen = !currentOpen;
       worshipRenderState.anytimeShelfOpen = nextOpen;
-      toggleBtn.setAttribute("aria-expanded", String(nextOpen));
-      panel.hidden = !nextOpen;
-      shelf.classList.toggle("is-open", nextOpen);
+      applyAnytimeShelfOpenState(shelf, nextOpen);
     };
 
     shelf.appendChild(toggleBtn);
@@ -967,15 +1001,9 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   const isOpen = isLoadingShell
     ? false
     : (worshipRenderState.anytimeShelfOpen === null
-      ? isDesktopViewport()
+      ? isTwoColumnLayout()
       : Boolean(worshipRenderState.anytimeShelfOpen));
-  if (refs.toggleBtn.getAttribute("aria-expanded") !== String(isOpen)) {
-    refs.toggleBtn.setAttribute("aria-expanded", String(isOpen));
-  }
-  if (refs.panel.hidden !== !isOpen) {
-    refs.panel.hidden = !isOpen;
-  }
-  shelf.classList.toggle("is-open", isOpen);
+  applyAnytimeShelfOpenState(shelf, isOpen);
   const badgeText = isLoadingShell
     ? "…"
     : formatArCount(anytimeDeeds.length, {
@@ -1719,6 +1747,7 @@ bootPage({
     renderWorshipTimes();
   },
   onAfterBoot() {
+    bindAnytimeShelfLayoutSync();
     startWorshipClockInterval();
     scheduleDeferredAlertSync();
     scheduleIdleIpLocationDetect();

@@ -272,9 +272,12 @@ export async function validateTrackerQadaZeroState() {
     "assets/css/times.css must expand #dailyUntimedWrap tall in-flow (single column, max-height:none, overflow-y:visible) inside #shellSidebar on desktop"
   );
   assert(
-    /worshipRenderState\.anytimeShelfOpen === null\s*\?\s*isDesktopViewport\(\)\s*:\s*Boolean\(worshipRenderState\.anytimeShelfOpen\)/.test(timesJs) &&
+    timesJs.includes('TWO_COL_LAYOUT_MQ = "(min-width: 1024px)"') &&
+    timesJs.includes("window.matchMedia(TWO_COL_LAYOUT_MQ)") &&
+    /worshipRenderState\.anytimeShelfOpen === null\s*\?\s*isTwoColumnLayout\(\)\s*:\s*Boolean\(worshipRenderState\.anytimeShelfOpen\)/.test(timesJs) &&
+    /mq\.addEventListener\(\s*["']change["']\s*,/.test(timesJs) &&
     !timesJs.includes("bindAnytimeShelfDismissHandlers"),
-    "assets/js/pages/times.js must default #dailyUntimedWrap open on desktop (isDesktopViewport()) and closed on mobile without popover dismiss handlers"
+    "assets/js/pages/times.js must sync #dailyUntimedWrap open/closed default via TWO_COL_LAYOUT_MQ = \"(min-width: 1024px)\", window.matchMedia(TWO_COL_LAYOUT_MQ), isTwoColumnLayout(), and mq.addEventListener(\"change\", ...) without popover dismiss handlers"
   );
   const trackerVisibleText = trackerBody.replace(/<input\b[^>]*>/gi, "").replace(/<[^>]+>/g, " ");
   assert(!/\.amli/i.test(trackerVisibleText), "tracker.html must not contain any visible .amli text in UI labels");
