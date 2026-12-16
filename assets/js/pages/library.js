@@ -31,6 +31,7 @@ import {
   renameCollection,
   deleteCollection,
   toggleItemInCollection,
+  setItemMembershipInCollections,
   getItemCollectionIds
 } from "../collections-prefs.js";
 
@@ -278,7 +279,7 @@ function renderCollectionDeedPickerList() {
       </span>
     `;
     row.onclick = () => {
-      const res = toggleItemInCollection(targetCol.id, itemId);
+      const res = toggleItemInCollection(targetCol.id, itemId, { deferLibraryRender: true });
       if (!res.ok) return;
       const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
       renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
@@ -286,6 +287,7 @@ function renderCollectionDeedPickerList() {
         const latestCount = Array.isArray(latestCol.items) ? latestCol.items.length : 0;
         selectedPill.textContent = `في المجموعة: ${latestCount}`;
       }
+      syncLibraryTotalCountInPlace();
       const msg = res.saved
         ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»`
         : `تمت إزالة «${it.title}» من «${latestCol.name}»`;
@@ -419,10 +421,16 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       renderCollectionDeedPickerList();
     };
   }
+  const flushPickerOnClose = () => {
+    schedulePickerSearchRender.cancel();
+    activePickerState = null;
+    if (state.dirtyTabs && state.dirtyTabs.library) {
+      state.dirtyTabs.library = false;
+      renderLibraryTab();
+    }
+  };
   if (doneBtn) {
     doneBtn.onclick = () => {
-      schedulePickerSearchRender.cancel();
-      activePickerState = null;
       closeModal();
     };
   }
@@ -436,8 +444,52 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   }
 
   renderCollectionDeedPickerList();
-  showModal(triggerEl, { sheet: true });
+  showModal(triggerEl, { sheet: true, onClose: flushPickerOnClose });
   if (searchInput) searchInput.focus();
+}
+
+function syncLibraryTotalCountInPlace() {
+  const totalCountEl = $("#libraryTotalCount");
+  if (!totalCountEl) return;
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  let activeId = state.activeLibraryCollectionId || "all";
+  if (activeId !== "all" && !cols.some(c => c.id === activeId)) {
+    activeId = "all";
+  }
+  const selectedCol = activeId === "all" ? null : cols.find(c => c.id === activeId) || null;
+  let activeIds;
+  if (selectedCol) {
+    activeIds = Array.isArray(selectedCol.items) ? selectedCol.items : [];
+  } else {
+    activeIds = [];
+    const seen = new Set();
+    for (let i = 0; i < cols.length; i++) {
+      const colItems = Array.isArray(cols[i]?.items) ? cols[i].items : [];
+      for (let j = 0; j < colItems.length; j++) {
+        const id = colItems[j];
+        const key = String(id);
+        if (!seen.has(key)) {
+          seen.add(key);
+          activeIds.push(id);
+        }
+      }
+    }
+  }
+  if (!state.dataLoaded) {
+    totalCountEl.textContent = String(activeIds.length);
+    return;
+  }
+  const items = [];
+  const seenCanon = new Set();
+  for (let i = 0; i < activeIds.length; i++) {
+    const resolved = getCatalogItemById(activeIds[i]);
+    if (!resolved || seenCanon.has(resolved.id)) continue;
+    seenCanon.add(resolved.id);
+    items.push(resolved);
+  }
+  const trimmedQuery = librarySearchQuery.trim();
+  const count = trimmedQuery ? filterLibraryItems(items, trimmedQuery).length : items.length;
+  totalCountEl.textContent = String(count);
 }
 
 function getCatalogItemById(id) {
@@ -598,27 +650,16 @@ function removeLibraryItemWithUndo(it, selectedCol) {
 
   const prevColIds = getItemCollectionIds(itemId);
   if (!prevColIds.length) return;
-  prevColIds.forEach(cid => {
-    const targetCol = (state.collections || []).find(c => c.id === cid);
-    if (targetCol && targetCol.items.includes(itemId)) {
-      toggleItemInCollection(cid, itemId);
-    }
-  });
+  const remRes = setItemMembershipInCollections(prevColIds, itemId, false);
+  if (!remRes.changed) return;
   const msg = `تمت إزالة «${it.title}» من المحفوظات`;
   announceStatus(msg);
   toast(msg, {
     variant: "info",
     actionLabel: "تراجع",
     onAction: () => {
-      let restored = false;
-      prevColIds.forEach(cid => {
-        const targetCol = (state.collections || []).find(c => c.id === cid);
-        if (targetCol && !targetCol.items.includes(itemId)) {
-          toggleItemInCollection(cid, itemId);
-          restored = true;
-        }
-      });
-      if (restored) {
+      const undoRes = setItemMembershipInCollections(prevColIds, itemId, true);
+      if (undoRes.changed) {
         const restoredMsg = `تمت استعادة «${it.title}»`;
         toast(restoredMsg);
         announceStatus(restoredMsg);
