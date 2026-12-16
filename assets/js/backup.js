@@ -59,7 +59,8 @@ import {
   toPlainObject,
   formatArCount,
   formatGregorianTimestampAr,
-  copyTextFallback
+  copyTextFallback,
+  hideAndMoveFocus
 } from "./state.js";
 
 const toast = (...args) => coreHooks.toast(...args);
@@ -1928,7 +1929,13 @@ function openBackupModal(triggerEl = null, options = {}) {
     const unlinkBtn = $("#backupUnlinkFileBtn");
     const hasHandle = Boolean(handle);
     if (statusWrap) statusWrap.hidden = !hasHandle;
-    if (unlinkBtn) unlinkBtn.hidden = !hasHandle;
+    if (unlinkBtn) {
+      if (hasHandle) {
+        unlinkBtn.hidden = false;
+      } else {
+        hideAndMoveFocus(unlinkBtn, [linkBtn, $("#dlgCloseBtn")]);
+      }
+    }
     if (linkBtn) linkBtn.textContent = hasHandle ? "تغيير الملف المرتبط" : "ربط ملف نسخ احتياطي";
     if (hasHandle && nameEl) {
       const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatGregorianTimestampAr(state.linkedBackupUpdatedAt)}` : "";
@@ -1959,6 +1966,7 @@ function openBackupModal(triggerEl = null, options = {}) {
         await clearStoredBackupHandle();
         syncLinkedFileUI(null);
         toast("تم إلغاء ربط الملف");
+        announceStatus("تم إلغاء ربط ملف النسخ الاحتياطي");
       };
     }
   }
