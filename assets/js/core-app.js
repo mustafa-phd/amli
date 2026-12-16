@@ -117,7 +117,6 @@ const refreshCalendarTools = (...args) => coreHooks.refreshCalendarTools?.(...ar
 const renderLibraryTab = (...args) => coreHooks.renderLibraryTab?.(...args);
 const renderOfflineLibraryCard = (...args) => coreHooks.renderOfflineLibraryCard?.(...args);
 const refreshOfflinePackStatus = (...args) => coreHooks.refreshOfflinePackStatus?.(...args);
-const closeCatModal = (...args) => coreHooks.closeCatModal?.(...args);
 function openGlobalSearchModal(triggerEl = null) {
   if (typeof coreHooks.openGlobalSearchModal === "function" && coreHooks.openGlobalSearchModal !== openGlobalSearchModal) {
     return coreHooks.openGlobalSearchModal(triggerEl);
@@ -234,11 +233,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=235";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=235";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=235";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=235";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=235";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=236";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=236";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=236";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=236";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=236";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -2755,7 +2754,7 @@ function isElVisible(sel) {
 }
 
 function isAnyOverlayOpen() {
-  return ["#modalRoot", "#catModalRoot", "#tasbihModalRoot", "#tasbihResetModalRoot", "#tasbihCustomModalRoot", "#readerGuideSheet", "#readerCollectionSheet"]
+  return ["#modalRoot", "#tasbihModalRoot", "#tasbihResetModalRoot", "#tasbihCustomModalRoot", "#readerGuideSheet", "#readerCollectionSheet"]
     .some(isElVisible);
 }
 
@@ -2906,19 +2905,6 @@ function normalizeReaderLineHeight(val) {
 
 function normalizeReaderAutoScrollSpeed(val) {
   return pickNearestOption(val, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT);
-}
-
-function getReaderAutoScrollSpeedIndex(val) {
-  const normalized = normalizeReaderAutoScrollSpeed(val);
-  const idx = READER_AUTO_SCROLL_SPEEDS.indexOf(normalized);
-  return idx >= 0 ? idx : READER_AUTO_SCROLL_SPEEDS.indexOf(READER_AUTO_SCROLL_SPEED_DEFAULT);
-}
-
-function getReaderAutoScrollSpeedLabel(speed) {
-  const spd = normalizeReaderAutoScrollSpeed(speed);
-  if (spd <= READER_AUTO_SCROLL_SPEEDS[0]) return "بطيء";
-  if (spd <= READER_AUTO_SCROLL_SPEED_DEFAULT) return "متوسط";
-  return "سريع";
 }
 
 function isWakeLockSupported() {
@@ -3083,10 +3069,6 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
       }
     }
     handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
-    return;
-  }
-  if (isElVisible("#catModalRoot")) {
-    handleDialogKeydown(e, $("#catModalDialog"), () => closeCatModal(true));
     return;
   }
   if (isElVisible("#modalRoot")) {
@@ -4501,14 +4483,9 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   return lazyHooks.renderActSourcePopoverHtml ? lazyHooks.renderActSourcePopoverHtml(entry, options) : "";
 }
 function closeDlgSourcePopover(restoreFocus = false) { return lazyHooks.closeDlgSourcePopover?.(restoreFocus); }
-function closeReaderSourcePopover(restoreFocus = false) { return lazyHooks.closeReaderSourcePopover?.(restoreFocus); }
 async function toggleDlgSourcePopover() {
   const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]);
   return mod.toggleDlgSourcePopover();
-}
-async function toggleReaderSourcePopover() {
-  const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]);
-  return mod.toggleReaderSourcePopover();
 }
 async function ensureCitationsLoaded(options = {}) {
   const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]);
@@ -4618,7 +4595,6 @@ async function openItemReader(it, opts = {}) {
   return mod.openItemReader(resolved, nextOpts);
 }
 function syncReaderSaveButton(item) { return lazyHooks.syncReaderSaveButton?.(item); }
-function closeReaderTypoPopover(restoreFocus = false) { return lazyHooks.closeReaderTypoPopover?.(restoreFocus); }
 function closeReaderGuideSheet(restoreFocus = true) { return lazyHooks.closeReaderGuideSheet?.(restoreFocus); }
 function closeReaderCollectionSheet(restoreFocus = true) { return lazyHooks.closeReaderCollectionSheet?.(restoreFocus); }
 function closeReader(opts = {}) { return lazyHooks.closeReader?.(opts); }
@@ -4765,11 +4741,7 @@ Object.assign(coreHooks, {
   itemDetailCache,
   renderTasbihUI,
   renderTrackerTab,
-  closeReaderSourcePopover,
-  toggleReaderSourcePopover,
   normalizeReaderAutoScrollSpeed,
-  getReaderAutoScrollSpeedIndex,
-  getReaderAutoScrollSpeedLabel,
   isWakeLockSupported,
   getIslamicDayContext,
   computeAutoHijriDate,
@@ -4801,8 +4773,7 @@ for (const k of [
   "refreshCalendarTools",
   "renderLibraryTab",
   "renderOfflineLibraryCard",
-  "refreshOfflinePackStatus",
-  "closeCatModal"
+  "refreshOfflinePackStatus"
 ]) {
   if (typeof coreHooks[k] !== "function") coreHooks[k] = _noop;
 }
@@ -4915,17 +4886,11 @@ export {
   computeUiFontScale,
   normalizeReaderLineHeight,
   normalizeReaderAutoScrollSpeed,
-  getReaderAutoScrollSpeedIndex,
-  getReaderAutoScrollSpeedLabel,
   isWakeLockSupported,
   saveReaderPrefsToStorage,
-  syncReciteDockUI,
-  acquireReaderWakeLock,
-  releaseReaderWakeLock,
   isStructuralNote,
   buildTasbihLaunchButtonsHtml,
   openTasbihInTracker,
-  closeReaderSourcePopover,
   ensureCitationsLoaded,
   SYNCED_STORAGE_KEY_DOMAINS,
   SYNCED_STORAGE_KEYS,
@@ -4969,8 +4934,6 @@ export {
   renderProvenanceHtml,
   renderActSourcePopoverHtml,
   applyReaderPrefs,
-  gregorianKeyToHijriKey,
-  diffHijriDays,
   normalizeCalcSettings,
   getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS,

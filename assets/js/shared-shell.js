@@ -136,7 +136,7 @@ function ensureModalRoot() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("modalRoot");
   if (existing) return existing;
-  insertBeforeAnchorOrBody(MODAL_ROOT_HTML, ["catModalRoot", "bottomNav"]);
+  insertBeforeAnchorOrBody(MODAL_ROOT_HTML, ["bottomNav"]);
   return document.getElementById("modalRoot");
 }
 
@@ -154,7 +154,7 @@ const FOCUS_NAV_KEYS = new Set([
   "PageUp",
   "PageDown"
 ]);
-const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #catModalRoot";
+const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot";
 
 const chromeSyncState = {
   initialized: false,

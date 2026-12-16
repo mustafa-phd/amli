@@ -10,7 +10,7 @@ function hasSolarRangeBounds(obj) {
   );
 }
 
-export function getSolarRangeEntries(solarRange) {
+function getSolarRangeEntries(solarRange) {
   const out = [];
   if (!solarRange || typeof solarRange !== "object") return out;
   if (Array.isArray(solarRange)) {
@@ -42,7 +42,7 @@ export function getSolarRangeEntries(solarRange) {
   return out;
 }
 
-export function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
+function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
   if (
     !Number.isInteger(gMonth) || !Number.isInteger(gDay) ||
     typeof startMonth !== "number" || typeof startDay !== "number" ||

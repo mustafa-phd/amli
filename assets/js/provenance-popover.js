@@ -463,34 +463,6 @@ function toggleDlgSourcePopover() {
   );
 }
 
-function closeReaderSourcePopover(restoreFocus = false) {
-  closeSourcePopover("#readerSourcePopover", "#readerSourceBtn", restoreFocus);
-}
-
-function toggleReaderSourcePopover() {
-  toggleSourcePopover(
-    "#readerSourcePopover",
-    "#readerSourceBtn",
-    closeReaderSourcePopover,
-    () => (state.activeReader ? state.activeReader.item : null),
-    willOpen => {
-      lazyHooks.closeReaderTypoPopover?.(false);
-      lazyHooks.closeReaderGuideSheet?.(false);
-      lazyHooks.closeReaderCollectionSheet?.(false);
-      if (willOpen) {
-        const rv = $("#readerView");
-        const hdr = $("#readerHeader");
-        if (rv && hdr) {
-          const bar = $("#readerSearchBar");
-          const barH = bar && !bar.hidden ? Math.ceil(bar.getBoundingClientRect().height) : 0;
-          const h = Math.ceil(hdr.getBoundingClientRect().height) + barH;
-          if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
-        }
-      }
-    }
-  );
-}
-
 function populateSourcePopover(pop, entry) {
   pop.innerHTML = renderActSourcePopoverHtml(entry);
   const entryBucket = entry && entry.id != null ? getCitationChunkBucket(entry.id) : null;
@@ -660,7 +632,7 @@ function refreshProvenanceBoxAndPopover(rootSel, bodySel, popSel, boxItem, popIt
       if (provEl) provEl.outerHTML = renderProvenanceHtml(boxItem);
     }
   }
-  const popEl = $(popSel);
+  const popEl = popSel ? $(popSel) : null;
   if (popEl && !popEl.hidden && popItem) {
     popEl.innerHTML = renderActSourcePopoverHtml(popItem);
   }
@@ -668,7 +640,7 @@ function refreshProvenanceBoxAndPopover(rootSel, bodySel, popSel, boxItem, popIt
 
 function refreshActiveProvenanceSection() {
   if (state.activeReader && state.activeReader.item) {
-    refreshProvenanceBoxAndPopover("#readerView", "#readerBody", "#readerSourcePopover", state.activeReader.item, state.activeReader.item);
+    refreshProvenanceBoxAndPopover("#readerView", "#readerBody", null, state.activeReader.item, null);
   }
   if (state.activeModal && (state.activeModal.item || state.activeModal.station)) {
     const modalEntry = state.activeModal.item || state.activeModal.station;
@@ -770,7 +742,6 @@ Object.assign(lazyHooks, {
   renderActSourcePopoverHtml,
   hasActSourceMetadata,
   closeDlgSourcePopover,
-  closeReaderSourcePopover,
   invalidateCitationChunks,
   isCitationBucketCached
 });
@@ -783,8 +754,6 @@ export {
   renderActSourcePopoverHtml,
   closeDlgSourcePopover,
   toggleDlgSourcePopover,
-  closeReaderSourcePopover,
-  toggleReaderSourcePopover,
   refreshActiveProvenanceSection,
   ensureCitationsLoaded
 };

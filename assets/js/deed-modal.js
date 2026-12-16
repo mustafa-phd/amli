@@ -32,8 +32,7 @@ import {
   syncProgressViews,
   openTasbihInTracker,
   openItemReader,
-  closeDlgSourcePopover,
-  closeReaderSourcePopover
+  closeDlgSourcePopover
 } from "./core-app.js";
 
 
@@ -417,20 +416,12 @@ function hasActSourceMetadataLight(entry) {
   return false;
 }
 
-function syncSourceButtonLight(btnSelector, closeFn, entry) {
-  const btn = $(btnSelector);
+function syncDlgSourceButton(entry) {
+  const btn = $("#dlgSourceBtn");
   const hasSource = hasActSourceMetadataLight(entry);
   if (btn) btn.hidden = !hasSource;
-  if (!hasSource) closeFn(false);
+  if (!hasSource) closeDlgSourcePopover(false);
   return hasSource;
-}
-
-function syncDlgSourceButton(entry) {
-  return syncSourceButtonLight("#dlgSourceBtn", closeDlgSourcePopover, entry);
-}
-
-function syncReaderSourceButton(entry) {
-  return syncSourceButtonLight("#readerSourceBtn", closeReaderSourcePopover, entry);
 }
 
 function renderOptionalWuduHtml(panelId = "dlgOptWuduPanel") {
@@ -476,8 +467,7 @@ Object.assign(coreHooks, {
   getCitationSourceTier,
   getVerificationTier,
   renderVerificationBadgeHtml,
-  syncDlgSourceButton,
-  syncReaderSourceButton
+  syncDlgSourceButton
 });
 
 export {
@@ -492,7 +482,6 @@ export {
   getVerificationTier,
   renderVerificationBadgeHtml,
   syncDlgSourceButton,
-  syncReaderSourceButton,
   renderOptionalWuduHtml,
   bindOptionalWuduHandlers,
   openItemModal
