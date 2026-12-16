@@ -34,13 +34,14 @@ export async function validateBatch5aUx() {
     "qibla.js must render #qiblaHeadingCard hidden outside live mode"
   );
 
-  // 2. Backup Share button gating
+  // 2. Backup Share button (text share via navigator.share with clipboard fallback)
   assert(
-    backupJs.includes("function canShareBackupFile(") &&
-    backupJs.includes("const canShare = canShareBackupFile()") &&
-    backupJs.includes('canShare ? "outlined" : "btn-primary"') &&
+    backupJs.includes("function canShareBackupText(") &&
+    backupJs.includes("async function shareBackupText(") &&
+    backupJs.includes('id="backupShareBtn"') &&
+    backupJs.includes('id="backupDownloadBtn"') &&
     !backupJs.includes("مشاركة / تنزيل النسخة الاحتياطية"),
-    "backup.js must gate #backupShareBtn on canShareBackupFile(), promote #backupDownloadBtn to btn-primary, and remove ambiguous heading"
+    "backup.js must implement text-based shareBackupText() with #backupShareBtn and #backupDownloadBtn, without ambiguous heading"
   );
 
   // 3. Monthly Imsakiyah RTL & sticky polish

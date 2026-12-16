@@ -106,6 +106,27 @@ export async function validateTrackerQadaZeroState() {
     assert(trackerHtml.includes(`id="${id}"`), `tracker.html must include #${id}`);
   }
 
+  // 1b. v198 tracker regression guards: no export buttons in reset/Qada, backup reminders, moved auto-accrual toggle
+  assert(!trackerHtml.includes('id="trackerResetExportBtn"'), "tracker.html must remove #trackerResetExportBtn from reset confirmation");
+  assert(!trackerHtml.includes('id="trackerResetBackupBtn"'), "tracker.html must remove #trackerResetBackupBtn from reset confirmation");
+  assert(!trackerHtml.includes('id="qadaExportBtn"'), "tracker.html must remove #qadaExportBtn from Qada toolbar");
+  const resetBoxStart = trackerHtml.indexOf('id="trackerResetConfirmBox"');
+  const resetBoxEnd = trackerHtml.indexOf("</section>", resetBoxStart);
+  const resetBoxHtml = resetBoxStart >= 0 && resetBoxEnd > resetBoxStart ? trackerHtml.slice(resetBoxStart, resetBoxEnd) : "";
+  assert(resetBoxHtml.includes("تأكد من نسخ اعمالك احتياطيا"), "#trackerResetConfirmBox must show reminder 'تأكد من نسخ اعمالك احتياطيا'");
+  const qadaResetBoxStart = trackerHtml.indexOf('id="trackerQadaResetConfirmBox"');
+  const qadaResetBoxEnd = trackerHtml.indexOf("</div>\n          <div class=\"history-reset-confirm qada-overwrite-confirm\"", qadaResetBoxStart);
+  const qadaResetBoxHtml = qadaResetBoxStart >= 0 && qadaResetBoxEnd > qadaResetBoxStart ? trackerHtml.slice(qadaResetBoxStart, qadaResetBoxEnd) : "";
+  assert(qadaResetBoxHtml.includes("تأكد من نسخ اعمالك احتياطيا"), "#trackerQadaResetConfirmBox must show reminder 'تأكد من نسخ اعمالك احتياطيا'");
+
+  const idxExcusedRow = trackerHtml.indexOf('id="trackerExcusedPauseRow"');
+  const idxAutoAccrual = trackerHtml.indexOf('id="qadaAutoAccrualToggle"');
+  const idxHistoryFooter = trackerHtml.indexOf('class="history-footer"');
+  assert(
+    idxExcusedRow > idxHistory && idxAutoAccrual > idxExcusedRow && idxAutoAccrual < idxHistoryFooter && idxHistoryFooter < idxChecklist,
+    "tracker.html must place #qadaAutoAccrualToggle directly underneath #trackerExcusedPauseRow inside #trackerHistoryCard"
+  );
+
   // 2. CSS checks: compact zero-state classes and 44px minimum touch target
   const trackerCss = readText("assets/css/tracker.css");
   assert(trackerCss.includes(".qada-zero-state"), "assets/css/tracker.css must define .qada-zero-state");

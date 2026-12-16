@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=197"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=197">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=197">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=197">
+<script src="./assets/js/theme-boot.js?v=198"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=198">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=198">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=198">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -84,15 +84,25 @@
               <span class="sw"><input type="checkbox" id="trackerExcusedPauseToggle"><span class="thumb"></span></span>
             </label>
           </div>
+          <div class="qada-accrual-card">
+            <label class="qada-accrual-toggle-row" for="qadaAutoAccrualToggle">
+              <span class="qada-accrual-toggle-copy">
+                <strong>الترحيل التلقائي الاختياري للفوائت</strong>
+                <span class="pop-note">عند التفعيل، يفحص التطبيق الأيام السابقة (حتى 7 أيام) ويعرض عليك الصلوات الواجبة غير المُعلَّمة لتأكيد إضافتها أو تجاهلها.</span>
+              </span>
+              <span class="sw"><input type="checkbox" id="qadaAutoAccrualToggle"><span class="thumb"></span></span>
+            </label>
+          </div>
           <div class="history-footer">
             <span class="pop-note" id="trackerHistoryHint">السلسلة تُحتسب للأيام التي أُتمت فيها الفرائض الخمس، وتُحفظ دون انقطاع خلال أيام العذر.</span>
             <button type="button" class="btn outlined btn-sm sl" id="trackerResetAskBtn">تصفير السجل</button>
           </div>
           <div class="history-reset-confirm" id="trackerResetConfirmBox" role="region" aria-label="تأكيد تصفير السجل" hidden>
-            <span>هل تريد مسح سجل المتابعة والأذكار المحفوظ محلياً؟</span>
+            <div class="history-reset-copy">
+              <span>هل تريد مسح سجل المتابعة والأذكار المحفوظ محلياً؟</span>
+              <span class="history-reset-reminder">تأكد من نسخ اعمالك احتياطيا</span>
+            </div>
             <div class="history-reset-actions">
-              <button type="button" class="btn tonal btn-sm sl" id="trackerResetExportBtn"><svg class="ms s14" aria-hidden="true"><use href="#ic-download"/></svg><span>تصدير نسخة احتياطية</span></button>
-              <button type="button" class="btn outlined btn-sm sl" id="trackerResetBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">خيارات النسخ</button>
               <button type="button" class="btn btn-danger btn-sm sl" id="trackerResetConfirmBtn">تأكيد المسح</button>
               <button type="button" class="btn outlined btn-sm sl" id="trackerResetCancelBtn">إلغاء</button>
             </div>
@@ -263,23 +273,9 @@
             </div>
           </details>
 
-          <div class="qada-accrual-card">
-            <label class="qada-accrual-toggle-row" for="qadaAutoAccrualToggle">
-              <span class="qada-accrual-toggle-copy">
-                <strong>الترحيل التلقائي الاختياري للفوائت</strong>
-                <span class="pop-note">عند التفعيل، يفحص التطبيق الأيام السابقة (حتى 7 أيام) ويعرض عليك الصلوات الواجبة غير المُعلَّمة لتأكيد إضافتها أو تجاهلها.</span>
-              </span>
-              <span class="sw"><input type="checkbox" id="qadaAutoAccrualToggle"><span class="thumb"></span></span>
-            </label>
-          </div>
-
           <div class="qada-backup-row" id="qadaBackupRow">
             <span class="pop-note">نسخة احتياطية محلية محفوظة دون حذف تلقائي</span>
             <div class="qada-backup-actions">
-              <button type="button" class="btn outlined sl qada-backup-btn" id="qadaExportBtn">
-                <svg class="ms s16" aria-hidden="true"><use href="#ic-download"/></svg>
-                <span>تصدير JSON</span>
-              </button>
               <button type="button" class="btn outlined sl qada-backup-btn" id="qadaImportBtn">
                 <svg class="ms s16" aria-hidden="true"><use href="#ic-upload"/></svg>
                 <span>استيراد JSON</span>
@@ -289,7 +285,10 @@
           </div>
           <input type="file" id="qadaImportInput" accept="application/json,.json" hidden aria-label="اختيار ملف نسخة احتياطية JSON لسجل القضاء">
           <div class="history-reset-confirm" id="trackerQadaResetConfirmBox" role="region" aria-label="تأكيد تصفير سجل القضاء" hidden>
-            <span>هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟</span>
+            <div class="history-reset-copy">
+              <span>هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟</span>
+              <span class="history-reset-reminder">تأكد من نسخ اعمالك احتياطيا</span>
+            </div>
             <div class="history-reset-actions">
               <button type="button" class="btn btn-danger btn-sm sl" id="trackerQadaResetConfirmBtn">تأكيد التصفير</button>
               <button type="button" class="btn outlined btn-sm sl" id="trackerQadaResetCancelBtn">إلغاء</button>
@@ -346,6 +345,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=197"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=198"></script>
 </body>
 </html>

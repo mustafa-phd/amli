@@ -16,13 +16,15 @@ import "../../assets/js/core-app.js";
 import {
   BACKUP_ALLOWED_KEYS,
   BACKUP_ROLLBACK_SESSION_KEY,
+  getBackupFilename,
   buildBackupEnvelope,
   encodePortableBackupCode,
   decodePortableBackupCode,
   validateAndNormalizeBackupEnvelope,
   applyBackupRestore,
   rehydrateAppStateAfterImport,
-  restorePreRestoreSnapshot
+  restorePreRestoreSnapshot,
+  shareBackupText
 } from "../../assets/js/backup.js";
 import {
   loadQadaLedger,
@@ -338,18 +340,98 @@ export async function validateBackupUnified() {
       "assets/js/adhan-audio.js must guard ADHAN_STATION_LABELS lookup with Object.hasOwn"
     );
 
-    // 9. Static checks on assets/js/backup.js
+    // 9. v198 regression tests: .amli filename, optional password round-trip, text share, and optional Qada include toggle
+    const amliFilename = getBackupFilename(new Date("2026-12-16T12:00:00Z"));
+    assert(amliFilename.endsWith(".amli"), `Expected .amli backup filename, got ${amliFilename}`);
+
+    // 9a. Unencrypted .amli portable backup code round-trip (no password)
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(sampleQada));
+    ls.setItem("mafatih_theme", "dark");
+    const envWithQada = buildBackupEnvelope(new Date("2026-12-16T12:00:00Z"), { includeQada: true });
+    assert(Boolean(envWithQada.data[QADA_LEDGER_KEY]), "buildBackupEnvelope({ includeQada: true }) must include Qada ledger");
+    const plainEncoded = await encodePortableBackupCode(envWithQada, "");
+    assert(plainEncoded.encrypted === false && (plainEncoded.code.startsWith("AMLI1:GZ:") || plainEncoded.code.startsWith("AMLI1:RAW:")), "Unencrypted .amli backup must emit AMLI1:GZ: or AMLI1:RAW:");
+    const plainDecoded = await decodePortableBackupCode(plainEncoded.code, "");
+    assert(plainDecoded.needsPassphrase === false && plainDecoded.envelope?.data?.[QADA_LEDGER_KEY]?.counts?.subh === 10, "Unencrypted .amli backup must decode cleanly without password");
+
+    // 9b. Optional Qada include toggle (includeQada: false) excludes Qada and does not wipe existing Qada on restore (merge & replace)
+    const envWithoutQada = buildBackupEnvelope(new Date("2026-12-16T12:00:00Z"), { includeQada: false });
+    assert(!Object.hasOwn(envWithoutQada.data, QADA_LEDGER_KEY), "buildBackupEnvelope({ includeQada: false }) must omit mafatih_qada_ledger");
+    assert(envWithoutQada.includeQada === false, "buildBackupEnvelope({ includeQada: false }) must set includeQada: false");
+    const validatedNoQada = validateAndNormalizeBackupEnvelope(envWithoutQada);
+    assert(validatedNoQada.qadaExcluded === true && validatedNoQada.counts.qadaExcluded === true, "validateAndNormalizeBackupEnvelope must flag qadaExcluded when includeQada is false");
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(sampleQada));
+    loadQadaLedger();
+    applyBackupRestore(validatedNoQada, "merge");
+    rehydrateAppStateAfterImport();
+    assert(getQadaTotalCount(state.qadaLedger) === 36, "Restoring Qada-excluded backup in merge mode must preserve existing Qada data");
+    applyBackupRestore(validatedNoQada, "replace");
+    rehydrateAppStateAfterImport();
+    assert(getQadaTotalCount(state.qadaLedger) === 36, "Restoring Qada-excluded backup in replace mode must preserve existing Qada data");
+
+    // 9c. shareBackupText shares text via navigator.share({ title, text }) (no files) and falls back to clipboard when unavailable
+    const sharedPayloads = [];
+    await withMockEnv(
+      {
+        globals: {
+          navigator: {
+            share: async payload => {
+              sharedPayloads.push(payload);
+            }
+          }
+        }
+      },
+      async () => {
+        const shareRes = await shareBackupText(envWithQada, "");
+        assert(shareRes.method === "share", `Expected shareBackupText method 'share', got ${shareRes.method}`);
+        assert(sharedPayloads.length === 1, "shareBackupText must invoke navigator.share once");
+        assert(typeof sharedPayloads[0].text === "string" && sharedPayloads[0].text.startsWith("AMLI1:"), "shareBackupText must pass portable backup code text to navigator.share");
+        assert(!Object.hasOwn(sharedPayloads[0], "files"), "shareBackupText must share text rather than files");
+      }
+    );
+    const copiedTexts = [];
+    await withMockEnv(
+      {
+        globals: {
+          navigator: {
+            clipboard: {
+              writeText: async text => {
+                copiedTexts.push(text);
+              }
+            }
+          }
+        }
+      },
+      async () => {
+        const copyRes = await shareBackupText(envWithQada, "");
+        assert(copyRes.method === "copy", `Expected shareBackupText fallback method 'copy', got ${copyRes.method}`);
+        assert(copiedTexts.length === 1 && copiedTexts[0].startsWith("AMLI1:"), "shareBackupText fallback must copy portable backup code text to clipboard");
+      }
+    );
+
+    // 10. Static checks on assets/js/backup.js and settings.html
     const backupSrc = readText("assets/js/backup.js");
+    const settingsHtml = readText("settings.html");
     assert(!backupSrc.includes("tracker-tasbih.js"), "assets/js/backup.js must not import tracker-tasbih.js");
     const modalIdx = backupSrc.indexOf("function openBackupModal(");
     const modalSrc = modalIdx >= 0 ? backupSrc.slice(modalIdx) : backupSrc;
     assert(modalSrc.includes('for="backupImportFileInput"') && modalSrc.includes('ic("upload", "s16")'), "Import file picker button must use #ic-upload");
+    assert(modalSrc.includes('accept=".amli,.txt,.json'), "Import file picker must accept .amli, .txt, and .json");
+    assert(modalSrc.includes('id="backupIncludeQadaToggle"'), "Backup modal must include optional Qada toggle #backupIncludeQadaToggle");
+    assert(modalSrc.includes("تضمين سجل القضاء وخطة السداد"), "Backup modal must label the Qada include toggle clearly");
+    assert(modalSrc.includes('id="backupExportPassphrase"'), "Backup modal must include optional password input #backupExportPassphrase");
+    assert(modalSrc.includes('id="backupShareBtn"') && modalSrc.includes("<span>مشاركة</span>"), "Backup modal must include Share button labeled 'مشاركة'");
+    assert(modalSrc.includes('id="backupDownloadBtn"') && modalSrc.includes(".amli"), "Backup modal must include .amli download button");
     assert(!modalSrc.includes("AES-GCM"), "Backup modal copy must not contain AES-GCM jargon");
     assert(!modalSrc.includes("AMLI1:..."), "Backup modal copy must not contain AMLI1:... jargon");
     assert(!modalSrc.includes("ملف JSON"), "Backup modal copy must not contain raw JSON jargon");
-    assert(backupSrc.includes("function canShareBackupFile("), "backup.js must define canShareBackupFile() for Share capability gating");
-    assert(modalSrc.includes("const canShare = canShareBackupFile()"), "openBackupModal must gate #backupShareBtn on canShareBackupFile()");
-    assert(modalSrc.includes('canShare ? "outlined" : "btn-primary"'), "openBackupModal must promote #backupDownloadBtn to btn-primary when Share is unavailable");
+    assert(!modalSrc.includes("رمز النسخ الاحتياطي المحمول"), "Backup modal must remove 'رمز النسخ الاحتياطي المحمول' section");
+    assert(!modalSrc.includes("backupGenerateCodeBtn") && !modalSrc.includes("backupCopyCodeBtn") && !modalSrc.includes("backupCodeOutput"), "Backup modal must remove portable code generator UI");
+    assert(!modalSrc.includes("عنصران"), "Backup modal must remove 'عنصران' item-count badge from export section");
+    assert(!settingsHtml.includes("تصدير ملف JSON"), "settings.html must not advertise JSON backup export");
+    assert(backupSrc.includes("function canShareBackupText("), "backup.js must define canShareBackupText() for text sharing");
+    assert(backupSrc.includes("async function shareBackupText("), "backup.js must define shareBackupText() for text sharing with clipboard fallback");
+    assert(!backupSrc.includes("function canShareBackupFile("), "backup.js must remove file-based canShareBackupFile()");
     assert(!modalSrc.includes("مشاركة / تنزيل النسخة الاحتياطية"), "openBackupModal must remove ambiguous 'مشاركة / تنزيل النسخة الاحتياطية' heading");
     }
   );
