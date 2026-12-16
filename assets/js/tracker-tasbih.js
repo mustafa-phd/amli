@@ -28,6 +28,7 @@ import {
   getQadaTotalCount,
   state,
   ic,
+  bindTablistKeyboard,
   announceStatus,
   hideAndMoveFocus,
   setTasbihFullAreaTap,
@@ -398,12 +399,10 @@ function applyQadaDurationCalculation(input = {}, now = new Date()) {
   return { ok: true, calc, ledger: state.qadaLedger };
 }
 
-let qadaManualExpanded = false;
-
 function isQadaZeroStateActive(proj, pending) {
   const hasPending = Boolean(pending && Array.isArray(pending.items) && pending.items.length > 0);
   const isEmptyLedger = proj.totalRemaining === 0 && proj.totalBaseline === 0 && !hasPending;
-  return { isEmptyLedger, isZeroState: isEmptyLedger && !qadaManualExpanded };
+  return { isEmptyLedger, isZeroState: isEmptyLedger };
 }
 
 function resetQadaLedger(now = new Date()) {
@@ -421,7 +420,6 @@ function resetQadaLedger(now = new Date()) {
     current.counts[id] = 0;
     current.baselines[id] = 0;
   }
-  qadaManualExpanded = false;
   saveQadaLedger();
   return { changed: hasData, ledger: state.qadaLedger };
 }
@@ -559,15 +557,13 @@ function openQadaModal() {
   if (typeof card.scrollIntoView === "function") {
     card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  const zeroState = $("#qadaZeroState");
-  const isZero = Boolean((zeroState && !zeroState.hidden) || card.classList?.contains("is-qada-zero-state"));
   const logBtn = $("#qadaLogDayBtn");
-  const focusTarget = isZero
-    ? ($("#qadaZeroCalcBtn") || $("#qadaZeroManualBtn") || $("#qadaZeroImportBtn") || card)
-    : ((logBtn && !logBtn.disabled ? logBtn : null) ||
-       $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
-       $("#qadaCalculatorDetails summary") ||
-       card);
+  const focusTarget =
+    (qadaActiveTab === "custom" ? $("#qadaCalcYears") : null) ||
+    (logBtn && !logBtn.disabled ? logBtn : null) ||
+    $("#qadaTabManual") ||
+    $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
+    card;
   if (focusTarget && typeof focusTarget.focus === "function") {
     if (focusTarget === card && !card.hasAttribute("tabindex")) {
       card.setAttribute("tabindex", "-1");
@@ -1369,87 +1365,221 @@ function importQadaLedgerJson(rawInput, now = new Date()) {
   return { ok: true, ledger: state.qadaLedger };
 }
 
-let qadaCalcMode = "add";
+let qadaActiveTab = "manual";
+let qadaCustomType = "prayer";
 
-function readQadaCalcFormInputs() {
-  return {
-    years: $("#qadaCalcYears")?.value ?? "0",
-    months: $("#qadaCalcMonths")?.value ?? "0",
-    days: $("#qadaCalcDays")?.value ?? "0",
-    fastingDays: $("#qadaCalcFastingDays")?.value ?? "0",
-    ayatCount: $("#qadaCalcAyatCount")?.value ?? "0",
-    mode: qadaCalcMode
-  };
+function syncQadaTabsUI() {
+  const isManual = qadaActiveTab !== "custom";
+  const tabManual = $("#qadaTabManual");
+  const tabCustom = $("#qadaTabCustom");
+  const panelManual = $("#qadaPanelManual");
+  const panelCustom = $("#qadaPanelCustom");
+  if (tabManual) {
+    tabManual.setAttribute("aria-selected", String(isManual));
+    tabManual.tabIndex = isManual ? 0 : -1;
+  }
+  if (tabCustom) {
+    tabCustom.setAttribute("aria-selected", String(!isManual));
+    tabCustom.tabIndex = !isManual ? 0 : -1;
+  }
+  if (panelManual) panelManual.hidden = !isManual;
+  if (panelCustom) panelCustom.hidden = isManual;
 }
 
-function syncQadaCalcModeUI() {
-  const modeGroup = $("#qadaCalcModeGroup");
-  if (modeGroup) {
-    modeGroup.querySelectorAll("[data-qada-calc-mode]").forEach(btn => {
-      const m = btn.getAttribute("data-qada-calc-mode") === "set" ? "set" : "add";
-      btn.setAttribute("aria-pressed", String(m === qadaCalcMode));
+function switchQadaTab(tab, { focusTab = false, now = new Date() } = {}) {
+  qadaActiveTab = tab === "custom" ? "custom" : "manual";
+  syncQadaTabsUI();
+  renderQadaProjectionBox(now);
+  if (focusTab) {
+    const target = qadaActiveTab === "custom" ? $("#qadaTabCustom") : $("#qadaTabManual");
+    if (target && typeof target.focus === "function") target.focus();
+  }
+  return qadaActiveTab;
+}
+
+function syncQadaCustomTypeUI() {
+  const typeGroup = $("#qadaCustomTypeGroup");
+  if (typeGroup && typeof typeGroup.querySelectorAll === "function") {
+    typeGroup.querySelectorAll("[data-qada-custom-type]").forEach(btn => {
+      const t = btn.getAttribute("data-qada-custom-type") === "fasting" ? "fasting" : "prayer";
+      btn.setAttribute("aria-pressed", String(t === qadaCustomType));
     });
   }
   const submitLabel = $("#qadaCalcSubmitLabel");
   if (submitLabel) {
-    submitLabel.textContent = qadaCalcMode === "set" ? "استبدال الرصيد الحالي" : "إضافة إلى الرصيد";
+    submitLabel.textContent = "إضافة إلى السجل";
   }
 }
 
-function renderQadaCalculatorPreview(now = new Date()) {
-  const previewEl = $("#qadaCalcPreview");
-  if (!previewEl) return;
-  const raw = readQadaCalcFormInputs();
-  const calc = computeQadaDurationCalculation(raw);
+function readQadaCustomFormInputs() {
+  return {
+    customType: qadaCustomType === "fasting" ? "fasting" : "prayer",
+    years: $("#qadaCalcYears")?.value ?? "0",
+    months: $("#qadaCalcMonths")?.value ?? "0",
+    days: $("#qadaCalcDays")?.value ?? "0",
+    pace: $("#qadaPaceInput")?.value ?? ""
+  };
+}
+
+function parseLiveQadaPace(rawPace, fallbackPace) {
+  const str = typeof rawPace === "string" ? rawPace.trim() : String(rawPace ?? "").trim();
+  if (!str) return { ok: true, value: fallbackPace, empty: true };
+  const num = Number(str);
+  if (!Number.isInteger(num) || num < QADA_DAILY_PACE_MIN || num > QADA_DAILY_PACE_MAX) {
+    return { ok: false, value: fallbackPace, empty: false };
+  }
+  return { ok: true, value: num, empty: false };
+}
+
+function computeQadaCustomAddInput(raw = {}) {
+  const customType = raw.customType === "fasting" ? "fasting" : "prayer";
+  const yRes = parseQadaCalcField(raw.years, QADA_CALC_LIMITS.years);
+  const mRes = parseQadaCalcField(raw.months, QADA_CALC_LIMITS.months);
+  const dRes = parseQadaCalcField(raw.days, QADA_CALC_LIMITS.days);
+  if (!yRes.ok || !mRes.ok || !dRes.ok) {
+    return {
+      ok: false,
+      allZero: false,
+      error: "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (السنوات 0–100، الأشهر 0–1200، الأيام 0–36500).",
+      customType,
+      years: yRes.value,
+      months: mRes.value,
+      days: dRes.value,
+      durationDays: 0,
+      prayerDays: 0,
+      totalPrayers: 0,
+      fastingDays: 0,
+      ayatCount: 0,
+      mode: "add"
+    };
+  }
+  const durationDays = computeQadaDurationDays(yRes.value, mRes.value, dRes.value);
+  if (durationDays === 0) {
+    return {
+      ok: false,
+      allZero: true,
+      error: "يرجى إدخال مدة واحدة على الأقل (سنوات أو أشهر أو أيام) للإضافة إلى السجل.",
+      customType,
+      years: yRes.value,
+      months: mRes.value,
+      days: dRes.value,
+      durationDays: 0,
+      prayerDays: 0,
+      totalPrayers: 0,
+      fastingDays: 0,
+      ayatCount: 0,
+      mode: "add"
+    };
+  }
+  if (durationDays > QADA_MAX_COUNT) {
+    return {
+      ok: false,
+      allZero: false,
+      error: "القيمة المدخلة تتجاوز الحد المسموح به.",
+      customType,
+      years: yRes.value,
+      months: mRes.value,
+      days: dRes.value,
+      durationDays,
+      prayerDays: customType === "prayer" ? durationDays : 0,
+      totalPrayers: customType === "prayer" ? durationDays * OBLIGATORY_PRAYER_IDS.length : 0,
+      fastingDays: customType === "fasting" ? durationDays : 0,
+      ayatCount: 0,
+      mode: "add"
+    };
+  }
+  const prayerDays = customType === "prayer" ? durationDays : 0;
+  const fastingDays = customType === "fasting" ? durationDays : 0;
+  return {
+    ok: true,
+    allZero: false,
+    error: "",
+    customType,
+    years: yRes.value,
+    months: mRes.value,
+    days: dRes.value,
+    durationDays,
+    prayerDays,
+    totalPrayers: prayerDays * OBLIGATORY_PRAYER_IDS.length,
+    fastingDays,
+    ayatCount: 0,
+    mode: "add"
+  };
+}
+
+function renderQadaProjectionBox(now = new Date()) {
+  const projDateEl = $("#qadaProjectedDateVal");
+  const projSubEl = $("#qadaProjectedDaysSub");
+  if (!projDateEl && !projSubEl) return;
+
   const ledger = ensureQadaLedger();
-  const pace = ledger.dailyPace || 1;
   const refNow = (now instanceof Date && !Number.isNaN(now.getTime())) ? now : new Date();
+  const raw = readQadaCustomFormInputs();
+  const livePaceRes = parseLiveQadaPace(raw.pace, ledger.dailyPace || 1);
+  const pace = livePaceRes.ok ? livePaceRes.value : (ledger.dailyPace || 1);
+  const proj = computeQadaProjection({ ...ledger, dailyPace: pace }, refNow);
 
-  if (!calc.ok) {
-    const allZero = calc.prayerDays === 0 && calc.fastingDays === 0 && calc.ayatCount === 0 &&
-      parseQadaCalcField(raw.years, QADA_CALC_LIMITS.years).ok &&
-      parseQadaCalcField(raw.months, QADA_CALC_LIMITS.months).ok &&
-      parseQadaCalcField(raw.days, QADA_CALC_LIMITS.days).ok &&
-      parseQadaCalcField(raw.fastingDays, QADA_CALC_LIMITS.fastingDays).ok &&
-      parseQadaCalcField(raw.ayatCount, QADA_CALC_LIMITS.ayatCount).ok;
-    previewEl.textContent = allZero
-      ? (qadaCalcMode === "set"
-          ? "أدخل المدة الفائتة لمعاينة الرصيد الجديد وتاريخ الإتمام المتوقع."
-          : "أدخل المدة الفائتة لمعاينة التعديل على سجل القضاء.")
-      : calc.error;
-    return;
+  if (qadaActiveTab === "custom") {
+    const customCalc = computeQadaCustomAddInput(raw);
+    if (customCalc.ok) {
+      if (customCalc.customType === "prayer") {
+        const projectedPrayerDays = Math.max(
+          ...OBLIGATORY_PRAYER_IDS.map(id => (ledger.counts[id] || 0) + customCalc.prayerDays)
+        );
+        const daysNeeded = Math.ceil(projectedPrayerDays / pace);
+        const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), daysNeeded);
+        if (projDateEl) projDateEl.textContent = formatArabicGregorianDate(finishCivil);
+        if (projSubEl) {
+          projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.totalPrayers, { one: "صلاة واحدة", two: "صلاتين", few: "صلوات", many: "صلاة", other: "صلاة" })}: الإتمام بعد ${formatArCount(daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (وتيرة ${pace}/يوم)`;
+        }
+        return;
+      }
+      const nextFasting = (ledger.counts.fasting || 0) + customCalc.fastingDays;
+      const fastingDaysNeeded = Math.ceil(nextFasting / pace);
+      const effectiveDays = Math.max(proj.daysNeeded, fastingDaysNeeded);
+      const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), effectiveDays);
+      if (projDateEl) projDateEl.textContent = formatArabicGregorianDate(finishCivil);
+      if (projSubEl) {
+        projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.fastingDays, { one: "يوم صيام واحد", two: "يومي صيام", few: "أيام صيام", many: "يوم صيام", other: "يوم صيام" })}: الإتمام بعد ${formatArCount(effectiveDays, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (وتيرة ${pace}/يوم)`;
+      }
+      return;
+    }
   }
 
-  const summary = formatQadaCalcSummary(calc);
-  const modeLabel = calc.mode === "set" ? "استبدال" : "إضافة";
-  let extra = "";
-  if (calc.prayerDays > 0) {
-    const projectedPrayerDays = calc.mode === "set"
-      ? calc.prayerDays
-      : Math.max(...OBLIGATORY_PRAYER_IDS.map(id => (ledger.counts[id] || 0) + calc.prayerDays));
-    const daysNeeded = Math.ceil(projectedPrayerDays / pace);
-    const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), daysNeeded);
-    extra = ` — الإتمام المتوقع: ${formatArabicGregorianDate(finishCivil)} خلال ${formatArCount(daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} بوتيرة ${pace}/يوم`;
+  if (projDateEl) {
+    if (proj.daysNeeded > 0) {
+      projDateEl.textContent = proj.projectedDateLabel;
+    } else if ((ledger.counts.fasting || 0) > 0) {
+      const fastDaysNeeded = Math.ceil((ledger.counts.fasting || 0) / pace);
+      const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), fastDaysNeeded);
+      projDateEl.textContent = formatArabicGregorianDate(finishCivil);
+    } else {
+      projDateEl.textContent = proj.projectedDateLabel;
+    }
   }
-  if (calc.mode === "set" && getQadaTotalCount(ledger) > 0) {
-    extra += " (سيُطلب تأكيد قبل استبدال الرصيد الحالي).";
-  } else {
-    extra += ".";
+  if (projSubEl) {
+    if (proj.daysNeeded > 0) {
+      projSubEl.textContent = `بعد ${formatArCount(proj.daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (وتيرة ${proj.dailyPace}/يوم)`;
+    } else if ((ledger.counts.fasting || 0) > 0) {
+      const fastDaysNeeded = Math.ceil((ledger.counts.fasting || 0) / pace);
+      projSubEl.textContent = `قضاء الصيام بعد ${formatArCount(fastDaysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (وتيرة ${proj.dailyPace}/يوم)`;
+    } else if (proj.totalBaseline > 0 && proj.totalRemaining === 0) {
+      projSubEl.textContent = "أتممت جميع الفوائت المسجلة";
+    } else {
+      projSubEl.textContent = `وتيرة ${formatArCount(proj.dailyPace, { one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" })}/يوم`;
+    }
   }
-  previewEl.textContent = `المعاينة (${modeLabel}): ${summary}${extra}`;
 }
 
 function getQadaFallbackFocusTarget(card) {
   if (!card) return null;
-  const zeroState = $("#qadaZeroState");
-  const isZero = Boolean((zeroState && !zeroState.hidden) || card.classList?.contains("is-qada-zero-state"));
   const logBtn = $("#qadaLogDayBtn");
-  const target = isZero
-    ? ($("#qadaZeroCalcBtn") || $("#qadaZeroManualBtn") || $("#qadaZeroImportBtn") || card)
-    : ((logBtn && !logBtn.disabled ? logBtn : null) ||
-       $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
-       $("#qadaCalculatorDetails summary") ||
-       card);
+  const target =
+    (qadaActiveTab === "custom" ? $("#qadaTabCustom") : null) ||
+    (logBtn && !logBtn.disabled ? logBtn : null) ||
+    $("#qadaTabManual") ||
+    $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") ||
+    card;
   if (target === card && typeof card.hasAttribute === "function" && !card.hasAttribute("tabindex")) {
     card.setAttribute("tabindex", "-1");
   }
@@ -1506,14 +1636,6 @@ function renderTrackerQada(now = new Date()) {
   if (totalRemEl) totalRemEl.textContent = String(proj.totalRemaining);
   const pctEl = $("#qadaOverallPercentVal");
   if (pctEl) pctEl.textContent = `${proj.overallPercent}%`;
-  const projDateEl = $("#qadaProjectedDateVal");
-  if (projDateEl) projDateEl.textContent = proj.projectedDateLabel;
-  const projSubEl = $("#qadaProjectedDaysSub");
-  if (projSubEl) {
-    projSubEl.textContent = proj.daysNeeded > 0
-      ? `بعد ${formatArCount(proj.daysNeeded, { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })} (وتيرة ${proj.dailyPace}/يوم)`
-      : (proj.totalBaseline > 0 && proj.totalRemaining === 0 ? "أتممت جميع الفوائت المسجلة" : `وتيرة ${formatArCount(proj.dailyPace, { one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" })}/يوم`);
-  }
 
   const accrualToggle = $("#qadaAutoAccrualToggle");
   if (accrualToggle) {
@@ -1523,35 +1645,20 @@ function renderTrackerQada(now = new Date()) {
   applyQadaAccrualBanner(pending);
 
   const { isEmptyLedger, isZeroState } = isQadaZeroStateActive(proj, pending);
-  if (!isEmptyLedger && qadaManualExpanded) {
-    qadaManualExpanded = false;
-  }
+  const hasUndoLog = Array.isArray(ledger.recentLog) && ledger.recentLog.length > 0;
   preserveFocusAcrossRender(card, () => {
     card.classList.toggle("is-qada-zero-state", isZeroState);
-    const zeroStateEl = $("#qadaZeroState");
-    if (zeroStateEl) zeroStateEl.hidden = !isZeroState;
-    const zeroUndoBtn = $("#qadaZeroUndoBtn");
-    const hasUndoLog = Array.isArray(ledger.recentLog) && ledger.recentLog.length > 0;
-    if (zeroUndoBtn) zeroUndoBtn.hidden = !isZeroState || !hasUndoLog;
 
     const overviewRow = $("#qadaOverviewRow");
-    if (overviewRow) overviewRow.hidden = isZeroState;
+    if (overviewRow) overviewRow.hidden = false;
     const actionsRow = $("#qadaActionsRow") || (card.querySelector ? card.querySelector(".qada-actions-row") : null);
-    if (actionsRow) actionsRow.hidden = isZeroState;
+    if (actionsRow) actionsRow.hidden = false;
     const paceWrap = $("#qadaPaceWrap") || (card.querySelector ? card.querySelector(".qada-pace-wrap") : null);
-    if (paceWrap) paceWrap.hidden = isZeroState;
+    if (paceWrap) paceWrap.hidden = false;
     const backupRow = $("#qadaBackupRow") || (card.querySelector ? card.querySelector(".qada-backup-row") : null);
-    if (backupRow) backupRow.hidden = isZeroState;
+    if (backupRow) backupRow.hidden = false;
     const resetAskBtn = $("#trackerQadaResetAskBtn");
-    if (resetAskBtn) resetAskBtn.hidden = isZeroState;
-    const calcDetails = $("#qadaCalculatorDetails");
-    if (calcDetails) {
-      if (isZeroState) {
-        if (!calcDetails.open) calcDetails.hidden = true;
-      } else {
-        calcDetails.hidden = false;
-      }
-    }
+    if (resetAskBtn) resetAskBtn.hidden = isEmptyLedger;
 
     const logDayBtn = $("#qadaLogDayBtn");
     if (logDayBtn) {
@@ -1562,35 +1669,28 @@ function renderTrackerQada(now = new Date()) {
       undoBtn.disabled = !hasUndoLog;
     }
 
-    const paceGroup = $("#qadaPaceGroup");
-    if (paceGroup) {
-      paceGroup.querySelectorAll("[data-qada-pace]").forEach(btn => {
-        const p = Number(btn.getAttribute("data-qada-pace"));
-        btn.setAttribute("aria-pressed", String(p === ledger.dailyPace));
-      });
+    const paceInput = $("#qadaPaceInput");
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    if (paceInput && paceInput !== activeEl) {
+      paceInput.value = String(ledger.dailyPace || 1);
     }
 
     const list = $("#qadaLedgerCategoryList");
     if (list) {
-      list.hidden = isZeroState;
-      if (isZeroState) {
-        clearQadaLedgerInputError();
-        list.innerHTML = "";
-      } else {
-        const existingRows = typeof list.querySelectorAll === "function"
-          ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]")
-          : null;
-        if (existingRows && existingRows.length === QADA_CATEGORIES.length) {
-          const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-          for (let i = 0; i < QADA_CATEGORIES.length; i++) {
-            const cat = QADA_CATEGORIES[i];
-            const row = existingRows[i];
-            if (!row || row.getAttribute("data-qada-cat") !== cat.id) continue;
-            const rem = ledger.counts[cat.id] || 0;
-            const base = ledger.baselines[cat.id] || 0;
-            const prog = computeQadaCategoryProgress(rem, base);
-            const metaEl = row.querySelector(".qada-row-meta");
-            if (metaEl) {
+      list.hidden = false;
+      const existingRows = typeof list.querySelectorAll === "function"
+        ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]")
+        : null;
+      if (existingRows && existingRows.length === QADA_CATEGORIES.length) {
+        for (let i = 0; i < QADA_CATEGORIES.length; i++) {
+          const cat = QADA_CATEGORIES[i];
+          const row = existingRows[i];
+          if (!row || row.getAttribute("data-qada-cat") !== cat.id) continue;
+          const rem = ledger.counts[cat.id] || 0;
+          const base = ledger.baselines[cat.id] || 0;
+          const prog = computeQadaCategoryProgress(rem, base);
+          const metaEl = row.querySelector(".qada-row-meta");
+          if (metaEl) {
             metaEl.textContent = base > 0
               ? `تم قضاء ${prog.cleared} من ${base} (${prog.percent}%)`
               : "لا يوجد رصيد مسجل بعد";
@@ -1653,12 +1753,12 @@ function renderTrackerQada(now = new Date()) {
         }
       }
     }
-  }
   }, { getFallbackTarget: getQadaFallbackFocusTarget });
 
-  bindQadaZeroStateHandlers();
-  syncQadaCalcModeUI();
-  renderQadaCalculatorPreview(now);
+  bindQadaTabAndFormHandlers();
+  syncQadaTabsUI();
+  syncQadaCustomTypeUI();
+  renderQadaProjectionBox(now);
 }
 
 function triggerQadaImportPicker() {
@@ -1674,46 +1774,170 @@ function triggerQadaImportPicker() {
   }
 }
 
-function bindQadaZeroStateHandlers() {
-  const calcBtn = $("#qadaZeroCalcBtn");
-  if (calcBtn && calcBtn.dataset?.bound !== "1") {
-    if (calcBtn.dataset) calcBtn.dataset.bound = "1";
-    calcBtn.onclick = () => {
-      const calcDetails = $("#qadaCalculatorDetails");
-      if (calcDetails) {
-        calcDetails.hidden = false;
-        calcDetails.open = true;
+function resetQadaCalcInputs() {
+  ["#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays"].forEach(sel => {
+    const el = $(sel);
+    if (el) el.value = "0";
+  });
+}
+
+function commitUnifiedQadaCalc() {
+  const errBox = $("#qadaCalcError");
+  const raw = readQadaCustomFormInputs();
+  const customCalc = computeQadaCustomAddInput(raw);
+  if (!customCalc.ok) {
+    if (errBox) {
+      errBox.textContent = customCalc.error;
+      errBox.hidden = false;
+    }
+    announceStatus(customCalc.error);
+    return false;
+  }
+  const paceRes = parseLiveQadaPace(raw.pace, ensureQadaLedger().dailyPace || 1);
+  if (!paceRes.ok) {
+    const paceErr = "وتيرة السداد اليومية يجب أن تكون بين 1 و 5 أيام.";
+    if (errBox) {
+      errBox.textContent = paceErr;
+      errBox.hidden = false;
+    }
+    announceStatus(paceErr);
+    return false;
+  }
+  const payload = customCalc.customType === "fasting"
+    ? { years: 0, months: 0, days: 0, fastingDays: customCalc.fastingDays, ayatCount: 0, mode: "add", dailyPace: paceRes.value }
+    : { years: customCalc.years, months: customCalc.months, days: customCalc.days, fastingDays: 0, ayatCount: 0, mode: "add", dailyPace: paceRes.value };
+  const res = applyQadaDurationCalculation(payload);
+  if (!res.ok) {
+    if (errBox) {
+      errBox.textContent = res.error;
+      errBox.hidden = false;
+    }
+    announceStatus(res.error);
+    return false;
+  }
+  if (errBox) errBox.hidden = true;
+  resetQadaCalcInputs();
+  renderTrackerQada();
+  const summary = formatQadaCalcSummary(res.calc);
+  const msg = `تمت ${summary}`;
+  toast(msg);
+  announceStatus(msg);
+  return true;
+}
+
+function bindQadaTabAndFormHandlers() {
+  const tabManual = $("#qadaTabManual");
+  if (tabManual && tabManual.dataset?.bound !== "1") {
+    if (tabManual.dataset) tabManual.dataset.bound = "1";
+    tabManual.onclick = () => {
+      switchQadaTab("manual");
+    };
+  }
+  const tabCustom = $("#qadaTabCustom");
+  if (tabCustom && tabCustom.dataset?.bound !== "1") {
+    if (tabCustom.dataset) tabCustom.dataset.bound = "1";
+    tabCustom.onclick = () => {
+      switchQadaTab("custom");
+    };
+  }
+  const tabsBar = $("#qadaTabs");
+  if (tabsBar && tabsBar.dataset?.bound !== "1") {
+    if (tabsBar.dataset) tabsBar.dataset.bound = "1";
+    bindTablistKeyboard(
+      tabsBar,
+      () => [$("#qadaTabManual"), $("#qadaTabCustom")],
+      (_nextTab, idx) => {
+        switchQadaTab(idx === 1 ? "custom" : "manual", { focusTab: true });
       }
-      const focusTarget = $("#qadaCalcYears") || $("#qadaCalculatorDetails summary");
-      if (focusTarget && typeof focusTarget.focus === "function") {
-        focusTarget.focus();
+    );
+  }
+  const typeGroup = $("#qadaCustomTypeGroup");
+  if (typeGroup && typeof typeGroup.addEventListener === "function" && typeGroup.dataset?.bound !== "1") {
+    if (typeGroup.dataset) typeGroup.dataset.bound = "1";
+    typeGroup.addEventListener("click", e => {
+      const btn = e.target && typeof e.target.closest === "function"
+        ? e.target.closest("[data-qada-custom-type]")
+        : null;
+      if (!btn) return;
+      qadaCustomType = btn.getAttribute("data-qada-custom-type") === "fasting" ? "fasting" : "prayer";
+      const errBox = $("#qadaCalcError");
+      if (errBox) errBox.hidden = true;
+      syncQadaCustomTypeUI();
+      renderQadaProjectionBox();
+      announceStatus(qadaCustomType === "fasting" ? "تم اختيار إضافة أيام الصيام" : "تم اختيار إضافة الصلوات اليومية");
+    });
+  }
+  for (const inputId of ["#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays"]) {
+    const inp = $(inputId);
+    if (inp && typeof inp.addEventListener === "function" && inp.dataset?.bound !== "1") {
+      if (inp.dataset) inp.dataset.bound = "1";
+      inp.addEventListener("input", () => {
+        const errBox = $("#qadaCalcError");
+        if (errBox) errBox.hidden = true;
+        renderQadaProjectionBox();
+      });
+    }
+  }
+  const paceInput = $("#qadaPaceInput");
+  if (paceInput && typeof paceInput.addEventListener === "function" && paceInput.dataset?.bound !== "1") {
+    if (paceInput.dataset) paceInput.dataset.bound = "1";
+    paceInput.addEventListener("input", () => {
+      const errBox = $("#qadaCalcError");
+      const paceRes = parseLiveQadaPace(paceInput.value, ensureQadaLedger().dailyPace || 1);
+      if (paceRes.ok && !paceRes.empty) {
+        if (errBox) errBox.hidden = true;
+        setQadaDailyPace(paceRes.value);
+      }
+      renderQadaProjectionBox();
+    });
+    paceInput.addEventListener("change", () => {
+      const errBox = $("#qadaCalcError");
+      const paceRes = parseLiveQadaPace(paceInput.value, ensureQadaLedger().dailyPace || 1);
+      if (!paceRes.ok || paceRes.empty) {
+        const fallback = ensureQadaLedger().dailyPace || 1;
+        paceInput.value = String(fallback);
+        if (!paceRes.ok) {
+          const msg = "وتيرة السداد اليومية يجب أن تكون بين 1 و 5 أيام.";
+          if (errBox) {
+            errBox.textContent = msg;
+            errBox.hidden = false;
+          }
+          announceStatus(msg);
+        }
+        renderQadaProjectionBox();
+        return;
+      }
+      if (errBox) errBox.hidden = true;
+      if (setQadaDailyPace(paceRes.value)) {
+        renderQadaProjectionBox();
+        announceStatus(`تم ضبط وتيرة السداد اليومية على ${formatArCount(paceRes.value, { one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" })} في اليوم`);
+      }
+    });
+  }
+  const submitBtn = $("#qadaCalcSubmitBtn");
+  if (submitBtn && submitBtn.dataset?.bound !== "1") {
+    if (submitBtn.dataset) submitBtn.dataset.bound = "1";
+    submitBtn.onclick = () => {
+      commitUnifiedQadaCalc();
+    };
+  }
+  const logDayBtn = $("#qadaLogDayBtn");
+  if (logDayBtn && logDayBtn.dataset?.bound !== "1") {
+    if (logDayBtn.dataset) logDayBtn.dataset.bound = "1";
+    logDayBtn.onclick = () => {
+      if (logQadaDay()) {
+        renderTrackerQada();
+        toast("تم تسجيل قضاء يوم كامل للفرائض الخمس");
+        announceStatus("تم إنقاص الفرائض الخمس بمقدار 1 وتسجيل قضاء يوم كامل");
+      } else {
+        toast("لا توجد فرائض متبقية للتسجيل");
       }
     };
   }
-  const manualBtn = $("#qadaZeroManualBtn");
-  if (manualBtn && manualBtn.dataset?.bound !== "1") {
-    if (manualBtn.dataset) manualBtn.dataset.bound = "1";
-    manualBtn.onclick = () => {
-      qadaManualExpanded = true;
-      renderTrackerQada();
-      const firstStepper = $("#qadaLedgerCategoryList [data-qada-action=\"inc\"]") || $("#qadaCalculatorDetails summary");
-      if (firstStepper && typeof firstStepper.focus === "function") {
-        firstStepper.focus();
-      }
-      announceStatus("تم فتح الإدخال اليدوي لسجل القضاء");
-    };
-  }
-  const importBtn = $("#qadaZeroImportBtn");
-  if (importBtn && importBtn.dataset?.bound !== "1") {
-    if (importBtn.dataset) importBtn.dataset.bound = "1";
-    importBtn.onclick = () => {
-      triggerQadaImportPicker();
-    };
-  }
-  const zeroUndoBtn = $("#qadaZeroUndoBtn");
-  if (zeroUndoBtn && zeroUndoBtn.dataset?.bound !== "1") {
-    if (zeroUndoBtn.dataset) zeroUndoBtn.dataset.bound = "1";
-    zeroUndoBtn.onclick = () => {
+  const undoBtn = $("#qadaUndoBtn");
+  if (undoBtn && undoBtn.dataset?.bound !== "1") {
+    if (undoBtn.dataset) undoBtn.dataset.bound = "1";
+    undoBtn.onclick = () => {
       const undone = undoQadaAction();
       if (undone) {
         renderTrackerQada();
@@ -1722,19 +1946,9 @@ function bindQadaZeroStateHandlers() {
       }
     };
   }
-  const calcDetails = $("#qadaCalculatorDetails");
-  if (calcDetails && typeof calcDetails.addEventListener === "function" && calcDetails.dataset?.zeroToggleBound !== "1") {
-    if (calcDetails.dataset) calcDetails.dataset.zeroToggleBound = "1";
-    calcDetails.addEventListener("toggle", () => {
-      const card = $("#trackerQadaCard");
-      if (!calcDetails.open && card && card.classList?.contains("is-qada-zero-state")) {
-        calcDetails.hidden = true;
-      }
-    });
-  }
 }
 
-bindQadaZeroStateHandlers();
+bindQadaTabAndFormHandlers();
 
 if ($("#qadaLedgerCategoryList")) {
   $("#qadaLedgerCategoryList").addEventListener("click", e => {
@@ -1784,149 +1998,6 @@ if ($("#qadaLedgerCategoryList")) {
     e.preventDefault();
     input.blur();
   });
-}
-
-if ($("#qadaLogDayBtn")) {
-  $("#qadaLogDayBtn").onclick = () => {
-    if (logQadaDay()) {
-      renderTrackerQada();
-      toast("تم تسجيل قضاء يوم كامل للفرائض الخمس");
-      announceStatus("تم إنقاص الفرائض الخمس بمقدار 1 وتسجيل قضاء يوم كامل");
-    } else {
-      toast("لا توجد فرائض متبقية للتسجيل");
-    }
-  };
-}
-
-if ($("#qadaUndoBtn")) {
-  $("#qadaUndoBtn").onclick = () => {
-    const undone = undoQadaAction();
-    if (undone) {
-      renderTrackerQada();
-      toast("تم التراجع عن آخر تعديل في سجل القضاء");
-      announceStatus("تم التراجع عن آخر تعديل في سجل القضاء");
-    }
-  };
-}
-
-if ($("#qadaPaceGroup")) {
-  $("#qadaPaceGroup").addEventListener("click", e => {
-    const btn = e.target.closest("[data-qada-pace]");
-    if (!btn) return;
-    const pace = Number(btn.getAttribute("data-qada-pace"));
-    if (setQadaDailyPace(pace)) {
-      renderTrackerQada();
-      announceStatus(`تم ضبط وتيرة السداد اليومية على ${formatArCount(pace, { one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" })} في اليوم`);
-    }
-  });
-}
-
-function resetQadaCalcInputs() {
-  ["#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays", "#qadaCalcFastingDays", "#qadaCalcAyatCount"].forEach(sel => {
-    const el = $(sel);
-    if (el) el.value = "0";
-  });
-}
-
-function commitUnifiedQadaCalc() {
-  const errBox = $("#qadaCalcError");
-  const raw = readQadaCalcFormInputs();
-  const res = applyQadaDurationCalculation({
-    ...raw,
-    dailyPace: ensureQadaLedger().dailyPace
-  });
-  if (!res.ok) {
-    if (errBox) {
-      errBox.textContent = res.error;
-      errBox.hidden = false;
-    }
-    announceStatus(res.error);
-    return false;
-  }
-  if (errBox) errBox.hidden = true;
-  resetQadaCalcInputs();
-  hideAndMoveFocus($("#qadaCalcConfirmBox"), $("#qadaCalcSubmitBtn"));
-  renderTrackerQada();
-  const summary = formatQadaCalcSummary(res.calc);
-  const msg = res.calc.mode === "set"
-    ? `تم استبدال رصيد القضاء: ${summary}`
-    : `تمت ${summary}`;
-  toast(msg);
-  announceStatus(msg);
-  return true;
-}
-
-if ($("#qadaCalcModeGroup")) {
-  $("#qadaCalcModeGroup").addEventListener("click", e => {
-    const btn = e.target.closest("[data-qada-calc-mode]");
-    if (!btn) return;
-    qadaCalcMode = btn.getAttribute("data-qada-calc-mode") === "set" ? "set" : "add";
-    const errBox = $("#qadaCalcError");
-    if (errBox) errBox.hidden = true;
-    const confirmBox = $("#qadaCalcConfirmBox");
-    if (confirmBox && !confirmBox.hidden) confirmBox.hidden = true;
-    syncQadaCalcModeUI();
-    renderQadaCalculatorPreview();
-    announceStatus(qadaCalcMode === "set" ? "تم اختيار وضع استبدال الرصيد الحالي" : "تم اختيار وضع الإضافة إلى الرصيد الحالي");
-  });
-}
-
-for (const inputId of ["#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays", "#qadaCalcFastingDays", "#qadaCalcAyatCount"]) {
-  const inp = $(inputId);
-  if (inp) {
-    inp.addEventListener("input", () => {
-      const errBox = $("#qadaCalcError");
-      if (errBox) errBox.hidden = true;
-      const confirmBox = $("#qadaCalcConfirmBox");
-      if (confirmBox && !confirmBox.hidden) confirmBox.hidden = true;
-      renderQadaCalculatorPreview();
-    });
-  }
-}
-
-if ($("#qadaCalcSubmitBtn")) {
-  $("#qadaCalcSubmitBtn").onclick = () => {
-    const errBox = $("#qadaCalcError");
-    const calc = computeQadaDurationCalculation(readQadaCalcFormInputs());
-    if (!calc.ok) {
-      if (errBox) {
-        errBox.textContent = calc.error;
-        errBox.hidden = false;
-      }
-      announceStatus(calc.error);
-      return;
-    }
-    if (errBox) errBox.hidden = true;
-
-    const ledger = ensureQadaLedger();
-    if (calc.mode === "set" && getQadaTotalCount(ledger) > 0) {
-      const box = $("#qadaCalcConfirmBox");
-      const txt = $("#qadaCalcConfirmText");
-      if (txt) {
-        const remText = formatArCount(getQadaTotalCount(ledger), { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" });
-        txt.textContent = `تحذير: سيؤدي الاستبدال إلى الكتابة فوق الرصيد الحالي (${remText}) و${formatQadaCalcSummary(calc)}. هل تريد المتابعة؟`;
-      }
-      if (box) {
-        box.hidden = false;
-        const cancelBtn = $("#qadaCalcCancelBtn");
-        if (cancelBtn) cancelBtn.focus();
-      }
-      return;
-    }
-    commitUnifiedQadaCalc();
-  };
-}
-
-if ($("#qadaCalcCancelBtn")) {
-  $("#qadaCalcCancelBtn").onclick = () => {
-    hideAndMoveFocus($("#qadaCalcConfirmBox"), $("#qadaCalcSubmitBtn"));
-  };
-}
-
-if ($("#qadaCalcConfirmBtn")) {
-  $("#qadaCalcConfirmBtn").onclick = () => {
-    commitUnifiedQadaCalc();
-  };
 }
 
 async function parseQadaImportFileText(rawText) {
@@ -2078,11 +2149,11 @@ if ($("#trackerQadaResetConfirmBtn")) {
   $("#trackerQadaResetConfirmBtn").onclick = () => {
     resetQadaLedger();
     renderTrackerQada();
-    const zeroState = $("#qadaZeroState");
-    const isZero = Boolean(zeroState && !zeroState.hidden);
-    const focusAfterReset = isZero
-      ? ($("#qadaZeroUndoBtn") && !$("#qadaZeroUndoBtn").hidden ? $("#qadaZeroUndoBtn") : $("#qadaZeroCalcBtn"))
-      : $("#trackerQadaResetAskBtn");
+    const undoBtn = $("#qadaUndoBtn");
+    const focusAfterReset =
+      (undoBtn && !undoBtn.disabled ? undoBtn : null) ||
+      $("#qadaTabManual") ||
+      $("#trackerQadaResetAskBtn");
     hideAndMoveFocus($("#trackerQadaResetConfirmBox"), focusAfterReset);
     toast("تم تصفير سجل القضاء");
     announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
@@ -2118,6 +2189,8 @@ export {
   setQadaCategoryCount,
   logQadaDay,
   applyQadaDurationCalculation,
+  setQadaDailyPace,
+  switchQadaTab,
   computeQadaProjection,
   computeQadaCategoryProgress,
   openQadaModal,

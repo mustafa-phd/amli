@@ -29,12 +29,6 @@
 .tracker-prayer-name{font:700 0.6875rem/1.364 var(--f);white-space:nowrap}
 .tracker-prayer-time{font:500 0.5938rem/1.368 var(--f);color:var(--c-on-surface-subtle);direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 .tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-time{color:var(--c-on-primary-container);opacity:.85}
-.qada-planner-details{border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);overflow:hidden}
-.qada-planner-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
-.qada-planner-details summary:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
-.qada-planner-details summary::-webkit-details-marker{display:none}
-.qada-planner-chev{transition:transform .2s var(--m-emph)}
-.qada-planner-details[open] summary .qada-planner-chev{transform:rotate(180deg)}
 .history-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .history-grid.is-30{grid-template-columns:repeat(6,minmax(0,1fr))}
 .history-cell{appearance:none;width:100%;margin:0;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;min-width:44px;padding:6px 2px;border-radius:11px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant);color:var(--c-on-surface);text-align:center;--sl:var(--c-primary);transition:background .15s,border-color .15s,box-shadow .15s,transform .12s}
@@ -60,13 +54,14 @@
 .history-reset-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 
 /* Qada Ledger & Daily Repayment Planner (#trackerQadaCard) */
-.qada-zero-state{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;background:var(--c-sc-lowest);border:1px solid var(--c-outline-variant)}
-.qada-zero-copy{margin:0;font:500 0.75rem/1.55 var(--f);color:var(--c-on-surface-variant)}
-.qada-zero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.qada-zero-btn{min-height:44px;padding:0 12px;font-size:0.75rem;flex:1 1 108px;justify-content:center}
-.tracker-card.is-qada-zero-state{gap:10px}
-.qada-overview-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.qada-projected-date{font-size:0.8125rem;line-height:1.462;direction:rtl}
+.tracker-card.is-qada-zero-state{gap:12px}
+.qada-overview-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qada-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:var(--c-sc);border:1px solid var(--c-outline-variant)}
+.qada-tab{min-height:44px;padding:6px 8px;border:0;border-radius:10px;background:transparent;color:var(--c-on-surface-variant);font:700 0.75rem/1.45 var(--f);cursor:pointer;transition:background .15s,color .15s;text-align:center}
+.qada-tab[aria-selected="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container)}
+.qada-tab:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
+.qada-panel{display:flex;flex-direction:column;gap:10px;min-width:0}
+.qada-panel[hidden]{display:none}
 .qada-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .qada-log-day-btn{flex:1 1 180px;justify-content:center}
 .qada-list{display:flex;flex-direction:column;gap:8px}
@@ -87,22 +82,23 @@
 .qada-progress-track{flex:1;height:7px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}
 .qada-progress-fill{height:100%;border-radius:999px;background:var(--c-primary);transition:width .2s var(--m-emph)}
 .qada-progress-pct{font:700 0.6563rem/1.333 var(--f);color:var(--c-on-surface-variant);min-width:34px;text-align:left;direction:ltr}
-.qada-planner-summary-title{display:inline-flex;align-items:center;gap:6px}
-.qada-planner-summary-title .ms{color:var(--c-primary)}
-.qada-planner-body{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
-.qada-mode-wrap,.qada-pace-wrap{display:flex;flex-direction:column;gap:6px}
-.qada-mode-label,.qada-pace-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
-.qada-mode-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.qada-mode-btn{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:600 0.7188rem/1.45 var(--f);text-align:center;--sl:var(--c-primary)}
-.qada-mode-btn[aria-pressed="true"],.qada-pace-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary)}
-.qada-est-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qada-type-wrap,.qada-pace-wrap{display:flex;flex-direction:column;gap:6px}
+.qada-type-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
+.qada-type-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.qada-type-btn{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-lowest);color:var(--c-on-surface);font:700 0.75rem/1.45 var(--f);text-align:center;cursor:pointer;--sl:var(--c-primary);transition:background .15s,color .15s,border-color .15s}
+.qada-type-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary)}
+.qada-type-btn:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
+.qada-est-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qada-est-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
-.qada-est-field input{width:100%;min-height:44px;padding:6px 10px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
-.qada-pace-group{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.qada-pace-btn{min-height:44px;border-radius:10px;border:1px solid var(--c-outline-variant);background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);--sl:var(--c-primary)}
-.qada-calc-preview{margin:0;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:1px solid color-mix(in srgb,var(--c-outline-variant) 70%,transparent);font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface)}
+.qada-est-field input{width:100%;min-width:0;min-height:44px;padding:6px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.8125rem/1.385 var(--f);direction:ltr;text-align:center;box-sizing:border-box}
+.qada-est-field input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);border-color:var(--c-primary)}
 .qada-planner-actions{display:flex;justify-content:flex-start}
 .qada-planner-actions .btn{min-height:44px}
+.qada-submit-btn{width:100%;justify-content:center}
+.qada-projection-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:10px 12px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:center}
+.qada-projection-title{font:600 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}
+.qada-projected-date{font-size:0.875rem;line-height:1.45;direction:rtl}
+.qada-projection-sub{font:600 0.6875rem/1.5 var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
 .qada-backup-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--c-outline-variant) 45%,transparent)}
 .qada-backup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .qada-backup-btn{min-height:44px;padding:0 12px;font-size:0.6875rem}
@@ -137,10 +133,7 @@
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
   .history-cell{min-height:54px;padding:4px 1px}
   .tracker-today-btn{width:100%;justify-content:center}
-  .qada-overview-row{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .qada-stat-projection{grid-column:1 / -1}
-  .qada-mode-group{grid-template-columns:1fr}
-  .qada-est-grid{grid-template-columns:1fr}
+  .qada-est-grid{gap:6px}
   .qada-stepper{flex-wrap:wrap;justify-content:flex-end}
   .qada-accrual-toggle-row,.tracker-excused-toggle-label{flex-wrap:wrap}
 }

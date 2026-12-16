@@ -20,6 +20,8 @@ import {
   openQadaModal,
   resetQadaLedger,
   applyQadaDurationCalculation,
+  setQadaDailyPace,
+  switchQadaTab,
   importQadaLedgerJson,
   validateQadaCategoryMapStrict,
   validateQadaLedgerImport
@@ -30,33 +32,35 @@ function createMockQadaDom() {
     elements: [
       ["trackerQadaCard", "section"],
       ["qadaSummaryPill", "span"],
-      ["qadaZeroState", "div", { hidden: true }],
-      ["qadaZeroCalcBtn", "button"],
-      ["qadaZeroManualBtn", "button"],
-      ["qadaZeroImportBtn", "button"],
-      ["qadaZeroUndoBtn", "button", { hidden: true }],
       ["qadaOverviewRow", "div"],
       ["qadaTotalRemainingVal", "span"],
       ["qadaOverallPercentVal", "span"],
-      ["qadaProjectedDateVal", "span"],
-      ["qadaProjectedDaysSub", "span"],
       ["qadaAccrualBanner", "div", { hidden: true }],
       ["qadaAccrualSummary", "p"],
       ["qadaAutoAccrualToggle", "input"],
+      ["qadaTabs", "div"],
+      ["qadaTabManual", "button"],
+      ["qadaTabCustom", "button"],
+      ["qadaPanelManual", "div"],
+      ["qadaPanelCustom", "div", { hidden: true }],
       ["qadaActionsRow", "div"],
       ["qadaLogDayBtn", "button"],
       ["qadaUndoBtn", "button"],
       ["qadaLedgerCategoryList", "div"],
-      ["qadaPaceWrap", "div"],
-      ["qadaPaceGroup", "div"],
-      ["qadaCalculatorDetails", "details"],
+      ["qadaCustomTypeGroup", "div"],
+      ["qadaCustomTypePrayer", "button"],
+      ["qadaCustomTypeFasting", "button"],
       ["qadaCalcYears", "input", { value: "0" }],
       ["qadaCalcMonths", "input", { value: "0" }],
       ["qadaCalcDays", "input", { value: "0" }],
-      ["qadaCalcFastingDays", "input", { value: "0" }],
-      ["qadaCalcPreview", "p"],
-      ["qadaCalcModeGroup", "div"],
+      ["qadaPaceWrap", "div"],
+      ["qadaPaceInput", "input", { value: "1" }],
+      ["qadaCalcError", "div", { hidden: true }],
+      ["qadaCalcSubmitBtn", "button"],
       ["qadaCalcSubmitLabel", "span"],
+      ["qadaProjectionBox", "div"],
+      ["qadaProjectedDateVal", "span"],
+      ["qadaProjectedDaysSub", "span"],
       ["qadaBackupRow", "div"],
       ["qadaImportBtn", "button"],
       ["qadaImportInput", "input"],
@@ -102,9 +106,68 @@ export async function validateTrackerQadaZeroState() {
     "tracker.html must keep #trackerHistoryCard first above #trackerChecklistCard and #trackerQadaCard"
   );
 
-  for (const id of ["qadaZeroState", "qadaZeroCalcBtn", "qadaZeroManualBtn", "qadaZeroImportBtn", "qadaZeroUndoBtn", "qadaActionsRow", "qadaPaceWrap", "qadaBackupRow"]) {
+  for (const id of [
+    "qadaOverviewRow",
+    "qadaTabs",
+    "qadaTabManual",
+    "qadaTabCustom",
+    "qadaPanelManual",
+    "qadaPanelCustom",
+    "qadaActionsRow",
+    "qadaCustomTypeGroup",
+    "qadaCustomTypePrayer",
+    "qadaCustomTypeFasting",
+    "qadaEstGrid",
+    "qadaCalcYears",
+    "qadaCalcMonths",
+    "qadaCalcDays",
+    "qadaPaceWrap",
+    "qadaPaceInput",
+    "qadaCalcSubmitBtn",
+    "qadaProjectionBox",
+    "qadaProjectedDateVal",
+    "qadaProjectedDaysSub",
+    "qadaBackupRow"
+  ]) {
     assert(trackerHtml.includes(`id="${id}"`), `tracker.html must include #${id}`);
   }
+
+  // 1a. v202 Qada 2-tab layout order & removed legacy controls/strings
+  const idxQadaEnd = trackerHtml.indexOf("</section>", idxQada);
+  const qadaSectionHtml = idxQada >= 0 && idxQadaEnd > idxQada ? trackerHtml.slice(idxQada, idxQadaEnd) : "";
+  assert(!qadaSectionHtml.includes("حاسبة"), "#trackerQadaCard must remove 'حاسبة' wording/buttons");
+  assert(!qadaSectionHtml.includes("إدخال يدوي"), "#trackerQadaCard must remove 'إدخال يدوي' button");
+  assert(!qadaSectionHtml.includes("إضافة إلى الرصيد الحالي"), "#trackerQadaCard must remove 'إضافة إلى الرصيد الحالي' mode button");
+  assert(!qadaSectionHtml.includes("استبدال الرصيد الحالي"), "#trackerQadaCard must remove 'استبدال الرصيد الحالي' mode button");
+  assert(!qadaSectionHtml.includes("أدخل المدة الفائتة لمعاينة التعديل على سجل القضاء."), "#trackerQadaCard must remove legacy preview note");
+  assert(!qadaSectionHtml.includes('id="qadaCalculatorDetails"'), "#trackerQadaCard must remove #qadaCalculatorDetails");
+  assert(!qadaSectionHtml.includes('id="qadaCalcFastingDays"'), "#trackerQadaCard must remove standalone #qadaCalcFastingDays");
+  assert(!qadaSectionHtml.includes('id="qadaCalcAyatCount"'), "#trackerQadaCard must remove standalone #qadaCalcAyatCount");
+  assert(qadaSectionHtml.includes("إضافة مخصصة"), "#trackerQadaCard Tab 2 must be labeled 'إضافة مخصصة'");
+  assert(qadaSectionHtml.includes("إضافة إلى السجل"), "#trackerQadaCard Tab 2 submit button must be labeled 'إضافة إلى السجل'");
+  assert(qadaSectionHtml.includes("وتيرة السداد"), "#trackerQadaCard Tab 2 must include 'وتيرة السداد' input");
+  assert(
+    qadaSectionHtml.includes('role="tablist"') &&
+    qadaSectionHtml.includes('role="tab"') &&
+    qadaSectionHtml.includes('role="tabpanel"'),
+    "#trackerQadaCard must expose accessible ARIA tablist/tab/tabpanel roles"
+  );
+
+  const idxOverview = qadaSectionHtml.indexOf('id="qadaOverviewRow"');
+  const idxTabs = qadaSectionHtml.indexOf('id="qadaTabs"');
+  const idxPanelManual = qadaSectionHtml.indexOf('id="qadaPanelManual"');
+  const idxActions = qadaSectionHtml.indexOf('id="qadaActionsRow"');
+  const idxPanelCustom = qadaSectionHtml.indexOf('id="qadaPanelCustom"');
+  const idxProjection = qadaSectionHtml.indexOf('id="qadaProjectionBox"');
+  assert(
+    idxOverview >= 0 &&
+    idxTabs > idxOverview &&
+    idxPanelManual > idxTabs &&
+    idxActions > idxPanelManual &&
+    idxPanelCustom > idxActions &&
+    idxProjection > idxPanelCustom,
+    "#trackerQadaCard order must be: Stats (#qadaOverviewRow) -> 2-Tab Switcher (#qadaTabs) -> Tab 1 (#qadaPanelManual with #qadaActionsRow) -> Tab 2 (#qadaPanelCustom) -> Bottom Projection Box (#qadaProjectionBox)"
+  );
 
   // 1b. v198/v199 tracker regression guards: no export buttons in reset/Qada, backup reminders, moved auto-accrual toggle, .amli-only Qada import (no JSON)
   assert(!trackerHtml.includes('id="trackerResetExportBtn"'), "tracker.html must remove #trackerResetExportBtn from reset confirmation");
@@ -137,11 +200,14 @@ export async function validateTrackerQadaZeroState() {
     "tracker.html must place both #trackerExcusedPauseToggle (#trackerExcusedPauseRow) and #qadaAutoAccrualToggle at the end of #trackerChecklistCard after #trackerObligatoryGrid"
   );
 
-  // 2. CSS checks: compact zero-state classes and 44px minimum touch target
+  // 2. CSS checks: 2-tab switcher, single-row 3-col duration grid, 44px touch targets, and bottom projection box
   const trackerCss = readText("assets/css/tracker.css");
-  assert(trackerCss.includes(".qada-zero-state"), "assets/css/tracker.css must define .qada-zero-state");
+  assert(trackerCss.includes(".qada-tabs{"), "assets/css/tracker.css must define .qada-tabs");
+  assert(/\.qada-tab\{[^}]*min-height:44px/.test(trackerCss), ".qada-tab must enforce 44px minimum touch target");
+  assert(/\.qada-type-btn\{[^}]*min-height:44px/.test(trackerCss), ".qada-type-btn must enforce 44px minimum touch target");
+  assert(/\.qada-est-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(trackerCss), ".qada-est-grid must render years/months/days in a single 3-column horizontal row");
+  assert(trackerCss.includes(".qada-projection-box{"), "assets/css/tracker.css must define .qada-projection-box");
   assert(trackerCss.includes(".is-qada-zero-state"), "assets/css/tracker.css must define .is-qada-zero-state");
-  assert(/\.qada-zero-btn\{[^}]*min-height:44px/.test(trackerCss), ".qada-zero-btn must enforce 44px minimum touch target");
 
   // 3. Import validation error localization checks (zero English schema field names / Latin chars)
   const invalidCases = [
@@ -222,55 +288,62 @@ export async function validateTrackerQadaZeroState() {
     state.hijri = { ...todayHijri };
     state.worshipHistory = {};
 
-    // 4a. Fresh empty ledger -> compact zero-state
+    // 4a. Fresh empty ledger -> 2-tab layout visible with zero-state disabled/hidden guards
+    switchQadaTab("manual", { now: fixedNow });
     loadQadaLedger();
     renderTrackerQada(fixedNow);
     assert(byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Empty ledger must add .is-qada-zero-state");
-    assert(byId.get("qadaZeroState").hidden === false, "Empty ledger must show #qadaZeroState");
-    assert(byId.get("qadaZeroUndoBtn").hidden === true, "Fresh empty ledger must hide #qadaZeroUndoBtn");
-    assert(byId.get("qadaOverviewRow").hidden === true, "Zero-state must hide #qadaOverviewRow");
-    assert(byId.get("qadaActionsRow").hidden === true, "Zero-state must hide #qadaActionsRow");
-    assert(byId.get("qadaLedgerCategoryList").hidden === true, "Zero-state must hide #qadaLedgerCategoryList");
-    assert(byId.get("qadaPaceWrap").hidden === true, "Zero-state must hide #qadaPaceWrap");
-    assert(byId.get("qadaBackupRow").hidden === true, "Zero-state must hide #qadaBackupRow");
-    assert(byId.get("trackerQadaResetAskBtn").hidden === true, "Zero-state must hide #trackerQadaResetAskBtn");
-    assert(byId.get("qadaCalculatorDetails").hidden === true, "Zero-state must hide closed #qadaCalculatorDetails");
+    assert(byId.get("qadaOverviewRow").hidden === false, "Stats row must remain visible in empty state");
+    assert(byId.get("qadaPanelManual").hidden === false, "Tab 1 (#qadaPanelManual) must be visible by default");
+    assert(byId.get("qadaPanelCustom").hidden === true, "Tab 2 (#qadaPanelCustom) must be hidden by default");
+    assert(byId.get("qadaLogDayBtn").disabled === true, "Empty ledger must disable #qadaLogDayBtn");
+    assert(byId.get("qadaUndoBtn").disabled === true, "Fresh empty ledger must disable #qadaUndoBtn");
+    assert(byId.get("trackerQadaResetAskBtn").hidden === true, "Empty ledger must hide #trackerQadaResetAskBtn");
+    assert(byId.get("qadaLedgerCategoryList").innerHTML.includes('data-qada-cat="subh"'), "Tab 1 must render category rows even when empty");
+    assert(byId.get("qadaProjectionBox").hidden === false, "Bottom projection box must be visible in Tab 1");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("وتيرة"), "Bottom projection box must show pace label when empty");
 
-    // 4b. openQadaModal in zero-state focuses primary setup button (#qadaZeroCalcBtn)
+    // 4b. openQadaModal in empty state focuses #qadaTabManual
     openQadaModal();
-    assert(byId.get("qadaZeroCalcBtn").focusCalls >= 1, "openQadaModal in zero-state must focus #qadaZeroCalcBtn");
+    assert(byId.get("qadaTabManual").focusCalls >= 1, "openQadaModal in empty state must focus #qadaTabManual");
 
-    // 4c. Clicking #qadaZeroCalcBtn opens calculator and focuses #qadaCalcYears
-    byId.get("qadaZeroCalcBtn").click();
-    assert(byId.get("qadaCalculatorDetails").hidden === false && byId.get("qadaCalculatorDetails").open === true, "Clicking #qadaZeroCalcBtn must reveal and open #qadaCalculatorDetails");
-    assert(byId.get("qadaCalcYears").focusCalls >= 1, "Clicking #qadaZeroCalcBtn must focus #qadaCalcYears");
+    // 4c. Switching to Tab 2 reveals #qadaPanelCustom while keeping #qadaProjectionBox visible & live-previewing
+    byId.get("qadaTabCustom").click();
+    assert(byId.get("qadaPanelManual").hidden === true, "Switching to Tab 2 must hide #qadaPanelManual");
+    assert(byId.get("qadaPanelCustom").hidden === false, "Switching to Tab 2 must show #qadaPanelCustom");
+    assert(byId.get("qadaTabCustom").getAttribute("aria-selected") === "true", "Tab 2 must set aria-selected=true");
+    assert(byId.get("qadaProjectionBox").hidden === false, "Bottom projection box must remain visible in Tab 2");
 
-    // 4d. Clicking #qadaZeroManualBtn expands full Qada controls
-    byId.get("qadaZeroManualBtn").click();
-    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Clicking #qadaZeroManualBtn must exit zero-state");
-    assert(byId.get("qadaZeroState").hidden === true, "Manual expansion must hide #qadaZeroState");
-    assert(byId.get("qadaOverviewRow").hidden === false, "Manual expansion must show #qadaOverviewRow");
-    assert(byId.get("qadaLedgerCategoryList").hidden === false, "Manual expansion must show #qadaLedgerCategoryList");
-    assert(byId.get("qadaLedgerCategoryList").innerHTML.includes('data-qada-cat="subh"'), "Manual expansion must render category rows");
-
-    // 4e. Saving via duration calculator exits zero-state automatically
-    resetQadaLedger(fixedNow);
+    // Live preview in Tab 2 when entering duration + pace
+    byId.get("qadaCalcDays").value = "10";
+    setQadaDailyPace(2);
+    byId.get("qadaPaceInput").value = "2";
     renderTrackerQada(fixedNow);
-    assert(byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Reset empty ledger must stay in zero-state");
-    const calcRes = applyQadaDurationCalculation({ days: 2, fastingDays: 0, mode: "add" }, fixedNow);
-    assert(calcRes.ok === true, "Duration calculation should succeed");
-    renderTrackerQada(fixedNow);
-    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Non-empty ledger after duration calculator must exit zero-state");
+    assert(byId.get("qadaProjectedDateVal").textContent !== "—", "Tab 2 duration input must live-calculate projected completion date");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("وتيرة 2/يوم"), "Tab 2 projection must reflect updated payoff pace");
 
-    // 4f. Resetting populated ledger returns to zero-state with undo button visible, and undo restores full ledger
+    // Submitting Tab 2 adds to ledger and updates stats
+    byId.get("qadaCalcSubmitBtn").click();
+    assert(state.qadaLedger.counts.subh === 10 && state.qadaLedger.counts.isha === 10, "Tab 2 Prayer submit must add 10 to all 5 obligatory prayers");
+    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Non-empty ledger after Tab 2 submit must exit zero-state");
+    assert(byId.get("qadaCalcDays").value === "0", "Tab 2 submit must reset duration inputs to 0");
+
+    // Switch back to Tab 1 and verify projection box reflects committed ledger
+    byId.get("qadaTabManual").click();
+    assert(byId.get("qadaPanelManual").hidden === false, "Switching back to Tab 1 must show #qadaPanelManual");
+    assert(byId.get("qadaLogDayBtn").disabled === false, "Populated ledger must enable #qadaLogDayBtn");
+    assert(byId.get("qadaUndoBtn").disabled === false, "Populated ledger after add must enable #qadaUndoBtn");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("وتيرة 2/يوم"), "Tab 1 projection box must reflect persisted pace");
+
+    // 4d. Resetting populated ledger returns to zero-state with #qadaUndoBtn enabled, and undo restores full ledger
     resetQadaLedger(fixedNow);
     renderTrackerQada(fixedNow);
     assert(byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Resetting populated ledger must return to zero-state");
-    assert(byId.get("qadaZeroUndoBtn").hidden === false, "Zero-state after reset must show #qadaZeroUndoBtn");
-    byId.get("qadaZeroUndoBtn").click();
-    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Undoing reset from zero-state must restore full ledger");
+    assert(byId.get("qadaUndoBtn").disabled === false, "Zero-state after reset must keep #qadaUndoBtn enabled");
+    byId.get("qadaUndoBtn").click();
+    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Undoing reset must restore full ledger");
 
-    // 4g. Importing non-empty JSON exits zero-state automatically
+    // 4e. Importing non-empty JSON exits zero-state automatically
     ls.removeItem(QADA_LEDGER_KEY);
     loadQadaLedger();
     renderTrackerQada(fixedNow);
@@ -280,7 +353,7 @@ export async function validateTrackerQadaZeroState() {
     renderTrackerQada(fixedNow);
     assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Non-empty imported ledger must exit zero-state");
 
-    // 4h. Pending auto-accruals exit zero-state automatically
+    // 4f. Pending auto-accruals exit zero-state automatically
     ls.setItem(QADA_LEDGER_KEY, JSON.stringify({
       counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
       baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
@@ -301,6 +374,7 @@ export async function validateTrackerQadaZeroState() {
     renderTrackerQada(fixedNow);
     assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Pending auto-accruals must exit zero-state");
     assert(byId.get("qadaAccrualBanner").hidden === false, "Pending auto-accruals must show #qadaAccrualBanner");
+    switchQadaTab("manual", { now: fixedNow });
     }
   );
 

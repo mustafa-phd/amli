@@ -269,16 +269,17 @@ export async function validateBatch5bParity() {
     "core-app.js, location-ip.js, and backup.js must wire refreshCalendarTools across all live refresh paths"
   );
 
-  // 5. Qada direct numeric inputs & full 7-category calculator
+  // 5. Qada direct numeric inputs & 7-category ledger support (Tab 2 redesigned in v202)
   assert(
-    trackerHtml.includes('id="qadaCalcAyatCount"'),
-    "tracker.html must include #qadaCalcAyatCount in Qada duration calculator"
+    !trackerHtml.includes('id="qadaCalcAyatCount"') &&
+    !trackerHtml.includes('id="qadaCalcFastingDays"'),
+    "tracker.html must not render standalone #qadaCalcAyatCount or #qadaCalcFastingDays inputs in Tab 2"
   );
   assert(
     trackerTasbihJs.includes("function setQadaCategoryCount(") &&
     trackerTasbihJs.includes('class="qada-count-input"') &&
     trackerTasbihJs.includes("ledger.counts.ayat = safeAyat"),
-    "tracker-tasbih.js must implement direct Qada numeric inputs, setQadaCategoryCount, and full 7-category set overwrite"
+    "tracker-tasbih.js must implement direct Qada numeric inputs, setQadaCategoryCount, and full 7-category support"
   );
   assert(
     !/\.qada-count-input:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/.test(trackerCss),
