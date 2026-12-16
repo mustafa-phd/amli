@@ -23,8 +23,7 @@ import {
   state,
   ic,
   announceStatus,
-  hideAndMoveFocus,
-  bindTablistKeyboard
+  hideAndMoveFocus
 } from "./state.js";
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
@@ -885,51 +884,40 @@ function triggerRemoteLocationSearch(rawQuery) {
   }, NOMINATIM_DEBOUNCE_MS);
 }
 
-let readActiveCalcSettingsDraft = null;
+const LOC_MANUAL_DESKTOP_MQ = "(min-width: 1024px)";
+let locManualLayoutSyncBound = false;
+let locManualUserToggled = false;
+let locManualExpectedOpen = false;
 
-function hasUnsavedCalcDraft(candidate = state.calcSettingsDraft) {
-  if (!candidate) {
-    return false;
+function isLocManualDefaultOpen() {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia(LOC_MANUAL_DESKTOP_MQ).matches;
   }
-  const saved = normalizeCalcSettings(state.calcSettings);
-  const draft = normalizeCalcSettings(candidate);
-  return getCalcSettingsKey(draft) !== getCalcSettingsKey(saved);
+  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
 }
 
-function syncHubCalcUnsavedIndicator(draft = state.calcSettingsDraft) {
-  const calcTab = $("#hubTabCalc");
-  if (!calcTab) return;
-  const dirty = hasUnsavedCalcDraft(draft);
-  calcTab.classList.toggle("has-unsaved", dirty);
-  const dot = $("#hubTabCalcUnsavedDot");
-  if (dot) dot.hidden = !dirty;
+function bindLocManualLayoutSync() {
+  if (locManualLayoutSyncBound) return;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  const mq = window.matchMedia(LOC_MANUAL_DESKTOP_MQ);
+  if (!mq || typeof mq.addEventListener !== "function") return;
+  locManualLayoutSyncBound = true;
+  mq.addEventListener("change", e => {
+    if (!state.locationDialogOpen || $("#modalRoot")?.hidden) return;
+    if (locManualUserToggled) return;
+    const manualDetails = $("#locManualDetails");
+    if (!manualDetails) return;
+    const nextOpen = Boolean(e.matches);
+    locManualExpectedOpen = nextOpen;
+    manualDetails.open = nextOpen;
+  });
 }
 
-function clearActiveCalcDraftReader() {
-  readActiveCalcSettingsDraft = null;
-}
+function clearActiveCalcDraftReader() {}
 
 function clearCalcSettingsDraft() {
   state.calcSettingsDraft = null;
-  readActiveCalcSettingsDraft = null;
-}
-
-function renderHubTabsHtml(activeTab) {
-  const isLoc = activeTab === "location";
-  const hasDraft = hasUnsavedCalcDraft();
-  return `
-    <div class="hub-tabs" role="tablist" aria-label="أقسام مركز الموقع والحساب">
-      <button type="button" class="hub-tab sl" id="hubTabLocation" role="tab" aria-selected="${String(isLoc)}" tabindex="${isLoc ? "0" : "-1"}">
-        ${ic("location_on", "s16")}
-        <span>الموقع الجغرافي</span>
-      </button>
-      <button type="button" class="hub-tab sl${hasDraft ? " has-unsaved" : ""}" id="hubTabCalc" role="tab" aria-selected="${String(!isLoc)}" tabindex="${isLoc ? "-1" : "0"}">
-        ${ic("tune", "s16")}
-        <span>حساب الأوقات</span>
-        <span class="hub-tab-dot" id="hubTabCalcUnsavedDot" aria-hidden="true"${hasDraft ? "" : " hidden"}></span>
-      </button>
-    </div>
-  `;
 }
 
 function requestHubLocationSwitch(triggerEl = null) {
@@ -938,44 +926,7 @@ function requestHubLocationSwitch(triggerEl = null) {
       return;
     }
   }
-  openLocationModal(null, { keepFocusOnTab: true });
-}
-
-function bindHubTabHandlers(activeTab) {
-  const locTab = $("#hubTabLocation");
-  const calcTab = $("#hubTabCalc");
-  const tablist = locTab ? locTab.closest('[role="tablist"]') : (calcTab ? calcTab.closest('[role="tablist"]') : null);
-  if (locTab) {
-    locTab.onclick = () => {
-      if (activeTab !== "location") {
-        requestHubLocationSwitch(locTab);
-      }
-    };
-  }
-  if (calcTab) {
-    calcTab.onclick = () => {
-      if (activeTab !== "calc") {
-        openCalcSettingsModal(null, { keepFocusOnTab: true });
-      }
-    };
-  }
-  if (tablist && locTab && calcTab) {
-    bindTablistKeyboard(tablist, [locTab, calcTab], targetTab => {
-      if (targetTab === locTab) {
-        if (activeTab !== "location") {
-          requestHubLocationSwitch(locTab);
-        } else {
-          locTab.focus();
-        }
-      } else if (targetTab === calcTab) {
-        if (activeTab !== "calc") {
-          openCalcSettingsModal(null, { keepFocusOnTab: true });
-        } else {
-          calcTab.focus();
-        }
-      }
-    });
-  }
+  openLocationModal(null);
 }
 
 function openLocationCalcHub(triggerEl, initialTab = "location") {
@@ -992,11 +943,13 @@ function openLocationModal(triggerEl, options = {}) {
   const loc = state.location;
   const pillText = getLocationPillText(loc);
   const currentTitle = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
+  const initialManualOpen = isLocManualDefaultOpen();
+  locManualUserToggled = false;
+  locManualExpectedOpen = initialManualOpen;
+  bindLocManualLayoutSync();
 
   $("#dlgTitle").textContent = "اختيار الموقع الجغرافي";
   $("#dlgBody").innerHTML = `
-    ${renderHubTabsHtml("location")}
-
     <div class="loc-current" id="locCurrentCard">
       <div class="loc-current-info">
         <span class="loc-current-city" id="locCurrentCity">${escapeHtml(currentTitle)}</span>
@@ -1038,7 +991,7 @@ function openLocationModal(triggerEl, options = {}) {
       <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
     </div>
 
-    <details class="loc-manual" id="locManualDetails">
+    <details class="loc-manual" id="locManualDetails"${initialManualOpen ? " open" : ""}>
       <summary>
         <span>إدخال الإحداثيات يدوياً</span>
         <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
@@ -1065,8 +1018,6 @@ function openLocationModal(triggerEl, options = {}) {
 
     <div class="loc-attribution" id="locAttribution">تعتمد خدمة البحث عبر الإنترنت على خرائط مفتوحة المصدر لإظهار أسماء المدن وإحداثياتها.</div>
   `;
-
-  bindHubTabHandlers("location");
 
   const searchInput = $("#locSearchInput");
   const clearBtn = $("#locSearchClear");
@@ -1108,7 +1059,12 @@ function openLocationModal(triggerEl, options = {}) {
   const manualDetails = $("#locManualDetails");
   if (manualDetails) {
     manualDetails.ontoggle = () => {
-      if (manualDetails.open) manualDetails.scrollIntoView({ block: "nearest" });
+      const nextOpen = Boolean(manualDetails.open);
+      if (nextOpen !== locManualExpectedOpen) {
+        locManualUserToggled = true;
+        locManualExpectedOpen = nextOpen;
+        if (nextOpen) manualDetails.scrollIntoView({ block: "nearest" });
+      }
     };
   }
 
@@ -1154,10 +1110,6 @@ function openLocationModal(triggerEl, options = {}) {
   renderLocationDialogLists();
   syncLocationUI();
   showModal(triggerEl, { preserveToast: Boolean(options.preserveToast) });
-  if (options.keepFocusOnTab) {
-    const locTab = $("#hubTabLocation");
-    if (locTab) locTab.focus();
-  }
   ensureCitiesLoaded();
 }
 
@@ -1199,7 +1151,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
 
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
   $("#dlgBody").innerHTML = `
-    ${renderHubTabsHtml("calc")}
     <div class="calc-dirty-guard" id="calcDirtyGuard" role="alert" hidden>
       <div class="calc-dirty-guard-head">
         ${ic("info", "s18")}
@@ -1425,7 +1376,7 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   function completePendingNavigation(target, navOptions = {}) {
     dismissDirtyBanner(false);
     if (target === "location") {
-      openLocationModal(null, { keepFocusOnTab: true, preserveToast: Boolean(navOptions.preserveToast) });
+      openLocationModal(null, { preserveToast: Boolean(navOptions.preserveToast) });
     } else {
       closeModal({ force: true });
     }
@@ -1465,7 +1416,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
       methodHintEl.textContent = getCalcMethodMeta(methodEl.value).anglesHint;
     }
     const draft = readDraftFromForm(false).settings;
-    syncHubCalcUnsavedIndicator(draft);
     const { pt } = getBaseTimes(new Date(), draft);
     if (!previewGrid) return;
     previewGrid.innerHTML = PRAYER_ADJUSTMENT_FIELDS.map(f => `
@@ -1572,8 +1522,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
     cancelBtn.onclick = () => closeModal({ triggerEl: cancelBtn });
   }
 
-  readActiveCalcSettingsDraft = () => readDraftFromForm(false).settings;
-  bindHubTabHandlers("calc");
   const switchToLocBtn = $("#calcSwitchToLocBtn");
   if (switchToLocBtn) {
     switchToLocBtn.onclick = () => requestHubLocationSwitch(switchToLocBtn);
@@ -1581,10 +1529,6 @@ function openCalcSettingsModal(triggerEl, options = {}) {
 
   renderPreview();
   showModal(triggerEl);
-  if (options.keepFocusOnTab) {
-    const calcTab = $("#hubTabCalc");
-    if (calcTab) calcTab.focus();
-  }
 }
 
 /* Search Indexing & Calendar Caching */

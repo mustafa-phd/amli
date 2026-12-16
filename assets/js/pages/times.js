@@ -38,7 +38,7 @@ import {
   getAccordionItems,
   openItemModal,
   loadDeedModalModule,
-  openLocationCalcHub,
+  openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
   loadAlertSyncModule,
@@ -120,7 +120,7 @@ function mountHeroClock(heroWrap) {
     }
   };
 
-  locPill.onclick = () => openLocationCalcHub(locPill, "location");
+  locPill.onclick = () => openLocationModal(locPill);
   if (timetableBtn) timetableBtn.onclick = () => openMonthlyTimetableModal({ triggerEl: timetableBtn });
   if (qiblaBtn) qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
