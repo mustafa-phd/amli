@@ -34,14 +34,17 @@ export async function validateBatch5aUx() {
     "qibla.js must render #qiblaHeadingCard hidden outside live mode"
   );
 
-  // 2. Backup Share button (text share via navigator.share with clipboard fallback)
+  // 2. Backup Share button (text share via navigator.share with clipboard fallback) & v199 strict .amli / auto-sync
   assert(
     backupJs.includes("function canShareBackupText(") &&
     backupJs.includes("async function shareBackupText(") &&
     backupJs.includes('id="backupShareBtn"') &&
     backupJs.includes('id="backupDownloadBtn"') &&
+    backupJs.includes('id="backupDownloadQadaBtn"') &&
+    !backupJs.includes('id="backupIncludeQadaToggle"') &&
+    !backupJs.includes('id="backupUpdateLinkedBtn"') &&
     !backupJs.includes("مشاركة / تنزيل النسخة الاحتياطية"),
-    "backup.js must implement text-based shareBackupText() with #backupShareBtn and #backupDownloadBtn, without ambiguous heading"
+    "backup.js must implement text-based shareBackupText() with #backupShareBtn, #backupDownloadBtn, #backupDownloadQadaBtn, without #backupIncludeQadaToggle, #backupUpdateLinkedBtn, or ambiguous heading"
   );
 
   // 3. Monthly Imsakiyah RTL & sticky polish

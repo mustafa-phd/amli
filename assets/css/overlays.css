@@ -458,7 +458,7 @@ html[data-theme="dark"][data-contrast="high"] .reader-view[data-reader-surface="
 .backup-preview-stat{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:var(--c-surface);border:1px solid var(--c-outline-variant)}
 .backup-preview-val{font:700 0.875rem/1.429 var(--f);color:var(--c-primary)}
 .backup-preview-lbl{font:600 0.6875rem/1.364 var(--f);color:var(--c-on-surface-variant)}
-.backup-file-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 0.6875rem/1.455 var(--f);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.backup-file-pill{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 12px;border-radius:12px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:600 0.6875rem/1.5 var(--f);max-width:100%;overflow-wrap:anywhere}
 
 
 /* Phase 4: Act Source Popover on ! Icon (M3 Expressive Rich Tooltip / Popover) */

@@ -121,7 +121,23 @@ const DAILY_LOG_MAX_DAYS = 7;
 const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
 const WORSHIP_HISTORY_MAX_DAYS = 90;
 const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
+const LINKED_BACKUP_ACTIVE_KEY = "mafatih_linked_backup_active";
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+
+function notifyBackupDataChanged() {
+  try {
+    if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") {
+      lazyHooks.scheduleLinkedBackupAutoSync();
+      return;
+    }
+    const hasActiveFlag = state.linkedBackupHandle
+      || (typeof localStorage !== "undefined" && localStorage.getItem(LINKED_BACKUP_ACTIVE_KEY) === "1");
+    if (!hasActiveFlag) return;
+    if (typeof coreHooks.scheduleLinkedBackupAutoSync === "function") {
+      coreHooks.scheduleLinkedBackupAutoSync();
+    }
+  } catch {}
+}
 
 function readExcusedPauseActive() {
   try {
@@ -141,6 +157,7 @@ function saveExcusedPauseActive(active) {
       else localStorage.removeItem(EXCUSED_PAUSE_ACTIVE_KEY);
     }
   } catch {}
+  notifyBackupDataChanged();
   return on;
 }
 const QADA_LEDGER_KEY = "mafatih_qada_ledger";
@@ -429,6 +446,7 @@ function saveAlertPrefs(prefs) {
   try {
     localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
   } catch {}
+  notifyBackupDataChanged();
   return normalized;
 }
 const DEFAULT_COLLECTION_ID = "favorites";
@@ -621,6 +639,7 @@ function saveTimerFilters(filters) {
       nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
     }));
   } catch {}
+  notifyBackupDataChanged();
 }
 
 const WORSHIP_TOGGLES = [
@@ -1128,6 +1147,7 @@ function writeTasbihStateNow() {
   try {
     localStorage.setItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
   } catch {}
+  notifyBackupDataChanged();
 }
 
 function saveTasbihState() {
@@ -1549,6 +1569,8 @@ export {
   loadAlertPrefs,
   saveAlertPrefs,
   EXCUSED_PAUSE_ACTIVE_KEY,
+  LINKED_BACKUP_ACTIVE_KEY,
+  notifyBackupDataChanged,
   readExcusedPauseActive,
   saveExcusedPauseActive,
   DEFAULT_COLLECTION_ID,

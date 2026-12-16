@@ -22,7 +22,8 @@ import {
   isSafeObjectKey,
   toPlainObject,
   state,
-  announceStatus
+  announceStatus,
+  notifyBackupDataChanged
 } from "./state.js";
 import {
   clampReaderFontSize,
@@ -391,6 +392,7 @@ function saveCollectionsStore() {
     localStorage.setItem(COLLECTIONS_KEY, serialized);
     cachedCollectionsRaw = serialized;
   } catch {}
+  notifyBackupDataChanged();
 }
 
 function getItemCollectionIds(itemId) {
@@ -602,6 +604,7 @@ function saveReadingProgressStore() {
   try {
     localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(state.readingProgress));
   } catch {}
+  notifyBackupDataChanged();
 }
 
 function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
@@ -645,6 +648,7 @@ function recordRecentRead(itemId, nowMs = Date.now()) {
   try {
     localStorage.setItem(RECENT_READS_KEY, JSON.stringify(state.recentReads));
   } catch {}
+  notifyBackupDataChanged();
   state.dirtyTabs.library = true;
 }
 

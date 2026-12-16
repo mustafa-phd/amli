@@ -106,10 +106,13 @@ export async function validateTrackerQadaZeroState() {
     assert(trackerHtml.includes(`id="${id}"`), `tracker.html must include #${id}`);
   }
 
-  // 1b. v198 tracker regression guards: no export buttons in reset/Qada, backup reminders, moved auto-accrual toggle
+  // 1b. v198/v199 tracker regression guards: no export buttons in reset/Qada, backup reminders, moved auto-accrual toggle, .amli-only Qada import (no JSON)
   assert(!trackerHtml.includes('id="trackerResetExportBtn"'), "tracker.html must remove #trackerResetExportBtn from reset confirmation");
   assert(!trackerHtml.includes('id="trackerResetBackupBtn"'), "tracker.html must remove #trackerResetBackupBtn from reset confirmation");
   assert(!trackerHtml.includes('id="qadaExportBtn"'), "tracker.html must remove #qadaExportBtn from Qada toolbar");
+  const trackerBody = trackerHtml.slice(trackerHtml.indexOf("<body"));
+  assert(!trackerBody.includes("JSON") && !trackerBody.includes("application/json") && !trackerBody.includes(".json"), "tracker.html must not contain JSON or .json in Qada import UI");
+  assert(trackerHtml.includes('id="qadaImportInput" accept=".amli"'), "tracker.html #qadaImportInput must strictly accept .amli");
   const resetBoxStart = trackerHtml.indexOf('id="trackerResetConfirmBox"');
   const resetBoxEnd = trackerHtml.indexOf("</section>", resetBoxStart);
   const resetBoxHtml = resetBoxStart >= 0 && resetBoxEnd > resetBoxStart ? trackerHtml.slice(resetBoxStart, resetBoxEnd) : "";

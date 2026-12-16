@@ -9,6 +9,7 @@ import {
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
+  notifyBackupDataChanged,
   QADA_CATEGORY_IDS,
   QADA_CATEGORY_SET,
   QADA_RECENT_LOG_MAX,
@@ -150,6 +151,7 @@ function saveQadaLedger() {
   try {
     localStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(state.qadaLedger));
   } catch {}
+  notifyBackupDataChanged();
   return state.qadaLedger;
 }
 
@@ -1658,7 +1660,7 @@ function renderTrackerQada(now = new Date()) {
 function triggerQadaImportPicker() {
   const errBox = $("#qadaImportError");
   if (errBox) errBox.hidden = true;
-  pendingQadaImportRaw = null;
+  pendingQadaImportPayload = null;
   const confirmBox = $("#qadaImportConfirmBox");
   if (confirmBox) confirmBox.hidden = true;
   const input = $("#qadaImportInput");
@@ -1923,11 +1925,42 @@ if ($("#qadaCalcConfirmBtn")) {
   };
 }
 
-let pendingQadaImportRaw = null;
+async function parseQadaImportFileText(rawText) {
+  const trimmed = typeof rawText === "string" ? rawText.trim() : "";
+  if (!trimmed) {
+    return { ok: false, error: "ملف النسخة الاحتياطية فارغ؛ يرجى اختيار ملف صالح." };
+  }
+  if (typeof coreHooks.decodeBackupCode === "function" && /AMLI1:(?:GZ|RAW|ENC):/i.test(trimmed)) {
+    try {
+      const decoded = await coreHooks.decodeBackupCode(trimmed, "");
+      if (decoded && decoded.needsPassphrase) {
+        return {
+          ok: false,
+          error: "هذا الملف محمي بكلمة مرور؛ يرجى استيراده من الإعدادات ثم النسخ الاحتياطي والاستعادة."
+        };
+      }
+      const env = decoded && decoded.envelope;
+      if (env && typeof env === "object" && !Array.isArray(env)) {
+        if (env.schemaVersion === 1 && env.data && typeof env.data === "object") {
+          if (!Object.hasOwn(env.data, QADA_LEDGER_KEY)) {
+            return { ok: false, error: "لا يحتوي ملف النسخة الاحتياطية على بيانات سجل القضاء." };
+          }
+          return validateQadaLedgerImport(env.data[QADA_LEDGER_KEY]);
+        }
+        return validateQadaLedgerImport(env);
+      }
+    } catch {
+      return { ok: false, error: "تعذر قراءة ملف النسخة الاحتياطية؛ تأكد من سلامة الملف وأعد المحاولة." };
+    }
+  }
+  return validateQadaLedgerImport(trimmed);
+}
 
-function commitQadaImportRaw(rawText) {
+let pendingQadaImportPayload = null;
+
+function commitQadaImportPayload(rawOrLedger) {
   const errBox = $("#qadaImportError");
-  const res = importQadaLedgerJson(rawText);
+  const res = importQadaLedgerJson(rawOrLedger);
   if (!res.ok) {
     if (errBox) {
       errBox.textContent = res.error;
@@ -1937,7 +1970,7 @@ function commitQadaImportRaw(rawText) {
     return false;
   }
   if (errBox) errBox.hidden = true;
-  pendingQadaImportRaw = null;
+  pendingQadaImportPayload = null;
   hideAndMoveFocus($("#qadaImportConfirmBox"), $("#qadaImportBtn"));
   renderTrackerQada();
   toast("تم استيراد سجل القضاء بنجاح");
@@ -1955,7 +1988,7 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
     const errBox = $("#qadaImportError");
     const confirmBox = $("#qadaImportConfirmBox");
     if (typeof file.size === "number" && file.size > QADA_IMPORT_MAX_BYTES) {
-      pendingQadaImportRaw = null;
+      pendingQadaImportPayload = null;
       if (confirmBox) confirmBox.hidden = true;
       if (errBox) {
         errBox.textContent = QADA_IMPORT_SIZE_LIMIT_ERROR;
@@ -1966,9 +1999,9 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
     }
     try {
       const text = await file.text();
-      const validation = validateQadaLedgerImport(text);
+      const validation = await parseQadaImportFileText(text);
       if (!validation.ok) {
-        pendingQadaImportRaw = null;
+        pendingQadaImportPayload = null;
         if (confirmBox) confirmBox.hidden = true;
         if (errBox) {
           errBox.textContent = validation.error;
@@ -1980,7 +2013,7 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
       if (errBox) errBox.hidden = true;
       const currentTotal = getQadaTotalCount(ensureQadaLedger());
       if (currentTotal > 0 && confirmBox) {
-        pendingQadaImportRaw = text;
+        pendingQadaImportPayload = validation.ledger;
         const incomingTotal = getQadaTotalCount(validation.ledger);
         const confirmText = $("#qadaImportConfirmText");
         if (confirmText) {
@@ -1993,9 +2026,9 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
         announceStatus("يرجى تأكيد استيراد سجل القضاء قبل استبدال الرصيد الحالي");
         return;
       }
-      commitQadaImportRaw(text);
+      commitQadaImportPayload(validation.ledger);
     } catch {
-      pendingQadaImportRaw = null;
+      pendingQadaImportPayload = null;
       const msg = "تعذر قراءة الملف المختار؛ يرجى اختيار ملف نسخة احتياطية صالح.";
       if (errBox) {
         errBox.textContent = msg;
@@ -2008,15 +2041,15 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
 
 if ($("#qadaImportCancelBtn")) {
   $("#qadaImportCancelBtn").onclick = () => {
-    pendingQadaImportRaw = null;
+    pendingQadaImportPayload = null;
     hideAndMoveFocus($("#qadaImportConfirmBox"), $("#qadaImportBtn"));
   };
 }
 
 if ($("#qadaImportConfirmBtn")) {
   $("#qadaImportConfirmBtn").onclick = () => {
-    if (!pendingQadaImportRaw) return;
-    commitQadaImportRaw(pendingQadaImportRaw);
+    if (!pendingQadaImportPayload) return;
+    commitQadaImportPayload(pendingQadaImportPayload);
   };
 }
 

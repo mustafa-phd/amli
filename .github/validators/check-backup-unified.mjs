@@ -15,16 +15,24 @@ import {
 import "../../assets/js/core-app.js";
 import {
   BACKUP_ALLOWED_KEYS,
+  BACKUP_FILE_MIME,
+  BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
   getBackupFilename,
+  getQadaBackupFilename,
   buildBackupEnvelope,
+  buildStandaloneQadaEnvelope,
+  formatBackupShareText,
+  extractPortableBackupCode,
   encodePortableBackupCode,
   decodePortableBackupCode,
   validateAndNormalizeBackupEnvelope,
   applyBackupRestore,
   rehydrateAppStateAfterImport,
   restorePreRestoreSnapshot,
-  shareBackupText
+  shareBackupText,
+  syncLinkedBackupFileSilently,
+  cancelLinkedBackupAutoSync
 } from "../../assets/js/backup.js";
 import {
   loadQadaLedger,
@@ -340,36 +348,42 @@ export async function validateBackupUnified() {
       "assets/js/adhan-audio.js must guard ADHAN_STATION_LABELS lookup with Object.hasOwn"
     );
 
-    // 9. v198 regression tests: .amli filename, optional password round-trip, text share, and optional Qada include toggle
+    // 9. v199 regression tests: strict .amli MIME & filenames, mandatory Qada in full backup, standalone Qada .amli export/import, descriptive Arabic share text, and linked file auto-sync
     const amliFilename = getBackupFilename(new Date("2026-12-16T12:00:00Z"));
-    assert(amliFilename.endsWith(".amli"), `Expected .amli backup filename, got ${amliFilename}`);
+    assert(amliFilename === "amli-backup-2026-12-16.amli", `Expected amli-backup-2026-12-16.amli, got ${amliFilename}`);
+    const qadaFilename = getQadaBackupFilename(new Date("2026-12-16T12:00:00Z"));
+    assert(qadaFilename === "amli-qada-2026-12-16.amli", `Expected amli-qada-2026-12-16.amli, got ${qadaFilename}`);
+    assert(BACKUP_FILE_MIME === "application/x-amli" && !BACKUP_FILE_MIME.includes("text/plain"), `Expected non-text/plain MIME application/x-amli, got ${BACKUP_FILE_MIME}`);
 
-    // 9a. Unencrypted .amli portable backup code round-trip (no password)
+    // 9a. Full backup ALWAYS includes Qada (mandatory) and round-trips without password
     ls.setItem(QADA_LEDGER_KEY, JSON.stringify(sampleQada));
     ls.setItem("mafatih_theme", "dark");
-    const envWithQada = buildBackupEnvelope(new Date("2026-12-16T12:00:00Z"), { includeQada: true });
-    assert(Boolean(envWithQada.data[QADA_LEDGER_KEY]), "buildBackupEnvelope({ includeQada: true }) must include Qada ledger");
+    const envWithQada = buildBackupEnvelope(new Date("2026-12-16T12:00:00Z"));
+    assert(Boolean(envWithQada.data[QADA_LEDGER_KEY]), "buildBackupEnvelope() must always include Qada ledger");
     const plainEncoded = await encodePortableBackupCode(envWithQada, "");
     assert(plainEncoded.encrypted === false && (plainEncoded.code.startsWith("AMLI1:GZ:") || plainEncoded.code.startsWith("AMLI1:RAW:")), "Unencrypted .amli backup must emit AMLI1:GZ: or AMLI1:RAW:");
     const plainDecoded = await decodePortableBackupCode(plainEncoded.code, "");
     assert(plainDecoded.needsPassphrase === false && plainDecoded.envelope?.data?.[QADA_LEDGER_KEY]?.counts?.subh === 10, "Unencrypted .amli backup must decode cleanly without password");
 
-    // 9b. Optional Qada include toggle (includeQada: false) excludes Qada and does not wipe existing Qada on restore (merge & replace)
-    const envWithoutQada = buildBackupEnvelope(new Date("2026-12-16T12:00:00Z"), { includeQada: false });
-    assert(!Object.hasOwn(envWithoutQada.data, QADA_LEDGER_KEY), "buildBackupEnvelope({ includeQada: false }) must omit mafatih_qada_ledger");
-    assert(envWithoutQada.includeQada === false, "buildBackupEnvelope({ includeQada: false }) must set includeQada: false");
-    const validatedNoQada = validateAndNormalizeBackupEnvelope(envWithoutQada);
-    assert(validatedNoQada.qadaExcluded === true && validatedNoQada.counts.qadaExcluded === true, "validateAndNormalizeBackupEnvelope must flag qadaExcluded when includeQada is false");
-    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(sampleQada));
-    loadQadaLedger();
-    applyBackupRestore(validatedNoQada, "merge");
-    rehydrateAppStateAfterImport();
-    assert(getQadaTotalCount(state.qadaLedger) === 36, "Restoring Qada-excluded backup in merge mode must preserve existing Qada data");
-    applyBackupRestore(validatedNoQada, "replace");
-    rehydrateAppStateAfterImport();
-    assert(getQadaTotalCount(state.qadaLedger) === 36, "Restoring Qada-excluded backup in replace mode must preserve existing Qada data");
+    // 9b. Standalone Qada .amli export & import (unencrypted and encrypted), and replace mode preserves non-Qada data
+    const standaloneQadaEnv = buildStandaloneQadaEnvelope(new Date("2026-12-16T12:00:00Z"));
+    assert(standaloneQadaEnv.version === 1 && standaloneQadaEnv.counts.subh === 10, "buildStandaloneQadaEnvelope must produce standalone Qada payload");
+    const qadaEncodedPlain = await encodePortableBackupCode(standaloneQadaEnv, "");
+    const qadaDecodedPlain = await decodePortableBackupCode(qadaEncodedPlain.code, "");
+    const qadaValidated = validateAndNormalizeBackupEnvelope(qadaDecodedPlain.envelope);
+    assert(qadaValidated.isStandaloneQada === true && qadaValidated.counts.totalKeys === 1 && qadaValidated.counts.qadaRemainingTotal === 36, "Standalone Qada .amli must validate as isStandaloneQada with total 36");
+    ls.setItem("mafatih_theme", "dark");
+    applyBackupRestore(qadaValidated, "replace");
+    assert(ls.getItem("mafatih_theme") === "dark", "Standalone Qada replace restore must preserve non-Qada settings");
+    if (globalThis.crypto && globalThis.crypto.subtle) {
+      const qadaEncodedEnc = await encodePortableBackupCode(standaloneQadaEnv, "qada-secret");
+      assert(qadaEncodedEnc.encrypted === true && qadaEncodedEnc.code.startsWith("AMLI1:ENC:"), "Encrypted standalone Qada .amli must emit AMLI1:ENC:");
+      const qadaDecodedEnc = await decodePortableBackupCode(qadaEncodedEnc.code, "qada-secret");
+      const qadaValidatedEnc = validateAndNormalizeBackupEnvelope(qadaDecodedEnc.envelope);
+      assert(qadaValidatedEnc.isStandaloneQada === true && qadaValidatedEnc.counts.qadaRemainingTotal === 36, "Encrypted standalone Qada .amli must decrypt and validate cleanly");
+    }
 
-    // 9c. shareBackupText shares text via navigator.share({ title, text }) (no files) and falls back to clipboard when unavailable
+    // 9c. shareBackupText shares descriptive Arabic text + AMLI1 code and decodePortableBackupCode extracts it cleanly
     const sharedPayloads = [];
     await withMockEnv(
       {
@@ -385,8 +399,16 @@ export async function validateBackupUnified() {
         const shareRes = await shareBackupText(envWithQada, "");
         assert(shareRes.method === "share", `Expected shareBackupText method 'share', got ${shareRes.method}`);
         assert(sharedPayloads.length === 1, "shareBackupText must invoke navigator.share once");
-        assert(typeof sharedPayloads[0].text === "string" && sharedPayloads[0].text.startsWith("AMLI1:"), "shareBackupText must pass portable backup code text to navigator.share");
+        assert(
+          typeof sharedPayloads[0].text === "string" &&
+          sharedPayloads[0].text.includes(BACKUP_SHARE_HEADER) &&
+          sharedPayloads[0].text.includes("AMLI1:") &&
+          !sharedPayloads[0].text.startsWith("AMLI1:"),
+          "shareBackupText must include descriptive Arabic header before AMLI1 code"
+        );
         assert(!Object.hasOwn(sharedPayloads[0], "files"), "shareBackupText must share text rather than files");
+        const decodedFromShared = await decodePortableBackupCode(sharedPayloads[0].text, "");
+        assert(decodedFromShared.needsPassphrase === false && decodedFromShared.envelope?.data?.[QADA_LEDGER_KEY]?.counts?.subh === 10, "decodePortableBackupCode must extract and decode AMLI1 code from full shared Arabic message");
       }
     );
     const copiedTexts = [];
@@ -405,30 +427,70 @@ export async function validateBackupUnified() {
       async () => {
         const copyRes = await shareBackupText(envWithQada, "");
         assert(copyRes.method === "copy", `Expected shareBackupText fallback method 'copy', got ${copyRes.method}`);
-        assert(copiedTexts.length === 1 && copiedTexts[0].startsWith("AMLI1:"), "shareBackupText fallback must copy portable backup code text to clipboard");
+        assert(copiedTexts.length === 1 && copiedTexts[0].includes(BACKUP_SHARE_HEADER) && copiedTexts[0].includes("AMLI1:"), "shareBackupText fallback must copy descriptive Arabic header + AMLI1 code");
       }
     );
+    if (globalThis.crypto && globalThis.crypto.subtle) {
+      const encCode = await encodePortableBackupCode(envWithQada, "share-pass");
+      const wrappedEnc = `${formatBackupShareText(encCode.code)}\n\nحفظ آمن`;
+      assert(extractPortableBackupCode(wrappedEnc) === encCode.code, "extractPortableBackupCode must extract AMLI1:ENC token with Arabic text before and after");
+      const decWrappedEnc = await decodePortableBackupCode(wrappedEnc, "share-pass");
+      assert(decWrappedEnc.needsPassphrase === false && decWrappedEnc.envelope?.data?.mafatih_theme === "dark", "decodePortableBackupCode must decrypt AMLI1:ENC embedded in Arabic text");
+    }
+
+    // 9d. Silent linked backup file auto-sync checks queryPermission without prompting and writes .amli code
+    let autoSyncWritten = "";
+    let requestPermCalled = false;
+    state.linkedBackupHandle = {
+      name: "amli-auto.amli",
+      queryPermission: async () => "granted",
+      requestPermission: async () => { requestPermCalled = true; return "granted"; },
+      createWritable: async () => ({
+        write: async data => { autoSyncWritten = String(data); },
+        close: async () => {}
+      })
+    };
+    const autoSyncRes = await syncLinkedBackupFileSilently(new Date("2026-12-16T12:30:00Z"));
+    assert(autoSyncRes.ok === true && autoSyncWritten.startsWith("AMLI1:"), "syncLinkedBackupFileSilently must write latest AMLI1 code when readwrite permission is granted");
+    assert(requestPermCalled === false, "syncLinkedBackupFileSilently must never prompt via requestPermission");
+    state.linkedBackupHandle = {
+      name: "amli-denied.amli",
+      queryPermission: async () => "prompt",
+      requestPermission: async () => { requestPermCalled = true; return "granted"; },
+      createWritable: async () => { throw new Error("should not write when not granted"); }
+    };
+    const deniedSyncRes = await syncLinkedBackupFileSilently(new Date("2026-12-16T12:31:00Z"));
+    assert(deniedSyncRes.ok === false && deniedSyncRes.reason === "permission-required" && requestPermCalled === false, "syncLinkedBackupFileSilently must silently skip when permission is not granted");
+    state.linkedBackupHandle = null;
+    state.linkedBackupUpdatedAt = null;
+    cancelLinkedBackupAutoSync();
 
     // 10. Static checks on assets/js/backup.js and settings.html
     const backupSrc = readText("assets/js/backup.js");
     const settingsHtml = readText("settings.html");
     assert(!backupSrc.includes("tracker-tasbih.js"), "assets/js/backup.js must not import tracker-tasbih.js");
+    assert(!backupSrc.includes("text/plain"), "assets/js/backup.js must never use text/plain MIME (prevents browsers saving .txt)");
+    assert(backupSrc.includes('BACKUP_FILE_MIME = "application/x-amli"'), "assets/js/backup.js must use application/x-amli MIME for .amli downloads and showSaveFilePicker");
     const modalIdx = backupSrc.indexOf("function openBackupModal(");
     const modalSrc = modalIdx >= 0 ? backupSrc.slice(modalIdx) : backupSrc;
     assert(modalSrc.includes('for="backupImportFileInput"') && modalSrc.includes('ic("upload", "s16")'), "Import file picker button must use #ic-upload");
-    assert(modalSrc.includes('accept=".amli,.txt,.json'), "Import file picker must accept .amli, .txt, and .json");
-    assert(modalSrc.includes('id="backupIncludeQadaToggle"'), "Backup modal must include optional Qada toggle #backupIncludeQadaToggle");
-    assert(modalSrc.includes("تضمين سجل القضاء وخطة السداد"), "Backup modal must label the Qada include toggle clearly");
+    assert(modalSrc.includes('id="backupImportFileInput" accept=".amli"'), "Import file picker must strictly accept .amli only (no .json, no .txt)");
+    assert(!modalSrc.includes('id="backupIncludeQadaToggle"'), "Backup modal must remove optional Qada toggle #backupIncludeQadaToggle");
+    assert(modalSrc.includes('id="backupDownloadQadaBtn"') && modalSrc.includes("سجل القضاء وخطة السداد"), "Backup modal must include dedicated standalone Qada .amli export button #backupDownloadQadaBtn");
+    assert(!modalSrc.includes('id="backupUpdateLinkedBtn"'), "Backup modal must remove manual #backupUpdateLinkedBtn button");
+    assert(modalSrc.includes("تلقائياً"), "Linked backup file section must explain automatic updates");
     assert(modalSrc.includes('id="backupExportPassphrase"'), "Backup modal must include optional password input #backupExportPassphrase");
     assert(modalSrc.includes('id="backupShareBtn"') && modalSrc.includes("<span>مشاركة</span>"), "Backup modal must include Share button labeled 'مشاركة'");
     assert(modalSrc.includes('id="backupDownloadBtn"') && modalSrc.includes(".amli"), "Backup modal must include .amli download button");
     assert(!modalSrc.includes("AES-GCM"), "Backup modal copy must not contain AES-GCM jargon");
     assert(!modalSrc.includes("AMLI1:..."), "Backup modal copy must not contain AMLI1:... jargon");
-    assert(!modalSrc.includes("ملف JSON"), "Backup modal copy must not contain raw JSON jargon");
+    assert(!backupSrc.includes("ملف JSON"), "backup.js must not contain JSON jargon in user-facing copy or errors");
+    assert(!modalSrc.includes("JSON") && !modalSrc.includes(".json"), "Backup modal must not contain JSON or .json anywhere");
     assert(!modalSrc.includes("رمز النسخ الاحتياطي المحمول"), "Backup modal must remove 'رمز النسخ الاحتياطي المحمول' section");
     assert(!modalSrc.includes("backupGenerateCodeBtn") && !modalSrc.includes("backupCopyCodeBtn") && !modalSrc.includes("backupCodeOutput"), "Backup modal must remove portable code generator UI");
     assert(!modalSrc.includes("عنصران"), "Backup modal must remove 'عنصران' item-count badge from export section");
-    assert(!settingsHtml.includes("تصدير ملف JSON"), "settings.html must not advertise JSON backup export");
+    const settingsBody = settingsHtml.slice(settingsHtml.indexOf("<body"));
+    assert(!settingsBody.includes("JSON") && !settingsBody.includes(".json"), "settings.html must not contain JSON or .json in backup UI");
     assert(backupSrc.includes("function canShareBackupText("), "backup.js must define canShareBackupText() for text sharing");
     assert(backupSrc.includes("async function shareBackupText("), "backup.js must define shareBackupText() for text sharing with clipboard fallback");
     assert(!backupSrc.includes("function canShareBackupFile("), "backup.js must remove file-based canShareBackupFile()");

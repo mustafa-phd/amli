@@ -8,6 +8,8 @@ import {
   DAILY_LOG_KEY,
   WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY,
+  LINKED_BACKUP_ACTIVE_KEY,
+  notifyBackupDataChanged,
   HIJRI_OFFSET_KEY,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
@@ -115,11 +117,17 @@ function createBackupSizeLimitError(message) {
 const BACKUP_PREFIX_GZ = "AMLI1:GZ:";
 const BACKUP_PREFIX_RAW = "AMLI1:RAW:";
 const BACKUP_PREFIX_ENC = "AMLI1:ENC:";
+const BACKUP_FILE_MIME = "application/x-amli";
+const BACKUP_SHARE_HEADER = "نسخة احتياطية من تطبيق عملي (مفاتيح الجنان) — احفظ هذه الرسالة أو الصقها في «استيراد واستعادة» داخل التطبيق:";
 const BACKUP_HANDLE_DB_NAME = "mafatih_backup_handles_v1";
 const BACKUP_HANDLE_STORE_NAME = "handles";
 const BACKUP_HANDLE_KEY = "linked_backup_file";
 const BACKUP_ROLLBACK_SESSION_KEY = "mafatih_backup_rollback_v1";
+const LINKED_BACKUP_AUTO_SYNC_DEBOUNCE_MS = 1500;
 let lastRestoreRollbackSnapshot = null;
+let linkedBackupAutoSyncTimerId = null;
+let linkedBackupAutoSyncInFlight = false;
+let linkedBackupAutoSyncPending = false;
 
 const BACKUP_ALLOWED_KEYS = Object.freeze([
   PROGRESS_KEY,
@@ -192,16 +200,22 @@ function getBackupFilename(now = new Date()) {
   return `amli-backup-${yyyy}-${mm}-${dd}.amli`;
 }
 
-function buildBackupEnvelope(now = new Date(), options = {}) {
+function getQadaBackupFilename(now = new Date()) {
+  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `amli-qada-${yyyy}-${mm}-${dd}.amli`;
+}
+
+function buildBackupEnvelope(now = new Date()) {
   if (typeof coreHooks.flushPendingTasbihPersistence === "function") {
     coreHooks.flushPendingTasbihPersistence(now);
   }
-  const includeQada = options?.includeQada !== false;
   const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
   const data = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
-      if (!includeQada && key === QADA_LEDGER_KEY) continue;
       let raw = null;
       try {
         raw = localStorage.getItem(key);
@@ -218,16 +232,29 @@ function buildBackupEnvelope(now = new Date(), options = {}) {
       }
     }
   }
-  const envelope = {
+  return {
     app: "amli",
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: d.toISOString(),
     data
   };
-  if (!includeQada) {
-    envelope.includeQada = false;
-  }
-  return envelope;
+}
+
+function buildStandaloneQadaEnvelope(now = new Date()) {
+  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const rawQada = typeof localStorage !== "undefined" ? readLocalStorageJson(QADA_LEDGER_KEY, null) : null;
+  const ledger = normalizeQadaLedger(rawQada || state.qadaLedger);
+  return {
+    version: 1,
+    exportedAt: d.toISOString(),
+    counts: cloneQadaMap(ledger.counts),
+    baselines: cloneQadaMap(ledger.baselines),
+    dailyPace: ledger.dailyPace,
+    recentLog: Array.isArray(ledger.recentLog) ? ledger.recentLog.slice(-QADA_RECENT_LOG_MAX) : [],
+    autoAccrualEnabled: Boolean(ledger.autoAccrualEnabled),
+    lastReconciledDate: ledger.lastReconciledDate || "",
+    reconciledDates: Array.isArray(ledger.reconciledDates) ? ledger.reconciledDates.slice(-QADA_MAX_RECONCILED_DATES) : []
+  };
 }
 
 function bytesToBase64Url(bytes) {
@@ -313,7 +340,7 @@ async function gzipBytes(bytes) {
 
 async function gunzipBytes(bytes) {
   if (typeof DecompressionStream !== "function") {
-    throw new Error("هذا المتصفح لا يدعم فك ضغط رمز النسخة الاحتياطية؛ يرجى استيراد ملف JSON بدلاً من ذلك.");
+    throw new Error("هذا المتصفح لا يدعم فك ضغط النسخة الاحتياطية على هذا الجهاز.");
   }
   try {
     const ds = new DecompressionStream("gzip");
@@ -457,6 +484,25 @@ async function encodePortableBackupCode(envelope, passphrase = "") {
   };
 }
 
+function formatBackupShareText(code) {
+  return `${BACKUP_SHARE_HEADER}\n\n${code}`;
+}
+
+function extractPortableBackupCode(rawInput) {
+  if (typeof rawInput !== "string") return "";
+  const trimmed = rawInput.trim();
+  if (!trimmed) return "";
+  if (/^AMLI1:(?:GZ|RAW|ENC):/i.test(trimmed) && !/[^\x00-\x7F]/.test(trimmed)) {
+    const compactDirect = trimmed.replace(/\s+/g, "");
+    if (/^AMLI1:(?:GZ|RAW|ENC):[A-Za-z0-9_-]+$/.test(compactDirect)) {
+      return compactDirect;
+    }
+    return "";
+  }
+  const match = trimmed.match(/(?:^|[\s«"'(])(AMLI1:(?:GZ|RAW|ENC):[A-Za-z0-9_-]+(?:[\r\n]+[A-Za-z0-9_-]+)*)(?=$|[\s»"')])/);
+  return match ? match[1].replace(/\s+/g, "") : "";
+}
+
 async function decodePortableBackupCode(rawInput, passphrase = "") {
   if (typeof rawInput === "string" && rawInput.length > BACKUP_IMPORT_MAX_RAW_CHARS) {
     throw createBackupSizeLimitError(
@@ -476,7 +522,7 @@ async function decodePortableBackupCode(rawInput, passphrase = "") {
     }
   }
 
-  const compact = trimmed.replace(/\s+/g, "");
+  const compact = extractPortableBackupCode(trimmed);
   let payloadBytes = null;
   let compressed = false;
 
@@ -496,7 +542,7 @@ async function decodePortableBackupCode(rawInput, passphrase = "") {
     payloadBytes = base64UrlToBytes(compact.slice(BACKUP_PREFIX_RAW.length));
     compressed = false;
   } else {
-    throw new Error("صيغة رمز النسخة الاحتياطية غير معروفة. يجب أن يبدأ الرمز بـ AMLI1 أو يكون ملف JSON صالحاً.");
+    throw new Error("صيغة النسخة الاحتياطية غير معروفة. يرجى اختيار ملف .amli صالح أو لصق نص النسخة الاحتياطية.");
   }
 
   const jsonBytes = compressed ? await gunzipBytes(payloadBytes) : payloadBytes;
@@ -1205,6 +1251,7 @@ function restorePreRestoreSnapshot() {
     } catch {}
   }
   rehydrateAppStateAfterImport();
+  notifyBackupDataChanged();
   return true;
 }
 
@@ -1220,7 +1267,8 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   const qadaExcluded = Boolean(validated.qadaExcluded);
 
   if (restoreMode === "replace") {
-    for (const key of BACKUP_ALLOWED_KEYS) {
+    const keysToClear = validated.isStandaloneQada ? [QADA_LEDGER_KEY] : BACKUP_ALLOWED_KEYS;
+    for (const key of keysToClear) {
       if (qadaExcluded && key === QADA_LEDGER_KEY) continue;
       try {
         localStorage.removeItem(key);
@@ -1280,6 +1328,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
     }
   }
 
+  notifyBackupDataChanged();
   return {
     mode: restoreMode,
     restoredKeys: Object.keys(incoming).length
@@ -1349,10 +1398,13 @@ function canShareBackupText() {
   return typeof navigator !== "undefined" && typeof navigator.share === "function";
 }
 
-async function downloadBackupBlob(envelope, passphrase = "", now = new Date()) {
-  const filename = getBackupFilename(now);
+async function downloadBackupBlob(envelope, passphrase = "", now = new Date(), options = {}) {
+  const rawName = typeof options?.filename === "string" && options.filename.trim()
+    ? options.filename.trim()
+    : (options?.standaloneQada ? getQadaBackupFilename(now) : getBackupFilename(now));
+  const filename = rawName.endsWith(".amli") ? rawName : `${rawName}.amli`;
   const encoded = await encodePortableBackupCode(envelope, passphrase);
-  const blob = new Blob([encoded.code], { type: "text/plain;charset=utf-8" });
+  const blob = new Blob([encoded.code], { type: BACKUP_FILE_MIME });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -1364,37 +1416,44 @@ async function downloadBackupBlob(envelope, passphrase = "", now = new Date()) {
     a.remove();
     URL.revokeObjectURL(url);
   }, 100);
-  return { method: "download", filename, code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
+  return { method: "download", filename, mimeType: BACKUP_FILE_MIME, code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
+}
+
+async function downloadQadaBackupBlob(now = new Date(), options = {}) {
+  const envelope = buildStandaloneQadaEnvelope(now);
+  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
+  return downloadBackupBlob(envelope, passphrase, now, { standaloneQada: true });
 }
 
 async function exportBackupToFile(now = new Date(), options = {}) {
-  const envelope = buildBackupEnvelope(now, options);
+  const envelope = buildBackupEnvelope(now);
   const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
   const res = await downloadBackupBlob(envelope, passphrase, now);
   const msg = `تم تصدير النسخة الاحتياطية (${res.filename})`;
   toast(msg);
   announceStatus(msg);
-  return { ok: true, filename: res.filename, envelope, code: res.code, encrypted: res.encrypted, keyCount: Object.keys(envelope.data).length };
+  return { ok: true, filename: res.filename, mimeType: res.mimeType, envelope, code: res.code, encrypted: res.encrypted, keyCount: Object.keys(envelope.data).length };
 }
 
 async function shareBackupText(envelope, passphrase = "") {
   const encoded = await encodePortableBackupCode(envelope, passphrase);
+  const shareText = formatBackupShareText(encoded.code);
   if (canShareBackupText()) {
     try {
       await navigator.share({
-        title: "نسخة احتياطية — مفاتيح الجنان",
-        text: encoded.code
+        title: "نسخة احتياطية — عملي (مفاتيح الجنان)",
+        text: shareText
       });
-      return { method: "share", code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
+      return { method: "share", code: encoded.code, shareText, encrypted: encoded.encrypted, compressed: encoded.compressed };
     } catch (err) {
       if (err && err.name === "AbortError") {
-        return { method: "cancelled", code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
+        return { method: "cancelled", code: encoded.code, shareText, encrypted: encoded.encrypted, compressed: encoded.compressed };
       }
     }
   }
-  const copied = await copyTextFallback(encoded.code);
+  const copied = await copyTextFallback(shareText);
   if (copied) {
-    return { method: "copy", code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
+    return { method: "copy", code: encoded.code, shareText, encrypted: encoded.encrypted, compressed: encoded.compressed };
   }
   throw new Error("تعذرت مشاركة أو نسخ نص النسخة الاحتياطية.");
 }
@@ -1438,6 +1497,9 @@ async function readStoredBackupHandle() {
         if (rec && rec.handle) {
           state.linkedBackupHandle = rec.handle;
           state.linkedBackupUpdatedAt = rec.updatedAt || null;
+          try {
+            if (typeof localStorage !== "undefined") localStorage.setItem(LINKED_BACKUP_ACTIVE_KEY, "1");
+          } catch {}
           resolve(rec.handle);
         } else {
           resolve(null);
@@ -1453,6 +1515,9 @@ async function readStoredBackupHandle() {
 async function storeBackupHandle(handle, updatedAt = new Date().toISOString()) {
   state.linkedBackupHandle = handle;
   state.linkedBackupUpdatedAt = updatedAt;
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(LINKED_BACKUP_ACTIVE_KEY, "1");
+  } catch {}
   const db = await openBackupHandleDb();
   if (!db) return;
   return new Promise(resolve => {
@@ -1468,8 +1533,12 @@ async function storeBackupHandle(handle, updatedAt = new Date().toISOString()) {
 }
 
 async function clearStoredBackupHandle() {
+  cancelLinkedBackupAutoSync();
   state.linkedBackupHandle = null;
   state.linkedBackupUpdatedAt = null;
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(LINKED_BACKUP_ACTIVE_KEY);
+  } catch {}
   const db = await openBackupHandleDb();
   if (!db) return;
   return new Promise(resolve => {
@@ -1484,16 +1553,18 @@ async function clearStoredBackupHandle() {
   });
 }
 
-async function writeBackupCodeToFileHandle(handle, envelope, passphrase = "") {
+async function writeBackupCodeToFileHandle(handle, envelope, passphrase = "", { silent = false } = {}) {
   if (!handle || typeof handle.createWritable !== "function") {
+    if (silent) return false;
     throw new Error("تعذر الوصول إلى الملف المرتبط.");
   }
   if (typeof handle.queryPermission === "function") {
     let perm = await handle.queryPermission({ mode: "readwrite" });
-    if (perm !== "granted" && typeof handle.requestPermission === "function") {
+    if (perm !== "granted" && !silent && typeof handle.requestPermission === "function") {
       perm = await handle.requestPermission({ mode: "readwrite" });
     }
     if (perm !== "granted") {
+      if (silent) return false;
       throw new Error("لم يتم منح إذن الكتابة إلى الملف المرتبط.");
     }
   }
@@ -1501,6 +1572,7 @@ async function writeBackupCodeToFileHandle(handle, envelope, passphrase = "") {
   const writable = await handle.createWritable();
   await writable.write(encoded.code);
   await writable.close();
+  return true;
 }
 
 async function linkBackupFile(now = new Date(), options = {}) {
@@ -1512,11 +1584,11 @@ async function linkBackupFile(now = new Date(), options = {}) {
     types: [
       {
         description: "ملف نسخة احتياطية (.amli)",
-        accept: { "text/plain": [".amli"] }
+        accept: { [BACKUP_FILE_MIME]: [".amli"] }
       }
     ]
   });
-  const envelope = buildBackupEnvelope(now, options);
+  const envelope = buildBackupEnvelope(now);
   const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
   await writeBackupCodeToFileHandle(handle, envelope, passphrase);
   const updatedAt = now.toISOString();
@@ -1524,18 +1596,82 @@ async function linkBackupFile(now = new Date(), options = {}) {
   return { name: handle.name || "amli-backup.amli", updatedAt };
 }
 
-async function updateLinkedBackupFile(now = new Date(), options = {}) {
-  const handle = await readStoredBackupHandle();
-  if (!handle) {
-    throw new Error("لا يوجد ملف نسخ احتياطي مرتبط حالياً.");
-  }
-  const envelope = buildBackupEnvelope(now, options);
-  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
-  await writeBackupCodeToFileHandle(handle, envelope, passphrase);
-  const updatedAt = now.toISOString();
-  await storeBackupHandle(handle, updatedAt);
-  return { name: handle.name || "amli-backup.amli", updatedAt };
+function refreshLinkedBackupStatusEl(handle) {
+  if (typeof document === "undefined" || !state.backupDialogOpen) return;
+  const nameEl = $("#backupLinkedFileName");
+  if (!nameEl || !handle) return;
+  const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
+  nameEl.textContent = `${handle.name || "amli-backup.amli"}${ts}`;
 }
+
+async function syncLinkedBackupFileSilently(now = new Date()) {
+  try {
+    const handle = await readStoredBackupHandle();
+    if (!handle || typeof handle.createWritable !== "function") {
+      return { ok: false, reason: "no-handle" };
+    }
+    if (typeof handle.queryPermission === "function") {
+      const perm = await handle.queryPermission({ mode: "readwrite" });
+      if (perm !== "granted") {
+        return { ok: false, reason: "permission-required" };
+      }
+    }
+    const refNow = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+    const envelope = buildBackupEnvelope(refNow);
+    const wrote = await writeBackupCodeToFileHandle(handle, envelope, "", { silent: true });
+    if (!wrote) {
+      return { ok: false, reason: "write-skipped" };
+    }
+    const updatedAt = refNow.toISOString();
+    await storeBackupHandle(handle, updatedAt);
+    refreshLinkedBackupStatusEl(handle);
+    return { ok: true, name: handle.name || "amli-backup.amli", updatedAt };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+function cancelLinkedBackupAutoSync() {
+  if (linkedBackupAutoSyncTimerId !== null) {
+    clearTimeout(linkedBackupAutoSyncTimerId);
+    linkedBackupAutoSyncTimerId = null;
+  }
+  linkedBackupAutoSyncPending = false;
+}
+
+function scheduleLinkedBackupAutoSync(delayMs = LINKED_BACKUP_AUTO_SYNC_DEBOUNCE_MS) {
+  if (linkedBackupAutoSyncInFlight) {
+    linkedBackupAutoSyncPending = true;
+    return;
+  }
+  if (linkedBackupAutoSyncTimerId !== null) {
+    clearTimeout(linkedBackupAutoSyncTimerId);
+    linkedBackupAutoSyncTimerId = null;
+  }
+  const wait = Number.isFinite(delayMs) && delayMs >= 0 ? delayMs : LINKED_BACKUP_AUTO_SYNC_DEBOUNCE_MS;
+  linkedBackupAutoSyncTimerId = setTimeout(async () => {
+    linkedBackupAutoSyncTimerId = null;
+    if (linkedBackupAutoSyncInFlight) {
+      linkedBackupAutoSyncPending = true;
+      return;
+    }
+    linkedBackupAutoSyncInFlight = true;
+    try {
+      await syncLinkedBackupFileSilently();
+    } finally {
+      linkedBackupAutoSyncInFlight = false;
+      if (linkedBackupAutoSyncPending) {
+        linkedBackupAutoSyncPending = false;
+        scheduleLinkedBackupAutoSync(wait);
+      }
+    }
+  }, wait);
+  if (linkedBackupAutoSyncTimerId && typeof linkedBackupAutoSyncTimerId.unref === "function") {
+    linkedBackupAutoSyncTimerId.unref();
+  }
+}
+
+lazyHooks.scheduleLinkedBackupAutoSync = scheduleLinkedBackupAutoSync;
 
 function formatBackupTimestamp(isoStr) {
   return formatGregorianTimestampAr(isoStr);
@@ -1564,14 +1700,7 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-sec-title">
             <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
           </div>
-          <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
-          <label class="backup-toggle-row" for="backupIncludeQadaToggle">
-            <span class="backup-toggle-copy">
-              <span class="backup-toggle-title">تضمين سجل القضاء وخطة السداد</span>
-              <span class="backup-toggle-sub">إدراج عدادات قضاء الصلوات والصيام وخطة السداد ضمن النسخة الاحتياطية</span>
-            </span>
-            <span class="sw"><input type="checkbox" id="backupIncludeQadaToggle" checked><span class="thumb"></span></span>
-          </label>
+          <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء وخطة السداد، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-field">
             <label class="backup-field-label" for="backupExportPassphrase">كلمة مرور التشفير (اختيارية)</label>
             <input type="password" class="backup-input" id="backupExportPassphrase" autocomplete="new-password" placeholder="اتركها فارغة للتصدير دون تشفير أو أدخل كلمة مرور...">
@@ -1586,21 +1715,26 @@ function openBackupModal(triggerEl = null, options = {}) {
               <span>مشاركة</span>
             </button>
           </div>
+          <div class="backup-btn-row">
+            <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn">
+              ${ic("download", "s16")}
+              <span>تنزيل سجل القضاء وخطة السداد (<bdi dir="ltr">.amli</bdi>)</span>
+            </button>
+          </div>
           <div class="backup-error-box" id="backupExportError" role="alert" hidden></div>
         </div>
 
         ${hasFileHandleSync ? `
         <div class="backup-sec" id="backupLinkedFileSection">
           <div class="backup-sec-title">
-            <span>مزامنة ملف محلي مرتبط</span>
+            <span>مزامنة تلقائية مع ملف محلي مرتبط</span>
           </div>
-          <p class="backup-sec-note">اربط ملفاً داخل مجلد متزامن (مثل iCloud أو Google Drive أو OneDrive) لتحديث النسخة الاحتياطية بنقرة واحدة.</p>
+          <p class="backup-sec-note">اربط ملفاً (<bdi dir="ltr">.amli</bdi>) داخل مجلد متزامن (مثل iCloud أو Google Drive أو OneDrive) ليتم تحديث النسخة الاحتياطية تلقائياً عند كل تغيير في بياناتك.</p>
           <div id="backupLinkedFileStatus" hidden>
             <span class="backup-file-pill" id="backupLinkedFileName"></span>
           </div>
           <div class="backup-btn-row">
             <button type="button" class="btn tonal sl" id="backupLinkFileBtn">ربط ملف نسخ احتياطي</button>
-            <button type="button" class="btn btn-primary sl" id="backupUpdateLinkedBtn" hidden>تحديث الملف المرتبط</button>
             <button type="button" class="btn outlined sl" id="backupUnlinkFileBtn" hidden>إلغاء الربط</button>
           </div>
         </div>` : ""}
@@ -1611,12 +1745,12 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-sec-title">
             <span>استيراد من نص أو ملف نسخة احتياطية</span>
           </div>
-          <p class="backup-sec-note">اختر ملف نسخة احتياطية (<bdi dir="ltr">.amli</bdi>) أو الصق نص النسخة الاحتياطية لمعاينة البيانات قبل الاستعادة. يدعم أيضاً الملفات السابقة وملفات سجل القضاء.</p>
+          <p class="backup-sec-note">اختر ملف نسخة احتياطية (<bdi dir="ltr">.amli</bdi>) أو الصق رسالة النسخة الاحتياطية لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء وخطة السداد.</p>
           <div class="backup-btn-row backup-file-picker">
-            <input type="file" class="sr-only backup-file-input" id="backupImportFileInput" accept=".amli,.txt,.json,text/plain,application/json">
+            <input type="file" class="sr-only backup-file-input" id="backupImportFileInput" accept=".amli">
             <label class="btn tonal sl backup-file-label" for="backupImportFileInput">
               ${ic("upload", "s16")}
-              <span>اختيار ملف النسخة</span>
+              <span>اختيار ملف النسخة (<bdi dir="ltr">.amli</bdi>)</span>
             </label>
           </div>
           <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق نص النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="نص النسخة الاحتياطية للاستيراد"></textarea>
@@ -1713,10 +1847,8 @@ function openBackupModal(triggerEl = null, options = {}) {
 
   const readExportOptions = () => {
     const pwdInput = $("#backupExportPassphrase");
-    const qadaToggle = $("#backupIncludeQadaToggle");
     return {
-      passphrase: pwdInput ? pwdInput.value : "",
-      includeQada: qadaToggle ? Boolean(qadaToggle.checked) : true
+      passphrase: pwdInput ? pwdInput.value : ""
     };
   };
 
@@ -1725,7 +1857,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       showExportErr("");
       try {
         const opts = readExportOptions();
-        const res = await shareBackupText(buildBackupEnvelope(new Date(), { includeQada: opts.includeQada }), opts.passphrase);
+        const res = await shareBackupText(buildBackupEnvelope(new Date()), opts.passphrase);
         if (res.method === "share") {
           toast("تمت مشاركة نص النسخة الاحتياطية");
           announceStatus("تمت مشاركة نص النسخة الاحتياطية");
@@ -1744,7 +1876,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       showExportErr("");
       try {
         const opts = readExportOptions();
-        await downloadBackupBlob(buildBackupEnvelope(new Date(), { includeQada: opts.includeQada }), opts.passphrase);
+        await downloadBackupBlob(buildBackupEnvelope(new Date()), opts.passphrase);
         toast("تم تنزيل ملف النسخة الاحتياطية (.amli)");
         announceStatus("تم تنزيل ملف النسخة الاحتياطية");
       } catch (err) {
@@ -1753,18 +1885,32 @@ function openBackupModal(triggerEl = null, options = {}) {
     };
   }
 
+  if ($("#backupDownloadQadaBtn")) {
+    $("#backupDownloadQadaBtn").onclick = async () => {
+      showExportErr("");
+      try {
+        const opts = readExportOptions();
+        await downloadQadaBackupBlob(new Date(), { passphrase: opts.passphrase });
+        toast("تم تنزيل سجل القضاء وخطة السداد (.amli)");
+        announceStatus("تم تنزيل ملف سجل القضاء وخطة السداد");
+      } catch (err) {
+        showExportErr(err && err.message ? err.message : "تعذر تنزيل سجل القضاء وخطة السداد.");
+      }
+    };
+  }
+
   function syncLinkedFileUI(handle) {
     if (!hasFileHandleSync) return;
     const statusWrap = $("#backupLinkedFileStatus");
     const nameEl = $("#backupLinkedFileName");
-    const updateBtn = $("#backupUpdateLinkedBtn");
+    const linkBtn = $("#backupLinkFileBtn");
     const unlinkBtn = $("#backupUnlinkFileBtn");
     const hasHandle = Boolean(handle);
     if (statusWrap) statusWrap.hidden = !hasHandle;
-    if (updateBtn) updateBtn.hidden = !hasHandle;
     if (unlinkBtn) unlinkBtn.hidden = !hasHandle;
+    if (linkBtn) linkBtn.textContent = hasHandle ? "تغيير الملف المرتبط" : "ربط ملف نسخ احتياطي";
     if (hasHandle && nameEl) {
-      const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
+      const ts = state.linkedBackupUpdatedAt ? ` • آخر تحديث تلقائي: ${formatBackupTimestamp(state.linkedBackupUpdatedAt)}` : "";
       nameEl.textContent = `${handle.name || "amli-backup.amli"}${ts}`;
     }
   }
@@ -1779,25 +1925,11 @@ function openBackupModal(triggerEl = null, options = {}) {
         try {
           const info = await linkBackupFile(new Date(), readExportOptions());
           syncLinkedFileUI(state.linkedBackupHandle);
-          toast(`تم ربط وحفظ الملف: ${info.name}`);
-          announceStatus("تم ربط ملف النسخ الاحتياطي وحفظه");
+          toast(`تم ربط الملف للتحديث التلقائي: ${info.name}`);
+          announceStatus("تم ربط ملف النسخ الاحتياطي للتحديث التلقائي");
         } catch (err) {
           if (err && err.name === "AbortError") return;
           showExportErr(err && err.message ? err.message : "تعذر ربط ملف النسخ الاحتياطي.");
-        }
-      };
-    }
-    if ($("#backupUpdateLinkedBtn")) {
-      $("#backupUpdateLinkedBtn").onclick = async () => {
-        showExportErr("");
-        try {
-          const info = await updateLinkedBackupFile(new Date(), readExportOptions());
-          syncLinkedFileUI(state.linkedBackupHandle);
-          toast(`تم تحديث الملف المرتبط: ${info.name}`);
-          announceStatus("تم تحديث ملف النسخ الاحتياطي المرتبط");
-        } catch (err) {
-          if (err && err.name === "AbortError") return;
-          showExportErr(err && err.message ? err.message : "تعذر تحديث الملف المرتبط.");
         }
       };
     }
@@ -1818,8 +1950,8 @@ function openBackupModal(triggerEl = null, options = {}) {
 
   function syncImportPassphraseVisibility() {
     if (!codeInput || !pwdInputImport) return;
-    const compact = codeInput.value.replace(/\s+/g, "");
-    const isEnc = compact.startsWith(BACKUP_PREFIX_ENC);
+    const extracted = extractPortableBackupCode(codeInput.value);
+    const isEnc = Boolean(extracted && extracted.startsWith(BACKUP_PREFIX_ENC));
     pwdInputImport.hidden = !isEnc;
     if (pwdWrapImport) pwdWrapImport.hidden = !isEnc;
   }
@@ -1938,9 +2070,15 @@ function openBackupModal(triggerEl = null, options = {}) {
 
 export {
   BACKUP_ALLOWED_KEYS,
+  BACKUP_FILE_MIME,
+  BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
   getBackupFilename,
+  getQadaBackupFilename,
   buildBackupEnvelope,
+  buildStandaloneQadaEnvelope,
+  formatBackupShareText,
+  extractPortableBackupCode,
   encodePortableBackupCode,
   decodePortableBackupCode,
   validateAndNormalizeBackupEnvelope,
@@ -1948,7 +2086,11 @@ export {
   rehydrateAppStateAfterImport,
   restorePreRestoreSnapshot,
   downloadBackupBlob,
+  downloadQadaBackupBlob,
   shareBackupText,
   exportBackupToFile,
+  syncLinkedBackupFileSilently,
+  scheduleLinkedBackupAutoSync,
+  cancelLinkedBackupAutoSync,
   openBackupModal
 };

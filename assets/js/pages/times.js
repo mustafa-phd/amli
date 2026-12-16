@@ -15,7 +15,8 @@ import {
   setSvgIcon,
   announceStatus,
   formatArCount,
-  normalizeUiDigits
+  normalizeUiDigits,
+  notifyBackupDataChanged
 } from "../state.js";
 import {
   bootPage,
@@ -1612,6 +1613,7 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
   el.onchange = e => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
+    notifyBackupDataChanged();
     syncWorshipToggleSummary();
     renderWorshipTimes();
   };
