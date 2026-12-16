@@ -1,4 +1,4 @@
-function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
+export function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
   if (
     !Number.isInteger(gMonth) || !Number.isInteger(gDay) ||
     typeof startMonth !== "number" || typeof startDay !== "number" ||
@@ -378,10 +378,10 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
     let isDay = false;
     let isOccNight = false;
     let isOccDay = false;
-    if (Array.isArray(schedRules) && schedRules.length > 0) {
-      for (let j = 0; j < schedRules.length; j++) {
-        const rule = schedRules[j];
-        const res = resolveCalendarRuleBuckets(rule, it.execution_window, m, d, mLen, dow, gMonth, gDay, matchOpts);
+    const applyRules = (rules, execWin) => {
+      for (let j = 0; j < rules.length; j++) {
+        const rule = rules[j];
+        const res = resolveCalendarRuleBuckets(rule, execWin, m, d, mLen, dow, gMonth, gDay, matchOpts);
         if (res.matched) {
           const isNonWeekdayRule = Boolean(rule && rule.type !== "weekday");
           if (res.night) {
@@ -394,6 +394,9 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
           }
         }
       }
+    };
+    if (Array.isArray(schedRules) && schedRules.length > 0) {
+      applyRules(schedRules, it.execution_window);
     } else if (it.execution_window) {
       const res = resolveExecutionWindowBuckets(it.execution_window, m, d, mLen, dow, gMonth, gDay, matchOpts);
       if (res.matched) {
@@ -403,21 +406,7 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
         if (res.occDay) isOccDay = true;
       }
     } else if (Array.isArray(it.calendar_rules) && it.calendar_rules.length > 0) {
-      for (let j = 0; j < it.calendar_rules.length; j++) {
-        const rule = it.calendar_rules[j];
-        const res = resolveCalendarRuleBuckets(rule, null, m, d, mLen, dow, gMonth, gDay, matchOpts);
-        if (res.matched) {
-          const isNonWeekdayRule = Boolean(rule && rule.type !== "weekday");
-          if (res.night) {
-            isNight = true;
-            if (isNonWeekdayRule) isOccNight = true;
-          }
-          if (res.day) {
-            isDay = true;
-            if (isNonWeekdayRule) isOccDay = true;
-          }
-        }
-      }
+      applyRules(it.calendar_rules, null);
     }
 
     if (isNight && !nightSeen.has(it.id)) {

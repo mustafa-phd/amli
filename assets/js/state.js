@@ -462,16 +462,23 @@ const IP_GEOLOCATION_ENDPOINT = "https://get.geojs.io/v1/ip/geo.json";
 const IP_GEOLOCATION_TIMEOUT_MS = 4000;
 const IP_GEOLOCATION_NEAREST_KM = 120;
 
-function readUnifiedLocationSettingsRaw() {
-  if (typeof localStorage === "undefined") return null;
+function readLocalStorageJson(key, fallback = null, { plainObject = false } = {}) {
+  if (typeof localStorage === "undefined" || !localStorage) return fallback;
   try {
-    const raw = (typeof localStorage !== "undefined" ? localStorage.getItem(LOCATION_SETTINGS_KEY) : null);
-    if (!raw) return null;
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+    if (plainObject && (!parsed || typeof parsed !== "object" || Array.isArray(parsed))) {
+      return fallback;
+    }
+    return parsed;
   } catch {
-    return null;
+    return fallback;
   }
+}
+
+function readUnifiedLocationSettingsRaw() {
+  return readLocalStorageJson(LOCATION_SETTINGS_KEY, null, { plainObject: true });
 }
 
 function readOnlineGeocodingEnabled() {
@@ -635,7 +642,6 @@ const state = {
   sourcesById: new Map(),
   citationsById: null,
   citationsLoaded: false,
-  citationsPromise: null,
   dataMode: "static",
   dataLoaded: false,
   dataError: null,
@@ -1063,14 +1069,8 @@ let tasbihStateDirty = false;
 const tasbihLocalDirtyFields = new Set();
 
 function readTasbihStateFromStorage() {
-  try {
-    if (typeof localStorage === "undefined") return null;
-    const raw = localStorage.getItem(TASBIH_STATE_KEY);
-    if (raw == null) return null;
-    return normalizeTasbihState(JSON.parse(raw));
-  } catch {
-    return null;
-  }
+  const parsed = readLocalStorageJson(TASBIH_STATE_KEY, undefined);
+  return parsed === undefined ? null : normalizeTasbihState(parsed);
 }
 
 function markTasbihDirtyFields(...fields) {
@@ -1575,8 +1575,7 @@ export {
   IP_GEOLOCATION_TIMEOUT_MS,
   IP_GEOLOCATION_NEAREST_KM,
   VALID_LOCATION_SOURCES,
-  readUnifiedLocationSettingsRaw,
-  readOnlineGeocodingEnabled,
+  readLocalStorageJson,
   isValidCoords,
   parseSavedLocationRecord,
   readSavedLocationRecord,

@@ -39,6 +39,7 @@ import {
   EXCUSED_PAUSE_ACTIVE_KEY,
   readExcusedPauseActive,
   saveExcusedPauseActive,
+  readLocalStorageJson,
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
   normalizeQadaLedger,
@@ -222,9 +223,9 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=193";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=193";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=193";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=194";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=194";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=194";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -403,16 +404,6 @@ function syncNotifBtn() {
   btn.classList.toggle("active", alertsEnabled && hasNotificationApi && Notification.permission === "granted");
   btn.setAttribute("aria-label", label);
   btn.title = label;
-}
-
-async function handleNotifDisableClick(e) {
-  const mod = await loadNotifUiModule();
-  return mod.handleNotifDisableClick(e);
-}
-
-async function handleNotifEnableClick(e) {
-  const mod = await loadNotifUiModule();
-  return mod.handleNotifEnableClick(e);
 }
 
 async function handleNotifBtnClick(e) {
@@ -1231,12 +1222,6 @@ function getWorshipHistoryMaxDays() {
   return WORSHIP_HISTORY_MAX_DAYS;
 }
 
-function getObligatoryPrayerIds() {
-  return Array.isArray(OBLIGATORY_PRAYER_IDS)
-    ? OBLIGATORY_PRAYER_IDS
-    : ["subh", "dhuhr", "asr", "maghrib", "isha"];
-}
-
 function normalizeWorshipDayEntry(rawDay) {
   if (!rawDay || typeof rawDay !== "object" || Array.isArray(rawDay)) return null;
   const stations = Object.create(null);
@@ -1383,15 +1368,7 @@ function syncObjectInPlace(target, source) {
 }
 
 function readWorshipHistoryFromStorage() {
-  let parsed = {};
-  try {
-    if (typeof localStorage === "undefined") return {};
-    const raw = localStorage.getItem(getWorshipHistoryKey());
-    parsed = raw ? JSON.parse(raw) : {};
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) parsed = {};
-  } catch {
-    parsed = {};
-  }
+  const parsed = readLocalStorageJson(getWorshipHistoryKey(), {}, { plainObject: true });
   return migrateLegacyWorshipHistoryKeys(parsed);
 }
 
@@ -1667,7 +1644,7 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = 
 function getWorshipDayObligatoryCount(history, dateKey) {
   const day = history && history[dateKey];
   if (!day || !day.stations) return 0;
-  return getObligatoryPrayerIds().reduce((acc, pid) => acc + (day.stations[pid]?.done ? 1 : 0), 0);
+  return OBLIGATORY_PRAYER_IDS.reduce((acc, pid) => acc + (day.stations[pid]?.done ? 1 : 0), 0);
 }
 
 function isWorshipDayExcused(history, dateKey) {
@@ -1707,7 +1684,7 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
   const safeHist = history && typeof history === "object" ? history : {};
   const todayHijri = resolveHijriDate(now);
   const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
-  const reqCount = getObligatoryPrayerIds().length;
+  const reqCount = OBLIGATORY_PRAYER_IDS.length;
   const todayCompletedPrayers = getWorshipDayObligatoryCount(safeHist, todayKey);
   const todayAllObligatory = todayCompletedPrayers >= reqCount;
   const todayExcused = isWorshipDayExcused(safeHist, todayKey);
@@ -1913,6 +1890,24 @@ function formatHijriDateAr(h) {
 
 // openHijriAdjustModal extracted to lazy module assets/js/hijri-modal.js
 
+function applyHijriDateUpdatePreservingSelection(nextHijri) {
+  const prevHijri = state.hijri;
+  const wasViewingToday = Boolean(
+    state.viewHijri &&
+    state.viewHijri.year === prevHijri.year &&
+    state.viewHijri.month === prevHijri.month
+  );
+  const wasSelectingToday = Boolean(
+    state.selectedDay &&
+    state.selectedDay.year === prevHijri.year &&
+    state.selectedDay.month === prevHijri.month &&
+    state.selectedDay.day === prevHijri.day
+  );
+  state.hijri = nextHijri;
+  if (wasViewingToday) state.viewHijri = { ...nextHijri };
+  if (wasSelectingToday) state.selectedDay = { ...nextHijri };
+}
+
 async function loadHijriMonthsTable() {
   try {
     const forceRefresh = isManifestFileStale("hijri_months.json");
@@ -1924,22 +1919,8 @@ async function loadHijriMonthsTable() {
     const result = applyHijriMonthsTable(payload);
     recordManifestFileHash("hijri_months.json");
     if (result.changed && !HIJRI_INTL.supported && state.hijri) {
-      const prevHijri = state.hijri;
       const nextHijri = addHijriDays(computeAutoHijriDate(), state.hijriOffset);
-      const wasViewingToday = Boolean(
-        state.viewHijri &&
-        state.viewHijri.year === prevHijri.year &&
-        state.viewHijri.month === prevHijri.month
-      );
-      const wasSelectingToday = Boolean(
-        state.selectedDay &&
-        state.selectedDay.year === prevHijri.year &&
-        state.selectedDay.month === prevHijri.month &&
-        state.selectedDay.day === prevHijri.day
-      );
-      state.hijri = nextHijri;
-      if (wasViewingToday) state.viewHijri = { ...nextHijri };
-      if (wasSelectingToday) state.selectedDay = { ...nextHijri };
+      applyHijriDateUpdatePreservingSelection(nextHijri);
       dayMatchCache.clear();
       syncHijriDisplay();
       renderCalendar();
@@ -2052,21 +2033,7 @@ function syncHijriRollover(now = new Date()) {
     return false;
   }
   flushPendingTasbihPersistence();
-  const prevHijri = state.hijri;
-  const wasViewingTodayMonth = Boolean(
-    state.viewHijri &&
-    state.viewHijri.year === prevHijri.year &&
-    state.viewHijri.month === prevHijri.month
-  );
-  const wasSelectingToday = Boolean(
-    state.selectedDay &&
-    state.selectedDay.year === prevHijri.year &&
-    state.selectedDay.month === prevHijri.month &&
-    state.selectedDay.day === prevHijri.day
-  );
-  state.hijri = nextHijri;
-  if (wasViewingTodayMonth) state.viewHijri = { ...nextHijri };
-  if (wasSelectingToday) state.selectedDay = { ...nextHijri };
+  applyHijriDateUpdatePreservingSelection(nextHijri);
   invalidateWorshipCache();
   dayMatchCache.clear();
   syncHijriDisplay();
@@ -3739,6 +3706,23 @@ async function readDetailsBatchFromIdb(itemIds) {
 
 let cachedIdbDetailKeys = null;
 
+async function runDetailsReadWriteTx(onStore) {
+  const db = await openLibraryDb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readwrite");
+      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
+      onStore(store);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 async function writeChunkToIdb(chunkObj) {
   if (!chunkObj || typeof chunkObj !== "object" || Array.isArray(chunkObj)) return false;
   const entries = Object.entries(chunkObj).filter(([, detail]) => Boolean(detail));
@@ -3747,21 +3731,10 @@ async function writeChunkToIdb(chunkObj) {
   for (let i = 0; i < entries.length; i++) {
     bodySearchIndexCache.delete(String(entries[i][0]));
   }
-  const db = await openLibraryDb();
-  if (!db) return false;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readwrite");
-      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
-      const updatedAt = Date.now();
-      for (const [itemId, detail] of entries) {
-        store.put({ detail, updatedAt }, String(itemId));
-      }
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch {
-      resolve(false);
+  return runDetailsReadWriteTx(store => {
+    const updatedAt = Date.now();
+    for (const [itemId, detail] of entries) {
+      store.put({ detail, updatedAt }, String(itemId));
     }
   });
 }
@@ -3774,20 +3747,9 @@ async function deleteDetailKeysFromIdb(itemIds) {
   for (let i = 0; i < keys.length; i++) {
     bodySearchIndexCache.delete(keys[i]);
   }
-  const db = await openLibraryDb();
-  if (!db) return false;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readwrite");
-      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
-      for (const key of keys) {
-        store.delete(key);
-      }
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch {
-      resolve(false);
+  return runDetailsReadWriteTx(store => {
+    for (const key of keys) {
+      store.delete(key);
     }
   });
 }
@@ -3889,15 +3851,7 @@ function getManifestFileHash(manifest, filename) {
 }
 
 function readStoredManifestHashes() {
-  try {
-    if (typeof localStorage === "undefined" || !localStorage) return {};
-    const raw = localStorage.getItem(MAFATIH_MANIFEST_HASHES_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+  return readLocalStorageJson(MAFATIH_MANIFEST_HASHES_KEY, {}, { plainObject: true });
 }
 
 function saveStoredManifestHashes(hashes) {
@@ -4792,9 +4746,6 @@ async function fetchItemDetail(itemId, signal) {
   return mod.fetchItemDetail(itemId, signal);
 }
 
-function getCitationPendingNoticeText(citations, tierOrOptions = null) {
-  return lazyHooks.getCitationPendingNoticeText ? lazyHooks.getCitationPendingNoticeText(citations, tierOrOptions) : "";
-}
 function renderProvenanceHtml(item, options = {}) {
   return lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(item, options) : "";
 }
@@ -5065,7 +5016,6 @@ Object.assign(coreHooks, {
   exportBackupToFile,
   getIslamicDayContext,
   computeAutoHijriDate,
-  formatHijriOffsetTag,
   setHijriOffset,
   getEffectiveAlertPrefs,
   writeChunkToIdb,
@@ -5112,8 +5062,6 @@ export {
   closeHeaderPopovers,
   syncNotifBtn,
   handleNotifBtnClick,
-  handleNotifDisableClick,
-  handleNotifEnableClick,
   formatApproxCoords,
   syncAlertPrefsUI,
   monthLen,
@@ -5256,7 +5204,6 @@ export {
   syncDlgSourceButton,
   closeDlgSourcePopover,
   toggleDlgSourcePopover,
-  getCitationPendingNoticeText,
   renderProvenanceHtml,
   renderActSourcePopoverHtml,
   applyReaderPrefs,
