@@ -348,6 +348,7 @@ export async function validateMidnightAlerts() {
       ...normalizeAlertPrefs({}),
       enabled: true,
       midnight: true,
+      nightPrayer: true,
       extraStations: true,
       soundMode: "chime"
     });
