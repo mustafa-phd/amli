@@ -35,6 +35,10 @@ const NOCTURNAL_ALERT_STATION_IDS = new Set([
   "midnight", "layl", "sahar", "eve_deeds"
 ]);
 
+const MORNING_ALERT_STATION_IDS = new Set([
+  "fajr", "subh", "imsak", "nafila_fajr", "bayn"
+]);
+
 function isNocturnalAlertStation(st) {
   if (!st || typeof st !== "object") return false;
   const baseId = st.isPreAlert && st.baseStationId ? st.baseStationId : st.id;
@@ -44,7 +48,14 @@ function isNocturnalAlertStation(st) {
 function resolveAlertStationTagDayKey(st, timezone) {
   const refTime = (st && st.isPreAlert && TzDate.isValidDateObj(st.targetTime)) ? st.targetTime : st.time;
   if (!isNocturnalAlertStation(st)) {
-    return TzDate.getCivilDateKey(st.time, timezone);
+    if (st && TzDate.isValidDateObj(st.dayAnchor)) {
+      return TzDate.getCivilDateKey(st.dayAnchor, timezone);
+    }
+    const baseId = st && st.isPreAlert && st.baseStationId ? st.baseStationId : (st && st.id);
+    const fallbackRef = (MORNING_ALERT_STATION_IDS.has(baseId) && TzDate.isValidDateObj(refTime))
+      ? new Date(refTime.getTime() + 6 * 3600000)
+      : refTime;
+    return TzDate.getCivilDateKey(fallbackRef, timezone);
   }
   if (TzDate.isValidDateObj(st.nightStart)) {
     // Shift sunset back by 6h so even post-midnight high-latitude sunsets map uniquely to their starting solar day
@@ -108,7 +119,8 @@ function collectAlertStationsFromList(stations, specials, prefs) {
         name: st.name,
         time: new Date(st.time.getTime() - preMins * 60 * 1000),
         targetTime: st.time,
-        ...(TzDate.isValidDateObj(st.nightStart) ? { nightStart: st.nightStart } : {})
+        ...(TzDate.isValidDateObj(st.nightStart) ? { nightStart: st.nightStart } : {}),
+        ...(TzDate.isValidDateObj(st.dayAnchor) ? { dayAnchor: st.dayAnchor } : {})
       });
     });
   }

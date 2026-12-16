@@ -578,6 +578,11 @@ export function validateDynamicStationAttachment(datasets) {
       const parentCore = st ? getStationById(ramadanLastThirdCore, st.parentStationId) : null;
       if (!st || !parentCore || lastThirdPlus10 < parentCore.time || lastThirdPlus10 > parentCore.endTime) {
         errors.push(`Ramadan last_third+10m ID ${id}: expected active parent station, got ${JSON.stringify(st?.parentStationId)}`);
+      } else {
+        const parentCat = WorshipSchedule.getStationFilterCategory(parentCore);
+        if (parentCat === "nightPrayer" || parentCat === "nawafil") {
+          errors.push(`Ramadan last_third+10m ID ${id}: parent station ${JSON.stringify(parentCore.id)} must remain visible under DEFAULT_TIMER_FILTERS (got category ${parentCat})`);
+        }
       }
     }
     worshipCache.key = "";
@@ -587,6 +592,30 @@ export function validateDynamicStationAttachment(datasets) {
       const st = ramadanSaharById.get(id);
       if (!st || st.parentStationId !== "sahar") {
         errors.push(`Ramadan Fajr-20m ID ${id}: expected parentStationId 'sahar', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+
+    // 14b. Pre-Fajr prayer supplications (IDs 408, 571, 572) attach to 'subh' at Fajr-10m and 'sahar' at Fajr-3m (v215)
+    const preFajrDayBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-07-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
+    const fajrMinus10 = new Date(preFajrDayBase.pt.fajr.getTime() - 10 * 60000);
+    const fajrMinus3 = new Date(preFajrDayBase.pt.fajr.getTime() - 3 * 60000);
+    state.hijri = { year: 1448, month: 2, day: 6 };
+    worshipCache.key = "";
+    const fajrMinus10Stations = buildWorshipStations(fajrMinus10);
+    const fajrMinus10ById = new Map(fajrMinus10Stations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [408, 571, 572]) {
+      const st = fajrMinus10ById.get(id);
+      if (!st || st.parentStationId !== "subh") {
+        errors.push(`Pre-Fajr (Fajr-10m) ID ${id}: expected parentStationId 'subh', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    worshipCache.key = "";
+    const fajrMinus3Stations = buildWorshipStations(fajrMinus3);
+    const fajrMinus3ById = new Map(fajrMinus3Stations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [408, 571, 572]) {
+      const st = fajrMinus3ById.get(id);
+      if (!st || st.parentStationId !== "sahar") {
+        errors.push(`Pre-Fajr (Fajr-3m) ID ${id}: expected parentStationId 'sahar', got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
 

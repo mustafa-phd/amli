@@ -381,6 +381,8 @@ function buildCoreWorshipStations({
     ? new Date(Math.min(saharEnd.getTime(), Math.max(saharFloorMs, saharStartRaw.getTime())))
     : saharStartRaw;
 
+  const dayAnchorField = isValidDate(effectiveDayPt.dhuhr) ? { dayAnchor: effectiveDayPt.dhuhr } : {};
+
   return [
     {
       id: "fajr",
@@ -391,6 +393,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: effectiveDayPt.fajr,
       endTime: fajrEndTime,
+      ...dayAnchorField,
       steps: [
         { title: "النهوض والاستعداد", text: "الاستيقاظ قبل أذان الفجر بنشاط، وقول: «الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور»، والسواك والمضمضة." },
         { title: "النية والذكر", text: "التوجه للقبلة وذكر الله بالاستغفار والتسبيح عند دخول وقت الفجر." }
@@ -405,6 +408,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: nafilaFajrStart,
       endTime: effectiveDayPt.sunrise,
+      ...dayAnchorField,
       steps: [
         { title: "النهوض والنية", text: "الوضوء الكامل واستقبال القبلة بنية أداء نافلة الفجر ركعتين قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
@@ -420,6 +424,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: effectiveDayPt.fajr,
       endTime: effectiveDayPt.sunrise,
+      ...dayAnchorField,
       steps: [
         { title: "النهوض والأذان والإقامة", text: "الوقوف بخشوع وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة الصبح ركعتين قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة كاملة جهراً (كالقدر)", "سورة كاملة جهراً (كالتوحيد)", true),
@@ -435,6 +440,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: baynStart,
       endTime: effectiveDayPt.sunrise,
+      ...dayAnchorField,
       steps: [
         { title: "الجلوس في المصلى", text: "البقاء في المصلى متجهاً للقبلة على طهارة الوضوء." },
         { title: "الأداء", text: "قراءة دعاء العهد، ودعاء الصباح، وسورة يس، والاستغفار والتسبيح حتى طلوع الشمس." }
@@ -449,6 +455,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: effectiveDayPt.sunrise,
       endTime: effectiveDayPt.dhuhr,
+      ...dayAnchorField,
       steps: [
         { title: "الاستقبال والذكر", text: "بدء ساعات النهار بعد طلوع الشمس بذكر الله وحمده، والصلاة على محمد وآل محمد، وقراءة أذكار الصباح المأثورة." },
         { title: "أعمال ساعات النهار", text: "المواظبة على الأدعية والأعمال المنسوبة للأئمة عليهم السلام في الساعات الأولى من النهار وطلب الرزق الحلال والتوفيق حتى وقت الزوال." }
@@ -463,6 +470,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: shuruqStart,
       endTime: shuruqEnd,
+      ...dayAnchorField,
       steps: [
         { title: "النية", text: "تجديد الوضوء واستقبال القبلة بنية صلاة الشروق ركعتين قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة الشمس أو الأعلى", "سورة الضحى أو التوحيد", true),
@@ -479,6 +487,7 @@ function buildCoreWorshipStations({
       time: effectiveDayPt.dhuhr,
       fadilaEnd: effectiveDayPt.asr,
       endTime: effectiveDayPt.sunset,
+      ...dayAnchorField,
       steps: [
         { title: "النية", text: "تجديد الوضوء بعد زوال الشمس ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
@@ -495,6 +504,7 @@ function buildCoreWorshipStations({
       time: effectiveDayPt.dhuhr,
       ...(showAsrFadila ? { fadilaEnd: effectiveDayPt.asr } : {}),
       endTime: effectiveDayPt.sunset,
+      ...dayAnchorField,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
@@ -511,6 +521,7 @@ function buildCoreWorshipStations({
       time: nafilaAsrStart,
       fadilaEnd: effectiveDayPt.asr,
       endTime: effectiveDayPt.sunset,
+      ...dayAnchorField,
       steps: [
         { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة بعد الزوال وقبل صلاة العصر بنية نافلة العصر (4 صلوات × ركعتين)." },
         ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
@@ -526,6 +537,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: asrStart,
       endTime: effectiveDayPt.sunset,
+      ...dayAnchorField,
       steps: [
         { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر 4 ركعات قربةً إلى الله تعالى." },
         ...buildPrayerSteps4Rak(false),
@@ -541,6 +553,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: ghuroobStart,
       endTime: ghuroobEnd,
+      ...dayAnchorField,
       steps: [
         { title: "الجلوس باستقبال القبلة", text: "الجلوس عند اصفرار الشمس وقرب الغروب على طهارة." },
         { title: "الأداء", text: "قراءة دعاء الغروب المأثور والاستغفار والصلاة على محمد وآل محمد." }
@@ -786,7 +799,10 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
 
   let activePrayerId = null;
   let activePrayerStartMs = -Infinity;
-  let activeOtherId = null;
+  let activeVisibleOtherId = null;
+  let activeVisibleOtherStartMs = -Infinity;
+  let activeOptionalOtherId = null;
+  let activeOptionalOtherStartMs = -Infinity;
   let earliestUpcomingId = null;
   let earliestUpcomingStart = Infinity;
 
@@ -804,8 +820,18 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
           activePrayerId = st.id;
           activePrayerStartMs = stStartMs;
         }
-      } else if (!activeOtherId) {
-        activeOtherId = st.id;
+      } else {
+        const filterCat = getStationFilterCategory(st);
+        const isOptional = filterCat === "nightPrayer" || filterCat === "nawafil";
+        if (!isOptional) {
+          if (!activeVisibleOtherId || stStartMs > activeVisibleOtherStartMs) {
+            activeVisibleOtherId = st.id;
+            activeVisibleOtherStartMs = stStartMs;
+          }
+        } else if (!activeOptionalOtherId || stStartMs > activeOptionalOtherStartMs) {
+          activeOptionalOtherId = st.id;
+          activeOptionalOtherStartMs = stStartMs;
+        }
       }
     } else if (nowMs < stStartMs && stStartMs < earliestUpcomingStart) {
       earliestUpcomingStart = stStartMs;
@@ -813,7 +839,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
     }
   }
 
-  return activePrayerId || activeOtherId || earliestUpcomingId || null;
+  return activePrayerId || activeVisibleOtherId || activeOptionalOtherId || earliestUpcomingId || null;
 }
 
 function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false, options = null) {
@@ -872,6 +898,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   switch (anchorToMap) {
     case "fajr":
       if (
+        !(ew && ew.trigger_position === "before") &&
         !titleNorm.includes("تعقيب صلاه الصبح") &&
         (
           hasArWord(titleNorm, "عهد") ||
@@ -1119,10 +1146,11 @@ function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, i
   const midnightNightStart = activeNightSunnah && isValidDate(activeNightSunnah.start)
     ? activeNightSunnah.start
     : null;
+  const dayAnchorField = dayPt && isValidDate(dayPt.dhuhr) ? { dayAnchor: dayPt.dhuhr } : {};
   return {
-    imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10) },
+    imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10), ...dayAnchorField },
     midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: midnightTime, nightStart: midnightNightStart },
-    shuruq: { id: "shuruq", name: "صلاة الشروق", time: computeShuruqStart(dayPt) }
+    shuruq: { id: "shuruq", name: "صلاة الشروق", time: computeShuruqStart(dayPt), ...dayAnchorField }
   };
 }
 

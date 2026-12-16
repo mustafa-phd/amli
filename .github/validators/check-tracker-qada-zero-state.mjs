@@ -2,7 +2,9 @@ import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
+import TzDate from "../../assets/js/tz-date.js";
 import {
+  coreHooks,
   state,
   QADA_LEDGER_KEY,
   OBLIGATORY_PRAYER_IDS
@@ -18,6 +20,7 @@ import {
   QADA_HIJRI_YEAR_DAYS,
   QADA_RAMADAN_DAYS,
   computeQadaCustomAddInput,
+  computeQadaProjection,
   loadQadaLedger,
   renderTrackerQada,
   openQadaModal,
@@ -402,7 +405,7 @@ export async function validateTrackerQadaZeroState() {
   await withMockEnv(
     {
       globalKeys: ["document", "localStorage"],
-      state: ["hijri", "worshipHistory", "qadaLedger"],
+      state: ["hijri", "worshipHistory", "qadaLedger", "location"],
       cleanup() {
         try { dismissToast(); } catch {}
       }
@@ -553,6 +556,28 @@ export async function validateTrackerQadaZeroState() {
     assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Pending auto-accruals must exit zero-state");
     assert(byId.get("qadaAccrualBanner").hidden === false, "Pending auto-accruals must show #qadaAccrualBanner");
     switchQadaTab("manual", { now: fixedNow });
+
+    // 4g. coreHooks.getActiveTimeZone is registered and computeQadaProjection honors state.location.tz (v215)
+    assert(typeof coreHooks.getActiveTimeZone === "function", "coreHooks.getActiveTimeZone must be registered as a function");
+    state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+    const baghdadLedger = {
+      counts: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
+      baselines: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
+      dailyPace: 1,
+      recentLog: [],
+      autoAccrualEnabled: false,
+      lastReconciledDate: "",
+      reconciledDates: []
+    };
+    const baghdadNow = new Date("2026-12-16T22:00:00Z"); // 2026-12-17 01:00 in Asia/Baghdad (+03:00)
+    const baghdadProj = computeQadaProjection(baghdadLedger, baghdadNow);
+    const projectedKey = baghdadProj.projectedDate
+      ? TzDate.getCivilDateKey(baghdadProj.projectedDate, "Asia/Baghdad")
+      : "";
+    assert(
+      projectedKey === "2026-12-18",
+      `computeQadaProjection for Asia/Baghdad at 2026-12-16T22:00:00Z must project 2026-12-18, got ${projectedKey}`
+    );
     }
   );
 

@@ -15,13 +15,15 @@ import {
   addHijriDateKeyDays,
   computeAutoHijriDate,
   dismissToast,
+  fmtTime,
   getHijriDateKey,
   formatHijriDateAr,
   resetWorshipHistory,
   setHijriOffset,
   saveWorshipHistory
 } from "../../assets/js/core-app.js";
-import "../../assets/js/worship-engine.js";
+import PrayerTiming from "../../assets/js/prayer-timing.js";
+import { isWorshipCacheValid, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   loadQadaLedger,
   renderTrackerChecklist,
@@ -73,10 +75,12 @@ export async function validateTrackerPastDay() {
       globalKeys: ["document", "localStorage"],
       state: [
         "hijri", "hijriOffset", "worshipHistory", "stations",
+        "coords", "location", "calcSettings",
         "historyRangeDays", "trackerSelectedDateKey", "renderedTabs",
         "dirtyTabs", "qadaLedger", "tasbih"
       ],
       cleanup() {
+        worshipCache.key = "";
         try { dismissToast(); } catch {}
         if (typeof coreHooks.scheduleNextStationAlert === "function") {
           try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
@@ -362,6 +366,61 @@ export async function validateTrackerPastDay() {
     const idxQada = trackerHtml.indexOf('id="trackerQadaCard"');
     assert(!trackerHtml.includes('id="trackerTasbihCard"'), "tracker.html must not render inline #trackerTasbihCard");
     assert(idxHistory > 0 && idxHistory < idxChecklist && idxChecklist < idxQada, "tracker.html must preserve card order with #trackerHistoryCard first");
+
+    // 8. Fajr boundary refresh wiring in pages/tracker.js and post-Fajr Maghrib/Isha update in #trackerObligatoryGrid (v215)
+    const trackerPageJs = readText("assets/js/pages/tracker.js");
+    assert(
+      trackerPageJs.includes("onVisible()") &&
+      trackerPageJs.includes("onHidden()") &&
+      trackerPageJs.includes('addEventListener("pagehide"') &&
+      trackerPageJs.includes("isWorshipCacheValid") &&
+      trackerPageJs.includes("getSunsetBoundaries") &&
+      trackerPageJs.includes("renderTrackerChecklist"),
+      "assets/js/pages/tracker.js must register onVisible, onHidden, and pagehide hooks with Fajr boundary refresh"
+    );
+
+    // Runtime check: London 2026-03-21 pre-Fajr -> post-Fajr shifts Maghrib & Isha in #trackerObligatoryGrid
+    const savedShowIshaOpt = state.showIshaOpt;
+    try {
+      state.coords = { lat: 51.5074, lng: -0.1278 };
+      state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
+      state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+      state.showIshaOpt = true;
+      state.stations = [];
+      state.trackerSelectedDateKey = null;
+      worshipCache.key = "";
+
+      const preFajrNow = new Date("2026-03-21T03:30:00Z");
+      const postFajrNow = new Date("2026-03-21T05:30:00Z");
+      const londonDayPrev = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: "Europe/London" });
+      const londonDayCurr = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: "Europe/London" });
+      const prevMaghribFmt = fmtTime(londonDayPrev.pt.maghrib);
+      const currMaghribFmt = fmtTime(londonDayCurr.pt.maghrib);
+      const prevIshaFmt = fmtTime(londonDayPrev.pt.isha);
+      const currIshaFmt = fmtTime(londonDayCurr.pt.isha);
+      assert(
+        prevMaghribFmt !== currMaghribFmt && prevIshaFmt !== currIshaFmt,
+        `London 2026-03-21 test requires Maghrib (${prevMaghribFmt} -> ${currMaghribFmt}) and Isha (${prevIshaFmt} -> ${currIshaFmt}) to differ across Fajr`
+      );
+
+      renderTrackerChecklist(preFajrNow);
+      const getPrayerBtnHtml = id => byId.get("trackerObligatoryGrid").children.find(b => b.dataset.stationId === id)?.innerHTML || "";
+      assert(getPrayerBtnHtml("maghrib").includes(prevMaghribFmt), `Pre-Fajr #trackerObligatoryGrid must show previous evening Maghrib (${prevMaghribFmt})`);
+      assert(getPrayerBtnHtml("isha").includes(prevIshaFmt), `Pre-Fajr #trackerObligatoryGrid must show previous evening Isha (${prevIshaFmt})`);
+      assert(isWorshipCacheValid(postFajrNow) === false, "isWorshipCacheValid must return false after crossing Fajr");
+
+      renderTrackerChecklist(postFajrNow);
+      assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Post-Fajr #trackerObligatoryGrid must update Maghrib to ${currMaghribFmt}`);
+      assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Post-Fajr #trackerObligatoryGrid must update Isha to ${currIshaFmt}`);
+
+      // Past-day selection must remain intact when viewing a past day
+      const londonYesterdayKey = addHijriDateKeyDays(getHijriDateKey(computeAutoHijriDate(postFajrNow)), -1);
+      selectTrackerDate(londonYesterdayKey, { announce: false, now: postFajrNow });
+      assert(state.trackerSelectedDateKey === londonYesterdayKey, "Past-day selection must remain active after Fajr boundary check");
+      assert(byId.get("trackerObligatoryGrid").children.every(b => !b.innerHTML.includes("tracker-prayer-time")), "Past-day view must continue hiding live clock times");
+    } finally {
+      state.showIshaOpt = savedShowIshaOpt;
+    }
     }
   );
 
