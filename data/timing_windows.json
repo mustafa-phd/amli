@@ -668,11 +668,11 @@
     ],
     "phase": "day",
     "is_eve": false,
-    "start_anchor": "asr",
+    "start_anchor": "sunset",
     "end_anchor": "sunset",
-    "start_offset_mins": 10,
+    "start_offset_mins": -60,
     "end_offset_mins": 0,
-    "label_ar": "أسبوعي • عصر يوم الجمعة حتى غروب الشمس"
+    "label_ar": "أسبوعي • الساعة الأخيرة قبل غروب شمس يوم الجمعة"
   },
   "54": {
     "recurrence": "anytime",
@@ -2471,8 +2471,20 @@
     "label_ar": "سنوي • 21 آذار (التقويم الشمسي)"
   },
   "211": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت دون تقيد بزمان محدد"
+    "recurrence": "annual",
+    "solar_month": 4,
+    "solar_range": {
+      "start_month": 4,
+      "start_day": 14,
+      "end_month": 5,
+      "end_day": 13
+    },
+    "is_eve": false,
+    "start_anchor": "sunrise",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "سنوي • شهر نيسان الرومي (14 نيسان – 13 أيار بالتقويم الشمسي)"
   },
   "212": {
     "recurrence": "anytime",

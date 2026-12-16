@@ -158,8 +158,19 @@ export function hasDateSpecificOccasionFromBuckets(buckets, m, d, mLen, dow, gMo
       if (Number.isInteger(eveDow) && hasEve(buckets.hijri_month_weekday_occ[`${m}-${eveDow}-${occ}`])) return true;
     }
   }
-  if (Number.isInteger(gMonth) && Number.isInteger(gDay) && buckets.solar_date && hasAny(buckets.solar_date[`${gMonth}-${gDay}`])) {
-    return true;
+  if (Number.isInteger(gMonth) && Number.isInteger(gDay)) {
+    if (buckets.solar_date && hasAny(buckets.solar_date[`${gMonth}-${gDay}`])) {
+      return true;
+    }
+    if (buckets.solar_range) {
+      const ranges = getSolarRangeEntries(buckets.solar_range);
+      for (let i = 0; i < ranges.length; i++) {
+        const r = ranges[i];
+        if (hasAny(r.bucket) && isInSolarRange(gMonth, gDay, r.startMonth, r.startDay, r.endMonth, r.endDay)) {
+          return true;
+        }
+      }
+    }
   }
 
   return false;
@@ -446,7 +457,10 @@ function matchesDateSpecificCalendarRule(rule, ew, dayCtx, eveCtx) {
       isDateSpecific = rule.occurrence != null;
       break;
     case "solar_date":
-      isDateSpecific = rule.day != null;
+      isDateSpecific = rule.day != null || (rule.start_month != null && rule.start_day != null && rule.end_month != null && rule.end_day != null);
+      break;
+    case "solar_range":
+      isDateSpecific = rule.start_month != null && rule.start_day != null && rule.end_month != null && rule.end_day != null;
       break;
     case "hijri_monthly":
       isDateSpecific = Array.isArray(rule.days) && rule.days.includes(1);
@@ -467,7 +481,10 @@ function matchesDateSpecificCalendarRule(rule, ew, dayCtx, eveCtx) {
 
 function matchesDateSpecificExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay) {
   if (!spec || typeof spec !== "object") return false;
-  if (spec.all_month === true || hasSolarRangeBounds(spec.solar_range)) return false;
+  if (spec.all_month === true) return false;
+  if (hasSolarRangeBounds(spec.solar_range)) {
+    return matchesExecutionDateSpec(spec, m, d, mLen, dow, gMonth, gDay);
+  }
   if (typeof spec.solar_month === "number") {
     return typeof spec.solar_day === "number" && gMonth === spec.solar_month && gDay === spec.solar_day;
   }

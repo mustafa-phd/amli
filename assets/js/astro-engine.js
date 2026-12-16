@@ -333,7 +333,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
         const clampedFajrMs = Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs));
         const midPrevDec = solarCoordinates(julianDay(year, month, day, transitH - 12)).declination;
         const marginDeg = (90 - Math.abs(effLat + midPrevDec)) - params.fajrAngle;
-        const blendBand = Math.abs(lat) > 62 ? 0.6 : 2.5;
+        const blendBand = 2.5;
         const weight = marginDeg >= blendBand ? 1 : (marginDeg <= 0 ? 0 : marginDeg / blendBand);
         fajrMs = Math.min(sunriseMs, clampedFajrMs + (astroFajrMs - clampedFajrMs) * weight);
       } else {
@@ -365,9 +365,18 @@ function computeSingleDay(lat, lng, year, month, day, params) {
     const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle);
     if (Number.isFinite(ishaH)) {
       const astroIshaMs = dayStartMs + ishaH * MS_HR;
-      ishaMs = shouldClampSeventh
-        ? Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs))
-        : Math.max(sunsetMs, astroIshaMs);
+      if (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && params.ishaAngle > 0) {
+        const clampedIshaMs = Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs));
+        const midNextDec = solarCoordinates(julianDay(year, month, day, transitH + 12)).declination;
+        const marginDeg = (90 - Math.abs(effLat + midNextDec)) - params.ishaAngle;
+        const blendBand = 2.5;
+        const weight = marginDeg >= blendBand ? 1 : (marginDeg <= 0 ? 0 : marginDeg / blendBand);
+        ishaMs = Math.max(sunsetMs, clampedIshaMs + (astroIshaMs - clampedIshaMs) * weight);
+      } else {
+        ishaMs = shouldClampSeventh
+          ? Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs))
+          : Math.max(sunsetMs, astroIshaMs);
+      }
     } else {
       ishaMs = safeIshaMs;
     }

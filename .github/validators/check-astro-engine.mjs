@@ -690,6 +690,112 @@ export function validateAstroEngine() {
     errors.push(`London summer MoonsightingCommittee seasonal Isha span expected ~80.8m (d=75+6.14*lat/55), got ${londonMsIshaSpanMin.toFixed(2)}m`);
   }
 
+  // 22. TwilightAngle Isha solar-depression margin blend & uniform 2.5-deg polar blend band continuity
+  const ishaExactCases = [
+    { name: "London 2026-05-25", lat: 51.5074, lng: -0.1278, tz: "Europe/London", civil: { year: 2026, month: 5, day: 25 } },
+    { name: "Frankfurt 2026-06-10", lat: 50.1109, lng: 8.6821, tz: "Europe/Berlin", civil: { year: 2026, month: 6, day: 10 } },
+    { name: "Falklands 2026-11-25", lat: -51.6977, lng: -57.8517, tz: "Atlantic/Stanley", civil: { year: 2026, month: 11, day: 25 } }
+  ];
+  for (const tc of ishaExactCases) {
+    checks++;
+    const s = AstroEngine.computeDaySchedule(
+      { lat: tc.lat, lng: tc.lng },
+      tc.civil,
+      { method: "Jafari", highLatitudeRule: "recommended" },
+      { timeZone: tc.tz }
+    );
+    const dayStart = Date.UTC(tc.civil.year, tc.civil.month - 1, tc.civil.day);
+    const astroIshaH = AstroEngine.solveAltitudeUtcHours(tc.civil.year, tc.civil.month, tc.civil.day, tc.lat, tc.lng, -14, false);
+    const astroIshaMs = Math.trunc(dayStart + astroIshaH * 3600000);
+    if (!Number.isFinite(astroIshaH) || Math.abs(s.pt.isha.getTime() - astroIshaMs) > 1000) {
+      errors.push(`${tc.name} Jafari 14-deg Isha prematurely clamped: expected ${new Date(astroIshaMs).toISOString()}, got ${s.pt.isha.toISOString()}`);
+    }
+  }
+  checks++;
+  {
+    const londonJun20 = AstroEngine.computeDaySchedule(
+      { lat: 51.5074, lng: -0.1278 },
+      { year: 2026, month: 6, day: 20 },
+      { method: "Jafari", highLatitudeRule: "recommended" },
+      { timeZone: "Europe/London" }
+    );
+    const astroH = AstroEngine.solveAltitudeUtcHours(2026, 6, 20, 51.5074, -0.1278, -14, false);
+    const astroMs = Math.trunc(Date.UTC(2026, 5, 20) + astroH * 3600000);
+    const diffMin = (astroMs - londonJun20.pt.isha.getTime()) / MS_MIN;
+    if (!(diffMin >= 0 && diffMin < 40)) {
+      errors.push(`London 2026-06-20 Jafari Isha must blend smoothly and eliminate 60.37m early clamp (diff=${diffMin.toFixed(2)}m)`);
+    }
+  }
+
+  const polarContinuityCities = [
+    { name: "Reykjavik", lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik", maxFajrJump: 15, maxIshaJump: 20, maxMidJump: 15 },
+    { name: "Oulu", lat: 65.0121, lng: 25.4651, tz: "Europe/Helsinki", maxFajrJump: 15, maxIshaJump: 20, maxMidJump: 15 },
+    { name: "Tromso", lat: 69.6492, lng: 18.9553, tz: "Europe/Oslo", maxFajrJump: 25, maxIshaJump: 25, maxMidJump: 20 },
+    { name: "Copenhagen", lat: 55.6761, lng: 12.5683, tz: "Europe/Copenhagen", maxFajrJump: 10, maxIshaJump: 12, maxMidJump: 10 },
+    { name: "Stockholm", lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm", maxFajrJump: 12, maxIshaJump: 15, maxMidJump: 12 }
+  ];
+  for (const city of polarContinuityCities) {
+    checks++;
+    let prevFajr = null;
+    let prevIsha = null;
+    let prevMid = null;
+    let maxFajrDelta = 0;
+    let maxIshaDelta = 0;
+    let maxMidDelta = 0;
+    for (let d = 0; d < 365; d++) {
+      const dt = new Date(Date.UTC(2026, 0, 1 + d));
+      const civil = { year: dt.getUTCFullYear(), month: dt.getUTCMonth() + 1, day: dt.getUTCDate() };
+      const base = Date.UTC(civil.year, civil.month - 1, civil.day);
+      const s = AstroEngine.computeDaySchedule(
+        { lat: city.lat, lng: city.lng },
+        civil,
+        { method: "Jafari", highLatitudeRule: "recommended" },
+        { timeZone: city.tz }
+      );
+      if (!(s.pt.sunset <= s.pt.maghrib && s.pt.maghrib <= s.pt.isha && s.pt.isha < s.sunnah.middleOfTheNight)) {
+        errors.push(`${city.name} ${civil.year}-${civil.month}-${civil.day}: invalid sunset<=maghrib<=isha<midnight order`);
+      }
+      const fajrTod = (s.pt.fajr.getTime() - base) / MS_MIN;
+      const ishaTod = (s.pt.isha.getTime() - base) / MS_MIN;
+      const midTod = (s.sunnah.middleOfTheNight.getTime() - base) / MS_MIN;
+      if (prevFajr !== null) {
+        maxFajrDelta = Math.max(maxFajrDelta, Math.abs(fajrTod - prevFajr));
+        maxIshaDelta = Math.max(maxIshaDelta, Math.abs(ishaTod - prevIsha));
+        maxMidDelta = Math.max(maxMidDelta, Math.abs(midTod - prevMid));
+      }
+      prevFajr = fajrTod;
+      prevIsha = ishaTod;
+      prevMid = midTod;
+    }
+    if (maxFajrDelta >= city.maxFajrJump) {
+      errors.push(`${city.name} 2026 max 1-day Fajr jump ${maxFajrDelta.toFixed(2)}m >= ${city.maxFajrJump}m`);
+    }
+    if (maxIshaDelta >= city.maxIshaJump) {
+      errors.push(`${city.name} 2026 max 1-day Isha jump ${maxIshaDelta.toFixed(2)}m >= ${city.maxIshaJump}m`);
+    }
+    if (maxMidDelta >= city.maxMidJump) {
+      errors.push(`${city.name} 2026 max 1-day midnight jump ${maxMidDelta.toFixed(2)}m >= ${city.maxMidJump}m`);
+    }
+  }
+
+  for (const method of Object.keys(AstroEngine.METHOD_PRESETS)) {
+    checks++;
+    for (const tc of [
+      { lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
+      { lat: 65.0121, lng: 25.4651, tz: "Europe/Helsinki" }
+    ]) {
+      const s = AstroEngine.computeDaySchedule(
+        { lat: tc.lat, lng: tc.lng },
+        summerSolstice,
+        { method, highLatitudeRule: "recommended" },
+        { timeZone: tc.tz }
+      );
+      if (!(s.pt.sunset <= s.pt.maghrib && s.pt.maghrib <= s.pt.isha && s.pt.isha < s.sunnah.middleOfTheNight)) {
+        errors.push(`Preset ${method} at lat ${tc.lat} solstice violated sunset<=maghrib<=isha<midnight`);
+      }
+    }
+  }
+
   return {
     name: "astro-engine",
     ok: errors.length === 0,

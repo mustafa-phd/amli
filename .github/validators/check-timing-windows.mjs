@@ -658,14 +658,29 @@ export function validateTimingWindows(datasets) {
   }
   const item211 = full.find(x => x.id === 211);
   const ew211 = timing["211"];
+  const cr211 = Array.isArray(item211?.calendar_rules) ? item211.calendar_rules[0] : null;
   if (
     !item211 ||
     item211.entry_kind !== "practice" ||
-    item211.calendar_rules !== undefined ||
+    item211.temporal !== "سنوي / أشهر محددة" ||
+    item211.subtemporal !== "السنة الشمسية" ||
+    !cr211 ||
+    cr211.type !== "solar_date" ||
+    cr211.start_month !== 4 ||
+    cr211.start_day !== 14 ||
+    cr211.end_month !== 5 ||
+    cr211.end_day !== 13 ||
     !ew211 ||
-    ew211.recurrence !== "anytime"
+    ew211.recurrence !== "annual" ||
+    ew211.solar_month !== 4 ||
+    ew211.solar_range?.start_month !== 4 ||
+    ew211.solar_range?.start_day !== 14 ||
+    ew211.solar_range?.end_month !== 5 ||
+    ew211.solar_range?.end_day !== 13 ||
+    ew211.start_anchor !== "sunrise" ||
+    ew211.end_anchor !== "sunset"
   ) {
-    errors.push(`ID 211 (Nisan water practice): must be entry_kind="practice" with no calendar_rules and recurrence="anytime" (got kind=${JSON.stringify(item211?.entry_kind)}, ew=${JSON.stringify(ew211)})`);
+    errors.push(`ID 211 (Nisan water practice): must be annual solar_range 4-14..5-13 with matching calendar_rules (got kind=${JSON.stringify(item211?.entry_kind)}, ew=${JSON.stringify(ew211)}, cr=${JSON.stringify(item211?.calendar_rules)})`);
   }
 
   // Targeted regression checks for ID 182 (1–9 Dhu al-Hijjah dual after-Fajr & before-Maghrib windows)

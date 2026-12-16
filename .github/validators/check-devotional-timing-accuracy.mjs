@@ -7,12 +7,16 @@ import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   state,
+  coreHooks,
+  lazyHooks,
   ALERT_PREFS_KEY,
   HIJRI_OFFSET_KEY
 } from "../../assets/js/state.js";
 import {
   invalidateWorshipCache,
   syncHijriRollover,
+  setHijriOffset,
+  triggerBackgroundAlertSync,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 import {
@@ -241,6 +245,51 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       checkParentAt(new Date(sumBase.pt.asr.getTime() - 2 * 60000), [408, 571, 572], "asr", "asr-2m pre-prayer");
       checkParentAt(new Date(sumBase.pt.isha.getTime() - 2 * 60000), [408, 571, 572], "isha", "isha-2m pre-prayer");
 
+      // Fix 6b: Non-trigger asr/isha anchors & Dua al-Simat (ID 53) under default combined-prayer flags (Baghdad Friday 2026-06-26)
+      const friBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-06-26T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
+      state.hijri = { year: 1448, month: 1, day: 11 }; // Friday 11 Muharram 1448
+      const dhuhrPlus15 = new Date(friBase.pt.dhuhr.getTime() + 15 * 60000);
+      invalidateWorshipCache();
+      const friDhuhrStations = buildWorshipStations(dhuhrPlus15);
+      const friDhuhrById = new Map(friDhuhrStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+      for (const id of [37, 38, 52, 53]) {
+        const st = friDhuhrById.get(id);
+        const isActiveAtDhuhr = Boolean(st && st.time && st.endTime && dhuhrPlus15 >= st.time && dhuhrPlus15 <= st.endTime);
+        assert(!isActiveAtDhuhr, `Fix 6b: Friday ID ${id} must be inactive at Dhuhr+15m under default settings (start=${st?.time?.toISOString()})`);
+      }
+      const st53 = friDhuhrById.get(53);
+      assert(
+        st53 &&
+        Math.abs(st53.time.getTime() - (friBase.pt.sunset.getTime() - 60 * 60000)) <= 1000 &&
+        Math.abs(st53.endTime.getTime() - friBase.pt.sunset.getTime()) <= 1000,
+        `Fix 6b: ID 53 (Dua al-Simat) must span [sunset-60m, sunset] (got ${st53?.time?.toISOString()}..${st53?.endTime?.toISOString()})`
+      );
+      const asrPlus15 = new Date(friBase.pt.asr.getTime() + 15 * 60000);
+      invalidateWorshipCache();
+      const friAsrStations = buildWorshipStations(asrPlus15);
+      const friAsrById = new Map(friAsrStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+      for (const id of [37, 38, 52]) {
+        const st = friAsrById.get(id);
+        assert(st && asrPlus15 >= st.time && asrPlus15 <= st.endTime, `Fix 6b: Friday ID ${id} must be active at astronomical Asr+15m`);
+      }
+      const maghribPlus20 = new Date(friBase.pt.maghrib.getTime() + 20 * 60000);
+      invalidateWorshipCache();
+      const friMagStations = buildWorshipStations(maghribPlus20);
+      const friMagById = new Map(friMagStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+      for (const id of [444, 558, 559, 560, 561, 675, 696]) {
+        const st = friMagById.get(id);
+        const isActiveAtMag = Boolean(st && st.time && st.endTime && maghribPlus20 >= st.time && maghribPlus20 <= st.endTime);
+        assert(!isActiveAtMag, `Fix 6b: Bedtime ID ${id} must be inactive at Maghrib+20m under default settings`);
+      }
+      const ishaPlus20 = new Date(friBase.pt.isha.getTime() + 20 * 60000);
+      invalidateWorshipCache();
+      const friIshaStations = buildWorshipStations(ishaPlus20);
+      const friIshaById = new Map(friIshaStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+      for (const id of [444, 558, 559, 560, 561, 675, 696]) {
+        const st = friIshaById.get(id);
+        assert(st && ishaPlus20 >= st.time && ishaPlus20 <= st.endTime, `Fix 6b: Bedtime ID ${id} must be active at astronomical Isha+20m`);
+      }
+
       // Fix 7: Ordinary night item 461 does not leak into occasion-only eve_deeds after legal midnight
       const ordBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-07-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       const afterMid = new Date(ordBase.sunnah.middleOfTheNight.getTime() + 30 * 60000);
@@ -429,6 +478,171 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           saharOffsetShawwal && Math.abs(saharOffsetShawwal.timeMs - (baseMar18.nextFajr.getTime() - 45 * 60000)) <= 1000,
           "Fix 8: hijriOffset=+1 on 2026-03-18 must shift night to 1 Shawwal (fajr - 45m)"
         );
+
+        // Fix 8b: Daytime (12:00+03:00) UI stations & SW payload on Ramadan boundaries match after-Maghrib Sahar within 1s
+        const dayShaban29Payload = getPayloadFor("2026-02-17T12:00:00+03:00", { year: 1447, month: 8, day: 29 }, 0);
+        const eveShaban29Payload = getPayloadFor("2026-02-17T19:00:00+03:00", { year: 1447, month: 8, day: 29 }, 0);
+        const daySaharRam1 = dayShaban29Payload.stations.find(s => s.tag === "2026-02-17-sahar");
+        const eveSaharRam1 = eveShaban29Payload.stations.find(s => s.tag === "2026-02-17-sahar");
+        assert(
+          daySaharRam1 && eveSaharRam1 && Math.abs(daySaharRam1.timeMs - eveSaharRam1.timeMs) <= 1000,
+          `Fix 8b: Daytime 29 Sha'ban Sahar must match after-Maghrib Sahar (day=${daySaharRam1?.timeMs}, eve=${eveSaharRam1?.timeMs})`
+        );
+
+        const dayRam30Payload = getPayloadFor("2026-03-19T12:00:00+03:00", { year: 1447, month: 9, day: 30 }, 0);
+        const eveRam30Payload = getPayloadFor("2026-03-19T19:00:00+03:00", { year: 1447, month: 9, day: 30 }, 0);
+        const daySaharShw1 = dayRam30Payload.stations.find(s => s.tag === "2026-03-19-sahar");
+        const eveSaharShw1 = eveRam30Payload.stations.find(s => s.tag === "2026-03-19-sahar");
+        assert(
+          daySaharShw1 && eveSaharShw1 &&
+          Math.abs(daySaharShw1.timeMs - eveSaharShw1.timeMs) <= 1000 &&
+          Math.abs(daySaharShw1.timeMs - (baseMar19.nextFajr.getTime() - 45 * 60000)) <= 1000,
+          `Fix 8b: Daytime 30 Ramadan Sahar must match after-Maghrib Shawwal Sahar (day=${daySaharShw1?.timeMs}, eve=${eveSaharShw1?.timeMs})`
+        );
+      }
+    );
+  }
+
+  // 9. Lazy-load alert-sync.js in times.js coreHooks + empty-station short-circuit
+  {
+    const swMessages = [];
+    const { doc } = createMockDocument({ page: "times", elements: ["snack", "snackMsg", "a11yStatus"] });
+    const ls = createMockStorage();
+    await withMockEnv(
+      {
+        globalKeys: ["document", "window", "localStorage", "Notification", "navigator", "setTimeout", "clearTimeout"],
+        state: {
+          coords: { ...BAGHDAD_COORDS },
+          location: { lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
+          cityTimeZone: BAGHDAD_TZ,
+          calcSettings: { ...DEFAULT_CALC_SETTINGS },
+          alertPrefs: { enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 0 },
+          hijri: { year: 1447, month: 9, day: 11 },
+          hijriOffset: 0,
+          data: full,
+          dataById: byId,
+          dailyItems,
+          hijriDayBuckets: buckets
+        },
+        cleanup() {
+          invalidateWorshipCache();
+        }
+      },
+      async () => {
+        await import("../../assets/js/pages/times.js");
+        const MockNotification = function () {};
+        MockNotification.permission = "granted";
+        const swReg = { active: { postMessage(msg) { swMessages.push(msg); } } };
+        globalThis.document = doc;
+        globalThis.localStorage = ls;
+        globalThis.Notification = MockNotification;
+        globalThis.window = { Notification: MockNotification, location: { href: "https://amli.local/" } };
+        Object.defineProperty(globalThis, "navigator", {
+          configurable: true,
+          value: { serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) } }
+        });
+        const savedCheck = lazyHooks.checkStationNotifications;
+        const savedSched = lazyHooks.scheduleNextStationAlert;
+        const savedSync = lazyHooks.syncScheduleToServiceWorker;
+        try {
+          lazyHooks.checkStationNotifications = undefined;
+          lazyHooks.scheduleNextStationAlert = undefined;
+          lazyHooks.syncScheduleToServiceWorker = undefined;
+
+          const emptyRes = coreHooks.scheduleNextStationAlert(new Date(), []);
+          assert(emptyRes === null, `Fix 9: empty-station scheduleNextStationAlert must return null synchronously without loading (got ${typeof emptyRes})`);
+          assert(lazyHooks.scheduleNextStationAlert === undefined, "Fix 9: empty-station call must not load alert-sync.js");
+
+          const syncPromise = triggerBackgroundAlertSync({ now: new Date("2026-02-28T09:00:00Z"), force: true });
+          const payload = await syncPromise;
+          assert(
+            payload && Array.isArray(payload.stations) && payload.stations.length > 0 && swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE"),
+            "Fix 9: triggerBackgroundAlertSync must lazy-load alert-sync.js through times.js coreHooks wrapper and post SYNC_PRAYER_SCHEDULE"
+          );
+        } finally {
+          lazyHooks.checkStationNotifications = savedCheck;
+          lazyHooks.scheduleNextStationAlert = savedSched;
+          lazyHooks.syncScheduleToServiceWorker = savedSync;
+          coreHooks.scheduleNextStationAlert?.(new Date(), []);
+        }
+      }
+    );
+  }
+
+  // 10. setHijriOffset forces SW sync on non-times pages & preSig keys on state.hijriOffset
+  {
+    const { syncScheduleToServiceWorker } = await import("../../assets/js/alert-sync.js");
+    const RIYADH_COORDS = { lat: 24.7136, lng: 46.6753 };
+    const RIYADH_TZ = "Asia/Riyadh";
+    const swMessages = [];
+    const { doc } = createMockDocument({ page: "settings", elements: ["hijriDateLabel", "hijriOffsetBadge", "snack", "snackMsg", "a11yStatus"] });
+    const ls = createMockStorage();
+    await withMockEnv(
+      {
+        globalKeys: ["document", "window", "localStorage", "Notification", "navigator"],
+        state: {
+          activeTab: "settings",
+          coords: { ...RIYADH_COORDS },
+          location: { lat: RIYADH_COORDS.lat, lng: RIYADH_COORDS.lng, cityAr: "الرياض", countryAr: "السعودية", tz: RIYADH_TZ, source: "manual" },
+          cityTimeZone: RIYADH_TZ,
+          calcSettings: { ...DEFAULT_CALC_SETTINGS },
+          alertPrefs: { enabled: true, extraStations: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 0 },
+          hijri: { year: 1447, month: 8, day: 28 },
+          hijriOffset: -1,
+          data: full,
+          dataById: byId,
+          dailyItems,
+          hijriDayBuckets: buckets
+        },
+        cleanup() {
+          invalidateWorshipCache();
+        }
+      },
+      async () => {
+        const MockNotification = function () {};
+        MockNotification.permission = "granted";
+        const swReg = { active: { postMessage(msg) { swMessages.push(msg); } } };
+        globalThis.document = doc;
+        globalThis.localStorage = ls;
+        globalThis.Notification = MockNotification;
+        globalThis.window = { Notification: MockNotification, location: { href: "https://amli.local/settings.html" } };
+        Object.defineProperty(globalThis, "navigator", {
+          configurable: true,
+          value: { serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) } }
+        });
+        const savedRenderTimes = coreHooks.renderWorshipTimes;
+        try {
+          coreHooks.renderWorshipTimes = undefined;
+          setHijriOffset(0);
+          await new Promise(r => setTimeout(r, 15));
+          assert(
+            swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE"),
+            "Fix 10: setHijriOffset must trigger forced SYNC_PRAYER_SCHEDULE even when renderWorshipTimes is unset"
+          );
+
+          // Unforced syncScheduleToServiceWorker must rebuild nextDayAlerts when state.hijriOffset changes
+          const ref = new Date("2026-02-16T12:00:00+03:00");
+          const baseFeb17 = PrayerTiming.computePrayerTimes(RIYADH_COORDS, { year: 2026, month: 2, day: 17 }, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: RIYADH_TZ });
+          state.hijriOffset = -1;
+          state.hijri = { year: 1447, month: 8, day: 27 };
+          invalidateWorshipCache();
+          const st1 = buildWorshipStations(ref).filter(s => s && s.isCore);
+          const p1 = syncScheduleToServiceWorker(ref, st1, true);
+          const saharBefore = p1.stations.find(s => s.tag === "2026-02-17-sahar");
+
+          state.hijriOffset = 0;
+          state.hijri = { year: 1447, month: 8, day: 28 };
+          const p2 = syncScheduleToServiceWorker(ref, st1, false);
+          const saharAfter = p2.stations.find(s => s.tag === "2026-02-17-sahar");
+          assert(
+            saharBefore && saharAfter &&
+            saharBefore.timeMs !== saharAfter.timeMs &&
+            Math.abs(saharAfter.timeMs - baseFeb17.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
+            `Fix 10: unforced syncScheduleToServiceWorker must invalidate preSig on hijriOffset change and rebuild 2026-02-17-sahar (before=${saharBefore?.timeMs}, after=${saharAfter?.timeMs})`
+          );
+        } finally {
+          coreHooks.renderWorshipTimes = savedRenderTimes;
+        }
       }
     );
   }
