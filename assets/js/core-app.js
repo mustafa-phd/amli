@@ -235,11 +235,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=228";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=228";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=228";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=228";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=228";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=229";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=229";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=229";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=229";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=229";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -2942,7 +2942,7 @@ function isElVisible(sel) {
 }
 
 function isAnyOverlayOpen() {
-  return ["#readerView", "#modalRoot", "#catModalRoot", "#tasbihModalRoot", "#tasbihResetModalRoot", "#tasbihCustomModalRoot"]
+  return ["#modalRoot", "#catModalRoot", "#tasbihModalRoot", "#tasbihResetModalRoot", "#tasbihCustomModalRoot", "#readerGuideSheet", "#readerCollectionSheet"]
     .some(isElVisible);
 }
 
@@ -3292,12 +3292,6 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
   }
   if (isElVisible("#readerGuideSheet")) {
     handleDialogKeydown(e, $("#readerGuideDialog"), () => closeReaderGuideSheet(true));
-    return;
-  }
-  if (isElVisible("#readerView")) {
-    handleDialogKeydown(e, $("#readerView"), () => {
-      closeReader({ fromPopstate: false });
-    });
     return;
   }
   if (e.key === "Escape") {
@@ -3766,7 +3760,9 @@ let deedPopstateListenerBound = false;
 function getRequestedDeedIdFromUrl() {
   if (typeof window === "undefined" || !window.location || typeof URLSearchParams !== "function") return null;
   try {
-    const raw = new URLSearchParams(window.location.search).get("deed");
+    const params = new URLSearchParams(window.location.search);
+    const isAmlPage = getCurrentPageId() === "aml";
+    const raw = isAmlPage ? (params.get("id") ?? params.get("deed")) : params.get("deed");
     if (raw == null || !raw.trim()) return null;
     const num = Number(raw.trim());
     return Number.isInteger(num) && num >= 0 ? num : null;
@@ -3798,16 +3794,24 @@ async function resolveDeedByIdForUrl(deedId) {
   return null;
 }
 
+function redirectLegacyDeedUrlIfNeeded(deedId = getRequestedDeedIdFromUrl()) {
+  if (deedId === null || getCurrentPageId() === "aml") return false;
+  if (typeof window !== "undefined" && window.location && typeof window.location.replace === "function") {
+    window.location.replace(`aml.html?id=${encodeURIComponent(String(deedId))}`);
+    return true;
+  }
+  return false;
+}
+
 function maybeOpenDeedFromUrl({ fromPopstate = false } = {}) {
   const deedId = getRequestedDeedIdFromUrl();
-  if (deedId === null) {
-    if (fromPopstate && isElVisible("#readerView")) {
-      closeReader({ fromPopstate: true });
-    }
+  if (deedId === null) return;
+  if (getCurrentPageId() !== "aml") {
+    redirectLegacyDeedUrlIfNeeded(deedId);
     return;
   }
   if (!fromPopstate && initialDeedUrlHandled) return;
-  if (state.activeReader && state.activeReader.item && Number(state.activeReader.item.id) === deedId && isElVisible("#readerView")) {
+  if (state.activeReader && state.activeReader.item && Number(state.activeReader.item.id) === deedId) {
     initialDeedUrlHandled = true;
     return;
   }
@@ -4480,9 +4484,12 @@ function bootPage(pageConfig = {}) {
   const runInit = () => {
     const page = pageConfig.pageId || getCurrentPageId();
     state.activeTab = page;
+    if (page !== "aml" && redirectLegacyDeedUrlIfNeeded()) {
+      return;
+    }
     if (page === "settings") {
       syncSettingsReturnLinks();
-    } else {
+    } else if (page !== "aml") {
       recordSettingsReturnOrigin(page);
     }
     state.calcSettings = readCalcSettings();
@@ -4790,6 +4797,23 @@ function refreshQiblaLocationUI() { return lazyHooks.refreshQiblaLocationUI?.();
 
 async function openItemReader(it, opts = {}) {
   const resolved = resolveCanonicalItem(it) || it;
+  const deedId = resolved && typeof resolved === "object" ? resolved.id : it;
+  if (getCurrentPageId() !== "aml") {
+    if (deedId !== undefined && deedId !== null && typeof window !== "undefined" && window.location) {
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.setItem("mafatih_aml_from_app", "1");
+        }
+      } catch {}
+      const targetUrl = `aml.html?id=${encodeURIComponent(String(deedId))}`;
+      if (typeof window.location.assign === "function") {
+        window.location.assign(targetUrl);
+      } else {
+        window.location.href = targetUrl;
+      }
+    }
+    return;
+  }
   if (pendingReaderPrefetchController) {
     pendingReaderPrefetchController.abort();
     pendingReaderPrefetchController = null;
@@ -5100,6 +5124,8 @@ export {
   resetSharedModalState,
   openItemModal,
   openItemReader,
+  getRequestedDeedIdFromUrl,
+  resolveDeedByIdForUrl,
   openLocationModal,
   openCalcSettingsModal,
   openQiblaDialog,

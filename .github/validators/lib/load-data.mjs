@@ -10,7 +10,8 @@ export const HTML_PAGES = Object.freeze([
   "calendar.html",
   "library.html",
   "tracker.html",
-  "settings.html"
+  "settings.html",
+  "aml.html"
 ]);
 
 export const INDEX_FIELDS = Object.freeze([

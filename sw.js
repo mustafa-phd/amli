@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v228';
+const CACHE_NAME = 'mafatih-m3-v229';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v17';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -11,13 +11,14 @@ const PRECACHE_CONCURRENCY = 4;
 const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
 const CORE_ASSETS = [
   './index.html',
+  './aml.html',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=228',
-  './assets/css/base.css?v=228',
-  './assets/css/times.css?v=228',
-  './assets/js/pages/times.js?v=228',
+  './assets/js/theme-boot.js?v=229',
+  './assets/css/base.css?v=229',
+  './assets/css/times.css?v=229',
+  './assets/js/pages/times.js?v=229',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -39,14 +40,16 @@ const HTML_CLEAN_ROUTES = {
   './calendar.html': './calendar',
   './library.html': './library',
   './tracker.html': './tracker',
-  './settings.html': './settings'
+  './settings.html': './settings',
+  './aml.html': './aml'
 };
 const HTML_PAGES = [
   './index.html',
   './calendar.html',
   './library.html',
   './tracker.html',
-  './settings.html'
+  './settings.html',
+  './aml.html'
 ];
 const DETAIL_CHUNKS = [
   './data/details/chunk_0.json',

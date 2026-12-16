@@ -38,7 +38,7 @@ export async function validateV148Fixes() {
   );
 
   // 2. Single header notification icon (#notifBtn inside #notifMenuWrap) + restored #notifPopover with both buttons on same row
-  for (const rel of HTML_PAGES) {
+  for (const rel of HTML_PAGES.filter(f => f !== "aml.html")) {
     const html = readText(rel);
     assert(
       html.includes('id="notifMenuWrap"') &&

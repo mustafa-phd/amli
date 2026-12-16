@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مفاتيح الجنان — قراءة العمل</title>
+<meta name="theme-color" content="#F5FBF8" id="themeMeta">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
+<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
+<script src="./assets/js/theme-boot.js?v=229"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=229">
+<link rel="stylesheet" href="./assets/css/verify-badge.css?v=229">
+<link rel="stylesheet" href="./assets/css/aml.css?v=229">
+<link rel="modulepreload" href="./assets/js/pages/aml.js?v=229">
+<link rel="modulepreload" href="./assets/js/state.js">
+<link rel="modulepreload" href="./assets/js/core-app.js">
+<link rel="modulepreload" href="./assets/js/shared-shell.js">
+<link rel="modulepreload" href="./assets/js/tz-date.js">
+<link rel="modulepreload" href="./assets/js/sunset-boundary.js">
+<link rel="modulepreload" href="./assets/js/astro-engine.js">
+<link rel="modulepreload" href="./assets/js/deed-modal.js">
+<link rel="modulepreload" href="./assets/js/collections-prefs.js">
+<link rel="modulepreload" href="./assets/js/provenance-popover.js">
+<link rel="modulepreload" href="./assets/js/reader.js">
+</head>
+<body data-page="aml">
+
+<div class="reader-view reader-page" id="readerView">
+  <header class="reader-header" id="readerHeader">
+    <div class="reader-head-main">
+      <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
+      </button>
+      <h1 class="reader-title" id="readerTitle">جارٍ تحميل العمل...</h1>
+      <span class="reader-progress-pct" id="readerProgressPct" aria-live="off" hidden>0%</span>
+    </div>
+    <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
+      <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-pressed="false" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة رابط العمل" title="مشاركة الرابط">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والأداء" title="إرشادات التحضير والأداء">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-water_drop"/></svg>
+      </button>
+      <button type="button" class="icon-btn sl" id="readerAutoScrollBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="التمرير التلقائي">
+        <svg class="ms s20" aria-hidden="true"><use href="#ic-play_arrow"/></svg>
+      </button>
+    </div>
+    <div class="reader-progress-track" id="readerProgressBar" role="progressbar" aria-label="تقدم القراءة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+      <div class="reader-progress-fill" id="readerProgressFill"></div>
+    </div>
+  </header>
+
+  <main class="reader-scroll" id="readerScroll">
+    <div class="reader-canvas">
+      <div class="reader-resume-chip" id="readerResumeChip" role="status" hidden>
+        <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
+          <svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>
+          <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
+        </button>
+        <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
+          <svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg>
+        </button>
+      </div>
+      <div id="readerBody" class="reader-body">
+        <div class="dlg-state" role="status" aria-live="polite">
+          <svg class="ms s20" aria-hidden="true"><use href="#ic-hourglass_top"/></svg>
+          <p class="dlg-state-text">جارٍ تحميل العمل...</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
+    <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_upward"/></svg>
+  </button>
+
+  <button type="button" class="reader-tasbih-fab sl" id="readerTasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog" aria-controls="tasbihModalRoot">
+    <svg class="ms s20" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+    <span class="reader-tasbih-fab-label">مسبحة</span>
+  </button>
+
+  <div class="reader-sheet-root" id="readerGuideSheet" hidden>
+    <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
+    <div class="reader-sheet" id="readerGuideDialog" role="dialog" aria-modal="true" aria-labelledby="readerGuideTitle" tabindex="-1">
+      <div class="reader-sheet-handle" aria-hidden="true"></div>
+      <div class="reader-sheet-head">
+        <h2 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-water_drop"/></svg>إرشادات التحضير والأداء</h2>
+        <button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير والأداء"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="reader-sheet-body" id="readerGuideBody"></div>
+    </div>
+  </div>
+
+  <div class="reader-sheet-root" id="readerCollectionSheet" hidden>
+    <div class="reader-sheet-scrim" id="readerCollectionScrim"></div>
+    <div class="reader-sheet" id="readerCollectionDialog" role="dialog" aria-modal="true" aria-labelledby="readerCollectionTitle" tabindex="-1">
+      <div class="reader-sheet-handle" aria-hidden="true"></div>
+      <div class="reader-sheet-head">
+        <h2 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>حفظ في مجموعة</h2>
+        <button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="reader-sheet-body">
+        <div class="col-pick-list" id="readerCollectionList"></div>
+        <form class="col-new-form" id="readerNewColForm">
+          <label class="col-new-label" for="readerNewColInput">إنشاء مجموعة جديدة</label>
+          <div class="col-new-row">
+            <input type="text" class="col-new-input" id="readerNewColInput" placeholder="اسم المجموعة الجديدة..." maxlength="40">
+            <button type="submit" class="btn sl lib-btn-sm" id="readerNewColSubmitBtn">إضافة</button>
+          </div>
+          <p class="col-new-error" id="readerNewColError" role="alert" hidden></p>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="snack" id="snack" role="status" aria-live="polite" hidden>
+  <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="#ic-check_circle"/></svg>
+  <span id="snackMsg"></span>
+  <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
+</div>
+<div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script type="module" src="./assets/js/pages/aml.js?v=229"></script>
+</body>
+</html>

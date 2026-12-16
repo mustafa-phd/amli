@@ -102,18 +102,30 @@ export async function validateMobileCalendarJump() {
   assert(!calendarHtml.includes("المناسبات القادمة"), "calendar.html must NOT render 'المناسبات القادمة'");
   assert(!calendarJs.includes("renderCalendar(") && !calendarJs.includes("openCatModal(") && !calendarJs.includes("toggleBodyTextSearch("), "calendar.js must remove dead calendar, filter modal, and body-search toggle handlers");
 
-  // 3. Exact DOM order: Search input -> الأعمال accordion -> تصنيفات accordion -> results (جميع الأعمال)
+  // 3. Exact DOM order: Search input -> الأعمال accordion -> تصنيفات accordion (nested inside #searchInputSection) -> results (جميع الأعمال)
+  assert(!calendarHtml.includes("search-page-title"), "calendar.html must remove the 'بحث' heading/icon above #globalSearchInput");
+  const searchCardStartIdx = calendarHtml.indexOf('id="searchInputSection"');
   const searchInputIdx = calendarHtml.indexOf('id="globalSearchInput"');
   const actsIdx = calendarHtml.indexOf('id="searchActsSection"');
   const catsIdx = calendarHtml.indexOf('id="searchCatsSection"');
   const resultsIdx = calendarHtml.indexOf('id="globalSearchGrid"');
-  assert(searchInputIdx !== -1, "calendar.html must include #globalSearchInput");
+  const sidebarCloseIdx = calendarHtml.indexOf("</aside>");
+  assert(searchCardStartIdx !== -1 && searchInputIdx !== -1, "calendar.html must include #searchInputSection and #globalSearchInput");
   assert(actsIdx !== -1, "calendar.html must include #searchActsSection (الأعمال)");
   assert(catsIdx !== -1, "calendar.html must include #searchCatsSection (تصنيفات)");
   assert(resultsIdx !== -1, "calendar.html must include #globalSearchGrid");
   assert(
-    searchInputIdx < actsIdx && actsIdx < catsIdx && catsIdx < resultsIdx,
-    "calendar.html DOM order must be: Search input -> الأعمال -> تصنيفات -> results"
+    searchCardStartIdx < searchInputIdx && searchInputIdx < actsIdx && actsIdx < catsIdx && catsIdx < sidebarCloseIdx && sidebarCloseIdx < resultsIdx,
+    "calendar.html DOM order must be: Search card (#globalSearchInput -> الأعمال -> تصنيفات) -> results"
+  );
+  const searchCardSlice = calendarHtml.slice(searchCardStartIdx, sidebarCloseIdx);
+  const actsInSlice = searchCardSlice.indexOf('id="searchActsSection"');
+  const catsInSlice = searchCardSlice.indexOf('id="searchCatsSection"');
+  const closeBeforeActs = searchCardSlice.slice(0, actsInSlice).includes("</section>");
+  const closingSectionsAfterCats = (searchCardSlice.slice(catsInSlice).match(/<\/section>/g) || []).length;
+  assert(
+    !closeBeforeActs && actsInSlice > 0 && catsInSlice > actsInSlice && closingSectionsAfterCats >= 2,
+    "calendar.html must nest #searchActsSection and #searchCatsSection INSIDE #searchInputSection"
   );
   assert(
     calendarHtml.includes('id="searchActsToggle"') &&
@@ -146,13 +158,13 @@ export async function validateMobileCalendarJump() {
     "calendar.css desktop (>=1024px) .search-facet-panel .cat-list must expand in-flow with max-height:none and overflow-y:visible"
   );
   assert(
-    /\.gs-card\{[^}]*min-height:\s*92px/.test(desktopCss),
-    "calendar.css desktop (>=1024px) .gs-card must be slightly taller/roomier to balance column height with the sidebar"
+    /\.gs-card\{[^}]*min-height:\s*(?:9[2-9]|1\d\d)px/.test(desktopCss),
+    "calendar.css desktop (>=1024px) .gs-card must be taller/roomier (>=92px) to balance column height with the sidebar"
   );
   const desktopPageSizeMatch = calendarJs.match(/const\s+GLOBAL_SEARCH_DESKTOP_PAGE_SIZE\s*=\s*(\d+)/);
   assert(
-    Boolean(desktopPageSizeMatch) && Number(desktopPageSizeMatch[1]) >= 18,
-    "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 18 for desktop جميع الأعمال"
+    Boolean(desktopPageSizeMatch) && Number(desktopPageSizeMatch[1]) >= 32,
+    "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 32 for desktop جميع الأعمال"
   );
 
   // 5. Runtime accordion checks: < 1024px closed, >= 1024px open, live matchMedia sync respecting user toggle

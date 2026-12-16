@@ -216,12 +216,12 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
   const progText = $(".dlg-prog-text", container) || $("#dlgProgText");
   if (progText) progText.textContent = `${checkedCount}/${totalSteps}`;
 
-  const syncCompleteButton = (btn, labelEl, done, toggleDoneClass = false) => {
+  const syncCompleteButton = (btn, labelEl, done, toggleDoneClass = false, doneText = "تم الإكمال") => {
     if (!btn) return;
     btn.setAttribute("aria-pressed", String(done));
     if (toggleDoneClass) btn.classList.toggle("is-done", done);
     setSvgIcon($(".ms", btn), done ? "check_circle-fill" : "check_circle");
-    if (labelEl) labelEl.textContent = done ? "تم الإكمال" : "إكمال العمل";
+    if (labelEl) labelEl.textContent = done ? doneText : "إكمال العمل";
   };
 
   const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
@@ -229,7 +229,7 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
 
   const readerCompleteBtn = $("#readerCompleteBtn");
   if (readerCompleteBtn && container.id === "readerGuideBody") {
-    syncCompleteButton(readerCompleteBtn, $(".reader-complete-label", readerCompleteBtn), Boolean(progress && progress.done), true);
+    syncCompleteButton(readerCompleteBtn, $(".reader-complete-label", readerCompleteBtn), Boolean(progress && progress.done), true, "اكتمل");
   }
 
   $$(".acc-item[data-step-index]", container).forEach(item => {

@@ -3,14 +3,13 @@ body[data-page="calendar"] .wrap{display:flex;flex-direction:column;gap:16px}
 body[data-page="calendar"] .shell-sidebar{order:0;display:flex;flex-direction:column;gap:12px;min-width:0}
 body[data-page="calendar"] .shell-main{order:0;min-width:0}
 
-/* Search Input Card */
-.search-controls-card{display:flex;flex-direction:column;gap:10px}
-.search-page-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.search-page-title{margin:0;display:inline-flex;align-items:center;gap:8px;font:var(--md-sys-typescale-title-medium);color:var(--c-primary)}
+/* Search Input Card (with nested الأعمال & تصنيفات facets) */
+.search-controls-card{display:flex;flex-direction:column;gap:12px}
 .gs-controls{display:flex;flex-direction:column;gap:8px;flex:none}
 .gs-controls-inline{padding:0;background:transparent;border-bottom:0;gap:10px}
 .gs-sbar{margin:0}
 .gs-sbar input::-webkit-search-cancel-button{display:none}
+.search-facets-stack{display:flex;flex-direction:column;gap:10px;padding-top:2px}
 
 /* Recent Queries Tray */
 .recent-queries-tray{padding:8px 10px 10px;border-radius:16px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
@@ -23,11 +22,11 @@ body[data-page="calendar"] .shell-main{order:0;min-width:0}
 .recent-query-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent-query-remove{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;color:var(--c-on-surface-variant);border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));--sl:var(--c-on-surface)}
 
-/* Responsive Facet Accordions (الأعمال & تصنيفات) — matched to #dailyUntimedWrap ("أعمال اليوم") */
-.search-facet-panel{display:flex;flex-direction:column;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));box-shadow:var(--md-sys-elevation-level1);overflow:hidden;transition:border-color .2s var(--m-emph),box-shadow .2s var(--m-emph)}
+/* Responsive Facet Accordions (الأعمال & تصنيفات) nested inside #searchInputSection */
+.search-facet-panel{display:flex;flex-direction:column;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));box-shadow:none;overflow:hidden;transition:border-color .2s var(--m-emph)}
 .search-facet-panel.is-open{border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,var(--c-outline-variant)))}
 .search-accordion-heading{margin:0;display:block}
-.search-accordion-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:12px 14px;background:var(--c-sc-low);color:var(--c-on-surface);text-align:right;--sl:var(--c-primary)}
+.search-accordion-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 12px;background:transparent;color:var(--c-on-surface);text-align:right;--sl:var(--c-primary)}
 .search-accordion-head-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
 .search-accordion-ic{color:var(--c-primary);flex:none}
 .search-accordion-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -93,12 +92,13 @@ body[data-page="calendar"] .shell-main{order:0;min-width:0}
   body[data-page="calendar"] .wrap{display:grid;grid-template-columns:384px minmax(0,1fr);gap:26px;align-items:start}
   body[data-page="calendar"] .shell-sidebar{order:0;position:static;top:auto;max-height:none;overflow:visible;overscroll-behavior:auto;padding-inline-end:0;gap:16px}
   body[data-page="calendar"] .shell-main{order:0}
+  body[data-page="calendar"] .search-facets-stack{gap:12px}
   body[data-page="calendar"] .search-facet-panel{flex:none}
-  body[data-page="calendar"] .search-accordion-panel{padding:0 12px 14px}
+  body[data-page="calendar"] .search-accordion-panel{padding:0 10px 12px}
   body[data-page="calendar"] .search-facet-panel .cat-list{grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;overflow-y:visible;overscroll-behavior:auto}
   body[data-page="calendar"] .search-results-wrap{gap:14px}
   body[data-page="calendar"] .search-all-acts-title{font-size:0.9375rem}
   body[data-page="calendar"] .gs-grid{gap:12px}
-  body[data-page="calendar"] .gs-card{padding:14px 16px;min-height:92px;gap:8px}
+  body[data-page="calendar"] .gs-card{padding:14px 16px;min-height:98px;gap:8px}
   body[data-page="calendar"] .gs-card .lib-title{font-size:0.875rem;line-height:1.55}
 }

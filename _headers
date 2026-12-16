@@ -24,6 +24,9 @@
 /settings.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/aml.html
+  Cache-Control: public, max-age=0, must-revalidate
+
 /calendar
   Cache-Control: public, max-age=0, must-revalidate
 
@@ -34,6 +37,9 @@
   Cache-Control: public, max-age=0, must-revalidate
 
 /settings
+  Cache-Control: public, max-age=0, must-revalidate
+
+/aml
   Cache-Control: public, max-age=0, must-revalidate
 
 /sw.js

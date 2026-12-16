@@ -853,7 +853,7 @@ if (typeof addEventListener === "function") addEventListener("pointerdown", e =>
   addEventListener("pointercancel", end);
 }, { passive: true });
 
-if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar").classList.toggle("scrolled", scrollY > 4), { passive: true });
+if (typeof addEventListener === "function") addEventListener("scroll", () => { const bar = $("#appBar"); if (bar) bar.classList.toggle("scrolled", scrollY > 4); }, { passive: true });
 
 
 const TASBIH_PRESETS = {
