@@ -945,7 +945,71 @@ function renderTrackerChecklist(now) {
   }
 }
 
-function renderTrackerHistory(now) {
+const trackerHistoryDateMetaCache = new Map();
+let trackerHistoryDateMetaScope = "";
+
+function getTrackerHistoryDateMeta(h, key, todayKey, hijriOffsetKey, refNow) {
+  const scope = `${todayKey}|${hijriOffsetKey}`;
+  if (trackerHistoryDateMetaScope !== scope) {
+    trackerHistoryDateMetaCache.clear();
+    trackerHistoryDateMetaScope = scope;
+  }
+  const cached = trackerHistoryDateMetaCache.get(key);
+  if (cached) return cached;
+  const gregDate = hijriToGregorian(h.year, h.month, h.day, refNow);
+  const meta = {
+    dowLabel: key === todayKey ? "اليوم" : (ARABIC_SHORT_DOW[gregDate.getDay()] || ""),
+    dayNum: `${h.day}/${h.month}`,
+    formattedDate: formatHijriDateAr(h) || key
+  };
+  trackerHistoryDateMetaCache.set(key, meta);
+  return meta;
+}
+
+function buildTrackerHistoryCellData(todayHijri, offsetDays, todayKey, activeDateKey, hijriOffsetKey, refNow) {
+  const h = addHijriDays(todayHijri, -offsetDays);
+  const key = getHijriDateKey(h);
+  const { dowLabel, dayNum, formattedDate } = getTrackerHistoryDateMeta(h, key, todayKey, hijriOffsetKey, refNow);
+  const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
+  const isExcused = isWorshipDayExcused(state.worshipHistory, key);
+  const isComplete = !isExcused && count >= 5;
+  const isPartial = !isExcused && count > 0 && count < 5;
+  const isToday = key === todayKey;
+  const isSelected = key === activeDateKey;
+  const srContext = isExcused
+    ? `${formattedDate}، يوم عذر شرعي`
+    : `${formattedDate}، ${count} من 5 فرائض`;
+  const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
+    const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
+    return `<span class="history-dot${on ? " on" : ""}"></span>`;
+  }).join("");
+  const className = `history-cell sl${isToday ? " is-today" : ""}${isExcused ? " is-excused" : (isComplete ? " is-complete" : (isPartial ? " is-partial" : ""))}${isSelected ? " is-selected" : ""}`;
+  return { key, dowLabel, dayNum, count, isExcused, isSelected, srContext, dotsHtml, className };
+}
+
+function buildTrackerHistoryCellHtml(cell) {
+  return `
+      <button type="button" class="${cell.className}" data-date-key="${cell.key}" aria-pressed="${String(cell.isSelected)}">
+        <span class="history-day-lbl">${cell.dowLabel}</span>
+        <span class="history-date-num">${cell.dayNum}</span>
+        <span class="history-dots" aria-hidden="true">${cell.dotsHtml}</span>
+        <span class="history-count-lbl">${cell.isExcused ? "عذر" : `${cell.count}/5`}</span>
+        <span class="sr-only"> — ${escapeHtml(cell.srContext)}</span>
+      </button>
+    `;
+}
+
+function createTrackerHistoryCellElement(cell) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = cell.className;
+  btn.setAttribute("data-date-key", cell.key);
+  btn.setAttribute("aria-pressed", String(cell.isSelected));
+  btn.innerHTML = `<span class="history-day-lbl">${cell.dowLabel}</span><span class="history-date-num">${cell.dayNum}</span><span class="history-dots" aria-hidden="true">${cell.dotsHtml}</span><span class="history-count-lbl">${cell.isExcused ? "عذر" : `${cell.count}/5`}</span><span class="sr-only"> — ${escapeHtml(cell.srContext)}</span>`;
+  return btn;
+}
+
+function renderTrackerHistory(now, options = {}) {
   const grid = $("#trackerHistoryGrid");
   const curVal = $("#trackerCurrentStreakVal");
   const longVal = $("#trackerLongestStreakVal");
@@ -954,10 +1018,23 @@ function renderTrackerHistory(now) {
   if (!grid) return;
 
   const refNow = isValidDateObj(now) ? now : new Date();
-  const stats = computeWorshipStreaks(state.worshipHistory, now);
-  if (curVal) curVal.textContent = String(stats.commitmentDays);
-  if (longVal) longVal.textContent = String(stats.longestStreak);
-  if (dhikrVal) dhikrVal.textContent = String(stats.todayDhikrTotal);
+  const dateCtx = resolveTrackerDateContext(now);
+  const todayHijri = dateCtx.todayHijri;
+  const todayKey = dateCtx.todayKey;
+  const activeDateKey = dateCtx.activeDateKey;
+  const hijriOffsetKey = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  const prevTodayKey = grid.dataset ? (grid.dataset.renderedTodayKey || "") : "";
+  const prevHijriOffset = grid.dataset ? (grid.dataset.renderedHijriOffset || "") : "";
+  const prevDays = grid.dataset ? Number(grid.dataset.renderedDays || 0) : 0;
+  const sameDayContext = Boolean(prevTodayKey) && prevTodayKey === todayKey && prevHijriOffset === String(hijriOffsetKey);
+
+  const shouldSkipStreaks = Boolean(options && options.skipStreaks) && sameDayContext && Boolean(curVal && curVal.textContent !== "");
+  if (!shouldSkipStreaks) {
+    const stats = computeWorshipStreaks(state.worshipHistory, now);
+    if (curVal) curVal.textContent = String(stats.commitmentDays);
+    if (longVal) longVal.textContent = String(stats.longestStreak);
+    if (dhikrVal) dhikrVal.textContent = String(stats.todayDhikrTotal);
+  }
 
   const days = state.historyRangeDays === 30 ? 30 : 7;
   grid.classList.toggle("is-30", days === 30);
@@ -966,69 +1043,81 @@ function renderTrackerHistory(now) {
     rangeBtn.setAttribute("aria-expanded", String(days === 30));
   }
 
-  const dateCtx = resolveTrackerDateContext(now);
-  const todayHijri = dateCtx.todayHijri;
-  const todayKey = dateCtx.todayKey;
-  const activeDateKey = dateCtx.activeDateKey;
-  const cells = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const h = addHijriDays(todayHijri, -i);
-    const key = getHijriDateKey(h);
-    const gregDate = hijriToGregorian(h.year, h.month, h.day, refNow);
-    const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
-    const isExcused = isWorshipDayExcused(state.worshipHistory, key);
-    const isComplete = !isExcused && count >= 5;
-    const isPartial = !isExcused && count > 0 && count < 5;
-    const isToday = key === todayKey;
-    const isSelected = key === activeDateKey;
-    const dowLabel = isToday ? "اليوم" : (ARABIC_SHORT_DOW[gregDate.getDay()] || "");
-    const dayNum = `${h.day}/${h.month}`;
-    const formattedDate = formatHijriDateAr(h) || key;
-    const srContext = isExcused
-      ? `${formattedDate}، يوم عذر شرعي`
-      : `${formattedDate}، ${count} من 5 فرائض`;
-    const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
-      const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
-      return `<span class="history-dot${on ? " on" : ""}"></span>`;
-    }).join("");
-    cells.push(`
-      <button type="button" class="history-cell sl${isToday ? " is-today" : ""}${isExcused ? " is-excused" : (isComplete ? " is-complete" : (isPartial ? " is-partial" : ""))}${isSelected ? " is-selected" : ""}" data-date-key="${key}" aria-pressed="${String(isSelected)}">
-        <span class="history-day-lbl">${dowLabel}</span>
-        <span class="history-date-num">${dayNum}</span>
-        <span class="history-dots" aria-hidden="true">${dotsHtml}</span>
-        <span class="history-count-lbl">${isExcused ? "عذر" : `${count}/5`}</span>
-        <span class="sr-only"> — ${escapeHtml(srContext)}</span>
-      </button>
-    `);
-  }
-  preserveFocusAcrossRender(
-    grid,
-    () => {
-      grid.innerHTML = cells.join("");
-    },
-    {
-      getFocusKey: el => {
-        if (!el) return null;
-        if (typeof el.getAttribute === "function") {
-          const dk = el.getAttribute("data-date-key");
-          if (dk) return dk;
+  const canIncrementalToggle =
+    sameDayContext &&
+    prevDays !== days &&
+    ((prevDays === 7 && days === 30) || (prevDays === 30 && days === 7)) &&
+    grid.childElementCount === prevDays &&
+    typeof document !== "undefined" &&
+    typeof document.createDocumentFragment === "function" &&
+    typeof grid.insertBefore === "function" &&
+    typeof grid.removeChild === "function";
+
+  if (canIncrementalToggle) {
+    if (prevDays === 7 && days === 30) {
+      const frag = document.createDocumentFragment();
+      for (let i = 29; i >= 7; i--) {
+        const cell = buildTrackerHistoryCellData(todayHijri, i, todayKey, activeDateKey, hijriOffsetKey, refNow);
+        frag.appendChild(createTrackerHistoryCellElement(cell));
+      }
+      grid.insertBefore(frag, grid.firstElementChild || null);
+    } else {
+      const activeEl = document.activeElement;
+      let focusWillBeRemoved = false;
+      const removeCount = Math.min(23, grid.childElementCount);
+      for (let i = 0; i < removeCount; i++) {
+        const child = grid.firstElementChild;
+        if (!child) break;
+        if (activeEl && (child === activeEl || (typeof child.contains === "function" && child.contains(activeEl)))) {
+          focusWillBeRemoved = true;
         }
-        return (el.dataset && el.dataset.dateKey) || el.id || null;
-      },
-      resolveTarget: (key, root) => (
-        root && typeof root.querySelector === "function"
-          ? root.querySelector(`button.history-cell[data-date-key="${key}"]`)
-          : null
-      ),
-      getFallbackTarget: root => (
-        (root && typeof root.querySelector === "function"
-          ? root.querySelector('button.history-cell[aria-pressed="true"]')
-          : null) || $("#trackerHistoryRangeBtn")
-      )
+        grid.removeChild(child);
+      }
+      if (focusWillBeRemoved) {
+        const fallback =
+          (typeof grid.querySelector === "function" ? grid.querySelector('button.history-cell[aria-pressed="true"]') : null) ||
+          rangeBtn;
+        if (fallback && typeof fallback.focus === "function") {
+          try { fallback.focus({ preventScroll: true }); } catch { fallback.focus(); }
+        }
+      }
     }
-  );
+  } else {
+    const cells = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const cell = buildTrackerHistoryCellData(todayHijri, i, todayKey, activeDateKey, hijriOffsetKey, refNow);
+      cells.push(buildTrackerHistoryCellHtml(cell));
+    }
+    preserveFocusAcrossRender(
+      grid,
+      () => {
+        grid.innerHTML = cells.join("");
+      },
+      {
+        getFocusKey: el => {
+          if (!el) return null;
+          if (typeof el.getAttribute === "function") {
+            const dk = el.getAttribute("data-date-key");
+            if (dk) return dk;
+          }
+          return (el.dataset && el.dataset.dateKey) || el.id || null;
+        },
+        resolveTarget: (key, root) => (
+          root && typeof root.querySelector === "function"
+            ? root.querySelector(`button.history-cell[data-date-key="${key}"]`)
+            : null
+        ),
+        getFallbackTarget: root => (
+          (root && typeof root.querySelector === "function"
+            ? root.querySelector('button.history-cell[aria-pressed="true"]')
+            : null) || $("#trackerHistoryRangeBtn")
+        )
+      }
+    );
+  }
   if (grid.dataset) {
     grid.dataset.renderedTodayKey = todayKey || "";
+    grid.dataset.renderedHijriOffset = String(hijriOffsetKey);
     grid.dataset.renderedDays = String(days);
   }
   const excusedPauseToggle = $("#trackerExcusedPauseToggle");
@@ -1081,7 +1170,7 @@ bindTrackerDateNavHandlers();
 if ($("#trackerHistoryRangeBtn")) {
   $("#trackerHistoryRangeBtn").onclick = () => {
     state.historyRangeDays = state.historyRangeDays === 30 ? 7 : 30;
-    renderTrackerHistory();
+    renderTrackerHistory(undefined, { skipStreaks: true });
     announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى 30 يوماً" : "تم تقليص السجل إلى 7 أيام");
   };
 }

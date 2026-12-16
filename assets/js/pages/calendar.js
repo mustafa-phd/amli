@@ -44,6 +44,9 @@ import {
   normArSearch,
   getItemTemporalCategory,
   getItemTemporalLabel,
+  getItemSearchFields,
+  computeItemSearchFields,
+  scheduleIdleWork,
   precomputeSearchFields,
   matchesAllTokens,
   titleMatchRank,
@@ -142,17 +145,18 @@ function getGlobalSearchMatches(
       if (getCanonicalShelf(it) !== catF) continue;
     }
     if (tokens.length) {
-      const hay = typeof it._sGlobal === "string"
-        ? it._sGlobal
-        : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)} ${getItemTemporalLabel(it)} ${it.temporal || ""}`);
+      const sf = computeItemSearchFields(it);
+      const hay = sf ? sf._sGlobal : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)} ${getItemTemporalLabel(it)} ${it.temporal || ""}`);
       if (!matchesAllTokens(hay, tokens)) continue;
     }
     matches.push(it);
   }
   if (tokens.length) {
     matches.sort((a, b) => {
-      const aTitle = typeof a._sTitle === "string" ? a._sTitle : normArSearch(a.title);
-      const bTitle = typeof b._sTitle === "string" ? b._sTitle : normArSearch(b.title);
+      const aSf = getItemSearchFields(a) || computeItemSearchFields(a);
+      const bSf = getItemSearchFields(b) || computeItemSearchFields(b);
+      const aTitle = aSf ? aSf._sTitle : normArSearch(a.title);
+      const bTitle = bSf ? bSf._sTitle : normArSearch(b.title);
       return titleMatchRank(bTitle, tokens) - titleMatchRank(aTitle, tokens);
     });
   }
@@ -725,9 +729,8 @@ function computeFilterSheetSnapshot(draftType = "all", draftCategory = "all") {
     baseCatTotals.set(shelf, (baseCatTotals.get(shelf) || 0) + 1);
 
     if (tokens.length) {
-      const hay = typeof it._sGlobal === "string"
-        ? it._sGlobal
-        : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${it.temporal || ""} ${shelf}`);
+      const sf = computeItemSearchFields(it);
+      const hay = sf ? sf._sGlobal : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${it.temporal || ""} ${shelf}`);
       if (!matchesAllTokens(hay, tokens)) continue;
     }
 
@@ -2156,6 +2159,29 @@ Object.assign(coreHooks, {
   openGlobalSearchModal
 });
 
+let cancelIdleSearchIndex = null;
+
+function scheduleIdleSearchPrecomputation(items) {
+  if (typeof cancelIdleSearchIndex === "function") {
+    cancelIdleSearchIndex();
+    cancelIdleSearchIndex = null;
+  }
+  if (!Array.isArray(items) || !items.length) return;
+  const CHUNK_SIZE = 100;
+  let offset = 0;
+  const step = () => {
+    cancelIdleSearchIndex = null;
+    if (offset >= items.length) return;
+    const nextEnd = Math.min(items.length, offset + CHUNK_SIZE);
+    precomputeSearchFields(items, offset, nextEnd);
+    offset = nextEnd;
+    if (offset < items.length) {
+      cancelIdleSearchIndex = scheduleIdleWork(step, 1500);
+    }
+  };
+  cancelIdleSearchIndex = scheduleIdleWork(step, 1500);
+}
+
 bootPage({
   pageId: "calendar",
   catalogNeeds: { index: true, schedule: true, buckets: true },
@@ -2168,6 +2194,6 @@ bootPage({
     state.dirtyTabs.calendar = false;
   },
   onCatalogHydrated(items) {
-    precomputeSearchFields(items);
+    scheduleIdleSearchPrecomputation(items);
   }
 });

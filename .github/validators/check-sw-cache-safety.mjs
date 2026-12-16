@@ -190,10 +190,12 @@ export async function validateSwCacheSafety() {
 
   let onlineNetworkHits = 0;
   let forceOffline = false;
-  const fetchSandbox = loadSwSandbox(swSrc, async input => {
+  const fetchInitLog = [];
+  const fetchSandbox = loadSwSandbox(swSrc, async (input, init = {}) => {
     if (forceOffline) throw new Error("Network offline");
     onlineNetworkHits++;
     const urlStr = typeof input === "string" ? input : input.url;
+    fetchInitLog.push({ url: urlStr, cache: init.cache || (typeof input === "object" && input && input.cache) || "default" });
     return new Response(`fresh:${urlStr}`, {
       status: 200,
       headers: { "content-type": "text/javascript; charset=utf-8" }
@@ -212,7 +214,7 @@ export async function validateSwCacheSafety() {
   const fetchHandlers = fetchSandbox.listeners.get("fetch") || [];
   assert(fetchHandlers.length === 1, "sw.js must register a fetch listener");
 
-  async function dispatchFetch(url) {
+  async function dispatchFetch(url, cacheMode = "default") {
     let responsePromise = null;
     const waitPromises = [];
     fetchHandlers[0]({
@@ -220,7 +222,7 @@ export async function validateSwCacheSafety() {
         url,
         method: "GET",
         mode: "cors",
-        cache: "default",
+        cache: cacheMode,
         headers: new Headers()
       },
       respondWith(p) {
@@ -255,21 +257,34 @@ export async function validateSwCacheSafety() {
       `sw.js fetch handler must fall back to cached version via ignoreSearch when offline (status=${offlineRes.status}, body=${offlineBody})`
     );
 
-    // 2c. Online: unversioned JS (e.g. tracker-tasbih.js) MUST fetch fresh from network even when stale copy exists in cache
+    // 2c. Unversioned JS: cache-miss fetches with { cache: 'no-cache' }, warm hit serves cache-first from release-scoped CACHE_NAME, forceRefresh revalidates, offline serves cached copy
     const unversionedJsUrl = `${ORIGIN}/assets/js/tracker-tasbih.js`;
-    await activeCache.put(
-      unversionedJsUrl,
-      new Response("stale:tracker-tasbih", {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      })
-    );
     forceOffline = false;
-    const freshJsRes = await dispatchFetch(unversionedJsUrl);
-    const freshJsBody = await freshJsRes.text();
+    const hitsBeforeMiss = onlineNetworkHits;
+    const missJsRes = await dispatchFetch(unversionedJsUrl);
+    const missJsBody = await missJsRes.text();
+    const missInit = fetchInitLog[fetchInitLog.length - 1];
     assert(
-      freshJsBody === `fresh:${unversionedJsUrl}`,
-      `sw.js must serve fresh network unversioned JS when online instead of stale cached copy (got ${freshJsBody})`
+      onlineNetworkHits === hitsBeforeMiss + 1 &&
+      missInit && missInit.url === unversionedJsUrl && missInit.cache === "no-cache" &&
+      missJsBody === `fresh:${unversionedJsUrl}`,
+      `sw.js must fetch uncached unversioned JS from network with { cache: 'no-cache' } (hits=${onlineNetworkHits - hitsBeforeMiss}, cache=${missInit && missInit.cache}, body=${missJsBody})`
+    );
+    // Warm hit: must serve cache-first from active release CACHE_NAME with 0 network hits
+    const hitsBeforeWarm = onlineNetworkHits;
+    const warmJsRes = await dispatchFetch(unversionedJsUrl);
+    const warmJsBody = await warmJsRes.text();
+    assert(
+      onlineNetworkHits === hitsBeforeWarm && warmJsBody === `fresh:${unversionedJsUrl}`,
+      `sw.js must serve cached unversioned JS cache-first from ${cacheName} with 0 network fetches (hits=${onlineNetworkHits - hitsBeforeWarm}, body=${warmJsBody})`
+    );
+    // forceRefresh (reload): must revalidate from network
+    const hitsBeforeReload = onlineNetworkHits;
+    const reloadJsRes = await dispatchFetch(unversionedJsUrl, "reload");
+    const reloadJsBody = await reloadJsRes.text();
+    assert(
+      onlineNetworkHits === hitsBeforeReload + 1 && reloadJsBody === `fresh:${unversionedJsUrl}`,
+      `sw.js must revalidate unversioned JS on forceRefresh reload (hits=${onlineNetworkHits - hitsBeforeReload}, body=${reloadJsBody})`
     );
     // Offline: unversioned JS MUST fall back to cached copy
     forceOffline = true;

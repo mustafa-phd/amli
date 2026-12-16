@@ -341,7 +341,7 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .header-progress-pill{min-height:36px;padding:0 8px;font-size:0.6875rem}
 }
 @media (max-width:400px){
-  :root{--app-bar-h:56px;--bottom-nav-h:60px}
+  :root{--app-bar-h:59px;--bottom-nav-h:57px}
   html:has(.sticky-clock-bar.is-visible){--sticky-clock-h:52px}
   .app-bar{padding:6px 6px;gap:4px}
   .bar-start{gap:4px}
@@ -361,7 +361,7 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
 
 /* Desktop Two-Pane RTL Shell (>=1024px) */
 @media (min-width:1024px){
-  :root{--app-bar-h:64px}
+  :root{--app-bar-h:67px}
   html:has(.sticky-clock-bar.is-visible){--sticky-clock-h:0px}
   .app-bar{max-width:1160px;padding:10px 24px}
   body[data-page="library"] .app-bar,body[data-page="tracker"] .app-bar{max-width:960px}

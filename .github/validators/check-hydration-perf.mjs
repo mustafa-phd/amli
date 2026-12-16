@@ -5,6 +5,7 @@ import {
   normArSearch,
   getCanonicalShelf,
   getItemTemporalLabel,
+  getItemSearchFields,
   precomputeSearchFields
 } from "../../assets/js/core-app.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
@@ -82,14 +83,21 @@ export function validateHydrationPerf(datasets) {
     const expTemporal = `${getItemTemporalLabel(raw)} ${raw.temporal || ""}`;
     const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)} ${expTemporal}`);
 
-    if (h._normTitle !== normAr(raw.title) || h._normMain !== normAr(raw.main)) {
+    const sf = getItemSearchFields(h);
+    if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {
       fieldMismatches++;
       if (errors.length < 25) errors.push(`item ${raw.id}: _normTitle/_normMain mismatch`);
     }
-    if (h._sTitle !== expTitle || h._sCal !== expCal || h._sOther !== expOther || h._sGlobal !== expGlobal) {
+    if (!sf || sf._sTitle !== expTitle || sf._sCal !== expCal || sf._sOther !== expOther || sf._sGlobal !== expGlobal) {
       fieldMismatches++;
       if (errors.length < 25) {
         errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal)`);
+      }
+    }
+    if ("_sTitle" in h || "_sCal" in h || "_sOther" in h || "_sGlobal" in h || "_normTitle" in h || "_normMain" in h) {
+      fieldMismatches++;
+      if (errors.length < 25) {
+        errors.push(`item ${raw.id}: derived search fields must stay in WeakMap instead of mutating raw item`);
       }
     }
 
@@ -126,8 +134,9 @@ export function validateHydrationPerf(datasets) {
   ];
   precomputeSearchFields(edgeItems);
   for (const it of edgeItems) {
+    const sf = getItemSearchFields(it) || {};
     for (const key of ["_sTitle", "_sCal", "_sOther", "_sGlobal"]) {
-      const v = it[key];
+      const v = sf[key];
       if (typeof v !== "string" || v !== v.trim() || /\s{2,}/.test(v)) {
         errors.push(`edge item ${it.id} ${key} has malformed whitespace: ${JSON.stringify(v)}`);
       }
