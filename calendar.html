@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">
-<script src="./assets/js/theme-boot.js?v=232"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=232">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=232">
-<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=232">
+<script src="./assets/js/theme-boot.js?v=233"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=233">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=233">
+<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=233">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -45,9 +45,9 @@
 </header>
 
 <main class="wrap">
-  <aside class="shell-sidebar search-controls-col" id="shellSidebar" aria-label="البحث والتصفية">
+  <aside class="shell-sidebar" id="shellSidebar" aria-label="البحث والتصفية">
     <section class="card search-controls-card" id="searchInputSection" role="search" aria-label="البحث في الأعمال">
-      <div class="gs-controls gs-controls-inline">
+      <div class="gs-controls">
         <div class="sbar gs-sbar">
           <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
           <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
@@ -63,7 +63,7 @@
       </div>
 
       <div class="search-facets-stack">
-        <section class="sidebar-cats search-facet-panel" id="searchActsSection" aria-labelledby="searchActsHeading">
+        <section class="search-facet-panel" id="searchActsSection" aria-labelledby="searchActsHeading">
           <h2 class="search-accordion-heading" id="searchActsHeading">
             <button type="button" class="search-accordion-toggle sl" id="searchActsToggle" aria-expanded="false" aria-controls="searchActsPanel">
               <span class="search-accordion-head-main">
@@ -84,7 +84,7 @@
           </div>
         </section>
 
-        <section class="sidebar-cats search-facet-panel search-cats-panel" id="searchCatsSection" aria-labelledby="searchCatsHeading">
+        <section class="search-facet-panel" id="searchCatsSection" aria-labelledby="searchCatsHeading">
           <h2 class="search-accordion-heading" id="searchCatsHeading">
             <button type="button" class="search-accordion-toggle sl" id="searchCatsToggle" aria-expanded="false" aria-controls="searchCatsPanel">
               <span class="search-accordion-head-main">
@@ -161,6 +161,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=232"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=233"></script>
 </body>
 </html>

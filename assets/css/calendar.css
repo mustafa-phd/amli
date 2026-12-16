@@ -5,8 +5,7 @@ body[data-page="calendar"] .shell-main{order:0;min-width:0}
 
 /* Search Input Card (with nested الأعمال & تصنيفات facets) */
 .search-controls-card{display:flex;flex-direction:column;gap:12px}
-.gs-controls{display:flex;flex-direction:column;gap:8px;flex:none}
-.gs-controls-inline{padding:0;background:transparent;border-bottom:0;gap:10px}
+.gs-controls{display:flex;flex-direction:column;gap:10px;flex:none}
 .gs-sbar{margin:0}
 .gs-sbar input::-webkit-search-cancel-button{display:none}
 .search-facets-stack{display:flex;flex-direction:column;gap:10px;padding-top:2px}
@@ -90,11 +89,9 @@ body[data-page="calendar"] .shell-main{order:0;min-width:0}
 
 @media (min-width:1024px){
   body[data-page="calendar"] .wrap{display:grid;grid-template-columns:384px minmax(0,1fr);gap:26px;align-items:start}
-  body[data-page="calendar"] .shell-sidebar{order:0;position:static;top:auto;max-height:none;overflow:visible;overscroll-behavior:auto;padding-inline-end:0;gap:16px}
-  body[data-page="calendar"] .shell-main{order:0}
+  body[data-page="calendar"] .shell-sidebar{position:static;top:auto;max-height:none;overflow:visible;overscroll-behavior:auto;padding-inline-end:0;gap:16px}
   body[data-page="calendar"] .search-facets-stack{gap:12px}
   body[data-page="calendar"] .search-facet-panel{flex:none}
-  body[data-page="calendar"] .search-accordion-panel{padding:0 10px 12px}
   body[data-page="calendar"] .search-facet-panel .cat-list{grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;overflow-y:visible;overscroll-behavior:auto}
   body[data-page="calendar"] .search-results-wrap{gap:14px}
   body[data-page="calendar"] .search-all-acts-title{font-size:0.9375rem}
