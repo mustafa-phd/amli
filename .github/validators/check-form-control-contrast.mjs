@@ -175,9 +175,11 @@ export function validateFormControlContrast() {
 
   // 3. Scan every CSS file in assets/css/*.css for form control borders using --c-outline-variant
   const cssFiles = walkFiles("assets/css").filter(rel => /^assets\/css\/[^/]+\.css$/.test(rel));
+  const cssByRel = new Map([["assets/css/base.css", baseCss]]);
   let scannedRules = 0;
   for (const rel of cssFiles) {
-    const css = readText(rel);
+    const css = cssByRel.get(rel) ?? readText(rel);
+    cssByRel.set(rel, css);
     const rules = extractCssRules(css);
     for (const rule of rules) {
       if (!isFormControlSelector(rule.selector)) continue;
@@ -190,8 +192,8 @@ export function validateFormControlContrast() {
   }
 
   // 4. Explicit regression checks on target rules & focus ring alignment
-  const trackerCss = readText("assets/css/tracker.css");
-  const settingsCss = readText("assets/css/settings.css");
+  const trackerCss = cssByRel.get("assets/css/tracker.css") ?? readText("assets/css/tracker.css");
+  const settingsCss = cssByRel.get("assets/css/settings.css") ?? readText("assets/css/settings.css");
 
   assert(
     /\.qada-est-field input\{[^}]*--c-control-border/.test(trackerCss),

@@ -26,8 +26,10 @@ export async function validateV149Fixes() {
   const alertCardSharedCss = readText("assets/css/alert-card-shared.css");
 
   // 1. Static checks: #notifBtn + #notifPopover (no enable button; manage + disable side-by-side)
+  const htmlByPage = new Map();
   for (const rel of HTML_PAGES.filter(f => f !== "aml.html")) {
     const html = readText(rel);
+    htmlByPage.set(rel, html);
     assert(
       html.includes('id="notifMenuWrap"') &&
       html.includes('id="notifBtn"') &&
@@ -60,8 +62,8 @@ export async function validateV149Fixes() {
   for (const [label, src] of [
     ["assets/js/location-hub.js", locHubSrc],
     ["assets/js/pages/settings.js", settingsJsSrc],
-    ["settings.html", readText("settings.html")],
-    ["index.html", readText("index.html")],
+    ["settings.html", htmlByPage.get("settings.html")],
+    ["index.html", htmlByPage.get("index.html")],
     ["assets/css/base.css", baseCss],
     ["assets/css/overlays.css", overlaysCss]
   ]) {
@@ -130,7 +132,6 @@ export async function validateV149Fixes() {
     const notifDisableBtn = byId.get("notifDisableBtn");
     const notifDefaultLocWarn = byId.get("notifDefaultLocWarn");
     const notifRecoverySteps = byId.get("notifRecoverySteps");
-    const modalRoot = byId.get("modalRoot");
     const locCurrentCity = byId.get("locCurrentCity");
     const locCurrentBadge = byId.get("locCurrentBadge");
     const locCurrentCoords = byId.get("locCurrentCoords");

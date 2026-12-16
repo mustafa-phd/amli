@@ -2,7 +2,7 @@
  * Dedicated cache-bust lockstep validator.
  * Verifies that sw.js CACHE_NAME (mafatih-m3-vN) stays in lockstep with:
  *  - Every ?v=N entry in sw.js CORE_ASSETS (the 4 versioned home-shell assets)
- *  - Every ?v=N tag in all 5 root HTML pages (index, calendar, library, tracker, settings)
+ *  - Every ?v=N tag in all 6 root HTML pages (index, calendar, library, tracker, settings, aml)
  *  - All 5 lazy/shared CSS href constants in assets/js/core-app.js
  *  - Dynamic DETAIL_CACHE_NAME parity between sw.js and assets/js/offline-details.js
  *  - Preservation of STATIC_IMMUTABLE_CACHE
@@ -82,7 +82,7 @@ export function validateCacheBust() {
     }
   }
 
-  // 2. Verify all 5 root HTML pages
+  // 2. Verify all 6 root HTML pages
   let htmlTagCount = 0;
   for (const { file, pageCss, pageJs, extraCss } of HTML_PAGES) {
     const htmlSrc = readText(file);

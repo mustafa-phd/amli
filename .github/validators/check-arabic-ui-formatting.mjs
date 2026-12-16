@@ -46,17 +46,22 @@ export async function validateArabicUiFormatting() {
   assert(normalizeUiDigits(null) === "" && normalizeUiDigits(undefined) === "", "normalizeUiDigits must safely return empty string for nullish inputs");
 
   // 3. Tanwin orthography guards
-  const libraryJs = readText("assets/js/pages/library.js");
+  const fileCache = new Map();
+  const readCached = rel => {
+    if (!fileCache.has(rel)) fileCache.set(rel, readText(rel));
+    return fileCache.get(rel);
+  };
+  const libraryJs = readCached("assets/js/pages/library.js");
   assert(libraryJs.includes("متبقٍ"), "assets/js/pages/library.js must use tanwin 'متبقٍ'");
   assert(!/\bمتبقي\b|\(\$\{remaining\}\s+متبقي\)/.test(libraryJs), "assets/js/pages/library.js must not contain un-tanwined 'متبقي'");
 
-  const coreAppJs = readText("assets/js/core-app.js");
-  const provenanceJs = readText("assets/js/provenance-popover.js");
+  const coreAppJs = readCached("assets/js/core-app.js");
+  const provenanceJs = readCached("assets/js/provenance-popover.js");
   assert(provenanceJs.includes("جارٍ العمل على توثيق"), "assets/js/provenance-popover.js must use tanwin 'جارٍ العمل على توثيق'");
   assert(!provenanceJs.includes("جاري العمل على توثيق") && !coreAppJs.includes("جاري العمل على توثيق"), "provenance-popover.js and core-app.js must not contain un-tanwined 'جاري العمل على توثيق'");
 
   // 4. Timing badge & rendered field digit normalization wiring
-  const readerJs = readText("assets/js/reader.js");
+  const readerJs = readCached("assets/js/reader.js");
   assert(
     readerJs.includes("normalizeUiDigits") && /const mainLabel = normalizeUiDigits\(/.test(readerJs),
     "assets/js/reader.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
@@ -66,7 +71,7 @@ export async function validateArabicUiFormatting() {
     readerJs.includes("BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())"),
     "assets/js/reader.js BOILERPLATE_GUIDE_PERFORMANCES must use Western digits and normalize incoming guide.performance"
   );
-  const timesJs = readText("assets/js/pages/times.js");
+  const timesJs = readCached("assets/js/pages/times.js");
   assert(
     timesJs.includes("normalizeUiDigits") && timesJs.includes("normalizeUiDigits(label)"),
     "assets/js/pages/times.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
@@ -77,7 +82,7 @@ export async function validateArabicUiFormatting() {
     "assets/js/pages/library.js",
     "assets/js/provenance-popover.js"
   ]) {
-    const src = readText(normPath);
+    const src = readCached(normPath);
     assert(src.includes("normalizeUiDigits("), `${normPath} must import and apply normalizeUiDigits() to rendered fields`);
   }
 
@@ -93,12 +98,12 @@ export async function validateArabicUiFormatting() {
     "assets/js/backup.js",
     "assets/js/tracker-tasbih.js"
   ]) {
-    const src = readText(modPath);
+    const src = readCached(modPath);
     assert(src.includes("formatArCount("), `${modPath} must use shared formatArCount() helper`);
   }
-  const calendarJs = readText("assets/js/pages/calendar.js");
-  const hijriModalJs = readText("assets/js/hijri-modal.js");
-  const tasbihJs = readText("assets/js/tracker-tasbih.js");
+  const calendarJs = readCached("assets/js/pages/calendar.js");
+  const hijriModalJs = readCached("assets/js/hijri-modal.js");
+  const tasbihJs = readCached("assets/js/tracker-tasbih.js");
   assert(
     !calendarJs.includes("${publishableCount} نصاً") && !calendarJs.includes("${progress.total} نصاً"),
     "assets/js/pages/calendar.js must not hardcode 'نصاً' for dynamic counts"

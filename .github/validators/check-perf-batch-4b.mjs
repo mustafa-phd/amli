@@ -17,8 +17,8 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/alert-sync.js"
 ]);
 
-function extractStaticImports(relFile) {
-  const src = readText(relFile);
+function extractStaticImports(relFile, readCached) {
+  const src = readCached(relFile);
   // Strip block and line comments to avoid matching commented-out imports
   const stripped = src
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -42,14 +42,14 @@ function extractStaticImports(relFile) {
   return Array.from(deps);
 }
 
-function computeTransitiveStaticGraph(entryRelFile) {
+function computeTransitiveStaticGraph(entryRelFile, readCached) {
   const visited = new Set();
   const stack = [entryRelFile];
   while (stack.length > 0) {
     const cur = stack.pop();
     if (visited.has(cur)) continue;
     visited.add(cur);
-    for (const dep of extractStaticImports(cur)) {
+    for (const dep of extractStaticImports(cur, readCached)) {
       if (!visited.has(dep)) stack.push(dep);
     }
   }
@@ -78,11 +78,16 @@ function codepointInRanges(cp, ranges) {
 
 export async function validatePerfBatch4b() {
   const { errors, assert } = createAssert();
+  const fileCache = new Map();
+  const readCached = rel => {
+    if (!fileCache.has(rel)) fileCache.set(rel, readText(rel));
+    return fileCache.get(rel);
+  };
 
-  const swJs = readText("sw.js");
-  const coreJs = readText("assets/js/core-app.js");
-  const baseCss = readText("assets/css/base.css");
-  const overlaysCss = readText("assets/css/overlays.css");
+  const swJs = readCached("sw.js");
+  const coreJs = readCached("assets/js/core-app.js");
+  const baseCss = readCached("assets/css/base.css");
+  const overlaysCss = readCached("assets/css/overlays.css");
 
   const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const expectedQuery = cacheMatch ? `?v=${cacheMatch[1]}` : "";
@@ -137,9 +142,9 @@ export async function validatePerfBatch4b() {
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
-    const htmlSrc = readText(html);
+    const htmlSrc = readCached(html);
     assert(!htmlSrc.includes("overlays.css"), `${html} must not include render-blocking overlays.css link`);
-    const graph = computeTransitiveStaticGraph(entry);
+    const graph = computeTransitiveStaticGraph(entry, readCached);
     const expectedHrefs = new Set(
       Array.from(graph, rel => (rel === entry ? `./${rel}${expectedQuery}` : `./${rel}`))
     );
@@ -208,7 +213,7 @@ export async function validatePerfBatch4b() {
   assert(unicodeRanges.length > 0, "base.css @font-face must declare unicode-range");
 
   for (const { html } of pageEntries) {
-    const htmlSrc = readText(html);
+    const htmlSrc = readCached(html);
     assert(
       htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'),
       `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`
@@ -235,7 +240,7 @@ export async function validatePerfBatch4b() {
   ];
   const uncovered = new Set();
   for (const rel of filesToScan) {
-    const text = readText(rel);
+    const text = fileCache.get(rel) ?? readText(rel);
     for (const ch of text) {
       const cp = ch.codePointAt(0);
       if (cp < 0x20 || cp === 0x2500) continue; // control chars & JS comment box-drawing divider

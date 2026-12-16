@@ -27,8 +27,7 @@ function createMockDom() {
   });
 }
 
-function extractSwPruneHelpers() {
-  const swSrc = readText("sw.js");
+function extractSwPruneHelpers(swSrc) {
   const start = swSrc.indexOf("function formatUtcDateKey(");
   const end = swSrc.indexOf("\nasync function checkScheduledAlertsInSw(");
   if (start === -1 || end === -1 || end <= start) {
@@ -237,7 +236,8 @@ export async function validateMidnightAlerts() {
     }
 
     // 4. sw.js pruneFiredMap 3-day civil-date window
-    const { pruneFiredMap } = extractSwPruneHelpers();
+    const swSrcText = readText("sw.js");
+    const { pruneFiredMap } = extractSwPruneHelpers(swSrcText);
     const pruned = pruneFiredMap({
       "2026-06-19-subh": true,
       "2026-06-20-isha": true,
@@ -263,7 +263,6 @@ export async function validateMidnightAlerts() {
     const disabledPayload = triggerBackgroundAlertSync({ now: baghdadEvening, force: true });
     coreHooks.syncScheduleToServiceWorker = prevSyncHook;
     assert(disabledPayload && Array.isArray(disabledPayload.stations) && disabledPayload.stations.length === 0, "triggerBackgroundAlertSync must fast-path empty stations: [] when alerts are disabled");
-    const swSrcText = readText("sw.js");
     assert(swSrcText.includes("let firedCacheQueue = Promise.resolve()") && swSrcText.includes("enqueueFiredCacheOp") && swSrcText.includes("Array.isArray(data.tags)"), "sw.js must serialize ALERT_FIRED_KEY updates via firedCacheQueue and accept data.tags array");
 
     // 6. Pre-sunset SW payload includes tomorrow's Imsak & Fajr, stale state.stations refreshes, and core-app.js re-syncs on sunset rollover

@@ -36,7 +36,7 @@ export async function validateTimetableExport() {
   assert(!calendarHtml.includes('id="upcomingOccExportIcsBtn"') && !calendarJs.includes("upcomingOccExportIcsBtn"), "calendar.html & calendar.js must NOT render removed #upcomingOccExportIcsBtn");
 
   for (const htmlFile of HTML_PAGES) {
-    const html = readText(htmlFile);
+    const html = htmlFile === "calendar.html" ? calendarHtml : readText(htmlFile);
     assert(!html.includes("timetable-export.js"), `${htmlFile} must NOT reference deleted timetable-export.js`);
     assert(!html.includes("hijri-tools.js"), `${htmlFile} must NOT reference deleted hijri-tools.js`);
   }

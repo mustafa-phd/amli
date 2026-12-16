@@ -4,8 +4,6 @@ import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
-  coreHooks,
-  lazyHooks,
   WORSHIP_HISTORY_KEY,
   QADA_LEDGER_KEY,
   TASBIH_STATE_KEY,

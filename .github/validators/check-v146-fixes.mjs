@@ -75,6 +75,11 @@ export async function validateV146Fixes() {
   );
 
   // 5. Notification status text removed from notification button / granted state
+  const sharedShellSrc = readText("assets/js/shared-shell.js");
+  const preloadedByRel = new Map([
+    ["assets/js/shared-shell.js", sharedShellSrc],
+    ["assets/js/pages/times.js", timesJs]
+  ]);
   for (const rel of [
     ...HTML_PAGES,
     "assets/js/core-app.js",
@@ -82,13 +87,12 @@ export async function validateV146Fixes() {
     "assets/js/pages/times.js",
     "assets/js/pages/settings.js"
   ]) {
-    const src = readText(rel);
+    const src = preloadedByRel.get(rel) ?? readText(rel);
     assert(
       !src.includes("إشعارات النظام مفعّلة") && !src.includes("وصوت الأذان والنغمات"),
       `${rel} must NOT contain removed notification status text ("إشعارات النظام مفعّلة" / "وصوت الأذان والنغمات")`
     );
   }
-  const sharedShellSrc = readText("assets/js/shared-shell.js");
   assert(sharedShellSrc.includes('id="notifPopover"'), "shared-shell.js must include restored #notifPopover");
 
   // 6. GPS exact coordinates preserved (never city center)

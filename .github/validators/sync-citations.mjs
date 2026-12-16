@@ -33,11 +33,6 @@ function isSpecificPaginatedCitation(c) {
   return Boolean(c && typeof c === "object" && c.narrator_specificity === "specific" && Number.isInteger(c.page) && c.page >= 1);
 }
 
-export function hasPageVerifiedCitation(citations, sourceById = null) {
-  if (!Array.isArray(citations) || citations.length === 0) return false;
-  return citations.some(c => getCitationSourceTier(c, sourceById) === "primary" && isSpecificPaginatedCitation(c));
-}
-
 export function computeVerificationTier(status, citations, isStructuralIntro = false, sourceById = null) {
   if (isStructuralIntro) return "structural_note";
   if (status === "mafatih_only") return "mafatih_only";

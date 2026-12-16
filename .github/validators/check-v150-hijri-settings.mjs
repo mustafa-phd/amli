@@ -2,7 +2,7 @@ import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs"
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
-import { state, coreHooks, HIJRI_OFFSET_KEY, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
+import { state, HIJRI_OFFSET_KEY, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   normalizeHijriOffset,
@@ -134,7 +134,7 @@ export async function validateV150HijriSettings() {
   // 1b. v155 static & runtime checks:
   // - Top-bar Hijri reset button (#hijriBarResetBtn / .hijri-reset-inline) removed across all pages/CSS/JS
   for (const htmlFile of HTML_PAGES) {
-    const htmlSrc = readText(htmlFile);
+    const htmlSrc = htmlFile === "index.html" ? indexHtml : htmlFile === "settings.html" ? settingsHtml : readText(htmlFile);
     assert(
       !htmlSrc.includes("hijriBarResetBtn") && !htmlSrc.includes("hijri-reset-inline"),
       `${htmlFile} must not include removed top-bar #hijriBarResetBtn / .hijri-reset-inline`
@@ -256,7 +256,6 @@ export async function validateV150HijriSettings() {
     const previewDateEl = byId.get("hijriDlgPreviewDate");
     const previewBadgeEl = byId.get("hijriDlgPreviewBadge");
     const decBtn = byId.get("hijriCustomDecBtn");
-    const incBtn = byId.get("hijriCustomIncBtn");
     const inputEl = byId.get("hijriCustomOffsetInput");
     const resetBtn = byId.get("hijriDlgResetBtn");
     const applyBtn = byId.get("hijriDlgApplyBtn");
