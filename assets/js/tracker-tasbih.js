@@ -828,7 +828,18 @@ function renderTrackerChecklist(now) {
   const dateCtx = resolveTrackerDateContext(now);
   const hijriKey = dateCtx.activeDateKey;
   const isPastDay = dateCtx.isPastDay;
-  const stations = state.stations.length ? state.stations : buildWorshipStations(refNow);
+  const stationsFresh = Boolean(
+    state.stations.length &&
+    typeof coreHooks.isWorshipCacheValid === "function" &&
+    coreHooks.isWorshipCacheValid(refNow)
+  );
+  const builtStations = stationsFresh
+    ? state.stations
+    : (typeof coreHooks.buildWorshipStations === "function" ? buildWorshipStations(refNow) : state.stations);
+  const stations = Array.isArray(builtStations) ? builtStations : [];
+  if (!stationsFresh && stations.length) {
+    state.stations = stations;
+  }
   const stationMap = new Map(stations.map(s => [s.id, s]));
 
   const card = $("#trackerChecklistCard");

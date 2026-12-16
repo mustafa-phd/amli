@@ -275,7 +275,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   const pM = prevCal.getUTCMonth() + 1;
   const pD = prevCal.getUTCDate();
   const prevTransitH = solveSolarTransitUtcHours(pY, pM, pD, lng);
-  const { sunsetH: prevSunsetH } = solveHorizonPair(pY, pM, pD, lat, lng, prevTransitH);
+  const { effLat: prevEffLat, sunsetH: prevSunsetH } = solveHorizonPair(pY, pM, pD, lat, lng, prevTransitH);
 
   const nextCal = new Date(Date.UTC(year, month - 1, day + 1));
   const nY = nextCal.getUTCFullYear();
@@ -286,7 +286,8 @@ function computeSingleDay(lat, lng, year, month, day, params) {
 
   const sunriseMs = dayStartMs + sunriseH * MS_HR;
   const sunsetMs = dayStartMs + sunsetH * MS_HR;
-  const prevSunsetMs = Date.UTC(pY, pM - 1, pD) + prevSunsetH * MS_HR;
+  const prevDayStartMs = Date.UTC(pY, pM - 1, pD);
+  const prevSunsetMs = prevDayStartMs + prevSunsetH * MS_HR;
   const nextSunriseMs = Date.UTC(nY, nM - 1, nD) + nextSunriseH * MS_HR;
   const prevNightMs = Math.max(MS_HR, sunriseMs - prevSunsetMs);
   const nightMs = Math.max(MS_HR, nextSunriseMs - sunsetMs);
@@ -333,6 +334,28 @@ function computeSingleDay(lat, lng, year, month, day, params) {
         : Math.min(sunriseMs, astroFajrMs);
     } else {
       fajrMs = safeFajrMs;
+    }
+    if (
+      params.highLatitudeRule === HighLatitudeRule.MiddleOfTheNight &&
+      Math.abs(lat) > 45 &&
+      (params.ishaAngle > 0 || params.ishaInterval > 0)
+    ) {
+      let prevIshaMs;
+      if (params.ishaInterval > 0) {
+        prevIshaMs = prevSunsetMs + params.ishaInterval * MS_MIN;
+      } else {
+        const prevIshaH = solveAltitudeUtcHours(pY, pM, pD, prevEffLat, lng, -params.ishaAngle, false, prevTransitH);
+        prevIshaMs = Number.isFinite(prevIshaH)
+          ? Math.max(prevSunsetMs, Math.min(prevDayStartMs + prevIshaH * MS_HR, prevSunsetMs + prevNightMs * 0.5))
+          : prevSunsetMs + prevNightMs * 0.5;
+      }
+      const midnightFajrFloor = Math.min(
+        sunriseMs - prevNightMs * 0.08,
+        prevSunsetMs + 2 * (prevIshaMs - prevSunsetMs) + 2 * MS_MIN
+      );
+      if (fajrMs < midnightFajrFloor) {
+        fajrMs = Math.min(sunriseMs, midnightFajrFloor);
+      }
     }
   }
 
