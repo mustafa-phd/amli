@@ -355,13 +355,7 @@ async function handleNotifEnableClick(e) {
   }
   if (Notification.permission === "granted") {
     syncNotifBtn();
-    const now = new Date();
-    const coreStations = (state.stations || []).filter(s => s.isCore);
-    if (coreStations.length) {
-      checkStationNotifications(now, coreStations);
-      scheduleNextStationAlert(now, coreStations);
-    }
-    triggerBackgroundAlertSync({ now, force: true });
+    scheduleCoreStationAlertsNow();
     toast("تم تفعيل الإشعارات.", "success");
     announceStatus("تم تفعيل الإشعارات");
     return;
@@ -395,18 +389,22 @@ async function handleNotifEnableClick(e) {
         : "تم تفعيل الإشعارات.",
       isDefaultLoc ? "warn" : "success"
     );
-    const now = new Date();
-    const coreStations = (state.stations || []).filter(s => s.isCore);
-    if (coreStations.length) {
-      checkStationNotifications(now, coreStations);
-      scheduleNextStationAlert(now, coreStations);
-    }
-    triggerBackgroundAlertSync({ now, force: true });
+    scheduleCoreStationAlertsNow();
   } else if (p === "denied") {
     toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
   } else {
     toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
   }
+}
+
+function scheduleCoreStationAlertsNow() {
+  const now = new Date();
+  const coreStations = (state.stations || []).filter(s => s.isCore);
+  if (coreStations.length) {
+    checkStationNotifications(now, coreStations);
+    scheduleNextStationAlert(now, coreStations);
+  }
+  triggerBackgroundAlertSync({ now, force: true });
 }
 const settingsNotifEnableBtnEl = $("#settingsNotifEnableBtn");
 if (settingsNotifEnableBtnEl) {

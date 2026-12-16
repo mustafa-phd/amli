@@ -1124,7 +1124,6 @@ Object.assign(coreHooks, {
   isWorshipCacheValid,
   buildWorshipStations,
   getStationTotalSteps,
-  sortDrawerDeeds: WorshipSchedule.sortDrawerDeeds,
   resolveIslamicDayContext: WorshipSchedule.resolveIslamicDayContext
 });
 

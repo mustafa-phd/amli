@@ -687,7 +687,6 @@ Object.assign(coreHooks, {
   isItemInAnyCollection,
   createCollection,
   toggleItemInCollection,
-  setItemMembershipInCollections,
   recordReadingProgress,
   getSavedReadingProgress,
   recordRecentRead

@@ -1405,12 +1405,12 @@ function canShareBackupText() {
   return typeof navigator !== "undefined" && typeof navigator.share === "function";
 }
 
-async function downloadBackupBlob(envelope, passphrase = "", now = new Date(), options = {}) {
+async function downloadBackupBlob(envelope, now = new Date(), options = {}) {
   const rawName = typeof options?.filename === "string" && options.filename.trim()
     ? options.filename.trim()
     : (options?.standaloneQada ? getQadaBackupFilename(now) : getBackupFilename(now));
   const filename = rawName.endsWith(".amli") ? rawName : `${rawName}.amli`;
-  const encoded = await encodePortableBackupCode(envelope, passphrase);
+  const encoded = await encodePortableBackupCode(envelope);
   const blob = new Blob([encoded.code], { type: BACKUP_FILE_MIME });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1426,14 +1426,13 @@ async function downloadBackupBlob(envelope, passphrase = "", now = new Date(), o
   return { method: "download", filename, mimeType: BACKUP_FILE_MIME, code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
 }
 
-async function downloadQadaBackupBlob(now = new Date(), options = {}) {
+async function downloadQadaBackupBlob(now = new Date()) {
   const envelope = buildStandaloneQadaEnvelope(now);
-  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
-  return downloadBackupBlob(envelope, passphrase, now, { standaloneQada: true });
+  return downloadBackupBlob(envelope, now, { standaloneQada: true });
 }
 
-async function shareBackupText(envelope, passphrase = "", options = {}) {
-  const encoded = await encodePortableBackupCode(envelope, passphrase);
+async function shareBackupText(envelope, options = {}) {
+  const encoded = await encodePortableBackupCode(envelope);
   const isStandaloneQada = Boolean(options?.standaloneQada) || isStandaloneQadaPayload(envelope);
   const shareText = isStandaloneQada ? formatQadaBackupShareText(encoded.code) : formatBackupShareText(encoded.code);
   const shareTitle = isStandaloneQada
@@ -1465,7 +1464,7 @@ async function shareBackupText(envelope, passphrase = "", options = {}) {
 
 async function shareQadaBackupText(now = new Date()) {
   const envelope = buildStandaloneQadaEnvelope(now);
-  return shareBackupText(envelope, "", { standaloneQada: true });
+  return shareBackupText(envelope, { standaloneQada: true });
 }
 
 function supportsFileHandleSync() {
@@ -1563,7 +1562,7 @@ async function clearStoredBackupHandle() {
   });
 }
 
-async function writeBackupCodeToFileHandle(handle, envelope, passphrase = "", { silent = false } = {}) {
+async function writeBackupCodeToFileHandle(handle, envelope, { silent = false } = {}) {
   if (!handle || typeof handle.createWritable !== "function") {
     if (silent) return false;
     throw new Error("تعذر الوصول إلى الملف المرتبط.");
@@ -1578,14 +1577,14 @@ async function writeBackupCodeToFileHandle(handle, envelope, passphrase = "", { 
       throw new Error("لم يتم منح إذن الكتابة إلى الملف المرتبط.");
     }
   }
-  const encoded = await encodePortableBackupCode(envelope, passphrase);
+  const encoded = await encodePortableBackupCode(envelope);
   const writable = await handle.createWritable();
   await writable.write(encoded.code);
   await writable.close();
   return true;
 }
 
-async function linkBackupFile(now = new Date(), options = {}) {
+async function linkBackupFile(now = new Date()) {
   if (!supportsFileHandleSync()) {
     throw new Error("هذا المتصفح لا يدعم ربط ملف محلي.");
   }
@@ -1599,8 +1598,7 @@ async function linkBackupFile(now = new Date(), options = {}) {
     ]
   });
   const envelope = buildBackupEnvelope(now);
-  const passphrase = typeof options?.passphrase === "string" ? options.passphrase : "";
-  await writeBackupCodeToFileHandle(handle, envelope, passphrase);
+  await writeBackupCodeToFileHandle(handle, envelope);
   const updatedAt = now.toISOString();
   await storeBackupHandle(handle, updatedAt);
   return { name: handle.name || "amli-backup.amli", updatedAt };
@@ -1628,7 +1626,7 @@ async function syncLinkedBackupFileSilently(now = new Date()) {
     }
     const refNow = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
     const envelope = buildBackupEnvelope(refNow);
-    const wrote = await writeBackupCodeToFileHandle(handle, envelope, "", { silent: true });
+    const wrote = await writeBackupCodeToFileHandle(handle, envelope, { silent: true });
     if (!wrote) {
       return { ok: false, reason: "write-skipped" };
     }

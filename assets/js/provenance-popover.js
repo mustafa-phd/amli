@@ -468,12 +468,7 @@ function toggleDlgSourcePopover() {
   if (willOpen) {
     bindSourcePopoverKeydown(pop, closeDlgSourcePopover);
     const entry = state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null;
-    pop.innerHTML = renderActSourcePopoverHtml(entry);
-    const entryBucket = entry && entry.id != null ? getCitationChunkBucket(entry.id) : null;
-    const needsCitations = !state.sourcesById || state.sourcesById.size === 0 || (entryBucket !== null && !citationChunkCache.has(entryBucket));
-    if (needsCitations) {
-      ensureCitationsLoaded().catch(() => null);
-    }
+    populateSourcePopover(pop, entry);
   }
   pop.hidden = !willOpen;
   btn.setAttribute("aria-expanded", String(willOpen));
@@ -502,15 +497,19 @@ function toggleReaderSourcePopover() {
       if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
     }
     const entry = state.activeReader ? state.activeReader.item : null;
-    pop.innerHTML = renderActSourcePopoverHtml(entry);
-    const entryBucket = entry && entry.id != null ? getCitationChunkBucket(entry.id) : null;
-    const needsCitations = !state.sourcesById || state.sourcesById.size === 0 || (entryBucket !== null && !citationChunkCache.has(entryBucket));
-    if (needsCitations) {
-      ensureCitationsLoaded().catch(() => null);
-    }
+    populateSourcePopover(pop, entry);
   }
   pop.hidden = !willOpen;
   btn.setAttribute("aria-expanded", String(willOpen));
+}
+
+function populateSourcePopover(pop, entry) {
+  pop.innerHTML = renderActSourcePopoverHtml(entry);
+  const entryBucket = entry && entry.id != null ? getCitationChunkBucket(entry.id) : null;
+  const needsCitations = !state.sourcesById || state.sourcesById.size === 0 || (entryBucket !== null && !citationChunkCache.has(entryBucket));
+  if (needsCitations) {
+    ensureCitationsLoaded().catch(() => null);
+  }
 }
 
 const citationChunkCache = new Map();
