@@ -15,7 +15,6 @@ import {
 let alertAudioCtx = null;
 let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
-let activeAdhanClipId = null;
 
 function getOrCreateAlertAudioContext() {
   try {
@@ -314,7 +313,6 @@ function stopAdhanPlayback() {
     }
   } catch {}
   activeAdhanBlobUrl = null;
-  activeAdhanClipId = null;
   hideAdhanBanner();
 }
 
@@ -346,7 +344,6 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     const audio = new AudioCtor(url);
     activeAdhanAudio = audio;
     activeAdhanBlobUrl = isBlob ? url : null;
-    activeAdhanClipId = clipId;
     audio.onended = () => {
       if (activeAdhanAudio === audio) stopAdhanPlayback();
     };

@@ -324,7 +324,7 @@ function flushCrossTabSyncDomains() {
       if (!state.trackerSelectedDateKey || state.trackerSelectedDateKey === prevHijriKey) {
         state.trackerSelectedDateKey = null;
       }
-      if (typeof dayMatchCache !== "undefined" && dayMatchCache) dayMatchCache.clear();
+      dayMatchCache.clear();
       syncHijriDisplay();
       markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true, calendarTools: true });
     }

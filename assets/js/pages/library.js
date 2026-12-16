@@ -29,11 +29,13 @@ import {
 import { renderDataPending, createLibCard } from "../deed-modal.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
 
-const createCollection = (...args) => CollectionsPrefs.createCollection(...args);
-const renameCollection = (...args) => CollectionsPrefs.renameCollection(...args);
-const deleteCollection = (...args) => CollectionsPrefs.deleteCollection(...args);
-const toggleItemInCollection = (...args) => CollectionsPrefs.toggleItemInCollection(...args);
-const getItemCollectionIds = (...args) => CollectionsPrefs.getItemCollectionIds(...args);
+const {
+  createCollection,
+  renameCollection,
+  deleteCollection,
+  toggleItemInCollection,
+  getItemCollectionIds
+} = CollectionsPrefs;
 const setItemMembershipInCollections = (colIds, itemId, present, options = {}) => {
   if (typeof CollectionsPrefs.setItemMembershipInCollections === "function") {
     return CollectionsPrefs.setItemMembershipInCollections(colIds, itemId, present, options);
@@ -828,7 +830,6 @@ function renderLibraryTab(options = {}) {
 
   if (!items.length) {
     if (selectedCol) {
-      grid.innerHTML = "";
       const showAllBtnHtml = allValidIds.length > 0
         ? `<button type="button" class="btn outlined sl" id="libraryEmptyShowAllBtn">عرض كل المحفوظات</button>`
         : "";

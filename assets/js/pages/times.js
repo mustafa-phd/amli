@@ -68,6 +68,7 @@ const worshipRenderState = {
   openDrawers: new Set(),
   drawerFilters: new Map()
 };
+const PASS1_DRAWER_STATION_IDS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
 
 function mountHeroClock(heroWrap) {
   if (!$("#bigClockCard", heroWrap) || !$("#miniClockBtn", heroWrap) || !$("#locationPillBtn", heroWrap)) {
@@ -313,7 +314,7 @@ function renderTimerFilterBar() {
   });
   const filterHintEl = $("#timerFilterHint");
   if (filterHintEl) {
-    filterHintEl.hidden = !Boolean(f.nawafil);
+    filterHintEl.hidden = !f.nawafil;
   }
   worshipRenderState.filterBarSignature = filterBarSig;
   syncWorshipToggleSummary();
@@ -428,7 +429,6 @@ function updateHeroClock(now, stations) {
     refs.smallCd.textContent = smallCdText;
   }
 }
-
 
 function getActiveFilteredCoreStations() {
   const rawCoreStations = worshipCache.coreStations || state.stations.filter(s => s.isCore);
@@ -589,7 +589,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   if (refs.footEl.innerHTML !== footHtml) refs.footEl.innerHTML = footHtml;
 
   // Contextual Mafatih acts accordion for this core station (or pass-1 stable shell before hydration)
-  const PASS1_DRAWER_STATION_IDS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
   const showDrawerShell = !state.dataLoaded && Boolean(st && st.isCore !== false && PASS1_DRAWER_STATION_IDS.has(st.id));
   if (attachedDeeds.length > 0 || showDrawerShell) {
     const isDrawerOpen = !showDrawerShell && worshipRenderState.openDrawers.has(st.id);
@@ -1212,15 +1211,12 @@ function renderWorshipSections(now, stations) {
 
   const existingHeads = new Map();
   const existingGrids = new Map();
-  let existingShelf = null;
   for (let i = 0; i < container.children.length; i++) {
     const ch = container.children[i];
     if (ch.classList.contains("sec-title") && ch.dataset && ch.dataset.sectionHead) {
       existingHeads.set(ch.dataset.sectionHead, ch);
     } else if (ch.classList.contains("two-col-grid") && ch.dataset && ch.dataset.sectionMode) {
       existingGrids.set(ch.dataset.sectionMode, ch);
-    } else if (ch.classList.contains("anytime-shelf")) {
-      existingShelf = ch;
     }
   }
 
@@ -1685,7 +1681,6 @@ async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } 
   showModal(triggerEl);
 }
 
-
 let worshipClockIntervalId = null;
 
 function hasWorshipClockContainers() {
@@ -1736,7 +1731,6 @@ Object.assign(coreHooks, {
 bootPage({
   pageId: "times",
   catalogNeeds: { index: true, schedule: true, buckets: true },
-  onBeforeRender() {},
   onRender() {
     renderWorshipTimes();
     state.renderedTabs.times = true;

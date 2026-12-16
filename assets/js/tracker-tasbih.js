@@ -83,16 +83,15 @@ const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
 
-
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
 const QADA_CATEGORIES = Object.freeze([
-  Object.freeze({ id: "subh", shortLabel: "الصبح", modalLabel: "صلاة الصبح", plannerLabel: "صلاة الصبح", unit: "صلاة", isPrayer: true, isObligatory: true }),
-  Object.freeze({ id: "dhuhr", shortLabel: "الظهر", modalLabel: "صلاة الظهر", plannerLabel: "صلاة الظهر", unit: "صلاة", isPrayer: true, isObligatory: true }),
-  Object.freeze({ id: "asr", shortLabel: "العصر", modalLabel: "صلاة العصر", plannerLabel: "صلاة العصر", unit: "صلاة", isPrayer: true, isObligatory: true }),
-  Object.freeze({ id: "maghrib", shortLabel: "المغرب", modalLabel: "صلاة المغرب", plannerLabel: "صلاة المغرب", unit: "صلاة", isPrayer: true, isObligatory: true }),
-  Object.freeze({ id: "isha", shortLabel: "العشاء", modalLabel: "صلاة العشاء", plannerLabel: "صلاة العشاء", unit: "صلاة", isPrayer: true, isObligatory: true }),
-  Object.freeze({ id: "ayat", shortLabel: "صلاة الآيات", modalLabel: "صلاة الآيات", plannerLabel: "صلاة الآيات", unit: "صلاة", isPrayer: true, isObligatory: false }),
-  Object.freeze({ id: "fasting", shortLabel: "الصيام", modalLabel: "قضاء الصيام", plannerLabel: "ايام صيام", unit: "يوم", isPrayer: false, isObligatory: false })
+  Object.freeze({ id: "subh", plannerLabel: "صلاة الصبح" }),
+  Object.freeze({ id: "dhuhr", plannerLabel: "صلاة الظهر" }),
+  Object.freeze({ id: "asr", plannerLabel: "صلاة العصر" }),
+  Object.freeze({ id: "maghrib", plannerLabel: "صلاة المغرب" }),
+  Object.freeze({ id: "isha", plannerLabel: "صلاة العشاء" }),
+  Object.freeze({ id: "ayat", plannerLabel: "صلاة الآيات" }),
+  Object.freeze({ id: "fasting", plannerLabel: "ايام صيام" })
 ]);
 const QADA_CATEGORY_BY_ID = Object.freeze(
   Object.fromEntries(QADA_CATEGORIES.map(cat => [cat.id, cat]))
@@ -630,9 +629,9 @@ function syncQadaAccrualBannerOnly(now = new Date()) {
 }
 
 function resolveTrackerDateContext(now) {
-  const todayHijri = (resolveHijriDate(now)) || state.hijri;
+  const todayHijri = resolveHijriDate(now) || state.hijri;
   const todayKey = (todayHijri && getHijriDateKey(todayHijri)) || getIslamicDayKey(now) || "";
-  const maxOffset = Math.max(0, (typeof WORSHIP_HISTORY_MAX_DAYS === "number" ? WORSHIP_HISTORY_MAX_DAYS : 90) - 1);
+  const maxOffset = Math.max(0, WORSHIP_HISTORY_MAX_DAYS - 1);
   const minHijri = todayHijri
     ? addHijriDays(todayHijri, -maxOffset)
     : null;
@@ -1986,8 +1985,9 @@ function bindQadaTabAndFormHandlers() {
 
 bindQadaTabAndFormHandlers();
 
-if ($("#qadaLedgerCategoryList")) {
-  $("#qadaLedgerCategoryList").addEventListener("click", e => {
+const qadaCategoryList = $("#qadaLedgerCategoryList");
+if (qadaCategoryList) {
+  qadaCategoryList.addEventListener("click", e => {
     const btn = e.target.closest("[data-qada-action][data-qada-cat]");
     if (!btn) return;
     clearQadaLedgerInputError();
@@ -2000,12 +2000,12 @@ if ($("#qadaLedgerCategoryList")) {
       announceStatus(delta < 0 ? `تم تسجيل قضاء ${label}` : `تمت إضافة 1 إلى ${label}`);
     }
   });
-  $("#qadaLedgerCategoryList").addEventListener("input", e => {
+  qadaCategoryList.addEventListener("input", e => {
     const input = e.target.closest(".qada-count-input[data-qada-input]");
     if (!input) return;
     clearQadaLedgerInputError();
   });
-  $("#qadaLedgerCategoryList").addEventListener("change", e => {
+  qadaCategoryList.addEventListener("change", e => {
     const input = e.target.closest(".qada-count-input[data-qada-input]");
     if (!input) return;
     const cat = input.getAttribute("data-qada-input");
@@ -2027,7 +2027,7 @@ if ($("#qadaLedgerCategoryList")) {
       input.value = String(ensureQadaLedger().counts[cat] || 0);
     }
   });
-  $("#qadaLedgerCategoryList").addEventListener("keydown", e => {
+  qadaCategoryList.addEventListener("keydown", e => {
     if (e.key !== "Enter") return;
     const input = e.target.closest(".qada-count-input[data-qada-input]");
     if (!input) return;

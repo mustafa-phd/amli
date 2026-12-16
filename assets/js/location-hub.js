@@ -46,7 +46,6 @@ const clampAngle = (...args) => coreHooks.clampAngle(...args);
 const clampOffset = (...args) => coreHooks.clampOffset(...args);
 const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
 const getCalcMethodMeta = (...args) => coreHooks.getCalcMethodMeta(...args);
-const getCalcSettingsKey = (...args) => coreHooks.getCalcSettingsKey(...args);
 const isCalcDraftDirty = (...args) => coreHooks.isCalcDraftDirty(...args);
 const getBaseTimes = (now, settingsOverride, tzOverride) => {
   if (typeof coreHooks.getBaseTimes === "function") {
@@ -74,14 +73,9 @@ const closeModal = (...args) => coreHooks.closeModal(...args);
 const isManifestFileStale = (...args) => coreHooks.isManifestFileStale(...args);
 const recordManifestFileHash = (...args) => coreHooks.recordManifestFileHash(...args);
 
-
-function parseCoordinateInput(raw) {
-  return parseCalcNumber(raw);
-}
-
 function validateManualCoords(latRaw, lngRaw) {
-  const lat = parseCoordinateInput(latRaw);
-  const lng = parseCoordinateInput(lngRaw);
+  const lat = parseCalcNumber(latRaw);
+  const lng = parseCalcNumber(lngRaw);
   if (!Number.isFinite(lat)) {
     return { ok: false, field: "lat", error: "يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين -90 و 90)." };
   }
@@ -1103,8 +1097,7 @@ function openLocationModal(triggerEl, options = {}) {
   ensureCitiesLoaded();
 }
 
-
-function openCalcSettingsModal(triggerEl, options = {}) {
+function openCalcSettingsModal(triggerEl) {
   resetSharedModalState("calcDialogOpen");
 
   const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
@@ -1521,11 +1514,9 @@ function openCalcSettingsModal(triggerEl, options = {}) {
   showModal(triggerEl);
 }
 
-/* Search Indexing & Calendar Caching */
-
 Object.assign(lazyHooks, {
   cancelPendingNominatimSearch,
-  clearCalcSettingsDraft,
+  clearCalcSettingsDraft
 });
 
 export {

@@ -287,9 +287,7 @@ function renderOfflineLibraryCard() {
   if (btnLabel) {
     if (pack.downloading) {
       btnLabel.textContent = `جارٍ التحميل (${cachedCount}/${total})...`;
-    } else if ((pack.error || pack.cancelled) && cachedCount > 0) {
-      btnLabel.textContent = `استئناف التحميل (${cachedCount}/${total})`;
-    } else if (cachedCount > 0 && cachedCount < total) {
+    } else if ((pack.error || pack.cancelled || cachedCount < total) && cachedCount > 0) {
       btnLabel.textContent = `استئناف التحميل (${cachedCount}/${total})`;
     } else {
       btnLabel.textContent = "تحميل المكتبة (~1.3 م.ب)";
@@ -302,18 +300,17 @@ function renderOfflineLibraryCard() {
       const totalItems = Array.isArray(state.data) && state.data.length > 0 ? state.data.length : 696;
       const itemsText = formatArCount(totalItems, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
       statusEl.textContent = `تم حفظ جميع الحزم (${cachedCount} من ${total} • ${itemsText}) للقراءة دون إنترنت.`;
-    } else if (pack.downloading) {
-      const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
-      statusEl.textContent = `جارٍ تنزيل حزم القراءة دون إنترنت: ${cachedCount} من ${totalText} (~1.3 م.ب)...`;
-    } else if (pack.cancelled) {
-      const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
-      statusEl.textContent = `تم إيقاف التحميل مؤقتاً عند ${cachedCount} من ${totalText}. يمكنك الاستئناف في أي وقت.`;
-    } else if (pack.error) {
-      const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
-      statusEl.textContent = `توقف التحميل عند ${cachedCount} من ${totalText}. أعد المحاولة للاستئناف عند توفر الاتصال.`;
     } else {
       const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
-      statusEl.textContent = `تم حفظ ${cachedCount} من ${totalText} (~1.3 م.ب) لقراءة جميع الأعمال دون إنترنت.`;
+      if (pack.downloading) {
+        statusEl.textContent = `جارٍ تنزيل حزم القراءة دون إنترنت: ${cachedCount} من ${totalText} (~1.3 م.ب)...`;
+      } else if (pack.cancelled) {
+        statusEl.textContent = `تم إيقاف التحميل مؤقتاً عند ${cachedCount} من ${totalText}. يمكنك الاستئناف في أي وقت.`;
+      } else if (pack.error) {
+        statusEl.textContent = `توقف التحميل عند ${cachedCount} من ${totalText}. أعد المحاولة للاستئناف عند توفر الاتصال.`;
+      } else {
+        statusEl.textContent = `تم حفظ ${cachedCount} من ${totalText} (~1.3 م.ب) لقراءة جميع الأعمال دون إنترنت.`;
+      }
     }
   }
 }

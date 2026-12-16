@@ -69,7 +69,6 @@ function formatQiblaDegreeText(deg) {
 function getScreenOrientationAngle() {
   if (
     typeof screen !== "undefined" &&
-    screen &&
     screen.orientation &&
     typeof screen.orientation.angle === "number" &&
     Number.isFinite(screen.orientation.angle)
@@ -188,7 +187,6 @@ const qiblaRuntime = {
   wasAligned: false,
   hasAbsolute: false,
   sawRelativeOnly: false,
-  accuracy: null,
   calibrationWarning: "",
   lastHapticAt: 0,
   rafId: null,
@@ -202,7 +200,7 @@ const qiblaRuntime = {
 function vibrateQiblaAligned() {
   const now = Date.now();
   if (now - qiblaRuntime.lastHapticAt < QIBLA_HAPTIC_COOLDOWN_MS) return false;
-  if (typeof navigator === "undefined" || !navigator || typeof navigator.vibrate !== "function") {
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") {
     return false;
   }
   try {
@@ -247,7 +245,6 @@ function stopQiblaCompass() {
   if (qiblaRuntime.onScreenChange) {
     if (
       typeof screen !== "undefined" &&
-      screen &&
       typeof screen.orientation?.removeEventListener === "function"
     ) {
       screen.orientation.removeEventListener("change", qiblaRuntime.onScreenChange);
@@ -259,7 +256,6 @@ function stopQiblaCompass() {
   qiblaRuntime.wasAligned = false;
   qiblaRuntime.hasAbsolute = false;
   qiblaRuntime.sawRelativeOnly = false;
-  qiblaRuntime.accuracy = null;
   qiblaRuntime.calibrationWarning = "";
   qiblaRuntime.lastHapticAt = 0;
 }
@@ -439,9 +435,6 @@ function handleQiblaOrientationEvent(event, isAbsoluteStream) {
   const heading = extractCompassHeading(event, qiblaRuntime.screenAngle);
   if (heading === null) return;
 
-  if (typeof event.webkitCompassAccuracy === "number" && Number.isFinite(event.webkitCompassAccuracy)) {
-    qiblaRuntime.accuracy = event.webkitCompassAccuracy;
-  }
   const calWarning = getQiblaCalibrationWarning(event, isAbs);
   const calChanged = calWarning !== qiblaRuntime.calibrationWarning;
   qiblaRuntime.calibrationWarning = calWarning;
@@ -479,7 +472,6 @@ function attachQiblaOrientationListeners() {
   window.addEventListener("deviceorientation", qiblaRuntime.onRelative);
   if (
     typeof screen !== "undefined" &&
-    screen &&
     typeof screen.orientation?.addEventListener === "function"
   ) {
     screen.orientation.addEventListener("change", qiblaRuntime.onScreenChange);
@@ -596,7 +588,6 @@ function refreshQiblaLocationUI() {
   updateQiblaCompassVisuals();
 }
 
-
 function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
   resetSharedModalState("qiblaDialogOpen");
 
@@ -671,11 +662,9 @@ if ($("#qiblaBtn")) {
   $("#qiblaBtn").onclick = () => openQiblaDialog({ triggerEl: $("#qiblaBtn") });
 }
 
-/* ARIA Dialog Controller (shared by #modalRoot, #catModalRoot, and #tasbihModalRoot) */
-
 Object.assign(lazyHooks, {
   stopQiblaCompass,
-  refreshQiblaLocationUI,
+  refreshQiblaLocationUI
 });
 
 export {

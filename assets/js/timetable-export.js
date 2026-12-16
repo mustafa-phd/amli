@@ -90,9 +90,6 @@ function buildIcsCalendar(calName, events, now = new Date()) {
     if (ev.description) {
       lines.push(`DESCRIPTION:${escapeIcsText(ev.description)}`);
     }
-    if (ev.location) {
-      lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
-    }
     lines.push("END:VEVENT");
   }
 

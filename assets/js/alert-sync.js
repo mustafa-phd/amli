@@ -85,10 +85,14 @@ function serializeAlertPrefsForCache(prefs) {
   return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.extraStations ? 1 : 0}`;
 }
 
+function formatPreAlertBody(st, targetFmt) {
+  return `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`;
+}
+
 function collectAlertStationsFromList(stations, specials, prefs) {
   const byId = new Map();
   (stations || []).forEach(st => {
-    if (!st || !st.id || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    if (!st || !st.id || !TzDate.isValidDateObj(st.time)) return;
     const prefKey = getStationAlertPrefKey(st.id);
     if (!prefKey || !prefs[prefKey]) return;
     if (!byId.has(st.id)) byId.set(st.id, st);
@@ -110,7 +114,7 @@ function collectAlertStationsFromList(stations, specials, prefs) {
   if (preMins > 0) {
     baseStations.forEach(st => {
       if (!st || !st.id || EXTRA_ALERT_STATION_IDS.has(st.id)) return;
-      if (!st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+      if (!TzDate.isValidDateObj(st.time)) return;
       result.push({
         id: `${st.id}-pre-${preMins}`,
         baseStationId: st.id,
@@ -256,7 +260,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const seenTags = new Set();
   const items = [];
   combinedAlerts.forEach(st => {
-    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    if (!st || !TzDate.isValidDateObj(st.time)) return;
     const stationDayKey = resolveAlertStationTagDayKey(st, timezone);
     const tag = `${stationDayKey}-${st.id}`;
     if (seenTags.has(tag)) return;
@@ -271,7 +275,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         preAlertMinutes: st.preAlertMinutes,
         name: st.name,
         title: `مفاتيح الجنان — تذكير قبل ${st.name}`,
-        body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
+        body: formatPreAlertBody(st, targetFmt),
         timeMs: st.time.getTime(),
         formattedTime: targetFmt,
         tag
@@ -487,7 +491,7 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
   let nextStation = null;
   const considerStation = st => {
-    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    if (!st || !TzDate.isValidDateObj(st.time)) return;
     const t = st.time.getTime();
     if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) {
       nextStation = st;
@@ -543,7 +547,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
   const firedPreAlertStations = [];
   const firedTags = [];
   alertStations.forEach(st => {
-    if (!st || !st.time || typeof st.time.getTime !== "function" || Number.isNaN(st.time.getTime())) return;
+    if (!st || !TzDate.isValidDateObj(st.time)) return;
     const elapsed = now.getTime() - st.time.getTime();
     if (elapsed < 0 || elapsed > ALERT_CATCHUP_MS) return;
     const stationDayKey = resolveAlertStationTagDayKey(st, timezone);
@@ -557,7 +561,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
         firedPreAlertStations.push(st);
         const targetFmt = fmtTime(st.targetTime || st.time);
         showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
-          body: `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`,
+          body: formatPreAlertBody(st, targetFmt),
           icon: "./assets/icons/icon-192.png",
           tag: fk,
           dir: "rtl",

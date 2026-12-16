@@ -832,8 +832,6 @@ let readerAutoScrollRafId = null;
 let readerAutoScrollLastTs = 0;
 let readerAutoScrollCarry = 0;
 
-const isReaderWakeLockSupported = isWakeLockSupported;
-
 async function acquireReaderWakeLock() {
   if (!state.readerKeepAwake) {
     await releaseReaderWakeLock();
@@ -896,10 +894,6 @@ async function releaseReaderWakeLock() {
   syncReciteDockUI();
 }
 
-function syncReaderAutoScrollUI() {
-  syncReciteDockUI();
-}
-
 function stopReaderAutoScroll({ silent = false, reachedEnd = false, reason = "" } = {}) {
   if (readerAutoScrollRafId !== null && typeof cancelAnimationFrame === "function") {
     cancelAnimationFrame(readerAutoScrollRafId);
@@ -909,7 +903,7 @@ function stopReaderAutoScroll({ silent = false, reachedEnd = false, reason = "" 
   readerAutoScrollRunning = false;
   readerAutoScrollLastTs = 0;
   readerAutoScrollCarry = 0;
-  syncReaderAutoScrollUI();
+  syncReciteDockUI();
   if (wasRunning && !silent) {
     if (reachedEnd || reason === "bottom") {
       announceStatus("وصل التمرير التلقائي إلى نهاية النص");
@@ -987,7 +981,7 @@ function startReaderAutoScroll() {
   readerAutoScrollLastTs = 0;
   readerAutoScrollCarry = 0;
   readerAutoScrollRafId = requestAnimationFrame(stepReaderAutoScroll);
-  syncReaderAutoScrollUI();
+  syncReciteDockUI();
   announceStatus("تم تشغيل التمرير التلقائي");
   return true;
 }
@@ -1074,7 +1068,7 @@ function syncReciteDockUI() {
 
   const awakeBtn = $("#readerKeepAwakeBtn");
   if (awakeBtn) {
-    const supported = isReaderWakeLockSupported();
+    const supported = isWakeLockSupported();
     awakeBtn.hidden = !supported;
     if (!supported || readerWakeLockUnavailable) {
       awakeBtn.disabled = true;
@@ -1888,14 +1882,14 @@ if (typeof window !== "undefined") window.addEventListener("popstate", () => {
   }
 });
 
-if ($("#readerScroll")) {
-  $("#readerScroll").addEventListener("scroll", () => {
-    const scroller = $("#readerScroll");
+const readerScroll = $("#readerScroll");
+if (readerScroll) {
+  readerScroll.addEventListener("scroll", () => {
     // Batch all DOM geometry reads before any DOM writes
-    const scrollTop = scroller.scrollTop;
+    const scrollTop = readerScroll.scrollTop;
     const ctx = state.activeReader;
     const trackProgress = Boolean(ctx && ctx.item && ctx.textLength > READING_PROGRESS_MIN_CHARS);
-    const maxScroll = trackProgress ? (scroller.scrollHeight - scroller.clientHeight) : 0;
+    const maxScroll = trackProgress ? (readerScroll.scrollHeight - readerScroll.clientHeight) : 0;
 
     if (scrollTop > 24) hideResumeChip();
     const scrollTopBtn = $("#readerScrollTopBtn");
@@ -1920,13 +1914,13 @@ if ($("#readerScroll")) {
       flushPendingReadingProgress();
     }, READING_PROGRESS_DEBOUNCE_MS);
   }, { passive: true });
-  $("#readerScroll").addEventListener("touchstart", () => {
+  readerScroll.addEventListener("touchstart", () => {
     if (readerAutoScrollRunning) pauseReaderAutoScroll("user");
   }, { passive: true });
-  $("#readerScroll").addEventListener("wheel", () => {
+  readerScroll.addEventListener("wheel", () => {
     if (readerAutoScrollRunning) pauseReaderAutoScroll("user");
   }, { passive: true });
-  $("#readerScroll").addEventListener("pointerdown", () => {
+  readerScroll.addEventListener("pointerdown", () => {
     if (readerAutoScrollRunning) pauseReaderAutoScroll("user");
   }, { passive: true });
 }
@@ -2113,7 +2107,6 @@ if ($("#readerView")) {
   });
 }
 
-
 Object.assign(lazyHooks, {
   syncReaderSaveButton,
   closeReaderTypoPopover,
@@ -2126,7 +2119,7 @@ Object.assign(lazyHooks, {
   pauseReaderAutoScroll,
   openReaderSearchBar,
   closeReaderSearchBar,
-  refreshReaderTextDisplay,
+  refreshReaderTextDisplay
 });
 
 export {

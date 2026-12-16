@@ -194,20 +194,20 @@ const BACKUP_SETTINGS_KEY_SET = new Set([
   ISHA_OPT_TOGGLE_KEY
 ]);
 
-function getBackupFilename(now = new Date()) {
+function formatBackupFilename(prefix, now = new Date()) {
   const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
-  return `amli-backup-${yyyy}-${mm}-${dd}.amli`;
+  return `${prefix}-${yyyy}-${mm}-${dd}.amli`;
+}
+
+function getBackupFilename(now = new Date()) {
+  return formatBackupFilename("amli-backup", now);
 }
 
 function getQadaBackupFilename(now = new Date()) {
-  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `amli-qada-${yyyy}-${mm}-${dd}.amli`;
+  return formatBackupFilename("amli-qada", now);
 }
 
 function buildBackupEnvelope(now = new Date()) {
@@ -356,7 +356,7 @@ async function gunzipBytes(bytes) {
 }
 
 function getBackupCrypto() {
-  if (typeof crypto !== "undefined" && crypto && crypto.subtle && typeof crypto.getRandomValues === "function") {
+  if (typeof crypto !== "undefined" && crypto.subtle && typeof crypto.getRandomValues === "function") {
     return crypto;
   }
   return null;
@@ -631,16 +631,14 @@ function normalizeLocationSettingsBackupValue(raw) {
   const obj = parseJsonValueIfString(raw);
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
   const out = { version: 1 };
-  if (typeof parseSavedLocationRecord === "function") {
-    const loc = parseSavedLocationRecord(obj, obj.source);
-    if (loc) {
-      out.lat = loc.lat;
-      out.lng = loc.lng;
-      out.cityAr = loc.cityAr;
-      out.countryAr = loc.countryAr;
-      out.tz = loc.tz;
-      out.source = loc.source;
-    }
+  const loc = parseSavedLocationRecord(obj, obj.source);
+  if (loc) {
+    out.lat = loc.lat;
+    out.lng = loc.lng;
+    out.cityAr = loc.cityAr;
+    out.countryAr = loc.countryAr;
+    out.tz = loc.tz;
+    out.source = loc.source;
   }
   if (typeof obj.onlineGeocodingEnabled === "boolean") {
     out.onlineGeocodingEnabled = obj.onlineGeocodingEnabled;
@@ -1011,15 +1009,10 @@ function mergeDailyLogs(existing, incoming, now = new Date()) {
       for (const stId of Object.keys(dayMap)) {
         if (!isSafeObjectKey(stId)) continue;
         const existingDay = out[dateKey];
-        if (typeof mergeStationRecord === "function") {
-          const merged = mergeStationRecord(existingDay ? existingDay[stId] : undefined, dayMap[stId]);
-          if (merged) {
-            if (!out[dateKey]) out[dateKey] = Object.create(null);
-            out[dateKey][stId] = merged;
-          }
-        } else if (dayMap[stId]) {
+        const merged = mergeStationRecord(existingDay ? existingDay[stId] : undefined, dayMap[stId]);
+        if (merged) {
           if (!out[dateKey]) out[dateKey] = Object.create(null);
-          out[dateKey][stId] = dayMap[stId];
+          out[dateKey][stId] = merged;
         }
       }
     }
@@ -1044,12 +1037,8 @@ function mergeWorshipHistories(existing, incoming, now = new Date()) {
     if (!isValidBackupDateKey(dateKey)) continue;
     const prevVal = existing && typeof existing === "object" && Object.hasOwn(existing, dateKey) ? existing[dateKey] : undefined;
     const nextVal = incoming && typeof incoming === "object" && Object.hasOwn(incoming, dateKey) ? incoming[dateKey] : undefined;
-    if (typeof mergeWorshipDayEntries === "function") {
-      const merged = mergeWorshipDayEntries(prevVal, nextVal);
-      if (merged) out[dateKey] = merged;
-    } else if (nextVal || prevVal) {
-      out[dateKey] = nextVal || prevVal;
-    }
+    const merged = mergeWorshipDayEntries(prevVal, nextVal);
+    if (merged) out[dateKey] = merged;
   }
   const plain = toPlainObject(out);
   return pruneWorshipHistory(plain, now);
@@ -1108,7 +1097,7 @@ function mergeReadingProgressMaps(existing, incoming) {
 }
 
 function mergeRecentReadsLists(existing, incoming) {
-  const maxItems = typeof RECENT_READS_MAX_ITEMS === "number" ? RECENT_READS_MAX_ITEMS : 24;
+  const maxItems = RECENT_READS_MAX_ITEMS;
   const byId = new Map();
   const addList = list => {
     if (!Array.isArray(list)) return;
@@ -1392,8 +1381,8 @@ function rehydrateAppStateAfterImport() {
   try { coreHooks.syncSettingsQadaControls?.(); } catch {}
   try { renderTasbihUI(); } catch {}
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
-  try { if ((state.activeTab === "tracker" || activePage === "tracker")) renderTrackerTab(); } catch {}
-  try { if ((state.activeTab === "library" || activePage === "library")) renderLibraryTab(); } catch {}
+  try { if (state.activeTab === "tracker" || activePage === "tracker") renderTrackerTab(); } catch {}
+  try { if (state.activeTab === "library" || activePage === "library") renderLibraryTab(); } catch {}
   if (state.activeTab === "calendar" || activePage === "calendar") {
     try { renderCalendar(); } catch {}
     try { renderDayOccasions(); } catch {}
@@ -1472,7 +1461,7 @@ function supportsFileHandleSync() {
 }
 
 function openBackupHandleDb() {
-  return new Promise((resolve, reject) => {
+  return new Promise(resolve => {
     if (typeof indexedDB === "undefined") {
       resolve(null);
       return;

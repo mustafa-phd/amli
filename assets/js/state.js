@@ -142,8 +142,8 @@ function notifyBackupDataChanged() {
 function readExcusedPauseActive() {
   try {
     if (typeof localStorage === "undefined") return false;
-    return localStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === "1"
-      || localStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === "true";
+    const raw = localStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY);
+    return raw === "1" || raw === "true";
   } catch {
     return false;
   }
@@ -676,8 +676,8 @@ const state = {
     probed: false,
     abortController: null
   },
-  renderedTabs: { times: false, calendar: false, other: false, library: false, tracker: false },
-  dirtyTabs: { calendar: true, other: true, library: true, tracker: true },
+  renderedTabs: { times: false, calendar: false, library: false, tracker: false },
+  dirtyTabs: { calendar: true, library: true, tracker: true },
   location: {
     lat: INITIAL_LOCATION.lat,
     lng: INITIAL_LOCATION.lng,
