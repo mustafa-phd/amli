@@ -3,21 +3,6 @@
 .header-timetable-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 11px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-sc-high);color:var(--c-primary);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));font:600 0.7188rem/1.45 var(--f);white-space:nowrap;flex:none;margin-inline-end:2px;--sl:var(--c-primary);transition:background .2s var(--m-emph),border-color .2s,border-radius .3s var(--m-spring),transform .18s var(--m-spring)}
 .header-timetable-btn:active{border-radius:var(--md-sys-shape-corner-medium);transform:scale(.96)}
 .header-timetable-btn .ms{color:var(--c-primary);flex:none}
-@media (max-width:639px){
-  #dailySummaryBar{min-width:56px}
-  .header-timetable-btn{padding:0 9px;gap:4px;font-size:0.6875rem;margin-inline-end:2px}
-}
-@media (max-width:420px){
-  .header-timetable-btn{width:44px;min-width:44px;height:44px;padding:0;gap:0;margin-inline-end:0}
-  .header-timetable-btn .ms{font-size:20px}
-  .header-timetable-btn span{display:none}
-}
-@media (max-width:400px){
-  .header-timetable-btn .ms{font-size:18px}
-}
-@media (max-width:360px){
-  #dailySummaryBar{min-width:0}
-}
 #miniClockIcon,.hero-clock .ms.s16{width:16px;height:16px;flex:none}
 .hero-clock .ms.s20{width:20px;height:20px;flex:none}
 .hero-clock svg{display:block;flex:none}
@@ -63,12 +48,6 @@
 .worship-filter-icon-btn.has-active-filters{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,transparent));--sl:var(--c-on-secondary-container)}
 .worship-filter-icon-btn.is-open,.worship-filter-icon-btn[aria-expanded="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--hc-border-c,var(--c-primary));border-radius:var(--md-sys-shape-corner-medium);box-shadow:var(--md-sys-elevation-level1);--sl:var(--c-on-primary-container)}
 .wo-filter-btn-badge{position:absolute;top:-4px;inset-inline-start:-4px;min-width:18px;min-height:18px;padding:1px 4px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary);color:var(--c-on-primary);font:700 0.625rem/1.8 var(--f);text-align:center;box-shadow:0 0 0 2px var(--c-surface);pointer-events:none;font-variant-numeric:tabular-nums}
-@media (min-width:840px){
-  .worship-options-disclosure{margin:0 0 20px}
-  .worship-options-panel{padding:12px 14px;gap:10px}
-  .worship-timings-row{padding-top:10px}
-  #worshipSections > .sec-title:first-child{margin-top:4px}
-}
 
 /* Worship Cards with Top-Left Inline Check Toggle */
 .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
@@ -130,12 +109,6 @@
 @media (min-width:640px){
   .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:420px}
 }
-@media (min-width:1024px){
-  body[data-page="times"] .shell-sidebar{position:static;top:auto;max-height:none;overflow:visible;overscroll-behavior:auto;padding-inline-end:0}
-  .shell-sidebar .daily-untimed-wrap{margin-bottom:0;flex:none}
-  .shell-sidebar .daily-untimed-shelf .anytime-shelf-panel{padding:0 12px 14px}
-  .shell-sidebar .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;overflow-y:visible}
-}
 @media (prefers-reduced-motion:reduce){
   .header-timetable-btn{animation:none!important;transition:none!important}
 }
@@ -160,10 +133,6 @@
 .w-card{flex:1;min-width:0;width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:14px;border-radius:0;text-align:right;color:inherit;--sl:var(--c-on-surface)}
 .w-card.active-now{--sl:var(--c-on-primary-container)}
 .w-card-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:6px 10px}
-@media (max-width:639px){
-  .w-card-main .w-card{padding:12px}
-  .w-card-top{gap:6px 8px}
-}
 .w-name{font:700 0.7813rem/1.52 var(--f);color:inherit;min-width:0;overflow-wrap:break-word}
 .w-card-wrap.is-done .w-name{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
 .w-kind{font:400 0.6563rem/1.524 var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
@@ -176,11 +145,10 @@
 
 /* Merged Full-Width Obligatory Prayer Grouping (Pre-Prayer + Prayer + Post-Prayer) */
 .prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:0;min-width:0;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 68%,transparent));overflow:hidden;box-shadow:var(--md-sys-elevation-level1);transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph)}
-@media (hover:hover){.prayer-group:hover{box-shadow:var(--md-sys-elevation-level2)}}
-.prayer-group>.w-card-wrap.is-obligatory-prayer{width:100%;grid-column:1 / -1;border-radius:0;border:0;border-inline-start:4px solid var(--c-primary);background:var(--c-sc-lowest);box-shadow:none;transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
+.prayer-group>.w-card-wrap.is-obligatory-prayer{width:100%;border-radius:0;border:0;border-inline-start:4px solid var(--c-primary);background:var(--c-sc-lowest);box-shadow:none;transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.ended-fixed{background:var(--c-sc-lowest);border-inline-start:4px solid var(--c-outline)}
-@media (hover:hover){.prayer-group>.w-card-wrap.is-obligatory-prayer:hover{box-shadow:none}}
+@media (hover:hover){.prayer-group:hover{box-shadow:var(--md-sys-elevation-level2)}.prayer-group>.w-card-wrap.is-obligatory-prayer:hover{box-shadow:none}}
 .w-card-wrap.is-obligatory-prayer .w-name{font:700 0.9063rem/1.517 var(--f)}
 .prayer-group-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:10px;padding:12px;background:color-mix(in srgb,var(--c-sc) 58%,var(--c-sc-low))}
 .prayer-group-acts:has(>.w-card-wrap:only-child){grid-template-columns:minmax(0,1fr)}
@@ -190,7 +158,6 @@
 .prayer-group-acts .w-card-wrap.active-now{background:var(--c-primary-container)}
 .prayer-group-acts .w-card-wrap.is-done:not(.active-now){background:color-mix(in srgb,var(--c-secondary-container) 48%,var(--c-sc-lowest))}
 @media (min-width:520px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}}
-@media (min-width:1024px){.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,13.75rem),1fr));gap:12px;padding:14px}}
 .worship-group-divider{grid-column:1 / -1;width:100%;height:1px;border:0;background:color-mix(in srgb,var(--c-outline-variant) 65%,transparent);margin:16px 0}
 
 /* Sticky Compact Clock Strip on Scroll (M3 Expressive Surface aligned with m3 amax.html) */
@@ -204,32 +171,50 @@
 .sticky-clock-label{font:500 0.625rem/1.3 var(--f);color:var(--c-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sticky-clock-name{font:700 0.7813rem/1.36 var(--f);color:var(--c-on-surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sticky-clock-cd{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:4px 10px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 0.8125rem/1.385 var(--f);font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
+
+/* Responsive Times Page Overrides */
+@media (max-width:639px){
+  #dailySummaryBar{min-width:56px}
+  .header-timetable-btn{padding:0 9px;gap:4px;font-size:0.6875rem}
+  .hero-clock{border-radius:18px;margin-bottom:16px}
+  .worship-options-disclosure{margin-bottom:14px}
+  .sec-title{margin:20px 0 12px}
+  .w-card-main .w-card{padding:12px}
+  .w-card-top{gap:6px 8px}
+}
+@media (max-width:420px){
+  .header-timetable-btn{width:44px;min-width:44px;height:44px;padding:0;gap:0;margin-inline-end:0}
+  .header-timetable-btn .ms{font-size:20px}
+  .header-timetable-btn span{display:none}
+}
 @media (max-width:400px){
+  .header-timetable-btn .ms{font-size:18px}
+  .worship-options-header{padding:8px 12px;gap:6px}
+  .wo-toggle-badge{padding:0 7px;font-size:0.6563rem}
   .sticky-clock-inner{padding:4px 6px 0}
   .sticky-clock-card{padding:5px 8px;gap:6px;border-radius:var(--md-sys-shape-corner-medium)}
   .sticky-clock-ic{width:24px;height:24px}
   .sticky-clock-name{font-size:0.7188rem;line-height:1.304}
   .sticky-clock-cd{padding:3px 8px;font-size:0.75rem;line-height:1.333}
 }
+@media (max-width:360px){
+  #dailySummaryBar{min-width:0}
+}
 @media (min-width:840px){
+  .worship-options-disclosure{margin:0 0 20px}
+  .worship-options-panel{padding:12px 14px;gap:10px}
+  .worship-timings-row{padding-top:10px}
+  #worshipSections > .sec-title:first-child{margin-top:4px}
   .sticky-clock-bar{inset-inline-start:var(--nav-rail-w);inset-inline-end:0}
 }
 @media (min-width:1024px){
-  .sticky-clock-bar{display:none!important}
-}
-
-/* Responsive Times Page Overrides */
-@media (max-width:639px){
-  .hero-clock{border-radius:18px;margin-bottom:16px}
-  .worship-options-disclosure{margin-bottom:14px}
-  .sec-title{margin:20px 0 12px}
-}
-@media (max-width:400px){
-  .worship-options-header{padding:8px 12px;gap:6px}
-  .wo-toggle-badge{padding:0 7px;font-size:0.6563rem}
-}
-@media (min-width:1024px){
+  body[data-page="times"] .shell-sidebar{position:static;top:auto;max-height:none;overflow:visible;overscroll-behavior:auto;padding-inline-end:0}
   .shell-sidebar .hero-clock{padding:18px 20px;gap:12px;border-radius:22px;margin-bottom:0}
+  .shell-sidebar .daily-untimed-wrap{margin-bottom:0;flex:none}
+  .shell-sidebar .daily-untimed-shelf .anytime-shelf-panel{padding:0 12px 14px}
+  .shell-sidebar .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;overflow-y:visible}
+  .prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,13.75rem),1fr));gap:12px;padding:14px}
+  .sticky-clock-bar{display:none!important}
 }
 
 /* Imsakiyah Month Stepper Buttons */
@@ -302,7 +287,7 @@ html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;
 @media print{
   @page{size:A4 portrait;margin:10mm}
   body{background:#fff!important;color:#000!important;padding:0!important;margin:0!important}
-  #appBar,#stickyClockBar,main.wrap,#bottomNav,.snack,.adhan-banner,#tasbihModalRoot,#readerView,.m-scrim,.dlg-actions,.imsakiyah-nav .times-date-step-btn,.imsakiyah-actions,.imsakiyah-scroll-hint{display:none!important}
+  #appBar,#stickyClockBar,main.wrap,#bottomNav,.snack,.adhan-banner,#tasbihModalRoot,.m-scrim,.dlg-actions,.imsakiyah-nav .times-date-step-btn,.imsakiyah-actions,.imsakiyah-scroll-hint{display:none!important}
   .imsakiyah-scroll-shell::after{display:none!important}
   #modalRoot.modal-root--timetable:not([hidden]){position:static!important;inset:auto!important;display:block!important;padding:0!important;background:none!important}
   #modalRoot.modal-root--timetable .dialog{position:static!important;width:100%!important;max-width:none!important;max-height:none!important;box-shadow:none!important;border-radius:0!important;background:#fff!important;color:#000!important;overflow:visible!important}
