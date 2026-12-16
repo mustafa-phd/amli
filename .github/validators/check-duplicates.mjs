@@ -37,7 +37,10 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
   ["295-329", "Distinct Mafatih ziyarahs sharing the Prophets & Imams salutation formula: Lady Hakima (295) vs Lady Fatimah al-Ma'sumah (329)"],
   ["566-568", "Distinct Imam al-Sadiq house-departure duas sharing the closing refuge formula (بسم الله توكلت على الله vs بسم الله آمنت بالله)"],
   ["114-321", "Standalone salawat on Imam al-Kazim (321) embedded inside 25th Rajab martyrdom deeds (114)"],
-  ["205-316", "Standalone salawat on Lady Fatimah al-Zahra (316) embedded inside 20th Jumada al-Akhirah birth deeds (205)"]
+  ["205-316", "Standalone salawat on Lady Fatimah al-Zahra (316) embedded inside 20th Jumada al-Akhirah birth deeds (205)"],
+  ["308-374", "Distinct Mafatih narrations of Ziyarah al-Jami'ah al-Saghirah: Bab 3 (308) vs Mulhaqat 1 extended version with closing testimony (374)"],
+  ["139-176", "Distinct complementary Ramadan night prayer entries: 1000-rak'ah schedule & Laylat al-Qadr inter-rak'ah dua (139) vs Ramadan nights nawafil & canonical supplication (176)"],
+  ["328-383", "Distinct canonical Imamzadeh Ziyarahs: Khatima 1 Ziyarah of the Children of the Imams (328) vs Mulhaqat 2 Ziyarah opening with salutation to the Prophet (383)"]
 ]);
 
 function normalizeArabicText(text) {
@@ -77,10 +80,12 @@ export function validateDuplicates(datasets) {
   const { full } = datasets ?? loadCoreDatasets();
   const byId = new Map(full.map(item => [item.id, item]));
 
-  // 1. Regression locks for curated Wave 8/10 canonical duplicate links
+  // 1. Regression locks for curated Wave 8/10/15 canonical duplicate links
   const expectedCanonicalLinks = [
     [555, 447],
-    [565, 642]
+    [565, 642],
+    [609, 71],
+    [677, 661]
   ];
   for (const [dupId, canonId] of expectedCanonicalLinks) {
     const item = byId.get(dupId);
@@ -114,6 +119,22 @@ export function validateDuplicates(datasets) {
     Boolean(item475) && item475.canonical_id === undefined && item475.schedule_mode !== "excluded",
     "IDs 432 and 475 must remain distinct unlinked practices"
   );
+  // Wave 15: ID 502 (Salat for Forgiveness of Sins) must NOT link to unrelated ID 492 (Salat al-Hajah with Hawqalah)
+  const item492 = byId.get(492);
+  const item502 = byId.get(502);
+  assert(
+    Boolean(item492) && item492.canonical_id === undefined && item492.schedule_mode !== "excluded" &&
+    Boolean(item502) && item502.canonical_id === undefined && item502.schedule_mode !== "excluded",
+    `IDs 492 and 502 must remain distinct unlinked practices (got 502 canonical_id=${JSON.stringify(item502?.canonical_id)}, schedule_mode=${JSON.stringify(item502?.schedule_mode)})`
+  );
+  // Wave 15: Distinct canonical pairs (308/374, 139/176, 328/383) must remain active unlinked practices
+  for (const distinctId of [308, 374, 139, 176, 328, 383]) {
+    const dItem = byId.get(distinctId);
+    assert(
+      Boolean(dItem) && dItem.canonical_id === undefined && dItem.schedule_mode !== "excluded",
+      `ID ${distinctId}: must remain a distinct active practice without canonical_id or schedule_mode='excluded'`
+    );
+  }
 
   // 2. Pairwise overlap & composite container detection across active unlinked practices
   const activePractices = full

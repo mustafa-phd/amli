@@ -165,9 +165,56 @@ const WAVE14B_RESTORED_CHECKS = [
   { id: 683, minLen: 1280, opening: "في بيان أحكام العقيقة وآدابها المأثورة في الباقيات الصالحات", closing: "يكسر عظمها ويقطع لحمها وتصنع بها بعد الذبح ما شئت" }
 ];
 
+// Wave 15: Canonical opening, closing, minimum-length, and zero-fingerprint locks for 15 Bab 3 Ziyarat/duas,
+// 9 condensed Bab 1-2/Khatima/Mulhaqat entries, 5 restored prose-only entries, plus distinct IDs 492 & 502 (31 total)
+const WAVE15_RESTORED_CHECKS = [
+  { id: 25, minLen: 2600, opening: "اللهم أنت الذي استجبت لآدم وحواء", closing: "وأن تستجيب لي دعائي وتقضي حاجتي يا أرحم الراحمين" },
+  { id: 68, minLen: 1600, opening: "يا أسمع السامعين، يا أبصر الناظرين", closing: "من كل سوء وبلاء وفتنة وشر كل ذي شر بحق محمد وآل محمد الطاهرين" },
+  { id: 76, minLen: 2100, opening: "سلام الله الكامل التام الشامل العام", closing: "سل الله تعالى في نجح طلبتي وإجابة دعوتي وكشف كربتي" },
+  { id: 176, minLen: 1300, opening: "اللهم رب شهر رمضان الذي أنزلت فيه القرآن", closing: "أن تكتبني من عتقائك من النار، برحمتك يا أرحم الراحمين" },
+  { id: 208, minLen: 820, opening: "اللهم اكفني كل خوف ووجع وهم وغم", closing: "والعافية المجللة والرزق الواسع، برحمتك يا أرحم الراحمين" },
+  { id: 214, minLen: 1430, opening: "اللهم إني وقفت على باب من أبواب بيوت نبيك", closing: "اللهم اغفر لي وارحمني وتب علي إنك أنت التواب الرحيم" },
+  { id: 218, minLen: 2400, opening: "يا ممتحنة امتحنك الله الذي خلقك قبل أن يخلقك", closing: "وكفى بالله شهيدا وحسيبا وجازيا ومثيبا" },
+  { id: 219, minLen: 1990, opening: "أشهد أن لا إله إلا الله وحده لا شريك له", closing: "وبلغ روح نبيك محمد وآله مني تحية وسلاما كثيرا" },
+  { id: 224, minLen: 1500, opening: "السلام عليك يا عم رسول الله صلى الله عليه وآله", closing: "ولا يسعد من عاداكم، السلام عليك ورحمة الله وبركاته" },
+  { id: 225, minLen: 1700, opening: "السلام على رسول الله، السلام على نبي الله", closing: "أشهد أنكم لنا فرط ونحن بكم لاحقون" },
+  { id: 230, minLen: 1180, opening: "اللهم إني زرت هذا الإمام مقرا بإمامته", closing: "وأدخلني في شفاعته، برحمتك يا أرحم الراحمين" },
+  { id: 231, minLen: 1280, opening: "السلام عليك يا أبا عبد الله، السلام عليك يا ابن رسول الله", closing: "وسلم تسليما كثيرا، والسلام عليك ورحمة الله وبركاته" },
+  { id: 247, minLen: 920, opening: "اللهم إني قد وقفت بين يديك، وقد أحاط علمك بما في نفسي", closing: "وارحم عبدك الصالح زيد بن صوحان وألحقنا بالصالحين، برحمتك يا أرحم الراحمين" },
+  { id: 248, minLen: 960, opening: "السلام عليك يا أمير المؤمنين ويعسوب الدين", closing: "وعجل فرج وليك القائم بأمرك برحمتك يا أرحم الراحمين" },
+  { id: 260, minLen: 2200, opening: "السلام عليك يا ابن رسول الله، السلام عليك يا ابن أمير المؤمنين", closing: "وفزتم فوزا عظيما، فيا ليتني كنت معكم فأفوز معكم" },
+  { id: 277, minLen: 1350, opening: "السلام عليكما يا وليي الله، السلام عليكما يا حجتي الله", closing: "واجعل فرجنا مع فرجهم يا أرحم الراحمين" },
+  { id: 281, minLen: 1040, opening: "السلام عليك يا أمير المؤمنين ووصي رسول رب العالمين", closing: "على ولاية أمير المؤمنين والأئمة المعصومين برحمتك يا أرحم الراحمين" },
+  { id: 284, minLen: 1200, opening: "السلام على رسول الله صلى الله عليه وآله وعلى أهل بيته الطاهرين", closing: "ويدعو الله تعالى بما يحب، والسلام عليك ورحمة الله وبركاته" },
+  { id: 287, minLen: 3800, opening: "اللهم إني أسألك يا الله الدائم في ملكه", closing: "وصلى الله على أطيب المرسلين محمد وآله الطاهرين" },
+  { id: 328, minLen: 920, opening: "السلام عليك أيها السيد الزكي الطاهر الولي والداعي الحفي", closing: "الطيبين الطاهرين، والسلام عليك ورحمة الله وبركاته" },
+  { id: 364, minLen: 1100, opening: "لا إله إلا الله الحليم الكريم، لا إله إلا الله العلي العظيم", closing: "وأن تجعلني من عتقائك وطلقائك من النار، برحمتك يا أرحم الراحمين" },
+  { id: 373, minLen: 1350, opening: "أيها الناس، إن يومكم هذا يوم يثاب فيه المحسنون", closing: "وأعوذ بك مما استعاذ منه عبادك المخلصون" },
+  { id: 375, minLen: 990, opening: "اللهم إنك قلت وقولك الحق", closing: "وتب علي إنك أنت التواب الرحيم، برحمتك يا أرحم الراحمين" },
+  { id: 378, minLen: 2200, opening: "اللهم عرفني نفسك، فإنك إن لم تعرفني نفسك لم أعرف نبيك", closing: "وتوفنا على ملته، واحشرنا في زمرته، برحمتك يا أرحم الراحمين" },
+  { id: 383, minLen: 1450, opening: "السلام على رسول الله أمين الله على وحيه وعزائم أمره", closing: "في قضاء حوائجي وغفران ذنوبي، السلام عليك ورحمة الله وبركاته" },
+  { id: 482, minLen: 780, opening: "يا حي يا قيوم، يا لا إله إلا أنت برحمتك أستغيث", closing: "ويسأل الله تعالى حاجته فإنها تقضى بإذن الله تعالى" },
+  { id: 492, minLen: 690, opening: "لا حول ولا قوة إلا بالله العلي العظيم", closing: "واقض حاجتي عاجلا غير آجل برحمتك يا أرحم الراحمين" },
+  { id: 493, minLen: 810, opening: "اللهم إني أسألك باسمك العظيم الأعظم", closing: "إنك على كل شيء قدير، برحمتك يا أرحم الراحمين" },
+  { id: 502, minLen: 870, opening: "اللهم إني أستغفرك من كل ذنب أذنبته وخطيئة أخطأتها", closing: "إنك أنت التواب الرحيم، برحمتك يا أرحم الراحمين" },
+  { id: 503, minLen: 770, opening: "أستغفر الله الذي لا إله إلا هو الحي القيوم وأتوب إليه", closing: "واغفر لي ولوالدي وللمؤمنين والمؤمنات برحمتك يا أرحم الراحمين" },
+  { id: 505, minLen: 1400, opening: "صلوات أيام الأسبوع المستحبة المروية في الباقيات الصالحات", closing: "واقض حوائجي للدنيا والآخرة برحمتك يا أرحم الراحمين" }
+];
+
+// 37 verified complete canonical texts (including Dua Kumayl ID 51, Dua al-Jawshan al-Kabir ID 58,
+// Dua Arafah ID 190, and Ziyarat Ashura ID 263) that carry modern punctuation/diacritic ordering
+// and must be excluded from the editorial-summary fingerprint ratchet.
+const VERIFIED_CANONICAL_FINGERPRINT_EXEMPT_IDS = new Set([
+  10, 11, 14, 38, 51, 53, 58, 59, 65, 74, 75, 100, 132, 136, 142, 150, 152, 154,
+  162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 190, 263, 299, 304, 306, 309,
+  365, 386, 390
+]);
+
 // Non-fingerprint summary marker regexes (monotonic CI ratchets)
 const NUMBERED_SUMMARY_LIST_RE = /(?:^|\n)\s*1[-.)]\s[\s\S]*?(?:\n)\s*2[-.)]\s/;
+const BULLETED_OUTLINE_RE = /(?:^|\n)\s*[•\-–—]\s/;
 const BIMA_YASHA_PLACEHOLDER_RE = /بما\s+يشاء/;
+const PROSE_ONLY_DIACRITIC_RATIO_THRESHOLD = 0.03;
 
 const MIN_PRACTICE_ARABIC_TEXT_LEN = 55;
 const NESTED_GUILLEMET_RE = /«[^»]*«/;
@@ -615,8 +662,14 @@ export function validateRitualGuides(datasets) {
     }
   }
 
-  // 6f. Wave 13B, Wave 14A & Wave 14B: Canonical opening, closing, minimum-length, zero-fingerprint locks for Whispered Prayers (77-92), 13 Wave 13B seasonal acts, 22 Wave 14A seasonal & Jamkaran acts, and 27 Wave 14B restored entries
-  for (const check of [...WAVE13B_MUNAJAT_CHECKS, ...WAVE13B_SEASONAL_CHECKS, ...WAVE14A_SEASONAL_CHECKS, ...WAVE14B_RESTORED_CHECKS]) {
+  // 6f. Wave 13B, Wave 14A, Wave 14B & Wave 15: Canonical opening, closing, minimum-length, zero-fingerprint locks
+  for (const check of [
+    ...WAVE13B_MUNAJAT_CHECKS,
+    ...WAVE13B_SEASONAL_CHECKS,
+    ...WAVE14A_SEASONAL_CHECKS,
+    ...WAVE14B_RESTORED_CHECKS,
+    ...WAVE15_RESTORED_CHECKS
+  ]) {
     const item = fullById.get(check.id);
     if (!item) {
       errors.push(`ID ${check.id}: missing restored canonical entry`);
@@ -638,6 +691,9 @@ export function validateRitualGuides(datasets) {
     }
     if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) {
       errors.push(`ID ${check.id} (${item.title}): restored entry must not contain numbered summary outline`);
+    }
+    if (BULLETED_OUTLINE_RE.test(rawText)) {
+      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain bulleted summary outline`);
     }
     if (BIMA_YASHA_PLACEHOLDER_RE.test(rawText)) {
       errors.push(`ID ${check.id} (${item.title}): restored entry must not contain 'بما يشاء' placeholder`);
@@ -666,23 +722,46 @@ export function validateRitualGuides(datasets) {
   }
 
   // Monotonic ratchets: cap remaining modern-punctuated editorial-fingerprint practice entries
-  // and non-fingerprint summary markers (numbered outlines & 'بما يشاء' placeholders)
-  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A -> 128 in Wave 14B)
+  // (excluding the 37 verified complete canonical texts and canonical_id-excluded duplicates)
+  // and non-fingerprint summary markers (numbered outlines, bulleted outlines, prose-only summaries, & 'بما يشاء' placeholders)
+  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A -> 128 in Wave 14B -> 62 refined in Wave 15)
   // (numbered summary outlines: 33 -> 11 in Wave 14A -> 0 in Wave 14B)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 128;
+  // (bulleted summary outlines: 3 -> 0 in Wave 15; prose-only summaries: 5 -> 0 in Wave 15)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 62;
   const MAX_NUMBERED_SUMMARY_PRACTICES = 0;
+  const MAX_BULLETED_OUTLINE_PRACTICES = 0;
+  const MAX_PROSE_ONLY_PRACTICES = 0;
   const MAX_BIMA_YASHA_PRACTICES = 0;
   let editorialFingerprintCount = 0;
   let numberedSummaryCount = 0;
+  let bulletedOutlineCount = 0;
+  let proseOnlyCount = 0;
   let bimaYashaCount = 0;
   for (const item of full) {
     if (item.entry_kind !== "practice") continue;
     const t = typeof item.arabic_text === "string" ? item.arabic_text : "";
-    if (t.includes("،") && t.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(t)) {
+    if (
+      item.canonical_id === undefined &&
+      !VERIFIED_CANONICAL_FINGERPRINT_EXEMPT_IDS.has(item.id) &&
+      t.includes("،") &&
+      t.includes(".") &&
+      /[\u064E\u064F\u0650]\u0651/.test(t)
+    ) {
       editorialFingerprintCount++;
     }
     if (NUMBERED_SUMMARY_LIST_RE.test(t)) {
       numberedSummaryCount++;
+    }
+    if (BULLETED_OUTLINE_RE.test(t)) {
+      bulletedOutlineCount++;
+      errors.push(`ID ${item.id} (${item.title}): practice arabic_text must not contain bulleted summary outline`);
+    }
+    if (item.canonical_id === undefined && t.trim().length > 0) {
+      const diacCount = (t.match(/[\u064B-\u0652]/g) || []).length;
+      if (diacCount / t.length < PROSE_ONLY_DIACRITIC_RATIO_THRESHOLD) {
+        proseOnlyCount++;
+        errors.push(`ID ${item.id} (${item.title}): active practice arabic_text appears to be an unvocalized prose-only summary (${diacCount}/${t.length} diacritics)`);
+      }
     }
     if (BIMA_YASHA_PLACEHOLDER_RE.test(t)) {
       bimaYashaCount++;
@@ -693,6 +772,12 @@ export function validateRitualGuides(datasets) {
   }
   if (numberedSummaryCount > MAX_NUMBERED_SUMMARY_PRACTICES) {
     errors.push(`Numbered-summary practice count regressed (${numberedSummaryCount} > ${MAX_NUMBERED_SUMMARY_PRACTICES})`);
+  }
+  if (bulletedOutlineCount > MAX_BULLETED_OUTLINE_PRACTICES) {
+    errors.push(`Bulleted-outline practice count regressed (${bulletedOutlineCount} > ${MAX_BULLETED_OUTLINE_PRACTICES})`);
+  }
+  if (proseOnlyCount > MAX_PROSE_ONLY_PRACTICES) {
+    errors.push(`Prose-only summary practice count regressed (${proseOnlyCount} > ${MAX_PROSE_ONLY_PRACTICES})`);
   }
   if (bimaYashaCount > MAX_BIMA_YASHA_PRACTICES) {
     errors.push(`'بما يشاء' placeholder practice count regressed (${bimaYashaCount} > ${MAX_BIMA_YASHA_PRACTICES})`);
