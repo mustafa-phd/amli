@@ -93,4 +93,9 @@ body[data-page="calendar"] .shell-main{order:0;min-width:0}
   body[data-page="calendar"] .search-facet-panel{flex:none}
   body[data-page="calendar"] .search-accordion-panel{padding:0 12px 14px}
   body[data-page="calendar"] .search-facet-panel .cat-list{grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;overflow-y:visible;overscroll-behavior:auto}
+  body[data-page="calendar"] .search-results-wrap{gap:14px}
+  body[data-page="calendar"] .search-all-acts-title{font-size:0.9375rem}
+  body[data-page="calendar"] .gs-grid{gap:12px}
+  body[data-page="calendar"] .gs-card{padding:14px 16px;min-height:92px;gap:8px}
+  body[data-page="calendar"] .gs-card .lib-title{font-size:0.875rem;line-height:1.55}
 }

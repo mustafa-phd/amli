@@ -145,6 +145,15 @@ export async function validateMobileCalendarJump() {
     /\.search-facet-panel\s+\.cat-list\{[^}]*max-height:none[^}]*overflow-y:visible/.test(desktopCss),
     "calendar.css desktop (>=1024px) .search-facet-panel .cat-list must expand in-flow with max-height:none and overflow-y:visible"
   );
+  assert(
+    /\.gs-card\{[^}]*min-height:\s*92px/.test(desktopCss),
+    "calendar.css desktop (>=1024px) .gs-card must be slightly taller/roomier to balance column height with the sidebar"
+  );
+  const desktopPageSizeMatch = calendarJs.match(/const\s+GLOBAL_SEARCH_DESKTOP_PAGE_SIZE\s*=\s*(\d+)/);
+  assert(
+    Boolean(desktopPageSizeMatch) && Number(desktopPageSizeMatch[1]) >= 18,
+    "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 18 for desktop جميع الأعمال"
+  );
 
   // 5. Runtime accordion checks: < 1024px closed, >= 1024px open, live matchMedia sync respecting user toggle
   const buildAccordionDoc = () => createMockDocument({

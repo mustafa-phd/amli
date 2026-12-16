@@ -235,11 +235,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=226";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=226";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=226";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=226";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=226";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=227";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=227";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=227";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=227";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=227";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -3295,21 +3295,8 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
     return;
   }
   if (isElVisible("#readerView")) {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && matchesSearchShortcut(e, "f", "KeyF")) {
-      e.preventDefault();
-      lazyHooks.openReaderSearchBar?.();
-      return;
-    }
     handleDialogKeydown(e, $("#readerView"), () => {
-      if (isElVisible("#readerSearchBar")) {
-        lazyHooks.closeReaderSearchBar?.(true);
-      } else if (isElVisible("#readerSourcePopover")) {
-        closeReaderSourcePopover(true);
-      } else if (isElVisible("#readerTypoPopover")) {
-        closeReaderTypoPopover(true);
-      } else {
-        closeReader({ fromPopstate: false });
-      }
+      closeReader({ fromPopstate: false });
     });
     return;
   }
@@ -3768,7 +3755,68 @@ function hydrateCatalogState(bundle) {
   if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker" || state.activeTab === "settings") {
     ensureTabRendered(state.activeTab);
   }
+  maybeOpenDeedFromUrl();
   return state.data;
+}
+
+let fullCatalogLookupPromise = null;
+let initialDeedUrlHandled = false;
+let deedPopstateListenerBound = false;
+
+function getRequestedDeedIdFromUrl() {
+  if (typeof window === "undefined" || !window.location || typeof URLSearchParams !== "function") return null;
+  try {
+    const raw = new URLSearchParams(window.location.search).get("deed");
+    if (raw == null || !raw.trim()) return null;
+    const num = Number(raw.trim());
+    return Number.isInteger(num) && num >= 0 ? num : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveDeedByIdForUrl(deedId) {
+  if (state.dataById instanceof Map && state.dataById.has(deedId)) {
+    return state.dataById.get(deedId);
+  }
+  if (state.catalogScope === "full" && state.dataLoaded) return null;
+  try {
+    if (!fullCatalogLookupPromise) {
+      fullCatalogLookupPromise = loadCatalogIndex({ homeIndex: false, withMeta: false }).catch(() => null);
+    }
+    const fullList = await fullCatalogLookupPromise;
+    if (Array.isArray(fullList)) {
+      const found = fullList.find(it => it && Number(it.id) === deedId) || null;
+      if (found) {
+        if (state.dataById instanceof Map && !state.dataById.has(deedId)) {
+          state.dataById.set(deedId, found);
+        }
+        return found;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function maybeOpenDeedFromUrl({ fromPopstate = false } = {}) {
+  const deedId = getRequestedDeedIdFromUrl();
+  if (deedId === null) {
+    if (fromPopstate && isElVisible("#readerView")) {
+      closeReader({ fromPopstate: true });
+    }
+    return;
+  }
+  if (!fromPopstate && initialDeedUrlHandled) return;
+  if (state.activeReader && state.activeReader.item && Number(state.activeReader.item.id) === deedId && isElVisible("#readerView")) {
+    initialDeedUrlHandled = true;
+    return;
+  }
+  if (!fromPopstate) initialDeedUrlHandled = true;
+  resolveDeedByIdForUrl(deedId).then(item => {
+    if (!item) return;
+    if (getRequestedDeedIdFromUrl() !== deedId) return;
+    openItemReader(item, { dateObj: state.hijri, fromUrl: true });
+  }).catch(() => {});
 }
 
 /* Data Loading, Immediate Core Render & Background Hydration */
@@ -4479,6 +4527,15 @@ function bootPage(pageConfig = {}) {
       pageConfig.onAfterBoot(bootCtx);
     }
     captureObservedStorageSnapshot();
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function" && !deedPopstateListenerBound) {
+      deedPopstateListenerBound = true;
+      window.addEventListener("popstate", () => {
+        maybeOpenDeedFromUrl({ fromPopstate: true });
+      });
+    }
+    if (getRequestedDeedIdFromUrl() !== null && (!pageConfig.catalogNeeds || !pageConfig.catalogNeeds.index)) {
+      maybeOpenDeedFromUrl();
+    }
     if (typeof window !== "undefined" && typeof window.addEventListener === "function" && !crossTabStorageListenerBound) {
       crossTabStorageListenerBound = true;
       window.addEventListener("storage", handleCrossTabStorageEvent);
@@ -4883,6 +4940,7 @@ Object.assign(coreHooks, {
   isWorshipDayExcused,
   setExcusedPauseActive,
   ensureTasbihCss,
+  openTasbihModal,
   ensureCitationsLoaded,
   dismissToast,
   addHijriDays,
