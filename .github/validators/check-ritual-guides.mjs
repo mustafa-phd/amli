@@ -131,6 +131,37 @@ const WAVE14A_SEASONAL_CHECKS = [
   { id: 498, minLen: 1700, opening: "صلاة الإمام الحجة المهدي عجل الله تعالى فرجه الشريف في مسجد جمكران", closing: "تعجيل فرج وليه وقضاء حوائجه للدنيا والآخرة" }
 ];
 
+// Wave 14B: Canonical opening, closing, and minimum-length locks for all 11 remaining numbered-outline practices & 16 short editorial-fingerprint Ziyarat/Salawat/Munajat
+const WAVE14B_RESTORED_CHECKS = [
+  { id: 61, minLen: 1490, opening: "آيات الاسم الأعظم المأثورة في مفاتيح الجنان", closing: "يسبح له ما في السماوات والأرض وهو العزيز الحكيم" },
+  { id: 62, minLen: 1230, opening: "ذكر خمس آيات من الاسم الأعظم المشتملة على التهليل المبارك", closing: "كفاه الله تعالى ما أهمه ويسر له أمره وقضى حاجته بإذنه" },
+  { id: 94, minLen: 220, opening: "إلهي كفى بي عزا أن أكون لك عبدا", closing: "أنت كما أحب فاجعلني كما تحب" },
+  { id: 113, minLen: 7800, opening: "عمل أم داود في يوم النصف من شهر رجب الأصب", closing: "ولو بقدر رأس الذبابة دموعا، فإن ذلك من علامة الإجابة" },
+  { id: 147, minLen: 4300, opening: "التسبيحات العشر المأثورة في كل يوم من شهر رمضان المبارك", closing: "وسلام على المرسلين، والحمد لله رب العالمين" },
+  { id: 212, minLen: 1330, opening: "آداب السفر المأثورة عن أهل البيت عليهم السلام في مفاتيح الجنان", closing: "سأل الله خيرها وتعوذ به من شرها" },
+  { id: 213, minLen: 1230, opening: "آداب الزيارة التي ذكرها الشيخ عباس القمي في المقصد الأول", closing: "ويسأل الله تعالى أن لا يجعله آخر العهد من زيارته" },
+  { id: 215, minLen: 1010, opening: "اللهم إن هذه بقعة طهرتها وعقوة شرفتها ومعالم زكيتها", closing: "وحسن الإقبال عليك، برحمتك يا أرحم الراحمين" },
+  { id: 222, minLen: 820, opening: "السلام على رسول الله، السلام على نبي الله", closing: "واجعلنا معهم في الدنيا والآخرة برحمتك يا أرحم الراحمين" },
+  { id: 246, minLen: 2980, opening: "أعمال مسجد السهلة المعظم، وهو من أعظم المساجد المباركة", closing: "ويكثر من الاستغفار والتضرع وطلب الحوائج للدنيا والآخرة" },
+  { id: 251, minLen: 900, opening: "اللهم صل على محمد وآل محمد، وصل على الحسين المظلوم الشهيد", closing: "والمستشهدين بين يدي وليه القائم بأمرك يا أرحم الراحمين" },
+  { id: 272, minLen: 940, opening: "السلام عليك يا أبا الحسن موسى بن جعفر الكاظم", closing: "فاشفع لي عند ربك، السلام عليك ورحمة الله وبركاته" },
+  { id: 275, minLen: 990, opening: "اللهم صل على محمد بن علي الإمام التقي النقي الرضي المرضي", closing: "فاشفع لي عند ربك، السلام عليك ورحمة الله وبركاته" },
+  { id: 276, minLen: 440, opening: "اللهم صل على محمد بن علي، باب المراد، وعلم الرشاد", closing: "وتقضي بها حوائجنا للدنيا والآخرة يا رب العالمين" },
+  { id: 278, minLen: 2250, opening: "السلام عليكم أئمة الهدى، السلام عليكم أهل التقوى", closing: "وصلى الله على محمد وآل محمد، السلام عليكم ورحمة الله وبركاته" },
+  { id: 279, minLen: 960, opening: "السلام عليكما يا أولياء الله، السلام عليكما يا حجج الله", closing: "فاشفعا لي عند ربكما، السلام عليكما ورحمة الله وبركاته" },
+  { id: 300, minLen: 1120, opening: "السلام عليك يا حجة الله في أرضه، السلام عليك يا عين الله في خلقه", closing: "صلوات الله عليك وعلى آل بيتك، والسلام عليك ورحمة الله وبركاته" },
+  { id: 303, minLen: 860, opening: "اللهم صل على وليك والمنتظر لعدلك", closing: "مخافة أحد من الخلق، برحمتك يا أرحم الراحمين" },
+  { id: 322, minLen: 370, opening: "اللهم صل على علي بن موسى الرضا المرتضى", closing: "متواصلة متواترة مترادفة، كأفضل ما صليت على أحد من أوليائك" },
+  { id: 324, minLen: 650, opening: "اللهم صل على علي بن محمد، وصي الأوصياء، وإمام الأتقياء", closing: "على أحد من أوليائك وذرية أنبيائك يا إله العالمين" },
+  { id: 342, minLen: 2390, opening: "في بيان حنوط الميت وكيفية الصلاة عليه كما ورد في مفاتيح الجنان", closing: "ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار" },
+  { id: 343, minLen: 1040, opening: "في آداب تشييع الجنازة والأذكار المأثورة فيها ضمن باب آداب وأدعية الموت", closing: "ويسأل الله تعالى للميت التثبيت عند المسألة والرحمة والرضوان" },
+  { id: 374, minLen: 1310, opening: "السلام على أولياء الله وأصفيائه، السلام على أمناء الله وأحبائه", closing: "السلام عليكم أئمة الهدى ومصابيح الدجى ورحمة الله وبركاته" },
+  { id: 479, minLen: 670, opening: "كيفية الاستخارة بالتسبيح المنسوب إلى إمام العصر عجل الله تعالى فرجه", closing: "وليتوكل المؤمن على الله تعالى في جميع أموره فإن من توكل على الله كفاه" },
+  { id: 645, minLen: 560, opening: "إلهي أنت الصاحب في السفر، والخليفة في الأهل والمال والولد", closing: "إنك على كل شيء قدير يا أرحم الراحمين" },
+  { id: 649, minLen: 620, opening: "إلهي طال شوقي إلى بيتك الحرام، وإلى مشاهد نبيك وأوليائك الكرام", closing: "يا كريم يا وهاب يا أرحم الراحمين" },
+  { id: 683, minLen: 1280, opening: "في بيان أحكام العقيقة وآدابها المأثورة في الباقيات الصالحات", closing: "يكسر عظمها ويقطع لحمها وتصنع بها بعد الذبح ما شئت" }
+];
+
 // Non-fingerprint summary marker regexes (monotonic CI ratchets)
 const NUMBERED_SUMMARY_LIST_RE = /(?:^|\n)\s*1[-.)]\s[\s\S]*?(?:\n)\s*2[-.)]\s/;
 const BIMA_YASHA_PLACEHOLDER_RE = /بما\s+يشاء/;
@@ -554,8 +585,8 @@ export function validateRitualGuides(datasets) {
     }
   }
 
-  // 6f. Wave 13B & Wave 14A: Canonical opening, closing, minimum-length, zero-fingerprint locks for Whispered Prayers (77-92), 13 Wave 13B seasonal acts, and 22 Wave 14A seasonal & Jamkaran acts
-  for (const check of [...WAVE13B_MUNAJAT_CHECKS, ...WAVE13B_SEASONAL_CHECKS, ...WAVE14A_SEASONAL_CHECKS]) {
+  // 6f. Wave 13B, Wave 14A & Wave 14B: Canonical opening, closing, minimum-length, zero-fingerprint locks for Whispered Prayers (77-92), 13 Wave 13B seasonal acts, 22 Wave 14A seasonal & Jamkaran acts, and 27 Wave 14B restored entries
+  for (const check of [...WAVE13B_MUNAJAT_CHECKS, ...WAVE13B_SEASONAL_CHECKS, ...WAVE14A_SEASONAL_CHECKS, ...WAVE14B_RESTORED_CHECKS]) {
     const item = fullById.get(check.id);
     if (!item) {
       errors.push(`ID ${check.id}: missing restored canonical entry`);
@@ -606,10 +637,10 @@ export function validateRitualGuides(datasets) {
 
   // Monotonic ratchets: cap remaining modern-punctuated editorial-fingerprint practice entries
   // and non-fingerprint summary markers (numbered outlines & 'بما يشاء' placeholders)
-  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A)
-  // (numbered summary outlines: 33 -> 11 in Wave 14A)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 150;
-  const MAX_NUMBERED_SUMMARY_PRACTICES = 11;
+  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A -> 128 in Wave 14B)
+  // (numbered summary outlines: 33 -> 11 in Wave 14A -> 0 in Wave 14B)
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 128;
+  const MAX_NUMBERED_SUMMARY_PRACTICES = 0;
   const MAX_BIMA_YASHA_PRACTICES = 0;
   let editorialFingerprintCount = 0;
   let numberedSummaryCount = 0;
