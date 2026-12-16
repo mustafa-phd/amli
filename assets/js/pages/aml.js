@@ -1,9 +1,8 @@
 // Page entry module: Standalone Deed Reader (aml.html).
-import { $, state, ic, normalizeUiDigits } from "../state.js";
+import { $, state, coreHooks, ic, normalizeUiDigits } from "../state.js";
 import { bootPage, getRequestedDeedIdFromUrl, resolveDeedByIdForUrl } from "../core-app.js";
 import "../deed-modal.js";
 import "../collections-prefs.js";
-import "../provenance-popover.js";
 import { openItemReader } from "../reader.js";
 
 function renderMissingDeedState(notFound = false) {
@@ -49,15 +48,29 @@ async function loadRequestedDeed() {
       }
     } catch {}
   }
+  let prefetchedDetailController = null;
+  let prefetchedDetailPromise = null;
+  if (typeof coreHooks.fetchItemDetail === "function") {
+    prefetchedDetailController = new AbortController();
+    prefetchedDetailPromise = coreHooks.fetchItemDetail(deedId, prefetchedDetailController.signal);
+    prefetchedDetailPromise.catch(() => {});
+  }
   const item = await resolveDeedByIdForUrl(deedId);
   if (!item) {
+    if (prefetchedDetailController) prefetchedDetailController.abort();
     renderMissingDeedState(true);
     return;
   }
   if (typeof document !== "undefined" && item.title) {
     document.title = `${normalizeUiDigits(item.title)} — مفاتيح الجنان`;
   }
-  await openItemReader(item, { dateObj: state.hijri, fromUrl: true });
+  await openItemReader(item, {
+    dateObj: state.hijri,
+    fromUrl: true,
+    prefetchedDetailPromise,
+    prefetchedDetailController,
+    prefetchedItemId: deedId
+  });
 }
 
 bootPage({

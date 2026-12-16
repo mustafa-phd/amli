@@ -2,6 +2,7 @@
 
 import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
+import { serializeCalcSettingsKey } from "./sunset-boundary.js";
 import {
   OFFLINE_FALLBACK_CITIES,
   findNearestCity,
@@ -46,7 +47,29 @@ const clampAngle = (...args) => coreHooks.clampAngle(...args);
 const clampOffset = (...args) => coreHooks.clampOffset(...args);
 const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
 const getCalcMethodMeta = (...args) => coreHooks.getCalcMethodMeta(...args);
-const isCalcDraftDirty = (...args) => coreHooks.isCalcDraftDirty(...args);
+function isCalcDraftDirty(draft, saved) {
+  return serializeCalcSettingsKey(normalizeCalcSettings(draft)) !== serializeCalcSettingsKey(normalizeCalcSettings(saved));
+}
+function handleCalcDirtyNavigationAttempt(target, triggerEl = null) {
+  if (!state.calcDialogOpen || !sharedRefs.activeCalcHubGuard) return false;
+  if (!sharedRefs.activeCalcHubGuard.isDirty()) return false;
+  sharedRefs.activeCalcHubGuard.showBanner(target, triggerEl);
+  return true;
+}
+function handleCalcDirtyCloseAttempt(options = {}) {
+  if (!state.calcDialogOpen || !sharedRefs.activeCalcHubGuard) return false;
+  if (sharedRefs.activeCalcHubGuard.isBannerVisible()) {
+    if (options && options.fromEscape) {
+      sharedRefs.activeCalcHubGuard.dismissBanner(true);
+    } else {
+      sharedRefs.activeCalcHubGuard.focusBanner();
+    }
+    return true;
+  }
+  if (!sharedRefs.activeCalcHubGuard.isDirty()) return false;
+  sharedRefs.activeCalcHubGuard.showBanner("close", (options && options.triggerEl) || document.activeElement);
+  return true;
+}
 const getBaseTimes = (now, settingsOverride, tzOverride) => {
   if (typeof coreHooks.getBaseTimes === "function") {
     return coreHooks.getBaseTimes(now, settingsOverride, tzOverride);
@@ -63,7 +86,6 @@ const getBaseTimes = (now, settingsOverride, tzOverride) => {
 };
 const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache(...args);
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
-const handleCalcDirtyNavigationAttempt = (...args) => coreHooks.handleCalcDirtyNavigationAttempt(...args);
 const applyCalcSettingsUpdate = (...args) => coreHooks.applyCalcSettingsUpdate(...args);
 const normArSearch = (...args) => coreHooks.normArSearch(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
@@ -1515,7 +1537,8 @@ function openCalcSettingsModal(triggerEl) {
 
 Object.assign(lazyHooks, {
   cancelPendingNominatimSearch,
-  clearCalcSettingsDraft
+  clearCalcSettingsDraft,
+  handleCalcDirtyCloseAttempt
 });
 
 export {

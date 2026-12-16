@@ -33,7 +33,6 @@ import {
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
   DAILY_LOG_KEY,
-  DAILY_LOG_MAX_DAYS,
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   EXCUSED_PAUSE_ACTIVE_KEY,
@@ -235,15 +234,17 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=229";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=229";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=229";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=229";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=229";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=230";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=230";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=230";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=230";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=230";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
 let _tasbihCssPromise = null;
+let _verifyBadgeCssLoaded = false;
+let _verifyBadgeCssPromise = null;
 
 function canLoadStylesheets() {
   return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function";
@@ -311,6 +312,25 @@ function ensureTasbihCss() {
     return ok;
   });
   return _tasbihCssPromise;
+}
+
+function ensureVerifyBadgeCss() {
+  if (_verifyBadgeCssLoaded) return Promise.resolve(true);
+  if (!canLoadStylesheets()) {
+    _verifyBadgeCssLoaded = true;
+    return Promise.resolve(true);
+  }
+  if (_verifyBadgeCssPromise) return _verifyBadgeCssPromise;
+  _verifyBadgeCssPromise = loadStylesheetOnce(
+    VERIFY_BADGE_CSS_HREF,
+    'link[href^="./assets/css/verify-badge.css"]',
+    ""
+  ).then(ok => {
+    if (ok) _verifyBadgeCssLoaded = true;
+    else _verifyBadgeCssPromise = null;
+    return ok;
+  });
+  return _verifyBadgeCssPromise;
 }
 
 if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
@@ -994,17 +1014,6 @@ function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
   return toggleProgressCompleteAll(dateKey, canonId, totalSteps, now);
 }
 
-function getDateCompletedCount(dateKey, isCanonical = false) {
-  const key = isCanonical ? dateKey : resolveCanonicalProgressDateKey(dateKey);
-  const stations = key && state.worshipHistory?.[key]?.stations;
-  if (!stations || typeof stations !== "object") return 0;
-  const seen = new Set();
-  Object.keys(stations).forEach(k => {
-    if (stations[k] && stations[k].done) seen.add(resolveCanonicalItemId(k));
-  });
-  return seen.size;
-}
-
 function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = null) {
   const prog = progOverride || getItemProgress(dateKey, itemId);
   if (prog.done) {
@@ -1089,77 +1098,6 @@ function isEmptyWorshipDay(day) {
 function ensureWorshipHistoryObject() {
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") state.worshipHistory = {};
   return state.worshipHistory;
-}
-
-function migrateLegacyDailyLogKeys(rawLog) {
-  if (!isPlainRecord(rawLog)) return {};
-  const out = Object.create(null);
-  Object.keys(rawLog).forEach(rawKey => {
-    const dayObj = rawLog[rawKey];
-    if (!isPlainRecord(dayObj)) return;
-    const targetKey = resolveLegacyDateKey(rawKey);
-    if (!targetKey) return;
-    Object.keys(dayObj).forEach(stId => {
-      if (!isSafeObjectKey(stId)) return;
-      const existingDay = out[targetKey];
-      const merged = mergeStationRecord(existingDay ? existingDay[stId] : undefined, dayObj[stId]);
-      if (merged) {
-        if (!out[targetKey]) out[targetKey] = Object.create(null);
-        out[targetKey][stId] = merged;
-      }
-    });
-  });
-  const plain = {};
-  for (const dateKey of Object.keys(out)) {
-    plain[dateKey] = toPlainObject(out[dateKey]);
-  }
-  return plain;
-}
-
-function pruneDailyLog(log, now) {
-  if (!isPlainRecord(log)) return {};
-  const todayHijri = resolveHijriDate(now);
-  const cutoffKey = todayHijri
-    ? getHijriDateKey(addHijriDays(todayHijri, -DAILY_LOG_MAX_DAYS))
-    : "";
-  const cleaned = Object.create(null);
-  Object.keys(log)
-    .filter(k => isSafeObjectKey(k) && isValidHijriDateKey(k) && (!cutoffKey || k >= cutoffKey))
-    .sort()
-    .forEach(dateKey => {
-      const dayObj = log[dateKey];
-      if (!isPlainRecord(dayObj)) return;
-      const nextDay = Object.create(null);
-      Object.keys(dayObj).forEach(stId => {
-        if (!isSafeObjectKey(stId)) return;
-        const norm = mergeStationRecord(null, dayObj[stId]);
-        if (norm) nextDay[stId] = norm;
-      });
-      if (Object.keys(nextDay).length > 0) {
-        cleaned[dateKey] = toPlainObject(nextDay);
-      }
-    });
-  return toPlainObject(cleaned);
-}
-
-function saveDailyLog(now) {
-  state.dailyLog = pruneDailyLog(state.dailyLog, now);
-  try {
-    localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(state.dailyLog));
-  } catch {}
-  notifyBackupDataChanged();
-}
-
-function loadDailyLog(now) {
-  try {
-    const raw = localStorage.getItem(DAILY_LOG_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    const migrated = migrateLegacyDailyLogKeys(parsed);
-    state.dailyLog = pruneDailyLog(migrated, now);
-    saveDailyLog(now);
-  } catch {
-    state.dailyLog = {};
-  }
 }
 
 function resolveCanonicalProgressDateKey(dateKeyOrObj, now) {
@@ -2304,10 +2242,6 @@ function getCalcMethodMeta(methodId) {
 
 const getCalcSettingsKey = serializeCalcSettingsKey;
 
-function isCalcDraftDirty(draft, saved) {
-  return getCalcSettingsKey(normalizeCalcSettings(draft)) !== getCalcSettingsKey(normalizeCalcSettings(saved));
-}
-
 function isPublishablePractice(it) {
   return Boolean(
     it &&
@@ -2492,28 +2426,6 @@ function getTemporalBadgeLabel(it) {
 /* Prayer Calculation Settings Summary & Material 3 Dialog */
 function resetCalcHubGuard() {
   sharedRefs.activeCalcHubGuard = null;
-}
-
-function handleCalcDirtyNavigationAttempt(target, triggerEl = null) {
-  if (!state.calcDialogOpen || !sharedRefs.activeCalcHubGuard) return false;
-  if (!sharedRefs.activeCalcHubGuard.isDirty()) return false;
-  sharedRefs.activeCalcHubGuard.showBanner(target, triggerEl);
-  return true;
-}
-
-function handleCalcDirtyCloseAttempt(options = {}) {
-  if (!state.calcDialogOpen || !sharedRefs.activeCalcHubGuard) return false;
-  if (sharedRefs.activeCalcHubGuard.isBannerVisible()) {
-    if (options && options.fromEscape) {
-      sharedRefs.activeCalcHubGuard.dismissBanner(true);
-    } else {
-      sharedRefs.activeCalcHubGuard.focusBanner();
-    }
-    return true;
-  }
-  if (!sharedRefs.activeCalcHubGuard.isDirty()) return false;
-  sharedRefs.activeCalcHubGuard.showBanner("close", (options && options.triggerEl) || document.activeElement);
-  return true;
 }
 
 function applyCalcSettingsUpdate(nextSettings, options = {}) {
@@ -2731,22 +2643,6 @@ function debounce(fn, ms) {
 const itemDetailCache = new Map();
 const bodySearchIndexCache = new Map();
 
-function getMergedItem(it) {
-  const cached = itemDetailCache.get(it.id);
-  return cached ? { ...it, ...cached } : it;
-}
-
-function getItemDesc(it) {
-  if (it && typeof it.about === "string" && it.about.trim()) return it.about.trim();
-  const mainText = it && typeof it.main === "string" && it.main.trim() && it.main.trim() !== "عام"
-    ? it.main.trim()
-    : "";
-  const context = mainText || getCanonicalShelf(it);
-  const itemType = it && typeof it.type === "string" ? it.type.trim() : "";
-  const parts = [itemType, context].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-  return parts.length ? `${parts.join(" • ")}.` : "";
-}
-
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -2754,100 +2650,6 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-}
-
-function buildNiyyahText(merged) {
-  const safeTitle = escapeHtml(merged.title || "");
-  const customNiyyah = merged.guide && typeof merged.guide.niyyah === "string"
-    ? merged.guide.niyyah.trim()
-    : "";
-  if (customNiyyah) {
-    return escapeHtml(customNiyyah).replace(/\{title\}/g, safeTitle);
-  }
-  if (merged.type === "تعقيبات") {
-    return `البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «${safeTitle}».`;
-  }
-  return `استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «${safeTitle}» قربةً إلى الله تعالى.`;
-}
-
-const FADILA_HEADINGS = {
-  "صلوات ركعتية": "فضيلة هذه الصلاة",
-  "أدعية": "فضيلة هذا الدعاء",
-  "زيارات وإذن دخول ووداع": "فضيلة هذه الزيارة",
-  "مناجاة": "فضيلة هذه المناجاة",
-  "تعقيبات": "فضيلة هذا التعقيب",
-  "تسبيحات وتهليلات واستغفار": "فضيلة هذا الذكر",
-  "صلوات على المعصومين": "فضيلة هذه الصلوات",
-  "أحراز وعوذات": "فضيلة هذا الحرز",
-  "أعمال ومناسك": "فضيلة هذا العمل",
-  "سور وآيات ومرويات ومقدمات": "فضيلة هذا النص",
-  "آداب وأحكام": "فضيلة هذه الآداب",
-  "استخارة وتفاؤل": "فضيلة هذه الاستخارة",
-  "فضائل وثواب وخواص": "فضيلة هذا العمل"
-};
-
-function getFadilaHeading(type) {
-  return FADILA_HEADINGS[type] || "فضيلة هذا العمل";
-}
-
-const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
-const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
-const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
-  "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.",
-  "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
-  "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم.",
-  "الطهارة والوضوء، ثم قراءة نص الحرز أو العوذة بيقين وتوكل على الله تعالى للحفظ والتحصين.",
-  "الجلوس في موضع هادئ أو بعد صلاة ركعتين، وقراءة فقرات المناجاة بتأمل وتضرع وانقطاع إلى الله تعالى.",
-  "تكبير الله ثلاثاً، ثم تسبيح السيدة الزهراء عليها السلام (34 الله أكبر، 33 الحمد لله، 33 سبحان الله)، ثم قراءة نص التعقيب المأثور.",
-  "استحضار عظمة الله تعالى وترديد التسبيحات والتهليلات بالعدد الوارد مع التدبر.",
-  "الوضوء واستقبال القبلة، ثم قراءة الدعاء الوارد والتوسل قبل الأخذ بالاستخارة وفق الكيفية المذكورة في النص."
-]);
-const PENDING_GUIDE_PERFORMANCE_NOTICE =
-  "كيفية الأداء التفصيلية لهذا العمل قيد التحقيق والمراجعة من كتاب مفاتيح الجنان، ويُرجى الرجوع إلى النص المأثور أعلاه والعمل بما ورد فيه.";
-
-function isBoilerplateGuidePerformance(text) {
-  if (typeof text !== "string") return false;
-  if (BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())) return true;
-  const normalized = normalizeUiDigits(text).trim();
-  for (const bp of BOILERPLATE_GUIDE_PERFORMANCES) {
-    if (normalized.endsWith(bp)) return true;
-  }
-  return false;
-}
-
-function getItemSteps(it) {
-  const merged = getMergedItem(it);
-  if (isStructuralNote(merged) || isReferenceNote(merged)) return [];
-  const g = merged.guide || {};
-  const steps = [];
-  if (typeof merged.fadila === "string" && merged.fadila.trim()) {
-    steps.push({ title: getFadilaHeading(merged.type), text: merged.fadila.trim() });
-  }
-  const hasDetailPayload = Object.hasOwn(merged, "arabic_text");
-  const missingText = (hasDetailPayload || isPendingTextPractice(merged)) && !hasArabicText(merged);
-  const rawPerf = typeof g.performance === "string" ? g.performance.trim() : "";
-  let perfText = rawPerf || PENDING_GUIDE_PERFORMANCE_NOTICE;
-  if (missingText && (perfText.includes("قراءة النص الوارد") || isBoilerplateGuidePerformance(perfText))) {
-    perfText = "النص العربي الكامل لهذا العمل قيد التحقيق والإضافة، ويمكن مراجعته في كتاب مفاتيح الجنان إلى حين اكتماله.";
-  } else if (isBoilerplateGuidePerformance(perfText)) {
-    perfText = PENDING_GUIDE_PERFORMANCE_NOTICE;
-  }
-  const wakingText = typeof g.waking === "string" ? g.waking.trim() : "";
-  if (wakingText && wakingText !== DEFAULT_GUIDE_WAKING) {
-    steps.push({ title: "النهوض والاستعداد", text: wakingText });
-  }
-  steps.push(
-    { title: "النية واستقبال القبلة", text: buildNiyyahText(merged) },
-    { title: "كيفية الأداء", text: perfText }
-  );
-  const closingText = typeof g.closing === "string" ? g.closing.trim() : "";
-  if (closingText && closingText !== DEFAULT_GUIDE_CLOSING) {
-    steps.push({ title: "التعقيب والختام", text: closingText });
-  }
-  if (merged.after_ziyarah) {
-    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: merged.after_ziyarah });
-  }
-  return steps;
 }
 
 const PRAYER_STATION_IDS = new Set([
@@ -2895,8 +2697,19 @@ function getAccordionItems(steps, opts = {}) {
 }
 
 function getItemAccordionCount(it) {
-  if (isStructuralNote(it) || isReferenceNote(it)) return 0;
-  return getAccordionItems(getItemSteps(it), { includeWudu: shouldIncludeWuduForItem(it) }).length;
+  if (!it || isStructuralNote(it) || isReferenceNote(it)) return 0;
+  const cached = itemDetailCache.get(it.id);
+  const merged = cached ? { ...it, ...cached } : it;
+  const g = merged.guide || {};
+  let count = 2;
+  if (typeof merged.fadila === "string" && merged.fadila.trim()) count += 1;
+  const wakingText = typeof g.waking === "string" ? g.waking.trim() : "";
+  if (wakingText && wakingText !== "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.") count += 1;
+  const closingText = typeof g.closing === "string" ? g.closing.trim() : "";
+  if (closingText && closingText !== "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.") count += 1;
+  if (merged.after_ziyarah) count += 1;
+  if (shouldIncludeWuduForItem(it)) count += 1;
+  return count;
 }
 
 const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), summary:not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
@@ -3041,7 +2854,7 @@ function syncDlgSourceButton(entry, options = {}) {
 }
 
 function closeModal(o) {
-  if (!(o && o.force === true) && state.calcDialogOpen && handleCalcDirtyCloseAttempt(o)) return;
+  if (!(o && o.force === true) && state.calcDialogOpen && lazyHooks.handleCalcDirtyCloseAttempt?.(o)) return;
   resetSharedModalState();
   const root = $("#modalRoot");
   if (root.hidden) return;
@@ -3304,86 +3117,18 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
 });
 
 /* Multi-Page Initialization & Lazy Rendering */
-const SETTINGS_RETURN_SECTIONS = Object.freeze({
-  times: Object.freeze({ key: "times", href: "index.html", label: "أوقات" }),
-  calendar: Object.freeze({ key: "calendar", href: "calendar.html", label: "بحث" }),
-  library: Object.freeze({ key: "library", href: "library.html", label: "محفوظاتي" }),
-  tracker: Object.freeze({ key: "tracker", href: "tracker.html", label: "عملي" })
-});
+const SETTINGS_RETURN_KEYS = new Set(["times", "calendar", "library", "tracker"]);
 const SETTINGS_RETURN_STORAGE_KEY = "mafatih_settings_return_from";
 
-function normalizeSettingsReturnKey(raw) {
-  if (typeof raw !== "string") return null;
-  const key = raw.trim().toLowerCase();
-  return Object.hasOwn(SETTINGS_RETURN_SECTIONS, key) ? key : null;
-}
-
-function resolveSectionKeyFromPathname(pathname) {
-  if (typeof pathname !== "string") return null;
-  const trimmed = pathname.replace(/\/+$/, "");
-  if (trimmed === "" || trimmed === "/index" || trimmed === "/index.html") return "times";
-  const lastSegment = trimmed.slice(trimmed.lastIndexOf("/") + 1).replace(/\.html$/i, "").toLowerCase();
-  if (lastSegment === "index") return "times";
-  return normalizeSettingsReturnKey(lastSegment);
-}
-
 function recordSettingsReturnOrigin(pageId) {
-  const key = normalizeSettingsReturnKey(pageId);
-  if (!key) return;
+  if (typeof pageId !== "string") return;
+  const key = pageId.trim().toLowerCase();
+  if (!SETTINGS_RETURN_KEYS.has(key)) return;
   try {
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.setItem(SETTINGS_RETURN_STORAGE_KEY, key);
     }
   } catch {}
-}
-
-function resolveSettingsReturnTarget() {
-  if (typeof window !== "undefined" && window.location) {
-    try {
-      const fromParam = new URLSearchParams(window.location.search || "").get("from");
-      const fromKey = normalizeSettingsReturnKey(fromParam);
-      if (fromKey) return SETTINGS_RETURN_SECTIONS[fromKey];
-    } catch {}
-
-    try {
-      if (typeof document !== "undefined" && document.referrer) {
-        const refUrl = new URL(document.referrer);
-        if (refUrl.origin === window.location.origin) {
-          const refKey = resolveSectionKeyFromPathname(refUrl.pathname);
-          if (refKey) return SETTINGS_RETURN_SECTIONS[refKey];
-        }
-      }
-    } catch {}
-  }
-
-  try {
-    if (typeof sessionStorage !== "undefined") {
-      const storedKey = normalizeSettingsReturnKey(sessionStorage.getItem(SETTINGS_RETURN_STORAGE_KEY));
-      if (storedKey) return SETTINGS_RETURN_SECTIONS[storedKey];
-    }
-  } catch {}
-
-  return SETTINGS_RETURN_SECTIONS.times;
-}
-
-function syncSettingsReturnLinks() {
-  if (typeof document === "undefined") return null;
-  const target = resolveSettingsReturnTarget();
-  const returnLabel = `العودة إلى ${target.label}`;
-  const headerBtn = $("#settingsBtn");
-  if (headerBtn) {
-    headerBtn.setAttribute("href", target.href);
-    headerBtn.setAttribute("title", returnLabel);
-    headerBtn.setAttribute("aria-label", returnLabel);
-  }
-  const pageReturnBtn = $("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]");
-  if (pageReturnBtn) {
-    pageReturnBtn.setAttribute("href", target.href);
-    pageReturnBtn.textContent = returnLabel;
-    pageReturnBtn.setAttribute("title", returnLabel);
-    pageReturnBtn.setAttribute("aria-label", returnLabel);
-  }
-  return target;
 }
 
 function getCurrentPageId() {
@@ -3410,7 +3155,7 @@ function ensureTabRendered(name) {
       state.dirtyTabs.tracker = false;
     }
   } else if (name === "settings") {
-    syncSettingsReturnLinks();
+    coreHooks.syncSettingsReturnLinks?.();
     renderOfflineLibraryCard();
     if (state.dataLoaded && !state.offlinePack.downloading) {
       refreshOfflinePackStatus();
@@ -3426,6 +3171,8 @@ const MAFATIH_IDB_DETAILS_STORE = "details";
 const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
 const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";
 const MAFATIH_IDB_SCHEMA_VERSION = 1;
+const MAFATIH_CATALOG_IDB_WARM_KEY = "mafatih_catalog_idb_warm_v1";
+const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 let libraryDbPromise = null;
 
 function openLibraryDb() {
@@ -3551,7 +3298,10 @@ async function writeCatalogToIdb(bundle) {
       } else {
         putMerged(null);
       }
-      tx.oncomplete = () => resolve(true);
+      tx.oncomplete = () => {
+        try { if (typeof localStorage !== "undefined") localStorage.setItem(MAFATIH_CATALOG_IDB_WARM_KEY, "1"); } catch {}
+        resolve(true);
+      };
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
     } catch {
@@ -3561,6 +3311,9 @@ async function writeCatalogToIdb(bundle) {
 }
 
 async function readDetailFromIdb(itemId) {
+  if (!libraryDbPromise && typeof localStorage !== "undefined" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
+    return null;
+  }
   const db = await openLibraryDb();
   if (!db) return null;
   return new Promise(resolve => {
@@ -3653,6 +3406,11 @@ async function writeChunkToIdb(chunkObj) {
     for (const [itemId, detail] of entries) {
       store.put({ detail, updatedAt }, String(itemId));
     }
+  }).then(written => {
+    if (written) {
+      try { if (typeof localStorage !== "undefined") localStorage.setItem(MAFATIH_DETAIL_IDB_WARM_KEY, "1"); } catch {}
+    }
+    return written;
   });
 }
 
@@ -4303,7 +4061,12 @@ function loadCatalogInBackground(catalogNeeds) {
     };
   };
 
-  state.dataPromise = readCatalogFromIdb(idbKey)
+  const skipColdIdbRead = Boolean(
+    !libraryDbPromise &&
+    typeof localStorage !== "undefined" &&
+    safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) !== "1"
+  );
+  state.dataPromise = (skipColdIdbRead ? Promise.resolve(null) : readCatalogFromIdb(idbKey))
     .then(cached => {
       if (cached) {
         hydrateCatalogState(cached);
@@ -4481,6 +4244,7 @@ function reconcileStorageChangesOnVisible() {
 
 function bootPage(pageConfig = {}) {
   activePageConfig = pageConfig;
+  const earlyCatalogTask = typeof document !== "undefined" ? loadCatalogInBackground(pageConfig.catalogNeeds) : null;
   const runInit = () => {
     const page = pageConfig.pageId || getCurrentPageId();
     state.activeTab = page;
@@ -4488,14 +4252,14 @@ function bootPage(pageConfig = {}) {
       return;
     }
     if (page === "settings") {
-      syncSettingsReturnLinks();
+      coreHooks.syncSettingsReturnLinks?.();
     } else if (page !== "aml") {
       recordSettingsReturnOrigin(page);
     }
     state.calcSettings = readCalcSettings();
     loadReaderPrefs();
     loadHijriDate();
-    const catalogTask = loadCatalogInBackground(pageConfig.catalogNeeds);
+    const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
     const isBrowserOrigin = Boolean(
       typeof process === "undefined" &&
       typeof window !== "undefined" &&
@@ -4634,7 +4398,6 @@ function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", (
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => import("./offline-details.js")); }
 function loadProvenancePopoverModule() { return _loadLazyOverlayModule("provenance-popover", () => import("./provenance-popover.js")); }
-function loadTimetableExportModule() { return _loadLazyModule("timetable-export", () => import("./timetable-export.js")); }
 function loadImsakiyahModule() { return _loadLazyOverlayModule("imsakiyah-modal", () => import("./imsakiyah-modal.js")); }
 function loadAlertSyncModule() { return _loadLazyModule("alert-sync", () => import("./alert-sync.js")); }
 function loadCrossTabSyncModule() { return _loadLazyModule("cross-tab-sync", () => import("./cross-tab-sync.js")); }
@@ -4837,10 +4600,12 @@ async function openItemReader(it, opts = {}) {
   }
   const [mod] = await Promise.all([
     loadReaderModule(),
-    loadProvenancePopoverModule(),
     loadDeedModalModule(),
     loadCollectionsPrefsModule()
   ]);
+  loadProvenancePopoverModule()
+    .then(pMod => pMod && typeof pMod.refreshActiveProvenanceSection === "function" && pMod.refreshActiveProvenanceSection())
+    .catch(() => {});
   if (prefetchedDetailController) {
     if (pendingReaderPrefetchController === prefetchedDetailController) {
       pendingReaderPrefetchController = null;
@@ -4931,8 +4696,6 @@ Object.assign(coreHooks, {
   clampOffset,
   normalizeCalcSettings,
   getCalcMethodMeta,
-  isCalcDraftDirty,
-  handleCalcDirtyNavigationAttempt,
   applyCalcSettingsUpdate,
   normArSearch,
   getItemSearchFields,
@@ -4949,11 +4712,10 @@ Object.assign(coreHooks, {
   getItemProgress,
   isStructuralNote,
   isReferenceNote,
+  isPendingTextPractice,
   getCanonicalShelf,
   resolveCanonicalItem,
   hasArabicText,
-  getItemDesc,
-  getItemSteps,
   shouldIncludeWuduForItem,
   getAccordionItems,
   setBackgroundInert,
@@ -4990,9 +4752,7 @@ Object.assign(coreHooks, {
   applyContrast,
   syncAlertPrefsUI,
   mergeStationRecord,
-  migrateLegacyDailyLogKeys,
-  pruneDailyLog,
-  loadDailyLog,
+  resolveLegacyDateKey,
   mergeWorshipDayEntries,
   migrateLegacyWorshipHistoryKeys,
   pruneWorshipHistory,
@@ -5020,7 +4780,9 @@ Object.assign(coreHooks, {
   readDetailFromIdb,
   deleteDetailKeysFromIdb,
   bodySearchIndexCache,
-  loadReaderModule
+  loadReaderModule,
+  loadProvenancePopoverModule,
+  retryLoadCatalog
 });
 
 // Safe no-op defaults for page-scoped hooks (overridden by owning page modules)
@@ -5078,7 +4840,6 @@ export {
   getActiveTimeZone,
   syncHijriRollover,
   getItemProgress,
-  getDateCompletedCount,
   toggleItemCompleteAll,
   renderProgressBadgeHtml,
   getCompletionAriaLabel,
@@ -5130,7 +4891,6 @@ export {
   openCalcSettingsModal,
   openQiblaDialog,
   openBackupModal,
-  loadTimetableExportModule,
   showPrayerNotification,
   isWorshipDayExcused,
   setWorshipDayExcused,
@@ -5211,7 +4971,6 @@ export {
   applyReaderPrefs,
   gregorianKeyToHijriKey,
   diffHijriDays,
-  syncSettingsReturnLinks,
   normalizeCalcSettings,
   getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS,
@@ -5229,6 +4988,7 @@ export {
   captureObservedStorageSnapshot,
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible,
-  ensureOverlaysCss
+  ensureOverlaysCss,
+  ensureVerifyBadgeCss
 };
 

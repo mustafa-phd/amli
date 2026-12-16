@@ -557,15 +557,19 @@ function buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, abor
   };
 }
 
+function fetchProvJson(url, { forceRefresh = false, signal = null } = {}) {
+  const fetchOpts = {};
+  if (forceRefresh) fetchOpts.cache = "reload";
+  if (signal) fetchOpts.signal = signal;
+  return Object.keys(fetchOpts).length > 0 ? fetch(url, fetchOpts) : fetch(url);
+}
+
 async function loadSourcesCatalog(options = {}) {
   try {
-    const forceRefresh = Boolean(options && options.forceRefresh);
-    const fetchOpts = {};
-    if (forceRefresh) fetchOpts.cache = "reload";
-    if (options && options.signal) fetchOpts.signal = options.signal;
-    const res = Object.keys(fetchOpts).length > 0
-      ? await fetch("./data/sources_catalog.json", fetchOpts)
-      : await fetch("./data/sources_catalog.json");
+    const res = await fetchProvJson("./data/sources_catalog.json", {
+      forceRefresh: Boolean(options && options.forceRefresh),
+      signal: options && options.signal
+    });
     if (res.ok) {
       const parsed = await res.json();
       if (Array.isArray(parsed)) return parsed;
@@ -616,12 +620,7 @@ async function loadCitationChunk(bucket, options = {}) {
   if (existing && !signal && (!forceRefresh || existing.forceRefresh)) {
     return existing.promise;
   }
-  const fetchOpts = {};
-  if (forceRefresh) fetchOpts.cache = "reload";
-  if (signal) fetchOpts.signal = signal;
-  const promise = (Object.keys(fetchOpts).length > 0
-    ? fetch(`./data/citations/chunk_${bucket}.json`, fetchOpts)
-    : fetch(`./data/citations/chunk_${bucket}.json`))
+  const promise = fetchProvJson(`./data/citations/chunk_${bucket}.json`, { forceRefresh, signal })
     .then(res => (res && res.ok ? res.json() : null))
     .then(parsed => {
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -652,33 +651,28 @@ async function loadCitationChunk(bucket, options = {}) {
   return promise;
 }
 
+function refreshProvenanceBoxAndPopover(rootSel, bodySel, popSel, boxItem, popItem) {
+  if (boxItem) {
+    const rootEl = $(rootSel);
+    const bodyEl = $(bodySel);
+    if (rootEl && !rootEl.hidden && bodyEl && typeof bodyEl.querySelector === "function") {
+      const provEl = bodyEl.querySelector(".prov-box");
+      if (provEl) provEl.outerHTML = renderProvenanceHtml(boxItem);
+    }
+  }
+  const popEl = $(popSel);
+  if (popEl && !popEl.hidden && popItem) {
+    popEl.innerHTML = renderActSourcePopoverHtml(popItem);
+  }
+}
+
 function refreshActiveProvenanceSection() {
   if (state.activeReader && state.activeReader.item) {
-    const rv = $("#readerView");
-    const bodyEl = $("#readerBody");
-    if (rv && !rv.hidden && bodyEl && typeof bodyEl.querySelector === "function") {
-      const provEl = bodyEl.querySelector(".prov-box");
-      if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeReader.item);
-    }
-    const readerSourcePop = $("#readerSourcePopover");
-    if (readerSourcePop && !readerSourcePop.hidden) {
-      readerSourcePop.innerHTML = renderActSourcePopoverHtml(state.activeReader.item);
-    }
+    refreshProvenanceBoxAndPopover("#readerView", "#readerBody", "#readerSourcePopover", state.activeReader.item, state.activeReader.item);
   }
   if (state.activeModal && (state.activeModal.item || state.activeModal.station)) {
     const modalEntry = state.activeModal.item || state.activeModal.station;
-    if (state.activeModal.item) {
-      const modalRoot = $("#modalRoot");
-      const dlgBody = $("#dlgBody");
-      if (modalRoot && !modalRoot.hidden && dlgBody && typeof dlgBody.querySelector === "function") {
-        const provEl = dlgBody.querySelector(".prov-box");
-        if (provEl) provEl.outerHTML = renderProvenanceHtml(state.activeModal.item);
-      }
-    }
-    const dlgSourcePop = $("#dlgSourcePopover");
-    if (dlgSourcePop && !dlgSourcePop.hidden) {
-      dlgSourcePop.innerHTML = renderActSourcePopoverHtml(modalEntry);
-    }
+    refreshProvenanceBoxAndPopover("#modalRoot", "#dlgBody", "#dlgSourcePopover", state.activeModal.item || null, modalEntry);
   }
   if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
     document.querySelectorAll(".verify-badge[data-verify-item-id]").forEach(el => {

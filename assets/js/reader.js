@@ -28,11 +28,10 @@ const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
 const syncModalProgressUI = (...args) => coreHooks.syncModalProgressUI(...args);
 const isStructuralNote = (...args) => coreHooks.isStructuralNote(...args);
 const isReferenceNote = (...args) => coreHooks.isReferenceNote(...args);
+const isPendingTextPractice = (...args) => coreHooks.isPendingTextPractice(...args);
 const getCanonicalShelf = (...args) => coreHooks.getCanonicalShelf(...args);
 const hasArabicText = (...args) => coreHooks.hasArabicText(...args);
-const getItemDesc = (...args) => coreHooks.getItemDesc(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const getItemSteps = (...args) => coreHooks.getItemSteps(...args);
 const shouldIncludeWuduForItem = (...args) => coreHooks.shouldIncludeWuduForItem(...args);
 const getAccordionItems = (...args) => coreHooks.getAccordionItems(...args);
 const buildAccordionHtml = (...args) => coreHooks.buildAccordionHtml(...args);
@@ -64,6 +63,116 @@ const RECURRENCE_LABELS_AR = {
   anytime: "في كل وقت"
 };
 
+function getMergedItem(it) {
+  const cached = itemDetailCache.get(it.id);
+  return cached ? { ...it, ...cached } : it;
+}
+
+function getItemDesc(it) {
+  if (it && typeof it.about === "string" && it.about.trim()) return it.about.trim();
+  const mainText = it && typeof it.main === "string" && it.main.trim() && it.main.trim() !== "عام"
+    ? it.main.trim()
+    : "";
+  const context = mainText || getCanonicalShelf(it);
+  const itemType = it && typeof it.type === "string" ? it.type.trim() : "";
+  const parts = [itemType, context].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  return parts.length ? `${parts.join(" • ")}.` : "";
+}
+
+function buildNiyyahText(merged) {
+  const safeTitle = escapeHtml(merged.title || "");
+  const customNiyyah = merged.guide && typeof merged.guide.niyyah === "string"
+    ? merged.guide.niyyah.trim()
+    : "";
+  if (customNiyyah) {
+    return escapeHtml(customNiyyah).replace(/\{title\}/g, safeTitle);
+  }
+  if (merged.type === "تعقيبات") {
+    return `البقاء في مصلاك متجهاً للقبلة بعد التسليم مباشرة بنية تعقيب الصلاة بـ «${safeTitle}».`;
+  }
+  return `استقبال القبلة والوقوف أو الجلوس بأدب، ثم استحضار نية الإتيان بـ «${safeTitle}» قربةً إلى الله تعالى.`;
+}
+
+const FADILA_HEADINGS = {
+  "صلوات ركعتية": "فضيلة هذه الصلاة",
+  "أدعية": "فضيلة هذا الدعاء",
+  "زيارات وإذن دخول ووداع": "فضيلة هذه الزيارة",
+  "مناجاة": "فضيلة هذه المناجاة",
+  "تعقيبات": "فضيلة هذا التعقيب",
+  "تسبيحات وتهليلات واستغفار": "فضيلة هذا الذكر",
+  "صلوات على المعصومين": "فضيلة هذه الصلوات",
+  "أحراز وعوذات": "فضيلة هذا الحرز",
+  "أعمال ومناسك": "فضيلة هذا العمل",
+  "سور وآيات ومرويات ومقدمات": "فضيلة هذا النص",
+  "آداب وأحكام": "فضيلة هذه الآداب",
+  "استخارة وتفاؤل": "فضيلة هذه الاستخارة",
+  "فضائل وثواب وخواص": "فضيلة هذا العمل"
+};
+
+function getFadilaHeading(type) {
+  return FADILA_HEADINGS[type] || "فضيلة هذا العمل";
+}
+
+const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
+const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
+const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
+  "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.",
+  "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
+  "الركعة الأولى: تكبيرة الإحرام، ثم الفاتحة والسورة، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام. الركعة الثانية: الفاتحة والسورة، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم.",
+  "الطهارة والوضوء، ثم قراءة نص الحرز أو العوذة بيقين وتوكل على الله تعالى للحفظ والتحصين.",
+  "الجلوس في موضع هادئ أو بعد صلاة ركعتين، وقراءة فقرات المناجاة بتأمل وتضرع وانقطاع إلى الله تعالى.",
+  "تكبير الله ثلاثاً، ثم تسبيح السيدة الزهراء عليها السلام (34 الله أكبر، 33 الحمد لله، 33 سبحان الله)، ثم قراءة نص التعقيب المأثور.",
+  "استحضار عظمة الله تعالى وترديد التسبيحات والتهليلات بالعدد الوارد مع التدبر.",
+  "الوضوء واستقبال القبلة، ثم قراءة الدعاء الوارد والتوسل قبل الأخذ بالاستخارة وفق الكيفية المذكورة في النص."
+]);
+const PENDING_GUIDE_PERFORMANCE_NOTICE =
+  "كيفية الأداء التفصيلية لهذا العمل قيد التحقيق والمراجعة من كتاب مفاتيح الجنان، ويُرجى الرجوع إلى النص المأثور أعلاه والعمل بما ورد فيه.";
+
+function isBoilerplateGuidePerformance(text) {
+  if (typeof text !== "string") return false;
+  if (BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())) return true;
+  const normalized = normalizeUiDigits(text).trim();
+  for (const bp of BOILERPLATE_GUIDE_PERFORMANCES) {
+    if (normalized.endsWith(bp)) return true;
+  }
+  return false;
+}
+
+function getItemSteps(it) {
+  const merged = getMergedItem(it);
+  if (isStructuralNote(merged) || isReferenceNote(merged)) return [];
+  const g = merged.guide || {};
+  const steps = [];
+  if (typeof merged.fadila === "string" && merged.fadila.trim()) {
+    steps.push({ title: getFadilaHeading(merged.type), text: merged.fadila.trim() });
+  }
+  const hasDetailPayload = Object.hasOwn(merged, "arabic_text");
+  const missingText = (hasDetailPayload || isPendingTextPractice(merged)) && !hasArabicText(merged);
+  const rawPerf = typeof g.performance === "string" ? g.performance.trim() : "";
+  let perfText = rawPerf || PENDING_GUIDE_PERFORMANCE_NOTICE;
+  if (missingText && (perfText.includes("قراءة النص الوارد") || isBoilerplateGuidePerformance(perfText))) {
+    perfText = "النص العربي الكامل لهذا العمل قيد التحقيق والإضافة، ويمكن مراجعته في كتاب مفاتيح الجنان إلى حين اكتماله.";
+  } else if (isBoilerplateGuidePerformance(perfText)) {
+    perfText = PENDING_GUIDE_PERFORMANCE_NOTICE;
+  }
+  const wakingText = typeof g.waking === "string" ? g.waking.trim() : "";
+  if (wakingText && wakingText !== DEFAULT_GUIDE_WAKING) {
+    steps.push({ title: "النهوض والاستعداد", text: wakingText });
+  }
+  steps.push(
+    { title: "النية واستقبال القبلة", text: buildNiyyahText(merged) },
+    { title: "كيفية الأداء", text: perfText }
+  );
+  const closingText = typeof g.closing === "string" ? g.closing.trim() : "";
+  if (closingText && closingText !== DEFAULT_GUIDE_CLOSING) {
+    steps.push({ title: "التعقيب والختام", text: closingText });
+  }
+  if (merged.after_ziyarah) {
+    steps.push({ title: "دعاء ما بعد الزيارة والوداع", text: merged.after_ziyarah });
+  }
+  return steps;
+}
+
 function buildDeedUrl(itemId) {
   const idStr = String(itemId ?? "").trim();
   const rel = idStr ? `aml.html?id=${encodeURIComponent(idStr)}` : "aml.html";
@@ -86,13 +195,26 @@ function getReaderScrollTop() {
   return scroller ? scroller.scrollTop || 0 : 0;
 }
 
-function getReaderMaxScroll() {
+let cachedReaderMaxScroll = -1;
+
+function invalidateReaderScrollMetrics() {
+  cachedReaderMaxScroll = -1;
+}
+
+function getReaderMaxScroll({ forceRefresh = false } = {}) {
+  if (!forceRefresh && cachedReaderMaxScroll >= 0) {
+    return cachedReaderMaxScroll;
+  }
+  let maxScroll = 0;
   if (typeof window !== "undefined" && typeof document !== "undefined" && document.documentElement) {
     const docEl = document.documentElement;
-    return Math.max(0, (docEl.scrollHeight || 0) - (window.innerHeight || docEl.clientHeight || 0));
+    maxScroll = Math.max(0, (docEl.scrollHeight || 0) - (window.innerHeight || docEl.clientHeight || 0));
+  } else {
+    const scroller = $("#readerScroll");
+    maxScroll = scroller ? Math.max(0, (scroller.scrollHeight || 0) - (scroller.clientHeight || 0)) : 0;
   }
-  const scroller = $("#readerScroll");
-  return scroller ? Math.max(0, (scroller.scrollHeight || 0) - (scroller.clientHeight || 0)) : 0;
+  cachedReaderMaxScroll = maxScroll;
+  return maxScroll;
 }
 
 function scrollReaderTo(top, behavior = "auto") {
@@ -164,7 +286,12 @@ let readerSheetTriggerEl = null;
 let readerScrollSaveTimer = null;
 let pendingReaderScrollState = null;
 let readerProgressRafId = null;
+let readerScrollRafId = null;
 let readerHeaderHeightRafId = null;
+let lastReaderProgressHidden = null;
+let lastReaderProgressPct = -1;
+let lastReaderProgressTransform = "";
+let lastReaderScrollTopBtnHidden = null;
 
 function stripArabicTashkeel(text) {
   return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
@@ -241,6 +368,12 @@ function cancelRaf(id) {
 
 function resetReaderProgressUI() {
   readerProgressRafId = cancelRaf(readerProgressRafId);
+  readerScrollRafId = cancelRaf(readerScrollRafId);
+  invalidateReaderScrollMetrics();
+  lastReaderProgressHidden = true;
+  lastReaderProgressPct = 0;
+  lastReaderProgressTransform = "scaleX(0)";
+  lastReaderScrollTopBtnHidden = true;
   const bar = $("#readerProgressBar");
   const fill = $("#readerProgressFill");
   const pctEl = $("#readerProgressPct");
@@ -255,33 +388,39 @@ function resetReaderProgressUI() {
   }
 }
 
-function updateReaderProgressUI() {
+function updateReaderProgressUI(knownScrollTop = null, knownMaxScroll = null) {
   readerProgressRafId = null;
   const ctx = state.activeReader;
   const bar = $("#readerProgressBar");
   const fill = $("#readerProgressFill");
   const pctEl = $("#readerProgressPct");
-  if (!ctx || !ctx.item || ctx.textLength <= READING_PROGRESS_MIN_CHARS) {
-    if (bar) bar.hidden = true;
-    if (pctEl) pctEl.hidden = true;
+  const maxScroll = knownMaxScroll !== null ? knownMaxScroll : getReaderMaxScroll();
+  const shouldHide = !ctx || !ctx.item || ctx.textLength <= READING_PROGRESS_MIN_CHARS || maxScroll <= 20;
+  if (shouldHide) {
+    if (lastReaderProgressHidden !== true) {
+      lastReaderProgressHidden = true;
+      if (bar) bar.hidden = true;
+      if (pctEl) pctEl.hidden = true;
+    }
     return;
   }
-  const maxScroll = getReaderMaxScroll();
-  if (maxScroll <= 20) {
-    if (bar) bar.hidden = true;
-    if (pctEl) pctEl.hidden = true;
-    return;
-  }
-  const ratio = Math.max(0, Math.min(1, getReaderScrollTop() / maxScroll));
+  const scrollTop = knownScrollTop !== null ? knownScrollTop : getReaderScrollTop();
+  const ratio = Math.max(0, Math.min(1, scrollTop / maxScroll));
   const pct = Math.round(ratio * 100);
-  if (bar) {
-    bar.hidden = false;
-    bar.setAttribute("aria-valuenow", String(pct));
+  const transformVal = `scaleX(${ratio.toFixed(4)})`;
+  if (lastReaderProgressHidden !== false) {
+    lastReaderProgressHidden = false;
+    if (bar) bar.hidden = false;
+    if (pctEl) pctEl.hidden = false;
   }
-  if (fill) fill.style.transform = `scaleX(${ratio.toFixed(4)})`;
-  if (pctEl) {
-    pctEl.hidden = false;
-    pctEl.textContent = `${pct}%`;
+  if (lastReaderProgressPct !== pct) {
+    lastReaderProgressPct = pct;
+    if (bar) bar.setAttribute("aria-valuenow", String(pct));
+    if (pctEl) pctEl.textContent = `${pct}%`;
+  }
+  if (lastReaderProgressTransform !== transformVal) {
+    lastReaderProgressTransform = transformVal;
+    if (fill) fill.style.transform = transformVal;
   }
 }
 
@@ -306,9 +445,10 @@ function refreshReaderTextDisplay() {
   }
   const displayed = getDisplayedReaderArabic(item);
   box.innerHTML = renderReaderArabicSegmentsHtml(displayed);
+  invalidateReaderScrollMetrics();
   if (savedRatio > 0) {
     const restoreScroll = () => {
-      const maxAfter = getReaderMaxScroll();
+      const maxAfter = getReaderMaxScroll({ forceRefresh: true });
       scrollReaderTo(savedRatio * maxAfter, "auto");
     };
     if (typeof requestAnimationFrame === "function") {
@@ -533,7 +673,7 @@ function startReaderAutoScroll() {
   }
   const rv = $("#readerView");
   if (rv && rv.hidden) return false;
-  const maxScroll = getReaderMaxScroll();
+  const maxScroll = getReaderMaxScroll({ forceRefresh: true });
   if (maxScroll <= 1 || getReaderScrollTop() >= maxScroll - 1) {
     stopReaderAutoScroll({ silent: true, reachedEnd: false });
     toast("وصلت إلى نهاية النص");
@@ -685,7 +825,7 @@ function flushPendingReadingProgress() {
 
 function hideResumeChip(fallbackTargets = null) {
   const chip = $("#readerResumeChip");
-  if (!chip) return;
+  if (!chip || chip.hidden) return;
   const targets = fallbackTargets || [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")];
   hideAndMoveFocus(chip, targets, { preventScroll: true });
 }
@@ -722,7 +862,7 @@ function showResumeChipIfEligible(merged) {
 
 function renderSourcesAccordionHtml(merged) {
   const provenanceHtml = renderProvenanceHtml(merged);
-  if (!provenanceHtml) return "";
+  const bodyHtml = provenanceHtml || `<div class="prov-box"></div>`;
   return `
     <details class="reader-sources-accordion" id="readerSourcesAccordion">
       <summary class="reader-sources-summary">
@@ -730,7 +870,7 @@ function renderSourcesAccordionHtml(merged) {
         ${ic("expand_more", "s20 reader-sources-chev")}
       </summary>
       <div class="reader-sources-body">
-        ${provenanceHtml}
+        ${bodyHtml}
       </div>
     </details>
   `;
@@ -794,6 +934,13 @@ function renderReaderItemContent(it, detail, dateKey) {
         await copyTextWithFeedback(textToCopy);
       };
     }
+    const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
+    if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
+      sourcesAcc.addEventListener("toggle", () => {
+        invalidateReaderScrollMetrics();
+        scheduleReaderProgressUI();
+      });
+    }
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
     if (completeBtn) {
       completeBtn.onclick = () => {
@@ -846,6 +993,11 @@ function renderReaderItemContent(it, detail, dateKey) {
   resetReaderProgressUI();
   scheduleReaderProgressUI();
   showResumeChipIfEligible(merged);
+  if (typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function") {
+    coreHooks.loadProvenancePopoverModule()
+      .then(mod => mod && typeof mod.refreshActiveProvenanceSection === "function" && mod.refreshActiveProvenanceSection())
+      .catch(() => {});
+  }
 }
 
 async function openItemReader(
@@ -995,23 +1147,27 @@ function closeReader() {
   navigateBackFromStandaloneReader();
 }
 
-function handleReaderScroll() {
+function flushReaderScrollFrame() {
+  readerScrollRafId = null;
   const scrollTop = getReaderScrollTop();
   const ctx = state.activeReader;
   const trackProgress = Boolean(ctx && ctx.item && ctx.textLength > READING_PROGRESS_MIN_CHARS);
   const maxScroll = trackProgress ? getReaderMaxScroll() : 0;
 
   if (scrollTop > 24) hideResumeChip();
-  const scrollTopBtn = $("#readerScrollTopBtn");
   const shouldHideTopBtn = scrollTop <= 300;
-  if (scrollTopBtn && scrollTopBtn.hidden !== shouldHideTopBtn) {
-    if (shouldHideTopBtn) {
-      hideAndMoveFocus(scrollTopBtn, [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
-    } else {
-      scrollTopBtn.hidden = false;
+  if (lastReaderScrollTopBtnHidden !== shouldHideTopBtn) {
+    lastReaderScrollTopBtnHidden = shouldHideTopBtn;
+    const scrollTopBtn = $("#readerScrollTopBtn");
+    if (scrollTopBtn && scrollTopBtn.hidden !== shouldHideTopBtn) {
+      if (shouldHideTopBtn) {
+        hideAndMoveFocus(scrollTopBtn, [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
+      } else {
+        scrollTopBtn.hidden = false;
+      }
     }
   }
-  scheduleReaderProgressUI();
+  updateReaderProgressUI(scrollTop, maxScroll);
   if (!trackProgress || maxScroll <= 20) return;
   const ratio = Math.max(0, Math.min(1, scrollTop / maxScroll));
   pendingReaderScrollState = {
@@ -1023,6 +1179,15 @@ function handleReaderScroll() {
   readerScrollSaveTimer = setTimeout(() => {
     flushPendingReadingProgress();
   }, READING_PROGRESS_DEBOUNCE_MS);
+}
+
+function handleReaderScroll() {
+  if (typeof requestAnimationFrame !== "function") {
+    flushReaderScrollFrame();
+    return;
+  }
+  if (readerScrollRafId !== null) return;
+  readerScrollRafId = requestAnimationFrame(flushReaderScrollFrame);
 }
 
 if (typeof window !== "undefined" && $("#readerView")) {
@@ -1090,7 +1255,11 @@ if ($("#readerNewColForm")) {
 }
 
 if ($("#readerView") && typeof window !== "undefined") {
-  window.addEventListener("resize", scheduleReaderHeaderHeightSync, { passive: true });
+  window.addEventListener("resize", () => {
+    invalidateReaderScrollMetrics();
+    scheduleReaderHeaderHeightSync();
+    scheduleReaderProgressUI();
+  }, { passive: true });
 }
 
 Object.assign(lazyHooks, {

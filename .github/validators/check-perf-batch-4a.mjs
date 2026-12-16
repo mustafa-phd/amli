@@ -93,7 +93,7 @@ export async function validatePerfBatch4a() {
     "core-app.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
   );
   assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/.test(timesJs), "times.js must request index+schedule+buckets");
-  assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/.test(calendarJs), "calendar.js must request index+schedule+buckets");
+  assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(calendarJs), "calendar.js must request only index (skipping unused schedule+buckets)");
   assert(/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(trackerJs), "tracker.js must defer catalog fetch until Mafatih accordion opens");
   assert(/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs), "library.js must defer catalog fetch on empty cold boot");
   assert(
@@ -153,11 +153,23 @@ export async function validatePerfBatch4a() {
     "core-app.js cross-tab storage sync must refresh state.manifestHashes on mafatih_manifest_hashes_v1 updates"
   );
 
-  // 5. No unused static data JSON preloads, clean cold bundle fetch, & pass-1 layout shells (5441bb4a / edf7bd82)
+  // 5. Route-specific data JSON preloads, clean cold bundle fetch, & pass-1 layout shells (0881f6d6 / dadeacef)
+  const amlHtml = readText("aml.html");
   assert(
-    !/<link\s+rel="preload"[^>]+href="\.\/data\/[^"]+\.json"[^>]*as="fetch"/.test(indexHtml) &&
-    !/<link\s+rel="preload"[^>]+href="\.\/data\/[^"]+\.json"[^>]*as="fetch"/.test(calendarHtml),
-    "index.html and calendar.html must omit static data JSON <link rel='preload' as='fetch'> tags"
+    indexHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_home_index.json">') &&
+    indexHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/calendar_schedule.json">') &&
+    indexHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/hijri_day_buckets.json">'),
+    "index.html must preload mafatih_home_index.json, calendar_schedule.json, and hijri_day_buckets.json with as='fetch' crossorigin='anonymous'"
+  );
+  assert(
+    calendarHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">') &&
+    !calendarHtml.includes("calendar_schedule.json") &&
+    !calendarHtml.includes("hijri_day_buckets.json"),
+    "calendar.html must preload only mafatih_index.json (not calendar_schedule.json or hijri_day_buckets.json)"
+  );
+  assert(
+    amlHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'),
+    "aml.html must preload mafatih_index.json with as='fetch' crossorigin='anonymous'"
   );
   const fetchColdMatch = coreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
   assert(

@@ -656,16 +656,21 @@ function resolveTrackerDateContext(now) {
   };
 }
 
+function canReuseTrackerHistoryGrid(grid, dateCtx, days) {
+  return Boolean(
+    grid &&
+    grid.childElementCount === days &&
+    grid.dataset &&
+    grid.dataset.renderedTodayKey === (dateCtx.todayKey || "") &&
+    grid.dataset.renderedDays === String(days)
+  );
+}
+
 function syncTrackerHistorySelectionInPlace(dateCtx) {
   const grid = $("#trackerHistoryGrid");
   if (!grid || typeof grid.querySelectorAll !== "function") return false;
   const days = state.historyRangeDays === 30 ? 30 : 7;
-  if (
-    grid.childElementCount !== days ||
-    !grid.dataset ||
-    grid.dataset.renderedTodayKey !== (dateCtx.todayKey || "") ||
-    grid.dataset.renderedDays !== String(days)
-  ) {
+  if (!canReuseTrackerHistoryGrid(grid, dateCtx, days)) {
     return false;
   }
   const cells = grid.querySelectorAll(".history-cell[data-date-key]");
@@ -696,13 +701,7 @@ function patchTrackerHistoryCellInPlace(dateKey, now) {
   if (!grid) return true;
   const days = state.historyRangeDays === 30 ? 30 : 7;
   const dateCtx = resolveTrackerDateContext(now);
-  if (
-    grid.childElementCount !== days ||
-    !grid.dataset ||
-    grid.dataset.renderedTodayKey !== (dateCtx.todayKey || "") ||
-    grid.dataset.renderedDays !== String(days) ||
-    typeof grid.querySelector !== "function"
-  ) {
+  if (!canReuseTrackerHistoryGrid(grid, dateCtx, days) || typeof grid.querySelector !== "function") {
     return false;
   }
 
@@ -862,14 +861,17 @@ function renderTrackerChecklist(now) {
     btn.className = "tracker-prayer-btn sl";
     btn.dataset.stationId = pid;
     btn.dataset.dateKey = hijriKey;
-    btn.setAttribute("aria-pressed", String(prog.done));
-    btn.setAttribute(
-      "aria-label",
-      buildAccessibleButtonLabel(
-        timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
-        prog.done ? "إلغاء الإكمال" : "تحديد كمكتمل"
-      )
-    );
+    const syncPrayerBtnAria = (done) => {
+      btn.setAttribute("aria-pressed", String(done));
+      btn.setAttribute(
+        "aria-label",
+        buildAccessibleButtonLabel(
+          timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
+          done ? "إلغاء الإكمال" : "تحديد كمكتمل"
+        )
+      );
+    };
+    syncPrayerBtnAria(prog.done);
     btn.innerHTML = `
       <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
       <span class="tracker-prayer-name">${shortLabel}</span>
@@ -878,14 +880,7 @@ function renderTrackerChecklist(now) {
     btn.onclick = () => {
       const res = toggleItemCompleteAll(hijriKey, pid, totalSteps);
       const isDone = Boolean(res && res.done);
-      btn.setAttribute("aria-pressed", String(isDone));
-      btn.setAttribute(
-        "aria-label",
-        buildAccessibleButtonLabel(
-          timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
-          isDone ? "إلغاء الإكمال" : "تحديد كمكتمل"
-        )
-      );
+      syncPrayerBtnAria(isDone);
       const iconWrap = btn.querySelector ? btn.querySelector(".tracker-prayer-icon") : null;
       if (iconWrap) {
         iconWrap.innerHTML = ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s20");
@@ -1532,6 +1527,10 @@ function renderQadaProjectionBox(now = new Date()) {
   const pace = livePaceRes.ok ? livePaceRes.value : (ledger.dailyPace || 1);
   const proj = computeQadaProjection({ ...ledger, dailyPace: pace }, refNow);
 
+  const formatShiftedFinishDate = (daysDelta) => formatArabicGregorianDate(
+    TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), daysDelta)
+  );
+
   if (qadaActiveTab === "custom") {
     const customCalc = computeQadaCustomAddInput(raw);
     if (customCalc.ok) {
@@ -1540,16 +1539,14 @@ function renderQadaProjectionBox(now = new Date()) {
           ...OBLIGATORY_PRAYER_IDS.map(id => (ledger.counts[id] || 0) + customCalc.prayerDays)
         );
         const daysNeeded = Math.ceil(projectedPrayerDays / pace);
-        const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), daysNeeded);
-        if (projDateEl) projDateEl.textContent = formatArabicGregorianDate(finishCivil);
+        if (projDateEl) projDateEl.textContent = formatShiftedFinishDate(daysNeeded);
         if (projSubEl) {
           projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.totalPrayers, { one: "صلاة واحدة", two: "صلاتين", few: "صلوات", many: "صلاة", other: "صلاة" })}: الإتمام بعد ${formatArCount(daysNeeded, QADA_DAY_FORMS)} (وتيرة ${pace}/يوم)`;
         }
         return;
       }
       const nextFasting = (ledger.counts.fasting || 0) + customCalc.fastingDays;
-      const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), nextFasting);
-      if (projDateEl) projDateEl.textContent = formatArabicGregorianDate(finishCivil);
+      if (projDateEl) projDateEl.textContent = formatShiftedFinishDate(nextFasting);
       if (projSubEl) {
         projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.fastingDays, { one: "يوم صيام واحد", two: "يومي صيام", few: "أيام صيام", many: "يوم صيام", other: "يوم صيام" })}: الإتمام بعد ${formatArCount(nextFasting, QADA_DAY_FORMS)} (يوم صيام/يوم)`;
       }
@@ -1562,8 +1559,7 @@ function renderQadaProjectionBox(now = new Date()) {
       projDateEl.textContent = proj.projectedDateLabel;
     } else if ((ledger.counts.fasting || 0) > 0) {
       const fastDaysNeeded = Math.ceil((ledger.counts.fasting || 0) / pace);
-      const finishCivil = TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), fastDaysNeeded);
-      projDateEl.textContent = formatArabicGregorianDate(finishCivil);
+      projDateEl.textContent = formatShiftedFinishDate(fastDaysNeeded);
     } else {
       projDateEl.textContent = proj.projectedDateLabel;
     }

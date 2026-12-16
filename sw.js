@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v229';
+const CACHE_NAME = 'mafatih-m3-v230';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v17';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -15,10 +15,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=229',
-  './assets/css/base.css?v=229',
-  './assets/css/times.css?v=229',
-  './assets/js/pages/times.js?v=229',
+  './assets/js/theme-boot.js?v=230',
+  './assets/css/base.css?v=230',
+  './assets/css/times.css?v=230',
+  './assets/js/pages/times.js?v=230',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -29,7 +29,6 @@ const CORE_ASSETS = [
   './assets/js/prayer-timing.js',
   './assets/js/worship-schedule.js',
   './assets/js/worship-engine.js',
-  './assets/js/hijri-tools.js',
   './data/mafatih_home_index.json',
   './data/calendar_schedule.json',
   './data/hijri_day_buckets.json',

@@ -70,11 +70,85 @@ const applyContrast = (...args) => coreHooks.applyContrast(...args);
 const syncAlertPrefsUI = (...args) => coreHooks.syncAlertPrefsUI(...args);
 const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
 const mergeStationRecord = (...args) => coreHooks.mergeStationRecord(...args);
-const migrateLegacyDailyLogKeys = (...args) => coreHooks.migrateLegacyDailyLogKeys(...args);
-const pruneDailyLog = (...args) => coreHooks.pruneDailyLog(...args);
-const loadDailyLog = (...args) => coreHooks.loadDailyLog(...args);
 const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey?.(...args);
 const isLegacyGregorianDateKey = (...args) => coreHooks.isLegacyGregorianDateKey?.(...args);
+const resolveLegacyDateKey = (...args) => coreHooks.resolveLegacyDateKey?.(...args);
+const resolveHijriDate = (...args) => coreHooks.resolveHijriDate?.(...args);
+const addHijriDays = (...args) => coreHooks.addHijriDays?.(...args);
+const getHijriDateKey = (...args) => coreHooks.getHijriDateKey?.(...args);
+
+const DAILY_LOG_MAX_DAYS = 7;
+
+function migrateLegacyDailyLogKeys(rawLog) {
+  if (!isPlainQadaObject(rawLog)) return {};
+  const out = Object.create(null);
+  Object.keys(rawLog).forEach(rawKey => {
+    const dayObj = rawLog[rawKey];
+    if (!isPlainQadaObject(dayObj)) return;
+    const targetKey = resolveLegacyDateKey(rawKey);
+    if (!targetKey) return;
+    Object.keys(dayObj).forEach(stId => {
+      if (!isSafeObjectKey(stId)) return;
+      const existingDay = out[targetKey];
+      const merged = mergeStationRecord(existingDay ? existingDay[stId] : undefined, dayObj[stId]);
+      if (merged) {
+        if (!out[targetKey]) out[targetKey] = Object.create(null);
+        out[targetKey][stId] = merged;
+      }
+    });
+  });
+  const plain = {};
+  for (const dateKey of Object.keys(out)) {
+    plain[dateKey] = toPlainObject(out[dateKey]);
+  }
+  return plain;
+}
+
+function pruneDailyLog(log, now) {
+  if (!isPlainQadaObject(log)) return {};
+  const todayHijri = resolveHijriDate(now);
+  const cutoffKey = todayHijri
+    ? getHijriDateKey(addHijriDays(todayHijri, -DAILY_LOG_MAX_DAYS))
+    : "";
+  const cleaned = Object.create(null);
+  Object.keys(log)
+    .filter(k => isSafeObjectKey(k) && isValidHijriDateKey(k) && (!cutoffKey || k >= cutoffKey))
+    .sort()
+    .forEach(dateKey => {
+      const dayObj = log[dateKey];
+      if (!isPlainQadaObject(dayObj)) return;
+      const nextDay = Object.create(null);
+      Object.keys(dayObj).forEach(stId => {
+        if (!isSafeObjectKey(stId)) return;
+        const norm = mergeStationRecord(null, dayObj[stId]);
+        if (norm) nextDay[stId] = norm;
+      });
+      if (Object.keys(nextDay).length > 0) {
+        cleaned[dateKey] = toPlainObject(nextDay);
+      }
+    });
+  return toPlainObject(cleaned);
+}
+
+function saveDailyLog(now) {
+  state.dailyLog = pruneDailyLog(state.dailyLog, now);
+  try {
+    localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(state.dailyLog));
+  } catch {}
+  notifyBackupDataChanged();
+}
+
+function loadDailyLog(now) {
+  try {
+    const raw = localStorage.getItem(DAILY_LOG_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const migrated = migrateLegacyDailyLogKeys(parsed);
+    state.dailyLog = pruneDailyLog(migrated, now);
+    saveDailyLog(now);
+  } catch {
+    state.dailyLog = {};
+  }
+}
 const mergeWorshipDayEntries = (...args) => coreHooks.mergeWorshipDayEntries(...args);
 const migrateLegacyWorshipHistoryKeys = (...args) => coreHooks.migrateLegacyWorshipHistoryKeys(...args);
 const pruneWorshipHistory = (...args) => coreHooks.pruneWorshipHistory(...args);
