@@ -573,7 +573,11 @@ export async function validateBackupUnified() {
     const importPanelHtml = idxPanelImport >= 0 ? modalSrc.slice(idxPanelImport) : "";
     assert(importPanelHtml.includes('id="backupImportPassphrase"'), "Backup import UI must retain #backupImportPassphrase for backward-compatible AMLI1:ENC: decryption");
     assert(modalSrc.includes('id="backupShareBtn"') && modalSrc.includes("<span>مشاركة</span>"), "Backup modal must include Share button labeled 'مشاركة'");
-    assert(modalSrc.includes('id="backupDownloadBtn"') && modalSrc.includes(".amli"), "Backup modal must include .amli download button");
+    assert(modalSrc.includes('id="backupDownloadBtn"') && modalSrc.includes("<span>تصدير ملف</span>"), "Backup modal must include export button labeled 'تصدير ملف'");
+    assert(modalSrc.includes('id="backupDownloadQadaBtn"') && qadaSecHtml.includes("<span>تصدير ملف</span>"), "Backup modal Qada section must label #backupDownloadQadaBtn as 'تصدير ملف'");
+    assert(importPanelHtml.includes("<span>استيراد ملف</span>"), "Backup modal import button must be labeled 'استيراد ملف'");
+    const modalVisibleText = modalSrc.replace(/accept="\.amli"/g, "");
+    assert(!/\.amli/i.test(modalVisibleText), "Backup modal UI copy and toasts must not contain visible .amli text");
     assert(!modalSrc.includes("AES-GCM"), "Backup modal copy must not contain AES-GCM jargon");
     assert(!modalSrc.includes("AMLI1:..."), "Backup modal copy must not contain AMLI1:... jargon");
     assert(!backupSrc.includes("ملف JSON"), "backup.js must not contain JSON jargon in user-facing copy or errors");
@@ -583,6 +587,7 @@ export async function validateBackupUnified() {
     assert(!modalSrc.includes("عنصران"), "Backup modal must remove 'عنصران' item-count badge from export section");
     const settingsBody = settingsHtml.slice(settingsHtml.indexOf("<body"));
     assert(!settingsBody.includes("JSON") && !settingsBody.includes(".json"), "settings.html must not contain JSON or .json in backup UI");
+    assert(!/\.amli/i.test(settingsBody), "settings.html must not contain visible .amli text");
     assert(backupSrc.includes("function canShareBackupText("), "backup.js must define canShareBackupText() for text sharing");
     assert(backupSrc.includes("async function shareBackupText("), "backup.js must define shareBackupText() for text sharing with clipboard fallback");
     assert(!backupSrc.includes("function canShareBackupFile("), "backup.js must remove file-based canShareBackupFile()");

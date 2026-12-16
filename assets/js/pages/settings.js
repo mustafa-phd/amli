@@ -6,6 +6,10 @@ import {
   READER_FONT_DEFAULT,
   READER_FONT_STEP,
   READER_LINE_HEIGHT_DEFAULT,
+  QADA_LEDGER_KEY,
+  normalizeQadaLedger,
+  readLocalStorageJson,
+  notifyBackupDataChanged,
   state,
   announceStatus,
   formatArCount,
@@ -173,6 +177,31 @@ if ($("#settingsTasbihSoundToggle")) {
 if ($("#settingsTasbihFullTapToggle")) {
   $("#settingsTasbihFullTapToggle").onchange = e => {
     setTasbihFullAreaTap(e.target.checked);
+  };
+}
+function syncSettingsQadaControls() {
+  const raw = readLocalStorageJson(QADA_LEDGER_KEY, null);
+  state.qadaLedger = normalizeQadaLedger(raw ?? state.qadaLedger);
+  const accrualEl = $("#qadaAutoAccrualToggle");
+  if (accrualEl) {
+    accrualEl.checked = Boolean(state.qadaLedger.autoAccrualEnabled);
+  }
+}
+if ($("#qadaAutoAccrualToggle")) {
+  $("#qadaAutoAccrualToggle").onchange = e => {
+    const raw = readLocalStorageJson(QADA_LEDGER_KEY, null);
+    const ledger = normalizeQadaLedger(raw ?? state.qadaLedger);
+    ledger.autoAccrualEnabled = Boolean(e.target.checked);
+    state.qadaLedger = ledger;
+    try {
+      localStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(ledger));
+    } catch {}
+    notifyBackupDataChanged();
+    const msg = ledger.autoAccrualEnabled
+      ? "تم تفعيل الترحيل التلقائي الاختياري للفوائت"
+      : "تم إيقاف الترحيل التلقائي للفوائت";
+    toast(msg);
+    announceStatus(msg);
   };
 }
 if ($("#settingsResetDisplayBtn")) {
@@ -427,7 +456,8 @@ Object.assign(coreHooks, {
   renderOfflineLibraryCard,
   refreshOfflinePackStatus,
   focusSettingsAlertsCard,
-  syncSettingsTasbihControls
+  syncSettingsTasbihControls,
+  syncSettingsQadaControls
 });
 
 bootPage({
@@ -437,6 +467,7 @@ bootPage({
     syncSettingsReturnLinks();
     syncSettingsCalcSummary();
     syncSettingsTasbihControls();
+    syncSettingsQadaControls();
     syncNotifBtn();
     renderOfflineLibraryCard();
     if (!state.offlinePack.downloading) {

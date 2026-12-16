@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=203"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=203">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=203">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=203">
+<script src="./assets/js/theme-boot.js?v=204"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=204">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=204">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=204">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -123,15 +123,6 @@
               <span class="sw"><input type="checkbox" id="trackerExcusedPauseToggle"><span class="thumb"></span></span>
             </label>
           </div>
-          <div class="qada-accrual-card" id="qadaAutoAccrualRow">
-            <label class="qada-accrual-toggle-row" for="qadaAutoAccrualToggle">
-              <span class="qada-accrual-toggle-copy">
-                <strong>الترحيل التلقائي الاختياري للفوائت</strong>
-                <span class="pop-note">عند التفعيل، يفحص التطبيق الأيام السابقة (حتى 7 أيام) ويعرض عليك الصلوات الواجبة غير المُعلَّمة لتأكيد إضافتها أو تجاهلها.</span>
-              </span>
-              <span class="sw"><input type="checkbox" id="qadaAutoAccrualToggle"><span class="thumb"></span></span>
-            </label>
-          </div>
         </section>
 
         <section class="card tracker-card" id="trackerQadaCard" aria-label="سجل القضاء وخطة السداد">
@@ -192,18 +183,18 @@
               </div>
             </div>
 
-            <div class="qada-hijri-wrap" id="qadaHijriWrap">
+            <div class="qada-hijri-wrap" id="qadaHijriWrap" hidden>
               <div class="qada-hijri-grid" id="qadaHijriGrid">
-                <label class="qada-est-field" for="qadaCalcHijriYears">
-                  <span>سنوات فريضة</span>
-                  <input type="number" id="qadaCalcHijriYears" min="0" max="100" step="1" value="0" inputmode="numeric">
-                </label>
                 <label class="qada-est-field" for="qadaCalcRamadan">
                   <span>رمضان</span>
                   <input type="number" id="qadaCalcRamadan" min="0" max="100" step="1" value="0" inputmode="numeric">
                 </label>
+                <label class="qada-est-field" for="qadaCalcHijriYears">
+                  <span>سنوات فريضة</span>
+                  <input type="number" id="qadaCalcHijriYears" min="0" max="100" step="1" value="0" inputmode="numeric">
+                </label>
               </div>
-              <p class="pop-note qada-hijri-hint" id="qadaHijriHint">السنة الهجرية الفريضة = 354 يوماً وفق مفاتيح الجنان، ورمضان = 30 يوماً — تُجمع مع الأيام والأشهر والسنوات أدناه.</p>
+              <p class="pop-note qada-hijri-hint" id="qadaHijriHint">في الصيام: كل رمضان أو سنة فريضة = 30 يوم صيام، وتُضاف إليها أيام الفريضة من الحقول أدناه.</p>
             </div>
 
             <div class="qada-est-grid" id="qadaEstGrid">
@@ -249,7 +240,7 @@
             <div class="qada-backup-actions">
               <button type="button" class="btn outlined sl qada-backup-btn" id="qadaImportBtn">
                 <svg class="ms s16" aria-hidden="true"><use href="#ic-upload"/></svg>
-                <span>استيراد (<bdi dir="ltr">.amli</bdi>)</span>
+                <span>استيراد ملف</span>
               </button>
               <button type="button" class="btn outlined sl qada-backup-btn" id="trackerQadaResetAskBtn">تصفير السجل</button>
             </div>
@@ -316,6 +307,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=203"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=204"></script>
 </body>
 </html>

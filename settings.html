@@ -9,12 +9,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=203"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=203">
-<link rel="stylesheet" href="./assets/css/typography-controls.css?v=203">
-<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=203">
-<link rel="stylesheet" href="./assets/css/settings.css?v=203">
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=203">
+<script src="./assets/js/theme-boot.js?v=204"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=204">
+<link rel="stylesheet" href="./assets/css/typography-controls.css?v=204">
+<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=204">
+<link rel="stylesheet" href="./assets/css/settings.css?v=204">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=204">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -153,6 +153,18 @@
             <span class="settings-row-sub">التسبيح باللمس في أي مكان داخل نافذة المسبحة</span>
           </div>
           <span class="sw"><input type="checkbox" id="settingsTasbihFullTapToggle"><span class="thumb"></span></span>
+        </label>
+      </section>
+
+      <section class="card settings-card" id="settingsQadaCard" aria-labelledby="settingsQadaTitle">
+        <h3 class="settings-card-title" id="settingsQadaTitle"><svg class="ms s18" aria-hidden="true"><use href="#ic-hourglass_top"/></svg>سجل القضاء</h3>
+
+        <label class="settings-row" for="qadaAutoAccrualToggle">
+          <div class="settings-row-info">
+            <span class="settings-row-label">الترحيل التلقائي الاختياري للفوائت</span>
+            <span class="settings-row-sub">عند التفعيل، يفحص التطبيق الأيام السابقة (حتى 7 أيام) ويعرض عليك الصلوات الواجبة غير المُعلَّمة لتأكيد إضافتها أو تجاهلها.</span>
+          </div>
+          <span class="sw"><input type="checkbox" id="qadaAutoAccrualToggle"><span class="thumb"></span></span>
         </label>
       </section>
 
@@ -338,7 +350,7 @@
         <div class="settings-action-row">
           <div class="settings-row-info">
             <span class="settings-row-label">النسخ الاحتياطي والاستعادة</span>
-            <span class="settings-row-sub">تنزيل ملف نسخة احتياطية (<bdi dir="ltr">.amli</bdi>)، مشاركة النص، أو الاستعادة من جهاز آخر</span>
+            <span class="settings-row-sub">تصدير ملف نسخة احتياطية، مشاركة النص، أو الاستعادة من جهاز آخر</span>
           </div>
           <button type="button" class="btn tonal sl lib-btn-sm" id="settingsOpenBackupBtn" aria-haspopup="dialog" aria-controls="modalRoot">النسخ الاحتياطي</button>
         </div>
@@ -405,6 +417,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=203"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=204"></script>
 </body>
 </html>
