@@ -6,18 +6,21 @@ const REQUIRED_WUDU_PRACTICE_IDS = [
   19, 76, 106, 109, 111, 113, 116, 117, 119, 122, 123, 125,
   126, 130, 137, 156, 157, 158, 159, 180, 187, 191,
   192, 195, 198, 201, 207, 219, 240, 246, 248, 304,
-  364, 480, 577, 578, 638, 674, 685, 686, 687, 688
+  364, 478, 480, 577, 578, 638, 674, 685, 686, 687, 688
 ];
 
 // Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, travel/ziyarah etiquette, or overview of Istikharah types)
-const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 266, 348, 379, 478, 665]);
+const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 266, 348, 379, 665]);
 
-// Wave 8 & Wave 10 audited classification regression locks
-const AUDITED_PRACTICE_IDS = [95, 211, 226, 248, 269, 282, 419, 420, 427, 429, 445, 466, 468, 671, 683];
+// Wave 8, Wave 10 & Wave 14 audited classification regression locks
+const AUDITED_PRACTICE_IDS = [211, 226, 248, 269, 419, 420, 427, 429, 445, 466, 468, 671, 683, 702];
 const AUDITED_REFERENCE_NOTE_IDS = [
-  221, 233, 290, 310, 327, 332, 333, 334, 337, 340,
+  95, 221, 233, 282, 290, 310, 327, 332, 333, 334, 337, 340,
   341, 346, 348, 379, 409, 411, 494, 679, 690
 ];
+const AUDITED_REFERENCE_NOTE_SET = new Set(AUDITED_REFERENCE_NOTE_IDS);
+const DUPLICATE_FATIHA_RE = /بعد\s+الفاتحة\s+سورة\s+الفاتحة/;
+const WEEKLY_NIYYAH_RAW_WEEKDAY_RE = /«يوم\s+(?:السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة)/;
 const OCCASION_BOUND_TITLE_RE = /(?:عند\s+(?:الخروج|رؤية|النظر|قبر|القبر|سرداب|الخوف|حدوث|نزول|الوقوع|الكربة|الهم)|قبل\s+المطالعة|في\s+(?:المنام|سجدة|الشدة|الأمر\s+الشديد)|قنوت\s+|دعاء\s+العقيقة|لقرقرة\s+البطن|للأمان\s+من\s+اللصوص|بعد\s+زيارة|وداع\s+|لتيسير\s+(?:عسر\s+)?الولادة|لمن\s+يبيت\s+وحيدا|دعاء\s+للميت|(?:ال|لل)خلاص\s+من\s+السجن|رقعة\s+|لمرض\s+ولدها)/;
 const CONTRADICTORY_ANYTIME_CLAUSE = "في أي وقت دون تقيد بزمان محدد";
 const DIRECT_SUPPLICATION_OPENING_RE = /^(?:اللهم|الهي|إلهي|يا\s+[\u0621-\u064A]|سبحان\s+[\u0621-\u064A]|اشهد\s+ان|أشهد\s+أن|ربنا|رب\s+[\u0621-\u064A]|اعوذ\s+بالله|أعوذ\s+بالله)/;
@@ -93,7 +96,7 @@ const WAVE13B_SEASONAL_CHECKS = [
   { id: 19, minLen: 2200, opening: "أعمال يوم الجمعة المبارك", closing: "فإن الصدقة في ليلة الجمعة ويومها تضاعف أضعافا كثيرة" },
   { id: 96, minLen: 2600, opening: "شهر رجب الأصب من أشرف الشهور الحرم", closing: "والتصدق على الفقراء والمساكين وصلة الأرحام" },
   { id: 116, minLen: 2600, opening: "يوم السابع والعشرين من شهر رجب هو يوم المبعث النبوي الشريف", closing: "وأن تقضي حوائجي للدنيا والآخرة يا أرحم الراحمين" },
-  { id: 119, minLen: 1900, opening: "شهر شعبان المعظم شهر شريف", closing: "وصيام أيام منه ولا سيما الأيام البيض والخميس والإثنين" },
+  { id: 119, minLen: 1900, opening: "شهر شعبان المعظم شهر شريف", closing: "وصيام أيام منه ولا سيما الأيام البيض والخميس والاثنين" },
   { id: 130, minLen: 2000, opening: "شهر رمضان المبارك هو شهر الله الأعظم", closing: "سبحان العلي الأعلى، سبحانه وبحمده، سبحانه وتعالى" },
   { id: 148, minLen: 2800, opening: "إن الله وملائكته يصلون على النبي", closing: "وملائكتك وعبادك الصالحين برحمتك يا أرحم الراحمين" },
   { id: 160, minLen: 2100, opening: "ليلة التاسع عشر من شهر رمضان المبارك", closing: "أو عافية أو بلاء أو بؤس أو نعماء، إنك سميع الدعاء" },
@@ -254,8 +257,19 @@ export function validateRitualGuides(datasets) {
       errors.push(`ID ${id} (${item.title}): occasion-bound entry must not contain contradictory '${CONTRADICTORY_ANYTIME_CLAUSE}' in guide.performance`);
     }
 
+    // 3b5. Reject duplicate al-Fatiha instruction in arabic_text or guide.performance
+    const cleanTextForFatiha = text.replace(ARABIC_DIACRITICS_RE, "");
+    if (DUPLICATE_FATIHA_RE.test(cleanTextForFatiha) || DUPLICATE_FATIHA_RE.test(perf.replace(ARABIC_DIACRITICS_RE, ""))) {
+      errors.push(`ID ${id} (${item.title}): contains duplicate al-Fatiha instruction ('بعد الفاتحة سورة الفاتحة')`);
+    }
+
+    // 3b6. Reject raw weekday prefix splices in guide.niyyah
+    if (WEEKLY_NIYYAH_RAW_WEEKDAY_RE.test(niyyah)) {
+      errors.push(`ID ${id} (${item.title}): guide.niyyah contains raw weekday title splice (${JSON.stringify(niyyah)})`);
+    }
+
     // 3c. Flag reference_note entries whose arabic_text opens with direct supplication invocations
-    if (item.entry_kind === "reference_note") {
+    if (item.entry_kind === "reference_note" && !AUDITED_REFERENCE_NOTE_SET.has(id)) {
       const cleanOpening = text.replace(ARABIC_DIACRITICS_RE, "").trim();
       if (DIRECT_SUPPLICATION_OPENING_RE.test(cleanOpening)) {
         errors.push(`ID ${id} (${item.title}): reference_note opens with direct supplication invocation ('${cleanOpening.slice(0, 32)}') — should likely be entry_kind='practice'`);
@@ -491,11 +505,27 @@ export function validateRitualGuides(datasets) {
   }
   const WAVE13_EXPECTED_TYPES = [
     [19, "أعمال ومناسك"],
+    [248, "أعمال ومناسك"],
     [300, "زيارات وإذن دخول ووداع"],
     [305, "زيارات وإذن دخول ووداع"],
     [463, "أدعية"],
     [479, "استخارة وتفاؤل"]
   ];
+  // Wave 14: Eid al-Fitr daytime practices (ID 702) lock
+  const item702 = fullById.get(702);
+  if (
+    !item702 ||
+    item702.entry_kind !== "practice" ||
+    item702.execution_window?.hijri_month !== 10 ||
+    item702.execution_window?.hijri_day !== 1 ||
+    item702.execution_window?.is_eve !== false ||
+    item702.execution_window?.start_anchor !== "sunrise" ||
+    item702.execution_window?.end_anchor !== "sunset" ||
+    !(item702.citations || []).some(c => c.source_id === "iqbal_al_amal") ||
+    !(item702.citations || []).some(c => c.source_id === "misbah_al_mutahajjid")
+  ) {
+    errors.push("ID 702 (أعمال يوم عيد الفطر): must be an Eid al-Fitr daytime practice (10-1, sunrise->sunset) with iqbal_al_amal and misbah_al_mutahajjid citations");
+  }
   for (const [tId, expectedType] of WAVE13_EXPECTED_TYPES) {
     const fItem = fullById.get(tId);
     const iItem = indexById.get(tId);

@@ -182,7 +182,7 @@ function formatPrayerTriggerSuffixAr(ew) {
   if (!ew || !Array.isArray(ew.prayer_triggers) || ew.prayer_triggers.length === 0) {
     return "";
   }
-  const posWord = ew.trigger_position === "before" ? "قبل" : "بعد";
+  const posWord = ew.trigger_position === "before" ? "قبل" : (ew.trigger_position === "during" ? "أثناء" : "بعد");
   const hasAllFive = ALL_FIVE_PRAYERS.every(p => ew.prayer_triggers.includes(p));
   if (hasAllFive) {
     return ` (${posWord} كل صلاة مفروضة)`;
@@ -494,13 +494,6 @@ export function buildDerivedArtifacts(fullItems) {
       if (ew.label_ar !== nextLabel) {
         ew.label_ar = nextLabel;
         derivedAnnualLabels++;
-      }
-      if (item.guide && typeof item.guide.performance === "string") {
-        const nextPerformance = syncEmbeddedAnnualTimingLabels(item.guide.performance, ew.label_ar);
-        if (nextPerformance !== item.guide.performance) {
-          item.guide.performance = nextPerformance;
-          syncedGuideTimingLabels++;
-        }
       }
     }
 

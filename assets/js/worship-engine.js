@@ -279,7 +279,9 @@ function resolvePrayerTriggerWindow(ew, ctx) {
   const { pt, asrStart, ishaStart, endOfNight, now } = ctx;
   const triggers = ew.prayer_triggers;
   const pos = ew.trigger_position || "after";
-  const startOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : (pos === "before" ? -5 : 10);
+  const startOff = Number.isInteger(ew.start_offset_mins)
+    ? ew.start_offset_mins
+    : (pos === "before" ? -5 : (pos === "during" ? 0 : 10));
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
 
   const dhuhrEnd = ctx.dhuhrEnd || pt.sunset;
