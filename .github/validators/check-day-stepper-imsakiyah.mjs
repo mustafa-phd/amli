@@ -363,6 +363,102 @@ export async function validateDayStepperImsakiyah() {
       }
     }
 
+    // 10c. Incremental Imsakiyah modal refresh updates #imsakiyahMeta, rows, #imsakiyahRamadanBtn label, and click target
+    {
+      const { lazyHooks } = await import("../../assets/js/state.js");
+      const imsakiyahMod = await import("../../assets/js/imsakiyah-modal.js");
+      const dlgBody = byId.get("dlgBody");
+      const makeSheetEl = (id, tag = "div") => {
+        const attrs = new Map();
+        return {
+          id,
+          tagName: tag.toUpperCase(),
+          innerHTML: "",
+          textContent: "",
+          hidden: false,
+          onclick: null,
+          children: [],
+          setAttribute(k, v) { attrs.set(k, String(v)); },
+          getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+          querySelector() { return null; }
+        };
+      };
+      const metaEl = makeSheetEl("imsakiyahMeta", "div");
+      const monthLabelEl = makeSheetEl("imsakiyahMonthLabel", "h4");
+      const ramadanSpanEl = makeSheetEl("", "span");
+      const ramadanBtnEl = makeSheetEl("imsakiyahRamadanBtn", "button");
+      ramadanBtnEl.querySelector = sel => (sel === "span" ? ramadanSpanEl : null);
+      const legendEl = makeSheetEl("imsakiyahFastLegend", "div");
+      const minaNoteEl = makeSheetEl("imsakiyahMinaNote", "p");
+      const tableWrapEl = makeSheetEl("imsakiyahTableWrap", "div");
+      const tableEl = makeSheetEl("imsakiyahTable", "table");
+      const tbodyEl = makeSheetEl("", "tbody");
+      const sheetEl = makeSheetEl("imsakiyahSheet", "div");
+      const sheetMap = new Map([
+        ["#imsakiyahMeta", metaEl],
+        ["#imsakiyahMonthLabel", monthLabelEl],
+        ["#imsakiyahRamadanBtn", ramadanBtnEl],
+        ["#imsakiyahFastLegend", legendEl],
+        ["#imsakiyahMinaNote", minaNoteEl],
+        ["#imsakiyahTableWrap", tableWrapEl],
+        ["#imsakiyahTable", tableEl],
+        ["#imsakiyahTable tbody", tbodyEl]
+      ]);
+      sheetEl.querySelector = sel => sheetMap.get(sel) || null;
+      const origDlgQs = dlgBody.querySelector.bind(dlgBody);
+      const savedActiveModal = state.activeModal;
+      const savedHijriOffset = state.hijriOffset;
+      const savedCoords = state.coords;
+      const savedLocation = state.location;
+      const savedCalc = state.calcSettings;
+      const savedCityTz = state.cityTimeZone;
+      try {
+        dlgBody.querySelector = sel => (sel === "#imsakiyahSheet" ? sheetEl : origDlgQs(sel));
+        state.coords = { lat: 31.8358, lng: 47.1448 };
+        state.location = { lat: 31.8358, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        state.cityTimeZone = "Asia/Baghdad";
+        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Jafari" };
+        state.hijriOffset = 0;
+        state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 8 };
+        lazyHooks.renderMonthlyTimetableBody();
+        const amarahMeta = metaEl.innerHTML;
+        const amarahRows = tbodyEl.innerHTML;
+        assert(amarahMeta.includes("العمارة"), "Incremental Imsakiyah refresh must render Amarah in #imsakiyahMeta");
+
+        // Switch location, method, and timezone while modal stays open
+        state.coords = { lat: 51.5074, lng: -0.1278 };
+        state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
+        state.cityTimeZone = "Europe/London";
+        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Tehran" };
+        lazyHooks.renderMonthlyTimetableBody();
+        assert(
+          metaEl.innerHTML.includes("لندن") && !metaEl.innerHTML.includes("العمارة"),
+          "Incremental Imsakiyah refresh must update #imsakiyahMeta to London"
+        );
+        assert(
+          metaEl.innerHTML !== amarahMeta && tbodyEl.innerHTML !== amarahRows,
+          "Incremental Imsakiyah refresh must update both #imsakiyahMeta and tbody rows"
+        );
+        const expectedRamadanYear = imsakiyahMod.getRamadanTargetYear(computeAutoHijriDate(new Date(), 0, "Europe/London"));
+        assert(
+          ramadanSpanEl.textContent.includes(String(expectedRamadanYear)),
+          `Incremental Imsakiyah refresh must update #imsakiyahRamadanBtn label to ${expectedRamadanYear} (got ${ramadanSpanEl.textContent})`
+        );
+        assert(
+          imsakiyahJs.includes("getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"),
+          "ramadanBtn.onclick must dynamically recompute getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"
+        );
+      } finally {
+        dlgBody.querySelector = origDlgQs;
+        state.activeModal = savedActiveModal;
+        state.hijriOffset = savedHijriOffset;
+        state.coords = savedCoords;
+        state.location = savedLocation;
+        state.calcSettings = savedCalc;
+        state.cityTimeZone = savedCityTz;
+      }
+    }
+
     return {
       name: "day-stepper-imsakiyah",
       ok: errors.length === 0,

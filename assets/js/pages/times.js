@@ -1817,9 +1817,32 @@ Object.assign(coreHooks, {
   renderWorshipTimes,
   tickWorshipClock,
   refreshWorshipProgressUI,
-  checkStationNotifications: (...args) => lazyHooks.checkStationNotifications?.(...args),
-  scheduleNextStationAlert: (...args) => lazyHooks.scheduleNextStationAlert?.(...args),
-  syncScheduleToServiceWorker: (...args) => lazyHooks.syncScheduleToServiceWorker?.(...args),
+  checkStationNotifications: (...args) => {
+    if (typeof lazyHooks.checkStationNotifications === "function") {
+      return lazyHooks.checkStationNotifications(...args);
+    }
+    if (Array.isArray(args[1]) && args[1].length === 0) return undefined;
+    return loadAlertSyncModule()
+      .then(m => (typeof m.checkStationNotifications === "function" ? m.checkStationNotifications(...args) : undefined))
+      .catch(() => undefined);
+  },
+  scheduleNextStationAlert: (...args) => {
+    if (typeof lazyHooks.scheduleNextStationAlert === "function") {
+      return lazyHooks.scheduleNextStationAlert(...args);
+    }
+    if (Array.isArray(args[1]) && args[1].length === 0) return null;
+    return loadAlertSyncModule()
+      .then(m => (typeof m.scheduleNextStationAlert === "function" ? m.scheduleNextStationAlert(...args) : null))
+      .catch(() => null);
+  },
+  syncScheduleToServiceWorker: (...args) => {
+    if (typeof lazyHooks.syncScheduleToServiceWorker === "function") {
+      return lazyHooks.syncScheduleToServiceWorker(...args);
+    }
+    return loadAlertSyncModule()
+      .then(m => (typeof m.syncScheduleToServiceWorker === "function" ? m.syncScheduleToServiceWorker(...args) : null))
+      .catch(() => null);
+  },
   getFastingDayInfo: (...args) => lazyHooks.getFastingDayInfo?.(...args),
   computeMonthlyTimetable: (...args) => lazyHooks.computeMonthlyTimetable?.(...args),
   getRamadanTargetYear: (...args) => lazyHooks.getRamadanTargetYear?.(...args),

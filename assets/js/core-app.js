@@ -233,11 +233,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=238";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=238";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=238";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=238";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=238";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=239";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=239";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=239";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=239";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=239";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -1885,6 +1885,7 @@ function setHijriOffset(offset) {
   lazyHooks.clearMonthlyTimetableCache?.();
   syncHijriDisplay();
   renderWorshipTimes();
+  triggerBackgroundAlertSync({ force: true });
   syncTabsAfterHijriChange({ includeTimes: false, allowUndefinedCalendar: false });
   if (state.activeModal?.isMonthlyTimetable) {
     lazyHooks.renderMonthlyTimetableBody?.();

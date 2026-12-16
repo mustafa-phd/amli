@@ -259,10 +259,16 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
     case "fajr": return pt.fajr;
     case "sunrise": return pt.sunrise;
     case "dhuhr": return pt.dhuhr;
-    case "asr": return (isEnd && ((ctx.dayPt && ctx.dayPt.asr) || pt.asr)) || asrStart;
+    case "asr": {
+      const astroAsr = (ctx.dayPt && ctx.dayPt.asr) || pt.asr;
+      return (astroAsr && !Number.isNaN(astroAsr.getTime())) ? astroAsr : asrStart;
+    }
     case "sunset": return (isEve && !isEnd && (ctx.eveSunset || ctx.eveningSunset)) ? (ctx.eveSunset || ctx.eveningSunset) : pt.sunset;
     case "maghrib": return pt.maghrib;
-    case "isha": return (isEnd && ((ctx.eveningPt && ctx.eveningPt.isha) || pt.isha)) || ishaStart;
+    case "isha": {
+      const astroIsha = (ctx.eveningPt && ctx.eveningPt.isha) || pt.isha;
+      return (astroIsha && !Number.isNaN(astroIsha.getTime())) ? astroIsha : ishaStart;
+    }
     case "midnight":
       return endOfNight || (isPreFajr ? resolveOngoingSunnah().middleOfTheNight : (sunnah && sunnah.middleOfTheNight));
     case "last_third":
@@ -696,12 +702,21 @@ function buildWorshipStations(now = new Date()) {
       activeOccHijri = addHijriDays(activeOccHijri, 1);
     }
   }
+  let nightHijri = activeOccHijri;
+  if (!isAfterSunset && !isPreFajr) {
+    if (activeOccHijri) {
+      nightHijri = addHijriDays(activeOccHijri, 1);
+    } else {
+      const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+      nightHijri = addHijriDays(computeAutoHijriDate(now, 1, activeTz), offset);
+    }
+  }
   const base = WorshipSchedule.buildCoreWorshipStations({
     ...scheduleCtx,
     showShuruq: state.showShuruq,
     showAsrFadila: state.showAsrFadila,
     showIshaOpt: state.showIshaOpt,
-    isRamadan: Boolean(activeOccHijri && activeOccHijri.month === 9)
+    isRamadan: Boolean(nightHijri && nightHijri.month === 9)
   });
   for (let i = 0; i < base.length; i++) {
     const st = base[i];

@@ -200,10 +200,10 @@ export function validateScheduleBuckets(datasets) {
     errors.push("ID 402 (structural_note): must be excluded from calendar_schedule.json and hijri_day_buckets.json");
   }
 
-  // Solar range runtime regression checks (using synthetic solar_range fixture since ID 211 is an anytime practice with no calendar_rules)
-  // plus single-day solar occasion (Nowruz ID 210) and ID 211 exclusion checks
-  if (schedule["211"] !== undefined || actualBucketIds.has(211)) {
-    errors.push("ID 211 (Nisan water anytime practice): must be excluded from calendar_schedule.json and hijri_day_buckets.json");
+  // Solar range runtime regression checks for restored ID 211 (Nisan water 4-14..5-13)
+  // plus single-day solar occasion (Nowruz ID 210)
+  if (!Array.isArray(schedule["211"]) || !hasInBucket("solar_range", "4-14..5-13", "daytime", 211)) {
+    errors.push("ID 211 (Nisan water): must be indexed in calendar_schedule.json and hijri_day_buckets.json solar_range['4-14..5-13'].daytime");
   }
   if (!hasInBucket("solar_date", "3-21", "daytime", 210)) {
     errors.push("ID 210 (Nowruz): must remain indexed in solar_date['3-21'].daytime");
@@ -213,55 +213,39 @@ export function validateScheduleBuckets(datasets) {
     errors.push(`buckets.solar_date must not contain Nisan span keys (got keys: ${JSON.stringify(solarDateKeys)})`);
   }
 
-  // Boundary lookup & calendar dot checks (using synthetic solar_range bucket for 4-14..5-13 and live Nowruz 3-21)
-  const synthSolarRangeId = 99211;
-  const synthBuckets = {
-    ...buckets,
-    solar_range: {
-      ...(buckets.solar_range || {}),
-      "4-14..5-13": { eve_after_sunset: [], daytime: [synthSolarRangeId] }
-    }
-  };
+  // Boundary lookup & date-specific occasion checks for live Nisan 4-14..5-13 and Nowruz 3-21
   const nisanBoundaries = [
     { gMonth: 4, gDay: 10, expectMatch: false, label: "4-10 (before Nisan)" },
+    { gMonth: 4, gDay: 13, expectMatch: false, label: "4-13 (day before Nisan)" },
     { gMonth: 4, gDay: 14, expectMatch: true, label: "4-14 (Nisan start)" },
     { gMonth: 5, gDay: 13, expectMatch: true, label: "5-13 (Nisan end)" },
     { gMonth: 5, gDay: 14, expectMatch: false, label: "5-14 (after Nisan)" }
   ];
   for (const bnd of nisanBoundaries) {
-    const res = lookupDayBucketIds(synthBuckets, 6, 10, 29, 2, bnd.gMonth, bnd.gDay);
-    if (res.dayIds.includes(synthSolarRangeId) !== bnd.expectMatch) {
-      errors.push(`lookupDayBucketIds(${bnd.label}): expected synthetic solar_range ID present=${bnd.expectMatch}, got ${res.dayIds.includes(synthSolarRangeId)}`);
+    const res = lookupDayBucketIds(buckets, 6, 10, 29, 2, bnd.gMonth, bnd.gDay);
+    if (res.dayIds.includes(211) !== bnd.expectMatch) {
+      errors.push(`lookupDayBucketIds(${bnd.label}): expected ID 211 present=${bnd.expectMatch}, got ${res.dayIds.includes(211)}`);
+    }
+    const hasOcc = hasDateSpecificOccasionFromBuckets(buckets, 6, 10, 29, 2, bnd.gMonth, bnd.gDay);
+    if (hasOcc !== bnd.expectMatch) {
+      errors.push(`hasDateSpecificOccasionFromBuckets(${bnd.label}): expected ${bnd.expectMatch}, got ${hasOcc}`);
     }
   }
   const nowruzRes = lookupDayBucketIds(buckets, 6, 10, 29, 2, 3, 21);
   if (!nowruzRes.dayIds.includes(210)) {
     errors.push("lookupDayBucketIds(3-21 Nowruz): expected ID 210 in dayIds");
   }
-
-  // Verify solar_range produces 0 calendar dots (no 30 consecutive dots), while Nowruz 3-21 produces a dot
-  const nisanDotDays = [];
-  for (let d = 14; d <= 30; d++) {
-    if (hasDateSpecificOccasionFromBuckets(synthBuckets, 6, 10, 29, 2, 4, d)) nisanDotDays.push(`4-${d}`);
-  }
-  for (let d = 1; d <= 13; d++) {
-    if (hasDateSpecificOccasionFromBuckets(synthBuckets, 6, 10, 29, 2, 5, d)) nisanDotDays.push(`5-${d}`);
-  }
-  if (nisanDotDays.length !== 0) {
-    errors.push(`solar_range must not paint calendar occasion dots (got ${nisanDotDays.length} dotted days: ${nisanDotDays.slice(0, 5).join(", ")})`);
-  }
   if (!hasDateSpecificOccasionFromBuckets(buckets, 6, 10, 29, 2, 3, 21)) {
     errors.push("Nowruz (3-21) must paint a calendar occasion dot via hasDateSpecificOccasionFromBuckets");
   }
-  const synthSolarRangeItem = {
-    id: synthSolarRangeId,
-    entry_kind: "practice",
-    content_status: "complete",
-    calendar_rules: [{ type: "solar_range", start_month: 4, start_day: 14, end_month: 5, end_day: 13 }]
-  };
-  const synthSchedule = { ...schedule, [String(synthSolarRangeId)]: synthSolarRangeItem.calendar_rules };
-  if (hasDateSpecificOccasion([synthSolarRangeItem], 1448, 6, 10, 29, 2, 4, 14, synthSchedule) || hasDateSpecificOccasion([synthSolarRangeItem], 1448, 6, 10, 29, 2, 4, 14, null)) {
-    errors.push("solar_range item must not report a date-specific calendar dot via hasDateSpecificOccasion on 4-14");
+  const item211 = fullById.get("211");
+  if (item211) {
+    if (!hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 14, schedule) || !hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 14, null)) {
+      errors.push("ID 211 (Nisan water) must match hasDateSpecificOccasion on 4-14 (with and without schedule)");
+    }
+    if (hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 13, schedule) || hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 5, 14, null)) {
+      errors.push("ID 211 (Nisan water) must not match hasDateSpecificOccasion outside 4-14..5-13");
+    }
   }
   const item210 = fullById.get("210");
   if (item210) {

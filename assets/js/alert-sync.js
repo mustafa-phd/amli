@@ -348,8 +348,9 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const prefs = getEffectiveAlertPrefs();
+  const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
   const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  const preSig = `${dayKey}|${timezone}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
+  const preSig = `${dayKey}|${timezone}|${hijriOffset}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
     const t = st && st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
     return `${st.id}:${t}:${st.name}:${st.isPreAlert ? 1 : 0}`;
   }).join(",")}`;

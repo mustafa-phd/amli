@@ -371,10 +371,11 @@ function bindMonthlyTimetableHandlers(dlgBody, { ramadanYear }) {
   if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
   if (ramadanBtn) {
     ramadanBtn.onclick = () => {
-      state.activeModal.year = ramadanYear;
+      const targetRamadanYear = getRamadanTargetYear(getTodayHijriForDisplay(new Date()));
+      state.activeModal.year = targetRamadanYear;
       state.activeModal.month = 9;
       renderMonthlyTimetableBody();
-      announceStatus(`عرض إمساكية رمضان ${ramadanYear} هـ`);
+      announceStatus(`عرض إمساكية رمضان ${targetRamadanYear} هـ`);
     };
   }
   if (printBtn) {
@@ -384,6 +385,14 @@ function bindMonthlyTimetableHandlers(dlgBody, { ramadanYear }) {
       }
     };
   }
+}
+
+function buildMonthlyTimetableMetaHtml(cityName, methodLabel, displayTzLabel) {
+  return `
+        <span class="imsakiyah-meta-item">المدينة: <strong>${escapeHtml(cityName)}</strong></span>
+        <span class="imsakiyah-meta-item">طريقة الحساب: <strong>${escapeHtml(methodLabel)}</strong></span>
+        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong>${escapeHtml(displayTzLabel)}</strong></span>
+      `;
 }
 
 function renderMonthlyTimetableBody() {
@@ -436,9 +445,16 @@ function renderMonthlyTimetableBody() {
   const wrapAriaLabel = `جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`;
   const tableAriaLabel = `جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`;
 
+  const metaHtml = buildMonthlyTimetableMetaHtml(cityName, methodLabel, displayTzLabel);
+  const ramadanBtnText = `إمساكية رمضان ${ramadanYear}\u00A0هـ`;
+
   const existingSheet = $("#imsakiyahSheet", dlgBody);
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
   if (existingSheet && existingTbody) {
+    const metaEl = $("#imsakiyahMeta", existingSheet);
+    if (metaEl && metaEl.innerHTML !== metaHtml) {
+      metaEl.innerHTML = metaHtml;
+    }
     const monthLabelEl = $("#imsakiyahMonthLabel", existingSheet);
     if (monthLabelEl && monthLabelEl.textContent !== monthTitleText) {
       monthLabelEl.textContent = monthTitleText;
@@ -446,6 +462,10 @@ function renderMonthlyTimetableBody() {
     const ramadanBtnEl = $("#imsakiyahRamadanBtn", existingSheet);
     if (ramadanBtnEl) {
       ramadanBtnEl.setAttribute("aria-pressed", String(isRamadanView));
+      const ramadanLabelEl = $("span", ramadanBtnEl);
+      if (ramadanLabelEl && ramadanLabelEl.textContent !== ramadanBtnText) {
+        ramadanLabelEl.textContent = ramadanBtnText;
+      }
     }
     const legendEl = $("#imsakiyahFastLegend", existingSheet);
     if (legendEl) {
@@ -484,11 +504,7 @@ function renderMonthlyTimetableBody() {
     () => {
       dlgBody.innerHTML = `
     <div class="imsakiyah-sheet" id="imsakiyahSheet">
-      <div class="imsakiyah-meta" id="imsakiyahMeta">
-        <span class="imsakiyah-meta-item">المدينة: <strong>${escapeHtml(cityName)}</strong></span>
-        <span class="imsakiyah-meta-item">طريقة الحساب: <strong>${escapeHtml(methodLabel)}</strong></span>
-        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong>${escapeHtml(displayTzLabel)}</strong></span>
-      </div>
+      <div class="imsakiyah-meta" id="imsakiyahMeta">${metaHtml}</div>
       <div class="imsakiyah-nav" role="group" aria-label="التنقل بين الأشهر الهجرية">
         <button type="button" class="times-date-step-btn sl" id="imsakiyahPrevMonthBtn" aria-label="الشهر الهجري السابق" title="الشهر السابق">
           ${ic("chevron_right", "s20")}
@@ -501,7 +517,7 @@ function renderMonthlyTimetableBody() {
       <div class="imsakiyah-actions">
         <button type="button" class="btn tonal sl imsakiyah-action-btn" id="imsakiyahRamadanBtn" aria-pressed="${String(isRamadanView)}">
           ${ic("nights_stay", "s18")}
-          <span>إمساكية رمضان ${ramadanYear}\u00A0هـ</span>
+          <span>${ramadanBtnText}</span>
         </button>
         <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
           ${ic("print", "s18")}

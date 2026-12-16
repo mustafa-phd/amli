@@ -393,7 +393,7 @@ export async function validateMidnightAlerts() {
     state.location = { lat: tromsoCoords.lat, lng: tromsoCoords.lng, cityAr: "ترومسو", countryAr: "النرويج", tz: tromsoTz, source: "manual" };
 
     // 9a. MuslimWorldLeague imsak-pre-15 on 2026-03-20 and 2026-03-21 (Day 2 pre-alert crosses before midnight onto 2026-03-20)
-    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "MuslimWorldLeague", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -75 } };
+    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "MuslimWorldLeague", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -78 } };
     state.firedToday = {};
     ls.clear();
     state.alertPrefs = saveAlertPrefs({
@@ -448,8 +448,8 @@ export async function validateMidnightAlerts() {
       "Both 2026-03-20-imsak-pre-15 and 2026-03-21-imsak-pre-15 must be recorded in firedToday"
     );
 
-    // 9b. Tehran subh on 2026-03-25 and 2026-03-26 (Day 2 Fajr crosses before midnight onto 2026-03-25)
-    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "Tehran", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -50 } };
+    // 9b. Tehran subh on 2026-03-20 and 2026-03-21 (Day 2 Fajr crosses before midnight onto 2026-03-20)
+    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "Tehran", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -108 } };
     state.firedToday = {};
     ls.clear();
     state.alertPrefs = saveAlertPrefs({
@@ -467,12 +467,12 @@ export async function validateMidnightAlerts() {
       preAlertMinutes: 0,
       soundMode: "chime"
     });
-    const tehDay1 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-25T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
-    const tehDay2 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-26T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
+    const tehDay1 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
+    const tehDay2 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
     assert(
-      TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz) === "2026-03-25" &&
-      TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz) === "2026-03-25",
-      `Tromso Tehran test requires both Day 1 & Day 2 subh on civil date 2026-03-25 (got ${TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz)} & ${TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz)})`
+      TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz) === "2026-03-20" &&
+      TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz) === "2026-03-20",
+      `Tromso Tehran test requires both Day 1 & Day 2 subh on civil date 2026-03-20 (got ${TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz)} & ${TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz)})`
     );
     osNotifCalls = 0;
     const tSubh1 = new Date(tehDay1.pt.fajr.getTime() + 1000);
@@ -482,10 +482,10 @@ export async function validateMidnightAlerts() {
     assert(
       Boolean(
         plSubh1 &&
-        plSubh1.stations.some(s => s.tag === "2026-03-25-subh") &&
-        plSubh1.stations.some(s => s.tag === "2026-03-26-subh")
+        plSubh1.stations.some(s => s.tag === "2026-03-20-subh") &&
+        plSubh1.stations.some(s => s.tag === "2026-03-21-subh")
       ),
-      "Tromso Tehran SW payload must retain distinct 2026-03-25-subh and 2026-03-26-subh tags"
+      "Tromso Tehran SW payload must retain distinct 2026-03-20-subh and 2026-03-21-subh tags"
     );
     checkFn(tSubh1, stSubh1);
     await new Promise(r => origSetTimeout(r, 10));
@@ -497,9 +497,9 @@ export async function validateMidnightAlerts() {
     await new Promise(r => origSetTimeout(r, 10));
     assert(osNotifCalls === 2, `Tromso Tehran Day 2 subh must NOT be dropped (expected total 2 notifications, got ${osNotifCalls})`);
     assert(
-      state.firedToday["2026-03-25-subh"] === true &&
-      state.firedToday["2026-03-26-subh"] === true,
-      "Both 2026-03-25-subh and 2026-03-26-subh must be recorded in firedToday"
+      state.firedToday["2026-03-20-subh"] === true &&
+      state.firedToday["2026-03-21-subh"] === true,
+      "Both 2026-03-20-subh and 2026-03-21-subh must be recorded in firedToday"
     );
     }
   );
