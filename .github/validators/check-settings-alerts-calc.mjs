@@ -45,6 +45,7 @@ function createMockDom() {
     ["alertToggleIsha", "isha"],
     ["alertToggleImsak", "imsak"],
     ["alertToggleMidnight", "midnight"],
+    ["alertToggleNightPrayer", "nightPrayer"],
     ["alertExtraStations", "extraStations"]
   ]) {
     const inp = dom.make("input", id);
@@ -75,6 +76,7 @@ export async function validateSettingsAlertsCalc() {
     "alertToggleIsha",
     "alertToggleImsak",
     "alertToggleMidnight",
+    "alertToggleNightPrayer",
     "alertExtraStations",
     "alertPreOffsetSelect",
     "alertSoundSelect",
@@ -95,7 +97,7 @@ export async function validateSettingsAlertsCalc() {
   const alertsCardEnd = settingsHtml.indexOf("</section>", alertsCardStart);
   const alertsCardHtml = alertsCardStart >= 0 && alertsCardEnd > alertsCardStart ? settingsHtml.slice(alertsCardStart, alertsCardEnd) : "";
   const swMatches = alertsCardHtml.match(/class="sw"/g) || [];
-  assert(swMatches.length === 9, `#settingsAlertsCard must render 9 M3 .sw switches (found ${swMatches.length})`);
+  assert(swMatches.length === 10, `#settingsAlertsCard must render 10 M3 .sw switches (found ${swMatches.length})`);
   assert(
     alertsCardHtml.includes('class="notif-select-wrap"') &&
     (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&

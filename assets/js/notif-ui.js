@@ -4,6 +4,7 @@ import {
   coreHooks,
   lazyHooks,
   ADHAN_CLIPS,
+  AUTO_SYNC_ALERT_SET,
   isAdhanClipMode,
   resolveStationSoundMode,
   getReferencedAdhanClipIds,
@@ -406,7 +407,13 @@ function bindAlertToggleContainer(container) {
     input.onchange = () => {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
-      state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), [key]: input.checked });
+      const prev = normalizeAlertPrefs(state.alertPrefs);
+      const nextMuted = { ...(prev.userMutedAlerts || {}) };
+      if (AUTO_SYNC_ALERT_SET.has(key)) {
+        if (input.checked) delete nextMuted[key];
+        else nextMuted[key] = true;
+      }
+      state.alertPrefs = saveAlertPrefs({ ...prev, [key]: input.checked, userMutedAlerts: nextMuted });
       const labelText = (input.closest?.("label") || input.parentElement)?.textContent?.trim() || "";
       if (labelText) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
