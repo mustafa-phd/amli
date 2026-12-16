@@ -232,11 +232,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=204";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=204";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=204";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=204";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=204";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=205";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=205";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=205";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=205";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=205";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -1731,8 +1731,10 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
   let longestStreak = currentStreak;
   let run = 0;
   let prevKey = "";
+  let commitmentDays = 0;
   for (const key of relevantKeys) {
     const isComplete = getWorshipDayObligatoryCount(safeHist, key) >= reqCount;
+    if (isComplete) commitmentDays++;
     if (prevKey && addHijriDateKeyDays(prevKey, 1) === key) {
       if (isComplete) run++;
     } else {
@@ -1745,6 +1747,7 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
   const todayEntry = safeHist[todayKey] || { dhikrTotal: 0, tasbihSessions: 0 };
   return {
     currentStreak,
+    commitmentDays,
     longestStreak,
     todayCompletedPrayers,
     todayAllObligatory,

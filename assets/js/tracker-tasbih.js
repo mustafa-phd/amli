@@ -76,7 +76,6 @@ const getWorshipDayObligatoryCount = (...args) => coreHooks.getWorshipDayObligat
 const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
 const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
 const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
-const resetWorshipHistory = (...args) => coreHooks.resetWorshipHistory(...args);
 const getActiveTimeZone = () => (typeof coreHooks.getActiveTimeZone === "function" ? coreHooks.getActiveTimeZone() : "");
 const fmtTime = (...args) => coreHooks.fmtTime(...args);
 const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args);
@@ -746,7 +745,7 @@ function patchTrackerHistoryCellInPlace(dateKey, now) {
   const curVal = $("#trackerCurrentStreakVal");
   const longVal = $("#trackerLongestStreakVal");
   const dhikrVal = $("#trackerTodayDhikrVal");
-  if (curVal) curVal.textContent = String(stats.currentStreak);
+  if (curVal) curVal.textContent = String(stats.commitmentDays);
   if (longVal) longVal.textContent = String(stats.longestStreak);
   if (dhikrVal) dhikrVal.textContent = String(stats.todayDhikrTotal);
 
@@ -972,7 +971,7 @@ function renderTrackerHistory(now) {
 
   const refNow = isValidDateObj(now) ? now : new Date();
   const stats = computeWorshipStreaks(state.worshipHistory, now);
-  if (curVal) curVal.textContent = String(stats.currentStreak);
+  if (curVal) curVal.textContent = String(stats.commitmentDays);
   if (longVal) longVal.textContent = String(stats.longestStreak);
   if (dhikrVal) dhikrVal.textContent = String(stats.todayDhikrTotal);
 
@@ -1079,7 +1078,7 @@ function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}
     const stats = computeWorshipStreaks(state.worshipHistory, now);
     const curVal = $("#trackerCurrentStreakVal");
     const longVal = $("#trackerLongestStreakVal");
-    if (curVal) curVal.textContent = String(stats.currentStreak);
+    if (curVal) curVal.textContent = String(stats.commitmentDays);
     if (longVal) longVal.textContent = String(stats.longestStreak);
   }
 }
@@ -1116,32 +1115,6 @@ if ($("#trackerExcusedPauseToggle")) {
       : "تم إيقاف وضع العذر الشرعي";
     toast(msg);
     announceStatus(msg);
-  };
-}
-if ($("#trackerResetAskBtn")) {
-  $("#trackerResetAskBtn").onclick = () => {
-    const box = $("#trackerResetConfirmBox");
-    if (box) {
-      box.hidden = false;
-      const cancelBtn = $("#trackerResetCancelBtn");
-      if (cancelBtn) cancelBtn.focus();
-    }
-  };
-}
-if ($("#trackerResetCancelBtn")) {
-  $("#trackerResetCancelBtn").onclick = () => {
-    hideAndMoveFocus($("#trackerResetConfirmBox"), $("#trackerResetAskBtn"));
-  };
-}
-if ($("#trackerResetConfirmBtn")) {
-  $("#trackerResetConfirmBtn").onclick = () => {
-    state.trackerSelectedDateKey = null;
-    resetWorshipHistory();
-    hideAndMoveFocus($("#trackerResetConfirmBox"), $("#trackerResetAskBtn"));
-    syncProgressViews(getHijriDateKey(state.hijri));
-    renderTrackerTab();
-    toast("تم تصفير سجل المتابعة");
-    announceStatus("تم تصفير سجل المتابعة والأذكار");
   };
 }
 
@@ -1444,7 +1417,7 @@ function syncQadaCustomTypeUI() {
   }
   const hijriHint = $("#qadaHijriHint");
   if (hijriHint) {
-    hijriHint.textContent = "في الصيام: كل رمضان أو سنة فريضة = 30 يوم صيام، وتُضاف إليها أيام الفريضة من الحقول أدناه.";
+    hijriHint.textContent = "رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة";
   }
   const submitLabel = $("#qadaCalcSubmitLabel");
   if (submitLabel) {

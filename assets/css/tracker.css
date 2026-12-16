@@ -47,7 +47,6 @@
 .history-cell.is-complete .history-dot.on{background:var(--c-on-primary-container)}
 .history-count-lbl{font:600 0.5938rem/1.368 var(--f);direction:ltr;unicode-bidi:isolate;color:var(--c-on-surface-subtle)}
 .history-cell.is-complete .history-count-lbl{color:var(--c-on-primary-container)}
-.history-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .history-reset-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:1px solid var(--c-outline);font:600 0.6875rem/1.545 var(--f)}
 .history-reset-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 200px}
 .history-reset-reminder{font:700 0.6875rem/1.5 var(--f);color:var(--c-primary)}
