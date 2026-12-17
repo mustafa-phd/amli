@@ -69,6 +69,18 @@ jobs:
           const checkPath = (src, ref, base = ".") => {
             const clean = ref.split(/[?#]/)[0];
             if (!clean || /^(https?:|mailto:|tel:|data:|javascript:)/.test(clean)) return;
+            if (clean.startsWith("/")) {
+              const rel = clean.replace(/^\/+/, "");
+              const candidates = rel
+                ? [
+                    resolve(".", rel),
+                    ...(rel.endsWith("/") ? [] : [resolve(".", `${rel}.html`)]),
+                    resolve(".", rel, "index.html")
+                  ]
+                : [resolve(".", "index.html")];
+              if (!candidates.some(existsSync)) errs.push(`${src} -> missing: ${ref}`);
+              return;
+            }
             const target = resolve(base, clean);
             if (!existsSync(target)) errs.push(`${src} -> missing: ${ref}`);
           };
