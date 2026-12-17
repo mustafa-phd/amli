@@ -1140,10 +1140,39 @@ Object.assign(coreHooks, {
   renderLibraryTab
 });
 
+function hasSavedLibraryItems() {
+  if (typeof localStorage === "undefined") return false;
+  const hasPosInt = arr => Array.isArray(arr) && arr.some(v => {
+    const n = Number(v);
+    return Number.isInteger(n) && n > 0;
+  });
+  try {
+    const rawCols = localStorage.getItem("mafatih_collections");
+    if (rawCols) {
+      const cols = JSON.parse(rawCols);
+      if (Array.isArray(cols)) {
+        for (let i = 0; i < cols.length; i++) {
+          const entry = cols[i];
+          if (!entry || typeof entry !== "object") continue;
+          const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
+          if (!isDef && !(typeof entry.name === "string" && entry.name.trim())) continue;
+          if (hasPosInt(entry.items)) return true;
+        }
+      }
+    }
+  } catch {}
+  try {
+    const rawBm = localStorage.getItem("mafatih_bookmarks");
+    if (rawBm && hasPosInt(JSON.parse(rawBm))) return true;
+  } catch {}
+  return false;
+}
+
 if (typeof document !== "undefined") {
+  const hasSavedItems = hasSavedLibraryItems();
   bootPage({
     pageId: "library",
-    catalogNeeds: { index: false, schedule: false, buckets: false },
+    catalogNeeds: { index: hasSavedItems, schedule: false, buckets: false },
     onRender() {
       renderLibraryTab();
       state.renderedTabs.library = true;

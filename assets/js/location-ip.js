@@ -230,10 +230,15 @@ function resolveIpLocationToRecord(payload, catalog = null) {
 }
 
 async function detectLocationByIp(options = {}) {
+  const hasPrefetched = Boolean(
+    options &&
+    options.prefetchedResponsePromise &&
+    typeof options.prefetchedResponsePromise.then === "function"
+  );
   const fetchImpl = typeof options.fetchImpl === "function"
     ? options.fetchImpl
     : (typeof fetch === "function" ? fetch : null);
-  if (!fetchImpl) return null;
+  if (!hasPrefetched && !fetchImpl) return null;
   if (options.respectOnlinePref !== false && state.onlineGeocodingEnabled === false) return null;
   if (options.ignoreNavigatorOffline !== true && typeof navigator !== "undefined" && navigator.onLine === false) {
     return null;
@@ -245,22 +250,33 @@ async function detectLocationByIp(options = {}) {
     ? options.endpoint
     : IP_GEOLOCATION_ENDPOINT;
 
-  const controller = new AbortController();
-  const timerId = setTimeout(() => {
-    try { controller.abort(); } catch {}
-  }, timeoutMs);
+  let timerId = null;
   try {
-    const res = await fetchImpl(endpoint, {
-      headers: { Accept: "application/json" },
-      signal: controller.signal
-    });
+    let res;
+    if (hasPrefetched) {
+      res = await Promise.race([
+        options.prefetchedResponsePromise,
+        new Promise(resolve => {
+          timerId = setTimeout(() => resolve(null), timeoutMs);
+        })
+      ]);
+    } else {
+      const controller = new AbortController();
+      timerId = setTimeout(() => {
+        try { controller.abort(); } catch {}
+      }, timeoutMs);
+      res = await fetchImpl(endpoint, {
+        headers: { Accept: "application/json" },
+        signal: controller.signal
+      });
+    }
     if (!res || !res.ok) return null;
     const data = await res.json();
     return resolveIpLocationToRecord(data, options.catalog || null);
   } catch {
     return null;
   } finally {
-    clearTimeout(timerId);
+    if (timerId !== null) clearTimeout(timerId);
   }
 }
 

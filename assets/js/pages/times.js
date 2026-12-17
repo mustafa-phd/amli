@@ -38,6 +38,8 @@ import {
   openItemModal,
   loadDeedModalModule,
   ensureOverlaysCss,
+  ensureVerifyBadgeCss,
+  bindModalWarmup,
   openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
@@ -71,7 +73,7 @@ const worshipRenderState = {
   drawerFilters: new Map()
 };
 const PASS1_DRAWER_STATION_IDS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
-const BOOT_IP_BARRIER_MS = 1000;
+const BOOT_IP_BARRIER_MS = 350;
 const BOOT_CATALOG_BARRIER_MS = 1200;
 const worshipBootState = {
   barrierActive: false,
@@ -179,8 +181,15 @@ function mountHeroClock(heroWrap) {
   };
 
   locPill.onclick = () => openLocationModal(locPill);
-  if (timetableBtn) timetableBtn.onclick = () => openMonthlyTimetableModal({ triggerEl: timetableBtn });
-  if (qiblaBtn) qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
+  bindModalWarmup(locPill, "location");
+  if (timetableBtn) {
+    timetableBtn.onclick = () => openMonthlyTimetableModal({ triggerEl: timetableBtn });
+    bindModalWarmup(timetableBtn, "timetable");
+  }
+  if (qiblaBtn) {
+    qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
+    bindModalWarmup(qiblaBtn, "qibla");
+  }
   bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
   miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
   if (stickyMainBtn) {
@@ -1774,7 +1783,7 @@ if (worshipOptionsDisclosureEl) {
 }
 
 async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
-  const [dm] = await Promise.all([loadDeedModalModule(), ensureOverlaysCss()]);
+  const [dm] = await Promise.all([loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss()]);
   resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
