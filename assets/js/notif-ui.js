@@ -32,6 +32,7 @@ import {
 
 const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
 const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
+const LOCKED_OBLIGATORY_ALERT_KEYS = new Set(["fajr", "dhuhr", "maghrib"]);
 
 function getFreshCoreStations(now = new Date()) {
   const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function"
@@ -99,7 +100,14 @@ function syncAlertPrefsUI() {
   if (container && typeof container.querySelectorAll === "function") {
     container.querySelectorAll("input[data-alert-key]").forEach(input => {
       const key = input.getAttribute("data-alert-key");
-      if (key && key in prefs) input.checked = Boolean(prefs[key]);
+      if (!key) return;
+      if (LOCKED_OBLIGATORY_ALERT_KEYS.has(key)) {
+        input.checked = true;
+        input.disabled = true;
+      } else if (key in prefs) {
+        input.checked = Boolean(prefs[key]);
+        input.disabled = false;
+      }
     });
   }
   const offsetSelect = ensureNotifOffsetSection();
@@ -410,6 +418,11 @@ function bindAlertToggleContainer(container) {
     input.onchange = () => {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
+      if (LOCKED_OBLIGATORY_ALERT_KEYS.has(key)) {
+        input.checked = true;
+        input.disabled = true;
+        return;
+      }
       const prev = normalizeAlertPrefs(state.alertPrefs);
       const nextMuted = { ...(prev.userMutedAlerts || {}) };
       if (AUTO_SYNC_ALERT_SET.has(key)) {

@@ -345,7 +345,9 @@ const ADHAN_CLIPS = Object.freeze({
 });
 const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
-const ALERT_PREFS_DEFAULTS_VERSION = 2;
+const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
+const LOCKED_OBLIGATORY_ALERT_SET = new Set(LOCKED_OBLIGATORY_ALERT_KEYS);
+const ALERT_PREFS_DEFAULTS_VERSION = 3;
 const DEFAULT_ALERT_PREFS = Object.freeze({
   defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
   enabled: true,
@@ -355,7 +357,7 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   asr: false,
   maghrib: true,
   isha: false,
-  imsak: false,
+  imsak: true,
   midnight: false,
   nightPrayer: false,
   extraStations: false,
@@ -432,7 +434,9 @@ function normalizeAlertPrefs(raw) {
     defaultsVersion: (Number.isInteger(rawVer) && rawVer > 0) ? rawVer : ALERT_PREFS_DEFAULTS_VERSION
   };
   for (const key of ALERT_BOOL_KEYS) {
-    out[key] = typeof src[key] === "boolean" ? src[key] : DEFAULT_ALERT_PREFS[key];
+    out[key] = LOCKED_OBLIGATORY_ALERT_SET.has(key)
+      ? true
+      : (typeof src[key] === "boolean" ? src[key] : DEFAULT_ALERT_PREFS[key]);
   }
   out.preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
   out.soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
@@ -450,7 +454,19 @@ function readPersistedWorshipToggle(storageKey) {
 }
 
 function migrateLegacyAlertPrefs(raw) {
-  const base = normalizeAlertPrefs(raw);
+  const src = isPlainQadaObject(raw) ? raw : {};
+  const rawVer = Number(src.defaultsVersion);
+  const base = normalizeAlertPrefs(src);
+  if (Number.isInteger(rawVer) && rawVer === 2) {
+    return normalizeAlertPrefs({
+      ...base,
+      defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
+      fajr: true,
+      dhuhr: true,
+      maghrib: true,
+      imsak: true
+    });
+  }
   const canAutoEnable = base.enabled !== false;
   const muted = base.userMutedAlerts || {};
   const homeShuruq = readPersistedWorshipToggle(SHURUQ_TOGGLE_KEY);
@@ -460,7 +476,10 @@ function migrateLegacyAlertPrefs(raw) {
   return normalizeAlertPrefs({
     ...base,
     defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
-    imsak: false,
+    fajr: true,
+    dhuhr: true,
+    maghrib: true,
+    imsak: true,
     midnight: false,
     shuruq: Boolean(canAutoEnable && homeShuruq && !muted.shuruq),
     asr: Boolean(canAutoEnable && homeAsr && !muted.asr),
@@ -489,6 +508,9 @@ function loadAlertPrefs({ persistMigration = true } = {}) {
 function saveAlertPrefs(prefs) {
   const normalized = normalizeAlertPrefs({
     ...(isPlainQadaObject(prefs) ? prefs : {}),
+    fajr: true,
+    dhuhr: true,
+    maghrib: true,
     defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION
   });
   try {
