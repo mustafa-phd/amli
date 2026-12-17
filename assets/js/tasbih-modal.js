@@ -1,5 +1,5 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody } from "./shared-shell.js";
+import { insertBeforeAnchorOrBody, preserveFocusAcrossRender } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -767,36 +767,74 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     const savedSig = customPresets.length > 0
       ? `${preset.id}|${customPresets.map(p => `${p.id}:${p.label}:${p.target ?? ""}`).join(";")}`
       : "";
-    if (!customPresets.length) {
-      savedList.hidden = true;
-      if (savedList.dataset?.savedSig) {
-        savedList.innerHTML = "";
-        savedList.dataset.savedSig = "";
-      }
-    } else {
+    const needsClear = !customPresets.length && Boolean(savedList.dataset?.savedSig || !savedList.hidden);
+    const needsRebuild = customPresets.length > 0 && (forceRebuild || savedList.dataset?.savedSig !== savedSig);
+    if (needsClear || needsRebuild) {
+      const escapeAttrVal = val => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(String(val))
+        : String(val).replace(/["\\]/g, "\\$&"));
+      preserveFocusAcrossRender(
+        savedList,
+        () => {
+          if (!customPresets.length) {
+            savedList.hidden = true;
+            if (savedList.dataset?.savedSig) {
+              savedList.innerHTML = "";
+              savedList.dataset.savedSig = "";
+            }
+          } else {
+            savedList.hidden = false;
+            savedList.innerHTML = customPresets.map(cp => {
+              const active = cp.id === preset.id;
+              const safeLabel = escapeHtml(cp.label);
+              return `<div class="tasbih-saved-chip${active ? " is-active" : ""}">` +
+                `<button type="button" class="tasbih-saved-select sl" data-tasbih-custom-id="${escapeHtml(cp.id)}" aria-pressed="${active}">` +
+                `<span>${safeLabel}</span></button>` +
+                `<button type="button" class="tasbih-saved-edit sl" data-tasbih-custom-edit="${escapeHtml(cp.id)}" aria-label="تعديل ${safeLabel}" title="تعديل">${ic("edit", "s16")}</button>` +
+                `<button type="button" class="tasbih-saved-del sl" data-tasbih-custom-del="${escapeHtml(cp.id)}" aria-label="حذف ${safeLabel}" title="حذف">${ic("close", "s16")}</button>` +
+                `</div>`;
+            }).join("");
+            $$(".tasbih-saved-select", savedList).forEach(btn => {
+              btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihCustomId, { forceReset: false });
+            });
+            $$(".tasbih-saved-edit", savedList).forEach(btn => {
+              btn.onclick = () => beginEditTasbihCustomPreset(btn.dataset.tasbihCustomEdit, btn);
+            });
+            $$(".tasbih-saved-del", savedList).forEach(btn => {
+              btn.onclick = () => deleteTasbihCustomPreset(btn.dataset.tasbihCustomDel);
+            });
+            if (savedList.dataset) savedList.dataset.savedSig = savedSig;
+          }
+        },
+        {
+          getFocusKey: el => {
+            if (!el || !el.dataset) return null;
+            const chips = $$(".tasbih-saved-chip", savedList);
+            const chip = typeof el.closest === "function" ? el.closest(".tasbih-saved-chip") : null;
+            const index = chip ? chips.indexOf(chip) : -1;
+            if (el.dataset.tasbihCustomId) return { attr: "data-tasbih-custom-id", id: el.dataset.tasbihCustomId, index };
+            if (el.dataset.tasbihCustomEdit) return { attr: "data-tasbih-custom-edit", id: el.dataset.tasbihCustomEdit, index };
+            if (el.dataset.tasbihCustomDel) return { attr: "data-tasbih-custom-del", id: el.dataset.tasbihCustomDel, index };
+            return null;
+          },
+          resolveTarget: (key, container) => {
+            if (!key || !key.attr || !key.id || typeof container.querySelector !== "function") return null;
+            return container.querySelector(`button[${key.attr}="${escapeAttrVal(key.id)}"]`);
+          },
+          getFallbackTarget: (container, info) => {
+            const selects = $$(".tasbih-saved-select", container);
+            if (selects.length) {
+              const idx = info && info.focusKey && typeof info.focusKey.index === "number" && info.focusKey.index >= 0
+                ? Math.min(info.focusKey.index, selects.length - 1)
+                : 0;
+              return selects[idx];
+            }
+            return id("CustomAddBtn") || $("#tasbihCustomAddBtn") || id("TapBtn") || $("#tasbihTapBtn");
+          }
+        }
+      );
+    } else if (customPresets.length > 0) {
       savedList.hidden = false;
-      if (forceRebuild || savedList.dataset?.savedSig !== savedSig) {
-        savedList.innerHTML = customPresets.map(cp => {
-          const active = cp.id === preset.id;
-          const safeLabel = escapeHtml(cp.label);
-          return `<div class="tasbih-saved-chip${active ? " is-active" : ""}">` +
-            `<button type="button" class="tasbih-saved-select sl" data-tasbih-custom-id="${escapeHtml(cp.id)}" aria-pressed="${active}">` +
-            `<span>${safeLabel}</span></button>` +
-            `<button type="button" class="tasbih-saved-edit sl" data-tasbih-custom-edit="${escapeHtml(cp.id)}" aria-label="تعديل ${safeLabel}" title="تعديل">${ic("edit", "s16")}</button>` +
-            `<button type="button" class="tasbih-saved-del sl" data-tasbih-custom-del="${escapeHtml(cp.id)}" aria-label="حذف ${safeLabel}" title="حذف">${ic("close", "s16")}</button>` +
-            `</div>`;
-        }).join("");
-        $$(".tasbih-saved-select", savedList).forEach(btn => {
-          btn.onclick = () => selectTasbihPreset(btn.dataset.tasbihCustomId, { forceReset: false });
-        });
-        $$(".tasbih-saved-edit", savedList).forEach(btn => {
-          btn.onclick = () => beginEditTasbihCustomPreset(btn.dataset.tasbihCustomEdit, btn);
-        });
-        $$(".tasbih-saved-del", savedList).forEach(btn => {
-          btn.onclick = () => deleteTasbihCustomPreset(btn.dataset.tasbihCustomDel);
-        });
-        if (savedList.dataset) savedList.dataset.savedSig = savedSig;
-      }
     }
   }
 

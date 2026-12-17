@@ -230,8 +230,9 @@ function syncStickyClockVisibility() {
     stickyClockState.lastVisible = shouldShow;
     bar.classList.toggle("is-visible", shouldShow);
     bar.setAttribute("aria-hidden", shouldShow ? "false" : "true");
-    if ("inert" in bar) bar.inert = !shouldShow;
-    else if (shouldShow) bar.removeAttribute("inert");
+    const keepInert = !shouldShow || Boolean(coreHooks.isAnyOverlayOpen?.());
+    if ("inert" in bar) bar.inert = keepInert;
+    else if (!keepInert) bar.removeAttribute("inert");
     else bar.setAttribute("inert", "");
     const btn = $("#stickyClockMainBtn", bar);
     if (btn) btn.tabIndex = shouldShow ? 0 : -1;
@@ -1311,7 +1312,7 @@ function renderWorshipSections(now, stations) {
 
     for (let i = 0; i < container.children.length; i++) {
       const ch = container.children[i];
-      if (ch.classList.contains("sec-title") && ch.dataset && ch.dataset.sectionHead) {
+      if (ch.classList.contains("sec-title-row") && ch.dataset && ch.dataset.sectionHead) {
         existingHeads.set(ch.dataset.sectionHead, ch);
       } else if (ch.classList.contains("two-col-grid") && ch.dataset && ch.dataset.sectionMode) {
         existingGrids.set(ch.dataset.sectionMode, ch);
@@ -1335,26 +1336,32 @@ function renderWorshipSections(now, stations) {
     const g = groups[i];
     if (!g.items.length) continue;
 
-    let head = existingHeads.get(g.mode);
-    if (!head) {
-      head = document.createElement("h2");
-      head.className = "sec-title";
-      head.dataset.sectionHead = g.mode;
+    let headRow = existingHeads.get(g.mode);
+    if (!headRow) {
+      headRow = document.createElement("div");
+      headRow.className = "sec-title-row";
+      headRow.dataset.sectionHead = g.mode;
+    }
+    let headingEl = headRow.querySelector("h2.sec-title");
+    if (!headingEl) {
+      headingEl = document.createElement("h2");
+      headingEl.className = "sec-title";
+      if (headRow.firstChild) headRow.insertBefore(headingEl, headRow.firstChild);
+      else headRow.appendChild(headingEl);
     }
     const desiredHeadMain = `<span class="sec-title-main">${ic(g.icon, "s18")}${escapeHtml(g.title)}</span>`;
-    const mainSpan = head.querySelector(".sec-title-main");
+    const mainSpan = headingEl.querySelector(".sec-title-main");
     if (!mainSpan || mainSpan.textContent !== g.title) {
-      if (toggleBtn && toggleBtn.parentNode === head) toggleBtn.remove();
-      head.innerHTML = desiredHeadMain;
+      headingEl.innerHTML = desiredHeadMain;
     }
 
     const isFilterHead = Boolean(toggleBtn && g.mode === targetFilterHeadMode);
-    head.classList.toggle("sec-title-has-filter", isFilterHead);
+    headRow.classList.toggle("sec-title-has-filter", isFilterHead);
     if (isFilterHead) {
-      if (toggleBtn.parentNode !== head) {
-        head.appendChild(toggleBtn);
+      if (toggleBtn.parentNode !== headRow) {
+        headRow.appendChild(toggleBtn);
       }
-    } else if (toggleBtn && toggleBtn.parentNode === head) {
+    } else if (toggleBtn && toggleBtn.parentNode === headRow) {
       toggleBtn.remove();
     }
 
@@ -1365,7 +1372,7 @@ function renderWorshipSections(now, stations) {
       grid.dataset.sectionMode = g.mode;
     }
 
-    desiredTopLevel.push(head);
+    desiredTopLevel.push(headRow);
     if (isFilterHead && worshipOptionsDisclosureEl) {
       desiredTopLevel.push(worshipOptionsDisclosureEl);
     }
@@ -1648,8 +1655,8 @@ let worshipOptionsOpen = false;
 
 function getFilterAnchorHead(container) {
   if (!container) return null;
-  return container.querySelector(':scope > .sec-title[data-section-head="active"]')
-    || container.querySelector(':scope > .sec-title[data-section-head]');
+  return container.querySelector(':scope > .sec-title-row[data-section-head="active"]')
+    || container.querySelector(':scope > .sec-title-row[data-section-head]');
 }
 
 function ensureWorshipOptionsToggleBtn() {

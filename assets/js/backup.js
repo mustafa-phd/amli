@@ -53,6 +53,8 @@ import {
   state,
   ic,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   bindTablistKeyboard,
   normalizeTasbihState,
   loadTasbihState,
@@ -1694,11 +1696,11 @@ function openBackupModal(triggerEl = null, options = {}) {
           </div>
           <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء وخطة السداد، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-btn-row">
-            <button type="button" class="btn btn-primary sl" id="backupDownloadBtn">
+            <button type="button" class="btn btn-primary sl" id="backupDownloadBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "النسخة الاحتياطية الكاملة")}">
               ${ic("download", "s16")}
               <span>تصدير ملف</span>
             </button>
-            <button type="button" class="btn tonal sl" id="backupShareBtn">
+            <button type="button" class="btn tonal sl" id="backupShareBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "النسخة الاحتياطية الكاملة")}">
               ${ic("share", "s16")}
               <span>مشاركة</span>
             </button>
@@ -1711,11 +1713,11 @@ function openBackupModal(triggerEl = null, options = {}) {
           </div>
           <p class="backup-sec-note">تصدير أو مشاركة نسخة مستقلة لبيانات القضاء وخطة السداد فقط، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
           <div class="backup-btn-row">
-            <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn">
+            <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "سجل القضاء وخطة السداد")}">
               ${ic("download", "s16")}
               <span>تصدير ملف</span>
             </button>
-            <button type="button" class="btn tonal sl" id="backupShareQadaBtn">
+            <button type="button" class="btn tonal sl" id="backupShareQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "سجل القضاء وخطة السداد")}">
               ${ic("share", "s16")}
               <span>مشاركة</span>
             </button>
@@ -1814,11 +1816,14 @@ function openBackupModal(triggerEl = null, options = {}) {
     el.hidden = !msg;
   };
 
-  const showImportErr = msg => {
+  const showImportErr = (msg, targetInput = null) => {
     const el = $("#backupImportError");
-    if (!el) return;
-    el.textContent = msg || "";
-    el.hidden = !msg;
+    const codeEl = $("#backupImportCodeInput");
+    const pwdEl = $("#backupImportPassphrase");
+    clearFieldError([codeEl, pwdEl], el);
+    if (!msg) return;
+    const field = targetInput || (pwdEl && !pwdEl.hidden ? pwdEl : codeEl);
+    setFieldError(field, el, msg, { focus: Boolean(targetInput) });
   };
 
   const notifyAction = msg => {
@@ -1929,6 +1934,11 @@ function openBackupModal(triggerEl = null, options = {}) {
       showImportErr("");
     };
   }
+  if (pwdInputImport) {
+    pwdInputImport.oninput = () => {
+      showImportErr("");
+    };
+  }
 
   if (fileInput) {
     fileInput.onchange = async e => {
@@ -1966,9 +1976,8 @@ function openBackupModal(triggerEl = null, options = {}) {
         if (pwdWrapImport) pwdWrapImport.hidden = false;
         if (pwdInputImport) {
           pwdInputImport.hidden = false;
-          pwdInputImport.focus();
         }
-        showImportErr("هذه النسخة مشفرة؛ أدخل كلمة المرور ثم اضغط معاينة النسخة الاحتياطية.");
+        showImportErr("هذه النسخة مشفرة؛ أدخل كلمة المرور ثم اضغط معاينة النسخة الاحتياطية.", pwdInputImport);
         return;
       }
       const validated = validateAndNormalizeBackupEnvelope(decoded.envelope);

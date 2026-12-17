@@ -24,6 +24,8 @@ import {
   state,
   ic,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   hideAndMoveFocus
 } from "./state.js";
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS } = coreHooks;
@@ -1059,9 +1061,7 @@ function openLocationModal(triggerEl, options = {}) {
   }
 
   const clearManualInvalid = () => {
-    if (latInput) latInput.removeAttribute("aria-invalid");
-    if (lngInput) lngInput.removeAttribute("aria-invalid");
-    if (manualError) manualError.hidden = true;
+    clearFieldError([latInput, lngInput], manualError);
   };
   if (latInput) latInput.oninput = clearManualInvalid;
   if (lngInput) lngInput.oninput = clearManualInvalid;
@@ -1084,16 +1084,8 @@ function openLocationModal(triggerEl, options = {}) {
       clearManualInvalid();
       const check = validateManualCoords(latInput ? latInput.value : "", lngInput ? lngInput.value : "");
       if (!check.ok) {
-        if (manualError) {
-          manualError.textContent = check.error;
-          manualError.hidden = false;
-        }
         const badEl = check.field === "lng" ? lngInput : latInput;
-        if (badEl) {
-          badEl.setAttribute("aria-invalid", "true");
-          badEl.focus();
-        }
-        announceStatus(check.error);
+        setFieldError(badEl, manualError, check.error, { focus: true, announce: true });
         return;
       }
       const customLabel = labelInput ? labelInput.value.trim() : "";
@@ -1339,16 +1331,10 @@ function openCalcSettingsModal(triggerEl) {
   }
 
   function clearValidationUI() {
-    if (errEl) {
-      errEl.textContent = "";
-      errEl.hidden = true;
-    }
-    [fajrAngleEl, maghribAngleEl, ishaAngleEl].forEach(el => {
-      if (el) el.removeAttribute("aria-invalid");
-    });
-    getOffsetInputs().forEach(({ el }) => {
-      if (el) el.removeAttribute("aria-invalid");
-    });
+    clearFieldError(
+      [fajrAngleEl, maghribAngleEl, ishaAngleEl, ...getOffsetInputs().map(({ el }) => el)],
+      errEl
+    );
   }
 
   function dismissDirtyBanner(restoreFocus = false) {
@@ -1394,15 +1380,7 @@ function openCalcSettingsModal(triggerEl) {
     const check = readDraftFromForm(true);
     if (!check.ok) {
       dismissDirtyBanner(false);
-      if (errEl) {
-        errEl.textContent = check.error;
-        errEl.hidden = false;
-      }
-      if (check.badEl) {
-        check.badEl.setAttribute("aria-invalid", "true");
-        check.badEl.focus();
-      }
-      announceStatus(check.error);
+      setFieldError(check.badEl, errEl, check.error, { focus: true, announce: true });
       return false;
     }
     const previousCalcSettings = normalizeCalcSettings(state.calcSettings);

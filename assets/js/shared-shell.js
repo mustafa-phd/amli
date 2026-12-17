@@ -561,13 +561,21 @@ function isNodeInsideContainer(container, node) {
 
 function isElementHiddenOrDisabled(el) {
   if (!el) return true;
-  if (el.hidden === true || el.disabled === true) return true;
-  if (typeof el.closest === "function" && el.closest("[hidden]")) return true;
+  if (typeof Node !== "undefined" && el instanceof Node && !el.isConnected) return true;
+  if (el.hidden === true || el.disabled === true || el.inert === true) return true;
+  if (typeof el.hasAttribute === "function" && el.hasAttribute("inert")) return true;
+  if (typeof el.closest === "function") {
+    try {
+      if (el.closest("[hidden], [inert]")) return true;
+    } catch {
+      if (el.closest("[hidden]")) return true;
+    }
+  }
   return false;
 }
 
-function focusElementSafely(el) {
-  if (!el || typeof el.focus !== "function") return false;
+export function focusElementSafely(el) {
+  if (!el || isElementHiddenOrDisabled(el) || typeof el.focus !== "function") return false;
   try {
     el.focus({ preventScroll: true });
   } catch {
@@ -639,7 +647,10 @@ export function preserveFocusAcrossRender(container, renderFn, options = {}) {
   }
 
   if (!nextTarget && typeof getFallbackTarget === "function") {
-    nextTarget = getFallbackTarget(container);
+    const fallback = getFallbackTarget(container, { focusKey, prevActive });
+    if (fallback && !isElementHiddenOrDisabled(fallback)) {
+      nextTarget = fallback;
+    }
   }
 
   focusElementSafely(nextTarget);
