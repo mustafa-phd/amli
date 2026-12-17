@@ -1,5 +1,6 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { formatArCount, normalizeUiDigits } from "../../assets/js/state.js";
+import { formatArCount, normalizeUiDigits, isolateLtr } from "../../assets/js/state.js";
+import { formatCoordFallbackLabel } from "../../assets/js/location-ip.js";
 
 export async function validateArabicUiFormatting() {
   const { errors, assert } = createAssert();
@@ -118,11 +119,42 @@ export async function validateArabicUiFormatting() {
     "assets/js/tracker-tasbih.js must not hardcode 'مرة' for dynamic tasbih stage target counts"
   );
 
+  // 6. RTL bidi isolation (isolateLtr) unit tests and module adoption
+  assert(isolateLtr(null) === "" && isolateLtr(undefined) === "" && isolateLtr("") === "", "isolateLtr must return empty string for nullish or empty inputs");
+  assert(isolateLtr("-74.01") === "\u2066-74.01\u2069", "isolateLtr must wrap signed strings in LRI/PDI");
+  assert(isolateLtr("+1") === "\u2066+1\u2069", "isolateLtr must wrap positive signed strings in LRI/PDI");
+  assert(isolateLtr("\u2066-90\u2069") === "\u2066-90\u2069", "isolateLtr must be idempotent for already-isolated strings");
+  assert(
+    formatCoordFallbackLabel(40.7128, -74.0060) === "إحداثيات (\u206640.71، -74.01\u2069)",
+    `formatCoordFallbackLabel must isolate signed lat/lng pair with LRI/PDI (got "${formatCoordFallbackLabel(40.7128, -74.0060)}")`
+  );
+  assert(
+    formatCoordFallbackLabel(Number.NaN, 0) === "موقعك الحالي",
+    "formatCoordFallbackLabel must preserve 'موقعك الحالي' for invalid coordinates"
+  );
+  const locationIpJs = readCached("assets/js/location-ip.js");
+  const locationHubJs = readCached("assets/js/location-hub.js");
+  assert(
+    locationIpJs.includes("isolateLtr") && /formatCoordFallbackLabel[\s\S]*isolateLtr\(/.test(locationIpJs),
+    "assets/js/location-ip.js must import and apply isolateLtr in formatCoordFallbackLabel"
+  );
+  assert(
+    locationHubJs.includes("isolateLtr") &&
+    locationHubJs.includes('isolateLtr("-90")') &&
+    locationHubJs.includes('isolateLtr("-180")'),
+    "assets/js/location-hub.js must isolate -90 and -180 bounds with isolateLtr in validateManualCoords"
+  );
+  assert(
+    coreAppJs.includes("isolateLtr") &&
+    coreAppJs.includes("isolateLtr(formatHijriOffsetTag(nextOffset))"),
+    "assets/js/core-app.js must isolate formatHijriOffsetTag(nextOffset) with isolateLtr in setHijriOffset toast"
+  );
+
   return {
     name: "arabic-ui-formatting",
     ok: errors.length === 0,
     errors,
-    summary: "formatArCount (18 edge cases), normalizeUiDigits, tanwin ('متبقٍ'/'جارٍ'), timing badge normalization, and 9-module adoption verified"
+    summary: "formatArCount (18 edge cases), normalizeUiDigits, isolateLtr LRI/PDI isolation, tanwin ('متبقٍ'/'جارٍ'), timing badge normalization, and 9-module adoption verified"
   };
 }
 
